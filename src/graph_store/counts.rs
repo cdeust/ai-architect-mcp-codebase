@@ -16,8 +16,8 @@
 // added later classifies itself. `call_site_rel_table` is the writer side of
 // the same rule; the unit tests tie the two together.
 
+use super::result_rows::count_result;
 use super::schema::{NODE_CALL_SITE, REL_TABLES};
-use super::serialize::value_to_u64;
 use super::GraphStore;
 
 /// How a relationship table is counted.
@@ -94,9 +94,7 @@ impl GraphStore {
             let mut result = self
                 .run(&cypher)
                 .map_err(|e| format!("count of {rel} rows by method failed: {e}"))?;
-            if let Some(row) = result.next() {
-                total += value_to_u64(&row[0]);
-            }
+            total += count_result(result.next()).map_err(|e| format!("count of {rel}: {e}"))?;
         }
         Ok(total)
     }
@@ -118,10 +116,7 @@ impl GraphStore {
             let Ok(mut result) = self.run(&cypher) else {
                 continue;
             };
-            let Some(row) = result.next() else {
-                continue;
-            };
-            let rows = value_to_u64(&row[0]);
+            let rows = count_result(result.next()).map_err(|e| format!("count of {rel}: {e}"))?;
             match rel_count_class(rel, from) {
                 RelCountClass::GraphEdge => edges += rows,
                 RelCountClass::CallSiteTarget => targets += rows,

@@ -333,3 +333,19 @@ async with MCPServerStdio(
 ) as server:
     agent = Agent(name="Assistant", mcp_servers=[server])
 ```
+
+## Upgrading an existing LadybugDB graph from 0.22.3 to 0.23.1
+
+Before the first 0.23.1 session, stop every server or client with the graph open
+and make a cold backup of the **entire index output directory**, including
+the database, its sidecar files and the index manifest. Keep that copy
+untouched until you have verified the upgrade. If you have original runtime
+traces, retain them too.
+
+The new engine reads the old format (49), but a checkpoint written by 0.23.1
+uses format 53, which 0.22.3 cannot read. To roll back, stop the new server
+and restore the whole cold backup before starting the old version. Switching
+the binary alone is not a rollback. A fresh index from source does not
+reconstruct runtime-only edges or observation counts from `ingest_traces`,
+and observations received since the backup need to be replayed from their
+original traces. Do not mix sidecars between the two copies.
