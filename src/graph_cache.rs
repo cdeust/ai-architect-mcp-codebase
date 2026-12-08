@@ -6,8 +6,8 @@
 //! `get_processes`, `search_codebase`, `get_context`, `cluster_graph`'s read
 //! probes, the PRD/security/diff validators) opens the backing graph with
 //! `GraphStore::open_or_create(path)` and then throws the handle away when the
-//! request returns. The handle is an **embedded LadybugDB database** (`lbug`
-//! 0.15) opened over FFI — `Database::new` + `Connection::new` pay a real
+//! request returns. The handle is an **embedded LadybugDB database** (`lbug`)
+//! opened over FFI — `Database::new` + `Connection::new` pay a real
 //! C++-side open/recover cost on every call. Opening once and reusing the
 //! handle across requests to the same graph removes that per-request cost.
 //!
@@ -38,8 +38,8 @@
 //!    and on an embedded DB a held directory lock can even block the rewrite).
 //!    Hence: (a) write tools NEVER use this cache — they keep calling
 //!    `open_or_create` directly for a fresh exclusive handle; (b) the read cache
-//!    revalidates staleness on every lookup and drops the handle the instant the
-//!    on-disk graph changed.
+//!    revalidates staleness on every lookup and closes the old handle before
+//!    reopening; if a caller still holds it, reopening is refused.
 //!
 //! # Single-flight + invalidation, in three sentences
 //!
@@ -47,8 +47,9 @@
 //! byte size across the DB path tree) and compare it to the fingerprint stored
 //! beside the cached handle; if they match we hand back the same `Rc<GraphStore>`
 //! (pointer-identical — no re-open), and if they differ (or the entry is absent)
-//! we open exactly once, store the handle with its fresh fingerprint, and return
-//! it. Because the server is single-threaded the open is inherently
+//! we first close any stale handle that the cache alone owns, then open once
+//! and cache the fresh handle. A failed open leaves the key absent, so the next
+//! lookup can retry. Because the server is single-threaded the open is inherently
 //! single-flight — no two lookups are ever in flight at once, so the file is
 //! deserialized/opened at most once per on-disk generation. Staleness is decided
 //! by the fingerprint, never by a TTL, so a graph rewritten by the indexer is
@@ -71,8 +72,8 @@ use std::rc::Rc;
 // legitimate working set thrashes. The key space is operator-controlled (a
 // caller can only name graph paths that exist on disk and pass the
 // `validate_graph_path_safe` gate), so this is a soft working-set bound, not a
-// security limit. On overflow we evict the least-recently-opened entry, which
-// for the dominant single-graph workload never triggers.
+// security limit. At capacity we may evict the oldest entry not borrowed by
+// a caller, or refuse a new open if every entry is still in use.
 //
 // 8 is derived as "small multiple of the expected 1 distinct graph that still
 // absorbs a multi-repo session" — not a tuned performance constant. Changing it
@@ -170,90 +171,108 @@ impl GraphCache {
         }
     }
 
-    /// Returns a cached handle for `path` if present AND its on-disk
-    /// fingerprint still matches; otherwise opens the graph, caches the handle
-    /// with its current fingerprint, and returns it. Exactly one
-    /// `open_or_create` runs per (path, on-disk generation).
-    fn get(&mut self, path: &Path) -> Result<Rc<GraphStore>, String> {
-        self.get_with_opener(path, GraphStore::open_for_cache)
+    fn get(cache: &RefCell<Self>, path: &Path) -> Result<Rc<GraphStore>, String> {
+        Self::get_with_opener(cache, path, GraphStore::open_for_cache)
     }
 
-    // `get_with_config`, issue #25's test-only seam for opening the cache at
-    // an explicit `max_db_size`, was removed with the 8 GiB-cap repeal
-    // (2026-08-14): its sole consumer was the test that opened at the
-    // production byte count, a property that no longer holds by design.
-
-    /// Shared bookkeeping for `get`: fingerprint check, cache hit/miss, and
-    /// LRU eviction. `opener` decides how a fresh `GraphStore` is built on a
-    /// miss, keeping the bookkeeping independent of the open path.
+    /// Check for a hit. On a miss, close any stale handle before opening the
+    /// same database again. A failed open must not restore the retired entry.
     fn get_with_opener(
-        &mut self,
+        cache: &RefCell<Self>,
         path: &Path,
         opener: impl FnOnce(&Path) -> Result<GraphStore, String>,
     ) -> Result<Rc<GraphStore>, String> {
-        // Canonicalize so two spellings of the same path share one entry. Fall
-        // back to the literal path if canonicalization fails (e.g. the path was
-        // just removed) — that yields a miss, which is the safe direction.
-        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-
+        let key = cache_key(path);
         let current = GraphFingerprint::of(path);
-
-        // Cache hit only when we have a fresh fingerprint that matches the
-        // stored one. A `None` current fingerprint (path vanished) is never a
-        // hit — we drop any stale entry and re-open below.
-        if let (Some(current_fp), Some(entry)) = (current, self.entries.get(&key)) {
-            if entry.fingerprint == current_fp {
-                return Ok(Rc::clone(&entry.store));
+        let retired = {
+            let mut state = cache
+                .try_borrow_mut()
+                .map_err(|_| format!("graph_cache_busy: cannot look up {}", path.display()))?;
+            if let (Some(current_fp), Some(entry)) = (current, state.entries.get(&key)) {
+                if entry.fingerprint == current_fp {
+                    return Ok(Rc::clone(&entry.store));
+                }
             }
-        }
+            state.take_unused(&key, path)?
+        };
+        // Native close checkpoints. Run it outside the cache borrow and before
+        // asking the single-writer engine for another handle to this path.
+        drop(retired);
 
-        // Miss (absent, stale, or unfingerprintable): open exactly once.
+        let mut state = cache
+            .try_borrow_mut()
+            .map_err(|_| format!("graph_cache_busy: cannot open {}", path.display()))?;
+        let victim = state.victim_at_capacity(path)?;
+        // Retain the borrow across open, so a reentrant release still refuses.
         let store = Rc::new(opener(path)?);
+        let evicted = victim.and_then(|key| state.entries.remove(&key));
+        state.insert(key, path, &store);
+        drop(state);
+        drop(evicted);
+        Ok(store)
+    }
+
+    fn take_unused(&mut self, key: &Path, path: &Path) -> Result<Option<CacheEntry>, String> {
+        if self
+            .entries
+            .get(key)
+            .is_some_and(|entry| Rc::strong_count(&entry.store) > 1)
+        {
+            return Err(format!(
+                "graph_handle_in_use: {} is held by a running request, and a \
+                 write through another handle would be overwritten when it closes",
+                path.display()
+            ));
+        }
+        Ok(self.entries.remove(key))
+    }
+
+    /// Preserve opening-order eviction without losing track of any live borrow.
+    /// Choose a victim before opening, but remove it only if the open succeeds.
+    fn victim_at_capacity(&self, path: &Path) -> Result<Option<PathBuf>, String> {
+        if self.entries.len() < MAX_CACHED_GRAPHS {
+            return Ok(None);
+        }
+        self.entries
+            .iter()
+            .filter(|(_, entry)| Rc::strong_count(&entry.store) == 1)
+            .min_by_key(|(_, entry)| entry.opened_seq)
+            .map(|(key, _)| Some(key.clone()))
+            .ok_or_else(|| {
+                format!(
+                    "graph_cache_busy: every cached graph is in use while opening {}",
+                    path.display()
+                )
+            })
+    }
+
+    fn insert(&mut self, key: PathBuf, path: &Path, store: &Rc<GraphStore>) {
         #[cfg(test)]
         {
             self.opens += 1;
         }
-
-        // Re-fingerprint AFTER opening so the stored fingerprint reflects the
-        // state the handle actually sees. If we still cannot fingerprint, store
-        // a zero fingerprint, which can never equal a real `of()` result with a
-        // non-empty graph, forcing a re-open next time (fail safe).
+        // Re-fingerprint after opening. A missing fingerprint is never a hit.
         let fingerprint = GraphFingerprint::of(path).unwrap_or(GraphFingerprint {
             newest_mtime_nanos: 0,
             total_size_bytes: 0,
         });
-
-        let seq = self.next_seq;
+        let opened_seq = self.next_seq;
         self.next_seq += 1;
         self.entries.insert(
             key,
             CacheEntry {
-                store: Rc::clone(&store),
+                store: Rc::clone(store),
                 fingerprint,
-                opened_seq: seq,
+                opened_seq,
             },
         );
-        self.evict_if_over_capacity();
-        Ok(store)
     }
+}
 
-    /// Evicts the least-recently-opened entry while over capacity. The dominant
-    /// single-graph workload never reaches capacity, so this is a safety valve
-    /// against unbounded growth when a process serves many distinct repos.
-    fn evict_if_over_capacity(&mut self) {
-        while self.entries.len() > MAX_CACHED_GRAPHS {
-            if let Some(victim_key) = self
-                .entries
-                .iter()
-                .min_by_key(|(_, e)| e.opened_seq)
-                .map(|(k, _)| k.clone())
-            {
-                self.entries.remove(&victim_key);
-            } else {
-                break;
-            }
-        }
-    }
+// Canonical and alias paths to an existing graph share one entry. Use the
+// original spelling as the existing safe fallback if the path no longer resolves.
+fn cache_key(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 // SINGLE-THREAD INVARIANT (issue #352). The cache and the release hook that
@@ -278,7 +297,7 @@ thread_local! {
 /// intervening on-disk change return pointer-identical `Rc`s.
 pub fn open_cached(path: &Path) -> Result<Rc<GraphStore>, String> {
     crate::graph_store::register_release_hook(release);
-    CACHE.with(|c| c.borrow_mut().get(path))
+    CACHE.with(|cache| GraphCache::get(cache, path))
 }
 
 /// Release this server thread's own handles once the stdio loop has stopped.
@@ -302,10 +321,10 @@ pub(super) fn close_at_session_end() {
 /// like the cache key, so a symlink, a relative path or a trailing slash reach
 /// the same entry.
 fn release(path: &Path) -> Result<(), String> {
-    let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let key = cache_key(path);
     // `try_with` fails only while the thread's storage is being destroyed, when
     // no request can run any more: nothing to release.
-    CACHE
+    let retired = CACHE
         .try_with(|c| {
             let Ok(mut cache) = c.try_borrow_mut() else {
                 return Err(format!(
@@ -313,20 +332,11 @@ fn release(path: &Path) -> Result<(), String> {
                     path.display()
                 ));
             };
-            match cache.entries.get(&key) {
-                Some(entry) if Rc::strong_count(&entry.store) > 1 => Err(format!(
-                    "graph_handle_in_use: {} is held by a running request, and a \
-                     write through another handle would be overwritten when it closes",
-                    path.display()
-                )),
-                Some(_) => {
-                    cache.entries.remove(&key);
-                    Ok(())
-                }
-                None => Ok(()),
-            }
+            cache.take_unused(&key, path)
         })
-        .unwrap_or(Ok(()))
+        .unwrap_or(Ok(None))?;
+    drop(retired);
+    Ok(())
 }
 
 #[cfg(test)]
