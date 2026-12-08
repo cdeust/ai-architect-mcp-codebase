@@ -91,7 +91,7 @@ jobs:
             exit 1
           fi
 
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
@@ -310,7 +310,7 @@ jobs:
           ls -la "ai-architect-mcp-codebase-${{ matrix.target_tag }}.tar.gz.sigstore.json"
 
       - name: Upload release assets
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           # Release was pre-created by the create_release job; we only
           # upload here. tag_name pins the upload to that release so
@@ -383,7 +383,7 @@ jobs:
           ls -la ai-architect-mcp-codebase.cdx.json.sigstore.json
 
       - name: Upload SBOM to release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           draft: true
@@ -494,7 +494,7 @@ jobs:
         run: cp "$ATTESTATION_BUNDLE" mcp-contract.json.sigstore.json
 
       - name: Upload .mcpb to release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           draft: true
