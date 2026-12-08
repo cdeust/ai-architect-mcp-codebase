@@ -59,6 +59,8 @@ fn build_fixture_graph(fixture_dir: &std::path::Path, graph_dir: &std::path::Pat
     let store = GraphStore::open_or_create(graph_dir).unwrap();
     let _ = resolver::resolve_graph(&store);
     let _ = clustering::cluster_graph(&store, 1.0);
+    // Close the writer before reopening the persisted fixture.
+    drop(store);
     GraphStore::open_or_create(graph_dir).unwrap()
 }
 

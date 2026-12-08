@@ -16,8 +16,8 @@
 // added later classifies itself. `call_site_rel_table` is the writer side of
 // the same rule; the unit tests tie the two together.
 
+use super::result_rows::count_result;
 use super::schema::{NODE_CALL_SITE, REL_TABLES};
-use super::serialize::value_to_u64;
 use super::GraphStore;
 
 /// How a relationship table is counted.
@@ -94,9 +94,7 @@ impl GraphStore {
             let mut result = self
                 .run(&cypher)
                 .map_err(|e| format!("count of {rel} rows by method failed: {e}"))?;
-            if let Some(row) = result.next() {
-                total += value_to_u64(&row[0]);
-            }
+            total += count_result(result.next()).map_err(|e| format!("count of {rel}: {e}"))?;
         }
         Ok(total)
     }
@@ -107,10 +105,10 @@ impl GraphStore {
         Ok(listed.rows.into_iter().flatten().collect())
     }
 
-    /// `(graph edges, per-site target rows)`. A table that cannot be queried
-    /// counts as empty, as `edge_count` always has: a graph written by an older
-    /// schema legitimately lacks some tables, so a failed count cannot be told
-    /// from an absent table and the totals are a floor on a damaged graph.
+    /// `(graph edges, per-site target rows)`. Query failures are skipped,
+    /// which accommodates tables absent from older schemas but can undercount
+    /// a damaged graph. If a query succeeds but returns no count or an invalid
+    /// count, return an error instead of reporting a partial total.
     fn rel_row_counts(&self) -> Result<(u64, u64), String> {
         let (mut edges, mut targets) = (0_u64, 0_u64);
         for &(rel, from, _) in REL_TABLES {
@@ -118,10 +116,7 @@ impl GraphStore {
             let Ok(mut result) = self.run(&cypher) else {
                 continue;
             };
-            let Some(row) = result.next() else {
-                continue;
-            };
-            let rows = value_to_u64(&row[0]);
+            let rows = count_result(result.next()).map_err(|e| format!("count of {rel}: {e}"))?;
             match rel_count_class(rel, from) {
                 RelCountClass::GraphEdge => edges += rows,
                 RelCountClass::CallSiteTarget => targets += rows,

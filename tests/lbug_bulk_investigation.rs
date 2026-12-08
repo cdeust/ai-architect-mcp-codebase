@@ -38,7 +38,7 @@ fn probe_1_prepared_statement_with_single_params() {
         .expect("execute must succeed");
     }
     let mut r = conn.query("MATCH (p:P) RETURN count(p);").unwrap();
-    let row = r.next().unwrap();
+    let row = r.next().expect("count row").expect("decoded count");
     assert_eq!(row[0], Value::Int64(3));
 }
 
@@ -77,7 +77,7 @@ fn probe_2_unwind_list_of_structs_to_create_nodes() {
     match conn.execute(&mut stmt, vec![("rows", list)]) {
         Ok(_) => {
             let mut r = conn.query("MATCH (p:P) RETURN count(p);").unwrap();
-            let row = r.next().unwrap();
+            let row = r.next().expect("count row").expect("decoded count");
             assert_eq!(row[0], Value::Int64(100), "UNWIND list-of-structs WORKED");
         }
         Err(e) => panic!("UNWIND execute FAILED with LogicalType::Any list: {e}"),
@@ -154,7 +154,7 @@ fn probe_4_unwind_for_edges_with_match_and_create() {
     match conn.execute(&mut stmt, vec![("rows", list)]) {
         Ok(_) => {
             let mut r = conn.query("MATCH ()-[r:R]->() RETURN count(r);").unwrap();
-            let row = r.next().unwrap();
+            let row = r.next().expect("count row").expect("decoded count");
             assert_eq!(row[0], Value::Int64(19), "UNWIND edge-bulk WORKED");
         }
         Err(e) => panic!("UNWIND edge execute FAILED: {e}"),
@@ -200,7 +200,10 @@ fn probe_6_multi_statement_single_call() {
     let dt = t0.elapsed();
     eprintln!("500 CREATEs concatenated: {:?}", dt);
     let mut r = conn.query("MATCH (p:P) RETURN count(p);").unwrap();
-    assert_eq!(r.next().unwrap()[0], Value::Int64(500));
+    assert_eq!(
+        r.next().expect("count row").expect("decoded count")[0],
+        Value::Int64(500)
+    );
 }
 
 #[test]
@@ -292,7 +295,10 @@ fn probe_8_prepared_in_explicit_transaction() {
         dt.as_secs_f64() * 1000.0 / 199.0
     );
     let mut r = conn.query("MATCH ()-[r:R]->() RETURN count(r);").unwrap();
-    assert_eq!(r.next().unwrap()[0], Value::Int64(199));
+    assert_eq!(
+        r.next().expect("count row").expect("decoded count")[0],
+        Value::Int64(199)
+    );
 }
 
 #[test]
@@ -343,5 +349,8 @@ fn probe_9_unwind_edges_in_one_execute() {
         dt.as_secs_f64() * 1000.0 / 199.0
     );
     let mut r = conn.query("MATCH ()-[r:R]->() RETURN count(r);").unwrap();
-    assert_eq!(r.next().unwrap()[0], Value::Int64(199));
+    assert_eq!(
+        r.next().expect("count row").expect("decoded count")[0],
+        Value::Int64(199)
+    );
 }

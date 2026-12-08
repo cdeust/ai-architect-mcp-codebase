@@ -113,8 +113,16 @@ alone before its merge; the three systems run after it.
 
 ### Other MCP hosts
 
+On Windows x86-64, use the [verified release binary or the Windows-specific
+Cargo command](docs/install.md#windows-x86-64). On macOS and Linux:
+
 ```bash
-cargo install ai-architect-mcp-codebase
+cargo install --locked ai-architect-mcp-codebase
+```
+
+Once the binary is on your `PATH`:
+
+```bash
 ai-architect-mcp-codebase install          # writes the MCP entry for each detected host
 ```
 

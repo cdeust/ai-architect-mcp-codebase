@@ -114,6 +114,9 @@ class NativeReleasePin(unittest.TestCase):
             encoding="utf-8",
         )
 
+        (self.root / "fuzz").mkdir()
+        shutil.copyfile(self.root / "Cargo.lock", self.root / "fuzz/Cargo.lock")
+
     def set_pin(self, value):
         (self.root / ".cargo/config.toml").write_text(
             "[env]\n" + (f'LBUG_VERSION = "{value}"\n' if value is not None else ""),
@@ -158,6 +161,13 @@ class NativeReleasePin(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "LBUG_VERSION"):
             self.run_gate()
 
+    def test_fuzz_lock_drift_fails_even_when_root_and_native_pin_match(self):
+        self.set_pin("0.21.2")
+        lock = self.root / "fuzz/Cargo.lock"
+        lock.write_text(lock.read_text().replace("0.21.2", "0.18.3"), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "fuzz/Cargo.lock"):
+            self.run_gate()
+
     def test_matching_lock_and_native_upgrade_is_accepted(self):
         self.set_pin("0.22.0")
         lock = self.root / "Cargo.lock"
@@ -168,6 +178,7 @@ class NativeReleasePin(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        shutil.copyfile(lock, self.root / "fuzz/Cargo.lock")
         self.run_gate()
 
 
