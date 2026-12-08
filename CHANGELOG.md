@@ -38,6 +38,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On orderly stdio shutdown, the server closes its cached graph handles before the native engine tears down thread-local state. The normal checkpoint still runs; EOF and a failed stdin read both release the session cache.
+
 - LadybugDB 0.23.1: the graph store propagates a row conversion error without returning a partial result. Graph counts reject a missing or invalid count instead of interpreting it as zero. The distribution gate checks that the native engine pin matches both the server and fuzz lockfiles. Both locks move to rust_decimal 1.43 (no rkyv 0.7), serde_json 1.0.157 and non-yanked transitives. **Before opening an existing graph with this version, see the [cold backup and rollback note](docs/install.md#upgrading-an-existing-ladybugdb-graph-from-0223-to-0231).**
 
 - **A Python method call on a local built from a class of the file binds to the base that defines the method (#444).** `c = Child(); c.run(3)` with `class Child(Base)` and `run` defined on `Base` only stayed unresolved as soon as another class owned `run`: `parser::spec::py_receiver` emitted a hint only when the constructed class's own body bound the method. The hint now follows the base chain the file declares: when the class does not bind `m` and exactly one class among its bases and their bases binds it, exactly once, the hint names that class and the resolver binds its `m`. Two ancestors binding `m` decline (the MRO order would decide), as do every refusal that already applied to the chain (decorator, class keyword, `__new__`/`__getattribute__`, a base the file cannot see, a written attribute `m` or `__class__`). A diamond that reaches the same class twice no longer declines.

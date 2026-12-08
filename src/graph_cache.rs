@@ -281,6 +281,14 @@ pub fn open_cached(path: &Path) -> Result<Rc<GraphStore>, String> {
     CACHE.with(|c| c.borrow_mut().get(path))
 }
 
+/// Release this server thread's own handles once the stdio loop has stopped.
+/// The normal database destructor checkpoints the graph. Defer neither that
+/// work nor the release of its C++ dependencies to thread-local teardown.
+/// Drop outside the borrow, as a native close may call into other code.
+pub(super) fn close_at_session_end() {
+    drop(CACHE.with(|c| std::mem::take(&mut c.borrow_mut().entries)));
+}
+
 /// Drops the cached handle of the graph at `path`, or refuses. Called before
 /// anything opens, rewrites or removes that graph (issue #352, see
 /// `graph_store::handles`): a handle kept across a write closes on stale pages
