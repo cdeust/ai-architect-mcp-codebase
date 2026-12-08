@@ -46,14 +46,50 @@ printf '%s\n' \
 
 ## Install the binary
 
+On Windows x86-64, follow the [Windows instructions below](#windows-x86-64).
+On macOS and Linux:
+
 ```bash
-cargo install ai-architect-mcp-codebase   # installs into ~/.cargo/bin
+cargo install --locked ai-architect-mcp-codebase   # installs into ~/.cargo/bin
 ```
 
 The commands below assume `~/.cargo/bin` is on your `PATH`. GUI hosts
 (Cursor, Windsurf, VS Code) may not inherit your shell `PATH`; in their JSON
 configs, replace `ai-architect-mcp-codebase` with the output of
-`which ai-architect-mcp-codebase`.
+`which ai-architect-mcp-codebase` (`Get-Command ai-architect-mcp-codebase`
+on Windows; use its `Source` property).
+
+### Windows x86-64
+
+For Claude Code, the [plugin](#claude-code-plugin) installs and verifies the
+binary automatically. For other hosts, prefer the `windows-x86_64` archive from
+[GitHub Releases](https://github.com/cdeust/ai-architect-mcp-codebase/releases).
+Verify its checksum and Sigstore attestation before extracting it. Put
+`ai-architect-mcp-codebase.exe` on your `PATH`, or register its absolute path.
+
+To compile the registry package instead, use the x64 MSVC developer PowerShell
+with Rust and the engine's native build dependencies installed. Cargo registry
+installs do not read this repository's `.cargo/config.toml`. Use a matching
+pair from the Codebase release's tag and its `Cargo.lock` entry for `lbug`, as
+in the v0.15.0 example below. Set `NOMINMAX` explicitly when that release locks
+lbug 0.23.1; the definition is also safe with the older wrapper. Do not select
+0.23.1 for a Codebase release whose lockfile names a different engine.
+
+```powershell
+$codebaseVersion = '0.15.0'
+$engineVersion = '0.21.2'
+$oldCL = $env:CL
+$oldEngine = $env:LBUG_VERSION
+try {
+    $env:CL = if ($null -eq $oldCL) { '/DNOMINMAX' } else { "/DNOMINMAX $oldCL" }
+    $env:LBUG_VERSION = $engineVersion
+    cargo install --locked --version "=$codebaseVersion" ai-architect-mcp-codebase
+    if ($LASTEXITCODE -ne 0) { throw "Cargo install failed ($LASTEXITCODE)" }
+} finally {
+    $env:CL = $oldCL
+    $env:LBUG_VERSION = $oldEngine
+}
+```
 
 ## Automatic host configuration
 
@@ -157,10 +193,10 @@ The flag skips only the release-binary digest verification (`sha256sum`
 against the cached or pinned digest) and, for a fresh install, the download
 and Sigstore provenance check, for that one launch. The `Cargo.toml` and
 `plugin.json` presence checks still run and still fail if either file is
-missing. A plain source checkout still gets the freshness rebuild
-(`cargo build --release` when `src/` is newer than the binary). For the
-live-mount layout nothing rebuilds the binary; the bootstrap uses the
-already-built binary the symlink resolves to, as it is.
+missing. A plain source checkout still rebuilds when sources or the Cargo
+configuration are newer than the binary. In the live-mount layout the bootstrap
+uses the already-built executable the symlink resolves to. If it is missing or
+not executable, build it in its source checkout; the cache never rebuilds it.
 
 The flag is an explicit opt-in that the user sets, and packaged
 metadata cannot trigger it. An attacker who can already write to your plugin
@@ -266,11 +302,10 @@ command = "ai-architect-mcp-codebase"
 args = ["--profile", "core"]
 ```
 
-Or install the packaged Codex plugin and its three matching skills from this
-repository's marketplace:
+Or [install the binary](#install-the-binary), then add the packaged Codex
+plugin and its three matching skills from this repository's marketplace:
 
 ```bash
-cargo install ai-architect-mcp-codebase
 codex plugin marketplace add cdeust/ai-architect-mcp-codebase
 codex plugin add ai-architect-mcp-codebase@ai-architect-mcp-codebase
 ```
@@ -339,13 +374,18 @@ async with MCPServerStdio(
 Before the first 0.23.1 session, stop every server or client with the graph open
 and make a cold backup of the **entire index output directory**, including
 the database, its sidecar files and the index manifest. Keep that copy
-untouched until you have verified the upgrade. If you have original runtime
-traces, retain them too.
+untouched and verify the upgrade on a separate copy. If you have original
+runtime traces, retain them too.
 
-The new engine reads the old format (49), but a checkpoint written by 0.23.1
-uses format 53, which 0.22.3 cannot read. To roll back, stop the new server
-and restore the whole cold backup before starting the old version. Switching
-the binary alone is not a rollback. A fresh index from source does not
-reconstruct runtime-only edges or observation counts from `ingest_traces`,
-and observations received since the backup need to be replayed from their
-original traces. Do not mix sidecars between the two copies.
+The upgrade test used a graph written by the development build with lbug
+0.22.3 (format 49). The 0.23.1 engine reads that graph, but a checkpoint it
+writes uses format 53, which 0.22.3 cannot read. The published plugin v0.15.0
+used lbug 0.21.2, not 0.22.3. Direct upgrades from 0.21.2 and earlier were not
+verified by that test; do not assume the same format or compatibility.
+
+To roll back, stop the new server and restore the whole cold backup before
+starting the exact version that wrote it. Switching the binary alone is not
+a rollback. A fresh index from source does not reconstruct runtime-only edges
+or observation counts from `ingest_traces`, and observations received since
+the backup need to be replayed from their original traces. Do not mix sidecars
+between the two copies.

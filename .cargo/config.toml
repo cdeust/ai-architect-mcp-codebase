@@ -48,3 +48,14 @@ AP_LBUG_TEST_MAX_DB_SIZE = "4294967296"
 # LBUG_VERSION changes its native cache namespace and triggers a rebuild.
 # check_distribution_identity.py requires this value to match Cargo.lock.
 LBUG_VERSION = "0.23.1"
+
+# LadybugDB/ladybug-rust#63 / upstream fix #64: the published 0.23.1 C++
+# shim includes Windows headers before calling numeric_limits<uint64_t>::max().
+# CL is an MSVC driver default; native Unix compilers ignore it. Unlike
+# CXXFLAGS, it does not change cc-rs's default warning flags. MSVC prepends
+# CL, so explicit command-line options retain precedence. Cargo leaves an
+# existing CL untouched: if you set CL yourself, include /DNOMINMAX in it.
+# https://learn.microsoft.com/en-us/cpp/build/reference/cl-environment-variables
+# Remove when the locked lbug release contains upstream's shim fix:
+# https://github.com/LadybugDB/ladybug-rust/pull/64
+CL = "/DNOMINMAX"

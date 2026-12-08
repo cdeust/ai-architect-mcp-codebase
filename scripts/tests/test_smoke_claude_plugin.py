@@ -3,8 +3,12 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -197,6 +201,106 @@ class SmokeTests(unittest.TestCase):
         ):
             with self.subTest(result=result), self.assertRaises(SystemExit):
                 smoke.check_health(result, 3)
+
+
+class SourceCheckoutBuild(unittest.TestCase):
+    def fixture(self, base):
+        plugin, project = base / "plugin with spaces", base / "project"
+        for path, cl in ((plugin, "/DNOMINMAX"), (project, "/DWRONG_PROJECT")):
+            (path / ".cargo").mkdir(parents=True)
+            (path / ".cargo/config.toml").write_text(f'[env]\nCL = "{cl}"\n')
+        for name in ("bin", ".claude-plugin", "src"):
+            (plugin / name).mkdir()
+        for name in (".git", "Cargo.lock"):
+            (plugin / name).touch()
+        for name in (
+            "Cargo.toml",
+            "bin/ensure-binary.sh",
+            "bin/launch-plugin.sh",
+            ".claude-plugin/plugin.json",
+        ):
+            shutil.copy2(smoke.ROOT / name, plugin / name)
+        tools = base / "tools"
+        tools.mkdir()
+        (tools / "uname").write_text("#!/bin/sh\necho MINGW64_NT-10.0\n")
+        (tools / "cargo").write_text(
+            "#!/bin/sh\nset -eu\n"
+            'test "$*" = "build --release --quiet"\n'
+            "grep -Fq /DNOMINMAX .cargo/config.toml\n"
+            'printf "%s\\n" "$PWD" >> "$BUILD_LOG"\n'
+            "mkdir -p target/release\n"
+            'printf "#!/bin/sh\\npwd\\n" > target/release/ai-architect-mcp-codebase.exe\n'
+            "chmod +x target/release/ai-architect-mcp-codebase.exe\n"
+        )
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        return (
+            plugin,
+            project,
+            {
+                **os.environ,
+                "CLAUDE_PLUGIN_ROOT": str(plugin),
+                "AI_ARCHITECT_SOURCE_CHECKOUT": "1",
+                "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+                "BUILD_LOG": str(base / "builds"),
+            },
+        )
+
+    def test_build_uses_checkout_config_and_server_keeps_callers_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin, project, env = self.fixture(Path(directory).resolve())
+            command = ["bash", str(plugin / "bin/launch-plugin.sh")]
+            for builds in (1, 1, 2):
+                if builds == 2:
+                    # Only the config is newer than the existing binary.
+                    binary = plugin / "target/release/ai-architect-mcp-codebase.exe"
+                    for name in ("src", "Cargo.lock", "Cargo.toml"):
+                        os.utime(plugin / name, (0, 0))
+                    os.utime(binary, (0, 0))
+                result = subprocess.run(
+                    command, cwd=project, env=env, capture_output=True, text=True
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(Path(result.stdout.strip()).resolve(), project)
+                lines = Path(env["BUILD_LOG"]).read_text().splitlines()
+                self.assertEqual(
+                    [Path(cwd).resolve() for cwd in lines], [plugin] * builds
+                )
+
+    def test_live_mount_does_not_build_in_the_marketplace_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            cache, checkout, env = self.fixture(base)
+            (cache / ".git").unlink()
+            (checkout / ".git").touch()
+            binary = checkout / "built binary.exe"
+            binary.write_text("#!/bin/sh\npwd\n")
+            binary.chmod(0o755)
+            os.utime(binary, (0, 0))
+            link = cache / "target/release/ai-architect-mcp-codebase.exe"
+            link.parent.mkdir(parents=True)
+            link.symlink_to(binary)
+            cmd = ["bash", str(cache / "bin/launch-plugin.sh")]
+            for state in ("executable", "non-executable", "missing"):
+                with self.subTest(state=state):
+                    if state == "non-executable":
+                        binary.chmod(0o644)
+                    elif state == "missing":
+                        binary.unlink()
+                    result = subprocess.run(
+                        cmd, cwd=checkout, env=env, capture_output=True, text=True
+                    )
+                    self.assertIn("live-mounted dev symlink", result.stderr)
+                    self.assertFalse(Path(env["BUILD_LOG"]).exists())
+                    if state == "executable":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(
+                            Path(result.stdout.strip()).resolve(), checkout
+                        )
+                    else:
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn("missing or not executable", result.stderr)
+                        self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":

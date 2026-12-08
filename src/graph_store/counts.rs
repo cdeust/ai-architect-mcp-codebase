@@ -105,10 +105,10 @@ impl GraphStore {
         Ok(listed.rows.into_iter().flatten().collect())
     }
 
-    /// `(graph edges, per-site target rows)`. A table that cannot be queried
-    /// counts as empty, as `edge_count` always has: a graph written by an older
-    /// schema legitimately lacks some tables, so a failed count cannot be told
-    /// from an absent table and the totals are a floor on a damaged graph.
+    /// `(graph edges, per-site target rows)`. Query failures are skipped,
+    /// which accommodates tables absent from older schemas but can undercount
+    /// a damaged graph. If a query succeeds but returns no count or an invalid
+    /// count, return an error instead of reporting a partial total.
     fn rel_row_counts(&self) -> Result<(u64, u64), String> {
         let (mut edges, mut targets) = (0_u64, 0_u64);
         for &(rel, from, _) in REL_TABLES {
