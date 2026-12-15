@@ -192,6 +192,14 @@ def disk_mib(path: Path) -> float:
     return sum(f.stat().st_blocks * 512 for f in files) / 2**20
 
 
+def maxrss_mib(ru_maxrss: int, platform: str = sys.platform) -> float:
+    """Convert wait4/getrusage's resident set to MiB on Linux and macOS."""
+    # Linux getrusage(2): https://man7.org/linux/man-pages/man2/getrusage.2.html
+    # Darwin takes resident_size_max in bytes:
+    # https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_resource.c#L1790
+    return ru_maxrss / (2**20 if platform == "darwin" else 2**10)
+
+
 def run_server(command: list[str], payload: str, environment: dict) -> tuple[int, str, str, float]:
     """Post: (exit status, stdout, stderr, peak RSS in MiB) of `command` fed
     `payload`.
@@ -233,8 +241,7 @@ def run_server(command: list[str], payload: str, environment: dict) -> tuple[int
     process.returncode = os.waitstatus_to_exitcode(status)
     for reader in readers:
         reader.join()
-    # ru_maxrss is KiB on Linux, the only platform the e2e job runs on.
-    return process.returncode, streams.get("out", ""), streams.get("err", ""), usage.ru_maxrss / 1024
+    return process.returncode, streams.get("out", ""), streams.get("err", ""), maxrss_mib(usage.ru_maxrss)
 
 
 def measure(binary: Path, corpus: Path, work: Path) -> Cost:
@@ -252,7 +259,7 @@ def measure(binary: Path, corpus: Path, work: Path) -> Cost:
     body = index_result(stdout)
     graph = Path(body.get("graph_path") or output_dir / "graph")
     disk = disk_mib(graph)
-    clone_mib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
+    clone_mib = maxrss_mib(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
     print(
         f"django {DJANGO_TAG}: {body.get('files_indexed')} files, "
         f"{body.get('node_count')} nodes, {body.get('edge_count')} edges, "

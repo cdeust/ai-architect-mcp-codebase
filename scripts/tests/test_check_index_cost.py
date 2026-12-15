@@ -1,5 +1,6 @@
 """check_index_cost.py holds the README's indexing-cost row to a re-measurement (#448)."""
 
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,9 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 ROOT = SCRIPTS.parent
@@ -98,6 +102,13 @@ class IndexResult(unittest.TestCase):
             gate.index_result("")
 
 
+class ResidentSet(unittest.TestCase):
+    def test_linux_reports_kibibytes_and_macos_reports_bytes(self):
+        for platform, reported in (("linux", 32 * 2**10), ("darwin", 32 * 2**20)):
+            with self.subTest(platform=platform):
+                self.assertEqual(gate.maxrss_mib(reported, platform), 32.0)
+
+
 class RunServer(unittest.TestCase):
     def test_reads_the_peak_of_the_server_and_not_of_an_earlier_larger_child(self):
         # An earlier child that touches 200 MiB, as the clone might.
@@ -114,6 +125,25 @@ class RunServer(unittest.TestCase):
         )
         self.assertEqual(status, 1)
         self.assertIn("boom", err)
+
+
+class Measure(unittest.TestCase):
+    def test_server_peak_is_used_and_child_peak_is_only_diagnostic(self):
+        message = {"jsonrpc": "2.0", "id": 2, "result": {"content": [{
+            "type": "text",
+            "text": json.dumps({"node_count": 4}),
+        }]}}
+        reported_child = 64 * (2**20 if sys.platform == "darwin" else 2**10)
+        out = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch.object(gate, "run_server", return_value=(0, json.dumps(message), "", 32.0)),
+            patch.object(gate.resource, "getrusage", return_value=SimpleNamespace(ru_maxrss=reported_child)),
+            redirect_stdout(out),
+        ):
+            result = gate.measure(Path("server"), Path("corpus"), Path(work))
+        self.assertEqual(result.rss_mib, 32.0)
+        self.assertIn("32 MiB peak RSS (server; largest child of this process 64 MiB)", out.getvalue())
 
 
 class DiskMib(unittest.TestCase):
