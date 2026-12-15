@@ -174,7 +174,6 @@ fn analyze_envelope(
     index: &index_phase::IndexPhase,
     derived: &seal::Derived,
     lsp_result: &LspOutcome,
-    total_ms: u64,
 ) -> Value {
     json!({
         "stage": 3,
@@ -188,7 +187,6 @@ fn analyze_envelope(
         "search_index": derived.search_index,
         "lsp_resolve": lsp_result.counts(),
         "lsp_status": lsp_result.status(),
-        "total_elapsed_ms": total_ms,
     })
 }
 
@@ -210,17 +208,14 @@ pub(crate) fn do_analyze_codebase(arguments: &Value) -> Result<Value, String> {
         None => derive(&req, &mut index_result)?,
     };
 
-    let mut response = analyze_envelope(
-        &index_result,
-        &derived,
-        &lsp_result,
-        total_start.elapsed().as_millis() as u64,
-    );
+    let mut response = analyze_envelope(&index_result, &derived, &lsp_result);
     response["coverage"] = crate::indexing_handlers::coverage_summary(&index_result.coverage);
     let wrote_sidecars = sidecar_err.is_none();
     report_sidecar_error(&mut response, sidecar_err);
     // Last: every handle on the graph is closed, `graph_totals` included.
     seal::write(&req, &index_result, &derived, wrote_sidecars);
+    // Include graph totals, coverage and the final seal in the server time.
+    response["total_elapsed_ms"] = json!(total_start.elapsed().as_millis() as u64);
     Ok(response)
 }
 

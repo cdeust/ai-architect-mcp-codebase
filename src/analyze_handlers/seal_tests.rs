@@ -178,3 +178,27 @@ fn a_seal_that_is_not_json_is_not_used() {
     fs::write(seal_path(&out.join("graph")), b"{ torn").expect("tear seal");
     assert!(!reused(&analyze(&repo, &out, json!({}))));
 }
+
+#[test]
+fn a_missing_search_index_is_rebuilt_before_the_next_reuse() {
+    let (repo, out, _keep) = fixture();
+    let first = analyze(&repo, &out, json!({}));
+    let index = out.join(crate::search::SEARCH_INDEX_DIR);
+    fs::rename(&index, out.join("old_index")).expect("move index aside");
+    let rebuilt = analyze(&repo, &out, json!({}));
+    assert!(!reused(&rebuilt), "the previous index is gone");
+    assert!(index.join("bm25/meta.json").is_file());
+    assert_eq!(counts(&rebuilt), counts(&first));
+    assert!(reused(&analyze(&repo, &out, json!({}))));
+}
+
+#[test]
+fn an_index_with_changed_content_is_not_reused() {
+    let (repo, out, _keep) = fixture();
+    analyze(&repo, &out, json!({}));
+    let index = out.join(crate::search::SEARCH_INDEX_DIR);
+    fs::write(index.join("marker"), b"one").expect("add a file");
+    assert!(!reused(&analyze(&repo, &out, json!({}))));
+    fs::write(index.join("marker"), b"two").expect("same size, different bytes");
+    assert!(!reused(&analyze(&repo, &out, json!({}))));
+}

@@ -38,6 +38,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An unchanged refresh rebuilds a missing or changed search index (#443).** The existing analysis seal also checks the search files by content, once per successful reuse, without hashing the database. The server timer includes graph totals and the final seal. The `second_call` benchmark ranks rounds and calculates speedup by the client's wait, and does not charge a reused search index its previous build time.
+
 - On orderly stdio shutdown, the server closes its cached graph handles before the native engine tears down thread-local state. The normal checkpoint still runs; EOF and a failed stdin read both release the session cache.
 
 - LadybugDB 0.23.1: the graph store propagates a row conversion error without returning a partial result. A successful count query that returns a missing or invalid count now fails at the graph-store boundary. Existing skips on query failure (including absent tables) and the PRD summary's zero fallback are unchanged. The graph cache closes an unborrowed stale handle before reopening the same database. It refuses to refresh a borrowed stale handle or to evict a borrowed handle when all cache slots are in use. The distribution gate checks that the native engine pin matches both the server and fuzz lockfiles. Both locks move to rust_decimal 1.43 (no rkyv 0.7), serde_json 1.0.157 and non-yanked transitives. Windows x86-64 MSVC builds define `NOMINMAX` for the published Rust wrapper until [the upstream shim fix](https://github.com/LadybugDB/ladybug-rust/pull/64) ships. **Before opening an existing graph with this version, see the [cold backup and rollback note](docs/install.md#upgrading-an-existing-ladybugdb-graph-from-0223-to-0231).**

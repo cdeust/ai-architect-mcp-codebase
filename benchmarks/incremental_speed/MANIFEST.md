@@ -235,9 +235,13 @@ speaks MCP over its stdio as a client does, and calls `analyze_codebase` three
 times with the same `path` and `output_dir`: the first call builds the graph
 (`index.mode` = `full`), the next two find nothing changed and refresh it
 (`incremental`, 0 files re-parsed). Each round starts from an empty
-`output_dir`; the minimum of 3 rounds is kept per call. `total_ms` is the
-server's `total_elapsed_ms`; `rest_ms` is that total less the search phase and,
-on a refresh, the index phase, so on a refresh it is resolve plus cluster.
+`output_dir`; the minimum client wait (`wall_ms`) of 3 rounds is kept per call.
+The ratio uses that wait. `total_ms` is the server's `total_elapsed_ms`;
+`rest_ms` is that total less search time (zero when reused) and, on a
+refresh, index time. It includes graph totals and the seal.
+
+The historical results below predate phase reuse. They selected and divided
+by server time, not client time, and are not measurements of the current code.
 
 - **Hardware:** Linux x86_64, 4 CPUs (cloud container), 15 GiB.
 - **Toolchain:** rustc 1.95.0 (`rust-toolchain.toml`), lbug built from source

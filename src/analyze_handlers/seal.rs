@@ -25,7 +25,9 @@
 //!    file (changed, added, deleted or renamed);
 //! 5. that refresh wrote the same Cargo facts the sealed resolve ran against,
 //!    and every write landed: a `Cargo.toml` edit moves them without moving a
-//!    file the walk lists (`CargoFacts::digest`).
+//!    file the walk lists (`CargoFacts::digest`);
+//! 6. the search index still has the same files and bytes. Unlike graph
+//!    writers, a moved or edited search index does not withdraw the seal.
 //!
 //! Otherwise the phases run as before. The seal is taken (read, then removed)
 //! before phase 1, so an analysis that fails or is killed leaves none.
@@ -37,9 +39,12 @@ use crate::indexer::manifest::{
     hash_bytes, manifest_path, read_regular_capped, MAX_MANIFEST_BYTES,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::path::Path;
 
 /// The seal's format; a seal of another version is not read.
-const SCHEMA: u64 = 1;
+const SCHEMA: u64 = 2;
 
 /// A seal holds three digests and three small blocks of counts: well under a
 /// kilobyte. Over this bound it is not read, and the phases run.
@@ -50,6 +55,9 @@ pub(super) struct Derived {
     pub(super) resolve: Value,
     pub(super) cluster: Value,
     pub(super) search_index: Value,
+    /// Present only on reuse, after validation. Do not reread the same files
+    /// on the final write, or bless a change since the validation.
+    search_sha256: Option<String>,
 }
 
 impl Derived {
@@ -61,6 +69,7 @@ impl Derived {
         search_index_result: &crate::search::SearchIndexResult,
     ) -> Self {
         Derived {
+            search_sha256: None,
             resolve: json!({
                 "phase": "static",
                 "total_edges": resolve_result.total_edges,
@@ -84,7 +93,7 @@ impl Derived {
     }
 }
 
-/// A seal that passed conditions 1 to 3; `reuse` checks 4 and 5.
+/// A seal that passed conditions 1 to 3; `reuse` checks 4 to 6.
 pub(super) struct Prior {
     cargo_facts_sha256: String,
     derived: Derived,
@@ -119,18 +128,20 @@ pub(super) fn take(req: &AnalyzeRequest) -> Result<Option<Prior>, String> {
     })
 }
 
-/// Conditions 4 and 5: the sealed results, marked reused, or `None`.
+/// Conditions 4 to 6: the sealed results, marked reused, or `None`.
 pub(super) fn reuse(prior: Option<Prior>, index: &IndexPhase) -> Option<Derived> {
     let prior = prior?;
     let unchanged = index.touched == Some(0);
     let same_facts = index.cargo_facts_digest.as_deref() == Some(&*prior.cargo_facts_sha256);
-    (unchanged && same_facts).then(|| {
-        let mut d = prior.derived;
-        for block in [&mut d.resolve, &mut d.cluster, &mut d.search_index] {
-            block["reused"] = json!(true);
-        }
-        d
-    })
+    let mut d = prior.derived;
+    if !unchanged || !same_facts || d.search_sha256.as_ref()? != &search_digest(&index.graph_path)?
+    {
+        return None;
+    }
+    for block in [&mut d.resolve, &mut d.cluster, &mut d.search_index] {
+        block["reused"] = json!(true);
+    }
+    Some(d)
 }
 
 /// Writes the seal for a finished analysis. Call it last, once every handle on
@@ -150,6 +161,13 @@ pub(super) fn write(
     let (Some(facts), Some(manifest)) = (&index.cargo_facts_digest, manifest_digest(req)) else {
         return;
     };
+    let Some(search) = derived
+        .search_sha256
+        .clone()
+        .or_else(|| search_digest(&index.graph_path))
+    else {
+        return;
+    };
     let strip = |v: &Value| {
         let mut v = v.clone();
         if let Some(o) = v.as_object_mut() {
@@ -162,13 +180,14 @@ pub(super) fn write(
         "server_version": env!("CARGO_PKG_VERSION"),
         "resolution_param_bits": req.gamma.to_bits(),
         "manifest_sha256": manifest,
+        "search_sha256": search,
         "cargo_facts_sha256": facts,
         "resolve": strip(&derived.resolve),
         "cluster": strip(&derived.cluster),
         "search_index": strip(&derived.search_index),
     });
     let path = seal_path(&req.graph_dir);
-    if let Err(e) = std::fs::write(&path, seal.to_string()) {
+    if let Err(e) = crate::atomic_file::write_json_atomic(&path, &seal) {
         eprintln!("[ap] analysis seal {} not written: {e}", path.display());
     }
 }
@@ -180,9 +199,58 @@ fn manifest_digest(req: &AnalyzeRequest) -> Option<String> {
         .map(|(bytes, _)| hash_bytes(&bytes))
 }
 
+/// The graph store already withdraws the seal before every graph write.
+/// Only the separately persisted search index needs a content fingerprint.
+/// Use raw path bytes, sorted and length-prefixed, plus a fixed-size digest
+/// per file. Missing, unreadable or non-regular entries preclude reuse.
+fn search_digest(graph: &Path) -> Option<String> {
+    let root = crate::search::resolve_search_index_dir(graph)?;
+    let mut pending = vec![root.clone()];
+    let mut files = Vec::new();
+    while let Some(path) = pending.pop() {
+        let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        if kind.is_dir() {
+            for entry in std::fs::read_dir(path).ok()? {
+                pending.push(entry.ok()?.path());
+            }
+        } else if kind.is_file() {
+            files.push(path);
+        } else {
+            return None;
+        }
+    }
+    if files.is_empty() {
+        return None;
+    }
+    files.sort_unstable();
+    let mut records = Vec::new();
+    let mut buffer = vec![0_u8; 1 << 16];
+    for path in files {
+        let name = path
+            .strip_prefix(&root)
+            .ok()?
+            .as_os_str()
+            .as_encoded_bytes();
+        records.extend_from_slice(&(name.len() as u64).to_le_bytes());
+        records.extend_from_slice(name);
+        let mut file = std::fs::File::open(path).ok()?;
+        let mut hasher = Sha256::new();
+        loop {
+            let n = file.read(&mut buffer).ok()?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buffer[..n]);
+        }
+        records.extend_from_slice(&hasher.finalize());
+    }
+    Some(hash_bytes(&records))
+}
+
 fn derived_from(seal: &Value) -> Option<Derived> {
     let block = |key: &str| seal.get(key).filter(|v| v.is_object()).cloned();
     Some(Derived {
+        search_sha256: Some(seal["search_sha256"].as_str()?.to_owned()),
         resolve: block("resolve")?,
         cluster: block("cluster")?,
         search_index: block("search_index")?,
