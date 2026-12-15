@@ -229,7 +229,13 @@ if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
     fi
     if [ "$source_checkout_hatch" = "yes" ]; then
         err "bootstrap verification skipped (source-checkout mode)"
-        [ -n "$montage_note" ] && err "$montage_note"
+        if [ -n "$montage_note" ]; then
+            err "$montage_note"
+            [ -f "$resolved_bin" ] && [ -x "$resolved_bin" ] \
+                || fatal "live-mounted dev binary is missing or not executable: $resolved_bin; build it in its source checkout"
+            # Never compile from the marketplace cache, even in developer mode.
+            exit 0
+        fi
     else
         marketplace_install="yes"
     fi
@@ -340,7 +346,7 @@ if [ ! -x "$BIN" ]; then
 elif [ -d "$SRC_DIR" ]; then
     newer=$(find "$SRC_DIR" "$MANIFEST" "$ROOT/Cargo.lock" \
                 -newer "$BIN" -print -quit 2>/dev/null || true)
-    if [ -n "$newer" ]; then
+    if [ -n "$newer" ] || [ "$ROOT/.cargo/config.toml" -nt "$BIN" ]; then
         needs_build="stale"
     fi
 fi
@@ -360,7 +366,9 @@ if [ "$(uname -s)" = "Linux" ]; then
     # collide with lbug's. Needs cmake, pkg-config and libzstd-dev.
     export LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1
 fi
-if cargo build --release --quiet --manifest-path "$MANIFEST" >&2; then
+# Cargo discovers .cargo/config.toml from its working directory, not from
+# --manifest-path. Build at our checkout root, never the project being indexed.
+if (cd -- "$ROOT" && cargo build --release --quiet) >&2; then
     [ -x "$BIN" ] || fatal "cargo succeeded but $BIN is not executable"
     err "source build complete"
 else

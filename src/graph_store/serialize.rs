@@ -238,11 +238,3 @@ pub(crate) fn value_to_string(v: &Value) -> String {
         _ => format!("{v:?}"),
     }
 }
-
-pub(crate) fn value_to_u64(v: &Value) -> u64 {
-    match v {
-        Value::Int64(n) => *n as u64,
-        Value::UInt64(n) => *n,
-        _ => 0,
-    }
-}

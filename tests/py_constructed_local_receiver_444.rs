@@ -289,3 +289,77 @@ def go():
         Vec::<(String, String)>::new()
     );
 }
+
+#[test]
+fn a_local_name_is_not_a_method_of_the_enclosing_class() {
+    // A name-only lookup cannot distinguish Base from Other.
+    let inherited = "\
+class Base:
+    def run(self, n):
+        return n
+
+
+class Child(Base):
+    def helper(self):
+        run = 3
+        return run
+
+
+class Other:
+    def run(self, n):
+        return -n
+
+
+def go():
+    c = Child()
+    return c.run(3)
+";
+    let (store, _res, _root) = index_and_resolve("local", &[("shapes.py", inherited)]);
+    assert_eq!(
+        method_calls_from(&store, "shapes.py::go"),
+        bound("shapes.py::Base::run")
+    );
+    assert_eq!(
+        sites_of(&store, "shapes.py::go", "c.run"),
+        [("true".to_string(), "shapes.py::Base::run".to_string())]
+    );
+}
+
+#[test]
+fn a_conditional_override_is_not_a_proven_method_owner() {
+    // At runtime the call reaches Base.run. Without evaluating the guard,
+    // neither the override nor the base is a proven target for this gate.
+    let source = "\
+class Base:
+    def run(self, n):
+        return n
+
+
+class Child(Base):
+    if False:
+        def run(self, n):
+            return -n
+
+    def helper(self):
+        run = 3
+        return run
+
+
+def go():
+    c = Child()
+    return c.run(3)
+";
+    let (store, _res, _root) = index_and_resolve("conditional", &[("shapes.py", source)]);
+    let hints = store
+        .execute_query(
+            "MATCH (s:CallSite) WHERE s.callee_name = 'c.run' \
+             RETURN s.receiver_hint, s.receiver_hint_via",
+        )
+        .expect("read persisted hint");
+    assert_eq!(hints.rows, vec![vec![String::new(), String::new()]]);
+    assert!(method_calls_from(&store, "shapes.py::go").is_empty());
+    assert_eq!(
+        sites_of(&store, "shapes.py::go", "c.run"),
+        [("false".to_string(), String::new())]
+    );
+}

@@ -276,6 +276,26 @@ fn an_inherited_method_carries_the_one_ancestor_that_binds_it() {
             "one base",
         ),
         (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self, run):\n        return run\n"),
+            "Base",
+            "a parameter of a method is not a class binding",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    class Inner:\n        def run(self):\n            pass\n"),
+            "Base",
+            "a nested class has its own namespace",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self):\n        run = 3\n        return run\n"),
+            "Base",
+            "a local in a method is not a class binding",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self, __new__):\n        __slots__ = 1\n"),
+            "Base",
+            "method locals are neither class hooks nor slot declarations",
+        ),
+        (
             format!("class Root:\n{run}class Mid(Root):\n    pass\nclass Worker(Mid):\n    pass\n"),
             "Root",
             "a base of a base",
@@ -318,6 +338,22 @@ fn an_inherited_method_the_file_does_not_prove_carries_nothing() {
         (
             format!("class Base:\n{run}    run = other\nclass Worker(Base):\n    pass\n"),
             "the ancestor binds it twice",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    if False:\n        def run(self):\n            pass\n    def helper(self):\n        run = 3\n"),
+            "a conditional override and a method local do not prove an owner",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    @replace\n    def run(self):\n        pass\n"),
+            "a decorator can replace the method",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    run = other\n"),
+            "a class assignment shadows the inherited method",
+        ),
+        (
+            "class Base:\n    run = other\nclass Worker(Base):\n    pass\n".to_string(),
+            "a class assignment on the base is not a method",
         ),
         (
             format!(
@@ -405,6 +441,7 @@ fn every_kind_and_field_the_module_names_exists_in_the_grammar() {
             "call",
             "class_definition",
             "decorated_definition",
+            "block",
             "delete_statement",
             "wildcard_import",
         ]);
@@ -419,6 +456,7 @@ fn every_kind_and_field_the_module_names_exists_in_the_grammar() {
         "right",
         "name",
         "superclasses",
+        "body",
     ]);
     for field in fields {
         assert!(language.field_id_for_name(field).is_some(), "field {field}");

@@ -113,8 +113,16 @@ alone before its merge; the three systems run after it.
 
 ### Other MCP hosts
 
+On Windows x86-64, use the [verified release binary or the Windows-specific
+Cargo command](docs/install.md#windows-x86-64). On macOS and Linux:
+
 ```bash
-cargo install ai-architect-mcp-codebase
+cargo install --locked ai-architect-mcp-codebase
+```
+
+Once the binary is on your `PATH`:
+
+```bash
 ai-architect-mcp-codebase install          # writes the MCP entry for each detected host
 ```
 
@@ -502,7 +510,10 @@ on a 4-vCPU Linux x86_64 container:
 
 The optional full syntax tree is 94.9 % of the nodes, which is why it is off
 by default ([docs/configuration.md](docs/configuration.md#full-syntax-tree-full_ast)).
-These are single runs on one machine, not yet re-checked in CI. Tree-sitter
+These are single runs on one machine. The `e2e` job re-runs the `false` row on
+every pull request (`scripts/check_index_cost.py`): the node count must match
+exactly, and wall time, peak RSS and graph size must stay under twice the
+figures above. The `true` row is not re-run. Tree-sitter
 extracts structure without a model, and `index_codebase` is incremental by
 default.
 The procedure and the other server-side measurements, with their dates, are
