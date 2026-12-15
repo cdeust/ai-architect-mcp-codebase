@@ -340,6 +340,22 @@ fn an_inherited_method_the_file_does_not_prove_carries_nothing() {
             "the ancestor binds it twice",
         ),
         (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self, *, a=(run := 3)):\n        pass\n"),
+            "method defaults can bind a name in the class",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self) -> (run := 3):\n        pass\n"),
+            "eager return annotations can bind a name in the class (Python 3.13)",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    class Inner((run := object)):\n        pass\n"),
+            "nested class bases can bind a name in the enclosing class",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    factory = lambda a=(run := 3): a\n"),
+            "lambda defaults can bind a name in the class",
+        ),
+        (
             format!("class Base:\n{run}class Worker(Base):\n    if False:\n        def run(self):\n            pass\n    def helper(self):\n        run = 3\n"),
             "a conditional override and a method local do not prove an owner",
         ),
@@ -457,6 +473,8 @@ fn every_kind_and_field_the_module_names_exists_in_the_grammar() {
         "name",
         "superclasses",
         "body",
+        "parameters",
+        "return_type",
     ]);
     for field in fields {
         assert!(language.field_id_for_name(field).is_some(), "field {field}");

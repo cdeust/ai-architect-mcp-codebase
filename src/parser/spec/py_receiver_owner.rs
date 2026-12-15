@@ -4,6 +4,35 @@
 use super::{within, ClassFacts, FileFacts, Member};
 use std::collections::HashSet;
 
+/// Where a name occurrence lies relative to the owning class namespace.
+#[derive(Clone, Copy)]
+pub(super) enum ClassPosition {
+    Direct,
+    Indirect,
+    /// An expression evaluated in the enclosing class, such as a method
+    /// default or an eager return annotation. Parameters are not bindings
+    /// here; assignment-expression targets can be (Python 3.13).
+    Expression,
+}
+
+impl ClassPosition {
+    pub(super) fn nested(self) -> Self {
+        match self {
+            Self::Expression => Self::Expression,
+            _ => Self::Indirect,
+        }
+    }
+
+    pub(super) fn member(self, parent: &str, field: Option<&str>) -> Option<Member> {
+        match (self, parent, field) {
+            (Self::Direct, "function_definition", Some("name")) => Some(Member::Method),
+            (Self::Expression, "named_expression", Some("name")) => Some(Member::Other),
+            (Self::Expression, _, _) => None,
+            _ => Some(Member::Other),
+        }
+    }
+}
+
 /// Names whose binding on a class or one of its bases means `T(..)` may not
 /// build a plain instance of `T`, or `x.m` may not reach `T.m`.
 /// source: Python data model, sections 3.3.1 (`__new__`) and 3.3.2

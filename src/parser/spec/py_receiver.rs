@@ -80,6 +80,7 @@ const FUNCTION_KINDS: &[&str] = &["function_definition", "lambda"];
 
 #[path = "py_receiver_owner.rs"]
 mod owner;
+use owner::ClassPosition;
 
 /// A byte span `[start, end)`.
 type Span = (usize, usize);
@@ -241,16 +242,9 @@ struct Frame<'t> {
     class_body: Option<ClassPosition>,
 }
 
-#[derive(Clone, Copy)]
-enum ClassPosition {
-    Direct,
-    Indirect,
-}
-
 impl Frame<'_> {
     /// A nested def/class binds its name in the enclosing namespace, not
-    /// its parameters, locals or body. Only module-level classes can own a
-    /// method in a plain chain.
+    /// its parameters or locals. Defaults and bases evaluate there, too.
     fn child_in_class(&self, field: Option<&str>) -> Option<ClassPosition> {
         match (self.node.kind(), field) {
             ("class_definition", Some("body")) => {
@@ -259,10 +253,13 @@ impl Frame<'_> {
             ("function_definition" | "class_definition", Some("name")) | ("block", _) => {
                 self.class_body
             }
+            ("function_definition" | "lambda", Some("parameters"))
+            | ("function_definition", Some("return_type"))
+            | ("class_definition", Some("superclasses")) => {
+                self.class_body.map(|_| ClassPosition::Expression)
+            }
             ("function_definition" | "class_definition" | "lambda", _) => None,
-            // A conditional suite or decorator can bind the name, but cannot
-            // prove the method. Never promote a nested block back to Direct.
-            _ => self.class_body.map(|_| ClassPosition::Indirect),
+            _ => self.class_body.map(ClassPosition::nested),
         }
     }
 }
@@ -333,10 +330,7 @@ fn record(
                 constructor: constructed.remove(&n.id()),
                 member: f
                     .class_body
-                    .map(|position| match (position, f.parent_kind) {
-                        (ClassPosition::Direct, "function_definition") => Member::Method,
-                        _ => Member::Other,
-                    }),
+                    .and_then(|position| position.member(f.parent_kind, f.field)),
             });
         }
         "attribute" if !read => {
