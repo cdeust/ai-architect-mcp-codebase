@@ -289,3 +289,135 @@ def go():
         Vec::<(String, String)>::new()
     );
 }
+
+#[test]
+fn a_local_name_is_not_a_method_of_the_enclosing_class() {
+    // A name-only lookup cannot distinguish Base from Other.
+    let inherited = "\
+class Base:
+    def run(self, n):
+        return n
+
+
+class Child(Base):
+    def helper(self):
+        run = 3
+        return run
+
+
+class Other:
+    def run(self, n):
+        return -n
+
+
+def go():
+    c = Child()
+    return c.run(3)
+";
+    let (store, _res, _root) = index_and_resolve("local", &[("shapes.py", inherited)]);
+    assert_eq!(
+        method_calls_from(&store, "shapes.py::go"),
+        bound("shapes.py::Base::run")
+    );
+    assert_eq!(
+        sites_of(&store, "shapes.py::go", "c.run"),
+        [("true".to_string(), "shapes.py::Base::run".to_string())]
+    );
+}
+
+#[test]
+fn a_conditional_override_is_not_a_proven_method_owner() {
+    // At runtime the call reaches Base.run. Without evaluating the guard,
+    // neither the override nor the base is a proven target for this gate.
+    let source = "\
+class Base:
+    def run(self, n):
+        return n
+
+
+class Child(Base):
+    if False:
+        def run(self, n):
+            return -n
+
+    def helper(self):
+        run = 3
+        return run
+
+
+def go():
+    c = Child()
+    return c.run(3)
+";
+    let (store, _res, _root) = index_and_resolve("conditional", &[("shapes.py", source)]);
+    let hints = store
+        .execute_query(
+            "MATCH (s:CallSite) WHERE s.callee_name = 'c.run' \
+             RETURN s.receiver_hint, s.receiver_hint_via",
+        )
+        .expect("read persisted hint");
+    assert_eq!(hints.rows, vec![vec![String::new(), String::new()]]);
+    assert!(method_calls_from(&store, "shapes.py::go").is_empty());
+    assert_eq!(
+        sites_of(&store, "shapes.py::go", "c.run"),
+        [("false".to_string(), String::new())]
+    );
+}
+
+fn assert_header_binding_does_not_resolve_old_method(tag: &str, declaration: &str) {
+    // A second class with run prevents the name-only fallback from masking
+    // the hint when a class body overwrites the original Worker.run.
+    let source = format!(
+        "\
+class Worker:
+    def run(self, n):
+        return n
+
+{declaration}
+
+class Other:
+    def run(self, n):
+        return -n
+
+
+def go():
+    w = Worker()
+    return w.run(3)
+"
+    );
+    let (store, _res, _root) = index_and_resolve(tag, &[("shapes.py", &source)]);
+    let hints = store
+        .execute_query(
+            "MATCH (s:CallSite) WHERE s.callee_name = 'w.run' \
+             RETURN s.receiver_hint, s.receiver_hint_via",
+        )
+        .expect("read persisted hint");
+    let edges = method_calls_from(&store, "shapes.py::go");
+    let sites = sites_of(&store, "shapes.py::go", "w.run");
+    eprintln!(
+        "persisted={:?}; edges={edges:?}; sites={sites:?}",
+        hints.rows
+    );
+    assert_eq!(hints.rows, vec![vec![String::new(), String::new()]]);
+    assert!(edges.is_empty());
+    assert_eq!(sites, [("false".to_string(), String::new())]);
+}
+
+#[test]
+fn a_default_value_that_rebinds_a_class_method_must_not_bind_the_old_method() {
+    // A method's default value is evaluated in the enclosing class.
+    assert_header_binding_does_not_resolve_old_method(
+        "default_walrus",
+        "    def g(self, a=(run := 1)):\n        return a\n",
+    );
+}
+
+#[test]
+fn an_eager_return_annotation_can_rebind_a_class_method() {
+    // Python 3.13: an eager return annotation can write to the class
+    // namespace. Python 3.14 rejects assignment expressions in annotations.
+    assert_header_binding_does_not_resolve_old_method(
+        "annotation_walrus",
+        "    def g(self) -> (run := 1):\n        pass\n",
+    );
+}

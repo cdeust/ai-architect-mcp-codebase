@@ -35,7 +35,19 @@
 //   `object` (reference: Python data model, section 3.2, "Custom classes",
 //   and the C3 MRO of Python 2.3); when one class of that set binds `m`, the
 //   lookup finds that class's `m` whatever the order. Two ancestors binding
-//   `m` decline: the order would decide, and it is not computed here.
+//   `m` decline: the order would decide, and it is not computed here. An
+//   inherited `m` also declines when a class of the chain declares
+//   `__slots__` (a slot named `m` would shadow it). A private `m` (`__m`,
+//   mangled by the class the call is written in) declines in every case.
+//   Every class of the chain is a statement of the module, and each base is
+//   written before the class that names it: a class statement evaluates its
+//   bases when it runs, so a later or nested class of that name is not the
+//   base (a builtin `ValueError` or `object` would be).
+//   Only a bare def directly in the class body proves an owner. A
+//   conditional def may not run, and a decorator may replace the method.
+//   Parameters, method locals and members of nested classes do not bind
+//   names on the enclosing class (Python reference, 4.2.2). Other bindings
+//   of the same name in the class namespace make the lookup uncertain.
 //   The hint names `O`, the class whose own `m` the call reaches.
 //
 // "Not a plain read" is decided by an allowlist of read positions
@@ -56,6 +68,7 @@
 // `function_definition`, `lambda`, `delete_statement`, `wildcard_import`, and
 // the kinds and field names listed in `READ_FIELDS` and `READ_PARENT_KINDS`.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
@@ -65,15 +78,9 @@ use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
 /// Node kinds that open a function scope.
 const FUNCTION_KINDS: &[&str] = &["function_definition", "lambda"];
 
-/// Names whose binding on a class or one of its bases means `T(..)` may not
-/// build a plain instance of `T`, or `x.m` may not reach `T.m`.
-/// source: Python data model, sections 3.3.1 (`__new__`) and 3.3.2
-/// (`__getattribute__`).
-const INSTANCE_HOOKS: &[&str] = &["__new__", "__getattribute__"];
-
-/// The attribute whose assignment changes an instance's class.
-/// source: Python data model, section 3.2 ("Special attributes").
-const CLASS_ATTRIBUTE: &str = "__class__";
+#[path = "py_receiver_owner.rs"]
+mod owner;
+use owner::ClassPosition;
 
 /// A byte span `[start, end)`.
 type Span = (usize, usize);
@@ -98,6 +105,9 @@ struct FileFacts {
     attribute_writes: HashSet<String>,
     /// The file has a `from m import *`: any name may be bound by it.
     star_import: bool,
+    /// `method_owner` answers by `(T, m)`: they depend on the file alone, so
+    /// many calls of one method on one class walk the chain once.
+    owners: RefCell<HashMap<(String, String), Option<String>>>,
 }
 
 /// One occurrence of a name that is not a plain read.
@@ -105,11 +115,22 @@ struct Occurrence {
     start: usize,
     /// `T` when the occurrence is the target of a statement `x = T(..)`.
     constructor: Option<String>,
+    /// A binding in the namespace of a module-level class, if any.
+    member: Option<Member>,
+}
+
+#[derive(Clone, Copy)]
+enum Member {
+    Method,
+    Other,
 }
 
 struct ClassFacts {
     span: Span,
     decorated: bool,
+    /// The class statement is a statement of the module (decorated or not),
+    /// so its name is a module global once it has run.
+    module_level: bool,
     /// The base names; `None` when a base is not a plain identifier or the
     /// class statement takes a keyword (`metaclass=..`).
     bases: Option<Vec<String>>,
@@ -162,7 +183,7 @@ impl PyReceiverScopes {
         if !facts.is_the_file_class(ty, outer) {
             return None;
         }
-        facts.method_owner(ty, method).map(str::to_string)
+        facts.cached_method_owner(ty, method)
     }
 
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
@@ -198,61 +219,6 @@ impl FileFacts {
     fn is_the_file_class(&self, ty: &str, outer: Span) -> bool {
         self.sole_class(ty).is_some() && within(self.occurrences(ty), outer).is_empty()
     }
-
-    /// The class `O` whose own `m` the call `ty(..).m` reaches, when `ty(..)`
-    /// builds a plain instance of `ty` and one class of `ty`'s chain binds
-    /// `m` once. See the module header.
-    ///
-    /// postcondition: `Some(ty)` when `ty`'s body binds `m` once; `Some(O)`
-    /// for the one ancestor `O` binding `m` when `ty`'s body does not;
-    /// `None` for a hooked, decorated or unseen chain, a written attribute
-    /// `m` or `__class__`, or when no class or several bind `m`.
-    fn method_owner<'f>(&'f self, ty: &'f str, m: &str) -> Option<&'f str> {
-        if self.attribute_writes.contains(m) || self.attribute_writes.contains(CLASS_ATTRIBUTE) {
-            return None;
-        }
-        let own = self.sole_class(ty)?;
-        let chain = self.plain_chain(ty)?;
-        match within(self.occurrences(m), own.span).len() {
-            1 => return Some(ty),
-            0 => {}
-            _ => return None,
-        }
-        // `ty` does not bind `m`: exactly one ancestor binds it, exactly once.
-        let mut owners = chain.iter().filter_map(|&name| {
-            let count = within(self.occurrences(m), self.sole_class(name)?.span).len();
-            (name != ty && count > 0).then_some((name, count))
-        });
-        match (owners.next(), owners.next()) {
-            (Some((owner, 1)), None) => Some(owner),
-            _ => None,
-        }
-    }
-
-    /// `ty` and every class on its base chain, when each is a class this file
-    /// declares once, undecorated, without a class keyword, and binding no
-    /// instance hook; `None` otherwise.
-    fn plain_chain<'f>(&'f self, ty: &'f str) -> Option<Vec<&'f str>> {
-        let mut seen: Vec<&str> = Vec::new();
-        let mut pending = vec![ty];
-        while let Some(name) = pending.pop() {
-            if seen.contains(&name) {
-                // A diamond reaches a class twice; a cycle cannot be a class
-                // chain, and Python refuses it at class creation.
-                continue;
-            }
-            seen.push(name);
-            let class = self.sole_class(name)?;
-            let hooked = INSTANCE_HOOKS
-                .iter()
-                .any(|hook| !within(self.occurrences(hook), class.span).is_empty());
-            if class.decorated || hooked {
-                return None;
-            }
-            pending.extend(class.bases.as_ref()?.iter().map(String::as_str));
-        }
-        Some(seen)
-    }
 }
 
 /// The occurrences that start inside `span` (`occurrences` sorted by start).
@@ -272,6 +238,30 @@ struct Frame<'t> {
     deleted: bool,
     /// (innermost, outermost) function span enclosing the node.
     scope: Option<(Span, Span)>,
+    /// Position in the namespace of a module-level class, if any.
+    class_body: Option<ClassPosition>,
+}
+
+impl Frame<'_> {
+    /// A nested def/class binds its name in the enclosing namespace, not
+    /// its parameters or locals. Defaults and bases evaluate there, too.
+    fn child_in_class(&self, field: Option<&str>) -> Option<ClassPosition> {
+        match (self.node.kind(), field) {
+            ("class_definition", Some("body")) => {
+                (self.parent_kind == "module").then_some(ClassPosition::Direct)
+            }
+            ("function_definition" | "class_definition", Some("name")) | ("block", _) => {
+                self.class_body
+            }
+            ("function_definition" | "lambda", Some("parameters"))
+            | ("function_definition", Some("return_type"))
+            | ("class_definition", Some("superclasses")) => {
+                self.class_body.map(|_| ClassPosition::Expression)
+            }
+            ("function_definition" | "class_definition" | "lambda", _) => None,
+            _ => self.class_body.map(ClassPosition::nested),
+        }
+    }
 }
 
 /// The facts of the tree under `root`, in one depth-first pass.
@@ -286,6 +276,7 @@ fn build_facts(source: &str, root: Node) -> FileFacts {
         field: None,
         deleted: false,
         scope: None,
+        class_body: None,
     }];
     while let Some(f) = stack.pop() {
         record(source, &f, &mut facts, &mut constructed);
@@ -302,10 +293,12 @@ fn build_facts(source: &str, root: Node) -> FileFacts {
             continue;
         }
         loop {
+            let field = cursor.field_name();
             stack.push(Frame {
                 node: cursor.node(),
                 parent_kind: n.kind(),
-                field: cursor.field_name(),
+                field,
+                class_body: f.child_in_class(field),
                 deleted,
                 scope,
             });
@@ -335,6 +328,9 @@ fn record(
             facts.names.entry(name).or_default().push(Occurrence {
                 start: n.start_byte(),
                 constructor: constructed.remove(&n.id()),
+                member: f
+                    .class_body
+                    .and_then(|position| position.member(f.parent_kind, f.field)),
             });
         }
         "attribute" if !read => {
@@ -466,8 +462,19 @@ fn record_class(source: &str, n: Node, f: &Frame, classes: &mut HashMap<String, 
         .push(ClassFacts {
             span: span(n),
             decorated: f.parent_kind == "decorated_definition",
+            module_level: is_module_statement(n),
             bases,
         });
+}
+
+/// True when `n` (or the `decorated_definition` wrapping it) is a direct
+/// statement of the module.
+fn is_module_statement(n: Node) -> bool {
+    let mut statement = n;
+    if let Some(p) = n.parent().filter(|p| p.kind() == "decorated_definition") {
+        statement = p;
+    }
+    statement.parent().is_some_and(|p| p.kind() == "module")
 }
 
 fn span(n: Node) -> Span {
