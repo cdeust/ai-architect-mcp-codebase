@@ -124,17 +124,16 @@ def check_pins() -> None:
 
 def check_native_engine_pin() -> None:
     """Post: the native release selected by Cargo equals its locked Rust crate."""
-    lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
-    versions = [
-        entry["version"] for entry in lock["package"] if entry["name"] == "lbug"
-    ]
-    require(len(versions) == 1, "Cargo.lock must identify one lbug version")
     config = tomllib.loads((ROOT / ".cargo/config.toml").read_text(encoding="utf-8"))
     pinned = config.get("env", {}).get("LBUG_VERSION")
-    require(
-        pinned == versions[0],
-        f"LBUG_VERSION must pin Cargo.lock lbug {versions[0]}, got {pinned!r}",
-    )
+    for path in ("Cargo.lock", "fuzz/Cargo.lock"):
+        lock = tomllib.loads((ROOT / path).read_text(encoding="utf-8"))
+        versions = [entry["version"] for entry in lock["package"] if entry["name"] == "lbug"]
+        require(len(versions) == 1, f"{path} must identify one lbug version")
+        require(
+            pinned == versions[0],
+            f"LBUG_VERSION must pin {path} lbug {versions[0]}, got {pinned!r}",
+        )
 
 
 def main() -> None:

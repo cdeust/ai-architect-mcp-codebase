@@ -45,6 +45,8 @@ fn fixture(root: &Path) -> GraphStore {
     let store = GraphStore::open_or_create(&graph).unwrap();
     resolver::resolve_graph(&store).expect("resolve");
     clustering::cluster_graph(&store, 1.0).expect("cluster");
+    // Validate the persisted fixture using a new owner after the writer closes.
+    drop(store);
     GraphStore::open_or_create(&graph).unwrap()
 }
 

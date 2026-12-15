@@ -50,8 +50,7 @@ fn only_owned_rows_whose_provenance_differs_are_changed() {
 }
 
 /// Every `Calls_*` row into a `beta`, with its provenance, sorted.
-fn provenance(graph: &Path) -> Vec<String> {
-    let store = GraphStore::open_or_create(graph).expect("open");
+fn provenance(store: &GraphStore) -> Vec<String> {
     let mut rows = Vec::new();
     for rel in ["Calls_CallSite_Function", "Calls_Function_Function"] {
         let from = rel.split('_').nth(1).unwrap();
@@ -70,6 +69,12 @@ fn provenance(graph: &Path) -> Vec<String> {
     rows
 }
 
+/// Durability check: call only after the writer is closed.
+fn persisted_provenance(graph: &Path) -> Vec<String> {
+    let store = GraphStore::open_or_create(graph).expect("reopen");
+    provenance(&store)
+}
+
 fn resolve(graph: &Path) {
     let store = GraphStore::open_or_create(graph).expect("open");
     resolver::resolve_graph(&store).expect("resolve");
@@ -81,9 +86,6 @@ fn write(source: &Path, files: &[(&str, &str)]) {
     }
 }
 
-const LIB: &str = "mod a;\nmod b;\nmod c;\n";
-/// `alpha` imports `beta` from `b` and calls it (resolved `unique-match`).
-const A: &str = "use crate::b::beta;\npub fn alpha() {\n    beta();\n}\n";
 /// `alpha` calls the `beta` its own file defines.
 const A_PY: &str = "def beta():\n    pass\n\n\ndef alpha():\n    beta()\n";
 
@@ -107,7 +109,7 @@ fn a_call_resolved_by_another_tier_after_an_edit_carries_the_fresh_provenance() 
     indexer::index_codebase(&source, &graph).expect("index");
     indexer::write_full_manifest(&source, &manifest, &options).expect("manifest");
     resolve(&graph);
-    let before = provenance(&graph);
+    let before = persisted_provenance(&graph);
     assert!(!before.is_empty(), "control: the call resolves: {before:?}");
 
     write(&source, &[("c.py", "def beta():\n    pass\n")]);
@@ -119,38 +121,50 @@ fn a_call_resolved_by_another_tier_after_an_edit_carries_the_fresh_provenance() 
     let fresh_graph = tmp.path().join("fresh");
     indexer::index_codebase(&source, &fresh_graph).expect("fresh index");
     resolve(&fresh_graph);
-    let fresh = provenance(&fresh_graph);
+    let fresh = persisted_provenance(&fresh_graph);
     assert_ne!(fresh, before, "the fixture must change the provenance");
-    assert_eq!(provenance(&graph), fresh);
+    assert_eq!(persisted_provenance(&graph), fresh);
 }
 
 #[test]
 fn an_update_leaves_a_row_of_another_method_between_the_same_nodes_alone() {
-    // The `WHERE` on the held method: a row whose method is not the held one
-    // is not rewritten.
     let tmp = tempfile::tempdir().unwrap();
-    let source = tmp.path().join("source");
-    fs::create_dir_all(&source).unwrap();
-    write(
-        &source,
-        &[
-            ("lib.rs", LIB),
-            ("a.rs", A),
-            ("b.rs", "pub fn beta() {}\n"),
-            ("c.rs", "pub fn gamma() {}\n"),
+    let graph = tmp.path().join("graph");
+    let store = GraphStore::open_or_create(&graph).expect("open writer");
+    store.create_schema().expect("schema");
+    store
+        .execute_query("CREATE (:Function {id: 'alpha', name: 'alpha'}), (:Function {id: 'beta', name: 'beta'})")
+        .expect("create caller and callee");
+    store
+        .execute_query(
+            "MATCH (a:Function {id: 'alpha'}), (b:Function {id: 'beta'}) \
+             CREATE (a)-[:Calls_Function_Function {resolution_method: 'unique-match', confidence: 0.5}]->(b), \
+                    (a)-[:Calls_Function_Function {resolution_method: 'lsp-definition', confidence: 0.75}]->(b)",
+        )
+        .expect("create both writers' rows between the same endpoints");
+
+    let other = "Calls_Function_Function: alpha | beta | lsp-definition | 0.75";
+    assert_eq!(
+        provenance(&store),
+        [
+            other,
+            "Calls_Function_Function: alpha | beta | unique-match | 0.5"
         ],
     );
-    let graph = tmp.path().join("graph");
-    indexer::index_codebase(&source, &graph).expect("index");
-    resolve(&graph);
-    let store = GraphStore::open_or_create(&graph).expect("open");
-    let row = key("a.rs::alpha", "b.rs::beta");
+    let row = key("alpha", "beta");
     let mut held = HashMap::new();
-    held.insert(row.clone(), decision(0.5, "not-the-method-of-the-row"));
+    held.insert(row.clone(), decision(0.5, "unique-match"));
     let mut met = Met::new();
-    met.insert(row, decision(0.1, "import-match"));
-    let before = provenance(&graph);
+    met.insert(row, decision(0.125, "import-match"));
     assert_eq!(apply(&store, &held, &met), Ok(1));
+    let expected = [
+        "Calls_Function_Function: alpha | beta | import-match | 0.125",
+        other,
+    ];
+    assert_eq!(provenance(&store), expected);
+
+    // LadybugDB allows only one read-write owner of a graph. Reopen after
+    // closing it to establish durability, not merely in-connection visibility.
     drop(store);
-    assert_eq!(provenance(&graph), before);
+    assert_eq!(persisted_provenance(&graph), expected);
 }

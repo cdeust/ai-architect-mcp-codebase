@@ -5,15 +5,9 @@ use super::*;
 use crate::graph_store::NODE_FUNCTION;
 use std::fs;
 
-/// Resets the thread-local cache so tests do not see each other's entries.
-/// Tests in one binary share the thread-local when run on the same thread;
-/// each test uses a unique temp path, but we also reset open-counts so the
-/// single-flight assertions read clean numbers.
-fn with_fresh_cache<F: FnOnce(&mut GraphCache)>(f: F) {
-    CACHE.with(|c| {
-        *c.borrow_mut() = GraphCache::new();
-        f(&mut c.borrow_mut());
-    });
+/// Give each case an owned cache, separate from the server thread-local.
+fn with_fresh_cache(f: impl FnOnce(&RefCell<GraphCache>)) {
+    f(&RefCell::new(GraphCache::new()));
 }
 
 fn unique_dir(tag: &str) -> PathBuf {
@@ -56,12 +50,16 @@ fn cache_hit_returns_same_arc() {
     seed_graph(&db, "fn1");
 
     with_fresh_cache(|cache| {
-        let a = cache.get(&db).expect("first get");
-        let b = cache.get(&db).expect("second get");
+        let a = GraphCache::get(cache, &db).expect("first get");
+        let b = GraphCache::get(cache, &db).expect("second get");
         // Pointer identity: the second call reused the deserialized handle.
         assert!(Rc::ptr_eq(&a, &b), "expected same Rc on cache hit");
         // And only one open happened across two gets.
-        assert_eq!(cache.opens, 1, "expected exactly one open on a hit");
+        assert_eq!(
+            cache.borrow().opens,
+            1,
+            "expected exactly one open on a hit"
+        );
     });
 
     let _ = fs::remove_dir_all(&dir);
@@ -80,9 +78,9 @@ fn sequential_first_loads_open_once() {
     with_fresh_cache(|cache| {
         let mut handles = Vec::new();
         for _ in 0..16 {
-            handles.push(cache.get(&db).expect("get"));
+            handles.push(GraphCache::get(cache, &db).expect("get"));
         }
-        assert_eq!(cache.opens, 1, "16 lookups must deserialize once");
+        assert_eq!(cache.borrow().opens, 1, "16 lookups must deserialize once");
         // All handles are the same underlying store.
         for h in &handles[1..] {
             assert!(Rc::ptr_eq(&handles[0], h), "all handles share one store");
@@ -93,45 +91,92 @@ fn sequential_first_loads_open_once() {
 }
 
 #[test]
-fn fingerprint_change_triggers_reload() {
-    let dir = unique_dir("reload");
-    let db = dir.join("g");
+fn fingerprint_detects_metadata_change_without_a_size_change() {
+    use std::fs::FileTimes;
+    use std::time::{Duration, SystemTime};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    // Exercise the real metadata observation on a plain file, not a second
+    // descriptor on a live LadybugDB file (which could affect its native lock).
+    let path = dir.path().join("fingerprint-fixture");
+    let file = fs::File::create(&path).expect("ordinary fixture file");
+    let now = SystemTime::now();
+    file.set_times(FileTimes::new().set_modified(now - Duration::from_secs(4)))
+        .expect("first mtime");
+    let before = GraphFingerprint::of(&path).expect("first fingerprint");
+    file.set_times(FileTimes::new().set_modified(now))
+        .expect("second mtime");
+    let after = GraphFingerprint::of(&path).expect("second fingerprint");
+    assert_eq!(before.total_size_bytes, after.total_size_bytes);
+    assert_ne!(before, after, "the real metadata change must cause a miss");
+}
+
+fn mark_stale(cache: &RefCell<GraphCache>, db: &Path) {
+    let mut state = cache.borrow_mut();
+    let entry = state.entries.get_mut(&cache_key(db)).expect("cached entry");
+    // Isolate the refresh decision from filesystem clock resolution; the
+    // subsequent close, native open and persisted query are all real.
+    entry.fingerprint.total_size_bytes ^= 1;
+}
+
+fn assert_one_function(store: &GraphStore) {
+    let rows = store
+        .execute_query("MATCH (n:Function) RETURN n.id")
+        .expect("read graph")
+        .rows;
+    assert_eq!(rows, [["fn1"]]);
+}
+
+#[test]
+fn fingerprint_change_closes_owned_handle_before_open_and_reads_persisted_data() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db = dir.path().join("g");
     seed_graph(&db, "fn1");
-
     with_fresh_cache(|cache| {
-        let first = cache.get(&db).expect("first get");
-        assert_eq!(cache.opens, 1);
-
-        // Mutate the on-disk graph: open it fresh, add a node, drop. This
-        // changes inner-file mtimes/sizes — the staleness signal.
-        {
-            let writer = GraphStore::open_or_create(&db).expect("reopen writer");
-            writer
-                .insert_node(
-                    NODE_FUNCTION,
-                    &[
-                        ("id", "'fn2'"),
-                        ("name", "'other'"),
-                        ("qualified_name", "'crate::other'"),
-                        ("start_line", "20"),
-                        ("end_line", "30"),
-                        ("visibility", "'pub'"),
-                        ("is_async", "false"),
-                    ],
-                )
-                .expect("insert second");
-            drop(writer);
-        }
-
-        let second = cache.get(&db).expect("second get after change");
-        assert_eq!(cache.opens, 2, "on-disk change must force a re-open");
-        assert!(
-            !Rc::ptr_eq(&first, &second),
-            "stale handle must not be reused after the graph changed"
-        );
+        let first = GraphCache::get(cache, &db).expect("first get");
+        let prior = Rc::downgrade(&first);
+        assert_one_function(&first);
+        drop(first);
+        assert_eq!(cache.borrow().opens, 1);
+        mark_stale(cache, &db);
+        let second = GraphCache::get_with_opener(cache, &db, |path| {
+            assert!(prior.upgrade().is_none(), "old owner survived into reopen");
+            GraphStore::open_for_cache(path)
+        })
+        .expect("second get after change");
+        assert_eq!(cache.borrow().opens, 2);
+        assert_one_function(&second);
+        drop(second);
     });
+    assert_one_function(&GraphStore::open_or_create(&db).expect("reopen after cache closes"));
+}
 
-    let _ = fs::remove_dir_all(&dir);
+#[test]
+fn borrowed_stale_handle_is_retained_and_failed_open_can_retry() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db = dir.path().join("g");
+    seed_graph(&db, "fn1");
+    with_fresh_cache(|cache| {
+        let first = GraphCache::get(cache, &db).expect("first get");
+        let key = cache_key(&db);
+        mark_stale(cache, &db);
+        let refusal =
+            GraphCache::get_with_opener(cache, &db, |_| panic!("must not reopen a borrowed store"));
+        assert!(matches!(refusal, Err(e) if e.starts_with("graph_handle_in_use:")));
+        assert!(Rc::ptr_eq(&cache.borrow().entries[&key].store, &first));
+        let prior = Rc::downgrade(&first);
+        drop(first);
+        let failure = GraphCache::get_with_opener(cache, &db, |_| {
+            assert!(prior.upgrade().is_none());
+            Err("transient open refused".into())
+        });
+        assert!(matches!(failure, Err(e) if e == "transient open refused"));
+        assert!(!cache.borrow().entries.contains_key(&key));
+        assert_eq!(cache.borrow().opens, 1);
+        let retry = GraphCache::get(cache, &db).expect("retry must reopen");
+        assert_one_function(&retry);
+        assert_eq!(cache.borrow().opens, 2);
+    });
 }
 
 #[test]
@@ -148,22 +193,65 @@ fn evicts_least_recently_opened_over_capacity() {
 
     with_fresh_cache(|cache| {
         for db in &dbs {
-            cache.get(db).expect("get");
+            GraphCache::get(cache, db).expect("get");
         }
         // One open per distinct graph so far.
-        assert_eq!(cache.opens as usize, dbs.len());
+        assert_eq!(cache.borrow().opens as usize, dbs.len());
         // The oldest (dbs[0]) should have been evicted; re-requesting it
         // re-opens (open count grows by exactly one).
-        let opens_before = cache.opens;
-        cache.get(&dbs[0]).expect("re-get evicted");
+        let opens_before = cache.borrow().opens;
+        GraphCache::get(cache, &dbs[0]).expect("re-get evicted");
         assert_eq!(
-            cache.opens,
+            cache.borrow().opens,
             opens_before + 1,
             "evicted entry must re-open on next request"
         );
     });
 
     let _ = fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn capacity_preserves_borrowed_handles_and_evicts_only_the_oldest_unused_entry() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dbs: Vec<_> = (0..=MAX_CACHED_GRAPHS)
+        .map(|n| {
+            let db = dir.path().join(format!("g{n}"));
+            seed_graph(&db, "fn1");
+            db
+        })
+        .collect();
+    let incoming = &dbs[MAX_CACHED_GRAPHS];
+    with_fresh_cache(|cache| {
+        let mut handles: Vec<_> = dbs[..MAX_CACHED_GRAPHS]
+            .iter()
+            .map(|db| Some(GraphCache::get(cache, db).expect("first open")))
+            .collect();
+        let blocked = GraphCache::get_with_opener(cache, incoming, |_| {
+            panic!("must not open if every cached handle is in use")
+        });
+        assert!(matches!(blocked, Err(e) if e.starts_with("graph_cache_busy:")));
+        assert_eq!(cache.borrow().opens as usize, MAX_CACHED_GRAPHS);
+        drop(handles[1].take());
+        drop(handles[2].take());
+        let failure = GraphCache::get_with_opener(cache, incoming, |_| Err("not ready".into()));
+        assert!(matches!(failure, Err(e) if e == "not ready"));
+        assert_eq!(cache.borrow().entries.len(), MAX_CACHED_GRAPHS);
+        assert!(cache.borrow().entries.contains_key(&cache_key(&dbs[1])));
+        assert!(cache.borrow().entries.contains_key(&cache_key(&dbs[2])));
+
+        let new = GraphCache::get(cache, incoming).expect("opened after borrowers returned");
+        assert_one_function(&new);
+        let state = cache.borrow();
+        assert_eq!(state.entries.len(), MAX_CACHED_GRAPHS);
+        assert_eq!(state.opens as usize, MAX_CACHED_GRAPHS + 1);
+        assert!(Rc::ptr_eq(
+            &state.entries[&cache_key(&dbs[0])].store,
+            handles[0].as_ref().expect("still held"),
+        ));
+        assert!(!state.entries.contains_key(&cache_key(&dbs[1])));
+        assert!(state.entries.contains_key(&cache_key(&dbs[2])));
+    });
 }
 
 /// Successor to issue #25's regression guard, amended 2026-08-14.
@@ -223,21 +311,22 @@ fn max_cached_graphs_simultaneously_live_handles_open_cleanly() {
         "all graphs must open with no VA exhaustion"
     );
 
+    drop(stores);
+
     // And the cache's own bookkeeping path (fingerprint + LRU eviction)
     // must still behave correctly when opening at this exact bound —
     // same assertions as evicts_least_recently_opened_over_capacity,
     // above, exercised through the cache's default-config path.
     with_fresh_cache(|cache| {
         for db in &dbs {
-            cache.get(db).expect("cache get at the test bound");
+            GraphCache::get(cache, db).expect("cache get at the test bound");
         }
         assert_eq!(
-            cache.opens as usize,
+            cache.borrow().opens as usize,
             dbs.len(),
             "one open per distinct graph, at capacity, no eviction yet"
         );
     });
 
-    drop(stores);
     let _ = fs::remove_dir_all(&parent);
 }

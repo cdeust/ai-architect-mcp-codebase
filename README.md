@@ -113,8 +113,16 @@ alone before its merge; the three systems run after it.
 
 ### Other MCP hosts
 
+On Windows x86-64, use the [verified release binary or the Windows-specific
+Cargo command](docs/install.md#windows-x86-64). On macOS and Linux:
+
 ```bash
-cargo install ai-architect-mcp-codebase
+cargo install --locked ai-architect-mcp-codebase
+```
+
+Once the binary is on your `PATH`:
+
+```bash
 ai-architect-mcp-codebase install          # writes the MCP entry for each detected host
 ```
 
@@ -221,7 +229,11 @@ measured faster from 50% of 456 files, and from lower shares of smaller trees,
 `language: "rust"`, whose walk skips that file) is refreshed too: the Cargo map
 is computed again over the whole tree on every pass. So are the references
 between infrastructure-as-code files, drawn again when one may have moved. The
-response's `index.mode` says which path ran.
+response's `index.mode` says which path ran. When the refresh touched no file,
+the previous analysis of that graph finished with the same `resolution_param`
+and Cargo facts, and no tool opened the graph for writing since, resolve,
+cluster and the search index are not run again: their results are reused, and
+each of the three blocks carries `reused: true`.
 
 ## 28 MCP Tools
 
@@ -498,7 +510,10 @@ on a 4-vCPU Linux x86_64 container:
 
 The optional full syntax tree is 94.9 % of the nodes, which is why it is off
 by default ([docs/configuration.md](docs/configuration.md#full-syntax-tree-full_ast)).
-These are single runs on one machine, not yet re-checked in CI. Tree-sitter
+These are single runs on one machine. The `e2e` job re-runs the `false` row on
+every pull request (`scripts/check_index_cost.py`): the node count must match
+exactly, and wall time, peak RSS and graph size must stay under twice the
+figures above. The `true` row is not re-run. Tree-sitter
 extracts structure without a model, and `index_codebase` is incremental by
 default.
 The procedure and the other server-side measurements, with their dates, are

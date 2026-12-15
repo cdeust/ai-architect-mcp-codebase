@@ -96,15 +96,13 @@ pub(crate) struct CargoFacts {
 }
 
 impl CargoFacts {
-    /// Lowercase hex SHA-256 of everything the pass writes from these facts
-    /// to the graph (`apply_cargo_facts`), so two passes can tell whether the
-    /// Cargo map moved between them (issue #443: `analyze_codebase` skips its
-    /// later phases only when it did not). Every field is a `bool`, a
-    /// `String`, a `&'static str` or an ordered `BTreeMap`/`BTreeSet` of
-    /// them, so the `Debug` text is a deterministic function of the value;
-    /// it is compared only by the same server version (the stamp records it).
+    /// SHA-256 of the facts' `Debug` rendering. Every field is a `BTreeMap`,
+    /// a `BTreeSet` or a scalar, so the rendering is the same for the same
+    /// facts. Issue #443: a `Cargo.toml` edit moves the facts without moving
+    /// any file the walk lists, so `analyze_codebase` compares this digest
+    /// before it reuses a resolve (`analyze_handlers::seal`).
     pub(crate) fn digest(&self) -> String {
-        super::manifest::hash_bytes(format!("{self:?}").as_bytes())
+        crate::indexer::manifest::hash_bytes(format!("{self:?}").as_bytes())
     }
 
     /// What the resolver reads to accept a receiver type named through a `use`

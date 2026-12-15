@@ -265,6 +265,181 @@ fn a_base_class_of_the_file_without_hooks_keeps_the_hint() {
     assert_eq!(hint_of(src, "w.run"), constructed("Worker"));
 }
 
+#[test]
+fn an_inherited_method_carries_the_one_ancestor_that_binds_it() {
+    let use_it = "def f():\n    w = Worker()\n    w.run()\n";
+    let run = "    def run(self):\n        pass\n";
+    for (classes, owner, why) in [
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    pass\n"),
+            "Base",
+            "one base",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self, run):\n        return run\n"),
+            "Base",
+            "a parameter of a method is not a class binding",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    class Inner:\n        def run(self):\n            pass\n"),
+            "Base",
+            "a nested class has its own namespace",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self):\n        run = 3\n        return run\n"),
+            "Base",
+            "a local in a method is not a class binding",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self, __new__):\n        __slots__ = 1\n"),
+            "Base",
+            "method locals are neither class hooks nor slot declarations",
+        ),
+        (
+            format!("class Root:\n{run}class Mid(Root):\n    pass\nclass Worker(Mid):\n    pass\n"),
+            "Root",
+            "a base of a base",
+        ),
+        (
+            format!(
+                "class Root:\n{run}class L(Root):\n    pass\nclass R(Root):\n    pass\n\
+                 class Worker(L, R):\n    pass\n"
+            ),
+            "Root",
+            "a diamond reaching the one owner twice",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n{run}"),
+            "Worker",
+            "an override is the class's own",
+        ),
+    ] {
+        assert_eq!(
+            hint_of(&format!("{classes}{use_it}"), "w.run"),
+            constructed(owner),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn an_inherited_method_the_file_does_not_prove_carries_nothing() {
+    let use_it = "def f():\n    w = Worker()\n    w.run()\n";
+    let run = "    def run(self):\n        pass\n";
+    for (classes, why) in [
+        (
+            format!("class L:\n{run}class R:\n{run}class Worker(L, R):\n    pass\n"),
+            "two bases bind it: the MRO order would decide",
+        ),
+        (
+            format!("class Root:\n{run}class Mid(Root):\n{run}class Worker(Mid):\n    pass\n"),
+            "two ancestors bind it",
+        ),
+        (
+            format!("class Base:\n{run}    run = other\nclass Worker(Base):\n    pass\n"),
+            "the ancestor binds it twice",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self, *, a=(run := 3)):\n        pass\n"),
+            "method defaults can bind a name in the class",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    def helper(self) -> (run := 3):\n        pass\n"),
+            "eager return annotations can bind a name in the class (Python 3.13)",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    class Inner((run := object)):\n        pass\n"),
+            "nested class bases can bind a name in the enclosing class",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    factory = lambda a=(run := 3): a\n"),
+            "lambda defaults can bind a name in the class",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    if False:\n        def run(self):\n            pass\n    def helper(self):\n        run = 3\n"),
+            "a conditional override and a method local do not prove an owner",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    @replace\n    def run(self):\n        pass\n"),
+            "a decorator can replace the method",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    run = other\n"),
+            "a class assignment shadows the inherited method",
+        ),
+        (
+            "class Base:\n    run = other\nclass Worker(Base):\n    pass\n".to_string(),
+            "a class assignment on the base is not a method",
+        ),
+        (
+            format!(
+                "class Base:\n{run}class Worker(Base):\n    def __new__(cls):\n        return other()\n"
+            ),
+            "__new__ on the class",
+        ),
+        (
+            format!("@registered\nclass Base:\n{run}class Worker(Base):\n    pass\n"),
+            "a decorated ancestor",
+        ),
+        (
+            format!("class Base(metaclass=Meta):\n{run}class Worker(Base):\n    pass\n"),
+            "an ancestor with a class keyword",
+        ),
+        (
+            format!("from lib import Root\nclass Base(Root):\n{run}class Worker(Base):\n    pass\n"),
+            "an ancestor whose base the file cannot see",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    pass\nBase.run = other\n"),
+            "the inherited method patched from outside",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    __slots__ = ('run',)\n"),
+            "a slot of that name shadows it",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n    __slots__ = ('x',)\n"),
+            "any slots on the chain decline",
+        ),
+        (
+            format!("class Worker(Base):\n    pass\nclass Base:\n{run}"),
+            "the base is written after the class: a builtin or unbound name then",
+        ),
+        (
+            "class Outer:\n    class Base:\n        def run(self):\n            pass\nclass Worker(Base):\n    pass\n"
+                .to_string(),
+            "the only class of the base's name is nested in another class",
+        ),
+        (
+            format!("class Base:\n{run}class Worker(Base):\n{run}    run = other\n"),
+            "the class binds it twice while a base binds it once",
+        ),
+    ] {
+        assert_eq!(hint_of(&format!("{classes}{use_it}"), "w.run"), vec![], "{why}");
+    }
+}
+
+#[test]
+fn a_private_method_name_carries_nothing() {
+    // `x.__run()` is compiled to `x._<Class>__run()` by the class the call is
+    // written in, not by the class of `x`: own or inherited, no hint.
+    let private = "    def __run(self):\n        pass\n";
+    let inherited = format!(
+        "class Base:\n{private}class Child(Base):\n    def _Child__run(self):\n        pass\n    \
+         def invoke(self):\n        c = Child()\n        c.__run()\n"
+    );
+    assert_eq!(hint_of(&inherited, "c.__run"), vec![], "inherited");
+    let own = format!(
+        "class Worker:\n{private}class Other:\n    def invoke(self):\n        \
+         w = Worker()\n        w.__run()\n"
+    );
+    assert_eq!(
+        hint_of(&own, "w.__run"),
+        vec![],
+        "own, called from another class"
+    );
+}
+
 /// Every node kind and field name the module matches on exists in the
 /// grammar it is compiled against: a renamed kind would silently never match.
 #[test]
@@ -282,6 +457,7 @@ fn every_kind_and_field_the_module_names_exists_in_the_grammar() {
             "call",
             "class_definition",
             "decorated_definition",
+            "block",
             "delete_statement",
             "wildcard_import",
         ]);
@@ -296,6 +472,9 @@ fn every_kind_and_field_the_module_names_exists_in_the_grammar() {
         "right",
         "name",
         "superclasses",
+        "body",
+        "parameters",
+        "return_type",
     ]);
     for field in fields {
         assert!(language.field_id_for_name(field).is_some(), "field {field}");

@@ -378,9 +378,11 @@ fn main() {
         profile.name()
     );
 
-    let stdin = io::stdin();
-    let handle = stdin.lock();
-    for line in handle.lines() {
+    serve_stdio(io::stdin().lock(), profile);
+}
+
+fn serve_stdio(input: impl BufRead, profile: ToolProfile) {
+    for line in input.lines() {
         let line = match line {
             Ok(l) => l,
             Err(e) => {
@@ -397,7 +399,13 @@ fn main() {
             Err(e) => eprintln!("[ai-architect-mcp-codebase] parse error: {}", e),
         }
     }
+    // Both EOF and a read error end the last synchronous request. Native
+    // checkpoints must finish while the engine's thread-local state is live.
+    graph_cache::close_at_session_end();
 }
+
+#[cfg(test)]
+mod stdio_lifecycle_tests;
 
 #[cfg(test)]
 #[path = "artifact_bootstrap_tests.rs"]

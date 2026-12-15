@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 /// a file the `language: "rust"` walk does not list (Codex review of #478).
 /// `lib.rs` also holds a pair of `#[cfg(feature = "x")]` twins and a caller,
 /// so which twin the call reaches depends on the default features.
-pub(super) fn cargo_fixture(prefix: &str, crate_name: &str) -> (PathBuf, TestTempDir) {
+fn cargo_fixture(prefix: &str, crate_name: &str) -> (PathBuf, TestTempDir) {
     let base = tempfile::Builder::new()
         .prefix(prefix)
         .tempdir()
@@ -48,14 +48,14 @@ pub(super) fn cargo_fixture(prefix: &str, crate_name: &str) -> (PathBuf, TestTem
 
 /// Without `cargo` every pass records the same empty map, so these tests
 /// would not see the map move (Claude review of #478).
-pub(super) fn cargo_available() -> bool {
+fn cargo_available() -> bool {
     std::process::Command::new("cargo")
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success())
 }
 
-pub(super) fn write_cargo_toml(repo: &Path, crate_name: &str, features: &str) {
+fn write_cargo_toml(repo: &Path, crate_name: &str, features: &str) {
     fs::write(
         repo.join("Cargo.toml"),
         format!(
@@ -89,11 +89,15 @@ fn cargo_outcome(resp: &Value) -> Value {
         }
     }
     twins.sort();
+    let evidence = serde_json::to_value(store.crate_evidence()).expect("evidence");
+    // The shared outcome reader opens the persisted graph itself. Release this
+    // owner after collecting the Cargo facts, before opening it again.
+    drop(store);
     json!({
         "outcome": outcome(resp),
         "files": files,
         "twins": twins,
-        "evidence": serde_json::to_value(store.crate_evidence()).expect("evidence"),
+        "evidence": evidence,
         "coverage_files": resp["coverage"]["files"],
         "cargo_attribution": resp["coverage"]["cargo_attribution"],
     })

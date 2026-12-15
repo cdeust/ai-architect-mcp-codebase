@@ -136,7 +136,12 @@ fn read_call(body: &Value, wall_ms: u64) -> Call {
         total_ms: body["total_elapsed_ms"].as_u64().unwrap(),
         // The full path reports no index time of its own.
         index_ms: index["elapsed_ms"].as_u64(),
-        search_ms: body["search_index"]["elapsed_ms"].as_u64().unwrap(),
+        // On reuse the response repeats the previous build's elapsed_ms.
+        search_ms: if body["search_index"]["reused"] == true {
+            0
+        } else {
+            body["search_index"]["elapsed_ms"].as_u64().unwrap()
+        },
         files,
     }
 }
@@ -152,7 +157,7 @@ fn round(binary: &Path, corpus: &Path, out: &Path) -> Vec<Call> {
         .collect()
 }
 
-/// Runs `ROUNDS` rounds and keeps, per call, the round with the least total.
+/// Runs `ROUNDS` rounds and keeps, per call, the round with the shortest client wait.
 fn best_of_rounds(binary: &Path, corpus: &Path, tmp: &Path) -> Vec<Call> {
     let mut best: Vec<Call> = Vec::new();
     for r in 0..ROUNDS {
@@ -163,15 +168,16 @@ fn best_of_rounds(binary: &Path, corpus: &Path, tmp: &Path) -> Vec<Call> {
         }
         for (i, c) in calls.iter().enumerate() {
             eprintln!(
-                "round {r} call {}: {} {} ms (index {:?} ms, search {} ms)",
+                "round {r} call {}: {} wall_ms={} total_ms={} index_ms={:?} search_ms={}",
                 i + 1,
                 c.mode,
+                c.wall_ms,
                 c.total_ms,
                 c.index_ms,
                 c.search_ms
             );
             match best.get_mut(i) {
-                Some(b) if b.total_ms <= c.total_ms => {}
+                Some(b) if b.wall_ms <= c.wall_ms => {}
                 Some(b) => *b = c.clone(),
                 None => best.push(c.clone()),
             }
@@ -181,7 +187,7 @@ fn best_of_rounds(binary: &Path, corpus: &Path, tmp: &Path) -> Vec<Call> {
 }
 
 fn report(corpus: &Path, best: &[Call]) -> Value {
-    let first = best[0].total_ms as f64;
+    let first = best[0].wall_ms as f64;
     let rows: Vec<Value> = best
         .iter()
         .enumerate()
@@ -195,12 +201,12 @@ fn report(corpus: &Path, best: &[Call]) -> Value {
                 "index_ms": c.index_ms,
                 "search_ms": c.search_ms,
                 // What the server measured in total, less the search phase and,
-                // on a refresh, the index phase: resolve and cluster on a
-                // refresh; the index as well on the full call.
+                // on a refresh, the index phase. Includes graph totals and
+                // sealing, not just resolve and cluster.
                 "rest_ms": c.total_ms
                     .saturating_sub(c.index_ms.unwrap_or(0))
                     .saturating_sub(c.search_ms),
-                "speedup_vs_first": format!("{:.2}", first / c.total_ms as f64),
+                "speedup_vs_first": (c.wall_ms != 0).then(|| format!("{:.2}", first / c.wall_ms as f64)),
             })
         })
         .collect();
@@ -229,4 +235,32 @@ fn main() {
     let best = best_of_rounds(&binary, &corpus, tmp.path());
     let report = report(&corpus, &best);
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_wait_decides_speedup_and_reused_search_costs_nothing() {
+        let first = read_call(
+            &json!({
+                "index": {"mode": "full", "files_indexed": 4},
+                "total_elapsed_ms": 90, "search_index": {"elapsed_ms": 17},
+            }),
+            100,
+        );
+        let second = read_call(
+            &json!({
+                "index": {"mode": "incremental", "unchanged": 4, "elapsed_ms": 2},
+                "total_elapsed_ms": 10, "search_index": {"elapsed_ms": 17, "reused": true},
+            }),
+            25,
+        );
+        let calls = &report(Path::new("fixture"), &[first, second])["calls"];
+        assert_eq!(calls[0]["search_ms"], 17);
+        assert_eq!(calls[1]["search_ms"], 0);
+        assert_eq!(calls[1]["rest_ms"], 8);
+        assert_eq!(calls[1]["speedup_vs_first"], "4.00");
+    }
 }

@@ -29,7 +29,10 @@ mod symbol_name;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
 mod recovery;
+mod result_rows;
+use result_rows::{count_result, drain_result};
 mod schema;
+pub mod seal;
 mod serialize;
 mod writes;
 pub(crate) use cfg_active::cfg_gates_in;
@@ -53,7 +56,6 @@ pub use membership::{community_ids, community_of, process_names, CommunityRow, S
 #[cfg(test)]
 use recovery::*;
 pub use schema::*;
-use serialize::*;
 
 // ---------------------------------------------------------------------------
 // Shared edge types — a bulk-insertable graph edge is (from_id, to_id,
@@ -181,8 +183,12 @@ impl GraphStore {
     /// by-construction `system_config()` (test bound, prod override, or the
     /// issue #25 production default — see that function's doc comment for
     /// the precedence rule).
+    ///
+    /// It withdraws the graph's analysis seal first (issue #443, `seal`): a
+    /// handle opened here may write, and the seal must not outlive a write.
     pub fn open_or_create(path: &Path) -> Result<Self, String> {
         release_open_handles(path)?;
+        seal::withdraw(path)?;
         Self::open_or_create_with_config(path, system_config()?)
     }
 
@@ -263,7 +269,7 @@ impl GraphStore {
     /// `do_get_impact` / `do_get_processes`, and the per-relation LIMITs in
     /// `search::find_related_out` / `find_related_in`.
     pub fn execute_query(&self, cypher: &str) -> Result<QueryResult, String> {
-        Ok(drain_result(&mut self.run(cypher)?))
+        drain_result(&mut self.run(cypher)?)
     }
 
     /// Executes untrusted, user-supplied Cypher (the `query_graph` tool) under
@@ -355,7 +361,7 @@ impl GraphStore {
             .conn
             .execute(stmt, Vec::<(&str, Value)>::new())
             .map_err(|e| format!("query failed [{cypher}]: {e}"))?;
-        Ok(drain_result(&mut result))
+        drain_result(&mut result)
     }
 
     /// Executes a parameterized READ against the cached prepared statement for
@@ -380,7 +386,7 @@ impl GraphStore {
         // block cannot achieve this.
         let mut stmt = self.take_cached_stmt(cypher)?;
         let outcome = match self.conn.execute(&mut stmt, params) {
-            Ok(mut result) => Ok(drain_result(&mut result)),
+            Ok(mut result) => drain_result(&mut result),
             Err(e) => Err(format!("execute [{cypher}]: {e}")),
         };
         self.return_cached_stmt(cypher, stmt);
@@ -394,9 +400,8 @@ impl GraphStore {
             let cypher = format!("MATCH (n:{label}) RETURN count(n)");
             match self.run(&cypher) {
                 Ok(mut r) => {
-                    if let Some(row) = r.next() {
-                        total += value_to_u64(&row[0]);
-                    }
+                    total +=
+                        count_result(r.next()).map_err(|e| format!("count of {label}: {e}"))?;
                 }
                 Err(_) => continue,
             }
@@ -488,19 +493,3 @@ impl GraphStore {
 mod read_only_tests;
 #[cfg(test)]
 mod tests;
-
-/// Drains an engine result set into the owned [`QueryResult`] the rest of the
-/// crate speaks: the column names, then every row rendered through
-/// `value_to_string`.
-///
-/// Shared by the two paths that materialize a result — `execute_query` (ad-hoc
-/// Cypher) and `collect_prepared` (the read-only prepared path) — so a change
-/// to how a row is rendered cannot land on one and miss the other.
-fn drain_result(result: &mut lbug::QueryResult<'_>) -> QueryResult {
-    let columns = result.get_column_names();
-    let rows: Vec<Vec<String>> = result
-        .by_ref()
-        .map(|tuple| tuple.iter().map(value_to_string).collect())
-        .collect();
-    QueryResult { columns, rows }
-}

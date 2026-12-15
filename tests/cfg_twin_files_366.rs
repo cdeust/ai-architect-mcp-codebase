@@ -327,10 +327,13 @@ fn an_incremental_refresh_follows_a_features_change_across_files() {
 /// Unless `keep_static_row`, the static rows go and the site stays resolved.
 fn plant_stale_lsp_row(p: &Project, keep_static_row: bool) {
     let store = GraphStore::open_or_create(&p.graph).expect("open graph");
-    let site = p.rows(
-        "MATCH (c:CallSite) WHERE c.callee_name ENDS WITH 'pick' \
+    let site = store
+        .execute_query(
+            "MATCH (c:CallSite) WHERE c.callee_name ENDS WITH 'pick' \
          AND c.id CONTAINS '::caller::call@' RETURN c.id",
-    )[0][0]
+        )
+        .expect("find the indexed pick call")
+        .rows[0][0]
         .clone();
     if !keep_static_row {
         store.reset_call_rows("cfg-selected").expect("static rows");

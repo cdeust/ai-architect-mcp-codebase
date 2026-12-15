@@ -74,7 +74,7 @@ use std::time::Instant;
 pub fn resolve_search_index_dir(graph_path: &Path) -> Option<PathBuf> {
     graph_path
         .parent()
-        .map(|p| p.join("search_index"))
+        .map(|p| p.join(SEARCH_INDEX_DIR))
         .filter(|p| p.exists())
 }
 
