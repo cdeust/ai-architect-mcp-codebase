@@ -111,6 +111,7 @@ pub(crate) const COLS_METHOD: ColTypes = &[
     // source: issue #400: must mirror the DDL's `body_kind` and `linkage` columns.
     ("body_kind", LogicalType::String),
     ("linkage", LogicalType::String),
+    ("java_static", LogicalType::String),
 ];
 pub(crate) const COLS_TYPEDECL: ColTypes = &[
     ("id", LogicalType::String),
@@ -125,6 +126,7 @@ pub(crate) const COLS_TYPEDECL: ColTypes = &[
     // source: issue #353: must mirror the DDL's `cfg_gate` column.
     ("cfg_gate", LogicalType::String),
     ("cfg_active", LogicalType::String),
+    ("java_owner", LogicalType::String),
 ];
 // source: stages/stage-3.md §10.1 — Field/Constant/TypeAlias/Import gain span
 // columns; §10.4 — Import/CallSite gain is_resolved. Each const MUST mirror the

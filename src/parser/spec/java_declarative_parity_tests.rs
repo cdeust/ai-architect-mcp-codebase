@@ -289,6 +289,7 @@ fn java_declarative_conventions_actually_extract_the_corpus_features() {
         vec![
             ("bases".to_string(), "Animal".to_string()),
             ("implements".to_string(), "Greeter,Walker".to_string()),
+            ("java_owner".to_string(), "com.app:Dog".to_string()),
         ]
     );
 }

@@ -67,7 +67,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
              start_line INT64, end_line INT64, visibility STRING, is_async BOOLEAN, \
              receiver_type STRING, trait_name STRING, return_type STRING, \
              constructed_types STRING, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
-             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT ''"),
+             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', java_static STRING DEFAULT ''"),
         // source: Spike B' BUG #9 fix — `bases STRING` column carries a CSV
         // of unresolved base-class names emitted by the parser. The resolver
         // reads this in resolve_extends, looks each name up in the symbol
@@ -84,11 +84,11 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (NODE_STRUCT,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, language STRING, \
-             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT ''"),
+             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT ''"),
         (NODE_ENUM,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, language STRING, \
-             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT ''"),
+             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT ''"),
         // source: stages/stage-3.md §10.1 — every symbol carries its source
         // span. The parser already emits start_line/end_line for these nodes;
         // the columns were previously missing so the spans were dropped at persist.
@@ -98,7 +98,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (NODE_TRAIT,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, language STRING, \
-             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT ''"),
+             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT ''"),
         (NODE_FIELD,
             "id STRING, name STRING, type_annotation STRING, visibility STRING, \
              start_line INT64, end_line INT64, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT ''"),

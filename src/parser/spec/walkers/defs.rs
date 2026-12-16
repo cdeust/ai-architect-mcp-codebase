@@ -151,6 +151,11 @@ fn emit_def(
 
     match enclosing_class {
         Some(class_qn) => {
+            if spec.language == crate::parser::Language::Java
+                && super::java_static::static_zero_args(node)
+            {
+                props.push(("java_static".to_owned(), "zero-arg".to_owned()));
+            }
             props.push(("receiver_type".to_string(), class_qn.to_string()));
             ctx.nodes.push(ExtractedNode {
                 label: LABEL_METHOD.to_string(),
@@ -248,7 +253,14 @@ fn emit_class(spec: &LangSpec, ctx: &mut WalkCtx, node: Node, scope: &str, label
     // (Go/Python/Java) keep the label `class_like_label` already chose.
     let label = spec.conventions.refine_class_label(ctx.source, node, label);
     let qn = qual(scope, &name);
-    let inheritance = spec.conventions.class_inheritance(ctx.source, spec, node);
+    let mut inheritance = spec.conventions.class_inheritance(ctx.source, spec, node);
+    if spec.language == crate::parser::Language::Java {
+        if let Some(owner) = super::java_static::type_key(ctx.source, node) {
+            inheritance
+                .properties
+                .push(("java_owner".to_owned(), owner));
+        }
+    }
     ctx.nodes.push(ExtractedNode {
         label: label.to_string(),
         name: name.clone(),
