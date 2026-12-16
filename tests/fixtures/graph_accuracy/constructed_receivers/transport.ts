@@ -19,3 +19,19 @@ export function queueFromFactory(make: () => { dispatch(): number }): number {
   const carrier = make();
   return carrier.dispatch();
 }
+
+export function queueParenthesized(): number {
+  const carrier = (/* prepare carrier */ (new ParcelVan()));
+  return carrier.dispatch();
+}
+export function queueConditional(fast: boolean): number {
+  const carrier = (fast ? new CargoBike() : new ParcelVan());
+  return carrier.dispatch();
+}
+class SpareVan {
+  dispatch(): number { return 3; }
+}
+export function queueShadowed(SpareVan: typeof CargoBike): number {
+  const carrier = (new SpareVan());
+  return carrier.dispatch();
+}

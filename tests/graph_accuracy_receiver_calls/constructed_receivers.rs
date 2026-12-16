@@ -31,9 +31,13 @@ fn assert_constructor_receiver_truth(file: &str, body: &str) {
         .into_iter()
         .map(|row| (row[0].clone(), row[1].clone()))
         .collect();
-    // Complete truth set: neither the interface-typed parameter nor the
-    // unknown factory result establishes one of these concrete methods.
+    // Complete truth set: parameters, factory results, conditional
+    // constructors and shadowed class names do not prove a concrete method.
     let expected = BTreeSet::from([
+        (
+            format!("{file}::queueParenthesized"),
+            format!("{file}::ParcelVan::dispatch"),
+        ),
         (
             format!("{file}::queueVan"),
             format!("{file}::ParcelVan::dispatch"),

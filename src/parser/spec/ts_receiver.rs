@@ -10,7 +10,8 @@
 //
 // - the receiver is a plain identifier `x` (not `this`, not a chain);
 // - in the call's nearest enclosing function, `x` is declared exactly once, by a
-//   `const`/`let`/`var` declarator whose value is `new T(..)` with `T` a plain
+//   `const`/`let`/`var` declarator whose value is optionally parenthesized
+//   `new T(..)` with `T` a plain
 //   identifier, written before the call, in a block that contains the call;
 // - nothing else in that function binds or writes `x`: no second declarator, no
 //   assignment (also through `(x)`, `x!`, `x as T`, `x satisfies T`, `<T>x`), no
@@ -411,11 +412,16 @@ fn operand(wrapper: Node) -> Option<Node> {
 }
 
 /// `T` when the declarator's value is `new T(..)` with `T` a plain identifier.
+/// Parentheses change neither the constructor nor its result; do not unwrap
+/// other expressions such as a conditional, a sequence or a type assertion.
 fn constructor_of(source: &str, declarator: Node) -> Option<String> {
-    declarator
-        .child_by_field_name("value")
-        .filter(|v| v.kind() == "new_expression")
-        .and_then(|v| v.child_by_field_name("constructor"))
+    let mut value = declarator.child_by_field_name("value")?;
+    while value.kind() == "parenthesized_expression" {
+        value = operand(value)?;
+    }
+    (value.kind() == "new_expression")
+        .then(|| value.child_by_field_name("constructor"))
+        .flatten()
         .filter(|c| c.kind() == "identifier")
         .map(|c| text(source, c).to_string())
 }
