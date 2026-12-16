@@ -133,7 +133,7 @@ pub(super) fn lsp_resolve_schema() -> Value {
                 },
                 "language": {
                     "type": "string",
-                    "enum": ["auto", "rust", "python", "typescript", "java", "kotlin", "swift", "objc", "c", "cpp", "go"],
+                    "enum": ["auto", "rust", "python", "typescript", "java", "kotlin", "swift", "objc", "c", "cpp", "go", "ruby"],
                     "default": "auto",
                     "description": "Language for LSP server selection. 'auto' detects from file extensions."
                 },

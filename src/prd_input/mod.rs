@@ -254,15 +254,11 @@ fn feature_dir_for(args: &PrdInputArgs, slug: &str) -> PathBuf {
 /// Builds a synthetic finding summary from a free-text feature description.
 /// finding_id is a stable slug of the description; title is its first line.
 fn synth_summary_from_description(desc: &str) -> FindingSummary {
-    let title = desc.lines().next().unwrap_or(desc).trim();
-    let title = if title.len() > 80 {
-        &title[..80]
-    } else {
-        title
-    };
+    let title_line = desc.lines().next().unwrap_or(desc).trim();
+    let title: String = title_line.chars().take(80).collect();
     FindingSummary {
         finding_id: slugify(desc),
-        title: title.to_string(),
+        title,
         description: desc.to_string(),
         relevance_category: "feature".to_string(),
     }
