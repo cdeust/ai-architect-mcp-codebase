@@ -240,6 +240,28 @@ The ratio uses that wait. `total_ms` is the server's `total_elapsed_ms`;
 `rest_ms` is that total less search time (zero when reused) and, on a
 refresh, index time. It includes graph totals and the seal.
 
+### Check the 5× threshold on a controlled host
+
+Add `--require-5x` before the server path to fail when any of the three
+same-round first/second pairs misses 5×. The JSON retains these pairs in
+`paired_first_to_second`, separately from the historical per-call minima.
+An unchanged refresh must also report zero changed, added, deleted, renamed
+and re-parsed files. This is an opt-in performance check, not a hosted CI
+timing gate. Run it without other heavy work on the same host.
+
+Observed on macOS arm64, Apple M4, Rust 1.95.0, release binary from Codebase
+`9311c165fb3b51375a30aefbb36e54d3fcaef9df`, 2026-12-16. Each cell pairs the
+first and second client wait from one round, in milliseconds:
+
+| Corpus (pinned revision) | Files | Round 1 | Round 2 | Round 3 |
+|---|---:|---:|---:|---:|
+| ripgrep `fdf7d95485ec69c599418b7e7154baa4518fed2c` | 226 | 14,351 → 990 (14.50×) | 14,549 → 949 (15.33×) | 14,198 → 992 (14.31×) |
+| Django 5.1.3 `69bf08e3a32492998871eb91ad84b3c8d8117180` | 6,748 | 62,130 → 589 (105.48×) | 73,151 → 1,207 (60.61×) | 64,689 → 557 (116.14×) |
+
+These are local unchanged-tree measurements against the same binary per
+round. They do not measure edited-tree performance, prove equivalence of
+changed-file invalidation, or compare hardware or releases.
+
 The historical results below predate phase reuse. They selected and divided
 by server time, not client time, and are not measurements of the current code.
 

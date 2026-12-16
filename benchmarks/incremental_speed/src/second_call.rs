@@ -2,8 +2,8 @@
 //
 // The issue asks that a second call on an unchanged repository be at least 5
 // times faster than the first. A wall-clock ratio is not a correctness gate
-// here (issue #74, MANIFEST.md), so it is measured by this binary and recorded
-// with its hardware instead.
+// here (issue #74, MANIFEST.md). The optional --require-5x check is for
+// controlled local measurements, not the general CI gate.
 //
 // The binary drives the server itself over stdio, as a client does: it starts
 // the given server binary, sends `initialize`, then calls `analyze_codebase`
@@ -14,7 +14,7 @@
 // read.
 //
 // Usage: `cargo run -p incremental-speed-bench --release --bin second_call --
-// <server_binary> <corpus_dir>`. Build the server first (`cargo build
+// [--require-5x] <server_binary> <corpus_dir>`. Build the server first (`cargo build
 // --release --bin ai-architect-mcp-codebase`). Prints one JSON object.
 
 use serde_json::{json, Value};
@@ -152,20 +152,37 @@ fn round(binary: &Path, corpus: &Path, out: &Path) -> Vec<Call> {
         .map(|i| {
             let t = Instant::now();
             let body = server.analyze(i as u64 + 2, corpus, out);
-            read_call(&body, t.elapsed().as_millis() as u64)
+            let elapsed = t.elapsed().as_millis() as u64;
+            if i > 0 {
+                for key in ["changed", "added", "deleted", "renamed", "files_reparsed"] {
+                    assert_eq!(
+                        body["index"][key].as_u64(),
+                        Some(0),
+                        "unchanged refresh must report zero {key}"
+                    );
+                }
+            }
+            read_call(&body, elapsed)
         })
         .collect()
 }
 
-/// Runs `ROUNDS` rounds and keeps, per call, the round with the shortest client wait.
-fn best_of_rounds(binary: &Path, corpus: &Path, tmp: &Path) -> Vec<Call> {
+/// Use paired observations, never a numerator and denominator from different rounds.
+fn reaches_five_times(first_ms: u64, second_ms: u64) -> bool {
+    second_ms > 0 && first_ms / second_ms >= 5
+}
+
+/// Return the historical per-call minima and separately retain each measured pair.
+fn measure(binary: &Path, corpus: &Path, tmp: &Path) -> (Vec<Call>, Vec<(u64, u64)>) {
     let mut best: Vec<Call> = Vec::new();
+    let mut pairs = Vec::with_capacity(ROUNDS);
     for r in 0..ROUNDS {
         let calls = round(binary, corpus, &tmp.join(format!("round{r}")));
         assert_eq!(calls[0].mode, "full", "the first call must build the graph");
         for c in &calls[1..] {
             assert_eq!(c.mode, "incremental", "an unchanged tree must be refreshed");
         }
+        pairs.push((calls[0].wall_ms, calls[1].wall_ms));
         for (i, c) in calls.iter().enumerate() {
             eprintln!(
                 "round {r} call {}: {} wall_ms={} total_ms={} index_ms={:?} search_ms={}",
@@ -183,7 +200,7 @@ fn best_of_rounds(binary: &Path, corpus: &Path, tmp: &Path) -> Vec<Call> {
             }
         }
     }
-    best
+    (best, pairs)
 }
 
 fn report(corpus: &Path, best: &[Call]) -> Value {
@@ -222,9 +239,13 @@ fn report(corpus: &Path, best: &[Call]) -> Value {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [binary, corpus] = args.as_slice() else {
-        eprintln!("usage: second_call <server_binary> <corpus_dir>");
-        std::process::exit(2);
+    let (binary, corpus, require_five_times) = match args.as_slice() {
+        [binary, corpus] => (binary, corpus, false),
+        [flag, binary, corpus] if flag == "--require-5x" => (binary, corpus, true),
+        _ => {
+            eprintln!("usage: second_call [--require-5x] <server_binary> <corpus_dir>");
+            std::process::exit(2);
+        }
     };
     let binary = PathBuf::from(binary);
     let corpus = std::fs::canonicalize(corpus).expect("corpus directory");
@@ -232,14 +253,39 @@ fn main() {
         .prefix("second_call_")
         .tempdir()
         .unwrap();
-    let best = best_of_rounds(&binary, &corpus, tmp.path());
-    let report = report(&corpus, &best);
+    let (best, pairs) = measure(&binary, &corpus, tmp.path());
+    let mut report = report(&corpus, &best);
+    report["paired_first_to_second"] = json!(pairs
+        .iter()
+        .map(|&(first_ms, second_ms)| json!({
+            "first_ms": first_ms,
+            "second_ms": second_ms,
+            "meets_5x": reaches_five_times(first_ms, second_ms),
+        }))
+        .collect::<Vec<_>>());
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    let passed = pairs
+        .iter()
+        .all(|&(first, second)| reaches_five_times(first, second));
+    // Terminate after the temp directory's destructor has removed all round outputs.
+    drop(tmp);
+    if require_five_times && !passed {
+        eprintln!("require-5x: at least one pair missed the 5x threshold or had zero duration");
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threshold_uses_exact_paired_milliseconds_without_division_by_zero() {
+        assert!(reaches_five_times(500, 100));
+        assert!(reaches_five_times(u64::MAX, u64::MAX / 5));
+        assert!(!reaches_five_times(499, 100));
+        assert!(!reaches_five_times(500, 0));
+    }
 
     #[test]
     fn client_wait_decides_speedup_and_reused_search_costs_nothing() {
