@@ -71,7 +71,7 @@ pub enum MatchMode {
 }
 
 impl MatchMode {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             MatchMode::Verbatim => "verbatim",
             MatchMode::ExactName => "exact_name",
