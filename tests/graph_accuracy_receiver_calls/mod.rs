@@ -192,3 +192,6 @@ pub fn push_method_to_method_calls(
         });
     }
 }
+
+#[cfg(test)]
+mod constructed_receivers;
