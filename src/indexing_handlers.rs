@@ -424,3 +424,43 @@ pub(crate) fn do_index_status(arguments: &Value) -> Result<Value, String> {
 #[cfg(test)]
 #[path = "index_status_counts_tests.rs"]
 mod index_status_counts_tests;
+
+#[cfg(all(test, unix))]
+mod read_only_symlink_tests {
+    use super::*;
+
+    #[test]
+    fn handlers_refuse_symlinked_graph_or_search_index_pointing_into_repo() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path().join("repo");
+        let out = tmp.path().join("external-out");
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(&out).unwrap();
+        let inside = repo.join("target-dir");
+        fs::create_dir_all(&inside).unwrap();
+
+        let _guard = crate::runtime_policy::PolicyGuard::install(
+            crate::runtime_policy::RuntimePolicy::from_args(&["--read-only-repo".to_string()])
+                .expect("policy"),
+        );
+
+        let graph_link = out.join("graph");
+        std::os::unix::fs::symlink(&inside, &graph_link).unwrap();
+        let args = json!({
+            "path": repo.to_string_lossy(),
+            "output_dir": out.to_string_lossy(),
+        });
+        let err = do_index_codebase(&args).expect_err("index_codebase must refuse symlinked graph");
+        assert!(err.contains("read_only_repo"), "got: {err}");
+        let err = crate::analyze_handlers::do_analyze_codebase(&args)
+            .expect_err("analyze_codebase must refuse symlinked graph");
+        assert!(err.contains("read_only_repo"), "got: {err}");
+        fs::remove_file(&graph_link).unwrap();
+
+        let search_link = out.join("search_index");
+        std::os::unix::fs::symlink(&inside, &search_link).unwrap();
+        let err = crate::analyze_handlers::do_analyze_codebase(&args)
+            .expect_err("analyze_codebase must refuse symlinked search_index");
+        assert!(err.contains("read_only_repo"), "got: {err}");
+    }
+}

@@ -439,10 +439,13 @@ fn git_show_diff(codebase_path: &Path, sha: &str) -> Result<String, String> {
         .arg("-C")
         .arg(codebase_path)
         .arg("show")
+        .arg("--no-ext-diff")
+        .arg("--no-textconv")
         .arg(sha)
         .arg("--no-color")
         .arg("--format=")
         .arg("--unified=3")
+        .arg("--")
         .output()
         .map_err(|e| format!("failed to run git show: {e}"))?;
     if !output.status.success() {

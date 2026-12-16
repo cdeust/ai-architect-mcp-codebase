@@ -1,7 +1,7 @@
 # Contributing to ai-architect-mcp-codebase
 
 Thanks for considering a contribution. This is a Rust MCP server with
-**28 tools, 3800+ tests, zero warnings, every constant sourced**. Every
+**28 tools, 3900+ tests, zero warnings, every constant sourced**. Every
 change is held to that bar.
 
 ---
@@ -31,7 +31,7 @@ cargo build --release
 # First build: ~5 minutes (compiles LadybugDB C++ core)
 # Subsequent builds: <1 second incremental
 
-cargo test --release        # full test suite (3800+ tests, the README badge)
+cargo test --release        # full test suite (3900+ tests, the README badge)
 cargo clippy --release -- -D warnings   # zero warnings policy
 cargo fmt --check
 ```
@@ -130,7 +130,7 @@ is tested against published reference implementations. Changes here:
 ## Testing
 
 ```bash
-cargo test                              # full suite (3800+ tests, the README badge)
+cargo test                              # full suite (3900+ tests, the README badge)
 cargo test --release                    # same suite, release profile
 cargo test --release -- --test-threads=1   # serial mode (debugging flakes)
 cargo bench                             # micro-benchmarks

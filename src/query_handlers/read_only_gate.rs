@@ -48,8 +48,23 @@ use super::is_ident_char;
 // ---------------------------------------------------------------------------
 
 pub(crate) const FORBIDDEN_CYPHER_KEYWORDS: &[&str] = &[
-    "CREATE", "DELETE", "MERGE", "SET", "REMOVE", "DROP", "ALTER", "LOAD", "COPY", "EXPORT",
-    "IMPORT", "ATTACH", "DETACH", "USE",
+    "CREATE",
+    "DELETE",
+    "MERGE",
+    "SET",
+    "REMOVE",
+    "DROP",
+    "ALTER",
+    "LOAD",
+    "COPY",
+    "EXPORT",
+    "IMPORT",
+    "ATTACH",
+    "DETACH",
+    "USE",
+    "INSTALL",
+    "UNINSTALL",
+    "UPDATE",
 ];
 
 /// Procedures `query_graph` admits, so an agent can read a graph's SCHEMA
