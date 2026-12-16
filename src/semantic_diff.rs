@@ -64,6 +64,7 @@ pub struct SemanticDiffOutcome {
     pub regression_score: f64,
     pub verdict: &'static str,
     pub report: Value,
+    pub(crate) added_nodes: Vec<(String, String)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -145,6 +146,7 @@ fn diff_snapshots(
         regression_score: score,
         verdict,
         report,
+        added_nodes: node_diff.added,
     })
 }
 

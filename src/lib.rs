@@ -34,6 +34,7 @@ pub mod runtime_policy;
 pub mod search;
 pub mod security_gates;
 pub mod semantic_diff;
+pub mod simplification;
 pub mod stdlib_index;
 #[cfg(test)]
 mod test_support;

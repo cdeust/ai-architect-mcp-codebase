@@ -115,6 +115,8 @@ fn probe_args(name: &str, p: &Paths) -> Option<Value> {
         }
         "verify_semantic_diff" => json!({ "before_graph_path": graph,
             "after_graph_path": other.to_string_lossy() }),
+        "verify_codebase_changes" => json!({ "before_graph_path": graph,
+            "after_graph_path": other.to_string_lossy(), "codebase_path": code }),
         _ => return None,
     })
 }

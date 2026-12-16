@@ -7,7 +7,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Rust-1.95.0_pinned-dea584.svg" alt="Rust 1.95.0, pinned by rust-toolchain.toml">
-  <img src="https://img.shields.io/badge/Tools-29-orange" alt="29 MCP tools">
+  <img src="https://img.shields.io/badge/Tools-30-orange" alt="30 MCP tools">
   <img src="https://img.shields.io/badge/Tests-3900+_passing-brightgreen" alt="3900+ tests">
   <img src="https://img.shields.io/badge/Coverage-94%25-brightgreen" alt="94% line coverage">
   <a href="https://www.bestpractices.dev/projects/13845"><img src="https://www.bestpractices.dev/projects/13845/badge" alt="OpenSSF Best Practices"></a>
@@ -24,7 +24,7 @@
   <a href="#what-it-is">What it is</a> ·
   <a href="#install-and-register">Install</a> ·
   <a href="#a-first-session">First session</a> ·
-  <a href="#29-mcp-tools">Tools</a> ·
+  <a href="#30-mcp-tools">Tools</a> ·
   <a href="#how-answers-state-their-limits">Limits</a> ·
   <a href="#development">Development</a>
 </p>
@@ -168,18 +168,18 @@ or the `AP_PROFILE` environment variable (the flag wins).
 | Profile | Tools | Use |
 |---|---|---|
 | `core` | 8: `health_check`, `analyze_codebase`, `search_codebase`, `get_context`, `get_symbol`, `get_impact`, `query_graph`, `detect_changes` | Recommended for agents. Analyze once, then search, inspect and measure impact. |
-| `full` | all 29 | Adds the manual graph passes, history, runtime traces, the verification tools, the artifact builder and the finding-record tools. |
+| `full` | all 30 | Adds the manual graph passes, history, runtime traces, the verification tools, the artifact builder and the finding-record tools. |
 
 ```bash
 ai-architect-mcp-codebase --profile core   # the 8 core tools
 AP_PROFILE=core ai-architect-mcp-codebase  # same, through the environment
-ai-architect-mcp-codebase                  # default: full (all 29)
+ai-architect-mcp-codebase                  # default: full (all 30)
 ```
 
 The default stays `full` until the next major version, because shrinking the
 default tool surface is a breaking change. New agent setups should use the
 `core` profile (8 read-only tools): `analyze_codebase` already runs index,
-resolve and cluster in one call, and leaving out the 21 hidden tools keeps the
+resolve and cluster in one call, and leaving out the 22 hidden tools keeps the
 tool prompt smaller.
 
 ## A first session
@@ -235,11 +235,11 @@ and Cargo facts, and no tool opened the graph for writing since, resolve,
 cluster and the search index are not run again: their results are reused, and
 each of the three blocks carries `reused: true`.
 
-## 29 MCP Tools
+## 30 MCP Tools
 
 Each tool takes JSON arguments checked against its JSON Schema and returns
 structured JSON, with a named reason code on error. No tool calls a language
-model. Agent installs rarely need all 29; the `core` profile registers just
+model. Agent installs rarely need all 30; the `core` profile registers just
 the 8 code-intelligence tools.
 
 ```
@@ -249,7 +249,7 @@ Coverage:                index_status
 Search and context:      search_codebase · get_symbol · get_context · query_graph
 Impact and processes:    get_impact · get_processes · detect_changes
 History:                 index_history
-Verification:            check_security_gates · verify_semantic_diff · validate_prd_against_graph · check_doc_claims
+Verification:            check_security_gates · verify_semantic_diff · validate_prd_against_graph · check_doc_claims · verify_codebase_changes
 Artifact export:         prepare_prd_input · export_wiki_skeleton · build_codebase_brief
 Finding records:         extract_finding · refine_finding · start_verification · append_clarification · finalize_verification · abort_verification
 ```
@@ -274,6 +274,7 @@ Finding records:         extract_finding · refine_finding · start_verification
 | `index_history` | | Adds git history as `Commit` and `Version` nodes linked to the files and symbols each commit changed. |
 | `check_security_gates` | | Checks a list of changed symbols for auth-community touch, public-API change, unresolved imports and test-coverage gaps. |
 | `verify_semantic_diff` | | Compares a before graph and an after graph: added and removed nodes and edges, dangling references, new unresolved imports, new cycles (Tarjan SCC), and a heuristic regression score. |
+| `verify_codebase_changes` | | Unified deterministic verification and simplification gate (`ai-architect.codebase-verify/1`) over two snapshots (`before..after`): consolidates semantic diff, security gates S1..S5, tree-sitter complexity/nesting/length metrics, structural AST clone detection, epistemically-guarded new dead symbols, god-node delta, and optional doc-claim checks into one `pass | simplify_recommended | block` verdict. Pure read-only. |
 | `validate_prd_against_graph` | | Checks a product requirements document against the graph: symbols it names that do not exist, changes that span several communities, and "does not affect X" claims contradicted by process membership. |
 | `check_doc_claims` | | Checks what a document claims about the code, one claim at a time, each anchored to the exact text at a `file:line`: symbols, files and modules that exist, items declared `pub`, test and proof counts, enum variant counts. Every row is supported, contradicted, not found, not verifiable (with the reason) or rejected for a bad anchor, with a replayable query as evidence. An absence, or a count the graph holds only as a lower bound, is never called contradicted. |
 | `prepare_prd_input` | | Writes a JSON bundle of graph facts (matched symbols, affected communities and processes, graph statistics) for a finding or a free-text feature description. |
