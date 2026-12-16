@@ -277,8 +277,8 @@ fn exclusions_compare_by_content_not_by_spelling_or_order() {
 fn a_coverage_write_that_fails_on_reuse_fails_the_analysis() {
     // Codex review of #478, P2: the reuse path read the sidecar back, so a
     // failed write left the previous report on disk and presented it as this
-    // call's. Block the temporary file the save writes first; the previous
-    // sidecar stays readable.
+    // call's. Inject a one-shot save failure so the previous sidecar stays
+    // readable for load() while the replacement write fails deterministically.
     let (repo, base) = fixture("analyze443_covfail_");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));

@@ -82,6 +82,7 @@ impl IndexRequest {
         let graph_dir = output_dir.join("graph");
         validate_graph_path_safe(&graph_dir)?;
         crate::runtime_policy::check_output_outside_repo(&output_dir, &codebase)?;
+        crate::runtime_policy::check_output_outside_repo(&graph_dir, &codebase)?;
         crate::runtime_policy::check_write_allowed(&graph_dir)?;
         if !crate::runtime_policy::is_read_only_repo() {
             artifact::migrate_legacy_dir(&codebase);

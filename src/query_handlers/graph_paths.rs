@@ -82,12 +82,12 @@ pub(crate) fn remove_stale_graph_artifact(path: &Path) -> Result<(), String> {
 /// graph, to be carried forward by the next incremental pass or analysis. Absent is fine; a file that cannot be removed fails the
 /// call, since it would still be read.
 pub(crate) fn forget_graph_sidecars(output_dir: &Path) -> Result<(), String> {
-    crate::runtime_policy::check_write_allowed(output_dir)?;
     for path in [
         crate::indexer::manifest::manifest_path(output_dir),
         output_dir.join("meta.json"),
         crate::indexer::coverage::coverage_path(output_dir),
     ] {
+        crate::runtime_policy::check_write_allowed(&path)?;
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -466,5 +466,29 @@ mod tests {
             "the error must name the failing operation: {err}",
         );
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn forget_graph_sidecars_allows_output_dir_equal_to_state_dir() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let state = tmp.path().join("state");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&state).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(state.join("meta.json"), b"{}").unwrap();
+        fs::write(outside.join("meta.json"), b"{}").unwrap();
+
+        let _guard = crate::runtime_policy::PolicyGuard::install(
+            crate::runtime_policy::RuntimePolicy::from_args(&[format!(
+                "--state-dir={}",
+                state.display()
+            )])
+            .expect("policy"),
+        );
+        forget_graph_sidecars(&state).expect("sidecars directly inside state_dir are allowed");
+        assert!(!state.join("meta.json").exists());
+        let err = forget_graph_sidecars(&outside).expect_err("outside state_dir must be refused");
+        assert!(err.contains("state_dir_violation"), "got: {err}");
+        assert!(outside.join("meta.json").exists());
     }
 }

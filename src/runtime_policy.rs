@@ -410,6 +410,18 @@ mod tests {
             .check_output_outside_repo(&repo.join(".ai-cache"), &repo)
             .is_err());
         assert!(p.check_output_outside_repo(&external, &repo).is_ok());
+        #[cfg(unix)]
+        {
+            fs::create_dir_all(&external).unwrap();
+            let repo_graph = repo.join("existing-graph");
+            fs::create_dir_all(&repo_graph).unwrap();
+            let graph_link = external.join("graph");
+            std::os::unix::fs::symlink(&repo_graph, &graph_link).unwrap();
+            assert!(
+                p.check_output_outside_repo(&graph_link, &repo).is_err(),
+                "symlinked graph pointing into repo must be refused under --read-only-repo"
+            );
+        }
         assert!(RuntimePolicy::from_args(&["--read-only-repo=true".to_string()]).is_err());
         assert!(validate_clean_absolute(Path::new("/nonexistent/./sub"), "p").is_err());
     }
