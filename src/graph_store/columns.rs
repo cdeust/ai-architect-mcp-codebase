@@ -75,6 +75,7 @@ pub(crate) const COLS_FUNCTION: ColTypes = &[
     ("end_line", LogicalType::Int64),
     ("visibility", LogicalType::String),
     ("is_async", LogicalType::Bool),
+    ("is_unsafe", LogicalType::Bool),
     // source: issue #92 — Uses-edge inputs (return type + constructed types).
     ("return_type", LogicalType::String),
     ("constructed_types", LogicalType::String),
@@ -97,6 +98,7 @@ pub(crate) const COLS_METHOD: ColTypes = &[
     ("end_line", LogicalType::Int64),
     ("visibility", LogicalType::String),
     ("is_async", LogicalType::Bool),
+    ("is_unsafe", LogicalType::Bool),
     ("receiver_type", LogicalType::String),
     ("trait_name", LogicalType::String),
     // source: issue #92 — Uses-edge inputs (return type + constructed types).

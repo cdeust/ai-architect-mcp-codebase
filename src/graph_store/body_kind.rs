@@ -27,7 +27,8 @@ use super::{cypher_str, GraphStore};
 
 /// The version of the columns and of the rules that fill them. Bump it when
 /// either changes what a graph stores.
-pub(crate) const BODY_KIND_FORM: u32 = 1;
+/// v2: adds `is_unsafe` on `Function` and `Method` (Rust S2 unsafe_symbol gate).
+pub(crate) const BODY_KIND_FORM: u32 = 2;
 const MARKER_ID: &str = "body_kind_form";
 
 pub const BODY_KIND_BODY: &str = "body";
@@ -70,7 +71,9 @@ impl GraphStore {
         Ok(self.node_column_exists("Function", "body_kind")?
             && self.node_column_exists("Method", "body_kind")?
             && self.node_column_exists("Function", "linkage")?
-            && self.node_column_exists("Method", "linkage")?)
+            && self.node_column_exists("Method", "linkage")?
+            && self.node_column_exists("Function", "is_unsafe")?
+            && self.node_column_exists("Method", "is_unsafe")?)
     }
 
     /// True when the graph carries the current columns and marker. Read-only;
@@ -87,7 +90,7 @@ impl GraphStore {
             Ok(())
         } else {
             Err(format!(
-                "graph lacks callable body metadata (body_kind, linkage, form {BODY_KIND_FORM}); full reindex required (index_codebase with full: true)"
+                "graph lacks callable body metadata (body_kind, linkage, is_unsafe, form {BODY_KIND_FORM}); full reindex required (index_codebase with full: true)"
             ))
         }
     }

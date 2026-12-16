@@ -342,11 +342,12 @@ The verification verdicts have narrow meanings. `check_security_gates` returns
 `gates_passed: true` when no check raised a critical flag, and
 `report.assessment_complete` separately; the latter is false for an empty
 symbol list, a skipped check, or changed symbols that could not be resolved.
-The unsafe-symbol check is skipped for every language, Rust included, because
-no parser records `unsafe` yet: each skip flag names the symbol's language,
-and `report.language_coverage.unsafe_symbol` lists the languages the check
-decides (`checked_languages`, empty today) and those of the changed symbols it
-did not. A changed symbol that does not resolve in the graph gets none of the
+The unsafe-symbol check decides Rust (`unsafe fn` declarations and
+functions/methods containing an `unsafe { ... }` block, emitting a `critical`
+flag) and skips every other language explicitly: each skip flag names the
+symbol's language, and `report.language_coverage.unsafe_symbol` lists the
+languages the check decides (`checked_languages`: `["rust"]`) and those of
+the changed symbols it did not. A changed symbol that does not resolve in the graph gets none of the
 checks and is a `warning` (`input_unresolved`), with the reason when its file
 is in a language no parser handles. Neither field certifies security. A `clean` verdict from
 `verify_semantic_diff` needs a regression score below the threshold and no new

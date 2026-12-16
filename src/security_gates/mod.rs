@@ -3,10 +3,10 @@
 // Five gates, each a single Cypher pattern + fixed rule:
 //   S1 auth_critical_touch   — change shares a Leiden community with an
 //                              auth-pattern symbol.                  critical
-//   S2 unsafe_symbol          — changed symbol itself is `unsafe` (Rust) or
-//                              uses a risky JS/Python API.            critical|warning
-//                              INFO-SKIP for every language: no parser
-//                              records it (see `coverage`, issue #450).
+//   S2 unsafe_symbol          — changed symbol itself is `unsafe` (Rust:
+//                              `unsafe fn` or `unsafe { ... }` block, critical);
+//                              INFO-SKIP for unchecked languages (see
+//                              `coverage`, issue #450).
 //   S3 public_api_change      — crate-root `pub` symbol touched.      warning|critical
 //   S4 unresolved_imports     — unresolved Import status in the changed
 //                              symbol's source file.                   warning|critical
@@ -103,7 +103,7 @@ pub fn check_gates(
             None => continue,
         };
         run_s1(store, qn, &auth_communities, &mut flags);
-        run_s2(store, qn, &mut flags);
+        run_s2(store, qn, &mut flags)?;
         run_s3(store, qn, &mut flags);
         run_s4(store, qn, &mut flags)?;
         run_s5(store, qn, &mut flags);

@@ -1,10 +1,10 @@
 // security_gates::coverage — what the gates could NOT check, said out loud
 // (issue #450).
 //
-// Two facts the report used to leave to the reader:
-//   - the unsafe-code check (S2) decides no language: no parser records an
-//     `is_unsafe` property (no node table has the column, graph_store/ddl.rs),
-//     Rust included, so every changed symbol is skipped by it;
+// Two facts the report states explicitly:
+//   - the unsafe-code check (S2) decides Rust (`is_unsafe` on `Function` and
+//     `Method`, `graph_store/ddl.rs`) and explicitly skips unchecked languages
+//     (plus pre-S2 legacy graphs lacking `is_unsafe`);
 //   - a changed symbol that does not resolve in the graph gets none of the
 //     five checks, which is not an informational detail.
 //
@@ -18,11 +18,10 @@ use crate::prd_validator::unverifiable_reason;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-/// The languages the unsafe-code check decides. Empty on purpose: a language
-/// enters this list with the parser change that records `is_unsafe` for it.
-/// source: stages/stage-8.md §7 Q1; `grep is_unsafe src/parser src/graph_store`
-/// finds no writer.
-pub(super) const UNSAFE_CHECKED_LANGUAGES: &[&str] = &[];
+/// The languages the unsafe-code check decides. Rust records `is_unsafe` on
+/// `Function` and `Method` nodes for both `unsafe fn` declarations and
+/// functions/methods containing `unsafe { ... }` blocks.
+pub(super) const UNSAFE_CHECKED_LANGUAGES: &[&str] = &["rust"];
 
 /// The label a symbol's language takes in the report when its node carries
 /// none (an older graph, or a node kind the indexer does not tag).
@@ -99,11 +98,10 @@ pub(super) fn language_coverage(flags: &[SecurityFlag]) -> Value {
             "checked_languages": UNSAFE_CHECKED_LANGUAGES,
             "not_checked_languages": not_checked,
             "symbols_not_checked": skipped.len(),
-            "note": "The unsafe-code check decides no language yet: no parser \
-                     records `is_unsafe`, Rust included. `not_checked_languages` \
-                     lists the languages of this call's changed symbols; a \
-                     report without an unsafe flag is not evidence that no \
-                     changed symbol is unsafe.",
+            "note": "The unsafe-code check decides Rust (`unsafe fn` and `unsafe { ... }` \
+                     blocks on Function/Method nodes). `not_checked_languages` lists \
+                     languages of this call's changed symbols that are not checked yet; \
+                     an absence of unsafe flags for those languages is not evidence of safety.",
         },
     })
 }
