@@ -262,3 +262,81 @@ fn analyze_surfaces_a_coverage_save_failure_over_stdio() {
         "{response}"
     );
 }
+
+fn callers(server: &mut Server, out: &std::path::Path, symbol: &str) -> Vec<String> {
+    let impact = server.call_tool(
+        3,
+        "get_impact",
+        json!({"graph_path": out.join("graph"), "qualified_name": symbol}),
+    );
+    assert_eq!(impact["status"], "ok", "{impact}");
+    let mut names: Vec<_> = impact["callers"]
+        .as_array()
+        .expect("impact caller array")
+        .iter()
+        .map(|caller| {
+            caller["qualified_name"]
+                .as_str()
+                .expect("caller name")
+                .to_owned()
+        })
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+#[test]
+fn refreshed_resolver_moves_python_caller_like_a_fresh_analysis() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = tmp.path().join("repo");
+    let out = tmp.path().join("out");
+    let fresh = tmp.path().join("fresh");
+    std::fs::create_dir_all(repo.join("billing")).unwrap();
+    std::fs::write(
+        repo.join("billing/rates.py"),
+        "def standard():\n    return 100\n\ndef reduced():\n    return 50\n",
+    )
+    .unwrap();
+    // Keep the one-file edit below the production 40% full-rebuild threshold.
+    std::fs::write(repo.join("report.py"), "def report():\n    return 0\n").unwrap();
+    let invoice = repo.join("billing/invoice.py");
+    std::fs::write(
+        &invoice,
+        "from billing.rates import standard\n\ndef total():\n    return standard()\n",
+    )
+    .unwrap();
+    let mut server = Server::spawn();
+    let original = analyze(&mut server, &repo, &out, false);
+    assert_eq!(original["status"], "ok", "{original}");
+    let standard = "billing/rates.py::standard";
+    let reduced = "billing/rates.py::reduced";
+    let total = "billing/invoice.py::total".to_owned();
+    assert_eq!(callers(&mut server, &out, standard), vec![total.clone()]);
+    assert!(callers(&mut server, &out, reduced).is_empty());
+
+    std::fs::write(
+        &invoice,
+        "from billing.rates import reduced\n\ndef total():\n    return reduced()\n",
+    )
+    .unwrap();
+    let incremental = analyze(&mut server, &repo, &out, false);
+    assert_eq!(incremental["status"], "ok", "{incremental}");
+    assert_eq!(incremental["index"]["mode"], "incremental", "{incremental}");
+    assert_eq!(incremental["index"]["changed"], 1, "{incremental}");
+    assert_eq!(incremental["index"]["files_reparsed"], 1, "{incremental}");
+    let rebuilt = analyze(&mut server, &repo, &fresh, false);
+    assert_eq!(rebuilt["status"], "ok", "{rebuilt}");
+    assert_eq!(rebuilt["index"]["mode"], "full", "{rebuilt}");
+    assert_ne!(incremental["cluster"]["reused"], true, "{incremental}");
+    assert!(rebuilt["cluster"]["community_count"].as_u64().unwrap_or(0) > 0);
+    for field in ["community_count", "process_count"] {
+        assert_eq!(
+            incremental["cluster"][field], rebuilt["cluster"][field],
+            "{field}"
+        );
+    }
+    for graph in [&out, &fresh] {
+        assert!(callers(&mut server, graph, standard).is_empty());
+        assert_eq!(callers(&mut server, graph, reduced), vec![total.clone()]);
+    }
+}
