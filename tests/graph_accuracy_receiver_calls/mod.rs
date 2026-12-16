@@ -197,3 +197,9 @@ pub fn push_method_to_method_calls(
 mod constructed_receivers;
 
 mod native_truth;
+
+mod java_truth;
+mod other_language_truth;
+
+#[cfg(test)]
+mod objc;

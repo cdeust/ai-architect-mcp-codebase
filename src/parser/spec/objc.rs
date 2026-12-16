@@ -99,13 +99,22 @@ impl LanguageConventions for ObjcConventions {
 
     fn call_entry(
         &self,
-        _source: &str,
+        source: &str,
         call_node: Node,
         caller_qn: &str,
         callee: &str,
         seq: u64,
     ) -> CallEntry {
-        c_family::call_entry(call_node, caller_qn, callee, seq)
+        let mut entry = c_family::call_entry(call_node, caller_qn, callee, seq);
+        if call_node.kind() == OBJC_MESSAGE_KIND
+            && node_field_text(source, call_node, OBJC_MESSAGE_RECEIVER_FIELD) == "self"
+        {
+            entry.properties.push((
+                "receiver_hint_via".into(),
+                crate::graph_store::RECEIVER_HINT_VIA_OBJC_SELF.into(),
+            ));
+        }
+        entry
     }
 
     fn imports_of(

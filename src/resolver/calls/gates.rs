@@ -6,6 +6,25 @@
 use super::reason::{self, Decline, Gated};
 use super::*;
 
+/// Objective-C self dispatch is either backed by the exact file-local
+/// method QN or unresolved. Never fall back to another method by selector.
+pub(super) fn objc_self_gate(ctx: &ResolveContext, site: &CallSite) -> Option<Gated> {
+    use crate::graph_store::RECEIVER_HINT_VIA_OBJC_SELF;
+    if ctx.provider.language() != "objc" || site.receiver_hint_via != RECEIVER_HINT_VIA_OBJC_SELF {
+        return None;
+    }
+    let target = ctx.idx.by_qn.get(site.receiver_hint).filter(|target| {
+        site.caller_label == "Method"
+            && target.label == "Method"
+            && extract_file_prefix_or_self(&target.qualified_name)
+                == extract_file_prefix_or_self(site.caller_qn)
+    });
+    let outcome = target.map_or(PolicyResolution::NotFound, |t| {
+        receiver::receiver_bound(t.clone())
+    });
+    Some((outcome, None))
+}
+
 /// Same-class receiver call on a Method caller — Rust `self.<m>` /
 /// `Self::<m>` (issue #283), Python `self.<m>` and TypeScript `this.<m>`
 /// (issue #290): resolved against the caller's enclosing type BEFORE
