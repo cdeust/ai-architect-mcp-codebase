@@ -233,7 +233,7 @@ fn parent_last_segment_matches(candidate_qn: &str, impl_last: &str) -> bool {
     }
 }
 
-fn receiver_bound(target: SymbolEntry) -> PolicyResolution<SymbolEntry> {
+pub(super) fn receiver_bound(target: SymbolEntry) -> PolicyResolution<SymbolEntry> {
     PolicyResolution::Resolved {
         target,
         evidence: ambiguity_policy::Evidence::ReceiverBound,

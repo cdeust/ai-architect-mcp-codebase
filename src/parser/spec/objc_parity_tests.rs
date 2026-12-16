@@ -1,12 +1,11 @@
 // parser::spec::objc_parity_tests — pins the Objective-C migration to the
-// dedicated `objc` walker at EXACT parity with the hand-written walker it
+// dedicated `objc` walker against the hand-written walker it
 // replaced (ADR-0055 phase 8, §5 step 3).
 //
-// The expected records below ARE the pre-migration `parse_objc_file` output
-// (full 7-tuple per node + full ref triples), captured mechanically from the
-// hand-written walker on this corpus BEFORE it was deleted — re-captured on an
-// `origin/main` worktree after the corpus was extended for mutation coverage
-// (37 nodes, 38 refs, 0 parse errors). Per-EdgeKind F1(new-vs-groundtruth) =
+// The expected records derive from the pre-migration `parse_objc_file` output
+// (full 7-tuple per node + full ref triples). The three `self` call-site
+// records additionally pin the intentional Objective-C dispatch provenance.
+// No outgoing reference changes for this corpus. Per-EdgeKind F1(new-vs-groundtruth) =
 // 1.000 == F1(old-vs-groundtruth). The test parses through the crate's public
 // `parse_file`, so it also covers the ObjC dispatch arm.
 //
@@ -147,13 +146,13 @@ fn ref_triple(e: &ExtractedRef) -> (String, String, String) {
 fn expected_node_records() -> Vec<&'static str> {
     vec![
         "CallSite|NSLog|app/Shape.m::Shape::start#4::call@28:5#6|28|28|public|[(\"callee_name\", \"NSLog\"), (\"lsp_col\", \"4\")]",
-        "CallSite|compute:|app/Shape.m::Shape::areaWithWidth:height:#9::call@32:12#10|32|32|public|[(\"callee_name\", \"compute:\"), (\"lsp_col\", \"11\")]",
-        "CallSite|doThingWith:andY:|app/Shape.m::Shape::start#4::call@26:5#8|26|26|public|[(\"callee_name\", \"doThingWith:andY:\"), (\"lsp_col\", \"4\")]",
+        "CallSite|compute:|app/Shape.m::Shape::areaWithWidth:height:#9::call@32:12#10|32|32|public|[(\"callee_name\", \"compute:\"), (\"lsp_col\", \"11\"), (\"receiver_hint_via\", \"objc-self\")]",
+        "CallSite|doThingWith:andY:|app/Shape.m::Shape::start#4::call@26:5#8|26|26|public|[(\"callee_name\", \"doThingWith:andY:\"), (\"lsp_col\", \"4\"), (\"receiver_hint_via\", \"objc-self\")]",
         "CallSite|helper|app/Shape.m::Shape::start#4::call@29:5#5|29|29|public|[(\"callee_name\", \"helper\"), (\"lsp_col\", \"4\")]",
         "CallSite|helper|app/Shape.m::gated#15::call@47:12#16|47|47|public|[(\"callee_name\", \"helper\"), (\"lsp_col\", \"11\")]",
         "CallSite|method|app/Shape.m::freeFunction#12::call@42:5#13|42|42|public|[(\"callee_name\", \"method\"), (\"lsp_col\", \"4\")]",
         "CallSite|printf|app/Shape.m::freeFunction#12::call@41:5#14|41|41|public|[(\"callee_name\", \"printf\"), (\"lsp_col\", \"4\")]",
-        "CallSite|refresh|app/Shape.m::Shape::start#4::call@27:5#7|27|27|public|[(\"callee_name\", \"refresh\"), (\"lsp_col\", \"4\")]",
+        "CallSite|refresh|app/Shape.m::Shape::start#4::call@27:5#7|27|27|public|[(\"callee_name\", \"refresh\"), (\"lsp_col\", \"4\"), (\"receiver_hint_via\", \"objc-self\")]",
         "Constant|MyInt|app/Shape.m::MyInt|9|9|public|[(\"typedef\", \"true\")]",
         "Constant|NORTH|app/Shape.m::Dir::NORTH|8|8|public|[(\"enum_entry\", \"true\")]",
         "Constant|NodeT|app/Shape.m::NodeT|10|10|public|[(\"typedef\", \"true\")]",
@@ -291,7 +290,7 @@ fn parse() -> ParseResult {
 }
 
 #[test]
-fn objc_spec_output_is_exact_parity() {
+fn objc_spec_output_is_exact_except_for_self_dispatch_provenance() {
     let r = parse();
     assert_eq!(r.parse_errors, 0, "clean ObjC must report 0 parse errors");
     assert_eq!(
@@ -305,6 +304,10 @@ fn objc_spec_output_is_exact_parity() {
         "ObjC ref count diverged from ground truth"
     );
 
+    // The full snapshot still pins every node property. The only intentional
+    // change from the legacy walker is the self-dispatch marker at the three
+    // self sends: their implementations do not define these selectors, so
+    // none is allowed to carry an exact receiver hint.
     let mut obs: Vec<String> = r.nodes.iter().map(node_record).collect();
     obs.sort();
     let mut exp: Vec<String> = expected_node_records()
@@ -314,7 +317,7 @@ fn objc_spec_output_is_exact_parity() {
     exp.sort();
     assert_eq!(
         obs, exp,
-        "ObjC node multiset (full record) diverged from the hand-written walker's ground truth"
+        "ObjC node multiset (full record) diverged from the ground truth including self-dispatch markers"
     );
 
     let mut obs_refs: Vec<(String, String, String)> = r.refs.iter().map(ref_triple).collect();

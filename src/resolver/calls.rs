@@ -346,6 +346,9 @@ struct RowInput<'a> {
 /// spelling-dependent shortcut around the policy.
 fn resolve_single_call(ctx: &ResolveContext, site: &CallSite, file_id: &str) -> Gated {
     let callee = site.callee;
+    if let Some(gated) = gates::objc_self_gate(ctx, site) {
+        return gated;
+    }
     if let Some(gated) = same_class_receiver_gate(ctx, site) {
         return gated;
     }

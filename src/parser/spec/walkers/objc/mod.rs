@@ -32,6 +32,7 @@
 // a `LangSpec` carries `objc_family: Some(_)`.
 
 mod c_constructs;
+mod self_dispatch;
 
 use tree_sitter::Node;
 
@@ -54,11 +55,23 @@ pub(super) fn walk_objc_defs(
     parent: Node,
     scope: &str,
 ) {
+    let mut file = self_dispatch::FileDispatch::default();
+    walk_class_items(spec, of, ctx, parent, (scope, &mut file));
+    file.attach(&mut ctx.nodes);
+}
+
+fn walk_class_items(
+    spec: &LangSpec,
+    of: &ObjcFamilySpec,
+    ctx: &mut WalkCtx,
+    parent: Node,
+    (scope, file): (&str, &mut self_dispatch::FileDispatch),
+) {
     let mut cursor = parent.walk();
     for child in parent.children(&mut cursor) {
         let k = child.kind();
         if kind_in(of.class_kinds, k) {
-            emit_class(spec, of, ctx, child, scope);
+            emit_class(spec, of, ctx, child, (scope, file));
         } else if kind_in(of.protocol_kinds, k) {
             emit_protocol(spec, of, ctx, child, scope);
         } else if kind_in(of.func_def_kinds, k) {
@@ -80,7 +93,7 @@ pub(super) fn walk_objc_defs(
             // recursing into a childless node emits nothing (the child loop
             // iterates zero times), so no test can observe a difference. Kept a
             // faithful copy of the old walker's guard and a cheap leaf skip.
-            walk_objc_defs(spec, of, ctx, child, scope);
+            walk_class_items(spec, of, ctx, child, (scope, file));
         }
     }
 }
@@ -118,7 +131,13 @@ fn find_name(spec: &LangSpec, of: &ObjcFamilySpec, source: &str, node: Node) -> 
 /// setting `bases` from the same `superclass_field` text, mirroring the
 /// TypeScript walker's fix. Protocol conformance (`<Drawable>`) remains
 /// unextracted — unchanged, pre-existing scope (see module doc).
-fn emit_class(spec: &LangSpec, of: &ObjcFamilySpec, ctx: &mut WalkCtx, node: Node, scope: &str) {
+fn emit_class(
+    spec: &LangSpec,
+    of: &ObjcFamilySpec,
+    ctx: &mut WalkCtx,
+    node: Node,
+    (scope, file): (&str, &mut self_dispatch::FileDispatch),
+) {
     let name = find_name(spec, of, ctx.source, node);
     if name.is_empty() {
         return;
@@ -157,11 +176,21 @@ fn emit_class(spec: &LangSpec, of: &ObjcFamilySpec, ctx: &mut WalkCtx, node: Nod
             to_qualified_name: superclass,
         });
     }
+    let mut dispatch = self_dispatch::ClassBlock::default();
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
         if kind_in(of.method_kinds, child.kind()) {
-            emit_method(spec, of, ctx, child, &qn);
+            visit_member(spec, of, ctx, child, (&qn, &mut dispatch));
         } else if child.named_child_count() > 0 {
+            // A conditional body member need not exist in this build. Keep
+            // the old extraction shape, but don't infer static dispatch.
+            if child.kind().starts_with("preproc_if")
+                || child
+                    .named_child(0)
+                    .is_some_and(|n| n.kind().starts_with("preproc_if"))
+            {
+                dispatch.decline();
+            }
             // Dive one level into compound groupings (a class body wrapper).
             // mutation note (§12): the `> 0` → `>= 0` mutant is EQUIVALENT —
             // a childless grouping's inner loop iterates zero times, emitting
@@ -169,11 +198,34 @@ fn emit_class(spec: &LangSpec, of: &ObjcFamilySpec, ctx: &mut WalkCtx, node: Nod
             let mut inner = child.walk();
             for gc in child.children(&mut inner) {
                 if kind_in(of.method_kinds, gc.kind()) {
-                    emit_method(spec, of, ctx, gc, &qn);
+                    if child.kind() == "implementation_definition" {
+                        visit_member(spec, of, ctx, gc, (&qn, &mut dispatch));
+                    } else {
+                        dispatch.decline();
+                        emit_method(spec, of, ctx, gc, &qn);
+                    }
                 }
             }
         }
     }
+    file.record_class(name, node, of, ctx.source, dispatch);
+}
+
+fn visit_member(
+    spec: &LangSpec,
+    of: &ObjcFamilySpec,
+    ctx: &mut WalkCtx,
+    node: Node,
+    (owner, dispatch): (&str, &mut self_dispatch::ClassBlock),
+) {
+    let first = ctx.nodes.len();
+    emit_method(spec, of, ctx, node, owner);
+    dispatch.record(
+        node,
+        method_body(spec, of, node),
+        first,
+        (&ctx.nodes, ctx.source),
+    );
 }
 
 /// Emits a `@protocol` as a `Trait` + `Defines`, with NO member extraction.
