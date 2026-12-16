@@ -340,3 +340,85 @@ fn refreshed_resolver_moves_python_caller_like_a_fresh_analysis() {
         assert_eq!(callers(&mut server, graph, reduced), vec![total.clone()]);
     }
 }
+
+fn function_communities(server: &mut Server, out: &std::path::Path) -> Vec<Vec<String>> {
+    let membership = server.call_tool(
+        4,
+        "query_graph",
+        json!({
+            "graph_path": out.join("graph"),
+            "query": "MATCH (f:Function)-[:MemberOf_Function_Community]->(c:Community) RETURN c.id AS community, f.id AS member ORDER BY community, member"
+        }),
+    );
+    assert_eq!(membership["status"], "ok", "{membership}");
+    assert_eq!(membership["truncated"], false, "{membership}");
+    let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+    for row in membership["rows"].as_array().expect("membership rows") {
+        groups
+            .entry(row[0].as_str().expect("community ID"))
+            .or_default()
+            .push(row[1].as_str().expect("function ID").to_owned());
+    }
+    let mut partition: Vec<_> = groups.into_values().collect();
+    partition.sort_unstable();
+    partition
+}
+
+#[test]
+fn refresh_matches_fresh_partition_when_stable_functions_change_groups() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = tmp.path().join("repo");
+    let out = tmp.path().join("out");
+    let fresh = tmp.path().join("fresh");
+    std::fs::create_dir(&repo).unwrap();
+    for file in ["reports.py", "config.py"] {
+        std::fs::write(repo.join(file), "def metadata():\n    return 0\n").unwrap();
+    }
+    let path = repo.join("pipeline.py");
+    let source = |groups: [&[&str]; 2]| {
+        let mut result = String::new();
+        for group in groups {
+            for name in group {
+                result.push_str(&format!("def {name}():\n"));
+                for other in group.iter().filter(|other| *other != name) {
+                    result.push_str(&format!("    {other}()\n"));
+                }
+            }
+        }
+        result
+    };
+    std::fs::write(&path, source([&["a", "b", "c"], &["d", "e", "f"]])).unwrap();
+    let mut server = Server::spawn();
+    assert_eq!(analyze(&mut server, &repo, &out, false)["status"], "ok");
+    let before = function_communities(&mut server, &out);
+    // Give the edit a different length even on coarse-mtime filesystems.
+    let mut edited = source([&["a", "b", "f"], &["d", "e", "c"]]);
+    edited.push_str("# Updated pipeline groups.\n");
+    std::fs::write(&path, edited).unwrap();
+    let updated = analyze(&mut server, &repo, &out, false);
+    assert_eq!(updated["index"]["mode"], "incremental", "{updated}");
+    assert_eq!(updated["index"]["files_reparsed"], 1, "{updated}");
+    assert_eq!(analyze(&mut server, &repo, &fresh, false)["status"], "ok");
+    let after = function_communities(&mut server, &out);
+    let reference = function_communities(&mut server, &fresh);
+    let expected = |groups: [&[&str]; 2]| {
+        let mut partition = vec![
+            vec!["config.py::metadata".to_owned()],
+            vec!["reports.py::metadata".to_owned()],
+        ];
+        for group in groups {
+            partition.push(
+                group
+                    .iter()
+                    .map(|name| format!("pipeline.py::{name}"))
+                    .collect(),
+            );
+        }
+        partition.sort_unstable();
+        partition
+    };
+    assert_eq!(before, expected([&["a", "b", "c"], &["d", "e", "f"]]));
+    assert_eq!(reference, expected([&["a", "b", "f"], &["c", "d", "e"]]));
+    assert_ne!(before, reference);
+    assert_eq!(after, reference);
+}
