@@ -50,6 +50,7 @@ mod response_budget;
 mod search;
 mod security_gates;
 mod semantic_diff;
+mod stdio_frame;
 mod stdlib_index;
 #[cfg(test)]
 mod test_support;
@@ -63,10 +64,10 @@ mod tool_schemas;
 mod wiki;
 mod write_diagnostics;
 
-use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::io::{self, BufRead, Write};
 use std::process;
+use stdio_frame::{ParsedFrame, RpcRequest};
 use tool_profile::ToolProfile;
 
 // ---------------------------------------------------------------------------
@@ -117,39 +118,35 @@ fn server_instructions(profile: ToolProfile) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-// Wire types (MCP JSON-RPC layer)
+// Wire helpers (MCP JSON-RPC layer)
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Deserialize)]
-struct Request {
-    id: Option<Value>,
-    method: String,
-    #[serde(default)]
-    params: Value,
-}
-
-fn write_message(msg: Value) {
+fn write_message(output: &mut impl Write, msg: Value) {
     let line = msg.to_string();
-    let stdout = io::stdout();
-    let mut lock = stdout.lock();
-    let _ = writeln!(lock, "{}", line);
-    let _ = lock.flush();
+    let _ = writeln!(output, "{}", line);
+    let _ = output.flush();
 }
 
-fn send_response(id: Value, result: Value) {
-    write_message(json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "result": result,
-    }));
+fn send_response(output: &mut impl Write, id: Value, result: Value) {
+    write_message(
+        output,
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": result,
+        }),
+    );
 }
 
-fn send_error(id: Value, code: i32, message: &str) {
-    write_message(json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "error": { "code": code, "message": message },
-    }));
+fn send_error(output: &mut impl Write, id: Value, code: i32, message: &str) {
+    write_message(
+        output,
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": code, "message": message },
+        }),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -220,12 +217,17 @@ fn handle_tool_call(params: &Value, profile: ToolProfile) -> Value {
         return unknown_tool_error(format!("Unknown tool: {name}"));
     };
 
-    json!({
+    let is_error = payload.get("status").and_then(Value::as_str) == Some("error");
+    let mut envelope = json!({
         "content": [{
             "type": "text",
             "text": serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_string())
         }]
-    })
+    });
+    if is_error {
+        envelope["isError"] = Value::Bool(true);
+    }
+    envelope
 }
 
 /// The MCP error envelope for a name this server will not answer — whether it
@@ -303,11 +305,16 @@ fn dispatch_tool(name: &str, arguments: &Value, profile: ToolProfile) -> Option<
 // Request dispatch
 // ---------------------------------------------------------------------------
 
-fn handle_request(req: Request, profile: ToolProfile) {
-    let id = req.id.clone().unwrap_or(Value::Null);
+fn handle_request(req: RpcRequest, profile: ToolProfile, output: &mut impl Write) {
+    // JSON-RPC 2.0 §4.1: a Notification is a Request object without an `id`
+    // member, and the Server MUST NOT reply to a Notification.
+    let Some(id) = req.id else {
+        return;
+    };
 
     match req.method.as_str() {
         "initialize" => send_response(
+            output,
             id,
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
@@ -323,24 +330,21 @@ fn handle_request(req: Request, profile: ToolProfile) {
                 "instructions": server_instructions(profile)
             }),
         ),
-        "notifications/initialized" => {
-            // JSON-RPC notification: no response
-        }
-        "tools/list" => send_response(id, tools_list(profile)),
-        "tools/call" => send_response(id, handle_tool_call(&req.params, profile)),
-        "prompts/list" => send_response(id, mcp_prompts::prompts_list(profile)),
+        "tools/list" => send_response(output, id, tools_list(profile)),
+        "tools/call" => send_response(output, id, handle_tool_call(&req.params, profile)),
+        "prompts/list" => send_response(output, id, mcp_prompts::prompts_list(profile)),
         "prompts/get" => match mcp_prompts::prompt_get(&req.params, profile) {
-            Ok(result) => send_response(id, result),
-            Err((code, message)) => send_error(id, code, &message),
+            Ok(result) => send_response(output, id, result),
+            Err((code, message)) => send_error(output, id, code, &message),
         },
         // Empty-but-present resource endpoints. This server exposes no
         // resources, but some MCP clients probe these on connect regardless of
         // declared capabilities and surface the resulting -32601 as a failed
         // connection (CBM upstream #958). An empty list is interoperable.
         // source: DeusData/codebase-memory-mcp src/mcp/mcp.c:10810-10816 (#958).
-        "resources/list" => send_response(id, json!({ "resources": [] })),
-        "resources/templates/list" => send_response(id, json!({ "resourceTemplates": [] })),
-        other => send_error(id, -32601, &format!("Method not found: {}", other)),
+        "resources/list" => send_response(output, id, json!({ "resources": [] })),
+        "resources/templates/list" => send_response(output, id, json!({ "resourceTemplates": [] })),
+        other => send_error(output, id, -32601, &format!("Method not found: {}", other)),
     }
 }
 
@@ -382,21 +386,68 @@ fn main() {
 }
 
 fn serve_stdio(input: impl BufRead, profile: ToolProfile) {
-    for line in input.lines() {
-        let line = match line {
-            Ok(l) => l,
+    serve_stdio_with_max_frame(
+        input,
+        io::stdout().lock(),
+        profile,
+        stdio_frame::MAX_RPC_FRAME_BYTES,
+    );
+}
+
+fn serve_stdio_with_max_frame(
+    mut input: impl BufRead,
+    mut output: impl Write,
+    profile: ToolProfile,
+    max_frame_bytes: usize,
+) {
+    loop {
+        let raw = match stdio_frame::read_bounded_line(&mut input, max_frame_bytes) {
+            Ok(stdio_frame::FrameRead::Eof) => break,
+            Ok(stdio_frame::FrameRead::TooLarge) => {
+                send_error(
+                    &mut output,
+                    Value::Null,
+                    -32600,
+                    &format!(
+                        "Invalid Request: frame exceeds {} byte limit",
+                        max_frame_bytes
+                    ),
+                );
+                continue;
+            }
+            Ok(stdio_frame::FrameRead::Line(bytes)) => bytes,
             Err(e) => {
                 eprintln!("[ai-architect-mcp-codebase] stdin error: {}", e);
                 break;
+            }
+        };
+        let line = match String::from_utf8(raw) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("[ai-architect-mcp-codebase] invalid UTF-8 frame: {}", e);
+                send_error(
+                    &mut output,
+                    Value::Null,
+                    -32700,
+                    "Parse error: invalid UTF-8",
+                );
+                continue;
             }
         };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        match serde_json::from_str::<Request>(trimmed) {
-            Ok(req) => handle_request(req, profile),
-            Err(e) => eprintln!("[ai-architect-mcp-codebase] parse error: {}", e),
+        match stdio_frame::parse_rpc_frame(trimmed) {
+            ParsedFrame::Request(req) => handle_request(req, profile, &mut output),
+            ParsedFrame::ParseError(detail) => {
+                eprintln!("[ai-architect-mcp-codebase] parse error: {}", detail);
+                send_error(&mut output, Value::Null, -32700, "Parse error");
+            }
+            ParsedFrame::InvalidRequest { id, detail } => {
+                eprintln!("[ai-architect-mcp-codebase] invalid request: {}", detail);
+                send_error(&mut output, id, -32600, "Invalid Request");
+            }
         }
     }
     // Both EOF and a read error end the last synchronous request. Native

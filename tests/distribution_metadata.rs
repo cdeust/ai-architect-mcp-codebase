@@ -164,3 +164,75 @@ fn canonical_distribution_identity_is_consistent() {
         );
     }
 }
+
+#[test]
+fn manifest_tools_match_live_full_tool_schemas() {
+    use std::collections::BTreeSet;
+
+    let mcpb = read_json("manifest.json");
+    let manifest_names: Vec<&str> = mcpb["tools"]
+        .as_array()
+        .expect("manifest.json tools array")
+        .iter()
+        .map(|entry| entry["name"].as_str().expect("tool name"))
+        .collect();
+    let manifest_set: BTreeSet<&str> = manifest_names.iter().copied().collect();
+    assert_eq!(
+        manifest_names.len(),
+        manifest_set.len(),
+        "manifest.json contains duplicate tool entries"
+    );
+
+    let live = ai_architect_mcp::tool_schemas::tools_list();
+    let live_set: BTreeSet<&str> = live["tools"]
+        .as_array()
+        .expect("live tools_list array")
+        .iter()
+        .map(|entry| entry["name"].as_str().expect("live tool name"))
+        .collect();
+
+    let missing_in_manifest: Vec<&str> = live_set.difference(&manifest_set).copied().collect();
+    let extra_in_manifest: Vec<&str> = manifest_set.difference(&live_set).copied().collect();
+    assert!(
+        missing_in_manifest.is_empty() && extra_in_manifest.is_empty(),
+        "manifest.json tools drifted from live schemas: missing={missing_in_manifest:?}, extra={extra_in_manifest:?}"
+    );
+}
+
+#[test]
+fn language_schema_enums_cover_every_supported_language() {
+    let live = ai_architect_mcp::tool_schemas::tools_list();
+    let tools = live["tools"].as_array().expect("live tools array");
+    let expected = [
+        "auto",
+        "rust",
+        "python",
+        "typescript",
+        "java",
+        "kotlin",
+        "swift",
+        "objc",
+        "c",
+        "cpp",
+        "go",
+        "ruby",
+    ];
+    for tool_name in ["index_codebase", "analyze_codebase", "lsp_resolve"] {
+        let tool = tools
+            .iter()
+            .find(|entry| entry["name"] == tool_name)
+            .unwrap_or_else(|| panic!("missing schema for {tool_name}"));
+        let values: Vec<&str> = tool["inputSchema"]["properties"]["language"]["enum"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{tool_name} missing language enum"))
+            .iter()
+            .map(|v| v.as_str().expect("enum string"))
+            .collect();
+        for lang in expected {
+            assert!(
+                values.contains(&lang),
+                "{tool_name} language enum missing '{lang}': {values:?}"
+            );
+        }
+    }
+}

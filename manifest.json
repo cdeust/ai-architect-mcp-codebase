@@ -10,7 +10,7 @@
     "url": "https://ai-architect.tools"
   },
   "description": "Cross-platform codebase intelligence MCP for Codex, Gemini, Claude, and other hosts — index any repo into a property graph; 28 tools for agents.",
-  "long_description": "AI Architect Codebase is a cross-platform Rust MCP server for Codex, Gemini CLI, Claude Code, Cursor, VS Code, Zed, and other stdio MCP hosts. It indexes any Rust / Python / TypeScript / Java / Kotlin / Swift / Objective-C / C / C++ / Go codebase into a LadybugDB property graph, resolves imports and call chains across files, detects functional communities via Leiden-class community detection, traces execution flows from entry points, builds a hybrid BM25 + sparse TF-IDF + RRF search index, and exposes all of it through 28 MCP tools. It is the codebase intelligence layer that sits between a finding and a PRD — read-only intelligence that tells the system what is true about the code so the next stage can reason without guessing.",
+  "long_description": "AI Architect Codebase is a cross-platform Rust MCP server for Codex, Gemini CLI, Claude Code, Cursor, VS Code, Zed, and other stdio MCP hosts. It indexes any Rust / Python / TypeScript / Java / Kotlin / Swift / Objective-C / C / C++ / Go / Ruby codebase into a LadybugDB property graph, resolves imports and call chains across files, detects functional communities via Leiden-class community detection, traces execution flows from entry points, builds a hybrid BM25 + sparse TF-IDF + RRF search index, and exposes all of it through 28 MCP tools. It is the codebase intelligence layer that sits between a finding and a PRD — read-only intelligence that tells the system what is true about the code so the next stage can reason without guessing.",
   "homepage": "https://github.com/cdeust/ai-architect-mcp-codebase",
   "documentation": "https://github.com/cdeust/ai-architect-mcp-codebase#readme",
   "support": "https://github.com/cdeust/ai-architect-mcp-codebase/issues",
@@ -60,7 +60,15 @@
     },
     {
       "name": "index_codebase",
-      "description": "Stage 3a — Index a codebase. Walks the directory, parses source files with tree-sitter (Rust, Python, TypeScript), and persists a code-intelligence graph into a LadybugDB database at <output_dir>/graph/. Returns node/edge counts and elapsed time."
+      "description": "Stage 3a — Index a codebase. Walks the directory, parses source files with tree-sitter (11 languages + IaC), and persists a code-intelligence graph into a LadybugDB database at <output_dir>/graph/. Returns node/edge counts, coverage report, and elapsed time."
+    },
+    {
+      "name": "index_status",
+      "description": "Stage 3a — Read-only coverage and health report for an indexed code graph: node/edge counts, parse_incomplete, skipped, quarantined, outside_build_targets, unlinked_file, feature_gated, cargo_attribution, no_extraction, cfg_twins, and unresolved_call_sites."
+    },
+    {
+      "name": "ingest_traces",
+      "description": "Stage 3+ — Fold runtime caller-to-callee call observations into an indexed graph, recording observed_count on static Calls edges and OBSERVED_CALLS divergence edges."
     },
     {
       "name": "query_graph",
@@ -100,7 +108,7 @@
     },
     {
       "name": "analyze_codebase",
-      "description": "Stage 3 — All-in-one codebase analysis. Runs index_codebase + resolve_graph + cluster_graph in sequence, producing a fully searchable code graph in one call. Supports Rust, Python, and TypeScript (auto-detected by extension)."
+      "description": "Stage 3 — All-in-one codebase analysis. Runs index_codebase + resolve_graph + cluster_graph + search indexing in sequence, producing a fully searchable code graph in one call across all 11 supported languages plus IaC (auto-detected by extension)."
     },
     {
       "name": "detect_changes",
