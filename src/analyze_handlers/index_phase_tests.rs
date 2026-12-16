@@ -287,7 +287,7 @@ fn a_coverage_write_that_fails_on_reuse_fails_the_analysis() {
         crate::indexer::coverage::load(&cov).is_some(),
         "precondition"
     );
-    fs::create_dir_all(cov.with_extension("json.tmp")).expect("block the temp file");
+    crate::indexer::coverage::fail_next_save();
 
     let err = do_analyze_codebase(&json!({
         "path": repo.to_string_lossy(),
@@ -328,14 +328,17 @@ fn a_full_rebuild_that_fails_leaves_no_manifest_to_trust() {
     let (repo, base) = fixture("analyze443_stale_manifest_");
     let out = base.join("out");
     analyze(&repo, &out, json!({ "exclude_dirs": ["extra"] }));
-    let cov = crate::indexer::coverage::coverage_path(&out);
-    fs::create_dir_all(cov.with_extension("json.tmp")).expect("block the temp file");
-    do_analyze_codebase(&json!({
+    crate::indexer::coverage::fail_next_save();
+    let err = do_analyze_codebase(&json!({
         "path": repo.to_string_lossy(),
         "output_dir": out.to_string_lossy(),
         "language": "rust",
     }))
     .expect_err("the rebuild without the exclusion fails on its coverage write");
+    assert!(
+        err.contains("coverage: write"),
+        "expected coverage write error, got: {err}"
+    );
     assert!(
         crate::indexer::manifest::load(&crate::indexer::manifest::manifest_path(&out)).is_none(),
         "the previous manifest must not survive a failed rebuild"
@@ -344,7 +347,6 @@ fn a_full_rebuild_that_fails_leaves_no_manifest_to_trust() {
         !out.join("meta.json").exists(),
         "nor the previous meta.json"
     );
-    fs::remove_dir_all(cov.with_extension("json.tmp")).expect("unblock");
 
     let resp = analyze(&repo, &out, json!({ "exclude_dirs": ["extra"] }));
     assert_eq!(resp["index"]["mode"], "full", "{resp}");

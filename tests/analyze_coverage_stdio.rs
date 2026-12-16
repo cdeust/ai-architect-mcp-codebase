@@ -249,16 +249,20 @@ fn analyze_surfaces_a_coverage_save_failure_over_stdio() {
     let out = tmp.path().join("out");
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::write(repo.join("main.rs"), "fn main() {}\n").unwrap();
-    // A directory where the atomic writer needs a file deterministically
-    // fails even for a privileged test process; no permission assumptions.
-    std::fs::create_dir_all(out.join("index_coverage.json.tmp")).unwrap();
+    // `coverage::save` now routes through `atomic_write` (exclusive randomized
+    // temp filename), so there is no fixed `.tmp` path to squat. Planting a
+    // directory at `index_coverage.json` deterministically blocks the sidecar
+    // lifecycle even for a privileged test process (`forget_graph_sidecars`
+    // refuses to proceed); the post-index `coverage: write` failure path is
+    // pinned directly in `index_phase_tests::a_full_rebuild_that_fails_leaves_no_manifest_to_trust`.
+    std::fs::create_dir_all(out.join("index_coverage.json")).unwrap();
     let response = analyze(&mut Server::spawn(), &repo, &out, false);
     assert_eq!(response["status"], "error", "{response}");
     assert!(
         response["message"]
             .as_str()
             .unwrap()
-            .contains("coverage: write"),
+            .contains("index_coverage.json"),
         "{response}"
     );
 }

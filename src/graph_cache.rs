@@ -102,11 +102,12 @@ impl GraphFingerprint {
     /// stable fingerprint", which forces a miss (re-open) rather than serving a
     /// possibly-stale handle.
     fn of(path: &Path) -> Option<Self> {
+        let root = std::fs::canonicalize(path).ok()?;
         let mut newest_mtime_nanos: u128 = 0;
         let mut total_size_bytes: u64 = 0;
         let mut entries_seen: usize = 0;
         accumulate(
-            path,
+            &root,
             0,
             &mut entries_seen,
             &mut newest_mtime_nanos,

@@ -259,8 +259,28 @@ pub fn load(path: &Path) -> Option<CoverageReport> {
     Some(report)
 }
 
+#[cfg(test)]
+std::thread_local! {
+    static FAIL_NEXT_SAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Arms a one-shot write failure for the next [`save`] call on this thread so
+/// in-process reuse/incremental tests can load the prior sidecar first and
+/// deterministically fail the replacement write under randomized temp names.
+#[cfg(test)]
+pub(crate) fn fail_next_save() {
+    FAIL_NEXT_SAVE.with(|flag| flag.set(true));
+}
+
 /// Writes `report` to `path` atomically (exclusive temp file + rename + policy).
 pub fn save(path: &Path, report: &CoverageReport) -> Result<(), String> {
+    #[cfg(test)]
+    if FAIL_NEXT_SAVE.with(|flag| flag.replace(false)) {
+        return Err(format!(
+            "coverage: write {}: injected test failure",
+            path.display()
+        ));
+    }
     let json = serde_json::to_vec_pretty(report).map_err(|e| format!("coverage: encode: {e}"))?;
     crate::atomic_file::atomic_write(path, &json).map_err(|e| format!("coverage: write: {e}"))
 }
@@ -639,5 +659,16 @@ mod tests {
             raw.contains("\"unlinked_file\""),
             "snake_case wire tag: {raw}"
         );
+    }
+
+    #[test]
+    fn fail_next_save_is_one_shot() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = coverage_path(dir.path());
+        let report = CoverageReport::new("full", 1);
+        fail_next_save();
+        let err = save(&path, &report).expect_err("first save must fail");
+        assert!(err.contains("injected test failure"), "got: {err}");
+        save(&path, &report).expect("second save must succeed");
     }
 }

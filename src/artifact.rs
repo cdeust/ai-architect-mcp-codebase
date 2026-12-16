@@ -333,6 +333,7 @@ pub fn import_artifact(repo_path: &Path, graph_path: &Path) -> Result<ArtifactMe
     let dest_parent = graph_path
         .parent()
         .ok_or_else(|| "artifact import: graph path has no parent".to_string())?;
+    crate::runtime_policy::check_write_allowed(graph_path)?;
     fs::create_dir_all(dest_parent)
         .map_err(|e| format!("artifact import: create {}: {e}", dest_parent.display()))?;
 

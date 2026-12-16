@@ -197,6 +197,7 @@ impl GraphStore {
     /// handles of `path`, because it is the cache that is opening one (issue
     /// #352, see `handles`).
     pub fn open_for_cache(path: &Path) -> Result<Self, String> {
+        crate::runtime_policy::check_write_allowed(path)?;
         Self::open_or_create_with_config(path, system_config()?)
     }
 

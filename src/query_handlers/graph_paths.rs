@@ -62,6 +62,7 @@ pub(crate) fn validate_graph_path_safe(path: &Path) -> Result<(), String> {
 /// symlinked `graph` is unlinked, not followed.
 /// Caller MUST have run `validate_graph_path_safe` first.
 pub(crate) fn remove_stale_graph_artifact(path: &Path) -> Result<(), String> {
+    crate::runtime_policy::check_write_allowed(path)?;
     crate::graph_store::release_open_handles(path)?;
     let meta = fs::symlink_metadata(path).map_err(|e| format!("stat stale graph path: {e}"))?;
     let outcome = if meta.is_dir() {
@@ -81,6 +82,7 @@ pub(crate) fn remove_stale_graph_artifact(path: &Path) -> Result<(), String> {
 /// graph, to be carried forward by the next incremental pass or analysis. Absent is fine; a file that cannot be removed fails the
 /// call, since it would still be read.
 pub(crate) fn forget_graph_sidecars(output_dir: &Path) -> Result<(), String> {
+    crate::runtime_policy::check_write_allowed(output_dir)?;
     for path in [
         crate::indexer::manifest::manifest_path(output_dir),
         output_dir.join("meta.json"),
@@ -188,11 +190,9 @@ pub(crate) fn discard_graph(output_dir: &Path, graph_dir: &Path) -> Result<(), S
 /// clock and a random suffix, which is what keeps two `index_codebase` calls
 /// aimed at one `output_dir` from interleaving through a shared temp path.
 ///
-/// The sibling `indexer::manifest::save` now goes through the same helper
-/// (`atomic_file::write_json_atomic`), so the manifest has both guarantees too.
-/// The coverage sidecar (`indexer::coverage::save`) still writes through a fixed
-/// `index_coverage.json.tmp`, which the #478 tests block to simulate a failed
-/// write.
+/// The siblings `indexer::manifest::save` and `indexer::coverage::save` now
+/// both go through `atomic_file` (`write_json_atomic` / `atomic_write`), so all
+/// three sidecars share exclusive temp creation, fsync, and state-dir policy.
 ///
 /// Returns the failure instead of swallowing it (fleet-watch#112 review round
 /// 5). This used to `eprintln!` and carry on, which was defensible while the
