@@ -53,9 +53,19 @@ pub fn forbidden_roots() -> &'static [PathBuf] {
 }
 
 /// Rejects any path containing `..` (`ParentDir`) or `.` (`CurDir`), or not absolute.
+/// Inspects both raw path segments and `Path::components()` because `Path::components()`
+/// normalizes away interior `.` segments on absolute paths.
 pub fn validate_clean_absolute(path: &Path, label: &str) -> Result<(), String> {
     if !path.is_absolute() {
         return Err(format!("{label}: must be absolute (got {:?})", path));
+    }
+    if let Some(raw) = path.to_str() {
+        if raw.split(['/', '\\']).any(|seg| seg == "." || seg == "..") {
+            return Err(format!(
+                "{label}: must not contain '.' or '..' components (got {:?})",
+                path
+            ));
+        }
     }
     for comp in path.components() {
         if matches!(comp, Component::ParentDir | Component::CurDir) {
@@ -124,6 +134,11 @@ impl RuntimePolicy {
         while let Some(arg) = iter.next() {
             if arg == READ_ONLY_REPO_FLAG {
                 read_only_repo = true;
+            } else if arg.starts_with("--read-only-repo=") {
+                return Err(format!(
+                    "{READ_ONLY_REPO_FLAG} takes no value (got {:?})",
+                    arg
+                ));
             } else if arg == STATE_DIR_FLAG {
                 match iter.next() {
                     Some(v) => raw_state_dir = Some(v.clone()),
@@ -177,6 +192,30 @@ impl RuntimePolicy {
             return Err(format!(
                 "state_dir_violation: {:?} (resolved {:?}) escapes confined state_dir {:?}",
                 target, resolved, root
+            ));
+        }
+        Ok(())
+    }
+
+    /// When `self.read_only_repo` is active, refuses any `output_dir` that
+    /// equals or sits inside `repo_path` (even when `--state-dir` is unset).
+    pub fn check_output_outside_repo(
+        &self,
+        output_dir: &Path,
+        repo_path: &Path,
+    ) -> Result<(), String> {
+        if !self.read_only_repo {
+            return Ok(());
+        }
+        validate_clean_absolute(output_dir, "output_dir")?;
+        let resolved_repo =
+            fs::canonicalize(repo_path).or_else(|_| canonicalize_with_tail(repo_path))?;
+        let resolved_out = canonicalize_with_tail(output_dir)?;
+        if resolved_out == resolved_repo || resolved_out.starts_with(&resolved_repo) {
+            return Err(format!(
+                "read_only_repo: output_dir {:?} resolves inside target repository {:?} \
+                 and is refused under {READ_ONLY_REPO_FLAG}",
+                output_dir, resolved_repo
             ));
         }
         Ok(())
@@ -245,6 +284,14 @@ pub fn check_repo_mutation_allowed(action: &str) -> Result<(), String> {
 /// Checks whether writing to `target` is permitted by the active policy.
 pub fn check_write_allowed(target: &Path) -> Result<(), String> {
     ACTIVE_POLICY.with(|cell| cell.borrow().check_write_allowed(target))
+}
+
+/// Checks whether `output_dir` is outside `repo_path` when `--read-only-repo` is active.
+pub fn check_output_outside_repo(output_dir: &Path, repo_path: &Path) -> Result<(), String> {
+    ACTIVE_POLICY.with(|cell| {
+        cell.borrow()
+            .check_output_outside_repo(output_dir, repo_path)
+    })
 }
 
 #[cfg(test)]
@@ -348,5 +395,22 @@ mod tests {
                 "symlink target must be refused"
             );
         }
+    }
+
+    #[test]
+    fn read_only_repo_blocks_output_inside_repo_without_state_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let external = tmp.path().join("external-out");
+        fs::create_dir_all(&repo).unwrap();
+
+        let p = RuntimePolicy::from_args(&["--read-only-repo".to_string()]).unwrap();
+        assert!(p.check_output_outside_repo(&repo, &repo).is_err());
+        assert!(p
+            .check_output_outside_repo(&repo.join(".ai-cache"), &repo)
+            .is_err());
+        assert!(p.check_output_outside_repo(&external, &repo).is_ok());
+        assert!(RuntimePolicy::from_args(&["--read-only-repo=true".to_string()]).is_err());
+        assert!(validate_clean_absolute(Path::new("/nonexistent/./sub"), "p").is_err());
     }
 }

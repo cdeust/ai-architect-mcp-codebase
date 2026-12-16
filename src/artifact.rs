@@ -152,21 +152,16 @@ fn meta_file(repo_path: &Path) -> PathBuf {
 
 /// One-shot migration for a repo indexed before the project rename (#195):
 /// renames `<repo>/.automatised-pipeline` to `<repo>/.ai-architect-mcp-codebase`
-/// in place. No-op when the current dir already exists (it always wins — no
-/// clobber) or the legacy dir is absent. Best-effort: a failed rename is
-/// logged, never fatal, so a permissions issue degrades to "re-index instead
-/// of bootstrap" rather than blocking the caller.
-///
-/// Called from every real touchpoint (`artifact_exists`, `export_artifact`,
-/// `hook_augment::graph_present_fs`, and `index_codebase` before it walks the
-/// tree) so the directory self-heals on first contact regardless of which
-/// operation runs first.
+/// Best-effort no-op when the current dir already exists, the legacy dir is
+/// absent, `--read-only-repo` is active, or `--state-dir` excludes the target.
 pub fn migrate_legacy_dir(repo_path: &Path) {
-    if crate::runtime_policy::is_read_only_repo() {
+    let current = artifact_dir(repo_path);
+    if crate::runtime_policy::is_read_only_repo()
+        || crate::runtime_policy::check_write_allowed(&current).is_err()
+    {
         return;
     }
     let legacy = repo_path.join(LEGACY_ARTIFACT_DIR);
-    let current = artifact_dir(repo_path);
     if current.exists() || !legacy.exists() {
         return;
     }
@@ -204,6 +199,8 @@ pub fn export_artifact(
     coverage_path: Option<&Path>,
 ) -> Result<ExportStats, String> {
     crate::runtime_policy::check_repo_mutation_allowed("export_artifact")?;
+    let dir = artifact_dir(repo_path);
+    crate::runtime_policy::check_write_allowed(&dir)?;
     migrate_legacy_dir(repo_path);
     if !graph_path.exists() {
         return Err(format!(
@@ -211,7 +208,6 @@ pub fn export_artifact(
             graph_path.display()
         ));
     }
-    let dir = artifact_dir(repo_path);
     fs::create_dir_all(&dir)
         .map_err(|e| format!("artifact export: create {}: {e}", dir.display()))?;
 

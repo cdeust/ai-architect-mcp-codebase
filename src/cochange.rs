@@ -117,12 +117,7 @@ pub fn load_state(path: &Path) -> Option<CochangeState> {
 
 fn save_state(path: &Path, state: &CochangeState) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(state).map_err(|e| format!("cochange: encode: {e}"))?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, &json).map_err(|e| format!("cochange: write: {e}"))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("cochange: rename: {e}")
-    })
+    crate::atomic_file::atomic_write(path, &json).map_err(|e| format!("cochange: write: {e}"))
 }
 
 /// Mines temporal coupling into `store` and refreshes the sidecar at

@@ -229,3 +229,29 @@ fn export_artifact_migrates_a_legacy_dir_before_writing() {
     assert!(artifact_exists(&repo));
     assert!(!repo.join(LEGACY_ARTIFACT_DIR).exists());
 }
+
+#[test]
+fn state_dir_blocks_export_artifact_before_creating_files_in_repo() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let state = tmp.path().join("state");
+    let repo = tmp.path().join("repo");
+    let graph = state.join("out/graph");
+    fs::create_dir_all(&graph).expect("mk graph");
+    fs::write(graph.join("x.bin"), b"x").expect("write x");
+    fs::create_dir_all(&repo).expect("mk repo");
+
+    let _guard = crate::runtime_policy::PolicyGuard::install(
+        crate::runtime_policy::RuntimePolicy::from_args(&[format!(
+            "--state-dir={}",
+            state.display()
+        )])
+        .expect("policy"),
+    );
+
+    let err = export_artifact(&graph, &repo, 1, 0, None, None).unwrap_err();
+    assert!(err.contains("state_dir_violation"), "got: {err}");
+    assert!(
+        !artifact_dir(&repo).exists(),
+        "export_artifact must not leave partial archive or dir outside state_dir"
+    );
+}

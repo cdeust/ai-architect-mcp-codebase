@@ -86,6 +86,7 @@ impl AnalyzeRequest {
         let output_dir = require_absolute(output_str, "output_dir")?;
         let graph_dir = output_dir.join("graph");
         validate_graph_path_safe(&graph_dir)?;
+        crate::runtime_policy::check_output_outside_repo(&output_dir, &codebase)?;
         crate::runtime_policy::check_write_allowed(&graph_dir)?;
         fs::create_dir_all(&output_dir).map_err(|e| format!("create output dir: {e}"))?;
         Ok(AnalyzeRequest {

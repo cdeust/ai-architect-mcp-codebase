@@ -58,6 +58,7 @@
 use super::cargo_attribution::CargoAttributionStatus;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
+#[cfg(test)]
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -258,15 +259,10 @@ pub fn load(path: &Path) -> Option<CoverageReport> {
     Some(report)
 }
 
-/// Writes `report` to `path` atomically (temp file + rename).
+/// Writes `report` to `path` atomically (exclusive temp file + rename + policy).
 pub fn save(path: &Path, report: &CoverageReport) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(report).map_err(|e| format!("coverage: encode: {e}"))?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, &json).map_err(|e| format!("coverage: write {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("coverage: rename into place: {e}")
-    })
+    crate::atomic_file::atomic_write(path, &json).map_err(|e| format!("coverage: write: {e}"))
 }
 
 /// Accumulates per-file coverage gaps during one indexing pass. The indexer
