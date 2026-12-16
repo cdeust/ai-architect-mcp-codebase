@@ -84,9 +84,10 @@ impl AnalyzeRequest {
             return Err(format!("path does not exist: {}", codebase.display()));
         }
         let output_dir = require_absolute(output_str, "output_dir")?;
-        fs::create_dir_all(&output_dir).map_err(|e| format!("create output dir: {e}"))?;
         let graph_dir = output_dir.join("graph");
         validate_graph_path_safe(&graph_dir)?;
+        crate::runtime_policy::check_write_allowed(&graph_dir)?;
+        fs::create_dir_all(&output_dir).map_err(|e| format!("create output dir: {e}"))?;
         Ok(AnalyzeRequest {
             codebase,
             output_dir,

@@ -194,6 +194,28 @@ fn migrate_legacy_dir_never_clobbers_an_existing_current_dir() {
 }
 
 #[test]
+fn read_only_repo_blocks_migrate_and_export() {
+    use crate::runtime_policy::{PolicyGuard, RuntimePolicy};
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let repo = tmp.path().join("repo");
+    let legacy = repo.join(LEGACY_ARTIFACT_DIR);
+    fs::create_dir_all(&legacy).expect("mk legacy dir");
+
+    let policy = RuntimePolicy::from_args(&["--read-only-repo".to_string()]).unwrap();
+    let _guard = PolicyGuard::install(policy);
+
+    migrate_legacy_dir(&repo);
+    assert!(
+        legacy.exists() && !repo.join(ARTIFACT_DIR).exists(),
+        "migrate_legacy_dir must be a no-op under --read-only-repo"
+    );
+
+    let err = export_artifact(&tmp.path().join("graph"), &repo, 1, 0, None, None).unwrap_err();
+    assert!(err.contains("read_only_repo"), "got: {err}");
+}
+
+#[test]
 fn export_artifact_migrates_a_legacy_dir_before_writing() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let repo = tmp.path().join("repo");

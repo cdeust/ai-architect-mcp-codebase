@@ -21,12 +21,13 @@ mod row_limit_tests;
 
 pub(crate) use graph_paths::{
     discard_graph, prepare_full_rebuild, validate_graph_path_safe, write_graph_meta,
-    FORBIDDEN_GRAPH_PATH_PREFIXES,
 };
-// Both full paths now go through `prepare_full_rebuild` (#478); only the
-// handle-cache tests still call this directly.
+// Both full paths now go through `prepare_full_rebuild` (#478); only tests
+// reference these directly.
 #[cfg(test)]
-pub(crate) use graph_paths::{prepare_full_rebuild_within, remove_stale_graph_artifact};
+pub(crate) use graph_paths::{
+    prepare_full_rebuild_within, remove_stale_graph_artifact, FORBIDDEN_GRAPH_PATH_PREFIXES,
+};
 use read_only_gate::{
     forbidden_cypher_keyword, is_multi_statement, is_separator, keyword_token_positions,
     mask_non_executable, IdentifierExemption, READ_QUERY_TIMEOUT_MS,
@@ -66,7 +67,8 @@ pub(crate) fn do_query_graph(arguments: &Value) -> Result<Value, String> {
         .get("graph_path")
         .and_then(|v| v.as_str())
         .ok_or("missing required field 'graph_path'")?;
-    let graph_path = Path::new(graph_str);
+    let graph_path_buf = crate::handler_util::require_absolute(graph_str, "graph_path")?;
+    let graph_path = graph_path_buf.as_path();
 
     // Issue #57 — `graph: "missed"` enumerates what the index does NOT cover
     // (parse-incomplete + skipped + quarantined files) instead of running Cypher,
@@ -110,6 +112,11 @@ fn run_gated_cypher(graph_path: &Path, query: &str, offset: u64) -> Result<Value
     // statements; the division of labor is documented on
     // FORBIDDEN_CYPHER_KEYWORDS. source: fleet-watch#15.
     let mut qr = store.execute_read_only_query(&effective_query, READ_QUERY_TIMEOUT_MS)?;
+    if offset > MAX_QUERY_OFFSET && (qr.rows.len() as u64) > MAX_QUERY_OFFSET {
+        return Err(format!(
+            "query_offset_exceeded: offset {offset} exceeds maximum {MAX_QUERY_OFFSET}"
+        ));
+    }
     let row_limit_reached = limit_injected && clip_probe_row(&mut qr.rows, offset);
 
     Ok(paged_query_response(
@@ -137,7 +144,9 @@ fn run_gated_cypher(graph_path: &Path, query: &str, offset: u64) -> Result<Value
 /// is applied to the rows the engine returned; a fixed bound would make every
 /// row past it unreachable by paging.
 fn injected_fetch_limit(offset: u64) -> u64 {
-    offset.saturating_add(QUERY_GRAPH_ROW_LIMIT as u64 + 1)
+    offset
+        .min(MAX_QUERY_OFFSET)
+        .saturating_add(QUERY_GRAPH_ROW_LIMIT as u64 + 1)
 }
 
 /// Drops the probe row fetched by [`injected_fetch_limit`], keeping at most
@@ -155,6 +164,8 @@ fn clip_probe_row<T>(rows: &mut Vec<T>, offset: u64) -> bool {
 /// the lexical read-only filter BEFORE any filesystem check, so a mutation
 /// attempt is refused even for a nonexistent path (source: H3 fix — security
 /// ordering); the graph must then exist on disk. Returns `(query, offset)`.
+const MAX_QUERY_OFFSET: u64 = 100_000;
+
 fn gated_cypher_request<'a>(
     args: &'a serde_json::Map<String, Value>,
     graph_path: &Path,

@@ -73,11 +73,19 @@ impl IndexRequest {
         if !codebase.exists() {
             return Err(format!("path does not exist: {}", codebase.display()));
         }
-        artifact::migrate_legacy_dir(&codebase);
+        let want_export = parse_bool_arg(args, "export_artifact", false)?;
+        let want_bootstrap = parse_bool_arg(args, "bootstrap", false)?;
+        if want_export {
+            crate::runtime_policy::check_repo_mutation_allowed("export_artifact")?;
+        }
         let output_dir = require_absolute(output_str, "output_dir")?;
-        fs::create_dir_all(&output_dir).map_err(|e| format!("create output dir: {e}"))?;
         let graph_dir = output_dir.join("graph");
         validate_graph_path_safe(&graph_dir)?;
+        crate::runtime_policy::check_write_allowed(&graph_dir)?;
+        if !crate::runtime_policy::is_read_only_repo() {
+            artifact::migrate_legacy_dir(&codebase);
+        }
+        fs::create_dir_all(&output_dir).map_err(|e| format!("create output dir: {e}"))?;
         let manifest_path = indexer::manifest::manifest_path(&output_dir);
         Ok(IndexRequest {
             codebase,
@@ -85,8 +93,8 @@ impl IndexRequest {
             graph_dir,
             manifest_path,
             options,
-            want_export: parse_bool_arg(args, "export_artifact", false)?,
-            want_bootstrap: parse_bool_arg(args, "bootstrap", false)?,
+            want_export,
+            want_bootstrap,
             accept_stale: parse_bool_arg(args, "accept_stale", false)?,
             // Issue #62: force a from-scratch rebuild even when an incremental
             // baseline exists (e.g. after changing the language filter or

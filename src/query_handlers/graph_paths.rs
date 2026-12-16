@@ -23,19 +23,16 @@ use std::path::Path;
 //   (c) path must NOT equal a forbidden system root.
 // ---------------------------------------------------------------------------
 
-pub(crate) const FORBIDDEN_GRAPH_PATH_PREFIXES: &[&str] = &[
-    "/", "/Users", "/home", "/root", "/tmp", "/var", "/etc", "/usr", "/bin", "/sbin", "/dev",
-    "/opt", "/System", "/Library",
-];
+#[cfg(test)]
+pub(crate) const FORBIDDEN_GRAPH_PATH_PREFIXES: &[&str] =
+    crate::runtime_policy::FORBIDDEN_SYSTEM_ROOTS;
 
 /// Returns Ok iff `path` is a safe target for destructive directory ops.
+/// Rejects relative paths, `.` / `..` components, non-`/graph` suffixes,
+/// literal or platform-canonical forbidden system roots (e.g. macOS
+/// `/private/etc`, `/private/tmp`), and ancestor symlinks escaping to them.
 pub(crate) fn validate_graph_path_safe(path: &Path) -> Result<(), String> {
-    if !path.is_absolute() {
-        return Err(format!(
-            "unsafe_graph_path: must be absolute (got {:?})",
-            path
-        ));
-    }
+    crate::runtime_policy::validate_clean_absolute(path, "unsafe_graph_path")?;
     // Must end in `/graph` (the well-known suffix). Check the last component.
     let last = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if last != "graph" {
@@ -44,14 +41,15 @@ pub(crate) fn validate_graph_path_safe(path: &Path) -> Result<(), String> {
             path
         ));
     }
-    // Reject pathological roots (even if they happen to end in `/graph`).
-    let s = path.to_string_lossy();
-    for forbidden in FORBIDDEN_GRAPH_PATH_PREFIXES {
-        if s == *forbidden || s == format!("{forbidden}/graph") {
-            return Err(format!(
-                "unsafe_graph_path: {path:?} is a forbidden system path"
-            ));
-        }
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("unsafe_graph_path: missing parent (got {:?})", path))?;
+    if crate::runtime_policy::is_forbidden_system_root(path)
+        || crate::runtime_policy::is_forbidden_system_root(parent)
+    {
+        return Err(format!(
+            "unsafe_graph_path: {path:?} is a forbidden system path"
+        ));
     }
     Ok(())
 }
@@ -252,9 +250,25 @@ mod tests {
 
         // Ends in /graph but IS a forbidden system root (should still reject).
         assert!(validate_graph_path_safe(Path::new("/etc/graph")).is_err());
+        assert!(validate_graph_path_safe(Path::new("/etc/./graph")).is_err());
+        assert!(validate_graph_path_safe(Path::new("/tmp/graph")).is_err());
+        assert!(validate_graph_path_safe(Path::new("/graph")).is_err());
+        #[cfg(target_os = "macos")]
+        {
+            assert!(validate_graph_path_safe(Path::new("/private/etc/graph")).is_err());
+            assert!(validate_graph_path_safe(Path::new("/private/tmp/graph")).is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_graph_path_safe_rejects_symlink_ancestor_to_forbidden_root() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let link = tmp.path().join("etc-link");
+        std::os::unix::fs::symlink("/etc", &link).expect("symlink");
         assert!(
-            validate_graph_path_safe(Path::new("//graph")).is_err()
-                || validate_graph_path_safe(Path::new("//graph")).is_ok()
+            validate_graph_path_safe(&link.join("graph")).is_err(),
+            "symlink ancestor resolving to /etc must be rejected"
         );
     }
 

@@ -411,11 +411,7 @@ fn count_label(store: &GraphStore, label: &str) -> u64 {
 // ---------------------------------------------------------------------------
 
 fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("mkdir {:?}: {}", parent, e))?;
-    }
-    let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("serialize: {}", e))?;
-    fs::write(path, bytes).map_err(|e| format!("write {:?}: {}", path, e))?;
+    crate::atomic_file::write_json_atomic(path, value)?;
     Ok(())
 }
 
@@ -444,8 +440,8 @@ fn update_index(args: &PrdInputArgs, prepared_at: &str) -> Result<(), String> {
         );
         obj.insert("stage4_path".into(), Value::String(rel));
     }
-    let bytes = serde_json::to_vec_pretty(&v).map_err(|e| format!("serialize index: {}", e))?;
-    fs::write(&index_path, bytes).map_err(|e| format!("write index: {}", e))?;
+    crate::atomic_file::write_json_atomic(&index_path, &v)
+        .map_err(|e| format!("write index: {}", e))?;
     Ok(())
 }
 

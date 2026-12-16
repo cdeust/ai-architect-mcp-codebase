@@ -59,7 +59,8 @@ pub(crate) fn do_export_wiki_skeleton(arguments: &Value) -> Result<Value, String
         .get("graph_path")
         .and_then(Value::as_str)
         .ok_or("missing required field 'graph_path'")?;
-    let graph_path = Path::new(graph_str);
+    let graph_path_buf = crate::handler_util::require_absolute(graph_str, "graph_path")?;
+    let graph_path = graph_path_buf.as_path();
     if !graph_path.exists() {
         return Err(format!("graph_path does not exist: {graph_str}"));
     }

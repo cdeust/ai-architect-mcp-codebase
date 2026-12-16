@@ -24,7 +24,6 @@ use axis_process::{emit_process_impact, processes_for_resolved};
 use axis_symbol::{emit_symbol_hallucination, emit_unresolved_info};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 use verdict::{classify_unresolved, ClaimVerdict};
 // Shared with `doc_claims`: a claim about an absent symbol is unverifiable, not
@@ -148,8 +147,22 @@ fn read_prd_text(prd_path: &Path) -> Result<String, String> {
         // fallback path yields zero tokens rather than panicking on missing.
         return Ok(String::new());
     }
-    fs::read_to_string(prd_path)
-        .map_err(|e| format!("prd_read_failed: {}: {}", prd_path.display(), e))
+    const MAX_PRD_BYTES: u64 = 16 * 1024 * 1024;
+    let (bytes, _) = crate::indexer::manifest::read_regular_capped(prd_path, MAX_PRD_BYTES)
+        .ok_or_else(|| {
+            format!(
+                "prd_read_failed: {}: not a regular file or exceeds {} bytes",
+                prd_path.display(),
+                MAX_PRD_BYTES
+            )
+        })?;
+    String::from_utf8(bytes).map_err(|e| {
+        format!(
+            "prd_read_failed: {}: invalid UTF-8: {}",
+            prd_path.display(),
+            e
+        )
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -196,8 +209,11 @@ fn load_claims(
 ) -> (Vec<SymbolClaim>, Vec<ScopeClaim>, String, bool) {
     if let Some(path) = affected_symbols_path {
         if path.exists() {
-            if let Ok(raw) = fs::read_to_string(path) {
-                if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            const MAX_SIDECAR_BYTES: u64 = 16 * 1024 * 1024;
+            if let Some((bytes, _)) =
+                crate::indexer::manifest::read_regular_capped(path, MAX_SIDECAR_BYTES)
+            {
+                if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
                     let (claims, scopes) = parse_structured_claims(&v);
                     return (claims, scopes, "structured".into(), false);
                 }
@@ -465,11 +481,7 @@ pub fn report_to_json(
 }
 
 pub fn write_validation(path: &Path, value: &Value) -> Result<PathBuf, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("mkdir {:?}: {}", parent, e))?;
-    }
-    let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("serialize: {}", e))?;
-    fs::write(path, bytes).map_err(|e| format!("write {:?}: {}", path, e))?;
+    crate::atomic_file::write_json_atomic(path, value)?;
     Ok(path.to_path_buf())
 }
 

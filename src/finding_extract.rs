@@ -110,9 +110,16 @@ pub(crate) fn resolve_finding(finding_arg: &Value) -> Result<ResolvedFinding, St
                     path_str
                 ));
             }
-            let raw = fs::read_to_string(&path)
-                .map_err(|e| format!("read finding file {:?}: {}", path, e))?;
-            let parsed: Value = serde_json::from_str(&raw)
+            const MAX_FINDING_BYTES: u64 = 16 * 1024 * 1024;
+            let (bytes, _) =
+                crate::indexer::manifest::read_regular_capped(&path, MAX_FINDING_BYTES)
+                    .ok_or_else(|| {
+                        format!(
+                            "read finding file {:?}: not a regular file or exceeds {} bytes",
+                            path, MAX_FINDING_BYTES
+                        )
+                    })?;
+            let parsed: Value = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("parse finding file {:?}: {}", path, e))?;
 
             // §3.3 form 2: either the root matches §3.2, or the root is

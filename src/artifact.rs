@@ -162,6 +162,9 @@ fn meta_file(repo_path: &Path) -> PathBuf {
 /// tree) so the directory self-heals on first contact regardless of which
 /// operation runs first.
 pub fn migrate_legacy_dir(repo_path: &Path) {
+    if crate::runtime_policy::is_read_only_repo() {
+        return;
+    }
     let legacy = repo_path.join(LEGACY_ARTIFACT_DIR);
     let current = artifact_dir(repo_path);
     if current.exists() || !legacy.exists() {
@@ -200,6 +203,7 @@ pub fn export_artifact(
     manifest_path: Option<&Path>,
     coverage_path: Option<&Path>,
 ) -> Result<ExportStats, String> {
+    crate::runtime_policy::check_repo_mutation_allowed("export_artifact")?;
     migrate_legacy_dir(repo_path);
     if !graph_path.exists() {
         return Err(format!(
@@ -412,15 +416,10 @@ pub fn artifact_exists(repo_path: &Path) -> bool {
 // ---------------------------------------------------------------------------
 
 fn write_meta(repo_path: &Path, meta: &ArtifactMeta) -> Result<(), String> {
-    let json = serde_json::to_vec_pretty(meta)
-        .map_err(|e| format!("artifact export: encode meta: {e}"))?;
     let path = meta_file(repo_path);
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, &json).map_err(|e| format!("artifact export: write meta: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("artifact export: rename meta: {e}")
-    })
+    crate::atomic_file::write_json_atomic(&path, meta)
+        .map(|_| ())
+        .map_err(|e| format!("artifact export: write meta: {e}"))
 }
 
 fn read_meta(repo_path: &Path) -> Result<ArtifactMeta, String> {
@@ -455,7 +454,7 @@ fn ensure_gitattributes(repo_path: &Path) {
         next.push_str("# keep the committed graph snapshot from producing merge conflicts.\n");
         next.push_str(&entry);
         next.push('\n');
-        if let Err(e) = fs::write(&ga, next) {
+        if let Err(e) = crate::atomic_file::atomic_write(&ga, next.as_bytes()) {
             eprintln!("[ap] artifact: write .gitattributes: {e}");
         }
     }

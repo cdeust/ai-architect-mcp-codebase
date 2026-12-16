@@ -5,6 +5,8 @@ use lbug::{ConversionError, Value};
 
 type EngineRow = Result<Vec<Value>, ConversionError>;
 const ROW_ERROR: &str = "could not decode graph result row";
+/// Hard cap on rows drained into memory for a single query result (SEC-CB-008).
+pub(super) const MAX_DRAINED_ROWS: usize = 100_501;
 
 pub(super) fn drain_result(result: &mut lbug::QueryResult<'_>) -> Result<QueryResult, String> {
     let columns = result.get_column_names();
@@ -13,15 +15,28 @@ pub(super) fn drain_result(result: &mut lbug::QueryResult<'_>) -> Result<QueryRe
 }
 
 fn collect_rows(rows: impl IntoIterator<Item = EngineRow>) -> Result<Vec<Vec<String>>, String> {
-    rows.into_iter()
-        .map(|row| {
-            Ok(row
-                .map_err(|_| ROW_ERROR)?
-                .iter()
-                .map(value_to_string)
-                .collect())
-        })
-        .collect()
+    collect_rows_capped(rows, MAX_DRAINED_ROWS)
+}
+
+fn collect_rows_capped(
+    rows: impl IntoIterator<Item = EngineRow>,
+    cap: usize,
+) -> Result<Vec<Vec<String>>, String> {
+    let mut out = Vec::new();
+    for row in rows {
+        if out.len() >= cap {
+            return Err(format!(
+                "query_row_limit_exceeded: query returned more than {cap} rows; add a smaller LIMIT"
+            ));
+        }
+        let decoded = row
+            .map_err(|_| ROW_ERROR)?
+            .iter()
+            .map(value_to_string)
+            .collect();
+        out.push(decoded);
+    }
+    Ok(out)
 }
 
 /// A successful COUNT query yields precisely one numeric scalar even for an
@@ -87,5 +102,14 @@ mod tests {
         ] {
             assert!(count_result(Some(Ok(malformed))).is_err());
         }
+    }
+
+    #[test]
+    fn collect_rows_capped_refuses_excess_rows() {
+        let rows = (0..5).map(|i| Ok(vec![Value::Int64(i)]));
+        let err = collect_rows_capped(rows, 3).unwrap_err();
+        assert!(err.contains("query_row_limit_exceeded"), "got: {err}");
+        let ok = collect_rows_capped((0..3).map(|i| Ok(vec![Value::Int64(i)])), 3).unwrap();
+        assert_eq!(ok.len(), 3);
     }
 }

@@ -27,7 +27,6 @@ mod gates;
 use crate::search;
 use gates::{find_auth_communities, run_s1, run_s2, run_s3, run_s4, run_s5};
 use serde_json::{json, Value};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 // source: stages/stage-8.md §4 S1 — auth-critical name patterns for
@@ -211,11 +210,7 @@ pub fn report_to_json(
 }
 
 pub fn write_security(path: &Path, value: &Value) -> Result<PathBuf, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("mkdir {:?}: {}", parent, e))?;
-    }
-    let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("serialize: {}", e))?;
-    fs::write(path, bytes).map_err(|e| format!("write {:?}: {}", path, e))?;
+    crate::atomic_file::write_json_atomic(path, value)?;
     Ok(path.to_path_buf())
 }
 

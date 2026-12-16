@@ -18,7 +18,6 @@
 use crate::graph_store::{GraphStore, REL_TABLES};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 // source: stage-9 brief — weights for regression_score components.
@@ -83,11 +82,34 @@ pub struct DiffSummary {
 // ---------------------------------------------------------------------------
 
 /// Diffs two graphs and returns the full report.
+/// Diffs two graphs by path (public library API; the MCP binary calls
+/// `diff_stores` through `graph_cache::open_cached`).
+#[allow(dead_code)]
 pub fn diff(args: &SemanticDiffArgs, verified_at: String) -> Result<SemanticDiffOutcome, String> {
     check_paths_exist(args)?;
     let before = Snapshot::collect(&args.before_graph_path)?;
     let after = Snapshot::collect(&args.after_graph_path)?;
+    diff_snapshots(args, &before, &after, verified_at)
+}
 
+/// Diffs two already-open read-only graph handles without opening new handles.
+pub fn diff_stores(
+    before_store: &GraphStore,
+    after_store: &GraphStore,
+    args: &SemanticDiffArgs,
+    verified_at: String,
+) -> Result<SemanticDiffOutcome, String> {
+    let before = Snapshot::from_store(before_store)?;
+    let after = Snapshot::from_store(after_store)?;
+    diff_snapshots(args, &before, &after, verified_at)
+}
+
+fn diff_snapshots(
+    args: &SemanticDiffArgs,
+    before: &Snapshot,
+    after: &Snapshot,
+    verified_at: String,
+) -> Result<SemanticDiffOutcome, String> {
     let node_diff = diff_nodes(&before.nodes, &after.nodes);
     let edge_diff = diff_edges(&before.edges, &after.edges);
     let dangling = compute_dangling(&after.nodes, &after.edges);
@@ -126,6 +148,7 @@ pub fn diff(args: &SemanticDiffArgs, verified_at: String) -> Result<SemanticDiff
     })
 }
 
+#[allow(dead_code)]
 fn check_paths_exist(args: &SemanticDiffArgs) -> Result<(), String> {
     if !args.before_graph_path.exists() {
         return Err(format!(
@@ -150,12 +173,20 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    #[allow(dead_code)]
     fn collect(path: &Path) -> Result<Self, String> {
-        let store = GraphStore::open_or_create(path)?;
+        if !path.exists() {
+            return Err(format!("graph path does not exist: {}", path.display()));
+        }
+        let store = GraphStore::open_for_cache(path)?;
+        Self::from_store(&store)
+    }
+
+    fn from_store(store: &GraphStore) -> Result<Self, String> {
         Ok(Snapshot {
-            nodes: collect_nodes(&store)?,
-            edges: collect_edges(&store)?,
-            unresolved: count_unresolved(&store)?,
+            nodes: collect_nodes(store)?,
+            edges: collect_edges(store)?,
+            unresolved: count_unresolved(store)?,
         })
     }
 }
@@ -594,11 +625,7 @@ fn truncate_strings(items: &[String]) -> Vec<Value> {
 /// Writes the report to disk. Optional — the MCP caller may request the
 /// report inline via the receipt without a persisted file.
 pub fn write_report(path: &Path, report: &Value) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("mkdir {:?}: {}", parent, e))?;
-    }
-    let bytes = serde_json::to_vec_pretty(report).map_err(|e| format!("serialize: {}", e))?;
-    fs::write(path, bytes).map_err(|e| format!("write: {}", e))?;
+    crate::atomic_file::write_json_atomic(path, report)?;
     Ok(())
 }
 
@@ -709,5 +736,17 @@ mod tests {
         edges.insert(("a".into(), "Calls".into(), "ghost".into()));
         let dangling = compute_dangling(&nodes, &edges);
         assert_eq!(dangling.len(), 1);
+    }
+
+    #[test]
+    fn snapshot_collect_does_not_create_missing_graph() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let missing = tmp.path().join("nonexistent-graph");
+        let err = Snapshot::collect(&missing).err().expect("must refuse");
+        assert!(err.contains("does not exist"), "got: {err}");
+        assert!(
+            !missing.exists(),
+            "Snapshot::collect must never create a database on a missing path"
+        );
     }
 }

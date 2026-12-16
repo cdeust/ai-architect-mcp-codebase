@@ -330,3 +330,16 @@ fn max_cached_graphs_simultaneously_live_handles_open_cleanly() {
 
     let _ = fs::remove_dir_all(&parent);
 }
+
+#[cfg(unix)]
+#[test]
+fn fingerprint_refuses_symlink_loop_without_stack_overflow() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("graph");
+    fs::create_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink(&root, root.join("loop")).unwrap();
+    assert!(
+        GraphFingerprint::of(&root).is_none(),
+        "symlink loop inside graph path must return None instead of overflowing the stack"
+    );
+}
