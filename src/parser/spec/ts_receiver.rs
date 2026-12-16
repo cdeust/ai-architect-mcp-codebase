@@ -18,6 +18,8 @@
 //   pattern, no `catch` or `for .. in/of` binding, no function declaration or
 //   named function expression, no class declaration or named class expression
 //   of that name;
+// - no assignment, update or deletion can overwrite the called member where
+//   the function can see it. An unknown subscript is a write to any member;
 // - `T` itself is not rebound on the way to the program: no function scope that
 //   encloses the call binds or writes `T` (`function f(Worker: typeof Other)`,
 //   `const g = function Worker() {..}`), and the program holds at most one
@@ -34,7 +36,7 @@
 // ancestors and its enclosing function spans down the stack, so no node climbs
 // with `Node::parent()` (which tree-sitter answers by descending from the root,
 // review of PR #479), and no scope is rescanned for a nested one. A query is two
-// hash lookups and two binary searches over the occurrences of one name.
+// hash lookups and binary searches over the occurrences of the relevant names.
 //
 // Anything else yields no hint, so the resolver keeps its by-name path. A hint
 // that is wrong would bind a call to a method it does not reach (a wrong single
@@ -56,6 +58,9 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
+
+mod member_write;
+use member_write::MemberWrites;
 
 /// Node kinds that open a new function scope in the TS/TSX grammars.
 const FUNCTION_KINDS: &[&str] = &[
@@ -130,6 +135,7 @@ struct FileFacts {
     calls: HashMap<usize, (Span, Span)>,
     /// What the file says of each class it declares by that name.
     classes: HashMap<String, Vec<ClassFacts>>,
+    member_writes: MemberWrites,
 }
 
 /// One binding or write of a name.
@@ -215,7 +221,10 @@ impl ReceiverScopes {
             return None;
         }
         let ty = declared.constructor.as_deref()?;
-        if facts.rebound(ty, outer) || !facts.instance_method_of(ty, method) {
+        if facts.rebound(ty, outer)
+            || facts.member_writes.may_replace(name, method, inner)
+            || !facts.instance_method_of(ty, method)
+        {
             return None;
         }
         Some(ty.to_string())
@@ -350,6 +359,7 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
                 facts.calls.insert(n.id(), scope);
             }
         }
+        facts.member_writes.record(source, &f);
         record_class(source, n, &mut facts.classes);
         let operand = if TARGET_WRAPPER_KINDS.contains(&n.kind()) {
             operand(n).map(|o| o.id())
@@ -381,17 +391,22 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
     for occurrences in facts.names.values_mut() {
         occurrences.sort_by_key(|o| o.start);
     }
+    facts.member_writes.sort();
     (facts, visits)
 }
 
-/// The operand of a `TARGET_WRAPPER_KINDS` node: the last named child of
+/// The operand of a `TARGET_WRAPPER_KINDS` node: the last non-extra named child of
 /// `type_assertion` (its first is the `type_arguments`), the first otherwise.
 fn operand(wrapper: Node) -> Option<Node> {
+    let mut cursor = wrapper.walk();
+    // Comments are named extras, never the wrapped expression.
+    let mut children = wrapper
+        .named_children(&mut cursor)
+        .filter(|child| !child.is_extra());
     if wrapper.kind() == "type_assertion" {
-        let last = wrapper.named_child_count().checked_sub(1)?;
-        wrapper.named_child(u32::try_from(last).ok()?)
+        children.last()
     } else {
-        wrapper.named_child(0)
+        children.next()
     }
 }
 
@@ -755,6 +770,68 @@ mod tests {
         let src =
             "class W { static make() {} run() {} } function f() { const w = new W(); w.run(); }";
         assert_eq!(hint_of(src, "w.run"), constructed("W"));
+    }
+
+    #[test]
+    fn member_writes_withdraw_only_the_affected_call_hint() {
+        let cases = [
+            ("w.run = replacement;", false),
+            ("(w).run = replacement;", false),
+            ("w!.run = replacement;", false),
+            ("(w as A).run = replacement;", false),
+            (r"w.r\u0075n = replacement;", false),
+            (r"w['r\u0075n'] = replacement;", false),
+            ("(w).other = replacement;", true),
+            ("const prior = (w).run;", true),
+            ("(w.run) = replacement;", false),
+            ("w.run += replacement;", false),
+            ("++w.run;", false),
+            ("delete w.run;", false),
+            ("w['run'] = replacement;", false),
+            ("w[key] = replacement;", false),
+            ("[w.run] = values;", false),
+            ("for (w.run of values) {}", false),
+            ("function later() { w.run = replacement; }", false),
+            ("const prior = w.run;", true),
+            ("w.other = replacement;", true),
+            ("w['other'] = replacement;", true),
+            ("other.run = replacement;", true),
+        ];
+        for (middle, keeps_hint) in cases {
+            let code = format!(
+                "class A {{ run() {{}} }} function f() {{ const w = new A(); {middle} w.run(); }}"
+            );
+            let expected = if keeps_hint {
+                constructed("A")
+            } else {
+                Vec::new()
+            };
+            assert_eq!(hint_of(&code, "w.run"), expected, "{middle}");
+        }
+    }
+
+    #[test]
+    fn member_write_uses_the_canonical_receiver_identity() {
+        let cases = [
+            ("(/* note */ w).run = replacement;", false),
+            (r"\u0077.run = replacement;", false),
+            (r"\u{77}.run = replacement;", false),
+            (r"\u{78}.run = replacement;", true),
+        ];
+        let hints = cases.map(|(middle, _)| {
+            let code = format!(
+                "class A {{ run() {{}} }} function f() {{ const w = new A(); {middle} w.run(); }}"
+            );
+            !hint_of(&code, "w.run").is_empty()
+        });
+        assert_eq!(hints, cases.map(|(_, expected)| expected));
+    }
+
+    #[test]
+    fn member_writes_outside_the_local_function_leave_the_hint() {
+        let src = "class A { run() {} } function f() { const w = new A(); w.run(); } \
+                   function g() { const w = new A(); w.run = replacement; }";
+        assert_eq!(hint_of(src, "w.run"), constructed("A"));
     }
 
     #[test]

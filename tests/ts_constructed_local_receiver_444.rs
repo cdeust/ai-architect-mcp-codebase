@@ -131,3 +131,91 @@ fn javascript_const_from_new_binds_to_the_constructed_class() {
         vec!["workers.js::Worker::run".to_string()]
     );
 }
+
+const MUTATED_MEMBER: &str = r#"
+class Worker { run() { return 1; } }
+function replacement() { return 17; }
+function overwritten() {
+    const w = new Worker();
+    w.run = replacement;
+    return w.run();
+}
+function computed(key) {
+    const w = new Worker();
+    w[key] = replacement;
+    return w.run();
+}
+function wrapped() {
+    const w = new Worker();
+    (w).run = replacement;
+    return w.run();
+}
+function escaped() {
+    const w = new Worker();
+    w.r\u0075n = replacement;
+    return w.run();
+}
+function commentedWrapper() {
+    const w = new Worker();
+    (/* ordinary comment */ w).run = replacement;
+    return w.run();
+}
+function escapedReceiver() {
+    const w = new Worker();
+    \u0077.run = replacement;
+    return w.run();
+}
+function unrelatedWrapped() {
+    const w = new Worker();
+    (w).other = replacement;
+    return w.run();
+}
+function unrelated() {
+    const w = new Worker();
+    w.other = replacement;
+    return w.run();
+}
+function read() {
+    const w = new Worker();
+    const before = w.run;
+    return w.run();
+}
+"#;
+
+#[test]
+fn written_member_is_not_bound_to_its_original_class_method() {
+    for extension in ["ts", "js"] {
+        let file = format!("worker.{extension}");
+        let (store, _res, _root) = index_and_resolve(extension, &[(&file, MUTATED_MEMBER)]);
+        let observed: Vec<_> = [
+            "overwritten",
+            "computed",
+            "wrapped",
+            "escaped",
+            "commentedWrapper",
+            "escapedReceiver",
+            "unrelatedWrapped",
+            "unrelated",
+            "read",
+        ]
+        .map(|caller| method_calls_from(&store, &format!("{file}::{caller}")))
+        .into_iter()
+        .collect();
+        let target = format!("{file}::Worker::run");
+        assert_eq!(
+            observed,
+            vec![
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![target.clone()],
+                vec![target.clone()],
+                vec![target]
+            ],
+            "{extension}: only unaffected members bind; even a unique name is no proof"
+        );
+    }
+}
