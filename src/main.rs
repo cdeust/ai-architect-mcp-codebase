@@ -64,10 +64,10 @@ mod tool_schemas;
 mod wiki;
 mod write_diagnostics;
 
-use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::io::{self, BufRead, Write};
 use std::process;
+use stdio_frame::{ParsedFrame, RpcRequest};
 use tool_profile::ToolProfile;
 
 // ---------------------------------------------------------------------------
@@ -118,16 +118,8 @@ fn server_instructions(profile: ToolProfile) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-// Wire types (MCP JSON-RPC layer)
+// Wire helpers (MCP JSON-RPC layer)
 // ---------------------------------------------------------------------------
-
-#[derive(Debug, Deserialize)]
-struct Request {
-    id: Option<Value>,
-    method: String,
-    #[serde(default)]
-    params: Value,
-}
 
 fn write_message(output: &mut impl Write, msg: Value) {
     let line = msg.to_string();
@@ -313,7 +305,7 @@ fn dispatch_tool(name: &str, arguments: &Value, profile: ToolProfile) -> Option<
 // Request dispatch
 // ---------------------------------------------------------------------------
 
-fn handle_request(req: Request, profile: ToolProfile, output: &mut impl Write) {
+fn handle_request(req: RpcRequest, profile: ToolProfile, output: &mut impl Write) {
     // JSON-RPC 2.0 §4.1: a Notification is a Request object without an `id`
     // member, and the Server MUST NOT reply to a Notification.
     let Some(id) = req.id else {
@@ -446,11 +438,15 @@ fn serve_stdio_with_max_frame(
         if trimmed.is_empty() {
             continue;
         }
-        match serde_json::from_str::<Request>(trimmed) {
-            Ok(req) => handle_request(req, profile, &mut output),
-            Err(e) => {
-                eprintln!("[ai-architect-mcp-codebase] parse error: {}", e);
+        match stdio_frame::parse_rpc_frame(trimmed) {
+            ParsedFrame::Request(req) => handle_request(req, profile, &mut output),
+            ParsedFrame::ParseError(detail) => {
+                eprintln!("[ai-architect-mcp-codebase] parse error: {}", detail);
                 send_error(&mut output, Value::Null, -32700, "Parse error");
+            }
+            ParsedFrame::InvalidRequest { id, detail } => {
+                eprintln!("[ai-architect-mcp-codebase] invalid request: {}", detail);
+                send_error(&mut output, id, -32600, "Invalid Request");
             }
         }
     }

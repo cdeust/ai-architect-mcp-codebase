@@ -135,3 +135,42 @@ fn oversized_frame_returns_invalid_request_32600_and_resyncs_next_frame() {
     assert_eq!(responses[1]["id"], 2);
     assert_ne!(responses[1]["result"]["isError"], Value::Bool(true));
 }
+
+#[test]
+fn invalid_request_envelope_returns_32600_not_32700() {
+    let reqs = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":123}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":"req-2"}"#,
+        "\n",
+        "[]\n",
+        r#"{"jsonrpc":"2.0","id":{"bad":true},"method":"health_check"}"#,
+        "\n"
+    );
+    let responses = run_frames(reqs.as_bytes(), 1024 * 1024);
+    assert_eq!(responses.len(), 4);
+    assert_eq!(responses[0]["id"], 1);
+    assert_eq!(responses[0]["error"]["code"], -32600);
+    assert_eq!(responses[1]["id"], "req-2");
+    assert_eq!(responses[1]["error"]["code"], -32600);
+    assert_eq!(responses[2]["id"], Value::Null);
+    assert_eq!(responses[2]["error"]["code"], -32600);
+    assert_eq!(responses[3]["id"], Value::Null);
+    assert_eq!(responses[3]["error"]["code"], -32600);
+}
+
+#[test]
+fn explicit_null_id_is_a_request_not_a_notification() {
+    let reqs = concat!(
+        r#"{"jsonrpc":"2.0","id":null,"method":"bogus/method"}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"health_check","arguments":{}}}"#,
+        "\n"
+    );
+    let responses = run_frames(reqs.as_bytes(), 1024 * 1024);
+    assert_eq!(responses.len(), 2);
+    assert_eq!(responses[0]["id"], Value::Null);
+    assert_eq!(responses[0]["error"]["code"], -32601);
+    assert_eq!(responses[1]["id"], Value::Null);
+    assert_ne!(responses[1]["result"]["isError"], Value::Bool(true));
+}
