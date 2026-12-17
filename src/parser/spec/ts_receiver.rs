@@ -288,20 +288,29 @@ impl FileFacts {
             return None;
         };
         let mut name = first;
+        let mut owner = None;
         loop {
             let [class] = self.classes.get(name)?.as_slice() else {
                 return None;
             };
+            // Even above the nearest declaring prototype, instance initialization
+            // can shadow its method. Prove the whole ancestry before using it.
             if !class.plain_for_inheritance || class.statics.contains(method) {
                 return None;
             }
-            if let Some(unique) = class.methods.get(method) {
-                return unique.then_some(name.as_str());
+            if owner.is_none() {
+                if let Some(unique) = class.methods.get(method) {
+                    if !unique {
+                        return None;
+                    }
+                    owner = Some(name.as_str());
+                }
             }
-            let Base::Named(parent) = &class.base else {
-                return None;
-            };
-            name = parent;
+            match &class.base {
+                Base::Named(parent) => name = parent,
+                Base::None => return owner,
+                Base::Unknown => return None,
+            }
         }
     }
 
@@ -477,9 +486,15 @@ fn observes_prototype(source: &str, n: Node<'_>) -> bool {
         "subscript_expression" => n
             .child_by_field_name("index")
             .filter(|key| key.kind() == "string"),
+        "pair_pattern" => n.child_by_field_name("key"),
+        "shorthand_property_identifier_pattern" => Some(n),
         _ => None,
     };
     property.is_some_and(|key| {
+        if key.kind() == "computed_property_name" {
+            // A computed destructuring key can denote a prototype at runtime.
+            return true;
+        }
         let spelling = text(source, key).trim_matches(['\'', '"']);
         matches!(
             spelling,
@@ -871,6 +886,46 @@ mod tests {
                       Base.prototype.run = replacement; \
                       function f() { const w = new W(); w.run(); }";
         assert_eq!(hint_of(source, "w.run"), constructed("W"));
+    }
+
+    #[test]
+    fn inherited_owner_requires_plain_ancestors_above_the_declaring_class() {
+        let cases = [
+            ("run = () => 2;", "W"),
+            ("constructor() { this.run = () => 2; }", "W"),
+            ("unrelated() {}", "Mid"),
+        ];
+        for (root_member, expected) in cases {
+            let code = format!(
+                "class Root {{ {root_member} }} class Mid extends Root {{ run() {{}} }} \
+                 class W extends Mid {{}} function f() {{ const w = new W(); w.run(); }}"
+            );
+            assert_eq!(
+                hint_of(&code, "w.run"),
+                constructed(expected),
+                "{root_member}"
+            );
+        }
+    }
+
+    #[test]
+    fn destructuring_a_prototype_does_not_add_an_inherited_owner() {
+        let cases = [
+            ("const { prototype: methods } = Base;", "W"),
+            ("const { prototype } = Base;", "W"),
+            ("const { prototype = {} } = Base;", "W"),
+            ("const { 'prototype': methods } = Base;", "W"),
+            ("const { ['prototype']: methods } = Base;", "W"),
+            ("const { [key]: methods } = Base;", "W"),
+            ("const { label: prototype } = Base;", "Base"),
+        ];
+        for (binding, expected) in cases {
+            let code = format!(
+                "class Base {{ run() {{}} }} class W extends Base {{}} {binding} \
+                 function f() {{ const w = new W(); w.run(); }}"
+            );
+            assert_eq!(hint_of(&code, "w.run"), constructed(expected), "{binding}");
+        }
     }
 
     #[test]

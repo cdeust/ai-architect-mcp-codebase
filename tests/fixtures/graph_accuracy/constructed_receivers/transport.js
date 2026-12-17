@@ -56,3 +56,15 @@ export function queueCustomField() {
   const carrier = new CustomVan();
   return carrier.dispatch();
 }
+
+class FieldRoot {
+  dispatch = () => 6;
+}
+class FieldMiddle extends FieldRoot {
+  dispatch() { return 7; }
+}
+class FieldLeaf extends FieldMiddle {}
+export function queueAncestorField() {
+  const carrier = new FieldLeaf();
+  return carrier.dispatch();
+}
