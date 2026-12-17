@@ -9,43 +9,51 @@ fn direct_import_selects_the_exact_module_among_homonyms() {
     let (store, _res, _root) = index_and_resolve(
         "imported",
         &[
-            ("workers.py", WORKERS),
-            ("other.py", WORKERS),
-            ("client.py", "from workers import Worker as Chosen\n\ndef go():\n    w = Chosen()\n    return w.run(3)\n"),
+            ("pkg/__init__.py", ""),
+            ("pkg/workers.py", WORKERS),
+            ("pkg/other.py", WORKERS),
+            ("pkg/client.py", "from .workers import Worker as Chosen\n\ndef go():\n    w = Chosen()\n    return w.run(3)\n"),
         ],
     );
     assert_eq!(
-        method_calls_from(&store, "client.py::go"),
+        method_calls_from(&store, "pkg/client.py::go"),
         vec![(
-            "workers.py::Worker::run".to_owned(),
+            "pkg/workers.py::Worker::run".to_owned(),
             "receiver-type".to_owned()
         )]
     );
     assert_eq!(
-        sites_of(&store, "client.py::go", "w.run"),
-        vec![("true".to_string(), "workers.py::Worker::run".to_string())]
+        sites_of(&store, "pkg/client.py::go", "w.run"),
+        vec![(
+            "true".to_string(),
+            "pkg/workers.py::Worker::run".to_string()
+        )]
     );
 }
 
 #[test]
 fn module_package_ambiguity_and_decorated_targets_stay_unresolved() {
-    let client = "from workers import Worker\n\ndef go():\n    w = Worker()\n    return w.run(3)\n";
+    let client =
+        "from .workers import Worker\n\ndef go():\n    w = Worker()\n    return w.run(3)\n";
     let decorated = "@decorate\nclass Worker:\n    def run(self, n):\n        return n\n";
     for (tag, files) in [
         (
             "import_package_collision",
-            vec![("workers.py", WORKERS), ("workers/__init__.py", WORKERS)],
+            vec![
+                ("pkg/workers.py", WORKERS),
+                ("pkg/workers/__init__.py", WORKERS),
+            ],
         ),
         (
             "import_decorated",
-            vec![("workers.py", decorated), ("other.py", WORKERS)],
+            vec![("pkg/workers.py", decorated), ("pkg/other.py", WORKERS)],
         ),
     ] {
         let mut files = files;
-        files.push(("client.py", client));
+        files.extend([("pkg/__init__.py", ""), ("pkg/client.py", client)]);
         let (store, _res, _root) = index_and_resolve(tag, &files);
         assert!(
-            method_calls_from(&store, "client.py::go").is_empty(),
+            method_calls_from(&store, "pkg/client.py::go").is_empty(),
             "{tag}"
         );
     }
@@ -56,32 +64,33 @@ fn a_pruned_package_only_suppresses_its_own_import() {
     let (store, _res, _root) = index_and_resolve(
         "import_pruned_package",
         &[
-            ("vendor.py", WORKERS),
-            ("vendor/__init__.py", WORKERS),
-            ("workers.py", WORKERS),
+            ("pkg/__init__.py", ""),
+            ("pkg/vendor.py", WORKERS),
+            ("pkg/vendor/__init__.py", WORKERS),
+            ("pkg/workers.py", WORKERS),
             (
-                "client.py",
-                "from vendor import Worker as Packaged\ndef ambiguous():\n    w = Packaged()\n    return w.run(3)\n",
+                "pkg/client.py",
+                "from .vendor import Worker as Packaged\ndef ambiguous():\n    w = Packaged()\n    return w.run(3)\n",
             ),
             (
-                "control.py",
-                "from workers import Worker\ndef exact():\n    w = Worker()\n    return w.run(3)\n",
+                "pkg/control.py",
+                "from .workers import Worker\ndef exact():\n    w = Worker()\n    return w.run(3)\n",
             ),
         ],
     );
     assert_eq!(
-        sites_of(&store, "client.py::ambiguous", "w.run"),
+        sites_of(&store, "pkg/client.py::ambiguous", "w.run"),
         vec![("false".to_owned(), String::new())]
     );
     assert_eq!(
-        sites_of(&store, "control.py::exact", "w.run"),
-        vec![("true".to_owned(), "workers.py::Worker::run".to_owned())]
+        sites_of(&store, "pkg/control.py::exact", "w.run"),
+        vec![("true".to_owned(), "pkg/workers.py::Worker::run".to_owned())]
     );
 }
 
 #[test]
 fn source_visible_hook_writes_decline_an_imported_receiver() {
-    let client = "from workers import Worker\ndef go():\n    w = Worker()\n    return w.run(3)\n";
+    let client = "from .workers import Worker\ndef go():\n    w = Worker()\n    return w.run(3)\n";
     for (tag, caller, provider) in [
         (
             "importer_lookup_hook",
@@ -97,17 +106,66 @@ fn source_visible_hook_writes_decline_an_imported_receiver() {
         let (store, _res, _root) = index_and_resolve(
             tag,
             &[
-                ("workers.py", &provider),
-                ("other.py", WORKERS),
-                ("client.py", &caller),
+                ("pkg/__init__.py", ""),
+                ("pkg/workers.py", &provider),
+                ("pkg/other.py", WORKERS),
+                ("pkg/client.py", &caller),
             ],
         );
         assert_eq!(
-            sites_of(&store, "client.py::go", "w.run"),
+            sites_of(&store, "pkg/client.py::go", "w.run"),
             vec![("false".to_owned(), String::new())],
             "{tag}",
         );
     }
+}
+
+#[test]
+fn absolute_imports_do_not_attest_a_flat_file_but_sibling_imports_can() {
+    let builtin_name = "class list:\n    def count(self, value):\n        return 42\n";
+    let (store, _res, _root) = index_and_resolve(
+        "import_runtime_origin",
+        &[
+            ("builtins.py", builtin_name),
+            ("workers.py", WORKERS),
+            ("pkg/__init__.py", ""),
+            ("pkg/builtins.py", builtin_name),
+            (
+                "absolute_builtin.py",
+                "from builtins import list as Chosen\ndef go():\n    w = Chosen()\n    return w.count(3)\n",
+            ),
+            (
+                "absolute_ordinary.py",
+                "from workers import Worker\ndef go():\n    w = Worker()\n    return w.run(3)\n",
+            ),
+            (
+                "pkg/relative.py",
+                "from .builtins import list as Chosen\ndef go():\n    w = Chosen()\n    return w.count(3)\n",
+            ),
+            ("namespace/builtins.py", builtin_name),
+            (
+                "namespace/client.py",
+                "from .builtins import list as Chosen\ndef go():\n    w = Chosen()\n    return w.count(3)\n",
+            ),
+        ],
+    );
+    let unresolved = vec![("false".to_owned(), String::new())];
+    assert_eq!(
+        sites_of(&store, "absolute_builtin.py::go", "w.count"),
+        unresolved
+    );
+    assert_eq!(
+        sites_of(&store, "absolute_ordinary.py::go", "w.run"),
+        unresolved
+    );
+    assert_eq!(
+        sites_of(&store, "namespace/client.py::go", "w.count"),
+        unresolved
+    );
+    assert_eq!(
+        sites_of(&store, "pkg/relative.py::go", "w.count"),
+        vec![("true".to_owned(), "pkg/builtins.py::list::count".to_owned())]
+    );
 }
 
 #[test]

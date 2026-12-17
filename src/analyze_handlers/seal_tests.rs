@@ -208,12 +208,14 @@ fn python_import_coverage_changes_retract_edges_even_without_touched_files() {
     use crate::graph_store::GraphStore;
 
     let (repo, out, _keep) = fixture();
+    fs::create_dir(repo.join("pkg")).unwrap();
+    fs::write(repo.join("pkg/__init__.py"), "").unwrap();
     let worker = "class Worker:\n    def run(self):\n        return 1\n";
-    fs::write(repo.join("vendor.py"), worker).unwrap();
+    fs::write(repo.join("pkg/vendor.py"), worker).unwrap();
     fs::write(repo.join("other.py"), worker).unwrap();
     fs::write(
-        repo.join("caller.py"),
-        "from vendor import Worker\ndef go():\n    w = Worker()\n    return w.run()\n",
+        repo.join("pkg/caller.py"),
+        "from .vendor import Worker\ndef go():\n    w = Worker()\n    return w.run()\n",
     )
     .unwrap();
     let analyze_python = || analyze(&repo, &out, json!({ "language": "python" }));
@@ -222,13 +224,13 @@ fn python_import_coverage_changes_retract_edges_even_without_touched_files() {
             .unwrap()
             .execute_query(concat!(
                 "MATCH (c:CallSite)-[:Calls_CallSite_Method]->(m:Method) ",
-                "WHERE starts_with(c.id, 'caller.py::go::call@') AND c.callee_name = 'w.run' ",
+                "WHERE starts_with(c.id, 'pkg/caller.py::go::call@') AND c.callee_name = 'w.run' ",
                 "RETURN m.qualified_name"
             ))
             .unwrap()
             .rows
     };
-    let expected = vec![vec!["vendor.py::Worker::run".to_owned()]];
+    let expected = vec![vec!["pkg/vendor.py::Worker::run".to_owned()]];
     assert!(!reused(&analyze_python()));
     assert_eq!(targets(), expected);
     assert!(reused(&analyze_python()));
@@ -236,7 +238,7 @@ fn python_import_coverage_changes_retract_edges_even_without_touched_files() {
     fs::write(repo.join("notes.txt"), "not Python source").unwrap();
     assert!(reused(&analyze_python()));
 
-    let package = repo.join("vendor");
+    let package = repo.join("pkg/vendor");
     fs::create_dir(&package).unwrap();
     fs::write(package.join("__init__.py"), worker).unwrap();
     let resp = analyze_python();

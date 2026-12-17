@@ -63,8 +63,9 @@ impl FileFacts {
     }
 }
 
-/// Collect name and alias facts for plain local .py modules at the corpus
-/// root or a directly named sibling. The resolver still proves file identity.
+/// Collect name and alias facts for a direct named import. The resolver
+/// proves explicit sibling source identity; an absolute import is marked so
+/// it can decline without falling through to an unrelated method by name.
 /// source: tree-sitter-python 0.25.0 node-types.json,
 /// import_from_statement.module_name/name and aliased_import.name/alias.
 pub(super) fn record_direct_imports(

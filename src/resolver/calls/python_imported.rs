@@ -60,20 +60,21 @@ impl PythonMethods {
         caller_file: &str,
     ) -> Option<&'a SymbolEntry> {
         let (module, class) = site.receiver_hint.split_once("::")?;
-        let (parent, stem) = if let Some(sibling) = module.strip_prefix('.') {
-            (caller_file.rsplit_once('/')?.0, sibling)
-        } else {
-            // An absolute name is only handled for a flat indexed source root.
-            if caller_file.contains('/') {
-                return None;
-            }
-            ("", module)
-        };
-        let stem = if parent.is_empty() {
-            stem.to_owned()
-        } else {
-            format!("{parent}/{stem}")
-        };
+        // A flat corpus cannot say which module an absolute import names:
+        // built-in, frozen and earlier path entries can beat its .py file.
+        // An explicit relative name qualifies the lookup within the caller's
+        // indexed regular package, without assuming the runtime's sys.path.
+        let sibling = module.strip_prefix('.')?;
+        let (parent, _) = caller_file.rsplit_once('/')?;
+        if ctx
+            .idx
+            .by_qn
+            .get(&format!("{parent}/__init__.py"))
+            .is_none_or(|node| node.label != "File")
+        {
+            return None;
+        }
+        let stem = format!("{parent}/{sibling}");
         let file = format!("{stem}.py");
         let package = format!("{stem}/__init__.py");
         if ctx
