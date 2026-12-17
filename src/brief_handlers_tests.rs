@@ -90,4 +90,16 @@ fn handler_rejects_non_hex_commit_sha() {
         .as_str()
         .unwrap_or("")
         .contains("invalid commit_sha"));
+
+    // Oversized hex string (>64 chars) must also be rejected.
+    let huge_sha = "a".repeat(5_000);
+    let resp = run_build_codebase_brief(&json!({
+        "graph_path": graph.to_string_lossy(),
+        "commit_sha": huge_sha
+    }));
+    assert_eq!(resp["status"], "error");
+    assert!(resp["message"]
+        .as_str()
+        .unwrap_or("")
+        .contains("invalid commit_sha"));
 }

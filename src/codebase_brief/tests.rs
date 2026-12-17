@@ -173,3 +173,43 @@ fn unclustered_graph_emits_no_community_warning() {
         .iter()
         .any(|w| w.code == "no_community"));
 }
+
+#[test]
+fn enforce_budget_errors_when_mandatory_header_exceeds_max_bytes() {
+    let mut brief = CodebaseBrief {
+        schema_version: BRIEF_SCHEMA_VERSION.to_string(),
+        provenance: BriefProvenance {
+            commit_sha: Some("a".repeat(5_000)),
+            search_backend: "none".to_string(),
+            budget_bytes: MIN_MAX_BYTES,
+            truncated: false,
+        },
+        inventory: BriefInventory {
+            files_indexed: 0,
+            node_counts: Default::default(),
+            edge_counts: Default::default(),
+        },
+        architecture: BriefArchitecture {
+            communities_total: 0,
+            communities: Vec::new(),
+            processes_total: 0,
+            processes: Vec::new(),
+            god_nodes_total: 0,
+            god_nodes: Vec::new(),
+            god_node_fence: None,
+        },
+        focus: BriefFocus::default(),
+        epistemic_gaps: BriefEpistemicGaps {
+            parse_incomplete_count: 0,
+            parse_incomplete_files: Vec::new(),
+            unresolved_call_sites_count: 0,
+            unresolved_samples: Vec::new(),
+            pruned_directories: Default::default(),
+            no_extraction_by_extension: None,
+            warnings: Vec::new(),
+        },
+    };
+    let err = budget::enforce_budget(&mut brief, MIN_MAX_BYTES)
+        .expect_err("oversized mandatory header must return Err");
+    assert!(err.contains("exceeds max_bytes"), "got: {err}");
+}

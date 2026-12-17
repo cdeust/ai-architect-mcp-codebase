@@ -190,7 +190,7 @@ pub(super) fn read_meta_commit_sha(output_dir: &Path) -> Option<String> {
     )?;
     let val: serde_json::Value = serde_json::from_slice(&raw).ok()?;
     let sha = val.get("commit_sha")?.as_str()?.trim();
-    if is_hex_sha(sha) {
+    if (4..=64).contains(&sha.len()) && is_hex_sha(sha) {
         Some(sha.to_string())
     } else {
         None

@@ -32,7 +32,10 @@ pub(super) fn enforce_budget(
             return Ok(json);
         }
         if !trim_one_step(brief) {
-            return Ok(json);
+            return Err(format!(
+                "codebase_brief: mandatory header ({} bytes) exceeds max_bytes ({max_bytes})",
+                json.len()
+            ));
         }
     }
 }

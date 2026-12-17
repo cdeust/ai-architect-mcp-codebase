@@ -61,9 +61,9 @@ pub(crate) fn do_build_codebase_brief(arguments: &Value) -> Result<Value, String
         None | Some(Value::Null) => None,
         Some(Value::String(s)) => {
             let trimmed = s.trim();
-            if !is_hex_sha(trimmed) {
+            if !(4..=64).contains(&trimmed.len()) || !is_hex_sha(trimmed) {
                 return Err(format!(
-                    "invalid commit_sha '{trimmed}': expected non-empty ASCII hex SHA"
+                    "invalid commit_sha '{trimmed}': expected 4..=64 ASCII hex characters"
                 ));
             }
             Some(trimmed.to_string())
