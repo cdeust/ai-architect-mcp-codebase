@@ -71,15 +71,19 @@ impl GraphStore {
         Ok(self.node_column_exists("Function", "body_kind")?
             && self.node_column_exists("Method", "body_kind")?
             && self.node_column_exists("Function", "linkage")?
-            && self.node_column_exists("Method", "linkage")?
-            && self.node_column_exists("Function", "is_unsafe")?
+            && self.node_column_exists("Method", "linkage")?)
+    }
+
+    fn is_unsafe_columns_present(&self) -> Result<bool, String> {
+        Ok(self.node_column_exists("Function", "is_unsafe")?
             && self.node_column_exists("Method", "is_unsafe")?)
     }
 
-    /// True when the graph carries the current columns and marker. Read-only;
-    /// a failed check counts as absent.
+    /// True when the graph carries the current callable columns and marker.
+    /// Read-only; a failed check counts as absent.
     pub fn has_body_kind(&self) -> bool {
         self.body_kind_columns_present().unwrap_or(false)
+            && self.is_unsafe_columns_present().unwrap_or(false)
             && self.body_kind_marker().ok().flatten() == Some(BODY_KIND_FORM)
     }
 

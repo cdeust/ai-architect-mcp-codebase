@@ -173,7 +173,8 @@ fn test_s2_flags_rust_unsafe_fn_and_unsafe_block_and_passes_safe_rust() {
     assert_eq!(block_flag.details["is_unsafe"], true);
     assert!(!block_report.gates_passed);
 
-    // Safe outer function with nested `fn` containing `unsafe {}`: outer is safe.
+    // Safe outer function with nested `fn` containing `unsafe {}`: outer is
+    // safe while the nested function itself is flagged critical.
     let outer_report = security_gates::check_gates(
         &store,
         &["helper.rs::safe_outer_with_nested_unsafe".to_string()],
@@ -188,6 +189,13 @@ fn test_s2_flags_rust_unsafe_fn_and_unsafe_block_and_passes_safe_rust() {
             .map(|f| (&f.gate, &f.symbol))
             .collect::<Vec<_>>()
     );
+    let nested_qn = "helper.rs::safe_outer_with_nested_unsafe::nested";
+    let nested_report =
+        security_gates::check_gates(&store, &[nested_qn.to_string()]).expect("check");
+    let nested_flag = unsafe_flag(&nested_report, nested_qn);
+    assert_eq!(nested_flag.severity, "critical");
+    assert_eq!(nested_flag.details["is_unsafe"], true);
+    assert!(!nested_report.gates_passed);
 
     // `unsafe` impl method is flagged critical; safe sibling method is not.
     let unsafe_method_report =
