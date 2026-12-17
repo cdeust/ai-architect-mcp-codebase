@@ -255,7 +255,7 @@ fn emit_class(spec: &LangSpec, ctx: &mut WalkCtx, node: Node, scope: &str, label
     let qn = qual(scope, &name);
     let mut inheritance = spec.conventions.class_inheritance(ctx.source, spec, node);
     if spec.language == crate::parser::Language::Java {
-        if let Some(owner) = super::java_static::type_key(ctx.source, node) {
+        if let Some(owner) = super::java_static::type_key(&mut ctx.java_static, ctx.source, node) {
             inheritance
                 .properties
                 .push(("java_owner".to_owned(), owner));

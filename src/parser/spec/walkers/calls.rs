@@ -59,7 +59,7 @@ pub(super) fn emit_call_sites(spec: &LangSpec, ctx: &mut WalkCtx, n: Node, calle
         );
     }
     if spec.language == Language::Java && !n.has_error() {
-        if let Some(owner) = super::java_static::written_type(ctx.source, n) {
+        if let Some(owner) = super::java_static::written_type(&mut ctx.java_static, ctx.source, n) {
             entry.properties.extend([
                 ("receiver_hint".to_owned(), owner),
                 (

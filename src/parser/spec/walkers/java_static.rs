@@ -1,13 +1,70 @@
 // Java's written receiver is not necessarily a type. This first proof covers
 // only an ordinary same-package, zero-argument static call whose caller has
 // no lexical value binding that could make the qualifier an expression.
+use std::collections::{HashMap, HashSet};
+
 use tree_sitter::Node;
 
 use crate::parser::node_text;
 
+/// Named siblings in source order, without restarting the walk at each index.
 fn children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    let count = node.named_child_count();
-    (0..count).filter_map(move |i| node.named_child(i as u32))
+    let mut cursor = node.walk();
+    let mut next = cursor.goto_first_child();
+    std::iter::from_fn(move || {
+        while next {
+            let item = cursor.node();
+            next = cursor.goto_next_sibling();
+            if item.is_named() {
+                return Some(item);
+            }
+        }
+        None
+    })
+}
+
+#[derive(Default)]
+pub(super) struct JavaStaticProofs {
+    programs: HashMap<usize, ProgramFacts>,
+    eligible_bodies: HashMap<usize, bool>,
+    #[cfg(test)]
+    scans: (usize, usize),
+}
+
+struct ProgramFacts {
+    package: Option<String>,
+    named_imports: HashSet<String>,
+    unsupported_import: bool,
+}
+
+impl JavaStaticProofs {
+    fn program(&mut self, source: &str, root: Node<'_>) -> &ProgramFacts {
+        self.programs.entry(root.id()).or_insert_with(|| {
+            #[cfg(test)]
+            {
+                self.scans.0 += 1;
+            }
+            ProgramFacts::read(source, root)
+        })
+    }
+
+    fn eligible_body(&mut self, body: Node<'_>) -> bool {
+        *self.eligible_bodies.entry(body.id()).or_insert_with(|| {
+            #[cfg(test)]
+            {
+                self.scans.1 += 1;
+            }
+            children(body).all(|n| {
+                matches!(
+                    n.kind(),
+                    "method_declaration"
+                        | "constructor_declaration"
+                        | "line_comment"
+                        | "block_comment"
+                )
+            })
+        })
+    }
 }
 
 fn identifier(value: &str) -> bool {
@@ -22,18 +79,58 @@ fn dotted_name(value: &str) -> bool {
     value.split('.').all(identifier)
 }
 
-fn package(source: &str, root: Node<'_>) -> Option<String> {
-    let mut packages = children(root).filter(|n| n.kind() == "package_declaration");
-    let Some(pkg) = packages.next() else {
-        return Some(String::new());
-    };
-    if packages.next().is_some() {
-        return None;
-    }
+fn package_name(source: &str, pkg: Node<'_>) -> Option<String> {
     let names = |n: &Node<'_>| matches!(n.kind(), "identifier" | "scoped_identifier");
     let mut parts = children(pkg).filter(names);
     let name = node_text(source, parts.next()?);
     (parts.next().is_none() && dotted_name(&name)).then_some(name)
+}
+
+fn import_name(source: &str, node: Node<'_>) -> Option<String> {
+    let statement = node_text(source, node);
+    let written = statement
+        .strip_prefix("import")?
+        .trim()
+        .strip_suffix(';')?
+        .trim();
+    if !dotted_name(written) {
+        return None;
+    }
+    written.rsplit('.').next().map(str::to_owned)
+}
+
+impl ProgramFacts {
+    fn read(source: &str, root: Node<'_>) -> Self {
+        let mut package = Some(String::new());
+        let mut seen_package = false;
+        let mut named_imports = HashSet::new();
+        let mut unsupported_import = false;
+        for node in children(root) {
+            match node.kind() {
+                "package_declaration" => {
+                    package = if seen_package {
+                        None
+                    } else {
+                        package_name(source, node)
+                    };
+                    seen_package = true;
+                }
+                "import_declaration" => {
+                    if let Some(name) = import_name(source, node) {
+                        named_imports.insert(name);
+                    } else {
+                        unsupported_import = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Self {
+            package,
+            named_imports,
+            unsupported_import,
+        }
+    }
 }
 
 fn top_level_class(node: Node<'_>) -> Option<Node<'_>> {
@@ -52,7 +149,11 @@ fn ordinary_empty_list(node: Node<'_>) -> bool {
 
 /// Records the semantic name for *every* top-level type admitted by the
 /// Java walker, even if none of its methods can be resolved by this slice.
-pub(super) fn type_key(source: &str, node: Node<'_>) -> Option<String> {
+pub(super) fn type_key(
+    proofs: &mut JavaStaticProofs,
+    source: &str,
+    node: Node<'_>,
+) -> Option<String> {
     let root = node.parent()?;
     if root.kind() != "program" {
         return None;
@@ -63,7 +164,13 @@ pub(super) fn type_key(source: &str, node: Node<'_>) -> Option<String> {
         node.child_by_field_name("name")
             .map(|n| node_text(source, n))
             .filter(|name| identifier(name))
-            .and_then(|name| package(source, root).map(|p| format!("{p}:{name}")))
+            .and_then(|name| {
+                proofs
+                    .program(source, root)
+                    .package
+                    .as_ref()
+                    .map(|p| format!("{p}:{name}"))
+            })
             .unwrap_or_else(|| "?".to_owned()),
     )
 }
@@ -100,7 +207,11 @@ pub(super) fn static_zero_args(node: Node<'_>) -> bool {
 /// expression in a parameterless method of a top-level class with no fields,
 /// nested types or ancestors. Any import that could introduce another meaning
 /// for the qualifier makes the result unknown.
-pub(super) fn written_type(source: &str, call: Node<'_>) -> Option<String> {
+pub(super) fn written_type(
+    proofs: &mut JavaStaticProofs,
+    source: &str,
+    call: Node<'_>,
+) -> Option<String> {
     if call.kind() != "method_invocation" || call.child_by_field_name("type_arguments").is_some() {
         return None;
     }
@@ -131,29 +242,14 @@ pub(super) fn written_type(source: &str, call: Node<'_>) -> Option<String> {
     }
     let body = method.parent().filter(|n| n.kind() == "class_body")?;
     let class = top_level_class(body.parent()?)?;
-    if !plain_class(class)
-        || !children(body).all(|n| {
-            matches!(
-                n.kind(),
-                "method_declaration" | "constructor_declaration" | "line_comment" | "block_comment"
-            )
-        })
-    {
+    if !plain_class(class) || !proofs.eligible_body(body) {
         return None;
     }
-    let root = class.parent()?;
-    for import in children(root).filter(|n| n.kind() == "import_declaration") {
-        let statement = node_text(source, import);
-        let written = statement
-            .strip_prefix("import")?
-            .trim()
-            .strip_suffix(';')?
-            .trim();
-        if !dotted_name(written) || written.rsplit('.').next() == Some(name.as_str()) {
-            return None;
-        }
+    let facts = proofs.program(source, class.parent()?);
+    if facts.unsupported_import || facts.named_imports.contains(&name) {
+        return None;
     }
-    Some(format!("{}:{name}", package(source, root)?))
+    Some(format!("{}:{name}", facts.package.as_ref()?))
 }
 
 #[cfg(test)]
@@ -190,7 +286,11 @@ mod tests {
             @Decoration D checkout() { return Pricing.current(); }
         }";
         assert_eq!(
-            written_type(source, find(tree(source).root_node(), "method_invocation")),
+            written_type(
+                &mut JavaStaticProofs::default(),
+                source,
+                find(tree(source).root_node(), "method_invocation")
+            ),
             Some("demo:Pricing".to_owned())
         );
         for source in [
@@ -202,7 +302,7 @@ mod tests {
             "package demo; import other.*; class C { D checkout() { return Pricing.current(); } }",
             "package demo; import static other.C.Pricing; class C { D checkout() { return Pricing.current(); } }",
         ] {
-            assert_eq!(written_type(source, find(tree(source).root_node(), "method_invocation")), None, "{source}");
+            assert_eq!(written_type(&mut JavaStaticProofs::default(), source, find(tree(source).root_node(), "method_invocation")), None, "{source}");
         }
     }
 
@@ -228,7 +328,11 @@ mod tests {
         ] {
             let ast = tree(source);
             assert_eq!(
-                type_key(source, find(ast.root_node(), "class_declaration")),
+                type_key(
+                    &mut JavaStaticProofs::default(),
+                    source,
+                    find(ast.root_node(), "class_declaration")
+                ),
                 Some("demo:Pricing".to_owned())
             );
             assert_eq!(
@@ -237,5 +341,39 @@ mod tests {
                 "{source}"
             );
         }
+    }
+    #[test]
+    fn visits_each_program_and_eligible_class_body_once_for_ordinary_calls() {
+        let source = "package demo; import other.Decoration;
+            class Checkout {
+                @Decoration D first() { return Pricing.current(); }
+                D second() { return Pricing.previous(); }
+            }
+            class Billing { D invoice() { return Pricing.current(); } }
+            class Pricing { static D current() { return null; } }";
+        let ast = tree(source);
+        let mut facts = JavaStaticProofs::default();
+        let classes: Vec<_> = children(ast.root_node())
+            .filter(|node| node.kind() == "class_declaration")
+            .collect();
+        let mut keys = Vec::new();
+        let mut receivers = Vec::new();
+        for class in classes {
+            keys.push(type_key(&mut facts, source, class).unwrap());
+            for method in children(class.child_by_field_name("body").unwrap())
+                .filter(|item| item.kind() == "method_declaration")
+            {
+                let body = method.child_by_field_name("body").unwrap();
+                if let Some(call) = children(body)
+                    .flat_map(children)
+                    .find(|node| node.kind() == "method_invocation")
+                {
+                    receivers.push(written_type(&mut facts, source, call).unwrap());
+                }
+            }
+        }
+        assert_eq!(keys, ["demo:Checkout", "demo:Billing", "demo:Pricing"]);
+        assert_eq!(receivers, ["demo:Pricing"; 3]);
+        assert_eq!(facts.scans, (1, 2));
     }
 }
