@@ -132,6 +132,37 @@ def parameter(w):
 ";
 
 #[test]
+fn initialized_local_python_field_has_one_proven_target() {
+    let source = "class Base:\n    def greet(self):\n        return 1\n\nclass Other:\n    def greet(self):\n        return 2\n\nclass Worker:\n    def __init__(self):\n        self.base = Base()\n\ndef go():\n    w = Worker()\n    return w.base.greet()\n";
+    for (tag, body, expected) in [
+        (
+            "direct",
+            source.to_owned(),
+            vec![("true".to_owned(), "fields.py::Base::greet".to_owned())],
+        ),
+        (
+            "write",
+            source.replace(
+                "    return w.base",
+                "    w.base = Other()\n    return w.base",
+            ),
+            vec![("false".to_owned(), String::new())],
+        ),
+        (
+            "conditional",
+            source.replace(
+                "        self.base = Base()",
+                "        if flag:\n            self.base = Base()",
+            ),
+            vec![("false".to_owned(), String::new())],
+        ),
+    ] {
+        let (store, _, _) = index_and_resolve(tag, &[("fields.py", &body)]);
+        assert_eq!(sites_of(&store, "fields.py::go", "w.base.greet"), expected);
+    }
+}
+
+#[test]
 fn a_local_built_from_a_class_of_the_file_binds_to_that_class() {
     let (store, _res, _root) = index_and_resolve("bind", &[("workers.py", WORKERS)]);
     assert_eq!(

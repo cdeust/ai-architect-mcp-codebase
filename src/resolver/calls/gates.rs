@@ -140,6 +140,24 @@ pub(super) fn constructed_local_receiver_gate(
     site: &CallSite,
     file_id: &str,
 ) -> Option<Gated> {
+    if ctx.provider.language() == "python"
+        && site.receiver_hint_via == crate::graph_store::RECEIVER_HINT_VIA_PY_FIELD_CHAIN
+    {
+        let segments: Vec<_> = site.callee.split('.').collect();
+        let [base, field, method] = segments.as_slice() else {
+            return Some((PolicyResolution::NotFound, None));
+        };
+        if ![base, field, method]
+            .into_iter()
+            .all(|s| receiver::is_plain_ident(s))
+        {
+            return Some((PolicyResolution::NotFound, None));
+        }
+        return Some((
+            receiver::resolve_local_receiver_in_file(ctx.idx, site.receiver_hint, method, file_id),
+            None,
+        ));
+    }
     if !matches!(ctx.provider.language(), "typescript" | "python")
         || site.receiver_hint.is_empty()
         || site.receiver_hint_via != crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED

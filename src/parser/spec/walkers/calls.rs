@@ -58,6 +58,11 @@ pub(super) fn emit_call_sites(spec: &LangSpec, ctx: &mut WalkCtx, n: Node, calle
                 .constructed_receiver_properties(ctx.source, n),
         );
     }
+    if spec.language == Language::Python && !n.has_error() {
+        entry
+            .properties
+            .extend(ctx.py_receivers.field_chain_properties(ctx.source, n));
+    }
     if spec.language == Language::Java && !n.has_error() {
         if let Some(owner) = super::java_static::written_type(&mut ctx.java_static, ctx.source, n) {
             entry.properties.extend([
