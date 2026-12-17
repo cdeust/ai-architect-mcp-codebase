@@ -30,7 +30,9 @@
 //   reach an inherited `m`, not `static m`), and no constructor on its `extends`
 //   chain returns a value (`constructor() { return new Other(); }` replaces the
 //   instance). A base the file does not declare (imported, or not a plain
-//   identifier) cannot be checked, so it declines.
+//   identifier) cannot be checked, so it declines. For a chain of plain local
+//   class declarations, the nearest base with one ordinary instance method
+//   supplies the owner hint if the constructed class does not declare it.
 //
 // Cost: ONE depth-first pass over the tree, on the first query (`FileFacts`,
 // cached in the walk context). Each frame carries its parent, its two next
@@ -137,6 +139,8 @@ struct FileFacts {
     /// What the file says of each class it declares by that name.
     classes: HashMap<String, Vec<ClassFacts>>,
     member_writes: MemberWrites,
+    /// Explicit operations on prototypes invalidate the additional inheritance proof.
+    prototype_observed: bool,
 }
 
 /// One binding or write of a name.
@@ -159,6 +163,10 @@ struct Declared {
 struct ClassFacts {
     /// Names of the class's `static` methods and fields.
     statics: HashSet<String>,
+    /// Ordinary instance methods and whether their name is declared exactly once.
+    methods: HashMap<String, bool>,
+    /// A declaration with no class/member feature that can replace an inherited member.
+    plain_for_inheritance: bool,
     /// A constructor of the class returns a value (it may replace `this`).
     ctor_returns_value: bool,
     base: Base,
@@ -228,7 +236,7 @@ impl ReceiverScopes {
         {
             return None;
         }
-        Some(ty.to_string())
+        Some(facts.inherited_owner(ty, method).unwrap_or(ty).to_string())
     }
 
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
@@ -261,6 +269,40 @@ impl FileFacts {
     fn rebound(&self, ty: &str, outer: Span) -> bool {
         let occurrences = self.names.get(ty).map_or(&[][..], Vec::as_slice);
         occurrences.len() > 1 || !within(occurrences, outer).is_empty()
+    }
+
+    /// Owner for the narrow local inheritance case. Existing own-method resolution
+    /// stays untouched; only switch to a base that declares one ordinary method.
+    /// Call after `instance_method_of` has rejected cycles and unproven bases.
+    fn inherited_owner<'a>(&'a self, ty: &str, method: &str) -> Option<&'a str> {
+        if self.prototype_observed {
+            return None;
+        }
+        let [child] = self.classes.get(ty)?.as_slice() else {
+            return None;
+        };
+        if !child.plain_for_inheritance || child.methods.contains_key(method) {
+            return None;
+        }
+        let Base::Named(first) = &child.base else {
+            return None;
+        };
+        let mut name = first;
+        loop {
+            let [class] = self.classes.get(name)?.as_slice() else {
+                return None;
+            };
+            if !class.plain_for_inheritance || class.statics.contains(method) {
+                return None;
+            }
+            if let Some(unique) = class.methods.get(method) {
+                return unique.then_some(name.as_str());
+            }
+            let Base::Named(parent) = &class.base else {
+                return None;
+            };
+            name = parent;
+        }
     }
 
     /// True unless the file's class `ty` makes `new ty(..).m` something other
@@ -360,8 +402,9 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
                 facts.calls.insert(n.id(), scope);
             }
         }
+        facts.prototype_observed |= observes_prototype(source, n);
         facts.member_writes.record(source, &f);
-        record_class(source, n, &mut facts.classes);
+        record_class(source, &f, &mut facts.classes);
         let operand = if TARGET_WRAPPER_KINDS.contains(&n.kind()) {
             operand(n).map(|o| o.id())
         } else {
@@ -426,9 +469,29 @@ fn constructor_of(source: &str, declarator: Node) -> Option<String> {
         .map(|c| text(source, c).to_string())
 }
 
-/// Records the class `n` declares under its name: a class declaration or a
+/// Explicit access can alias or replace a prototype; the same-file inheritance
+/// proof conservatively declines the whole file in that case.
+fn observes_prototype(source: &str, n: Node<'_>) -> bool {
+    let property = match n.kind() {
+        "member_expression" => n.child_by_field_name("property"),
+        "subscript_expression" => n
+            .child_by_field_name("index")
+            .filter(|key| key.kind() == "string"),
+        _ => None,
+    };
+    property.is_some_and(|key| {
+        let spelling = text(source, key).trim_matches(['\'', '"']);
+        matches!(
+            spelling,
+            "prototype" | "__proto__" | "setPrototypeOf" | "getPrototypeOf"
+        ) || spelling.contains(r"\")
+    })
+}
+
+/// Records the class \`n\` declares under its name: a class declaration or a
 /// named class expression, and a `const T = class {..}` declarator.
-fn record_class(source: &str, n: Node, classes: &mut HashMap<String, Vec<ClassFacts>>) {
+fn record_class(source: &str, frame: &Frame<'_>, classes: &mut HashMap<String, Vec<ClassFacts>>) {
+    let n = frame.node;
     let (name, class) = if CLASS_KINDS.contains(&n.kind()) {
         (n.child_by_field_name("name"), n)
     } else if n.kind() == "variable_declarator" {
@@ -442,15 +505,27 @@ fn record_class(source: &str, n: Node, classes: &mut HashMap<String, Vec<ClassFa
     let Some(name) = name else {
         return;
     };
+    let at_module = !text(source, name).contains(r"\")
+        && frame.parent.is_some_and(|p| {
+            p.kind() == "program"
+                || (p.kind() == "export_statement"
+                    && frame.grandparent.is_some_and(|pp| pp.kind() == "program")
+                    && !p.children(&mut p.walk()).any(|t| t.kind() == "decorator"))
+        });
     classes
         .entry(text(source, name).to_string())
         .or_default()
-        .push(class_facts(source, class));
+        .push(class_facts(source, class, at_module));
 }
 
-fn class_facts(source: &str, class: Node) -> ClassFacts {
+fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
     let mut facts = ClassFacts::default();
     let mut cursor = class.walk();
+    facts.plain_for_inheritance = class.kind() == "class_declaration"
+        && at_module
+        && !class
+            .named_children(&mut cursor)
+            .any(|c| c.kind() == "decorator");
     for heritage in class
         .named_children(&mut cursor)
         .filter(|c| c.kind() == "class_heritage")
@@ -471,6 +546,9 @@ fn class_facts(source: &str, class: Node) -> ClassFacts {
     };
     let mut cursor = body.walk();
     for member in body.named_children(&mut cursor) {
+        if !matches!(member.kind(), "method_definition" | "comment") {
+            facts.plain_for_inheritance = false;
+        }
         if !matches!(
             member.kind(),
             "method_definition" | "public_field_definition"
@@ -480,9 +558,25 @@ fn class_facts(source: &str, class: Node) -> ClassFacts {
         let Some(name) = member.child_by_field_name("name") else {
             continue;
         };
+        let plain_name = name.kind() == "property_identifier" && !text(source, name).contains('\\');
         let name = text(source, name);
         let mut tokens = member.walk();
         let is_static = member.children(&mut tokens).any(|t| t.kind() == "static");
+        if !plain_name
+            || name == "constructor"
+            || member.child_by_field_name("body").is_none()
+            || member
+                .children(&mut tokens)
+                .any(|t| matches!(t.kind(), "get" | "set" | "decorator"))
+        {
+            facts.plain_for_inheritance = false;
+        } else if !is_static && member.kind() == "method_definition" {
+            facts
+                .methods
+                .entry(name.to_string())
+                .and_modify(|unique| *unique = false)
+                .or_insert(true);
+        }
         if is_static {
             facts.statics.insert(name.to_string());
         } else if member.kind() == "method_definition" && name == "constructor" {
@@ -769,6 +863,14 @@ mod tests {
                    class W extends B { run() {} } \
                    function f() { const w = new W(); w.run(); }";
         assert_eq!(hint_of(src, "w.run"), constructed("W"));
+    }
+
+    #[test]
+    fn explicit_prototype_access_does_not_add_an_inherited_owner() {
+        let source = "class Base { run() {} } class W extends Base {} \
+                      Base.prototype.run = replacement; \
+                      function f() { const w = new W(); w.run(); }";
+        assert_eq!(hint_of(source, "w.run"), constructed("W"));
     }
 
     #[test]
