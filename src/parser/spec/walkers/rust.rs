@@ -261,6 +261,39 @@ pub(super) fn has_async(rf: &RustFamilySpec, node: Node) -> bool {
     false
 }
 
+/// Whether a Rust function or method is declared `unsafe` (`function_modifiers`
+/// contains `"unsafe"`) OR contains an `unsafe { ... }` block directly inside
+/// its own body (without descending into nested `function_item` definitions,
+/// which carry their own `is_unsafe`).
+pub(super) fn has_unsafe(specs: RustSpecs, node: Node) -> bool {
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if child.kind() != specs.rf.function_modifiers_kind {
+            continue;
+        }
+        let mut inner = child.walk();
+        if child.children(&mut inner).any(|gc| gc.kind() == "unsafe") {
+            return true;
+        }
+    }
+    let Some(body) = call_scan_of(specs.spec, node) else {
+        return false;
+    };
+    let mut stack = vec![body];
+    while let Some(cur) = stack.pop() {
+        let mut c = cur.walk();
+        for child in cur.children(&mut c) {
+            match child.kind() {
+                "unsafe_block" => return true,
+                k if kind_in(specs.rf.function_kinds, k)
+                    || kind_in(specs.rf.function_signature_kinds, k) => {}
+                _ => stack.push(child),
+            }
+        }
+    }
+    false
+}
+
 /// The `decl_list_kinds` body of a trait/impl/module node, or `None` when the
 /// node is bodiless (`mod foo;`) or its body is some other kind.
 pub(super) fn decl_list_body<'t>(specs: RustSpecs, node: Node<'t>) -> Option<Node<'t>> {
@@ -321,6 +354,9 @@ fn emit_function(specs: RustSpecs, ctx: &mut WalkCtx, node: Node, scope: &str) {
         "is_async".to_string(),
         has_async(specs.rf, node).to_string(),
     )];
+    if has_unsafe(specs, node) {
+        properties.push(("is_unsafe".to_string(), "true".to_string()));
+    }
     if let Some(kind) = function_entry_kind(ctx.source, node) {
         properties.push(("entry_kind".to_string(), kind.to_string()));
     }

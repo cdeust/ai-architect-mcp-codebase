@@ -10,7 +10,8 @@
 use super::coverage::{symbol_language, LANGUAGE_NOT_RECORDED, UNSAFE_CHECKED_LANGUAGES};
 use super::{SecurityFlag, AUTH_CRITICAL_PATTERNS};
 use crate::graph_store::{
-    community_of as membership_community_of, cypher_str, GraphStore, SymbolMatch,
+    community_of as membership_community_of, cypher_str, GraphStore, SymbolMatch, NODE_FUNCTION,
+    NODE_METHOD,
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -102,28 +103,99 @@ pub(super) fn community_of(store: &GraphStore, qualified_name: &str) -> Option<S
 }
 
 // ---------------------------------------------------------------------------
-// S2 — unsafe symbol (info-skip when parser lacks is_unsafe)
+// S2 — unsafe symbol (critical for Rust, info-skip for unchecked languages)
 // ---------------------------------------------------------------------------
 //
-// source: stages/stage-8.md §4.2 + §7 Open Q1. No parser records an
-// is_unsafe property on Function or Method nodes, for Rust or any other
-// language. Per the spec's graceful-degradation rule (Invariant I6), S2
-// ships in INFO-SKIP mode: emit one info flag per changed symbol stating the
-// detection is unavailable and skip the critical check. The flag names the
-// symbol's language and the languages the check decides (none), so a skip on
-// a Python symbol does not read as a Rust-only limitation (issue #450).
+// source: stages/stage-8.md §4.2 + §7 Open Q1. The Rust walker records
+// `is_unsafe` on `Function` and `Method` nodes for both `unsafe fn`
+// declarations and functions/methods containing an `unsafe { ... }` block.
+// Unchecked languages (and legacy pre-S2 graphs lacking the `is_unsafe`
+// column) stay in explicit INFO-SKIP mode per Invariant I6, naming the
+// symbol's language and `UNSAFE_CHECKED_LANGUAGES` (issue #450).
 
-pub(super) fn run_s2(store: &GraphStore, qualified_name: &str, flags: &mut Vec<SecurityFlag>) {
+pub(super) fn run_s2(
+    store: &GraphStore,
+    qualified_name: &str,
+    flags: &mut Vec<SecurityFlag>,
+) -> Result<(), String> {
     let language = symbol_language(store, qualified_name);
+    if let Some(ref lang) = language {
+        if UNSAFE_CHECKED_LANGUAGES.contains(&lang.as_str()) {
+            let has_cols = store.node_column_exists(NODE_FUNCTION, "is_unsafe")?
+                && store.node_column_exists(NODE_METHOD, "is_unsafe")?;
+            if !has_cols {
+                // Pre-S2 legacy graph without the `is_unsafe` column: emit an
+                // explicit info-skip rather than claiming safe.
+                flags.push(SecurityFlag {
+                    gate: "unsafe_symbol".into(),
+                    severity: "info".into(),
+                    symbol: qualified_name.into(),
+                    message: format!(
+                        "unsafe-code check skipped on {lang} symbol: graph lacks the \
+                         `is_unsafe` column (re-index with a current server)"
+                    ),
+                    details: json!({
+                        "skipped": true,
+                        "reason": "graph_missing_is_unsafe",
+                        "language": lang,
+                        "checked_languages": UNSAFE_CHECKED_LANGUAGES,
+                    }),
+                });
+                return Ok(());
+            }
+            match lookup_callable_unsafe(store, qualified_name)? {
+                Some(true) => {
+                    flags.push(SecurityFlag {
+                        gate: "unsafe_symbol".into(),
+                        severity: "critical".into(),
+                        symbol: qualified_name.into(),
+                        message: format!(
+                            "changed {lang} symbol is marked `unsafe` or contains an `unsafe` block"
+                        ),
+                        details: json!({
+                            "skipped": false,
+                            "is_unsafe": true,
+                            "language": lang,
+                            "checked_languages": UNSAFE_CHECKED_LANGUAGES,
+                        }),
+                    });
+                }
+                Some(false) => {}
+                None => {
+                    // Non-callable symbol (e.g. Trait, Constant, Struct, Enum):
+                    // `is_unsafe` is recorded on Function/Method nodes only, so
+                    // emit an explicit info-skip instead of reporting complete.
+                    flags.push(SecurityFlag {
+                        gate: "unsafe_symbol".into(),
+                        severity: "info".into(),
+                        symbol: qualified_name.into(),
+                        message: format!(
+                            "unsafe-code check skipped on non-callable {lang} symbol: \
+                             `is_unsafe` is recorded on Function/Method nodes only"
+                        ),
+                        details: json!({
+                            "skipped": true,
+                            "reason": "symbol_kind_missing_is_unsafe",
+                            "language": lang,
+                            "checked_languages": UNSAFE_CHECKED_LANGUAGES,
+                        }),
+                    });
+                }
+            }
+            return Ok(());
+        }
+    }
+
     let shown = language.as_deref().unwrap_or(LANGUAGE_NOT_RECORDED);
     flags.push(SecurityFlag {
         gate: "unsafe_symbol".into(),
         severity: "info".into(),
         symbol: qualified_name.into(),
         message: format!(
-            "unsafe-code check not run on this symbol (language: {shown}): it decides \
-             no language yet, no parser records is_unsafe, Rust included \
-             (see stages/stage-8.md §7 Q1)"
+            "unsafe-code check not run on this symbol (language: {shown}): \
+             no parser records is_unsafe for this language yet \
+             (checked: {:?}; see stages/stage-8.md §7 Q1)",
+            UNSAFE_CHECKED_LANGUAGES
         ),
         details: json!({
             "skipped": true,
@@ -132,6 +204,31 @@ pub(super) fn run_s2(store: &GraphStore, qualified_name: &str, flags: &mut Vec<S
             "checked_languages": UNSAFE_CHECKED_LANGUAGES,
         }),
     });
+    Ok(())
+}
+
+fn lookup_callable_unsafe(
+    store: &GraphStore,
+    qualified_name: &str,
+) -> Result<Option<bool>, String> {
+    let escaped = cypher_str(qualified_name);
+    let mut found = false;
+    // Scan every matching row across Function and Method (no LIMIT 1) so
+    // `#[cfg]` twins sharing a qualified_name flag if any twin is unsafe.
+    for label in [NODE_FUNCTION, NODE_METHOD] {
+        let cypher =
+            format!("MATCH (n:{label}) WHERE n.qualified_name = {escaped} RETURN n.is_unsafe");
+        let qr = store.execute_query(&cypher)?;
+        for row in qr.rows {
+            if let Some(val) = row.into_iter().next() {
+                found = true;
+                if val.trim().eq_ignore_ascii_case("true") {
+                    return Ok(Some(true));
+                }
+            }
+        }
+    }
+    Ok(if found { Some(false) } else { None })
 }
 
 // ---------------------------------------------------------------------------

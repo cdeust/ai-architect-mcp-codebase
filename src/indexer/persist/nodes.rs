@@ -270,6 +270,8 @@ fn append_label_properties(props: &mut Vec<(String, String)>, node: &parser::Ext
 
 fn append_function_properties(props: &mut Vec<(String, String)>, node: &parser::ExtractedNode) {
     props.push(("is_async".to_string(), find_property(node, "is_async")));
+    let is_unsafe = find_property(node, "is_unsafe") == "true";
+    props.push(("is_unsafe".to_string(), is_unsafe.to_string()));
     // source: issue #92 — Uses-edge inputs; "" when the parser set none.
     props.push((
         "return_type".to_string(),

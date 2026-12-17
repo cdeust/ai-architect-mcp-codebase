@@ -8,6 +8,11 @@ fn fixture(root: &Path) -> GraphStore {
     fs::write(src.join("src/lib.rs"), "mod good;\nuse good::helper;\nuse missing_one::x;\nuse missing_two::y;\npub fn risky() {}\npub struct Widget;\nimpl Widget { pub fn run(&self) {} }\n").unwrap();
     fs::write(src.join("src/good.rs"), "pub fn helper() {}\n").unwrap();
     fs::write(
+        src.join("src/script.py"),
+        "def py_helper():\n    return 1\n",
+    )
+    .unwrap();
+    fs::write(
         src.join("src/nested/service.rs"),
         "use missing_three::z;\npub fn nested() {}\n",
     )
@@ -62,11 +67,24 @@ fn broken_import_schema_is_not_treated_as_no_security_risk() {
 fn skipped_or_unknown_checks_cannot_claim_complete_assessment() {
     let root = tempfile::tempdir().unwrap();
     let store = fixture(root.path());
-    for symbol in ["src/good.rs::helper", "unknown_symbol"] {
+    // Rust callables now run S2 completely, so a clean Rust fn is complete.
+    let rust_syms = vec!["src/good.rs::helper".to_owned()];
+    let rust_report = security_gates::check_gates(&store, &rust_syms).unwrap();
+    let rust_json =
+        security_gates::report_to_json(&rust_report, "", "", root.path(), &rust_syms, "fixed");
+    assert_eq!(rust_json["assessment_complete"], true);
+
+    // Unchecked language (Python), non-callable Rust symbol, and unknown
+    // symbol all leave at least one check skipped/unresolved -> incomplete.
+    for symbol in [
+        "src/script.py::py_helper",
+        "src/lib.rs::Widget",
+        "unknown_symbol",
+    ] {
         let symbols = vec![symbol.to_owned()];
         let report = security_gates::check_gates(&store, &symbols).unwrap();
         let json = security_gates::report_to_json(&report, "", "", root.path(), &symbols, "fixed");
-        assert_eq!(json["assessment_complete"], false);
+        assert_eq!(json["assessment_complete"], false, "symbol={symbol}");
     }
 }
 

@@ -38,6 +38,43 @@ const FIXTURE_HELPER: &str = r#"
 pub fn untested_helper() -> u32 {
     42
 }
+
+pub unsafe fn raw_ptr_read(p: *const u32) -> u32 {
+    *p
+}
+
+pub fn wraps_unsafe_block(p: *const u32) -> u32 {
+    unsafe { *p }
+}
+
+pub fn safe_outer_with_nested_unsafe(p: *const u32) -> u32 {
+    fn nested(q: *const u32) -> u32 {
+        unsafe { *q }
+    }
+    nested(p)
+}
+
+pub struct RawBuf;
+
+impl RawBuf {
+    pub unsafe fn read_raw(&self, p: *const u32) -> u32 {
+        *p
+    }
+
+    pub fn read_safe(&self) -> u32 {
+        7
+    }
+}
+
+#[cfg(not(feature = "simd"))]
+pub fn cfg_twin_op(_p: *const u32) -> u32 {
+    0
+}
+
+#[cfg(feature = "simd")]
+pub unsafe fn cfg_twin_op(p: *const u32) -> u32 {
+    *p
+}
 "#;
 
 fn tmp(tag: &str) -> common::TestTempDir {
@@ -95,27 +132,113 @@ fn test_s1_auth_critical_community_flag() {
 }
 
 #[test]
-fn test_s2_info_skip_mode() {
+fn test_s2_flags_rust_unsafe_fn_and_unsafe_block_and_passes_safe_rust() {
     let root = tmp("s2");
     let _ = fs::remove_dir_all(&root);
     let fixture_dir = root.join("fixture");
     let graph_dir = root.join("graph");
     let store = build_fixture_graph(&fixture_dir, &graph_dir);
 
-    let changed = vec!["helper.rs::untested_helper".to_string()];
-    let report = security_gates::check_gates(&store, &changed).expect("check");
-    let s2: Vec<_> = report
+    // Safe Rust function: S2 runs and emits zero unsafe_symbol flags.
+    let safe_report =
+        security_gates::check_gates(&store, &["helper.rs::untested_helper".to_string()])
+            .expect("check");
+    assert!(
+        safe_report.flags.iter().all(|f| f.gate != "unsafe_symbol"),
+        "safe Rust fn must emit no S2 flag: {:?}",
+        safe_report
+            .flags
+            .iter()
+            .map(|f| (&f.gate, &f.severity, &f.message))
+            .collect::<Vec<_>>()
+    );
+    assert!(safe_report.assessment_complete());
+
+    // `unsafe fn`: S2 emits critical flag and fails gates_passed.
+    let unsafe_fn_report =
+        security_gates::check_gates(&store, &["helper.rs::raw_ptr_read".to_string()])
+            .expect("check");
+    let fn_flag = unsafe_flag(&unsafe_fn_report, "helper.rs::raw_ptr_read");
+    assert_eq!(fn_flag.severity, "critical");
+    assert_eq!(fn_flag.details["is_unsafe"], true);
+    assert_eq!(fn_flag.details["skipped"], false);
+    assert!(!unsafe_fn_report.gates_passed);
+
+    // Safe signature containing `unsafe { ... }` block: also flagged critical.
+    let block_report =
+        security_gates::check_gates(&store, &["helper.rs::wraps_unsafe_block".to_string()])
+            .expect("check");
+    let block_flag = unsafe_flag(&block_report, "helper.rs::wraps_unsafe_block");
+    assert_eq!(block_flag.severity, "critical");
+    assert_eq!(block_flag.details["is_unsafe"], true);
+    assert!(!block_report.gates_passed);
+
+    // Safe outer function with nested `fn` containing `unsafe {}`: outer is
+    // safe while the nested function itself is flagged critical.
+    let outer_report = security_gates::check_gates(
+        &store,
+        &["helper.rs::safe_outer_with_nested_unsafe".to_string()],
+    )
+    .expect("check");
+    assert!(
+        outer_report.flags.iter().all(|f| f.gate != "unsafe_symbol"),
+        "nested fn unsafe must not mark enclosing safe fn: {:?}",
+        outer_report
+            .flags
+            .iter()
+            .map(|f| (&f.gate, &f.symbol))
+            .collect::<Vec<_>>()
+    );
+    let nested_qn = "helper.rs::safe_outer_with_nested_unsafe::nested";
+    let nested_report =
+        security_gates::check_gates(&store, &[nested_qn.to_string()]).expect("check");
+    let nested_flag = unsafe_flag(&nested_report, nested_qn);
+    assert_eq!(nested_flag.severity, "critical");
+    assert_eq!(nested_flag.details["is_unsafe"], true);
+    assert!(!nested_report.gates_passed);
+
+    // `unsafe` impl method is flagged critical; safe sibling method is not.
+    let unsafe_method_report =
+        security_gates::check_gates(&store, &["helper.rs::RawBuf::read_raw".to_string()])
+            .expect("check");
+    let method_flag = unsafe_flag(&unsafe_method_report, "helper.rs::RawBuf::read_raw");
+    assert_eq!(method_flag.severity, "critical");
+    assert!(!unsafe_method_report.gates_passed);
+    let safe_method_report =
+        security_gates::check_gates(&store, &["helper.rs::RawBuf::read_safe".to_string()])
+            .expect("check");
+    assert!(safe_method_report
         .flags
         .iter()
-        .filter(|f| f.gate == "unsafe_symbol")
-        .collect();
-    assert_eq!(
-        s2.len(),
-        1,
-        "S2 must emit exactly one info flag per changed symbol"
+        .all(|f| f.gate != "unsafe_symbol"));
+
+    // Non-callable Rust symbol (Struct/Trait/Constant): explicit info-skip so
+    // `assessment_complete()` stays false rather than claiming clean.
+    let non_callable_report =
+        security_gates::check_gates(&store, &["helper.rs::RawBuf".to_string()]).expect("check");
+    let skip_flag = unsafe_flag(&non_callable_report, "helper.rs::RawBuf");
+    assert_eq!(skip_flag.severity, "info");
+    assert_eq!(skip_flag.details["skipped"], true);
+    assert_eq!(skip_flag.details["reason"], "symbol_kind_missing_is_unsafe");
+    assert!(!non_callable_report.assessment_complete());
+
+    // #[cfg] twins carry independent `is_unsafe` on each twin node.
+    let unsafe_twin = "helper.rs::cfg_twin_op#cfg(feature=simd)";
+    let safe_twin = "helper.rs::cfg_twin_op#cfg(not(feature=simd))";
+    let twin_report =
+        security_gates::check_gates(&store, &[unsafe_twin.to_string(), safe_twin.to_string()])
+            .expect("check");
+    let twin_flag = unsafe_flag(&twin_report, unsafe_twin);
+    assert_eq!(twin_flag.severity, "critical");
+    assert!(!twin_report.gates_passed);
+    assert!(
+        twin_report
+            .flags
+            .iter()
+            .all(|f| !(f.gate == "unsafe_symbol" && f.symbol == safe_twin)),
+        "safe #[cfg] twin must not be flagged unsafe"
     );
-    assert_eq!(s2[0].severity, "info");
-    assert!(s2[0].message.contains("is_unsafe"));
+
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -208,10 +331,9 @@ fn unsafe_flag<'a>(
         .unwrap_or_else(|| panic!("no unsafe_symbol flag for {symbol}"))
 }
 
-/// Issue #450: the unsafe-code check decides no language, and says so with
-/// the language of each symbol it skipped, in the flag and in the report's
-/// `language_coverage`. A skip on a Python symbol used to read "the Rust
-/// parser does not record is_unsafe".
+/// S2 decides Rust (`is_unsafe` recorded by the Rust walker) and emits an
+/// explicit info-skip for unchecked languages (e.g. Python), reporting both
+/// `checked_languages` and `not_checked_languages` accurately.
 #[test]
 fn the_unsafe_check_states_the_languages_it_did_not_check() {
     let root = tmp("s2_languages");
@@ -230,29 +352,34 @@ fn the_unsafe_check_states_the_languages_it_did_not_check() {
         "tool.py::py_helper".to_string(),
     ];
     let report = security_gates::check_gates(&store, &changed).expect("check");
-    for (symbol, language) in [
-        ("helper.rs::untested_helper", "rust"),
-        ("tool.py::py_helper", "python"),
-    ] {
-        let flag = unsafe_flag(&report, symbol);
-        assert_eq!(flag.details["language"], language, "{}", flag.message);
-        assert_eq!(flag.details["checked_languages"], serde_json::json!([]));
-        assert_eq!(flag.details["skipped"], true);
-        assert!(
-            flag.message.contains(&format!("language: {language}")),
-            "{}",
-            flag.message
-        );
-    }
+    assert!(
+        report
+            .flags
+            .iter()
+            .all(|f| !(f.gate == "unsafe_symbol" && f.symbol == "helper.rs::untested_helper")),
+        "safe Rust symbol is checked cleanly, not skipped"
+    );
+    let py_flag = unsafe_flag(&report, "tool.py::py_helper");
+    assert_eq!(py_flag.details["language"], "python", "{}", py_flag.message);
+    assert_eq!(
+        py_flag.details["checked_languages"],
+        serde_json::json!(["rust"])
+    );
+    assert_eq!(py_flag.details["skipped"], true);
+    assert!(
+        py_flag.message.contains("language: python"),
+        "{}",
+        py_flag.message
+    );
 
     let json = security_gates::report_to_json(&report, "", "", &graph_dir, &changed, "fixed");
     let coverage = &json["language_coverage"]["unsafe_symbol"];
-    assert_eq!(coverage["checked_languages"], serde_json::json!([]));
+    assert_eq!(coverage["checked_languages"], serde_json::json!(["rust"]));
     assert_eq!(
         coverage["not_checked_languages"],
-        serde_json::json!(["python", "rust"])
+        serde_json::json!(["python"])
     );
-    assert_eq!(coverage["symbols_not_checked"], 2);
+    assert_eq!(coverage["symbols_not_checked"], 1);
     assert_eq!(json["assessment_complete"], false);
 }
 

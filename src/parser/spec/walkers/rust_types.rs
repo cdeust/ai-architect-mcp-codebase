@@ -14,7 +14,7 @@ use tree_sitter::Node;
 use super::super::lang_spec::LangSpec;
 use super::super::rust_cfg_gate::{impl_owner, twin_qn};
 use super::rust::{
-    decl_list_body, emit_derive_implements, has_async, implements_props, push_def, Def,
+    decl_list_body, emit_derive_implements, has_async, has_unsafe, implements_props, push_def, Def,
     DeriveScope, RustSpecs,
 };
 use super::{call_scan_of, kind_in, rust_body, type_uses, types, WalkCtx};
@@ -256,6 +256,9 @@ fn emit_trait_methods(specs: RustSpecs, ctx: &mut WalkCtx, trait_node: Node, tra
             ("is_async".to_string(), is_async.to_string()),
             ("receiver_type".to_string(), trait_qn.to_string()),
         ];
+        if has_unsafe(specs, child) {
+            properties.push(("is_unsafe".to_string(), "true".to_string()));
+        }
         // Return type + constructed types (issue #92); a bodiless requirement
         // constructs nothing (its `call_scan_of` is `None`).
         type_uses::append_type_use_props(
@@ -343,6 +346,9 @@ fn emit_impl_method(specs: RustSpecs, ctx: &mut WalkCtx, node: Node, target: &Im
         ("is_async".to_string(), has_async(rf, node).to_string()),
         ("receiver_type".to_string(), target.receiver_qn.to_string()),
     ];
+    if has_unsafe(specs, node) {
+        props.push(("is_unsafe".to_string(), "true".to_string()));
+    }
     if !target.trait_name.is_empty() {
         props.push(("trait_name".to_string(), target.trait_name.to_string()));
     }

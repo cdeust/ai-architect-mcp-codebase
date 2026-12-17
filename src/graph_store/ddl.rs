@@ -55,6 +55,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (NODE_FUNCTION,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, is_async BOOLEAN, \
+             is_unsafe BOOLEAN DEFAULT false, \
              return_type STRING, constructed_types STRING, language STRING, entry_kind STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
              code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT ''"),
         // source: implements fix — `trait_name` carries the trait a method
@@ -65,6 +66,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (NODE_METHOD,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, is_async BOOLEAN, \
+             is_unsafe BOOLEAN DEFAULT false, \
              receiver_type STRING, trait_name STRING, return_type STRING, \
              constructed_types STRING, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
              code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT ''"),

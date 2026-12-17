@@ -18,7 +18,7 @@
 
 use tree_sitter::Node;
 
-use super::rust::{has_async, push_def, Def, RustSpecs};
+use super::rust::{has_async, has_unsafe, push_def, Def, RustSpecs};
 use super::{call_scan_of, calls, kind_in, line_of, type_uses, WalkCtx};
 use crate::parser::{node_field_text, LABEL_FUNCTION};
 
@@ -93,6 +93,9 @@ fn emit_nested_function(specs: RustSpecs, ctx: &mut WalkCtx, node: Node, enclosi
         "is_async".to_string(),
         has_async(specs.rf, node).to_string(),
     )];
+    if has_unsafe(specs, node) {
+        properties.push(("is_unsafe".to_string(), "true".to_string()));
+    }
     type_uses::append_type_use_props(spec, ctx, node, call_scan_of(spec, node), &mut properties);
     let file = ctx.file_path;
     push_def(
