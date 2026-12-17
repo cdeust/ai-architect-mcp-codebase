@@ -152,18 +152,16 @@ fn meta_file(repo_path: &Path) -> PathBuf {
 
 /// One-shot migration for a repo indexed before the project rename (#195):
 /// renames `<repo>/.automatised-pipeline` to `<repo>/.ai-architect-mcp-codebase`
-/// in place. No-op when the current dir already exists (it always wins — no
-/// clobber) or the legacy dir is absent. Best-effort: a failed rename is
-/// logged, never fatal, so a permissions issue degrades to "re-index instead
-/// of bootstrap" rather than blocking the caller.
-///
-/// Called from every real touchpoint (`artifact_exists`, `export_artifact`,
-/// `hook_augment::graph_present_fs`, and `index_codebase` before it walks the
-/// tree) so the directory self-heals on first contact regardless of which
-/// operation runs first.
+/// Best-effort no-op when the current dir already exists, the legacy dir is
+/// absent, `--read-only-repo` is active, or `--state-dir` excludes the target.
 pub fn migrate_legacy_dir(repo_path: &Path) {
-    let legacy = repo_path.join(LEGACY_ARTIFACT_DIR);
     let current = artifact_dir(repo_path);
+    if crate::runtime_policy::is_read_only_repo()
+        || crate::runtime_policy::check_write_allowed(&current).is_err()
+    {
+        return;
+    }
+    let legacy = repo_path.join(LEGACY_ARTIFACT_DIR);
     if current.exists() || !legacy.exists() {
         return;
     }
@@ -200,6 +198,9 @@ pub fn export_artifact(
     manifest_path: Option<&Path>,
     coverage_path: Option<&Path>,
 ) -> Result<ExportStats, String> {
+    crate::runtime_policy::check_repo_mutation_allowed("export_artifact")?;
+    let dir = artifact_dir(repo_path);
+    crate::runtime_policy::check_write_allowed(&dir)?;
     migrate_legacy_dir(repo_path);
     if !graph_path.exists() {
         return Err(format!(
@@ -207,7 +208,6 @@ pub fn export_artifact(
             graph_path.display()
         ));
     }
-    let dir = artifact_dir(repo_path);
     fs::create_dir_all(&dir)
         .map_err(|e| format!("artifact export: create {}: {e}", dir.display()))?;
 
@@ -333,6 +333,7 @@ pub fn import_artifact(repo_path: &Path, graph_path: &Path) -> Result<ArtifactMe
     let dest_parent = graph_path
         .parent()
         .ok_or_else(|| "artifact import: graph path has no parent".to_string())?;
+    crate::runtime_policy::check_write_allowed(graph_path)?;
     fs::create_dir_all(dest_parent)
         .map_err(|e| format!("artifact import: create {}: {e}", dest_parent.display()))?;
 
@@ -412,15 +413,10 @@ pub fn artifact_exists(repo_path: &Path) -> bool {
 // ---------------------------------------------------------------------------
 
 fn write_meta(repo_path: &Path, meta: &ArtifactMeta) -> Result<(), String> {
-    let json = serde_json::to_vec_pretty(meta)
-        .map_err(|e| format!("artifact export: encode meta: {e}"))?;
     let path = meta_file(repo_path);
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, &json).map_err(|e| format!("artifact export: write meta: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("artifact export: rename meta: {e}")
-    })
+    crate::atomic_file::write_json_atomic(&path, meta)
+        .map(|_| ())
+        .map_err(|e| format!("artifact export: write meta: {e}"))
 }
 
 fn read_meta(repo_path: &Path) -> Result<ArtifactMeta, String> {
@@ -455,7 +451,7 @@ fn ensure_gitattributes(repo_path: &Path) {
         next.push_str("# keep the committed graph snapshot from producing merge conflicts.\n");
         next.push_str(&entry);
         next.push('\n');
-        if let Err(e) = fs::write(&ga, next) {
+        if let Err(e) = crate::atomic_file::atomic_write(&ga, next.as_bytes()) {
             eprintln!("[ap] artifact: write .gitattributes: {e}");
         }
     }

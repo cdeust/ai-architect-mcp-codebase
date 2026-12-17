@@ -94,7 +94,6 @@ pub(crate) const HELD_GRAPH_TOOLS: &[(&str, HeldGraphEffect)] = &[
     ),
     ("index_history", HeldGraphEffect::SingleOpen),
     ("prepare_prd_input", HeldGraphEffect::SingleOpen),
-    ("verify_semantic_diff", HeldGraphEffect::SingleOpen),
 ];
 
 /// The part of the note every refusable tool shares.

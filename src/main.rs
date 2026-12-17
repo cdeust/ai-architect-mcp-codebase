@@ -47,6 +47,7 @@ mod prd_validator;
 mod resolver;
 mod resolver_layers;
 mod response_budget;
+mod runtime_policy;
 mod search;
 mod security_gates;
 mod semantic_diff;
@@ -375,6 +376,14 @@ fn main() {
             process::exit(2);
         }
     };
+    let policy = match runtime_policy::RuntimePolicy::from_args(&args) {
+        Ok(policy) => policy,
+        Err(message) => {
+            eprintln!("[ai-architect-mcp-codebase] {}", message);
+            process::exit(2);
+        }
+    };
+    runtime_policy::set_active(policy);
 
     eprintln!(
         "[ai-architect-mcp-codebase] stage 0-3d up (Rust {}, profile '{}')",

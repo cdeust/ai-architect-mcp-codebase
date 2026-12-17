@@ -98,6 +98,7 @@ pub(super) const VECTOR_VERSION: u32 = 1;
 /// Builds a TF-IDF vector index from all symbol nodes in the graph.
 /// Persists to `index_dir/vector_index.bin` for later loading.
 pub fn build_index(store: &GraphStore, index_dir: &Path) -> Result<usize, String> {
+    crate::runtime_policy::check_write_allowed(index_dir)?;
     std::fs::create_dir_all(index_dir).map_err(|e| format!("create vector index dir: {e}"))?;
 
     let raw_docs = collect_raw_docs(store);

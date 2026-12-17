@@ -90,6 +90,7 @@ pub(crate) fn do_start_verification(arguments: &Value) -> Result<Value, StageErr
     }
     let now = format_iso8601_utc(now_unix_seconds_nanos().0);
     let session = build_new_session(&args, schema_ok, now.clone());
+    crate::runtime_policy::check_write_allowed(&finding_dir).map_err(io_err)?;
     fs::create_dir_all(&finding_dir)
         .map_err(|e| io_err(format!("mkdir {:?}: {}", finding_dir, e)))?;
     write_session_atomic(&session_path, &session)?;

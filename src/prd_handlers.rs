@@ -155,9 +155,27 @@ pub(crate) fn do_verify_semantic_diff(arguments: &Value) -> Result<Value, String
         .and_then(|v| v.as_str())
         .map(|s| require_absolute(s, "report_path"))
         .transpose()?;
+    if !before_graph_path.exists() {
+        return Err(format!(
+            "before_graph_path_missing: {}",
+            before_graph_path.display()
+        ));
+    }
+    if !after_graph_path.exists() {
+        return Err(format!(
+            "after_graph_path_missing: {}",
+            after_graph_path.display()
+        ));
+    }
 
     let verified_at = format_iso8601_utc(now_unix_seconds_nanos().0);
-    let outcome = semantic_diff::diff(
+    // Read-only with respect to both graphs: reuse cached handles so a held
+    // read handle never collides with verify_semantic_diff.
+    let before_store = graph_cache::open_cached(&before_graph_path)?;
+    let after_store = graph_cache::open_cached(&after_graph_path)?;
+    let outcome = semantic_diff::diff_stores(
+        &before_store,
+        &after_store,
         &semantic_diff::SemanticDiffArgs {
             before_graph_path: before_graph_path.clone(),
             after_graph_path: after_graph_path.clone(),

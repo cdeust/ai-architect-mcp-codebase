@@ -5,23 +5,55 @@ use lbug::{ConversionError, Value};
 
 type EngineRow = Result<Vec<Value>, ConversionError>;
 const ROW_ERROR: &str = "could not decode graph result row";
+/// Hard cap on rows drained into memory for untrusted caller queries (`query_graph`, SEC-CB-008).
+pub(super) const MAX_DRAINED_ROWS: usize = 100_501;
 
+/// Drains all rows for internal trusted queries (resolver/clustering/indexer scans).
 pub(super) fn drain_result(result: &mut lbug::QueryResult<'_>) -> Result<QueryResult, String> {
     let columns = result.get_column_names();
     let rows = collect_rows(result)?;
     Ok(QueryResult { columns, rows })
 }
 
+/// Drains rows for untrusted caller-supplied queries (`execute_read_only_query`),
+/// aborting if more than `cap` rows are returned.
+pub(super) fn drain_result_capped(
+    result: &mut lbug::QueryResult<'_>,
+    cap: usize,
+) -> Result<QueryResult, String> {
+    let columns = result.get_column_names();
+    let rows = collect_rows_capped(result, cap)?;
+    Ok(QueryResult { columns, rows })
+}
+
 fn collect_rows(rows: impl IntoIterator<Item = EngineRow>) -> Result<Vec<Vec<String>>, String> {
     rows.into_iter()
         .map(|row| {
-            Ok(row
-                .map_err(|_| ROW_ERROR)?
-                .iter()
-                .map(value_to_string)
-                .collect())
+            row.map_err(|_| ROW_ERROR.to_string())
+                .map(|values| values.iter().map(value_to_string).collect())
         })
         .collect()
+}
+
+fn collect_rows_capped(
+    rows: impl IntoIterator<Item = EngineRow>,
+    cap: usize,
+) -> Result<Vec<Vec<String>>, String> {
+    let mut out = Vec::new();
+    for row in rows {
+        if out.len() >= cap {
+            return Err(format!(
+                "query_row_limit_exceeded: query returned more than {cap} rows; add a smaller LIMIT"
+            ));
+        }
+        let decoded = row
+            .map_err(|_| ROW_ERROR)?
+            .iter()
+            .map(value_to_string)
+            .collect();
+        out.push(decoded);
+    }
+    Ok(out)
 }
 
 /// A successful COUNT query yields precisely one numeric scalar even for an
@@ -87,5 +119,16 @@ mod tests {
         ] {
             assert!(count_result(Some(Ok(malformed))).is_err());
         }
+    }
+
+    #[test]
+    fn collect_rows_capped_refuses_excess_rows() {
+        let rows = (0..5).map(|i| Ok(vec![Value::Int64(i)]));
+        let err = collect_rows_capped(rows, 3).unwrap_err();
+        assert!(err.contains("query_row_limit_exceeded"), "got: {err}");
+        let ok = collect_rows_capped((0..3).map(|i| Ok(vec![Value::Int64(i)])), 3).unwrap();
+        assert_eq!(ok.len(), 3);
+        let uncapped = collect_rows((0..5).map(|i| Ok(vec![Value::Int64(i)]))).unwrap();
+        assert_eq!(uncapped.len(), 5);
     }
 }

@@ -330,3 +330,36 @@ fn max_cached_graphs_simultaneously_live_handles_open_cleanly() {
 
     let _ = fs::remove_dir_all(&parent);
 }
+
+#[cfg(unix)]
+#[test]
+fn fingerprint_refuses_symlink_loop_without_stack_overflow() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("graph");
+    fs::create_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink(&root, root.join("loop")).unwrap();
+    assert!(
+        GraphFingerprint::of(&root).is_none(),
+        "symlink loop inside graph path must return None instead of overflowing the stack"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_graph_root_alias_reuses_canonical_cache_entry() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let db = tmp.path().join("real-graph");
+    seed_graph(&db, "alias_fn");
+    let alias = tmp.path().join("alias-graph");
+    std::os::unix::fs::symlink(&db, &alias).expect("symlink alias");
+
+    with_fresh_cache(|cache| {
+        let direct = GraphCache::get(cache, &db).expect("direct open");
+        let via_alias = GraphCache::get(cache, &alias).expect("alias open");
+        assert!(
+            Rc::ptr_eq(&direct, &via_alias),
+            "symlinked alias to graph root must reuse canonical cached handle"
+        );
+        assert_eq!(cache.borrow().opens, 1);
+    });
+}

@@ -14,6 +14,9 @@ use std::path::Path;
 /// dropped, the manifest is removed instead; if that fails as well, both
 /// errors are returned, and an import error is never hidden by them.
 pub(super) fn forget(graph_dir: &Path, imported: Result<(), String>) -> Result<(), String> {
+    if crate::runtime_policy::check_write_allowed(graph_dir).is_err() {
+        return imported;
+    }
     let Err(scope_err) = drop_scope(graph_dir) else {
         return imported;
     };

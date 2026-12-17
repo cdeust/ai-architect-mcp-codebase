@@ -522,3 +522,32 @@ fn recovery_does_not_follow_a_symlinked_sidecar() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn open_or_create_and_open_for_cache_refuse_paths_outside_state_dir() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let state = tmp.path().join("state");
+    let outside = tmp.path().join("outside/graph");
+    std::fs::create_dir_all(&state).unwrap();
+
+    let _guard = crate::runtime_policy::PolicyGuard::install(
+        crate::runtime_policy::RuntimePolicy::from_args(&[format!(
+            "--state-dir={}",
+            state.display()
+        )])
+        .expect("policy"),
+    );
+
+    let err1 = GraphStore::open_or_create(&outside)
+        .err()
+        .expect("open_or_create must refuse");
+    assert!(err1.contains("state_dir_violation"), "got: {err1}");
+    let err2 = GraphStore::open_for_cache(&outside)
+        .err()
+        .expect("open_for_cache must refuse");
+    assert!(err2.contains("state_dir_violation"), "got: {err2}");
+    assert!(
+        !outside.exists(),
+        "refused open must not create db outside state_dir"
+    );
+}

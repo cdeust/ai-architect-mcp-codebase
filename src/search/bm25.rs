@@ -77,6 +77,7 @@ pub fn build_index(
     index_dir: &Path,
     codebase_root: &Path,
 ) -> Result<usize, String> {
+    crate::runtime_policy::check_write_allowed(index_dir)?;
     if index_dir.exists() {
         std::fs::remove_dir_all(index_dir).map_err(|e| format!("remove stale index dir: {e}"))?;
     }

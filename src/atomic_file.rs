@@ -11,8 +11,8 @@
 //! which is what lets both the indexer and the handler layer call it.
 
 use serde::Serialize;
-use std::fs;
-use std::io::Write;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::Path;
 use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -73,6 +73,7 @@ pub(crate) fn random_suffix(len: usize) -> String {
 // renaming it over the target. POSIX rename(2) is atomic on the same
 // filesystem — reference: IEEE Std 1003.1-2017, rename(2).
 pub(crate) fn atomic_write(target: &Path, contents: &[u8]) -> Result<(), String> {
+    crate::runtime_policy::check_write_allowed(target)?;
     let parent = target
         .parent()
         .ok_or_else(|| format!("atomic_write: target has no parent: {:?}", target))?;
@@ -85,24 +86,14 @@ pub(crate) fn atomic_write(target: &Path, contents: &[u8]) -> Result<(), String>
 
     let (secs, nanos) = now_unix_seconds_nanos();
     let pid = process::id();
-    let tmp_name = format!(
-        ".{}.tmp.{}.{}.{}.{}",
-        file_name,
-        pid,
-        secs,
-        nanos,
-        random_suffix(4)
-    );
-    let tmp_path = parent.join(tmp_name);
+    let (mut f, tmp_path) = open_exclusive_temp(parent, file_name, pid, secs, nanos)?;
 
-    {
-        let mut f = fs::File::create(&tmp_path)
-            .map_err(|e| format!("atomic_write: create {:?}: {}", tmp_path, e))?;
-        f.write_all(contents)
-            .map_err(|e| format!("atomic_write: write {:?}: {}", tmp_path, e))?;
-        f.sync_all()
-            .map_err(|e| format!("atomic_write: fsync {:?}: {}", tmp_path, e))?;
+    if let Err(e) = f.write_all(contents).and_then(|()| f.sync_all()) {
+        drop(f);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("atomic_write: write/fsync {:?}: {}", tmp_path, e));
     }
+    drop(f);
 
     fs::rename(&tmp_path, target).map_err(|e| {
         // Best-effort cleanup of the tempfile — it is not fatal if this fails.
@@ -112,9 +103,82 @@ pub(crate) fn atomic_write(target: &Path, contents: &[u8]) -> Result<(), String>
     Ok(())
 }
 
+fn open_exclusive_temp(
+    parent: &Path,
+    file_name: &str,
+    pid: u32,
+    secs: u64,
+    nanos: u32,
+) -> Result<(fs::File, std::path::PathBuf), String> {
+    const MAX_ATTEMPTS: usize = 8;
+    for attempt in 0..MAX_ATTEMPTS {
+        let tmp_name = format!(
+            ".{}.tmp.{}.{}.{}.{}.{}",
+            file_name,
+            pid,
+            secs,
+            nanos,
+            attempt,
+            random_suffix(8)
+        );
+        let tmp_path = parent.join(tmp_name);
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(&tmp_path) {
+            Ok(file) => return Ok((file, tmp_path)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("atomic_write: create {:?}: {}", tmp_path, e)),
+        }
+    }
+    Err(format!(
+        "atomic_write: exhausted exclusive temp-file retries in {:?}",
+        parent
+    ))
+}
+
 pub(crate) fn write_json_atomic<T: Serialize>(target: &Path, value: &T) -> Result<usize, String> {
     let bytes = serde_json::to_vec_pretty(value)
         .map_err(|e| format!("json serialize {:?}: {}", target, e))?;
     atomic_write(target, &bytes)?;
     Ok(bytes.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime_policy::{PolicyGuard, RuntimePolicy};
+
+    #[test]
+    fn atomic_write_enforces_state_dir_and_unix_mode() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = tmp.path().join("state");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&state).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+
+        let policy =
+            RuntimePolicy::from_args(&[format!("--state-dir={}", state.display())]).unwrap();
+        let _guard = PolicyGuard::install(policy);
+
+        let inside_file = state.join("ok.json");
+        atomic_write(&inside_file, b"{}").unwrap();
+        assert_eq!(fs::read(&inside_file).unwrap(), b"{}");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&inside_file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "temp file must be created with 0600 mode");
+        }
+
+        let escaped = outside.join("forbidden.json");
+        let err = atomic_write(&escaped, b"{}").unwrap_err();
+        assert!(err.contains("state_dir_violation"), "got: {err}");
+        assert!(!escaped.exists());
+    }
 }

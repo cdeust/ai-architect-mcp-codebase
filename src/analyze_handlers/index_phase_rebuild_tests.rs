@@ -187,14 +187,12 @@ fn a_full_index_codebase_whose_coverage_write_fails_is_not_reused() {
     let out = base.join("out");
     analyze(&repo, &out, json!({}));
     let cov = crate::indexer::coverage::coverage_path(&out);
-    let blocker = cov.with_extension("json.tmp");
-    fs::create_dir_all(&blocker).expect("block the temp file");
+    crate::indexer::coverage::fail_next_save();
     do_index_codebase(&full_args(&repo, &out)).expect("the index itself succeeds");
     assert!(
         crate::indexer::coverage::load(&cov).is_none(),
         "the previous graph's coverage report is gone"
     );
-    fs::remove_dir(&blocker).expect("unblock");
     let resp = analyze(&repo, &out, json!({}));
     assert_eq!(resp["index"]["mode"], "full", "{resp}");
 }
@@ -210,13 +208,11 @@ fn a_missing_coverage_report_is_not_turned_into_a_clean_one() {
     let (repo, base) = fixture("analyze443_cov_chain_");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));
-    let blocker = crate::indexer::coverage::coverage_path(&out).with_extension("json.tmp");
-    fs::create_dir_all(&blocker).expect("block the temp file");
+    crate::indexer::coverage::fail_next_save();
     do_index_codebase(&full_args(&repo, &out)).expect("full index");
     let path = crate::indexer::manifest::manifest_path(&out);
     let m = crate::indexer::manifest::load(&path).expect("manifest");
     assert!(m.scope.is_none(), "no scope beside a missing report");
-    fs::remove_dir(&blocker).expect("unblock");
     let mut args = full_args(&repo, &out);
     args["full"] = json!(false);
     do_index_codebase(&args).expect("incremental index");
@@ -269,8 +265,7 @@ fn an_incremental_pass_whose_coverage_write_fails_records_no_scope() {
     let (repo, base) = fixture("analyze443_inc_covfail_");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));
-    let blocker = crate::indexer::coverage::coverage_path(&out).with_extension("json.tmp");
-    fs::create_dir_all(&blocker).expect("block the temp file");
+    crate::indexer::coverage::fail_next_save();
     let mut args = full_args(&repo, &out);
     args["full"] = json!(false);
     do_index_codebase(&args).expect("index");

@@ -33,6 +33,8 @@ pub fn is_out_of_space(err: &io::Error) -> bool {
 /// success (the sentinel is removed).
 pub fn probe_writable(dir: &Path) -> Result<(), io::Error> {
     let sentinel = dir.join(".ai-architect-write-probe");
+    crate::runtime_policy::check_write_allowed(&sentinel)
+        .map_err(|msg| io::Error::new(io::ErrorKind::PermissionDenied, msg))?;
     std::fs::write(&sentinel, b"")?;
     let _ = std::fs::remove_file(&sentinel);
     Ok(())

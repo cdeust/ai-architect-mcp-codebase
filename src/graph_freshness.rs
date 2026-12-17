@@ -20,7 +20,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::OnceLock;
 
 use std::process::Command;
 
@@ -300,20 +299,7 @@ fn validated_root(claimed: &str) -> Option<PathBuf> {
 /// what it will equal on a platform where the path is a real directory. An
 /// entry that does not resolve on this platform contributes only its literal.
 fn forbidden_roots() -> &'static [PathBuf] {
-    static ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
-    ROOTS.get_or_init(|| {
-        let mut roots = Vec::new();
-        for entry in crate::query_handlers::FORBIDDEN_GRAPH_PATH_PREFIXES {
-            let literal = PathBuf::from(entry);
-            if let Ok(canonical) = std::fs::canonicalize(&literal) {
-                if canonical != literal {
-                    roots.push(canonical);
-                }
-            }
-            roots.push(literal);
-        }
-        roots
-    })
+    crate::runtime_policy::forbidden_roots()
 }
 
 /// Commits separating the index-time sha from the root's CURRENT HEAD, as
@@ -371,7 +357,11 @@ fn unknown() -> Value {
 }
 
 fn read_meta(output_dir: &Path) -> Option<GraphMeta> {
-    let bytes = std::fs::read(output_dir.join("meta.json")).ok()?;
+    const MAX_META_BYTES: u64 = 1024 * 1024;
+    let (bytes, _) = crate::indexer::manifest::read_regular_capped(
+        &output_dir.join("meta.json"),
+        MAX_META_BYTES,
+    )?;
     serde_json::from_slice(&bytes).ok()
 }
 

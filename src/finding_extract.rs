@@ -110,9 +110,16 @@ pub(crate) fn resolve_finding(finding_arg: &Value) -> Result<ResolvedFinding, St
                     path_str
                 ));
             }
-            let raw = fs::read_to_string(&path)
-                .map_err(|e| format!("read finding file {:?}: {}", path, e))?;
-            let parsed: Value = serde_json::from_str(&raw)
+            const MAX_FINDING_BYTES: u64 = 16 * 1024 * 1024;
+            let (bytes, _) =
+                crate::indexer::manifest::read_regular_capped(&path, MAX_FINDING_BYTES)
+                    .ok_or_else(|| {
+                        format!(
+                            "read finding file {:?}: not a regular file or exceeds {} bytes",
+                            path, MAX_FINDING_BYTES
+                        )
+                    })?;
+            let parsed: Value = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("parse finding file {:?}: {}", path, e))?;
 
             // §3.3 form 2: either the root matches §3.2, or the root is
@@ -254,6 +261,7 @@ pub(crate) fn persist_extract(
     source_bytes: &[u8],
     extracted: &ExtractedFinding,
 ) -> Result<(PathBuf, usize), String> {
+    crate::runtime_policy::check_write_allowed(finding_dir)?;
     fs::create_dir_all(finding_dir).map_err(|e| format!("mkdir {:?}: {}", finding_dir, e))?;
     atomic_write(&finding_dir.join(SOURCE_FILE_NAME), source_bytes)?;
     let extracted_path = finding_dir.join(EXTRACTED_FILE_NAME);
@@ -310,4 +318,43 @@ pub(crate) fn do_extract_finding(arguments: &Value) -> Result<Value, String> {
         "bytes_written": bytes_written,
         "extractor_version": EXTRACTOR_VERSION
     }))
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+
+    #[test]
+    fn extract_finding_refuses_external_output_dir_without_creating_dirs() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let state = tmp.path().join("state");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&state).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+
+        let _guard = crate::runtime_policy::PolicyGuard::install(
+            crate::runtime_policy::RuntimePolicy::from_args(&[format!(
+                "--state-dir={}",
+                state.display()
+            )])
+            .expect("policy"),
+        );
+
+        let err = do_extract_finding(&json!({
+            "run_id": "run1",
+            "output_dir": outside.to_string_lossy(),
+            "finding": {
+                "id": "F-001",
+                "title": "Test finding",
+                "description": "Details",
+                "relevance_category": "security"
+            }
+        }))
+        .unwrap_err();
+        assert!(err.contains("state_dir_violation"), "got: {err}");
+        assert!(
+            !outside.join(RUNS_DIR_NAME).exists(),
+            "refused extract_finding must not create runs/ outside state_dir"
+        );
+    }
 }

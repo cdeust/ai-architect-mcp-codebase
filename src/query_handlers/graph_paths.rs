@@ -23,19 +23,16 @@ use std::path::Path;
 //   (c) path must NOT equal a forbidden system root.
 // ---------------------------------------------------------------------------
 
-pub(crate) const FORBIDDEN_GRAPH_PATH_PREFIXES: &[&str] = &[
-    "/", "/Users", "/home", "/root", "/tmp", "/var", "/etc", "/usr", "/bin", "/sbin", "/dev",
-    "/opt", "/System", "/Library",
-];
+#[cfg(test)]
+pub(crate) const FORBIDDEN_GRAPH_PATH_PREFIXES: &[&str] =
+    crate::runtime_policy::FORBIDDEN_SYSTEM_ROOTS;
 
 /// Returns Ok iff `path` is a safe target for destructive directory ops.
+/// Rejects relative paths, `.` / `..` components, non-`/graph` suffixes,
+/// literal or platform-canonical forbidden system roots (e.g. macOS
+/// `/private/etc`, `/private/tmp`), and ancestor symlinks escaping to them.
 pub(crate) fn validate_graph_path_safe(path: &Path) -> Result<(), String> {
-    if !path.is_absolute() {
-        return Err(format!(
-            "unsafe_graph_path: must be absolute (got {:?})",
-            path
-        ));
-    }
+    crate::runtime_policy::validate_clean_absolute(path, "unsafe_graph_path")?;
     // Must end in `/graph` (the well-known suffix). Check the last component.
     let last = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if last != "graph" {
@@ -44,14 +41,15 @@ pub(crate) fn validate_graph_path_safe(path: &Path) -> Result<(), String> {
             path
         ));
     }
-    // Reject pathological roots (even if they happen to end in `/graph`).
-    let s = path.to_string_lossy();
-    for forbidden in FORBIDDEN_GRAPH_PATH_PREFIXES {
-        if s == *forbidden || s == format!("{forbidden}/graph") {
-            return Err(format!(
-                "unsafe_graph_path: {path:?} is a forbidden system path"
-            ));
-        }
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("unsafe_graph_path: missing parent (got {:?})", path))?;
+    if crate::runtime_policy::is_forbidden_system_root(path)
+        || crate::runtime_policy::is_forbidden_system_root(parent)
+    {
+        return Err(format!(
+            "unsafe_graph_path: {path:?} is a forbidden system path"
+        ));
     }
     Ok(())
 }
@@ -64,6 +62,7 @@ pub(crate) fn validate_graph_path_safe(path: &Path) -> Result<(), String> {
 /// symlinked `graph` is unlinked, not followed.
 /// Caller MUST have run `validate_graph_path_safe` first.
 pub(crate) fn remove_stale_graph_artifact(path: &Path) -> Result<(), String> {
+    crate::runtime_policy::check_write_allowed(path)?;
     crate::graph_store::release_open_handles(path)?;
     let meta = fs::symlink_metadata(path).map_err(|e| format!("stat stale graph path: {e}"))?;
     let outcome = if meta.is_dir() {
@@ -88,6 +87,7 @@ pub(crate) fn forget_graph_sidecars(output_dir: &Path) -> Result<(), String> {
         output_dir.join("meta.json"),
         crate::indexer::coverage::coverage_path(output_dir),
     ] {
+        crate::runtime_policy::check_write_allowed(&path)?;
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -190,11 +190,9 @@ pub(crate) fn discard_graph(output_dir: &Path, graph_dir: &Path) -> Result<(), S
 /// clock and a random suffix, which is what keeps two `index_codebase` calls
 /// aimed at one `output_dir` from interleaving through a shared temp path.
 ///
-/// The sibling `indexer::manifest::save` now goes through the same helper
-/// (`atomic_file::write_json_atomic`), so the manifest has both guarantees too.
-/// The coverage sidecar (`indexer::coverage::save`) still writes through a fixed
-/// `index_coverage.json.tmp`, which the #478 tests block to simulate a failed
-/// write.
+/// The siblings `indexer::manifest::save` and `indexer::coverage::save` now
+/// both go through `atomic_file` (`write_json_atomic` / `atomic_write`), so all
+/// three sidecars share exclusive temp creation, fsync, and state-dir policy.
 ///
 /// Returns the failure instead of swallowing it (fleet-watch#112 review round
 /// 5). This used to `eprintln!` and carry on, which was defensible while the
@@ -252,9 +250,25 @@ mod tests {
 
         // Ends in /graph but IS a forbidden system root (should still reject).
         assert!(validate_graph_path_safe(Path::new("/etc/graph")).is_err());
+        assert!(validate_graph_path_safe(Path::new("/etc/./graph")).is_err());
+        assert!(validate_graph_path_safe(Path::new("/tmp/graph")).is_err());
+        assert!(validate_graph_path_safe(Path::new("/graph")).is_err());
+        #[cfg(target_os = "macos")]
+        {
+            assert!(validate_graph_path_safe(Path::new("/private/etc/graph")).is_err());
+            assert!(validate_graph_path_safe(Path::new("/private/tmp/graph")).is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_graph_path_safe_rejects_symlink_ancestor_to_forbidden_root() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let link = tmp.path().join("etc-link");
+        std::os::unix::fs::symlink("/etc", &link).expect("symlink");
         assert!(
-            validate_graph_path_safe(Path::new("//graph")).is_err()
-                || validate_graph_path_safe(Path::new("//graph")).is_ok()
+            validate_graph_path_safe(&link.join("graph")).is_err(),
+            "symlink ancestor resolving to /etc must be rejected"
         );
     }
 
@@ -452,5 +466,29 @@ mod tests {
             "the error must name the failing operation: {err}",
         );
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn forget_graph_sidecars_allows_output_dir_equal_to_state_dir() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let state = tmp.path().join("state");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&state).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(state.join("meta.json"), b"{}").unwrap();
+        fs::write(outside.join("meta.json"), b"{}").unwrap();
+
+        let _guard = crate::runtime_policy::PolicyGuard::install(
+            crate::runtime_policy::RuntimePolicy::from_args(&[format!(
+                "--state-dir={}",
+                state.display()
+            )])
+            .expect("policy"),
+        );
+        forget_graph_sidecars(&state).expect("sidecars directly inside state_dir are allowed");
+        assert!(!state.join("meta.json").exists());
+        let err = forget_graph_sidecars(&outside).expect_err("outside state_dir must be refused");
+        assert!(err.contains("state_dir_violation"), "got: {err}");
+        assert!(outside.join("meta.json").exists());
     }
 }

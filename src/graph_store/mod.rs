@@ -30,7 +30,7 @@ pub(crate) use symbol_name::symbol_name;
 mod membership;
 mod recovery;
 mod result_rows;
-use result_rows::{count_result, drain_result};
+use result_rows::{count_result, drain_result, drain_result_capped, MAX_DRAINED_ROWS};
 mod schema;
 pub mod seal;
 mod serialize;
@@ -187,6 +187,7 @@ impl GraphStore {
     /// It withdraws the graph's analysis seal first (issue #443, `seal`): a
     /// handle opened here may write, and the seal must not outlive a write.
     pub fn open_or_create(path: &Path) -> Result<Self, String> {
+        crate::runtime_policy::check_write_allowed(path)?;
         release_open_handles(path)?;
         seal::withdraw(path)?;
         Self::open_or_create_with_config(path, system_config()?)
@@ -196,6 +197,7 @@ impl GraphStore {
     /// handles of `path`, because it is the cache that is opening one (issue
     /// #352, see `handles`).
     pub fn open_for_cache(path: &Path) -> Result<Self, String> {
+        crate::runtime_policy::check_write_allowed(path)?;
         Self::open_or_create_with_config(path, system_config()?)
     }
 
@@ -361,7 +363,7 @@ impl GraphStore {
             .conn
             .execute(stmt, Vec::<(&str, Value)>::new())
             .map_err(|e| format!("query failed [{cypher}]: {e}"))?;
-        drain_result(&mut result)
+        drain_result_capped(&mut result, MAX_DRAINED_ROWS)
     }
 
     /// Executes a parameterized READ against the cached prepared statement for

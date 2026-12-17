@@ -102,9 +102,18 @@ impl GraphFingerprint {
     /// stable fingerprint", which forces a miss (re-open) rather than serving a
     /// possibly-stale handle.
     fn of(path: &Path) -> Option<Self> {
+        let root = std::fs::canonicalize(path).ok()?;
         let mut newest_mtime_nanos: u128 = 0;
         let mut total_size_bytes: u64 = 0;
-        accumulate(path, &mut newest_mtime_nanos, &mut total_size_bytes).ok()?;
+        let mut entries_seen: usize = 0;
+        accumulate(
+            &root,
+            0,
+            &mut entries_seen,
+            &mut newest_mtime_nanos,
+            &mut total_size_bytes,
+        )
+        .ok()?;
         Some(GraphFingerprint {
             newest_mtime_nanos,
             total_size_bytes,
@@ -112,14 +121,30 @@ impl GraphFingerprint {
     }
 }
 
-/// Recursively folds the newest mtime and total size over `path`. A file
-/// contributes its own metadata; a directory contributes the metadata of every
-/// descendant. Symlinks are followed via `metadata` (not `symlink_metadata`)
-/// because the graph dir is process-created and not expected to contain
-/// adversarial symlinks; the upstream `validate_graph_path_safe` gate already
-/// rejects unsafe graph paths before any cache lookup.
-fn accumulate(path: &Path, newest: &mut u128, total: &mut u64) -> std::io::Result<()> {
-    let meta = std::fs::metadata(path)?;
+const MAX_FINGERPRINT_DEPTH: usize = 8;
+const MAX_FINGERPRINT_ENTRIES: usize = 1024;
+
+/// Recursively folds the newest mtime and total size over `path` without
+/// following symlinks, bounded in both depth and entry count so a symlink loop
+/// or an unvalidated root directory cannot overflow the stack or crawl the
+/// filesystem (SEC-CB-008).
+fn accumulate(
+    path: &Path,
+    depth: usize,
+    entries_seen: &mut usize,
+    newest: &mut u128,
+    total: &mut u64,
+) -> std::io::Result<()> {
+    if depth > MAX_FINGERPRINT_DEPTH || *entries_seen >= MAX_FINGERPRINT_ENTRIES {
+        return Err(std::io::Error::other(
+            "graph fingerprint exceeded depth or entry cap",
+        ));
+    }
+    *entries_seen += 1;
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Err(std::io::Error::other("refusing symlink inside graph path"));
+    }
     if let Ok(modified) = meta.modified() {
         if let Ok(dur) = modified.duration_since(std::time::UNIX_EPOCH) {
             let nanos = dur.as_nanos();
@@ -131,7 +156,7 @@ fn accumulate(path: &Path, newest: &mut u128, total: &mut u64) -> std::io::Resul
     if meta.is_dir() {
         for entry in std::fs::read_dir(path)? {
             let entry = entry?;
-            accumulate(&entry.path(), newest, total)?;
+            accumulate(&entry.path(), depth + 1, entries_seen, newest, total)?;
         }
     } else {
         *total = total.saturating_add(meta.len());

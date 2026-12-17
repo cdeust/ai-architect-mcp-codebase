@@ -6,7 +6,7 @@
 // for field, and keeping them adjacent is what makes a mismatch visible.
 
 use super::vector::{VectorDoc, VectorIndex, VECTOR_MAGIC, VECTOR_VERSION};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
 // ---------------------------------------------------------------------------
@@ -15,8 +15,7 @@ use std::path::Path;
 
 pub(super) fn save_index(index: &VectorIndex, dir: &Path) -> Result<(), String> {
     let path = dir.join("vector_index.bin");
-    let file = std::fs::File::create(&path).map_err(|e| format!("create vector index: {e}"))?;
-    let mut w = BufWriter::new(file);
+    let mut w = Vec::new();
 
     write_u32(&mut w, VECTOR_MAGIC)?;
     write_u32(&mut w, VECTOR_VERSION)?;
@@ -29,7 +28,7 @@ pub(super) fn save_index(index: &VectorIndex, dir: &Path) -> Result<(), String> 
     for doc in &index.docs {
         write_doc(&mut w, doc)?;
     }
-    w.flush().map_err(|e| format!("flush vector index: {e}"))?;
+    crate::atomic_file::atomic_write(&path, &w).map_err(|e| format!("write vector index: {e}"))?;
     Ok(())
 }
 
