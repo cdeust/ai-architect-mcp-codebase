@@ -149,6 +149,22 @@ fn initialized_local_python_field_has_one_proven_target() {
             vec![("false".to_owned(), String::new())],
         ),
         (
+            "instance_dict_item_write",
+            source.replace(
+                "    return w.base",
+                "    w.__dict__['base'] = Other()\n    return w.base",
+            ),
+            vec![("false".to_owned(), String::new())],
+        ),
+        (
+            "unrelated_lookup",
+            source.replace(
+                "    return w.base",
+                "    getattr(w, 'not_the_field', None)\n    vars()\n    return w.base",
+            ),
+            vec![("true".to_owned(), "fields.py::Base::greet".to_owned())],
+        ),
+        (
             "replacement_hook",
             source.replace(
                 "def go():",

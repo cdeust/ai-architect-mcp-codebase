@@ -100,6 +100,8 @@ struct FileFacts {
     names: HashMap<String, Vec<Occurrence>>,
     /// First source-visible write, or None after a second write.
     unique_field_write: HashMap<String, Option<usize>>,
+    /// A source-visible access can expose an instance dictionary for mutation.
+    instance_dict_visible: bool,
     /// Call node id → (innermost, outermost) enclosing function span. Calls
     /// outside every function are absent.
     calls: HashMap<usize, (Span, Span)>,
@@ -338,15 +340,18 @@ fn record(
                     .and_then(|position| position.member(f.parent_kind, f.field)),
             });
         }
-        "attribute" if !read => {
+        "attribute" => {
             if let Some(attribute) = n.child_by_field_name("attribute") {
                 let name = text(source, attribute);
-                facts.attribute_writes.insert(name.to_owned());
-                facts
-                    .unique_field_write
-                    .entry(name.to_owned())
-                    .and_modify(|first| *first = None)
-                    .or_insert(Some(n.start_byte()));
+                facts.instance_dict_visible |= name == "__dict__";
+                if !read {
+                    facts.attribute_writes.insert(name.to_owned());
+                    facts
+                        .unique_field_write
+                        .entry(name.to_owned())
+                        .and_modify(|first| *first = None)
+                        .or_insert(Some(n.start_byte()));
+                }
             }
         }
         "assignment" if f.parent_kind == "expression_statement" => {
@@ -355,6 +360,9 @@ fn record(
             }
         }
         "call" => {
+            if !facts.instance_dict_visible {
+                facts.instance_dict_visible = field_chain::exposes_instance_dict(source, n);
+            }
             if let Some(scope) = f.scope {
                 facts.calls.insert(n.id(), scope);
             }
