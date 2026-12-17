@@ -53,6 +53,8 @@ mod runtime_policy;
 mod search;
 mod security_gates;
 mod semantic_diff;
+#[allow(unused_imports)]
+mod simplification;
 mod stdio_frame;
 mod stdlib_index;
 #[cfg(test)]
@@ -178,6 +180,7 @@ mod symbol_handlers;
 mod trace_ingest;
 mod verification_core;
 mod verification_ops;
+mod verify_handlers;
 mod wiki_handlers;
 
 pub(crate) use analyze_handlers::*;
@@ -195,6 +198,7 @@ pub(crate) use search_context_handlers::*;
 pub(crate) use symbol_handlers::*;
 use trace_ingest::*;
 pub(crate) use verification_ops::*;
+pub(crate) use verify_handlers::run_verify_codebase_changes;
 pub(crate) use wiki_handlers::run_export_wiki_skeleton;
 
 // ---------------------------------------------------------------------------
@@ -302,6 +306,7 @@ fn dispatch_tool(name: &str, arguments: &Value, profile: ToolProfile) -> Option<
         "check_doc_claims" => run_check_doc_claims(arguments),
         "export_wiki_skeleton" => run_export_wiki_skeleton(arguments),
         "build_codebase_brief" => run_build_codebase_brief(arguments),
+        "verify_codebase_changes" => run_verify_codebase_changes(arguments),
         _ => return None,
     };
     Some(payload)

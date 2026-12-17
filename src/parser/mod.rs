@@ -17,6 +17,7 @@ pub(crate) mod generic_args;
 pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
 mod spec;
+pub(crate) use spec::grammar_for;
 #[cfg(test)]
 pub(crate) use spec::rust_cfg_gate::TWIN_MARK as CFG_TWIN_MARK;
 

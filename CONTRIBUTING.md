@@ -1,7 +1,7 @@
 # Contributing to ai-architect-mcp-codebase
 
 Thanks for considering a contribution. This is a Rust MCP server with
-**29 tools, 3900+ tests, zero warnings, every constant sourced**. Every
+**30 tools, 3900+ tests, zero warnings, every constant sourced**. Every
 change is held to that bar.
 
 ---

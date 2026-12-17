@@ -129,7 +129,7 @@ mod tests {
 
     /// Every tool the server ships, in `tool_schemas::tools_list()` order.
     /// Kept literal so adding a tool forces a conscious profile decision.
-    const FULL_TOOL_NAMES: [&str; 29] = [
+    const FULL_TOOL_NAMES: [&str; 30] = [
         "health_check",
         "extract_finding",
         "refine_finding",
@@ -159,6 +159,7 @@ mod tests {
         "check_doc_claims",
         "export_wiki_skeleton",
         "build_codebase_brief",
+        "verify_codebase_changes",
     ];
 
     fn registered_names(profile: ToolProfile) -> Vec<String> {
