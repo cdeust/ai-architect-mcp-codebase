@@ -212,6 +212,16 @@ fn test_s2_flags_rust_unsafe_fn_and_unsafe_block_and_passes_safe_rust() {
         .iter()
         .all(|f| f.gate != "unsafe_symbol"));
 
+    // Non-callable Rust symbol (Struct/Trait/Constant): explicit info-skip so
+    // `assessment_complete()` stays false rather than claiming clean.
+    let non_callable_report =
+        security_gates::check_gates(&store, &["helper.rs::RawBuf".to_string()]).expect("check");
+    let skip_flag = unsafe_flag(&non_callable_report, "helper.rs::RawBuf");
+    assert_eq!(skip_flag.severity, "info");
+    assert_eq!(skip_flag.details["skipped"], true);
+    assert_eq!(skip_flag.details["reason"], "symbol_kind_missing_is_unsafe");
+    assert!(!non_callable_report.assessment_complete());
+
     // #[cfg] twins carry independent `is_unsafe` on each twin node.
     let unsafe_twin = "helper.rs::cfg_twin_op#cfg(feature=simd)";
     let safe_twin = "helper.rs::cfg_twin_op#cfg(not(feature=simd))";

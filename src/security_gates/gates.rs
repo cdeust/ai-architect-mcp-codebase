@@ -143,21 +143,44 @@ pub(super) fn run_s2(
                 });
                 return Ok(());
             }
-            if matches!(lookup_callable_unsafe(store, qualified_name)?, Some(true)) {
-                flags.push(SecurityFlag {
-                    gate: "unsafe_symbol".into(),
-                    severity: "critical".into(),
-                    symbol: qualified_name.into(),
-                    message: format!(
-                        "changed {lang} symbol is marked `unsafe` or contains an `unsafe` block"
-                    ),
-                    details: json!({
-                        "skipped": false,
-                        "is_unsafe": true,
-                        "language": lang,
-                        "checked_languages": UNSAFE_CHECKED_LANGUAGES,
-                    }),
-                });
+            match lookup_callable_unsafe(store, qualified_name)? {
+                Some(true) => {
+                    flags.push(SecurityFlag {
+                        gate: "unsafe_symbol".into(),
+                        severity: "critical".into(),
+                        symbol: qualified_name.into(),
+                        message: format!(
+                            "changed {lang} symbol is marked `unsafe` or contains an `unsafe` block"
+                        ),
+                        details: json!({
+                            "skipped": false,
+                            "is_unsafe": true,
+                            "language": lang,
+                            "checked_languages": UNSAFE_CHECKED_LANGUAGES,
+                        }),
+                    });
+                }
+                Some(false) => {}
+                None => {
+                    // Non-callable symbol (e.g. Trait, Constant, Struct, Enum):
+                    // `is_unsafe` is recorded on Function/Method nodes only, so
+                    // emit an explicit info-skip instead of reporting complete.
+                    flags.push(SecurityFlag {
+                        gate: "unsafe_symbol".into(),
+                        severity: "info".into(),
+                        symbol: qualified_name.into(),
+                        message: format!(
+                            "unsafe-code check skipped on non-callable {lang} symbol: \
+                             `is_unsafe` is recorded on Function/Method nodes only"
+                        ),
+                        details: json!({
+                            "skipped": true,
+                            "reason": "symbol_kind_missing_is_unsafe",
+                            "language": lang,
+                            "checked_languages": UNSAFE_CHECKED_LANGUAGES,
+                        }),
+                    });
+                }
             }
             return Ok(());
         }
