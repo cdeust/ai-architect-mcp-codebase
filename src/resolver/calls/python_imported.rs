@@ -69,7 +69,7 @@ impl PythonMethods {
         site: &CallSite<'_>,
         caller_file: &str,
     ) -> Option<&'a SymbolEntry> {
-        let (module, class) = site.receiver_hint.strip_prefix("v2::")?.split_once("::")?;
+        let (module, class) = site.receiver_hint.strip_prefix("v3::")?.split_once("::")?;
         // A flat corpus cannot say which module an absolute import names:
         // built-in, frozen and earlier path entries can beat its .py file.
         // An explicit relative name qualifies the lookup within the caller's

@@ -47,8 +47,8 @@ use std::io::Read;
 use std::path::Path;
 
 /// The seal's format; a seal of another version is not read.
-// Revision 6 invalidates analyses predating Python initializer evidence.
-const SCHEMA: u64 = 6;
+// Revision 7 invalidates older caller import-context claims.
+const SCHEMA: u64 = 7;
 
 /// A seal holds four digests and three small blocks of counts: well under a
 /// kilobyte. Over this bound it is not read, and the phases run.

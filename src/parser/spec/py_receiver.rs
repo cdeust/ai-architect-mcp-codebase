@@ -111,6 +111,8 @@ struct FileFacts {
     classes: HashMap<String, Vec<ClassFacts>>,
     /// Attribute names some statement writes or deletes (`a.m = ..`).
     attribute_writes: HashSet<String>,
+    /// A target visibly changes the context used by a relative import.
+    import_context_written: bool,
     /// The file has a `from m import *`: any name may be bound by it.
     star_import: bool,
     /// Direct module-level bindings of the form `from provider import Worker`.
@@ -183,15 +185,15 @@ impl PyReceiverScopes {
         let method = text(source, function.child_by_field_name("attribute")?);
         let name = text(source, object);
         let facts = self.facts(source, call_node);
-        if facts.star_import {
-            return None;
-        }
         let &(inner, outer) = facts.calls.get(&call_node.id())?;
         let [only] = within(facts.names.get(name)?, inner) else {
             return None;
         };
         let ty = only.constructor.as_deref()?;
         if facts.is_the_file_class(ty, outer) {
+            if facts.star_import {
+                return None;
+            }
             return facts
                 .cached_method_owner(ty, method)
                 .map(|owner| (owner, RECEIVER_HINT_VIA_CONSTRUCTED));
@@ -334,6 +336,9 @@ fn record(
     constructed: &mut HashMap<usize, String>,
 ) {
     let n = f.node;
+    if !facts.import_context_written {
+        facts.import_context_written = imported::writes_import_context(source, n);
+    }
     let read = is_read(f.parent_kind, f.field) && !f.deleted;
     match n.kind() {
         "identifier" if !read && !names_no_variable(f) => {
