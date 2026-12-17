@@ -70,6 +70,9 @@ pub const COVERAGE_SCHEMA_VERSION: u32 = 1;
 /// The coverage sidecar filename, written beside the graph in `output_dir`.
 pub const COVERAGE_FILE: &str = "index_coverage.json";
 
+// Shared by the walk and the Python import coverage witness.
+pub(super) const UNREADABLE_WALK_DETAIL: &str = "unreadable";
+
 /// The kind of coverage gap for a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -114,7 +117,7 @@ pub struct CoverageReport {
     pub files_indexed: u64,
     /// Sparse map: rel_path → gap. Only NOT-fully-covered files appear.
     pub files: BTreeMap<String, FileCoverage>,
-    /// Directories the BUILT-IN policy pruned, rel_path → reason. These are a
+    /// Entries the BUILT-IN policy pruned, rel_path → reason. These are a
     /// declared policy rather than a gap, so they are reported separately and
     /// are NOT counted in `counts()`: a reader can see what the walk refused
     /// to enter without `.git` and `target/` making every graph incomplete.

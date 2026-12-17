@@ -73,9 +73,8 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
+use crate::graph_store::{RECEIVER_HINT_VIA_CONSTRUCTED, RECEIVER_HINT_VIA_PY_DIRECT_IMPORT};
 
-/// Node kinds that open a function scope.
 const FUNCTION_KINDS: &[&str] = &["function_definition", "lambda"];
 
 #[path = "py_receiver_field.rs"]
@@ -84,7 +83,10 @@ mod field_chain;
 mod owner;
 use owner::ClassPosition;
 
-/// A byte span `[start, end)`.
+#[path = "py_receiver_import.rs"]
+mod imported;
+use imported::{record_direct_imports, DirectImport};
+
 type Span = (usize, usize);
 
 /// Per-tree cache of the facts the hint reads, built in one pass on the first
@@ -111,12 +113,13 @@ struct FileFacts {
     attribute_writes: HashSet<String>,
     /// The file has a `from m import *`: any name may be bound by it.
     star_import: bool,
+    /// Direct module-level bindings of the form `from provider import Worker`.
+    direct_imports: HashMap<String, DirectImport>,
     /// `method_owner` answers by `(T, m)`: they depend on the file alone, so
     /// many calls of one method on one class walk the chain once.
     owners: RefCell<HashMap<(String, String), Option<String>>>,
 }
 
-/// One occurrence of a name that is not a plain read.
 struct Occurrence {
     start: usize,
     /// `T` when the occurrence is the target of a statement `x = T(..)`.
@@ -156,18 +159,19 @@ impl PyReceiverScopes {
         call_node: Node,
     ) -> Vec<(String, String)> {
         match self.constructed_receiver_type(source, call_node) {
-            Some(ty) => vec![
+            Some((ty, provenance)) => vec![
                 ("receiver_hint".to_string(), ty),
-                (
-                    "receiver_hint_via".to_string(),
-                    RECEIVER_HINT_VIA_CONSTRUCTED.to_string(),
-                ),
+                ("receiver_hint_via".to_string(), provenance.to_string()),
             ],
             None => Vec::new(),
         }
     }
 
-    fn constructed_receiver_type(&mut self, source: &str, call_node: Node) -> Option<String> {
+    fn constructed_receiver_type(
+        &mut self,
+        source: &str,
+        call_node: Node,
+    ) -> Option<(String, &'static str)> {
         let function = call_node.child_by_field_name("function")?;
         if function.kind() != "attribute" {
             return None;
@@ -187,10 +191,13 @@ impl PyReceiverScopes {
             return None;
         };
         let ty = only.constructor.as_deref()?;
-        if !facts.is_the_file_class(ty, outer) {
-            return None;
+        if facts.is_the_file_class(ty, outer) {
+            return facts
+                .cached_method_owner(ty, method)
+                .map(|owner| (owner, RECEIVER_HINT_VIA_CONSTRUCTED));
         }
-        facts.cached_method_owner(ty, method)
+        let origin = facts.direct_import_origin(ty, method)?;
+        Some((origin, RECEIVER_HINT_VIA_PY_DIRECT_IMPORT))
     }
 
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
@@ -320,7 +327,6 @@ fn build_facts(source: &str, root: Node) -> FileFacts {
     facts
 }
 
-/// Records what the node of `f` contributes to `facts`.
 fn record(
     source: &str,
     f: &Frame,
@@ -368,6 +374,9 @@ fn record(
             }
         }
         "class_definition" => record_class(source, n, f, &mut facts.classes),
+        "import_from_statement" if f.parent_kind == "module" => {
+            record_direct_imports(source, n, &mut facts.direct_imports);
+        }
         "wildcard_import" => facts.star_import = true,
         _ => {}
     }

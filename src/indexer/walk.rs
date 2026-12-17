@@ -188,7 +188,7 @@ pub(super) struct WalkOutcome {
     /// because `read_dir` returned `PermissionDenied` — the walk continues
     /// past it instead of aborting (issue #249).
     pub unreadable_dirs: Vec<String>,
-    /// Every directory pruned by the BUILT-IN policy, with the reason, so an
+    /// Exact entry names skipped by built-in policy, with their reasons, so an
     /// exclusion the caller never asked for is still nameable. Without this a
     /// pruned tree left no trace anywhere: not indexed, not flagged, not
     /// counted, while the run reported `status: ok`.
@@ -342,7 +342,10 @@ fn visit_entry(
         Err(_) => return Ok(()),
     };
     if meta.file_type().is_symlink() {
-        return Ok(()); // intentionally skip symlinks
+        // Keep only the entry name; never inspect its target. A language
+        // resolver cannot prove a competing package absent at this path.
+        note_python_import_gap(ctx, collectors, &path, "symlink");
+        return Ok(());
     }
     if meta.is_dir() {
         let candidate = DirCandidate {
@@ -417,6 +420,7 @@ fn visit_file_entry(
             super::MAX_FILE_BYTES,
             path.display()
         );
+        note_python_import_gap(ctx, collectors, &path, "oversized_file");
         return;
     }
     let keep = match ctx.opts.language_filter {
@@ -428,6 +432,26 @@ fn visit_file_entry(
     };
     if keep {
         collectors.files.push(path);
+    } else if ctx.opts.language_filter == Some(Language::Python) {
+        let rel = dir_rel(ctx.root, &path);
+        if super::python_import_coverage::binary_module_stem(&rel).is_some() {
+            collectors
+                .pruned_dirs
+                .push((rel, "python_binary_candidate".to_owned()));
+        }
+    }
+}
+
+fn note_python_import_gap(
+    ctx: &WalkContext<'_>,
+    collectors: &mut WalkCollectors<'_>,
+    path: &Path,
+    reason: &str,
+) {
+    if matches!(ctx.opts.language_filter, None | Some(Language::Python)) {
+        collectors
+            .pruned_dirs
+            .push((dir_rel(ctx.root, path), reason.to_owned()));
     }
 }
 

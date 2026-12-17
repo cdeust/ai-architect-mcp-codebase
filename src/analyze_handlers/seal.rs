@@ -26,7 +26,10 @@
 //! 5. that refresh wrote the same Cargo facts the sealed resolve ran against,
 //!    and every write landed: a `Cargo.toml` edit moves them without moving a
 //!    file the walk lists (`CargoFacts::digest`);
-//! 6. the search index still has the same files and bytes. Unlike graph
+//! 6. the refreshed Python import coverage witness matches the sealed one:
+//!    a competing package path can become unavailable without ever listing
+//!    a changed source file;
+//! 7. the search index still has the same files and bytes. Unlike graph
 //!    writers, a moved or edited search index does not withdraw the seal.
 //!
 //! Otherwise the phases run as before. The seal is taken (read, then removed)
@@ -44,9 +47,10 @@ use std::io::Read;
 use std::path::Path;
 
 /// The seal's format; a seal of another version is not read.
-const SCHEMA: u64 = 2;
+// Revision 6 invalidates analyses predating Python initializer evidence.
+const SCHEMA: u64 = 6;
 
-/// A seal holds three digests and three small blocks of counts: well under a
+/// A seal holds four digests and three small blocks of counts: well under a
 /// kilobyte. Over this bound it is not read, and the phases run.
 const SEAL_MAX_BYTES: u64 = 64 << 10;
 
@@ -93,9 +97,10 @@ impl Derived {
     }
 }
 
-/// A seal that passed conditions 1 to 3; `reuse` checks 4 to 6.
+/// A seal that passed conditions 1 to 3; `reuse` checks 4 to 7.
 pub(super) struct Prior {
     cargo_facts_sha256: String,
+    python_import_coverage_sha256: String,
     derived: Derived,
 }
 
@@ -118,23 +123,32 @@ pub(super) fn take(req: &AnalyzeRequest) -> Result<Option<Prior>, String> {
         && seal["manifest_sha256"].as_str().is_some()
         && seal["manifest_sha256"].as_str() == manifest_digest(req).as_deref();
     let facts = seal["cargo_facts_sha256"].as_str();
+    let python = seal["python_import_coverage_sha256"].as_str();
     let derived = derived_from(&seal);
-    Ok(match (matches, facts, derived) {
-        (true, Some(facts), Some(derived)) => Some(Prior {
+    Ok(match (matches, facts, python, derived) {
+        (true, Some(facts), Some(python), Some(derived)) => Some(Prior {
             cargo_facts_sha256: facts.to_string(),
+            python_import_coverage_sha256: python.to_string(),
             derived,
         }),
         _ => None,
     })
 }
 
-/// Conditions 4 to 6: the sealed results, marked reused, or `None`.
-pub(super) fn reuse(prior: Option<Prior>, index: &IndexPhase) -> Option<Derived> {
+/// Conditions 4 to 7: the sealed results, marked reused, or `None`.
+pub(super) fn reuse(
+    req: &AnalyzeRequest,
+    prior: Option<Prior>,
+    index: &IndexPhase,
+) -> Option<Derived> {
     let prior = prior?;
     let unchanged = index.touched == Some(0);
     let same_facts = index.cargo_facts_digest.as_deref() == Some(&*prior.cargo_facts_sha256);
     let mut d = prior.derived;
-    if !unchanged || !same_facts || d.search_sha256.as_ref()? != &search_digest(&index.graph_path)?
+    if !unchanged
+        || !same_facts
+        || python_import_coverage_digest(req, index)? != prior.python_import_coverage_sha256
+        || d.search_sha256.as_ref()? != &search_digest(&index.graph_path)?
     {
         return None;
     }
@@ -142,6 +156,16 @@ pub(super) fn reuse(prior: Option<Prior>, index: &IndexPhase) -> Option<Derived>
         block["reused"] = json!(true);
     }
     Some(d)
+}
+
+fn python_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Option<String> {
+    let witness =
+        crate::indexer::python_import_coverage::unavailable_paths(&req.options, &index.coverage);
+    // The witness is already sorted, and JSON keeps disabled (null) separate
+    // from complete with no unavailable paths ([]).
+    serde_json::to_vec(&witness)
+        .ok()
+        .map(|bytes| hash_bytes(&bytes))
 }
 
 /// Writes the seal for a finished analysis. Call it last, once every handle on
@@ -159,6 +183,9 @@ pub(super) fn write(
         return;
     }
     let (Some(facts), Some(manifest)) = (&index.cargo_facts_digest, manifest_digest(req)) else {
+        return;
+    };
+    let Some(python) = python_import_coverage_digest(req, index) else {
         return;
     };
     let Some(search) = derived
@@ -182,6 +209,7 @@ pub(super) fn write(
         "manifest_sha256": manifest,
         "search_sha256": search,
         "cargo_facts_sha256": facts,
+        "python_import_coverage_sha256": python,
         "resolve": strip(&derived.resolve),
         "cluster": strip(&derived.cluster),
         "search_index": strip(&derived.search_index),

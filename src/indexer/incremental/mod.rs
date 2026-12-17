@@ -195,6 +195,7 @@ fn refresh(
     store.require_code_context_metadata()?;
     store.require_body_kind_metadata()?;
     store.require_java_fact_form()?;
+    store.require_python_import_columns()?;
     store.require_crate_evidence_metadata()?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;
@@ -247,6 +248,7 @@ fn refresh(
     let settings_match = prior.scope.as_ref() == Some(&scope);
 
     store.set_java_fact_coverage(false)?;
+    store.set_python_import_coverage(None)?;
     let (reparsed, reparsed_gaps) =
         apply_changes(&store, codebase, &plan.change_set, &current, policy)?;
 
@@ -278,6 +280,10 @@ fn refresh(
     plan.next_manifest.scope = scope_kept.then_some(scope);
     manifest::save(manifest_path, &plan.next_manifest)?;
     store.set_java_fact_coverage(scope_kept && super::java_facts_complete(options, &cov.report))?;
+    let python_coverage = scope_kept
+        .then(|| super::python_import_coverage::unavailable_paths(options, &cov.report))
+        .flatten();
+    store.set_python_import_coverage(python_coverage.as_ref())?;
     // Every pass writes the facts again, even an unchanged one: the digest
     // records what was computed, not that each best-effort write landed, so a
     // pass that skipped them would make a failed write permanent (Claude

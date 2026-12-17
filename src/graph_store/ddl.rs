@@ -24,7 +24,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // inherits from the `mod` declarations that lead to it, whether the
         // default build compiles it, and the module path they give it (see
         // `graph_store::cfg_active::file_scope`). '' when nothing is known.
-        (NODE_FILE, "id STRING, path STRING, name STRING, extension STRING, size_bytes INT64, parse_errors INT64, target_context STRING DEFAULT '', cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', module_path STRING DEFAULT ''"),
+        (NODE_FILE, "id STRING, path STRING, name STRING, extension STRING, size_bytes INT64, parse_errors INT64, target_context STRING DEFAULT '', cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', module_path STRING DEFAULT '', python_initializer STRING DEFAULT ''"),
         // cfg_gate: issue #353: on every label a Rust item can twin under, the
         // compact `#[cfg]` gate of an item whose qualified name carries a
         // `#cfg(..)` suffix, and (issue #419) of a gated Function or Method
@@ -69,7 +69,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
              is_unsafe BOOLEAN DEFAULT false, \
              receiver_type STRING, trait_name STRING, return_type STRING, \
              constructed_types STRING, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
-             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', java_static STRING DEFAULT ''"),
+             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', java_static STRING DEFAULT '', python_import_target STRING DEFAULT ''"),
         // source: Spike B' BUG #9 fix — `bases STRING` column carries a CSV
         // of unresolved base-class names emitted by the parser. The resolver
         // reads this in resolve_extends, looks each name up in the symbol

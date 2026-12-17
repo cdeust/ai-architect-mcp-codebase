@@ -173,7 +173,7 @@ fn a_call_at_module_level_carries_nothing() {
 fn a_constructor_name_that_is_not_the_file_class_carries_nothing() {
     let use_it = "def f():\n    w = Worker()\n    w.run(3)\n";
     for (src, why) in [
-        (format!("from workers import Worker\n{use_it}"), "imported"),
+
         (format!("{WORKER}Worker = other\n{use_it}"), "rebound in the file"),
         (
             format!("{WORKER}from other import Worker\n{use_it}"),
@@ -479,4 +479,24 @@ fn every_kind_and_field_the_module_names_exists_in_the_grammar() {
     for field in fields {
         assert!(language.field_id_for_name(field).is_some(), "field {field}");
     }
+}
+
+#[test]
+fn direct_import_is_retained_only_for_the_one_unshadowed_module_binding() {
+    let source =
+        "from workers import Worker as Chosen\ndef go():\n    w = Chosen()\n    return w.run(3)\n";
+    assert_eq!(
+        hint_of(source, "w.run"),
+        vec![
+            ("receiver_hint".to_owned(), "v2::workers::Worker".to_owned()),
+            (
+                "receiver_hint_via".to_owned(),
+                "py-direct-import".to_owned()
+            )
+        ]
+    );
+    let shadowed = source.replace("go():", "go(Chosen):");
+    assert!(hint_of(&shadowed, "w.run").is_empty());
+    let reassigned = source.replace("    return", "    w.run = override_run\n    return");
+    assert!(hint_of(&reassigned, "w.run").is_empty());
 }

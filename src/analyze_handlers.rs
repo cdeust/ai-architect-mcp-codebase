@@ -209,7 +209,7 @@ pub(crate) fn do_analyze_codebase(arguments: &Value) -> Result<Value, String> {
     // #443), with coverage + manifest written before the metadata commit point.
     let mut index_result = index_phase::run(&req)?;
     let sidecar_err = index_result.sidecar_err.take();
-    let (derived, lsp_result) = match seal::reuse(prior, &index_result) {
+    let (derived, lsp_result) = match seal::reuse(&req, prior, &index_result) {
         // Nothing the sealed phases ran over has moved: their results stand.
         Some(derived) => (derived, LspOutcome::Disabled),
         None => derive(&req, &mut index_result)?,

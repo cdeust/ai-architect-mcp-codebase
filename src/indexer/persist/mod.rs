@@ -210,11 +210,24 @@ pub(super) fn index_single_file(
     // file and the loop continues. The batch is untouched until after this point,
     // so a caught panic leaves no partial state. A tree-sitter timeout/None is a
     // clean `Err` (not a panic) → Skipped.
-    let parsed = match isolate(|| parser::parse_file(&source, rel_path, lang)) {
+    let initializer = lang == Language::Python && parser::python_initializer::is_path(rel_path);
+    let (parsed, inert) = match isolate(|| {
+        let parsed = parser::parse_file(&source, rel_path, lang)?;
+        let inert = initializer
+            && parsed.parse_errors == 0
+            && parser::python_initializer::is_inert(&source);
+        Ok((parsed, inert))
+    }) {
         Ok(p) => p,
         Err(Isolated::Failed(e)) => return ParseOutcome::Skipped(format!("parse_failed: {e}")),
         Err(Isolated::Panicked) => return ParseOutcome::Quarantined("parser panicked".to_string()),
     };
+    if initializer {
+        if let Err(error) = store.set_python_initializer(rel_path, inert) {
+            // Do not attest import coverage if the proof could not land.
+            return ParseOutcome::Skipped(format!("python_initializer_fact: {error}"));
+        }
+    }
     // Backfill the File node's parse-error count (inserted as 0 by the caller).
     // Best-effort: a store hiccup here must not fail the file (the count is a
     // convenience; the authoritative gap signal is the coverage sidecar).

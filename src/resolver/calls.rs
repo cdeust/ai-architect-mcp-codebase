@@ -14,6 +14,7 @@ mod gates;
 mod includes;
 mod java_static;
 mod member_calls;
+mod python_imported;
 mod reason;
 mod settle;
 mod variant_guard;
@@ -43,7 +44,11 @@ pub(super) fn resolve_calls(
         .rows
         .iter()
         .any(|row| row.get(2).is_some_and(|lang| lang == "java"));
-    let facts = CallFacts::load(store, idx, file_imports, java)?;
+    let python = qr.rows.iter().any(|row| {
+        row.get(4)
+            .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_PY_DIRECT_IMPORT)
+    });
+    let facts = CallFacts::load(store, idx, file_imports, (java, python))?;
     let mut resolved = 0u64;
     let mut total = 0u64;
     let mut unresolved = Vec::new();
@@ -128,6 +133,7 @@ struct CallFacts<'a> {
     includes: IncludeGraph,
     cpp: cpp_classes::CppClasses,
     java: java_static::JavaStatics,
+    python: python_imported::PythonMethods,
 }
 
 impl<'a> CallFacts<'a> {
@@ -135,7 +141,7 @@ impl<'a> CallFacts<'a> {
         store: &GraphStore,
         idx: &'a SymbolIndex,
         file_imports: &'a HashMap<String, Vec<String>>,
-        java: bool,
+        (java, python): (bool, bool),
     ) -> Result<Self, String> {
         // Issue #358: the facts of the latest index pass, not those of the pass
         // that parsed each file.
@@ -157,6 +163,11 @@ impl<'a> CallFacts<'a> {
             callables: store.callable_facts(),
             includes,
             cpp,
+            python: if python {
+                python_imported::PythonMethods::load(store, idx)?
+            } else {
+                Default::default()
+            },
             java: if java {
                 java_static::JavaStatics::load(store)?
             } else {
@@ -177,6 +188,7 @@ impl<'a> CallFacts<'a> {
             includes: &self.includes,
             cpp: &self.cpp,
             java: &self.java,
+            python: &self.python,
         }
     }
 }
@@ -230,6 +242,7 @@ fn resolve_one_call_site(
     let gated = graph
         .java
         .resolve(&ctx, &site, &file_id)
+        .or_else(|| graph.python.resolve(&ctx, &site, &file_id))
         .or_else(|| member_calls::open_call(row.language, row.callee_shape, row.receiver_hint_via))
         .unwrap_or_else(|| resolve_single_call(&ctx, &site, &file_id));
     let at = Located {
@@ -301,6 +314,7 @@ struct GraphContext<'a> {
     includes: &'a IncludeGraph,
     cpp: &'a cpp_classes::CppClasses,
     java: &'a java_static::JavaStatics,
+    python: &'a python_imported::PythonMethods,
 }
 
 /// One `CallSite` scan row, grouped for the same reason as `GraphContext`.

@@ -29,6 +29,7 @@ pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
+mod python_import_facts;
 mod recovery;
 mod result_rows;
 use result_rows::{count_result, drain_result, drain_result_capped, MAX_DRAINED_ROWS};

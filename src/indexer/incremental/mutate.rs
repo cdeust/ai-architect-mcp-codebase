@@ -154,6 +154,9 @@ pub(super) fn reparse_modified_file(
         d.size
     );
     store.execute_query(&reset)?;
+    if crate::parser::python_initializer::is_path(&d.rel) {
+        store.set_python_initializer(&d.rel, false)?;
+    }
 
     let mut batch = SymbolBatch::default();
     let mut label_by_qn: HashMap<String, HashSet<String>> = HashMap::new();

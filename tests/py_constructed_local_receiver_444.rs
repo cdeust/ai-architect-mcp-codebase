@@ -276,26 +276,6 @@ def use_worker():
 }
 
 #[test]
-fn a_class_of_another_file_is_not_bound_by_this_gate() {
-    // `Worker` is imported: the file does not declare it, so the parser emits
-    // no hint and the call keeps the answer it had (open: two `run` exist).
-    let (store, _res, _root) = index_and_resolve(
-        "imported",
-        &[
-            ("workers.py", WORKERS),
-            (
-                "client.py",
-                "from workers import Worker\n\n\ndef go():\n    w = Worker()\n    return w.run(3)\n",
-            ),
-        ],
-    );
-    assert_eq!(
-        method_calls_from(&store, "client.py::go"),
-        Vec::<(String, String)>::new()
-    );
-}
-
-#[test]
 fn a_method_the_class_inherits_binds_to_the_base_that_defines_it() {
     // `Child` does not define `run`; its one base of the file does. A second
     // class owning `run` makes a name-only match impossible, so the edge can
@@ -491,3 +471,6 @@ fn an_eager_return_annotation_can_rebind_a_class_method() {
         "    def g(self) -> (run := 1):\n        pass\n",
     );
 }
+
+#[path = "py_constructed_local_receiver_444/imported.rs"]
+mod imported;

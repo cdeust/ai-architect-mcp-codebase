@@ -7,6 +7,7 @@
 use crate::graph_store::GraphStore;
 use crate::parser::Language;
 use std::collections::{BTreeSet, HashMap};
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -23,6 +24,7 @@ mod incremental;
 mod light_link;
 pub mod manifest;
 mod persist;
+pub(crate) mod python_import_coverage;
 mod rust_mod_decls;
 mod target_context;
 mod walk;
@@ -233,6 +235,7 @@ pub fn index_codebase_with_language(
         store.require_code_context_metadata()?;
         store.require_body_kind_metadata()?;
         store.require_java_fact_columns()?;
+        store.require_python_import_columns()?;
         store.require_crate_evidence_metadata()?;
     }
     // No current marker while this index runs: a failure leaves a graph that the
@@ -240,6 +243,7 @@ pub fn index_codebase_with_language(
     store.clear_canonical_marker()?;
     store.set_java_fact_form(false)?;
     store.set_java_fact_coverage(false)?;
+    store.set_python_import_coverage(None)?;
     // Likewise the call sites an earlier index left here: the rows marker written
     // at the end covers every row of the graph, so none may predate this index.
     store.clear_callsite_rows()?;
@@ -259,7 +263,7 @@ pub fn index_codebase_with_language(
         collector.record_skipped(rel, "user_excluded".to_string());
     }
     for rel in &walk_outcome.unreadable_dirs {
-        collector.record_skipped(rel, "unreadable".to_string());
+        collector.record_skipped(rel, coverage::UNREADABLE_WALK_DETAIL.to_owned());
     }
     // A directory the built-in policy refused to enter is recorded, not
     // forgotten. It is NOT a gap: `.git` and `target/` are declared policy, and
@@ -399,6 +403,9 @@ pub fn index_codebase_with_language(
     }
 
     store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
+    store.set_python_import_coverage(
+        python_import_coverage::unavailable_paths(options, &coverage).as_ref(),
+    )?;
     store.set_java_fact_form(true)?;
 
     Ok(IndexResult {
