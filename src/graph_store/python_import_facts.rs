@@ -1,6 +1,6 @@
 //! Coverage marker for the narrow Python imported receiver resolver.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore};
 
@@ -15,13 +15,12 @@ impl GraphStore {
 
     pub(crate) fn set_python_import_coverage(
         &self,
-        pruned_paths: Option<&BTreeMap<String, String>>,
+        unavailable_paths: Option<&BTreeSet<&str>>,
     ) -> Result<(), String> {
-        // A complete walk can still omit specific paths by policy. Record
-        // their exact relative names alongside the completeness witness.
-        let encoded = match pruned_paths {
-            Some(paths) => serde_json::to_string(&paths.keys().collect::<Vec<_>>())
-                .map_err(|error| error.to_string())?,
+        // Even an otherwise complete walk can omit exact paths by policy
+        // or permission. Keep those names alongside the scope witness.
+        let encoded = match unavailable_paths {
+            Some(paths) => serde_json::to_string(paths).map_err(|error| error.to_string())?,
             None => String::new(),
         };
         let value = cypher_str(&encoded);
@@ -31,7 +30,7 @@ impl GraphStore {
         Ok(())
     }
 
-    pub(crate) fn python_import_pruned_paths(&self) -> Option<HashSet<String>> {
+    pub(crate) fn python_import_unavailable_paths(&self) -> Option<HashSet<String>> {
         self.require_python_import_columns().ok()?;
         let rows = self
             .execute_query(&format!(

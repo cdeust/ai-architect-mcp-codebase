@@ -280,10 +280,10 @@ fn refresh(
     plan.next_manifest.scope = scope_kept.then_some(scope);
     manifest::save(manifest_path, &plan.next_manifest)?;
     store.set_java_fact_coverage(scope_kept && super::java_facts_complete(options, &cov.report))?;
-    store.set_python_import_coverage(
-        (scope_kept && super::python_imports_complete(options, &cov.report))
-            .then_some(&cov.report.pruned_dirs),
-    )?;
+    let python_coverage = scope_kept
+        .then(|| super::python_import_coverage::unavailable_paths(options, &cov.report))
+        .flatten();
+    store.set_python_import_coverage(python_coverage.as_ref())?;
     // Every pass writes the facts again, even an unchanged one: the digest
     // records what was computed, not that each best-effort write landed, so a
     // pass that skipped them would make a failed write permanent (Claude

@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use super::super::coverage::{CoverageCollector, FileCoverage};
+use super::super::coverage::{CoverageCollector, FileCoverage, UNREADABLE_WALK_DETAIL};
 use super::super::manifest::{self, FileManifest, FileState};
 use super::super::walk::collect_source_files;
 use super::super::{light_link, walk::WalkOptions};
@@ -41,7 +41,7 @@ pub(super) fn discover(codebase: &Path, walk_opts: WalkOptions) -> Result<Discov
         collector.record_pruned(rel, reason);
     }
     for rel in &outcome.unreadable_dirs {
-        collector.record_skipped(rel, "unreadable".to_string());
+        collector.record_skipped(rel, UNREADABLE_WALK_DETAIL.to_owned());
     }
     let mut out = Vec::with_capacity(outcome.files.len());
     for abs in outcome.files {

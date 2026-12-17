@@ -9,12 +9,12 @@ use std::collections::HashSet;
 #[derive(Default)]
 pub(super) struct PythonMethods {
     targets: HashSet<String>,
-    pruned_paths: HashSet<String>,
+    unavailable_paths: HashSet<String>,
 }
 
 impl PythonMethods {
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
-        let Some(pruned_paths) = store.python_import_pruned_paths() else {
+        let Some(unavailable_paths) = store.python_import_unavailable_paths() else {
             return Ok(Self::default());
         };
         let query = "MATCH (m:Method) WHERE m.language = 'python' AND m.python_import_target = 'direct' RETURN m.qualified_name";
@@ -29,7 +29,7 @@ impl PythonMethods {
             .collect();
         Ok(Self {
             targets,
-            pruned_paths,
+            unavailable_paths,
         })
     }
 
@@ -82,10 +82,10 @@ impl PythonMethods {
             .get(&file)
             .is_none_or(|node| node.label != "File")
             || ctx.idx.by_qn.contains_key(&package)
-            // An unwalked directory at the exact package path could hide
-            // __init__.py; unrelated prunes cannot hide this package.
-            || self.pruned_paths.contains(&stem)
-            || self.pruned_paths.contains(&package)
+            // A directory the walk could not inspect at this exact path
+            // may hide __init__.py. An unrelated outage cannot.
+            || self.unavailable_paths.contains(&stem)
+            || self.unavailable_paths.contains(&package)
         {
             return None;
         }
