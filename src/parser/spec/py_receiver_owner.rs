@@ -53,7 +53,7 @@ const SLOTS: &str = "__slots__";
 /// trailing ones. The rewrite depends on the class the CALL is written in,
 /// which `T`'s own body does not tell.
 /// source: Python reference, section 6.2.1.1 ("Private name mangling").
-fn is_mangled(name: &str) -> bool {
+pub(super) fn is_mangled(name: &str) -> bool {
     name.starts_with("__") && !name.ends_with("__")
 }
 

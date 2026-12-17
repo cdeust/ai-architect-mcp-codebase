@@ -78,6 +78,8 @@ use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
 /// Node kinds that open a function scope.
 const FUNCTION_KINDS: &[&str] = &["function_definition", "lambda"];
 
+#[path = "py_receiver_field.rs"]
+mod field_chain;
 #[path = "py_receiver_owner.rs"]
 mod owner;
 use owner::ClassPosition;
@@ -96,6 +98,10 @@ pub(crate) struct PyReceiverScopes {
 struct FileFacts {
     /// Every occurrence of a name that is not a plain read, sorted by start.
     names: HashMap<String, Vec<Occurrence>>,
+    /// First source-visible write, or None after a second write.
+    unique_field_write: HashMap<String, Option<usize>>,
+    /// A source-visible access can expose an instance dictionary for mutation.
+    instance_dict_visible: bool,
     /// Call node id → (innermost, outermost) enclosing function span. Calls
     /// outside every function are absent.
     calls: HashMap<usize, (Span, Span)>,
@@ -134,6 +140,7 @@ struct ClassFacts {
     /// The base names; `None` when a base is not a plain identifier or the
     /// class statement takes a keyword (`metaclass=..`).
     bases: Option<Vec<String>>,
+    field: Option<field_chain::FieldInit>,
 }
 
 impl PyReceiverScopes {
@@ -333,11 +340,18 @@ fn record(
                     .and_then(|position| position.member(f.parent_kind, f.field)),
             });
         }
-        "attribute" if !read => {
+        "attribute" => {
             if let Some(attribute) = n.child_by_field_name("attribute") {
-                facts
-                    .attribute_writes
-                    .insert(text(source, attribute).to_string());
+                let name = text(source, attribute);
+                facts.instance_dict_visible |= name == "__dict__";
+                if !read {
+                    facts.attribute_writes.insert(name.to_owned());
+                    facts
+                        .unique_field_write
+                        .entry(name.to_owned())
+                        .and_modify(|first| *first = None)
+                        .or_insert(Some(n.start_byte()));
+                }
             }
         }
         "assignment" if f.parent_kind == "expression_statement" => {
@@ -346,6 +360,9 @@ fn record(
             }
         }
         "call" => {
+            if !facts.instance_dict_visible {
+                facts.instance_dict_visible = field_chain::exposes_instance_dict(source, n);
+            }
             if let Some(scope) = f.scope {
                 facts.calls.insert(n.id(), scope);
             }
@@ -464,6 +481,7 @@ fn record_class(source: &str, n: Node, f: &Frame, classes: &mut HashMap<String, 
             decorated: f.parent_kind == "decorated_definition",
             module_level: is_module_statement(n),
             bases,
+            field: field_chain::field_init(source, n),
         });
 }
 

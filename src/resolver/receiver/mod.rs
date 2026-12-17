@@ -142,7 +142,7 @@ pub(super) fn classify(callee: &str, spelling: &ReceiverSpelling) -> ReceiverFor
 /// A bare identifier: ASCII letter/underscore start, ASCII
 /// alphanumeric/underscore rest, non-empty. Rejects anything a receiver
 /// classifier must NOT guess through — `(`, `[`, a further `.`, generics.
-fn is_plain_ident(s: &str) -> bool {
+pub(super) fn is_plain_ident(s: &str) -> bool {
     let mut chars = s.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}

@@ -45,6 +45,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 - **Objective-C resolves ordinary `self` sends through explicit classes in the same file (#444).** Unary and keyword selectors bind to a unique definition with the same class/instance dispatch, in the caller’s class or along an unambiguous local superclass chain. A reassigned `self`, an unproven override or an ambiguous class does not fall back to a selector-only guess.
 
+- **Python recognizes a single initialized field on a proven same-file receiver (#444).** A trivial no-base wrapper with one direct constructor assignment can resolve an ordinary method on that field's class. A second field write or a conditional initializer leaves the call unresolved.
+
 - **JavaScript and TypeScript resolve a parenthesized constructor initializer (#444).** `const x = (new T()); x.m()` now takes the same local receiver check as the bare initializer. Conditional expressions and shadowed constructor names still supply no binding.
 
 - **An unchanged refresh rebuilds a missing or changed search index (#443).** The existing analysis seal also checks the search files by content, once per successful reuse, without hashing the database. The server timer includes graph totals and the final seal. The `second_call` benchmark ranks rounds and calculates speedup by the client's wait, and does not charge a reused search index its previous build time.
