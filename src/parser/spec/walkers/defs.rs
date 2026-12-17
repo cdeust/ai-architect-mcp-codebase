@@ -156,6 +156,15 @@ fn emit_def(
             {
                 props.push(("java_static".to_owned(), "zero-arg".to_owned()));
             }
+            if spec.language == crate::parser::Language::Python
+                && decorators.is_empty()
+                && class_qn.rsplit("::").next().is_some_and(|class| {
+                    ctx.py_receivers
+                        .proves_imported_target(ctx.source, node, class, &name)
+                })
+            {
+                props.push(("python_import_target".to_owned(), "direct".to_owned()));
+            }
             props.push(("receiver_type".to_string(), class_qn.to_string()));
             ctx.nodes.push(ExtractedNode {
                 label: LABEL_METHOD.to_string(),

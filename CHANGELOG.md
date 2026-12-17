@@ -43,6 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 - **Java calls distinguish a proven static owner from another class's homonymous method (#444).** The first cross-file slice covers a direct return of a zero-argument static method on an unshadowed type from the same package and source directory. The graph needs complete Java extraction, one owner and one declaration; an incomplete graph or an ambiguous proof does not earn an edge. Existing indexes remain readable and use a full rebuild before admitting the new evidence.
 
+- **Python can resolve a constructor imported from an unambiguous Python module in the indexed snapshot (#444).** Named root imports and explicit sibling imports can bind an ordinary direct instance method, including an alias. An incomplete index, shadowed binding, module/package collision, or unproven target does not select a same-named method instead. Existing graphs can be read; rebuild them to obtain the new evidence.
+
 - **Objective-C resolves ordinary `self` sends through explicit classes in the same file (#444).** Unary and keyword selectors bind to a unique definition with the same class/instance dispatch, in the caller’s class or along an unambiguous local superclass chain. A reassigned `self`, an unproven override or an ambiguous class does not fall back to a selector-only guess.
 
 - **JavaScript and TypeScript resolve a parenthesized constructor initializer (#444).** `const x = (new T()); x.m()` now takes the same local receiver check as the bare initializer. Conditional expressions and shadowed constructor names still supply no binding.

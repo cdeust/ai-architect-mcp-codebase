@@ -71,6 +71,7 @@ pub fn fill_after_bootstrap(
     store.require_code_context_metadata()?;
     store.require_body_kind_metadata()?;
     store.require_java_fact_form()?;
+    store.require_python_import_columns()?;
     store.require_crate_evidence_metadata()?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;
@@ -115,6 +116,7 @@ pub fn fill_after_bootstrap(
 
     let policy = options.parse_policy();
     store.set_java_fact_coverage(false)?;
+    store.set_python_import_coverage(false)?;
     let (reparsed, reparsed_gaps) = apply_changes(&store, codebase, &changes, &current, policy)?;
     // Persist a local manifest reflecting the CURRENT tree so subsequent local
     // incrementals classify against this machine's mtimes/hashes, not the

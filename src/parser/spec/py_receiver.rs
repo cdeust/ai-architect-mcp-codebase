@@ -73,7 +73,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
+use crate::graph_store::{RECEIVER_HINT_VIA_CONSTRUCTED, RECEIVER_HINT_VIA_PY_DIRECT_IMPORT};
 
 /// Node kinds that open a function scope.
 const FUNCTION_KINDS: &[&str] = &["function_definition", "lambda"];
@@ -105,9 +105,17 @@ struct FileFacts {
     attribute_writes: HashSet<String>,
     /// The file has a `from m import *`: any name may be bound by it.
     star_import: bool,
+    /// Direct module-level bindings of the form `from provider import Worker`.
+    direct_imports: HashMap<String, DirectImport>,
     /// `method_owner` answers by `(T, m)`: they depend on the file alone, so
     /// many calls of one method on one class walk the chain once.
     owners: RefCell<HashMap<(String, String), Option<String>>>,
+}
+
+struct DirectImport {
+    module: String,
+    imported: String,
+    binding_start: usize,
 }
 
 /// One occurrence of a name that is not a plain read.
@@ -149,18 +157,19 @@ impl PyReceiverScopes {
         call_node: Node,
     ) -> Vec<(String, String)> {
         match self.constructed_receiver_type(source, call_node) {
-            Some(ty) => vec![
+            Some((ty, provenance)) => vec![
                 ("receiver_hint".to_string(), ty),
-                (
-                    "receiver_hint_via".to_string(),
-                    RECEIVER_HINT_VIA_CONSTRUCTED.to_string(),
-                ),
+                ("receiver_hint_via".to_string(), provenance.to_string()),
             ],
             None => Vec::new(),
         }
     }
 
-    fn constructed_receiver_type(&mut self, source: &str, call_node: Node) -> Option<String> {
+    fn constructed_receiver_type(
+        &mut self,
+        source: &str,
+        call_node: Node,
+    ) -> Option<(String, &'static str)> {
         let function = call_node.child_by_field_name("function")?;
         if function.kind() != "attribute" {
             return None;
@@ -180,10 +189,27 @@ impl PyReceiverScopes {
             return None;
         };
         let ty = only.constructor.as_deref()?;
-        if !facts.is_the_file_class(ty, outer) {
-            return None;
+        if facts.is_the_file_class(ty, outer) {
+            return facts
+                .cached_method_owner(ty, method)
+                .map(|owner| (owner, RECEIVER_HINT_VIA_CONSTRUCTED));
         }
-        facts.cached_method_owner(ty, method)
+        let import = facts.direct_import(ty, method)?;
+        let origin = format!("{}::{}", import.module, import.imported);
+        Some((origin, RECEIVER_HINT_VIA_PY_DIRECT_IMPORT))
+    }
+
+    /// A target-side proof for a directly declared ordinary instance method.
+    /// No inherited class member is exported as if it were the class's own.
+    pub(crate) fn proves_imported_target(
+        &mut self,
+        source: &str,
+        method_node: Node<'_>,
+        class: &str,
+        method: &str,
+    ) -> bool {
+        let facts = self.facts(source, method_node);
+        !facts.star_import && facts.cached_method_owner(class, method).as_deref() == Some(class)
     }
 
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
@@ -200,6 +226,23 @@ impl PyReceiverScopes {
 }
 
 impl FileFacts {
+    fn direct_import(&self, local: &str, method: &str) -> Option<&DirectImport> {
+        let import = self.direct_imports.get(local)?;
+        let [binding] = self.occurrences(local) else {
+            return None;
+        };
+        // Do not export the caller proof if the member or instance class is
+        // assigned in this file. No name mangling across class namespaces.
+        if binding.start != import.binding_start
+            || self.attribute_writes.contains(method)
+            || self.attribute_writes.contains("__class__")
+            || (method.starts_with("__") && !method.ends_with("__"))
+        {
+            return None;
+        }
+        Some(import)
+    }
+
     fn occurrences(&self, name: &str) -> &[Occurrence] {
         self.names.get(name).map_or(&[][..], Vec::as_slice)
     }
@@ -351,9 +394,69 @@ fn record(
             }
         }
         "class_definition" => record_class(source, n, f, &mut facts.classes),
+        "import_from_statement" if f.parent_kind == "module" => {
+            record_direct_imports(source, n, &mut facts.direct_imports);
+        }
         "wildcard_import" => facts.star_import = true,
         _ => {}
     }
+}
+
+/// Collect name and alias facts for plain local .py modules at the corpus
+/// root or a directly named sibling. The resolver still proves file identity.
+/// source: tree-sitter-python 0.25.0 node-types.json,
+/// import_from_statement.module_name/name and aliased_import.name/alias.
+fn record_direct_imports(
+    source: &str,
+    node: Node<'_>,
+    imports: &mut HashMap<String, DirectImport>,
+) {
+    if node.has_error() {
+        return;
+    }
+    let Some(module_node) = node.child_by_field_name("module_name") else {
+        return;
+    };
+    let module = text(source, module_node);
+    if !plain_import_word(module.strip_prefix('.').unwrap_or(module)) {
+        return;
+    }
+    let mut cursor = node.walk();
+    for spec in node.children_by_field_name("name", &mut cursor) {
+        let (imported, binding) = if spec.kind() == "aliased_import" {
+            let (Some(name), Some(alias)) = (
+                spec.child_by_field_name("name"),
+                spec.child_by_field_name("alias"),
+            ) else {
+                continue;
+            };
+            (text(source, name), alias)
+        } else {
+            let Some(name) = spec.named_child(0) else {
+                continue;
+            };
+            (text(source, spec), name)
+        };
+        let local = text(source, binding);
+        if plain_import_word(imported) && plain_import_word(local) {
+            imports.insert(
+                local.to_owned(),
+                DirectImport {
+                    module: module.to_owned(),
+                    imported: imported.to_owned(),
+                    binding_start: binding.start_byte(),
+                },
+            );
+        }
+    }
+}
+
+fn plain_import_word(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// True when a node in `field` of a `parent_kind` node is evaluated for its

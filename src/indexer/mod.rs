@@ -233,6 +233,7 @@ pub fn index_codebase_with_language(
         store.require_code_context_metadata()?;
         store.require_body_kind_metadata()?;
         store.require_java_fact_columns()?;
+        store.require_python_import_columns()?;
         store.require_crate_evidence_metadata()?;
     }
     // No current marker while this index runs: a failure leaves a graph that the
@@ -240,6 +241,7 @@ pub fn index_codebase_with_language(
     store.clear_canonical_marker()?;
     store.set_java_fact_form(false)?;
     store.set_java_fact_coverage(false)?;
+    store.set_python_import_coverage(false)?;
     // Likewise the call sites an earlier index left here: the rows marker written
     // at the end covers every row of the graph, so none may predate this index.
     store.clear_callsite_rows()?;
@@ -399,6 +401,7 @@ pub fn index_codebase_with_language(
     }
 
     store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
+    store.set_python_import_coverage(python_imports_complete(options, &coverage))?;
     store.set_java_fact_form(true)?;
 
     Ok(IndexResult {
@@ -417,6 +420,19 @@ fn java_facts_complete(options: &IndexOptions, coverage: &CoverageReport) -> boo
         options.language_filter,
         None | Some(crate::parser::Language::Java)
     ) && coverage.files.keys().all(|p| !java_source_path(p))
+}
+
+fn python_imports_complete(options: &IndexOptions, coverage: &CoverageReport) -> bool {
+    matches!(
+        options.language_filter,
+        None | Some(crate::parser::Language::Python)
+    ) && options.exclude_dirs.canonical_entries().is_empty()
+        && coverage.files.keys().all(|p| {
+            Path::new(p)
+                .extension()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_none_or(|ext| !ext.eq_ignore_ascii_case("py"))
+        })
 }
 
 fn java_source_path(path: &str) -> bool {

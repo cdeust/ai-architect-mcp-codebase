@@ -1,0 +1,96 @@
+//! Indexed-source proof for a named Python constructor import. No suffix or
+//! method-name fallback once the call has direct import evidence.
+
+use super::reason::Gated;
+use super::*;
+use crate::graph_store::RECEIVER_HINT_VIA_PY_DIRECT_IMPORT;
+use std::collections::HashSet;
+
+#[derive(Default)]
+pub(super) struct PythonMethods {
+    targets: HashSet<String>,
+}
+
+impl PythonMethods {
+    pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
+        if !store.has_complete_python_import_facts() {
+            return Ok(Self::default());
+        }
+        let query = "MATCH (m:Method) WHERE m.language = 'python' AND m.python_import_target = 'direct' RETURN m.qualified_name";
+        let targets = store
+            .execute_query(query)?
+            .rows
+            .into_iter()
+            .filter_map(|row| {
+                let [qn]: [String; 1] = row.try_into().ok()?;
+                Some(qn)
+            })
+            .collect();
+        Ok(Self { targets })
+    }
+
+    pub(super) fn resolve(
+        &self,
+        ctx: &ResolveContext<'_>,
+        site: &CallSite<'_>,
+        caller_file: &str,
+    ) -> Option<Gated> {
+        if ctx.provider.language() != "python"
+            || site.receiver_hint_via != RECEIVER_HINT_VIA_PY_DIRECT_IMPORT
+        {
+            return None;
+        }
+        let target = self.target(ctx, site, caller_file);
+        Some((
+            target.map_or(PolicyResolution::NotFound, |t| {
+                receiver::receiver_bound(t.clone())
+            }),
+            None,
+        ))
+    }
+
+    fn target<'a>(
+        &self,
+        ctx: &'a ResolveContext<'_>,
+        site: &CallSite<'_>,
+        caller_file: &str,
+    ) -> Option<&'a SymbolEntry> {
+        let (module, class) = site.receiver_hint.split_once("::")?;
+        let (parent, stem) = if let Some(sibling) = module.strip_prefix('.') {
+            (caller_file.rsplit_once('/')?.0, sibling)
+        } else {
+            // An absolute name is only handled for a flat indexed source root.
+            if caller_file.contains('/') {
+                return None;
+            }
+            ("", module)
+        };
+        let stem = if parent.is_empty() {
+            stem.to_owned()
+        } else {
+            format!("{parent}/{stem}")
+        };
+        let file = format!("{stem}.py");
+        let package = format!("{stem}/__init__.py");
+        if ctx
+            .idx
+            .by_qn
+            .get(&file)
+            .is_none_or(|node| node.label != "File")
+            || ctx.idx.by_qn.contains_key(&package)
+        {
+            return None;
+        }
+        let receiver::ReceiverForm::Local { m, .. } =
+            receiver::classify(site.callee, &receiver::ReceiverSpelling::of(ctx.provider))
+        else {
+            return None;
+        };
+        let qn = format!("{file}::{class}::{m}");
+        self.targets.contains(&qn).then_some(())?;
+        ctx.idx
+            .by_qn
+            .get(&qn)
+            .filter(|target| target.label == "Method")
+    }
+}
