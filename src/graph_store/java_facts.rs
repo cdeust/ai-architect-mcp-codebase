@@ -20,7 +20,8 @@ impl GraphStore {
     pub(crate) fn set_java_fact_form(&self, current: bool) -> Result<(), String> {
         let version = if current { "1" } else { "" };
         self.execute_query(&format!(
-            "MERGE (m:{MARKER_TABLE} {{id: 'java_fact_form'}}) SET m.value = '{version}'"
+            "MERGE (m:{MARKER_TABLE} {{id: 'java_fact_form'}}) SET m.value = {}",
+            super::cypher_str(version)
         ))?;
         Ok(())
     }
@@ -47,7 +48,8 @@ impl GraphStore {
     pub(crate) fn set_java_fact_coverage(&self, complete: bool) -> Result<(), String> {
         let value = if complete { "1" } else { "" };
         self.execute_query(&format!(
-            "MERGE (m:{MARKER_TABLE} {{id: 'java_fact_coverage'}}) SET m.value = '{value}'"
+            "MERGE (m:{MARKER_TABLE} {{id: 'java_fact_coverage'}}) SET m.value = {}",
+            super::cypher_str(value)
         ))?;
         Ok(())
     }
