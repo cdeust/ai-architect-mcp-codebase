@@ -84,7 +84,8 @@ fn probe_args(name: &str, p: &Paths) -> Option<Value> {
         | "resolve_graph"
         | "cluster_graph"
         | "get_processes"
-        | "export_wiki_skeleton" => {
+        | "export_wiki_skeleton"
+        | "build_codebase_brief" => {
             json!({ "graph_path": graph })
         }
         "detect_changes" => json!({ "graph_path": graph, "codebase_path": code }),

@@ -27,7 +27,7 @@
 // root-cause discussion, see `matching` module doc comment.
 
 mod artifact;
-mod matching;
+pub mod matching;
 
 use crate::graph_store::GraphStore;
 use crate::search;

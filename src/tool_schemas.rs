@@ -46,6 +46,10 @@ use doc_claims::check_doc_claims_schema;
 mod wiki;
 use wiki::export_wiki_skeleton_schema;
 
+#[path = "tool_schemas_brief.rs"]
+mod brief;
+use brief::build_codebase_brief_schema;
+
 #[path = "tool_schemas_prd_security.rs"]
 mod prd_security;
 use prd_security::{
@@ -139,6 +143,7 @@ pub fn tools_list() -> Value {
         verify_semantic_diff_schema(),
         check_doc_claims_schema(),
         export_wiki_skeleton_schema(),
+        build_codebase_brief_schema(),
     ];
     for tool in &mut tools {
         let name = tool.get("name").and_then(Value::as_str).unwrap_or("");

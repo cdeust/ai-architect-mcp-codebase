@@ -25,6 +25,8 @@ mod call_evidence;
 mod cli;
 mod clustering;
 mod cochange;
+#[allow(unused_imports)]
+mod codebase_brief;
 mod doc_claims;
 mod epistemic;
 mod git_diff;
@@ -159,6 +161,7 @@ fn tools_list(profile: ToolProfile) -> Value {
 }
 
 mod analyze_handlers;
+mod brief_handlers;
 mod doc_claims_handlers;
 mod finding_extract;
 mod finding_index;
@@ -178,6 +181,7 @@ mod verification_ops;
 mod wiki_handlers;
 
 pub(crate) use analyze_handlers::*;
+pub(crate) use brief_handlers::run_build_codebase_brief;
 pub(crate) use doc_claims_handlers::*;
 pub(crate) use finding_extract::*;
 pub(crate) use finding_refine::*;
@@ -297,6 +301,7 @@ fn dispatch_tool(name: &str, arguments: &Value, profile: ToolProfile) -> Option<
         "verify_semantic_diff" => run_verify_semantic_diff(arguments),
         "check_doc_claims" => run_check_doc_claims(arguments),
         "export_wiki_skeleton" => run_export_wiki_skeleton(arguments),
+        "build_codebase_brief" => run_build_codebase_brief(arguments),
         _ => return None,
     };
     Some(payload)
