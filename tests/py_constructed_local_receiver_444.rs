@@ -149,6 +149,29 @@ fn initialized_local_python_field_has_one_proven_target() {
             vec![("false".to_owned(), String::new())],
         ),
         (
+            "replacement_hook",
+            source.replace(
+                "def go():",
+                "def set_field(obj, name, value):\n    object.__setattr__(obj, name, Other())\n\nWorker.__setattr__ = set_field\n\ndef go():",
+            ),
+            vec![("false".to_owned(), String::new())],
+        ),
+        (
+            "mangled_constructor",
+            source
+                .replace("class Base:", "class __Base:")
+                .replace("class Other:", "class _Worker__Base:")
+                .replace("self.base = Base()", "self.base = __Base()"),
+            vec![("false".to_owned(), String::new())],
+        ),
+        (
+            "dunder_constructor_not_mangled",
+            source
+                .replace("class Base:", "class __Base__:")
+                .replace("self.base = Base()", "self.base = __Base__()"),
+            vec![("true".to_owned(), "fields.py::__Base__::greet".to_owned())],
+        ),
+        (
             "conditional",
             source.replace(
                 "        self.base = Base()",

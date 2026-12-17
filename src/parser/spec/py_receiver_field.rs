@@ -2,6 +2,7 @@
 //! attribute in a trivial __init__; no other source-visible write may replace it.
 //! Reflection and effects of external code are outside this source-only model.
 
+use super::owner::is_mangled;
 use super::{text, within, FileFacts, PyReceiverScopes, Span};
 use tree_sitter::Node;
 
@@ -57,6 +58,9 @@ pub(super) fn field_init(source: &str, class: Node<'_>) -> Option<FieldInit> {
         || text(source, object) != text(source, self_name)
         || target.kind() != "identifier"
         || text(source, target) == text(source, self_name)
+        // The class context also applies inside this method body. The literal
+        // identifier is not the global name Python will look up.
+        || is_mangled(text(source, target))
     {
         return None;
     }
@@ -86,6 +90,12 @@ impl FileFacts {
             || !self.is_the_file_class(wrapper, outer)
             || self.cached_method_owner(wrapper, "__init__").as_deref() != Some(wrapper)
             || !self.is_the_file_class(&init.target, outer)
+            // Attribute writes are tracked by name, not proven owner, so any
+            // source-visible installation of a construction or lookup hook
+            // makes this field-chain proof ambiguous.
+            || ["__setattr__", "__getattr__", "__getattribute__", "__new__"]
+                .into_iter()
+                .any(|name| self.attribute_writes.contains(name))
             || [field, "__slots__", "__setattr__", "__getattr__"]
                 .into_iter()
                 .any(|name| {
