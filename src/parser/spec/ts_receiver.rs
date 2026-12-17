@@ -483,9 +483,34 @@ fn constructor_of(source: &str, declarator: Node) -> Option<String> {
 fn observes_prototype(source: &str, n: Node<'_>) -> bool {
     let property = match n.kind() {
         "member_expression" => n.child_by_field_name("property"),
-        "subscript_expression" => n
-            .child_by_field_name("index")
-            .filter(|key| key.kind() == "string"),
+        "subscript_expression" => {
+            return n
+                .child_by_field_name("index")
+                .is_some_and(|key| computed_key_may_observe_prototype(source, key));
+        }
+        "call_expression" => {
+            let Some(callee) = n.child_by_field_name("function") else {
+                return false;
+            };
+            if callee.kind() != "member_expression"
+                || callee
+                    .child_by_field_name("object")
+                    .is_none_or(|object| text(source, object) != "Reflect")
+                || callee
+                    .child_by_field_name("property")
+                    .is_none_or(|property| text(source, property) != "get")
+            {
+                return false;
+            }
+            return n.child_by_field_name("arguments").is_some_and(|args| {
+                let mut cursor = args.walk();
+                let key = args
+                    .named_children(&mut cursor)
+                    .filter(|arg| !arg.is_extra())
+                    .nth(1);
+                key.is_some_and(|key| computed_key_may_observe_prototype(source, key))
+            });
+        }
         "pair_pattern" => n.child_by_field_name("key"),
         "shorthand_property_identifier_pattern" => Some(n),
         _ => None,
@@ -495,12 +520,26 @@ fn observes_prototype(source: &str, n: Node<'_>) -> bool {
             // A computed destructuring key can denote a prototype at runtime.
             return true;
         }
-        let spelling = text(source, key).trim_matches(['\'', '"']);
-        matches!(
-            spelling,
-            "prototype" | "__proto__" | "setPrototypeOf" | "getPrototypeOf"
-        ) || spelling.contains(r"\")
+        possible_prototype_name(text(source, key))
     })
+}
+
+// A dynamic key can denote a prototype through an alias, so a plain
+// inheritance proof must decline. Literal numeric and primitive keys cannot.
+fn computed_key_may_observe_prototype(source: &str, key: Node<'_>) -> bool {
+    match key.kind() {
+        "string" => possible_prototype_name(text(source, key)),
+        "number" | "true" | "false" | "null" => false,
+        _ => true,
+    }
+}
+
+fn possible_prototype_name(spelling: &str) -> bool {
+    let spelling = spelling.trim_matches(['\'', '"']);
+    matches!(
+        spelling,
+        "prototype" | "__proto__" | "setPrototypeOf" | "getPrototypeOf"
+    ) || spelling.contains(r"\")
 }
 
 /// Records the class \`n\` declares under its name: a class declaration or a
@@ -923,6 +962,28 @@ mod tests {
             let code = format!(
                 "class Base {{ run() {{}} }} class W extends Base {{}} {binding} \
                  function f() {{ const w = new W(); w.run(); }}"
+            );
+            assert_eq!(hint_of(&code, "w.run"), constructed(expected), "{binding}");
+        }
+    }
+
+    #[test]
+    fn computed_prototype_keys_do_not_add_an_inherited_owner() {
+        let cases = [
+            ("const key = 'prototype'; const value = Base[key];", "W"),
+            (
+                "const alias = Base; const value = alias['proto' + 'type'];",
+                "W",
+            ),
+            ("const value = Reflect.get(Base, 'prototype');", "W"),
+            ("const key = 'prototype'; Reflect.get(Base, key);", "W"),
+            ("const value = Reflect.get(Base, 'label');", "Base"),
+            ("const value = Base['label'];", "Base"),
+            ("const items = [13]; const value = items[0];", "Base"),
+        ];
+        for (binding, expected) in cases {
+            let code = format!(
+                "class Base {{ run() {{}} }} class W extends Base {{}} {binding}                  function f() {{ const w = new W(); w.run(); }}"
             );
             assert_eq!(hint_of(&code, "w.run"), constructed(expected), "{binding}");
         }
