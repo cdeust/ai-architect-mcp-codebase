@@ -86,6 +86,59 @@ const TS: &str = "export class Worker {\n\
     }\n";
 
 #[test]
+fn readonly_field_chain_resolves_only_the_exact_constructed_class() {
+    let source = "
+        class Base { greet() { return 1; } }
+        class Other { greet() { return 2; } }
+        class Worker { readonly base = new Base(); }
+        export function go() { const w = new Worker(); return w.base.greet(); }
+    ";
+    for (tag, body, expected) in [
+        (
+            "direct",
+            source.to_owned(),
+            vec!["fields.ts::Base::greet".to_owned()],
+        ),
+        (
+            "mutable",
+            source.replace("readonly base", "base"),
+            Vec::new(),
+        ),
+        (
+            "reassigned",
+            source.replace(
+                "return w.base",
+                "(w as any).base = new Other(); return w.base",
+            ),
+            Vec::new(),
+        ),
+        (
+            "aliased",
+            source.replace(
+                "return w.base",
+                "const alias = w.base; alias.greet = () => 3; return w.base",
+            ),
+            Vec::new(),
+        ),
+        (
+            "override",
+            source.replace(
+                "readonly base = new Base();",
+                "readonly base = new Base(); constructor() { this.base = new Other(); }",
+            ),
+            Vec::new(),
+        ),
+    ] {
+        let (store, _, _) = index_and_resolve(tag, &[("fields.ts", &body)]);
+        assert_eq!(
+            method_calls_from(&store, "fields.ts::go"),
+            expected,
+            "{tag}"
+        );
+    }
+}
+
+#[test]
 fn typescript_const_and_let_from_new_bind_to_the_constructed_class() {
     let (store, _res, _root) = index_and_resolve("ts", &[("workers.ts", TS)]);
     assert_eq!(

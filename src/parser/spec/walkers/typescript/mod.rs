@@ -481,7 +481,11 @@ pub(super) fn ts_walk_calls(spec: &LangSpec, ctx: &mut WalkCtx, root: Node, call
                     start_line: entry.start_line,
                     end_line: entry.end_line,
                     visibility: entry.visibility,
-                    properties: entry.properties,
+                    properties: entry
+                        .properties
+                        .into_iter()
+                        .chain(ctx.ts_receivers.field_chain_properties(ctx.source, n))
+                        .collect(),
                 });
                 ctx.refs.push(ExtractedRef {
                     kind: "Defines".to_string(),

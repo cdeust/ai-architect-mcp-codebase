@@ -53,6 +53,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 - **An unchanged refresh rebuilds a missing or changed search index (#443).** The existing analysis seal also checks the search files by content, once per successful reuse, without hashing the database. The server timer includes graph totals and the final seal. The `second_call` benchmark ranks rounds and calculates speedup by the client's wait, and does not charge a reused search index its previous build time.
 
+- **TypeScript resolves a same-file readonly field initialized by a direct constructor (#444).** A plain wrapper and an ordinary direct method give an exact target; a mutable field, an explicit write or an explicit wrapper constructor does not earn this additional proof.
+
 - **A replaced TypeScript or JavaScript instance method no longer points to its original class (#444).** An explicit write to the called member also counts through a parenthesized or type-only receiver wrapper. Unicode escapes in the receiver do not change its identity. A dynamic or escaped member key is treated as unknown, so it prevents the constructor-derived hint; a different known member does not.
 
 - On orderly stdio shutdown, the server closes its cached graph handles before the native engine tears down thread-local state. The normal checkpoint still runs; EOF and a failed stdin read both release the session cache.

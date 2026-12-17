@@ -162,7 +162,7 @@ pub(super) fn constructed_local_receiver_gate(
         || site.receiver_hint.is_empty()
         || site.receiver_hint_via != crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED
     {
-        return None;
+        return ts_field_chain_gate(ctx, site, file_id);
     }
     let receiver::ReceiverForm::Local { m, .. } =
         receiver::classify(site.callee, &receiver::ReceiverSpelling::of(ctx.provider))
@@ -434,4 +434,31 @@ fn bound_rule<'e>(
             ..rule_of(&path_hint, Some(path), via == CONSTRUCTED_RETURN_TYPE)
         }),
     }
+}
+
+fn ts_field_chain_gate(ctx: &ResolveContext, site: &CallSite, file_id: &str) -> Option<Gated> {
+    if ctx.provider.language() == "typescript"
+        && site.receiver_hint_via == crate::graph_store::RECEIVER_HINT_VIA_TS_FIELD_CHAIN
+    {
+        let mut segments = site.callee.split('.');
+        let (Some(base), Some(field), Some(method), None) = (
+            segments.next(),
+            segments.next(),
+            segments.next(),
+            segments.next(),
+        ) else {
+            return Some((PolicyResolution::NotFound, None));
+        };
+        if ![base, field, method]
+            .into_iter()
+            .all(receiver::is_plain_ident)
+        {
+            return Some((PolicyResolution::NotFound, None));
+        }
+        return Some((
+            receiver::resolve_local_receiver_in_file(ctx.idx, site.receiver_hint, method, file_id),
+            None,
+        ));
+    }
+    None
 }
