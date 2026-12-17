@@ -205,3 +205,4 @@ mod other_language_truth;
 mod objc;
 
 mod python_import_truth;
+mod ts_import_truth;

@@ -316,3 +316,66 @@ fn competing_symlink_is_not_followed_and_retracts_a_warm_python_edge() {
     assert!(!reused(&resp), "{resp}");
     assert_eq!(targets(), expected);
 }
+
+#[test]
+fn typescript_import_witness_retracts_and_recovers_on_a_warm_zero_touch_analysis() {
+    use crate::graph_store::GraphStore;
+
+    let (repo, out, _keep) = fixture();
+    let worker = "export class Worker { run() { return 1; } }";
+    fs::write(repo.join("worker.ts"), worker).unwrap();
+    fs::write(repo.join("other.ts"), worker).unwrap();
+    fs::write(
+        repo.join("caller.ts"),
+        "import { Worker as Chosen } from './worker';\nexport function go() { const w = new Chosen(); return w.run(); }\n",
+    )
+    .unwrap();
+    // An explicit exclusion independently disables the Python witness.
+    // The test therefore fails if TS is omitted from seal validation.
+    let analyze_ts = || {
+        analyze(
+            &repo,
+            &out,
+            json!({ "language": null, "exclude_dirs": ["not_in_fixture"] }),
+        )
+    };
+    let targets = || {
+        GraphStore::open_for_cache(&out.join("graph"))
+            .unwrap()
+            .execute_query(concat!(
+                "MATCH (c:CallSite)-[:Calls_CallSite_Method]->(m:Method) ",
+                "WHERE starts_with(c.id, 'caller.ts::go::call@') AND c.callee_name = 'w.run' ",
+                "RETURN m.qualified_name"
+            ))
+            .unwrap()
+            .rows
+    };
+    let expected = vec![vec!["worker.ts::Worker::run".to_owned()]];
+    assert!(!reused(&analyze_ts()));
+    assert_eq!(targets(), expected);
+    assert!(reused(&analyze_ts()));
+
+    fs::create_dir_all(repo.join("unrelated/.git")).unwrap();
+    fs::write(repo.join("unrelated/index.ts"), worker).unwrap();
+    let resp = analyze_ts();
+    assert_eq!(resp["index"]["files_reparsed"], 0, "{resp}");
+    assert_eq!(targets(), expected);
+    assert!(reused(&analyze_ts()));
+
+    let competing = repo.join("worker");
+    fs::create_dir_all(competing.join(".git")).unwrap();
+    fs::write(competing.join("index.ts"), worker).unwrap();
+    let resp = analyze_ts();
+    assert_eq!(resp["index"]["mode"], "incremental", "{resp}");
+    assert_eq!(resp["index"]["files_reparsed"], 0, "{resp}");
+    assert!(!reused(&resp), "{resp}");
+    assert!(targets().is_empty(), "{resp}");
+    assert!(reused(&analyze_ts()));
+
+    fs::remove_dir_all(competing).unwrap();
+    let resp = analyze_ts();
+    assert_eq!(resp["index"]["files_reparsed"], 0, "{resp}");
+    assert!(!reused(&resp), "{resp}");
+    assert_eq!(targets(), expected);
+    assert!(reused(&analyze_ts()));
+}

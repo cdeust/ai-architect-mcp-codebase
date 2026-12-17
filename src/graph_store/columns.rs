@@ -116,6 +116,7 @@ pub(crate) const COLS_METHOD: ColTypes = &[
     ("linkage", LogicalType::String),
     ("java_static", LogicalType::String),
     ("python_import_target", LogicalType::String),
+    ("ts_import_target", LogicalType::String),
 ];
 pub(crate) const COLS_TYPEDECL: ColTypes = &[
     ("id", LogicalType::String),

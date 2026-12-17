@@ -17,6 +17,7 @@ mod member_calls;
 mod python_imported;
 mod reason;
 mod settle;
+mod ts_imported;
 mod variant_guard;
 use candidate_scope::qualified_path_gate;
 use gates::{constructed_local_receiver_gate, rust_local_receiver_gate, same_class_receiver_gate};
@@ -48,7 +49,11 @@ pub(super) fn resolve_calls(
         row.get(4)
             .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_PY_DIRECT_IMPORT)
     });
-    let facts = CallFacts::load(store, idx, file_imports, (java, python))?;
+    let typescript = qr.rows.iter().any(|row| {
+        row.get(4)
+            .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT)
+    });
+    let facts = CallFacts::load(store, idx, file_imports, (java, python, typescript))?;
     let mut resolved = 0u64;
     let mut total = 0u64;
     let mut unresolved = Vec::new();
@@ -134,6 +139,7 @@ struct CallFacts<'a> {
     cpp: cpp_classes::CppClasses,
     java: java_static::JavaStatics,
     python: python_imported::PythonMethods,
+    typescript: ts_imported::TsMethods,
 }
 
 impl<'a> CallFacts<'a> {
@@ -141,7 +147,7 @@ impl<'a> CallFacts<'a> {
         store: &GraphStore,
         idx: &'a SymbolIndex,
         file_imports: &'a HashMap<String, Vec<String>>,
-        (java, python): (bool, bool),
+        (java, python, typescript): (bool, bool, bool),
     ) -> Result<Self, String> {
         // Issue #358: the facts of the latest index pass, not those of the pass
         // that parsed each file.
@@ -168,6 +174,11 @@ impl<'a> CallFacts<'a> {
             } else {
                 Default::default()
             },
+            typescript: if typescript {
+                ts_imported::TsMethods::load(store)?
+            } else {
+                Default::default()
+            },
             java: if java {
                 java_static::JavaStatics::load(store)?
             } else {
@@ -189,6 +200,7 @@ impl<'a> CallFacts<'a> {
             cpp: &self.cpp,
             java: &self.java,
             python: &self.python,
+            typescript: &self.typescript,
         }
     }
 }
@@ -243,6 +255,7 @@ fn resolve_one_call_site(
         .java
         .resolve(&ctx, &site, &file_id)
         .or_else(|| graph.python.resolve(&ctx, &site, &file_id))
+        .or_else(|| graph.typescript.resolve(&ctx, &site, &file_id))
         .or_else(|| member_calls::open_call(row.language, row.callee_shape, row.receiver_hint_via))
         .unwrap_or_else(|| resolve_single_call(&ctx, &site, &file_id));
     let at = Located {
@@ -315,6 +328,7 @@ struct GraphContext<'a> {
     cpp: &'a cpp_classes::CppClasses,
     java: &'a java_static::JavaStatics,
     python: &'a python_imported::PythonMethods,
+    typescript: &'a ts_imported::TsMethods,
 }
 
 /// One `CallSite` scan row, grouped for the same reason as `GraphContext`.

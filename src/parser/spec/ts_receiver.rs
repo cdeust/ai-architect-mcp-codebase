@@ -144,6 +144,8 @@ struct FileFacts {
     member_writes: MemberWrites,
     /// Explicit operations on prototypes invalidate the additional inheritance proof.
     prototype_observed: bool,
+    imports: HashMap<String, (usize, String)>,
+    exported_classes: HashSet<String>,
 }
 
 /// One binding or write of a name.
@@ -199,12 +201,9 @@ impl ReceiverScopes {
         call_node: Node,
     ) -> Vec<(String, String)> {
         match self.constructed_receiver_type(source, call_node) {
-            Some(ty) => vec![
+            Some((ty, provenance)) => vec![
                 ("receiver_hint".to_string(), ty),
-                (
-                    "receiver_hint_via".to_string(),
-                    RECEIVER_HINT_VIA_CONSTRUCTED.to_string(),
-                ),
+                ("receiver_hint_via".to_string(), provenance.to_string()),
             ],
             None => Vec::new(),
         }
@@ -213,7 +212,11 @@ impl ReceiverScopes {
     /// The class name `T` of `x` in `x.m(..)` when the enclosing function binds
     /// `x` once to `new T(..)`, no scope on the way to the program rebinds `T`,
     /// and `m` is not a static member of `T`; `None` otherwise.
-    fn constructed_receiver_type(&mut self, source: &str, call_node: Node) -> Option<String> {
+    fn constructed_receiver_type(
+        &mut self,
+        source: &str,
+        call_node: Node,
+    ) -> Option<(String, &'static str)> {
         let function = call_node.child_by_field_name("function")?;
         if function.kind() != "member_expression" {
             return None;
@@ -240,7 +243,52 @@ impl ReceiverScopes {
         {
             return None;
         }
-        Some(facts.inherited_owner(ty, method).unwrap_or(ty).to_string())
+        if let Some((offset, evidence)) = facts.imports.get(ty) {
+            let [binding] = facts.names.get(ty)?.as_slice() else {
+                return None;
+            };
+            if binding.start == *offset && !facts.prototype_observed && plain_word(method) {
+                return Some((
+                    evidence.clone(),
+                    crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT,
+                ));
+            }
+            return None;
+        }
+        Some((
+            facts.inherited_owner(ty, method).unwrap_or(ty).to_string(),
+            RECEIVER_HINT_VIA_CONSTRUCTED,
+        ))
+    }
+
+    /// The imported target must be an ordinary method actually exported by a
+    /// plain module-level class, not an accessor, inherited method or field.
+    pub(crate) fn proves_imported_target(
+        &mut self,
+        source: &str,
+        node: Node,
+        class: &str,
+        method: &str,
+    ) -> bool {
+        let facts = self.facts(source, node);
+        !facts.prototype_observed
+            && facts.exported_classes.contains(class)
+            && facts
+                .names
+                .get(class)
+                .is_some_and(|bindings| bindings.len() == 1)
+            && facts
+                .classes
+                .get(class)
+                .is_some_and(|classes| match classes.as_slice() {
+                    [own] => {
+                        own.plain_for_inheritance
+                            && matches!(own.base, Base::None)
+                            && own.methods.get(method) == Some(&true)
+                            && !own.statics.contains(method)
+                    }
+                    _ => false,
+                })
     }
 
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
@@ -423,6 +471,24 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
             }
         }
         facts.prototype_observed |= observes_prototype(source, n);
+        if f.parent.is_some_and(|parent| parent.kind() == "program") && !n.has_error() {
+            if n.kind() == "import_statement" {
+                record_named_import(source, n, &mut facts.imports);
+            } else if n.kind() == "export_statement"
+                && !n
+                    .children(&mut n.walk())
+                    .any(|child| matches!(child.kind(), "default" | "declare"))
+            {
+                if let Some(class) = n
+                    .child_by_field_name("declaration")
+                    .filter(|child| child.kind() == "class_declaration")
+                {
+                    if let Some(name) = class.child_by_field_name("name") {
+                        facts.exported_classes.insert(text(source, name).to_owned());
+                    }
+                }
+            }
+        }
         facts.member_writes.record(source, &f);
         record_class(source, &f, &mut facts.classes);
         let operand = if TARGET_WRAPPER_KINDS.contains(&n.kind()) {
@@ -487,6 +553,73 @@ fn constructor_of(source: &str, declarator: Node) -> Option<String> {
         .flatten()
         .filter(|c| c.kind() == "identifier")
         .map(|c| text(source, c).to_string())
+}
+
+fn plain_word(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || matches!(b, b'_' | b'$'))
+        && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$'))
+}
+
+/// Source: tree-sitter-typescript 0.23.2 node-types.json, import_statement,
+/// source, import_clause, named_imports, and import_specifier.name/alias.
+fn record_named_import(source: &str, node: Node, imports: &mut HashMap<String, (usize, String)>) {
+    if node
+        .children(&mut node.walk())
+        .any(|n| matches!(n.kind(), "type" | "import_attribute"))
+    {
+        return;
+    }
+    let Some(path) = node.child_by_field_name("source") else {
+        return;
+    };
+    let literal = text(source, path);
+    let Some(stem) = literal
+        .get(1..literal.len().saturating_sub(1))
+        .and_then(|path| path.strip_prefix("./"))
+    else {
+        return;
+    };
+    if !plain_word(stem) {
+        return;
+    }
+    let Some(clause) = node
+        .named_children(&mut node.walk())
+        .find(|n| n.kind() == "import_clause")
+    else {
+        return;
+    };
+    let Some(list) = clause
+        .named_children(&mut clause.walk())
+        .find(|n| n.kind() == "named_imports")
+    else {
+        return;
+    };
+    for item in list
+        .named_children(&mut list.walk())
+        .filter(|n| n.kind() == "import_specifier")
+    {
+        if item.children(&mut item.walk()).any(|n| n.kind() == "type") {
+            continue;
+        }
+        let Some(name) = item
+            .child_by_field_name("name")
+            .filter(|n| n.kind() == "identifier")
+        else {
+            continue;
+        };
+        let local = item.child_by_field_name("alias").unwrap_or(name);
+        let imported = text(source, name);
+        let binding = text(source, local);
+        if plain_word(imported) && plain_word(binding) {
+            imports.insert(
+                binding.to_owned(),
+                (local.start_byte(), format!("{stem}::{imported}")),
+            );
+        }
+    }
 }
 
 /// Explicit access can alias or replace a prototype; the same-file inheritance
