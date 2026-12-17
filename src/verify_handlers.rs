@@ -187,3 +187,125 @@ fn parse_claims(raw: Option<&Value>) -> Result<Vec<Claim>, String> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_error(args: &Value, message: &str) {
+        let response = run_verify_codebase_changes(args);
+        assert_eq!(response["status"], "error", "{response}");
+        assert_eq!(response["reason"], "codebase_verify_failed", "{response}");
+        assert_eq!(
+            response["message"].as_str().expect("error message"),
+            message
+        );
+    }
+
+    #[test]
+    fn verify_reports_the_missing_input_path_before_opening_snapshots() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let before = dir.join("before");
+        let after = dir.join("after");
+        let repo = dir.join("repo");
+        let mut args = json!({
+            "before_graph_path": before,
+            "after_graph_path": after,
+            "codebase_path": repo,
+        });
+        assert_error(
+            &args,
+            &format!("before_graph_path does not exist: {}", before.display()),
+        );
+        std::fs::write(&before, "").unwrap();
+        assert_error(
+            &args,
+            &format!("after_graph_path does not exist: {}", after.display()),
+        );
+        std::fs::write(&after, "").unwrap();
+        std::fs::write(&repo, "").unwrap();
+        assert_error(
+            &args,
+            &format!("codebase_path is not a directory: {}", repo.display()),
+        );
+
+        args["codebase_path"] = json!("");
+        assert_error(&args, "missing required field 'codebase_path'");
+        assert_error(&json!([]), "arguments must be an object");
+    }
+
+    #[test]
+    fn verify_validates_options_before_opening_snapshots() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let before = dir.join("before");
+        let after = dir.join("after");
+        std::fs::write(&before, "").unwrap();
+        std::fs::write(&after, "").unwrap();
+        let mut args = json!({
+            "before_graph_path": before,
+            "after_graph_path": after,
+            "codebase_path": dir,
+            "base_ref": "base",
+        });
+        assert_error(&args, "provide both 'base_ref' and 'head_ref', or neither");
+        args["head_ref"] = json!(42);
+        assert_error(&args, "field 'head_ref' must be a string");
+        args["head_ref"] = json!("head");
+        args["diff"] = json!("one changed line");
+        assert_error(
+            &args,
+            "provide either 'diff' or ('base_ref', 'head_ref'), not both",
+        );
+
+        args["diff"] = Value::Null;
+        args["thresholds"] = json!({ "max_function_lines": 4 });
+        assert_error(&args, "thresholds.max_function_lines must be >= 5");
+        args["thresholds"] = json!({ "max_cognitive": 0 });
+        assert_error(&args, "thresholds.max_cognitive must be >= 1");
+        args["thresholds"] = json!({ "max_nesting_depth": 0 });
+        assert_error(&args, "thresholds.max_nesting_depth must be >= 1");
+        args["thresholds"] = json!({ "min_clone_nodes": 9 });
+        assert_error(&args, "thresholds.min_clone_nodes must be >= 10");
+        args["thresholds"] = json!({ "max_function_lines": 5, "min_clone_nodes": 10 });
+        args["doc_claims"] = json!({ "claim": "not an array" });
+        assert_error(&args, "field 'doc_claims' must be an array");
+    }
+
+    #[test]
+    fn verify_claims_preserve_user_data_and_default_only_optional_fields() {
+        let claim = json!({
+            "text": "The example declares a function.",
+            "file": "src/lib.rs",
+            "line": 1,
+            "kind": "symbol_exists",
+            "subject": "example",
+        });
+        let mut named = claim.clone();
+        named["id"] = json!("example-claim");
+        named["expected"] = json!("function");
+        let claims = parse_claims(Some(&json!([claim.clone(), named]))).unwrap();
+        assert_eq!(claims.len(), 2);
+        assert_eq!(claims[0].id, "c0");
+        assert_eq!(claims[0].text, "The example declares a function.");
+        assert_eq!(claims[0].file, "src/lib.rs");
+        assert_eq!(claims[0].line, 1);
+        assert_eq!(claims[0].kind, "symbol_exists");
+        assert_eq!(claims[0].subject, "example");
+        assert!(claims[0].expected.is_empty());
+        assert_eq!(claims[1].id, "example-claim");
+        assert_eq!(claims[1].expected, "function");
+
+        let mut invalid = claim;
+        invalid["line"] = json!(0);
+        assert_eq!(
+            parse_claims(Some(&json!([invalid]))).err().as_deref(),
+            Some("doc_claims[0].line must be a positive integer")
+        );
+        assert_eq!(
+            parse_claims(Some(&json!([42]))).err().as_deref(),
+            Some("doc_claims[0] must be an object")
+        );
+    }
+}
