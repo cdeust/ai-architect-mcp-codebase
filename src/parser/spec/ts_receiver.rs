@@ -62,6 +62,7 @@ use tree_sitter::Node;
 
 use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
 
+mod field_chain;
 mod member_write;
 use member_write::MemberWrites;
 
@@ -131,6 +132,8 @@ pub(crate) struct ReceiverScopes {
 
 #[derive(Default)]
 struct FileFacts {
+    written_field_keys: HashSet<String>,
+    unknown_field_write: bool,
     /// Every binding or write of a name in the file, sorted by start byte.
     names: HashMap<String, Vec<Occurrence>>,
     /// Call node id → (innermost, outermost) enclosing function span. Calls
@@ -170,6 +173,7 @@ struct ClassFacts {
     /// A constructor of the class returns a value (it may replace `this`).
     ctor_returns_value: bool,
     base: Base,
+    field: Option<field_chain::FieldInit>,
 }
 
 #[derive(Default)]
@@ -388,6 +392,13 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
     while let Some(f) = stack.pop() {
         visits += 1;
         let n = f.node;
+        if let Some(key) = member_write::write_key(source, &f) {
+            if let Some(key) = key {
+                facts.written_field_keys.insert(key.to_owned());
+            } else {
+                facts.unknown_field_write = true;
+            }
+        }
         if is_name_node(n) {
             let role = binding_role(&f);
             if !matches!(role, Role::Read) {
@@ -598,6 +609,7 @@ fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
     let Some(body) = class.child_by_field_name("body") else {
         return facts;
     };
+    facts.field = field_chain::field_init(source, body, facts.plain_for_inheritance);
     let mut cursor = body.walk();
     for member in body.named_children(&mut cursor) {
         if !matches!(member.kind(), "method_definition" | "comment") {

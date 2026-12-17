@@ -62,6 +62,9 @@ pub(crate) const RECEIVER_HINT_VIA_CPP_DECLARED_LOCAL_NAME: &str = "cpp-declared
 /// source: parser::spec::cpp_receiver writes it, resolver::calls::member_calls reads it.
 pub(crate) const RECEIVER_HINT_VIA_CPP_QUALIFIER: &str = "cpp-qualifier";
 
+/// A proven same-file TypeScript readonly field receiver.
+pub(crate) const RECEIVER_HINT_VIA_TS_FIELD_CHAIN: &str = "ts-field-chain";
+
 /// Objective-C `[self selector]`: the parser supplies an exact method QN
 /// only when file-local owner and class/instance dispatch are proven.
 pub(crate) const RECEIVER_HINT_VIA_OBJC_SELF: &str = "objc-self";

@@ -71,6 +71,13 @@ impl MemberWrites {
     }
 }
 
+/// Distinguish a known property write, a dynamic write, and a non-write.
+pub(super) fn write_key<'s>(source: &'s str, frame: &Frame<'_>) -> Option<Option<&'s str>> {
+    let n = frame.node;
+    (matches!(n.kind(), "member_expression" | "subscript_expression") && is_write(frame))
+        .then(|| member(source, n))
+}
+
 fn in_scope(positions: &[usize], (start, end): Span) -> bool {
     positions
         .get(positions.partition_point(|&p| p < start))
