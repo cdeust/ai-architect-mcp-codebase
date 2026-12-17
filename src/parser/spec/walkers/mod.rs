@@ -29,6 +29,7 @@ mod declarator;
 mod defs;
 mod embedded;
 mod imports;
+mod java_static;
 mod objc;
 mod rust;
 mod rust_body;
@@ -87,6 +88,8 @@ pub(crate) struct WalkCtx<'a> {
     pub(super) ts_receivers: ReceiverScopes,
     /// Issue #444. The same for the Python constructed-receiver hint.
     pub(super) py_receivers: PyReceiverScopes,
+    /// Java package, import and body facts scoped to this tree.
+    java_static: java_static::JavaStaticProofs,
 }
 
 impl<'a> WalkCtx<'a> {
@@ -109,6 +112,7 @@ impl<'a> WalkCtx<'a> {
             twins,
             ts_receivers: ReceiverScopes::default(),
             py_receivers: PyReceiverScopes::default(),
+            java_static: java_static::JavaStaticProofs::default(),
         }
     }
 }

@@ -65,3 +65,6 @@ pub(crate) const RECEIVER_HINT_VIA_CPP_QUALIFIER: &str = "cpp-qualifier";
 /// Objective-C `[self selector]`: the parser supplies an exact method QN
 /// only when file-local owner and class/instance dispatch are proven.
 pub(crate) const RECEIVER_HINT_VIA_OBJC_SELF: &str = "objc-self";
+
+/// Java method qualifier proven as an unshadowed same-package type candidate.
+pub(crate) const RECEIVER_HINT_VIA_JAVA_STATIC: &str = "java-static";

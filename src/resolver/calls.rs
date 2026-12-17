@@ -12,6 +12,7 @@ mod crate_scope;
 mod declarations;
 mod gates;
 mod includes;
+mod java_static;
 mod member_calls;
 mod reason;
 mod settle;
@@ -38,7 +39,11 @@ pub(super) fn resolve_calls(
         "MATCH (cs:CallSite) RETURN cs.id, cs.callee_name, cs.language, cs.receiver_hint, \
          cs.receiver_hint_via, cs.callee_shape",
     )?;
-    let facts = CallFacts::load(store, idx, file_imports)?;
+    let java = qr
+        .rows
+        .iter()
+        .any(|row| row.get(2).is_some_and(|lang| lang == "java"));
+    let facts = CallFacts::load(store, idx, file_imports, java)?;
     let mut resolved = 0u64;
     let mut total = 0u64;
     let mut unresolved = Vec::new();
@@ -122,6 +127,7 @@ struct CallFacts<'a> {
     callables: crate::graph_store::body_kind::CallableFacts,
     includes: IncludeGraph,
     cpp: cpp_classes::CppClasses,
+    java: java_static::JavaStatics,
 }
 
 impl<'a> CallFacts<'a> {
@@ -129,6 +135,7 @@ impl<'a> CallFacts<'a> {
         store: &GraphStore,
         idx: &'a SymbolIndex,
         file_imports: &'a HashMap<String, Vec<String>>,
+        java: bool,
     ) -> Result<Self, String> {
         // Issue #358: the facts of the latest index pass, not those of the pass
         // that parsed each file.
@@ -150,6 +157,11 @@ impl<'a> CallFacts<'a> {
             callables: store.callable_facts(),
             includes,
             cpp,
+            java: if java {
+                java_static::JavaStatics::load(store)?
+            } else {
+                Default::default()
+            },
         })
     }
 
@@ -164,6 +176,7 @@ impl<'a> CallFacts<'a> {
             callables: &self.callables,
             includes: &self.includes,
             cpp: &self.cpp,
+            java: &self.java,
         }
     }
 }
@@ -214,7 +227,10 @@ fn resolve_one_call_site(
         cpp: graph.cpp,
     };
     let resolved_before = *tally.resolved;
-    let gated = member_calls::open_call(row.language, row.callee_shape, row.receiver_hint_via)
+    let gated = graph
+        .java
+        .resolve(&ctx, &site, &file_id)
+        .or_else(|| member_calls::open_call(row.language, row.callee_shape, row.receiver_hint_via))
         .unwrap_or_else(|| resolve_single_call(&ctx, &site, &file_id));
     let at = Located {
         graph,
@@ -284,6 +300,7 @@ struct GraphContext<'a> {
     callables: &'a crate::graph_store::body_kind::CallableFacts,
     includes: &'a IncludeGraph,
     cpp: &'a cpp_classes::CppClasses,
+    java: &'a java_static::JavaStatics,
 }
 
 /// One `CallSite` scan row, grouped for the same reason as `GraphContext`.

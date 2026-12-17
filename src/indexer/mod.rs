@@ -232,11 +232,14 @@ pub fn index_codebase_with_language(
         store.require_cfg_gate_metadata()?;
         store.require_code_context_metadata()?;
         store.require_body_kind_metadata()?;
+        store.require_java_fact_columns()?;
         store.require_crate_evidence_metadata()?;
     }
     // No current marker while this index runs: a failure leaves a graph that the
     // next incremental refresh refuses (#353).
     store.clear_canonical_marker()?;
+    store.set_java_fact_form(false)?;
+    store.set_java_fact_coverage(false)?;
     // Likewise the call sites an earlier index left here: the rows marker written
     // at the end covers every row of the graph, so none may predate this index.
     store.clear_callsite_rows()?;
@@ -395,6 +398,9 @@ pub fn index_codebase_with_language(
         ));
     }
 
+    store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
+    store.set_java_fact_form(true)?;
+
     Ok(IndexResult {
         graph_path: graph_path.to_path_buf(),
         node_count,
@@ -404,6 +410,20 @@ pub fn index_codebase_with_language(
         coverage,
         cargo_facts_digest,
     })
+}
+
+fn java_facts_complete(options: &IndexOptions, coverage: &CoverageReport) -> bool {
+    matches!(
+        options.language_filter,
+        None | Some(crate::parser::Language::Java)
+    ) && coverage.files.keys().all(|p| !java_source_path(p))
+}
+
+fn java_source_path(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("java"))
 }
 
 fn relative_path(root: &Path, file: &Path) -> PathBuf {

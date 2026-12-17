@@ -289,6 +289,10 @@ fn append_method_properties(props: &mut Vec<(String, String)>, node: &parser::Ex
         "receiver_type".to_string(),
         cypher_str(&find_property(node, "receiver_type")),
     ));
+    props.push((
+        "java_static".to_owned(),
+        cypher_str(&find_property(node, "java_static")),
+    ));
     // source: implements fix — trait_name set by the parser on methods
     // inside `impl Trait for Type` blocks; resolve_implements reads it.
     props.push((
@@ -302,6 +306,10 @@ fn append_method_properties(props: &mut Vec<(String, String)>, node: &parser::Ex
 /// implements fix — `implements` CSV (derived/declared trait names) is the
 /// parallel column consumed by resolver.resolve_implements.
 fn append_bases_and_implements(props: &mut Vec<(String, String)>, node: &parser::ExtractedNode) {
+    props.push((
+        "java_owner".to_owned(),
+        cypher_str(&find_property(node, "java_owner")),
+    ));
     props.push((
         "bases".to_string(),
         cypher_str(&find_property(node, "bases")),

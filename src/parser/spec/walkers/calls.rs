@@ -58,6 +58,17 @@ pub(super) fn emit_call_sites(spec: &LangSpec, ctx: &mut WalkCtx, n: Node, calle
                 .constructed_receiver_properties(ctx.source, n),
         );
     }
+    if spec.language == Language::Java && !n.has_error() {
+        if let Some(owner) = super::java_static::written_type(&mut ctx.java_static, ctx.source, n) {
+            entry.properties.extend([
+                ("receiver_hint".to_owned(), owner),
+                (
+                    "receiver_hint_via".to_owned(),
+                    crate::graph_store::RECEIVER_HINT_VIA_JAVA_STATIC.to_owned(),
+                ),
+            ]);
+        }
+    }
     push_call(ctx, entry, caller_qn);
     for extra in spec
         .conventions
