@@ -65,6 +65,7 @@ pub struct SemanticDiffOutcome {
     pub verdict: &'static str,
     pub report: Value,
     pub(crate) added_nodes: Vec<(String, String)>,
+    pub(crate) new_cycles: Vec<String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -147,6 +148,7 @@ fn diff_snapshots(
         verdict,
         report,
         added_nodes: node_diff.added,
+        new_cycles,
     })
 }
 
@@ -226,10 +228,13 @@ type EdgeSet = HashSet<EdgeTriple>;
 fn collect_edges(store: &GraphStore) -> Result<EdgeSet, String> {
     let mut out: EdgeSet = HashSet::new();
     for &(rel, from_label, to_label) in REL_TABLES {
-        // Preserve the qualified-name projection explicitly. File/process and
-        // other non-symbol tables do not declare this property; their absence
-        // from the projection is intentional, unlike a failed eligible query.
-        if !crate::graph_store::label_declares_column(from_label, "qualified_name")
+        // Only diff edges whose endpoints belong to DIFFABLE_LABELS (and
+        // declare `qualified_name`). Structural edges like
+        // `HasVariant_Enum_Variant` point to `Variant` nodes outside
+        // `DIFFABLE_LABELS` and must never be counted as dangling references.
+        if !DIFFABLE_LABELS.contains(&from_label)
+            || !DIFFABLE_LABELS.contains(&to_label)
+            || !crate::graph_store::label_declares_column(from_label, "qualified_name")
             || !crate::graph_store::label_declares_column(to_label, "qualified_name")
         {
             continue;

@@ -7,19 +7,20 @@
 //! and optional anchored `doc_claims` verification into one canonical verdict
 //! (`pass | simplify_recommended | block`) with zero LLM calls and zero writes.
 
+mod ast_kinds;
 mod ast_metrics;
 mod dead_code;
 pub mod schema;
 mod touched;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
 use crate::doc_claims::{self, Claim, Verdict as DocVerdict};
 use crate::git_diff::{self, RefRange};
-use crate::graph_store::GraphStore;
+use crate::graph_store::{GraphStore, NODE_FUNCTION, NODE_METHOD};
 use crate::language_provider::extract_file_prefix;
 use crate::security_gates;
 use crate::semantic_diff::{self, SemanticDiffArgs};
@@ -80,9 +81,15 @@ pub fn verify(
         "deterministic".to_string(),
     )?;
 
+    let change_scope_complete = has_diff || has_refs;
     let added_symbols = &sem.added_nodes;
-    let (changed_files, changed_symbols) =
-        collect_changed_scope(before_store, after_store, opts, added_symbols)?;
+    let (changed_files, changed_symbols) = collect_changed_scope(
+        before_store,
+        after_store,
+        opts,
+        added_symbols,
+        change_scope_complete,
+    )?;
 
     let sec = security_gates::check_gates(after_store, &changed_symbols)?;
     let god_delta = compute_god_node_delta(before_store, after_store)?;
@@ -158,17 +165,21 @@ pub fn verify(
         files_skipped,
     };
 
-    let (verdict, reasons) = decide_verdict(
-        &semantic_summary,
-        &security_summary,
-        &simplification,
-        doc_summary.as_ref(),
-        &opts.thresholds,
-    );
+    let multi_node_new_cycles = sem.new_cycles.iter().filter(|c| c.contains(',')).count();
+    let (verdict, reasons) = decide_verdict(&VerdictInput {
+        sem: &semantic_summary,
+        multi_node_new_cycles,
+        sec: &security_summary,
+        simp: &simplification,
+        docs: doc_summary.as_ref(),
+        thresholds: &opts.thresholds,
+        change_scope_complete,
+    });
 
     let report = CodebaseVerifyReport {
         schema_version: VERIFY_SCHEMA_VERSION.to_string(),
         verdict,
+        change_scope_complete,
         reasons,
         thresholds: opts.thresholds.clone(),
         changed_files,
@@ -195,13 +206,26 @@ pub fn verify(
     })
 }
 
-fn decide_verdict(
-    sem: &VerifySemanticSummary,
-    sec: &VerifySecuritySummary,
-    simp: &VerifySimplificationFindings,
-    docs: Option<&VerifyDocClaimsSummary>,
-    thresholds: &SimplificationThresholds,
-) -> (VerifyVerdict, Vec<String>) {
+struct VerdictInput<'a> {
+    sem: &'a VerifySemanticSummary,
+    multi_node_new_cycles: usize,
+    sec: &'a VerifySecuritySummary,
+    simp: &'a VerifySimplificationFindings,
+    docs: Option<&'a VerifyDocClaimsSummary>,
+    thresholds: &'a SimplificationThresholds,
+    change_scope_complete: bool,
+}
+
+fn decide_verdict(input: &VerdictInput<'_>) -> (VerifyVerdict, Vec<String>) {
+    let VerdictInput {
+        sem,
+        multi_node_new_cycles,
+        sec,
+        simp,
+        docs,
+        thresholds,
+        change_scope_complete,
+    } = *input;
     let mut block_reasons = Vec::new();
     if sem.dangling_references > 0 {
         block_reasons.push(format!(
@@ -209,10 +233,9 @@ fn decide_verdict(
             sem.dangling_references
         ));
     }
-    if sem.new_cycles > 0 {
+    if multi_node_new_cycles > 0 {
         block_reasons.push(format!(
-            "semantic_diff detected {} new dependency cycle(s)",
-            sem.new_cycles
+            "semantic_diff detected {multi_node_new_cycles} new multi-node dependency cycle(s)"
         ));
     }
     if !sec.gates_passed {
@@ -228,6 +251,11 @@ fn decide_verdict(
                 d.contradicted.len()
             ));
         }
+    }
+    if !change_scope_complete {
+        block_reasons.push(
+            "no 'diff' or 'base_ref'+'head_ref' selector provided: cannot verify existing symbols whose line spans and graph properties did not change".to_string(),
+        );
     }
     if !block_reasons.is_empty() {
         return (VerifyVerdict::Block, block_reasons);
@@ -272,6 +300,7 @@ fn collect_changed_scope(
     after_store: &GraphStore,
     opts: &VerifyOptions<'_>,
     added_symbols: &[(String, String)],
+    change_scope_complete: bool,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let mut files = BTreeSet::new();
     let mut symbols = BTreeSet::new();
@@ -312,9 +341,68 @@ fn collect_changed_scope(
             }
             symbols.insert(s.qualified_name);
         }
+    } else if !change_scope_complete {
+        // Without a diff/ref selector we still capture graph-observable
+        // callable modifications (e.g. an existing safe function becoming
+        // `unsafe`, changing visibility, or changing line span) while
+        // `decide_verdict` fails closed rather than returning `pass`.
+        for qn in collect_graph_modified_callables(before_store, after_store)? {
+            if let Some(f) = extract_file_prefix(&qn) {
+                files.insert(f);
+            }
+            symbols.insert(qn);
+        }
     }
 
     Ok((files.into_iter().collect(), symbols.into_iter().collect()))
+}
+
+type CallableFingerprints = BTreeMap<String, BTreeSet<(String, String, String, String)>>;
+
+fn collect_graph_modified_callables(
+    before_store: &GraphStore,
+    after_store: &GraphStore,
+) -> Result<Vec<String>, String> {
+    let before = load_callable_fingerprints(before_store)?;
+    let after = load_callable_fingerprints(after_store)?;
+    let mut modified = Vec::new();
+    for (qn, after_fp) in &after {
+        if let Some(before_fp) = before.get(qn) {
+            if before_fp != after_fp {
+                modified.push(qn.clone());
+            }
+        }
+    }
+    Ok(modified)
+}
+
+fn load_callable_fingerprints(store: &GraphStore) -> Result<CallableFingerprints, String> {
+    let mut map: CallableFingerprints = BTreeMap::new();
+    for label in [NODE_FUNCTION, NODE_METHOD] {
+        let with_unsafe = format!(
+            "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, n.is_unsafe"
+        );
+        let qr = match store.execute_query(&with_unsafe) {
+            Ok(res) => res,
+            Err(e) if e.contains("is_unsafe") || e.contains("Cannot find property") => store
+                .execute_query(&format!(
+                    "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, 'false'"
+                ))
+                .map_err(|e2| format!("simplification: callable fingerprints: {e2}"))?,
+            Err(e) => return Err(format!("simplification: callable fingerprints: {e}")),
+        };
+        for row in &qr.rows {
+            if row.len() >= 5 && !row[0].is_empty() {
+                map.entry(row[0].clone()).or_default().insert((
+                    row[1].clone(),
+                    row[2].clone(),
+                    row[3].clone(),
+                    row[4].clone(),
+                ));
+            }
+        }
+    }
+    Ok(map)
 }
 
 fn compute_god_node_delta(
@@ -374,3 +462,5 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_extra;

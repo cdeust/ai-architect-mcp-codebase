@@ -2,12 +2,14 @@
 //! guarded by entrypoints, visibility, trait dispatch, and unresolved call sites.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use crate::graph_store::{
     cypher_str, label_declares_column, GraphStore, NODE_CALL_SITE, NODE_FUNCTION, NODE_METHOD,
     REL_TABLES,
 };
 use crate::language_provider::extract_file_prefix;
+use crate::parser::Language;
 
 use super::schema::DeadSymbolFinding;
 
@@ -69,6 +71,7 @@ pub(super) fn find_new_dead_symbols(
 struct SymbolMeta {
     name: String,
     visibility: String,
+    language: String,
     entry_kind: String,
     code_context: String,
     trait_name: String,
@@ -87,9 +90,20 @@ fn is_externally_reachable(meta: &SymbolMeta) -> bool {
     }
     if matches!(
         meta.visibility.as_str(),
-        "pub" | "public" | "export" | "open" | "exported"
+        "pub" | "public" | "export" | "open" | "exported" | "protected"
     ) {
         return true;
+    }
+    if meta.visibility.is_empty() {
+        // Language-specific default visibility:
+        // - Rust and TS/JS record empty visibility for module-private items.
+        // - Python records empty visibility for public names/dunders (and
+        //   "private" for underscore-prefixed names).
+        // - Ruby records no static visibility (private/protected are runtime).
+        // - Any other language with unrecorded visibility defaults safe.
+        if !matches!(meta.language.as_str(), "rust" | "typescript" | "javascript") {
+            return true;
+        }
     }
     if !meta.trait_name.is_empty() {
         return true;
@@ -102,14 +116,27 @@ fn load_symbol_metas(store: &GraphStore, label: &str, qn: &str) -> Result<Vec<Sy
     let has_entry = label_declares_column(label, "entry_kind");
     let has_trait = label_declares_column(label, "trait_name");
     let has_ctx = label_declares_column(label, "code_context");
+    let has_lang = label_declares_column(label, "language");
 
     let entry_col = if has_entry { "n.entry_kind" } else { "''" };
     let trait_col = if has_trait { "n.trait_name" } else { "''" };
     let ctx_col = if has_ctx { "n.code_context" } else { "''" };
+    let lang_col = if has_lang { "n.language" } else { "''" };
+
+    let fallback_lang = extract_file_prefix(qn)
+        .and_then(|f| {
+            Path::new(&f)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_string)
+        })
+        .and_then(|ext| Language::from_extension(&ext))
+        .map(|l| l.as_str().to_string())
+        .unwrap_or_default();
 
     let cypher = format!(
         "MATCH (n:{label}) WHERE n.qualified_name = {} \
-         RETURN n.name, n.visibility, {entry_col}, {ctx_col}, {trait_col}, n.start_line",
+         RETURN n.name, n.visibility, {lang_col}, {entry_col}, {ctx_col}, {trait_col}, n.start_line",
         cypher_str(qn)
     );
     let qr = store
@@ -117,16 +144,23 @@ fn load_symbol_metas(store: &GraphStore, label: &str, qn: &str) -> Result<Vec<Sy
         .map_err(|e| format!("simplification: read symbol metadata: {e}"))?;
     let mut out = Vec::new();
     for row in &qr.rows {
-        if row.len() < 6 {
+        if row.len() < 7 {
             continue;
         }
+        let raw_lang = row[2].trim().to_ascii_lowercase();
+        let language = if raw_lang.is_empty() {
+            fallback_lang.clone()
+        } else {
+            raw_lang
+        };
         out.push(SymbolMeta {
             name: row[0].trim().to_string(),
             visibility: row[1].trim().to_ascii_lowercase(),
-            entry_kind: row[2].trim().to_string(),
-            code_context: row[3].trim().to_ascii_lowercase(),
-            trait_name: row[4].trim().to_string(),
-            start_line: row[5].trim().parse::<u32>().ok().filter(|&l| l > 0),
+            language,
+            entry_kind: row[3].trim().to_string(),
+            code_context: row[4].trim().to_ascii_lowercase(),
+            trait_name: row[5].trim().to_string(),
+            start_line: row[6].trim().parse::<u32>().ok().filter(|&l| l > 0),
         });
     }
     out.sort_by(|a, b| a.start_line.cmp(&b.start_line).then(a.name.cmp(&b.name)));

@@ -110,10 +110,20 @@ fn verify_codebase_changes_answers_deterministically_over_stdio() {
     );
     assert_eq!(a["status"], "ok", "after analyze failed: {a}");
 
+    let diff = "\
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1 +1,2 @@
+-pub fn main_entry(x: i32) -> i32 { x + 1 }
++pub fn main_entry(x: i32) -> i32 { x + 2 }
++fn unused_private_fn(y: i32) -> i32 { y * 3 }
+";
     let args = json!({
         "before_graph_path": before_out.join("graph").to_string_lossy(),
         "after_graph_path": after_out.join("graph").to_string_lossy(),
-        "codebase_path": after_repo.to_string_lossy()
+        "codebase_path": after_repo.to_string_lossy(),
+        "diff": diff
     });
     let first = call_tool(
         &mut stdin,
@@ -174,7 +184,8 @@ fn verify_codebase_changes_answers_deterministically_over_stdio() {
         json!({
             "before_graph_path": before_out.join("graph").to_string_lossy(),
             "after_graph_path": after_out.join("graph").to_string_lossy(),
-            "codebase_path": after_repo.to_string_lossy()
+            "codebase_path": after_repo.to_string_lossy(),
+            "diff": diff
         }),
     );
     assert_eq!(

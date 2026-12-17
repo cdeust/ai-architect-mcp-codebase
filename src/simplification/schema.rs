@@ -83,6 +83,7 @@ impl VerifyVerdict {
 pub struct CodebaseVerifyReport {
     pub schema_version: String,
     pub verdict: VerifyVerdict,
+    pub change_scope_complete: bool,
     pub reasons: Vec<String>,
     pub thresholds: SimplificationThresholds,
     pub changed_files: Vec<String>,

@@ -14,6 +14,11 @@ use crate::parser::{
     grammar_for, parse_tree_too_deep, parse_with_timeout, Language, MAX_PARSE_BYTES, MAX_TREE_DEPTH,
 };
 
+use super::ast_kinds::{
+    is_callable_definition, is_clone_candidate_kind, is_comment_kind, is_flat_branch,
+    is_logical_binary, is_nested_callable, is_nesting_branch, is_standalone_function_item,
+    normalized_kind,
+};
 use super::schema::{CloneGroup, CloneOccurrence};
 
 /// Structural metrics for one function or method span.
@@ -271,7 +276,8 @@ fn collect_subtree_hashes(
 fn find_node_for_span<'a>(root: Node<'a>, start_line: u32, end_line: u32) -> Option<Node<'a>> {
     let target_start = start_line.saturating_sub(1) as usize;
     let target_end = end_line.saturating_sub(1) as usize;
-    let mut best: Option<(usize, Node<'a>)> = None;
+    let mut best_callable: Option<(usize, Node<'a>)> = None;
+    let mut best_any: Option<(usize, Node<'a>)> = None;
     let mut stack = vec![root];
 
     while let Some(node) = stack.pop() {
@@ -281,134 +287,22 @@ fn find_node_for_span<'a>(root: Node<'a>, start_line: u32, end_line: u32) -> Opt
             continue;
         }
         let span = ne.saturating_sub(ns);
-        if best.is_none_or(|(best_span, _)| span <= best_span) {
-            best = Some((span, node));
+        // Use strict `<` so outermost callable/enclosing node wins on a
+        // single-line function where every descendant has `span == 0`.
+        if is_callable_definition(node.kind()) {
+            if best_callable.is_none_or(|(best_span, _)| span < best_span) {
+                best_callable = Some((span, node));
+            }
+        } else if best_any.is_none_or(|(best_span, _)| span < best_span) {
+            best_any = Some((span, node));
         }
         let mut cursor = node.walk();
-        for child in node.named_children(&mut cursor) {
+        let children: Vec<Node<'a>> = node.named_children(&mut cursor).collect();
+        for child in children.into_iter().rev() {
             stack.push(child);
         }
     }
-    best.map(|(_, n)| n)
-}
-
-fn is_nesting_branch(kind: &str) -> bool {
-    matches!(
-        kind,
-        "if_expression"
-            | "if_statement"
-            | "for_expression"
-            | "for_statement"
-            | "for_in_statement"
-            | "enhanced_for_statement"
-            | "while_expression"
-            | "while_statement"
-            | "do_statement"
-            | "loop_expression"
-            | "match_expression"
-            | "switch_expression"
-            | "switch_statement"
-            | "try_statement"
-            | "catch_clause"
-            | "except_clause"
-            | "conditional_expression"
-            | "ternary_expression"
-    )
-}
-
-fn is_flat_branch(kind: &str) -> bool {
-    matches!(
-        kind,
-        "else_clause"
-            | "elif_clause"
-            | "match_arm"
-            | "switch_case"
-            | "case_statement"
-            | "case_clause"
-            | "communication_case"
-            | "when_entry"
-            | "rescue"
-    )
-}
-
-fn is_logical_binary(kind: &str, node: Node, source: &str) -> bool {
-    if !matches!(
-        kind,
-        "binary_expression" | "boolean_operator" | "logical_expression"
-    ) {
-        return false;
-    }
-    if let Some(op) = node.child_by_field_name("operator") {
-        let text = source.get(op.byte_range()).unwrap_or("");
-        return matches!(text, "&&" | "||" | "and" | "or");
-    }
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        if !child.is_named() {
-            let text = source.get(child.byte_range()).unwrap_or("");
-            if matches!(text, "&&" | "||" | "and" | "or") {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn is_nested_callable(kind: &str) -> bool {
-    matches!(
-        kind,
-        "closure_expression"
-            | "arrow_function"
-            | "lambda"
-            | "lambda_expression"
-            | "function_expression"
-    )
-}
-
-fn is_standalone_function_item(kind: &str) -> bool {
-    matches!(
-        kind,
-        "function_item"
-            | "function_definition"
-            | "function_declaration"
-            | "method_declaration"
-            | "method_definition"
-    )
-}
-
-fn is_comment_kind(kind: &str) -> bool {
-    kind.contains("comment")
-}
-
-fn is_clone_candidate_kind(kind: &str) -> bool {
-    matches!(
-        kind,
-        "function_item"
-            | "function_definition"
-            | "function_declaration"
-            | "method_declaration"
-            | "method_definition"
-            | "block"
-            | "statement_block"
-            | "compound_statement"
-            | "if_expression"
-            | "if_statement"
-            | "match_expression"
-            | "for_expression"
-            | "for_statement"
-            | "while_expression"
-            | "while_statement"
-    )
-}
-
-fn normalized_kind(kind: &str) -> &str {
-    if kind.contains("identifier") || kind == "field_identifier" || kind == "type_identifier" {
-        "ID"
-    } else if kind.contains("literal") || kind == "string" || kind == "integer" || kind == "float" {
-        "LIT"
-    } else {
-        kind
-    }
+    best_callable.or(best_any).map(|(_, n)| n)
 }
 
 fn short_hex(bytes: &[u8; 32]) -> String {

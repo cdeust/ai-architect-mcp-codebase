@@ -23,6 +23,15 @@ fn build_snapshot(tmp: &Path, name: &str, src_lib: &str) -> (PathBuf, PathBuf) {
     (repo, graph)
 }
 
+const LIB_DIFF: &str = "\
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1 +1,2 @@
++pub fn entry(x: i32) -> i32 { double_it(x) }
++fn double_it(x: i32) -> i32 { x * 2 }
+";
+
 #[test]
 fn clean_change_returns_pass_verdict() {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -41,7 +50,7 @@ fn clean_change_returns_pass_verdict() {
             before_graph_path: &before_graph,
             after_graph_path: &after_graph,
             codebase_path: &after_repo,
-            diff_text: None,
+            diff_text: Some(LIB_DIFF),
             base_ref: None,
             head_ref: None,
             doc_claims: Vec::new(),
@@ -50,6 +59,7 @@ fn clean_change_returns_pass_verdict() {
     )
     .expect("verify");
 
+    assert!(res.report.change_scope_complete);
     assert_eq!(res.report.verdict, VerifyVerdict::Pass);
     assert!(res.report.simplification.complexity_findings.is_empty());
     assert!(res.report.simplification.dead_symbols.is_empty());
@@ -96,7 +106,7 @@ pub fn overly_complex(x: i32, a: bool, b: bool) -> i32 {
             before_graph_path: &before_graph,
             after_graph_path: &after_graph,
             codebase_path: &after_repo,
-            diff_text: None,
+            diff_text: Some(LIB_DIFF),
             base_ref: None,
             head_ref: None,
             doc_claims: Vec::new(),
@@ -172,7 +182,7 @@ fn forgotten_dead_helper(v: i32) -> i32 {
             before_graph_path: &before_graph,
             after_graph_path: &after_graph,
             codebase_path: &after_repo,
-            diff_text: None,
+            diff_text: Some(LIB_DIFF),
             base_ref: None,
             head_ref: None,
             doc_claims: Vec::new(),
