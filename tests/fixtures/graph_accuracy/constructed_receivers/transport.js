@@ -35,3 +35,36 @@ export function queueShadowed(SpareVan) {
   const carrier = (new SpareVan());
   return carrier.dispatch();
 }
+
+class ExpressVan extends ParcelVan {}
+class PriorityVan extends ExpressVan {
+  dispatch() { return 4; }
+}
+class RoutedPriorityVan extends PriorityVan {}
+class CustomVan extends ParcelVan {
+  dispatch = () => 5;
+}
+export function queueInherited() {
+  const carrier = new ExpressVan();
+  return carrier.dispatch();
+}
+export function queueNearestOverride() {
+  const carrier = new RoutedPriorityVan();
+  return carrier.dispatch();
+}
+export function queueCustomField() {
+  const carrier = new CustomVan();
+  return carrier.dispatch();
+}
+
+class FieldRoot {
+  dispatch = () => 6;
+}
+class FieldMiddle extends FieldRoot {
+  dispatch() { return 7; }
+}
+class FieldLeaf extends FieldMiddle {}
+export function queueAncestorField() {
+  const carrier = new FieldLeaf();
+  return carrier.dispatch();
+}

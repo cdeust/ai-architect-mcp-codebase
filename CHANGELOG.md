@@ -41,6 +41,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **TypeScript and JavaScript find an inherited method in a plain same-file class chain (#444).** For a local receiver initialized with a proven constructor, the nearest base's ordinary method is used when the receiver class has no declaration of that member. The entire ancestry must be plain, even above the declaring method: fields, accessors and explicit constructors decline the added proof, as do imported bases and source-visible prototype access, including destructuring, unknown computed keys and direct Reflect.get.
+
 - **Java calls distinguish a proven static owner from another class's homonymous method (#444).** The first cross-file slice covers a direct return of a zero-argument static method on an unshadowed type from the same package and source directory. The graph needs complete Java extraction, one owner and one declaration; an incomplete graph or an ambiguous proof does not earn an edge. Existing indexes remain readable and use a full rebuild before admitting the new evidence.
 
 - **Objective-C resolves ordinary `self` sends through explicit classes in the same file (#444).** Unary and keyword selectors bind to a unique definition with the same class/instance dispatch, in the caller’s class or along an unambiguous local superclass chain. A reassigned `self`, an unproven override or an ambiguous class does not fall back to a selector-only guess.

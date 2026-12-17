@@ -35,6 +35,14 @@ fn assert_constructor_receiver_truth(file: &str, body: &str) {
     // constructors and shadowed class names do not prove a concrete method.
     let expected = BTreeSet::from([
         (
+            format!("{file}::queueInherited"),
+            format!("{file}::ParcelVan::dispatch"),
+        ),
+        (
+            format!("{file}::queueNearestOverride"),
+            format!("{file}::PriorityVan::dispatch"),
+        ),
+        (
             format!("{file}::queueParenthesized"),
             format!("{file}::ParcelVan::dispatch"),
         ),
