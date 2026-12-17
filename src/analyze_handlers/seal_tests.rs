@@ -255,3 +255,64 @@ fn python_import_coverage_changes_retract_edges_even_without_touched_files() {
     assert_eq!(targets(), expected);
     assert!(reused(&analyze_python()));
 }
+
+#[cfg(unix)]
+#[test]
+fn competing_symlink_is_not_followed_and_retracts_a_warm_python_edge() {
+    use crate::graph_store::GraphStore;
+    use std::os::unix::fs::symlink;
+
+    let (repo, out, _keep) = fixture();
+    let package = repo.join("pkg");
+    let other_package = repo.join("ordinary_package");
+    fs::create_dir(&package).unwrap();
+    fs::create_dir(&other_package).unwrap();
+    let worker = "class Worker:\n    def run(self):\n        return 1\n";
+    fs::write(other_package.join("__init__.py"), worker).unwrap();
+    fs::write(package.join("__init__.py"), "").unwrap();
+    fs::write(package.join("workers.py"), worker).unwrap();
+    fs::write(
+        package.join("caller.py"),
+        "from .workers import Worker\ndef go():\n    w = Worker()\n    return w.run()\n",
+    )
+    .unwrap();
+    let analyze_python = || analyze(&repo, &out, json!({ "language": "python" }));
+    let graph_rows = |query| {
+        GraphStore::open_for_cache(&out.join("graph"))
+            .unwrap()
+            .execute_query(query)
+            .unwrap()
+            .rows
+    };
+    let targets = || {
+        graph_rows(concat!(
+            "MATCH (c:CallSite)-[:Calls_CallSite_Method]->(m:Method) ",
+            "WHERE starts_with(c.id, 'pkg/caller.py::go::call@') AND c.callee_name = 'w.run' ",
+            "RETURN m.qualified_name"
+        ))
+    };
+    let expected = vec![vec!["pkg/workers.py::Worker::run".to_owned()]];
+    assert!(!reused(&analyze_python()));
+    assert_eq!(targets(), expected);
+    assert!(reused(&analyze_python()));
+
+    symlink(&other_package, package.join("unrelated")).unwrap();
+    analyze_python();
+    assert_eq!(targets(), expected);
+    symlink(&other_package, package.join("workers")).unwrap();
+    let resp = analyze_python();
+    assert_eq!(resp["index"]["files_reparsed"], 0, "{resp}");
+    assert!(targets().is_empty(), "{resp}");
+    assert!(!reused(&resp), "{resp}");
+    assert!(
+        graph_rows("MATCH (f:File) WHERE f.path = 'pkg/workers/__init__.py' RETURN f.path")
+            .is_empty()
+    );
+    assert!(reused(&analyze_python()));
+
+    fs::remove_file(package.join("workers")).unwrap();
+    let resp = analyze_python();
+    assert_eq!(resp["index"]["files_reparsed"], 0, "{resp}");
+    assert!(!reused(&resp), "{resp}");
+    assert_eq!(targets(), expected);
+}

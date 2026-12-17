@@ -163,7 +163,7 @@ fn emit_def(
                         .proves_imported_target(ctx.source, node, class, &name)
                 })
             {
-                props.push(("python_import_target".to_owned(), "direct".to_owned()));
+                props.push(("python_import_target".to_owned(), "direct-v2".to_owned()));
             }
             props.push(("receiver_type".to_string(), class_qn.to_string()));
             ctx.nodes.push(ExtractedNode {

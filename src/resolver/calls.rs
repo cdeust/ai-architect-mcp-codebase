@@ -164,7 +164,7 @@ impl<'a> CallFacts<'a> {
             includes,
             cpp,
             python: if python {
-                python_imported::PythonMethods::load(store)?
+                python_imported::PythonMethods::load(store, idx)?
             } else {
                 Default::default()
             },

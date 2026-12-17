@@ -47,8 +47,8 @@ use std::io::Read;
 use std::path::Path;
 
 /// The seal's format; a seal of another version is not read.
-// Revision 4 withdraws claims inferred from absolute Python imports.
-const SCHEMA: u64 = 4;
+// Revision 5 invalidates analyses predating the strengthened Python witness.
+const SCHEMA: u64 = 5;
 
 /// A seal holds four digests and three small blocks of counts: well under a
 /// kilobyte. Over this bound it is not read, and the phases run.

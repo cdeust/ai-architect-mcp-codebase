@@ -26,7 +26,7 @@ pub(crate) fn unavailable_paths<'a>(
     {
         return None;
     }
-    Some(
+    let raw =
         coverage
             .pruned_dirs
             .keys()
@@ -34,9 +34,34 @@ pub(crate) fn unavailable_paths<'a>(
             .chain(coverage.files.iter().filter_map(|(path, gap)| {
                 (gap.kind == CoverageKind::Skipped && gap.detail == UNREADABLE_WALK_DETAIL)
                     .then_some(path.as_str())
-            }))
+            }));
+    Some(
+        raw.flat_map(|path| [Some(path), binary_module_stem(path)].into_iter().flatten())
             .collect(),
     )
+}
+
+/// A conventional bytecode or extension file that could compete with a .py
+/// module, without assuming the target interpreter's platform or ABI suffix.
+/// `pkg/mod.<abi>.so` competes at `pkg/mod`, and `pkg/mod/__init__.pyd` at
+/// the same package path. This is a conservative name check, not a loader.
+pub(crate) fn binary_module_stem(path: &str) -> Option<&str> {
+    let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let (base, extension) = name.rsplit_once('.')?;
+    let stem = if extension.eq_ignore_ascii_case("pyc") {
+        base
+    } else if extension.eq_ignore_ascii_case("so") || extension.eq_ignore_ascii_case("pyd") {
+        base.split('.').next()?
+    } else {
+        return None;
+    };
+    if stem.is_empty() || stem.contains('.') {
+        return None;
+    }
+    if stem == "__init__" && !parent.is_empty() {
+        return Some(parent);
+    }
+    Some(&path[..path.len() - name.len() + stem.len()])
 }
 
 #[cfg(test)]

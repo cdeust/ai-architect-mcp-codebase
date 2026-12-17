@@ -243,3 +243,89 @@ fn direct_relative_import_retracts_and_recovers_when_target_changes() {
     };
     assert!(error.contains("Python import receiver facts"), "{error}");
 }
+
+#[test]
+fn an_aliased_import_declines_a_visibly_replaced_original_export() {
+    let (store, _res, _root) = index_and_resolve(
+        "aliased_export_rebinding",
+        &[
+            ("pkg/__init__.py", ""),
+            ("pkg/workers.py", WORKERS),
+            (
+                "pkg/changed.py",
+                concat!(
+                    "from . import workers\n",
+                    "class Replacement:\n    def run(self, n):\n        return n + 1\n",
+                    "workers.Worker = Replacement\n",
+                    "from .workers import Worker as Chosen\n",
+                    "def go():\n    w = Chosen()\n    return w.run(3)\n"
+                ),
+            ),
+            (
+                "pkg/plain.py",
+                "from .workers import Worker as Chosen\ndef go():\n    w = Chosen()\n    return w.run(3)\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        sites_of(&store, "pkg/changed.py::go", "w.run"),
+        vec![("false".to_owned(), String::new())]
+    );
+    assert_eq!(
+        sites_of(&store, "pkg/plain.py::go", "w.run"),
+        vec![("true".to_owned(), "pkg/workers.py::Worker::run".to_owned())]
+    );
+}
+
+#[test]
+fn oversized_package_and_binary_candidates_decline_only_the_competing_name() {
+    use ai_architect_mcp::{indexer::IndexOptions, parser::Language};
+
+    let root = tempfile::tempdir().unwrap().keep_managed();
+    let source = root.join("source");
+    fs::create_dir_all(source.join("pkg/large")).unwrap();
+    let write = |path: &str, text: &str| fs::write(source.join(path), text).unwrap();
+    write("pkg/__init__.py", "");
+    for stem in ["large", "native", "compiled", "unrelated"] {
+        write(&format!("pkg/{stem}.py"), WORKERS);
+        write(
+            &format!("pkg/{stem}_client.py"),
+            &format!(
+                "from .{stem} import Worker\ndef go():\n    w = Worker()\n    return w.run(3)\n"
+            ),
+        );
+    }
+    fs::File::create(source.join("pkg/large/__init__.py"))
+        .unwrap()
+        .set_len(10_485_761)
+        .unwrap();
+    // Name-only opaque fixtures: the index never executes either artifact.
+    write("pkg/native.cpython-test.so", "");
+    write("pkg/compiled.pyc", "");
+    write("pkg/other.pyd", "");
+    for (tag, language_filter) in [("all", None), ("python", Some(Language::Python))] {
+        let options = IndexOptions {
+            language_filter,
+            ..Default::default()
+        };
+        let graph = root.join(tag);
+        indexer::index_codebase_with_language(&source, &graph, &options).unwrap();
+        let store = GraphStore::open_or_create(&graph).unwrap();
+        resolver::resolve_graph(&store).unwrap();
+        for stem in ["large", "native", "compiled"] {
+            assert_eq!(
+                sites_of(&store, &format!("pkg/{stem}_client.py::go"), "w.run"),
+                vec![("false".to_owned(), String::new())],
+                "{tag}/{stem}"
+            );
+        }
+        assert_eq!(
+            sites_of(&store, "pkg/unrelated_client.py::go", "w.run"),
+            vec![(
+                "true".to_owned(),
+                "pkg/unrelated.py::Worker::run".to_owned()
+            )],
+            "{tag}",
+        );
+    }
+}

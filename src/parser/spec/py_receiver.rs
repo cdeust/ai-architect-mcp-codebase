@@ -189,8 +189,7 @@ impl PyReceiverScopes {
                 .cached_method_owner(ty, method)
                 .map(|owner| (owner, RECEIVER_HINT_VIA_CONSTRUCTED));
         }
-        let import = facts.direct_import(ty, method)?;
-        let origin = import.origin();
+        let origin = facts.direct_import_origin(ty, method)?;
         Some((origin, RECEIVER_HINT_VIA_PY_DIRECT_IMPORT))
     }
 

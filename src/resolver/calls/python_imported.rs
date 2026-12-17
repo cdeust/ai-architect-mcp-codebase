@@ -4,6 +4,7 @@
 use super::reason::Gated;
 use super::*;
 use crate::graph_store::RECEIVER_HINT_VIA_PY_DIRECT_IMPORT;
+use crate::indexer::python_import_coverage::binary_module_stem;
 use std::collections::HashSet;
 
 #[derive(Default)]
@@ -13,11 +14,11 @@ pub(super) struct PythonMethods {
 }
 
 impl PythonMethods {
-    pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
-        let Some(unavailable_paths) = store.python_import_unavailable_paths() else {
+    pub(super) fn load(store: &GraphStore, idx: &SymbolIndex) -> Result<Self, String> {
+        let Some(mut unavailable_paths) = store.python_import_unavailable_paths() else {
             return Ok(Self::default());
         };
-        let query = "MATCH (m:Method) WHERE m.language = 'python' AND m.python_import_target = 'direct' RETURN m.qualified_name";
+        let query = "MATCH (m:Method) WHERE m.language = 'python' AND m.python_import_target = 'direct-v2' RETURN m.qualified_name";
         let targets = store
             .execute_query(query)?
             .rows
@@ -27,6 +28,13 @@ impl PythonMethods {
                 Some(qn)
             })
             .collect();
+        unavailable_paths.extend(
+            idx.by_qn
+                .values()
+                .filter(|node| node.label == "File")
+                .filter_map(|node| binary_module_stem(&node.qualified_name))
+                .map(str::to_owned),
+        );
         Ok(Self {
             targets,
             unavailable_paths,
@@ -59,7 +67,7 @@ impl PythonMethods {
         site: &CallSite<'_>,
         caller_file: &str,
     ) -> Option<&'a SymbolEntry> {
-        let (module, class) = site.receiver_hint.split_once("::")?;
+        let (module, class) = site.receiver_hint.strip_prefix("v2::")?.split_once("::")?;
         // A flat corpus cannot say which module an absolute import names:
         // built-in, frozen and earlier path entries can beat its .py file.
         // An explicit relative name qualifies the lookup within the caller's

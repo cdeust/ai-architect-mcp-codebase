@@ -10,12 +10,6 @@ pub(super) struct DirectImport {
     binding_start: usize,
 }
 
-impl DirectImport {
-    pub(super) fn origin(&self) -> String {
-        format!("{}::{}", self.module, self.imported)
-    }
-}
-
 impl PyReceiverScopes {
     /// A target-side proof for a directly declared ordinary instance method.
     /// No inherited class member is exported as if it were the class's own.
@@ -29,6 +23,7 @@ impl PyReceiverScopes {
         let facts = self.facts(source, method_node);
         !facts.star_import
             && !facts.import_dispatch_written()
+            && !facts.attribute_writes.contains(class)
             && facts.cached_method_owner(class, method).as_deref() == Some(class)
     }
 }
@@ -44,7 +39,7 @@ impl FileFacts {
             .any(|hook| self.attribute_writes.contains(*hook))
     }
 
-    pub(super) fn direct_import(&self, local: &str, method: &str) -> Option<&DirectImport> {
+    pub(super) fn direct_import_origin(&self, local: &str, method: &str) -> Option<String> {
         let import = self.direct_imports.get(local)?;
         let [binding] = self.occurrences(local) else {
             return None;
@@ -59,7 +54,15 @@ impl FileFacts {
         {
             return None;
         }
-        Some(import)
+        // The original export can be overwritten through a module alias,
+        // even though the local import binding itself remains unique.
+        // A recognized but declined site still must not fall through to a
+        // name-only method edge.
+        Some(if self.attribute_writes.contains(&import.imported) {
+            String::new()
+        } else {
+            format!("v2::{}::{}", import.module, import.imported)
+        })
     }
 }
 

@@ -488,7 +488,7 @@ fn direct_import_is_retained_only_for_the_one_unshadowed_module_binding() {
     assert_eq!(
         hint_of(source, "w.run"),
         vec![
-            ("receiver_hint".to_owned(), "workers::Worker".to_owned()),
+            ("receiver_hint".to_owned(), "v2::workers::Worker".to_owned()),
             (
                 "receiver_hint_via".to_owned(),
                 "py-direct-import".to_owned()
