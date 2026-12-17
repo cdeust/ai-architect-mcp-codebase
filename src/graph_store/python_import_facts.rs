@@ -6,11 +6,35 @@ use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore};
 
 impl GraphStore {
     pub(crate) fn require_python_import_columns(&self) -> Result<(), String> {
-        if self.node_column_exists("Method", "python_import_target")? {
+        if self.node_column_exists("Method", "python_import_target")?
+            && self.node_column_exists("File", "python_initializer")?
+        {
             Ok(())
         } else {
             Err("graph lacks Python import receiver facts; full reindex required".to_owned())
         }
+    }
+
+    pub(crate) fn set_python_initializer(&self, path: &str, inert: bool) -> Result<(), String> {
+        let id = cypher_str(path);
+        let value = cypher_str(if inert { "inert-v1" } else { "" });
+        self.execute_query(&format!(
+            "MATCH (f:File) WHERE f.id = {id} SET f.python_initializer = {value}"
+        ))?;
+        Ok(())
+    }
+
+    pub(crate) fn inert_python_initializers(&self) -> Result<HashSet<String>, String> {
+        let rows = self
+            .execute_query("MATCH (f:File) WHERE f.python_initializer = 'inert-v1' RETURN f.path")?
+            .rows;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let [path]: [String; 1] = row.try_into().ok()?;
+                Some(path)
+            })
+            .collect())
     }
 
     pub(crate) fn set_python_import_coverage(

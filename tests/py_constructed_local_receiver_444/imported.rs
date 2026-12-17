@@ -203,6 +203,18 @@ fn direct_relative_import_retracts_and_recovers_when_target_changes() {
     let expected = vec![("true".to_owned(), "app/worker.py::Worker::run".to_owned())];
     let unresolved = vec![("false".to_owned(), String::new())];
     assert_eq!(observed(), expected);
+    let initializer = source.join("app/__init__.py");
+    fs::write(
+        &initializer,
+        "from . import worker\nworker.Worker = replacement\n",
+    )
+    .unwrap();
+    refresh();
+    assert_eq!(observed(), unresolved);
+    fs::write(&initializer, "# no package side effects\n").unwrap();
+    refresh();
+    assert_eq!(observed(), expected);
+
     fs::write(&provider, format!("@decorate\n{WORKERS}")).unwrap();
     refresh();
     assert_eq!(observed(), unresolved);
@@ -328,4 +340,112 @@ fn oversized_package_and_binary_candidates_decline_only_the_competing_name() {
             "{tag}",
         );
     }
+}
+
+#[test]
+fn explicit_relative_imports_can_resolve_when_the_package_is_the_index_root() {
+    let source =
+        "from .workers import Worker as Chosen\ndef go():\n    w = Chosen()\n    return w.run(3)\n";
+    for (tag, initializer, resolves) in [
+        (
+            "indexed_package_root",
+            Some("\"Package docs.\"\n# no setup\n"),
+            true,
+        ),
+        ("root_with_no_package", None, false),
+        (
+            "root_with_package_setup",
+            Some("from . import workers\nworkers.Worker = replacement\n"),
+            false,
+        ),
+    ] {
+        let mut files = vec![
+            ("workers.py", WORKERS),
+            ("other.py", WORKERS),
+            ("client.py", source),
+        ];
+        if let Some(initializer) = initializer {
+            files.push(("__init__.py", initializer));
+        }
+        let (store, _res, _root) = index_and_resolve(tag, &files);
+        let expected = if resolves {
+            vec![("true".to_owned(), "workers.py::Worker::run".to_owned())]
+        } else {
+            vec![("false".to_owned(), String::new())]
+        };
+        assert_eq!(
+            sites_of(&store, "client.py::go", "w.run"),
+            expected,
+            "{tag}"
+        );
+        if resolves {
+            store
+                .execute_query("ALTER TABLE File DROP python_initializer")
+                .unwrap();
+            resolver::resolve_graph(&store).unwrap();
+            assert_eq!(
+                sites_of(&store, "client.py::go", "w.run"),
+                vec![("false".to_owned(), String::new())],
+                "graphs without the versioned fact cannot prove an initializer",
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_relative_imports_require_inert_indexed_package_ancestors() {
+    let source = "from .workers import Worker\ndef go():\n    w = Worker()\n    return w.run(3)\n";
+    for (tag, ancestor, resolves) in [
+        ("inert_ancestor", Some("# outer package\n"), true),
+        ("namespace_ancestor", None, false),
+        (
+            "executing_ancestor",
+            Some("from .sub import workers\nworkers.Worker = replacement\n"),
+            false,
+        ),
+    ] {
+        let mut files = vec![
+            ("unrelated/__init__.py", "setup()\n"),
+            ("pkg/sub/__init__.py", "\"Subpackage docs.\"\n"),
+            ("pkg/sub/workers.py", WORKERS),
+            ("pkg/sub/client.py", source),
+        ];
+        if let Some(ancestor) = ancestor {
+            files.push(("pkg/__init__.py", ancestor));
+        }
+        let (store, _res, _root) = index_and_resolve(tag, &files);
+        let expected = if resolves {
+            vec![(
+                "true".to_owned(),
+                "pkg/sub/workers.py::Worker::run".to_owned(),
+            )]
+        } else {
+            vec![("false".to_owned(), String::new())]
+        };
+        assert_eq!(
+            sites_of(&store, "pkg/sub/client.py::go", "w.run"),
+            expected,
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn a_package_initializer_that_rebinds_its_submodule_declines_the_edge() {
+    let (store, _res, _root) = index_and_resolve(
+        "package_initializer_rebind",
+        &[
+            ("pkg/__init__.py", concat!(
+                "from . import workers\n",
+                "class Replacement:\n    def run(self, n):\n        return n+1\n",
+                "workers.Worker = Replacement\n"
+            )),
+            ("pkg/workers.py", WORKERS),
+            ("pkg/client.py", "from .workers import Worker as Chosen\ndef go():\n    w = Chosen()\n    return w.run(3)\n"),
+        ],
+    );
+    assert_eq!(
+        sites_of(&store, "pkg/client.py::go", "w.run"),
+        vec![("false".to_owned(), String::new())]
+    );
 }

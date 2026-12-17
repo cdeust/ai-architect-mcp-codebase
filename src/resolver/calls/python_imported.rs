@@ -11,6 +11,7 @@ use std::collections::HashSet;
 pub(super) struct PythonMethods {
     targets: HashSet<String>,
     unavailable_paths: HashSet<String>,
+    inert_initializers: HashSet<String>,
 }
 
 impl PythonMethods {
@@ -38,6 +39,7 @@ impl PythonMethods {
         Ok(Self {
             targets,
             unavailable_paths,
+            inert_initializers: store.inert_python_initializers()?,
         })
     }
 
@@ -73,16 +75,15 @@ impl PythonMethods {
         // An explicit relative name qualifies the lookup within the caller's
         // indexed regular package, without assuming the runtime's sys.path.
         let sibling = module.strip_prefix('.')?;
-        let (parent, _) = caller_file.rsplit_once('/')?;
-        if ctx
-            .idx
-            .by_qn
-            .get(&format!("{parent}/__init__.py"))
-            .is_none_or(|node| node.label != "File")
-        {
+        let parent = caller_file.rsplit_once('/').map_or("", |(dir, _)| dir);
+        if !self.inert_package_chain(ctx.idx, parent) {
             return None;
         }
-        let stem = format!("{parent}/{sibling}");
+        let stem = if parent.is_empty() {
+            sibling.to_owned()
+        } else {
+            format!("{parent}/{sibling}")
+        };
         let file = format!("{stem}.py");
         let package = format!("{stem}/__init__.py");
         if ctx
@@ -109,5 +110,29 @@ impl PythonMethods {
             .by_qn
             .get(&qn)
             .filter(|target| target.label == "Method")
+    }
+
+    /// Require every indexed package component on the way to the caller.
+    /// The index root can itself be a package; if it is only a workspace
+    /// directory, it does not contribute package initialization.
+    fn inert_package_chain(&self, idx: &SymbolIndex, parent: &str) -> bool {
+        let mut dir = parent;
+        while !dir.is_empty() {
+            if self.unavailable_paths.contains(dir)
+                || !self
+                    .inert_initializers
+                    .contains(&format!("{dir}/__init__.py"))
+            {
+                return false;
+            }
+            dir = dir.rsplit_once('/').map_or("", |(ancestor, _)| ancestor);
+        }
+        if self.unavailable_paths.contains("__init__")
+            || self.unavailable_paths.contains("__init__.py")
+        {
+            return false;
+        }
+        self.inert_initializers.contains("__init__.py")
+            || (!parent.is_empty() && !idx.by_qn.contains_key("__init__.py"))
     }
 }

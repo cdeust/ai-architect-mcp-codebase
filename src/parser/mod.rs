@@ -14,6 +14,7 @@ pub(crate) mod cfg_compact;
 pub(crate) mod cfg_expr;
 mod cfg_lex;
 pub(crate) mod generic_args;
+pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
 mod spec;
 #[cfg(test)]
