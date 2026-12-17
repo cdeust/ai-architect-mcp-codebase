@@ -449,3 +449,51 @@ fn a_package_initializer_that_rebinds_its_submodule_declines_the_edge() {
         vec![("false".to_owned(), String::new())]
     );
 }
+
+#[test]
+fn a_package_context_override_declines_without_changing_the_nominal_control() {
+    let caller =
+        "from .workers import Worker as Chosen\ndef go():\n    w = Chosen()\n    return w.run(3)\n";
+    let override_source = format!("__package__ = 'otherpkg'\n{caller}");
+    let (store, _res, _root) = index_and_resolve(
+        "caller_context_override",
+        &[
+            ("pkg/__init__.py", ""),
+            ("pkg/workers.py", WORKERS),
+            ("pkg/override.py", &override_source),
+            ("pkg/control.py", caller),
+            ("otherpkg/__init__.py", ""),
+            ("otherpkg/workers.py", WORKERS),
+        ],
+    );
+    let unresolved = vec![("false".to_owned(), String::new())];
+    assert_eq!(sites_of(&store, "pkg/override.py::go", "w.run"), unresolved);
+    let declined = store
+        .execute_query(concat!(
+            "MATCH (c:CallSite) ",
+            "WHERE starts_with(c.id, 'pkg/override.py::go::call@') AND c.callee_name = 'w.run' ",
+            "RETURN c.receiver_hint_via, c.receiver_hint"
+        ))
+        .unwrap()
+        .rows;
+    assert_eq!(
+        declined,
+        vec![vec!["py-direct-import".to_owned(), String::new()]]
+    );
+    assert_eq!(
+        sites_of(&store, "pkg/control.py::go", "w.run"),
+        vec![("true".to_owned(), "pkg/workers.py::Worker::run".to_owned())]
+    );
+
+    // A previous graph can carry a hint written without the context guard.
+    // It may be read, but this older evidence cannot be used to bind a site.
+    store
+        .execute_query(concat!(
+            "MATCH (c:CallSite) ",
+            "WHERE starts_with(c.id, 'pkg/control.py::go::call@') AND c.callee_name = 'w.run' ",
+            "SET c.receiver_hint = 'v2::.workers::Worker'"
+        ))
+        .unwrap();
+    resolver::resolve_graph(&store).unwrap();
+    assert_eq!(sites_of(&store, "pkg/control.py::go", "w.run"), unresolved);
+}

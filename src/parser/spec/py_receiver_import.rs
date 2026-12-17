@@ -39,14 +39,27 @@ impl FileFacts {
             .any(|hook| self.attribute_writes.contains(*hook))
     }
 
+    fn import_context_rewritten(&self) -> bool {
+        self.import_context_written
+            || IMPORT_CONTEXT_NAMES.iter().any(|name| {
+                !self.occurrences(name).is_empty() || self.attribute_writes.contains(*name)
+            })
+    }
+
     pub(super) fn direct_import_origin(&self, local: &str, method: &str) -> Option<String> {
         let import = self.direct_imports.get(local)?;
         let [binding] = self.occurrences(local) else {
             return None;
         };
+        // Treat an explicitly recognized import with changed context as an
+        // unresolved import, never as a name-only method hint.
+        if self.import_context_rewritten() {
+            return Some(String::new());
+        }
         // Do not export the caller proof if the member or instance class is
         // assigned in this file. No name mangling across class namespaces.
         if binding.start != import.binding_start
+            || self.star_import
             || self.attribute_writes.contains(method)
             || self.attribute_writes.contains("__class__")
             || self.import_dispatch_written()
@@ -61,9 +74,88 @@ impl FileFacts {
         Some(if self.attribute_writes.contains(&import.imported) {
             String::new()
         } else {
-            format!("v2::{}::{}", import.module, import.imported)
+            format!("v3::{}::{}", import.module, import.imported)
         })
     }
+}
+
+// These are tracked as write targets, never mere uses. Do not infer the
+// runtime's package context after a source-visible write, even if its order
+// or receiver alias is uncertain. Arbitrary reflective mutation is unmodeled.
+const IMPORT_CONTEXT_NAMES: &[&str] = &[
+    "__package__",
+    "__spec__",
+    "__name__",
+    "__path__",
+    "__builtins__",
+    "__import__",
+];
+
+/// Check explicit assignment targets and deletion, not the expression values.
+/// A subscript or field of the directly named spec/builtins object can change
+/// import lookup without rebinding the name itself.
+pub(super) fn writes_import_context(source: &str, node: Node<'_>) -> bool {
+    let target = match node.kind() {
+        "assignment" | "augmented_assignment" | "for_statement" | "for_in_clause" => {
+            node.child_by_field_name("left")
+        }
+        "named_expression" => node.child_by_field_name("name"),
+        "delete_statement" => node.named_child(0),
+        _ => None,
+    };
+    target.is_some_and(|target| context_target(source, target))
+}
+
+fn context_target(source: &str, node: Node<'_>) -> bool {
+    match node.kind() {
+        "identifier" => IMPORT_CONTEXT_NAMES.contains(&text(source, node)),
+        "attribute" => {
+            node.child_by_field_name("attribute")
+                .is_some_and(|attr| IMPORT_CONTEXT_NAMES.contains(&text(source, attr)))
+                || node
+                    .child_by_field_name("object")
+                    .is_some_and(|object| is_import_context_object(source, object))
+        }
+        "subscript" => node
+            .child_by_field_name("value")
+            .is_some_and(|object| is_import_context_object(source, object)),
+        "tuple_pattern"
+        | "list_pattern"
+        | "pattern_list"
+        | "list_splat_pattern"
+        | "parenthesized_expression"
+        | "tuple"
+        | "list"
+        | "expression_list" => {
+            let mut cursor = node.walk();
+            let writes = node
+                .named_children(&mut cursor)
+                .any(|child| context_target(source, child));
+            writes
+        }
+        _ => false,
+    }
+}
+
+fn is_import_context_object(source: &str, mut node: Node<'_>) -> bool {
+    while node.kind() == "parenthesized_expression" && node.named_child_count() == 1 {
+        let Some(child) = node.named_child(0) else {
+            return false;
+        };
+        node = child;
+    }
+    if node.kind() == "identifier" {
+        return matches!(text(source, node), "__spec__" | "__builtins__");
+    }
+    // A direct write through the ordinary builtins module dictionary also
+    // replaces the import hook without a plain __import__ identifier target.
+    node.kind() == "attribute"
+        && node
+            .child_by_field_name("attribute")
+            .is_some_and(|attr| text(source, attr) == "__dict__")
+        && node.child_by_field_name("object").is_some_and(|object| {
+            object.kind() == "identifier" && text(source, object) == "builtins"
+        })
 }
 
 /// Collect name and alias facts for a direct named import. The resolver

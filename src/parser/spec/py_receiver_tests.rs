@@ -488,7 +488,7 @@ fn direct_import_is_retained_only_for_the_one_unshadowed_module_binding() {
     assert_eq!(
         hint_of(source, "w.run"),
         vec![
-            ("receiver_hint".to_owned(), "v2::workers::Worker".to_owned()),
+            ("receiver_hint".to_owned(), "v3::workers::Worker".to_owned()),
             (
                 "receiver_hint_via".to_owned(),
                 "py-direct-import".to_owned()
@@ -499,4 +499,58 @@ fn direct_import_is_retained_only_for_the_one_unshadowed_module_binding() {
     assert!(hint_of(&shadowed, "w.run").is_empty());
     let reassigned = source.replace("    return", "    w.run = override_run\n    return");
     assert!(hint_of(&reassigned, "w.run").is_empty());
+}
+
+#[test]
+fn direct_import_context_reads_are_not_treated_as_writes() {
+    let source = concat!(
+        "label = (__package__, __name__, __spec__.name)\n",
+        "hook = __builtins__['__import__']\n",
+        "from .workers import Worker as Chosen\n",
+        "def go():\n    w = Chosen()\n    return w.run(3)\n"
+    );
+    assert_eq!(
+        hint_of(source, "w.run"),
+        vec![
+            (
+                "receiver_hint".to_owned(),
+                "v3::.workers::Worker".to_owned()
+            ),
+            (
+                "receiver_hint_via".to_owned(),
+                "py-direct-import".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn direct_import_context_writes_keep_only_the_terminal_decline() {
+    let caller =
+        "from .workers import Worker as Chosen\ndef go():\n    w = Chosen()\n    return w.run(3)\n";
+    for write in [
+        "__package__ = 'otherpkg'",
+        "(__package__, marker) = ('otherpkg', 1)",
+        "del __package__",
+        "__name__ = 'otherpkg.client'",
+        "__spec__ = updated",
+        "(__spec__).name = 'otherpkg.client'",
+        "__builtins__ = alternate",
+        "__builtins__['__import__'] = alternate",
+        "builtins.__import__ = alternate",
+        "builtins.__dict__['__import__'] = alternate",
+        "from .exports import *\n__package__ = 'otherpkg'",
+    ] {
+        assert_eq!(
+            hint_of(&format!("{write}\n{caller}"), "w.run"),
+            vec![
+                ("receiver_hint".to_owned(), String::new()),
+                (
+                    "receiver_hint_via".to_owned(),
+                    "py-direct-import".to_owned()
+                ),
+            ],
+            "{write}",
+        );
+    }
 }
