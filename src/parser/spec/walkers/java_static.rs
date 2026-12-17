@@ -27,8 +27,9 @@ fn children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
 pub(super) struct JavaStaticProofs {
     programs: HashMap<usize, ProgramFacts>,
     eligible_bodies: HashMap<usize, bool>,
+    sole_statements: HashMap<usize, Option<usize>>,
     #[cfg(test)]
-    scans: (usize, usize),
+    scans: (usize, usize, usize),
 }
 
 struct ProgramFacts {
@@ -45,6 +46,20 @@ impl JavaStaticProofs {
                 self.scans.0 += 1;
             }
             ProgramFacts::read(source, root)
+        })
+    }
+
+    /// Each block's sole statement (including a negative result) is computed once per tree.
+    fn sole_statement(&mut self, block: Node<'_>) -> Option<usize> {
+        *self.sole_statements.entry(block.id()).or_insert_with(|| {
+            #[cfg(test)]
+            {
+                self.scans.2 += 1;
+            }
+            let mut statements = children(block)
+                .filter(|node| !matches!(node.kind(), "line_comment" | "block_comment"));
+            let only = statements.next()?;
+            statements.next().is_none().then(|| only.id())
         })
     }
 
@@ -225,12 +240,6 @@ pub(super) fn written_type(
     }
     let ret = call.parent().filter(|n| n.kind() == "return_statement")?;
     let block = ret.parent().filter(|n| n.kind() == "block")?;
-    if children(block)
-        .filter(|n| !matches!(n.kind(), "line_comment" | "block_comment"))
-        .ne(std::iter::once(ret))
-    {
-        return None;
-    }
     let method = block
         .parent()
         .filter(|n| n.kind() == "method_declaration")?;
@@ -242,7 +251,10 @@ pub(super) fn written_type(
     }
     let body = method.parent().filter(|n| n.kind() == "class_body")?;
     let class = top_level_class(body.parent()?)?;
-    if !plain_class(class) || !proofs.eligible_body(body) {
+    if !plain_class(class)
+        || !proofs.eligible_body(body)
+        || proofs.sole_statement(block) != Some(ret.id())
+    {
         return None;
     }
     let facts = proofs.program(source, class.parent()?);
@@ -374,6 +386,42 @@ mod tests {
         }
         assert_eq!(keys, ["demo:Checkout", "demo:Billing", "demo:Pricing"]);
         assert_eq!(receivers, ["demo:Pricing"; 3]);
-        assert_eq!(facts.scans, (1, 2));
+        assert_eq!(facts.scans, (1, 2, 3));
+    }
+
+    #[test]
+    fn caches_keep_rejected_and_eligible_java_facts_separate() {
+        let source = "package demo; import other.ArchivedPricing;
+            class WithField {
+                int count;
+                D rejected() { return Pricing.current(); }
+            }
+            class Checkout {
+                D imported() { return ArchivedPricing.current(); }
+                D multiple() { int count = 1; return Pricing.current(); }
+                D eligible() { /* load current price */ return Pricing.current(); }
+            }";
+        let ast = tree(source);
+        let mut proofs = JavaStaticProofs::default();
+        let calls: Vec<_> = children(ast.root_node())
+            .filter_map(|class| class.child_by_field_name("body"))
+            .flat_map(children)
+            .filter_map(|method| method.child_by_field_name("body"))
+            .flat_map(children)
+            .filter(|statement| statement.kind() == "return_statement")
+            .flat_map(children)
+            .filter(|node| node.kind() == "method_invocation")
+            .collect();
+        let expected = [None, None, None, Some("demo:Pricing".to_owned())];
+        for _ in 0..2 {
+            let actual: Vec<_> = calls
+                .iter()
+                .map(|&call| written_type(&mut proofs, source, call))
+                .collect();
+            assert_eq!(actual, expected);
+        }
+        // Both positive and negative block results were reused. The field-bearing
+        // class was rejected before a block scan.
+        assert_eq!(proofs.scans, (1, 2, 3));
     }
 }
