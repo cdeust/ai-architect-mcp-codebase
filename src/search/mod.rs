@@ -187,8 +187,9 @@ pub fn build_search_index(
 ) -> Result<SearchIndexResult, String> {
     let start = Instant::now();
     let index_dir = output_dir.join(SEARCH_INDEX_DIR);
-
     let bm25_dir = index_dir.join("bm25");
+    crate::runtime_policy::check_output_outside_repo(&index_dir, codebase_root)?;
+    crate::runtime_policy::check_output_outside_repo(&bm25_dir, codebase_root)?;
     let bm25_count = bm25::build_index(store, &bm25_dir, codebase_root)?;
 
     let vector_count = vector::build_index(store, &index_dir)?;

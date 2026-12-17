@@ -191,6 +191,9 @@ fn readonly_gate_blocks_filesystem_writing_statements() {
         "EXPORT DATABASE '/tmp/exfil'",
         "IMPORT DATABASE '/tmp/payload'",
         "ATTACH '/tmp/other.db' AS other",
+        "INSTALL httpfs",
+        "UNINSTALL httpfs",
+        "UPDATE EXTENSION httpfs",
     ] {
         let args = json!({
             "graph_path": "/nonexistent/graph",

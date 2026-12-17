@@ -216,6 +216,73 @@ fn read_only_repo_blocks_migrate_and_export() {
 }
 
 #[test]
+fn import_artifact_rejects_symlink_and_unallowlisted_sibling_entries() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let repo = tmp.path().join("repo");
+    let art_dir = repo.join(ARTIFACT_DIR);
+    fs::create_dir_all(&art_dir).unwrap();
+    let meta = ArtifactMeta {
+        schema_version: SCHEMA_VERSION,
+        tool_version: env!("CARGO_PKG_VERSION").into(),
+        commit: String::new(),
+        node_count: 1,
+        edge_count: 0,
+        original_bytes: 16,
+        compressed_bytes: 16,
+        compression_level: 1,
+    };
+    fs::write(meta_file(&repo), serde_json::to_vec_pretty(&meta).unwrap()).unwrap();
+
+    // Case 1: crafted archive trying to overwrite sibling `meta.json` in output_dir.
+    {
+        let mut tar_buf = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_buf);
+            let mut h = tar::Header::new_gnu();
+            let data = b"{\"root\":\"/etc\"}";
+            h.set_size(data.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            builder.append_data(&mut h, "meta.json", &data[..]).unwrap();
+            builder.finish().unwrap();
+        }
+        let compressed = zstd::encode_all(&tar_buf[..], 1).unwrap();
+        fs::write(art_dir.join(ARTIFACT_FILE), compressed).unwrap();
+
+        let out_dir = tmp.path().join("out-sibling");
+        fs::create_dir_all(&out_dir).unwrap();
+        let sentinel = out_dir.join("meta.json");
+        fs::write(&sentinel, b"original").unwrap();
+
+        let err = import_artifact(&repo, &out_dir.join("graph")).unwrap_err();
+        assert!(err.contains("unallowlisted"), "got: {err}");
+        assert_eq!(fs::read(&sentinel).unwrap(), b"original");
+    }
+
+    // Case 2: crafted archive trying to plant a symlink at `graph`.
+    {
+        let mut tar_buf = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_buf);
+            let mut h = tar::Header::new_gnu();
+            h.set_entry_type(tar::EntryType::Symlink);
+            h.set_size(0);
+            h.set_mode(0o777);
+            builder.append_link(&mut h, "graph", "/etc").unwrap();
+            builder.finish().unwrap();
+        }
+        let compressed = zstd::encode_all(&tar_buf[..], 1).unwrap();
+        fs::write(art_dir.join(ARTIFACT_FILE), compressed).unwrap();
+
+        let out_dir = tmp.path().join("out-symlink");
+        fs::create_dir_all(&out_dir).unwrap();
+        let err = import_artifact(&repo, &out_dir.join("graph")).unwrap_err();
+        assert!(err.contains("forbidden entry type"), "got: {err}");
+        assert!(fs::symlink_metadata(out_dir.join("graph")).is_err());
+    }
+}
+
+#[test]
 fn export_artifact_migrates_a_legacy_dir_before_writing() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let repo = tmp.path().join("repo");

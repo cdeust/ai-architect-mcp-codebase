@@ -88,6 +88,10 @@ impl AnalyzeRequest {
         validate_graph_path_safe(&graph_dir)?;
         crate::runtime_policy::check_output_outside_repo(&output_dir, &codebase)?;
         crate::runtime_policy::check_output_outside_repo(&graph_dir, &codebase)?;
+        crate::runtime_policy::check_output_outside_repo(
+            &output_dir.join("search_index"),
+            &codebase,
+        )?;
         crate::runtime_policy::check_write_allowed(&graph_dir)?;
         fs::create_dir_all(&output_dir).map_err(|e| format!("create output dir: {e}"))?;
         Ok(AnalyzeRequest {

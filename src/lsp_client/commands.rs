@@ -5,7 +5,8 @@
 // is the security-critical half of the module's input handling: `lsp_command`
 // is a caller-supplied MCP tool argument that reaches `Command::new`.
 
-use std::process::{Command, Stdio};
+use std::env;
+use std::path::Path;
 
 // ---------------------------------------------------------------------------
 // LSP command auto-detection
@@ -57,19 +58,65 @@ pub fn validate_lsp_command(cmd: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Cross-platform executable lookup on `PATH` without spawning POSIX `which`
+/// (`CB-08`: works on native Windows, macOS, and Linux).
 pub fn is_command_available(command: &str) -> bool {
-    Command::new("which")
-        .arg(command)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+    if command.is_empty() || command.contains('/') || command.contains('\\') {
+        return false;
+    }
+    let Some(path_var) = env::var_os("PATH") else {
+        return false;
+    };
+    is_command_in_path_list(command, env::split_paths(&path_var))
+}
+
+fn is_command_in_path_list<I, P>(command: &str, dirs: I) -> bool
+where
+    I: IntoIterator<Item = P>,
+    P: AsRef<Path>,
+{
+    for dir in dirs {
+        let dir = dir.as_ref();
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
+        #[cfg(windows)]
+        {
+            let exts: Vec<String> = env::var("PATHEXT")
+                .unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".to_string())
+                .split(';')
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .collect();
+            let direct = dir.join(command);
+            if direct.is_file() {
+                return true;
+            }
+            for ext in &exts {
+                let cand = dir.join(format!("{command}{ext}"));
+                if cand.is_file() {
+                    return true;
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let cand = dir.join(command);
+            if let Ok(meta) = std::fs::metadata(&cand) {
+                if meta.is_file() && (meta.permissions().mode() & 0o111 != 0) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn test_detect_lsp_command() {
@@ -105,5 +152,23 @@ mod tests {
         assert!(validate_lsp_command("pyright").is_ok());
         assert!(validate_lsp_command("pyright-langserver").is_ok());
         assert!(validate_lsp_command("typescript-language-server").is_ok());
+    }
+
+    #[test]
+    fn test_is_command_in_path_list_finds_executable_without_which() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let bin_path = tmp.path().join("fake-lsp-tool");
+        fs::write(&bin_path, b"#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // Non-executable file must not be treated as available on Unix.
+            fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(!is_command_in_path_list("fake-lsp-tool", [tmp.path()]));
+            fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(is_command_in_path_list("fake-lsp-tool", [tmp.path()]));
+        assert!(!is_command_in_path_list("missing-lsp-tool", [tmp.path()]));
+        assert!(!is_command_available("/bin/sh"));
     }
 }

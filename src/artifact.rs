@@ -1,37 +1,20 @@
 // artifact — team-shared graph snapshot (export / bootstrap-import).
 //
-// Issue #55. Highest-leverage onboarding feature borrowed from
-// DeusData/codebase-memory-mcp (`src/pipeline/artifact.c`, verified): a
-// compressed graph snapshot committed to the indexed repository so a teammate
-// who clones never has to cold-index.
-//
-// Layer: infrastructure/adapter. This module performs I/O only — filesystem,
-// `git` shell-out, and (de)compression. It archives the on-disk graph *path*
-// and never touches `lbug`, `GraphStore`, or any inner-layer type; the node /
-// edge counts it records in the sidecar are passed in by the composition root
-// (the `index_codebase` handler). Dependencies point inward: this file depends
-// on std + `tar` + `zstd` + `serde` only, never the reverse (coding-standards
-// §2.2 dependency rule, §5.1 core-declares-what-it-needs).
-//
-// Shape (mirrors artifact.c):
-//   export = archive the graph dir (tar) → zstd-compress → write
-//            `<repo>/.ai-architect-mcp-codebase/graph.zst` + a JSON sidecar
-//            (schema version, git sha, tool version, node/edge counts); then
-//            ensure a `.gitattributes` `merge=ours` entry so the binary blob
-//            never produces a merge conflict across branches.
-//   import = decompress → untar into `<output_dir>/graph`. The caller then
-//            proceeds without a full cold index.
-//
-// AP-specific note vs. artifact.c: the C reference runs `VACUUM INTO` before
-// snapshotting because its SQLite store is *live* (WAL frames could be torn,
-// their #895). AP's store is CLOSED before export — `index_codebase` drops the
-// `GraphStore` (flushing lbug) before this module runs — so a plain directory
-// snapshot is already a consistent copy and no vacuum/checkpoint step exists.
+// Issue #55: compressed graph snapshot committed to the indexed repository so
+// teammates never have to cold-index. Pure I/O adapter (std + tar + zstd +
+// serde) — archives the closed on-disk graph path and leaves GraphStore/lbug
+// to the composition root.
+//   export: tar(graph + manifest + coverage) -> zstd -> .ai-architect-mcp-codebase/graph.zst
+//           + graph.meta.json + .gitattributes `merge=ours`.
+//   import: bounded zstd -> allowlisted staged untar -> `<output_dir>/graph`.
 
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+#[path = "artifact_unpack.rs"]
+mod unpack;
 
 use crate::git_provenance::{commits_between, git_head, is_hex_sha};
 
@@ -81,13 +64,8 @@ const SCHEMA_VERSION: u32 = 1;
 // source: DeusData/codebase-memory-mcp src/pipeline/artifact.c — ART_ZSTD_BEST = 9.
 const ZSTD_LEVEL: i32 = 9;
 
-/// Hard ceiling on the decompressed archive size. A crafted `.zst` that
-/// declares a larger stream is rejected mid-decode before it can exhaust disk,
-/// so a malicious committed artifact cannot turn a bootstrap into a DoS.
-// source: DeusData/codebase-memory-mcp src/pipeline/artifact.c —
-// ART_MAX_DECOMPRESSED_BYTES = 64 GiB (their note: a full Linux-kernel index is
-// ~14 GB and fits comfortably under this ceiling).
-const MAX_DECOMPRESSED_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+/// Hard ceiling on `graph.meta.json` sidecar size (1 MiB, `SEC-CB-005`).
+const MAX_META_BYTES: u64 = 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -338,19 +316,30 @@ pub fn import_artifact(repo_path: &Path, graph_path: &Path) -> Result<ArtifactMe
         .map_err(|e| format!("artifact import: create {}: {e}", dest_parent.display()))?;
 
     let src = artifact_file(repo_path);
+    let src_meta = fs::symlink_metadata(&src)
+        .map_err(|e| format!("artifact import: stat {}: {e}", src.display()))?;
+    if !src_meta.file_type().is_file() {
+        return Err(format!(
+            "artifact import: {} is not a regular file",
+            src.display()
+        ));
+    }
     let file =
         File::open(&src).map_err(|e| format!("artifact import: open {}: {e}", src.display()))?;
     let decoder =
         zstd::Decoder::new(file).map_err(|e| format!("artifact import: zstd init: {e}"))?;
     crate::graph_store::release_open_handles(graph_path)?;
-    // Cap the decoded stream so a crafted artifact cannot exhaust disk.
-    let mut archive = tar::Archive::new(decoder.take(MAX_DECOMPRESSED_BYTES));
-    // tar-rs refuses absolute and `..` paths on unpack: no escape from `dest_parent`.
-    archive.unpack(dest_parent).map_err(|e| {
-        // A single-file graph is no directory (review of #478); neither call follows a symlink.
-        let _ = fs::remove_dir_all(graph_path).or_else(|_| fs::remove_file(graph_path));
-        format!("artifact import: unpack: {e}")
-    })?;
+    let graph_name = graph_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "artifact import: invalid graph file name".to_string())?;
+    let mut archive = tar::Archive::new(decoder.take(unpack::MAX_ARCHIVE_BYTES.saturating_add(1)));
+    unpack::extract_allowlisted(
+        &mut archive,
+        dest_parent,
+        graph_name,
+        &[ARTIFACT_MANIFEST_ENTRY, ARTIFACT_COVERAGE_ENTRY],
+    )?;
 
     if !graph_path.exists() {
         return Err(format!(
@@ -421,7 +410,14 @@ fn write_meta(repo_path: &Path, meta: &ArtifactMeta) -> Result<(), String> {
 
 fn read_meta(repo_path: &Path) -> Result<ArtifactMeta, String> {
     let path = meta_file(repo_path);
-    let bytes = fs::read(&path).map_err(|e| format!("artifact: read {}: {e}", path.display()))?;
+    let (bytes, _) = crate::indexer::manifest::read_regular_capped(&path, MAX_META_BYTES)
+        .ok_or_else(|| {
+            format!(
+                "artifact: read {}: not a regular file or exceeds {} bytes",
+                path.display(),
+                MAX_META_BYTES
+            )
+        })?;
     serde_json::from_slice(&bytes).map_err(|e| format!("artifact: parse sidecar: {e}"))
 }
 

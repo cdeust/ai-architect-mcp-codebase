@@ -9,6 +9,7 @@
 #   Darwin  arm64   → bin/macos-aarch64/ai-architect-mcp-codebase
 #   Linux   x86_64  → bin/linux-x86_64/ai-architect-mcp-codebase
 #   Linux   aarch64 → bin/linux-aarch64/ai-architect-mcp-codebase
+#   Windows x86_64  → bin/windows-x86_64/ai-architect-mcp-codebase.exe
 #
 # Usage (by MCP host): ${__dirname}/launch.sh
 # The MCP host sets __dirname to the extracted bundle root.
@@ -36,9 +37,12 @@ case "${OS}-${ARCH}" in
     Linux-aarch64)
         BIN="$BUNDLE_DIR/bin/linux-aarch64/ai-architect-mcp-codebase"
         ;;
+    MINGW*-x86_64|MSYS*-x86_64|CYGWIN*-x86_64)
+        BIN="$BUNDLE_DIR/bin/windows-x86_64/ai-architect-mcp-codebase.exe"
+        ;;
     *)
         echo "ai-architect-mcp-codebase: unsupported platform: ${OS}-${ARCH}" >&2
-        echo "Supported: Darwin-arm64, Linux-x86_64, Linux-aarch64" >&2
+        echo "Supported: Darwin-arm64, Linux-x86_64, Linux-aarch64, MINGW/MSYS/CYGWIN-x86_64" >&2
         exit 1
         ;;
 esac
