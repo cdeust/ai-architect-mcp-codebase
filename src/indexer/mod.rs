@@ -241,7 +241,7 @@ pub fn index_codebase_with_language(
     store.clear_canonical_marker()?;
     store.set_java_fact_form(false)?;
     store.set_java_fact_coverage(false)?;
-    store.set_python_import_coverage(false)?;
+    store.set_python_import_coverage(None)?;
     // Likewise the call sites an earlier index left here: the rows marker written
     // at the end covers every row of the graph, so none may predate this index.
     store.clear_callsite_rows()?;
@@ -401,7 +401,9 @@ pub fn index_codebase_with_language(
     }
 
     store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
-    store.set_python_import_coverage(python_imports_complete(options, &coverage))?;
+    store.set_python_import_coverage(
+        python_imports_complete(options, &coverage).then_some(&coverage.pruned_dirs),
+    )?;
     store.set_java_fact_form(true)?;
 
     Ok(IndexResult {

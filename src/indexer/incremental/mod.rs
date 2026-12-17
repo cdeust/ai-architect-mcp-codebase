@@ -248,7 +248,7 @@ fn refresh(
     let settings_match = prior.scope.as_ref() == Some(&scope);
 
     store.set_java_fact_coverage(false)?;
-    store.set_python_import_coverage(false)?;
+    store.set_python_import_coverage(None)?;
     let (reparsed, reparsed_gaps) =
         apply_changes(&store, codebase, &plan.change_set, &current, policy)?;
 
@@ -281,7 +281,8 @@ fn refresh(
     manifest::save(manifest_path, &plan.next_manifest)?;
     store.set_java_fact_coverage(scope_kept && super::java_facts_complete(options, &cov.report))?;
     store.set_python_import_coverage(
-        scope_kept && super::python_imports_complete(options, &cov.report),
+        (scope_kept && super::python_imports_complete(options, &cov.report))
+            .then_some(&cov.report.pruned_dirs),
     )?;
     // Every pass writes the facts again, even an unchanged one: the digest
     // records what was computed, not that each best-effort write landed, so a

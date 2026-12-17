@@ -37,7 +37,7 @@ impl ClassPosition {
 /// build a plain instance of `T`, or `x.m` may not reach `T.m`.
 /// source: Python data model, sections 3.3.1 (`__new__`) and 3.3.2
 /// (`__getattribute__`).
-const INSTANCE_HOOKS: &[&str] = &["__new__", "__getattribute__"];
+pub(super) const INSTANCE_HOOKS: &[&str] = &["__new__", "__getattribute__"];
 
 /// The attribute whose assignment changes an instance's class.
 /// source: Python data model, section 3.2 ("Special attributes").
