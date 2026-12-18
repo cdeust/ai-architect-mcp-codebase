@@ -360,7 +360,7 @@ command -v cargo >/dev/null 2>&1 \
     || fatal "cargo not found; install Rust from https://rustup.rs"
 err "building from source (reason: $needs_build; first build can take several minutes)"
 if [ "$(uname -s)" = "Linux" ]; then
-    # Same linkage as .github/workflows/ci.yml: the crates.io prebuilt liblbug.a
+    # Same linkage as scripts/ci_e2e.sh: the crates.io prebuilt liblbug.a
     # SIGSEGVs under GCC 15's libstdc++ (Ubuntu 26.04, PR #473), so lbug is
     # compiled here; zstd-sys links the system libzstd so its copy does not
     # collide with lbug's. Needs cmake, pkg-config and libzstd-dev.

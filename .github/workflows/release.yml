@@ -222,7 +222,7 @@ jobs:
           exit 1
 
       # lbug is built from source on Linux: the crates.io prebuilt liblbug.a
-      # SIGSEGVs under the GCC 15 libstdc++ of ubuntu-latest 26.04 (see ci.yml),
+      # SIGSEGVs under the GCC 15 libstdc++ of ubuntu-latest 26.04 (see scripts/ci_e2e.sh),
       # and a release binary carrying it would do the same on such hosts.
       # zstd-sys + lbug both carry a zstd; rust-lld refused the duplicate symbols
       # on Linux (macOS ld64 and MSVC dedupe silently). ZSTD_SYS_USE_PKG_CONFIG=1

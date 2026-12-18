@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bare-runner environment probe. Sources: windows-build.yml at f3b51d3
-# (OpenSSL import-library names/search paths), ci.yml (Linux lbug source build and zstd).
+# (OpenSSL import-library names/search paths), scripts/ci_e2e.sh (Linux lbug
+# source build and zstd).
 set -euo pipefail
 
 prepare_windows_openssl() {
@@ -26,12 +27,12 @@ prepare_windows_openssl() {
 main() {
   : "${CI_OS:?CI_OS is unset}" "${CI_WORK:?CI_WORK is unset}"
   case "$CI_OS" in
-    # lbug built from source against the runner's libstdc++ (see ci.yml); zstd-sys
+    # lbug built from source against the runner's libstdc++ (see Cargo.toml); zstd-sys
     # links the system libzstd so its copy does not collide with lbug's. The
     # ubuntu-latest image (26.04) ships pkg-config and CMake but no libzstd-dev,
     # so the probe installs the build deps itself: the one exception to the
     # bare-runner rule (pipeline.yml decision 6). The apt list is the one every
-    # other Linux build path uses (ci.json, ci.yml, fuzz.yml, release.yml),
+    # other Linux build path uses (ci.json, ci_e2e.sh, fuzz.yml, release.yml),
     # kept identical on purpose.
     # source: actions/runner-images images/ubuntu/Ubuntu2604-Readme.md
     linux)
@@ -50,6 +51,12 @@ main() {
     *) printf 'Unsupported CI_OS: %s\n' "$CI_OS" >&2; return 1 ;;
   esac
   cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run
+  # Issue #449 on every OS of the matrix: the binary just built is started
+  # (initialize, tools/list against the tree's catalog, health_check). On
+  # Windows this is the check windows-build.yml ran on pull requests.
+  local binary=target/release/ai-architect-mcp-codebase
+  if [ "$CI_OS" = windows ]; then binary="$binary.exe"; fi
+  python3 scripts/smoke_binary.py "$binary"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
