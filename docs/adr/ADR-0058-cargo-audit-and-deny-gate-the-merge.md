@@ -111,15 +111,16 @@ audit outside the Pipeline and put the choice to the owner.
      therefore runs every tool with a `CARGO_HOME` of its own, under its scratch
      directory, whose index is fetched in the run. With the same stale entry in the
      job's `CARGO_HOME`, that run passes both trees: the entry is never read. The
-     job's crate archives and sources are linked into it, not downloaded again: they are held to the lock's checksums, and a yank does not
-     change them. Measured on the root tree: a fresh index costs about 5 seconds, an
-     empty `CARGO_HOME` about 29, most of it downloading and unpacking the crates.
+     job's crate archives and sources are linked into it, not downloaded again: they
+     are held to the lock's checksums, and a yank does not change them. Measured on
+     the root tree: a fresh index costs about 5 seconds, an empty `CARGO_HOME` about
+     29, most of it downloading and unpacking the crates.
    - cargo-deny reports an index entry it cannot read as a warning, `index-failure`,
      and a cached one it cannot load as another, `index-cache-load-failure`. The
      script passes `-D index-failure -D index-cache-load-failure`, so each is an
      error and an entry that cannot be read cannot let a yanked crate through. An
-     unknown code is refused (exit 2), so a misspelt one cannot pass unseen. The override's path
-     was run: `cargo deny check bans` exits 0 on this tree and 2 with
+     unknown code is refused (exit 2), so a misspelt one cannot pass unseen. The
+     override's path was run: `cargo deny check bans` exits 0 on this tree and 2 with
      `-D duplicate`, and both codes go through the same overriding sink
      (`src/diag/sink.rs`, 0.20.2).
 6. **`supply-chain-audit.yml` keeps only its daily run and dispatch.** It runs the same
@@ -173,8 +174,9 @@ audit outside the Pipeline and put the choice to the owner.
   of the 17 cargo updates it merged from 26 July to 13 December 2026 raised a
   requirement of the root crate on a crate the fuzz lock holds (`lbug` three times,
   `tree-sitter`, `tree-sitter-python`, `tree-sitter-go`, `zstd`, `toml_edit`), each
-  declared `semver-minor`, which `_is_low_risk` accepts. Each now fails `regression` until a second commit
-  refreshes the fuzz lock, and `_is_low_risk` takes a second commit out of that path.
+  declared `semver-minor`, which `_is_low_risk` accepts. Each now fails `regression`
+  until a second commit refreshes the fuzz lock, and `_is_low_risk` takes a second
+  commit out of that path.
   Dependabot updates only the dependencies a manifest names by default, and the root
   crate's dependencies are not named in `fuzz/Cargo.toml`; whether
   `group-by: dependency-name` with `allow: dependency-type: all` would update both
