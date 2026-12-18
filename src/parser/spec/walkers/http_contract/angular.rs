@@ -37,11 +37,14 @@ pub(super) fn outbound(state: &mut HttpContracts, source: &str, call: Node<'_>) 
     }
     let mut args = children(call.child_by_field_name("arguments")?);
     let route = path(literal(source, args.next()?)?)?;
-    // Refuse spread arguments and options rather than inferring qualifiers.
     if arity == 2 && args.next().is_none_or(|arg| arg.kind() == "spread_element") {
         return None;
     }
-    if args.next().is_some() {
+    if args
+        .next()
+        .is_some_and(|options| !path_only_options(source, options))
+        || args.next().is_some()
+    {
         return None;
     }
     let name = text(source, receiver.child_by_field_name("property")?);
@@ -57,6 +60,44 @@ pub(super) fn outbound(state: &mut HttpContracts, source: &str, call: Node<'_>) 
         .entry(class.id())
         .or_insert_with(|| injected_fields(source, class, imports));
     fields.contains(name).then(|| format!("{verb} {route}"))
+}
+
+// Only literal bags whose keys are independent of the declared path. Query
+// parameters and response formatting do not prove Spring mapping qualifiers.
+fn path_only_options(source: &str, options: Node<'_>) -> bool {
+    if options.kind() != "object" || options.has_error() {
+        return false;
+    }
+    let mut keys = HashSet::new();
+    children(options).all(|pair| {
+        if pair.kind() != "pair" {
+            return false;
+        }
+        let Some(key) = pair.child_by_field_name("key").and_then(|node| {
+            if node.kind() == "property_identifier" {
+                Some(text(source, node))
+            } else {
+                literal(source, node)
+            }
+        }) else {
+            return false;
+        };
+        if !keys.insert(key) {
+            return false;
+        }
+        let Some(value) = pair.child_by_field_name("value") else {
+            return false;
+        };
+        match key {
+            "params" => true,
+            "observe" => matches!(literal(source, value), Some("body" | "events" | "response")),
+            "responseType" => matches!(
+                literal(source, value),
+                Some("json" | "text" | "blob" | "arraybuffer")
+            ),
+            _ => false,
+        }
+    })
 }
 
 fn has_optional(node: Node<'_>) -> bool {

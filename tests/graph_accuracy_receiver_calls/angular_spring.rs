@@ -78,6 +78,52 @@ fn angular_literal_get_matches_exact_spring_declaration() {
 }
 
 #[test]
+fn angular_contract_matches_literal_paths_with_passive_options() {
+    for (http, spring) in [
+        (
+            "get('/api/cart', { params: { page: 1 }, observe: 'response' })",
+            "GetMapping",
+        ),
+        (
+            "post('/api/cart', { id: 1 }, { responseType: 'text' })",
+            "PostMapping",
+        ),
+    ] {
+        let client = CLIENT.replace("get('/api/cart')", http);
+        let server = SERVER.replace("GetMapping", spring);
+        check(
+            &[
+                ("web/cart.ts", &client),
+                ("service/CartController.java", &server),
+            ],
+            true,
+        );
+    }
+}
+
+#[test]
+fn angular_contract_does_not_infer_paths_from_opaque_options() {
+    for (args, spring) in [
+        ("get('/api/cart', options)", "GetMapping"),
+        ("get('/api/cart', { context: policy })", "GetMapping"),
+        (
+            "post('/api/cart', { id: 1 }, { observe: 'response' }, extra)",
+            "PostMapping",
+        ),
+    ] {
+        let client = CLIENT.replace("get('/api/cart')", args);
+        let server = SERVER.replace("GetMapping", spring);
+        check(
+            &[
+                ("web/cart.ts", &client),
+                ("service/CartController.java", &server),
+            ],
+            false,
+        );
+    }
+}
+
+#[test]
 fn angular_spring_contract_declines_duplicate_handlers() {
     let duplicate = SERVER.replace("CartController", "OtherController");
     check(
@@ -231,10 +277,8 @@ fn angular_contract_refuses_unproven_inject_origin_or_qualified_calls() {
         "inject(HttpClient)",
         "inject(HttpClient, { optional: true })",
     );
-    let request_with_options = injection.replace(
-        "get('/api/cart')",
-        "get('/api/cart', { params: { count: 1 } })",
-    );
+    let request_with_options =
+        injection.replace("get('/api/cart')", "get('/api/cart', { ...settings })");
     let another_method_mapping =
         SERVER.replace("@GetMapping", "@RequestMapping(\"/other\") @GetMapping");
     for (client, server) in [
