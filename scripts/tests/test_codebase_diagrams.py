@@ -246,7 +246,11 @@ class TheViewHoldsOnlyWhatThePaperLookAdmits(unittest.TestCase):
     def test_only_closed_elements_attributes_and_colours(self) -> None:
         elements = set(LOOK_DATA["closed"]["elements"])
         attributes = set(LOOK_DATA["closed"]["attributes"])
-        tags = re.findall(r"<([a-zA-Z]+)((?:\s+[\w:-]+=\"[^\"]*\")*)\s*/?>", re.sub(r"<!--[\s\S]*?-->", "", self.SVG))
+        # A comment is matched as a whole by the first branch, so its text is never read as a tag;
+        # the view holds exactly its two header comments.
+        marks = re.findall(r"<!--[\s\S]*?-->|<([a-zA-Z]+)((?:\s+[\w:-]+=\"[^\"]*\")*)\s*/?>", self.SVG)
+        self.assertEqual(sum(1 for name, _ in marks if name == ""), 2)
+        tags = [(name, attrs) for name, attrs in marks if name != ""]
         self.assertGreater(len(tags), 50)
         for name, attrs in tags:
             self.assertIn(name, elements)
