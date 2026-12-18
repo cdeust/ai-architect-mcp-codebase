@@ -12,6 +12,7 @@ pub(super) struct Controller {
 }
 
 pub(super) struct Imports {
+    valid: bool,
     rest_controller: bool,
     request_mapping: bool,
     mappings: u8,
@@ -20,11 +21,12 @@ pub(super) struct Imports {
 impl Imports {
     fn read(source: &str, program: Node<'_>) -> Self {
         let mut imports = Self {
+            valid: !program.has_error(),
             rest_controller: false,
             request_mapping: false,
             mappings: 0,
         };
-        if program.has_error() {
+        if !imports.valid {
             return imports;
         }
         for item in children(program).filter(|node| node.kind() == "import_declaration") {
@@ -104,23 +106,37 @@ fn annotations(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
         .filter(|child| matches!(child.kind(), "annotation" | "marker_annotation"))
 }
 
-fn annotation_name<'a>(source: &'a str, node: Node<'_>) -> Option<&'a str> {
-    node.child_by_field_name("name")
-        .map(|name| text(source, name))
-}
-
 fn spring_name<'a>(source: &'a str, annotation: Node<'_>) -> Option<(&'a str, bool)> {
-    let raw = annotation_name(source, annotation)?;
+    let node = annotation.child_by_field_name("name")?;
+    let raw = text(source, node);
+    if node.kind() != "scoped_identifier" {
+        return Some((raw, false));
+    }
+    let name = text(source, node.child_by_field_name("name")?);
+    // Compare the Java identifier segments, not the intervening source trivia.
+    let mut scope = node.child_by_field_name("scope")?;
+    for component in ["annotation", "bind", "web", "springframework"] {
+        if scope.kind() != "scoped_identifier"
+            || text(source, scope.child_by_field_name("name")?) != component
+        {
+            return Some((raw, false));
+        }
+        scope = scope.child_by_field_name("scope")?;
+    }
     Some(
-        raw.strip_prefix(ANNOTATIONS)
-            .map_or((raw, false), |name| (name, true)),
+        if scope.kind() == "identifier" && text(source, scope) == "org" {
+            (name, true)
+        } else {
+            (raw, false)
+        },
     )
 }
 
 fn controller(source: &str, class: Node<'_>, imports: &Imports) -> Option<Controller> {
     // Spring looks for type and method mappings on the hierarchy. Without
     // resolving it we cannot promise even the prefix of this declaration.
-    if class.child_by_field_name("superclass").is_some()
+    if !imports.valid
+        || class.child_by_field_name("superclass").is_some()
         || class.child_by_field_name("interfaces").is_some()
         || class.child_by_field_name("type_parameters").is_some()
     {

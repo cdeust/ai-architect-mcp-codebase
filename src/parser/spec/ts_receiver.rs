@@ -302,7 +302,7 @@ impl ReceiverScopes {
     ) -> bool {
         self.facts(source, class)
             .member_writes
-            .may_replace("this", field, span(class))
+            .class_may_replace(class.id(), field)
     }
 
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
@@ -436,6 +436,23 @@ struct Frame<'t> {
     target: Option<(Node<'t>, Node<'t>)>,
     /// (innermost, outermost) function span enclosing `node`.
     scope: Option<(Span, Span)>,
+    /// Class whose lexical instance `this` reaches this node, if proven.
+    this_owner: Option<usize>,
+}
+
+impl Frame<'_> {
+    fn instance_member_owner(self) -> Option<usize> {
+        if self.parent?.kind() != "class_body"
+            || self
+                .node
+                .children(&mut self.node.walk())
+                .any(|child| child.kind() == "static")
+        {
+            return None;
+        }
+        let class = self.grandparent?;
+        CLASS_KINDS.contains(&class.kind()).then(|| class.id())
+    }
 }
 
 /// The facts of the tree under `root`, in one depth-first pass, and the number
@@ -450,6 +467,7 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
         great_grandparent: None,
         target: None,
         scope: None,
+        this_owner: None,
     }];
     while let Some(f) = stack.pop() {
         visits += 1;
@@ -516,6 +534,15 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
         } else {
             f.scope
         };
+        let this_owner = match n.kind() {
+            "method_definition" | "public_field_definition" => f.instance_member_owner(),
+            kind if CLASS_KINDS.contains(&kind)
+                || (kind != "arrow_function" && FUNCTION_KINDS.contains(&kind)) =>
+            {
+                None
+            }
+            _ => f.this_owner,
+        };
         let mut cursor = n.walk();
         for c in n.children(&mut cursor) {
             stack.push(Frame {
@@ -529,6 +556,7 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
                     Some((n, c))
                 },
                 scope,
+                this_owner,
             });
         }
     }

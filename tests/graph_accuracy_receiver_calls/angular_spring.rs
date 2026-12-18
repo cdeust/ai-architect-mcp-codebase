@@ -162,6 +162,21 @@ fn angular_contract_declines_an_injected_field_replaced_in_constructor() {
 }
 
 #[test]
+fn unrelated_lexical_this_does_not_invalidate_the_angular_client() {
+    let client = CLIENT.replace(
+        "constructor(private readonly http: HttpClient) {}",
+        "constructor(private readonly http: HttpClient) { const other = function (this: {http: number}) { this.http = 1; }; void other; }",
+    );
+    check(
+        &[
+            ("web/cart.ts", &client),
+            ("service/CartController.java", SERVER),
+        ],
+        true,
+    );
+}
+
+#[test]
 fn spring_contract_rejects_a_shadowed_mapping_annotation() {
     let shadowed = SERVER.replace(
         "public class CartController {",
@@ -216,6 +231,46 @@ fn spring_contract_honors_a_qualified_prefix_and_competing_mapping() {
         &[
             ("web/cart.ts", CLIENT),
             ("service/CartController.java", &competing),
+        ],
+        false,
+    );
+}
+
+#[test]
+fn fully_qualified_spring_names_ignore_lexical_trivia_not_invalid_trees() {
+    let qualified = SERVER
+        .replace(
+            "@RestController",
+            "@org.springframework.web.bind.annotation.RestController",
+        )
+        .replace(
+            "@RequestMapping(",
+            "@org.springframework.web.bind.annotation /* prefix */ . RequestMapping(",
+        )
+        .replace(
+            "@GetMapping(",
+            "@org.springframework.web.bind.annotation.GetMapping(",
+        );
+    check(
+        &[
+            ("web/cart.ts", CLIENT),
+            ("service/CartController.java", &qualified),
+        ],
+        true,
+    );
+    let root = CLIENT.replace("'/api/cart'", "'/cart'");
+    check(
+        &[
+            ("web/cart.ts", &root),
+            ("service/CartController.java", &qualified),
+        ],
+        false,
+    );
+    let invalid = qualified.replace("return 1;", "return +;");
+    check(
+        &[
+            ("web/cart.ts", CLIENT),
+            ("service/CartController.java", &invalid),
         ],
         false,
     );
