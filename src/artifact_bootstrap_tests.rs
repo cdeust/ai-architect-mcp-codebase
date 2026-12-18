@@ -248,6 +248,24 @@ fn an_exact_head_artifact_without_http_facts_requires_reindex() {
 }
 
 #[test]
+fn the_previous_source_fact_form_is_refused_at_head_and_when_stale() {
+    let (tmp, repo) = exported_repo(
+        false,
+        Some("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '2'"),
+    );
+    let out = tmp.path().join("previous-form");
+    let graph = out.join("graph");
+    fs::create_dir_all(&out).expect("mk output");
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
+    fs::write(repo.join("src/extra.rs"), "pub fn added() {}\n").expect("write extra");
+    // The graph artifact is not part of the source snapshot that produced it.
+    git(&repo, &["add", "src/extra.rs"]);
+    git(&repo, &["commit", "-q", "--no-gpg-sign", "-m", "second"]);
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, true), &out, &graph);
+}
+
+#[test]
 fn an_artifact_exported_with_the_gate_column_is_accepted_on_import() {
     let (tmp, repo) = exported_repo(false, None);
     let fresh = tmp.path().join("fresh").join("graph");

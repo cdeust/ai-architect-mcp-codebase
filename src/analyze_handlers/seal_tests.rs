@@ -98,6 +98,25 @@ fn an_unchanged_second_call_reuses_the_derived_phases() {
 }
 
 #[test]
+fn an_earlier_source_fact_form_rebuilds_even_when_the_tree_and_seal_match() {
+    let (repo, out, _keep) = fixture();
+    analyze(&repo, &out, json!({}));
+    let path = out.join("graph");
+    let seal = fs::read(seal_path(&path)).expect("read derived facts");
+    {
+        let store = crate::graph_store::GraphStore::open_or_create(&path).expect("open graph");
+        store
+            .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '2'")
+            .expect("mark as the previous form");
+    }
+    fs::write(seal_path(&path), seal).expect("restore matching seal for the previous form");
+    let rebuilt = analyze(&repo, &out, json!({}));
+    assert_eq!(rebuilt["index"]["mode"], "full");
+    assert!(!reused(&rebuilt));
+    assert!(reused(&analyze(&repo, &out, json!({}))));
+}
+
+#[test]
 fn an_edit_runs_the_phases_again() {
     let (repo, out, _keep) = fixture();
     analyze(&repo, &out, json!({}));

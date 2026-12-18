@@ -2,7 +2,9 @@
 //! Explicit writes are checked across the file, including through aliases. This
 //! source-only proof does not infer effects of arbitrary external calls.
 
-use super::{declaration_reaches, text, within, Base, FileFacts, ReceiverScopes, Span};
+use super::{
+    declaration_reaches, identifier_key, text, within, Base, FileFacts, ReceiverScopes, Span,
+};
 use tree_sitter::Node;
 
 pub(super) struct FieldInit {
@@ -91,12 +93,12 @@ impl ReceiverScopes {
         if receiver.kind() != "identifier" {
             return None;
         }
-        let name = text(source, receiver);
+        let name = identifier_key(text(source, receiver))?;
         let field = text(source, chain.child_by_field_name("property")?);
         let method = text(source, function.child_by_field_name("property")?);
         let facts = self.facts(source, call_node);
         let &(inner, outer) = facts.calls.get(&call_node.id())?;
-        let [only] = within(facts.names.get(name)?, inner) else {
+        let [only] = within(facts.names.get(name.as_ref())?, inner) else {
             return None;
         };
         let declared = only.declared.as_ref()?;
@@ -138,6 +140,9 @@ impl FileFacts {
         };
         (matches!(target.base, Base::None)
             && target.plain_for_inheritance
+            // Inheritance uses a lexical key for escaped declarations.
+            // A readonly field chain still needs the exact, plain graph name.
+            && target.graph_name == init.target
             && !target.statics.contains(method)
             && target.methods.get(method) == Some(&true))
         .then(|| init.target.clone())

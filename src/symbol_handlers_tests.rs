@@ -338,6 +338,27 @@ fn resolve_graph_reports_counts_and_a_rate() {
 }
 
 #[test]
+fn resolve_graph_requires_current_source_facts() {
+    let (_guard, graph) = build_fixture("old-source-facts");
+    {
+        let store = graph_store::GraphStore::open_or_create(&graph).expect("open indexed fixture");
+        store
+            .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '2'")
+            .expect("mark previous indexed form");
+    }
+    let out = run_resolve_graph(&json!({"graph_path": graph}));
+    assert_eq!(out["status"], "error", "response: {out}");
+    assert_eq!(out["reason"], "resolve_failed");
+    assert!(
+        out["message"]
+            .as_str()
+            .unwrap()
+            .contains("full reindex required"),
+        "{out}"
+    );
+}
+
+#[test]
 fn resolve_graph_adds_no_cross_repo_fields_without_siblings() {
     // Negative assertion: the bridge fields appear only when the caller asked
     // for siblings. A zero-valued `cross_repo_resolvable` would read as

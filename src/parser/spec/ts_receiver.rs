@@ -64,7 +64,7 @@ use crate::graph_store::RECEIVER_HINT_VIA_CONSTRUCTED;
 
 mod field_chain;
 mod member_write;
-use member_write::MemberWrites;
+use member_write::{identifier_key, MemberWrites};
 
 /// Node kinds that open a new function scope in the TS/TSX grammars.
 const FUNCTION_KINDS: &[&str] = &[
@@ -92,7 +92,6 @@ const BINDING_PARENT_KINDS: &[&str] = &[
     "update_expression",
     "function_declaration",
     "generator_function_declaration",
-    "import_specifier",
     "namespace_import",
     "import_clause",
 ];
@@ -136,6 +135,7 @@ struct FileFacts {
     unknown_field_write: bool,
     /// Every binding or write of a name in the file, sorted by start byte.
     names: HashMap<String, Vec<Occurrence>>,
+    unknown_binding: bool,
     /// Call node id → (innermost, outermost) enclosing function span. Calls
     /// outside every function are absent.
     calls: HashMap<usize, (Span, Span)>,
@@ -166,6 +166,8 @@ struct Declared {
 
 #[derive(Default)]
 struct ClassFacts {
+    /// Exact spelling in the graph's qualified name, not the lexical identity key.
+    graph_name: String,
     /// Names of the class's `static` methods and fields.
     statics: HashSet<String>,
     /// Ordinary instance methods and whether their name is declared exactly once.
@@ -226,10 +228,10 @@ impl ReceiverScopes {
             return None;
         }
         let method = text(source, function.child_by_field_name("property")?);
-        let name = text(source, object);
+        let name = identifier_key(text(source, object))?;
         let facts = self.facts(source, call_node);
         let &(inner, outer) = facts.calls.get(&call_node.id())?;
-        let [only] = within(facts.names.get(name)?, inner) else {
+        let [only] = within(facts.names.get(name.as_ref())?, inner) else {
             return None;
         };
         let declared = only.declared.as_ref()?;
@@ -238,7 +240,9 @@ impl ReceiverScopes {
         }
         let ty = declared.constructor.as_deref()?;
         if facts.rebound(ty, outer)
-            || facts.member_writes.may_replace(name, method, inner)
+            || facts
+                .member_writes
+                .may_replace(name.as_ref(), method, inner)
             || !facts.instance_method_of(ty, method)
         {
             return None;
@@ -256,7 +260,10 @@ impl ReceiverScopes {
             return None;
         }
         Some((
-            facts.inherited_owner(ty, method).unwrap_or(ty).to_string(),
+            facts
+                .inherited_owner(ty, method)
+                .unwrap_or_else(|| facts.graph_class_name(ty))
+                .to_string(),
             RECEIVER_HINT_VIA_CONSTRUCTED,
         ))
     }
@@ -272,6 +279,7 @@ impl ReceiverScopes {
     ) -> bool {
         let facts = self.facts(source, node);
         !facts.prototype_observed
+            && !facts.unknown_binding
             && facts.exported_classes.contains(class)
             && facts
                 .names
@@ -334,7 +342,14 @@ impl FileFacts {
     /// program holds more than its one declaration (`Worker = Other`).
     fn rebound(&self, ty: &str, outer: Span) -> bool {
         let occurrences = self.names.get(ty).map_or(&[][..], Vec::as_slice);
-        occurrences.len() > 1 || !within(occurrences, outer).is_empty()
+        self.unknown_binding || occurrences.len() > 1 || !within(occurrences, outer).is_empty()
+    }
+
+    fn graph_class_name<'a>(&'a self, identity: &'a str) -> &'a str {
+        match self.classes.get(identity).map(Vec::as_slice) {
+            Some([class]) => &class.graph_name,
+            _ => identity,
+        }
     }
 
     /// Owner for the narrow local inheritance case. Existing own-method resolution
@@ -369,7 +384,7 @@ impl FileFacts {
                     if !unique {
                         return None;
                     }
-                    owner = Some(name.as_str());
+                    owner = Some(class.graph_name.as_str());
                 }
             }
             match &class.base {
@@ -479,24 +494,7 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
                 facts.unknown_field_write = true;
             }
         }
-        if is_name_node(n) {
-            let role = binding_role(&f);
-            if !matches!(role, Role::Read) {
-                let declared = matches!(role, Role::Declarator).then(|| Declared {
-                    end_byte: f.parent.map_or(n.end_byte(), |d| d.end_byte()),
-                    block: f.great_grandparent.map(span),
-                    constructor: f.parent.and_then(|d| constructor_of(source, d)),
-                });
-                facts
-                    .names
-                    .entry(text(source, n).to_string())
-                    .or_default()
-                    .push(Occurrence {
-                        start: n.start_byte(),
-                        declared,
-                    });
-            }
-        }
+        record_binding(source, &f, &mut facts);
         if n.kind() == "call_expression" {
             if let Some(scope) = f.scope {
                 facts.calls.insert(n.id(), scope);
@@ -573,6 +571,36 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
     (facts, visits)
 }
 
+/// Record lexical identity, not source spelling. A recovered binding we
+/// cannot decode leaves no trustworthy constructor proof in this file.
+fn record_binding(source: &str, frame: &Frame<'_>, facts: &mut FileFacts) {
+    let node = frame.node;
+    if !is_name_node(node) {
+        return;
+    }
+    let role = binding_role(frame);
+    if matches!(role, Role::Read) {
+        return;
+    }
+    let Some(name) = identifier_key(text(source, node)) else {
+        facts.unknown_binding = true;
+        return;
+    };
+    let declared = matches!(role, Role::Declarator).then(|| Declared {
+        end_byte: frame.parent.map_or(node.end_byte(), |d| d.end_byte()),
+        block: frame.great_grandparent.map(span),
+        constructor: frame.parent.and_then(|d| constructor_of(source, d)),
+    });
+    facts
+        .names
+        .entry(name.into_owned())
+        .or_default()
+        .push(Occurrence {
+            start: node.start_byte(),
+            declared,
+        });
+}
+
 /// The operand of a `TARGET_WRAPPER_KINDS` node: the last non-extra named child of
 /// `type_assertion` (its first is the `type_arguments`), the first otherwise.
 fn operand(wrapper: Node) -> Option<Node> {
@@ -600,7 +628,7 @@ fn constructor_of(source: &str, declarator: Node) -> Option<String> {
         .then(|| value.child_by_field_name("constructor"))
         .flatten()
         .filter(|c| c.kind() == "identifier")
-        .map(|c| text(source, c).to_string())
+        .and_then(|c| identifier_key(text(source, c)).map(|name| name.into_owned()))
 }
 
 fn plain_word(s: &str) -> bool {
@@ -659,11 +687,15 @@ fn record_named_import(source: &str, node: Node, imports: &mut HashMap<String, (
             continue;
         };
         let local = item.child_by_field_name("alias").unwrap_or(name);
-        let imported = text(source, name);
-        let binding = text(source, local);
-        if plain_word(imported) && plain_word(binding) {
+        let Some(imported) = identifier_key(text(source, name)) else {
+            continue;
+        };
+        let Some(binding) = identifier_key(text(source, local)) else {
+            continue;
+        };
+        if plain_word(&imported) && plain_word(&binding) {
             imports.insert(
-                binding.to_owned(),
+                binding.into_owned(),
                 (local.start_byte(), format!("{stem}::{imported}")),
             );
         }
@@ -751,21 +783,27 @@ fn record_class(source: &str, frame: &Frame<'_>, classes: &mut HashMap<String, V
     let Some(name) = name else {
         return;
     };
-    let at_module = !text(source, name).contains(r"\")
-        && frame.parent.is_some_and(|p| {
-            p.kind() == "program"
-                || (p.kind() == "export_statement"
-                    && frame.grandparent.is_some_and(|pp| pp.kind() == "program")
-                    && !p.children(&mut p.walk()).any(|t| t.kind() == "decorator"))
-        });
+    let at_module = frame.parent.is_some_and(|p| {
+        p.kind() == "program"
+            || (p.kind() == "export_statement"
+                && frame.grandparent.is_some_and(|pp| pp.kind() == "program")
+                && !p.children(&mut p.walk()).any(|t| t.kind() == "decorator"))
+    });
+    let graph_name = text(source, name);
+    let Some(identity) = identifier_key(graph_name) else {
+        return;
+    };
     classes
-        .entry(text(source, name).to_string())
+        .entry(identity.into_owned())
         .or_default()
-        .push(class_facts(source, class, at_module));
+        .push(class_facts(source, class, at_module, graph_name));
 }
 
-fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
-    let mut facts = ClassFacts::default();
+fn class_facts(source: &str, class: Node, at_module: bool, graph_name: &str) -> ClassFacts {
+    let mut facts = ClassFacts {
+        graph_name: graph_name.to_owned(),
+        ..ClassFacts::default()
+    };
     let mut cursor = class.walk();
     facts.plain_for_inheritance = class.kind() == "class_declaration"
         && at_module
@@ -782,7 +820,8 @@ fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
             .filter(|c| c.kind() == "extends_clause")
         {
             facts.base = match clause.child_by_field_name("value") {
-                Some(v) if v.kind() == "identifier" => Base::Named(text(source, v).to_string()),
+                Some(v) if v.kind() == "identifier" => identifier_key(text(source, v))
+                    .map_or(Base::Unknown, |name| Base::Named(name.into_owned())),
                 _ => Base::Unknown,
             };
         }
@@ -790,7 +829,13 @@ fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
     let Some(body) = class.child_by_field_name("body") else {
         return facts;
     };
-    facts.field = field_chain::field_init(source, body, facts.plain_for_inheritance);
+    // The field-chain proof keeps its existing plain declaration boundary;
+    // escaped lexical class names are needed here only for inheritance.
+    facts.field = field_chain::field_init(
+        source,
+        body,
+        facts.plain_for_inheritance && !graph_name.contains('\\'),
+    );
     let mut cursor = body.walk();
     for member in body.named_children(&mut cursor) {
         if !matches!(member.kind(), "method_definition" | "comment") {
@@ -802,11 +847,11 @@ fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
         ) {
             continue;
         }
-        let Some(name) = member.child_by_field_name("name") else {
+        let Some(key) = member.child_by_field_name("name") else {
             continue;
         };
-        let plain_name = name.kind() == "property_identifier" && !text(source, name).contains('\\');
-        let name = text(source, name);
+        let name = text(source, key);
+        let plain_name = key.kind() == "property_identifier" && !name.contains('\\');
         let mut tokens = member.walk();
         let is_static = member.children(&mut tokens).any(|t| t.kind() == "static");
         if !plain_name
@@ -826,13 +871,28 @@ fn class_facts(source: &str, class: Node, at_module: bool) -> ClassFacts {
         }
         if is_static {
             facts.statics.insert(name.to_string());
-        } else if member.kind() == "method_definition" && name == "constructor" {
+        } else if member.kind() == "method_definition" && may_name_constructor(source, key) {
             facts.ctor_returns_value |= member
                 .child_by_field_name("body")
                 .is_some_and(returns_value);
         }
     }
     facts
+}
+
+/// A non-computed instance method can be the constructor even when quoted.
+/// Leave unproved string escapes conservative without treating computed keys as constructors.
+fn may_name_constructor(source: &str, key: Node) -> bool {
+    let name = text(source, key);
+    match key.kind() {
+        "property_identifier" => identifier_key(name).is_none_or(|name| name == "constructor"),
+        "string" => name
+            .get(1..name.len().saturating_sub(1))
+            .is_none_or(|name| {
+                !name.is_empty() && identifier_key(name).is_none_or(|name| name == "constructor")
+            }),
+        _ => false,
+    }
 }
 
 /// True when a `return <value>;` of `body` itself (not of a nested function or
@@ -887,6 +947,19 @@ fn binding_role(f: &Frame) -> Role {
         "function_expression" | "generator_function" if is_field("name") => Role::OtherBinding,
         "for_in_statement" if !is_field("left") => Role::Read,
         "catch_clause" if !is_field("parameter") => Role::Read,
+        "required_parameter" | "optional_parameter" if is_field("value") => Role::Read,
+        "assignment_pattern" | "object_assignment_pattern" if is_field("right") => Role::Read,
+        // In `import { Worker as Local }`, only Local is a local binding.
+        "import_specifier" => {
+            if parent
+                .child_by_field_name("alias")
+                .map_or_else(|| is_field("name"), |alias| alias.id() == target.id())
+            {
+                Role::OtherBinding
+            } else {
+                Role::Read
+            }
+        }
         kind if BINDING_PARENT_KINDS.contains(&kind) => Role::OtherBinding,
         _ if n.kind() == "shorthand_property_identifier_pattern" => Role::OtherBinding,
         _ => Role::Read,
@@ -959,6 +1032,90 @@ mod tests {
             ("receiver_hint".to_string(), ty.to_string()),
             ("receiver_hint_via".to_string(), "constructed".to_string()),
         ]
+    }
+
+    #[test]
+    fn only_a_static_name_on_an_instance_method_can_replace_this() {
+        for ctor in [
+            r#""constructor"() { return new Other(); }"#,
+            "'constructor'() { return new Other(); }",
+            r"constr\u0075ctor() { return new Other(); }",
+            r#""constr\x75ctor"() { return new Other(); }"#,
+        ] {
+            let code = format!(
+                "class Other {{ run() {{}} }} class Worker {{ {ctor} run() {{}} }} \
+                 function go() {{ const work = new Worker(); work.run(); }}"
+            );
+            assert!(hint_of(&code, "work.run").is_empty(), "{ctor}");
+        }
+        for member in [
+            r#"static "constructor"() { return new Other(); }"#,
+            r#"["constructor"]() { return new Other(); }"#,
+            r#""helper"() { return new Other(); }"#,
+            r#""he\u006cper"() { return new Other(); }"#,
+            "'constructor'() { this.ready = true; }",
+        ] {
+            let code = format!(
+                "class Other {{ run() {{}} }} class Worker {{ {member} run() {{}} }} \
+                 function go() {{ const work = new Worker(); work.run(); }}"
+            );
+            assert_eq!(
+                hint_of(&code, "work.run"),
+                constructed("Worker"),
+                "{member}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_quoted_member_name_is_not_a_constructor() {
+        for name in ["''", "\"\""] {
+            let code = format!(
+                "class Other {{ run() {{}} }} \
+                 class Worker {{ {name}() {{ return new Other(); }} run() {{}} }} \
+                 function go() {{ const work = new Worker(); work.run(); }}"
+            );
+            assert_eq!(hint_of(&code, "work.run"), constructed("Worker"), "{name}");
+        }
+    }
+
+    #[test]
+    fn default_values_read_escaped_bindings_without_declaring_them() {
+        for parameters in [r"value = W\u006frker", r"{ value = W\u006frker } = {}"] {
+            let code = format!(
+                "class Worker {{ run() {{}} }} function go({parameters}) {{ \
+                 const work = new Worker(); work.run(); }}"
+            );
+            assert_eq!(
+                hint_of(&code, "work.run"),
+                constructed("Worker"),
+                "{parameters}"
+            );
+        }
+        let shadow = r"class Other { run() {} } class Worker { run() {} }
+            function go(W\u006frker = Other) { const work = new Worker(); work.run(); }";
+        assert!(hint_of(shadow, "work.run").is_empty());
+    }
+
+    #[test]
+    fn imported_spelling_has_its_own_lexical_identity() {
+        let expected = vec![
+            ("receiver_hint".to_owned(), "worker::Worker".to_owned()),
+            (
+                "receiver_hint_via".to_owned(),
+                crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT.to_owned(),
+            ),
+        ];
+        for (spec, local) in [
+            (r"Wor\u006ber as Local", "Local"),
+            (r"W\u006frker", "Worker"),
+        ] {
+            let code = format!(
+                "import {{ {spec} }} from './worker'; \
+                 function go() {{ const work = new {local}(); work.run(); }}"
+            );
+            assert_eq!(hint_of(&code, "work.run"), expected, "{spec}");
+        }
     }
 
     #[test]
