@@ -57,6 +57,8 @@ confidence-threshold = 0.9
 # shipped one included. A tree that needs one keeps it in a
 # deny.exceptions.toml beside its own Cargo.toml, which cargo-deny reads for
 # that tree only (fuzz/deny.exceptions.toml: NCSA, for libfuzzer-sys).
+# scripts/run-supply-chain-audit.sh stops if one sits at the top level, where
+# it would apply to every tree.
 
 [bans]
 multiple-versions = "warn"   # advisory: duplicate versions are bloat, not risk

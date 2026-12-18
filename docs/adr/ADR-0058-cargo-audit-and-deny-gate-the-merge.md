@@ -62,9 +62,14 @@ audit outside the Pipeline and put the choice to the owner.
    - `libfuzzer-sys` is `(MIT OR Apache-2.0) AND NCSA`, NCSA covering LLVM's libFuzzer
      runtime. NCSA is accepted for that one crate in `fuzz/deny.exceptions.toml`, which
      cargo-deny reads beside the fuzz manifest and never for the root tree. It is not
-     added to `allow`, and the root `deny.toml` holds no exception, so the shipped
-     binary takes only the `allow` list even if `libfuzzer-sys` entered its tree.
-     Without that file, the fuzz tree fails on NCSA (exit 4).
+     added to `allow`, and the root `deny.toml` holds no exception. cargo-deny also
+     reads `deny.exceptions.toml`, `.deny.exceptions.toml` and
+     `.cargo/deny.exceptions.toml` from each manifest's directory up to the working
+     directory, so one of them at the top level would apply to every tree, the
+     shipped one included, without any change to `deny.toml`. The script stops if
+     one exists there. The shipped binary therefore takes only the `allow` list,
+     even if `libfuzzer-sys` entered its tree. Without `fuzz/deny.exceptions.toml`,
+     the fuzz tree fails on NCSA (exit 4).
 
    Dependabot now watches `/fuzz` too, so the update that clears a fuzz-only advisory
    is opened like any other.
@@ -105,13 +110,15 @@ audit outside the Pipeline and put the choice to the owner.
      `cargo deny fetch index` left it, and the check failed on it. The script
      therefore runs every tool with a `CARGO_HOME` of its own, under its scratch
      directory, whose index is fetched in the run. With the same stale entry in the
-     job's `CARGO_HOME`, that run passes both trees: the entry is never read. The job's crate archives and sources are linked into it,
-     not downloaded again: they are held to the lock's checksums, and a yank does not
+     job's `CARGO_HOME`, that run passes both trees: the entry is never read. The
+     job's crate archives and sources are linked into it, not downloaded again: they are held to the lock's checksums, and a yank does not
      change them. Measured on the root tree: a fresh index costs about 5 seconds, an
      empty `CARGO_HOME` about 29, most of it downloading and unpacking the crates.
-   - cargo-deny reports an index entry it cannot read as a warning, `index-failure`.
-     The script passes `-D index-failure`, so that warning is an error and an entry
-     that cannot be fetched cannot let a yanked crate through. The override's path
+   - cargo-deny reports an index entry it cannot read as a warning, `index-failure`,
+     and a cached one it cannot load as another, `index-cache-load-failure`. The
+     script passes `-D index-failure -D index-cache-load-failure`, so each is an
+     error and an entry that cannot be read cannot let a yanked crate through. An
+     unknown code is refused (exit 2), so a misspelt one cannot pass unseen. The override's path
      was run: `cargo deny check bans` exits 0 on this tree and 2 with
      `-D duplicate`, and both codes go through the same overriding sink
      (`src/diag/sink.rs`, 0.20.2).
@@ -148,9 +155,31 @@ audit outside the Pipeline and put the choice to the owner.
   hosted `regression` of #628 (run 50243836890, root tree only, before the fresh
   index): from 07:46:15 to 07:46:29.9 for the download, the fixture and both tools.
   The fuzz tree adds one more pair of calls, and each tree fetches its index entries
-  (about 5 seconds for the root tree on this workstation). The fuzz tree's crates are
-  not in `regression`'s cache, whose key is the root lock, so they are downloaded on
-  each run.
+  (about 5 seconds for the root tree on this workstation). The fuzz tree's crates
+  that the root tree does not share land, through the link, in the job's
+  `~/.cargo/registry/cache`. `regression` saves that cache only when its key, built on
+  the root lock, misses, so they are downloaded again on each run until the root
+  lock next changes.
+- **A change to the root crate's dependencies must refresh `fuzz/Cargo.lock`.** The
+  fuzz harness depends on the root crate by path, so its lock resolves the root
+  crate's dependencies too, and `--locked` checks it as committed. This was run on a
+  copy of the tree: an update of the root `Cargo.lock` alone, or a raised requirement
+  that the fuzz lock still meets, passes; a new dependency of the root crate, or a
+  requirement the fuzz lock no longer meets, fails (`cannot update the lock file
+  ... because --locked was passed`). `cargo update --manifest-path fuzz/Cargo.toml
+  --workspace` then changes only what the new requirement needs, and the check
+  passes. Dependabot's in-range updates here change `Cargo.lock` only, so they are
+  not affected. Its `0.x` minor bumps change the requirement in `Cargo.toml`: 8
+  of the 17 cargo updates it merged from 26 July to 13 December 2026 raised a
+  requirement of the root crate on a crate the fuzz lock holds (`lbug` three times,
+  `tree-sitter`, `tree-sitter-python`, `tree-sitter-go`, `zstd`, `toml_edit`), each
+  declared `semver-minor`, which `_is_low_risk` accepts. Each now fails `regression` until a second commit
+  refreshes the fuzz lock, and `_is_low_risk` takes a second commit out of that path.
+  Dependabot updates only the dependencies a manifest names by default, and the root
+  crate's dependencies are not named in `fuzz/Cargo.toml`; whether
+  `group-by: dependency-name` with `allow: dependency-type: all` would update both
+  locks in one pull request was not run. That bears on the merge throughput the owner
+  set, so the choice is put to the owner; this change fails closed.
 
 ## Pillars
 
@@ -169,13 +198,16 @@ audit outside the Pipeline and put the choice to the owner.
     holding none of the job's index and all of its crates, whether the job's comes
     from `CARGO_HOME` or from `HOME`, and the job's must be left intact. A run started
     from a subdirectory must make the same calls, and a failing `git ls-files` must
-    stop the run before any tree is checked. The `regression` trace includes the
-    call.
+    stop the run before any tree is checked. An exceptions file at the top level,
+    under each of its three names, must stop it too, and one beside a tree's own
+    manifest must not. The `regression` trace includes the call.
   - A guard test now requires every `scripts/tests/test_*.py` to run in a stage.
   - 40 mutants of the script, the shared fetch, the stage and the workflow, the
     round-3 lines included, were replayed on the final code: 40 killed. One more, an
     absolute `here`, survived as equivalent, since the script uses `here` only before
-    it moves to the top level; that change was removed.
+    it moves to the top level; that change was removed. The fourth review's 7 more
+    (the exceptions check, each of its three names, `-D index-cache-load-failure`)
+    were replayed after it: 7 killed.
   - The real tools, at the pinned versions, were run on this workstation (cargo-audit
     0.22.2 and cargo-deny 0.20.2, built by `cargo install`) with the script's flags
     and a `CARGO_HOME` laid out as the script lays it out: both trees exit 0, and

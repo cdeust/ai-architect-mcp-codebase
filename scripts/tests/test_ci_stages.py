@@ -399,7 +399,7 @@ def tree_calls(*locks):
         calls += [
             f"cargo-audit audit --file {lock}",
             f"cargo-deny --manifest-path {manifest} --locked --all-features --workspace"
-            " --config deny.toml check -D index-failure",
+            " --config deny.toml check -D index-failure -D index-cache-load-failure",
         ]
     return calls
 
@@ -437,6 +437,7 @@ class SupplyChainAuditTests(unittest.TestCase):
         system=("Linux", "x86_64"),
         locks=LOCKS,
         start=".",
+        extra_files=(),
         home_from="CARGO_HOME",
         job_crates=True,
         **variables,
@@ -500,6 +501,9 @@ class SupplyChainAuditTests(unittest.TestCase):
                 (directory / lock).write_text("")
             if locks:
                 subprocess.run(["git", "add", "--", *locks], cwd=directory, check=True)
+            for extra in extra_files:
+                (directory / extra).parent.mkdir(parents=True, exist_ok=True)
+                (directory / extra).write_text("")
             temporary = directory / "tmp"
             temporary.mkdir()
             log = directory / "tools.log"
@@ -603,6 +607,20 @@ class SupplyChainAuditTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("no committed Cargo.lock at the repository root", result.stderr)
                 self.assertEqual(result.calls, AUDIT[:2])
+
+    def test_exceptions_at_the_top_level_stop_before_any_check(self):
+        # cargo-deny would read them for every tree, the shipped one included.
+        for name in ("deny.exceptions.toml", ".deny.exceptions.toml", ".cargo/deny.exceptions.toml"):
+            with self.subTest(exceptions=name):
+                result = self.run_audit(extra_files=(name,))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{name} would apply to every tree", result.stderr)
+                self.assertEqual(result.calls, AUDIT[:2])
+
+    def test_a_tree_may_keep_exceptions_beside_its_manifest(self):
+        result = self.run_audit(extra_files=("fuzz/deny.exceptions.toml",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, AUDIT)
 
     def test_each_archive_installs_its_one_tool(self):
         # Each archive also holds a file at the other tool's place in bin/.

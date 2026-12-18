@@ -54,7 +54,6 @@ main() {
   fi
 
   local scratch
-  # A template, so the directory is under TMPDIR on Linux and macOS alike.
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/supply-chain.XXXXXX")"
   # shellcheck disable=SC2064 # expand now: `scratch` is local to main.
   trap "rm -rf '$scratch'" EXIT
@@ -107,6 +106,17 @@ main() {
     echo "no committed Cargo.lock at the repository root" >&2
     return 1
   fi
+  # cargo-deny also reads license exceptions from these files, looking from
+  # each manifest's directory up to the working directory. Here at the top
+  # level, one would apply to every tree, the shipped one included, without
+  # any change to deny.toml; a tree's own exceptions go beside its manifest.
+  local exceptions
+  for exceptions in deny.exceptions.toml .deny.exceptions.toml .cargo/deny.exceptions.toml; do
+    if [[ -e "$exceptions" ]]; then
+      echo "$exceptions would apply to every tree: put exceptions beside the manifest they serve" >&2
+      return 1
+    fi
+  done
   for lock in "${locks[@]}"; do
     # cargo audit blocks on vulnerabilities only, and lists the unmaintained,
     # unsound and notice advisories without blocking (cargo-audit 0.22.2
@@ -120,11 +130,14 @@ main() {
     # unchecked. `--config` keeps one policy for every tree: a deny.toml beside
     # another manifest would otherwise replace it. A tree's own license
     # exceptions live in its deny.exceptions.toml (fuzz/), so they never apply
-    # to the shipped tree. An index entry that cannot be fetched would leave a
-    # yanked crate unchecked with only a warning; `-D index-failure` makes it
-    # an error.
+    # to the shipped tree. An index entry that cannot be fetched, or a cached
+    # one that cannot be loaded, would leave a yanked crate unchecked with only
+    # a warning; `-D` makes each an error. `--locked` also means a change to
+    # the root crate's dependencies must refresh fuzz/Cargo.lock, which
+    # resolves them too: `cargo update --manifest-path fuzz/Cargo.toml --workspace`.
     "$scratch/bin/cargo-deny" --manifest-path "$(dirname "$lock")/Cargo.toml" \
-      --locked --all-features --workspace --config deny.toml check -D index-failure
+      --locked --all-features --workspace --config deny.toml \
+      check -D index-failure -D index-cache-load-failure
   done
 }
 
