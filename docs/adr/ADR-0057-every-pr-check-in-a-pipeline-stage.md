@@ -45,9 +45,14 @@ Measured on PR #620 (head of 17 Dec 21:28Z) from the GitHub jobs API and the job
      --no-run is passed", cargo-llvm-cov README 0.8.7), and the cache restores
      `target/`. Without it an earlier run's profraw data and test binaries count with
      this run's: a false 89.83 % against 91.20 % on a Cargo.lock-only change (ci.yml job
-     101848229453 against 101476560941), and a test deleted by a pull request still
-     covering its function. `clean --workspace` removes only the workspace crates'
-     artifacts, so the cached dependencies, lbug among them, are kept.
+     101848229453 against 101476560941; tool_schemas.rs counted 1,242 lines instead of
+     571). A replay on a one-file crate (cargo-llvm-cov 0.8.7, stable Rust) did not
+     reproduce it, neither after deleting a test nor after a version bump: it kept one
+     test binary and counted the right lines. The stale count needs the conditions of
+     the measured runs (a restore-key cache, a dependency bump), so the hosted
+     measurement and the tool's own recommendation are what the clean rests on.
+     `clean --workspace` removes only the workspace crates' artifacts, so the cached
+     dependencies, lbug among them, are kept.
    - The README test count is the whole workspace's, as `unit` measures it (4,135:
      the root package's 4,017 plus the 118 tests of the four other members). The
      README and CONTRIBUTING commands say `cargo test --workspace` to match.
@@ -107,9 +112,11 @@ Measured on PR #620 (head of 17 Dec 21:28Z) from the GitHub jobs API and the job
   Their cause is in the rendered template, not in this repository's files. The caches
   are keyed per job and written from pull requests, so no pull request reads another's
   cache. No `main` cache exists, because a resolver merge starts no push run. The
-  rendered `pipeline.yml` also differs from the template's current version. Changing
-  that changes the CI of every repository the template renders, so it is the owner's
-  decision. It is put to him with the measurements, not built here.
+  rendered `pipeline.yml` is Cortex's copy of 12 November, 141 lines off the template.
+  The owner chose (18 December) to fix the keying at the source, in the template, and
+  re-render each repository; the plan is in the CI critical-path audit of 18 December,
+  step 3. Any stage that runs `cargo llvm-cov --no-report` keeps the clean above once
+  `main` writes the cache every pull request restores.
 - **Not in a stage, and outside this decision:** `supply-chain-audit.yml` (`cargo audit`
   and `cargo deny`, on pull requests that change `Cargo.toml` or `Cargo.lock`),
   `marketplace-pins.yml`'s live check, `dco.yml` and the Claude review still run beside
