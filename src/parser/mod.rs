@@ -17,6 +17,7 @@ pub(crate) mod generic_args;
 pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
 mod spec;
+pub(crate) mod ts_module_init;
 pub(crate) use spec::grammar_for;
 #[cfg(test)]
 pub(crate) use spec::rust_cfg_gate::TWIN_MARK as CFG_TWIN_MARK;
@@ -135,6 +136,8 @@ pub struct ParseResult {
     // source: DeusData/codebase-memory-mcp index_coverage table — `parse_partial`
     // rows store 1-based line ranges as their `detail`.
     pub error_ranges: Vec<(u32, u32)>,
+    /// A clean .ts module with no unproved local initialization; entries are its evaluated sibling imports.
+    pub(crate) ts_module_imports: Option<Vec<String>>,
 }
 
 pub struct ExtractedNode {

@@ -251,7 +251,7 @@ fn an_exact_head_artifact_without_http_facts_requires_reindex() {
 fn the_previous_source_fact_form_is_refused_at_head_and_when_stale() {
     let (tmp, repo) = exported_repo(
         false,
-        Some("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '2'"),
+        Some("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '3'"),
     );
     let out = tmp.path().join("previous-form");
     let graph = out.join("graph");
@@ -263,6 +263,31 @@ fn the_previous_source_fact_form_is_refused_at_head_and_when_stale() {
     git(&repo, &["commit", "-q", "--no-gpg-sign", "-m", "second"]);
     assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
     assert_nothing_left(&bootstrap(&repo, &out, &graph, true), &out, &graph);
+}
+
+#[test]
+fn an_artifact_without_typescript_module_facts_requires_reindex() {
+    // An ordinary older graph: the archive, exact Git SHA and other graph
+    // columns match, but the writer never recorded module initialization.
+    let (tmp, repo) = exported_repo(false, Some("ALTER TABLE File DROP ts_module_imports"));
+    let out = tmp.path().join("fresh-ts-modules");
+    let graph = out.join("graph");
+    fs::create_dir_all(&out).expect("mk output");
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
+
+    // Check both stale paths use the same schema check before accepting or
+    // refreshing the graph.
+    fs::write(repo.join("src/extra.rs"), "pub fn added() {}\n").expect("write extra");
+    git(&repo, &["add", "src/extra.rs"]);
+    git(&repo, &["commit", "-q", "--no-gpg-sign", "-m", "second"]);
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, true), &out, &graph);
+
+    indexer::index_codebase(&repo, &graph).expect("full index with TypeScript module facts");
+    graph_store::GraphStore::open_or_create(&graph)
+        .expect("open rebuilt graph")
+        .require_ts_import_columns()
+        .expect("module initialization metadata is available");
 }
 
 #[test]

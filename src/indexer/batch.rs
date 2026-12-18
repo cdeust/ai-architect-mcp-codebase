@@ -29,6 +29,7 @@ pub(super) const SYMBOL_FLUSH_THRESHOLD: usize = 5_000;
 pub(super) struct SymbolBatch {
     nodes: HashMap<String, Vec<Vec<(String, String)>>>,
     edges: HashMap<String, PropEdgeList>,
+    ts_module_imports: Vec<(String, Vec<String>)>,
     pub(super) node_row_count: usize,
 }
 
@@ -36,6 +37,14 @@ impl SymbolBatch {
     pub(super) fn push_node(&mut self, label: &str, row: Vec<(String, String)>) {
         self.nodes.entry(label.to_string()).or_default().push(row);
         self.node_row_count += 1;
+    }
+
+    pub(super) fn push_ts_module_imports(&mut self, rel: &str, imports: Vec<String>) {
+        self.ts_module_imports.push((rel.to_owned(), imports));
+    }
+
+    pub(super) fn reaches_flush_threshold(&self) -> bool {
+        self.node_row_count + self.ts_module_imports.len() >= SYMBOL_FLUSH_THRESHOLD
     }
 
     pub(super) fn push_edge(
@@ -61,6 +70,8 @@ impl SymbolBatch {
         for (table, edges) in self.edges.drain() {
             store.bulk_insert_edges(&table, &edges)?;
         }
+        store.write_ts_module_imports(&self.ts_module_imports)?;
+        self.ts_module_imports.clear();
         self.node_row_count = 0;
         Ok(())
     }

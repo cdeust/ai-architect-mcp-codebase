@@ -38,7 +38,8 @@ use super::{cypher_str, GraphStore, BULK_BATCH_SIZE};
 /// either changes what a graph stores. 3: the marker is written only over rows of
 /// the current form (issue #408), so a form-2 marker written over old rows is no
 /// longer believed.
-pub(crate) const CALLSITE_REASON_FORM: u32 = 3;
+/// Form 4 distinguishes an unproved TypeScript module evaluation from a missing target.
+pub(crate) const CALLSITE_REASON_FORM: u32 = 4;
 const MARKER_ID: &str = "callsite_reason_form";
 
 /// The version of the parser output a `CallSite` row records (`callee_shape`,

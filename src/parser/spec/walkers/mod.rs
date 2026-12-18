@@ -218,6 +218,13 @@ fn parse_with_spec_twins(
         refs: ctx.refs,
         parse_errors: count_parse_errors(tree.root_node()),
         error_ranges: collect_error_ranges(tree.root_node()),
+        ts_module_imports: if spec.language == crate::parser::Language::TypeScript
+            && file_path.ends_with(".ts")
+        {
+            crate::parser::ts_module_init::sibling_imports(source, tree.root_node())
+        } else {
+            None
+        },
     })
 }
 

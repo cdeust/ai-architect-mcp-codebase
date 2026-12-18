@@ -49,7 +49,9 @@ use std::path::Path;
 /// The seal's format; a seal of another version is not read.
 // Revision 7 invalidates older caller import-context claims.
 // Revision 8 also binds reuse to the independent TypeScript import witness.
-const SCHEMA: u64 = 8;
+// Revision 9 retires results before module-initialization proofs (#623).
+// Revision 10 also refreshes old TypeScript module-decline reasons.
+const SCHEMA: u64 = 10;
 
 /// A seal holds five digests and three small blocks of counts: well under a
 /// kilobyte. Over this bound it is not read, and the phases run.

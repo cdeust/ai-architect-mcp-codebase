@@ -32,7 +32,7 @@ mod walk;
 
 // Re-exported so sibling submodules (persist, incremental) keep referring to
 // `super::SymbolBatch` after the Extract Class move into `batch`.
-use batch::{SymbolBatch, SYMBOL_FLUSH_THRESHOLD};
+use batch::SymbolBatch;
 
 use coverage::{no_extraction_by_extension, CoverageCollector, CoverageReport};
 pub use incremental::{
@@ -333,7 +333,7 @@ pub fn index_codebase_with_language(
         record_outcome(&mut collector, &rel_str, outcome);
         // Flush once the batch is large enough to amortize the per-call cost,
         // bounding peak memory on large codebases.
-        if batch.node_row_count >= SYMBOL_FLUSH_THRESHOLD {
+        if batch.reaches_flush_threshold() {
             batch.flush(&store)?;
         }
     }

@@ -24,7 +24,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // inherits from the `mod` declarations that lead to it, whether the
         // default build compiles it, and the module path they give it (see
         // `graph_store::cfg_active::file_scope`). '' when nothing is known.
-        (NODE_FILE, "id STRING, path STRING, name STRING, extension STRING, size_bytes INT64, parse_errors INT64, target_context STRING DEFAULT '', cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', module_path STRING DEFAULT '', python_initializer STRING DEFAULT ''"),
+        (NODE_FILE, "id STRING, path STRING, name STRING, extension STRING, size_bytes INT64, parse_errors INT64, target_context STRING DEFAULT '', cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', module_path STRING DEFAULT '', python_initializer STRING DEFAULT '', ts_module_imports STRING DEFAULT ''"),
         // cfg_gate: issue #353: on every label a Rust item can twin under, the
         // compact `#[cfg]` gate of an item whose qualified name carries a
         // `#cfg(..)` suffix, and (issue #419) of a gated Function or Method

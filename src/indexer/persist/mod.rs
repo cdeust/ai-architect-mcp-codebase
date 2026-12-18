@@ -222,6 +222,9 @@ pub(super) fn index_single_file(
         Err(Isolated::Failed(e)) => return ParseOutcome::Skipped(format!("parse_failed: {e}")),
         Err(Isolated::Panicked) => return ParseOutcome::Quarantined("parser panicked".to_string()),
     };
+    if let Some(imports) = parsed.ts_module_imports {
+        batch.push_ts_module_imports(rel_path, imports);
+    }
     if initializer {
         if let Err(error) = store.set_python_initializer(rel_path, inert) {
             // Do not attest import coverage if the proof could not land.

@@ -343,7 +343,7 @@ fn resolve_graph_requires_current_source_facts() {
     {
         let store = graph_store::GraphStore::open_or_create(&graph).expect("open indexed fixture");
         store
-            .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '2'")
+            .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '3'")
             .expect("mark previous indexed form");
     }
     let out = run_resolve_graph(&json!({"graph_path": graph}));
@@ -356,6 +356,32 @@ fn resolve_graph_requires_current_source_facts() {
             .contains("full reindex required"),
         "{out}"
     );
+}
+
+#[test]
+fn resolve_graph_requires_both_typescript_import_fact_columns() {
+    for (table, column) in [
+        ("Method", "ts_import_target"),
+        ("File", "ts_module_imports"),
+    ] {
+        let (_guard, graph) = build_fixture(column);
+        {
+            let store = graph_store::GraphStore::open_or_create(&graph).expect("open fixture");
+            store
+                .execute_query(&format!("ALTER TABLE {table} DROP {column}"))
+                .expect("represent an earlier graph missing one fact column");
+        }
+        let out = run_resolve_graph(&json!({"graph_path": graph}));
+        assert_eq!(out["status"], "error", "{column}: {out}");
+        assert_eq!(out["reason"], "resolve_failed");
+        assert!(
+            out["message"]
+                .as_str()
+                .unwrap()
+                .contains("graph lacks TypeScript import receiver facts; full reindex required"),
+            "{column}: {out}"
+        );
+    }
 }
 
 #[test]

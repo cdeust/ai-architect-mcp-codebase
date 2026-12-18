@@ -149,8 +149,13 @@ pub(super) fn reparse_modified_file(
     // parse_errors only when >0, so we clear it first (a fixed parse must drop
     // back to 0), and refresh size_bytes to the new length.
     let id = cypher_str(&d.rel);
+    let clear_ts = if d.rel.ends_with(".ts") {
+        ", f.ts_module_imports = ''"
+    } else {
+        ""
+    };
     let reset = format!(
-        "MATCH (f:File) WHERE f.id = {id} SET f.parse_errors = 0, f.size_bytes = {}",
+        "MATCH (f:File) WHERE f.id = {id} SET f.parse_errors = 0, f.size_bytes = {}{clear_ts}",
         d.size
     );
     store.execute_query(&reset)?;

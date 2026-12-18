@@ -106,7 +106,7 @@ fn an_earlier_source_fact_form_rebuilds_even_when_the_tree_and_seal_match() {
     {
         let store = crate::graph_store::GraphStore::open_or_create(&path).expect("open graph");
         store
-            .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '2'")
+            .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '3'")
             .expect("mark as the previous form");
     }
     fs::write(seal_path(&path), seal).expect("restore matching seal for the previous form");
@@ -397,4 +397,77 @@ fn typescript_import_witness_retracts_and_recovers_on_a_warm_zero_touch_analysis
     assert!(!reused(&resp), "{resp}");
     assert_eq!(targets(), expected);
     assert!(reused(&analyze_ts()));
+}
+
+#[test]
+fn typescript_initializer_changes_retract_and_restore_the_proven_callee() {
+    let (repo, out, _keep) = fixture();
+    let setup = repo.join("setup.ts");
+    let worker = "export class Worker { run() { return 1; } }\n";
+    let clean_setup = "import { Worker } from './worker';\nexport const configured = true;\n";
+    let replacement =
+        "import { Worker } from './worker';\nWorker.prototype.run = function () { return 2; };\n";
+    fs::write(repo.join("worker.ts"), worker).unwrap();
+    // An unreferenced module is not in the caller's evaluation closure.
+    fs::write(repo.join("unrelated.ts"), replacement).unwrap();
+    fs::write(&setup, clean_setup).unwrap();
+    fs::write(
+        repo.join("client.ts"),
+        "import { Worker } from './worker';\nimport './setup';\n\
+         export function go() {\n  const w = new Worker();\n  return w.run();\n}\n",
+    )
+    .unwrap();
+    let analyze_ts = || analyze(&repo, &out, json!({"language": null}));
+    let targets = || {
+        crate::graph_store::GraphStore::open_for_cache(&out.join("graph"))
+            .unwrap()
+            .execute_query(concat!(
+                "MATCH (c:CallSite)-[:Calls_CallSite_Method]->(m:Method) ",
+                "WHERE starts_with(c.id, 'client.ts::go::call@') AND c.callee_name = 'w.run' ",
+                "RETURN c.line, m.qualified_name"
+            ))
+            .unwrap()
+            .rows
+    };
+    let decline = || {
+        crate::graph_store::GraphStore::open_for_cache(&out.join("graph"))
+            .unwrap()
+            .execute_query(concat!(
+                "MATCH (c:CallSite) ",
+                "WHERE starts_with(c.id, 'client.ts::go::call@') AND c.callee_name = 'w.run' ",
+                "RETURN c.unresolved_reason, c.unresolved_detail"
+            ))
+            .unwrap()
+            .rows
+    };
+    let expected = vec![vec!["5".to_owned(), "worker.ts::Worker::run".to_owned()]];
+    assert_eq!(analyze_ts()["index"]["mode"], "full");
+    assert_eq!(targets(), expected);
+    assert_eq!(analyze_ts()["resolve"]["reused"], true);
+
+    fs::write(&setup, replacement).unwrap();
+    let edited = analyze_ts();
+    assert_eq!(edited["index"]["mode"], "incremental", "{edited}");
+    assert_eq!(edited["index"]["files_reparsed"], 1, "{edited}");
+    assert_ne!(edited["resolve"]["reused"], true);
+    assert!(targets().is_empty(), "{edited}");
+    assert_eq!(
+        decline(),
+        [["declined_by_scope", "ts_module_evaluation_unproved"]]
+    );
+    assert_eq!(analyze_ts()["resolve"]["reused"], true);
+
+    fs::write(&setup, clean_setup).unwrap();
+    let restored = analyze_ts();
+    assert_eq!(restored["index"]["mode"], "incremental", "{restored}");
+    assert_eq!(restored["index"]["files_reparsed"], 1, "{restored}");
+    assert_eq!(targets(), expected);
+    assert_eq!(decline(), [["", ""]]);
+
+    fs::remove_file(repo.join("worker.ts")).unwrap();
+    analyze_ts();
+    assert!(targets().is_empty());
+    let missing = decline();
+    assert_eq!(missing.len(), 1);
+    assert_ne!(missing[0][1], "ts_module_evaluation_unproved");
 }
