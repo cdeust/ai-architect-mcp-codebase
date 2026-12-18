@@ -122,8 +122,9 @@ jobs:
           # pre-merge signal AND continue-on-error, v0.8.3 shipped with the
           # windows asset silently missing while the release went green — worse
           # than a blocked release, because nothing announced the loss.
-          # windows-build.yml now builds this target on every pull request, so a
-          # break is caught before a tag exists and this leg can be required.
+          # The Pipeline's `environment` stage builds and starts this target on
+          # every pull request that changes code (ADR-0057), so a break is
+          # caught before a tag exists and this leg can be required.
           - target_tag: windows-x86_64
             rust_target: x86_64-pc-windows-msvc
             runner: windows-latest

@@ -13,6 +13,7 @@ name: Fuzz
 # is a search, not a test, and its PR smoke gated nothing while it took about
 # 63 runner-minutes per push. The daily schedule does the runs, and a broken
 # harness fails that run the next night; workflow_dispatch runs it on demand.
+# The push-to-main trigger went with it: the nightly run reads main.
 
 on:
   schedule:
@@ -82,8 +83,8 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
 
-      # A short run on PRs (is the harness alive?), a long one on the schedule
-      # (actually search). Quoted separately so the distinction is visible in
+      # A short run on demand (is the harness alive?), a long one on the
+      # schedule (actually search). Quoted separately so the distinction is visible in
       # the log rather than buried in an expression.
       - name: Fuzz (on demand — smoke)
         if: github.event_name != 'schedule'

@@ -559,7 +559,7 @@ In this codebase:
 
 ```bash
 cargo build --release
-cargo test                                            # full suite (4100+ tests)
+cargo test --workspace                                # full suite (4100+ tests)
 cargo test --test graph_accuracy                      # structural accuracy gate
 cargo clippy --all-targets -- -D warnings             # zero warnings, enforced in CI
 python3 scripts/check_doc_claims.py                   # README numbers against their sources

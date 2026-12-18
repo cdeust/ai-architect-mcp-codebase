@@ -434,15 +434,23 @@ class ReadmePlatformTable(BootstrapHarness):
         that no longer matches `Cargo.toml` fails the job instead of being
         rewritten on the runner."""
         resolving = re.compile(
-            r"\bcargo (build|test|clippy|run|llvm-cov --workspace)\b|\bcargo llvm-cov --locked"
+            r"\bcargo (build|test|clippy|run|llvm-cov( clean)? --workspace)\b"
+            r"|\bcargo llvm-cov --locked"
         )
         sources = {
             "release.yml": ".github/workflows/release.yml",
             "windows-build.yml": ".github/workflows/windows-build.yml",
             "ci.json": "ci.json",
-            "ci_e2e.sh": "scripts/ci_e2e.sh",
-            "ci_environment.sh": "scripts/ci_environment.sh",
         }
+        # Every stage script ci.json runs, read from ci.json so a new stage
+        # script is scanned without editing this list.
+        for command in json.loads((ROOT / "ci.json").read_text()).values():
+            if isinstance(command, str) and command.startswith("bash scripts/"):
+                path = command.split(" ", 2)[1]
+                sources[Path(path).name] = path
+        self.assertEqual(
+            {"ci_regression.sh", "ci_e2e.sh", "ci_environment.sh"} - set(sources), set()
+        )
         found = []
         for name, path in sources.items():
             text = (ROOT / path).read_text()
@@ -454,10 +462,12 @@ class ReadmePlatformTable(BootstrapHarness):
                     found.append(name)
                     rest = stripped[match.start():].split("&&", 1)[0]
                     self.assertIn("--locked", rest, f"{name}:{number}: {rest}")
-        self.assertEqual(sorted(set(found)), sorted(sources))
-        # build, clippy and the doctests in e2e; the instrumented suite in unit.
+        # `regression` compiles no crate; every other source does.
+        self.assertEqual(sorted(set(found)), sorted(set(sources) - {"ci_regression.sh"}))
+        # build, clippy and the doctests in e2e; in unit, the clean of the
+        # workspace's instrumented artifacts and the instrumented suite.
         self.assertEqual(found.count("ci_e2e.sh"), 3)
-        self.assertEqual(found.count("ci.json"), 1)
+        self.assertEqual(found.count("ci.json"), 2)
 
     def test_release_and_windows_build_start_what_they_build(self):
         """Issue #449: the row above says `release.yml` starts the binary it

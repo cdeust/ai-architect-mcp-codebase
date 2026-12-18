@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The `regression` stage of ci.json: every check that needs no compiled crate.
-# Each one ran before only in ci.yml, which did not gate the merge (ADR-0057);
+# Most ran before only in ci.yml, which did not gate the merge (ADR-0057), and
+# the marketplace-pin tests only in marketplace-pins.yml, which does not either;
 # here a red result stops the Pipeline. The graph_accuracy gate is not here: it
 # runs inside `unit` (`cargo llvm-cov --workspace`), so a second run compiled
 # the whole dependency tree again for a 14 s test.
@@ -22,7 +23,11 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_check_sbom_identity.py
   python3 -m unittest discover -s scripts/tests -p test_claude_bootstrap_platforms.py
   python3 -m unittest discover -s scripts/tests -p test_discovery_nudge_hooks.py
-  # The doc-claims gate's own logic, before the gate it backs runs in `unit`.
+  # The marketplace-pin gate's logic, offline (its live check stays in
+  # marketplace-pins.yml, which needs a token).
+  python3 -m unittest discover -s scripts/tests -p 'test_check_marketplace_pins*.py'
+  # The doc-claims gate's own logic. `unit` runs that gate first (this stage
+  # needs `unit`), so a red here means the gate's logic, not the README.
   python3 -m unittest \
     scripts/tests/test_check_doc_claims.py \
     scripts/tests/test_doc_claim_sources.py \

@@ -127,7 +127,7 @@
   "static_analysis_often_status": "Met",
   "static_analysis_often_justification": "Every push to main and every pull request, plus a weekly scheduled run so a newly published query rule reaches the repository during a quiet period.",
   "dynamic_analysis_status": "Met",
-  "dynamic_analysis_justification": "Two libFuzzer targets over the parser entry points run in CI: a 120-second smoke run on every pull request and a 900-second run nightly. https://github.com/cdeust/ai-architect-mcp-codebase/blob/main/.github/workflows/fuzz.yml and https://github.com/cdeust/ai-architect-mcp-codebase/tree/main/fuzz/fuzz_targets",
+  "dynamic_analysis_justification": "Two libFuzzer targets over the parser entry points run in CI: a 900-second run nightly, and a 120-second run on demand (workflow_dispatch). They left the pull-request path in ADR-0057: fuzzing is a search, not a test, and a broken harness fails the next nightly run. https://github.com/cdeust/ai-architect-mcp-codebase/blob/main/.github/workflows/fuzz.yml and https://github.com/cdeust/ai-architect-mcp-codebase/tree/main/fuzz/fuzz_targets",
   "dynamic_analysis_unsafe_status": "Met",
   "dynamic_analysis_unsafe_justification": "The fuzz targets run under AddressSanitizer: cargo-fuzz's --sanitizer option defaults to `address` (rust-fuzz/cargo-fuzz, src/options.rs) and the workflow does not override it. The fuzz profile also keeps debug-assertions and overflow-checks on (https://github.com/cdeust/ai-architect-mcp-codebase/blob/main/fuzz/Cargo.toml), so a violated invariant becomes a crash the fuzzer can find. This matters here because the parser runtime underneath is C.",
   "dynamic_analysis_enable_assertions_status": "Met",

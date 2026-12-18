@@ -144,25 +144,47 @@ class UnitCommandTests(unittest.TestCase):
     instrumented run gives both the Cobertura floor and the JSON coverage the
     README coverage claim is held to (ADR-0057)."""
 
-    def run_unit(self, inherited_incremental, coverage_exit=0, claims_exit=0):
+    # Every call, in order. A cargo call shows CARGO_INCREMENTAL and the two
+    # lbug/zstd build variables before the colon.
+    TRACE = [
+        "sudo apt-get update -qq",
+        "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake",
+        "rustup component add llvm-tools-preview",
+        "0 1 1:install cargo-llvm-cov --locked --version ^0.8",
+        # `--no-report` turns off cargo-llvm-cov's own clean, and the cache
+        # restores target/: without this, an earlier run's profraw data and
+        # test binaries are counted with this run's (ci.yml run 101848229453:
+        # 89.83 % against 91.20 % on a Cargo.lock-only change).
+        "0 1 1:llvm-cov clean --workspace --locked",
+        "0 1 1:llvm-cov --workspace --locked --no-report",
+        "0 1 1:llvm-cov report --cobertura --output-path coverage.xml",
+        "0 1 1:llvm-cov report --json --output-path coverage.json",
+        "python3 scripts/check_doc_claims.py --test-log test-output.log "
+        "--coverage-json coverage.json",
+    ]
+
+    def run_unit(self, inherited_incremental="1", fail_on=""):
         environment = os.environ.copy()
         environment["CARGO_INCREMENTAL"] = inherited_incremental
-        environment["COVERAGE_EXIT"] = str(coverage_exit)
-        environment["CLAIMS_EXIT"] = str(claims_exit)
+        environment["FAIL_ON"] = fail_on
         command = json.loads((SCRIPT.parents[1] / "ci.json").read_text())["unit"]
         # Probe the actual adapter's environment and failure propagation without
         # installing packages or compiling the workspace in a Python unit test.
+        # The call equal to FAIL_ON exits 2.
         probes = """
-        sudo() { :; }
-        rustup() { :; }
+        record() {
+            printf '%s\\n' "$1"
+            if [ "$1" = "$FAIL_ON" ]; then return 2; fi
+        }
+        sudo() { record "sudo $*"; }
+        rustup() { record "rustup $*"; }
         cargo() {
-            printf '%s:%s\\n' "$CARGO_INCREMENTAL" "$*"
+            record "$CARGO_INCREMENTAL ${LBUG_BUILD_FROM_SOURCE:-} ${ZSTD_SYS_USE_PKG_CONFIG:-}:$*" || return
             if [ "$1 $2" = "llvm-cov --workspace" ]; then
                 echo "test result: ok. 3 passed; 0 failed"
-                return "$COVERAGE_EXIT"
             fi
         }
-        python3() { printf 'python3:%s\\n' "$*"; return "$CLAIMS_EXIT"; }
+        python3() { record "python3 $*"; }
         """
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
@@ -174,36 +196,23 @@ class UnitCommandTests(unittest.TestCase):
             )
             log = Path(directory) / "test-output.log"
             result.log = log.read_text() if log.exists() else None
-        return result
-
-    def test_one_suite_run_feeds_the_floor_and_both_readme_claims(self):
-        result = self.run_unit("1")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = [
+        result.calls = [
             line for line in result.stdout.splitlines() if not line.startswith("test result")
         ]
-        self.assertTrue(calls[0].startswith("0:install cargo-llvm-cov "), calls)
-        self.assertEqual(
-            calls[1:],
-            [
-                "0:llvm-cov --workspace --locked --no-report",
-                "0:llvm-cov report --cobertura --output-path coverage.xml",
-                "0:llvm-cov report --json --output-path coverage.json",
-                "python3:scripts/check_doc_claims.py --test-log test-output.log "
-                "--coverage-json coverage.json",
-            ],
-        )
+        return result
+
+    def test_one_clean_suite_run_feeds_the_floor_and_both_readme_claims(self):
+        result = self.run_unit("1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, self.TRACE)
         self.assertIn("test result: ok. 3 passed", result.log)
 
-    def test_coverage_failure_is_not_hidden_by_the_adapter(self):
-        result = self.run_unit("0", coverage_exit=42)
-        self.assertEqual(result.returncode, 42, result.stderr)
-        self.assertNotIn("llvm-cov report", result.stdout)
-        self.assertNotIn("python3:", result.stdout)
-
-    def test_a_stale_readme_claim_fails_unit(self):
-        result = self.run_unit("0", claims_exit=1)
-        self.assertEqual(result.returncode, 1, result.stderr)
+    def test_every_failing_call_stops_unit_where_it_fails(self):
+        for index, call in enumerate(self.TRACE):
+            with self.subTest(call=call):
+                result = self.run_unit("0", fail_on=call)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.calls, self.TRACE[: index + 1])
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ cargo build --release
 # First build: ~5 minutes (compiles LadybugDB C++ core)
 # Subsequent builds: <1 second incremental
 
-cargo test --release        # full test suite (4100+ tests, the README badge)
+cargo test --release --workspace   # full test suite (4100+ tests, the README badge)
 cargo clippy --release -- -D warnings   # zero warnings policy
 cargo fmt --check
 ```
@@ -130,7 +130,7 @@ is tested against published reference implementations. Changes here:
 ## Testing
 
 ```bash
-cargo test                              # full suite (4100+ tests, the README badge)
+cargo test --workspace                  # full suite (4100+ tests, the README badge)
 cargo test --release                    # same suite, release profile
 cargo test --release -- --test-threads=1   # serial mode (debugging flakes)
 cargo bench                             # micro-benchmarks
@@ -160,10 +160,11 @@ are answered against, so it has to be true rather than aspirational.
 3. **A defence that only a reviewer enforces will be defeated.** Where a fix can
    be silently reintroduced, add a mechanical guard that fails `cargo test`,
    not a comment asking future readers to be careful.
-4. **Statement coverage must not regress below 80%.** It is 90.02% (measured
-   2026-08-26 by the `cargo llvm-cov (80% line floor)` CI job, which is the
-   figure the README badge is gated against). Run it locally before a large
-   change: `cargo llvm-cov --workspace --summary-only`.
+4. **Line coverage must not fall below 90%.** The Pipeline's `unit` stage
+   (`ci.json`) runs the whole workspace once under `cargo llvm-cov`, holds its
+   Cobertura line rate to a 90% floor, and checks the README coverage badge
+   against that same run (ADR-0057). Run it locally before a large change:
+   `cargo llvm-cov clean --workspace && cargo llvm-cov --workspace --summary-only`.
 
 ---
 
