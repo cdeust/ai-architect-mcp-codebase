@@ -131,8 +131,8 @@ is tested against published reference implementations. Changes here:
 
 ```bash
 cargo test --workspace                  # full suite (4100+ tests, the README badge)
-cargo test --release                    # same suite, release profile
-cargo test --release -- --test-threads=1   # serial mode (debugging flakes)
+cargo test --release --workspace        # same suite, release profile
+cargo test --release --workspace -- --test-threads=1   # serial mode (debugging flakes)
 cargo bench                             # micro-benchmarks
 ```
 
@@ -284,6 +284,11 @@ it refuses to run without an explicit tag.
 
 - Don't introduce a new dependency without justification. The Cargo.toml
   is curated; new crates need an issue discussion or an ADR.
+- Don't change the root crate's dependencies without refreshing
+  `fuzz/Cargo.lock` in the same pull request. The fuzz harness depends on the
+  root crate by path, and `regression` checks every committed lock as it is
+  (`--locked`, ADR-0058). `cargo update --manifest-path fuzz/Cargo.toml
+  --workspace` changes only what the new requirement needs.
 - Don't bypass `cargo clippy`. If clippy is wrong, file an upstream
   issue and add a single `#[allow(...)]` with a comment in the same PR.
 - Don't add a tool with no integration test.

@@ -1,0 +1,11 @@
+# License exceptions of the fuzz tree only. cargo-deny reads this file when it
+# checks fuzz/Cargo.toml (run-supply-chain-audit.sh), and never for the root
+# tree, so these exceptions cannot reach the binary this repository ships,
+# which takes only the `allow` list of the root deny.toml.
+#
+# libfuzzer-sys is `(MIT OR Apache-2.0) AND NCSA`, NCSA covering the LLVM
+# libFuzzer runtime it links. NCSA is OSI-approved and permissive. Only the
+# fuzz harness depends on it, and the harness is not shipped.
+exceptions = [
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+]
