@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "What ai-architect-mcp-codebase gives architect-os's loop, as its main holds it: each capability names the code that does it and a test that proves it, and the generator refuses one whose file or name is gone. The release that carries them is not named here: see the README's Status.",
+  "capabilities": [
+    {
+      "id": "codebase-brief",
+      "title": "build_codebase_brief: a bounded brief, with its SHA-256",
+      "code": { "path": "src/tool_schemas_brief.rs", "symbol": "\"build_codebase_brief\"" },
+      "test": { "path": "tests/codebase_brief_stdio.rs", "symbol": "build_codebase_brief" }
+    },
+    {
+      "id": "codebase-verify",
+      "title": "verify_codebase_changes: pass, simplify_recommended or block",
+      "code": { "path": "src/tool_schemas_verify.rs", "symbol": "\"verify_codebase_changes\"" },
+      "test": { "path": "tests/codebase_verify_stdio.rs", "symbol": "verify_codebase_changes" }
+    },
+    {
+      "id": "read-only-repo",
+      "title": "--read-only-repo refuses an output_dir inside the repository",
+      "code": { "path": "src/runtime_policy.rs", "symbol": "fn check_output_outside_repo" },
+      "test": { "path": "src/runtime_policy.rs", "symbol": "fn read_only_repo_blocks_output_inside_repo_without_state_dir" }
+    },
+    {
+      "id": "pinned-launcher",
+      "title": "The plugin launcher verifies the release's SHA-256 and attestation",
+      "code": { "path": "bin/ensure-binary.sh", "symbol": "--signer-workflow" },
+      "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "--signer-workflow" }
+    }
+  ]
+}

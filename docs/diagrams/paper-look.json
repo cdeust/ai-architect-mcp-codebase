@@ -1,0 +1,179 @@
+{
+  "about": "The paper look of the diagrams of architect-os, ai-architect-mcp-spec and ai-architect-mcp-codebase, as data: each repository holds these exact bytes and renders its own views from them; no repository imports another's code.",
+  "source": {
+    "repository": "cdeust/architect-os",
+    "commit": "39c87fb301584d6d660a78f45f85ac81c1385b70",
+    "paths": ["features/support/paper-kit.ts", "features/scripts/architecture-loop.py"],
+    "journal": ["docs/design/journal/258.md", "docs/design/journal/265.md", "docs/design/journal/270.md"]
+  },
+  "colours": {
+    "desk": "#f1eee7",
+    "sheet": "#f8f7f2",
+    "chip": "#e6e1d7",
+    "title": "#261d17",
+    "text": "#4b4038",
+    "quiet": "#61554e",
+    "hair": "#dad5ce",
+    "rule": "#c2bdb6",
+    "shadow": "#e2ddd6",
+    "accent": "#cf6e39",
+    "accentInk": "#a53e00",
+    "accentWash": "#eddccf",
+    "operatorWash": "#efe4d9",
+    "host": "#61554e",
+    "isolated": "#006a66",
+    "isolatedWash": "#dee4dd",
+    "isolatedSheet": "#e4ebe7",
+    "github": "#006894",
+    "githubWash": "#dee3e0",
+    "githubSheet": "#e4ebeb",
+    "provider": "#674f8d",
+    "providerWash": "#e8e3e1",
+    "repository": "#4f5f32",
+    "repositoryWash": "#e4e3d9",
+    "ground": "#e9e6df",
+    "groundDeep": "#e2ded7",
+    "ready": "#0a693c",
+    "readyWash": "#dce6dc",
+    "next": "#61554e",
+    "gap": "#845b00",
+    "gapWash": "#eae4d5",
+    "na": "#84786f",
+    "naWash": "#eae7e2"
+  },
+  "status": {
+    "ready": {
+      "stroke": "#0a693c",
+      "wash": "#dce6dc",
+      "dash": null,
+      "word": "#0a693c"
+    },
+    "next": {
+      "stroke": "#61554e",
+      "wash": "#f8f7f2",
+      "dash": "3 2.5",
+      "word": "#61554e"
+    },
+    "gap": {
+      "stroke": "#845b00",
+      "wash": "#eae4d5",
+      "dash": null,
+      "word": "#845b00"
+    },
+    "n/a": {
+      "stroke": "#84786f",
+      "wash": "#eae7e2",
+      "dash": null,
+      "word": "#61554e"
+    }
+  },
+  "families": {
+    "serif": "Georgia, Times New Roman, serif",
+    "sans": "Arial, Liberation Sans, sans-serif",
+    "mono": "Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace"
+  },
+  "type": {
+    "diagram-title": {
+      "family": "serif",
+      "size": 40,
+      "bold": true
+    },
+    "section-title": {
+      "family": "serif",
+      "size": 24,
+      "bold": true
+    },
+    "brick-name": {
+      "family": "sans",
+      "size": 17,
+      "bold": true
+    },
+    "brick-text": {
+      "family": "sans",
+      "size": 15,
+      "bold": false
+    },
+    "badge": {
+      "family": "mono",
+      "size": 12,
+      "bold": true
+    },
+    "legend": {
+      "family": "sans",
+      "size": 12,
+      "bold": false
+    },
+    "label": {
+      "family": "mono",
+      "size": 12,
+      "bold": false
+    }
+  },
+  "advances": {
+    "unit": "thousandths of an em, characters 32 to 126",
+    "serif": [
+      [250, 333, 412, 643, 610, 833, 778, 215, 375, 375, 500, 643, 270, 374, 270, 469, 614, 500, 559, 552, 565, 528, 566, 502, 596, 566, 312, 312, 643, 643, 643, 479, 929, 722, 667, 667, 749, 653, 599, 725, 815, 390, 518, 722, 611, 927, 767, 744, 610, 744, 702, 561, 619, 756, 722, 976, 722, 722, 611, 375, 469, 375, 643, 643, 500, 504, 560, 454, 574, 483, 333, 509, 582, 293, 292, 536, 286, 881, 591, 539, 571, 560, 410, 432, 345, 575, 500, 737, 505, 500, 444, 480, 375, 480, 643],
+      [254, 376, 555, 703, 641, 1000, 833, 278, 447, 447, 500, 703, 328, 379, 328, 472, 701, 500, 626, 625, 649, 599, 648, 554, 676, 648, 367, 367, 703, 703, 703, 548, 967, 758, 757, 722, 834, 721, 671, 807, 913, 446, 595, 817, 686, 1023, 839, 820, 701, 820, 797, 649, 684, 833, 762, 1126, 809, 732, 689, 447, 472, 447, 703, 703, 500, 596, 646, 531, 663, 572, 393, 577, 680, 354, 346, 632, 344, 1016, 690, 636, 658, 648, 520, 513, 397, 677, 567, 863, 588, 562, 525, 500, 388, 500, 703]
+    ],
+    "sans": [
+      [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584],
+      [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584]
+    ],
+    "mono": 603,
+    "extra": {
+      "·": {
+        "serif": [333, 338],
+        "sans": [333, 333]
+      },
+      "→": {
+        "serif": [1000, 1000],
+        "sans": [1000, 1000]
+      },
+      "’": {
+        "serif": [333, 333],
+        "sans": [222, 278]
+      },
+      "—": {
+        "serif": [1000, 1000],
+        "sans": [1000, 1000]
+      },
+      "–": {
+        "serif": [643, 703],
+        "sans": [556, 556]
+      },
+      "…": {
+        "serif": [1000, 1000],
+        "sans": [1000, 1000]
+      },
+      "§": {
+        "serif": [500, 563],
+        "sans": [556, 556]
+      }
+    },
+    "mono_only": ["▲"]
+  },
+  "lockup": {
+    "kicker_y": 70,
+    "title_y": 124,
+    "rule_y": 146,
+    "rule": 116,
+    "dot": 6,
+    "dot_r": 3,
+    "rule_width": 2
+  },
+  "sheet": {
+    "shadow_dx": 2,
+    "shadow_dy": 6
+  },
+  "square": {
+    "width": 12,
+    "height": 14,
+    "rx": 3
+  },
+  "motion_style": "@media (prefers-reduced-motion:reduce){.motion{display:none}}",
+  "closed": {
+    "elements": ["animate", "animateMotion", "circle", "defs", "desc", "g", "line", "marker", "path", "polyline", "rect", "style", "svg", "text", "title"],
+    "attributes": ["aria-label", "aria-labelledby", "attributeName", "calcMode", "class", "cx", "cy", "d", "data-components", "data-from", "data-status", "data-to", "data-type-role", "dur", "fill", "font-family", "font-size", "font-weight", "height", "id", "keyPoints", "keyTimes", "marker-end", "marker-start", "markerHeight", "markerWidth", "opacity", "orient", "path", "points", "r", "refX", "refY", "repeatCount", "role", "rx", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-width", "text-anchor", "transform", "values", "viewBox", "width", "x", "x1", "x2", "y", "y1", "y2"],
+    "colour": "none or #rrggbb"
+  }
+}
