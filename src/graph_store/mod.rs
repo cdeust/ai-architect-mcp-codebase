@@ -32,6 +32,7 @@ mod membership;
 mod python_import_facts;
 mod recovery;
 mod result_rows;
+mod ts_import_facts;
 use result_rows::{count_result, drain_result, drain_result_capped, MAX_DRAINED_ROWS};
 mod schema;
 pub mod seal;

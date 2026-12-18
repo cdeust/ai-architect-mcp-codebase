@@ -196,6 +196,7 @@ fn refresh(
     store.require_body_kind_metadata()?;
     store.require_java_fact_form()?;
     store.require_python_import_columns()?;
+    store.require_ts_import_columns()?;
     store.require_crate_evidence_metadata()?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;
@@ -249,6 +250,7 @@ fn refresh(
 
     store.set_java_fact_coverage(false)?;
     store.set_python_import_coverage(None)?;
+    store.set_ts_import_coverage(None)?;
     let (reparsed, reparsed_gaps) =
         apply_changes(&store, codebase, &plan.change_set, &current, policy)?;
 
@@ -284,6 +286,10 @@ fn refresh(
         .then(|| super::python_import_coverage::unavailable_paths(options, &cov.report))
         .flatten();
     store.set_python_import_coverage(python_coverage.as_ref())?;
+    let ts_coverage = scope_kept
+        .then(|| super::ts_import_coverage::unavailable_paths(options, &cov.report))
+        .flatten();
+    store.set_ts_import_coverage(ts_coverage.as_ref())?;
     // Every pass writes the facts again, even an unchanged one: the digest
     // records what was computed, not that each best-effort write landed, so a
     // pass that skipped them would make a failed write permanent (Claude

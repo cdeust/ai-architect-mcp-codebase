@@ -297,6 +297,10 @@ fn append_method_properties(props: &mut Vec<(String, String)>, node: &parser::Ex
         "python_import_target".to_owned(),
         cypher_str(&find_property(node, "python_import_target")),
     ));
+    props.push((
+        "ts_import_target".to_owned(),
+        cypher_str(&find_property(node, "ts_import_target")),
+    ));
     // source: implements fix — trait_name set by the parser on methods
     // inside `impl Trait for Type` blocks; resolve_implements reads it.
     props.push((
