@@ -155,6 +155,7 @@ fn angular_contract_declines_an_injected_field_replaced_in_constructor() {
         ("constructor(private readonly http: HttpClient, another: HttpClient) { this.http = another; }", false),
         ("other = 0; constructor(private readonly http: HttpClient) { this.other = 1; }", true),
         ("constructor(private readonly http: HttpClient, another: HttpClient) { this['http'] = another; }", false),
+        ("constructor(private readonly http: HttpClient, another: HttpClient) { const makeBase = (_client: HttpClient) => class {}; class Local extends makeBase(this.http = another) {} void Local; }", false),
     ] {
         let client = CLIENT.replace(property, constructor);
         check(&[("web/cart.ts", &client), ("service/CartController.java", SERVER)], expected);

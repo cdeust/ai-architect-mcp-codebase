@@ -556,7 +556,13 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
                     Some((n, c))
                 },
                 scope,
-                this_owner,
+                // The base expression is evaluated before the nested class
+                // binds its own instance. Only its body changes the owner.
+                this_owner: if c.kind() == "class_heritage" && CLASS_KINDS.contains(&n.kind()) {
+                    f.this_owner
+                } else {
+                    this_owner
+                },
             });
         }
     }
