@@ -4,12 +4,13 @@ name: Windows build
 # `continue-on-error`. Both together are why a broken Windows build reached
 # v0.8.3 and silently dropped the platform: no pre-merge signal existed, and the
 # failure did not redden the release (#176). This job is that missing signal —
-# same target, same pinned toolchain, same OpenSSL shim as the release leg, run
-# on every pull request so a break costs a red check instead of a published
-# release.
+# same target, same pinned toolchain, same OpenSSL shim as the release leg, kept
+# for main and on demand. On a pull request the signal is now the Pipeline's
+# `environment` job on windows-latest, which builds the release binary with the
+# same OpenSSL shim and starts it with scripts/smoke_binary.py, and which gates
+# the merge where this workflow did not (ADR-0057).
 
 on:
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:

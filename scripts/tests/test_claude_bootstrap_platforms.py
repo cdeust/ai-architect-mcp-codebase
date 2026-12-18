@@ -417,39 +417,57 @@ class ReadmePlatformTable(BootstrapHarness):
         )
 
     def test_ci_starts_the_release_binary_it_builds(self):
-        """Issue #449: the `cargo build --release` job of `ci.yml` starts the
-        binary it has just built, in the same step."""
-        ci = (ROOT / ".github/workflows/ci.yml").read_text()
-        build = "cargo build --locked --release --bin ai-architect-mcp-codebase\n"
-        self.assertEqual(ci.count(build), 1)
-        after = ci.split(build, 1)[1].split("      - name:", 1)[0]
-        self.assertIn(
-            "python3 scripts/smoke_binary.py target/release/ai-architect-mcp-codebase",
-            after,
-        )
+        """Issue #449: the Pipeline's `e2e` stage starts the binary it has just
+        built (ADR-0057; this was the `cargo build --release` job of `ci.yml`)."""
+        e2e = (ROOT / "scripts/ci_e2e.sh").read_text()
+        build = "cargo build --release --locked --bin ai-architect-mcp-codebase\n"
+        self.assertEqual(e2e.count(build), 1)
+        self.assertIn("readonly BINARY=target/release/ai-architect-mcp-codebase\n", e2e)
+        smokes = e2e.split("smokes() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn('python3 scripts/smoke_binary.py "$BINARY"', smokes)
+        main = e2e.split("main() {", 1)[1]
+        self.assertLess(main.index("build"), main.index("smokes"))
 
     def test_every_cargo_command_that_resolves_dependencies_is_locked(self):
         """`cargo build`, `cargo test`, `cargo clippy` and the `cargo llvm-cov`
-        run that compiles take `--locked` wherever a workflow runs them: a
-        `Cargo.lock` that no longer matches `Cargo.toml` fails the job instead
-        of being rewritten on the runner."""
+        run that compiles take `--locked` wherever CI runs them: a `Cargo.lock`
+        that no longer matches `Cargo.toml` fails the job instead of being
+        rewritten on the runner."""
         resolving = re.compile(
-            r"\bcargo (build|test|clippy|llvm-cov --workspace)\b|\bcargo llvm-cov --locked"
+            r"\bcargo (build|test|clippy|run|llvm-cov( clean)? --workspace)\b"
+            r"|\bcargo llvm-cov --locked"
+        )
+        sources = {
+            "release.yml": ".github/workflows/release.yml",
+            "windows-build.yml": ".github/workflows/windows-build.yml",
+            "ci.json": "ci.json",
+        }
+        # Every stage script ci.json runs, read from ci.json so a new stage
+        # script is scanned without editing this list.
+        for command in json.loads((ROOT / "ci.json").read_text()).values():
+            if isinstance(command, str) and command.startswith("bash scripts/"):
+                path = command.split(" ", 2)[1]
+                sources[Path(path).name] = path
+        self.assertEqual(
+            {"ci_regression.sh", "ci_e2e.sh", "ci_environment.sh"} - set(sources), set()
         )
         found = []
-        for name in ("ci.yml", "release.yml", "windows-build.yml"):
-            text = (ROOT / ".github/workflows" / name).read_text()
+        for name, path in sources.items():
+            text = (ROOT / path).read_text()
             for number, line in enumerate(text.splitlines(), 1):
                 stripped = line.strip()
                 if stripped.startswith(("#", "name:", "- name:")):
                     continue
-                if resolving.search(stripped):
+                for match in resolving.finditer(stripped):
                     found.append(name)
-                    self.assertIn("--locked", stripped, f"{name}:{number}")
-        self.assertEqual(
-            sorted(set(found)), ["ci.yml", "release.yml", "windows-build.yml"]
-        )
-        self.assertGreaterEqual(found.count("ci.yml"), 5)
+                    rest = stripped[match.start():].split("&&", 1)[0]
+                    self.assertIn("--locked", rest, f"{name}:{number}: {rest}")
+        # `regression` compiles no crate; every other source does.
+        self.assertEqual(sorted(set(found)), sorted(set(sources) - {"ci_regression.sh"}))
+        # build, clippy and the doctests in e2e; in unit, the clean of the
+        # workspace's instrumented artifacts and the instrumented suite.
+        self.assertEqual(found.count("ci_e2e.sh"), 3)
+        self.assertEqual(found.count("ci.json"), 2)
 
     def test_release_and_windows_build_start_what_they_build(self):
         """Issue #449: the row above says `release.yml` starts the binary it

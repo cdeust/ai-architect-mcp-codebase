@@ -80,9 +80,10 @@ failure that actually happened, twice.
 arbitrary bytes, and the runtime underneath them (tree-sitter) is C.
 
 **Evidence.**
-- Two libFuzzer targets, `parse_file` and `parse_file_utf8`, run in CI on every
-  pull request (120 s smoke) and nightly (900 s), via `cargo fuzz`
-  (`.github/workflows/fuzz.yml`).
+- Two libFuzzer targets, `parse_file` and `parse_file_utf8`, run in CI nightly
+  (900 s) and on demand (120 s), via `cargo fuzz`
+  (`.github/workflows/fuzz.yml`). They left the pull-request path in ADR-0057:
+  a broken harness fails the next nightly run.
 - They run under **AddressSanitizer**: `cargo-fuzz`'s `--sanitizer` option
   defaults to `address` (rust-fuzz/cargo-fuzz, `src/options.rs`), and the
   workflow does not override it. The fuzz profile keeps `debug-assertions` and

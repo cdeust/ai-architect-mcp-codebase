@@ -9,16 +9,13 @@ name: Fuzz
 # user's repository and hands whatever it finds to it. A panic there is a denial
 # of service on `index_codebase`: one malformed file would abort the whole run.
 #
-# Bounded and non-blocking on PRs by design: fuzzing is a search, not a test, so
-# a PR must not fail because a scheduled search happened to be unlucky. The
-# nightly schedule does the long runs; PRs get a short smoke run that catches an
-# outright broken harness.
+# Off the pull-request path (ADR-0057, single-ci-design.md non-goals): fuzzing
+# is a search, not a test, and its PR smoke gated nothing while it took about
+# 63 runner-minutes per push. The daily schedule does the runs, and a broken
+# harness fails that run the next night; workflow_dispatch runs it on demand.
+# The push-to-main trigger went with it: the nightly run reads main.
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   schedule:
     # Daily, 03:41 UTC — long runs happen here, not on the PR path.
     - cron: "41 3 * * *"
@@ -35,7 +32,7 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.target }}
     runs-on: ubuntu-latest
-    # 60: lbug is compiled from source here too (see ci.yml); a cold C++ build
+    # 60: lbug is compiled from source here too (see scripts/ci_e2e.sh); a cold C++ build
     # plus the fuzz run does not fit 30.
     timeout-minutes: 60
 
@@ -44,7 +41,7 @@ jobs:
       matrix:
         target: [parse_file, parse_file_utf8]
 
-    # Same lbug source build and zstd linkage as ci.yml (libstdc++ ABI of the prebuilt).
+    # Same lbug source build and zstd linkage as scripts/ci_e2e.sh (libstdc++ ABI of the prebuilt).
     env:
       LBUG_BUILD_FROM_SOURCE: "1"
       ZSTD_SYS_USE_PKG_CONFIG: "1"
@@ -86,10 +83,10 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
 
-      # A short run on PRs (is the harness alive?), a long one on the schedule
-      # (actually search). Quoted separately so the distinction is visible in
+      # A short run on demand (is the harness alive?), a long one on the
+      # schedule (actually search). Quoted separately so the distinction is visible in
       # the log rather than buried in an expression.
-      - name: Fuzz (pull request / push — smoke)
+      - name: Fuzz (on demand — smoke)
         if: github.event_name != 'schedule'
         run: cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=120 -rss_limit_mb=4096
 

@@ -52,13 +52,15 @@ The full process is in [CONTRIBUTING.md](CONTRIBUTING.md). In short: branch off
 protected — no direct pushes, no force pushes, no deletion — and these checks
 are required before merge:
 
-- `cargo test (graph accuracy gate)` — the full suite plus the structural
-  graph-accuracy floor in `tests/graph_accuracy.rs`
-- `cargo build --release (shipped command smoke)` — the release binary, the
-  portable-host, Claude-plugin and mcpb smoke scripts and the pinned Codex
-  validators
-- `cargo clippy (-D warnings, workspace-wide)` — plus `cargo fmt --all --check`
-- `analyze (rust)` and `analyze (actions)` — CodeQL
+- `merge` — the last job of the Pipeline (`.github/workflows/pipeline.yml`).
+  It passes only when every stage `ci.json` names has passed (ADR-0057):
+  `unit` (the whole workspace suite, the graph-accuracy floor, the 90% coverage
+  floor and the README claims), `regression` (the script tests, the move proof,
+  ShellCheck and `cargo fmt --all --check`), `e2e` (the release binary, its
+  smokes, the pinned Codex validators, `cargo clippy -D warnings` and the
+  doctests), `environment` (the binary built and started on Linux, macOS and
+  Windows) and `install` (the plugin installed through Claude Code).
+- `CodeQL` — `analyze (rust)` and `analyze (actions)`
 
 ## Becoming a maintainer
 
