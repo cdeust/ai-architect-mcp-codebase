@@ -80,8 +80,10 @@ without an ADR that says what new information changed them.
   intelligence: it tells the system what is true about the code so another
   stage can act. Rename and refactor tools are out of scope for this reason.
 - **It will not generate PRDs.** That belongs to
-  [ai-architect-mcp-spec](https://github.com/cdeust/ai-architect-mcp-spec), which
-  consumes this graph. One pipeline stage, one owner.
+  [ai-architect-mcp-spec](https://github.com/cdeust/ai-architect-mcp-spec). Neither
+  server calls the other: in [architect-os](https://github.com/cdeust/architect-os)'s
+  loop, the host runs this server and passes its result to Spec as bounded data
+  (architect-os journal 274, step 5). One pipeline stage, one owner.
 - **It will not call the network at index time.** All processing is local, and
   a tool that reads your entire source tree keeping no network egress is a
   security property worth more than any feature it would buy.
