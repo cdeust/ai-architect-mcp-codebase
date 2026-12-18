@@ -7,6 +7,7 @@
 `docs/superpowers/specs/2026-10-22-single-ci-design.md` decided: its non-goals say that
 fuzz, identity and the other extra workflows stop running on pull requests, and the
 `Pipeline` is the one CI of a pull request.
+**Amended by:** ADR-0058 (`cargo audit` and `cargo deny` run in `regression`).
 **Related:** the measurements of PR #620 and #622 (below); `ci.json`;
 `scripts/ci_regression.sh`; `scripts/ci_e2e.sh`; `scripts/ci_environment.sh`;
 `scripts/tests/test_ci_stages.py`.
@@ -123,7 +124,8 @@ Measured on PR #620 (head of 17 Dec 21:28Z) from the GitHub jobs API and the job
   the Pipeline and gate nothing. The supply-chain audit matters most: `low_risk_files`
   is exactly `Cargo.lock` and `Cargo.toml`, so a low-risk dependency update merges with
   no review and an audit that does not gate. Making it gate (a stage, or a required
-  check) is the owner's decision, put to him with this fact.
+  check) is the owner's decision, put to him with this fact. He decided it must gate:
+  ADR-0058 runs it in `regression`.
 - **A raw.githubusercontent.com outage now fails `e2e`.** The fetch retries three times.
 - **Narrowed and named:** clippy now lints the release profile. The only
   `debug_assertions` text in `src/` is the cfg-expression parser's handling of the

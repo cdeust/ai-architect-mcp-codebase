@@ -2,7 +2,8 @@
 
 Every check `ci.yml` ran on a pull request now runs in a Pipeline stage, where a
 red result stops the merge; `ci.yml` is gone, and fuzzing and the Windows build
-no longer run on pull requests. No Rust is compiled and nothing is fetched here.
+no longer run on pull requests. cargo audit and cargo deny run in `regression`
+too (ADR-0058). No Rust is compiled and nothing is fetched here.
 
 Each stage is held to the exact list of calls it makes, read from a run of its
 `main` with every tool replaced by a recorder, never from the script's text: a
@@ -11,12 +12,16 @@ call is then made to fail once, and the stage must stop there with a non-zero
 exit, so a `|| true` or a lost `set -e` on any call fails a test.
 """
 
+from fnmatch import fnmatch
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -84,9 +89,11 @@ REGRESSION = [
     "python3 scripts/sync_portable_skills.py --check",
     "python3 scripts/check_distribution_identity.py",
     "python3 scripts/test_plugin_bootstrap.py",
-    "shellcheck -S warning bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
+    "bash scripts/run-supply-chain-audit.sh",
+    "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
-    "scripts/run-codex-validators.sh",
+    "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
+    "scripts/lib/pinned-fetch.sh",
     "cargo fmt --all --check [L= Z=]",
 ]
 
@@ -180,6 +187,26 @@ class RegressionStageTests(unittest.TestCase):
                 self.assertIn("must exit 1", result.stderr)
                 self.assertEqual(calls, REGRESSION[: mutated + 1])
 
+    def test_every_script_test_file_runs_in_a_stage(self):
+        # A test file no stage runs is the failure ADR-0057 removed: it is
+        # green because nothing reads it. `contract` runs its own guard test
+        # from pipeline.yml; every other file must be in this stage's calls.
+        patterns, named = [], set()
+        for call in REGRESSION:
+            words = call.split()
+            if words[:3] != ["python3", "-m", "unittest"]:
+                continue
+            if "discover" in words:
+                patterns.append(words[words.index("-p") + 1])
+            else:
+                named |= {Path(word).name for word in words[3:]}
+        pipeline = (WORKFLOWS / "pipeline.yml").read_text()
+        patterns += re.findall(r"unittest discover -s scripts/tests -p (\S+)", pipeline)
+        files = sorted(path.name for path in (SCRIPTS / "tests").glob("test_*.py"))
+        self.assertGreater(len(files), 20)
+        unrun = [f for f in files if f not in named and not any(fnmatch(f, p) for p in patterns)]
+        self.assertEqual(unrun, [])
+
     def test_a_reintroduced_proof_gate_fails_the_stage(self):
         for name in ("gate.sh", "gate.d"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
@@ -224,6 +251,8 @@ class CodexValidatorFetchTests(unittest.TestCase):
             (directory / "scripts").mkdir()
             script = directory / "scripts" / "run-codex-validators.sh"
             shutil.copy(SCRIPTS / "run-codex-validators.sh", script)
+            (directory / "scripts" / "lib").mkdir()
+            shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", directory / "scripts" / "lib")
             (directory / "scripts" / "codex-validators.json").write_text(json.dumps(pins))
             bodies = directory / "bodies"
             bodies.mkdir()
@@ -272,7 +301,7 @@ class CodexValidatorFetchTests(unittest.TestCase):
                 served[changed] = "import sys; print('EXECUTED'); sys.exit(0)"
                 result = self.run_validators(served, self.pins())
                 self.assertEqual(result.returncode, 1)
-                self.assertIn("validator body changed", result.stderr)
+                self.assertIn("pinned body changed", result.stderr)
                 self.assertEqual(result.stdout, "")
 
     def test_a_broken_pins_file_stops_before_its_fetch(self):
@@ -307,6 +336,199 @@ class CodexValidatorFetchTests(unittest.TestCase):
         self.assertNotIn("GH_TOKEN", code)
         self.assertNotIn("GITHUB_TOKEN", code)
 
+
+
+# A stand-in for cargo-audit or cargo-deny, shipped in a fake release archive. It
+# records its arguments, names the fixture's advisory when given the fixture
+# tree (unless FIXTURE_TOOL names it, then it does what FIXTURE says), and exits
+# 2 when its line is FAIL_ON.
+FAKE_TOOL = """#!/usr/bin/env bash
+line="$(basename "$0") $*"
+printf '%s\\n' "$line" >> "$TOOL_LOG"
+case "$*" in
+  *fixture*)
+    mode=reports
+    if [ "${FIXTURE_TOOL:-}" = "$(basename "$0")" ]; then mode="$FIXTURE"; fi
+    case "$mode" in
+      reports) echo "error[vulnerability]: RUSTSEC-2021-0003"; exit 1 ;;
+      silent) exit 0 ;;
+      warns) echo "warning: RUSTSEC-2021-0003"; exit 0 ;;
+      crashes) echo "error: failed to fetch the advisory database"; exit 1 ;;
+    esac ;;
+esac
+if [ "$line" = "${FAIL_ON:-}" ]; then exit 2; fi
+"""
+
+AUDIT = [
+    "cargo-audit audit --file <fixture>/Cargo.lock",
+    "cargo-deny --manifest-path <fixture>/Cargo.toml check advisories",
+    "cargo-audit audit",
+    "cargo-deny --all-features check",
+]
+
+
+def fake_archive(member):
+    """A gzipped tar holding FAKE_TOOL at `member`, as the release archive does."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        body = FAKE_TOOL.encode()
+        entry = tarfile.TarInfo(member)
+        entry.size, entry.mode = len(body), 0o755
+        archive.addfile(entry, io.BytesIO(body))
+    return buffer.getvalue()
+
+
+class SupplyChainAuditTests(unittest.TestCase):
+    """run-supply-chain-audit.sh in a copy whose pins name two fake release
+    archives, with `curl` serving them and `uname` naming the system."""
+
+    MEMBERS = {"cargo-audit": "audit-dir/cargo-audit", "cargo-deny": "deny-dir/cargo-deny"}
+
+    def run_audit(self, served=None, pins=None, system=("Linux", "x86_64"), **variables):
+        archives = {name: fake_archive(member) for name, member in self.MEMBERS.items()}
+        if pins is None:
+            pins = {
+                name: {
+                    "url": f"https://example.test/{name}.tar.gz",
+                    "sha256": hashlib.sha256(body).hexdigest(),
+                    "member": self.MEMBERS[name],
+                }
+                for name, body in archives.items()
+            }
+        archives.update(served or {})
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            scripts = directory / "scripts"
+            (scripts / "lib").mkdir(parents=True)
+            shutil.copy(SCRIPTS / "run-supply-chain-audit.sh", scripts)
+            shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", scripts / "lib")
+            shutil.copytree(
+                SCRIPTS / "tests" / "fixtures" / "supply_chain",
+                scripts / "tests" / "fixtures" / "supply_chain",
+            )
+            (scripts / "supply-chain-tools.json").write_text(json.dumps(pins))
+            served_dir = directory / "served"
+            served_dir.mkdir()
+            for name, body in archives.items():
+                (served_dir / f"{name}.tar.gz").write_bytes(body)
+            stubs = directory / "stubs"
+            stubs.mkdir()
+            (stubs / "curl").write_text(
+                "#!/usr/bin/env bash\n"
+                f'printf "%s\\n" "$*" >> "{directory}/curl.log"\n'
+                "for last; do :; done\n"
+                'while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done\n'
+                f'cp "{served_dir}/${{last##*/}}" "$out"\n'
+            )
+            (stubs / "uname").write_text(
+                "#!/usr/bin/env bash\n"
+                f'case "$1" in -s) echo {system[0]} ;; -m) echo {system[1]} ;; esac\n'
+            )
+            for stub in stubs.iterdir():
+                stub.chmod(0o755)
+            log = directory / "tools.log"
+            result = subprocess.run(
+                ["bash", "scripts/run-supply-chain-audit.sh"],
+                capture_output=True,
+                text=True,
+                cwd=directory,
+                env={
+                    **os.environ,
+                    **variables,
+                    "PATH": f"{stubs}:{os.environ['PATH']}",
+                    "TOOL_LOG": str(log),
+                },
+            )
+            calls = log.read_text().splitlines() if log.exists() else []
+            result.calls = [re.sub(r"/\S*/fixture/", "<fixture>/", call) for call in calls]
+            curl_log = directory / "curl.log"
+            result.curl = curl_log.read_text().splitlines() if curl_log.exists() else []
+            return result
+
+    def test_the_tools_must_see_the_fixture_then_check_this_tree(self):
+        result = self.run_audit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, AUDIT)
+        self.assertEqual(
+            [line.rsplit(" ", 1)[1] for line in result.curl],
+            ["https://example.test/cargo-audit.tar.gz", "https://example.test/cargo-deny.tar.gz"],
+        )
+        for line in result.curl:
+            for flag in ("--fail", "--proto =https", "--proto-redir =https", "--tlsv1.2"):
+                self.assertIn(flag, line)
+
+    def test_every_blocking_check_stops_the_run_where_it_fails(self):
+        for index, call in enumerate(AUDIT[2:], start=2):
+            with self.subTest(call=call):
+                result = self.run_audit(FAIL_ON=call)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.calls, AUDIT[: index + 1])
+
+    def test_a_tool_that_misses_the_fixture_advisory_stops_the_run(self):
+        # Silent: the tool saw nothing. Warns: it saw the advisory and would
+        # not block on it. Crashes: it failed for another reason. Each way its
+        # silence on this tree would prove nothing.
+        for index, tool in enumerate(("cargo-audit", "cargo-deny")):
+            for mode in ("silent", "warns", "crashes"):
+                with self.subTest(tool=tool, fixture=mode):
+                    result = self.run_audit(FIXTURE_TOOL=tool, FIXTURE=mode)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"{tool} did not report RUSTSEC-2021-0003", result.stderr)
+                    self.assertEqual(result.calls, AUDIT[: index + 1])
+
+    def test_an_archive_that_differs_from_its_pin_is_never_run(self):
+        for name in self.MEMBERS:
+            with self.subTest(changed=name):
+                result = self.run_audit(served={name: b"not the pinned archive"})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("pinned body changed", result.stderr)
+                self.assertEqual(result.calls, [])
+
+    def test_a_broken_pins_file_stops_before_its_fetch(self):
+        result = self.run_audit(pins={"cargo-audit": {"url": "", "sha256": "", "member": ""}})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.curl, [])
+        self.assertEqual(result.calls, [])
+
+    def test_another_system_fails_before_any_fetch(self):
+        for system in (("Darwin", "arm64"), ("Linux", "aarch64")):
+            with self.subTest(system=system):
+                result = self.run_audit(system=system)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Linux x86_64 only", result.stderr)
+                self.assertEqual(result.curl, [])
+
+    def test_the_pins_name_upstream_release_archives_and_full_digests(self):
+        pins = json.loads((SCRIPTS / "supply-chain-tools.json").read_text())
+        self.assertEqual(set(pins), {"cargo-audit", "cargo-deny"})
+        releases = {
+            "cargo-audit": "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv",
+            "cargo-deny": "https://github.com/EmbarkStudios/cargo-deny/releases/download/",
+        }
+        for name, pin in pins.items():
+            self.assertEqual(set(pin), {"url", "sha256", "member"})
+            self.assertTrue(pin["url"].startswith(releases[name]), pin["url"])
+            self.assertIn("x86_64-unknown-linux-musl", pin["url"])
+            self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+            self.assertTrue(pin["member"].endswith(f"/{name}"), pin["member"])
+
+    def test_the_fixture_tree_carries_the_advisory_and_no_scanner_reads_it(self):
+        fixture = SCRIPTS / "tests" / "fixtures" / "supply_chain"
+        lock = (fixture / "vulnerable.lock").read_text()
+        self.assertIn('name = "smallvec"\nversion = "1.6.0"', lock)
+        self.assertIn('smallvec = "=1.6.0"', (fixture / "manifest.toml").read_text())
+        self.assertEqual(sorted(fixture.glob("Cargo.*")), [])
+
+    def test_the_daily_workflow_runs_the_same_script_and_no_pull_request(self):
+        # The pull-request run moved into `regression`; the cron stays, since an
+        # advisory lands against code that has not changed.
+        on = triggers("supply-chain-audit.yml")
+        self.assertNotIn("pull_request", on)
+        self.assertNotIn("push:", on)
+        self.assertIn("schedule:", on)
+        workflow = (WORKFLOWS / "supply-chain-audit.yml").read_text()
+        self.assertIn("bash scripts/run-supply-chain-audit.sh", workflow)
+        self.assertNotIn("cargo install", workflow)
 
 if __name__ == "__main__":
     unittest.main()

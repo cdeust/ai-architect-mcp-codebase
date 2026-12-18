@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The `regression` stage of ci.json: every check that needs no compiled crate.
 # Most ran before only in ci.yml, which did not gate the merge (ADR-0057), and
-# the marketplace-pin tests only in marketplace-pins.yml, which does not either;
-# here a red result stops the Pipeline. The graph_accuracy gate is not here: it
+# the marketplace-pin tests only in marketplace-pins.yml, which does not either,
+# and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
+# a red result stops the Pipeline. The graph_accuracy gate is not here: it
 # runs inside `unit` (`cargo llvm-cov --workspace`), so a second run compiled
 # the whole dependency tree again for a 14 s test.
 set -euo pipefail
@@ -66,9 +67,14 @@ main() {
   # deterministically here, and `install` runs the real CLI.
   python3 scripts/check_distribution_identity.py
   python3 scripts/test_plugin_bootstrap.py
-  shellcheck -S warning bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
+  # cargo audit and cargo deny gate the merge here (ADR-0058): a low-risk
+  # Dependabot update of Cargo.lock merges without a review, so this stage is
+  # the only check between a vulnerable dependency and main.
+  bash scripts/run-supply-chain-audit.sh
+  shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
     scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
-    scripts/run-codex-validators.sh
+    scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \
+    scripts/lib/pinned-fetch.sh
   cargo fmt --all --check
 }
 

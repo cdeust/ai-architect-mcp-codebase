@@ -22,31 +22,16 @@ trap 'rm -rf "$scratch"' EXIT
 # Pipeline's e2e job runs it as is; a body that differs is not executed. The
 # files are fetched, not vendored: the plugin ships this whole repository
 # (marketplace source "./"), so a vendored copy would redistribute them.
-pins="$(dirname "${BASH_SOURCE[0]}")/codex-validators.json"
-
-# `pin <name> <field>`: one field of codex-validators.json; a missing file, a
-# missing entry or a value that is not a non-empty string stops the script.
-pin() {
-  python3 -c '
-import json, sys
-value = json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]]
-if not isinstance(value, str) or not value:
-    sys.exit(f"{sys.argv[1]}: {sys.argv[2]}.{sys.argv[3]} must be a non-empty string")
-print(value)
-' "$pins" "$1" "$2"
-}
+here="$(dirname "${BASH_SOURCE[0]}")"
+pins="$here/codex-validators.json"
+# shellcheck source=scripts/lib/pinned-fetch.sh
+source "$here/lib/pinned-fetch.sh"
 
 fetch() {
-  local name="$1" output="$2" url expected actual
-  url="$(pin "$name" url)"
-  expected="$(pin "$name" sha256)"
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --tlsv1.2 --retry 3 --output "$output" "$url"
-  actual="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$output")"
-  if [[ "$actual" != "$expected" ]]; then
-    echo "validator body changed: $url has SHA-256 $actual, expected $expected" >&2
-    exit 1
-  fi
+  local name="$1" output="$2" url expected
+  url="$(pinned_value "$pins" "$name" url)"
+  expected="$(pinned_value "$pins" "$name" sha256)"
+  pinned_fetch "$url" "$expected" "$output"
 }
 
 fetch plugin "$scratch/validate_plugin.py"

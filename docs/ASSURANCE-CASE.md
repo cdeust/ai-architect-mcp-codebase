@@ -163,10 +163,11 @@ target. The user needs to be able to prove which commit produced which bytes.
 **Evidence of what is in place.**
 - Every GitHub Action is pinned by full commit SHA, and Dependabot covers both
   `cargo` and `github-actions` so a pin cannot quietly rot.
-- `cargo audit` and `cargo deny` run **daily** and block on advisories, with no
-  blanket ignores: the single accepted entry carries its RUSTSEC id, the reason,
-  and the upstream evidence that it cannot be resolved from this repo
-  (`deny.toml`).
+- `cargo audit` and `cargo deny` run on **every pull request**, in the Pipeline's
+  `regression` stage, so a vulnerable dependency stops the merge, including a
+  low-risk Dependabot update that merges without review. They also run **daily**
+  (ADR-0058). Each tool must first report the advisory of a known-vulnerable
+  fixture tree. No advisory is ignored (`deny.toml`, `ignore = []`).
 - The compiler is pinned in `rust-toolchain.toml` and the dependency graph in
   `Cargo.lock`, and the build is **reproducible**: a clean rebuild from the same
   source and target path produced a bit-for-bit identical binary (measured
@@ -212,7 +213,7 @@ as issue #176.
 | Memory-safety defects (CWE-119 family) | Rust; one audited `unsafe` block; ASan fuzzing of the parser entry points | The C/C++ dependencies (tree-sitter runtime, LadybugDB core) are outside our source |
 | Uncontrolled resource consumption (CWE-400) | Response budget, `max_db_size` bound, parse bounds from #148 | No global quota on indexing time or disk |
 | Silent failure of a check | Coverage sidecar records what it could not parse; the graph-accuracy gate is a blocking CI check with a ratcheting floor | Only the failure modes we have found are instrumented |
-| Vulnerable dependency (CWE-1104) | Daily `cargo audit` + `cargo deny`, Dependabot, `Cargo.lock` | One `unsound` advisory is blocked upstream by an exact pin, documented in `deny.toml` |
+| Vulnerable dependency (CWE-1104) | `cargo audit` + `cargo deny` on every pull request and daily, Dependabot, `Cargo.lock` | The advisory database is fetched live, so a new advisory turns every open pull request red until it is fixed or accepted with a reason (ADR-0058) |
 | Tampered artifact | SHA-256 per asset; verified provenance attestation + published Sigstore bundle from v0.8.3 | The tag that triggers the build is unsigned by design, so the chain is anchored at the workflow, not at a person |
 
 ## What this case does not claim

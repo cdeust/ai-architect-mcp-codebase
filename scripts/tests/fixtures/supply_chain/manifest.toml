@@ -1,0 +1,11 @@
+[package]
+name = "supply-chain-fixture"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[dependencies]
+smallvec = "=1.6.0"
+
+[workspace]

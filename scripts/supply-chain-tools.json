@@ -1,0 +1,12 @@
+{
+  "cargo-audit": {
+    "url": "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv0.22.2/cargo-audit-x86_64-unknown-linux-musl-v0.22.2.tgz",
+    "sha256": "7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428",
+    "member": "cargo-audit-x86_64-unknown-linux-musl-v0.22.2/cargo-audit"
+  },
+  "cargo-deny": {
+    "url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz",
+    "sha256": "9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f",
+    "member": "cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny"
+  }
+}
