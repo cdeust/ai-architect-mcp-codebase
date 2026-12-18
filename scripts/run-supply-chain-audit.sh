@@ -69,9 +69,11 @@ main() {
   expect_advisory cargo-deny "$scratch/bin/cargo-deny" \
     --manifest-path "$scratch/fixture/Cargo.toml" check advisories
 
-  # Vulnerabilities block. The unmaintained and unsound classes are reported,
-  # not blocking: their fix is often a major upgrade of a transitive
-  # dependency that no pull request can make in its own diff (deny.toml).
+  # cargo audit blocks on vulnerabilities only. Its `--deny warnings` run
+  # lists the unmaintained, unsound and yanked crates without blocking: it is
+  # the one report of an unsound crate deeper than a direct dependency.
+  # cargo deny blocks on what deny.toml sets: vulnerabilities, yanked crates,
+  # unmaintained crates anywhere in the tree and unsound direct dependencies.
   "$scratch/bin/cargo-audit" audit
   "$scratch/bin/cargo-audit" audit --deny warnings ||
     echo "report only: cargo audit lists unmaintained or unsound crates above" >&2

@@ -29,8 +29,12 @@ audit outside the Pipeline and put the choice to the owner.
 
 1. **`regression` runs them on every pull request.** `scripts/ci_regression.sh` calls
    `scripts/run-supply-chain-audit.sh`. `merge` needs `regression`, and `regression`
-   runs on every pull request, documentation-only ones included. A low-risk dependency
-   update is therefore audited before it merges.
+   runs on every pull request, documentation-only ones included. A low-risk update of
+   the workspace's `Cargo.toml` or `Cargo.lock` is therefore audited before it merges.
+   `fuzz/Cargo.lock` is not: the tools read the workspace at the root, and the fuzz
+   harness is its own workspace. `_is_low_risk` matches the file name in any directory,
+   so a Dependabot minor or patch update of `fuzz/Cargo.lock` alone would merge
+   without an audit. The harness is not shipped; the gap is open.
 2. **Release binaries, pinned by SHA-256.** cargo-audit 0.22.2 and cargo-deny 0.20.2,
    the versions that passed on #625, come from their upstream release archives (the
    x86_64 Linux musl builds). They are held to the digests in
@@ -47,9 +51,15 @@ audit outside the Pipeline and put the choice to the owner.
    them as a tree this repository ships.
 4. **The checks themselves are unchanged.**
    - `cargo audit` blocks on vulnerabilities.
-   - `cargo audit --deny warnings` reports the unmaintained and unsound classes without
-     blocking, since their fix is often a major upgrade of a transitive dependency.
-   - `cargo deny --all-features check` applies `deny.toml`.
+   - `cargo audit --deny warnings` lists the unmaintained, unsound and yanked crates
+     without blocking.
+   - `cargo deny --all-features check` applies `deny.toml`. It blocks on
+     vulnerabilities, yanked crates, an `unmaintained` advisory on any crate of the
+     tree, and an `unsound` advisory on a crate the workspace depends on directly. An
+     `unsound` crate deeper in the tree is listed only by the cargo audit report. These
+     scopes are cargo-deny 0.20.2's defaults (`src/advisories/cfg.rs:281-282`), which
+     the daily run already applied; `deny.toml` now writes them out, so a tool upgrade
+     cannot change them unseen.
 5. **`supply-chain-audit.yml` keeps only its daily run and dispatch.** It runs the same
    script. Its pull-request and push runs would repeat `regression`'s work, which is the
    duplication ADR-0057 removed. Its checkout no longer persists the token.
@@ -63,6 +73,12 @@ audit outside the Pipeline and put the choice to the owner.
   goes red only from its own diff, and the daily run still alerts. That choice bears on
   the merge throughput the owner set, so it is his. This decision takes the live
   database, which is what the daily workflow has always used.
+- **An `unmaintained` advisory blocks too.** cargo-deny blocks on it for any crate of
+  the tree, transitive ones included. A new one on a transitive crate turns every open
+  pull request red. The only ways out are an upgrade, often a major one, or an `ignore`
+  entry in `deny.toml` with a reason. Before #78, three advisories of these classes
+  needed such entries: `instant` (unmaintained), `lru` and `cxx` (unsound). A pinned database would also confine this to the pull
+  request that moves it.
 - **A RustSec database or GitHub outage turns `regression` red.** It is not retried
   beyond the tools' own fetch.
 - **Linux x86_64 only.** The script refuses any other system before it fetches anything.

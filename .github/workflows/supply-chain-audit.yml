@@ -33,13 +33,14 @@ jobs:
       # rust-toolchain.toml pins the channel; this action only installs it.
       # cargo deny reads the dependency graph through `cargo metadata`.
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: "1.95.0"
 
       # Release binaries of cargo-audit 0.22.2 and cargo-deny 0.20.2, held to
       # their SHA-256 in scripts/supply-chain-tools.json. Each tool must first
       # report the advisory of the fixture tree, then check this repository:
-      # vulnerabilities block, unmaintained and unsound crates are reported.
+      # cargo audit blocks on vulnerabilities and lists the other classes;
+      # cargo deny blocks on what deny.toml sets.
       - name: cargo audit + cargo deny
         run: bash scripts/run-supply-chain-audit.sh

@@ -9,6 +9,19 @@
 # RUSTSEC advisories are a blocking condition, not a warning: this binary
 # reads and indexes a user's entire source tree.
 yanked = "deny"
+# The informational classes, written out rather than left to the tool's
+# defaults, so a cargo-deny upgrade cannot change what blocks. These are the
+# defaults of cargo-deny 0.20.2 (src/advisories/cfg.rs:281-282), the version
+# scripts/supply-chain-tools.json pins:
+# - an `unmaintained` advisory blocks on any crate of the tree, transitive
+#   ones included;
+# - an `unsound` advisory blocks on a crate the workspace depends on directly;
+#   one deeper in the tree is not reported by cargo-deny, only listed by the
+#   report-only `cargo audit --deny warnings` run (run-supply-chain-audit.sh).
+# A blocking advisory nobody can fix in a pull request's own diff is accepted
+# in `ignore` below, with its id and a written reason.
+unmaintained = "all"
+unsound = "workspace"
 # No blanket ignores. An accepted advisory is added here WITH its RUSTSEC id
 # and a written reason, never as a silent list entry.
 #
