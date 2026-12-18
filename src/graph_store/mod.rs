@@ -20,6 +20,7 @@ mod config;
 mod counts;
 mod ddl;
 mod handles;
+mod http_contract;
 pub mod import_roots;
 pub(crate) mod java_facts;
 mod macro_reset;

@@ -301,6 +301,10 @@ fn append_method_properties(props: &mut Vec<(String, String)>, node: &parser::Ex
         "ts_import_target".to_owned(),
         cypher_str(&find_property(node, "ts_import_target")),
     ));
+    props.push((
+        "http_contract_key".to_owned(),
+        cypher_str(&find_property(node, "http_contract_key")),
+    ));
     // source: implements fix — trait_name set by the parser on methods
     // inside `impl Trait for Type` blocks; resolve_implements reads it.
     props.push((
@@ -377,6 +381,7 @@ fn append_callsite_properties(props: &mut Vec<(String, String)>, node: &parser::
         "macro_arg_shape",
         "receiver_hint_via",
         "callee_shape",
+        "http_contract_key",
     ] {
         props.push((key.to_string(), cypher_str(&find_property(node, key))));
     }

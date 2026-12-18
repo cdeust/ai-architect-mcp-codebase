@@ -238,6 +238,7 @@ pub fn index_codebase_with_language(
         store.require_java_fact_columns()?;
         store.require_python_import_columns()?;
         store.require_ts_import_columns()?;
+        store.require_http_contract_columns()?;
         store.require_crate_evidence_metadata()?;
     }
     // No current marker while this index runs: a failure leaves a graph that the

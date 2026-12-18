@@ -197,6 +197,7 @@ fn refresh(
     store.require_java_fact_form()?;
     store.require_python_import_columns()?;
     store.require_ts_import_columns()?;
+    store.require_http_contract_columns()?;
     store.require_crate_evidence_metadata()?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;

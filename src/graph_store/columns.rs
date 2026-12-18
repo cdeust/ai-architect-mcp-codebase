@@ -117,6 +117,7 @@ pub(crate) const COLS_METHOD: ColTypes = &[
     ("java_static", LogicalType::String),
     ("python_import_target", LogicalType::String),
     ("ts_import_target", LogicalType::String),
+    ("http_contract_key", LogicalType::String),
 ];
 pub(crate) const COLS_TYPEDECL: ColTypes = &[
     ("id", LogicalType::String),
@@ -196,6 +197,7 @@ pub(crate) const COLS_CALL_SITE: ColTypes = &[
     ("receiver_hint_via", LogicalType::String),
     // Issue #401: `direct`/`member`/`indirect` for C and C++, '' otherwise.
     ("callee_shape", LogicalType::String),
+    ("http_contract_key", LogicalType::String),
 ];
 
 /// The `CallSite.receiver_hint_via` value of a hint the parser read off the

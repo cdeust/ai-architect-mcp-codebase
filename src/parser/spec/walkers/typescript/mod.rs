@@ -493,6 +493,11 @@ pub(super) fn ts_walk_calls(spec: &LangSpec, ctx: &mut WalkCtx, root: Node, call
                 {
                     entry.properties.extend(hint);
                 }
+                if ctx.file_path.ends_with(".ts") {
+                    if let Some(key) = ctx.http_contracts.angular(ctx.source, n) {
+                        entry.properties.push(("http_contract_key".to_owned(), key));
+                    }
+                }
                 ctx.nodes.push(ExtractedNode {
                     label: LABEL_CALL_SITE.to_string(),
                     name: entry.name,
