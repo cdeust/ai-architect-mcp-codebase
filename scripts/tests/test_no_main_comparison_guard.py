@@ -87,7 +87,11 @@ class GuardRuns(unittest.TestCase):
 
     def test_ci_json_runs_this_companion(self):
         commands = json.loads((ROOT / "ci.json").read_text(encoding="utf-8"))
-        self.assertIn(COMPANION, commands["regression"])
+        regression = commands["regression"]
+        # `bash scripts/<stage>.sh` (ADR-0057): the companion is in that script.
+        if regression.startswith("bash scripts/"):
+            regression = (ROOT / regression.split(" ", 1)[1]).read_text(encoding="utf-8")
+        self.assertIn(COMPANION, regression)
 
 
 class TagJobReadsNoMain(unittest.TestCase):

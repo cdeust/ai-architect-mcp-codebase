@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Rust-1.95.0_pinned-dea584.svg" alt="Rust 1.95.0, pinned by rust-toolchain.toml">
   <img src="https://img.shields.io/badge/Tools-30-orange" alt="30 MCP tools">
-  <img src="https://img.shields.io/badge/Tests-4000+_passing-brightgreen" alt="4000+ tests">
+  <img src="https://img.shields.io/badge/Tests-4100+_passing-brightgreen" alt="4100+ tests">
   <img src="https://img.shields.io/badge/Coverage-94%25-brightgreen" alt="94% line coverage">
   <a href="https://www.bestpractices.dev/projects/13845"><img src="https://www.bestpractices.dev/projects/13845/badge" alt="OpenSSF Best Practices"></a>
   <img src="https://img.shields.io/badge/Languages-11-blueviolet" alt="11 languages">
@@ -101,10 +101,9 @@ says so in its output.
 
 A `cargo install` or a source build does not go through the launcher. CI runs
 the test suite from source on Linux x86_64 only; the pipeline's `environment`
-job also builds from source and runs `install --dry-run` on `ubuntu-latest`,
-`macos-latest` and `windows-latest` (`scripts/ci_environment.sh`), and
-`windows-build.yml` builds Windows x86_64 on every pull request and starts the
-executable. `release.yml` starts every binary it builds, on the runner that built
+job also builds from source, runs `install --dry-run` and starts the binary it
+built (`scripts/smoke_binary.py`) on `ubuntu-latest`, `macos-latest` and
+`windows-latest` (`scripts/ci_environment.sh`). `release.yml` starts every binary it builds, on the runner that built
 it, before it is packaged (`scripts/smoke_binary.py`: `initialize`, `tools/list`,
 `health_check`). A pull request
 whose every changed path is under `docs/` or is `CHANGELOG.md`, with names every
@@ -560,7 +559,7 @@ In this codebase:
 
 ```bash
 cargo build --release
-cargo test                                            # full suite (4000+ tests)
+cargo test --workspace                                # full suite (4100+ tests)
 cargo test --test graph_accuracy                      # structural accuracy gate
 cargo clippy --all-targets -- -D warnings             # zero warnings, enforced in CI
 python3 scripts/check_doc_claims.py                   # README numbers against their sources

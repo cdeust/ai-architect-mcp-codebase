@@ -1,0 +1,10 @@
+{
+  "plugin": {
+    "url": "https://raw.githubusercontent.com/openai/codex/2c351cb8646054427e0ea81a484233114b1234f7/codex-rs/skills/src/assets/samples/plugin-creator/scripts/validate_plugin.py",
+    "sha256": "ebda00d55d7518b127f675f062fb5c6e7a1ffdc0a99df1a55ac594400d7d3228"
+  },
+  "skill": {
+    "url": "https://raw.githubusercontent.com/openai/skills/e8acbcb5f86cef1e04b96eed7557148b719c5f6b/skills/.system/skill-creator/scripts/quick_validate.py",
+    "sha256": "6cc9dc3199c935916cf6f73fcbbbb0e3bb1b58c8f5109fefa499978908164f51"
+  }
+}

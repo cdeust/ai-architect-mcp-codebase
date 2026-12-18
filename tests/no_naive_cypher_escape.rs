@@ -15,8 +15,8 @@
 // documented fix (git_diff.rs's "M1 fix" comment already called out the
 // vulnerability by name). A code-review-only defense already failed
 // twice; this test makes the constraint mechanical so a third
-// reintroduction fails `cargo test` (already run on every push/PR by
-// .github/workflows/ci.yml's "Run full test suite" step) instead of
+// reintroduction fails `cargo test` (run on every pull request by the
+// Pipeline's `unit` stage, ci.json) instead of
 // waiting for a security audit to notice.
 //
 // Mechanism: scan every `.rs` file under `src/` for the literal source
