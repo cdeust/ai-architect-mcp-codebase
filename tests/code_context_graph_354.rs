@@ -254,7 +254,7 @@ fn a_full_index_writes_both_markers() {
         .map(|r| format!("{}={}", r[0], r[1]))
         .collect();
     values.sort();
-    assert_eq!(values, ["cfg_canonical_form=2", "code_context_form=1"]);
+    assert_eq!(values, ["cfg_canonical_form=3", "code_context_form=1"]);
     assert!(p.store().has_code_context());
 }
 

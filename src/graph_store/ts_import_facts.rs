@@ -4,6 +4,10 @@ use std::collections::{BTreeSet, HashSet};
 
 use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore};
 
+// Also distinguish the witness read by resolve_graph directly, which does
+// not run the full index's shared epoch guard (#624).
+const TS_IMPORT_COVERAGE_ID: &str = "ts_import_coverage_v2";
+
 impl GraphStore {
     pub(crate) fn require_ts_import_columns(&self) -> Result<(), String> {
         if self.node_column_exists("Method", "ts_import_target")? {
@@ -25,7 +29,7 @@ impl GraphStore {
         };
         let value = cypher_str(&encoded);
         self.execute_query(&format!(
-            "MERGE (m:{MARKER_TABLE} {{id: 'ts_import_coverage'}}) SET m.value = {value}"
+            "MERGE (m:{MARKER_TABLE} {{id: '{TS_IMPORT_COVERAGE_ID}'}}) SET m.value = {value}"
         ))?;
         Ok(())
     }
@@ -34,7 +38,7 @@ impl GraphStore {
         self.require_ts_import_columns().ok()?;
         let rows = self
             .execute_query(&format!(
-                "MATCH (m:{MARKER_TABLE} {{id: 'ts_import_coverage'}}) RETURN m.value"
+                "MATCH (m:{MARKER_TABLE} {{id: '{TS_IMPORT_COVERAGE_ID}'}}) RETURN m.value"
             ))
             .ok()?
             .rows;

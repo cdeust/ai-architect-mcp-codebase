@@ -21,6 +21,7 @@ use tree_sitter::Node;
 pub(super) struct MemberWrites {
     by_receiver: HashMap<String, ReceiverWrites>,
     by_this_owner: HashMap<usize, ReceiverWrites>,
+    unknown_receiver: Vec<usize>,
 }
 
 #[derive(Default)]
@@ -44,9 +45,11 @@ impl MemberWrites {
             };
             self.by_this_owner.entry(owner).or_default()
         } else {
-            self.by_receiver
-                .entry(identifier_key(text(source, object)).into_owned())
-                .or_default()
+            let Some(identity) = identifier_key(text(source, object)) else {
+                self.unknown_receiver.push(n.start_byte());
+                return;
+            };
+            self.by_receiver.entry(identity.into_owned()).or_default()
         };
         match member(source, n) {
             Some(m) => writes
@@ -59,6 +62,7 @@ impl MemberWrites {
     }
 
     pub(super) fn sort(&mut self) {
+        self.unknown_receiver.sort_unstable();
         for writes in self
             .by_receiver
             .values_mut()
@@ -72,11 +76,11 @@ impl MemberWrites {
     }
 
     pub(super) fn may_replace(&self, receiver: &str, member: &str, scope: Span) -> bool {
-        let receiver = identifier_key(receiver);
-        let member = identifier_key(member);
-        self.by_receiver
-            .get(receiver.as_ref())
-            .is_some_and(|writes| {
+        let Some(member) = identifier_key(member) else {
+            return true;
+        };
+        in_scope(&self.unknown_receiver, scope)
+            || self.by_receiver.get(receiver).is_some_and(|writes| {
                 in_scope(&writes.unknown, scope)
                     || writes
                         .by_member
@@ -86,7 +90,9 @@ impl MemberWrites {
     }
 
     pub(super) fn class_may_replace(&self, owner: usize, member: &str) -> bool {
-        let member = identifier_key(member);
+        let Some(member) = identifier_key(member) else {
+            return true;
+        };
         self.by_this_owner.get(&owner).is_some_and(|writes| {
             !writes.unknown.is_empty() || writes.by_member.contains_key(member.as_ref())
         })
@@ -165,13 +171,14 @@ fn member<'s>(source: &'s str, node: Node) -> Option<&'s str> {
 /// source spelled a scalar with an escape. The common unescaped path borrows.
 /// Invalid spellings in a recovered tree have no decoded key.
 /// source: ECMA-262 https://tc39.es/ecma262/#sec-identifier-names
-fn identifier_key(raw: &str) -> Cow<'_, str> {
-    if raw.contains('\\') {
-        if let Some(decoded) = decode_identifier(raw) {
-            return Cow::Owned(decoded);
-        }
+pub(super) fn identifier_key(raw: &str) -> Option<Cow<'_, str>> {
+    if raw.is_empty() {
+        None
+    } else if raw.contains('\\') {
+        decode_identifier(raw).map(Cow::Owned)
+    } else {
+        Some(Cow::Borrowed(raw))
     }
-    Cow::Borrowed(raw)
 }
 
 fn decode_identifier(mut rest: &str) -> Option<String> {
@@ -192,4 +199,20 @@ fn decode_identifier(mut rest: &str) -> Option<String> {
     }
     decoded.push_str(rest);
     Some(decoded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::identifier_key;
+
+    #[test]
+    fn identifier_keys_decode_scalars_but_never_normalize() {
+        assert_eq!(
+            identifier_key(r"Ch\u006fsen"),
+            identifier_key(r"Ch\u{6f}sen")
+        );
+        assert_eq!(identifier_key(r"Ch\u006fsen"), identifier_key("Chosen"));
+        assert_ne!(identifier_key(r"\u212A"), identifier_key("K"));
+        assert_eq!(identifier_key(r"\uD800"), None);
+    }
 }

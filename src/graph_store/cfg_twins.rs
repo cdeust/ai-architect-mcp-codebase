@@ -23,25 +23,13 @@ pub const CALLSITE_UNRESOLVED_REASON_CFG_TWINS: &str = "cfg_twins";
 
 /// The node tables that carry the `cfg_gate` column, exactly those of the DDL.
 ///
-/// The presence of the column proves nothing by itself, because the ids of the
-/// twins depend on the canonical form of the gate (comment stripping, string
-/// escapes, ordering), and that form changed during this work. What proves a
-/// graph carries current twin identity is the marker row of
-/// `CANONICAL_FORM_VERSION` in the `GraphMarker` table, written only by the
-/// indexer of a build that produces that form. `require_cfg_gate_metadata`
-/// demands both: every column and the current marker. The column is created only
-/// by `create_schema` (a test scans the sources for an `ALTER`), and a full
-/// reindex removes the old graph directory first
-/// (`indexing_handlers::do_index_codebase`), so the tables and the marker are
-/// rebuilt together. Bump `CANONICAL_FORM_VERSION` whenever the canonical form or
-/// the compact text of a gate changes. The marker is cleared when a full index
-/// starts and written when it ends, so a failed index leaves none.
-///
-/// Known limit: the marker is one row for the whole graph. A graph later touched
-/// by an OLDER build (which does not know the marker and writes ids by the old
-/// form) keeps a current marker, and only a per-row stamp could tell. The build
-/// that wrote this marker never does that; the artifact and directory paths
-/// refuse graphs without it.
+/// Columns alone cannot date persisted identities. The shared graph-form marker
+/// is checked before refresh, artifact import or fill and stamped after a full
+/// index. A different epoch in either direction requires a full rebuild. Keep
+/// the historical marker id so an older reader rejects a newer graph on the
+/// same equality check, rather than refreshing across a change of identity.
+/// This guard covers index/refresh/bootstrap, not raw graph reads or a binary
+/// from before the marker existed. Use a rebuilt graph after switching forms.
 pub const CFG_GATE_LABELS: [&str; 10] = [
     "Module",
     "Function",
@@ -104,6 +92,11 @@ pub(super) fn closing_paren(text: &str) -> Option<usize> {
 /// until this version is bumped with it.
 pub const CANONICAL_FORM_VERSION: u32 = 2;
 
+/// Bump the additional epoch when already-persisted non-cfg source facts
+/// change meaning without changing their columns. The first such revision is
+/// the TypeScript lexical binding identity (#624); the Rust golden stays at 2.
+const INDEX_FACT_FORM_VERSION: u32 = CANONICAL_FORM_VERSION + 1;
+
 /// The table that holds the marker rows; created by `create_schema`.
 pub(crate) const MARKER_TABLE: &str = "GraphMarker";
 const MARKER_ID: &str = "cfg_canonical_form";
@@ -130,12 +123,12 @@ impl GraphStore {
         self.execute_query(&format!(
             "MERGE (m:{MARKER_TABLE} {{id: {}}}) SET m.value = {}",
             cypher_str(MARKER_ID),
-            cypher_str(&CANONICAL_FORM_VERSION.to_string())
+            cypher_str(&INDEX_FACT_FORM_VERSION.to_string())
         ))?;
         Ok(())
     }
 
-    /// The canonical form version the graph was written with, `None` when it has
+    /// The persisted source-fact form the graph was written with, `None` when it has
     /// no marker (a graph from before the marker existed).
     fn canonical_marker(&self) -> Result<Option<u32>, String> {
         if !self.has_node_table(MARKER_TABLE)? {
@@ -150,7 +143,8 @@ impl GraphStore {
 
     /// Issue #353: an old graph keeps ONE node for two items of a name under
     /// mutually exclusive `#[cfg]` predicates, and a graph from an earlier form of
-    /// the gate names them differently. An empty column cannot fix either:
+    /// the gate names them differently. The same epoch refuses stale source
+    /// facts even if all columns exist. An empty column cannot fix either:
     /// reparse every file through the full-index handler. Read-only, like
     /// `require_entry_metadata`, so a caller can check compatibility before it
     /// mutates a graph.
@@ -159,11 +153,11 @@ impl GraphStore {
         for label in CFG_GATE_LABELS {
             complete &= self.node_column_exists(label, "cfg_gate")?;
         }
-        if complete && self.canonical_marker()? == Some(CANONICAL_FORM_VERSION) {
+        if complete && self.canonical_marker()? == Some(INDEX_FACT_FORM_VERSION) {
             Ok(())
         } else {
             Err(format!(
-                "graph lacks #[cfg] twin metadata (cfg_gate, canonical form {CANONICAL_FORM_VERSION}); full reindex required (index_codebase with full: true)"
+                "graph lacks cfg_gate metadata or has an incompatible source-fact form (expected {INDEX_FACT_FORM_VERSION}); full reindex required (index_codebase with full: true)"
             ))
         }
     }

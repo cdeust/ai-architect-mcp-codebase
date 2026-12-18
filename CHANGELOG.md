@@ -47,6 +47,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **TypeScript resolves lexical identifiers, not escape spelling (#624).** A constructor or receiver spelled with a Unicode escape uses the same binding as its literal spelling. An escaped parameter or a reassignment therefore withholds an imported receiver proof just like a literal name. Distinct Unicode names stay distinct; a binding without a decodable identity does not earn a proof. The graph source-fact form advances once: refresh and artifact bootstrap rebuild older snapshots rather than reusing the old claims. Reindex on rollback too; neither direction mixes the two forms.
+
 - **TypeScript can resolve a named constructor import from a proven sibling module (#444).** A relative value import such as `from './worker'` can reach the original named export through its alias when the sibling `.ts` file declares the exact ordinary instance method. A pruned candidate directory leaves the call open without suppressing unrelated imports. This slice does not handle TypeScript project configurations, competing modules, reexports, JavaScript imports, or inherited imported methods; rebuild older graphs for the new evidence.
 
 - **TypeScript and JavaScript find an inherited method in a plain same-file class chain (#444).** For a local receiver initialized with a proven constructor, the nearest base's ordinary method is used when the receiver class has no declaration of that member. The entire ancestry must be plain, even above the declaring method: fields, accessors and explicit constructors decline the added proof, as do imported bases and source-visible prototype access, including destructuring, unknown computed keys and direct Reflect.get.
