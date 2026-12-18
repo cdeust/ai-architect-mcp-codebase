@@ -49,17 +49,21 @@ audit outside the Pipeline and put the choice to the owner.
    for another reason stops the run, because its silence on this tree would prove
    nothing. The fixture files are not named `Cargo.*`, so no dependency scanner reads
    them as a tree this repository ships.
-4. **The checks themselves are unchanged.**
-   - `cargo audit` blocks on vulnerabilities.
-   - `cargo audit --deny warnings` lists the unmaintained, unsound and yanked crates
-     without blocking.
+4. **The checks themselves are unchanged, less one repeated run.**
+   - `cargo audit` blocks on vulnerabilities. It lists the unmaintained, unsound and
+     notice advisories without blocking (cargo-audit 0.22.2, `src/config.rs:56-60`;
+     the repository has no `audit.toml`).
+   - The workflow's second, report-only `cargo audit --deny warnings` is gone. It
+     printed the same list again and its exit status was discarded.
    - `cargo deny --all-features check` applies `deny.toml`. It blocks on
-     vulnerabilities, yanked crates, an `unmaintained` advisory on any crate of the
-     tree, and an `unsound` advisory on a crate the workspace depends on directly. An
-     `unsound` crate deeper in the tree is listed only by the cargo audit report. These
-     scopes are cargo-deny 0.20.2's defaults (`src/advisories/cfg.rs:281-282`), which
-     the daily run already applied; `deny.toml` now writes them out, so a tool upgrade
-     cannot change them unseen.
+     vulnerabilities, a `notice` advisory on any crate, an `unmaintained` advisory on
+     any crate of the tree, and an `unsound` advisory on a crate the workspace depends
+     on directly. An `unsound` crate deeper in the tree is listed only by
+     `cargo audit`. These scopes are cargo-deny 0.20.2's defaults
+     (`src/advisories/cfg.rs:281-282`), which the daily run already applied;
+     `deny.toml` now writes them out, so a tool upgrade cannot change them unseen.
+   - A yanked crate blocks (`yanked = "deny"`) when the crates.io index loads. If it
+     cannot be read, cargo-deny only warns.
 5. **`supply-chain-audit.yml` keeps only its daily run and dispatch.** It runs the same
    script. Its pull-request and push runs would repeat `regression`'s work, which is the
    duplication ADR-0057 removed. Its checkout no longer persists the token.
@@ -76,8 +80,10 @@ audit outside the Pipeline and put the choice to the owner.
 - **An `unmaintained` advisory blocks too.** cargo-deny blocks on it for any crate of
   the tree, transitive ones included. A new one on a transitive crate turns every open
   pull request red. The only ways out are an upgrade, often a major one, or an `ignore`
-  entry in `deny.toml` with a reason. Before #78, three advisories of these classes
-  needed such entries: `instant` (unmaintained), `lru` and `cxx` (unsound). A pinned database would also confine this to the pull
+  entry in `deny.toml` with a reason. Before #78, the transitive `instant`
+  (unmaintained) needed such an entry. The unsound `lru` and `cxx` were transitive
+  too, so the scope skipped them: their entries raised `advisory-not-detected` and
+  were dropped (b80388ec). A pinned database would also confine this to the pull
   request that moves it.
 - **A RustSec database or GitHub outage turns `regression` red.** It is not retried
   beyond the tools' own fetch.
@@ -94,13 +100,13 @@ audit outside the Pipeline and put the choice to the owner.
 - **Research:**
   - `scripts/tests/test_ci_stages.py` replaces the two tools with recorders inside fake
     release archives, served by a stub `curl` with a stub `uname`. It holds the script to
-    its exact list of calls and makes each blocking call fail once. The report-only call
-    must not stop the run. A tool that is silent, warns or crashes on the fixture must
+    its exact list of calls and makes each call on this tree fail once. A tool that is
+    silent, warns or crashes on the fixture must
     stop it. A changed archive, a broken pins file or another system must stop it before
     anything runs. The `regression` trace includes the call.
   - A guard test now requires every `scripts/tests/test_*.py` to run in a stage.
-  - 16 mutants of the new script, the shared fetch, the stage and the workflow were
-    replayed: 16 killed.
+  - 15 mutants of the new script, the shared fetch, the stage and the workflow were
+    replayed on the final code: 15 killed.
   - What only the hosted run proves: the real archives match their pins; both real tools
     report RUSTSEC-2021-0003 in the fixture; this tree passes; and the added time.
 - **SSDLC (STRIDE):**

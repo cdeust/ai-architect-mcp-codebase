@@ -2,11 +2,11 @@
 #
 # Two ecosystems are in play and they fail differently, so both are covered:
 #
-#   cargo          — the crate graph. The concrete motivation is RUSTSEC-2026-0202
-#                    (`cxx` 1.0.138, unsound `let_cxx_string!`), which AP cannot
-#                    fix directly because `lbug` pins `cxx =1.0.138` exactly.
-#                    Watching `lbug` is what surfaces the fix the moment upstream
-#                    relaxes that pin, instead of waiting for the next manual audit.
+#   cargo          — the crate graph. A fix for an advisory often comes in a
+#                    release of a direct dependency: RUSTSEC-2026-0202 (`cxx`,
+#                    unsound) waited until `lbug` stopped pinning `cxx =1.0.138`
+#                    and cleared with cxx 1.0.205 (v0.15.0). Watching the direct
+#                    dependencies surfaces such a release when it is published.
 #
 #   github-actions — every action in .github/workflows is pinned to a full commit
 #                    SHA (issue #66/#67). SHA pinning is correct for supply-chain

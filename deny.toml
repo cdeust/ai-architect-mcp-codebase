@@ -16,8 +16,9 @@ yanked = "deny"
 # - an `unmaintained` advisory blocks on any crate of the tree, transitive
 #   ones included;
 # - an `unsound` advisory blocks on a crate the workspace depends on directly;
-#   one deeper in the tree is not reported by cargo-deny, only listed by the
-#   report-only `cargo audit --deny warnings` run (run-supply-chain-audit.sh).
+#   one deeper in the tree is not reported by cargo-deny, only listed by
+#   `cargo audit` (run-supply-chain-audit.sh), which does not block on it.
+# A `notice` advisory has no scope: it blocks on any crate of the tree.
 # A blocking advisory nobody can fix in a pull request's own diff is accepted
 # in `ignore` below, with its id and a written reason.
 unmaintained = "all"

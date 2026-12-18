@@ -362,10 +362,8 @@ AUDIT = [
     "cargo-audit audit --file <fixture>/Cargo.lock",
     "cargo-deny --manifest-path <fixture>/Cargo.toml check advisories",
     "cargo-audit audit",
-    "cargo-audit audit --deny warnings",
     "cargo-deny --all-features check",
 ]
-REPORT_ONLY = "cargo-audit audit --deny warnings"
 
 
 def fake_archive(member):
@@ -462,13 +460,8 @@ class SupplyChainAuditTests(unittest.TestCase):
         for index, call in enumerate(AUDIT[2:], start=2):
             with self.subTest(call=call):
                 result = self.run_audit(FAIL_ON=call)
-                if call == REPORT_ONLY:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("report only", result.stderr)
-                    self.assertEqual(result.calls, AUDIT)
-                else:
-                    self.assertEqual(result.returncode, 2, result.stderr)
-                    self.assertEqual(result.calls, AUDIT[: index + 1])
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.calls, AUDIT[: index + 1])
 
     def test_a_tool_that_misses_the_fixture_advisory_stops_the_run(self):
         # Silent: the tool saw nothing. Warns: it saw the advisory and would
