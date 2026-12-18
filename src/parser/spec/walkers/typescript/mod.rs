@@ -411,6 +411,14 @@ fn emit_method(spec: &LangSpec, tf: &TsFamilySpec, ctx: &mut WalkCtx, node: Node
     ];
     // Return type + constructed types (issue #92).
     type_uses::append_type_use_props(spec, ctx, node, body, &mut properties);
+    if class_qn.rsplit_once("::").is_some_and(|(file, class)| {
+        file.ends_with(".ts")
+            && ctx
+                .ts_receivers
+                .proves_imported_target(ctx.source, node, class, &name)
+    }) {
+        properties.push(("ts_import_target".to_owned(), "direct".to_owned()));
+    }
     ctx.nodes.push(ExtractedNode {
         label: LABEL_METHOD.to_string(),
         name: name.clone(),
@@ -470,10 +478,21 @@ pub(super) fn ts_walk_calls(spec: &LangSpec, ctx: &mut WalkCtx, root: Node, call
                     .call_entry(ctx.source, n, caller_qn, &callee, 0);
                 // `const w = new Worker(); w.run()`: the receiver's type when
                 // the enclosing function proves it (issue #444).
-                entry.properties.extend(
-                    ctx.ts_receivers
-                        .constructed_receiver_properties(ctx.source, n),
-                );
+                let hint = ctx
+                    .ts_receivers
+                    .constructed_receiver_properties(ctx.source, n);
+                let imported = hint.iter().any(|(key, value)| {
+                    key == "receiver_hint_via"
+                        && value == crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT
+                });
+                if !imported
+                    || caller_qn
+                        .split("::")
+                        .next()
+                        .is_some_and(|file| file.ends_with(".ts"))
+                {
+                    entry.properties.extend(hint);
+                }
                 ctx.nodes.push(ExtractedNode {
                     label: LABEL_CALL_SITE.to_string(),
                     name: entry.name,

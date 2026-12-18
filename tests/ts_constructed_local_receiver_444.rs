@@ -272,3 +272,140 @@ fn written_member_is_not_bound_to_its_original_class_method() {
         );
     }
 }
+
+#[test]
+fn exact_named_sibling_import_binds_the_original_export() {
+    let source = "import { Worker as Chosen } from './worker'; export function go() { const w = new Chosen(); return w.run(); }";
+    let target = "export class Worker { run() { return 1; } }";
+    let homonym = "export class Worker { run() { return 2; } }";
+    let fixtures = [
+        ("a/client.ts", source),
+        ("a/worker.ts", target),
+        ("b/worker.ts", homonym),
+    ];
+    let (store, _res, _root) = index_and_resolve("ts_import_binding", &fixtures);
+    assert_eq!(
+        method_calls_from(&store, "a/client.ts::go"),
+        vec!["a/worker.ts::Worker::run"]
+    );
+}
+
+#[test]
+fn imported_typescript_receiver_declines_unproven_origins() {
+    let source = "import { Worker as Chosen } from './worker'; export function go() { const w = new Chosen(); return w.run(); }";
+    let target = "export class Worker { run() { return 1; } }";
+    let nonexported = "class Worker { run() { return 1; } }";
+    let homonym = "export class Worker { run() { return 2; } }";
+    let cases = [
+        ("unexported", source.to_owned(), nonexported, None),
+        (
+            "shadowed",
+            source.replace("go()", "go(Chosen: typeof Worker)"),
+            target,
+            None,
+        ),
+        (
+            "type_only",
+            source.replace("import {", "import type {"),
+            target,
+            None,
+        ),
+        (
+            "collision",
+            source.to_owned(),
+            target,
+            Some(("a/worker.d.ts", homonym)),
+        ),
+        (
+            "native_alternative",
+            source.to_owned(),
+            target,
+            Some(("a/worker.node", "opaque fixture; do not load")),
+        ),
+        (
+            "custom",
+            source.to_owned(),
+            target,
+            Some(("tsconfig.json", "{}")),
+        ),
+    ];
+    for (tag, client, provider, extra) in cases {
+        let mut files = vec![
+            ("a/client.ts", client.as_str()),
+            ("a/worker.ts", provider),
+            ("b/worker.ts", homonym),
+        ];
+        files.extend(extra);
+        let (store, _res, _root) = index_and_resolve(tag, &files);
+        assert!(
+            method_calls_from(&store, "a/client.ts::go").is_empty(),
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn sibling_import_retracts_on_target_change_and_recovers() {
+    use ai_architect_mcp::indexer::{coverage, manifest, IndexOptions};
+
+    let root = tempfile::tempdir().unwrap().keep_managed();
+    let source = root.join("source");
+    let graph = root.join("graph");
+    fs::create_dir(&source).unwrap();
+    let client = "import { Worker } from './worker'; export function go() { const w = new Worker(); return w.run(); }";
+    let target = "export class Worker { run() { return 1; } }";
+    let provider = source.join("worker.ts");
+    fs::write(source.join("client.ts"), client).unwrap();
+    fs::write(source.join("homonym.ts"), target).unwrap();
+    fs::write(&provider, target).unwrap();
+    let options = IndexOptions::default();
+    let indexed = indexer::index_codebase_with_language(&source, &graph, &options).unwrap();
+    coverage::save(&coverage::coverage_path(&root), &indexed.coverage).unwrap();
+    let manifest = manifest::manifest_path(&root);
+    indexer::write_full_manifest(&source, &manifest, &options).unwrap();
+    let observed = || {
+        let store = GraphStore::open_or_create(&graph).unwrap();
+        resolver::resolve_graph(&store).unwrap();
+        method_calls_from(&store, "client.ts::go")
+    };
+    let refresh = || {
+        let prior = manifest::load(&manifest).unwrap();
+        indexer::index_incremental(&source, &graph, &manifest, &options, &prior).unwrap();
+    };
+    let expected = vec!["worker.ts::Worker::run".to_owned()];
+    assert_eq!(observed(), expected);
+    fs::write(&provider, target.replace("export ", "")).unwrap();
+    refresh();
+    assert!(observed().is_empty());
+    fs::write(&provider, target).unwrap();
+    refresh();
+    assert_eq!(observed(), expected);
+
+    let unrelated = source.join("unrelated");
+    fs::create_dir_all(unrelated.join(".git")).unwrap();
+    fs::write(unrelated.join("index.ts"), target).unwrap();
+    refresh();
+    assert_eq!(observed(), expected);
+
+    // A nested repository hides its alternative index before any reparse.
+    let shadowing = source.join("worker");
+    fs::create_dir_all(shadowing.join(".git")).unwrap();
+    fs::write(shadowing.join("index.ts"), target).unwrap();
+    refresh();
+    assert!(observed().is_empty());
+    fs::remove_dir_all(shadowing).unwrap();
+    refresh();
+    assert_eq!(observed(), expected);
+
+    #[cfg(unix)]
+    {
+        // The walk records the name but never reads a symlink target.
+        let alternate = source.join("worker.tsx");
+        std::os::unix::fs::symlink(&provider, &alternate).unwrap();
+        refresh();
+        assert!(observed().is_empty());
+        fs::remove_file(alternate).unwrap();
+        refresh();
+        assert_eq!(observed(), expected);
+    }
+}
