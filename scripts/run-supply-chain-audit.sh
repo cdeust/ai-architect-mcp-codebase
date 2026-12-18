@@ -54,7 +54,8 @@ main() {
   fi
 
   local scratch
-  scratch="$(mktemp -d)"
+  # A template, so the directory is under TMPDIR on Linux and macOS alike.
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/supply-chain.XXXXXX")"
   # shellcheck disable=SC2064 # expand now: `scratch` is local to main.
   trap "rm -rf '$scratch'" EXIT
   mkdir "$scratch/bin" "$scratch/fixture" "$scratch/fixture/src"
@@ -69,14 +70,35 @@ main() {
   expect_advisory cargo-deny "$scratch/bin/cargo-deny" \
     --manifest-path "$scratch/fixture/Cargo.toml" check advisories
 
-  # cargo audit blocks on vulnerabilities only, and lists the unmaintained,
-  # unsound and notice advisories without blocking (cargo-audit 0.22.2
-  # src/config.rs:56-60; this repository has no audit.toml). That list is the
-  # one report of an unsound crate deeper than a direct dependency.
-  # cargo deny blocks on what deny.toml sets.
-  "$scratch/bin/cargo-audit" audit
-  # Licenses, bans, sources and advisories, by deny.toml.
-  "$scratch/bin/cargo-deny" --all-features check
+  # Every committed Cargo.lock is a tree of its own: the root workspace, and
+  # fuzz/, which is its own workspace. `_is_low_risk` lets a Dependabot update
+  # of a Cargo.lock in any directory merge without a review, so each of them
+  # is checked here, read from Git so that a new one cannot be left out.
+  local listed lock root=false
+  local -a locks=()
+  listed="$(git ls-files -- Cargo.lock '*/Cargo.lock')"
+  # Read whole before any tool runs, so no tool can consume the list.
+  while IFS= read -r lock; do
+    locks+=("$lock")
+    if [[ "$lock" == Cargo.lock ]]; then root=true; fi
+  done <<<"$listed"
+  if [[ "$root" != true ]]; then
+    echo "no committed Cargo.lock at the repository root" >&2
+    return 1
+  fi
+  for lock in "${locks[@]}"; do
+    # cargo audit blocks on vulnerabilities only, and lists the unmaintained,
+    # unsound and notice advisories without blocking (cargo-audit 0.22.2
+    # src/config.rs:56-60; this repository has no audit.toml). That list is
+    # the one report of an unsound crate deeper than a direct dependency.
+    "$scratch/bin/cargo-audit" audit --file "$lock"
+    # Licenses, bans, sources and advisories, by deny.toml, on the committed
+    # lock as it is (`--locked`). A crates.io index that cannot be read would
+    # leave a yanked crate unchecked with only a warning; `-D index-failure`
+    # makes it an error.
+    "$scratch/bin/cargo-deny" --manifest-path "$(dirname "$lock")/Cargo.toml" \
+      --locked --all-features check -D index-failure
+  done
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

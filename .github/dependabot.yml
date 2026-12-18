@@ -23,7 +23,12 @@ version: 2
 
 updates:
   - package-ecosystem: cargo
-    directory: "/"
+    # The root workspace and the fuzz harness, a workspace of its own with its own
+    # Cargo.lock. Both locks are audited on every pull request (ADR-0058), so a
+    # yank or an advisory in either needs the update Dependabot opens here.
+    directories:
+      - "/"
+      - "/fuzz"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

@@ -14,6 +14,8 @@
 name = "ai-architect-mcp-codebase-fuzz"
 version = "0.0.0"
 publish = false
+# The repository's licence, as every crate of the root workspace declares it.
+license = "MIT"
 edition = "2021"
 
 [package.metadata]

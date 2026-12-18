@@ -339,42 +339,78 @@ class CodexValidatorFetchTests(unittest.TestCase):
 
 
 # A stand-in for cargo-audit or cargo-deny, shipped in a fake release archive. It
-# records its arguments, names the fixture's advisory when given the fixture
-# tree (unless FIXTURE_TOOL names it, then it does what FIXTURE says), and exits
-# 2 when its line is FAIL_ON.
+# records its arguments and exits 2 when its line is FAIL_ON. Given the fixture
+# tree, it names the fixture's advisory as the real tool does: only from a whole
+# tree (the vulnerable lock; for cargo-deny also a package manifest and a
+# target), cargo-audit on stdout and cargo-deny on stderr. FIXTURE_TOOL and
+# FIXTURE make one tool misbehave there instead.
 FAKE_TOOL = """#!/usr/bin/env bash
-line="$(basename "$0") $*"
+tool="$(basename "$0")"
+line="$tool $*"
 printf '%s\\n' "$line" >> "$TOOL_LOG"
 case "$*" in
   *fixture*)
+    if [ "$tool" = cargo-audit ]; then
+      lock="$3"; out=1
+    else
+      dir="$(dirname "$2")"; lock="$dir/Cargo.lock"; out=2
+      if ! grep -qx '\\[package\\]' "$2" || [ ! -f "$dir/src/lib.rs" ]; then
+        echo "error: the manifest names no package with a target" >&2; exit 1
+      fi
+    fi
+    if ! grep -q 'name = "smallvec"' "$lock" || ! grep -q 'version = "1.6.0"' "$lock"; then
+      echo "error: $lock is not a lock file" >&2; exit 1
+    fi
     mode=reports
-    if [ "${FIXTURE_TOOL:-}" = "$(basename "$0")" ]; then mode="$FIXTURE"; fi
+    if [ "${FIXTURE_TOOL:-}" = "$tool" ]; then mode="$FIXTURE"; fi
     case "$mode" in
-      reports) echo "error[vulnerability]: RUSTSEC-2021-0003"; exit 1 ;;
+      reports) echo "error[vulnerability]: RUSTSEC-2021-0003" >&$out; exit 1 ;;
       silent) exit 0 ;;
-      warns) echo "warning: RUSTSEC-2021-0003"; exit 0 ;;
-      crashes) echo "error: failed to fetch the advisory database"; exit 1 ;;
+      warns) echo "warning: RUSTSEC-2021-0003" >&$out; exit 0 ;;
+      crashes) echo "error: failed to fetch the advisory database" >&$out; exit 1 ;;
     esac ;;
 esac
 if [ "$line" = "${FAIL_ON:-}" ]; then exit 2; fi
 """
 
+# A second member of each archive, at the path the other tool takes in the
+# script's bin/: extracting a whole archive would put it there.
+IMPOSTOR = """#!/usr/bin/env bash
+printf 'IMPOSTOR %s\\n' "$*" >> "$TOOL_LOG"
+"""
+
+LOCKS = ("Cargo.lock", "fuzz/Cargo.lock")
+
+
+def tree_calls(*locks):
+    """The two calls the script makes on each committed lock."""
+    calls = []
+    for lock in locks:
+        manifest = f"{lock.rpartition('/')[0] or '.'}/Cargo.toml"
+        calls += [
+            f"cargo-audit audit --file {lock}",
+            f"cargo-deny --manifest-path {manifest} --locked --all-features check -D index-failure",
+        ]
+    return calls
+
+
 AUDIT = [
     "cargo-audit audit --file <fixture>/Cargo.lock",
     "cargo-deny --manifest-path <fixture>/Cargo.toml check advisories",
-    "cargo-audit audit",
-    "cargo-deny --all-features check",
+    *tree_calls(*LOCKS),
 ]
 
 
-def fake_archive(member):
-    """A gzipped tar holding FAKE_TOOL at `member`, as the release archive does."""
+def fake_archive(member, other):
+    """A gzipped tar holding FAKE_TOOL at `member`, as the release archive does,
+    and IMPOSTOR at `bin/<other>`."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        body = FAKE_TOOL.encode()
-        entry = tarfile.TarInfo(member)
-        entry.size, entry.mode = len(body), 0o755
-        archive.addfile(entry, io.BytesIO(body))
+        for path, text in ((member, FAKE_TOOL), (f"bin/{other}", IMPOSTOR)):
+            body = text.encode()
+            entry = tarfile.TarInfo(path)
+            entry.size, entry.mode = len(body), 0o755
+            archive.addfile(entry, io.BytesIO(body))
     return buffer.getvalue()
 
 
@@ -384,8 +420,13 @@ class SupplyChainAuditTests(unittest.TestCase):
 
     MEMBERS = {"cargo-audit": "audit-dir/cargo-audit", "cargo-deny": "deny-dir/cargo-deny"}
 
-    def run_audit(self, served=None, pins=None, system=("Linux", "x86_64"), **variables):
-        archives = {name: fake_archive(member) for name, member in self.MEMBERS.items()}
+    def run_audit(
+        self, served=None, pins=None, system=("Linux", "x86_64"), locks=LOCKS, **variables
+    ):
+        others = {"cargo-audit": "cargo-deny", "cargo-deny": "cargo-audit"}
+        archives = {
+            name: fake_archive(member, others[name]) for name, member in self.MEMBERS.items()
+        }
         if pins is None:
             pins = {
                 name: {
@@ -426,6 +467,15 @@ class SupplyChainAuditTests(unittest.TestCase):
             )
             for stub in stubs.iterdir():
                 stub.chmod(0o755)
+            # The committed locks, as `git ls-files` lists them.
+            subprocess.run(["git", "init", "-q"], cwd=directory, check=True)
+            for lock in locks:
+                (directory / lock).parent.mkdir(parents=True, exist_ok=True)
+                (directory / lock).write_text("")
+            if locks:
+                subprocess.run(["git", "add", "--", *locks], cwd=directory, check=True)
+            temporary = directory / "tmp"
+            temporary.mkdir()
             log = directory / "tools.log"
             result = subprocess.run(
                 ["bash", "scripts/run-supply-chain-audit.sh"],
@@ -437,9 +487,12 @@ class SupplyChainAuditTests(unittest.TestCase):
                     **variables,
                     "PATH": f"{stubs}:{os.environ['PATH']}",
                     "TOOL_LOG": str(log),
+                    "TMPDIR": str(temporary),
                 },
             )
+            result.leftover = sorted(path.name for path in temporary.iterdir())
             calls = log.read_text().splitlines() if log.exists() else []
+            result.scratch_in_tmpdir = any(f" {temporary}/" in call for call in calls)
             result.calls = [re.sub(r"/\S*/fixture/", "<fixture>/", call) for call in calls]
             curl_log = directory / "curl.log"
             result.curl = curl_log.read_text().splitlines() if curl_log.exists() else []
@@ -449,6 +502,10 @@ class SupplyChainAuditTests(unittest.TestCase):
         result = self.run_audit()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.calls, AUDIT)
+        # The scratch directory holding the binaries and the fixture is made
+        # under TMPDIR, and removed.
+        self.assertTrue(result.scratch_in_tmpdir, result.calls)
+        self.assertEqual(result.leftover, [])
         self.assertEqual(
             [line.rsplit(" ", 1)[1] for line in result.curl],
             ["https://example.test/cargo-audit.tar.gz", "https://example.test/cargo-deny.tar.gz"],
@@ -463,6 +520,26 @@ class SupplyChainAuditTests(unittest.TestCase):
                 result = self.run_audit(FAIL_ON=call)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(result.calls, AUDIT[: index + 1])
+
+    def test_every_committed_lock_is_checked(self):
+        locks = ("Cargo.lock", "benchmarks/extra/Cargo.lock", "fuzz/Cargo.lock")
+        result = self.run_audit(locks=locks)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, AUDIT[:2] + tree_calls(*locks))
+
+    def test_no_committed_root_lock_stops_before_any_check(self):
+        for locks in ((), ("fuzz/Cargo.lock",)):
+            with self.subTest(locks=locks):
+                result = self.run_audit(locks=locks)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("no committed Cargo.lock at the repository root", result.stderr)
+                self.assertEqual(result.calls, AUDIT[:2])
+
+    def test_each_archive_installs_its_one_tool(self):
+        # Each archive also holds a file at the other tool's place in bin/.
+        result = self.run_audit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("IMPOSTOR", "\n".join(result.calls))
 
     def test_a_tool_that_misses_the_fixture_advisory_stops_the_run(self):
         # Silent: the tool saw nothing. Warns: it saw the advisory and would

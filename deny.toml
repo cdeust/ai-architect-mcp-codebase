@@ -53,6 +53,16 @@ allow = [
     "MPL-2.0",
 ]
 confidence-threshold = 0.9
+# One crate, one licence, opted in here rather than added to `allow`:
+# libfuzzer-sys is `(MIT OR Apache-2.0) AND NCSA`, NCSA covering the LLVM
+# libFuzzer runtime it links. NCSA is OSI-approved and permissive. Only the fuzz
+# harness depends on it (fuzz/Cargo.toml), and the harness is not shipped, so
+# the binary this repository distributes still takes only the `allow` list. The
+# root tree does not contain libfuzzer-sys, so its run warns that the exception
+# is unused; the fuzz tree's run is the one that applies it.
+exceptions = [
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+]
 
 [bans]
 multiple-versions = "warn"   # advisory: duplicate versions are bloat, not risk
