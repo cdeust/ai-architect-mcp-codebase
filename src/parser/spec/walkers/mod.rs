@@ -28,6 +28,7 @@ mod cpp_members;
 mod declarator;
 mod defs;
 mod embedded;
+mod http_contract;
 mod imports;
 mod java_static;
 mod objc;
@@ -90,6 +91,7 @@ pub(crate) struct WalkCtx<'a> {
     pub(super) py_receivers: PyReceiverScopes,
     /// Java package, import and body facts scoped to this tree.
     java_static: java_static::JavaStaticProofs,
+    http_contracts: http_contract::HttpContracts,
 }
 
 impl<'a> WalkCtx<'a> {
@@ -113,6 +115,7 @@ impl<'a> WalkCtx<'a> {
             ts_receivers: ReceiverScopes::default(),
             py_receivers: PyReceiverScopes::default(),
             java_static: java_static::JavaStaticProofs::default(),
+            http_contracts: http_contract::HttpContracts::default(),
         }
     }
 }

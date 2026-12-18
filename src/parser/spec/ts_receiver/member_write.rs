@@ -18,7 +18,10 @@ use std::{borrow::Cow, collections::HashMap};
 use tree_sitter::Node;
 
 #[derive(Default)]
-pub(super) struct MemberWrites(HashMap<String, ReceiverWrites>);
+pub(super) struct MemberWrites {
+    by_receiver: HashMap<String, ReceiverWrites>,
+    by_this_owner: HashMap<usize, ReceiverWrites>,
+}
 
 #[derive(Default)]
 struct ReceiverWrites {
@@ -35,10 +38,16 @@ impl MemberWrites {
         let Some(object) = n.child_by_field_name("object").and_then(written_receiver) else {
             return;
         };
-        let writes = self
-            .0
-            .entry(identifier_key(text(source, object)).into_owned())
-            .or_default();
+        let writes = if object.kind() == "this" {
+            let Some(owner) = frame.this_owner else {
+                return;
+            };
+            self.by_this_owner.entry(owner).or_default()
+        } else {
+            self.by_receiver
+                .entry(identifier_key(text(source, object)).into_owned())
+                .or_default()
+        };
         match member(source, n) {
             Some(m) => writes
                 .by_member
@@ -50,7 +59,11 @@ impl MemberWrites {
     }
 
     pub(super) fn sort(&mut self) {
-        for writes in self.0.values_mut() {
+        for writes in self
+            .by_receiver
+            .values_mut()
+            .chain(self.by_this_owner.values_mut())
+        {
             writes.unknown.sort_unstable();
             for positions in writes.by_member.values_mut() {
                 positions.sort_unstable();
@@ -61,12 +74,21 @@ impl MemberWrites {
     pub(super) fn may_replace(&self, receiver: &str, member: &str, scope: Span) -> bool {
         let receiver = identifier_key(receiver);
         let member = identifier_key(member);
-        self.0.get(receiver.as_ref()).is_some_and(|writes| {
-            in_scope(&writes.unknown, scope)
-                || writes
-                    .by_member
-                    .get(member.as_ref())
-                    .is_some_and(|positions| in_scope(positions, scope))
+        self.by_receiver
+            .get(receiver.as_ref())
+            .is_some_and(|writes| {
+                in_scope(&writes.unknown, scope)
+                    || writes
+                        .by_member
+                        .get(member.as_ref())
+                        .is_some_and(|positions| in_scope(positions, scope))
+            })
+    }
+
+    pub(super) fn class_may_replace(&self, owner: usize, member: &str) -> bool {
+        let member = identifier_key(member);
+        self.by_this_owner.get(&owner).is_some_and(|writes| {
+            !writes.unknown.is_empty() || writes.by_member.contains_key(member.as_ref())
         })
     }
 }
@@ -115,7 +137,7 @@ fn written_receiver(mut object: Node<'_>) -> Option<Node<'_>> {
     while TARGET_WRAPPER_KINDS.contains(&object.kind()) {
         object = operand(object)?;
     }
-    (object.kind() == "identifier").then_some(object)
+    matches!(object.kind(), "identifier" | "this").then_some(object)
 }
 
 fn member<'s>(source: &'s str, node: Node) -> Option<&'s str> {

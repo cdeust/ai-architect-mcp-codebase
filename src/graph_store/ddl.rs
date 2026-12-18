@@ -69,7 +69,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
              is_unsafe BOOLEAN DEFAULT false, \
              receiver_type STRING, trait_name STRING, return_type STRING, \
              constructed_types STRING, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
-             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', java_static STRING DEFAULT '', python_import_target STRING DEFAULT '', ts_import_target STRING DEFAULT ''"),
+             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', java_static STRING DEFAULT '', python_import_target STRING DEFAULT '', ts_import_target STRING DEFAULT '', http_contract_key STRING DEFAULT ''"),
         // source: Spike B' BUG #9 fix — `bases STRING` column carries a CSV
         // of unresolved base-class names emitted by the parser. The resolver
         // reads this in resolve_extends, looks each name up in the symbol
@@ -134,7 +134,7 @@ const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
             "id STRING, callee_name STRING, line INT64, col INT64, \
              is_resolved BOOLEAN, language STRING, unresolved_reason STRING, \
              receiver_hint STRING, macro_arg_shape STRING, \
-             receiver_hint_via STRING, callee_shape STRING"),
+             receiver_hint_via STRING, callee_shape STRING, http_contract_key STRING DEFAULT ''"),
         // 3c Community + Process — source: stages/stage-3c.md §4.1
         (NODE_COMMUNITY,
             "id STRING, name STRING, algorithm STRING, \

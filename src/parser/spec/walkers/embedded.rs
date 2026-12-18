@@ -81,6 +81,7 @@ fn reparse_embedded(inner_spec: &LangSpec, ctx: &mut WalkCtx, content: Node, sco
         ts_receivers: Default::default(),
         py_receivers: Default::default(),
         java_static: Default::default(),
+        http_contracts: Default::default(),
     };
     walk_defs(inner_spec, &mut inner, tree.root_node(), scope, None);
     ctx.next_seq = inner.next_seq;

@@ -234,6 +234,20 @@ fn an_artifact_exported_before_the_gate_column_is_refused_on_import() {
 }
 
 #[test]
+fn an_exact_head_artifact_without_http_facts_requires_reindex() {
+    let (tmp, repo) = exported_repo(false, Some("ALTER TABLE CallSite DROP http_contract_key"));
+    let out = tmp.path().join("fresh-http");
+    let graph = out.join("graph");
+    fs::create_dir_all(&out).expect("mk fresh");
+    assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
+    indexer::index_codebase(&repo, &graph).expect("full reindex after old artifact");
+    graph_store::GraphStore::open_or_create(&graph)
+        .expect("open rebuilt graph")
+        .require_http_contract_columns()
+        .expect("HTTP facts are queryable after reindex");
+}
+
+#[test]
 fn an_artifact_exported_with_the_gate_column_is_accepted_on_import() {
     let (tmp, repo) = exported_repo(false, None);
     let fresh = tmp.path().join("fresh").join("graph");

@@ -206,3 +206,5 @@ mod objc;
 
 mod python_import_truth;
 mod ts_import_truth;
+
+mod angular_spring;

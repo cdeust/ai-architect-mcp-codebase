@@ -291,6 +291,20 @@ impl ReceiverScopes {
                 })
     }
 
+    /// Any visible write to `this.<field>` inside the consumer class makes
+    /// its readonly injection non-definitive, even in a legal constructor.
+    /// A dynamic subscript is conservative evidence for all fields.
+    pub(crate) fn this_member_may_be_written(
+        &mut self,
+        source: &str,
+        class: Node<'_>,
+        field: &str,
+    ) -> bool {
+        self.facts(source, class)
+            .member_writes
+            .class_may_replace(class.id(), field)
+    }
+
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
         if self.facts.is_none() {
             // Once per tree: the climb to the root is paid on the first query
@@ -422,6 +436,23 @@ struct Frame<'t> {
     target: Option<(Node<'t>, Node<'t>)>,
     /// (innermost, outermost) function span enclosing `node`.
     scope: Option<(Span, Span)>,
+    /// Class whose lexical instance `this` reaches this node, if proven.
+    this_owner: Option<usize>,
+}
+
+impl Frame<'_> {
+    fn instance_member_owner(self) -> Option<usize> {
+        if self.parent?.kind() != "class_body"
+            || self
+                .node
+                .children(&mut self.node.walk())
+                .any(|child| child.kind() == "static")
+        {
+            return None;
+        }
+        let class = self.grandparent?;
+        CLASS_KINDS.contains(&class.kind()).then(|| class.id())
+    }
 }
 
 /// The facts of the tree under `root`, in one depth-first pass, and the number
@@ -436,6 +467,7 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
         great_grandparent: None,
         target: None,
         scope: None,
+        this_owner: None,
     }];
     while let Some(f) = stack.pop() {
         visits += 1;
@@ -502,6 +534,15 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
         } else {
             f.scope
         };
+        let this_owner = match n.kind() {
+            "method_definition" | "public_field_definition" => f.instance_member_owner(),
+            kind if CLASS_KINDS.contains(&kind)
+                || (kind != "arrow_function" && FUNCTION_KINDS.contains(&kind)) =>
+            {
+                None
+            }
+            _ => f.this_owner,
+        };
         let mut cursor = n.walk();
         for c in n.children(&mut cursor) {
             stack.push(Frame {
@@ -515,6 +556,13 @@ fn build_facts(source: &str, root: Node) -> (FileFacts, usize) {
                     Some((n, c))
                 },
                 scope,
+                // The base expression is evaluated before the nested class
+                // binds its own instance. Only its body changes the owner.
+                this_owner: if c.kind() == "class_heritage" && CLASS_KINDS.contains(&n.kind()) {
+                    f.this_owner
+                } else {
+                    this_owner
+                },
             });
         }
     }

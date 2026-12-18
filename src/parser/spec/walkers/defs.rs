@@ -151,10 +151,13 @@ fn emit_def(
 
     match enclosing_class {
         Some(class_qn) => {
-            if spec.language == crate::parser::Language::Java
-                && super::java_static::static_zero_args(node)
-            {
-                props.push(("java_static".to_owned(), "zero-arg".to_owned()));
+            if spec.language == crate::parser::Language::Java {
+                if super::java_static::static_zero_args(node) {
+                    props.push(("java_static".to_owned(), "zero-arg".to_owned()));
+                }
+                if let Some(key) = ctx.http_contracts.spring(ctx.source, node) {
+                    props.push(("http_contract_key".to_owned(), key));
+                }
             }
             if spec.language == crate::parser::Language::Python
                 && decorators.is_empty()

@@ -486,6 +486,10 @@ configuration included, are indexed as `File` nodes. The text of documentation
 files (`md`, `markdown`, `mdx`, `txt`, `rst`, `adoc`, up to 256 KiB) is
 searchable through BM25. The language-server pass supports Rust, Python and TypeScript.
 
+For a repository with Angular and Spring MVC, see the
+[literal HTTP contract query](docs/angular-spring-http-contract.md) for a
+source-level correlation with explicit frontend and backend scopes.
+
 ## Security model
 
 The server enforces read-only access to the graph in `query_graph` with two
