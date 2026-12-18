@@ -5,3 +5,7 @@
 *.sh text eol=lf
 # Golden fixtures are compared byte for byte (src/wiki skeleton test).
 src/wiki/testdata/*.json text eol=lf
+# The diagram sources, the generated view and the README are compared byte for
+# byte with their digests and with what scripts/codebase_diagrams.py writes.
+docs/diagrams/** text eol=lf
+/README.md text eol=lf

@@ -15,6 +15,7 @@ import sys
 import unittest
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # This directory's parent, so the generator imports from any working directory:
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -77,10 +78,34 @@ class TheSharedFilesKeepTheirDigests(unittest.TestCase):
     LOOP_TEXT = REPO.read(cd.LOOP_PATH)
 
     def test_the_record_is_the_format_shasum_reads(self) -> None:
+        pin = REPO.read(cd.LOOP_VIEW_DIGEST_PATH)
         self.assertEqual(
             self.DIGESTS,
-            f"{cd.sha256(self.LOOK_TEXT)}  paper-look.json\n{cd.sha256(self.LOOP_TEXT)}  architect-os-loop.json\n",
+            f"{cd.sha256(self.LOOK_TEXT)}  paper-look.json\n{cd.sha256(self.LOOP_TEXT)}  architect-os-loop.json\n"
+            f"{cd.sha256(pin)}  loop-view.sha256\n",
         )
+
+    def test_a_digest_is_of_the_bytes_as_committed(self) -> None:
+        # A checkout that turned LF into CRLF changes the bytes: refused, as `shasum -c` refuses it.
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in (*cd.SHARED_FILES, "shared-data.sha256"):
+                (root / "docs/diagrams").mkdir(parents=True, exist_ok=True)
+                data = (cd.ROOT / "docs/diagrams" / name).read_bytes()
+                (root / "docs/diagrams" / name).write_bytes(data.replace(b"\n", b"\r\n") if name == "architect-os-loop.json" else data)
+            self.assertEqual(cd.check_digests(cd.Repo(root)), ["SHARED_FILE_CHANGED architect-os-loop.json"])
+
+    def test_the_layout_pin_holds_both_drawings_to_one_picture(self) -> None:
+        pin = REPO.read(cd.LOOP_VIEW_DIGEST_PATH)
+        self.assertEqual(pin, f"{cd.layout_digest(LOOK, LOOP)}  loop-view\n")
+        body, height, desc = cd.loop_layout(LOOK, LOOP)
+        self.assertEqual(cd.layout_digest(LOOK, LOOP), cd.sha256("\n".join([desc, str(height), *body])))
+        self.assertNotEqual(cd.layout_digest(LOOK, LOOP, "ai-architect-mcp-spec"), cd.layout_digest(LOOK, LOOP))
+        drifted = "0" * 64 + "  loop-view\n"
+        record = self.DIGESTS.replace(cd.sha256(pin), cd.sha256(drifted))
+        code, lines, written = run(REPO.overlay({cd.LOOP_VIEW_DIGEST_PATH: drifted, cd.DIGEST_PATH: record}), ["--write"])
+        self.assertEqual((code, written), (2, {}))
+        self.assertEqual(lines, [f"LOOP_VIEW_DRIFT {cd.LOOP_VIEW_DIGEST_PATH}: the layout gives {pin.strip()}"])
         self.assertEqual(cd.sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
     def test_each_broken_copy_is_refused_and_draws_nothing(self) -> None:
@@ -140,6 +165,10 @@ class ABrokenLoopIsRefusedByNameAndPlace(unittest.TestCase):
             ("a brick that is not an id", lambda l: l["links"][0].update(bricks=["Plan Spec"]), "LOOP_WITHOUT_BRICK links[0]"),
             ("words stating a status", lambda l: l["links"][2].update(says="its brief, next"), "LOOP_BAD_TEXT links[2].says"),
             ("a null link", lambda l: l["links"].append(None), f"LOOP_NOT_OBJECT links[{len(LOOP['links'])}]"),
+            ("a seventh station", lambda l: l["stations"].append({**l["stations"][5], "id": "reflect", "number": 7, "name": "Reflect"}), "LOOP_STATION_COUNT stations"),
+            ("five stations", lambda l: l["stations"].pop() and None, "LOOP_STATION_COUNT stations"),
+            ("a station id ending in a newline", lambda l: l["stations"][0].update(id="intent-spec\n"), "LOOP_BAD_ID stations[0]"),
+            ("a brick id ending in a newline", lambda l: l["links"][0].update(bricks=["plan-spec\n"]), "LOOP_WITHOUT_BRICK links[0]"),
         ]
         for name, change, reason in cases:
             with self.subTest(name):
@@ -162,6 +191,7 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
             ("no capability", lambda s: s.update(capabilities=[]), "SLICE_NOT_LIST capabilities"),
             ("a capability listed twice", lambda s: s["capabilities"].append(copy.deepcopy(s["capabilities"][0])), f"SLICE_BAD_ID capabilities[{len(SLICE['capabilities'])}]"),
             ("a title stating a status", lambda s: s["capabilities"][0].update(title="the brief, ready"), "SLICE_BAD_TEXT capabilities[0].title"),
+            ("a path ending in a newline", lambda s: s["capabilities"][0]["code"].update(path="src/x.rs\n"), "SLICE_BAD_PATH capabilities[0].code"),
             ("a path outside the repository", lambda s: s["capabilities"][0]["code"].update(path="../etc/passwd"), "SLICE_BAD_PATH capabilities[0].code"),
             ("an absolute path", lambda s: s["capabilities"][0]["test"].update(path="/etc/passwd"), "SLICE_BAD_PATH capabilities[0].test"),
             ("a path with an empty part", lambda s: s["capabilities"][0]["test"].update(path="src//x.rs"), "SLICE_BAD_PATH capabilities[0].test"),
@@ -172,6 +202,17 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
         for name, change, reason in cases:
             with self.subTest(name):
                 self.assertIn(reason, cd.validate_slice(edit(change), REPO))
+
+    def test_a_removed_test_function_is_refused_even_when_its_tool_is_still_named(self) -> None:
+        test_path = SLICE["capabilities"][0]["test"]["path"]
+        source = REPO.read(test_path)
+        gone = source.replace("fn build_codebase_brief_answers_deterministically_over_stdio", "fn another_test")
+        self.assertIn("build_codebase_brief", gone)
+        code, lines, _ = run(REPO.overlay({test_path: gone}), [])
+        self.assertEqual(code, 2)
+        self.assertEqual(lines, [f"EVIDENCE_MISSING_NAME capabilities[0].test:fn build_codebase_brief_answers_deterministically_over_stdio"])
+        for cap in SLICE["capabilities"]:
+            self.assertRegex(cap["test"]["symbol"], r"^(fn|def) \w+$")
 
     def test_a_removed_function_is_refused_by_the_command(self) -> None:
         code_path = SLICE["capabilities"][2]["code"]["path"]
@@ -220,6 +261,32 @@ class TheLoopViewFollowsTheLoopFile(unittest.TestCase):
         ])
         self.assertEqual(svg.count("THIS REPOSITORY"), 1)
 
+    def test_the_legend_shows_only_the_statuses_the_links_use(self) -> None:
+        def legend(svg: str) -> list[str]:
+            return re.findall(r'<g class="badge" data-status="(\w+)">', svg[: svg.index('<g id="station-')])
+
+        self.assertEqual(legend(cd.render_loop(LOOK, LOOP)), ["ready", "next"])
+        gap = copy.deepcopy(LOOP)
+        gap["links"][5]["status"] = "gap"
+        self.assertEqual(legend(cd.render_loop(LOOK, gap)), ["ready", "next", "gap"])
+        self.assertIn(">named as missing by architect-os</text>", cd.render_loop(LOOK, gap))
+        ready = copy.deepcopy(LOOP)
+        for link in ready["links"]:
+            link["status"] = "ready"
+        self.assertEqual(legend(cd.render_loop(LOOK, ready)), ["ready"])
+
+    def test_a_source_not_json_and_a_text_too_wide_exit_2_by_name(self) -> None:
+        self.assertEqual(run(REPO.overlay({cd.SLICE_PATH: "{"}), []), (2, [f"SOURCE_NOT_JSON {cd.SLICE_PATH}"], {}))
+        self.assertEqual(run(REPO.overlay({cd.SLICE_PATH: None}), []), (2, [f"SOURCE_MISSING {cd.SLICE_PATH}"], {}))
+        # A loop changed with its record, whose link no longer fits its column.
+        loop_text = REPO.read(cd.LOOP_PATH)
+        wide = loop_text.replace(LOOP["links"][0]["says"], "x" * 26, 1)
+        record = REPO.read(cd.DIGEST_PATH).replace(cd.sha256(loop_text), cd.sha256(wide))
+        code, lines, written = run(REPO.overlay({cd.LOOP_PATH: wide, cd.DIGEST_PATH: record}), ["--write"])
+        self.assertEqual((code, written), (2, {}))
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("LAYOUT_TEXT_OVERFLOW: "), lines[0])
+
     def test_a_link_too_wide_for_its_column_is_refused(self) -> None:
         wide = copy.deepcopy(LOOP)
         wide["links"][0]["says"] = "x" * 26
@@ -243,7 +310,9 @@ class TheViewHoldsOnlyWhatThePaperLookAdmits(unittest.TestCase):
         hostile["repositories"][2]["role"] = 'A role with <script>alert("x")</script> & -- in it'
         ElementTree.fromstring(cd.render_loop(LOOK, hostile))
 
-    def test_only_closed_elements_attributes_and_colours(self) -> None:
+    def test_only_closed_elements_attributes_and_the_look_colours(self) -> None:
+        # Every colour the look names: its palette and the strokes, washes and words of its statuses.
+        PALETTE = set(LOOK_DATA["colours"].values()) | {v for look in LOOK_DATA["status"].values() for k, v in look.items() if k != "dash"}
         elements = set(LOOK_DATA["closed"]["elements"])
         attributes = set(LOOK_DATA["closed"]["attributes"])
         # A comment is matched as a whole by the first branch, so its text is never read as a tag;
@@ -259,7 +328,7 @@ class TheViewHoldsOnlyWhatThePaperLookAdmits(unittest.TestCase):
                     continue
                 self.assertIn(key, attributes, f"{key} on <{name}>")
                 if key in ("fill", "stroke"):
-                    self.assertRegex(value, r"^(none|#[0-9a-f]{6})$")
+                    self.assertTrue(value == "none" or value in PALETTE, f'{key}="{value}"')
         self.assertNotRegex(self.SVG, r"href|url\((?!#[am]\))|@import|<script|filter")
 
     def test_each_text_has_its_role_family_size_and_weight(self) -> None:
@@ -305,6 +374,13 @@ class TheMeasureIsTheLookOfTheSibling(unittest.TestCase):
             '<g class="badge" data-status="next"><rect x="10" y="9" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>'
             '<text x="28" y="20" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text></g>',
         )
+
+    def test_markdown_text_escapes_each_active_character_once_and_flattens_line_breaks(self) -> None:
+        self.assertEqual(cd.markdown_text("a|b"), "a\\|b")
+        self.assertEqual(cd.markdown_text("\\|`*_~[]<>&$#"), "\\\\\\|\\`\\*\\_\\~\\[\\]\\<\\>\\&\\$\\#")
+        self.assertEqual(cd.markdown_text("a\r\nb\nc\rd\u2028e\u2029f"), "a b c d e f")
+        row = cd.render_block({**LOOP, "repositories": [{**r, "role": "x | y\n`z`"} if r["id"] == "architect-os" else r for r in LOOP["repositories"]]}, SLICE)
+        self.assertIn("| x \\| y \\`z\\` | every station |", row)
 
     def test_numbers_round_half_up_to_one_decimal(self) -> None:
         self.assertEqual([cd.num(v) for v in (1.25, 1.0, 2.05, -0.05, 146)], ["1.3", "1", "2.1", "0", "146"])
