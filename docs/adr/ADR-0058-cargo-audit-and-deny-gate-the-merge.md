@@ -83,8 +83,9 @@ audit outside the Pipeline and put the choice to the owner.
   entry in `deny.toml` with a reason. Before #78, the transitive `instant`
   (unmaintained) needed such an entry. The unsound `lru` and `cxx` were transitive
   too, so the scope skipped them: their entries raised `advisory-not-detected` and
-  were dropped (b80388ec). A pinned database would also confine this to the pull
-  request that moves it.
+  were dropped (b80388ec). The `cxx` entry came back in 0ec7d74f as a record of
+  `lbug`'s exact pin, while `cxx` was still transitive, and left with 1.0.205. A
+  pinned database would also confine this to the pull request that moves it.
 - **A RustSec database or GitHub outage turns `regression` red.** It is not retried
   beyond the tools' own fetch.
 - **Linux x86_64 only.** The script refuses any other system before it fetches anything.
