@@ -68,6 +68,7 @@ REGRESSION = [
             "test_ci_docs_paths_contract.py",
             "test_no_main_comparison_guard.py",
             "test_check_index_cost.py",
+            "test_codebase_diagrams.py",
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_smoke_claude_plugin.py",

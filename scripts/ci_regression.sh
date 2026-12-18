@@ -17,6 +17,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
   python3 -m unittest discover -s scripts/tests -p test_no_main_comparison_guard.py
   python3 -m unittest discover -s scripts/tests -p test_check_index_cost.py
+  python3 -m unittest discover -s scripts/tests -p test_codebase_diagrams.py
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py

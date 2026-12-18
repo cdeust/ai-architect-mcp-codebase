@@ -1,0 +1,44 @@
+{
+  "about": "The loop of architect-os and the place of its two sibling repositories in it, as data: ai-architect-mcp-spec and ai-architect-mcp-codebase each hold these exact bytes and draw their loop view from them. Each station name is architect-os's own; each status is the status of the architect-os brick it cites, on the commit named below.",
+  "source": {
+    "repository": "cdeust/architect-os",
+    "commit": "39c87fb301584d6d660a78f45f85ac81c1385b70",
+    "paths": ["docs/diagrams/architecture/frame.json", "docs/diagrams/architecture/overview.json", "docs/diagrams/architecture/bricks", "docs/design/journal/274.md"]
+  },
+  "zones": {
+    "host": { "word": "HOST", "ink": "host", "sheet": "sheet" },
+    "sandbox": { "word": "ISOLATED", "ink": "isolated", "sheet": "isolatedSheet" },
+    "github": { "word": "GITHUB", "ink": "github", "sheet": "githubSheet" }
+  },
+  "stations": [
+    { "id": "intent-spec", "number": 1, "name": "Intent and Spec", "zone": "host", "commands": ["plan:spec"] },
+    { "id": "approve-admit", "number": 2, "name": "Approve, admit", "zone": "host", "commands": ["plan", "admit"] },
+    { "id": "build", "number": 3, "name": "Build", "zone": "sandbox", "commands": ["step"] },
+    { "id": "check-review", "number": 4, "name": "Check, review", "zone": "sandbox", "commands": ["step", "specimens"] },
+    { "id": "gate-deliver", "number": 5, "name": "Gate and deliver", "zone": "host", "commands": ["gate", "deliver"] },
+    { "id": "review-merge", "number": 6, "name": "Review, merge", "zone": "github", "commands": [] }
+  ],
+  "repositories": [
+    {
+      "id": "architect-os",
+      "role": "The host. It holds every key, runs the model calls and writes Spec asks for, and runs each station of the loop, from a request to a pull request."
+    },
+    {
+      "id": "ai-architect-mcp-spec",
+      "role": "An action producer the host drives over MCP stdio: it produces the reviewed Define and the Plan as actions for the host, and makes no network call of its own."
+    },
+    {
+      "id": "ai-architect-mcp-codebase",
+      "role": "A code-graph module: it parses a repository into a local graph and answers from it, with build_codebase_brief and verify_codebase_changes; no network dependency."
+    }
+  ],
+  "links": [
+    { "repository": "ai-architect-mcp-spec", "station": "intent-spec", "status": "ready", "bricks": ["define-reader", "plan-spec"], "says": "the reviewed Define and Plan, from a pinned bundle" },
+    { "repository": "ai-architect-mcp-spec", "station": "intent-spec", "status": "next", "bricks": ["spec-release"], "says": "a release under its own profile, no network, pinned whole" },
+    { "repository": "ai-architect-mcp-codebase", "station": "intent-spec", "status": "next", "bricks": ["codebase-module"], "says": "its brief, passed to Spec as data" },
+    { "repository": "ai-architect-mcp-codebase", "station": "approve-admit", "status": "next", "bricks": ["codebase-module"], "says": "the Plan's files read against its graph" },
+    { "repository": "ai-architect-mcp-codebase", "station": "build", "status": "next", "bricks": ["codebase-module"], "says": "its graph for the scouts" },
+    { "repository": "ai-architect-mcp-codebase", "station": "check-review", "status": "next", "bricks": ["codebase-module"], "says": "its graph for the review" }
+  ],
+  "invariant": "No direct call between Spec and Codebase: the host launches each, and passes Codebase's result to Spec as bounded data (architect-os journal 274, step 5)."
+}
