@@ -78,3 +78,52 @@ fn typescript_constructor_receiver_truth() {
 fn javascript_constructor_receiver_truth() {
     assert_constructor_receiver_truth("transport.js", JAVASCRIPT);
 }
+
+#[test]
+fn escaped_inherited_owner_keeps_its_exact_graph_spelling() {
+    use crate::graph_accuracy_calls_scoring::collect_per_site_calls;
+
+    let tmp = tempfile::tempdir().unwrap().keep_managed();
+    let source = tmp.join("source");
+    let graph = tmp.join("graph");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("escaped.ts"),
+        r#"class B\u0061se { dispatch() { return 1; } }
+class Child extends Ba\u0073e {}
+class Handl\u{65}r { run() { return 2; } }
+class Wrapper { readonly worker = new H\u0061ndler(); }
+class Other { dispatch() { return 3; } run() { return 4; } }
+export function inherits() {
+  const child = new Child();
+  return child.dispatch();
+}
+export function field() {
+  const wrapper = new Wrapper();
+  return wrapper.worker.run();
+}
+"#,
+    )
+    .unwrap();
+    indexer::index_codebase(&source, &graph).unwrap();
+    let store = GraphStore::open_or_create(&graph).unwrap();
+    resolver::resolve_graph(&store).unwrap();
+    let observed: BTreeSet<_> = collect_per_site_calls(&store)
+        .into_iter()
+        .filter(|(caller, _, callee)| {
+            matches!(
+                caller.as_str(),
+                "escaped.ts::inherits" | "escaped.ts::field"
+            ) && (callee.ends_with("::dispatch") || callee.ends_with("::run"))
+        })
+        .collect();
+    assert_eq!(
+        observed,
+        // The field-chain case is outside the previously proved subset.
+        BTreeSet::from([(
+            "escaped.ts::inherits".to_owned(),
+            8,
+            r"escaped.ts::B\u0061se::dispatch".to_owned(),
+        )])
+    );
+}

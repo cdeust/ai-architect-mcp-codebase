@@ -140,6 +140,9 @@ impl FileFacts {
         };
         (matches!(target.base, Base::None)
             && target.plain_for_inheritance
+            // Inheritance uses a lexical key for escaped declarations.
+            // A readonly field chain still needs the exact, plain graph name.
+            && target.graph_name == init.target
             && !target.statics.contains(method)
             && target.methods.get(method) == Some(&true))
         .then(|| init.target.clone())

@@ -384,7 +384,7 @@ impl FileFacts {
                     if !unique {
                         return None;
                     }
-                    owner = Some(name.as_str());
+                    owner = Some(class.graph_name.as_str());
                 }
             }
             match &class.base {
@@ -781,13 +781,12 @@ fn record_class(source: &str, frame: &Frame<'_>, classes: &mut HashMap<String, V
     let Some(name) = name else {
         return;
     };
-    let at_module = !text(source, name).contains(r"\")
-        && frame.parent.is_some_and(|p| {
-            p.kind() == "program"
-                || (p.kind() == "export_statement"
-                    && frame.grandparent.is_some_and(|pp| pp.kind() == "program")
-                    && !p.children(&mut p.walk()).any(|t| t.kind() == "decorator"))
-        });
+    let at_module = frame.parent.is_some_and(|p| {
+        p.kind() == "program"
+            || (p.kind() == "export_statement"
+                && frame.grandparent.is_some_and(|pp| pp.kind() == "program")
+                && !p.children(&mut p.walk()).any(|t| t.kind() == "decorator"))
+    });
     let graph_name = text(source, name);
     let Some(identity) = identifier_key(graph_name) else {
         return;
@@ -828,7 +827,13 @@ fn class_facts(source: &str, class: Node, at_module: bool, graph_name: &str) -> 
     let Some(body) = class.child_by_field_name("body") else {
         return facts;
     };
-    facts.field = field_chain::field_init(source, body, facts.plain_for_inheritance);
+    // The field-chain proof keeps its existing plain declaration boundary;
+    // escaped lexical class names are needed here only for inheritance.
+    facts.field = field_chain::field_init(
+        source,
+        body,
+        facts.plain_for_inheritance && !graph_name.contains('\\'),
+    );
     let mut cursor = body.walk();
     for member in body.named_children(&mut cursor) {
         if !matches!(member.kind(), "method_definition" | "comment") {

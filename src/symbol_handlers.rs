@@ -251,6 +251,9 @@ pub(crate) fn do_resolve_graph(arguments: &Value) -> Result<Value, String> {
     }
 
     let store = graph_store::GraphStore::open_or_create(graph_path)?;
+    // Unlike analyze_codebase, a standalone resolve does not refresh the
+    // index. Refuse old source facts before re-materializing any edges.
+    store.require_cfg_gate_metadata()?;
     let result = resolver::resolve_graph(&store)?;
     let rate = if result.total_refs > 0 {
         result.total_edges as f64 / result.total_refs as f64
