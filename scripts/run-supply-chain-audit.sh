@@ -59,6 +59,23 @@ main() {
   # shellcheck disable=SC2064 # expand now: `scratch` is local to main.
   trap "rm -rf '$scratch'" EXIT
   mkdir "$scratch/bin" "$scratch/fixture" "$scratch/fixture/src"
+
+  # cargo-deny reads yanks from the crates.io index under CARGO_HOME, and a
+  # cached index entry is read as it is: `cargo metadata` does not revalidate
+  # it, nor does `cargo deny fetch index`. `regression` restores
+  # ~/.cargo/registry/index from its cache, so a crate yanked since that cache
+  # was saved would pass. Every tool therefore runs with a CARGO_HOME of its
+  # own, whose index is fetched in this run; `-D index-failure` below makes an
+  # entry it cannot fetch an error. The crate archives and their sources are
+  # the job's own, linked rather than downloaded again: they are checked
+  # against the checksums of Cargo.lock, and a yank does not change them.
+  # `rm -rf` removes the links, not what they point to.
+  local home="${CARGO_HOME:-$HOME/.cargo}"
+  mkdir -p "$home/registry/cache" "$home/registry/src" "$scratch/cargo-home/registry"
+  ln -s "$home/registry/cache" "$scratch/cargo-home/registry/cache"
+  ln -s "$home/registry/src" "$scratch/cargo-home/registry/src"
+  export CARGO_HOME="$scratch/cargo-home"
+
   install_tool cargo-audit "$scratch"
   install_tool cargo-deny "$scratch"
 
@@ -74,8 +91,12 @@ main() {
   # fuzz/, which is its own workspace. `_is_low_risk` lets a Dependabot update
   # of a Cargo.lock in any directory merge without a review, so each of them
   # is checked here, read from Git so that a new one cannot be left out.
-  local listed lock root=false
+  # From the top level, whatever directory the script is started from: the
+  # root lock is found there, and `--config` below names its deny.toml.
+  local top listed lock root=false
   local -a locks=()
+  top="$(git rev-parse --show-toplevel)"
+  cd "$top"
   listed="$(git ls-files -- Cargo.lock '*/Cargo.lock')"
   # Read whole before any tool runs, so no tool can consume the list.
   while IFS= read -r lock; do
@@ -92,12 +113,18 @@ main() {
     # src/config.rs:56-60; this repository has no audit.toml). That list is
     # the one report of an unsound crate deeper than a direct dependency.
     "$scratch/bin/cargo-audit" audit --file "$lock"
-    # Licenses, bans, sources and advisories, by deny.toml, on the committed
-    # lock as it is (`--locked`). A crates.io index that cannot be read would
-    # leave a yanked crate unchecked with only a warning; `-D index-failure`
-    # makes it an error.
+    # Licenses, bans, sources and advisories, by the root deny.toml, on the
+    # committed lock as it is (`--locked`). `--workspace` takes every member of
+    # the workspace as a root: without it, cargo-deny checks only the crates
+    # the root package reaches, and the other members' dependencies go
+    # unchecked. `--config` keeps one policy for every tree: a deny.toml beside
+    # another manifest would otherwise replace it. A tree's own license
+    # exceptions live in its deny.exceptions.toml (fuzz/), so they never apply
+    # to the shipped tree. An index entry that cannot be fetched would leave a
+    # yanked crate unchecked with only a warning; `-D index-failure` makes it
+    # an error.
     "$scratch/bin/cargo-deny" --manifest-path "$(dirname "$lock")/Cargo.toml" \
-      --locked --all-features check -D index-failure
+      --locked --all-features --workspace --config deny.toml check -D index-failure
   done
 }
 

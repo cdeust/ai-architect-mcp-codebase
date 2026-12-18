@@ -343,11 +343,20 @@ class CodexValidatorFetchTests(unittest.TestCase):
 # tree, it names the fixture's advisory as the real tool does: only from a whole
 # tree (the vulnerable lock; for cargo-deny also a package manifest and a
 # target), cargo-audit on stdout and cargo-deny on stderr. FIXTURE_TOOL and
-# FIXTURE make one tool misbehave there instead.
+# FIXTURE make one tool misbehave there instead. Every call must come with a
+# CARGO_HOME other than the job's, whose index holds nothing from the job's
+# (`stale`), and whose crate archives and sources are the job's directories.
 FAKE_TOOL = """#!/usr/bin/env bash
 tool="$(basename "$0")"
 line="$tool $*"
 printf '%s\\n' "$line" >> "$TOOL_LOG"
+if [ -z "${CARGO_HOME:-}" ] || [ "$CARGO_HOME" = "$JOB_HOME" ] \\
+  || [ -e "$CARGO_HOME/registry/index/stale" ] \\
+  || [ ! -d "$CARGO_HOME/registry/cache" ] || [ ! -d "$CARGO_HOME/registry/src" ] \\
+  || [ "$(cd "$CARGO_HOME/registry/cache" && pwd -P)" != "$(cd "$JOB_HOME/registry/cache" && pwd -P)" ] \\
+  || [ "$(cd "$CARGO_HOME/registry/src" && pwd -P)" != "$(cd "$JOB_HOME/registry/src" && pwd -P)" ]; then
+  echo "error: CARGO_HOME is not this run's, over the job's crates" >&2; exit 3
+fi
 case "$*" in
   *fixture*)
     if [ "$tool" = cargo-audit ]; then
@@ -389,7 +398,8 @@ def tree_calls(*locks):
         manifest = f"{lock.rpartition('/')[0] or '.'}/Cargo.toml"
         calls += [
             f"cargo-audit audit --file {lock}",
-            f"cargo-deny --manifest-path {manifest} --locked --all-features check -D index-failure",
+            f"cargo-deny --manifest-path {manifest} --locked --all-features --workspace"
+            " --config deny.toml check -D index-failure",
         ]
     return calls
 
@@ -421,7 +431,15 @@ class SupplyChainAuditTests(unittest.TestCase):
     MEMBERS = {"cargo-audit": "audit-dir/cargo-audit", "cargo-deny": "deny-dir/cargo-deny"}
 
     def run_audit(
-        self, served=None, pins=None, system=("Linux", "x86_64"), locks=LOCKS, **variables
+        self,
+        served=None,
+        pins=None,
+        system=("Linux", "x86_64"),
+        locks=LOCKS,
+        start=".",
+        home_from="CARGO_HOME",
+        job_crates=True,
+        **variables,
     ):
         others = {"cargo-audit": "cargo-deny", "cargo-deny": "cargo-audit"}
         archives = {
@@ -465,6 +483,14 @@ class SupplyChainAuditTests(unittest.TestCase):
                 "#!/usr/bin/env bash\n"
                 f'case "$1" in -s) echo {system[0]} ;; -m) echo {system[1]} ;; esac\n'
             )
+            # Git itself, except `ls-files` when LS_FILES_FAILS is set.
+            (stubs / "git").write_text(
+                "#!/usr/bin/env bash\n"
+                'if [ "$1" = ls-files ] && [ -n "${LS_FILES_FAILS:-}" ]; then\n'
+                '  echo "fatal: cannot list the index" >&2; exit 128\n'
+                "fi\n"
+                f'exec {shutil.which("git")} "$@"\n'
+            )
             for stub in stubs.iterdir():
                 stub.chmod(0o755)
             # The committed locks, as `git ls-files` lists them.
@@ -477,19 +503,39 @@ class SupplyChainAuditTests(unittest.TestCase):
             temporary = directory / "tmp"
             temporary.mkdir()
             log = directory / "tools.log"
+            # The job's CARGO_HOME, named by CARGO_HOME or by its default under
+            # HOME: a cached index entry, a crate archive and its sources, or
+            # nothing on a fresh runner.
+            user = directory / "user"
+            job_home = user / ".cargo" if home_from == "HOME" else directory / "job-home"
+            kept = [
+                job_home / "registry" / "index" / "stale",
+                job_home / "registry" / "cache" / "kept.crate",
+                job_home / "registry" / "src" / "kept" / "lib.rs",
+            ] if job_crates else []
+            for path in kept:
+                path.parent.mkdir(parents=True)
+                path.write_text("")
+            environment = {
+                **os.environ,
+                "HOME": str(user),
+                "CARGO_HOME": str(job_home),
+                "JOB_HOME": str(job_home),
+                **variables,
+                "PATH": f"{stubs}:{os.environ['PATH']}",
+                "TOOL_LOG": str(log),
+                "TMPDIR": str(temporary),
+            }
+            if home_from == "HOME":
+                del environment["CARGO_HOME"]
             result = subprocess.run(
-                ["bash", "scripts/run-supply-chain-audit.sh"],
+                ["bash", os.path.relpath(scripts / "run-supply-chain-audit.sh", directory / start)],
                 capture_output=True,
                 text=True,
-                cwd=directory,
-                env={
-                    **os.environ,
-                    **variables,
-                    "PATH": f"{stubs}:{os.environ['PATH']}",
-                    "TOOL_LOG": str(log),
-                    "TMPDIR": str(temporary),
-                },
+                cwd=directory / start,
+                env=environment,
             )
+            result.job_home_kept = all(path.exists() for path in kept)
             result.leftover = sorted(path.name for path in temporary.iterdir())
             calls = log.read_text().splitlines() if log.exists() else []
             result.scratch_in_tmpdir = any(f" {temporary}/" in call for call in calls)
@@ -506,6 +552,7 @@ class SupplyChainAuditTests(unittest.TestCase):
         # under TMPDIR, and removed.
         self.assertTrue(result.scratch_in_tmpdir, result.calls)
         self.assertEqual(result.leftover, [])
+        self.assertTrue(result.job_home_kept)
         self.assertEqual(
             [line.rsplit(" ", 1)[1] for line in result.curl],
             ["https://example.test/cargo-audit.tar.gz", "https://example.test/cargo-deny.tar.gz"],
@@ -526,6 +573,28 @@ class SupplyChainAuditTests(unittest.TestCase):
         result = self.run_audit(locks=locks)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.calls, AUDIT[:2] + tree_calls(*locks))
+
+    def test_every_tool_reads_an_index_fetched_in_this_run(self):
+        # The fake tools refuse the job's CARGO_HOME, or one without the job's
+        # crates; the job's own is left as it was, links removed. A fresh
+        # runner's has no crates yet.
+        for home_from, job_crates in (("CARGO_HOME", True), ("HOME", True), ("CARGO_HOME", False)):
+            with self.subTest(job_home_from=home_from, job_crates=job_crates):
+                result = self.run_audit(home_from=home_from, job_crates=job_crates)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.calls, AUDIT)
+                self.assertTrue(result.job_home_kept)
+
+    def test_a_run_from_a_subdirectory_checks_the_same_trees(self):
+        result = self.run_audit(start="fuzz")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, AUDIT)
+
+    def test_locks_that_cannot_be_listed_stop_before_any_check(self):
+        result = self.run_audit(LS_FILES_FAILS="1")
+        self.assertEqual(result.returncode, 128)
+        self.assertIn("cannot list the index", result.stderr)
+        self.assertEqual(result.calls, AUDIT[:2])
 
     def test_no_committed_root_lock_stops_before_any_check(self):
         for locks in ((), ("fuzz/Cargo.lock",)):
