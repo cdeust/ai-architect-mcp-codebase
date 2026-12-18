@@ -888,8 +888,9 @@ fn may_name_constructor(source: &str, key: Node) -> bool {
         "property_identifier" => identifier_key(name).is_none_or(|name| name == "constructor"),
         "string" => name
             .get(1..name.len().saturating_sub(1))
-            .and_then(identifier_key)
-            .is_none_or(|name| name == "constructor"),
+            .is_none_or(|name| {
+                !name.is_empty() && identifier_key(name).is_none_or(|name| name == "constructor")
+            }),
         _ => false,
     }
 }
@@ -1063,6 +1064,18 @@ mod tests {
                 constructed("Worker"),
                 "{member}"
             );
+        }
+    }
+
+    #[test]
+    fn an_empty_quoted_member_name_is_not_a_constructor() {
+        for name in ["''", "\"\""] {
+            let code = format!(
+                "class Other {{ run() {{}} }} \
+                 class Worker {{ {name}() {{ return new Other(); }} run() {{}} }} \
+                 function go() {{ const work = new Worker(); work.run(); }}"
+            );
+            assert_eq!(hint_of(&code, "work.run"), constructed("Worker"), "{name}");
         }
     }
 
