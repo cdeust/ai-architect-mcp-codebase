@@ -15,6 +15,9 @@ pub(crate) const RECEIVER_HINT_VIA_CONSTRUCTED: &str = "constructed";
 /// The exact module and exported name of a directly bound Python constructor.
 pub(crate) const RECEIVER_HINT_VIA_PY_DIRECT_IMPORT: &str = "py-direct-import";
 
+/// The sibling stem and original named export of a constructor import.
+pub(crate) const RECEIVER_HINT_VIA_TS_DIRECT_IMPORT: &str = "ts-direct-import";
+
 /// The value of a hint read off `Type::assoc(..)` written in place, whose
 /// declared return type is `Self` or the type itself: the weaker return-type
 /// tier, with the same same-file restriction.

@@ -26,7 +26,7 @@
 //! 5. that refresh wrote the same Cargo facts the sealed resolve ran against,
 //!    and every write landed: a `Cargo.toml` edit moves them without moving a
 //!    file the walk lists (`CargoFacts::digest`);
-//! 6. the refreshed Python import coverage witness matches the sealed one:
+//! 6. the refreshed Python and TypeScript import coverage witnesses match the sealed ones:
 //!    a competing package path can become unavailable without ever listing
 //!    a changed source file;
 //! 7. the search index still has the same files and bytes. Unlike graph
@@ -48,9 +48,10 @@ use std::path::Path;
 
 /// The seal's format; a seal of another version is not read.
 // Revision 7 invalidates older caller import-context claims.
-const SCHEMA: u64 = 7;
+// Revision 8 also binds reuse to the independent TypeScript import witness.
+const SCHEMA: u64 = 8;
 
-/// A seal holds four digests and three small blocks of counts: well under a
+/// A seal holds five digests and three small blocks of counts: well under a
 /// kilobyte. Over this bound it is not read, and the phases run.
 const SEAL_MAX_BYTES: u64 = 64 << 10;
 
@@ -101,6 +102,7 @@ impl Derived {
 pub(super) struct Prior {
     cargo_facts_sha256: String,
     python_import_coverage_sha256: String,
+    ts_import_coverage_sha256: String,
     derived: Derived,
 }
 
@@ -124,11 +126,13 @@ pub(super) fn take(req: &AnalyzeRequest) -> Result<Option<Prior>, String> {
         && seal["manifest_sha256"].as_str() == manifest_digest(req).as_deref();
     let facts = seal["cargo_facts_sha256"].as_str();
     let python = seal["python_import_coverage_sha256"].as_str();
+    let ts = seal["ts_import_coverage_sha256"].as_str();
     let derived = derived_from(&seal);
-    Ok(match (matches, facts, python, derived) {
-        (true, Some(facts), Some(python), Some(derived)) => Some(Prior {
+    Ok(match (matches, facts, python, ts, derived) {
+        (true, Some(facts), Some(python), Some(ts), Some(derived)) => Some(Prior {
             cargo_facts_sha256: facts.to_string(),
             python_import_coverage_sha256: python.to_string(),
+            ts_import_coverage_sha256: ts.to_string(),
             derived,
         }),
         _ => None,
@@ -148,6 +152,7 @@ pub(super) fn reuse(
     if !unchanged
         || !same_facts
         || python_import_coverage_digest(req, index)? != prior.python_import_coverage_sha256
+        || ts_import_coverage_digest(req, index)? != prior.ts_import_coverage_sha256
         || d.search_sha256.as_ref()? != &search_digest(&index.graph_path)?
     {
         return None;
@@ -163,6 +168,14 @@ fn python_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Op
         crate::indexer::python_import_coverage::unavailable_paths(&req.options, &index.coverage);
     // The witness is already sorted, and JSON keeps disabled (null) separate
     // from complete with no unavailable paths ([]).
+    serde_json::to_vec(&witness)
+        .ok()
+        .map(|bytes| hash_bytes(&bytes))
+}
+
+fn ts_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Option<String> {
+    let witness =
+        crate::indexer::ts_import_coverage::unavailable_paths(&req.options, &index.coverage);
     serde_json::to_vec(&witness)
         .ok()
         .map(|bytes| hash_bytes(&bytes))
@@ -188,6 +201,9 @@ pub(super) fn write(
     let Some(python) = python_import_coverage_digest(req, index) else {
         return;
     };
+    let Some(ts) = ts_import_coverage_digest(req, index) else {
+        return;
+    };
     let Some(search) = derived
         .search_sha256
         .clone()
@@ -210,6 +226,7 @@ pub(super) fn write(
         "search_sha256": search,
         "cargo_facts_sha256": facts,
         "python_import_coverage_sha256": python,
+        "ts_import_coverage_sha256": ts,
         "resolve": strip(&derived.resolve),
         "cluster": strip(&derived.cluster),
         "search_index": strip(&derived.search_index),
