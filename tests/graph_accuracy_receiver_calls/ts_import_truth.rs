@@ -21,6 +21,8 @@ fn typescript_imported_receiver_truth() {
         ("a/escaped_shadow.ts", "import { Worker as Chosen } from './worker';\nexport function go(Ch\\u006fsen: typeof Worker) {\n  const w = new Chosen();\n  return w.run();\n}\n"),
         ("a/escaped_receiver_write.ts", "import { Worker as Chosen } from './worker';\nexport function go(other: typeof Chosen) {\n  let w = new Chosen();\n  \\u0077 = new other();\n  return w.run();\n}\n"),
         ("a/escaped_positive.ts", "import { Worker as Ch\\u006fsen } from './worker';\nexport function go() {\n  const \\u0077 = new Ch\\u{6f}sen();\n  return w.run();\n}\n"),
+        ("a/escaped_default_read.ts", "import { Worker as Chosen } from './worker';\nexport function go(other = Ch\\u006fsen) {\n  const w = new Chosen();\n  return w.run();\n}\n"),
+        ("a/escaped_import_name.ts", "import { Wor\\u006ber as Chosen } from './worker';\nexport function go() {\n  const w = new Chosen();\n  return w.run();\n}\n"),
         ("a/escaped_same_alias.ts", "import { Worker as W\\u006frker } from './worker';\nexport function go() {\n  const w = new Worker();\n  return w.run();\n}\n"),
         ("a/distinct_unicode.ts", "import { Worker as K } from './worker';\nexport function go(\\u212A: typeof K) {\n  const w = new K();\n  return w.run();\n}\n"),
         ("a/hidden.ts", "export class Worker { run() { return 3; } }"),
@@ -40,6 +42,8 @@ fn typescript_imported_receiver_truth() {
                 || caller.starts_with("a/escaped_shadow.ts::")
                 || caller.starts_with("a/escaped_receiver_write.ts::")
                 || caller.starts_with("a/escaped_positive.ts::")
+                || caller.starts_with("a/escaped_default_read.ts::")
+                || caller.starts_with("a/escaped_import_name.ts::")
                 || caller.starts_with("a/escaped_same_alias.ts::")
                 || caller.starts_with("a/distinct_unicode.ts::")
                 || caller.starts_with("a/pruned_target.ts::"))
@@ -56,6 +60,16 @@ fn typescript_imported_receiver_truth() {
             ),
             (
                 "a/escaped_positive.ts::go".to_owned(),
+                4,
+                "a/worker.ts::Worker::run".to_owned()
+            ),
+            (
+                "a/escaped_default_read.ts::go".to_owned(),
+                4,
+                "a/worker.ts::Worker::run".to_owned()
+            ),
+            (
+                "a/escaped_import_name.ts::go".to_owned(),
                 4,
                 "a/worker.ts::Worker::run".to_owned()
             ),

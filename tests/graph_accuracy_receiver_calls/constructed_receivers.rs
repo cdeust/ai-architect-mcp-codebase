@@ -127,3 +127,44 @@ export function field() {
         )])
     );
 }
+
+#[test]
+fn javascript_quoted_instance_constructor_can_replace_the_receiver() {
+    use crate::graph_accuracy_calls_scoring::collect_per_site_calls;
+
+    let tmp = tempfile::tempdir().unwrap().keep_managed();
+    let source = tmp.join("source");
+    let graph = tmp.join("graph");
+    std::fs::create_dir(&source).unwrap();
+    let file = "quoted_constructor.js";
+    std::fs::write(
+        source.join(file),
+        r#"class Other { run() { return 1; } }
+class Returning { "constructor"() { return new Other(); } run() { return 2; } }
+class Ready { 'constructor'() { this.ready = true; } run() { return 3; } }
+class Static { static "constructor"() { return new Other(); } run() { return 4; } }
+export function unproved() { const instance = new Returning(); return instance.run(); }
+export function ready() { const instance = new Ready(); return instance.run(); }
+export function staticName() { const instance = new Static(); return instance.run(); }
+"#,
+    )
+    .unwrap();
+    indexer::index_codebase(&source, &graph).unwrap();
+    let store = GraphStore::open_or_create(&graph).unwrap();
+    resolver::resolve_graph(&store).unwrap();
+    let observed: BTreeSet<_> = collect_per_site_calls(&store)
+        .into_iter()
+        .filter(|(caller, _, callee)| caller.starts_with(file) && callee.ends_with("::run"))
+        .collect();
+    assert_eq!(
+        observed,
+        BTreeSet::from([
+            (format!("{file}::ready"), 6, format!("{file}::Ready::run")),
+            (
+                format!("{file}::staticName"),
+                7,
+                format!("{file}::Static::run"),
+            ),
+        ])
+    );
+}

@@ -687,11 +687,13 @@ fn record_named_import(source: &str, node: Node, imports: &mut HashMap<String, (
             continue;
         };
         let local = item.child_by_field_name("alias").unwrap_or(name);
-        let imported = text(source, name);
+        let Some(imported) = identifier_key(text(source, name)) else {
+            continue;
+        };
         let Some(binding) = identifier_key(text(source, local)) else {
             continue;
         };
-        if plain_word(imported) && plain_word(&binding) {
+        if plain_word(&imported) && plain_word(&binding) {
             imports.insert(
                 binding.into_owned(),
                 (local.start_byte(), format!("{stem}::{imported}")),
@@ -845,11 +847,11 @@ fn class_facts(source: &str, class: Node, at_module: bool, graph_name: &str) -> 
         ) {
             continue;
         }
-        let Some(name) = member.child_by_field_name("name") else {
+        let Some(key) = member.child_by_field_name("name") else {
             continue;
         };
-        let plain_name = name.kind() == "property_identifier" && !text(source, name).contains('\\');
-        let name = text(source, name);
+        let name = text(source, key);
+        let plain_name = key.kind() == "property_identifier" && !name.contains('\\');
         let mut tokens = member.walk();
         let is_static = member.children(&mut tokens).any(|t| t.kind() == "static");
         if !plain_name
@@ -869,13 +871,27 @@ fn class_facts(source: &str, class: Node, at_module: bool, graph_name: &str) -> 
         }
         if is_static {
             facts.statics.insert(name.to_string());
-        } else if member.kind() == "method_definition" && name == "constructor" {
+        } else if member.kind() == "method_definition" && may_name_constructor(source, key) {
             facts.ctor_returns_value |= member
                 .child_by_field_name("body")
                 .is_some_and(returns_value);
         }
     }
     facts
+}
+
+/// A non-computed instance method can be the constructor even when quoted.
+/// Leave unproved string escapes conservative without treating computed keys as constructors.
+fn may_name_constructor(source: &str, key: Node) -> bool {
+    let name = text(source, key);
+    match key.kind() {
+        "property_identifier" => identifier_key(name).is_none_or(|name| name == "constructor"),
+        "string" => name
+            .get(1..name.len().saturating_sub(1))
+            .and_then(identifier_key)
+            .is_none_or(|name| name == "constructor"),
+        _ => false,
+    }
 }
 
 /// True when a `return <value>;` of `body` itself (not of a nested function or
@@ -930,6 +946,8 @@ fn binding_role(f: &Frame) -> Role {
         "function_expression" | "generator_function" if is_field("name") => Role::OtherBinding,
         "for_in_statement" if !is_field("left") => Role::Read,
         "catch_clause" if !is_field("parameter") => Role::Read,
+        "required_parameter" | "optional_parameter" if is_field("value") => Role::Read,
+        "assignment_pattern" | "object_assignment_pattern" if is_field("right") => Role::Read,
         // In `import { Worker as Local }`, only Local is a local binding.
         "import_specifier" => {
             if parent
@@ -1013,6 +1031,78 @@ mod tests {
             ("receiver_hint".to_string(), ty.to_string()),
             ("receiver_hint_via".to_string(), "constructed".to_string()),
         ]
+    }
+
+    #[test]
+    fn only_a_static_name_on_an_instance_method_can_replace_this() {
+        for ctor in [
+            r#""constructor"() { return new Other(); }"#,
+            "'constructor'() { return new Other(); }",
+            r"constr\u0075ctor() { return new Other(); }",
+            r#""constr\x75ctor"() { return new Other(); }"#,
+        ] {
+            let code = format!(
+                "class Other {{ run() {{}} }} class Worker {{ {ctor} run() {{}} }} \
+                 function go() {{ const work = new Worker(); work.run(); }}"
+            );
+            assert!(hint_of(&code, "work.run").is_empty(), "{ctor}");
+        }
+        for member in [
+            r#"static "constructor"() { return new Other(); }"#,
+            r#"["constructor"]() { return new Other(); }"#,
+            r#""helper"() { return new Other(); }"#,
+            r#""he\u006cper"() { return new Other(); }"#,
+            "'constructor'() { this.ready = true; }",
+        ] {
+            let code = format!(
+                "class Other {{ run() {{}} }} class Worker {{ {member} run() {{}} }} \
+                 function go() {{ const work = new Worker(); work.run(); }}"
+            );
+            assert_eq!(
+                hint_of(&code, "work.run"),
+                constructed("Worker"),
+                "{member}"
+            );
+        }
+    }
+
+    #[test]
+    fn default_values_read_escaped_bindings_without_declaring_them() {
+        for parameters in [r"value = W\u006frker", r"{ value = W\u006frker } = {}"] {
+            let code = format!(
+                "class Worker {{ run() {{}} }} function go({parameters}) {{ \
+                 const work = new Worker(); work.run(); }}"
+            );
+            assert_eq!(
+                hint_of(&code, "work.run"),
+                constructed("Worker"),
+                "{parameters}"
+            );
+        }
+        let shadow = r"class Other { run() {} } class Worker { run() {} }
+            function go(W\u006frker = Other) { const work = new Worker(); work.run(); }";
+        assert!(hint_of(shadow, "work.run").is_empty());
+    }
+
+    #[test]
+    fn imported_spelling_has_its_own_lexical_identity() {
+        let expected = vec![
+            ("receiver_hint".to_owned(), "worker::Worker".to_owned()),
+            (
+                "receiver_hint_via".to_owned(),
+                crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT.to_owned(),
+            ),
+        ];
+        for (spec, local) in [
+            (r"Wor\u006ber as Local", "Local"),
+            (r"W\u006frker", "Worker"),
+        ] {
+            let code = format!(
+                "import {{ {spec} }} from './worker'; \
+                 function go() {{ const work = new {local}(); work.run(); }}"
+            );
+            assert_eq!(hint_of(&code, "work.run"), expected, "{spec}");
+        }
     }
 
     #[test]
