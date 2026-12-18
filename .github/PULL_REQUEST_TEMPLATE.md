@@ -24,7 +24,7 @@ Closes #
 
 <!--
   How was this verified? List the specific tests run.
-  - Existing tests: `cargo test --release` — pass count?
+  - Existing tests: `cargo test --release --workspace` — pass count?
   - New tests: what mutations would they catch?
   - Manual verification: what did you exercise that automated tests don't?
 -->

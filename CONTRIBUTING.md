@@ -131,8 +131,8 @@ is tested against published reference implementations. Changes here:
 
 ```bash
 cargo test --workspace                  # full suite (4100+ tests, the README badge)
-cargo test --release                    # same suite, release profile
-cargo test --release -- --test-threads=1   # serial mode (debugging flakes)
+cargo test --release --workspace        # same suite, release profile
+cargo test --release --workspace -- --test-threads=1   # serial mode (debugging flakes)
 cargo bench                             # micro-benchmarks
 ```
 
