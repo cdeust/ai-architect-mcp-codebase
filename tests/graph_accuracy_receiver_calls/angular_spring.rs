@@ -24,12 +24,10 @@ public class CartController {
 
 // Source-level correlation. Do not equate this evidence (including the unique
 // literal declaration) with the actual deployment binding or a Calls edge.
-const CORRELATE: &str = "MATCH (c:CallSite), (m:Method) \
-    WHERE c.language = 'typescript' AND m.language = 'java' \
-      AND c.id STARTS WITH 'web/' AND m.id STARTS WITH 'service/' \
-      AND c.http_contract_key <> '' AND c.http_contract_key = m.http_contract_key \
-    WITH c.id AS call_id, c.line AS call_line, collect(m.id) AS candidates \
-    WHERE size(candidates) = 1 RETURN call_id, call_line, candidates[1]";
+fn correlate() -> String {
+    let sep = if cfg!(windows) { r"\\" } else { "/" };
+    format!("MATCH (m:Method)         WHERE m.language = 'java' AND m.id STARTS WITH 'service{sep}' AND m.http_contract_key <> ''         WITH m.http_contract_key AS route_key, collect(m.id) AS candidates         WHERE size(candidates) = 1         MATCH (c:CallSite)         WHERE c.language = 'typescript' AND c.id STARTS WITH 'web{sep}' AND c.http_contract_key = route_key         RETURN c.id AS call_id, c.line AS call_line, candidates[1] ORDER BY call_id")
+}
 
 fn check(files: &[(&str, &str)], expected: bool) {
     let temp = tempfile::tempdir().expect("create fixture").keep_managed();
@@ -43,15 +41,22 @@ fn check(files: &[(&str, &str)], expected: bool) {
     indexer::index_codebase(&source, &graph).expect("index");
     let store = GraphStore::open_or_create(&graph).expect("open graph");
     resolver::resolve_graph(&store).expect("resolve ordinary calls");
-    let rows = store.execute_query(CORRELATE).expect("query contract").rows;
+    let rows = store
+        .execute_query(&correlate())
+        .expect("query contract")
+        .rows;
     if expected {
         let [row] = rows.as_slice() else {
             panic!("expected exactly one declared contract: {rows:?}");
         };
-        assert!(row[0].starts_with("web/cart.ts::CartClient::load::call@4:"));
+        assert!(row[0]
+            .replace('\\', "/")
+            .starts_with("web/cart.ts::CartClient::load::call@4:"));
         assert_eq!(row[1], "4");
         assert!(
-            row[2].starts_with("service/CartController.java::CartController::fetchCart#"),
+            row[2]
+                .replace('\\', "/")
+                .starts_with("service/CartController.java::CartController::fetchCart#"),
             "{row:?}"
         );
         let ordinary = crate::graph_accuracy_calls_scoring::collect_per_site_calls(&store);
@@ -124,6 +129,115 @@ fn angular_contract_does_not_infer_paths_from_opaque_options() {
 }
 
 #[test]
+fn angular_contract_keeps_lexical_this_not_function_this() {
+    for (body, expected) in [
+        ("return [1].map(() => this.http.get('/api/cart'));", true),
+        (
+            "return [1].map(function (this: CartClient) { return this.http.get('/api/cart'); });",
+            false,
+        ),
+    ] {
+        let client = CLIENT.replace("return this.http.get('/api/cart');", body);
+        check(
+            &[
+                ("web/cart.ts", &client),
+                ("service/CartController.java", SERVER),
+            ],
+            expected,
+        );
+    }
+}
+
+#[test]
+fn angular_contract_declines_an_injected_field_replaced_in_constructor() {
+    let property = "constructor(private readonly http: HttpClient) {}";
+    for (constructor, expected) in [
+        ("constructor(private readonly http: HttpClient, another: HttpClient) { this.http = another; }", false),
+        ("other = 0; constructor(private readonly http: HttpClient) { this.other = 1; }", true),
+        ("constructor(private readonly http: HttpClient, another: HttpClient) { this['http'] = another; }", false),
+    ] {
+        let client = CLIENT.replace(property, constructor);
+        check(&[("web/cart.ts", &client), ("service/CartController.java", SERVER)], expected);
+    }
+}
+
+#[test]
+fn spring_contract_rejects_a_shadowed_mapping_annotation() {
+    let shadowed = SERVER.replace(
+        "public class CartController {",
+        "public class CartController { @interface GetMapping { String value(); }",
+    );
+    check(
+        &[
+            ("web/cart.ts", CLIENT),
+            ("service/CartController.java", &shadowed),
+        ],
+        false,
+    );
+    check(
+        &[
+            ("web/cart.ts", CLIENT),
+            ("service/CartController.java", SERVER),
+            (
+                "service/OtherController.java",
+                &shadowed.replace("CartController", "OtherController"),
+            ),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn spring_contract_honors_a_qualified_prefix_and_competing_mapping() {
+    let qualified = SERVER.replace(
+        "@RequestMapping(",
+        "@org.springframework.web.bind.annotation.RequestMapping(",
+    );
+    check(
+        &[
+            ("web/cart.ts", CLIENT),
+            ("service/CartController.java", &qualified),
+        ],
+        true,
+    );
+    let root = CLIENT.replace("'/api/cart'", "'/cart'");
+    check(
+        &[
+            ("web/cart.ts", &root),
+            ("service/CartController.java", &qualified),
+        ],
+        false,
+    );
+    let competing = SERVER.replace(
+        "@GetMapping(",
+        "@org.springframework.web.bind.annotation.PostMapping(\"/other\") @GetMapping(",
+    );
+    check(
+        &[
+            ("web/cart.ts", CLIENT),
+            ("service/CartController.java", &competing),
+        ],
+        false,
+    );
+}
+
+#[test]
+fn spring_contract_does_not_infer_a_root_path_for_an_unresolved_hierarchy() {
+    let server = SERVER.replace(
+        "@RequestMapping(\"/api\")\npublic class CartController {",
+        "public class CartController implements CartApi {",
+    ) + "\n@RequestMapping(\"/api\") interface CartApi {}\n";
+    let root_path = CLIENT.replace("'/api/cart'", "'/cart'");
+    check(
+        &[
+            ("web/cart.ts", &root_path),
+            ("service/CartController.java", &server),
+        ],
+        false,
+    );
+}
+
+#[test]
 fn angular_spring_contract_declines_duplicate_handlers() {
     let duplicate = SERVER.replace("CartController", "OtherController");
     check(
@@ -175,7 +289,10 @@ fn angular_spring_contract_retracts_a_changed_route_after_warm_refresh() {
     indexer::write_full_manifest(&source, &manifest_path, &options).expect("save manifest");
     let observe = || {
         let store = GraphStore::open_or_create(&graph).expect("open graph");
-        store.execute_query(CORRELATE).expect("query contract").rows
+        store
+            .execute_query(&correlate())
+            .expect("query contract")
+            .rows
     };
     assert_eq!(observe().len(), 1);
     let moved = SERVER.replace("/cart", "/basket");

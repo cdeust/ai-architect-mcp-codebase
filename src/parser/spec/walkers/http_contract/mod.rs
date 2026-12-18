@@ -3,6 +3,7 @@
 mod angular;
 mod spring;
 
+use super::super::ts_receiver::ReceiverScopes;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -11,12 +12,17 @@ pub(super) struct HttpContracts {
     angular_imports: Option<angular::Imports>,
     angular_fields: HashMap<usize, HashSet<String>>,
     spring_imports: Option<spring::Imports>,
-    spring_prefixes: HashMap<usize, Option<String>>,
+    spring_controllers: HashMap<usize, Option<spring::Controller>>,
 }
 
 impl HttpContracts {
-    pub(super) fn angular(&mut self, source: &str, call: Node<'_>) -> Option<String> {
-        angular::outbound(self, source, call)
+    pub(super) fn angular(
+        &mut self,
+        source: &str,
+        call: Node<'_>,
+        receivers: &mut ReceiverScopes,
+    ) -> Option<String> {
+        angular::outbound(self, source, call, receivers)
     }
 
     pub(super) fn spring(&mut self, source: &str, method: Node<'_>) -> Option<String> {

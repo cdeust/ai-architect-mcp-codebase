@@ -2,7 +2,7 @@
 // The subset is a literal HttpClient call through a readonly constructor
 // property or readonly Angular inject(HttpClient) initializer of the same class.
 // Declared request only: providers/interceptors and destination are not inferred.
-use super::{children, literal, path, root, text, HttpContracts};
+use super::{children, literal, path, root, text, HttpContracts, ReceiverScopes};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -15,7 +15,12 @@ pub(super) struct Imports {
     inject_decorator: bool,
 }
 
-pub(super) fn outbound(state: &mut HttpContracts, source: &str, call: Node<'_>) -> Option<String> {
+pub(super) fn outbound(
+    state: &mut HttpContracts,
+    source: &str,
+    call: Node<'_>,
+    receivers: &mut ReceiverScopes,
+) -> Option<String> {
     let callee = call.child_by_field_name("function")?;
     let receiver = callee.child_by_field_name("object")?;
     let (verb, arity) = match text(source, callee.child_by_field_name("property")?) {
@@ -59,7 +64,8 @@ pub(super) fn outbound(state: &mut HttpContracts, source: &str, call: Node<'_>) 
         .angular_fields
         .entry(class.id())
         .or_insert_with(|| injected_fields(source, class, imports));
-    fields.contains(name).then(|| format!("{verb} {route}"))
+    (fields.contains(name) && !receivers.this_member_may_be_written(source, class, name))
+        .then(|| format!("{verb} {route}"))
 }
 
 // Only literal bags whose keys are independent of the declared path. Query
@@ -126,8 +132,9 @@ fn enclosing_class(mut node: Node<'_>) -> Option<Node<'_>> {
             | "function_declaration"
             | "generator_function"
             | "generator_function_declaration"
-            | "arrow_function"
             | "class_body" => return None,
+            // Arrows inherit the surrounding `this`. Ordinary functions do not.
+            "arrow_function" => node = parent,
             _ => node = parent,
         }
     }

@@ -4,6 +4,13 @@
 use super::{children, literal, path, path_join, root, text, HttpContracts};
 use tree_sitter::Node;
 
+const ANNOTATIONS: &str = "org.springframework.web.bind.annotation.";
+
+pub(super) struct Controller {
+    prefix: String,
+    shadowed_mappings: u8,
+}
+
 pub(super) struct Imports {
     rest_controller: bool,
     request_mapping: bool,
@@ -25,7 +32,7 @@ impl Imports {
                 .strip_prefix("import")
                 .and_then(|rest| rest.trim().strip_suffix(';'))
                 .map(str::trim)
-                .and_then(|name| name.strip_prefix("org.springframework.web.bind.annotation."))
+                .and_then(|name| name.strip_prefix(ANNOTATIONS))
             else {
                 continue;
             };
@@ -52,13 +59,13 @@ pub(super) fn inbound(state: &mut HttpContracts, source: &str, method: Node<'_>)
         return None;
     }
     let mut routes = annotations(method).filter_map(|ann| {
-        let name = annotation_name(source, ann)?;
+        let (name, qualified) = spring_name(source, ann)?;
         if name == "RequestMapping" {
-            return Some((ann, None));
+            return Some((ann, None, qualified));
         }
-        mapping(name).map(|mapped| (ann, Some(mapped)))
+        mapping(name).map(|mapped| (ann, Some(mapped), qualified))
     });
-    let (annotation, route) = routes.next()?;
+    let (annotation, route, qualified) = routes.next()?;
     let (verb, flag) = route?;
     if routes.next().is_some() {
         return None;
@@ -66,16 +73,16 @@ pub(super) fn inbound(state: &mut HttpContracts, source: &str, method: Node<'_>)
     let imports = state
         .spring_imports
         .get_or_insert_with(|| Imports::read(source, root(class)));
-    if !imports.rest_controller || imports.mappings & flag == 0 {
+    let controller = state
+        .spring_controllers
+        .entry(class.id())
+        .or_insert_with(|| controller(source, class, imports))
+        .as_ref()?;
+    if !qualified && (imports.mappings & flag == 0 || controller.shadowed_mappings & flag != 0) {
         return None;
     }
-    let prefix = state
-        .spring_prefixes
-        .entry(class.id())
-        .or_insert_with(|| class_prefix(source, class, imports.request_mapping))
-        .as_deref()?;
     let suffix = annotation_path(source, annotation)?;
-    path_join(prefix, suffix).map(|route| format!("{verb} {route}"))
+    path_join(&controller.prefix, suffix).map(|route| format!("{verb} {route}"))
 }
 
 fn mapping(name: &str) -> Option<(&'static str, u8)> {
@@ -102,20 +109,63 @@ fn annotation_name<'a>(source: &'a str, node: Node<'_>) -> Option<&'a str> {
         .map(|name| text(source, name))
 }
 
-fn class_prefix(source: &str, class: Node<'_>, imports_mapping: bool) -> Option<String> {
-    let mut controller = false;
+fn spring_name<'a>(source: &'a str, annotation: Node<'_>) -> Option<(&'a str, bool)> {
+    let raw = annotation_name(source, annotation)?;
+    Some(
+        raw.strip_prefix(ANNOTATIONS)
+            .map_or((raw, false), |name| (name, true)),
+    )
+}
+
+fn controller(source: &str, class: Node<'_>, imports: &Imports) -> Option<Controller> {
+    // Spring looks for type and method mappings on the hierarchy. Without
+    // resolving it we cannot promise even the prefix of this declaration.
+    if class.child_by_field_name("superclass").is_some()
+        || class.child_by_field_name("interfaces").is_some()
+        || class.child_by_field_name("type_parameters").is_some()
+    {
+        return None;
+    }
+    let mut identified = false;
     let mut prefix = None;
     for ann in annotations(class) {
-        match annotation_name(source, ann)? {
-            "RestController" if !controller => controller = true,
-            "RequestMapping" if imports_mapping && prefix.is_none() => {
+        let (name, qualified) = spring_name(source, ann)?;
+        match name {
+            "RestController" if !identified && (qualified || imports.rest_controller) => {
+                identified = true
+            }
+            "RequestMapping" if (qualified || imports.request_mapping) && prefix.is_none() => {
                 prefix = Some(annotation_path(source, ann)?)
             }
             "RestController" | "RequestMapping" => return None,
             _ => {}
         }
     }
-    controller.then(|| prefix.unwrap_or("").to_owned())
+    if !identified {
+        return None;
+    }
+    // A type declared in the body shadows a simple imported type name there.
+    let shadowed_mappings = children(class.child_by_field_name("body")?)
+        .filter(|child| {
+            matches!(
+                child.kind(),
+                "annotation_type_declaration"
+                    | "class_declaration"
+                    | "interface_declaration"
+                    | "enum_declaration"
+                    | "record_declaration"
+            )
+        })
+        .filter_map(|child| {
+            child
+                .child_by_field_name("name")
+                .and_then(|name| mapping(text(source, name)))
+        })
+        .fold(0, |flags, (_, flag)| flags | flag);
+    Some(Controller {
+        prefix: prefix.unwrap_or("").to_owned(),
+        shadowed_mappings,
+    })
 }
 
 fn annotation_path<'a>(source: &'a str, annotation: Node<'_>) -> Option<&'a str> {

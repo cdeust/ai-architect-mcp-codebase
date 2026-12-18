@@ -115,7 +115,7 @@ fn written_receiver(mut object: Node<'_>) -> Option<Node<'_>> {
     while TARGET_WRAPPER_KINDS.contains(&object.kind()) {
         object = operand(object)?;
     }
-    (object.kind() == "identifier").then_some(object)
+    matches!(object.kind(), "identifier" | "this").then_some(object)
 }
 
 fn member<'s>(source: &'s str, node: Node) -> Option<&'s str> {

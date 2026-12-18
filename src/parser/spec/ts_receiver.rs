@@ -291,6 +291,20 @@ impl ReceiverScopes {
                 })
     }
 
+    /// Any visible write to `this.<field>` inside the consumer class makes
+    /// its readonly injection non-definitive, even in a legal constructor.
+    /// A dynamic subscript is conservative evidence for all fields.
+    pub(crate) fn this_member_may_be_written(
+        &mut self,
+        source: &str,
+        class: Node<'_>,
+        field: &str,
+    ) -> bool {
+        self.facts(source, class)
+            .member_writes
+            .may_replace("this", field, span(class))
+    }
+
     fn facts(&mut self, source: &str, call_node: Node) -> &FileFacts {
         if self.facts.is_none() {
             // Once per tree: the climb to the root is paid on the first query
