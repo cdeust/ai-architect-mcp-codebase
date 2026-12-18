@@ -1,0 +1,98 @@
+# ADR-0058: cargo audit and cargo deny gate the merge, in `regression`
+
+**Status:** Accepted
+**Date:** 2026-12-18
+**Decision-makers:** cdeust
+**Amends:** ADR-0057, whose "not in a stage" consequence left the supply-chain
+audit outside the Pipeline and put the choice to the owner.
+**Related:** `scripts/run-supply-chain-audit.sh`; `scripts/supply-chain-tools.json`;
+`scripts/lib/pinned-fetch.sh`; `scripts/tests/fixtures/supply_chain/`;
+`.github/workflows/supply-chain-audit.yml`; `deny.toml`;
+`scripts/tests/test_ci_stages.py`.
+
+## Context
+
+- Only `merge` and CodeQL are required checks (GOVERNANCE.md). `cargo audit` and
+  `cargo deny` ran in `supply-chain-audit.yml`, on pull requests that change
+  `Cargo.toml` or `Cargo.lock`, daily and on pushes to `main`. A red result there
+  stopped nothing.
+- `ci.json`'s `low_risk_files` is `Cargo.lock` and `Cargo.toml`. A Dependabot minor or
+  patch update of those files merges on green required checks with no review
+  (`pipeline-post-merge.yml`, `_is_low_risk`). So a dependency update could reach `main`
+  with no review and with an audit that gated nothing.
+- The tools were built with `cargo install --version ^0.22` and `^0.20`, so each run
+  could take a different version, compiled for about 4 minutes. The run on #625 took
+  cargo-audit 0.22.2 and cargo-deny 0.20.2 and passed on this tree.
+- On 18 December the owner decided that cargo audit and cargo deny must gate the merge.
+
+## Decision
+
+1. **`regression` runs them on every pull request.** `scripts/ci_regression.sh` calls
+   `scripts/run-supply-chain-audit.sh`. `merge` needs `regression`, and `regression`
+   runs on every pull request, documentation-only ones included. A low-risk dependency
+   update is therefore audited before it merges.
+2. **Release binaries, pinned by SHA-256.** cargo-audit 0.22.2 and cargo-deny 0.20.2,
+   the versions that passed on #625, come from their upstream release archives (the
+   x86_64 Linux musl builds). They are held to the digests in
+   `scripts/supply-chain-tools.json` (GitHub's recorded asset digests, the same as
+   measured on download). The fetch is the one `run-codex-validators.sh` already used,
+   moved to `scripts/lib/pinned-fetch.sh` so both scripts share it: HTTPS only,
+   redirects included, and the body compared before anything reads it. No
+   `cargo install`: the archives cost seconds where the build cost about 4 minutes.
+3. **A known-vulnerable tree first.** Each tool must first report RUSTSEC-2021-0003 in
+   `scripts/tests/fixtures/supply_chain/` (`smallvec` 1.6.0). It must exit non-zero and
+   name the advisory. A tool that passes the fixture, warns without failing, or fails
+   for another reason stops the run, because its silence on this tree would prove
+   nothing. The fixture files are not named `Cargo.*`, so no dependency scanner reads
+   them as a tree this repository ships.
+4. **The checks themselves are unchanged.**
+   - `cargo audit` blocks on vulnerabilities.
+   - `cargo audit --deny warnings` reports the unmaintained and unsound classes without
+     blocking, since their fix is often a major upgrade of a transitive dependency.
+   - `cargo deny --all-features check` applies `deny.toml`.
+5. **`supply-chain-audit.yml` keeps only its daily run and dispatch.** It runs the same
+   script. Its pull-request and push runs would repeat `regression`'s work, which is the
+   duplication ADR-0057 removed. Its checkout no longer persists the token.
+
+## Consequences
+
+- **The advisory database is fetched live on each run.** A new advisory, or an upstream
+  yank (`deny.toml` has `yanked = "deny"`), turns every open pull request red, whatever
+  its diff, until a fix or a reasoned `deny.toml` entry lands. The other option is a
+  database pinned to a commit and moved by its own pull request: a pull request then
+  goes red only from its own diff, and the daily run still alerts. That choice bears on
+  the merge throughput the owner set, so it is his. This decision takes the live
+  database, which is what the daily workflow has always used.
+- **A RustSec database or GitHub outage turns `regression` red.** It is not retried
+  beyond the tools' own fetch.
+- **Linux x86_64 only.** The script refuses any other system before it fetches anything.
+  `regression` runs on `ubuntu-latest`. A local run on macOS stops at that check.
+- **The binaries run with the job's token.** `regression`'s checkout keeps the read-only
+  `contents` token in `.git/config`, as every stage's checkout does. That is unchanged
+  and named in #625's audit notes.
+- **`regression` grows by the download, the two database fetches and the fixture.**
+  Measured on the hosted run of this change.
+
+## Pillars
+
+- **Research:**
+  - `scripts/tests/test_ci_stages.py` replaces the two tools with recorders inside fake
+    release archives, served by a stub `curl` with a stub `uname`. It holds the script to
+    its exact list of calls and makes each blocking call fail once. The report-only call
+    must not stop the run. A tool that is silent, warns or crashes on the fixture must
+    stop it. A changed archive, a broken pins file or another system must stop it before
+    anything runs. The `regression` trace includes the call.
+  - A guard test now requires every `scripts/tests/test_*.py` to run in a stage.
+  - 16 mutants of the new script, the shared fetch, the stage and the workflow were
+    replayed: 16 killed.
+  - What only the hosted run proves: the real archives match their pins; both real tools
+    report RUSTSEC-2021-0003 in the fixture; this tree passes; and the added time.
+- **SSDLC (STRIDE):**
+  - **Tampering:** the binaries are held to SHA-256 over HTTPS-only redirects.
+  - **Denial of service:** a live database or an outage can turn every pull request
+    red. This is named above and put to the owner.
+  - **Information disclosure:** the fetch uses no token, and the job holds a read-only
+    `contents` token.
+  - **Spoofing, repudiation and elevation of privilege:** nothing new. No secret is read
+    and no write permission is added.
+- **Operations:** not applicable. No runtime component or data changes.

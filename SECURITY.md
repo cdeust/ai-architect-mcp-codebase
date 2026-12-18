@@ -73,7 +73,7 @@ network calls during indexing; all processing is local.
 | The bytes were not altered in transit | `sha256sum -c <file>.sha256` |
 | The release tag was cut by the maintainer, not by whoever can push | **not claimed** — tags are unsigned; artifact provenance answers this instead (see below) |
 | What is inside the binary | the CycloneDX SBOM asset, `ai-architect-mcp-codebase.cdx.json` |
-| Dependencies carry no known advisory | `cargo audit` / `cargo deny`, run daily in CI |
+| Dependencies carry no known advisory | `cargo audit` / `cargo deny`, on every pull request (a failure stops the merge) and daily |
 | Repo-level supply-chain posture | OpenSSF Scorecard, published weekly |
 
 Verify a downloaded release before running it:

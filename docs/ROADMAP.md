@@ -47,7 +47,7 @@ job, not a future project.
   build-provenance attestation, a SHA-256, and the CycloneDX SBOM.
 - Sign the version tags themselves (annotated + signed), so the source side of
   the release is verifiable independently of the artifacts.
-- Keep the daily `cargo audit` / `cargo deny` gate blocking, and keep the
+- Keep `cargo audit` / `cargo deny` gating every merge and running daily, and keep the
   advisory ignore list at zero blanket entries — an accepted advisory carries
   its RUSTSEC id and a written reason or it is not accepted.
 
