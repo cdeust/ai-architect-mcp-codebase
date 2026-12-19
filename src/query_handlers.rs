@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 use crate::graph_cache;
-use crate::response_budget;
+use crate::{graph_store::READ_QUERY_TIMEOUT_MS, response_budget};
 
 #[cfg(test)]
 #[path = "query_handlers_tests.rs"]
@@ -31,7 +31,7 @@ pub(crate) use graph_paths::{
 };
 use read_only_gate::{
     forbidden_cypher_keyword, is_multi_statement, is_separator, keyword_token_positions,
-    mask_non_executable, IdentifierExemption, READ_QUERY_TIMEOUT_MS,
+    mask_non_executable, IdentifierExemption,
 };
 
 // ---------------------------------------------------------------------------

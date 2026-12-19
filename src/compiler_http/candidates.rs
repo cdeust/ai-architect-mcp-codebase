@@ -1,6 +1,6 @@
 //! Two bounded scans with exact key matching in Rust, never a scan per fact.
 use super::{relative, Refusal};
-use crate::graph_store::GraphStore;
+use crate::graph_store::{GraphStore, READ_QUERY_TIMEOUT_MS};
 use lbug::{LogicalType, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -123,7 +123,7 @@ fn load<K: CandidateKey>(
     )];
     metrics.queries += 1;
     let rows = graph
-        .query_prepared_params(&query, params)
+        .execute_read_only_query_params(&query, params, READ_QUERY_TIMEOUT_MS)
         .map_err(|_| Refusal::GraphRead)?
         .rows;
     metrics.candidate_rows += rows.len();

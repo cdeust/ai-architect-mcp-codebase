@@ -146,7 +146,10 @@ table, not counting the separate index metadata and path-form checks.
 Each query filters a bounded set of exact (file spelling, line number) pairs;
 the verifier uses the complete candidate set under the cap, then matches exact
 identities. The cap is 2048 candidate rows per table, with a sentinel 2049th row for refusal.
-It bounds rows returned, not all store rows examined. The current wire reason
+It bounds rows returned, not all store rows examined. Each prepared statement
+uses the same 30-second engine execution timeout as the default graph view.
+This is not a deadline on the entire invocation or on statement preparation.
+The current wire reason
 `ambiguous_facts` covers both true ambiguity and a candidate set exceeding
 this inspection limit; neither case publishes partial evidence.
 The local nominal fixture checks 128 pairs: two candidate queries, 384
