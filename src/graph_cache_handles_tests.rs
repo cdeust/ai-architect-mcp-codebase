@@ -182,6 +182,9 @@ fn an_absolute_path_releases_the_cached_handle() {
     released_through(|p| p.to_path_buf());
 }
 
+// Unix symlink creation does not require the Windows runner's symlink privilege.
+// Scope the Unix fixture, not the cache module or the migration tests.
+#[cfg(unix)]
 #[test]
 fn a_symlink_to_the_graph_releases_the_cached_handle() {
     released_through(|p| {
