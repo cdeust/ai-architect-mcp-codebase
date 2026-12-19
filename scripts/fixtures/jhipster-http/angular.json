@@ -1,0 +1,188 @@
+{
+  "schema": "angular-declared-http-facts/v1",
+  "snapshot": "cd6f935f6733d51b7051d1f50d418263ebc0dcd2",
+  "profileSha256": "64a64195c328c5f50ca9e78a127e5ac25465e9e701c33c5c42a42bc934aceebc",
+  "profile": {
+    "project": "jhipster-sample-application",
+    "configuration": "production",
+    "builder": "@angular-builders/custom-esbuild:application",
+    "baseHref": "/",
+    "indexBaseHref": "/",
+    "defines": {
+      "SERVER_API_URL": ""
+    },
+    "plugins": [
+      {
+        "file": "build-plugins/i18n-esbuild.ts",
+        "sha256": "50bd1b68696f393a92a8be6cb036e7a45dc52f00361376a6e1f314fe7d5f3d75"
+      },
+      {
+        "file": "build-plugins/define-esbuild.ts",
+        "sha256": "99b433718a6d8eed6add96d9804006999daecc21e53b775e16f00765abc3bb2f"
+      }
+    ],
+    "pluginExecution": false,
+    "authority": "declared_build_inputs_only",
+    "files": [
+      {
+        "file": "angular.json",
+        "sha256": "2cb839965a755bddc6f003ba4d2b9b6c315b5bc03702066a0c38ec5101a4218a"
+      },
+      {
+        "file": "tsconfig.app.json",
+        "sha256": "0f5b5f2a1675cf37e8ca03dd31d826de4ce6605969c701b80ef7600c5b8d2389"
+      },
+      {
+        "file": "tsconfig.json",
+        "sha256": "e601b5424674d3b0e15b98c8baa7c411bb1451225cafd45452b559a4569ac066"
+      },
+      {
+        "file": "src/main/webapp/index.html",
+        "sha256": "2246e878a7afbc7b59eaa7d1b6a84614765c5ea0fe038f38d620e042f53f5bcb"
+      }
+    ]
+  },
+  "compiler": "6.0.3",
+  "limits": [
+    "Selected source files and explicit ambient declarations only; no application, build, application dependency or plugin execution.",
+    "Source/declared build evidence, not actual Angular DI, runtime routing, interceptor behavior or deployment evidence.",
+    "Only supported root-relative or base-relative literal paths; unsupported expressions and aliases through arbitrary runtime calls are not facts.",
+    "Imports are bound to the local declaration overlay; package digests are for the observed files, not a fresh download."
+  ],
+  "rows": [
+    {
+      "verb": "POST",
+      "path": "/api/labels",
+      "written": "api/labels",
+      "site": {
+        "file": "src/main/webapp/app/entities/label/service/label.service.ts",
+        "sha256": "71c2096475d0ef975454eed3b42bb43fdd65e6e48900e895a7e69dd35ebf0b1b",
+        "line": 34,
+        "utf16Column": 11,
+        "byteColumn": 11,
+        "startByte": 1336,
+        "endByte": 1383
+      },
+      "evidence": [
+        {
+          "kind": "http-client-signature",
+          "file": "node_modules/@angular/common/types/http.d.ts",
+          "sha256": "dc7add0264bebdd676b057fc44dd7ec5e5a10b23ed7fffc65f8dc47dc18e81f4",
+          "line": 1642,
+          "utf16Column": 4,
+          "byteColumn": 4,
+          "startByte": 62742,
+          "endByte": 62831
+        },
+        {
+          "kind": "http-client-member",
+          "file": "src/main/webapp/app/entities/label/service/label.service.ts",
+          "sha256": "71c2096475d0ef975454eed3b42bb43fdd65e6e48900e895a7e69dd35ebf0b1b",
+          "line": 31,
+          "utf16Column": 2,
+          "byteColumn": 2,
+          "startByte": 1230,
+          "endByte": 1275
+        },
+        {
+          "kind": "readonly-route-field",
+          "file": "src/main/webapp/app/entities/label/service/label.service.ts",
+          "sha256": "71c2096475d0ef975454eed3b42bb43fdd65e6e48900e895a7e69dd35ebf0b1b",
+          "line": 26,
+          "utf16Column": 2,
+          "byteColumn": 2,
+          "startByte": 1102,
+          "endByte": 1163
+        },
+        {
+          "kind": "resolved-const",
+          "file": "src/main/webapp/app/config/endpoint.constants.ts",
+          "sha256": "6c274ea7da050abc5ca1d90d6e1ae6b3fca5047ca675aac39ccaa5573a2c0e8e",
+          "line": 3,
+          "utf16Column": 13,
+          "byteColumn": 13,
+          "startByte": 208,
+          "endByte": 237
+        },
+        {
+          "kind": "declared-build-constant",
+          "key": "SERVER_API_URL",
+          "file": "src/main/webapp/declarations.d.ts",
+          "sha256": "74a3641144fadb92d84cc0b0eaa6548bacbafbd977ef4bb753b1e4b9bd53b8b3",
+          "line": 4,
+          "utf16Column": 14,
+          "byteColumn": 14,
+          "startByte": 132,
+          "endByte": 154
+        }
+      ]
+    },
+    {
+      "verb": "GET",
+      "path": "/api/labels",
+      "written": "api/labels",
+      "site": {
+        "file": "src/main/webapp/app/entities/label/service/label.service.ts",
+        "sha256": "71c2096475d0ef975454eed3b42bb43fdd65e6e48900e895a7e69dd35ebf0b1b",
+        "line": 47,
+        "utf16Column": 11,
+        "byteColumn": 11,
+        "startByte": 1770,
+        "endByte": 1853
+      },
+      "evidence": [
+        {
+          "kind": "http-client-signature",
+          "file": "node_modules/@angular/common/types/http.d.ts",
+          "sha256": "dc7add0264bebdd676b057fc44dd7ec5e5a10b23ed7fffc65f8dc47dc18e81f4",
+          "line": 757,
+          "utf16Column": 4,
+          "byteColumn": 4,
+          "startByte": 29000,
+          "endByte": 29153
+        },
+        {
+          "kind": "http-client-member",
+          "file": "src/main/webapp/app/entities/label/service/label.service.ts",
+          "sha256": "71c2096475d0ef975454eed3b42bb43fdd65e6e48900e895a7e69dd35ebf0b1b",
+          "line": 31,
+          "utf16Column": 2,
+          "byteColumn": 2,
+          "startByte": 1230,
+          "endByte": 1275
+        },
+        {
+          "kind": "readonly-route-field",
+          "file": "src/main/webapp/app/entities/label/service/label.service.ts",
+          "sha256": "71c2096475d0ef975454eed3b42bb43fdd65e6e48900e895a7e69dd35ebf0b1b",
+          "line": 26,
+          "utf16Column": 2,
+          "byteColumn": 2,
+          "startByte": 1102,
+          "endByte": 1163
+        },
+        {
+          "kind": "resolved-const",
+          "file": "src/main/webapp/app/config/endpoint.constants.ts",
+          "sha256": "6c274ea7da050abc5ca1d90d6e1ae6b3fca5047ca675aac39ccaa5573a2c0e8e",
+          "line": 3,
+          "utf16Column": 13,
+          "byteColumn": 13,
+          "startByte": 208,
+          "endByte": 237
+        },
+        {
+          "kind": "declared-build-constant",
+          "key": "SERVER_API_URL",
+          "file": "src/main/webapp/declarations.d.ts",
+          "sha256": "74a3641144fadb92d84cc0b0eaa6548bacbafbd977ef4bb753b1e4b9bd53b8b3",
+          "line": 4,
+          "utf16Column": 14,
+          "byteColumn": 14,
+          "startByte": 132,
+          "endByte": 154
+        }
+      ]
+    }
+  ]
+}

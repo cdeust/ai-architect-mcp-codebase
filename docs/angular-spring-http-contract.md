@@ -50,10 +50,10 @@ RETURN c.id AS call_id, c.line AS call_line, route_key, candidates[1] AS handler
 ORDER BY call_id
 ```
 
-The example uses POSIX graph IDs. For a graph indexed on Windows, use
-`'service\\'` and `'web\\'` in the Cypher string literals instead (two
-backslashes spell one Windows separator). Keep `ORDER BY call_id` and follow
-`next_offset` when `query_graph` pages its results.
+With fresh path-form 2 graphs, the example uses the same POSIX-style graph
+IDs on Windows and Unix. Rebuild an older graph before applying this contract.
+Keep `ORDER BY call_id` and follow `next_offset` when `query_graph` pages its
+results.
 
 A result is unique **among the extracted unqualified literal declarations in
 this scope**, not among all potential handlers. An unextracted declaration

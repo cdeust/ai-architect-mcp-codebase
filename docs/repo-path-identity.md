@@ -19,6 +19,13 @@ A new marked artifact can be reused; repeated refreshes still touch only
 changed sources. Rollback is a full reindex with the previous version, not
 reuse of a writable graph produced by the new version on Windows.
 
+The Windows Pipeline environment job uses the same freshly built executable
+for the ordinary smoke, the portable cold/warm witness, and the pinned
+JHipster compiler-HTTP witness. The last must print the exact 2/2 pair result,
+with no extras and an unchanged graph and three sidecars. It uses two
+separate MCP sessions and supplied compiler facts, not an Angular/Spring
+build or routing proof.
+
 Native Windows acceptance, on the exact candidate (no Linux cross-compile
 substitution): the existing Windows build only compiles and smoke-tests. Run `cargo test --locked --test repo_path_identity` and
 `cargo test --locked --test artifact_bootstrap` on a Windows runner using the

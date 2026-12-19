@@ -98,13 +98,54 @@ class EnvironmentTests(unittest.TestCase):
     def test_windows_starts_the_exe_it_built(self):
         result = self.run_shell(
             "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
-            'cargo() { :; }; python3() { printf "%s\\n" "$*"; }; main'
+            'cargo() { printf "cargo %s\\n" "$*"; }; '
+            'python3() { printf "%s\\n" "$*"; }; '
+            'probe_windows_compiler_http() { printf "jhipster %s\\n" "$*"; }; main'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout.splitlines(),
-            ["scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe"],
+            [
+                "cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
+                "scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe",
+                "scripts/portable_warm_index.py --binary target/release/ai-architect-mcp-codebase.exe --scratch /unused --require-windows",
+                "jhipster target/release/ai-architect-mcp-codebase.exe /unused",
+            ],
         )
+
+    def test_windows_warm_probe_failure_stops_before_fetching_jhipster(self):
+        result = self.run_shell(
+            "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
+            'cargo() { :; }; '
+            'python3() { [ "$1" != scripts/portable_warm_index.py ] || return 74; }; '
+            'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
+        )
+        self.assertEqual(result.returncode, 74)
+        self.assertNotIn("UNEXPECTED", result.stdout)
+
+    def test_windows_compiler_http_failure_fails_the_probe(self):
+        result = self.run_shell(
+            "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
+            'cargo() { :; }; python3() { :; }; '
+            'probe_windows_compiler_http() { return 73; }; main'
+        )
+        self.assertEqual(result.returncode, 73)
+
+    def test_windows_compiler_http_fetches_only_the_pinned_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.run_shell(
+                'git() { printf "git %s\\n" "$*"; }; '
+                'python3() { printf "python3 %s\\n" "$*"; }; '
+                'probe_windows_compiler_http "/target example.exe" "$1"',
+                directory,
+            )
+        snapshot = "cd6f935f6733d51b7051d1f50d418263ebc0dcd2"
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 4, result.stdout)
+        self.assertIn(f"https://github.com/jhipster/jhipster-sample-app.git {snapshot}", lines[1])
+        self.assertIn(f"-c core.autocrlf=false -c core.longpaths=true checkout -q --detach {snapshot}", lines[2])
+        self.assertIn("scripts/smoke_jhipster_http.py --require-windows /target example.exe", lines[3])
 
     def test_a_binary_that_does_not_start_fails_the_probe(self):
         result = self.run_shell(

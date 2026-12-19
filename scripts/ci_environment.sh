@@ -24,6 +24,20 @@ prepare_windows_openssl() {
   return 1
 }
 
+# This is test data, not another installed runner dependency. Fetch only the
+# pinned public checkout and do not execute JHipster or its build tooling.
+probe_windows_compiler_http() {
+  local binary="$1" work="$2" checkout
+  local readonly_sha=cd6f935f6733d51b7051d1f50d418263ebc0dcd2
+  checkout="$(mktemp -d "$work/jhipster.XXXXXX")"
+  GIT_TERMINAL_PROMPT=0 git -C "$checkout" init -q
+  GIT_TERMINAL_PROMPT=0 git -C "$checkout" -c credential.helper= fetch -q --no-tags --depth=1 \
+    https://github.com/jhipster/jhipster-sample-app.git "$readonly_sha"
+  git -C "$checkout" -c core.autocrlf=false -c core.longpaths=true checkout -q --detach "$readonly_sha"
+  python3 scripts/smoke_jhipster_http.py --require-windows "$binary" "$checkout" \
+    scripts/fixtures/jhipster-http "$work"
+}
+
 main() {
   : "${CI_OS:?CI_OS is unset}" "${CI_WORK:?CI_WORK is unset}"
   case "$CI_OS" in
@@ -57,6 +71,12 @@ main() {
   local binary=target/release/ai-architect-mcp-codebase
   if [ "$CI_OS" = windows ]; then binary="$binary.exe"; fi
   python3 scripts/smoke_binary.py "$binary"
+  if [ "$CI_OS" = windows ]; then
+    # Keep both witnesses on the same binary as the ordinary smoke.
+    python3 scripts/portable_warm_index.py \
+      --binary "$binary" --scratch "$CI_WORK" --require-windows
+    probe_windows_compiler_http "$binary" "$CI_WORK"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
