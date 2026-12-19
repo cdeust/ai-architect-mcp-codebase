@@ -7,10 +7,10 @@ use crate::{
     indexer::manifest::{hash_bytes as digest, FileManifest},
 };
 mod candidates;
+mod inputs;
+mod matching;
 pub use candidates::CandidateReads;
-use candidates::{ClientKey, HandlerKey};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_FACT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 512;
@@ -229,187 +229,11 @@ pub fn correlate_with_metrics(
     java_bytes: &[u8],
     expected: Expected<'_>,
 ) -> Result<(DeclaredHttpMatches, CandidateReads), Refusal> {
-    if !relative(expected.frontend)
-        || !relative(expected.backend)
-        || expected.frontend == expected.backend
-        || scoped(expected.frontend, expected.backend)
-        || scoped(expected.backend, expected.frontend)
-    {
-        return Err(Refusal::OutsideScope);
-    }
-    let meta: IndexMetadata =
-        serde_json::from_slice(index.metadata).map_err(|_| Refusal::StaleIndex)?;
-    let seal: AnalysisSeal =
-        serde_json::from_slice(index.analysis_seal).map_err(|_| Refusal::StaleIndex)?;
-    if !lower_hex(expected.snapshot, 40)
-        || meta.commit_sha != expected.snapshot
-        || seal.manifest_sha256 != expected.manifest_sha256
-        || digest(index.manifest) != expected.manifest_sha256
-    {
-        return Err(Refusal::StaleIndex);
-    }
-    if angular_bytes.len() > MAX_FACT_BYTES || java_bytes.len() > MAX_FACT_BYTES {
-        return Err(Refusal::InvalidDocument);
-    }
-    if digest(angular_bytes) != expected.angular_facts_sha256
-        || digest(java_bytes) != expected.spring_facts_sha256
-    {
-        return Err(Refusal::WrongInput);
-    }
-    let manifest: FileManifest =
-        serde_json::from_slice(index.manifest).map_err(|_| Refusal::StaleIndex)?;
-    if manifest.schema_version != crate::indexer::manifest::MANIFEST_SCHEMA_VERSION
-        || manifest
-            .scope
-            .as_ref()
-            .is_none_or(|scope| scope.language.is_some())
-    {
-        return Err(Refusal::StaleIndex);
-    }
-    let angular: Angular =
-        serde_json::from_slice(angular_bytes).map_err(|_| Refusal::InvalidDocument)?;
-    if angular.snapshot != expected.snapshot {
-        return Err(Refusal::StaleIndex);
-    }
-    if angular.schema != "angular-declared-http-facts/v1"
-        || !lower_hex(expected.profile_sha256, 64)
-        || angular.profile_sha256 != expected.profile_sha256
-        || angular.profile.authority != "declared_build_inputs_only"
-        || angular.profile.plugin_execution
-    {
-        return Err(Refusal::WrongProfile);
-    }
-    if angular.rows.len() > MAX_ROWS {
-        return Err(Refusal::InvalidDocument);
-    }
-    if !lower_hex(expected.http_declaration_sha256, 64)
-        || !lower_hex(expected.spring_web_sha256, 64)
-    {
-        return Err(Refusal::WrongInput);
-    }
-    for blob in angular.profile.files.iter().chain(&angular.profile.plugins) {
-        indexed_blob(&manifest, &blob.file, &blob.sha256)?;
-    }
-    let mut java_by_route = BTreeMap::new();
-    for line in java_bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
-        if java_by_route.len() >= MAX_ROWS {
-            return Err(Refusal::InvalidDocument);
-        }
-        let java: JavaRow = serde_json::from_slice(line).map_err(|_| Refusal::InvalidDocument)?;
-        if java.snapshot != expected.snapshot {
-            return Err(Refusal::StaleIndex);
-        }
-        if java.spring_web_sha256 != expected.spring_web_sha256
-            || java.annotation != java.verb.annotation()
-            || !route(&java.path)
-            || !relative(&java.file)
-            || java.start_line == 0
-            || !(java.start_line..=java.end_line).contains(&java.mapping_line)
-            || java
-                .owner
-                .split('.')
-                .any(|part| part.is_empty() || part.contains(['/', ':', '#']))
-            || java.method.is_empty()
-            || java.method.contains(['/', ':', '#'])
-        {
-            return Err(Refusal::WrongInput);
-        }
-        let file = format!("{}/{}", expected.backend, java.file);
-        let size = indexed_blob(&manifest, &file, &java.file_sha256)?;
-        span(java.utf8_start, java.utf8_end_exclusive, size)?;
-        let key = (java.verb, java.path.clone());
-        if java_by_route.insert(key, (file, java)).is_some() {
-            return Err(Refusal::AmbiguousRoute);
-        }
-    }
-    let mut seen = BTreeSet::new();
-    let mut pending = Vec::new();
-    let mut requested_handlers = BTreeSet::new();
-    for fact in angular.rows {
-        let site = &fact.site;
-        if !scoped(&site.blob.file, expected.frontend) {
-            return Err(Refusal::OutsideScope);
-        }
-        if site.line == 0
-            || !route(&fact.path)
-            || !seen.insert((site.blob.file.clone(), site.start, site.end))
-        {
-            return Err(Refusal::InvalidDocument);
-        }
-        let size = indexed_blob(&manifest, &site.blob.file, &site.blob.sha256)?;
-        span(site.start, site.end, size)?;
-        let signatures = fact
-            .evidence
-            .iter()
-            .filter(|e| e.kind == "http-client-signature")
-            .count();
-        if signatures != 1 {
-            return Err(Refusal::WrongInput);
-        }
-        for e in &fact.evidence {
-            let b = &e.blob;
-            if e.kind == "http-client-signature" {
-                if !scoped(&b.file, "node_modules/@angular/common")
-                    || b.sha256 != expected.http_declaration_sha256
-                {
-                    return Err(Refusal::WrongInput);
-                }
-            } else {
-                indexed_blob(&manifest, &b.file, &b.sha256)?;
-            }
-        }
-        let client = ClientKey {
-            file: site.blob.file.clone(),
-            line: site.line,
-            start: site.start,
-            end: site.end,
-        };
-        let route = (fact.verb, fact.path.clone());
-        if let Some((file, java)) = java_by_route.get(&route) {
-            let handler = HandlerKey {
-                file: file.clone(),
-                owner: java.owner.rsplit_once('.').map_or_else(
-                    || format!(":{}", java.owner),
-                    |(pkg, name)| format!("{pkg}:{name}"),
-                ),
-                method: java.method.clone(),
-                start_line: java.start_line,
-                end_line: java.end_line,
-            };
-            requested_handlers.insert(handler.clone());
-            pending.push((fact, client, Some((handler, java))));
-        } else {
-            pending.push((fact, client, None));
-        }
-    }
-    let mut metrics = CandidateReads::default();
-    let client_ids = candidates::clients(
-        graph,
-        pending.iter().map(|(_, key, _)| key.clone()).collect(),
-        &mut metrics,
-    )?;
-    let handler_ids = candidates::handlers(graph, requested_handlers, &mut metrics)?;
-    let mut matches = Vec::new();
-    for (fact, client, selected) in pending {
-        let Some((handler, java)) = selected else {
-            continue;
-        };
-        matches.push(Match {
-            client_id: client_ids.get(&client).ok_or(Refusal::MissingNode)?.clone(),
-            handler_id: handler_ids
-                .get(&handler)
-                .ok_or(Refusal::MissingNode)?
-                .clone(),
-            client_line: client.line,
-            handler_start_line: java.start_line,
-            verb: fact.verb,
-            path: fact.path,
-            client_utf8: [client.start, client.end],
-            handler_utf8: [java.utf8_start, java.utf8_end_exclusive],
-            javac_error_count: java.javac_error_count,
-        });
-    }
-    matches.sort_by(|a, b| a.client_id.cmp(&b.client_id));
+    let manifest = inputs::validated_manifest(index, angular_bytes, java_bytes, expected)?;
+    let angular = inputs::read_angular(angular_bytes, &manifest, expected)?;
+    let java = inputs::read_java(java_bytes, &manifest, expected)?;
+    let prepared = matching::prepare(angular.rows, &java, &manifest, expected)?;
+    let (matches, metrics) = prepared.resolve(graph)?;
     Ok((
         DeclaredHttpMatches {
             authority: "declared_source_and_profile_only",
