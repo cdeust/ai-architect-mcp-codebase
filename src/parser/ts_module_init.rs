@@ -99,6 +99,27 @@ fn inert_variable(node: Node<'_>) -> bool {
 }
 
 fn literal_value(node: Node<'_>) -> bool {
+    if primitive_literal(node) {
+        return true;
+    }
+    if node.kind() != "as_expression" {
+        return false;
+    }
+    let mut cursor = node.walk();
+    let mut children = node.children(&mut cursor).filter(|child| !child.is_extra());
+    matches!(
+        (children.next(), children.next(), children.next(), children.next()),
+        (Some(value), Some(as_token), Some(const_token), None)
+            if value.is_named()
+                && primitive_literal(value)
+                && !as_token.is_named()
+                && as_token.kind() == "as"
+                && !const_token.is_named()
+                && const_token.kind() == "const"
+    )
+}
+
+fn primitive_literal(node: Node<'_>) -> bool {
     matches!(node.kind(), "number" | "string" | "true" | "false" | "null")
 }
 
@@ -142,10 +163,10 @@ fn inert_member(node: Node<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use crate::parser::{parse_file, Language};
+    use crate::parser::{parse_file_for_index, Language};
 
     fn summary(source: &str) -> Option<Vec<String>> {
-        parse_file(source, "module.ts", Language::TypeScript)
+        parse_file_for_index(source, "module.ts", Language::TypeScript)
             .unwrap()
             .ts_module_imports
     }
@@ -159,6 +180,33 @@ mod tests {
             Some(vec!["setup".into(), "values".into()])
         );
         assert_eq!(summary("// nothing evaluated\n"), Some(vec![]));
+    }
+
+    #[test]
+    fn inert_module_accepts_only_direct_const_assertions_of_primitives() {
+        for value in [
+            "'demo' as const",
+            "42 /* value */ as const",
+            "true as const",
+        ] {
+            assert_eq!(
+                summary(&format!("export const value = {value};")),
+                Some(vec![])
+            );
+        }
+        for value in [
+            "'demo' as string",
+            "('demo') as const",
+            "'demo' + 'x' as const",
+            "'demo'.length as const",
+            "String('demo') as const",
+        ] {
+            assert_eq!(
+                summary(&format!("export const value = {value};")),
+                None,
+                "{value}"
+            );
+        }
     }
 
     #[test]

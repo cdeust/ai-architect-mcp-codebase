@@ -163,6 +163,7 @@ pub(crate) use rust::RUST_SPEC;
 pub(crate) use shallow::parse_shallow;
 pub(crate) use swift::SWIFT_SPEC;
 pub(crate) use typescript::TS_SPEC;
+pub(super) use walkers::parse_typescript_for_index;
 pub(crate) use walkers::parse_with_spec;
 #[cfg(test)]
 pub(crate) use walkers::parse_with_spec_no_twins;

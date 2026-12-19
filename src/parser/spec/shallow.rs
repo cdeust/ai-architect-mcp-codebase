@@ -468,6 +468,5 @@ pub(crate) fn parse_shallow(
         refs: ctx.refs,
         parse_errors: count_parse_errors(tree.root_node()),
         error_ranges: collect_error_ranges(tree.root_node()),
-        ts_module_imports: None,
     })
 }
