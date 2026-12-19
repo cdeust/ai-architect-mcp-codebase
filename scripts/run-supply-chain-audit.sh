@@ -70,6 +70,8 @@ main() {
   # against the checksums of Cargo.lock, and a yank does not change them.
   # `rm -rf` removes the links, not what they point to.
   local home="${CARGO_HOME:-$HOME/.cargo}"
+  # A relative symlink target would be read from the scratch registry, not here.
+  [[ "$home" == /* ]] || home="$PWD/$home"
   mkdir -p "$home/registry/cache" "$home/registry/src" "$scratch/cargo-home/registry"
   ln -s "$home/registry/cache" "$scratch/cargo-home/registry/cache"
   ln -s "$home/registry/src" "$scratch/cargo-home/registry/src"
@@ -92,16 +94,17 @@ main() {
   # is checked here, read from Git so that a new one cannot be left out.
   # From the top level, whatever directory the script is started from: the
   # root lock is found there, and `--config` below names its deny.toml.
-  local top listed lock root=false
+  local top lock root=false
   local -a locks=()
   top="$(git rev-parse --show-toplevel)"
   cd "$top"
-  listed="$(git ls-files -- Cargo.lock '*/Cargo.lock')"
+  # A scratch file preserves both the NUL delimiters and Git's exit status.
+  git ls-files -z -- Cargo.lock '*/Cargo.lock' >"$scratch/locks" || return "$?"
   # Read whole before any tool runs, so no tool can consume the list.
-  while IFS= read -r lock; do
+  while IFS= read -r -d '' lock; do
     locks+=("$lock")
     if [[ "$lock" == Cargo.lock ]]; then root=true; fi
-  done <<<"$listed"
+  done <"$scratch/locks"
   if [[ "$root" != true ]]; then
     echo "no committed Cargo.lock at the repository root" >&2
     return 1
