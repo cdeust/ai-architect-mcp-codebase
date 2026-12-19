@@ -8,6 +8,9 @@ use ai_architect_mcp::{
 use serde_json::{json, Value};
 use std::fs;
 
+#[path = "compiler_http/input_pins.rs"]
+mod input_pins;
+
 const SHA: &str = "cd6f935f6733d51b7051d1f50d418263ebc0dcd2";
 const TS: &str = "web/label.ts";
 const JAVA: &str = "service/Label.java";
@@ -459,7 +462,7 @@ fn public_jhipster_graph() {
     let j = fs::read(base.join("spring.jsonl")).unwrap();
     let oracle: Value =
         serde_json::from_slice(&fs::read(base.join("oracle.json")).unwrap()).unwrap();
-    let g = GraphStore::open_for_cache(&base.join("graph")).unwrap();
+    let g = GraphStore::open_sealed_read_only(&base.join("graph")).unwrap();
     let metadata = fs::read(base.join("meta.json")).unwrap();
     let analysis_seal = fs::read(base.join("graph.analysis_seal.json")).unwrap();
     let result = correlate(

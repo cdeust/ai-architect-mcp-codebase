@@ -282,6 +282,11 @@ pub fn correlate_with_metrics(
     if angular.rows.len() > MAX_ROWS {
         return Err(Refusal::InvalidDocument);
     }
+    if !lower_hex(expected.http_declaration_sha256, 64)
+        || !lower_hex(expected.spring_web_sha256, 64)
+    {
+        return Err(Refusal::WrongInput);
+    }
     for blob in angular.profile.files.iter().chain(&angular.profile.plugins) {
         indexed_blob(&manifest, &blob.file, &blob.sha256)?;
     }
@@ -294,8 +299,7 @@ pub fn correlate_with_metrics(
         if java.snapshot != expected.snapshot {
             return Err(Refusal::StaleIndex);
         }
-        if !lower_hex(expected.spring_web_sha256, 64)
-            || java.spring_web_sha256 != expected.spring_web_sha256
+        if java.spring_web_sha256 != expected.spring_web_sha256
             || java.annotation != java.verb.annotation()
             || !route(&java.path)
             || !relative(&java.file)
@@ -346,7 +350,6 @@ pub fn correlate_with_metrics(
             let b = &e.blob;
             if e.kind == "http-client-signature" {
                 if !scoped(&b.file, "node_modules/@angular/common")
-                    || !lower_hex(expected.http_declaration_sha256, 64)
                     || b.sha256 != expected.http_declaration_sha256
                 {
                     return Err(Refusal::WrongInput);
