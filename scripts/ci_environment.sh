@@ -64,6 +64,11 @@ main() {
       ;;
     *) printf 'Unsupported CI_OS: %s\n' "$CI_OS" >&2; return 1 ;;
   esac
+  if [ "$CI_OS" = windows ]; then
+    # Cover the path migration and artifact round-trip before fixing the
+    # executable used by the three probes below.
+    cargo test --release --locked --test repo_path_identity --test artifact_bootstrap
+  fi
   cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run
   # Issue #449 on every OS of the matrix: the binary just built is started
   # (initialize, tools/list against the tree's catalog, health_check). On

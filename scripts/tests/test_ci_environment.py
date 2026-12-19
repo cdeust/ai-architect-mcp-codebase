@@ -106,12 +106,26 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(
             result.stdout.splitlines(),
             [
+                "cargo test --release --locked --test repo_path_identity --test artifact_bootstrap",
                 "cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
                 "scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe",
                 "scripts/portable_warm_index.py --binary target/release/ai-architect-mcp-codebase.exe --scratch /unused --require-windows",
                 "jhipster target/release/ai-architect-mcp-codebase.exe /unused",
             ],
         )
+
+    def test_windows_rust_compatibility_failure_stops_before_mcp_witnesses(self):
+        result = self.run_shell(
+            'CI_OS=windows; CI_WORK=/unused; '
+            'prepare_windows_openssl() { export RUSTFLAGS="-L native=/unused/shim"; }; '
+            'cargo() { '
+            '[ "$RUSTFLAGS" = "-L native=/unused/shim" ] || return 65; '
+            '[ "$1" = test ] && return 76; echo UNEXPECTED; }; '
+            'python3() { printf "%s\\n" "$*"; }; '
+            'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
+        )
+        self.assertEqual(result.returncode, 76)
+        self.assertEqual(result.stdout, "")
 
     def test_windows_warm_probe_failure_stops_before_fetching_jhipster(self):
         result = self.run_shell(
