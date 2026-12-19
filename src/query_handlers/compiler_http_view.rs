@@ -15,7 +15,13 @@ use std::{
     time::SystemTime,
 };
 
+// source: provisional heuristic, 256 KiB for each metadata or seal file;
+// the manifest has its own existing bound. Calibrate by recording each
+// sidecar's size on pinned cold, warm and imported fixture indexes.
 const SMALL_SIDECAR: u64 = 256 * 1024;
+// source: provisional heuristic, documented 2 MiB combined decoded inline
+// fact fields in docs/angular-spring-http-contract.md. Calibrate using nominal
+// 128- and 512-pair runs, recording combined fact bytes and parse times.
 const MAX_INPUT: usize = 2 * 1024 * 1024;
 const AUTHORITY: &str = "compiler_facts_supplied_routing_not_attested";
 
