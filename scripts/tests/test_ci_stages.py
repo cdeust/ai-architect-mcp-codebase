@@ -367,7 +367,8 @@ case "$*" in
         echo "error: the manifest names no package with a target" >&2; exit 1
       fi
     fi
-    if ! grep -q 'name = "smallvec"' "$lock" || ! grep -q 'version = "1.6.0"' "$lock"; then
+    if [ -z "${NOMINAL_FIXTURE:-}" ] \
+      && { ! grep -q 'name = "smallvec"' "$lock" || ! grep -q 'version = "1.6.0"' "$lock"; }; then
       echo "error: $lock is not a lock file" >&2; exit 1
     fi
     mode=reports
@@ -379,6 +380,9 @@ case "$*" in
       crashes) echo "error: failed to fetch the advisory database" >&$out; exit 1 ;;
     esac ;;
 esac
+if [ -n "${NOMINAL_FIXTURE:-}" ] && [ "$tool" = cargo-audit ] && [ ! -f "$3" ]; then
+  echo "error: expected one existing lock path" >&2; exit 1
+fi
 if [ "$line" = "${FAIL_ON:-}" ]; then exit 2; fi
 """
 
@@ -440,6 +444,7 @@ class SupplyChainAuditTests(unittest.TestCase):
         extra_files=(),
         home_from="CARGO_HOME",
         job_crates=True,
+        nominal_fixture=False,
         **variables,
     ):
         others = {"cargo-audit": "cargo-deny", "cargo-deny": "cargo-audit"}
@@ -462,10 +467,17 @@ class SupplyChainAuditTests(unittest.TestCase):
             (scripts / "lib").mkdir(parents=True)
             shutil.copy(SCRIPTS / "run-supply-chain-audit.sh", scripts)
             shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", scripts / "lib")
-            shutil.copytree(
-                SCRIPTS / "tests" / "fixtures" / "supply_chain",
-                scripts / "tests" / "fixtures" / "supply_chain",
-            )
+            fixture = scripts / "tests" / "fixtures" / "supply_chain"
+            if nominal_fixture:
+                # The path tests need only a neutral, dependency-free stand-in.
+                # The fake scanners emit the expected diagnostic themselves.
+                fixture.mkdir(parents=True)
+                (fixture / "manifest.toml").write_text(
+                    '[package]\nname = "audit-probe"\nversion = "0.0.0"\n'
+                )
+                (fixture / "vulnerable.lock").touch()
+            else:
+                shutil.copytree(SCRIPTS / "tests" / "fixtures" / "supply_chain", fixture)
             (scripts / "supply-chain-tools.json").write_text(json.dumps(pins))
             served_dir = directory / "served"
             served_dir.mkdir()
@@ -488,6 +500,7 @@ class SupplyChainAuditTests(unittest.TestCase):
             (stubs / "git").write_text(
                 "#!/usr/bin/env bash\n"
                 'if [ "$1" = ls-files ] && [ -n "${LS_FILES_FAILS:-}" ]; then\n'
+                '  if [ "$LS_FILES_FAILS" = partial ]; then printf "Cargo.lock\\000"; fi\n'
                 '  echo "fatal: cannot list the index" >&2; exit 128\n'
                 "fi\n"
                 f'exec {shutil.which("git")} "$@"\n'
@@ -496,6 +509,10 @@ class SupplyChainAuditTests(unittest.TestCase):
                 stub.chmod(0o755)
             # The committed locks, as `git ls-files` lists them.
             subprocess.run(["git", "init", "-q"], cwd=directory, check=True)
+            if nominal_fixture:
+                subprocess.run(
+                    ["git", "config", "core.quotePath", "true"], cwd=directory, check=True
+                )
             for lock in locks:
                 (directory / lock).parent.mkdir(parents=True, exist_ok=True)
                 (directory / lock).write_text("")
@@ -529,9 +546,12 @@ class SupplyChainAuditTests(unittest.TestCase):
                 "PATH": f"{stubs}:{os.environ['PATH']}",
                 "TOOL_LOG": str(log),
                 "TMPDIR": str(temporary),
+                "NOMINAL_FIXTURE": "1" if nominal_fixture else "",
             }
             if home_from == "HOME":
                 del environment["CARGO_HOME"]
+            elif home_from == "relative":
+                environment["CARGO_HOME"] = os.path.relpath(job_home, directory / start)
             result = subprocess.run(
                 ["bash", os.path.relpath(scripts / "run-supply-chain-audit.sh", directory / start)],
                 capture_output=True,
@@ -594,8 +614,26 @@ class SupplyChainAuditTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.calls, AUDIT)
 
+    def test_a_relative_cargo_home_is_resolved_from_the_invocation_directory(self):
+        result = self.run_audit(start="fuzz", home_from="relative", nominal_fixture=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, AUDIT)
+        self.assertTrue(result.job_home_kept)
+
+    def test_git_quoted_lock_paths_arrive_as_one_literal_argument(self):
+        locks = ("Cargo.lock", "benchmarks/café example/Cargo.lock", "fuzz/Cargo.lock")
+        result = self.run_audit(locks=locks, nominal_fixture=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.calls, AUDIT[:2] + tree_calls(*locks))
+
     def test_locks_that_cannot_be_listed_stop_before_any_check(self):
-        result = self.run_audit(LS_FILES_FAILS="1")
+        result = self.run_audit(LS_FILES_FAILS="1", nominal_fixture=True)
+        self.assertEqual(result.returncode, 128)
+        self.assertIn("cannot list the index", result.stderr)
+        self.assertEqual(result.calls, AUDIT[:2])
+
+    def test_partial_git_lock_list_is_not_audited_after_failure(self):
+        result = self.run_audit(LS_FILES_FAILS="partial", nominal_fixture=True)
         self.assertEqual(result.returncode, 128)
         self.assertIn("cannot list the index", result.stderr)
         self.assertEqual(result.calls, AUDIT[:2])
@@ -603,7 +641,7 @@ class SupplyChainAuditTests(unittest.TestCase):
     def test_no_committed_root_lock_stops_before_any_check(self):
         for locks in ((), ("fuzz/Cargo.lock",)):
             with self.subTest(locks=locks):
-                result = self.run_audit(locks=locks)
+                result = self.run_audit(locks=locks, nominal_fixture=True)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("no committed Cargo.lock at the repository root", result.stderr)
                 self.assertEqual(result.calls, AUDIT[:2])
