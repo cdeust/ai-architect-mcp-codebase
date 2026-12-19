@@ -128,7 +128,7 @@ def validate_graph(rows, names, callee):
     assert all("\\" not in field for table in rows.values() for row in table for field in row)
 
 
-def run(binary, scratch):
+def write_fixture(scratch):
     source = scratch / "repo"
     keep = {f"Keep{i}.java": f"class Keep{i} {{}}\n" for i in range(6)}
     sources = {TS: BASE, JAVA: JAVA_TEXT, **keep}
@@ -136,6 +136,11 @@ def run(binary, scratch):
         dest = source / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(body.encode("ascii"))
+    return source, sources
+
+
+def run(binary, scratch):
+    source, sources = write_fixture(scratch)
 
     server = Server(binary, source, scratch)
     measurements, snapshots, manifests = {}, {}, {}
