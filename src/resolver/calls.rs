@@ -18,6 +18,7 @@ mod python_imported;
 mod reason;
 mod settle;
 mod ts_imported;
+mod ts_modules;
 mod variant_guard;
 use candidate_scope::qualified_path_gate;
 use gates::{constructed_local_receiver_gate, rust_local_receiver_gate, same_class_receiver_gate};
@@ -175,7 +176,7 @@ impl<'a> CallFacts<'a> {
                 Default::default()
             },
             typescript: if typescript {
-                ts_imported::TsMethods::load(store)?
+                ts_imported::TsMethods::load(store, idx)?
             } else {
                 Default::default()
             },

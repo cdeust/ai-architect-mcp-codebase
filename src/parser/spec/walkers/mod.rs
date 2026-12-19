@@ -52,7 +52,7 @@ use super::py_receiver::PyReceiverScopes;
 use super::ts_receiver::ReceiverScopes;
 use crate::parser::{
     collect_error_ranges, count_parse_errors, parse_tree_too_deep, parse_with_timeout,
-    ExtractedNode, ExtractedRef, Language, ParseResult, MAX_TREE_DEPTH,
+    ExtractedNode, ExtractedRef, IndexedParse, Language, ParseResult, MAX_TREE_DEPTH,
 };
 
 /// Mutable state threaded through a single file's walk. `next_seq` is the
@@ -155,7 +155,15 @@ pub(crate) fn parse_with_spec(
     source: &str,
     file_path: &str,
 ) -> Result<ParseResult, String> {
-    parse_with_spec_twins(spec, source, file_path, true)
+    parse_with_spec_mode(spec, source, file_path, ParseMode::Standard).map(|result| result.parsed)
+}
+
+/// The same TypeScript tree also supplies the indexer's module evidence.
+pub(in crate::parser) fn parse_typescript_for_index(
+    source: &str,
+    file_path: &str,
+) -> Result<IndexedParse, String> {
+    parse_with_spec_mode(&super::TS_SPEC, source, file_path, ParseMode::Index)
 }
 
 /// `parse_with_spec` with the #353 twin identity switched off: the walk that
@@ -167,15 +175,23 @@ pub(crate) fn parse_with_spec_no_twins(
     source: &str,
     file_path: &str,
 ) -> Result<ParseResult, String> {
-    parse_with_spec_twins(spec, source, file_path, false)
+    parse_with_spec_mode(spec, source, file_path, ParseMode::WithoutTwins)
+        .map(|result| result.parsed)
 }
 
-fn parse_with_spec_twins(
+enum ParseMode {
+    Standard,
+    Index,
+    #[cfg(test)]
+    WithoutTwins,
+}
+
+fn parse_with_spec_mode(
     spec: &LangSpec,
     source: &str,
     file_path: &str,
-    twin_identity: bool,
-) -> Result<ParseResult, String> {
+    mode: ParseMode,
+) -> Result<IndexedParse, String> {
     // Most languages have one fixed grammar (`ts_language`); TypeScript selects
     // between its `typescript` and `tsx` grammars by file extension
     // (`ts_language_by_ext`), because JSX syntax is only in the tsx grammar.
@@ -199,7 +215,9 @@ fn parse_with_spec_twins(
             "parse_tree_too_deep: exceeds {MAX_TREE_DEPTH} levels (adversarial or generated nesting)"
         ));
     }
-    let track_gates = twin_identity && spec.rust_family.is_some() && source.contains("cfg");
+    let track_gates = matches!(mode, ParseMode::Standard | ParseMode::Index)
+        && spec.rust_family.is_some()
+        && source.contains("cfg");
     let mut ctx = WalkCtx::new(
         source,
         file_path,
@@ -213,12 +231,31 @@ fn parse_with_spec_twins(
         ctx = WalkCtx::new(source, file_path, None, twins);
         walk_defs(spec, &mut ctx, tree.root_node(), file_path, None);
     }
-    Ok(ParseResult {
-        nodes: ctx.nodes,
-        refs: ctx.refs,
-        parse_errors: count_parse_errors(tree.root_node()),
-        error_ranges: collect_error_ranges(tree.root_node()),
-    })
+    Ok(indexed_parse(ctx, tree.root_node(), spec.language, mode))
+}
+
+fn indexed_parse(
+    ctx: WalkCtx<'_>,
+    root: Node<'_>,
+    language: Language,
+    mode: ParseMode,
+) -> IndexedParse {
+    IndexedParse {
+        parsed: ParseResult {
+            nodes: ctx.nodes,
+            refs: ctx.refs,
+            parse_errors: count_parse_errors(root),
+            error_ranges: collect_error_ranges(root),
+        },
+        ts_module_imports: if matches!(mode, ParseMode::Index)
+            && language == Language::TypeScript
+            && ctx.file_path.ends_with(".ts")
+        {
+            crate::parser::ts_module_init::sibling_imports(ctx.source, root)
+        } else {
+            None
+        },
+    }
 }
 
 /// Issue #410: unknown specifier macros turn a C++ header into ERROR nodes. A retry

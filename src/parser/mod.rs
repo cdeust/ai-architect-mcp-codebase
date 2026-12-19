@@ -5,7 +5,7 @@
 // table-driven spec walkers (`spec`, ADR-0055) — the strangler-fig migration is
 // complete and no hand-written per-language module remains. All paths produce
 // the same ParseResult/ExtractedNode/ExtractedRef types, so the indexer calls
-// `parse_file(source, file_path, language)` and gets a uniform result
+// `parse_file_for_index(source, file_path, language)` and gets a uniform result
 // regardless of language.
 
 // Table-driven extraction (ADR-0055). Migrated languages route through the
@@ -17,6 +17,7 @@ pub(crate) mod generic_args;
 pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
 mod spec;
+pub(crate) mod ts_module_init;
 pub(crate) use spec::grammar_for;
 #[cfg(test)]
 pub(crate) use spec::rust_cfg_gate::TWIN_MARK as CFG_TWIN_MARK;
@@ -137,6 +138,13 @@ pub struct ParseResult {
     pub error_ranges: Vec<(u32, u32)>,
 }
 
+/// An indexer's parse, with evidence kept out of the public ParseResult.
+pub(crate) struct IndexedParse {
+    pub(crate) parsed: ParseResult,
+    /// A clean .ts module with no unproved local initialization; entries are its evaluated sibling imports.
+    pub(crate) ts_module_imports: Option<Vec<String>>,
+}
+
 pub struct ExtractedNode {
     pub label: String,
     pub name: String,
@@ -171,17 +179,7 @@ pub struct ExtractedRef {
 ///   adversarial `source` is — by `MAX_PARSE_BYTES` in size (checked here) and
 ///   `PARSE_TIMEOUT_MICROS` in time (checked in `parse_with_deadline`).
 pub fn parse_file(source: &str, file_path: &str, lang: Language) -> Result<ParseResult, String> {
-    // Byte-size cap at the untrusted-input boundary (issue #148). Rejected here,
-    // before any tree-sitter allocation, so an oversized adversarial input cannot
-    // drive a superlinear parse or bloat libFuzzer's retained corpus. The message
-    // matches the indexer's oversized-skip wording for a uniform signal.
-    if source.len() as u64 > MAX_PARSE_BYTES {
-        return Err(format!(
-            "oversized: {} bytes > MAX_PARSE_BYTES {}",
-            source.len(),
-            MAX_PARSE_BYTES
-        ));
-    }
+    check_parse_size(source)?;
     match lang {
         // All migrated to the table-driven spec walkers (ADR-0055).
         // Go: phase 1 (#85). Python: phase 2 (#89). Java: phase 3 (#91).
@@ -202,6 +200,35 @@ pub fn parse_file(source: &str, file_path: &str, lang: Language) -> Result<Parse
         // inheritance — see `spec::shallow` for what that deliberately omits.
         Language::Ruby => spec::parse_shallow(&spec::RUBY_SPEC, source, file_path),
     }
+}
+
+/// Indexing needs TypeScript's module facts from the same tree as the symbols.
+pub(crate) fn parse_file_for_index(
+    source: &str,
+    file_path: &str,
+    lang: Language,
+) -> Result<IndexedParse, String> {
+    if lang == Language::TypeScript && file_path.ends_with(".ts") {
+        check_parse_size(source)?;
+        return spec::parse_typescript_for_index(source, file_path);
+    }
+    parse_file(source, file_path, lang).map(|parsed| IndexedParse {
+        parsed,
+        ts_module_imports: None,
+    })
+}
+
+fn check_parse_size(source: &str) -> Result<(), String> {
+    // Reject oversized input before allocating a tree (issue #148), with the
+    // same diagnostic from both parser entry points.
+    if source.len() as u64 > MAX_PARSE_BYTES {
+        return Err(format!(
+            "oversized: {} bytes > MAX_PARSE_BYTES {}",
+            source.len(),
+            MAX_PARSE_BYTES
+        ));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

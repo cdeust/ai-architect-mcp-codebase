@@ -2,19 +2,53 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore};
+use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore, BULK_BATCH_SIZE};
+use lbug::{LogicalType, Value};
 
-// Also distinguish the witness read by resolve_graph directly, which does
-// not run the full index's shared epoch guard (#624).
-const TS_IMPORT_COVERAGE_ID: &str = "ts_import_coverage_v2";
+// The import resolver also requires a coverage witness for the current
+// facts: v2 binds lexical identity (#624), v3 adds module evaluation (#623).
+const TS_IMPORT_COVERAGE_ID: &str = "ts_import_coverage_v3";
 
 impl GraphStore {
     pub(crate) fn require_ts_import_columns(&self) -> Result<(), String> {
-        if self.node_column_exists("Method", "ts_import_target")? {
+        if self.node_column_exists("Method", "ts_import_target")?
+            && self.node_column_exists("File", "ts_module_imports")?
+        {
             Ok(())
         } else {
             Err("graph lacks TypeScript import receiver facts; full reindex required".to_owned())
         }
+    }
+
+    /// Persist proofs using the same typed batch and file-PK lookup as other graph writes.
+    pub(crate) fn write_ts_module_imports(
+        &self,
+        rows: &[(String, Vec<String>)],
+    ) -> Result<(), String> {
+        let cypher =
+            "UNWIND $rows AS row MATCH (f:File {id: row.id}) SET f.ts_module_imports = row.imports";
+        let fields = [
+            ("id", LogicalType::String),
+            ("imports", LogicalType::String),
+        ];
+        let ty = LogicalType::Struct {
+            fields: fields.map(|(name, ty)| (name.to_owned(), ty)).into(),
+        };
+        for chunk in rows.chunks(BULK_BATCH_SIZE) {
+            let values = chunk
+                .iter()
+                .map(|(id, imports)| {
+                    let imports =
+                        serde_json::to_string(imports).map_err(|error| error.to_string())?;
+                    Ok(Value::Struct(vec![
+                        ("id".to_owned(), Value::String(id.clone())),
+                        ("imports".to_owned(), Value::String(imports)),
+                    ]))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            self.run_prepared(cypher, Value::List(ty.clone(), values))?;
+        }
+        Ok(())
     }
 
     pub(crate) fn set_ts_import_coverage(

@@ -211,17 +211,24 @@ pub(super) fn index_single_file(
     // so a caught panic leaves no partial state. A tree-sitter timeout/None is a
     // clean `Err` (not a panic) → Skipped.
     let initializer = lang == Language::Python && parser::python_initializer::is_path(rel_path);
-    let (parsed, inert) = match isolate(|| {
-        let parsed = parser::parse_file(&source, rel_path, lang)?;
+    let (indexed, inert) = match isolate(|| {
+        let indexed = parser::parse_file_for_index(&source, rel_path, lang)?;
         let inert = initializer
-            && parsed.parse_errors == 0
+            && indexed.parsed.parse_errors == 0
             && parser::python_initializer::is_inert(&source);
-        Ok((parsed, inert))
+        Ok((indexed, inert))
     }) {
         Ok(p) => p,
         Err(Isolated::Failed(e)) => return ParseOutcome::Skipped(format!("parse_failed: {e}")),
         Err(Isolated::Panicked) => return ParseOutcome::Quarantined("parser panicked".to_string()),
     };
+    let parser::IndexedParse {
+        parsed,
+        ts_module_imports,
+    } = indexed;
+    if let Some(imports) = ts_module_imports {
+        batch.push_ts_module_imports(rel_path, imports);
+    }
     if initializer {
         if let Err(error) = store.set_python_initializer(rel_path, inert) {
             // Do not attest import coverage if the proof could not land.

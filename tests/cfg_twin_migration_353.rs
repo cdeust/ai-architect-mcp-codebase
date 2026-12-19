@@ -180,7 +180,7 @@ fn refused_then_rebuilt(spoil: &str) {
                 .rows
         };
         // Written by the indexer of this build, the current canonical form.
-        assert_eq!(marker(&store), [["3"]], "bump with INDEX_FACT_FORM_VERSION");
+        assert_eq!(marker(&store), [["4"]], "bump with INDEX_FACT_FORM_VERSION");
         assert!(store.node_column_exists("Function", "cfg_gate").unwrap());
         store.execute_query(spoil).unwrap();
     }
@@ -192,7 +192,7 @@ fn refused_then_rebuilt(spoil: &str) {
         .execute_query("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) RETURN m.value")
         .unwrap()
         .rows;
-    assert_eq!(rows, [["3"]]);
+    assert_eq!(rows, [["4"]]);
     assert!(
         store.has_code_context(),
         "the rebuild writes the code-context marker too"
@@ -217,7 +217,7 @@ fn a_graph_with_an_older_marker_is_refused_and_a_full_reindex_fixes_it() {
 
 #[test]
 fn a_graph_with_a_newer_marker_is_refused_and_a_full_reindex_fixes_it() {
-    refused_then_rebuilt("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '4'");
+    refused_then_rebuilt("MATCH (m:GraphMarker {id: 'cfg_canonical_form'}) SET m.value = '5'");
 }
 
 /// The marker is written at the END of a successful index: a full index that
@@ -240,7 +240,7 @@ fn a_failed_full_index_leaves_no_marker() {
     };
     assert_eq!(
         marker_rows(&graph),
-        [["3"]],
+        [["4"]],
         "control: a good index writes it"
     );
     // Re-index the same directory from a codebase path that cannot be walked.

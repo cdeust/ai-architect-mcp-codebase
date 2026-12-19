@@ -301,7 +301,7 @@ pub(crate) fn attempt_bootstrap(
 
 /// A snapshot's archive format can be compatible while its graph columns are
 /// obsolete. Refuse before publishing freshness or attempting an incremental
-/// fill: only a full reparse can recover discarded Rust harness attributes.
+/// fill: only a full reparse can recover source facts the old graph never recorded.
 pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> Result<(), String> {
     let imported = artifact::import_artifact(codebase, graph_dir);
     imported_scope::forget(graph_dir, imported.map(|_| ()))?;

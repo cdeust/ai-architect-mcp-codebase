@@ -93,9 +93,10 @@ pub(super) fn closing_paren(text: &str) -> Option<usize> {
 pub const CANONICAL_FORM_VERSION: u32 = 2;
 
 /// Bump the additional epoch when already-persisted non-cfg source facts
-/// change meaning without changing their columns. The first such revision is
-/// the TypeScript lexical binding identity (#624); the Rust golden stays at 2.
-const INDEX_FACT_FORM_VERSION: u32 = CANONICAL_FORM_VERSION + 1;
+/// change meaning or gain new columns. Form 3 records TypeScript lexical
+/// binding identity (#624); form 4 also records module evaluation facts (#623).
+/// Neither revision changes the Rust golden (canonical form 2).
+const INDEX_FACT_FORM_VERSION: u32 = CANONICAL_FORM_VERSION + 2;
 
 /// The table that holds the marker rows; created by `create_schema`.
 pub(crate) const MARKER_TABLE: &str = "GraphMarker";
