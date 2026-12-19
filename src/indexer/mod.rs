@@ -23,7 +23,9 @@ mod iac;
 mod incremental;
 mod light_link;
 pub mod manifest;
+mod path_identity;
 mod persist;
+pub(crate) use path_identity::require_path_identity;
 pub(crate) mod python_import_coverage;
 mod rust_mod_decls;
 mod target_context;
@@ -230,6 +232,9 @@ pub fn index_codebase_with_language(
     // An old graph directory keeps its tables (IF NOT EXISTS): refuse it with the
     // remedy up front (#353). A new directory has no `Function` table yet.
     let existing = store.has_node_table("Function")?;
+    if existing {
+        require_path_identity(&store)?;
+    }
     store.create_schema()?;
     if existing {
         store.require_cfg_gate_metadata()?;
@@ -293,7 +298,7 @@ pub fn index_codebase_with_language(
     let mut seen_node_ids = std::collections::HashSet::<(String, String)>::new();
     for file_path in &source_files {
         let rel = relative_path(codebase_path, file_path);
-        let rel_str = rel.to_string_lossy();
+        let rel_str = path_identity::file_key(&rel);
         // Track cumulative bytes read; abort if we blow past MAX_TOTAL_BYTES.
         // source: H1 fix — prevents DoS by forcing the process to read gigabytes.
         let file_bytes = std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
@@ -391,11 +396,7 @@ pub fn index_codebase_with_language(
     // Issue #447: which files got a File node and nothing else, by extension.
     let walked_rels: Vec<String> = source_files
         .iter()
-        .map(|f| {
-            relative_path(codebase_path, f)
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|f| path_identity::repo_key(codebase_path, f))
         .collect();
     // Not recorded under a `language` filter: see `CoverageReport::no_extraction`.
     if options.language_filter.is_none() {
@@ -414,6 +415,7 @@ pub fn index_codebase_with_language(
         ts_import_coverage::unavailable_paths(options, &coverage).as_ref(),
     )?;
     store.set_java_fact_form(true)?;
+    path_identity::write_marker(&store)?;
 
     Ok(IndexResult {
         graph_path: graph_path.to_path_buf(),

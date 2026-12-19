@@ -84,21 +84,6 @@ pub(crate) const FORBIDDEN_CYPHER_KEYWORDS: &[&str] = &[
 /// schema look like?" and each would need its own read-only argument.
 pub(crate) const READ_ONLY_PROCEDURES: &[&str] = &["TABLE_INFO", "SHOW_TABLES"];
 
-/// Wall-clock bound (milliseconds) applied to a single `query_graph` execution
-/// and then reset. Bounds a pathological read plan — e.g. an unbounded
-/// variable-length `MATCH (a)-[*]->(b)` whose `LIMIT` caps rows, not traversal
-/// work — so it cannot pin the single-threaded MCP worker. The MCP server is
-/// mono-thread, so one unbounded query freezes every subsequent request; the
-/// row-`LIMIT` and byte-page guards bound the RESULT, not the engine's
-/// traversal effort.
-///
-/// source: provisional heuristic — a legitimate interactive graph query
-/// returns in well under a second on the corpora this server indexes; 30_000 ms
-/// is a generous ceiling only a pathological plan reaches. Operator-tunable if
-/// a real workload is found to need longer (calibration: raise only against a
-/// measured legitimate query that exceeds it).
-pub(crate) const READ_QUERY_TIMEOUT_MS: u64 = 30_000;
-
 /// Returns the first forbidden keyword found in `query`, or None if the query
 /// is safe. Matching is whole-word, ASCII case-insensitive, and considers only
 /// *executable* text: string literals, backtick-quoted identifiers and comments

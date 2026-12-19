@@ -639,10 +639,7 @@ fn int(name: &str, value: i64) -> (String, String) {
 
 /// Repo-relative, forward-slash File id for a path under `root`.
 fn rel_id(root: &Path, file: &Path) -> String {
-    file.strip_prefix(root)
-        .unwrap_or(file)
-        .to_string_lossy()
-        .replace('\\', "/")
+    super::path_identity::repo_key(root, file)
 }
 
 fn basename(rel: &str) -> String {
@@ -670,7 +667,7 @@ fn resolve_path(from_rel: &str, spec: &str, file_ids: &HashSet<String>) -> Optio
         .parent()
         .unwrap_or_else(|| Path::new(""));
     let joined = normalize(&from_dir.join(spec));
-    let base = joined.to_string_lossy().replace('\\', "/");
+    let base = super::path_identity::file_key(&joined);
     if base.is_empty() {
         return None;
     }

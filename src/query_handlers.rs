@@ -7,13 +7,14 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 use crate::graph_cache;
-use crate::response_budget;
+use crate::{graph_store::READ_QUERY_TIMEOUT_MS, response_budget};
 
 #[cfg(test)]
 #[path = "query_handlers_tests.rs"]
 mod tests;
 use crate::indexing_handlers::*;
 
+mod compiler_http_view;
 mod graph_paths;
 mod read_only_gate;
 #[cfg(test)]
@@ -30,7 +31,7 @@ pub(crate) use graph_paths::{
 };
 use read_only_gate::{
     forbidden_cypher_keyword, is_multi_statement, is_separator, keyword_token_positions,
-    mask_non_executable, IdentifierExemption, READ_QUERY_TIMEOUT_MS,
+    mask_non_executable, IdentifierExemption,
 };
 
 // ---------------------------------------------------------------------------
@@ -79,6 +80,12 @@ pub(crate) fn do_query_graph(arguments: &Value) -> Result<Value, String> {
         .get("graph")
         .and_then(|v| v.as_str())
         .unwrap_or("default");
+    if graph_mode == "compiler-http" {
+        return Ok(compiler_http_view::query(
+            graph_path,
+            args.get("compiler_http"),
+        ));
+    }
     if graph_mode == "missed" {
         if !graph_path.exists() {
             return Err(format!("graph_path does not exist: {graph_str}"));

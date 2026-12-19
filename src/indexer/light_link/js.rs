@@ -71,7 +71,7 @@ pub(super) fn resolve_specifier(
     // repo-root path (Markdown links are often written root-relative). For each
     // base, try Node-style suffixes so bare JS specifiers (`./util`) resolve.
     for base_path in [normalize(&from_dir.join(spec)), normalize(Path::new(spec))] {
-        let base = base_path.to_string_lossy().replace('\\', "/");
+        let base = super::super::path_identity::file_key(&base_path);
         if base.is_empty() {
             continue;
         }

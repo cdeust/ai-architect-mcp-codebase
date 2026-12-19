@@ -31,10 +31,12 @@ mod symbol_name;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
 mod python_import_facts;
+mod read_queries;
 mod recovery;
 mod result_rows;
 mod ts_import_facts;
-use result_rows::{count_result, drain_result, drain_result_capped, MAX_DRAINED_ROWS};
+pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
+use result_rows::{count_result, drain_result};
 mod schema;
 pub mod seal;
 mod serialize;
@@ -238,6 +240,18 @@ impl GraphStore {
                 })?
             }
         };
+        Self::from_database(db)
+    }
+
+    /// Opens an existing sealed graph without repair/recovery, writes, or
+    /// checkpointing. Used for read-only evidence on independently sealed snapshots.
+    pub fn open_sealed_read_only(path: &Path) -> Result<Self, String> {
+        let config = system_config()?.read_only(true);
+        let db = Database::new(path, config).map_err(|_| "sealed graph unavailable".to_owned())?;
+        Self::from_database(db)
+    }
+
+    fn from_database(db: Database) -> Result<Self, String> {
         // Safety: see comment on the struct. The Database is heap-stable and
         // outlives the Connection because `_db` is the last field, so it drops last.
         let conn: Connection<'static> = unsafe {
@@ -276,98 +290,6 @@ impl GraphStore {
     /// `search::find_related_out` / `find_related_in`.
     pub fn execute_query(&self, cypher: &str) -> Result<QueryResult, String> {
         drain_result(&mut self.run(cypher)?)
-    }
-
-    /// Executes untrusted, user-supplied Cypher (the `query_graph` tool) under
-    /// two engine-authoritative guards the lexical keyword blocklist in
-    /// `query_handlers` cannot provide (fleet-watch#15):
-    ///
-    ///   1. Database-write enforcement via lbug's own
-    ///      `PreparedStatement::is_read_only`. `prepare` parses, binds and
-    ///      plans without executing; the engine then reports whether the
-    ///      statement mutates the database. This catches every write and DDL
-    ///      from the compiled plan rather than from a keyword scan, so a
-    ///      mutation spelled in syntax the lexical layer does not enumerate is
-    ///      still refused.
-    ///   2. A wall-clock query timeout, so a pathological plan (e.g. an
-    ///      unbounded variable-length `MATCH (a)-[*]->(b)` whose `LIMIT` caps
-    ///      rows, not traversal work) cannot pin the single-threaded MCP
-    ///      worker indefinitely. It is applied before `prepare` so that
-    ///      binding and planning — not only execution — are bounded.
-    ///
-    /// SCOPE — what this guard does NOT cover. `is_read_only` answers
-    /// "does this mutate the DATABASE", not "does this touch the filesystem".
-    /// lbug's `StatementReadWriteAnalyzer` overrides `visitCopyFrom` but
-    /// leaves `visitCopyTo`, `visitExportDatabase`, `visitImportDatabase` and
-    /// `visitAttachDatabase` at the base visitor's no-op, so all four are
-    /// classified read-only. Measured 2026-08-24 against lbug 0.19.1: both on
-    /// this path and on a `SystemConfig::read_only(true)` handle — which
-    /// reaches the SAME predicate through `ClientContext::validateTransaction`
-    /// — `COPY (..) TO 'f.csv'` and `EXPORT DATABASE 'd'` execute and write
-    /// the filesystem. Those statements are refused upstream by the lexical
-    /// gate (`query_handlers::FORBIDDEN_CYPHER_KEYWORDS`), which is therefore
-    /// load-bearing rather than redundant; the two layers cover disjoint
-    /// families. Pinned by `engine_gate_does_not_cover_filesystem_writes`.
-    ///
-    /// Single statement only: `prepare` refuses a `;`-chained request
-    /// ("We do not support prepare multiple statements"). A trailing `;` is
-    /// accepted. `query_handlers` turns a chain into an explicit reason code.
-    ///
-    /// The timeout is scoped to this call and reset to the engine default
-    /// (`0` = disabled) on every exit path, so it cannot leak onto the shared
-    /// cached handle that write tools (`ingest_traces`) reuse — an aborted
-    /// mid-write ingestion is the failure this ordering exists to prevent.
-    ///
-    /// source: lbug 0.19.1 `PreparedStatement::is_read_only` (connection.rs:56),
-    /// `Connection::set_query_timeout` (connection.rs:360),
-    /// `lbug-src/src/include/parser/visitor/statement_read_write_analyzer.h`,
-    /// `lbug-src/src/main/client_context.cpp:520-521`.
-    pub fn execute_read_only_query(
-        &self,
-        cypher: &str,
-        timeout_ms: u64,
-    ) -> Result<QueryResult, String> {
-        // Bound plan+bind+execute, and reset on every exit path below.
-        self.conn.set_query_timeout(timeout_ms);
-        let prepared = self.prepare_read_only(cypher);
-        let collected = match prepared {
-            Ok(mut stmt) => self.collect_prepared(&mut stmt, cypher),
-            Err(e) => Err(e),
-        };
-        self.conn.set_query_timeout(0);
-        collected
-    }
-
-    /// Prepares `cypher` and refuses it unless the engine classifies the
-    /// compiled plan as non-mutating. Split out so the timeout set/reset pair
-    /// around it stays a single straight-line sequence.
-    fn prepare_read_only(&self, cypher: &str) -> Result<PreparedStatement, String> {
-        let stmt = self
-            .conn
-            .prepare(cypher)
-            .map_err(|e| format!("query failed [{cypher}]: {e}"))?;
-        if !stmt.is_read_only() {
-            return Err("read_only_query_required: statement mutates the \
-                        database (write or DDL) and is refused on the \
-                        read-only query path"
-                .to_string());
-        }
-        Ok(stmt)
-    }
-
-    /// Executes an already-prepared, parameterless statement and drains its
-    /// rows into a `QueryResult`. Split out of `execute_read_only_query` so the
-    /// timeout reset around it stays a single straight-line pair.
-    fn collect_prepared(
-        &self,
-        stmt: &mut PreparedStatement,
-        cypher: &str,
-    ) -> Result<QueryResult, String> {
-        let mut result = self
-            .conn
-            .execute(stmt, Vec::<(&str, Value)>::new())
-            .map_err(|e| format!("query failed [{cypher}]: {e}"))?;
-        drain_result_capped(&mut result, MAX_DRAINED_ROWS)
     }
 
     /// Executes a parameterized READ against the cached prepared statement for

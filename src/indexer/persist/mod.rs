@@ -37,7 +37,7 @@ pub(super) fn insert_ancestor_dirs(
                 continue;
             }
             seen.insert(current.clone());
-            let dir_id = current.to_string_lossy();
+            let dir_id = super::path_identity::file_key(&current);
             let dir_name = component.as_os_str().to_string_lossy();
             insert_directory_node(store, &dir_id, &dir_name)?;
             label_by_qn
@@ -47,8 +47,8 @@ pub(super) fn insert_ancestor_dirs(
             if !prev.as_os_str().is_empty() {
                 batch.push_edge(
                     "Contains_Dir_Dir",
-                    prev.to_string_lossy().into_owned(),
-                    dir_id.into_owned(),
+                    super::path_identity::file_key(&prev),
+                    dir_id,
                     Vec::new(),
                 );
             }
@@ -105,10 +105,10 @@ pub(super) fn insert_file_node(
 /// Stages a `Contains_Dir_File` edge into `batch` instead of inserting it
 /// directly. source: ADR-4253701 §Decision 2 (levier 2, persist.rs:85).
 pub(super) fn insert_dir_file_edge(batch: &mut SymbolBatch, rel_path: &Path) {
-    let file_id = rel_path.to_string_lossy().into_owned();
+    let file_id = super::path_identity::file_key(rel_path);
     let parent_id = rel_path
         .parent()
-        .map(|p| p.to_string_lossy().to_string())
+        .map(super::path_identity::file_key)
         .unwrap_or_default();
     if parent_id.is_empty() {
         return; // file is at root level, no parent directory node

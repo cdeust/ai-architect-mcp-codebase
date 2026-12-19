@@ -235,10 +235,7 @@ fn read_text(path: &Path) -> Option<String> {
 
 /// Repo-relative, forward-slash File id for a path under `root`.
 pub(super) fn rel_id(root: &Path, file: &Path) -> String {
-    file.strip_prefix(root)
-        .unwrap_or(file)
-        .to_string_lossy()
-        .replace('\\', "/")
+    super::path_identity::repo_key(root, file)
 }
 
 /// Resolves `spec` against the set of indexed File ids with NO suffix
@@ -250,7 +247,7 @@ pub(super) fn rel_id(root: &Path, file: &Path) -> String {
 fn resolve_exact(from_id: &str, spec: &str, file_ids: &HashSet<String>) -> Option<String> {
     let from_dir = Path::new(from_id).parent().unwrap_or_else(|| Path::new(""));
     for candidate_path in [normalize(&from_dir.join(spec)), normalize(Path::new(spec))] {
-        let candidate = candidate_path.to_string_lossy().replace('\\', "/");
+        let candidate = super::path_identity::file_key(&candidate_path);
         if !candidate.is_empty() && file_ids.contains(&candidate) {
             return Some(candidate);
         }

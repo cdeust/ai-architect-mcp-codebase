@@ -77,14 +77,15 @@ pub(super) fn query_graph_schema() -> Value {
                 },
                 "graph": {
                     "type": "string",
-                    "enum": ["default", "missed"],
+                    "enum": ["default", "missed", "compiler-http"],
                     "default": "default",
-                    "description": "Which view to query. 'default': run the Cypher 'query' against the code graph. 'missed' (issue #57): ignore 'query' and return the coverage report — the files the index could NOT fully cover (parse_incomplete with flagged line ranges, skipped, quarantined, outside_build_targets — issue #284, Rust files outside every compiled Cargo target, unlinked_file — issue #292, files rust-analyzer reports as in no crate, feature_gated — issue #291, Rust modules compiled out by a default-disabled feature; cargo_attribution — issue #316, unknown when cargo metadata failed so those two buckets were never determined; no_extraction — issue #447, per-extension counts of files no symbol was extracted from, e.g. PHP, C# or Lua), so an agent can pivot to grep. Absence from the missed list is NOT a completeness guarantee."
+                    "description": "Which view to query. compiler-http correlates supplied compiler facts with a sealed index; no runtime attestation. 'default': run the Cypher 'query' against the code graph. 'missed' (issue #57): ignore 'query' and return the coverage report — the files the index could NOT fully cover (parse_incomplete with flagged line ranges, skipped, quarantined, outside_build_targets — issue #284, Rust files outside every compiled Cargo target, unlinked_file — issue #292, files rust-analyzer reports as in no crate, feature_gated — issue #291, Rust modules compiled out by a default-disabled feature; cargo_attribution — issue #316, unknown when cargo metadata failed so those two buckets were never determined; no_extraction — issue #447, per-extension counts of files no symbol was extracted from, e.g. PHP, C# or Lua), so an agent can pivot to grep. Absence from the missed list is NOT a completeness guarantee."
                 },
                 "query": {
                     "type": "string",
-                    "description": "Cypher query to execute against the graph. Required unless graph=\"missed\"."
+                    "description": "Cypher query to execute against the graph. Required in the default view only."
                 },
+                "compiler_http": {"type": "object", "description": "Required in compiler-http mode. Facts are data, not paths. All hashes are lowercase SHA-256 except snapshot (Git commit).", "additionalProperties": false, "required": ["snapshot", "manifest_sha256", "profile_sha256", "angular_facts_sha256", "spring_facts_sha256", "http_declaration_sha256", "spring_web_sha256", "frontend", "backend", "angular_facts_json", "spring_facts_jsonl"], "properties": {"snapshot": {"type": "string"}, "manifest_sha256": {"type": "string"}, "profile_sha256": {"type": "string"}, "angular_facts_sha256": {"type": "string"}, "spring_facts_sha256": {"type": "string"}, "http_declaration_sha256": {"type": "string"}, "spring_web_sha256": {"type": "string"}, "frontend": {"type": "string", "description": "Project-relative frontend directory"}, "backend": {"type": "string", "description": "Project-relative Java source root"}, "angular_facts_json": {"type": "string", "description": "Exact UTF-8 Angular compiler fact JSON"}, "spring_facts_jsonl": {"type": "string", "description": "Exact UTF-8 Spring compiler fact JSONL"}}},
                 "offset": {
                     "type": "integer",
                     "minimum": 0,
