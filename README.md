@@ -8,8 +8,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Rust-1.95.0_pinned-dea584.svg" alt="Rust 1.95.0, pinned by rust-toolchain.toml">
   <img src="https://img.shields.io/badge/Tools-30-orange" alt="30 MCP tools">
-  <img src="https://img.shields.io/badge/Tests-4100+_passing-brightgreen" alt="4100+ tests">
-  <img src="https://img.shields.io/badge/Coverage-94%25-brightgreen" alt="94% line coverage">
+  <img src="https://img.shields.io/badge/Tests-4200+_passing-brightgreen" alt="4200+ tests">
+  <img src="https://img.shields.io/badge/Coverage-93%25-brightgreen" alt="93% line coverage">
   <a href="https://www.bestpractices.dev/projects/13845"><img src="https://www.bestpractices.dev/projects/13845/badge" alt="OpenSSF Best Practices"></a>
   <img src="https://img.shields.io/badge/Languages-11-blueviolet" alt="11 languages">
 </p>
@@ -590,7 +590,7 @@ In this codebase:
 
 ```bash
 cargo build --release
-cargo test --workspace                                # full suite (4100+ tests)
+cargo test --workspace                                # full suite (4200+ tests)
 cargo test --test graph_accuracy                      # structural accuracy gate
 cargo clippy --all-targets -- -D warnings             # zero warnings, enforced in CI
 python3 scripts/check_doc_claims.py                   # README numbers against their sources
