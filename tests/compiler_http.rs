@@ -58,7 +58,7 @@ fn graph(path: &std::path::Path) -> GraphStore {
             "CREATE (:CallSite {{id:'{CALL}', language:'typescript',line:7}})"
         ))
         .unwrap();
-    graph.execute_query(&format!("CREATE (:Method {{id:'{METHOD}', language:'java',name:'labels',start_line:3,end_line:5}})")).unwrap();
+    insert_method(&graph, METHOD, "labels", 3, 5);
     graph
 }
 fn measured(
@@ -180,6 +180,92 @@ fn insert_method(g: &GraphStore, id: &str, name: &str, start: u64, end: u64) {
         ],
     )
     .unwrap();
+    let declaring_type = id.split_once("::").unwrap().0.to_owned() + "::Label";
+    bind_owner(g, id, "Struct", &declaring_type, "example:Label");
+}
+
+fn bind_owner(g: &GraphStore, method: &str, label: &str, id: &str, owner: &str) {
+    let (method, id, owner) = (cypher_str(method), cypher_str(id), cypher_str(owner));
+    g.execute_query(&format!(
+        "MERGE (o:{label} {{id:{id}}}) SET o.java_owner={owner}, o.language='java' WITH o MATCH (m:Method {{id:{method}}}) CREATE (o)-[:HasMethod_{label}_Method]->(m)"
+    ))
+    .unwrap();
+}
+
+#[test]
+fn handler_requires_one_structural_owner_with_the_declared_java_package() {
+    let tmp = tempfile::tempdir().unwrap();
+    let g = graph(&tmp.path().join("graph"));
+    let m = manifest();
+    let profile = hash(b"production");
+    let a = angular(&profile, "/api/labels", &hash(TS.as_bytes()));
+    let mut supplied = java("org.springframework.web.bind.annotation.GetMapping");
+    let evaluate = |fact: &Value| measured(&g, &m, &a, std::slice::from_ref(fact), &profile);
+    let (accepted, counts) = evaluate(&supplied).unwrap();
+    assert_eq!(accepted["matches"][0]["handler_id"], METHOD);
+    assert_eq!(
+        counts,
+        CandidateReads {
+            queries: 2,
+            candidate_rows: 2
+        }
+    );
+
+    supplied["owner"] = json!("another.Label");
+    assert_eq!(evaluate(&supplied), Err(Refusal::MissingNode));
+    supplied["owner"] = json!("example.Label");
+    let method = cypher_str(METHOD);
+    g.execute_query(&format!(
+        "MATCH (:Struct)-[r:HasMethod_Struct_Method]->(:Method {{id:{method}}}) DELETE r"
+    ))
+    .unwrap();
+    assert_eq!(evaluate(&supplied), Err(Refusal::MissingNode));
+
+    bind_owner(&g, METHOD, "Struct", "service/Label.java::Label", ":Label");
+    supplied["owner"] = json!("Label");
+    assert_eq!(
+        evaluate(&supplied).unwrap().0["matches"][0]["handler_id"],
+        METHOD
+    );
+    g.execute_query(&format!(
+        "MATCH (:Struct)-[r:HasMethod_Struct_Method]->(:Method {{id:{method}}}) DELETE r"
+    ))
+    .unwrap();
+    supplied["owner"] = json!("example.Label");
+
+    for label in ["Enum", "Trait"] {
+        bind_owner(
+            &g,
+            METHOD,
+            label,
+            "service/Label.java::Label",
+            "example:Label",
+        );
+        assert_eq!(
+            evaluate(&supplied).unwrap().0["matches"][0]["handler_id"],
+            METHOD
+        );
+        g.execute_query(&format!(
+            "MATCH (:{label})-[r:HasMethod_{label}_Method]->(:Method {{id:{method}}}) DELETE r"
+        ))
+        .unwrap();
+    }
+
+    bind_owner(
+        &g,
+        METHOD,
+        "Struct",
+        "service/Label.java::Label",
+        "example:Label",
+    );
+    bind_owner(
+        &g,
+        METHOD,
+        "Trait",
+        "service/Label.java::Extra",
+        "another:Label",
+    );
+    assert_eq!(evaluate(&supplied), Err(Refusal::MissingNode));
 }
 
 #[cfg(unix)]
@@ -243,6 +329,7 @@ fn check_posix_paths_with_distinct_backslash_graph_files() {
     site["endByte"] = json!(end.parse::<u64>().unwrap());
     let mut j = [java("org.springframework.web.bind.annotation.GetMapping")];
     j[0]["file_sha256"] = json!(hash(jvm.as_bytes()));
+    j[0]["owner"] = json!("Label");
     j[0]["start_line"] = json!(1);
     j[0]["end_line"] = json!(1);
     j[0]["mapping_line"] = json!(1);

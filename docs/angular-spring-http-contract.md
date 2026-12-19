@@ -116,7 +116,11 @@ unindexed inputs. The selected profile digest is supplied by the requester.
 Keep it alongside the two fact-document digests, the Angular declaration and
 Spring JAR digests, and the two directory scopes as the invocation record. Java
 handler byte spans are supplied claims bounded by the matching file hash and
-size; the graph corroborates method identity and line span, not byte offsets.
+size; the graph corroborates method identity and line span, not byte offsets. The handler must belong to
+exactly one indexed Java class, interface or enum through a structural method
+edge. Its persisted top-level Java package and type must match the supplied
+compiler owner, including the default package; neither the source path nor
+an unqualified type name is enough. An unindexed owner cannot supply evidence.
 
 The native reader never releases or takes over a cached, write-capable
 engine handle. Use a fresh MCP session for this view if the same graph was

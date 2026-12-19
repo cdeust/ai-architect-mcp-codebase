@@ -27,7 +27,7 @@ pub(super) struct ClientKey {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct HandlerKey {
     pub file: String,
-    pub class: String,
+    pub owner: String,
     pub method: String,
     pub start_line: u64,
     pub end_line: u64,
@@ -63,7 +63,9 @@ impl CandidateKey for ClientKey {
     }
 }
 impl CandidateKey for HandlerKey {
-    const QUERY: &'static str = "MATCH (m:Method) WHERE m.language = 'java' AND concat(split_part(m.id, '::', 1), ':', CAST(m.start_line AS STRING)) IN $coordinates RETURN m.id, m.name, m.start_line, m.end_line";
+    // Count all structural owners before using their persisted Java identity.
+    // An unowned method or one with several owner edges is not evidence.
+    const QUERY: &'static str = "MATCH (m:Method) WHERE m.language = 'java' AND concat(split_part(m.id, '::', 1), ':', CAST(m.start_line AS STRING)) IN $coordinates OPTIONAL MATCH (o)-[:HasMethod_Struct_Method|HasMethod_Enum_Method|HasMethod_Trait_Method]->(m) RETURN m.id, m.name, m.start_line, m.end_line, count(o), min(o.java_owner), min(o.language)";
     fn file(&self) -> &str {
         &self.file
     }
@@ -71,18 +73,19 @@ impl CandidateKey for HandlerKey {
         self.start_line
     }
     fn from_row(row: &[String]) -> Option<Self> {
-        let [id, method, start, end] = row else {
+        let [id, method, start, end, count, owner, language] = row else {
             return None;
         };
         let (file, rest) = split_id(id)?;
         let (class, suffix) = rest.split_once("::")?;
         let (same_method, _) = suffix.rsplit_once('#')?;
-        if same_method != method {
+        let (_, owner_name) = owner.split_once(':')?;
+        if count != "1" || language != "java" || same_method != method || owner_name != class {
             return None;
         }
         Some(Self {
             file: file.to_owned(),
-            class: class.to_owned(),
+            owner: owner.to_owned(),
             method: method.to_owned(),
             start_line: start.parse().ok()?,
             end_line: end.parse().ok()?,

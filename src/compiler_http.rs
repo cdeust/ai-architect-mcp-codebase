@@ -365,12 +365,10 @@ pub fn correlate_with_metrics(
         if let Some((file, java)) = java_by_route.get(&route) {
             let handler = HandlerKey {
                 file: file.clone(),
-                class: java
-                    .owner
-                    .rsplit('.')
-                    .next()
-                    .ok_or(Refusal::InvalidDocument)?
-                    .to_owned(),
+                owner: java.owner.rsplit_once('.').map_or_else(
+                    || format!(":{}", java.owner),
+                    |(pkg, name)| format!("{pkg}:{name}"),
+                ),
                 method: java.method.clone(),
                 start_line: java.start_line,
                 end_line: java.end_line,
