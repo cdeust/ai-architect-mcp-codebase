@@ -1,7 +1,7 @@
 //! Storage keys, not OS paths: all graph and manifest writers use a single
 //! separator convention. Do not treat a Unix filename's literal backslash
 //! as a separator: that would alias a different path in the same tree.
-use crate::graph_store::GraphStore;
+use crate::graph_store::{cypher_str, GraphStore};
 use std::path::Path;
 
 pub(super) fn repo_key(root: &Path, file: &Path) -> String {
@@ -32,7 +32,8 @@ const PATH_FORM: &str = "2";
 pub(super) fn write_marker(store: &GraphStore) -> Result<(), String> {
     store
         .execute_query(&format!(
-            "MERGE (m:GraphMarker {{id: 'repo_path_form'}}) SET m.value = '{PATH_FORM}'"
+            "MERGE (m:GraphMarker {{id: 'repo_path_form'}}) SET m.value = {}",
+            cypher_str(PATH_FORM)
         ))
         .map(|_| ())
 }
@@ -44,7 +45,8 @@ pub(crate) fn require_path_identity(store: &GraphStore) -> Result<(), String> {
     if store.has_node_table("GraphMarker")?
         && store
             .execute_query(&format!(
-                "MATCH (m:GraphMarker {{id: 'repo_path_form', value: '{PATH_FORM}'}}) RETURN m.id"
+                "MATCH (m:GraphMarker {{id: 'repo_path_form', value: {}}}) RETURN m.id",
+                cypher_str(PATH_FORM)
             ))?
             .rows
             .len()
