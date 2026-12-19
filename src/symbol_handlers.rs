@@ -255,6 +255,7 @@ pub(crate) fn do_resolve_graph(arguments: &Value) -> Result<Value, String> {
     // index. Refuse old source facts before re-materializing any edges.
     store.require_cfg_gate_metadata()?;
     store.require_ts_import_columns()?;
+    crate::indexer::require_path_identity(&store)?;
     let result = resolver::resolve_graph(&store)?;
     let rate = if result.total_refs > 0 {
         result.total_edges as f64 / result.total_refs as f64

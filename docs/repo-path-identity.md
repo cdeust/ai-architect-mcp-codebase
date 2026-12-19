@@ -11,6 +11,8 @@ prove the absence of earlier orphaned symbol and call-site IDs. An index without
 place by this migration. Form 1 from an earlier development candidate is
 insufficient: it did not require a full rebuild. The current marker is an
 internal format witness, not authentication or external attestation.
+The standalone `resolve_graph` tool also refuses an incompatible path form
+before rematerializing graph edges.
 
 The upgrade is a one-time full reindex from source per retained local index.
 Older graphs from Unix and Windows follow the same rule. Ephemeral runners

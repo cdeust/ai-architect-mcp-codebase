@@ -298,6 +298,47 @@ fn an_artifact_exported_with_the_gate_column_is_accepted_on_import() {
     import_compatible_artifact(&repo, &fresh).expect("a current artifact imports");
 }
 
+#[test]
+fn bootstrap_requires_current_repo_path_form_independently_of_other_facts() {
+    for (form, change) in [
+        (
+            None,
+            Some("MATCH (m:GraphMarker {id: 'repo_path_form'}) DELETE m"),
+        ),
+        (
+            Some("1"),
+            Some("MATCH (m:GraphMarker {id: 'repo_path_form'}) SET m.value = '1'"),
+        ),
+        (Some("2"), None),
+    ] {
+        let (tmp, repo) = exported_repo(false, change);
+        let out = tmp.path().join("path-form-import");
+        let graph = out.join("graph");
+        fs::create_dir_all(&out).unwrap();
+
+        if form == Some("2") {
+            let BootstrapOutcome::Imported(response) = bootstrap(&repo, &out, &graph, false) else {
+                panic!("form 2 must be imported at exact HEAD");
+            };
+            assert_eq!(response["source"], "artifact_bootstrap");
+            let store = graph_store::GraphStore::open_or_create(&graph).unwrap();
+            crate::indexer::require_path_identity(&store).unwrap();
+            continue;
+        }
+
+        assert_nothing_left(&bootstrap(&repo, &out, &graph, false), &out, &graph);
+        let refusal = import_compatible_artifact(&repo, &graph).expect_err("legacy path form");
+        assert!(
+            refusal.contains("graph lacks canonical repo-relative path identities"),
+            "form {form:?}: {refusal}"
+        );
+        // Verify a different compatibility check cannot account for this result.
+        let store = graph_store::GraphStore::open_or_create(&graph).unwrap();
+        store.require_cfg_gate_metadata().unwrap();
+        store.require_http_contract_columns().unwrap();
+    }
+}
+
 /// The columns are there but the marker of the canonical form is not (a graph
 /// from an earlier commit of this work): the artifact is refused all the same.
 #[test]
