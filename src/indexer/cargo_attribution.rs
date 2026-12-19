@@ -220,7 +220,7 @@ fn attributed(
 }
 
 fn forward_slash(rel: &Path) -> String {
-    rel.to_string_lossy().replace('\\', "/")
+    super::path_identity::file_key(rel)
 }
 
 #[cfg(test)]

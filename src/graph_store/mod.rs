@@ -238,6 +238,18 @@ impl GraphStore {
                 })?
             }
         };
+        Self::from_database(db)
+    }
+
+    /// Opens an existing sealed graph without repair/recovery, writes, or
+    /// checkpointing. Used for read-only evidence on independently sealed snapshots.
+    pub fn open_sealed_read_only(path: &Path) -> Result<Self, String> {
+        let config = system_config()?.read_only(true);
+        let db = Database::new(path, config).map_err(|_| "sealed graph unavailable".to_owned())?;
+        Self::from_database(db)
+    }
+
+    fn from_database(db: Database) -> Result<Self, String> {
         // Safety: see comment on the struct. The Database is heap-stable and
         // outlives the Connection because `_db` is the last field, so it drops last.
         let conn: Connection<'static> = unsafe {

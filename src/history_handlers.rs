@@ -312,6 +312,7 @@ pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> R
     store.require_body_kind_metadata()?;
     store.require_crate_evidence_metadata()?;
     store.require_ts_import_columns()?;
+    crate::indexer::require_path_identity(&store)?;
     store.require_http_contract_columns()
 }
 

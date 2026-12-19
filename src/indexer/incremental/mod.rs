@@ -199,6 +199,7 @@ fn refresh(
     store.require_ts_import_columns()?;
     store.require_http_contract_columns()?;
     store.require_crate_evidence_metadata()?;
+    crate::indexer::require_path_identity(&store)?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;
     // No create_schema() here: the graph already exists (this path is reached
@@ -298,6 +299,7 @@ fn refresh(
     let cargo_facts_digest = apply_cargo_facts(&store, &cov.facts);
 
     // Intentionally NO node_count()/edge_count() here — see `IncrementalResult`.
+
     Ok(Refresh::Applied(Box::new(IncrementalResult {
         graph_path: graph_dir.to_path_buf(),
         changed: plan.change_set.changed.len() as u64,

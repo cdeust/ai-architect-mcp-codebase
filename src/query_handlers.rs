@@ -14,6 +14,7 @@ use crate::response_budget;
 mod tests;
 use crate::indexing_handlers::*;
 
+mod compiler_http_view;
 mod graph_paths;
 mod read_only_gate;
 #[cfg(test)]
@@ -79,6 +80,12 @@ pub(crate) fn do_query_graph(arguments: &Value) -> Result<Value, String> {
         .get("graph")
         .and_then(|v| v.as_str())
         .unwrap_or("default");
+    if graph_mode == "compiler-http" {
+        return Ok(compiler_http_view::query(
+            graph_path,
+            args.get("compiler_http"),
+        ));
+    }
     if graph_mode == "missed" {
         if !graph_path.exists() {
             return Err(format!("graph_path does not exist: {graph_str}"));
