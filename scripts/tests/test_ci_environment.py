@@ -107,6 +107,7 @@ class EnvironmentTests(unittest.TestCase):
             result.stdout.splitlines(),
             [
                 "cargo test --release --locked --test repo_path_identity --test artifact_bootstrap",
+                "cargo test --release --locked --bin ai-architect-mcp-codebase repo_path_form",
                 "cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
                 "scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe",
                 "scripts/portable_warm_index.py --binary target/release/ai-architect-mcp-codebase.exe --scratch /unused --require-windows",
@@ -125,6 +126,19 @@ class EnvironmentTests(unittest.TestCase):
             'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
         )
         self.assertEqual(result.returncode, 76)
+        self.assertEqual(result.stdout, "")
+
+    def test_windows_handler_compatibility_failure_stops_before_build_and_probes(self):
+        result = self.run_shell(
+            'CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; '
+            'cargo() { '
+            '[ "$1" = test ] || { echo UNEXPECTED; return 65; }; '
+            '[ "$*" != "test --release --locked --bin ai-architect-mcp-codebase repo_path_form" ] '
+            '|| return 77; }; '
+            'python3() { echo UNEXPECTED; }; '
+            'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
+        )
+        self.assertEqual(result.returncode, 77)
         self.assertEqual(result.stdout, "")
 
     def test_windows_warm_probe_failure_stops_before_fetching_jhipster(self):

@@ -21,6 +21,11 @@ A new marked artifact can be reused; repeated refreshes still touch only
 changed sources. Rollback is a full reindex with the previous version, not
 reuse of a writable graph produced by the new version on Windows.
 
+Before the executable probes, that job runs the two integration targets and
+the two named handler tests selected by the `repo_path_form` binary-test
+filter: the latter exercise artifact bootstrap and standalone resolution for
+missing, old and current path forms.
+
 The Windows Pipeline environment job uses the same freshly built executable
 for the ordinary smoke, the portable cold/warm witness, and the pinned
 JHipster compiler-HTTP witness. The last must print the exact 2/2 pair result,
