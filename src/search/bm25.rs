@@ -19,10 +19,11 @@
 
 use std::io::Read;
 use std::path::Path;
+use tantivy::collector::sort_key::{SortBySimilarityScore, SortByString};
 use tantivy::collector::TopDocs;
 use tantivy::query::QueryParser;
 use tantivy::schema::{Field, Value as _};
-use tantivy::{doc, Index, IndexWriter, TantivyDocument};
+use tantivy::{doc, Index, IndexWriter, Order, TantivyDocument};
 
 use super::qualified_name::file_path_of;
 use crate::graph_store::{GraphStore, NODE_FILE};
@@ -357,13 +358,29 @@ pub fn query_index(
         .parse_query(&tokenized_query)
         .map_err(|e| format!("tantivy parse query: {e}"))?;
 
-    // tantivy 0.26: `TopDocs` is a builder and no longer implements `Collector`
-    // itself — an ordering must be chosen explicitly. `order_by_score()` yields
-    // `Collector<Fruit = Vec<(Score, DocAddress)>>`, the same tuple shape 0.22
-    // produced, so ranking is BM25-by-relevance exactly as before.
-    let top_docs = searcher
-        .search(&query, &TopDocs::with_limit(limit).order_by_score())
-        .map_err(|e| format!("tantivy search: {e}"))?;
+    // Resolve ties before TopDocs drops hits and RRF assigns ranks. Otherwise
+    // equal scores follow DocAddress, which changes across index builds.
+    // Source: Tantivy 0.27 collector/sort_key/mod.rs, test_order_by_score_then_string.
+    let top = TopDocs::with_limit(limit);
+    let top_docs = if schema.get_field_entry(fields.qualified_name).is_fast() {
+        let order = (
+            (SortBySimilarityScore, Order::Desc),
+            (
+                SortByString::for_field(schema.get_field_name(fields.qualified_name)),
+                Order::Asc,
+            ),
+        );
+        searcher.search(&query, &top.order_by(order)).map(|hits| {
+            hits.into_iter()
+                .map(|((score, _), addr)| (score, addr))
+                .collect()
+        })
+    } else {
+        // Existing indexes have no sort column. Keep their original ranking
+        // until rebuilt, without mutating an index during a read.
+        searcher.search(&query, &top.order_by_score())
+    }
+    .map_err(|e| format!("tantivy search: {e}"))?;
 
     decode_hits(&searcher, &fields, top_docs)
 }

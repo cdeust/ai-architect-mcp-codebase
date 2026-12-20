@@ -7,7 +7,7 @@
 // safely", which is separable from building an index and from querying one.
 
 use std::path::Path;
-use tantivy::schema::{Field, Schema, STORED, TEXT};
+use tantivy::schema::{Field, Schema, FAST, STORED, TEXT};
 use tantivy::Index;
 #[cfg(test)]
 use tantivy::{doc, IndexWriter};
@@ -35,7 +35,9 @@ pub struct Bm25Fields {
 
 pub fn build_schema() -> (Schema, Bm25Fields) {
     let mut builder = Schema::builder();
-    let qualified_name = builder.add_text_field(F_QUALIFIED_NAME, TEXT | STORED);
+    // FAST adds a raw sort key without changing the TEXT analyzer. Source:
+    // Tantivy 0.27 schema/text_options.rs, From<FastFlag> for TextOptions.
+    let qualified_name = builder.add_text_field(F_QUALIFIED_NAME, TEXT | STORED | FAST);
     let name = builder.add_text_field(F_NAME, TEXT | STORED);
     let label = builder.add_text_field(F_LABEL, STORED);
     let file_path = builder.add_text_field(F_FILE_PATH, STORED);

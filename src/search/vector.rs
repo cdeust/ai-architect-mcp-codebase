@@ -180,27 +180,28 @@ pub fn query_index(
         return Ok(Vec::new());
     }
 
-    let mut scored: Vec<(usize, f32)> = index
+    let mut scored: Vec<(&VectorDoc, f32)> = index
         .docs
         .iter()
-        .enumerate()
-        .map(|(i, doc)| (i, sparse_cosine(&query_terms, query_norm, &doc.terms)))
+        .map(|doc| (doc, sparse_cosine(&query_terms, query_norm, &doc.terms)))
         .filter(|(_, s)| *s > 0.0)
         .collect();
-    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    // Match search::sort_and_truncate before fusion. Equal cosine scores
+    // otherwise inherit the graph scan order and can cross the cutoff.
+    scored.sort_by(|a, b| {
+        b.1.total_cmp(&a.1)
+            .then_with(|| a.0.qualified_name.cmp(&b.0.qualified_name))
+    });
     scored.truncate(limit);
 
     Ok(scored
         .into_iter()
-        .map(|(i, score)| {
-            let doc = &index.docs[i];
-            VectorResult {
-                qualified_name: doc.qualified_name.clone(),
-                name: doc.name.clone(),
-                label: doc.label.clone(),
-                file_path: doc.file_path.clone(),
-                score,
-            }
+        .map(|(doc, score)| VectorResult {
+            qualified_name: doc.qualified_name.clone(),
+            name: doc.name.clone(),
+            label: doc.label.clone(),
+            file_path: doc.file_path.clone(),
+            score,
         })
         .collect())
 }
@@ -340,6 +341,26 @@ fn reconstruct_idf(index: &VectorIndex) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // #638: a graph scan can emit equally relevant definitions in either order.
+    #[test]
+    fn vector_ties_at_cutoff_do_not_depend_on_scan_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = ["z", "a"].map(|file| VectorDoc {
+            qualified_name: format!("{file}::find"),
+            name: "find".into(),
+            label: "Function".into(),
+            file_path: file.into(),
+            terms: vec![(0, 1.0)],
+        });
+        let index = VectorIndex {
+            vocabulary: vec!["find".into()],
+            docs: docs.into(),
+        };
+        save_index(&index, dir.path()).unwrap();
+        let hits = query_index(dir.path(), "find", 1).unwrap();
+        assert_eq!(hits[0].qualified_name, "a::find");
+    }
 
     #[test]
     fn test_sparse_cosine_identical() {

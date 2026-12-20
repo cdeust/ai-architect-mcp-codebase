@@ -4,6 +4,30 @@ use super::*;
 use crate::graph_store::NODE_FILE;
 use std::fs;
 
+// #638: rank fusion consumes positions, so a tie at the limit changes
+// the Define grounding even if the fused results are sorted afterwards.
+#[test]
+fn bm25_ties_at_cutoff_do_not_depend_on_document_address() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (schema, fields) = build_schema();
+    let index = Index::create_in_dir(tmp.path(), schema).unwrap();
+    // Same writer budget as build_index. Force reverse address order.
+    let mut writer: IndexWriter = index.writer_with_num_threads(1, 50_000_000).unwrap();
+    for key in ["z.rs::find", "a.rs::find"] {
+        writer
+            .add_document(doc!(
+                fields.qualified_name => key,
+                fields.name => "find",
+                fields.label => "Function",
+                fields.file_path => file_path_of(key),
+            ))
+            .unwrap();
+    }
+    writer.commit().unwrap();
+    let hits = query_index(tmp.path(), "find", 1).unwrap();
+    assert_eq!(hits[0].qualified_name, "a.rs::find");
+}
+
 #[test]
 fn test_tokenize_symbol() {
     assert_eq!(tokenize_symbol("handle_tool_call"), "handle tool call");
