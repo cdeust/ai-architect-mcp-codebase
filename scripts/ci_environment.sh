@@ -24,6 +24,13 @@ prepare_windows_openssl() {
   return 1
 }
 
+checkout_compiler_sources() {
+  # JHipster marks *.ts and *.java as text without specifying eol. Native
+  # CRLF shifts compiler byte ranges even with autocrlf off. Explicit eol
+  # attributes (e.g. *.cmd) still win. https://git-scm.com/docs/gitattributes
+  git -C "$1" -c core.eol=lf -c core.autocrlf=false -c core.longpaths=true checkout -q --detach "$2"
+}
+
 # This is test data, not another installed runner dependency. Fetch only the
 # pinned public checkout and do not execute JHipster or its build tooling.
 probe_windows_compiler_http() {
@@ -33,7 +40,7 @@ probe_windows_compiler_http() {
   GIT_TERMINAL_PROMPT=0 git -C "$checkout" init -q
   GIT_TERMINAL_PROMPT=0 git -C "$checkout" -c credential.helper= fetch -q --no-tags --depth=1 \
     https://github.com/jhipster/jhipster-sample-app.git "$readonly_sha"
-  git -C "$checkout" -c core.autocrlf=false -c core.longpaths=true checkout -q --detach "$readonly_sha"
+  checkout_compiler_sources "$checkout" "$readonly_sha"
   python3 scripts/smoke_jhipster_http.py --require-windows "$binary" "$checkout" \
     scripts/fixtures/jhipster-http "$work"
 }

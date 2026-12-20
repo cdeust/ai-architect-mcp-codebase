@@ -175,6 +175,38 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn(f"-c core.autocrlf=false -c core.longpaths=true checkout -q --detach {snapshot}", lines[2])
         self.assertIn("scripts/smoke_jhipster_http.py --require-windows /target example.exe", lines[3])
 
+    def test_windows_text_attributes_preserve_compiler_offsets(self):
+        # #638. A clean checkout can differ from the blob under native CRLF.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-C", directory, *args], text=True,
+                ).strip()
+
+            git("init", "-q")
+            git("config", "core.autocrlf", "false")
+            git("config", "core.eol", "lf")
+            (root / ".gitattributes").write_bytes(b"*.ts text\n*.java text\n*.cmd text eol=crlf\n")
+            names = ("client.ts", "handler.java", "build.cmd")
+            for name in names:
+                data = b"first\r\nsecond\r\n" if name.endswith(".cmd") else b"first\nsecond\n"
+                (root / name).write_bytes(data)
+            git("add", ".gitattributes", *names)
+            commit = git("-c", "user.name=fixture", "-c", "user.email=test@example.org",
+                         "commit-tree", git("write-tree"), "-m", "text attributes")
+            git("read-tree", "--empty")
+            for name in (".gitattributes", *names):
+                (root / name).unlink()
+            git("config", "core.eol", "crlf")
+            result = self.run_shell('checkout_compiler_sources "$1" "$2"', directory, commit)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git("status", "--porcelain"), "")
+            for name in names[:2]:
+                self.assertEqual((root / name).read_bytes(), b"first\nsecond\n")
+            self.assertEqual((root / "build.cmd").read_bytes(), b"first\r\nsecond\r\n")
+
     def test_a_binary_that_does_not_start_fails_the_probe(self):
         result = self.run_shell(
             'CI_OS=macos; CI_WORK=/unused; cargo() { :; }; python3() { return 7; }; main'

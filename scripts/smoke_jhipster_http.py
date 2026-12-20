@@ -3,7 +3,7 @@
 
 On a Windows runner, use --require-windows and the executable just built for
 the ordinary smoke. The facts are frozen compiler outputs, not a local build
-of the Angular or Spring application. The two MCP sessions are distinct.
+of the Angular or Spring application. Each read starts a fresh MCP process.
 """
 from __future__ import annotations
 
@@ -116,6 +116,31 @@ def session(binary, repo, state, call, *, catalog=False):
     return result.get("structuredContent") or json.loads(result["content"][0]["text"])
 
 
+def check_view(binary, repo, state, before, facts, *, stale=False):
+    """A read may report supplied evidence. It may never grant approval or mutate the index."""
+    result = session(binary, repo, state, {
+        "name": "query_graph", "arguments": {
+            "graph_path": str(state / "graph"), "graph": "compiler-http",
+            "compiler_http": facts,
+        },
+    }, catalog=not stale)
+    require({name: sha(state / name) for name in OUTPUTS} == before, "HTTP view changed index bytes")
+    require(result["authority"] == "compiler_facts_supplied_routing_not_attested"
+            and result["approval_binding"] == "none", "HTTP evidence authority changed")
+    if stale:
+        require(result["status"] == "unknown" and result["reason"] == "snapshot_or_manifest_mismatch"
+                and "correlation" not in result, f"stale evidence escaped: {result}")
+        return
+    require(result["status"] == "ok", f"HTTP view refused: {result}")
+    correlation = result["correlation"]
+    require(correlation["snapshot"] == SNAPSHOT
+            and correlation["manifest_sha256"] == before["file_manifest.json"],
+            "HTTP view names a different index")
+    matches = correlation["matches"]
+    actual = {(m["verb"], m["path"]): tuple(m[key] for key in FIELDS) for m in matches}
+    require(len(matches) == len(EXPECTED) and actual == EXPECTED, f"unexpected matches: {actual}")
+
+
 def witness(binary, repo, fixtures, state):
     check_checkout(repo)
     docs = {}
@@ -128,36 +153,28 @@ def witness(binary, repo, fixtures, state):
         "arguments": {"path": str(repo), "output_dir": str(state), "full": True,
                       "dependency_scope": "none"},
     })
-    require(indexed.get("status", "ok") == "ok", f"analysis did not finish: {indexed}")
+    require(indexed.get("status") == "ok", f"analysis did not finish: {indexed}")
     before = {name: sha(state / name) for name in OUTPUTS}
     require(json.loads((state / "meta.json").read_bytes())["commit_sha"] == SNAPSHOT,
             "graph records a different snapshot")
     seal = json.loads((state / "graph.analysis_seal.json").read_bytes())
     require(seal["manifest_sha256"] == before["file_manifest.json"],
             "analysis seal does not match the manifest")
-    result = session(binary, repo, state, {
-        "name": "query_graph", "arguments": {
-            "graph_path": str(state / "graph"), "graph": "compiler-http",
-            "compiler_http": {
-                "snapshot": SNAPSHOT, "manifest_sha256": before["file_manifest.json"],
-                "profile_sha256": PROFILE, "http_declaration_sha256": HTTP_DECLARATION,
-                "spring_web_sha256": SPRING_WEB, "frontend": FRONTEND, "backend": BACKEND,
-                "angular_facts_sha256": ASSET_SHA["angular.json"],
-                "spring_facts_sha256": ASSET_SHA["spring.jsonl"],
-                "angular_facts_json": docs["angular.json"], "spring_facts_jsonl": docs["spring.jsonl"],
-            },
-        },
-    }, catalog=True)
-    require(result["status"] == "ok", f"HTTP view refused: {result}")
-    require(result["authority"] == "compiler_facts_supplied_routing_not_attested"
-            and result["approval_binding"] == "none", "HTTP evidence authority changed")
-    matches = result["correlation"]["matches"]
-    actual = {(m["verb"], m["path"]): tuple(m[key] for key in FIELDS) for m in matches}
-    require(len(matches) == len(EXPECTED) and actual == EXPECTED, f"unexpected matches: {actual}")
-    require({name: sha(state / name) for name in OUTPUTS} == before, "HTTP view changed index bytes")
+    facts = {
+        "snapshot": SNAPSHOT, "manifest_sha256": before["file_manifest.json"],
+        "profile_sha256": PROFILE, "http_declaration_sha256": HTTP_DECLARATION,
+        "spring_web_sha256": SPRING_WEB, "frontend": FRONTEND, "backend": BACKEND,
+        "angular_facts_sha256": ASSET_SHA["angular.json"],
+        "spring_facts_sha256": ASSET_SHA["spring.jsonl"],
+        "angular_facts_json": docs["angular.json"], "spring_facts_jsonl": docs["spring.jsonl"],
+    }
+    check_view(binary, repo, state, before, facts)
+    for field in ("snapshot", "manifest_sha256"):
+        changed = ("1" if facts[field][0] == "0" else "0") + facts[field][1:]
+        check_view(binary, repo, state, before, {**facts, field: changed}, stale=True)
     check_checkout(repo)
     print("JHIPSTER HTTP OK: exact GET 47->172 and POST 34->66, no extras; "
-          "sealed graph and all three sidecars unchanged")
+          "stale snapshot and manifest refused; sealed graph and all three sidecars unchanged")
     print(f"snapshot={SNAPSHOT} binary_sha256={sha(binary)} "
           f"manifest_sha256={before['file_manifest.json']}")
 
