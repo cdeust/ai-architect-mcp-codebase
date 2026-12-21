@@ -208,18 +208,21 @@ impl References {
                     break;
                 }
             }
-            if rows.len() == 1 {
-                if let Some(row) = rows.pop() {
-                    hits.push((row.hit(store), r.mode));
-                }
-            } else if rows.is_empty()
-                && r.token.ends_with("()")
-                && r.qualified().is_none()
-                && !paths.is_empty()
-            {
+            if rows.len() > 1 {
+                continue;
+            }
+            if r.token.ends_with("()") && r.qualified().is_none() && !paths.is_empty() {
                 if let Some(owner) = call_owner(store, r.name(), paths)? {
-                    hits.push((owner.hit(store), MatchMode::ExactName));
+                    // A same-file method or type can share the imported
+                    // callee's name. Neither fact proves a link to it.
+                    if rows.is_empty() {
+                        hits.push((owner.hit(store), MatchMode::ExactName));
+                    }
+                    continue;
                 }
+            }
+            if let Some(row) = rows.pop() {
+                hits.push((row.hit(store), r.mode));
             }
         }
         Ok(hits)

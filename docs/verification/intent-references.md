@@ -19,7 +19,8 @@ matching declarations, an absent path or a path alone establish no identity.
 
 When an explicitly named call has no local declaration in scope, an exact
 TypeScript call site in a cited file can identify its unique enclosing
-constant. The constant itself must exist. Its `exact_name` evidence comes
+constant. A competing declaration in the same scope makes that inference
+ambiguous and leaves the call unverified. The constant itself must exist. Its `exact_name` evidence comes
 from the exact callee spelling and the graph's owner identity. It makes no
 claim about runtime dispatch or ownership of an external API. Rebuild the
 graph to include calls in constant initializers. A previous graph can lack

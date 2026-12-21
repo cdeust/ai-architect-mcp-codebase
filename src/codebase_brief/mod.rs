@@ -78,7 +78,7 @@ pub fn build(
     let inventory = queries::collect_inventory(store, coverage.files_indexed)?;
     let wiki_export = wiki::export(store, coverage)?;
     let architecture = build_architecture(&wiki_export);
-    let (focus, search_backend) = build_focus(store, opts.intent, opts.graph_path);
+    let (focus, search_backend) = build_focus(store, opts.intent, opts.graph_path)?;
     let epistemic_gaps = build_epistemic_gaps(store, coverage, &inventory, &architecture)?;
 
     let mut brief = CodebaseBrief {
@@ -227,9 +227,9 @@ fn build_focus(
     store: &GraphStore,
     intent: Option<&str>,
     graph_path: Option<&Path>,
-) -> (BriefFocus, &'static str) {
+) -> Result<(BriefFocus, &'static str), String> {
     let Some(text) = intent.map(str::trim).filter(|s| !s.is_empty()) else {
-        return (BriefFocus::default(), "none");
+        return Ok((BriefFocus::default(), "none"));
     };
 
     let search_index_dir = graph_path.and_then(search::resolve_search_index_dir);
@@ -239,14 +239,8 @@ fn build_focus(
         "substring_fallback"
     };
 
-    let outcome = match matching::match_text(store, "", text, search_index_dir.as_deref()) {
-        Ok(result) => result,
-        Err(err) => {
-            eprintln!("codebase brief: cannot verify references: {err}");
-            return (BriefFocus::default(), backend);
-        }
-    };
-    (focus_from_matches(store, &outcome), backend)
+    let outcome = matching::match_text(store, "", text, search_index_dir.as_deref())?;
+    Ok((focus_from_matches(store, &outcome), backend))
 }
 
 fn focus_from_matches(store: &GraphStore, outcome: &matching::MatchOutcome) -> BriefFocus {

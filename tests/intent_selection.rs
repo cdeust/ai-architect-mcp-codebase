@@ -42,6 +42,15 @@ fn fixture() -> common::TestTempDir {
     .unwrap();
     fs::write(src.join("lib/lookup.ts"),"import { locatePackage } from 'external';\nexport const BASE = dirname(locatePackage(import.meta.url)!);").unwrap();
     fs::write(src.join("noise.ts"),"export function ready() {}\nexport const PROJECT_ROOT = 0;\nexport const BASE = 1;\nexport function from() {}\nexport function module() {}").unwrap();
+    fs::write(
+        src.join("lib/mixed.ts"),
+        concat!(
+            "import { locatePackage } from 'external';\n",
+            "export const BASE = dirname(locatePackage(import.meta.url)!);\n",
+            "export class Other { locatePackage() {} }\n",
+        ),
+    )
+    .unwrap();
     for n in 0..=ai_architect_mcp::prd_input::matching::MATCHES_PER_TOKEN {
         fs::write(src.join(format!("a{n}.ts")), "export function ready() {}").unwrap();
     }
@@ -89,6 +98,7 @@ fn prose_and_unresolved_references_cannot_claim_impact() {
         "Change PROJECT_ROOT in missing.ts. See noise.ts for examples.",
         "Change `module` in missing.ts. See noise.ts for examples.",
         "Use locatePackage(url) in noise.ts. See lib/lookup.ts for examples.",
+        "Use locatePackage(import.meta.url) in lib/mixed.ts.",
         "Use `project_root` in lib/entry.ts",
         "Add tests/future.ts and use unknownLibrary(url)",
     ] {
