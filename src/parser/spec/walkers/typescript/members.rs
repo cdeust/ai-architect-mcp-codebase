@@ -279,13 +279,27 @@ pub(super) fn emit_value_decl(
     scope: &str,
     is_exported: bool,
 ) {
-    let is_const = ctx.source[node.byte_range()].starts_with("const ");
+    let declaration = ValueDecl {
+        spec,
+        tf,
+        scope,
+        is_exported,
+        is_const: ctx.source[node.byte_range()].starts_with("const "),
+    };
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
         if kind_in(tf.declarator_kinds, child.kind()) {
-            emit_declarator(spec, tf, ctx, child, scope, is_const, is_exported);
+            emit_declarator(&declaration, ctx, child);
         }
     }
+}
+
+struct ValueDecl<'a> {
+    spec: &'a LangSpec,
+    tf: &'a TsFamilySpec,
+    scope: &'a str,
+    is_const: bool,
+    is_exported: bool,
 }
 
 /// Emits one `variable_declarator`: an `arrow_function` value → a call-scanning
@@ -293,90 +307,69 @@ pub(super) fn emit_value_decl(
 /// `type_annotation`, issue #140); a `let`/`var` non-arrow → nothing. When the
 /// `const`'s value is an object literal, its method and arrow-property bodies are
 /// scanned for calls keyed under the const's QN (issue #142).
-fn emit_declarator(
-    spec: &LangSpec,
-    tf: &TsFamilySpec,
-    ctx: &mut WalkCtx,
-    node: Node,
-    scope: &str,
-    is_const: bool,
-    is_exported: bool,
-) {
+fn emit_declarator(decl: &ValueDecl<'_>, ctx: &mut WalkCtx, node: Node) {
+    let spec = decl.spec;
+    let scope = decl.scope;
     let name = node_field_text(ctx.source, node, spec.name_field);
     if name.is_empty() {
         return;
     }
-    let value = node.child_by_field_name(tf.value_field);
-    let arrow = value.filter(|v| kind_in(tf.arrow_kinds, v.kind()));
+    let value = node.child_by_field_name(decl.tf.value_field);
+    let arrow = value.filter(|v| kind_in(decl.tf.arrow_kinds, v.kind()));
 
-    if let Some(arrow) = arrow {
-        let qn = spec.conventions.def_qn(scope, &name, 0);
-        ctx.nodes.push(ExtractedNode {
-            label: LABEL_FUNCTION.to_string(),
-            name: name.clone(),
-            qualified_name: qn.clone(),
-            start_line: line_of(node),
-            end_line: end_line_of(node),
-            visibility: export_vis(is_exported),
-            properties: vec![(
-                "is_async".to_string(),
-                has_async(ctx.source, arrow).to_string(),
-            )],
-        });
-        ctx.refs.push(ExtractedRef {
-            kind: "Defines".to_string(),
-            from_qualified_name: scope.to_string(),
-            to_qualified_name: qn.clone(),
-        });
-        if let Some(body) = spec.body_field.and_then(|f| arrow.child_by_field_name(f)) {
-            ts_walk_calls(spec, ctx, body, &qn);
-        }
-    } else if is_const {
-        let qn = qual(scope, &name);
-        let type_ann = ts_type_annotation(ctx.source, node, spec.type_field);
-        ctx.nodes.push(ExtractedNode {
-            label: LABEL_CONSTANT.to_string(),
-            name,
-            qualified_name: qn.clone(),
-            start_line: line_of(node),
-            end_line: end_line_of(node),
-            visibility: export_vis(is_exported),
-            properties: vec![("type_annotation".to_string(), type_ann)],
-        });
-        ctx.refs.push(ExtractedRef {
-            kind: "Defines".to_string(),
-            from_qualified_name: scope.to_string(),
-            to_qualified_name: qn.clone(),
-        });
-        if let Some(v) = value {
-            if kind_in(spec.call_node_kinds, v.kind()) {
-                // Initializers such as outer(inner(url)) own both call sites.
-                ts_walk_calls(spec, ctx, v, &qn);
-            } else {
-                scan_object_literal_calls(spec, tf, ctx, v, &qn);
-            }
-        }
+    let (label, qn, property) = if let Some(arrow) = arrow {
+        (
+            LABEL_FUNCTION,
+            spec.conventions.def_qn(scope, &name, 0),
+            ("is_async", has_async(ctx.source, arrow).to_string()),
+        )
+    } else if decl.is_const {
+        (
+            LABEL_CONSTANT,
+            qual(scope, &name),
+            (
+                "type_annotation",
+                ts_type_annotation(ctx.source, node, spec.type_field),
+            ),
+        )
+    } else {
+        return;
+    };
+    ctx.nodes.push(ExtractedNode {
+        label: label.to_string(),
+        name,
+        qualified_name: qn.clone(),
+        start_line: line_of(node),
+        end_line: end_line_of(node),
+        visibility: export_vis(decl.is_exported),
+        properties: vec![(property.0.into(), property.1)],
+    });
+    ctx.refs.push(ExtractedRef {
+        kind: "Defines".into(),
+        from_qualified_name: scope.into(),
+        to_qualified_name: qn.clone(),
+    });
+    if let Some(value) = value {
+        scan_initializer(decl, ctx, value, &qn);
     }
 }
 
-/// Scans an object-literal `const` value for call sites inside its member
-/// bodies, keyed under the enclosing const's QN (issue #142). A `method_definition`
-/// (`{ get(url) { fetch(url); } }`) has its body scanned; a `pair` whose value is
-/// an `arrow_function` (`{ post: (url) => send(url) }`) has the arrow's body
-/// scanned. A non-object value, or a pair with a non-arrow value, contributes
-/// nothing — the const itself is not a caller of the values it merely holds.
-///
-/// pre: `value` is the declarator's value node; `const_qn` is the const's QN.
-/// post: for each object-literal method/arrow-property body, `ts_walk_calls`
-///       emits its `CallSite` + `Defines` + `Calls` under `const_qn`. No-op when
-///       `value` is not an object literal.
-fn scan_object_literal_calls(
-    spec: &LangSpec,
-    tf: &TsFamilySpec,
-    ctx: &mut WalkCtx,
-    value: Node,
-    const_qn: &str,
-) {
+/// Scans the body of an arrow, an initializer call (including nested calls)
+/// or an object literal's member bodies. Each belongs to the declarator.
+fn scan_initializer(decl: &ValueDecl<'_>, ctx: &mut WalkCtx, value: Node, qn: &str) {
+    let spec = decl.spec;
+    let tf = decl.tf;
+    if kind_in(tf.arrow_kinds, value.kind()) {
+        if let Some(body) = spec.body_field.and_then(|f| value.child_by_field_name(f)) {
+            ts_walk_calls(spec, ctx, body, qn);
+        }
+        return;
+    }
+    if kind_in(spec.call_node_kinds, value.kind()) {
+        ts_walk_calls(spec, ctx, value, qn);
+        return;
+    }
+    // Only methods and arrow-property bodies within object literals (#142).
     if !kind_in(tf.object_literal_kinds, value.kind()) {
         return;
     }
@@ -385,7 +378,7 @@ fn scan_object_literal_calls(
         let k = child.kind();
         if kind_in(tf.method_def_kinds, k) {
             if let Some(body) = spec.body_field.and_then(|f| child.child_by_field_name(f)) {
-                ts_walk_calls(spec, ctx, body, const_qn);
+                ts_walk_calls(spec, ctx, body, qn);
             }
         } else if kind_in(tf.pair_kinds, k) {
             let arrow = child
@@ -393,7 +386,7 @@ fn scan_object_literal_calls(
                 .filter(|v| kind_in(tf.arrow_kinds, v.kind()));
             if let Some(arrow) = arrow {
                 if let Some(body) = spec.body_field.and_then(|f| arrow.child_by_field_name(f)) {
-                    ts_walk_calls(spec, ctx, body, const_qn);
+                    ts_walk_calls(spec, ctx, body, qn);
                 }
             }
         }

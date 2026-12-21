@@ -143,19 +143,13 @@ pub fn prepare(args: &PrdInputArgs, prepared_at: String) -> Result<PrdInputOutco
 
     let store = GraphStore::open_or_create(&args.graph_path)?;
     let stats = collect_graph_stats(&store);
-    // A feature title is a truncated copy and can cut an identifier in half.
-    let title = if args.feature_description.is_some() {
-        ""
-    } else {
-        &summary.title
-    };
     let (
         MatchOutcome {
             matched,
             candidates,
         },
         search_backend,
-    ) = resolve_and_match(&store, args, title, &summary.description)?;
+    ) = resolve_and_match(&store, args, &summary)?;
     // Impacted communities/processes are derived ONLY from trustworthy
     // matches — folding in lexical-only candidates would leak the same
     // false-positive grounding into the impact-analysis fields (issue #14).
@@ -224,11 +218,21 @@ fn resolve_search_backend(graph_path: &Path) -> (Option<PathBuf>, &'static str) 
 fn resolve_and_match(
     store: &GraphStore,
     args: &PrdInputArgs,
-    title: &str,
-    description: &str,
+    summary: &FindingSummary,
 ) -> Result<(MatchOutcome, &'static str), String> {
     let (search_index_dir, search_backend) = resolve_search_backend(&args.graph_path);
-    let outcome = matching::match_text(store, title, description, search_index_dir.as_deref())?;
+    // A feature title is a truncated copy and can cut an identifier in half.
+    let title = if args.feature_description.is_some() {
+        ""
+    } else {
+        &summary.title
+    };
+    let outcome = matching::match_text(
+        store,
+        title,
+        &summary.description,
+        search_index_dir.as_deref(),
+    )?;
     Ok((outcome, search_backend))
 }
 

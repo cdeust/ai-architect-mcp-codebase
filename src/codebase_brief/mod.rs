@@ -246,6 +246,10 @@ fn build_focus(
             return (BriefFocus::default(), backend);
         }
     };
+    (focus_from_matches(store, &outcome), backend)
+}
+
+fn focus_from_matches(store: &GraphStore, outcome: &matching::MatchOutcome) -> BriefFocus {
     let targets: Vec<(String, String)> = outcome
         .matched
         .iter()
@@ -283,20 +287,17 @@ fn build_focus(
     let cochange_total = cochange_partners.len();
     cochange_partners.truncate(MAX_COCHANGE_PARTNERS);
 
-    (
-        BriefFocus {
-            intent_present: true,
-            matched_total: matched_symbols.len(),
-            matched_symbols,
-            candidate_total: candidate_symbols.len(),
-            candidate_symbols,
-            impacted_communities,
-            impacted_processes,
-            cochange_total,
-            cochange_partners,
-        },
-        backend,
-    )
+    BriefFocus {
+        intent_present: true,
+        matched_total: matched_symbols.len(),
+        matched_symbols,
+        candidate_total: candidate_symbols.len(),
+        candidate_symbols,
+        impacted_communities,
+        impacted_processes,
+        cochange_total,
+        cochange_partners,
+    }
 }
 
 fn symbol_hit(sym: &MatchedSymbol, lines: &BTreeMap<String, u32>) -> BriefSymbolHit {

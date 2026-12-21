@@ -200,9 +200,10 @@ impl References {
             } else {
                 &r.paths
             };
+            let scope = r.qualified().map_or(Scope::Files(paths), Scope::Qualified);
             let mut rows = Vec::new();
             for &label in SEARCHABLE_LABELS {
-                rows.extend(declarations(store, label, r.name(), r.qualified(), paths)?);
+                rows.extend(declarations(store, label, r.name(), scope)?);
                 if rows.len() > 1 {
                     break;
                 }
@@ -257,24 +258,31 @@ fn strings(paths: &[String]) -> Value {
     )
 }
 
+#[derive(Clone, Copy)]
+enum Scope<'a> {
+    Qualified(&'a str),
+    Files(&'a [String]),
+}
+
 // Two rows suffice to disprove uniqueness. Never use a ranked top-k to
 // decide whether another declaration exists outside that window.
 fn declarations(
     store: &GraphStore,
     label: &'static str,
     name: &str,
-    qualified: Option<&str>,
-    paths: &[String],
+    scope: Scope<'_>,
 ) -> Result<Vec<Declaration>, String> {
     let mut params = vec![("name", Value::String(name.into()))];
-    let scope = if let Some(qn) = qualified {
-        params.push(("qn", Value::String(qn.into())));
-        "AND n.qualified_name = $qn"
-    } else if !paths.is_empty() {
-        params.push(("paths", strings(paths)));
-        "AND split_part(n.qualified_name, '::', 1) IN $paths"
-    } else {
-        ""
+    let scope = match scope {
+        Scope::Qualified(qn) => {
+            params.push(("qn", Value::String(qn.into())));
+            "AND n.qualified_name = $qn"
+        }
+        Scope::Files([]) => "",
+        Scope::Files(paths) => {
+            params.push(("paths", strings(paths)));
+            "AND split_part(n.qualified_name, '::', 1) IN $paths"
+        }
     };
     let query = format!(
         "MATCH (n:{label}) WHERE n.name = $name {scope} RETURN n.id,n.qualified_name LIMIT 2"
@@ -316,7 +324,7 @@ fn call_owner(
     let Some((_, symbol)) = qn.rsplit_once("::") else {
         return Ok(None);
     };
-    let mut owners = declarations(store, "Constant", symbol, Some(qn), paths)?;
+    let mut owners = declarations(store, "Constant", symbol, Scope::Qualified(qn))?;
     Ok(if owners.len() == 1 {
         owners.pop()
     } else {
