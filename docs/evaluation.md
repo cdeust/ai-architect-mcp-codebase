@@ -71,8 +71,9 @@ not been reproduced by a script in this repository.
 
 ## Indexing cost on a real repository
 
-Issue #448. Measured on 2026-11-10 at main `72bc505`, one run per row (n=1,
-no variance estimate), on a Linux x86_64 cloud container (4 vCPU Intel Xeon
+Issue #448. The baseline comes from 2026-11-10 at main `72bc505`, with one
+run per row (n=1, no variance estimate). Only the default node count has
+been updated. The baseline used a Linux x86_64 cloud container (4 vCPU Intel Xeon
 @ 2.10 GHz, 15 GiB RAM), rustc 1.95.0, release build with lbug 0.21.2 built
 from source (`LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1`, as in
 `ci.json`). Corpus: django tag `5.1.3` (commit `69bf08e3`, 6,824 tracked
@@ -80,10 +81,19 @@ files, of which `index_codebase` reported 6,748 as indexed), shallow clone.
 
 | `full_ast` | Wall time | Peak RSS | Graph on disk | Nodes | Edges |
 |---|---:|---:|---:|---:|---:|
-| `false` (default) | 53 s | 533 MiB | 111 MiB | 219,874 | 219,318 |
+| `false` (default) | 53 s | 533 MiB | 111 MiB | 219,875 | 219,318 |
 | `true` | 747 s | 1,531 MiB | 1,091 MiB | 4,270,311 | 4,266,921 |
 
-The full-AST layer adds 4,050,437 nodes, 94.9 % of the `true` graph:
+The default node count reflects the [2026-12-21 Linux run at `6c9d414`](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/50875309518/job/157048843064).
+It indexed 6,748 files with 219,875 nodes and 219,318 edges in 29 s
+(528 MiB peak RSS, 109 MiB on disk). The resource baselines above are unchanged.
+On the same corpus, `query_graph` found 156,156 `CallSite` nodes with v0.15.0
+and 156,157 with `6c9d414`. Both graphs contain the `dynamicModule` constant.
+The latter also records the [dynamic import in its initializer](https://github.com/django/django/blob/69bf08e3a32492998871eb91ad84b3c8d8117180/tests/staticfiles_tests/project/documents/cached/module.js#L14)
+as a call site.
+
+At `72bc505` the default graph had 219,874 nodes. The full-AST layer added
+4,050,437 nodes, 94.9 % of the `true` graph, comprising
 4,047,603 `AstNode` rows (94.8 %) and 2,834 `FileContent` rows, counted with
 `query_graph` (`MATCH (n:AstNode) RETURN count(n)`). The `AstNode` share
 matches the 94.7 % the 2026-10-10 audit found on release v0.14.0 (macOS

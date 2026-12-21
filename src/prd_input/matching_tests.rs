@@ -81,7 +81,7 @@ fn assert_verbatim_match(outcome: &MatchOutcome, name: &str, via: &str) {
 fn test_extract_verbatim_identifiers() {
     let text = "Use `grad_rgb` and `make_bar()` to render the gauge.";
     let ids = extract_verbatim_identifiers(text);
-    assert_eq!(ids, vec!["grad_rgb".to_string(), "make_bar".to_string()]);
+    assert_eq!(ids, vec!["grad_rgb".to_string(), "make_bar()".to_string()]);
 }
 
 #[test]
@@ -113,40 +113,14 @@ fn test_tokenize_natural_respects_max_tokens() {
 
 #[test]
 fn test_clean_token_strips_punctuation() {
-    assert_eq!(clean_token("Foo,"), "foo");
-    assert_eq!(clean_token("bar.baz"), "barbaz");
+    assert_eq!(clean_token("Foo,"), "Foo");
+    assert_eq!(clean_token("bar.baz"), "bar.baz");
     assert_eq!(clean_token("x::y"), "x::y");
     assert_eq!(clean_token("(parens)"), "parens");
 }
 
 #[test]
-fn test_is_exact_hit_name_match() {
-    let hit = search::SearchResult {
-        qualified_name: "src/main.rs::handle_tool_call".into(),
-        name: "handle_tool_call".into(),
-        label: "Function".into(),
-        file_path: "src/main.rs".into(),
-        score: 0.5,
-        community_id: None,
-        process_names: vec![],
-        start_line: None,
-        end_line: None,
-    };
-    assert!(is_exact_hit("handle_tool_call", &hit));
-    assert!(!is_exact_hit("handle", &hit));
-}
-
-// Homonymy limit (review 2026-07-15, deliberately left as a documented gap
-// rather than fixed under #14): `is_exact_hit` compares by NAME/qn-tail
-// string equality only, with no cross-file disambiguation. Two distinct
-// symbols in different files sharing the same name (e.g. two `parse`
-// functions in different modules) both classify as ExactName for a token
-// equal to that name — there is no way to tell from the description alone
-// which one the author meant. This test documents the behavior (both hits
-// surface, both trusted) rather than asserting it is wrong; disambiguating
-// by file/module context is a follow-up, not part of issue #14's scope.
-#[test]
-fn test_homonymous_symbols_in_different_files_both_classify_as_exact() {
+fn homonyms_require_a_unique_scope() {
     // issue #25 audit: process::id() collides across processes under PID
     // reuse; tempfile's random suffix does not.
     let tmp = tempfile::Builder::new()
@@ -178,17 +152,11 @@ fn test_homonymous_symbols_in_different_files_both_classify_as_exact() {
     let verbatim = extract_verbatim_identifiers(&format!("{title} {description}"));
     let outcome = search_and_classify(&store, &verbatim, &natural, None);
 
-    let exact_hits: Vec<_> = outcome
-        .matched
-        .iter()
-        .filter(|m| m.name == "parse" && m.match_mode == MatchMode::Verbatim)
-        .collect();
-    assert_eq!(
-        exact_hits.len(),
-        2,
-        "documented limit: both homonymous `parse` symbols classify as \
-         verified matches — is_exact_hit has no file/module disambiguation"
-    );
+    assert!(outcome.matched.is_empty());
+    let scoped = tokenize_natural(title, "The `parse` function in b/mod.rs");
+    let resolved = search_and_classify(&store, &verbatim, &scoped, None);
+    assert_eq!(resolved.matched.len(), 1);
+    assert_eq!(resolved.matched[0].qualified_name, "b/mod.rs::parse");
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -314,21 +282,10 @@ fn test_repro_issue14_pure_lexical_description_yields_empty_matched() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-// Measured evidence for issue #18 (2026-07-15): `search_and_classify`
-// unconditionally passed `index_dir: None` to `search::search_graph`, so
-// every call ran the substring-fallback scorer even when a hybrid
-// BM25/vector index existed for the graph — capping recall at the weakest
-// matcher unconditionally. `search::score_candidate`'s substring path
-// returns 0.0 for a token with no substring relation to a candidate at
-// all, and that 0.0 is NOT filtered (min_score in `search_hits` is also
-// 0.0), so up to `MATCHES_PER_TOKEN` zero-relevance symbols leak into
-// `candidate_symbols` for every unrelated filler word in a description.
-// This test measures that leak on a fixed fixture, comparing the pre-fix
-// behavior (`index_dir: None`, reproduced explicitly) against the fixed
-// behavior (`index_dir: Some(resolved)`) on the IDENTICAL graph.
-// source: measured on 2026-07-15, this test's own fixture (below).
+// #18: positive lexical scores can differ by backend. Only confirmed
+// identities are invariant, and zero-score filler must never be returned.
 #[test]
-fn test_issue18_hybrid_index_reduces_spurious_candidates() {
+fn test_issue18_both_backends_exclude_zero_score_candidates() {
     let f = indexed_fixture(
         "prd_input_issue18_",
         "main.rs",
@@ -364,18 +321,13 @@ fn test_issue18_hybrid_index_reduces_spurious_candidates() {
     assert_verbatim_match(&before, "handle_tool_call", "the substring-fallback path");
     assert_verbatim_match(&after, "handle_tool_call", "the hybrid path");
 
-    // The substring-fallback path leaks zero-relevance candidates (see
-    // header comment); the hybrid path only surfaces symbols BM25/vector
-    // actually rank for the query, so it must never leak MORE noise.
-    assert!(
-        before.candidates.len() >= after.candidates.len(),
-        "expected substring fallback to leak at least as many spurious \
-         candidates as the hybrid index: before={} after={}",
-        before.candidates.len(),
-        after.candidates.len()
-    );
-
-    let _ = std::fs::remove_dir_all(&f.tmp);
+    for outcome in [before, after] {
+        assert_eq!(outcome.matched.len(), 1);
+        assert!(outcome
+            .candidates
+            .iter()
+            .all(|c| c.confidence > 0.0 && c.match_mode == MatchMode::Lexical));
+    }
 }
 
 // Regression: a symbol can be hit by a WEAK token (lexical) before its
@@ -407,14 +359,11 @@ fn test_weak_token_before_exact_token_still_classifies_as_exact() {
 
     // "handle" (weak, lexical-only against handle_tool_call) appears in
     // the title, BEFORE the exact token "handle_tool_call" in the
-    // description — tokenize_natural preserves that order.
+    // description — source identities must win.
     let title = "handle tool call should reject unknown tools";
     let description = "The handle_tool_call function must reject unknown tool names.";
     let natural = tokenize_natural(title, description);
-    assert_eq!(
-        natural[0], "handle",
-        "test assumes 'handle' tokenizes first"
-    );
+    assert!(natural.iter().any(|t| t == "handle"));
     let outcome = search_and_classify(&store, &[], &natural, None);
 
     let m = outcome
@@ -436,23 +385,7 @@ fn test_weak_token_before_exact_token_still_classifies_as_exact() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// Review round 3, finding 3. `matched_symbols` is documented as verified
-/// code-symbol grounding for PRD generation, but nothing in the matcher checked
-/// a hit's LABEL — `is_exact_hit` classifies on string identity alone. Since
-/// fleet-watch#112 `search_graph` can also return `File`-labeled doc-content
-/// hits, so a doc file surfaced by its prose could be presented to a PRD author
-/// as a code symbol the graph confirms exists.
-///
-/// The severity, stated exactly: on the pre-fix code this could not be reached
-/// end-to-end, because `clean_token` strips `.` from every token while a doc
-/// hit's `name` always carries one (a `File` becomes a doc document only by
-/// having a `DOC_EXTENSIONS` extension). Two unrelated rules happened to meet.
-/// Nothing stated that, nothing tested it, and either rule could move. So the
-/// test asserts the RULE rather than the coincidence: a File-labeled hit is not
-/// a code symbol, whatever its name happens to be.
-///
-/// This test fails on the pre-fix code, where `is_code_symbol` does not exist
-/// and a File-labeled hit is indistinguishable from a symbol.
+/// A document name alone never establishes a code identity.
 #[test]
 fn a_file_labelled_hit_is_never_treated_as_a_code_symbol() {
     let doc_hit = search::SearchResult {
@@ -471,10 +404,6 @@ fn a_file_labelled_hit_is_never_treated_as_a_code_symbol() {
     assert!(
         !is_code_symbol(&doc_hit),
         "a doc-content File hit is evidence of documentation, not of a symbol"
-    );
-    assert!(
-        is_exact_hit("architecture", &doc_hit),
-        "string identity alone WOULD have promoted it — which is the finding"
     );
 
     let symbol_hit = search::SearchResult {

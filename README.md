@@ -532,20 +532,21 @@ repository yet. No energy or CO2 figure is derived either, because this
 repository measures no joules and a token count does not convert to
 watt-hours.
 
-On the server side, indexing has a cost of its own. Indexing django 5.1.3
-(6,748 files indexed) from scratch, measured once on 2026-11-10 at `72bc505`
-on a 4-vCPU Linux x86_64 container:
+Indexing Django 5.1.3 from scratch covers 6,748 files. The default node
+count was verified on 2026-12-21 at `6c9d414`. The resource measurements
+and full-AST row come from one run per mode on 2026-11-10 at `72bc505`
+on a 4-vCPU Linux x86_64 container.
 
 | `full_ast` | Wall time | Peak RSS | Graph on disk | Nodes |
 |---|---:|---:|---:|---:|
-| `false` (default) | 53 s | 533 MiB | 111 MiB | 219,874 |
+| `false` (default) | 53 s | 533 MiB | 111 MiB | 219,875 |
 | `true` | 747 s | 1,531 MiB | 1,091 MiB | 4,270,311 |
 
-The optional full syntax tree is 94.9 % of the nodes, which is why it is off
-by default ([docs/configuration.md](docs/configuration.md#full-syntax-tree-full_ast)).
-These are single runs on one machine. The `e2e` job re-runs the `false` row on
-every pull request (`scripts/check_index_cost.py`): the node count must match
-exactly, and wall time, peak RSS and graph size must stay under twice the
+At `72bc505` the optional full syntax tree accounted for 94.9 % of the nodes,
+which is why it is off by default ([docs/configuration.md](docs/configuration.md#full-syntax-tree-full_ast)).
+The `e2e` job re-runs the `false` row on every pull request with
+`scripts/check_index_cost.py`. The node count must match exactly.
+Wall time, peak RSS and graph size must stay under twice the
 figures above. The `true` row is not re-run. Tree-sitter
 extracts structure without a model, and `index_codebase` is incremental by
 default.
