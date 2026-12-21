@@ -10,6 +10,34 @@ The ordinary review reads a PR event. The resolver also searches for a review
 whose workflow head is the PR head. A default-branch review has a different
 workflow head, so changing only the trigger would leave the PR on hold.
 
+## Read-only entry points
+
+The renderer can call the following functions from trusted source. Pass
+the resolver's existing `_source_run` and GitHub REST adapter. Its `request`
+and `records` methods need GET only. Treat **any** exception as a hold.
+
+- `review_budget(event, repository, api, _source_run, review_id)` takes the
+  Pipeline completion event and the new review's own run ID. It checks the
+  active first attempt, replays the Pipeline, inventories both review routes
+  and returns the ordinary `ci_review_budget.decide` result. Only the exact
+  string `"false"` in `skip` permits dispatch. Recheck the attempt at the model
+  job too, since a failed-job retry can omit the budget job.
+- `resolve_review(event, repository, api, _source_run)` takes the trusted
+  review completion event. It loads the Pipeline identified by the run name,
+  verifies the jobs on that attempt, rechecks PR eligibility and budget, and
+  requires a unique successful approve. Its `Request` identifies the PR,
+  tested head and Pipeline attempt. The caller still enforces the protected
+  checks, rereads the PR and uses the existing expected-head merge and
+  confirmation code. Never use the review workflow's main SHA as the PR SHA.
+
+The adapters read unfiltered pages with a consistent count and unique run
+IDs. [GitHub limits filtered run searches](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)
+so a filter could hide older rounds. This is a conservative first integration.
+Competing trusted runs for the same head hold even when the second one
+skipped. A skipped ordinary Dependabot run counts as zero. An ambiguous
+association or incomplete inventory holds. Route serialization remains a
+renderer requirement because REST reads cannot lock concurrent runs.
+
 ## Proposed renderer contract
 
 Update the shared `zetetic-team-subagents` review assets and
@@ -24,29 +52,25 @@ maintainers to edit the template. The portable checks in
    PR caches, load artifacts, check out a PR or execute a changed action.
    Bind the run name to the triggering Pipeline's GitHub metadata in the
    exact form `Actions review #<PR> <head SHA> <Pipeline ID>.<attempt>`.
-2. Run the resolver's `_source_run` with read permissions. It fetches the
+2. Call `review_budget` with read permissions. The resolver's `_source_run` fetches the
    current Pipeline attempt, checks its jobs and computes `reduced_matrix`.
    Give that result to `admit`. A missing or ambiguous PR association holds.
    The signed single commit must modify existing workflow files only. The
    immutable commit's complete file count must match the open PR. This
    admits review of a change to the review workflow itself. The proposed
    workflow never supplies the reviewer's instructions.
-3. Before any model call, combine successful review records for the same PR
-   across both routes, deduplicate by run ID and call `ci_review_budget.decide`
-   once. Preserve the three-round cap and owner label. Account for older
-   heads using their original run identities. Refuse an incomplete history,
-   a pending review or an already reviewed head. Block review reruns at the
-   model job itself, including retries of failed jobs that skip budget setup.
+3. Use the same budget in both workflows. The Actions adapter counts prior
+   successes from both routes. The ordinary workflow still needs a renderer
+   change to read trusted-route history as well. Serialize before admission.
 4. Only after admission, supply the complete diff at that immutable SHA as
    data to a read-only reviewer. No repository write token or shell tools.
    Hold if completeness cannot be proved. A separate trusted publisher with
    no model credential validates the structured verdict and emits exactly one
    successful verdict step. Use the job and step names checked by `receipt`.
 5. Render both the wake-up and post-merge workflows to recognize this
-   default-branch completion. Re-read the exact triggering Pipeline through
-   `_source_run`, repeat `admit`, and read the review by its numeric ID with
-   `receipt`. Require the most recent review of this head, a unique approve,
-   the existing protected checks and the usual expected-head merge guard.
+   default-branch completion. Call `resolve_review` before using its
+   Pipeline and PR identity with the existing protected checks and
+   expected-head merge guard.
    A block, missing field, API failure or mismatch holds the merge. Never
    fall back to an older approve. Keep `.github/` excluded from low risk.
 
