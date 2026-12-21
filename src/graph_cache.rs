@@ -325,6 +325,17 @@ pub fn open_cached(path: &Path) -> Result<Rc<GraphStore>, String> {
     CACHE.with(|cache| GraphCache::get(cache, path))
 }
 
+/// Whether the legacy cache owns a write-capable handle. A separate sealed
+/// evidence reader refuses rather than taking over or checkpointing this handle.
+pub(crate) fn has_open_handle(path: &Path) -> bool {
+    let key = cache_key(path);
+    CACHE.with(|cache| {
+        cache
+            .try_borrow()
+            .map_or(true, |state| state.entries.contains_key(&key))
+    })
+}
+
 /// Release this server thread's own handles once the stdio loop has stopped.
 /// The normal database destructor checkpoints the graph. Defer neither that
 /// work nor the release of its C++ dependencies to thread-local teardown.

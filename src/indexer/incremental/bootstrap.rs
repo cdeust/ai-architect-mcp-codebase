@@ -75,6 +75,7 @@ pub fn fill_after_bootstrap(
     store.require_ts_import_columns()?;
     store.require_http_contract_columns()?;
     store.require_crate_evidence_metadata()?;
+    crate::indexer::require_path_identity(&store)?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;
     let walk_opts = WalkOptions {

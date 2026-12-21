@@ -9,3 +9,7 @@ src/wiki/testdata/*.json text eol=lf
 # byte with their digests and with what scripts/codebase_diagrams.py writes.
 docs/diagrams/** text eol=lf
 /README.md text eol=lf
+
+# Supplied compiler facts are pinned and read byte for byte (including on Windows).
+/scripts/fixtures/jhipster-http/*.json text eol=lf
+/scripts/fixtures/jhipster-http/*.jsonl text eol=lf

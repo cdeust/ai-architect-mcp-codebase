@@ -468,12 +468,9 @@ fn filter_keeps(filter: Language, ext: &str) -> bool {
 
 /// The walk-root-relative, forward-slash path of `path` — shared by the
 /// `exclude_dirs` relative-path match and the coverage-report rel key.
-/// Mirrors `light_link::rel_id`'s `\`->`/` normalization.
+/// Uses the same key as the manifest and graph.
 fn dir_rel(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
+    super::path_identity::repo_key(root, path)
 }
 
 mod policy;

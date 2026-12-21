@@ -27,6 +27,7 @@ mod clustering;
 mod cochange;
 #[allow(unused_imports)]
 mod codebase_brief;
+mod compiler_http;
 mod doc_claims;
 mod epistemic;
 mod git_diff;

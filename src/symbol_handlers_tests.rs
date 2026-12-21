@@ -15,6 +15,9 @@ use super::*;
 use crate::indexer;
 use std::fs;
 
+#[path = "symbol_handlers_path_form_tests.rs"]
+mod path_form;
+
 const F_MAIN: &str = r#"
 use crate::svc;
 fn main() { let _ = svc::run_a(); }

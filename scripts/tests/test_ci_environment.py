@@ -98,13 +98,114 @@ class EnvironmentTests(unittest.TestCase):
     def test_windows_starts_the_exe_it_built(self):
         result = self.run_shell(
             "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
-            'cargo() { :; }; python3() { printf "%s\\n" "$*"; }; main'
+            'cargo() { printf "cargo %s\\n" "$*"; }; '
+            'python3() { printf "%s\\n" "$*"; }; '
+            'probe_windows_compiler_http() { printf "jhipster %s\\n" "$*"; }; main'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout.splitlines(),
-            ["scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe"],
+            [
+                "cargo test --release --locked --test repo_path_identity --test artifact_bootstrap",
+                "cargo test --release --locked --bin ai-architect-mcp-codebase repo_path_form",
+                "cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
+                "scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe",
+                "scripts/portable_warm_index.py --binary target/release/ai-architect-mcp-codebase.exe --scratch /unused --require-windows",
+                "jhipster target/release/ai-architect-mcp-codebase.exe /unused",
+            ],
         )
+
+    def test_windows_rust_compatibility_failure_stops_before_mcp_witnesses(self):
+        result = self.run_shell(
+            'CI_OS=windows; CI_WORK=/unused; '
+            'prepare_windows_openssl() { export RUSTFLAGS="-L native=/unused/shim"; }; '
+            'cargo() { '
+            '[ "$RUSTFLAGS" = "-L native=/unused/shim" ] || return 65; '
+            '[ "$1" = test ] && return 76; echo UNEXPECTED; }; '
+            'python3() { printf "%s\\n" "$*"; }; '
+            'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
+        )
+        self.assertEqual(result.returncode, 76)
+        self.assertEqual(result.stdout, "")
+
+    def test_windows_handler_compatibility_failure_stops_before_build_and_probes(self):
+        result = self.run_shell(
+            'CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; '
+            'cargo() { '
+            '[ "$1" = test ] || { echo UNEXPECTED; return 65; }; '
+            '[ "$*" != "test --release --locked --bin ai-architect-mcp-codebase repo_path_form" ] '
+            '|| return 77; }; '
+            'python3() { echo UNEXPECTED; }; '
+            'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
+        )
+        self.assertEqual(result.returncode, 77)
+        self.assertEqual(result.stdout, "")
+
+    def test_windows_warm_probe_failure_stops_before_fetching_jhipster(self):
+        result = self.run_shell(
+            "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
+            'cargo() { :; }; '
+            'python3() { [ "$1" != scripts/portable_warm_index.py ] || return 74; }; '
+            'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
+        )
+        self.assertEqual(result.returncode, 74)
+        self.assertNotIn("UNEXPECTED", result.stdout)
+
+    def test_windows_compiler_http_failure_fails_the_probe(self):
+        result = self.run_shell(
+            "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
+            'cargo() { :; }; python3() { :; }; '
+            'probe_windows_compiler_http() { return 73; }; main'
+        )
+        self.assertEqual(result.returncode, 73)
+
+    def test_windows_compiler_http_fetches_only_the_pinned_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.run_shell(
+                'git() { printf "git %s\\n" "$*"; }; '
+                'python3() { printf "python3 %s\\n" "$*"; }; '
+                'probe_windows_compiler_http "/target example.exe" "$1"',
+                directory,
+            )
+        snapshot = "cd6f935f6733d51b7051d1f50d418263ebc0dcd2"
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 4, result.stdout)
+        self.assertIn(f"https://github.com/jhipster/jhipster-sample-app.git {snapshot}", lines[1])
+        self.assertIn(f"-c core.autocrlf=false -c core.longpaths=true checkout -q --detach {snapshot}", lines[2])
+        self.assertIn("scripts/smoke_jhipster_http.py --require-windows /target example.exe", lines[3])
+
+    def test_windows_text_attributes_preserve_compiler_offsets(self):
+        # #638. A clean checkout can differ from the blob under native CRLF.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-C", directory, *args], text=True,
+                ).strip()
+
+            git("init", "-q")
+            git("config", "core.autocrlf", "false")
+            git("config", "core.eol", "lf")
+            (root / ".gitattributes").write_bytes(b"*.ts text\n*.java text\n*.cmd text eol=crlf\n")
+            names = ("client.ts", "handler.java", "build.cmd")
+            for name in names:
+                data = b"first\r\nsecond\r\n" if name.endswith(".cmd") else b"first\nsecond\n"
+                (root / name).write_bytes(data)
+            git("add", ".gitattributes", *names)
+            commit = git("-c", "user.name=fixture", "-c", "user.email=test@example.org",
+                         "commit-tree", git("write-tree"), "-m", "text attributes")
+            git("read-tree", "--empty")
+            for name in (".gitattributes", *names):
+                (root / name).unlink()
+            git("config", "core.eol", "crlf")
+            result = self.run_shell('checkout_compiler_sources "$1" "$2"', directory, commit)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git("status", "--porcelain"), "")
+            for name in names[:2]:
+                self.assertEqual((root / name).read_bytes(), b"first\nsecond\n")
+            self.assertEqual((root / "build.cmd").read_bytes(), b"first\r\nsecond\r\n")
 
     def test_a_binary_that_does_not_start_fails_the_probe(self):
         result = self.run_shell(

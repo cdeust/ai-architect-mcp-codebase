@@ -169,12 +169,20 @@ fn scope(reaches: &BTreeSet<Reach>, compiled_out: bool) -> FileCfg {
 }
 
 fn id_of(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
+    super::path_identity::file_key(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn repo_compat_file_scope_keeps_unix_backslash_distinct_from_a_nested_key() {
+        let literal = r"src\gate.rs";
+        assert_eq!(id_of(Path::new(literal)), literal);
+        assert_eq!(id_of(Path::new("src/gate.rs")), "src/gate.rs");
+    }
 
     fn reached(module_path: &str, gate: &str, truth: u8) -> Reach {
         Reach {
