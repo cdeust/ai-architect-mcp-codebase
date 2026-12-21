@@ -74,6 +74,8 @@ pair from the Codebase release's tag and its `Cargo.lock` entry for `lbug`, as
 in the v0.15.0 example below. Set `NOMINMAX` explicitly when that release locks
 lbug 0.23.1; the definition is also safe with the older wrapper. Do not select
 0.23.1 for a Codebase release whose lockfile names a different engine.
+With lbug 0.24.0, the [Rust wrapper](https://docs.rs/crate/lbug/0.24.0/source/build.rs#740)
+defines `NOMINMAX` for its C++ shim. No project-wide `CL` override is needed.
 
 ```powershell
 $codebaseVersion = '0.15.0'
@@ -368,6 +370,33 @@ async with MCPServerStdio(
 ) as server:
     agent = Agent(name="Assistant", mcp_servers=[server])
 ```
+
+## Upgrading a development index from LadybugDB 0.23.1 to 0.24.0
+
+Stop all processes using the index. Make a cold backup of the entire output
+directory, including the graph, manifests, search index and sidecars. Preserve
+the original runtime traces separately. Open a separate copy first.
+
+[LadybugDB 0.24.0](https://github.com/LadybugDB/ladybug/blob/v0.24.0/src/include/storage/storage_version_info.h#L85-L97)
+reads format 53 and writes format 55. After a checkpoint, the
+[0.23.1 engine](https://github.com/LadybugDB/ladybug/blob/v0.23.1/src/include/storage/storage_version_info.h#L73-L84)
+cannot reopen the new format. To roll back, stop the new server, restore the
+whole backup into a clean directory and reopen it with the original binary.
+Replay any subsequent traces from their original source. Reindexing source
+alone loses runtime-only edges and observation counts.
+
+To check this boundary without touching an existing index, supply two trusted
+Codebase binaries built against the indicated versions and a private temporary
+directory. The witness builds a synthetic graph, checks static and runtime-only
+observations across restarts, requires the specific downgrade refusal, and
+verifies that the old binary can read a restored backup.
+
+```sh
+python3 -B scripts/verify_lbug_upgrade.py --old "$BINARY_0231" --new "$BINARY_0240" --scratch "$SCRATCH"
+```
+
+This check covers the stated pair only. The published v0.15.0 plugin used
+lbug 0.21.2. A direct upgrade from that version needs separate validation.
 
 ## Upgrading an existing LadybugDB graph from 0.22.3 to 0.23.1
 

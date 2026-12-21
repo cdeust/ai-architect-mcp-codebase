@@ -33,7 +33,7 @@ QUERIES = {
 
 
 class Server:
-    def __init__(self, binary, repo, scratch):
+    def __init__(self, binary, repo, scratch, *, profile="core"):
         home = scratch / "home"
         home.mkdir()
         env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
@@ -43,7 +43,7 @@ class Server:
         self.stderr = self.stderr_path.open("w+", encoding="utf-8")
         try:
             self.process = subprocess.Popen(
-                [str(binary), "--profile", "core", "--read-only-repo", "--state-dir", str(scratch)],
+                [str(binary), "--profile", profile, "--read-only-repo", "--state-dir", str(scratch)],
                 cwd=repo, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=self.stderr, text=True, encoding="utf-8"
             )
