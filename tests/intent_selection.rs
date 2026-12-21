@@ -1,4 +1,4 @@
-//! The expected paths and symbols come from the source fixtures, independently
+//! Regression coverage for #646 and #14. The expected paths and symbols come from the source fixtures, independently
 //! of the retriever. The same contract applies with and without a search index.
 mod common;
 use ai_architect_mcp::{
@@ -81,6 +81,9 @@ fn prose_and_unresolved_references_cannot_claim_impact() {
     let dir = fixture();
     for text in [
         "From the module. Status: ready",
+        "From the module (optional) before deployment.",
+        "Change PROJECT_ROOT in missing.ts, see noise.ts for examples.",
+        "Change PROJECT_ROOT in missing.ts and refer to noise.ts for examples.",
         "Make `ready` faster",
         "See missing.ts for PROJECT_ROOT",
         "Change PROJECT_ROOT in missing.ts. See noise.ts for examples.",
@@ -100,7 +103,7 @@ fn prose_and_unresolved_references_cannot_claim_impact() {
         "Change ./lib/entry.ts::ready()",
         "Use ready(arg) in lib/entry.ts.",
         "Use ready( arg ) in lib/entry.ts.",
-        "Use ready (arg) in lib/entry.ts.",
+        "Use `ready` (arg) in lib/entry.ts.",
     ] {
         assert_eq!(
             matches(&packet(&dir, text)),

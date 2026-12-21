@@ -13,7 +13,7 @@ Backticks, snake case, lower-to-upper transitions, calls and qualified names
 can identify a declaration. Plain words only produce lexical suggestions.
 The graph must confirm the spelling and a unique identity across searchable
 labels before any ranking cutoff. Use `path/to/file.ts::name` for an exact
-qualified name. Put a relative file path in the same sentence as an identifier
+qualified name. Put a relative file path in the same clause as an identifier
 to scope its lookup. A lone path can scope the whole description. Multiple
 matching declarations, an absent path or a path alone establish no identity.
 
@@ -27,7 +27,8 @@ these facts. Neither candidates nor missing facts contribute to impacts.
 
 This is a bounded syntax recognizer. It cannot interpret arbitrary language,
 infer a symbol from a file, or pair multiple names and files by the grammar
-of a sentence. Prefer explicit qualified names in that case. If more than
+of a sentence. Prefer explicit qualified names in that case. Use adjacent call syntax
+(`run(arg)`) or backticks. A space before a parenthesis can introduce prose. If more than
 32 distinct explicit tokens would discard scope, it abstains. The existing
 consumer byte and path checks remain independent.
 

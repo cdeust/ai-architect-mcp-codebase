@@ -48,6 +48,7 @@ pub(super) struct References {
 struct Request {
     token: String,
     paths: Vec<String>,
+    ambiguous_scope: bool,
     mode: MatchMode,
 }
 
@@ -76,21 +77,14 @@ impl References {
         let mut refs = Self::default();
         for line in title.lines().chain(description.lines()) {
             let mut clause = Vec::new();
-            let mut words = line.split_whitespace().peekable();
-            while let Some(raw) = words.next() {
+            for raw in line.split_whitespace() {
                 let quoted = raw.trim_matches(|c: char| c.is_ascii_punctuation() && c != '`');
                 let verbatim = quoted.starts_with('`') && quoted.ends_with('`');
-                let mut token = clean(raw);
-                if words.peek().is_some_and(|s| s.starts_with('('))
-                    && raw == token
-                    && !is_path(&token)
-                {
-                    token.push_str("()");
-                }
-                if !refs.add(token, verbatim, &mut clause) {
+                // Whitespace before '(' also introduces prose asides.
+                if !refs.add(clean(raw), verbatim, &mut clause) {
                     return Self::default();
                 }
-                if raw.ends_with(['.', '!', '?', ';']) {
+                if raw.ends_with(['.', '!', '?', ';', ',']) {
                     refs.scope(&clause);
                     clause.clear();
                 }
@@ -145,6 +139,7 @@ impl References {
             let req = Request {
                 token,
                 paths: Vec::new(),
+                ambiguous_scope: false,
                 mode,
             };
             if !req.name().is_empty()
@@ -162,10 +157,13 @@ impl References {
     // Bind only paths in the same clause. Repeated mentions accumulate
     // alternatives, so two actual homonyms leave the request ambiguous.
     fn scope(&mut self, clause: &[String]) {
+        let paths: Vec<_> = clause.iter().filter(|p| is_path(p)).collect();
         for r in &mut self.requests {
             if clause.contains(&r.token) {
-                for path in clause.iter().filter(|p| is_path(p)) {
-                    distinct(&mut r.paths, path);
+                match paths.as_slice() {
+                    [] => {}
+                    [path] => distinct(&mut r.paths, path),
+                    _ => r.ambiguous_scope = true,
                 }
             }
         }
@@ -192,7 +190,9 @@ impl References {
     pub fn resolve(&self, store: &GraphStore) -> Result<Vec<(SearchResult, MatchMode)>, String> {
         let mut hits = Vec::new();
         for r in &self.requests {
-            if r.paths.is_empty() && self.paths.len() > 1 && r.qualified().is_none() {
+            if r.qualified().is_none()
+                && (r.ambiguous_scope || (r.paths.is_empty() && self.paths.len() > 1))
+            {
                 continue;
             }
             let paths = if r.paths.is_empty() {
