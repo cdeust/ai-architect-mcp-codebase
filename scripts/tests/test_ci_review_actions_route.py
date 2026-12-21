@@ -178,6 +178,20 @@ class ActionsRouteTests(TestCase):
         self.api.ordinary[0]["conclusion"] = "skipped"
         self.assertEqual(self.resolve().head, HEAD)
 
+    def test_malformed_association_cannot_hide_a_pending_or_completed_review(self):
+        self.api.add_ordinary(5, HEAD)
+        row = self.api.ordinary[0]
+        for link in ({"number": "629"}, {"number": None}, {"number": True},
+                     {"number": 0}, {"number": -1}, {}, None):
+            for status, conclusion in (("queued", None), ("completed", "success")):
+                row.update(status=status, conclusion=conclusion, pull_requests=[link])
+                with self.subTest(link=link, status=status):
+                    self.api.run.update(status="completed", conclusion="success")
+                    with self.assertRaisesRegex(actions.Refused, "invalid ordinary PR association"):
+                        self.resolve()
+                    with self.assertRaisesRegex(actions.Refused, "invalid ordinary PR association"):
+                        self.budget()
+
     def test_rerun_or_unmatched_title_cannot_authorize_model_dispatch(self):
         for delta in ({"run_attempt": 2}, {"display_title": "Actions review #629"},
                       {"head_repository": {"full_name": "fork/repo"}}):

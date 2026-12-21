@@ -187,14 +187,17 @@ def _ordinary_record(request, branch, row, api):
     if row["status"] == "completed" and row["conclusion"] == "skipped":
         return None
     links = row["pull_requests"]
-    require(isinstance(links, list), "invalid ordinary PR association")
+    # Validate identity before filtering. A malformed number cannot establish
+    # that the review belongs to another PR.
+    require(isinstance(links, list)
+            and all(isinstance(link, dict) and positive(link.get("number")) for link in links),
+            "invalid ordinary PR association")
     if not links:
         require(row["head_branch"] != branch and row["head_sha"] != request.head,
                 "missing ordinary PR association")
     if not any(link["number"] == request.number for link in links):
         return None
-    require(len(links) == 1 and positive(links[0]["number"])
-            and links[0]["head"]["sha"] == row["head_sha"]
+    require(len(links) == 1 and links[0]["head"]["sha"] == row["head_sha"]
             and ci_review_budget.SHA.fullmatch(row["head_sha"])
             and row["event"] == "pull_request" and row["path"] == ".github/workflows/claude-review.yml"
             and row["repository"]["full_name"] == row["head_repository"]["full_name"]
