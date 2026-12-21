@@ -51,6 +51,16 @@ fn fixture() -> common::TestTempDir {
         ),
     )
     .unwrap();
+    fs::write(
+        src.join("lib/several.ts"),
+        concat!(
+            "import { locatePackage } from 'external';\n",
+            "export const A = locatePackage(url);\n",
+            "export const B = locatePackage(other);\n",
+            "export class Other { locatePackage() {} }\n",
+        ),
+    )
+    .unwrap();
     for n in 0..=ai_architect_mcp::prd_input::matching::MATCHES_PER_TOKEN {
         fs::write(src.join(format!("a{n}.ts")), "export function ready() {}").unwrap();
     }
@@ -99,6 +109,7 @@ fn prose_and_unresolved_references_cannot_claim_impact() {
         "Change `module` in missing.ts. See noise.ts for examples.",
         "Use locatePackage(url) in noise.ts. See lib/lookup.ts for examples.",
         "Use locatePackage(import.meta.url) in lib/mixed.ts.",
+        "Use locatePackage(url) in lib/several.ts.",
         "Use `project_root` in lib/entry.ts",
         "Add tests/future.ts and use unknownLibrary(url)",
     ] {

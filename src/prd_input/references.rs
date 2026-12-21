@@ -212,13 +212,15 @@ impl References {
                 continue;
             }
             if r.token.ends_with("()") && r.qualified().is_none() && !paths.is_empty() {
-                if let Some(owner) = call_owner(store, r.name(), paths)? {
-                    // A same-file method or type can share the imported
-                    // callee's name. Neither fact proves a link to it.
-                    if rows.is_empty() {
+                match call_owner(store, r.name(), paths)? {
+                    CallOwner::Absent => {}
+                    CallOwner::Unique(owner) if rows.is_empty() => {
                         hits.push((owner.hit(store), MatchMode::ExactName));
+                        continue;
                     }
-                    continue;
+                    // More than one owner or a competing declaration must
+                    // never be interpreted as absence of call evidence.
+                    _ => continue,
                 }
             }
             if let Some(row) = rows.pop() {
@@ -302,14 +304,16 @@ fn declarations(
         .collect())
 }
 
+enum CallOwner {
+    Absent,
+    Unique(Declaration),
+    Ambiguous,
+}
+
 /// A cited call can identify a local constant containing it. Verify the
 /// TypeScript call-site owner (TsConventions::call_entry) against an actual
 /// declaration. This asserts neither a local API nor a resolved call edge.
-fn call_owner(
-    store: &GraphStore,
-    name: &str,
-    paths: &[String],
-) -> Result<Option<Declaration>, String> {
+fn call_owner(store: &GraphStore, name: &str, paths: &[String]) -> Result<CallOwner, String> {
     let rows = store
         .query_prepared_params(
             "MATCH (c:CallSite) WHERE c.language = 'typescript' AND c.callee_name = $name AND split_part(c.id,'::',1) IN $paths
@@ -320,17 +324,18 @@ fn call_owner(
             ],
         )?
         .rows;
-    let [row] = rows.as_slice() else {
-        return Ok(None);
+    let qn = match rows.as_slice() {
+        [] => return Ok(CallOwner::Absent),
+        [row] => &row[0],
+        _ => return Ok(CallOwner::Ambiguous),
     };
-    let qn = &row[0];
     let Some((_, symbol)) = qn.rsplit_once("::") else {
-        return Ok(None);
+        return Ok(CallOwner::Ambiguous);
     };
-    let mut owners = declarations(store, "Constant", symbol, Scope::Qualified(qn))?;
-    Ok(if owners.len() == 1 {
-        owners.pop()
-    } else {
-        None
+    let owners = declarations(store, "Constant", symbol, Scope::Qualified(qn))?;
+    let mut owners = owners.into_iter();
+    Ok(match (owners.next(), owners.next()) {
+        (Some(owner), None) => CallOwner::Unique(owner),
+        _ => CallOwner::Ambiguous,
     })
 }
