@@ -827,9 +827,9 @@ dependencies = [
 
 [[package]]
 name = "lbug"
-version = "0.23.1"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ff2e8d286d37de0587741e3b4fb7e24092781c72e6154dacb65d76500dd3eb6"
+checksum = "e87d895af67b943c7296f58b4ecb5ac3aae1ab99f7e38441696daf797359bb64"
 dependencies = [
  "cmake",
  "cxx",
