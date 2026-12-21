@@ -349,7 +349,12 @@ fn emit_declarator(
             to_qualified_name: qn.clone(),
         });
         if let Some(v) = value {
-            scan_object_literal_calls(spec, tf, ctx, v, &qn);
+            if kind_in(spec.call_node_kinds, v.kind()) {
+                // Initializers such as outer(inner(url)) own both call sites.
+                ts_walk_calls(spec, ctx, v, &qn);
+            } else {
+                scan_object_literal_calls(spec, tf, ctx, v, &qn);
+            }
         }
     }
 }

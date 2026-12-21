@@ -45,7 +45,9 @@ mod lsp_resolver;
 mod macro_expansion;
 mod mcp_prompts;
 mod parser;
-mod prd_input;
+// Keep the same public matching helpers as the library crate. The server
+// uses the text entry point to retain sentence-local file references.
+pub mod prd_input;
 mod prd_validator;
 mod resolver;
 mod resolver_layers;

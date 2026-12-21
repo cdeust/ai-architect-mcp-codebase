@@ -239,11 +239,13 @@ fn build_focus(
         "substring_fallback"
     };
 
-    let verbatim = matching::extract_verbatim_identifiers(text);
-    let natural = matching::tokenize_natural("", text);
-    let outcome =
-        matching::search_and_classify(store, &verbatim, &natural, search_index_dir.as_deref());
-
+    let outcome = match matching::match_text(store, "", text, search_index_dir.as_deref()) {
+        Ok(result) => result,
+        Err(err) => {
+            eprintln!("codebase brief: cannot verify references: {err}");
+            return (BriefFocus::default(), backend);
+        }
+    };
     let targets: Vec<(String, String)> = outcome
         .matched
         .iter()
