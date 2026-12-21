@@ -34,8 +34,12 @@ The adapters read unfiltered pages with a consistent count and unique run
 IDs. [GitHub limits filtered run searches](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)
 so a filter could hide older rounds. This is a conservative first integration.
 Competing trusted runs for the same head hold even when the second one
-skipped. A skipped ordinary Dependabot run counts as zero. An ambiguous
-association or incomplete inventory holds. Route serialization remains a
+skipped. A skipped ordinary Dependabot run counts as zero. Even when GitHub
+reports a successful ordinary run, a completed skipped model spends no round
+if its budget was skipped (Dependabot) or succeeded (cap reached). Both jobs
+must be unique, complete and bound to the same attempt. An executed review
+requires a successful budget, model and action step. An ambiguous association
+or incomplete inventory holds. Route serialization remains a
 renderer requirement because REST reads cannot lock concurrent runs.
 
 ## Proposed renderer contract

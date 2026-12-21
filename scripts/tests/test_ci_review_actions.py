@@ -136,6 +136,7 @@ class ActionsReviewTests(TestCase):
 
     def test_skipped_model_or_mixed_jobs_never_produce_a_receipt(self):
         for delta in ({"run_id": 8}, {"head_sha": HEAD}, {"run_attempt": 2},
+                      {"conclusion": "skipped", "steps": []},
                       {"steps": [{**SUCCESS, "name": "PR Review", "conclusion": "skipped"}]}):
             self.api.jobs = jobs(7)
             self.api.jobs[1].update(delta)

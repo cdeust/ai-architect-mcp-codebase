@@ -125,6 +125,9 @@ class ActionsRouteTests(TestCase):
         old = {**review(4), "display_title": review(4)["display_title"].replace(HEAD, "4" * 40)}
         self.api.trusted.append(old)
         self.api.steps[4] = jobs(4)
+        # A capped ordinary run on the current head cannot reset prior rounds.
+        self.api.add_ordinary(6, HEAD)
+        self.api.steps[6][1].update(conclusion="skipped", steps=[])
         self.assertEqual(self.budget(), {"skip": "true", "round": 4, "cap": 3,
                                         "reviewed_sha": "4" * 40})
         self.api.pr["labels"] = [{"name": "claude-rereview"}]
@@ -145,6 +148,46 @@ class ActionsRouteTests(TestCase):
         self.api.run.update(status="completed", conclusion="success")
         with self.assertRaises(actions.Refused):
             self.resolve()
+
+    def test_successful_ordinary_run_with_skipped_model_spends_no_round(self):
+        # Dependabot skips both jobs. At the cap only the model skips.
+        self.api.add_ordinary(5, HEAD)
+        budget, model = self.api.steps[5]
+        model.update(conclusion="skipped", steps=[])
+        for conclusion in ("skipped", "success"):
+            with self.subTest(budget=conclusion):
+                budget["conclusion"] = conclusion
+                self.api.run.update(status="completed", conclusion="success")
+                self.assertEqual(self.resolve().head, HEAD)
+            with self.subTest(budget=conclusion, entry="dispatch"):
+                self.assertEqual(self.budget(), {"skip": "false", "round": 1, "cap": 3,
+                                                 "reviewed_sha": ""})
+
+    def test_skips_cannot_hide_ambiguous_jobs_or_an_unbudgeted_review(self):
+        self.api.add_ordinary(5, MAIN)
+        budget, model = self.api.steps[5]
+        skipped = {**model, "conclusion": "skipped", "steps": []}
+        no_budget = {**budget, "conclusion": "skipped"}
+        for case, rows in {
+            "missing budget": [skipped],
+            "duplicate budget": [budget, no_budget, skipped],
+            "failed budget": [{**budget, "conclusion": "failure"}, skipped],
+            "pending budget": [{**no_budget, "status": "queued"}, skipped],
+            "missing model": [no_budget],
+            "duplicate model": [budget, skipped, model],
+            "pending model": [budget, {**skipped, "status": "queued"}],
+            "wrong head": [budget, {**skipped, "head_sha": HEAD}],
+            "unbudgeted model": [no_budget, model],
+            "skipped action": [budget, {**model, "steps": [
+                {**model["steps"][0], "conclusion": "skipped"}]}],
+        }.items():
+            with self.subTest(case=case):
+                self.api.steps[5] = rows
+                self.api.run.update(status="completed", conclusion="success")
+                with self.assertRaises(actions.Refused):
+                    self.resolve()
+                with self.assertRaises(actions.Refused):
+                    self.budget()
 
     def test_history_gaps_or_duplicate_run_ids_hold(self):
         self.api.extra = 1

@@ -103,11 +103,16 @@ def _labels(request, source, api):
     return [label["name"] for label in pr["labels"]]
 
 
-def _successful_job(jobs, name):
+def _completed_job(jobs, name):
     found = [job for job in jobs if job["name"] == name]
-    require(len(found) == 1 and found[0]["status"] == "completed"
-            and found[0]["conclusion"] == "success", f"missing successful {name}")
+    require(len(found) == 1 and found[0]["status"] == "completed", f"missing completed {name}")
     return found[0]
+
+
+def _successful_job(jobs, name):
+    job = _completed_job(jobs, name)
+    require(job["conclusion"] == "success", f"missing successful {name}")
+    return job
 
 
 def _check_review(request, review_id, run):
@@ -212,11 +217,14 @@ def _ordinary_record(request, branch, row, api):
     require(all(positive(job["run_id"]) and job["run_id"] == row["id"]
                 and job["head_sha"] == row["head_sha"] and positive(job["run_attempt"])
                 and job["run_attempt"] == 1 for job in jobs), "mixed ordinary review jobs")
-    _successful_job(jobs, ci_review_budget.BUDGET_JOB)
-    models = [job for job in jobs if job["name"] == "Claude review"]
-    if len(models) == 1 and models[0]["conclusion"] == "skipped":
+    model = _completed_job(jobs, "Claude review")
+    budget = _completed_job(jobs, ci_review_budget.BUDGET_JOB)
+    # claude-review.yml skips both jobs for Dependabot. A successful budget
+    # can also skip the model at the cap. Neither case ran the action.
+    if model["conclusion"] == "skipped":
+        require(budget["conclusion"] in ("skipped", "success"), "invalid skipped review budget")
         return None
-    model = _successful_job(models, "Claude review")
+    require(budget["conclusion"] == model["conclusion"] == "success", "unsuccessful ordinary review")
     _successful_job(model["steps"], ci_review_budget.ACTION_STEP)
     return row
 
