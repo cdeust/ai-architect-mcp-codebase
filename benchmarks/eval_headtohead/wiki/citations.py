@@ -31,8 +31,8 @@ def walk(root):
             raise ValueError(f"link or special file: {entry}")
 
 
-def snapshot(root, files=None):
-    """Cover every regular file. Check references against the same bytes we hash."""
+def snapshot(root, files=None, *, sizes=None):
+    """Hash each file once. Derive symbol checks and optional page sizes from those bytes."""
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError("expected a corpus directory, not a link")
     paths = {p.relative_to(root).as_posix(): p for p in walk(root)}
@@ -47,6 +47,8 @@ def snapshot(root, files=None):
         # src/corpus.rs::corpus_hash on the 64-bit platform of MANIFEST.md.
         digest.update(name.encode("utf-8") + b"\0" + len(data).to_bytes(8, "little") + b"\0")
         digest.update(data)
+        if sizes is not None:
+            sizes[name] = len(data)
         if files is not None:
             locations[name] = validate_symbols(data, files[name])
     return digest.hexdigest(), locations

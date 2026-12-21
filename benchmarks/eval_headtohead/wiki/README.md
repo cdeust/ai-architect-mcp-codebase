@@ -1,11 +1,12 @@
-# Citation checks for issue #197
+# Offline wiki checks for issue #197
 
-This offline utility scores an ordered batch of citation occurrences against
-an independently prepared symbol index. It runs no evaluation arm and writes
-no files. The benchmark still needs a committed pre-registration before any
-arm runs. Keep the export, reference and citation batches separate.
+These utilities read frozen inputs and print JSON. They launch no evaluation
+arms and write no result files. The benchmark still needs a committed
+pre-registration before any arm runs. Arm A also depends on
+[Cortex #357](https://github.com/cdeust/Cortex/issues/357). The examples
+below specify file formats only.
 
-## Inputs and commands
+## Citation inputs and commands
 
 Use Python 3.11+ from this directory. Supply a frozen source export with no
 Git metadata, symlinks or special files. The export should contain exactly
@@ -47,7 +48,7 @@ citations. Supply a symbol spelling when the artifact gives one.
 {"corpus_sha256":"<digest>","citations":[{"file":"src/lib.rs","line":2,"symbol":"hello"},{"file":"src/lib.rs","line":3}]}
 ```
 
-## Interpretation
+### Interpretation
 
 A hit requires an exact file and declaration line, plus an exact symbol
 spelling if supplied. Each occurrence counts once. The result gives all
@@ -56,3 +57,45 @@ loss with a one-based occurrence number and reason. Empty batches return a
 null fraction with reason `no_citations`. Input or pin failures exit nonzero.
 The checker cannot establish that an adapter extracted all citations or that
 the surrounding narrative is true. It grants no planning or approval authority.
+
+## Canonical wiki coverage
+
+Use the [Cortex audit](https://github.com/cdeust/Cortex/blob/7ad6f4a1ebcee465976da84989b1ce54d7fb50ae/mcp_server/core/wiki_coverage.py)
+in a standalone Python process. Supply a trusted Cortex source checkout via
+`PYTHONPATH`. Never load executable code from the measured export or artifacts.
+The scorer checks the imported rubric's SHA-256 for version drift. That check
+assumes a trusted interpreter, import path and dependencies. The CLI binds the
+Cortex filesystem providers to the byte sizes computed when hashing the frozen
+files and never reads a live wiki.
+
+```sh
+PYTHONPATH="$CORTEX" python3 -B -m unittest -v test_citations test_wiki_scopes
+PYTHONPATH="$CORTEX" python3 -B wiki_scopes.py /path/to/export /path/to/artifacts manifest.json
+```
+
+Give the artifact root exactly three subdirectories named `A`, `B` and `D`.
+Each must contain the entire corresponding narrative output with its original
+relative paths, including ancillary files. Keep this root, the source export and
+the manifest separate. Use the same `citations.py pin` command for the source
+and each individual artifact directory. Retain the manifest and original
+outputs for replay. A minimal manifest has this shape.
+
+```json
+{"domain":"demo","corpus_sha256":"<source digest>","artifacts":{"A":"<digest>","B":"<digest>","C":null,"D":"<digest>"}}
+```
+
+Freeze one domain per corpus before measurement. Score all 42 scopes for
+each narrative output using `audit_domain(max_age_days=None)` so that
+filesystem timestamps cannot change a replay. Cortex's size, path and
+anchor rules apply equally to A, B and D. A flat report that matches no
+scope gets zero and all 42 losses. A missing output is an input error.
+Keep C present as an explicit null with reason `no_narrative_artifact`.
+The retrieval control participates only in other dimensions.
+
+Each result lists every covered scope with its anchor and substantive page
+count, every missed scope in canonical order, and the corpus, rubric,
+manifest and artifact digests. The CLI rejects omitted arms, unknown
+manifest fields, changed pins and partial scope sets. It cannot establish
+whether an upstream adapter omitted an artifact before pinning or whether
+its content is correct. The score measures structural coverage. This utility
+does not grade retrieval or select competitors, versions, corpora or questions.
