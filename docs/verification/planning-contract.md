@@ -94,3 +94,31 @@ the first model request. Plan comparison uses the separate Architect OS
 hosted approval. The optional reader is injected at the Define driver boundary.
 The hosted entry point at the revision above does not install it. No production
 pin, account or workflow changes.
+
+## Replay acceptance checks under Architect OS
+
+Use the trusted Architect OS branch containing the binding contract in
+`docs/plan.md` (tested at `c5bf04fb28705cb39390cbf1df43f371aa2dd1cc`)
+and a trusted copy of this script. Install and typecheck that workspace as in
+its development guide. Set `CODEBASE` to this checkout and `SOCKETS` to a
+short, private directory outside the runtime for the native sandbox sockets.
+Run from the root of Architect OS in its admitted environment.
+
+```sh
+./aos -- node --import "$PWD/node_modules/tsx/dist/esm/index.mjs" \
+  "$CODEBASE/scripts/verify_acceptance_checks.mjs" "$PWD" "$SOCKETS"
+```
+
+The [replay](../../scripts/verify_acceptance_checks.mjs) prepares a synthetic
+Define handoff and a supervised Plan for one criterion. The host policy
+requires the Angular checksum before the Spring checksum. Both pins are
+from the [JHipster witness](../../scripts/smoke_jhipster_http.py) at
+`5b7a23d`. The replay compares the host's emitted Step and policy digests,
+runs both commands under the actual checker profile and requires
+`FACT_BYTES_CHANGED` after flipping one bit of a private Spring copy.
+
+This exercises Plan preparation and the sandbox adapter. The Plan stays
+pending. The replay makes no approval or delivery request. The checks
+establish fixture identity only. Use the separate HTTP witness to
+validate Codebase's route projection. The host's Step scenarios cover
+admission, prerequisite failure and candidate changes before commit.
