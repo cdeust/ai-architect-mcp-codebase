@@ -97,9 +97,17 @@ container of 4 CPUs:
 - A change of the policy starts in `rattle/verify_verdict`: the specification, the
   program, the properties, then the output committed as the new table.
 - The table is a source file of the crate and is part of the published package.
+- `rattle/MODULE.bazel.lock` fixes each Bazel module by its digest, and the stage refuses
+  any other. Its 198 digests are those of Rattle's own lock file at the pinned commit.
+- `rattle-toolchain.yml` runs Rattle's sources on `main`, where a job could write a cache
+  that a later run restores. `release.yml` therefore restores none: no release binary can
+  come from it. It lost nothing, since a tag never found one.
 - **To move to another Rattle commit,** the owner first runs `rattle-toolchain.yml` with
   it. The pull request then changes the commit, the address and the digest together, so
-  its own `regression` proves the program with the new compiler.
+  its own `regression` proves the program with the new compiler. If Rattle's own
+  `bootstrap.sh` changed, `scripts/rattle_bootstrap.sh`, which copies its stages, stops at
+  once: a first pull request brings the change and its digest to `main`. The lock file is
+  that of the pinned commit: `bazel mod deps --lockfile_mode=update` writes the new one.
 - `regression` needs the published compiler. If its release is deleted, every pull
   request fails there. The owner then deletes the tag that stayed and runs
   `rattle-toolchain.yml` with the pinned commit. Nothing shows that a second build gives
