@@ -58,8 +58,7 @@ jobs:
         run: |
           mkdir -p outside && cp -r upstream/rattle/tests/programs/cat/{src,specs,proofs} outside/
           cp upstream/rattle/tests/outside/.bazelversion outside/
-          cat upstream/rattle/tests/programs/cat/BUILD.bazel
-          sed 's|"//bazel:|"@rattle//bazel:|; s|"//library|"@rattle//library|g; s|"//logic|"@rattle//logic|g' upstream/rattle/tests/programs/cat/BUILD.bazel > outside/BUILD.bazel
+          printf 'load("@rattle//bazel:rules.bzl", "rattle_binary")\nrattle_binary(name = "cat", deps = ["@rattle//library/std"])\n' > outside/BUILD.bazel
           grep '^build\|^test' upstream/rattle/.bazelrc > outside/.bazelrc
           printf 'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = "../upstream/rattle")\n' > outside/MODULE.bazel
           cd outside
