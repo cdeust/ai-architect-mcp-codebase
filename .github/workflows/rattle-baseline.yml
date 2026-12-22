@@ -1,0 +1,68 @@
+name: Rattle baseline trial
+
+# A trial on a throwaway branch, never merged: does the compiler built by run 50977921398 prove Rattle's own
+# examples, and a crate outside its folder, on the free hosted runner? No secret and a read-only token.
+on:
+  push:
+    branches: [exp/rattle-baseline]
+
+permissions: {}
+
+env:
+  RATTLE: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+  DIGEST: f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-2
+          run-id: 50977921398
+          github-token: ${{ github.token }}
+      - name: Install the compiler
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          tar --zstd -xpf state.tar.zst -C upstream/rattle build/rattle
+          rm state.tar.zst
+          echo "$DIGEST  upstream/rattle/build/rattle" | sha256sum --check
+          nproc; free -g; df -h /; bazel --version || true
+      - name: Prove cat, and run it
+        working-directory: upstream/rattle
+        run: |
+          time bazel build //tests/programs/cat
+          echo hello | bazel run //tests/programs/cat
+      - name: Prove chunks
+        working-directory: upstream/rattle
+        run: time bazel build //examples/chunks
+      - name: Refuse a cat that loses its last byte
+        working-directory: upstream/rattle
+        run: |
+          sed -i 's/if count == 0 {/if count <= 1 {/' tests/programs/cat/src/main.rt
+          git diff --stat; git diff --quiet && exit 1
+          if time bazel build //tests/programs/cat; then echo "::error::a wrong program was accepted"; exit 1; fi
+          git checkout -q tests/programs/cat/src/main.rt
+      - name: Prove a crate outside Rattle's folder
+        if: always()
+        run: |
+          mkdir -p outside && cp -r upstream/rattle/tests/programs/cat/{src,specs,proofs} outside/
+          cp upstream/rattle/tests/outside/.bazelversion outside/
+          cat upstream/rattle/tests/programs/cat/BUILD.bazel
+          sed 's|"//bazel:|"@rattle//bazel:|; s|"//library|"@rattle//library|g; s|"//logic|"@rattle//logic|g' upstream/rattle/tests/programs/cat/BUILD.bazel > outside/BUILD.bazel
+          grep '^build\|^test' upstream/rattle/.bazelrc > outside/.bazelrc
+          printf 'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = "../upstream/rattle")\n' > outside/MODULE.bazel
+          cd outside
+          time bazel build //...
+          find -L bazel-bin -maxdepth 1 -type f -printf '%f %s\n'
+          echo outside | "$(find -L bazel-bin -maxdepth 1 -type f -name cat)"
