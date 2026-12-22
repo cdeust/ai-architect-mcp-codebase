@@ -80,7 +80,11 @@ apply. It never widens what a prompt allows.
    (one commit signed by GitHub, minor or patch only, dependency manifests and lock
    files only, nothing under `.github/`) merges on green required checks without a
    review, and a title that contains "do not merge" is never merged. No
-   agent merges by hand or enables auto-merge.
+   agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
+   when a pull request is opened ready, becomes ready or is reopened, never on a push, it
+   reads the diff and posts its findings in one
+   comment of `github-actions[bot]`, which the resolver never reads. Treat a finding as a
+   report to verify; it holds no merge.
 2. **Three reviews per pull request.** The budget counts the successful review runs of
    the pull request, so a push to an open pull request spends one. The `claude-rereview`
    label grants a fourth; it is the owner's to set, and the next push uses it. Push once

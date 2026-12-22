@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **An advisory Claude security review of each pull request.** `claude-security-review.yml`, taken from ai-architect-mcp-spec and architect-os, reads the diff of a same-repository pull request when it is opened ready, becomes ready or is reopened, never on a push, against this server's own trust boundaries (`.github/claude-security-review/scan-instructions.txt`). The reviewer has no shell, no web access and nothing to post with: it returns JSON, and a second job, without a model or the subscription's secret, validates it and posts one comment as `github-actions[bot]`. It holds no merge.
+
 ### Changed
 
 - **The README shows one picture shared by the three repositories.**
@@ -14,6 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/).
   architect-os generates it; this repository holds a copy checked by its
   digest. The loop view drawn here, its copied data and the table of its
   statuses, which had gone stale, are removed.
+- **The Claude review and the `@claude` bot run Claude Sonnet 5.6 instead of Opus 5.5, and the new security review runs Opus 5.6**, the same split as ai-architect-mcp-spec and architect-os. Claude Code is 2.1.354, the first version that knows both, with the effort written (`medium`, its default for these models). `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Sonnet 5.6 costs half of Opus 5.5 per token. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
 - The registry staleness check covers this server again: the MCP registry serves 0.16.0, so its pending entry is gone.
 - `docs/install.md` describes the direct upgrade of an index from v0.15.0 to v0.16.0, which the 0.16.0 storage note did not cover.
 
