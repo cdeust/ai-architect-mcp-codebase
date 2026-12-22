@@ -371,6 +371,20 @@ async with MCPServerStdio(
     agent = Agent(name="Assistant", mcp_servers=[server])
 ```
 
+## Upgrading an index from v0.15.0 to v0.16.0
+
+Stop every process using the index and copy the entire output directory first.
+v0.15.0 used LadybugDB 0.21.2 (format 47); v0.16.0 uses 0.24.0 (format 55).
+
+On macOS arm64, an index of 31 Python files written by the published v0.15.0
+was opened with the published v0.16.0. It answered with the same
+counts of functions, relationships and files as a fresh v0.16.0 index. The next
+`analyze_codebase` rebuilt the index in full. v0.15.0 then refused to open it
+and named both formats, so going back needs the copy.
+
+That check did not cover edges and counts added by `ingest_traces`. The full
+rebuild reads only source files, so keep the original traces and replay them.
+
 ## Upgrading a development index from LadybugDB 0.23.1 to 0.24.0
 
 Stop all processes using the index. Make a cold backup of the entire output
@@ -395,8 +409,8 @@ verifies that the old binary can read a restored backup.
 python3 -B scripts/verify_lbug_upgrade.py --old "$BINARY_0231" --new "$BINARY_0240" --scratch "$SCRATCH"
 ```
 
-This check covers the stated pair only. The published v0.15.0 plugin used
-lbug 0.21.2. A direct upgrade from that version needs separate validation.
+This check covers the stated pair only. For the published v0.15.0, see
+[the section above](#upgrading-an-index-from-v0150-to-v0160).
 
 ## Upgrading an existing LadybugDB graph from 0.22.3 to 0.23.1
 
