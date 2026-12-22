@@ -28,6 +28,7 @@
 
 mod artifact;
 pub mod matching;
+mod paths;
 mod references;
 
 use crate::graph_store::GraphStore;
@@ -45,8 +46,10 @@ use std::path::{Path, PathBuf};
 // grounding. Bumped to "1.2.0" by issue #18: prd_context now carries
 // `search_backend` ("hybrid" | "substring_fallback"), additive, reporting
 // whether the hybrid BM25/vector index was actually used for this run — no
-// field was removed or renamed either time.
-pub const PREPARER_VERSION: &str = "1.2.0";
+// field was removed or renamed either time. Bumped to "1.3.0": prd_context
+// carries `matched_paths` and `unresolved_references`, additive, so that each
+// explicit reference is either proven or named with its reason.
+pub const PREPARER_VERSION: &str = "1.3.0";
 
 // source: stage-4 brief — artifact filename (mirrors stage-1/2 conventions).
 pub const PRD_INPUT_FILE_NAME: &str = "stage-4.prd_input.json";
@@ -147,6 +150,8 @@ pub fn prepare(args: &PrdInputArgs, prepared_at: String) -> Result<PrdInputOutco
         MatchOutcome {
             matched,
             candidates,
+            paths,
+            unresolved,
         },
         search_backend,
     ) = resolve_and_match(&store, args, &summary)?;
@@ -162,6 +167,8 @@ pub fn prepare(args: &PrdInputArgs, prepared_at: String) -> Result<PrdInputOutco
         prepared_at: &prepared_at,
         matched: &matched,
         candidates: &candidates,
+        paths: &paths,
+        unresolved: &unresolved,
         impacted_communities: &impacted_communities,
         impacted_processes: &impacted_processes,
         stats: &stats,

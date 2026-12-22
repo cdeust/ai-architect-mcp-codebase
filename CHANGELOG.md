@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`prepare_prd_input` answers every reference that a text cites (ADR-0060).** `prd_context` gains `matched_paths`, the cited files and directories that the graph holds, and `unresolved_references`, which names each other reference with its reason: no path, not a name, no declaration, several declarations, several files, over the limit. A text with more than 32 explicit references used to get `ok` and an empty list, and an absent or ambiguous name used to disappear: the reader could not tell "not found" from "not looked for". A name is also found when the text gives its file by name alone or gives a directory, and an expression such as `process.execArgv` or a package such as `@scope/name` beside it no longer reads as the file to search. Up to 256 references are now looked up, and past that the answer says so. The fields are additive; `preparer_version` is 1.3.0.
 - **An advisory Claude security review of each pull request.** `claude-security-review.yml`, taken from ai-architect-mcp-spec and architect-os, reads the diff of a same-repository pull request when it is opened ready, becomes ready or is reopened, never on a push, against this server's own trust boundaries (`.github/claude-security-review/scan-instructions.txt`). The reviewer has no shell, no web access and nothing to post with: it returns JSON, and a second job, without a model or the subscription's secret, validates it and posts one comment as `github-actions[bot]`. It holds no merge.
 
 ### Changed

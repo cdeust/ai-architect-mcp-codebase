@@ -94,11 +94,65 @@ pub struct MatchedSymbol {
     pub confidence: f64,
 }
 
+/// Why an explicit reference of the text designates no declaration.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reason {
+    /// The graph holds no file or directory at this path. A file the text asks to create reads the same.
+    NoPath,
+    /// Spelled as code, but neither a name nor a path: `process.execArgv`, `@scope/package`.
+    NotAName,
+    /// No declaration of the graph has this name, in the files the text cites for it.
+    NoDeclaration,
+    /// Several declarations, or several owners of the call, fit the reference.
+    SeveralDeclarations,
+    /// The text does not say which of several files it means: those it cites, or those of that name.
+    SeveralFiles,
+    /// It designates a declaration beyond the first `MAX_TOKENS` ones.
+    OverLimit,
+    /// The text names more distinct references than one request looks up; none was.
+    TooManyReferences,
+}
+
+impl Reason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Reason::NoPath => "no_path",
+            Reason::NotAName => "not_a_name",
+            Reason::NoDeclaration => "no_declaration",
+            Reason::SeveralDeclarations => "several_declarations",
+            Reason::SeveralFiles => "several_files",
+            Reason::OverLimit => "over_limit",
+            Reason::TooManyReferences => "too_many_references",
+        }
+    }
+}
+
+/// A reference as the text spells it (`*` for all of them), and why it is in no match.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Unresolved {
+    pub reference: String,
+    pub reason: Reason,
+}
+
+impl Unresolved {
+    pub(super) fn new(reference: &str, reason: Reason) -> Self {
+        Self {
+            reference: reference.into(),
+            reason,
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct MatchOutcome {
     /// Verbatim + ExactName hits — trustworthy grounding.
     pub matched: Vec<MatchedSymbol>,
     /// Lexical-only hits — exposed for visibility, never treated as verified.
     pub candidates: Vec<MatchedSymbol>,
+    /// Cited files and directories that the graph holds, in the order of the text.
+    pub paths: Vec<String>,
+    /// Explicit references that prove nothing, each with its reason.
+    pub unresolved: Vec<Unresolved>,
 }
 
 /// Extracts identifiers the description cited verbatim in backticks, e.g.
@@ -149,10 +203,7 @@ pub fn search_and_classify(
     )
     .unwrap_or_else(|err| {
         eprintln!("cannot verify source references: {err}");
-        MatchOutcome {
-            matched: vec![],
-            candidates: vec![],
-        }
+        MatchOutcome::default()
     })
 }
 
@@ -171,7 +222,8 @@ fn classify(
     index_dir: Option<&Path>,
 ) -> Result<MatchOutcome, String> {
     let mut best = Vec::new();
-    for (hit, mode) in refs.resolve(store)? {
+    let resolution = refs.resolve(store)?;
+    for (hit, mode) in resolution.hits {
         upsert_best(&mut best, hit, mode);
     }
     for token in refs.lexical() {
@@ -193,6 +245,8 @@ fn classify(
     Ok(MatchOutcome {
         matched,
         candidates,
+        paths: resolution.paths,
+        unresolved: resolution.unresolved,
     })
 }
 
@@ -300,6 +354,10 @@ pub fn matched_to_json(m: &MatchedSymbol) -> Value {
             "uses": m.uses,
         }
     })
+}
+
+pub fn unresolved_to_json(u: &Unresolved) -> Value {
+    json!({ "reference": u.reference, "reason": u.reason.as_str() })
 }
 
 pub fn dedup_keys<F>(matched: &[MatchedSymbol], key: F) -> Vec<String>

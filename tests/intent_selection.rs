@@ -134,6 +134,138 @@ fn prose_and_unresolved_references_cannot_claim_impact() {
     }
 }
 
+fn unresolved(ctx: &Value) -> Vec<(&str, &str)> {
+    ctx["unresolved_references"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| {
+            (
+                u["reference"].as_str().unwrap(),
+                u["reason"].as_str().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// An empty list of matches must say which reference proves nothing, and why.
+#[test]
+fn each_reference_that_proves_nothing_is_named_with_its_reason() {
+    let dir = fixture();
+    for (text, expected) in [
+        ("Make it faster", vec![]),
+        ("Fix `ready` in lib/entry.ts", vec![]),
+        (
+            "Make `ready` faster",
+            vec![("ready", "several_declarations")],
+        ),
+        (
+            "Use `project_root` in lib/entry.ts",
+            vec![("project_root", "no_declaration")],
+        ),
+        (
+            "Use locatePackage(url) in lib/several.ts.",
+            vec![("locatePackage()", "several_declarations")],
+        ),
+        (
+            "Add tests/future.ts and use unknownLibrary(url)",
+            vec![
+                ("tests/future.ts", "no_path"),
+                ("unknownLibrary()", "no_declaration"),
+            ],
+        ),
+        (
+            "Change PROJECT_ROOT, see lib/entry.ts and noise.ts",
+            vec![("PROJECT_ROOT", "several_files")],
+        ),
+        (
+            "Load it with @scope/package and process.execArgv",
+            vec![
+                ("@scope/package", "not_a_name"),
+                ("process.execArgv", "not_a_name"),
+            ],
+        ),
+    ] {
+        let ctx = packet(&dir, text);
+        assert_eq!(unresolved(&ctx), expected, "{text}");
+        let files = ["lib/entry.ts", "lib/several.ts", "noise.ts"];
+        let cited: Vec<_> = files.into_iter().filter(|f| text.contains(f)).collect();
+        assert_eq!(ctx["matched_paths"], serde_json::json!(cited), "{text}");
+    }
+}
+
+/// A file name alone, a directory and an expression beside the path: each used to lose the declaration.
+#[test]
+fn a_name_resolves_in_the_file_or_directory_the_text_means() {
+    let dir = fixture();
+    for (text, paths) in [
+        ("Fix `ready` in entry.ts", ["lib/entry.ts"]),
+        ("Fix `ready` in lib/", ["lib/"]),
+        ("Fix `ready` in ./lib/.", ["lib/"]),
+        (
+            "Fix `ready` in lib/entry.ts with process.execArgv",
+            ["lib/entry.ts"],
+        ),
+        ("Fix `ready` in lib/entry.ts, no .test.ts", ["lib/entry.ts"]),
+        (
+            "Fix `ready` of @scope/package in lib/entry.ts",
+            ["lib/entry.ts"],
+        ),
+    ] {
+        let ctx = packet(&dir, text);
+        assert_eq!(ctx["matched_paths"], serde_json::json!(paths), "{text}");
+        assert_eq!(matches(&ctx), ["lib/entry.ts::ready"], "{text}");
+    }
+    // A plain word is no directory, and two files of one name leave the choice to the author.
+    assert!(matches(&packet(&dir, "Fix `ready` in lib")).is_empty());
+}
+
+/// Thirty-two was the bound of the lexical search: one reference more emptied the whole answer, without a word.
+#[test]
+fn references_past_the_search_bound_still_resolve() {
+    use ai_architect_mcp::prd_input::matching::MAX_TOKENS;
+    let dir = fixture();
+    let absent = (0..MAX_TOKENS)
+        .map(|i| format!("`gone_{i}` "))
+        .collect::<String>();
+    let ctx = packet(&dir, &format!("{absent}. Fix `ready` in lib/entry.ts."));
+    assert_eq!(matches(&ctx), ["lib/entry.ts::ready"]);
+    assert_eq!(unresolved(&ctx).len(), MAX_TOKENS);
+    assert!(unresolved(&ctx).iter().all(|(_, r)| *r == "no_declaration"));
+}
+
+#[test]
+fn a_text_past_the_reference_bound_resolves_nothing_and_says_so() {
+    let dir = fixture();
+    // 256 references are looked up; the one that follows ends the scan.
+    let many = |n: usize| (0..n).map(|i| format!("`gone_{i}` ")).collect::<String>();
+    let at = packet(&dir, &format!("{}`module`", many(255)));
+    assert_eq!(matches(&at), ["noise.ts::module"]);
+    let past = packet(&dir, &format!("{}`module`", many(256)));
+    assert!(matches(&past).is_empty());
+    assert_eq!(unresolved(&past), [("*", "too_many_references")]);
+}
+
+#[test]
+fn declarations_past_the_answer_bound_are_named() {
+    use ai_architect_mcp::prd_input::matching::MAX_TOKENS;
+    let dir = tempfile::tempdir().unwrap().keep_managed();
+    let src = dir.join("src");
+    fs::create_dir_all(&src).unwrap();
+    let code = (0..=MAX_TOKENS)
+        .map(|i| format!("export function step_{i}() {{}}\n"))
+        .collect::<String>();
+    fs::write(src.join("steps.ts"), code).unwrap();
+    indexer::index_codebase(&src, &dir.join("graph")).unwrap();
+    let cited = (0..=MAX_TOKENS)
+        .map(|i| format!("`step_{i}` "))
+        .collect::<String>();
+    let ctx = packet(&dir, &cited);
+    assert_eq!(matches(&ctx).len(), MAX_TOKENS);
+    let last = format!("step_{MAX_TOKENS}");
+    assert_eq!(unresolved(&ctx), [(last.as_str(), "over_limit")]);
+}
+
 #[test]
 fn overflow_cannot_detach_an_identifier_from_its_file() {
     use ai_architect_mcp::prd_input::matching::MAX_TOKENS;

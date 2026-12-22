@@ -1,33 +1,33 @@
 //! Resolve explicit source references independently of lexical rank (#646, #14).
-use super::matching::{MatchMode, MAX_TOKENS, MIN_TOKEN_LEN};
+use super::matching::{MatchMode, Reason, Unresolved, MAX_TOKENS, MIN_TOKEN_LEN};
+use super::paths::{is_path, CitedPaths, FileScope};
 use crate::graph_store::{community_of, process_names, GraphStore, SymbolMatch};
 use crate::search::{SearchResult, SEARCHABLE_LABELS};
-use lbug::{LogicalType, Value};
+use lbug::Value;
 
 pub(super) fn clean(raw: &str) -> String {
-    let token = raw.trim_start_matches(|c: char| !c.is_alphanumeric() && !"_./$".contains(c));
+    let token = raw.trim_start_matches(|c: char| !c.is_alphanumeric() && !"_./$@".contains(c));
+    // `@scope/name` is a package; any other `@` is a decorator or a mention of the word after it.
+    let token = if token.contains('/') {
+        token
+    } else {
+        token.trim_start_matches('@')
+    };
     let token = token.strip_prefix("./").unwrap_or(token);
     if let Some((name, _)) = token.split_once('(') {
         return format!("{name}()");
     }
-    token
-        .trim_end_matches(|c: char| !c.is_alphanumeric() && !"_$".contains(c))
-        .to_owned()
-}
-
-fn is_path(token: &str) -> bool {
-    !token.ends_with("()")
-        && !token.contains("::")
-        && (token.contains('/')
-            || token.rsplit_once('.').is_some_and(|(stem, ext)| {
-                !stem.is_empty()
-                    && ext.starts_with(char::is_alphabetic)
-                    && ext.chars().all(char::is_alphanumeric)
-            }))
+    let bare = token.trim_end_matches(|c: char| !c.is_alphanumeric() && !"_$".contains(c));
+    // `lib/` is a directory; without its slash it would read as a plain word.
+    if token[bare.len()..].starts_with('/') && !bare.is_empty() && !bare.contains('/') {
+        return format!("{bare}/");
+    }
+    bare.to_owned()
 }
 
 fn explicit(token: &str) -> bool {
     is_path(token)
+        || token.contains('/')
         || token.contains("::")
         || token.ends_with("()")
         || token.contains('_')
@@ -37,12 +37,30 @@ fn explicit(token: &str) -> bool {
             .any(|p| p[0].is_ascii_lowercase() && p[1].is_ascii_uppercase())
 }
 
+/// Bound on the distinct references of one text, so that no text makes the lookups unbounded.
+/// source: measured on 22 December 2026, docs/verification/intent-references.md, "Cost of a reference": 256
+/// absent names take 3.5 s on a graph of 68,809 nodes; Intent #384 of Architect OS cites 15 references.
+pub(super) const MAX_REFERENCES: usize = 256;
+
 #[derive(Default)]
 pub(super) struct References {
     tokens: Vec<String>,
     words: Vec<String>,
     requests: Vec<Request>,
     paths: Vec<String>,
+    /// Spelled as code, but neither a name nor a path: a member access, a package, an expression.
+    unread: Vec<String>,
+    /// More than MAX_REFERENCES: a later path could change the scope of a name, so none is resolved.
+    overflowed: bool,
+}
+
+/// What the graph says of the references: a declaration or a file for each proven one, and a named reason for
+/// each other.
+#[derive(Default)]
+pub(super) struct Resolution {
+    pub hits: Vec<(SearchResult, MatchMode)>,
+    pub paths: Vec<String>,
+    pub unresolved: Vec<Unresolved>,
 }
 
 struct Request {
@@ -72,7 +90,7 @@ fn distinct(out: &mut Vec<String>, value: &str) {
 
 impl References {
     /// Scan all clauses. Do not lose a later path to an earlier prose word.
-    /// On reference overflow, abstain rather than resolve a partial scope.
+    /// On reference overflow, name it rather than resolve a partial scope.
     pub fn scan(title: &str, description: &str) -> Self {
         let mut refs = Self::default();
         for line in title.lines().chain(description.lines()) {
@@ -82,7 +100,7 @@ impl References {
                 let verbatim = quoted.starts_with('`') && quoted.ends_with('`');
                 // Whitespace before '(' also introduces prose asides.
                 if !refs.add(clean(raw), verbatim, &mut clause) {
-                    return Self::default();
+                    return Self::overflow();
                 }
                 if raw.ends_with(['.', '!', '?', ';', ',']) {
                     refs.scope(&clause);
@@ -100,11 +118,18 @@ impl References {
         let mut clause = Vec::new();
         for token in verbatim.iter().chain(natural) {
             if !refs.add(token.clone(), verbatim.contains(token), &mut clause) {
-                return Self::default();
+                return Self::overflow();
             }
         }
         refs.scope(&clause);
         refs
+    }
+
+    fn overflow() -> Self {
+        Self {
+            overflowed: true,
+            ..Self::default()
+        }
     }
 
     fn add(&mut self, token: String, verbatim: bool, clause: &mut Vec<String>) -> bool {
@@ -118,7 +143,7 @@ impl References {
             return true;
         }
         distinct(&mut self.tokens, &token);
-        if self.tokens.len() > MAX_TOKENS {
+        if self.tokens.len() > MAX_REFERENCES {
             return false;
         }
         distinct(clause, &token);
@@ -149,6 +174,8 @@ impl References {
                     .all(|c| c.is_alphanumeric() || "_$".contains(c))
             {
                 self.requests.push(req);
+            } else {
+                distinct(&mut self.unread, &req.token);
             }
         }
         true
@@ -170,8 +197,8 @@ impl References {
     }
 
     pub fn tokens(mut self) -> Vec<String> {
-        self.tokens
-            .extend(self.words.into_iter().take(MAX_TOKENS - self.tokens.len()));
+        self.tokens.extend(self.words.into_iter().take(MAX_TOKENS));
+        self.tokens.truncate(MAX_TOKENS);
         self.tokens
     }
 
@@ -183,51 +210,78 @@ impl References {
         if names.is_empty() {
             self.words.clone()
         } else {
+            names.truncate(MAX_TOKENS);
             names
         }
     }
 
-    pub fn resolve(&self, store: &GraphStore) -> Result<Vec<(SearchResult, MatchMode)>, String> {
-        let mut hits = Vec::new();
+    /// Every name the text cites ends in `hits` or in `unresolved`, and every path in `paths` or in
+    /// `unresolved`: an empty answer never hides one.
+    pub fn resolve(&self, store: &GraphStore) -> Result<Resolution, String> {
+        let mut out = Resolution::default();
+        if self.overflowed {
+            out.unresolved
+                .push(Unresolved::new("*", Reason::TooManyReferences));
+        }
+        let cited = CitedPaths::look_up(store, &self.paths)?;
+        out.paths = cited.matched();
+        out.unresolved.extend(cited.unresolved());
+        for token in &self.unread {
+            out.unresolved
+                .push(Unresolved::new(token, Reason::NotAName));
+        }
         for r in &self.requests {
-            if r.qualified().is_none()
-                && (r.ambiguous_scope || (r.paths.is_empty() && self.paths.len() > 1))
-            {
-                continue;
-            }
-            let paths = if r.paths.is_empty() {
-                &self.paths
-            } else {
-                &r.paths
-            };
-            let scope = r.qualified().map_or(Scope::Files(paths), Scope::Qualified);
-            let mut rows = Vec::new();
-            for &label in SEARCHABLE_LABELS {
-                rows.extend(declarations(store, label, r.name(), scope)?);
-                if rows.len() > 1 {
-                    break;
-                }
-            }
-            if rows.len() > 1 {
-                continue;
-            }
-            if r.token.ends_with("()") && r.qualified().is_none() && !paths.is_empty() {
-                match call_owner(store, r.name(), paths)? {
-                    CallOwner::Absent => {}
-                    CallOwner::Unique(owner) if rows.is_empty() => {
-                        hits.push((owner.hit(store), MatchMode::ExactName));
-                        continue;
-                    }
-                    // More than one owner or a competing declaration must
-                    // never be interpreted as absence of call evidence.
-                    _ => continue,
-                }
-            }
-            if let Some(row) = rows.pop() {
-                hits.push((row.hit(store), r.mode));
+            match self.resolve_one(store, r, &cited)? {
+                Ok(_) if out.hits.len() == MAX_TOKENS => out
+                    .unresolved
+                    .push(Unresolved::new(&r.token, Reason::OverLimit)),
+                Ok(hit) => out.hits.push(hit),
+                Err(reason) => out.unresolved.push(Unresolved::new(&r.token, reason)),
             }
         }
-        Ok(hits)
+        Ok(out)
+    }
+
+    fn resolve_one(
+        &self,
+        store: &GraphStore,
+        r: &Request,
+        cited: &CitedPaths,
+    ) -> Result<Result<(SearchResult, MatchMode), Reason>, String> {
+        if r.qualified().is_none()
+            && (r.ambiguous_scope || (r.paths.is_empty() && self.paths.len() > 1))
+        {
+            return Ok(Err(Reason::SeveralFiles));
+        }
+        let paths = if r.paths.is_empty() {
+            &self.paths
+        } else {
+            &r.paths
+        };
+        let files = cited.scope(paths);
+        let scope = r.qualified().map_or(Scope::Files(&files), Scope::Qualified);
+        let mut rows = Vec::new();
+        for &label in SEARCHABLE_LABELS {
+            rows.extend(declarations(store, label, r.name(), scope)?);
+            if rows.len() > 1 {
+                return Ok(Err(Reason::SeveralDeclarations));
+            }
+        }
+        if r.token.ends_with("()") && r.qualified().is_none() && !files.is_anywhere() {
+            match call_owner(store, r.name(), &files)? {
+                CallOwner::Absent => {}
+                CallOwner::Unique(owner) if rows.is_empty() => {
+                    return Ok(Ok((owner.hit(store), MatchMode::ExactName)));
+                }
+                // More than one owner or a competing declaration must
+                // never be interpreted as absence of call evidence.
+                _ => return Ok(Err(Reason::SeveralDeclarations)),
+            }
+        }
+        Ok(rows
+            .pop()
+            .map(|row| (row.hit(store), r.mode))
+            .ok_or(Reason::NoDeclaration))
     }
 }
 
@@ -256,17 +310,10 @@ impl Declaration {
     }
 }
 
-fn strings(paths: &[String]) -> Value {
-    Value::List(
-        LogicalType::String,
-        paths.iter().map(|s| Value::String(s.clone())).collect(),
-    )
-}
-
 #[derive(Clone, Copy)]
 enum Scope<'a> {
     Qualified(&'a str),
-    Files(&'a [String]),
+    Files(&'a FileScope),
 }
 
 // Two rows suffice to disprove uniqueness. Never use a ranked top-k to
@@ -281,12 +328,12 @@ fn declarations(
     let scope = match scope {
         Scope::Qualified(qn) => {
             params.push(("qn", Value::String(qn.into())));
-            "AND n.qualified_name = $qn"
+            "AND n.qualified_name = $qn".to_owned()
         }
-        Scope::Files([]) => "",
-        Scope::Files(paths) => {
-            params.push(("paths", strings(paths)));
-            "AND split_part(n.qualified_name, '::', 1) IN $paths"
+        Scope::Files(files) => {
+            let (condition, values) = files.condition("n.qualified_name");
+            params.extend(values);
+            condition
         }
     };
     let query = format!(
@@ -313,17 +360,14 @@ enum CallOwner {
 /// A cited call can identify a local constant containing it. Verify the
 /// TypeScript call-site owner (TsConventions::call_entry) against an actual
 /// declaration. This asserts neither a local API nor a resolved call edge.
-fn call_owner(store: &GraphStore, name: &str, paths: &[String]) -> Result<CallOwner, String> {
-    let rows = store
-        .query_prepared_params(
-            "MATCH (c:CallSite) WHERE c.language = 'typescript' AND c.callee_name = $name AND split_part(c.id,'::',1) IN $paths
-         RETURN DISTINCT split_part(c.id,'::call@',1) LIMIT 2",
-            vec![
-                ("name", Value::String(name.into())),
-                ("paths", strings(paths)),
-            ],
-        )?
-        .rows;
+fn call_owner(store: &GraphStore, name: &str, files: &FileScope) -> Result<CallOwner, String> {
+    let (scope, mut params) = files.condition("c.id");
+    params.push(("name", Value::String(name.into())));
+    let query = format!(
+        "MATCH (c:CallSite) WHERE c.language = 'typescript' AND c.callee_name = $name {scope}
+         RETURN DISTINCT split_part(c.id,'::call@',1) LIMIT 2"
+    );
+    let rows = store.query_prepared_params(&query, params)?.rows;
     let qn = match rows.as_slice() {
         [] => return Ok(CallOwner::Absent),
         [row] => &row[0],
