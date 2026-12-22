@@ -9,7 +9,7 @@
 // grew back past the 500-line cap once match_mode/candidate_symbols/
 // resolve_mode landed; this second split is the review's follow-up).
 
-use super::matching::{self, MatchedSymbol};
+use super::matching::{self, MatchedSymbol, Unresolved};
 use super::{FindingSummary, GraphStats, PrdInputArgs, VerifiedReceipt, PREPARER_VERSION};
 use serde_json::{json, Value};
 
@@ -28,6 +28,10 @@ pub(super) struct ArtifactInputs<'a> {
     /// Lexical-only hits, kept separate so a consumer can never mistake a
     /// substring coincidence for confirmed relatedness (issue #14).
     pub(super) candidates: &'a [MatchedSymbol],
+    /// Explicit references that designate no declaration, each with its reason.
+    pub(super) unresolved: &'a [Unresolved],
+    /// Cited files and directories that the graph holds.
+    pub(super) paths: &'a [String],
     pub(super) impacted_communities: &'a [String],
     pub(super) impacted_processes: &'a [String],
     pub(super) stats: &'a GraphStats,
@@ -73,6 +77,8 @@ struct PrdContextInputs<'a> {
     verified: &'a VerifiedReceipt,
     matched: &'a [MatchedSymbol],
     candidates: &'a [MatchedSymbol],
+    unresolved: &'a [Unresolved],
+    paths: &'a [String],
     impacted_communities: &'a [String],
     impacted_processes: &'a [String],
     stats: &'a GraphStats,
@@ -90,6 +96,8 @@ fn build_prd_context(inputs: PrdContextInputs) -> Value {
         verified,
         matched,
         candidates,
+        unresolved,
+        paths,
         impacted_communities,
         impacted_processes,
         stats,
@@ -97,6 +105,10 @@ fn build_prd_context(inputs: PrdContextInputs) -> Value {
     } = inputs;
     let matched_symbols: Vec<Value> = matched.iter().map(matching::matched_to_json).collect();
     let candidate_symbols: Vec<Value> = candidates.iter().map(matching::matched_to_json).collect();
+    let unresolved_references: Vec<Value> = unresolved
+        .iter()
+        .map(matching::unresolved_to_json)
+        .collect();
     let summary_text = if summary.description.is_empty() {
         summary.title.clone()
     } else {
@@ -127,6 +139,10 @@ fn build_prd_context(inputs: PrdContextInputs) -> Value {
         // the correct output when nothing can be verified, per issue #14
         // ("a misleading bundle is worse than an empty one").
         "candidate_symbols": candidate_symbols,
+        // Cited paths that exist, then each explicit reference that proves
+        // nothing with its reason: an empty list never hides one.
+        "matched_paths": paths,
+        "unresolved_references": unresolved_references,
         "impacted_communities": impacted_communities,
         "impacted_processes": impacted_processes,
         // issue #18: which scorer actually produced the symbols above.
@@ -156,6 +172,8 @@ pub(super) fn build_artifact(inputs: &ArtifactInputs) -> Value {
         prepared_at,
         matched,
         candidates,
+        unresolved,
+        paths,
         impacted_communities,
         impacted_processes,
         stats,
@@ -167,6 +185,8 @@ pub(super) fn build_artifact(inputs: &ArtifactInputs) -> Value {
         verified,
         matched,
         candidates,
+        unresolved,
+        paths,
         impacted_communities,
         impacted_processes,
         stats,

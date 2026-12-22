@@ -180,7 +180,7 @@ fn assert_prd_input_artifact(v: &Value, run_id: &str, finding_id: &str) {
     assert_eq!(v["finding_id"], finding_id);
     // Bumped by issue #18: prd_context now reports search_backend (additive,
     // see prd_input::PREPARER_VERSION doc). Issue #14 bumped 1.0.0->1.1.0.
-    assert_eq!(v["preparer_version"], "1.2.0");
+    assert_eq!(v["preparer_version"], "1.3.0");
     assert!(v["prd_context"]["finding_summary"]
         .as_str()
         .unwrap()

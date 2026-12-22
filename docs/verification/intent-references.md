@@ -29,9 +29,58 @@ these facts. Neither candidates nor missing facts contribute to impacts.
 This is a bounded syntax recognizer. It cannot interpret arbitrary language,
 infer a symbol from a file, or pair multiple names and files by the grammar
 of a sentence. Prefer explicit qualified names in that case. Use adjacent call syntax
-(`run(arg)`) or backticks. A space before a parenthesis can introduce prose. If more than
-32 distinct explicit tokens would discard scope, it abstains. The existing
-consumer byte and path checks remain independent.
+(`run(arg)`) or backticks. A space before a parenthesis can introduce prose.
+The existing consumer byte and path checks remain independent.
+
+## Every reference is answered
+
+A reference is a name or a path that the text makes explicit. Each one ends in
+one of three lists of `prd_context`, so an empty list of matches never hides
+one ([ADR-0060](../adr/ADR-0060-every-cited-reference-is-answered.md)):
+
+* `matched_symbols`: the declaration it identifies;
+* `matched_paths`: a cited file or directory that the graph holds. A file name
+  alone counts when one file has it, and is completed with its directory;
+* `unresolved_references`: any other, with its `reason`.
+
+| `reason` | Meaning |
+| --- | --- |
+| `no_path` | The graph holds no file or directory at this path. A file the text asks to create reads the same. |
+| `not_a_name` | Spelled as code, but neither a name nor a path: `process.execArgv`, `@scope/package`. |
+| `no_declaration` | No declaration has this name, in the files cited for it when there are any. |
+| `several_declarations` | Several declarations, or several owners of the call, fit. |
+| `several_files` | The text does not say which of several files it means: those it cites, or those of that name. |
+| `over_limit` | It identifies a declaration after the first 32, the bound of the answer. |
+| `too_many_references` | The only entry, `*`: the text cites more than 256 distinct references, so none was looked up. A later path could have changed the scope of an earlier name. |
+
+A reason states what this graph holds at the commit it was built from. It is
+no proof that a name exists nowhere: a file the parser does not read, such as a
+`.feature` file, is a file without declarations.
+
+A cited file or directory is also where the names of its clause are searched.
+An expression, a package or an ending such as `.test.ts` is no place: beside a
+name, it does not narrow the search.
+
+### Cost of a reference
+
+`prepare_prd_input` of the release build, on the graph of Architect OS at
+`bce0db44` (68,809 nodes), one call each on a warm server, in a Linux
+container with four processors, 22 December 2026:
+
+| Text | Time |
+| --- | --- |
+| 1 absent name | 772 ms |
+| 32 absent names | 2,741 ms |
+| 256 absent names | 3,481 ms |
+| 256 absent paths | 531 ms |
+| 257 absent names, none looked up | 349 ms |
+| Intent #384 of Architect OS, 15 references | 1,694 ms |
+
+Most of the time goes to the lexical candidates, whose search stops at 32
+words. For Intent #384 the answer holds the two expected declarations and no
+other, four files, and nine references with a reason: two files to create, two
+paths that only the compiler writes, the ending `.test.ts`, three expressions
+and packages, and the word `JavaScript`.
 
 ## Reproduction
 
