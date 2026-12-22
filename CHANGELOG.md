@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
+This is a minor release. `prepare_prd_input` and `build_codebase_brief` now
+resolve the declarations an Intent names before any lexical ranking, and leave
+an ambiguous name out instead of guessing. The server gains
+`build_codebase_brief`, `verify_codebase_changes` and `export_wiki_skeleton`,
+and `--read-only-repo` refuses an `output_dir` inside the repository. The graph
+store moves to LadybugDB 0.24.0: back up an existing index before first use, as
+the storage note below explains.
+
 ### Storage compatibility
 
 - Upgrade LadybugDB to 0.24.0. Back up the entire index before first use.
@@ -53,6 +63,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 - **Every built binary is started before it is published (#449).** `release.yml` built the Windows and Linux aarch64 binaries and never started them, and `windows-build.yml` stopped at a directory listing. Each leg of `release.yml` now runs `scripts/smoke_binary.py` on its own artifact, on the runner that built it, before the packaging: `initialize`, `tools/list` held to the exact catalog of the tree, and `health_check`; a binary that does not start, announces another version or lacks a tool is not published. `windows-build.yml` does the same on every pull request, and the `cargo build --release` job of `ci.yml` on Linux. `cargo build` takes `--locked` in `ci.yml`, `release.yml` and `windows-build.yml`; `cargo test`, `cargo clippy` and the `cargo llvm-cov` run that compiles take it in `ci.yml`, the one workflow that runs them. `scripts/smoke_binary.py` ends with what the binary printed, not with a traceback, when an answer is missing or lacks a field. The supported-platforms table says that Linux aarch64 is started by `release.yml`; the pipeline's `install` job still does not run on that platform.
 
 ### Fixed
+
+- **An Intent that names its targets gets those declarations, and no homonym (#646, #14).** Feature mode kept the first tokens of the text and ranked them by lexical score, so a long Intent lost the paths and identifiers it named, and words such as `ready` or `checkout` matched unrelated declarations. The whole text is now scanned, each identifier is bound to the path of its clause, and the graph must hold one declaration of that name in that file. A cited TypeScript call can identify the constant whose initializer makes it; the parser now records those nested calls. Two candidates leave the name unmatched. See [the reference rules](docs/verification/intent-references.md).
 
 - **Supply-chain audit accepts a relative Cargo home and literal tracked lock paths (#633).**
   The registry links resolve from the start directory. NUL-delimited Git output preserves
