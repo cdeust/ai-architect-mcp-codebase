@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The README shows one picture shared by the three repositories.**
+  `docs/diagrams/three-repositories.svg` follows one request through
+  architect-os, Spec and Codebase and is drawn to be read on a phone.
+  architect-os generates it; this repository holds a copy checked by its
+  digest. The loop view drawn here, its copied data and the table of its
+  statuses, which had gone stale, are removed.
+
 ## [0.16.0] - 2026-12-22
 
 This is a minor release. `prepare_prd_input` and `build_codebase_brief` now
