@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 import json
-import re
 import sys
 import unittest
 import xml.etree.ElementTree as ElementTree
