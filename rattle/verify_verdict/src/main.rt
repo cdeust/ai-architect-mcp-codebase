@@ -1,0 +1,95 @@
+//! The verdict of `codebase_verify`, decided for every combination of its findings.
+//!
+//! `decide` is proved to be `specs.decide`, whose properties are in `proofs/Properties.antt`. `main` prints its
+//! whole graph: 512 rows, one per combination. `src/simplification/verify_verdict.tsv` is that output, and the
+//! server reads its verdict from there.
+
+#![targets("x86_64-linux")]
+
+/// The first five are blocking findings, and the last four are advisory ones.
+#[derive(Clone, Copy)]
+pub struct Findings {
+    dangling_reference: bool,
+    new_cycle: bool,
+    security_failed: bool,
+    doc_contradicted: bool,
+    scope_incomplete: bool,
+    over_threshold: bool,
+    cloned: bool,
+    dead_symbol: bool,
+    god_node: bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Pass,
+    SimplifyRecommended,
+    Block,
+}
+
+#[total]
+pub fn decide(found: Findings) -> Verdict
+    ensures { result ≡ specs.decide found }
+{
+    if found.dangling_reference
+        || found.new_cycle
+        || found.security_failed
+        || found.doc_contradicted
+        || found.scope_incomplete
+    {
+        return Verdict::Block;
+    }
+    if found.over_threshold || found.cloned || found.dead_symbol || found.god_node {
+        return Verdict::SimplifyRecommended;
+    }
+    Verdict::Pass
+}
+
+#[unconfined]
+fn main() {
+    println!("dangling_reference\tnew_cycle\tsecurity_failed\tdoc_contradicted\tscope_incomplete\tover_threshold\tcloned\tdead_symbol\tgod_node\tverdict");
+    let mut row: u16 = 0;
+    while row < 512 {
+        let found = Findings {
+            dangling_reference: row & 256 != 0,
+            new_cycle: row & 128 != 0,
+            security_failed: row & 64 != 0,
+            doc_contradicted: row & 32 != 0,
+            scope_incomplete: row & 16 != 0,
+            over_threshold: row & 8 != 0,
+            cloned: row & 4 != 0,
+            dead_symbol: row & 2 != 0,
+            god_node: row & 1 != 0,
+        };
+        print_cells(found);
+        println!("{}", name(decide(found)));
+        row += 1;
+    }
+}
+
+#[unconfined]
+fn print_cells(found: Findings) {
+    print_cell(found.dangling_reference);
+    print_cell(found.new_cycle);
+    print_cell(found.security_failed);
+    print_cell(found.doc_contradicted);
+    print_cell(found.scope_incomplete);
+    print_cell(found.over_threshold);
+    print_cell(found.cloned);
+    print_cell(found.dead_symbol);
+    print_cell(found.god_node);
+}
+
+#[unconfined]
+fn print_cell(is_found: bool) {
+    print!("{}\t", if is_found { "1" } else { "0" });
+}
+
+#[total]
+fn name(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Pass => "pass",
+        Verdict::SimplifyRecommended => "simplify_recommended",
+        Verdict::Block => "block",
+    }
+}

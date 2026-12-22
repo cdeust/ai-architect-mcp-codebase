@@ -1,0 +1,41 @@
+-- What the policy guarantees, for all findings. The build fails if an edit of `specs.decide` breaks one of these.
+
+from Prim.Native.Nat use ◌≤◌
+from Rattle.verify_verdict.specs use advisory, any, blocking, decide, severity
+from Rattle.verify_verdict.types use Block, Findings, Pass
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- `after` has every finding of `before`.
+abbrev pub Includes : (after before : List Bool) → Type 0
+Includes [] [] = Unit {0}
+Includes [] (_ ∷ _) = ⊥
+Includes (_ ∷ _) [] = ⊥
+Includes (x ∷ after) (y ∷ before) = (y ≡ true → x ≡ true) × Includes after before
+
+any_includes : (after before : List Bool) → Includes after before → any before ≡ true → any after ≡ true
+any_includes [] [] _ is_found = is_found
+any_includes (true ∷ after) (_ ∷ before) _ _ = refl
+any_includes (false ∷ after) (true ∷ before) included _ = included.0 refl
+any_includes (false ∷ after) (false ∷ before) included is_found =
+    any_includes after before included.1 is_found
+
+-- One more finding never makes the verdict milder.
+pub is_monotone : (after before : Findings)
+    → Includes (blocking after) (blocking before)
+    → Includes (advisory after) (advisory before)
+    → severity (decide before) ≤ severity (decide after)
+is_monotone after before more_blocking more_advisory =
+    grind_qf (any_includes (blocking after) (blocking before) more_blocking,
+      any_includes (advisory after) (advisory before) more_advisory)
+
+-- A pass means that nothing was found.
+pub passes_only_clean : (found : Findings)
+    → decide found ≡ Pass
+    → (any (blocking found) ≡ false) × (any (advisory found) ≡ false)
+passes_only_clean found passed = grind_qf
+
+-- Only a blocking finding blocks.
+pub blocks_only_on_blocking : (found : Findings) → decide found ≡ Block → any (blocking found) ≡ true
+blocks_only_on_blocking found blocked = grind_qf

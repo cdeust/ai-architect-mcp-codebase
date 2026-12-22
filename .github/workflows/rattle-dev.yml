@@ -1,0 +1,60 @@
+name: Rattle development
+
+# On the working branch only, removed before the pull request: checks the crates of rattle/ while they are written.
+# No secret and a read-only token.
+on:
+  push:
+    branches: [claude/tender-tesla-068ufd]
+    paths: ["rattle/**", .github/workflows/rattle-dev.yml]
+
+permissions: {}
+
+env:
+  RATTLE: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+  # source: run 51145632499, which checked it against run 50977921398.
+  DIGEST: f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: build/rattle-upstream
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-x86_64-linux
+          run-id: 51145632499
+          github-token: ${{ github.token }}
+          path: build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/bazel-disk
+          key: rattle-dev-${{ github.run_id }}
+          restore-keys: rattle-dev-
+      - name: Install the compiler
+        run: |
+          mkdir -p build/rattle-upstream/rattle/build
+          zstd -d build/rattle.zst -o build/rattle-upstream/rattle/build/rattle
+          chmod +x build/rattle-upstream/rattle/build/rattle
+          echo "$DIGEST  build/rattle-upstream/rattle/build/rattle" | sha256sum --check
+      - name: Try each crate
+        working-directory: rattle
+        run: |
+          time bazel run --disk_cache="$HOME/bazel-disk" //verify_verdict:verify_verdict.dev || true
+      - name: Prove and run each crate
+        working-directory: rattle
+        run: |
+          time bazel build --disk_cache="$HOME/bazel-disk" --sandbox_default_allow_network=false //...
+          bazel run --disk_cache="$HOME/bazel-disk" //verify_verdict > /tmp/table.tsv
+          wc /tmp/table.tsv; head -3 /tmp/table.tsv; sha256sum /tmp/table.tsv; cut -f10 /tmp/table.tsv | sort | uniq -c
