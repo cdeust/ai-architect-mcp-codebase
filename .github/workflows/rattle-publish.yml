@@ -1,0 +1,51 @@
+name: Rattle publication
+
+# Once, on the working branch only, removed right after: publishes the compiler that run 51145632499 built as the
+# prerelease of scripts/rattle-tools.json (ADR-0059), which rattle-toolchain.yml cannot do before it is on main.
+# The owner allowed this publication on 22 December 2026.
+on:
+  push:
+    branches: [claude/tender-tesla-068ufd]
+    paths: [.github/workflows/rattle-publish.yml]
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-x86_64-linux
+          run-id: 51145632499
+          github-token: ${{ github.token }}
+          path: artifact
+      - name: Require the pinned bytes and add the licence of the pinned commit
+        run: |
+          source scripts/lib/pinned-fetch.sh
+          commit="$(pinned_value scripts/rattle-tools.json rattle commit)"
+          digest="$(pinned_value scripts/rattle-tools.json rattle sha256)"
+          mkdir release
+          cp artifact/rattle.zst release/rattle-x86_64-linux.zst
+          (cd release && echo "$digest  rattle-x86_64-linux.zst" > SHA256SUMS && sha256sum --check SHA256SUMS)
+          git init -q upstream
+          git -C upstream fetch -q --depth 1 "$(pinned_value scripts/rattle-tools.json rattle source)" "$commit"
+          git -C upstream show FETCH_HEAD:LICENSE > release/LICENSE
+          git -C upstream show FETCH_HEAD:NOTICE > release/NOTICE
+          echo "TAG=rattle-toolchain-${commit:0:8}" >> "$GITHUB_ENV"
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq length)"
+          test "$found" = 0 || { echo "::error::$TAG exists already"; exit 1; }
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target main \
+            --prerelease --latest=false --title "Rattle compiler ${TAG##*-}" \
+            --notes "The Rattle compiler (github.com/anthropics/rattle, Apache-2.0) built from its sources by run 51145632499. A tool of this repository's CI, not a release of the server."
