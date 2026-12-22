@@ -14,6 +14,10 @@ jobs:
   stage:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [verify_verdict, policy_status]
     permissions:
       contents: read
       actions: read
@@ -27,8 +31,17 @@ jobs:
           run-id: 51145632499
           github-token: ${{ github.token }}
           path: artifact
-      - run: |
+      - env:
+          CHECKED: ${{ matrix.program }}
+        run: |
           source scripts/ci_rattle.sh
+          if [[ "$CHECKED" == policy_status ]]; then # as scripts/ci-rattle.sh of ai-architect-mcp-spec
+            PROGRAM=policy_status TABLE=rattle/policy-status.table.ts
+            RULE='return Status::Blocked;' WEAKENED='return Status::NeedsAttention;'
+            rm -r rattle/verify_verdict
+          else
+            rm -r rattle/policy_status
+          fi
           eval "fetched_$(declare -f pinned_fetch)"
           pinned_fetch() {
             case "$1" in

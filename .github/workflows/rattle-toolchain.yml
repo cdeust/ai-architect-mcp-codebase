@@ -1,0 +1,104 @@
+name: Rattle toolchain
+
+# Builds the Rattle compiler of scripts/rattle-tools.json from its sources and publishes it as a prerelease of its own
+# (ADR-0059). Anthropic publishes no binary, and the bootstrap takes about 6 h 30, too long for a pull request. The
+# owner starts it, once for each pinned commit. It never changes a release: an existing tag stops it before the build.
+# After it, the digest it prints goes into scripts/rattle-tools.json.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rattle-toolchain
+  cancel-in-progress: false
+
+jobs:
+  admit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source scripts/lib/pinned-fetch.sh
+          commit="$(pinned_value scripts/rattle-tools.json rattle commit)"
+          tag="rattle-toolchain-${commit:0:8}"
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq length)"
+          test "$found" = 0 || { echo "::error::$tag exists already"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  first:
+    needs: admit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358 # source: a hosted job is stopped at 6 hours.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rattle-leg
+        with:
+          save: rattle-state-1
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358 # source: a hosted job is stopped at 6 hours.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: leg
+        uses: ./.github/actions/rattle-leg
+        with:
+          previous: rattle-state-1
+          save: rattle-state-2
+      - name: Require the finished compiler
+        env:
+          DONE: ${{ steps.leg.outputs.done }}
+        run: test "$DONE" = true
+      - name: Pack the compiler with its licence
+        run: |
+          mkdir release
+          zstd -19 upstream/rattle/build/rattle -o release/rattle-x86_64-linux.zst
+          cp upstream/LICENSE upstream/NOTICE release/
+          (cd release && sha256sum rattle-x86_64-linux.zst | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-release
+          path: release/
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+  publish:
+    needs: [admit, second]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-release
+          path: release
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.admit.outputs.tag }}
+        run: |
+          # `--latest=false` and `--prerelease`: installs follow releases/latest, which must stay a server release.
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Rattle compiler ${TAG##*-}" \
+            --notes "The Rattle compiler (github.com/anthropics/rattle, Apache-2.0) built from its sources by run $GITHUB_RUN_ID. A tool of this repository's CI, not a release of the server."
+          cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

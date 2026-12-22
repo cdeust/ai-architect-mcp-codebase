@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The verdict of `codebase_verify` comes from a decision table that a program proved with Rattle prints (ADR-0059).** `rattle/verify_verdict` proves that a blocking finding always blocks, that one more finding never softens the verdict, and that only the absence of findings passes. The server looks the verdict up in the 512 rows of `src/simplification/verify_verdict.tsv` and keeps no rule of its own; the verdicts and their reasons do not change. `regression` proves the program again on every pull request, compares its output with the table byte for byte, and requires Rattle to refuse a weakened program (`scripts/ci_rattle.sh`). `rattle-toolchain.yml`, started by the owner, builds the pinned compiler from its sources.
 - **The README shows one picture shared by the three repositories.**
   `docs/diagrams/three-repositories.svg` follows one request through
   architect-os, Spec and Codebase and is drawn to be read on a phone.

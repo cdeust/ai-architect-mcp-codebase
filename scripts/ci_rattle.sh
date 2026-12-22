@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Proves the programs of rattle/ again and compares what they print with the
-# tables the server reads (ADR-0059). The `regression` stage runs this.
+# Proves the program of rattle/ again and compares what it prints with the
+# table the server reads (ADR-0059). The `regression` stage runs this.
 #
-# A table is accepted only when its program's theorem is proved in this run and
-# the program prints the committed file byte for byte. The checker is then made
-# to refuse a program that lets a blocking finding pass: a checker that accepts
-# it would prove nothing here.
+# The table is accepted only when the theorem is proved in this run and the
+# program prints the committed file byte for byte. The checker is then made to
+# refuse a weakened program: a checker that accepts it would prove nothing here.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,9 +12,12 @@ pins="$here/rattle-tools.json"
 # shellcheck source=scripts/lib/pinned-fetch.sh
 source "$here/lib/pinned-fetch.sh"
 
-# `<program> <table>`: what each proved program prints, and where the server
-# keeps it.
-TABLES=("verify_verdict src/simplification/verify_verdict.tsv")
+# The proved program, the committed file it prints, and the change that makes it
+# wrong: a blocking finding no longer blocks.
+PROGRAM=verify_verdict
+TABLE=src/simplification/verify_verdict.tsv
+RULE='return Verdict::Block;'
+WEAKENED='return Verdict::SimplifyRecommended;'
 
 # `install_toolchain <dir>`: Bazel at <dir>/bazel, and Rattle's sources with
 # their compiler where rattle/MODULE.bazel looks for them.
@@ -46,35 +48,34 @@ prove() {
     --noshow_progress --sandbox_default_allow_network=false "$@"
 }
 
-# `compare_table <program> <table>`: what the proved program prints is the
-# committed table.
+# `compare_table`: what the proved program prints is the committed table.
 compare_table() {
-  "bazel-bin/$1/$1" >"$scratch/$1.printed"
-  if ! cmp "$scratch/$1.printed" "$root/$2"; then
-    echo "$2 is not what rattle/$1 prints: commit its output" >&2
+  "bazel-bin/$PROGRAM/$PROGRAM" >"$scratch/printed"
+  if ! cmp "$scratch/printed" "$root/$TABLE"; then
+    echo "$TABLE is not what rattle/$PROGRAM prints: commit its output" >&2
     return 1
   fi
 }
 
-# `refuse_a_blocking_finding_let_through`: the same program with its first
-# verdict weakened must fail on its theorem, and on nothing else.
-refuse_a_blocking_finding_let_through() {
-  local program=verify_verdict/src/main.rt output status=0
-  sed -i 's/return Verdict::Block;/return Verdict::SimplifyRecommended;/' "$program"
-  if cmp --quiet "$program" "$root/rattle/$program"; then
-    echo "$program has no 'return Verdict::Block;' to weaken" >&2
+# `refuse_the_weakened_program`: it must fail on its theorem, and on nothing
+# else.
+refuse_the_weakened_program() {
+  local source="$PROGRAM/src/main.rt" output status=0
+  sed -i "s/$RULE/$WEAKENED/" "$source"
+  if cmp --quiet "$source" "$root/rattle/$source"; then
+    echo "$source has no '$RULE' to weaken" >&2
     return 1
   fi
-  output="$(prove //verify_verdict 2>&1)" || status=$?
-  if [[ "$status" -eq 0 || "$output" != *"Checking the theorem of //verify_verdict:verify_verdict failed"* ]]; then
+  output="$(prove "//$PROGRAM" 2>&1)" || status=$?
+  if [[ "$status" -eq 0 || "$output" != *"Checking the theorem of //$PROGRAM:$PROGRAM failed"* ]]; then
     printf '%s\n' "$output" >&2
-    echo "Rattle did not refuse a program that lets a blocking finding pass (exit $status)" >&2
+    echo "Rattle did not refuse the weakened $PROGRAM (exit $status)" >&2
     return 1
   fi
 }
 
 main() {
-  local system table
+  local system
   system="$(uname -s) $(uname -m)"
   if [[ "$system" != "Linux x86_64" ]]; then
     echo "Rattle proves programs for Linux x86_64 only, not $system" >&2
@@ -90,12 +91,9 @@ main() {
   cp -R "$root/rattle" "$scratch/rattle"
   cd "$scratch/rattle"
   prove //...
-  for table in "${TABLES[@]}"; do
-    # shellcheck disable=SC2086 # two words: the program and its table.
-    compare_table $table
-  done
-  refuse_a_blocking_finding_let_through
-  echo "rattle: ${#TABLES[@]} decision table(s) proved and compared, the weakened program refused"
+  compare_table
+  refuse_the_weakened_program
+  echo "rattle: $PROGRAM proved, its table compared, the weakened program refused"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

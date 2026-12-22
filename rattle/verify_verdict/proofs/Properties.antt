@@ -3,7 +3,7 @@
 from Prim.Native.Nat use ◌≤◌
 from Rattle.verify_verdict.specs use advisory, any, blocking, decide, severity
 from Rattle.verify_verdict.types use Block, Findings, Pass
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, false≢true, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use refl, ◌≡◌
 
@@ -19,7 +19,7 @@ any_includes [] [] _ is_found = is_found
 any_includes [] (_ ∷ _) included _ = absurd included
 any_includes (_ ∷ _) [] included _ = absurd included
 any_includes (true ∷ after) (_ ∷ before) _ _ = refl
-any_includes (false ∷ after) (true ∷ before) included _ = included.0 refl
+any_includes (false ∷ after) (true ∷ before) included _ = absurd (false≢true (included.0 refl))
 any_includes (false ∷ after) (false ∷ before) included is_found =
     any_includes after before included.1 is_found
 

@@ -71,6 +71,7 @@ REGRESSION = [
             "test_codebase_diagrams.py",
             "test_ci_environment.py",
             "test_ci_stages.py",
+            "test_ci_rattle.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",
@@ -90,10 +91,11 @@ REGRESSION = [
     "python3 scripts/check_distribution_identity.py",
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
+    "bash scripts/ci_rattle.sh",
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
     "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
-    "scripts/lib/pinned-fetch.sh",
+    "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh",
     "cargo fmt --all --check [L= Z=]",
 ]
 
