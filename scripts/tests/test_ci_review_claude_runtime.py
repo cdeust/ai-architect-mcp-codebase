@@ -15,8 +15,8 @@ WORKFLOWS = ROOT / ".github/workflows"
 ACTION = "anthropics/claude-code-action@"
 # workflow -> (model, effort)
 EXPECTED = {
-    "claude.yml": ("claude-opus-5-6", "medium"),
-    "claude-review.yml": ("claude-opus-5-6", "medium"),
+    "claude.yml": ("claude-sonnet-5-6", "medium"),
+    "claude-review.yml": ("claude-sonnet-5-6", "medium"),
     "claude-security-review.yml": ("claude-opus-5-6", "medium"),
 }
 

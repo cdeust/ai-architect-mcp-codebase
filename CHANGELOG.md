@@ -12,7 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **The Claude workflows run Claude Opus 5.6**, on Claude Code 2.1.354, the first version that knows it, with the effort written (`medium`, the default of Opus 5.5 and 5.6). `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Prices per token are those of Opus 5.5. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
+- **The Claude review and the `@claude` bot run Claude Sonnet 5.6 instead of Opus 5.5, and the new security review runs Opus 5.6**, the same split as ai-architect-mcp-spec and architect-os. Claude Code is 2.1.354, the first version that knows both, with the effort written (`medium`, its default for these models). `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Sonnet 5.6 costs half of Opus 5.5 per token. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
 
 ## [0.16.0] - 2026-12-22
 
