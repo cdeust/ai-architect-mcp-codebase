@@ -45,6 +45,8 @@
    the CI: no install downloads it. The workflow is served from `main` only, so the first
    compiler was built before it, by the same script on the working branch
    ([run 50977921398](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/50977921398)).
+   The owner allowed its publication on 22 December 2026
+   ([run 51162296117](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/51162296117)).
 
 ### What was not chosen
 
