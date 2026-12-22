@@ -1,0 +1,364 @@
+name: Rattle bootstrap trial
+
+# A trial on a throwaway branch, never merged: can the free hosted runner (4 CPUs, 16 GB, 6 hours a job) build
+# Rattle from source? No secret, a read-only token, no shared cache: each leg hands its build folder to the next as
+# an artifact of this run.
+on:
+  push:
+    branches: [exp/rattle-bootstrap]
+
+permissions: {}
+
+concurrency:
+  group: rattle-bootstrap-trial
+  cancel-in-progress: true
+
+env:
+  RATTLE: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+
+jobs:
+  leg1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /swap-trial && sudo chmod 600 /swap-trial && sudo mkswap /swap-trial && sudo swapon /swap-trial
+          nproc; free -g; df -h /; grep -m1 -o avx2 /proc/cpuinfo; grep -m1 'model name' /proc/cpuinfo
+      - name: Build
+        id: build
+        run: |
+          (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+          (while sleep 300; do echo "$(date -u +%T) $(free -m | awk '/^Mem/ {print "used " $3} /^Swap/ {print "swap " $3}' | tr '\n' ' ') $(df -h / | awk 'NR==2 {print "disk " $4}') $(find upstream/rattle/build/stage1/bootstrap.work -maxdepth 1 -name "*.log" 2>/dev/null | wc -l) steps"; done) &
+          beat=$!
+          code=0
+          # source: 6 hours a job, less the time to save and send the state.
+          timeout --kill-after=60 320m scripts/rattle-trial/drive.sh "$PWD/upstream" || code=$?
+          kill "$beat" || true
+          case "$code" in
+            0) echo "state=done" >> "$GITHUB_OUTPUT" ;;
+            124|137) echo "state=more" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=failed" >> "$GITHUB_OUTPUT"; exit "$code" ;;
+          esac
+      - name: Save the state
+        if: always()
+        run: |
+          pkill -x antt || true
+          test ! -d upstream/rattle/build || tar --zstd -cpf state.tar.zst -C upstream/rattle build
+          ls -l state.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-1
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+  leg2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    needs: leg1
+    if: needs.leg1.outputs.state == 'more'
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /swap-trial && sudo chmod 600 /swap-trial && sudo mkswap /swap-trial && sudo swapon /swap-trial
+          nproc; free -g; df -h /; grep -m1 -o avx2 /proc/cpuinfo; grep -m1 'model name' /proc/cpuinfo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-1
+      - name: Restore
+        run: |
+          tar --zstd -xpf state.tar.zst -C upstream/rattle
+          rm state.tar.zst
+      - name: Build
+        id: build
+        run: |
+          (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+          (while sleep 300; do echo "$(date -u +%T) $(free -m | awk '/^Mem/ {print "used " $3} /^Swap/ {print "swap " $3}' | tr '\n' ' ') $(df -h / | awk 'NR==2 {print "disk " $4}') $(find upstream/rattle/build/stage1/bootstrap.work -maxdepth 1 -name "*.log" 2>/dev/null | wc -l) steps"; done) &
+          beat=$!
+          code=0
+          # source: 6 hours a job, less the time to save and send the state.
+          timeout --kill-after=60 315m scripts/rattle-trial/drive.sh "$PWD/upstream" || code=$?
+          kill "$beat" || true
+          case "$code" in
+            0) echo "state=done" >> "$GITHUB_OUTPUT" ;;
+            124|137) echo "state=more" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=failed" >> "$GITHUB_OUTPUT"; exit "$code" ;;
+          esac
+      - name: Save the state
+        if: always()
+        run: |
+          pkill -x antt || true
+          test ! -d upstream/rattle/build || tar --zstd -cpf state.tar.zst -C upstream/rattle build
+          ls -l state.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-2
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+  leg3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    needs: leg2
+    if: needs.leg2.outputs.state == 'more'
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /swap-trial && sudo chmod 600 /swap-trial && sudo mkswap /swap-trial && sudo swapon /swap-trial
+          nproc; free -g; df -h /; grep -m1 -o avx2 /proc/cpuinfo; grep -m1 'model name' /proc/cpuinfo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-2
+      - name: Restore
+        run: |
+          tar --zstd -xpf state.tar.zst -C upstream/rattle
+          rm state.tar.zst
+      - name: Build
+        id: build
+        run: |
+          (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+          (while sleep 300; do echo "$(date -u +%T) $(free -m | awk '/^Mem/ {print "used " $3} /^Swap/ {print "swap " $3}' | tr '\n' ' ') $(df -h / | awk 'NR==2 {print "disk " $4}') $(find upstream/rattle/build/stage1/bootstrap.work -maxdepth 1 -name "*.log" 2>/dev/null | wc -l) steps"; done) &
+          beat=$!
+          code=0
+          # source: 6 hours a job, less the time to save and send the state.
+          timeout --kill-after=60 315m scripts/rattle-trial/drive.sh "$PWD/upstream" || code=$?
+          kill "$beat" || true
+          case "$code" in
+            0) echo "state=done" >> "$GITHUB_OUTPUT" ;;
+            124|137) echo "state=more" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=failed" >> "$GITHUB_OUTPUT"; exit "$code" ;;
+          esac
+      - name: Save the state
+        if: always()
+        run: |
+          pkill -x antt || true
+          test ! -d upstream/rattle/build || tar --zstd -cpf state.tar.zst -C upstream/rattle build
+          ls -l state.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-3
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+  leg4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    needs: leg3
+    if: needs.leg3.outputs.state == 'more'
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /swap-trial && sudo chmod 600 /swap-trial && sudo mkswap /swap-trial && sudo swapon /swap-trial
+          nproc; free -g; df -h /; grep -m1 -o avx2 /proc/cpuinfo; grep -m1 'model name' /proc/cpuinfo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-3
+      - name: Restore
+        run: |
+          tar --zstd -xpf state.tar.zst -C upstream/rattle
+          rm state.tar.zst
+      - name: Build
+        id: build
+        run: |
+          (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+          (while sleep 300; do echo "$(date -u +%T) $(free -m | awk '/^Mem/ {print "used " $3} /^Swap/ {print "swap " $3}' | tr '\n' ' ') $(df -h / | awk 'NR==2 {print "disk " $4}') $(find upstream/rattle/build/stage1/bootstrap.work -maxdepth 1 -name "*.log" 2>/dev/null | wc -l) steps"; done) &
+          beat=$!
+          code=0
+          # source: 6 hours a job, less the time to save and send the state.
+          timeout --kill-after=60 315m scripts/rattle-trial/drive.sh "$PWD/upstream" || code=$?
+          kill "$beat" || true
+          case "$code" in
+            0) echo "state=done" >> "$GITHUB_OUTPUT" ;;
+            124|137) echo "state=more" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=failed" >> "$GITHUB_OUTPUT"; exit "$code" ;;
+          esac
+      - name: Save the state
+        if: always()
+        run: |
+          pkill -x antt || true
+          test ! -d upstream/rattle/build || tar --zstd -cpf state.tar.zst -C upstream/rattle build
+          ls -l state.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-4
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+  leg5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    needs: leg4
+    if: needs.leg4.outputs.state == 'more'
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /swap-trial && sudo chmod 600 /swap-trial && sudo mkswap /swap-trial && sudo swapon /swap-trial
+          nproc; free -g; df -h /; grep -m1 -o avx2 /proc/cpuinfo; grep -m1 'model name' /proc/cpuinfo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-4
+      - name: Restore
+        run: |
+          tar --zstd -xpf state.tar.zst -C upstream/rattle
+          rm state.tar.zst
+      - name: Build
+        id: build
+        run: |
+          (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+          (while sleep 300; do echo "$(date -u +%T) $(free -m | awk '/^Mem/ {print "used " $3} /^Swap/ {print "swap " $3}' | tr '\n' ' ') $(df -h / | awk 'NR==2 {print "disk " $4}') $(find upstream/rattle/build/stage1/bootstrap.work -maxdepth 1 -name "*.log" 2>/dev/null | wc -l) steps"; done) &
+          beat=$!
+          code=0
+          # source: 6 hours a job, less the time to save and send the state.
+          timeout --kill-after=60 315m scripts/rattle-trial/drive.sh "$PWD/upstream" || code=$?
+          kill "$beat" || true
+          case "$code" in
+            0) echo "state=done" >> "$GITHUB_OUTPUT" ;;
+            124|137) echo "state=more" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=failed" >> "$GITHUB_OUTPUT"; exit "$code" ;;
+          esac
+      - name: Save the state
+        if: always()
+        run: |
+          pkill -x antt || true
+          test ! -d upstream/rattle/build || tar --zstd -cpf state.tar.zst -C upstream/rattle build
+          ls -l state.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-5
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+  leg6:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    needs: leg5
+    if: needs.leg5.outputs.state == 'more'
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anthropics/rattle
+          ref: ${{ env.RATTLE }}
+          path: upstream
+          persist-credentials: false
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /swap-trial && sudo chmod 600 /swap-trial && sudo mkswap /swap-trial && sudo swapon /swap-trial
+          nproc; free -g; df -h /; grep -m1 -o avx2 /proc/cpuinfo; grep -m1 'model name' /proc/cpuinfo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-5
+      - name: Restore
+        run: |
+          tar --zstd -xpf state.tar.zst -C upstream/rattle
+          rm state.tar.zst
+      - name: Build
+        id: build
+        run: |
+          (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+          (while sleep 300; do echo "$(date -u +%T) $(free -m | awk '/^Mem/ {print "used " $3} /^Swap/ {print "swap " $3}' | tr '\n' ' ') $(df -h / | awk 'NR==2 {print "disk " $4}') $(find upstream/rattle/build/stage1/bootstrap.work -maxdepth 1 -name "*.log" 2>/dev/null | wc -l) steps"; done) &
+          beat=$!
+          code=0
+          # source: 6 hours a job, less the time to save and send the state.
+          timeout --kill-after=60 315m scripts/rattle-trial/drive.sh "$PWD/upstream" || code=$?
+          kill "$beat" || true
+          case "$code" in
+            0) echo "state=done" >> "$GITHUB_OUTPUT" ;;
+            124|137) echo "state=more" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=failed" >> "$GITHUB_OUTPUT"; exit "$code" ;;
+          esac
+      - name: Save the state
+        if: always()
+        run: |
+          pkill -x antt || true
+          test ! -d upstream/rattle/build || tar --zstd -cpf state.tar.zst -C upstream/rattle build
+          ls -l state.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-6
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
