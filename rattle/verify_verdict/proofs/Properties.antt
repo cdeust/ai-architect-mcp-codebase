@@ -16,6 +16,8 @@ Includes (x ∷ after) (y ∷ before) = (y ≡ true → x ≡ true) × Includes 
 
 any_includes : (after before : List Bool) → Includes after before → any before ≡ true → any after ≡ true
 any_includes [] [] _ is_found = is_found
+any_includes [] (_ ∷ _) included _ = absurd included
+any_includes (_ ∷ _) [] included _ = absurd included
 any_includes (true ∷ after) (_ ∷ before) _ _ = refl
 any_includes (false ∷ after) (true ∷ before) included _ = included.0 refl
 any_includes (false ∷ after) (false ∷ before) included is_found =

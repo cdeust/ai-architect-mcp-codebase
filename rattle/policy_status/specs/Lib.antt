@@ -1,0 +1,36 @@
+-- What the verification policy decides: the most severe demand of its four checks.
+
+from Prim.Native.Nat use ℕ
+from Rattle.policy_status.types use
+    Ask, Block, Blocked, Evidence, NeedsAttention, Pass, Quiet, Signal, Status, Warn
+from native.Bool use leb
+from std.Bool use Bool, cond
+
+abbrev pub demand_of_signal : Signal → ℕ
+demand_of_signal Quiet = 0
+demand_of_signal Warn = 0
+demand_of_signal Ask = 1
+demand_of_signal Block = 2
+
+-- A finding of the Define, or a claim whose verdict the policy blocks on, always blocks.
+abbrev pub demand_of_fact : Bool → ℕ
+demand_of_fact holds = cond holds 2 0
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (leb x y) y x
+
+abbrev pub demand : Evidence → ℕ
+demand seen =
+    larger (larger (demand_of_fact seen.define_finding) (demand_of_fact seen.blocking_claim))
+      (larger (demand_of_signal seen.unsampled) (demand_of_signal seen.disagreement))
+
+abbrev pub status_of : ℕ → Status
+status_of demanded = cond (leb 2 demanded) Blocked (cond (leb 1 demanded) NeedsAttention Pass)
+
+abbrev pub decide : Evidence → Status
+decide seen = status_of (demand seen)
+
+abbrev pub severity : Status → ℕ
+severity Pass = 0
+severity NeedsAttention = 1
+severity Blocked = 2

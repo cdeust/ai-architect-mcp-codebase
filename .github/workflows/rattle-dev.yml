@@ -48,13 +48,13 @@ jobs:
           zstd -d build/rattle.zst -o build/rattle-upstream/rattle/build/rattle
           chmod +x build/rattle-upstream/rattle/build/rattle
           echo "$DIGEST  build/rattle-upstream/rattle/build/rattle" | sha256sum --check
-      - name: Try each crate
-        working-directory: rattle
-        run: |
-          time bazel run --disk_cache="$HOME/bazel-disk" //verify_verdict:verify_verdict.dev || true
       - name: Prove and run each crate
         working-directory: rattle
         run: |
-          time bazel build --disk_cache="$HOME/bazel-disk" --sandbox_default_allow_network=false //...
-          bazel run --disk_cache="$HOME/bazel-disk" //verify_verdict > /tmp/table.tsv
-          wc /tmp/table.tsv; head -3 /tmp/table.tsv; sha256sum /tmp/table.tsv; cut -f10 /tmp/table.tsv | sort | uniq -c
+          time bazel build --keep_going --disk_cache="$HOME/bazel-disk" --sandbox_default_allow_network=false //... || code=$?
+          for crate in verify_verdict policy_status; do
+            test -x "bazel-bin/$crate/$crate" || continue
+            "bazel-bin/$crate/$crate" > "/tmp/$crate"
+            echo "== $crate"; wc "/tmp/$crate"; sha256sum "/tmp/$crate"; zstd -19 -c "/tmp/$crate" | base64 -w0; echo
+          done
+          exit "${code:-0}"
