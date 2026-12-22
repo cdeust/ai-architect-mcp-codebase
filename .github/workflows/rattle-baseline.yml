@@ -45,15 +45,16 @@ jobs:
           cp upstream/rattle/tests/outside/.bazelversion outside/
           printf 'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = "../upstream/rattle")\n' > outside/MODULE.bazel
           cp -r $r/cat/{src,specs,proofs} outside/cat/
-          mkdir outside/larger/src && cp -r $r/separate/a/specs outside/larger/
+          mkdir outside/larger/{src,proofs} && cp -r $r/separate/a/specs outside/larger/
           printf '#[total]\npub fn max(x: u8, y: u8) -> u8\n    ensures { result ≡ specs.larger x y }\n{\n    if x < y { y } else { x }\n}\n' > outside/larger/src/lib.rt
+          echo 'pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic' > outside/larger/proofs/Lib.antt
           printf 'load("@rattle//bazel:rules.bzl", "rattle_binary")\nrattle_binary(name = "cat", deps = ["@rattle//library/std"])\n' > outside/cat/BUILD.bazel
           printf 'load("@rattle//bazel:rules.bzl", "rattle_library")\nrattle_library(name = "larger")\n' > outside/larger/BUILD.bazel
           cat outside/larger/BUILD.bazel outside/larger/src/lib.rt
           cd outside
-          time bazel build --sandbox_default_allow_network=false //...
+          time bazel build --sandbox_default_allow_network=false --keep_going //...
           echo outside | bazel run //cat
-      - name: Refuse a wrong result, without any handwritten proof
+      - name: Refuse a wrong result, with the default tactic as only proof
         working-directory: outside
         run: |
           sed -i 's/if x < y { y } else { x }/if x < y { x } else { y }/' larger/src/lib.rt
