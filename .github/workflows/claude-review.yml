@@ -106,7 +106,7 @@ jobs:
           fi
           bwrap --version
       - name: PR Review
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
         with:
@@ -131,4 +131,5 @@ jobs:
             --strict-mcp-config
             --permission-mode auto
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
-            --model "claude-opus-5-5"
+            --model "claude-sonnet-5-6"
+            --effort medium
