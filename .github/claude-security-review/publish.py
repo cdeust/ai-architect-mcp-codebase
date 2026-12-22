@@ -39,10 +39,10 @@ REFUSED = (
     "### Claude security review\n\nThe review returned an output that failed validation; "
     "nothing of it is published. The job summary says why.\n"
 )
-# The engine failed or was skipped: the job `publish` still runs, with nothing to validate.
+# The engine failed, was skipped, or GitHub withheld its answer: the job `publish` still runs, with nothing to validate.
 NO_ANSWER = (
-    "### Claude security review\n\nThe review did not finish: it returned no answer, "
-    "so this pull request has no security review. The run says why.\n"
+    "### Claude security review\n\nNo answer of the review reached this job, "
+    "so this pull request has no security review.\n"
 )
 # source: operational bound on one `gh` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 60
@@ -220,8 +220,9 @@ def main(argv: list[str]) -> int:
             return 2
         answer = os.environ.get("FINDINGS", "")
         if not answer.strip():
-            summary("The review returned no answer.")
-            return post(NO_ANSWER)
+            summary("No answer of the review reached this job.")
+            run_url = os.environ.get("RUN_URL", "")
+            return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))
         try:
             body = render(parse(answer), os.environ.get("RUN_URL", ""))
         except Refused as error:

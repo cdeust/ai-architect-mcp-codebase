@@ -131,8 +131,13 @@ class WorkflowTests(unittest.TestCase):
             "if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success'"
             " && steps.bubblewrap.outcome == 'success'",
         )
-        self.assertEqual(re.findall(r'--allowedTools "([^"]*)"', engine), ["Read,Grep,Glob"])
-        self.assertIn("--strict-mcp-config\n            --permission-mode default\n", engine)
+        # The whole block: a flag given twice, or one that skips the permissions, would follow the first.
+        self.assertEqual(
+            [line.strip() for line in engine.split("          claude_args: |\n", 1)[1].split("\n      - name:", 1)[0].splitlines()],
+            ["--strict-mcp-config", "--permission-mode default", '--allowedTools "Read,Grep,Glob"',
+             '--model "claude-opus-5-6"', "--effort medium", "--json-schema '${{ steps.schema.outputs.json }}'"],
+        )
+        self.assertIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'\n", engine)
         self.assertIn(
             "review-config/.github/claude-security-review/managed-settings.json /etc/claude-code/managed-settings.json",
             reviewer,
@@ -140,15 +145,34 @@ class WorkflowTests(unittest.TestCase):
         settings = json.loads(PUBLISH.with_name("managed-settings.json").read_text())
         self.assertIs(settings["disableAllHooks"], True)
         permissions = settings["permissions"]
-        self.assertLessEqual(
-            {"Bash", "WebFetch", "WebSearch", "Write", "Edit", "NotebookEdit", "Read(.git/**)", "Read(//proc/**)",
-             "Read(//home/runner/work/_temp/**)"},
-            set(permissions["deny"]),
+        self.assertEqual(
+            permissions["deny"],
+            ["Bash", "WebFetch", "WebSearch", "Write", "Edit", "NotebookEdit", "Read(.git/**)", "Read(//proc/**)",
+             "Read(~/.claude/**)", "Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.gitconfig)",
+             "Read(//home/runner/work/_temp/**)"],
         )
         self.assertNotIn("allow", permissions)
         self.assertEqual(permissions["disableBypassPermissionsMode"], "disable")
         self.assertEqual(permissions["disableAutoMode"], "disable")
         self.assertIs(permissions["blockReadsOutsideWorkingDirectories"], True)
+
+    def test_the_secret_and_the_event_reach_no_script(self):
+        text = WORKFLOW.read_text()
+        self.assertIn("\non:\n  pull_request:\n", text)
+        self.assertNotIn("pull_request_target", text)
+        self.assertIn("\npermissions: {}\n", text)
+        checkouts = text.split("uses: actions/checkout@")[1:]
+        self.assertTrue(all("persist-credentials: false\n" in c.split("- name:")[0] for c in checkouts))
+        # The secret: asked for once, as a comparison, and given once, to the engine.
+        lines = [line.strip() for line in text.splitlines() if "secrets." in line]
+        self.assertEqual(lines, ["PRESENT: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}",
+                                 "claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"])
+        # An expression in a script is text the event could write; only the compact schema's file is read there.
+        for script in re.findall(r"^        run: (\|\n(?:          .*\n|\n)+|.*\n)", text, re.M):
+            self.assertNotIn("${{", script)
+        publisher = text.split("\n  publish:\n", 1)[1]
+        permissions = publisher.split("    permissions:\n", 1)[1].split("    steps:\n", 1)[0]
+        self.assertEqual(re.findall(r"^      (\S+: \w+)", permissions, re.M), ["pull-requests: write"])
 
     def test_the_reviewer_cannot_post_and_the_publisher_holds_no_secret(self):
         text = WORKFLOW.read_text()
