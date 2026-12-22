@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **An advisory Claude security review of each pull request.** `claude-security-review.yml`, taken from ai-architect-mcp-spec and architect-os, reads the diff of a same-repository pull request once, when it becomes ready, against this server's own trust boundaries (`.github/claude-security-review/scan-instructions.txt`). The reviewer has no shell, no web access and nothing to post with: it returns JSON, and a second job, without a model or the subscription's secret, validates it and posts one comment as `github-actions[bot]`. It holds no merge.
+
+### Changed
+
+- **The Claude workflows run Claude Opus 5.6**, on Claude Code 2.1.354, the first version that knows it, with the effort written (`medium`, the default of Opus 5.5 and 5.6). `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Prices per token are those of Opus 5.5. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
+
 ## [0.16.0] - 2026-12-22
 
 This is a minor release. `prepare_prd_input` and `build_codebase_brief` now
