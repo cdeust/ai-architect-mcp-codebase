@@ -169,16 +169,9 @@ jobs:
           toolchain: "1.95.0"
           targets: ${{ matrix.rust_target }}
 
-      - name: Cache cargo registry + target
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ matrix.target_tag }}-cargo-lbug-source-v2-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ matrix.target_tag }}-cargo-lbug-source-v2-
+      # No cache here. A tag restores only what `main` saved, and nothing on
+      # `main` saves under a release key: v0.16.0 (run 50952947219) found none on
+      # any platform. A restored entry could only be one planted on `main`.
 
       # lbug's build.rs has asked for OpenSSL under two different names on
       # Windows, and switched once already: lbug 0.15 (v0.8.2's build) did not

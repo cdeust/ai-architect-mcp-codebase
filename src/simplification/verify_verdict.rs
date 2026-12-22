@@ -3,8 +3,9 @@
 //! `verify_verdict.tsv` is the output of `rattle/verify_verdict`, a program
 //! whose decision is proved: a blocking finding always blocks, one more
 //! finding never makes the verdict milder, and only the absence of any finding
-//! passes. This module holds no rule of its own. The `rattle` workflow proves
-//! the program again, runs it, and refuses a table that differs by one byte.
+//! passes. This module holds no rule of its own. `scripts/ci_rattle.sh`, in the
+//! `regression` stage, proves the program again, runs it, and refuses a table
+//! that differs by one byte.
 
 use super::VerifyVerdict;
 

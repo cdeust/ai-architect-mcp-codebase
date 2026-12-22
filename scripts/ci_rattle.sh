@@ -43,9 +43,10 @@ install_toolchain() {
   chmod +x "$upstream/rattle/build/rattle"
 }
 
+# `prove <targets>`: with the modules of rattle/MODULE.bazel.lock and no others.
 prove() {
   "$scratch/bazel" --output_user_root="$scratch/bazel-root" build \
-    --noshow_progress --sandbox_default_allow_network=false "$@"
+    --noshow_progress --sandbox_default_allow_network=false --lockfile_mode=error "$@"
 }
 
 # `compare_table`: what the proved program prints is the committed table.
