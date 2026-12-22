@@ -28,7 +28,7 @@ SIGNAL QUALITY CRITERIA - for the remaining findings, assess:
 PRECEDENTS -
 1. Logging high value secrets in plaintext is a vulnerability. Otherwise, do not report theoretical exposures of secrets. Logging request headers is assumed to be dangerous since they likely contain credentials.
 2. UUIDs can be assumed to be unguessable.
-3. Environment variables and CLI flags of the host are trusted values. An attack that relies on controlling them is invalid, except where this repository passes them into a sandbox: what reaches a sandbox is a closed list, and a wider list is a finding.
+3. Environment variables and CLI flags of the host are trusted values. An attack that relies on controlling them is invalid.
 4. Resource management issues such as memory or file descriptor leaks are not valid.
 5. Only include MEDIUM findings if they are obvious and concrete issues.
 6. Command injection in shell scripts is only valid with a concrete path for untrusted input. In a GitHub workflow, an expression of the event inside a run: command, or a secret available to code of the pull request, is such a path.

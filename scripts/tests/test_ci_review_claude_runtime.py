@@ -1,9 +1,9 @@
 """Every workflow that runs Claude runs the same one, with the model and the effort written down.
 
 The three Claude workflows of a repository are bumped together: a pin left behind runs an
-older Claude Code, which may not know the model. The effort is written because its default
-changed between two generations of a model (Claude Sonnet 5.5: high, 5.6: medium), so a
-bump of the model alone would have lowered the review without a line of diff saying so.
+older Claude Code, which may not know the model. The effort is written because a default
+belongs to the model and to the Claude Code that runs it: a bump of either could move the
+depth of a review without a line of diff saying so.
 """
 
 from pathlib import Path

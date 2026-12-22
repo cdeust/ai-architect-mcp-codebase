@@ -12,8 +12,8 @@ line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each fiel
 after a prefix), refuses an answer that holds the shape of a credential, and writes one comment.
 
   publish.py render    reads the JSON on stdin, prints the comment; exit 0, or 2 when the JSON is refused
-  publish.py post      reads FINDINGS, PR, GITHUB_REPOSITORY, RUN_URL; posts the comment with gh; a refused JSON
-                       posts a fixed notice instead and writes the reason to GITHUB_STEP_SUMMARY; exit 0, 2 when
+  publish.py post      reads FINDINGS, PR, GITHUB_REPOSITORY, RUN_URL; posts the comment with gh; an empty
+                       FINDINGS (the review did not finish) and a refused JSON each post a fixed notice instead and writes the reason to GITHUB_STEP_SUMMARY; exit 0, 2 when
                        PR is not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
@@ -38,6 +38,11 @@ HEADER = "### Claude security review\n\nAdvisory: these findings block no merge 
 REFUSED = (
     "### Claude security review\n\nThe review returned an output that failed validation; "
     "nothing of it is published. The job summary says why.\n"
+)
+# The engine failed or was skipped: the job `publish` still runs, with nothing to validate.
+NO_ANSWER = (
+    "### Claude security review\n\nThe review did not finish: it returned no answer, "
+    "so this pull request has no security review. The run says why.\n"
 )
 # source: operational bound on one `gh` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 60
@@ -213,8 +218,12 @@ def main(argv: list[str]) -> int:
         if not os.environ.get("PR", "").isdigit():
             summary("The findings were not posted: PR is not a number.")
             return 2
+        answer = os.environ.get("FINDINGS", "")
+        if not answer.strip():
+            summary("The review returned no answer.")
+            return post(NO_ANSWER)
         try:
-            body = render(parse(os.environ.get("FINDINGS", "")), os.environ.get("RUN_URL", ""))
+            body = render(parse(answer), os.environ.get("RUN_URL", ""))
         except Refused as error:
             summary(f"The output of the review was refused: `{error}`.")
             return post(REFUSED)

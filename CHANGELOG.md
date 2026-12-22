@@ -8,7 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **An advisory Claude security review of each pull request.** `claude-security-review.yml`, taken from ai-architect-mcp-spec and architect-os, reads the diff of a same-repository pull request once, when it becomes ready, against this server's own trust boundaries (`.github/claude-security-review/scan-instructions.txt`). The reviewer has no shell, no web access and nothing to post with: it returns JSON, and a second job, without a model or the subscription's secret, validates it and posts one comment as `github-actions[bot]`. It holds no merge.
+- **An advisory Claude security review of each pull request.** `claude-security-review.yml`, taken from ai-architect-mcp-spec and architect-os, reads the diff of a same-repository pull request when it is opened ready, becomes ready or is reopened, never on a push, against this server's own trust boundaries (`.github/claude-security-review/scan-instructions.txt`). The reviewer has no shell, no web access and nothing to post with: it returns JSON, and a second job, without a model or the subscription's secret, validates it and posts one comment as `github-actions[bot]`. It holds no merge.
 
 ### Changed
 
