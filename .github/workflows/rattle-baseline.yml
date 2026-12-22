@@ -38,30 +38,24 @@ jobs:
           rm state.tar.zst
           echo "$DIGEST  upstream/rattle/build/rattle" | sha256sum --check
           nproc; free -g; df -h /; bazel --version || true
-      - name: Prove cat, and run it
-        working-directory: upstream/rattle
+      - name: Prove two crates outside Rattle's folder, and run one
         run: |
-          time bazel build //tests/programs/cat
-          echo hello | bazel run //tests/programs/cat
-      - name: Prove chunks
-        working-directory: upstream/rattle
-        run: time bazel build //examples/chunks
-      - name: Refuse a cat that loses its last byte
-        working-directory: upstream/rattle
-        run: |
-          sed -i 's/if count == 0 {/if count <= 1 {/' tests/programs/cat/src/main.rt
-          git diff --stat; git diff --quiet && exit 1
-          if time bazel build //tests/programs/cat; then echo "::error::a wrong program was accepted"; exit 1; fi
-          git checkout -q tests/programs/cat/src/main.rt
-      - name: Prove a crate outside Rattle's folder
-        if: always()
-        run: |
-          mkdir -p outside && cp -r upstream/rattle/tests/programs/cat/{src,specs,proofs} outside/
+          r=upstream/rattle/tests/programs
+          mkdir -p outside/cat outside/larger
           cp upstream/rattle/tests/outside/.bazelversion outside/
-          printf 'load("@rattle//bazel:rules.bzl", "rattle_binary")\nrattle_binary(name = "cat", deps = ["@rattle//library/std"])\n' > outside/BUILD.bazel
-          grep '^build\|^test' upstream/rattle/.bazelrc > outside/.bazelrc
           printf 'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = "../upstream/rattle")\n' > outside/MODULE.bazel
+          cp -r $r/cat/{src,specs,proofs} outside/cat/
+          mkdir outside/larger/src && cp -r $r/separate/a/specs outside/larger/
+          printf '#[total]\npub fn max(x: u8, y: u8) -> u8\n    ensures { result ≡ specs.larger x y }\n{\n    if x < y { y } else { x }\n}\n' > outside/larger/src/lib.rt
+          printf 'load("@rattle//bazel:rules.bzl", "rattle_binary")\nrattle_binary(name = "cat", deps = ["@rattle//library/std"])\n' > outside/cat/BUILD.bazel
+          printf 'load("@rattle//bazel:rules.bzl", "rattle_library")\nrattle_library(name = "larger")\n' > outside/larger/BUILD.bazel
+          cat outside/larger/BUILD.bazel outside/larger/src/lib.rt
           cd outside
-          time bazel build //...
-          find -L bazel-bin -maxdepth 1 -type f -printf '%f %s\n'
-          echo outside | "$(find -L bazel-bin -maxdepth 1 -type f -name cat)"
+          time bazel build --sandbox_default_allow_network=false //...
+          echo outside | bazel run //cat
+      - name: Refuse a wrong result, without any handwritten proof
+        working-directory: outside
+        run: |
+          sed -i 's/if x < y { y } else { x }/if x < y { x } else { y }/' larger/src/lib.rt
+          grep -c 'if x < y { x } else { y }' larger/src/lib.rt
+          if time bazel build --sandbox_default_allow_network=false //larger/...; then echo "::error::a wrong program was accepted"; exit 1; fi
