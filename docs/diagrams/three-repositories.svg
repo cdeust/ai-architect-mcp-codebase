@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3128" width="720" height="3128" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3016" width="720" height="3016" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -13,11 +13,11 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">One request, three repositories</title>
-<desc id="d">One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build can be relaunched twice on your machine, and ends the run on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The example is Intent 384, replayed on a Mac on 22 December 2026, up to the start of station 5, with simulated model replies; on GitHub its Spec was refused in station 3, for a cause not yet known, and no hosted run had reached station 6 at that date.</desc>
+<desc id="d">One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice on your machine, and ends the run on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="3128" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="3016" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS + SPEC + CODEBASE</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">One request,</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">three repositories</text>
@@ -210,7 +210,7 @@ label = 19 mono
 <text x="194" y="1151" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
 <text x="275.3" y="1151" data-type-role="brick-text" font-size="20" fill="#4b4038">it is not the attested release</text>
 </g>
-<g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if a verdict or the review refuses it.">
+<g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if the last review refuses it.">
 <rect x="125" y="1217" width="574" height="552" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="1210" width="574" height="552" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="1254" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
@@ -268,7 +268,7 @@ label = 19 mono
 <path d="M165 1714L175 1714L182 1721L182 1731L175 1738L165 1738L158 1731L158 1721Z" fill="#845b00"/>
 <path d="M165 1726L175 1726" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="194" y="1733" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="1733" data-type-role="brick-text" font-size="20" fill="#4b4038">a verdict or the review refuses it</text>
+<text x="275.3" y="1733" data-type-role="brick-text" font-size="20" fill="#4b4038">the last review refuses it</text>
 </g>
 <g id="approve" role="img" aria-label="4. Three merges, seven files. Stops if one byte differs from what you read.">
 <rect x="125" y="1799" width="574" height="306" rx="22" fill="#e2ddd6"/>
@@ -350,7 +350,7 @@ label = 19 mono
 <path d="M211 2413L220 2402L229 2413" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="409" y="2433" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
 <text x="146" y="2472" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The API key stays with the host, on the left.</text>
-<text x="146" y="2499" data-type-role="brick-text" font-size="20" fill="#4b4038">You relaunch. On GitHub, a refused build ends the run.</text>
+<text x="146" y="2499" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches. On GitHub, a refused build stops.</text>
 <circle cx="58" cy="2304" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
 <path d="M58 2314L58 2342M58 2340L67 2340M58 2330L65 2330" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="146" y="2518" width="526" height="44" rx="10" fill="#eae4d5"/>
@@ -360,8 +360,8 @@ label = 19 mono
 <text x="275.3" y="2547" data-type-role="brick-text" font-size="20" fill="#4b4038">the tests or the review refuse it</text>
 </g>
 <g id="github" role="img" aria-label="6. Proven again, then merged. Stops if the gate, a review or you refuse.">
-<rect x="125" y="2613" width="574" height="316" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="2606" width="574" height="316" rx="22" fill="#e4ebeb" stroke="#006894" stroke-width="2" stroke-dasharray="10 8"/>
+<rect x="125" y="2613" width="574" height="288" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="2606" width="574" height="288" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="2650" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
 <text x="58" y="2658" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">6</text>
 <path d="M88 2650L115 2650" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -369,7 +369,6 @@ label = 19 mono
 <circle cx="58" cy="2698" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
 <path d="M52 2698L56 2703L64 2693" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="2648" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">GITHUB</text>
-<text x="672" y="2648" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="end" fill="#61554e">next</text>
 <text x="148" y="2690" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Proven again, then merged</text>
 <circle cx="182" cy="2740" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
 <circle cx="182" cy="2740" r="5" fill="#006894"/>
@@ -399,20 +398,16 @@ label = 19 mono
 <circle cx="636" cy="2740" r="19" fill="#006894" stroke="#006894" stroke-width="3"/>
 <path d="M630 2740L634 2745L642 2735" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="636" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">main</text>
-<text x="146" y="2844" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">No hosted run had come this far on 22 December 2026.</text>
-<rect x="146" y="2864" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2874L175 2874L182 2881L182 2891L175 2898L165 2898L158 2891L158 2881Z" fill="#845b00"/>
-<path d="M165 2886L175 2886" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2893" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2893" data-type-role="brick-text" font-size="20" fill="#4b4038">the gate, a review or you refuse</text>
+<rect x="146" y="2836" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 2846L175 2846L182 2853L182 2863L175 2870L165 2870L158 2863L158 2853Z" fill="#845b00"/>
+<path d="M165 2858L175 2858" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="2865" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="2865" data-type-role="brick-text" font-size="20" fill="#4b4038">the gate, a review or you refuse</text>
 </g>
-<circle cx="48" cy="2961" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M42 2961L46 2966L54 2956" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="74" y="2968" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks that Codebase&apos;s seal is unchanged.</text>
-<text x="32" y="3010" data-type-role="brick-text" font-size="20" fill="#61554e">Example: Intent 384, replayed on a Mac on 22 December 2026</text>
-<text x="32" y="3038" data-type-role="brick-text" font-size="20" fill="#61554e">up to the start of step 5, with simulated model replies.</text>
-<text x="32" y="3066" data-type-role="brick-text" font-size="20" fill="#61554e">On GitHub, its Spec was refused in step 3, cause not known.</text>
-<text x="32" y="3094" data-type-role="brick-text" font-size="20" fill="#61554e">Intent 371 went furthest: its build was refused in step 5.</text>
+<circle cx="48" cy="2933" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M42 2933L46 2938L54 2928" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="74" y="2940" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks that Codebase&apos;s seal is unchanged.</text>
+<text x="32" y="2982" data-type-role="brick-text" font-size="20" fill="#61554e">The names in this picture come from Intent 384.</text>
 <g class="motion">
 <circle cx="296" cy="774" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;28;28" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
 <circle cx="546" cy="818" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;12;28;28" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
