@@ -13,8 +13,9 @@ after a prefix), refuses an answer that holds the shape of a credential, and wri
 
   publish.py render    reads the JSON on stdin, prints the comment; exit 0, or 2 when the JSON is refused
   publish.py post      reads FINDINGS, PR, GITHUB_REPOSITORY, RUN_URL; posts the comment with gh; an empty
-                       FINDINGS (the review did not finish) and a refused JSON each post a fixed notice instead and writes the reason to GITHUB_STEP_SUMMARY; exit 0, 2 when
-                       PR is not a number (nothing posted), or 3 when gh fails
+                       FINDINGS (no answer reached this job) and a refused JSON each post a fixed notice
+                       instead and write the reason to GITHUB_STEP_SUMMARY; the first links the run; exit 0,
+                       2 when PR is not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """

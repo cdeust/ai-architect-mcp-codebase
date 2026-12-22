@@ -88,6 +88,16 @@ class PublishTests(unittest.TestCase):
                 self.assertEqual(self.ns["main"](["post"]), 0)
                 self.assertEqual(posted, [self.ns[notice]])
 
+    def test_a_missing_answer_links_its_run_and_nothing_else(self):
+        run = "https://github.com/o/r/actions/runs/7"
+        for url, link in ((run, f"\n[Run]({run})\n"), ("https://evil.example/1", ""), (run + ") [x](y", "")):
+            posted = []
+            self.ns["main"].__globals__["post"] = lambda body: posted.append(body) or 0
+            with self.subTest(url=url), mock.patch.dict(os.environ, {"PR": "7", "FINDINGS": "", "RUN_URL": url}):
+                os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                self.assertEqual(self.ns["main"](["post"]), 0)
+                self.assertEqual(posted, [self.ns["NO_ANSWER"] + link])
+
     def test_no_finding_says_so(self):
         self.assertIn("No security finding passed the filter.", self.render())
 
