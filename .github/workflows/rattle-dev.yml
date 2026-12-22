@@ -5,18 +5,14 @@ name: Rattle development
 on:
   push:
     branches: [claude/tender-tesla-068ufd]
-    paths: ["rattle/**", .github/workflows/rattle-dev.yml]
+    paths: ["rattle/**", scripts/ci_rattle.sh, scripts/rattle-tools.json, .github/workflows/rattle-dev.yml]
 
 permissions: {}
 
-env:
-  RATTLE: 3237c1496bb7566637d2bacf51c67d8c984d4e56
-  # source: run 51145632499, which checked it against run 50977921398.
-  DIGEST: f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
-
 jobs:
-  check:
-    runs-on: ubuntu-24.04
+  # The stage's own script, with the compiler taken from the artifact of run 51145632499 while no release holds it.
+  stage:
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: read
@@ -25,36 +21,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: anthropics/rattle
-          ref: ${{ env.RATTLE }}
-          path: build/rattle-upstream
-          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rattle-x86_64-linux
           run-id: 51145632499
           github-token: ${{ github.token }}
-          path: build
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ~/bazel-disk
-          key: rattle-dev-${{ github.run_id }}
-          restore-keys: rattle-dev-
-      - name: Install the compiler
-        run: |
-          mkdir -p build/rattle-upstream/rattle/build
-          zstd -d build/rattle.zst -o build/rattle-upstream/rattle/build/rattle
-          chmod +x build/rattle-upstream/rattle/build/rattle
-          echo "$DIGEST  build/rattle-upstream/rattle/build/rattle" | sha256sum --check
-      - name: Prove and run each crate
-        working-directory: rattle
-        run: |
-          time bazel build --keep_going --disk_cache="$HOME/bazel-disk" --sandbox_default_allow_network=false //... || code=$?
-          for crate in verify_verdict policy_status; do
-            test -x "bazel-bin/$crate/$crate" || continue
-            "bazel-bin/$crate/$crate" > "/tmp/$crate"
-            echo "== $crate"; wc "/tmp/$crate"; sha256sum "/tmp/$crate"; zstd -19 -c "/tmp/$crate" | base64 -w0; echo
-          done
-          exit "${code:-0}"
+          path: artifact
+      - run: |
+          source scripts/ci_rattle.sh
+          eval "fetched_$(declare -f pinned_fetch)"
+          pinned_fetch() {
+            case "$1" in
+              *rattle-x86_64-linux.zst) echo "$2  $PWD/artifact/rattle.zst" | sha256sum --check && cp "$PWD/artifact/rattle.zst" "$3" ;;
+              *) fetched_pinned_fetch "$@" ;;
+            esac
+          }
+          time main
