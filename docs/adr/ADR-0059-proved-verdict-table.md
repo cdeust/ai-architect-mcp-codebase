@@ -27,7 +27,9 @@
 1. **The rule is a proved program, `rattle/verify_verdict`.** Its theorem says that
    `decide` equals its specification for all inputs. `proofs/Properties.antt` proves
    what the specification is for: a blocking finding blocks, one more finding never
-   softens the verdict, and only the absence of findings passes.
+   softens the verdict, and the verdict is a pass exactly when nothing was found. Each
+   statement on `Block` and on `Pass` is proved in both directions: with only one, a
+   policy that never blocks would keep every property.
 2. **The program prints its whole decision, and that output is committed.** Nine
    findings give 512 rows. `verify_verdict.tsv` is the output byte for byte.
 3. **The server holds no second rule.** It finds the nine facts and looks the row up.
@@ -39,9 +41,10 @@
    passes, and requires Rattle to refuse it.
 5. **The compiler is built here from its sources, once per pinned commit.** Anthropic
    publishes no binary, and the bootstrap takes about 6 h 30 on a hosted runner.
-   `rattle-toolchain.yml` builds it and publishes it as a prerelease with a tag of its
-   own. Only the owner starts it, since agents publish no release. The commit and the
-   digest of the compiler are pinned in `scripts/rattle-tools.json`. It is a tool of
+   `rattle-toolchain.yml` builds the commit the owner gives, which must be on Rattle's
+   main branch, and publishes the compiler as a prerelease with a tag of its own. Only
+   the owner starts it, since agents publish no release. The commit and the digest of the
+   compiler are pinned in `scripts/rattle-tools.json`. It is a tool of
    the CI: no install downloads it. The workflow is served from `main` only, so the first
    compiler was built before it, by the same script on the working branch
    ([run 50977921398](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/50977921398)).
@@ -73,19 +76,33 @@ Measured on 22 December 2026 on `ubuntu-latest`
 ([run 51151197640](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/51151197640)),
 with the compiler that run 51145632499 packed:
 
-- The theorem and the three properties are proved, without an axiom or a goal left open.
+- The theorem and the first three properties are proved, without an axiom or a goal left
+  open.
 - The program prints the committed table byte for byte.
 - Rattle refuses the weakened program, on its theorem.
 - The whole script takes 12 min 33 s, nearly all of it in the first build. Most of that
   build proves the parts of Rattle's library that the program uses. `regression` takes
   that much longer on each pull request.
 
+Measured the same day after the first review, with the published compiler, in a Linux
+container of 4 CPUs:
+
+- The theorem and the five properties are proved.
+- A specification and a program changed together so that they never block are refused by
+  `blocking_blocks`. So changed that they never pass, they are refused by `clean_passes`.
+  The first three properties accepted both.
+
 ## Consequences
 
 - A change of the policy starts in `rattle/verify_verdict`: the specification, the
   program, the properties, then the output committed as the new table.
 - The table is a source file of the crate and is part of the published package.
+- **To move to another Rattle commit,** the owner first runs `rattle-toolchain.yml` with
+  it. The pull request then changes the commit, the address and the digest together, so
+  its own `regression` proves the program with the new compiler.
 - `regression` needs the published compiler. If its release is deleted, every pull
-  request fails there until `rattle-toolchain.yml` publishes it again.
+  request fails there. The owner then deletes the tag that stayed and runs
+  `rattle-toolchain.yml` with the pinned commit. Nothing shows that a second build gives
+  the same bytes: if the digest differs, a pull request pins the new one.
 
 **Rollback:** revert the pull request. The verdicts are the same before and after it.

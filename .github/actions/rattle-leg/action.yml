@@ -1,6 +1,9 @@
 name: Rattle bootstrap leg
-description: Continue the bootstrap of the pinned Rattle compiler for one job, and save where it stopped.
+description: Continue the bootstrap of the Rattle compiler for one job, and save where it stopped.
 inputs:
+  commit:
+    description: Admitted commit of Rattle
+    required: true
   previous:
     description: Artifact of the leg before, or nothing for the first leg
     default: ""
@@ -14,15 +17,16 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Check out Rattle at its pinned commit
+    - name: Check out Rattle at the admitted commit
       shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
       run: |
         source scripts/lib/pinned-fetch.sh
         source="$(pinned_value scripts/rattle-tools.json rattle source)"
-        commit="$(pinned_value scripts/rattle-tools.json rattle commit)"
         git init --quiet upstream
-        git -C upstream fetch --quiet --depth 1 "$source" "$commit"
-        git -C upstream checkout --quiet --detach "$commit"
+        git -C upstream fetch --quiet --depth 1 "$source" "$COMMIT"
+        git -C upstream checkout --quiet --detach "$COMMIT"
     - name: Make room
       shell: bash
       run: |

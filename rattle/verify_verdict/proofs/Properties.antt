@@ -38,6 +38,17 @@ pub passes_only_clean : (found : Findings)
     → (any (blocking found) ≡ false) × (any (advisory found) ≡ false)
 passes_only_clean found passed = grind_qf
 
+-- When nothing was found, the verdict is a pass.
+pub clean_passes : (found : Findings)
+    → any (blocking found) ≡ false
+    → any (advisory found) ≡ false
+    → decide found ≡ Pass
+clean_passes found no_blocking no_advisory = grind_qf
+
+-- A blocking finding blocks.
+pub blocking_blocks : (found : Findings) → any (blocking found) ≡ true → decide found ≡ Block
+blocking_blocks found is_blocking = grind_qf
+
 -- Only a blocking finding blocks.
 pub blocks_only_on_blocking : (found : Findings) → decide found ≡ Block → any (blocking found) ≡ true
 blocks_only_on_blocking found blocked = grind_qf

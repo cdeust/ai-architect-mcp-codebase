@@ -1,11 +1,17 @@
 name: Rattle toolchain
 
-# Builds the Rattle compiler of scripts/rattle-tools.json from its sources and publishes it as a prerelease of its own
+# Builds the Rattle compiler from its sources, at the commit the owner gives, and publishes it as a prerelease of its own
 # (ADR-0059). Anthropic publishes no binary, and the bootstrap takes about 6 h 30, too long for a pull request. The
-# owner starts it, once for each pinned commit. It never changes a release: an existing tag stops it before the build.
-# After it, the digest it prints goes into scripts/rattle-tools.json.
+# owner starts it once for each commit, before the pull request that pins it: that pull request then puts the commit,
+# the address and the digest printed here into scripts/rattle-tools.json together. It never changes a release: an
+# existing tag stops it before the build.
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit of github.com/anthropics/rattle, on its main branch
+        required: true
+        type: string
 
 permissions: {}
 
@@ -29,13 +35,8 @@ jobs:
       - id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          source scripts/lib/pinned-fetch.sh
-          commit="$(pinned_value scripts/rattle-tools.json rattle commit)"
-          tag="rattle-toolchain-${commit:0:8}"
-          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq length)"
-          test "$found" = 0 || { echo "::error::$tag exists already"; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          COMMIT: ${{ inputs.commit }}
+        run: bash scripts/admit_rattle_toolchain.sh "$COMMIT" >> "$GITHUB_OUTPUT"
   first:
     needs: admit
     runs-on: ubuntu-24.04
@@ -48,6 +49,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/rattle-leg
         with:
+          commit: ${{ inputs.commit }}
           save: rattle-state-1
   second:
     needs: first
@@ -62,6 +64,7 @@ jobs:
       - id: leg
         uses: ./.github/actions/rattle-leg
         with:
+          commit: ${{ inputs.commit }}
           previous: rattle-state-1
           save: rattle-state-2
       - name: Require the finished compiler

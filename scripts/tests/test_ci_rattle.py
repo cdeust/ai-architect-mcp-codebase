@@ -146,6 +146,76 @@ class ProofScriptTests(unittest.TestCase):
                 self.assertEqual(result.left, [])
 
 
+GH = """#!/usr/bin/env bash
+printf 'gh %s\\n' "$*" >> "$TOOL_LOG"
+case "$2" in
+  */compare/*) [ "$STATE" = unknown ] && exit 1; echo "$STATE" ;;
+  */git/matching-refs/tags/*) echo "$TAGS" ;;
+esac
+"""
+
+
+class AdmissionTests(unittest.TestCase):
+    """Which commit rattle-toolchain.yml builds, with GitHub replaced."""
+
+    def admit(self, commit=COMMIT, state="ahead", tags="0"):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Path(directory) / "gh"
+            tool.write_text(GH)
+            tool.chmod(0o755)
+            log = Path(directory) / "tools.log"
+            result = subprocess.run(
+                ["bash", str(SCRIPTS / "admit_rattle_toolchain.sh"), commit],
+                capture_output=True,
+                text=True,
+                env={
+                    **os.environ,
+                    "PATH": f"{directory}:{os.environ['PATH']}",
+                    "GITHUB_REPOSITORY": "owner/server",
+                    "TOOL_LOG": str(log),
+                    "STATE": state,
+                    "TAGS": tags,
+                },
+            )
+            result.calls = log.read_text().splitlines() if log.exists() else []
+            return result
+
+    def test_a_commit_of_rattle_that_is_not_pinned_yet_is_admitted(self):
+        for state in ("ahead", "identical"):
+            result = self.admit(state=state)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "tag=rattle-toolchain-aaaaaaaa\n")
+            self.assertEqual(
+                [call.split()[2] for call in result.calls],
+                [
+                    f"repos/anthropics/rattle/compare/{COMMIT}...main",
+                    "repos/owner/server/git/matching-refs/tags/rattle-toolchain-aaaaaaaa",
+                ],
+            )
+
+    def test_anything_else_stops_before_the_build(self):
+        cases = {
+            "a branch": ({"commit": "main"}, "a full commit"),
+            "a short commit": ({"commit": COMMIT[:8]}, "a full commit"),
+            "a commit of a fork": ({"state": "diverged"}, "not on the main branch"),
+            "a commit GitHub does not know": ({"state": "unknown"}, ""),
+            "a tag that exists": ({"tags": "1"}, "exists already"),
+        }
+        for name, (change, message) in cases.items():
+            with self.subTest(name):
+                result = self.admit(**change)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(message, result.stderr)
+
+    def test_the_workflow_builds_the_commit_it_admitted(self):
+        workflow = (ROOT / ".github/workflows/rattle-toolchain.yml").read_text()
+        self.assertEqual(workflow.count("COMMIT: ${{ inputs.commit }}"), 1)
+        self.assertEqual(workflow.count("          commit: ${{ inputs.commit }}"), 2)
+        leg = (ROOT / ".github/actions/rattle-leg/action.yml").read_text()
+        self.assertNotIn("rattle commit", leg)
+
+
 class PinTests(unittest.TestCase):
     def test_the_release_is_the_one_of_the_pinned_commit(self):
         pins = json.loads((SCRIPTS / "rattle-tools.json").read_text())

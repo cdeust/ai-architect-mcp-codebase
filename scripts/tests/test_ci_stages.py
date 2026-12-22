@@ -95,7 +95,8 @@ REGRESSION = [
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
     "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
-    "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh",
+    "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
+    "scripts/admit_rattle_toolchain.sh",
     "cargo fmt --all --check [L= Z=]",
 ]
 
