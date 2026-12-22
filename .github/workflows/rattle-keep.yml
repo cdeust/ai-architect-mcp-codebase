@@ -1,0 +1,44 @@
+name: Keep the Rattle compiler
+
+# One run on the working branch, removed in the next commit: the compiler built by run 50977921398 is in an artifact
+# that expires on 27 December 2026. This keeps its one file, checked by its digest, for 90 days. No secret, no release.
+on:
+  push:
+    branches: [claude/tender-tesla-068ufd]
+    paths: [.github/workflows/rattle-keep.yml]
+
+permissions: {}
+
+env:
+  # source: `sha256sum build/rattle` of run 50977921398, checked again by run 51088141055.
+  DIGEST: f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+
+jobs:
+  keep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state-2
+          run-id: 50977921398
+          github-token: ${{ github.token }}
+      - name: Take the compiler and check it
+        run: |
+          tar --zstd -xpf state.tar.zst build/rattle
+          rm state.tar.zst
+          echo "$DIGEST  build/rattle" | sha256sum --check
+          ls -l build/rattle
+          zstd -19 -T0 build/rattle -o rattle.zst
+          sha256sum rattle.zst; ls -l rattle.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-x86_64-linux
+          path: rattle.zst
+          compression-level: 0
+          # source: 90 days is the longest a public repository keeps an artifact (docs.github.com, artifact retention).
+          retention-days: 90
+          if-no-files-found: error
