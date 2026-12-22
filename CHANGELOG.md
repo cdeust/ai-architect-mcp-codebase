@@ -12,6 +12,12 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The README shows one picture shared by the three repositories.**
+  `docs/diagrams/three-repositories.svg` follows one request through
+  architect-os, Spec and Codebase and is drawn to be read on a phone.
+  architect-os generates it; this repository holds a copy checked by its
+  digest. The loop view drawn here, its copied data and the table of its
+  statuses, which had gone stale, are removed.
 - **The Claude review and the `@claude` bot run Claude Sonnet 5.6 instead of Opus 5.5, and the new security review runs Opus 5.6**, the same split as ai-architect-mcp-spec and architect-os. Claude Code is 2.1.354, the first version that knows both, with the effort written (`medium`, its default for these models). `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Sonnet 5.6 costs half of Opus 5.5 per token. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
 - The registry staleness check covers this server again: the MCP registry serves 0.16.0, so its pending entry is gone.
 - `docs/install.md` describes the direct upgrade of an index from v0.15.0 to v0.16.0, which the 0.16.0 storage note did not cover.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "What ai-architect-mcp-codebase gives architect-os's loop, as its main holds it: each capability names the code that does it and the test function that proves it, and the generator refuses one whose file or name is gone. Main, not a release: v0.15.0, the latest published release, holds none of the first three.",
+  "about": "What ai-architect-mcp-codebase gives architect-os's loop, as its main holds it: each capability names the code that does it and the test function that proves it, and the generator refuses one whose file or name is gone. Main, not a release: a published release can hold less.",
   "capabilities": [
     {
       "id": "codebase-brief",
