@@ -56,7 +56,8 @@ are required before merge:
   It passes only when every stage `ci.json` names has passed (ADR-0057):
   `unit` (the whole workspace suite, the graph-accuracy floor, the 90% coverage
   floor and the README claims), `regression` (the script tests, the move proof,
-  `cargo audit` and `cargo deny` (ADR-0058), ShellCheck and
+  `cargo audit` and `cargo deny` (ADR-0058), the proof of the verdict table
+  (ADR-0059), ShellCheck and
   `cargo fmt --all --check`), `e2e` (the release binary, its
   smokes, the pinned Codex validators, `cargo clippy -D warnings` and the
   doctests), `environment` (the binary built and started on Linux, macOS and

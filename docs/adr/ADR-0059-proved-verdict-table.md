@@ -42,7 +42,9 @@
    `rattle-toolchain.yml` builds it and publishes it as a prerelease with a tag of its
    own. Only the owner starts it, since agents publish no release. The commit and the
    digest of the compiler are pinned in `scripts/rattle-tools.json`. It is a tool of
-   the CI: no install downloads it.
+   the CI: no install downloads it. The workflow is served from `main` only, so the first
+   compiler was built before it, by the same script on the working branch
+   ([run 50977921398](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/50977921398)).
 
 ### What was not chosen
 
@@ -65,7 +67,16 @@
 
 ## Results
 
-RESULTS
+Measured on 22 December 2026 on `ubuntu-latest`
+([run 51151197640](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/51151197640)),
+with the compiler that run 51145632499 packed:
+
+- The theorem and the three properties are proved, without an axiom or a goal left open.
+- The program prints the committed table byte for byte.
+- Rattle refuses the weakened program, on its theorem.
+- The whole script takes 12 min 33 s, nearly all of it in the first build. Most of that
+  build proves the parts of Rattle's library that the program uses. `regression` takes
+  that much longer on each pull request.
 
 ## Consequences
 

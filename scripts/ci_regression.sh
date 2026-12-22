@@ -3,7 +3,8 @@
 # Most ran before only in ci.yml, which did not gate the merge (ADR-0057), and
 # the marketplace-pin tests only in marketplace-pins.yml, which does not either,
 # and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
-# a red result stops the Pipeline. The graph_accuracy gate is not here: it
+# a red result stops the Pipeline. The proof of the verdict table (ADR-0059) has
+# run here from the start. The graph_accuracy gate is not here: it
 # runs inside `unit` (`cargo llvm-cov --workspace`), so a second run compiled
 # the whole dependency tree again for a 14 s test.
 set -euo pipefail

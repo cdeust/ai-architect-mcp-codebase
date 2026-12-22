@@ -7,7 +7,8 @@
 `docs/superpowers/specs/2026-10-22-single-ci-design.md` decided: its non-goals say that
 fuzz, identity and the other extra workflows stop running on pull requests, and the
 `Pipeline` is the one CI of a pull request.
-**Amended by:** ADR-0058 (`cargo audit` and `cargo deny` run in `regression`).
+**Amended by:** ADR-0058 (`cargo audit` and `cargo deny` run in `regression`);
+ADR-0059 (the proof of the verdict table runs in `regression`).
 **Related:** the measurements of PR #620 and #622 (below); `ci.json`;
 `scripts/ci_regression.sh`; `scripts/ci_e2e.sh`; `scripts/ci_environment.sh`;
 `scripts/tests/test_ci_stages.py`.
