@@ -86,53 +86,73 @@ fn build_is_deterministic_and_sha256_matches_canonical_bytes() {
     );
 }
 
+fn build_with(graph: &Path, cov: &CoverageReport, max_bytes: usize) -> Result<BuiltBrief, String> {
+    let store = GraphStore::open_or_create(graph).expect("open");
+    let options = BuildOptions {
+        intent: Some("Refactor `entry_workflow` and `compute_score`"),
+        commit_sha: None,
+        graph_path: Some(graph),
+        max_bytes,
+    };
+    build(&store, cov, &options)
+}
+
+/// A brief listed 32 incomplete files at most, and gave the long list nothing that the others left.
 #[test]
-fn budget_enforcement_respects_max_bytes_and_preserves_totals() {
+fn the_budget_is_shared_between_the_lists_and_is_their_only_bound() {
+    const GAPS: usize = 1_000;
     let tmp = tempfile::tempdir().expect("tempdir");
     let (graph, mut cov) = index_fixture(tmp.path());
-    // Inject enough coverage gap entries to exceed MIN_MAX_BYTES (4096 bytes).
-    for i in 0..80 {
-        cov.files.insert(
-            format!("src/generated_module_{i:03}.rs"),
-            FileCoverage {
-                kind: CoverageKind::ParsePartial,
-                detail: format!(
-                    "synthetic parse error detail for budget test #{i:03} padding padding"
-                ),
-                error_ranges: vec![(1, 5)],
-            },
-        );
+    for i in 0..GAPS {
+        let gap = FileCoverage {
+            kind: CoverageKind::ParsePartial,
+            detail: format!("synthetic parse error detail for budget test #{i:03}"),
+            error_ranges: vec![(1, 5)],
+        };
+        cov.files
+            .insert(format!("src/generated_module_{i:03}.rs"), gap);
+        let dir = format!("vendor/generated_{i:03}");
+        cov.pruned_dirs
+            .insert(dir, "dependency directory".to_string());
     }
-    let store = GraphStore::open_or_create(&graph).expect("open");
-
-    let built = build(
-        &store,
-        &cov,
-        &BuildOptions {
-            intent: Some("Refactor `entry_workflow` and `compute_score`"),
-            commit_sha: None,
-            graph_path: Some(&graph),
-            max_bytes: MIN_MAX_BYTES,
-        },
-    )
-    .expect("budgeted build");
-
-    assert!(
-        built.canonical_json.len() <= MIN_MAX_BYTES,
-        "serialized brief ({} bytes) must fit within MIN_MAX_BYTES ({MIN_MAX_BYTES})",
-        built.canonical_json.len()
-    );
-    assert!(built.brief.provenance.truncated);
-    assert_eq!(built.brief.epistemic_gaps.parse_incomplete_count, 80);
-    assert!(
-        built
-            .brief
-            .epistemic_gaps
+    for max_bytes in [6 * 1024, DEFAULT_MAX_BYTES, 128 * 1024] {
+        let built = build_with(&graph, &cov, max_bytes).expect("budgeted build");
+        assert!(built.canonical_json.len() <= max_bytes);
+        assert!(built.brief.provenance.truncated);
+        let (gaps, focus) = (&built.brief.epistemic_gaps, &built.brief.focus);
+        assert_eq!(
+            (gaps.parse_incomplete_count, gaps.pruned_directories_total),
+            (GAPS, GAPS)
+        );
+        assert_eq!(focus.matched_symbols.len(), focus.matched_total);
+        assert!(!gaps.parse_incomplete_files.is_empty() && !gaps.pruned_directories.is_empty());
+        let warned = gaps
             .warnings
             .iter()
-            .any(|w| w.code == "budget_truncated"),
-        "truncated brief must carry budget_truncated warning"
+            .filter(|w| w.code == "budget_truncated");
+        assert_eq!(warned.count(), 1);
+    }
+    let whole = build_with(&graph, &cov, 1 << 20).expect("whole");
+    assert!(!whole.brief.provenance.truncated);
+    assert_eq!(
+        whole.brief.epistemic_gaps.parse_incomplete_files.len(),
+        GAPS
     );
+}
+
+#[test]
+fn a_budget_that_cannot_hold_the_counts_is_refused_with_the_one_that_can() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (graph, cov) = index_fixture(tmp.path());
+    let refused = build_with(&graph, &cov, 10).expect_err("too small");
+    let least = refused
+        .rsplit(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .expect("a number");
+    let built = build_with(&graph, &cov, least).expect("the least that fits");
+    assert!(built.canonical_json.len() <= least);
 }
 
 #[test]
