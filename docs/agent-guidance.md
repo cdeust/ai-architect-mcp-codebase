@@ -94,10 +94,12 @@ apply. It never widens what a prompt allows.
 1. **The review verdict decides the merge.** The `PR Review` workflow posts a comment by
    `claude[bot]` that ends with `Verdict: approve` or `Verdict: block`. The resolver merges
    a pull request whose last verdict covers its head, reads approve, and whose required
-   checks are green. Two cases differ: a Dependabot update the resolver classes as low risk
+   checks are green. Three cases differ: a Dependabot update the resolver classes as low risk
    (one commit signed by GitHub, minor or patch only, dependency manifests and lock
    files only, nothing under `.github/`) merges on green required checks without a
-   review, and a title that contains "do not merge" is never merged. A review thread
+   review; any other Dependabot update is reviewed in the `Pipeline after merge` run of its
+   head, by `claude-dependabot-review.yml`, whose verdict the resolver takes from that run
+   and whose comment is by `github-actions[bot]` (ADR-0063); and a title that contains "do not merge" is never merged. A review thread
    that a person with a role on the repository opened and nobody resolved holds the merge
    of any pull request. Resolve a thread only when its finding is settled, right after the
    push that settles it: GitHub starts nothing when a thread is resolved, so without a push

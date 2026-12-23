@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from typing import NamedTuple
 
 from ci_github import PostMergeError, require
 
@@ -58,6 +59,23 @@ def _review_approves(number, head, repository, api):
             verdicts.append((comment["updated_at"], found[-1]))
     require(verdicts, "merge held: Claude has not posted a verdict on this head")
     require(max(verdicts)[1] == "approve", "merge held: Claude review verdict is block")
+
+
+class Reviewed(NamedTuple):
+    """The review made in the resolver's own run (claude-dependabot-review.yml, ADR-0063).
+
+    `head` is empty when that run asked for none; `verdict` when it gave none.
+    """
+
+    head: str = ""
+    verdict: str = ""
+
+
+def _own_review_approves(reviewed, head):
+    """The verdict comes from a job of this run, for the head this run tested: no comment is read."""
+    require(reviewed.head == head, "the review of this run is of another head")
+    require(reviewed.verdict, "merge held: the Claude review of this run gave no verdict")
+    require(reviewed.verdict == "approve", "merge held: Claude review verdict is block")
 
 
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation

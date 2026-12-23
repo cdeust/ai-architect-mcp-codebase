@@ -36,6 +36,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A Dependabot update of the pinned actions, or of a major version, gets its review and merges (ADR-0063, #635).** GitHub gives Dependabot's runs no secret, so these pull requests never had the review that the resolver requires, and waited for a person. The review is now made in the run that follows their Pipeline, from the files of `main`, without checking out or running anything of the pull request.
 - **An open finding of a person holds the merge.** The resolver merged a pull request as soon as the Claude review and the checks passed, whatever a reviewer had left open. A review thread that the owner, a member or a collaborator opened and nobody resolved now holds it, and the notice says where each one is.
 - **A merge closes every issue that the pull request names.** Above 50 linked issues the job failed and closed none.
 - **An imported graph artifact is refused when its manifest names a file that its graph does not hold.** Such a manifest could present files as indexed that nobody had read. `bootstrap_skipped` gives the reason.

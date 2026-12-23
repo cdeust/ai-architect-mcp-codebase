@@ -6,9 +6,10 @@ a refused answer.
 
 from __future__ import annotations
 
+from http.client import HTTPException
 import json
 import re
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -22,27 +23,38 @@ class GitHub:
             raise PostMergeError("GH_TOKEN is required")
         self.token = token
 
-    def request(self, method: str, path: str, body=None):
+    def _read(self, method: str, path: str, body=None, accept="application/vnd.github+json"):
         request = Request(
             "https://api.github.com" + path,
             data=json.dumps(body).encode("utf-8") if body is not None else None,
             method=method,
             headers={
                 "Authorization": "Bearer " + self.token,
-                "Accept": "application/vnd.github+json",
+                "Accept": accept,
                 "Content-Type": "application/json",
             },
         )
         try:
             with urlopen(request) as response:
-                return json.load(response)
+                return response.read()
         except HTTPError as exc:
             # Never print headers or the untrusted response body.
             raise PostMergeError(f"GitHub {method} {path}: HTTP {exc.code}") from exc
-        except (URLError, ValueError) as exc:
-            raise PostMergeError(
-                f"GitHub {method} {path}: unreadable response"
-            ) from exc
+        except (OSError, HTTPException) as exc:
+            raise PostMergeError(f"GitHub {method} {path}: unreadable response") from exc
+
+    def request(self, method: str, path: str, body=None):
+        try:
+            return json.loads(self._read(method, path, body))
+        except ValueError as exc:
+            raise PostMergeError(f"GitHub {method} {path}: unreadable response") from exc
+
+    def diff(self, path: str) -> str:
+        """A pull request as GitHub presents its diff, whole, or a failure (HTTP 406 above GitHub's own limits).
+
+        source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request (media type `diff`)
+        """
+        return self._read("GET", path, accept="application/vnd.github.diff").decode("utf-8", "replace")
 
     def records(self, path: str, key: str | None = None):
         # Pagination only, not retries or polling. REST per_page maximum is 100.

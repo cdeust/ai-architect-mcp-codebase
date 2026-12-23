@@ -19,7 +19,14 @@ import re
 import sys
 
 from ci_github import GitHub, PostMergeError, full_sha, require
-from ci_merge_policy import _documentation_only, _is_low_risk, _no_open_thread, _review_approves
+from ci_merge_policy import (
+    Reviewed,
+    _documentation_only,
+    _is_low_risk,
+    _no_open_thread,
+    _own_review_approves,
+    _review_approves,
+)
 
 
 def _validate_run(run, repository):
@@ -268,10 +275,12 @@ def _open_for_merge(pr):
     )
 
 
-def _merge_open_pr(pr, merge_path, head, api, repository):
+def _merge_open_pr(pr, merge_path, head, api, repository, reviewed=Reviewed()):
     _open_for_merge(pr)
     if _is_low_risk(pr, repository, api):
         print("post-merge: low-risk dependency update, no review required")
+    elif reviewed.head:
+        _own_review_approves(reviewed, head)
     else:
         _review_approves(pr["number"], head, repository, api)
     _no_open_thread(pr["number"], repository, api)
@@ -297,7 +306,7 @@ def _confirm_pr_merge(pr_path, original_pr, sha, api):
     )
 
 
-def resolve(event, repository: str, api: GitHub):
+def resolve(event, repository: str, api: GitHub, reviewed=Reviewed()):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
     if run.get("reduced_matrix"):
@@ -311,7 +320,7 @@ def resolve(event, repository: str, api: GitHub):
     if already_merged:
         sha = full_sha(pr.get("merge_commit_sha"))
     else:
-        sha = _merge_open_pr(pr, pr_path + "/merge", run["head_sha"], api, repository)
+        sha = _merge_open_pr(pr, pr_path + "/merge", run["head_sha"], api, repository, reviewed)
     _confirm_pr_merge(pr_path, pr, sha, api)
     if already_merged and _has_push_pipeline(repository, sha, api):
         return {
@@ -352,7 +361,8 @@ def _notice(title, message):
     print(f"::notice title={title}::{data}")
 
 
-def main():
+def run(decide):
+    """Exit code of `decide` on the event of this run; what it returns is written for the next jobs."""
     try:
         require(
             os.environ.get("GITHUB_EVENT_NAME") == "workflow_run",
@@ -361,7 +371,7 @@ def main():
         event = json.loads(
             Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")
         )
-        result = resolve(
+        result = decide(
             event,
             os.environ["GITHUB_REPOSITORY"],
             GitHub(os.environ.get("GH_TOKEN", "")),
@@ -369,9 +379,7 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             for key, value in result.items():
                 output.write(f"{key}={value}\n")
-        print(
-            f"PR #{result['pr_number']}: {result['reason']}; SHA {result['tested_sha']}"
-        )
+                print(f"{key}: {value}")
         return 0
     except PostMergeError as exc:
         if str(exc).startswith(WAITING):
@@ -389,6 +397,11 @@ def main():
     ) as exc:
         print(f"post-merge: {exc}", file=sys.stderr)
         return 1
+
+
+def main():
+    reviewed = Reviewed(os.environ.get("REVIEWED_HEAD", ""), os.environ.get("REVIEW_VERDICT", ""))
+    return run(lambda event, repository, api: resolve(event, repository, api, reviewed))
 
 
 if __name__ == "__main__":

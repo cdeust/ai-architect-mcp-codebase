@@ -196,10 +196,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("python3 -I review-config/.github/claude-security-review/publish.py post", publisher)
 
     def test_nothing_that_decides_a_merge_reads_it(self):
-        resolver = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-        caller = (ROOT / ".github/workflows/pipeline-after-merge.yml").read_text()
-        actions = (ROOT / "scripts/ci_review_actions.py").read_text()
-        for text in (resolver, caller, actions):
+        workflows = [ROOT / ".github/workflows" / f"pipeline-{name}-merge.yml" for name in ("post", "after")]
+        for text in (path.read_text() for path in (*workflows, *(ROOT / "scripts").glob("ci_*.py"))):
             self.assertNotIn("security review", text.lower())
             self.assertNotIn("claude-security-review", text)
 
