@@ -6,8 +6,6 @@ sources. What spares a proof is in test_proof_record.py.
 """
 
 import json
-import os
-import subprocess
 import sys
 import unittest
 from pathlib import Path

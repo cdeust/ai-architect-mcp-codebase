@@ -153,6 +153,21 @@ class CommandTests(Planted):
                         with self.subTest(path, options=options[:60]):
                             self.assertRegex(options, r"\A-I ")
 
+    def test_the_guard_against_a_comparison_with_main_loads_no_file_beside_it(self):
+        guard = "scripts/tests/test_no_main_comparison.py"
+        started = [line for path in FILES for text in commands(path) for line in text.splitlines() if guard in line]
+        self.assertEqual({*started}, {f"python3 -I {guard} -v"})
+        (self.folder / guard).parent.mkdir()
+        shutil.copy(ROOT / guard, self.folder / guard)
+        beside = [f"scripts/tests/{name}.py" for name in ("unittest", "argparse", "pathlib", "re", "msvcrt")]
+        self.plant(*beside, "unittest.py", "scripts/unittest.py")
+        ended, said, ran = self.run_here(*started[0].split())
+        self.assertEqual((ended, ran), (0, []), said)
+        self.assertRegex(said, r"Ran [1-9]\d* tests? ")
+        name = Path(guard).name
+        discovered = self.run_here("python3", "-I", "-m", "unittest", "discover", "-s", "scripts/tests", "-p", name)
+        self.assertTrue(discovered[2], "what the start above is held against: discovery looks beside the test first")
+
     def test_the_command_that_is_looked_for_is_found_in_every_form(self):
         for text, options in (
             ("python3 - <<'PY'\nimport json\nPY\n", ""),

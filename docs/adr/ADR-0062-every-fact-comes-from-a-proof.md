@@ -238,9 +238,12 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     `scripts/ci_start.py` starts the programs of the merge and of the reviews: it finds the scripts named
     `ci_` or `proof_` by their name, from their text, and nothing else of the folder. The programs that a
     workflow holds in its own text start with `-I` too: a new `hashlib.py` at the top of the repository made
-    the one that reads `ci.json` end green without a word. `test_ci_start.py` plants such files and runs each program.
+    the one that reads `ci.json` end green without a word. The guard against a comparison with `main` starts as a file,
+    not through `unittest discover`, which puts the folder of the tests first on the path whatever `-I` says.
+    `test_ci_start.py` plants such files and runs each program.
     `main` may have changed what judges since the run. The run stays good, as it does for any other
-    file: its judges were those of `main`, and no pull request waits because `main` moved (point 15).
+    file: its judges were those of `main`. One case waits: `main` and the pull request each changed
+    what decides, and the merge has a set that no run judged (`hold_stale`, point 16).
 23. **What a pull request changes is read from git, whole.** GitHub's API lists 3000 files of a pull
     request at most, and the policy that merges a low-risk update without a review had lost what said
     that the list was cut. No table asks now whether a list is whole: `git diff-tree` compares two trees
