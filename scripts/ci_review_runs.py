@@ -116,20 +116,30 @@ def filed(file: str, number: int) -> str:
     return f"{file.removesuffix('.yml')}-of-{number}"
 
 
+def answers(file: str, request: int, attempt: int) -> str:
+    """The name of the artifact a run leaves of the request that started it, whether it goes on to review or not. The
+    resolver waits for the last request of a head until a run has left it (`_reviews_of`)."""
+    return f"{file.removesuffix('.yml')}-asked-by-{request}-{attempt}"
+
+
+def left_by(gh: Gh, repo: str, name: str) -> set[int]:
+    """The runs that left an artifact of this name. Any run can: what GitHub says of each one decides what it is."""
+    where = f"repos/{repo}/actions/artifacts?name={name}&per_page={PER_PAGE}"
+    ids = {row["run"] for row in rows(gh([where, "--paginate", "--jq", ".artifacts[] | {run: .workflow_run.id}"]))}
+    if any(type(run_id) is not int for run_id in ids):
+        raise RunsError("protocol")
+    return ids
+
+
 def review_runs(gh: Gh, repo: str, file: str, number: int) -> list[Record]:
     """The runs of this review that the default branch's file made of a pull request, each with what it reviewed.
 
     GitHub gives the runs of a workflow all together, those of every pull request, and the artifacts by their name: one
-    answer, whatever the number of reviews of the repository. Any run can leave an artifact of that name, so the name
-    says where to look, and what GitHub says of the run decides (`is_review`).
+    answer, whatever the number of reviews of the repository. The name says where to look, and `is_review` decides.
     """
-    where = f"repos/{repo}/actions/artifacts?name={filed(file, number)}&per_page={PER_PAGE}"
-    ids = {row["run"] for row in rows(gh([where, "--paginate", "--jq", ".artifacts[] | {run: .workflow_run.id}"]))}
-    if any(type(run_id) is not int for run_id in ids):
-        raise RunsError("protocol")
     shown = "{id, status, conclusion, run_attempt, event, path, head_branch, display_title}"
     found = []
-    for run_id in sorted(ids):
+    for run_id in sorted(left_by(gh, repo, filed(file, number))):
         for run in rows(gh([f"repos/{repo}/actions/runs/{run_id}", "--jq", shown])):
             if run.get("id") != run_id:
                 raise RunsError("protocol")

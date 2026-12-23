@@ -36,6 +36,15 @@ def run(run_id=100, head=HEAD, branch=BRANCH, **changes):
     return {**row, **changes}
 
 
+def asking(run_id, **changes):
+    """A run of claude-review-request.yml: GitHub files it under the pull request."""
+    row = {
+        "id": run_id, "event": "pull_request", "status": "completed", "head_sha": HEAD, "head_branch": BRANCH, "run_attempt": 1,
+        "head_repository": {"full_name": REPO}, "run_started_at": f"2026-12-02T01:{run_id // 60 % 60:02d}:{run_id % 60:02d}Z",
+    }
+    return {**row, **changes}
+
+
 def job(name, conclusion="success", attempt=1):
     return {"name": name, "conclusion": conclusion, "run_attempt": attempt, "steps": []}
 
@@ -65,10 +74,11 @@ def verdict_job(*said, attempt=1, name=None, base=BASE):
 class FakeApi:
     """The runs of the review, their jobs and when their attempts started; any other endpoint fails the test, a list of
     comments first of all. Each run left an artifact named after pull request 7, but those of `left`, which says what
-    the others left."""
+    the others left. `requests` are the runs that asked for a review of the head."""
 
-    def __init__(self, runs, jobs, started=None, left=None):
+    def __init__(self, runs, jobs, started=None, left=None, requests=()):
         self.runs, self.jobs, self.asked, self.read = {row["id"]: row for row in runs}, jobs, [], []
+        self.requests = requests
         self.started, self.left = started or {}, {**dict.fromkeys(self.runs, "claude-review-of-7"), **(left or {})}
 
     def request(self, method, path):
@@ -82,10 +92,10 @@ class FakeApi:
     def records(self, path, key=None):
         url = urlsplit(path)
         asked = {name: values[0] for name, values in parse_qs(url.query).items()}
-        if url.path.endswith("/actions/workflows/claude-review.yml/runs"):
-            self.asked.append(asked["status"])
-            assert (asked["event"], asked["branch"]) == ("workflow_run", "main")
-            return iter([row for row in self.runs.values() if row["status"] == asked["status"]])
+        if url.path.endswith("/actions/workflows/claude-review-request.yml/runs"):
+            self.asked.append("requests")
+            assert (asked["event"], asked["head_sha"]) == ("pull_request", HEAD)
+            return iter(self.requests)
         if url.path.endswith("/actions/artifacts"):
             self.asked.append(asked["name"])
             return iter([{"workflow_run": {"id": run_id}} for run_id, name in self.left.items() if name == asked["name"]])
@@ -373,32 +383,44 @@ class ReviewDictatesMergeTests(unittest.TestCase):
             others = [run(1000 + number, branch="other") for number in range(count)]
             left = {row["id"]: "claude-review-of-70" for row in others}
             api = FakeApi([run(), *others], ended, left=left)
-            self.assertEqual([one["id"] for one in resolver()["_reviews_of"](7, REPO, api)], [100])
+            found, waits = resolver()["_reviews_of"](PR, HEAD, REPO, api)
+            self.assertEqual(([one["id"] for one in found], waits), ([100], False))
             read.append(api.asked)
         self.assertEqual(read[0], read[1])
-        self.assertEqual(read[0], ["requested", "waiting", "pending", "queued", "in_progress", "claude-review-of-7", 100])
+        self.assertEqual(read[0], ["requests", "claude-review-of-7", 100])
 
-    def test_a_review_that_has_not_filed_itself_yet_is_waited_for(self):
-        asked = resolver()["UNENDED"]
-        for state in asked:
-            with self.subTest(state=state):
-                late = run(101, status=state, conclusion=None)
-                api = FakeApi([run(100), late], {100: [verdict_job("approve")]}, left={101: None})
-                self.assertIn("has not ended", self.hold_of(api))
+    def test_the_last_request_of_the_head_is_waited_for_until_a_run_answers_it(self):
+        approved = {100: [verdict_job("approve")]}
+        one, two = "claude-review-asked-by-900-1", "claude-review-asked-by-901-1"
+        for name, requests, left, waits in (
+            ("it runs", [asking(900, status="in_progress")], {}, True),
+            ("its review has no machine yet, or got none", [asking(900)], {}, True),
+            ("a run answers it, and reviews nothing", [asking(900)], {101: one}, False),
+            ("it was started again", [asking(900, run_attempt=2)], {101: one}, True),
+            ("another one came after", [asking(900), asking(901)], {101: one}, True),
+            ("in the other order", [asking(901), asking(900)], {101: one}, True),
+            ("the last has its answer", [asking(900), asking(901)], {101: two}, False),
+            ("it is of another branch", [asking(900, head_branch="other")], {}, False),
+            ("it is a stranger's", [asking(900, head_repository={"full_name": "someone/x"})], {}, False),
+            ("the stranger's repository is gone", [asking(900, head_repository=None)], {}, False),
+        ):
+            with self.subTest(name):
+                api = FakeApi([run(100), run(101)], {**approved, 101: passed_over()}, left={101: None, **left}, requests=requests)
+                self.assertEqual("has not ended, or could not start" in self.hold_of(api), waits)
+                self.assertEqual(self.hold_of(api) == "", not waits)
 
-    def test_a_run_that_files_itself_while_it_is_looked_for_is_not_missed(self):
-        # It is queued when the runs that wait are asked, and has ended with a block when those that run are.
-        api = FakeApi([run(100), run(101, status="queued")], {100: [verdict_job("approve")], 101: [verdict_job("block")]})
-        listed = api.records
+    def test_a_review_that_failed_before_it_filed_itself_does_not_leave_the_one_before_it_to_decide(self):
+        # The label asks for one more review; its run answers the request, then its budget cannot be read.
+        failed = [job("Claude review budget", "failure"), *passed_over()[1:]]
+        left = {101: "claude-review-asked-by-900-1"}
+        api = FakeApi([run(100), run(101)], {100: [verdict_job("approve")], 101: failed}, left=left, requests=[asking(900)])
+        self.assertIn(NO_VERDICT, self.hold_of(api))
 
-        def records(path, key=None):
-            answer = list(listed(path, key))
-            if path.endswith("status=pending"):
-                api.runs[101] = run(101)
-            return iter(answer)
-
-        api.records = records
-        self.assertIn("verdict is block", self.hold_of(api))
+    def test_a_run_that_answers_and_files_itself_is_read_once_and_waited_for(self):
+        api = FakeApi([run(100, status="in_progress")], {}, requests=[asking(900)])
+        api.left = {100: "claude-review-asked-by-900-1", 101: "claude-review-of-7"}
+        api.runs[101] = run(101)
+        self.assertIn("has not ended", self.hold_of(api))
 
     def test_a_run_of_another_kind_that_leaves_the_name_of_a_review_says_nothing(self):
         forged = run(101, event="pull_request", head_branch=BRANCH)
@@ -411,7 +433,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
             api = FakeApi([], {})
             api.records = lambda path, key=None, given=given: iter([{"workflow_run": given}] if key == "artifacts" else [])
             with self.subTest(given=given), self.assertRaisesRegex(ns["PostMergeError"], "names no run"):
-                ns["_reviews_of"](7, REPO, api)
+                ns["_reviews_of"](PR, HEAD, REPO, api)
 
     def test_the_decisions_are_tables_and_the_merge_has_one_row(self):
         ns = resolver()

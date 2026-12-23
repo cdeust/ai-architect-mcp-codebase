@@ -63,17 +63,18 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          REQUEST_ID: ${{ github.event.workflow_run.id }}
+          REQUEST_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: python3 -I scripts/ci_review_budget.py
-      # The next reader finds this run by the name of this artifact, whatever the number of reviews of the repository
-      # (scripts/ci_review_runs.py, `review_runs`). Nothing reads what it holds.
+      # The next reader finds this run by the names of the artifacts it leaves, whatever the number of reviews of the
+      # repository (scripts/ci_review_runs.py). Nothing reads what they hold.
       - name: File this run under the pull request it reviews
-        if: steps.count.outputs.skip == 'false'
+        if: steps.count.outputs.filed != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.count.outputs.filed }}
           path: scripts/ci_review_runs.py
           if-no-files-found: error
-          overwrite: true # a run started again files itself once more
 
   # The diff the reviewers read, written once, before any model, with the job's read token: the diff of the pull
   # request as GitHub presents it, whole, in as many parts as its size asks for (scripts/ci_review_input.py,

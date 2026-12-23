@@ -461,27 +461,41 @@ jobs:
               return any(_push_covers_commit(push, sha) for push in pushes)
 
 
-          # The states of a run that has not ended, in the order it goes through them.
-          # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
-          UNENDED = ("requested", "waiting", "pending", "queued", "in_progress")
-
-
-          def _reviews_of(number, repository, api):
-              """The runs of the review that may speak of a pull request, for `_reviewed` to judge.
-
-              Before it calls a model, a run files itself under its pull request, by the name of an
-              artifact (scripts/ci_review_runs.py). GitHub answers by that name, whatever the number of
-              reviews of the repository. A run that has not filed itself has not ended: those are asked
-              first, state by state, so one that moves on meanwhile is in a later answer.
+          def _left_by(name, prefix, api):
+              """The runs that left an artifact of this name, by their number. Any run can leave one: the
+              name says where to look, and `_reviewed` what a run is.
               source: https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository"""
+              left = api.records(f"{prefix}/artifacts?name={name}", "artifacts")
+              ids = [(one.get("workflow_run") or {}).get("id") for one in left]
+              require(all(type(run_id) is int for run_id in ids), "an artifact of a review names no run")
+              return {run_id: api.request("GET", f"{prefix}/runs/{run_id}") for run_id in ids}
+
+
+          def _reviews_of(pr, head, repository, api):
+              """The runs of the review that may speak of a pull request, and whether the last request for a
+              review of this head still waits for its run.
+
+              A run names itself by the artifacts it leaves before any model: one for the request that
+              started it, one for the pull request it goes on to review (scripts/ci_review_runs.py). So
+              what is read does not grow with the reviews of the others. A request without its artifact
+              has a review that waits for a machine, got none, or failed before it could say anything.
+              source: .github/workflows/claude-review-request.yml, the one file that asks."""
               prefix = f"/repos/{repository}/actions"
-              asked = f"{prefix}/workflows/claude-review.yml/runs?event=workflow_run&branch=main&status="
-              found = {run["id"]: run for state in UNENDED for run in api.records(asked + state, "workflow_runs")}
-              for left in api.records(f"{prefix}/artifacts?name=claude-review-of-{number}", "artifacts"):
-                  run_id = (left.get("workflow_run") or {}).get("id")
-                  require(type(run_id) is int, "an artifact of a review names no run")
-                  found[run_id] = api.request("GET", f"{prefix}/runs/{run_id}")
-              return list(found.values())
+              asked = [
+                  run
+                  for run in api.records(
+                      f"{prefix}/workflows/claude-review-request.yml/runs?event=pull_request&head_sha={head}", "workflow_runs"
+                  )
+                  # Another pull request, a stranger's too, can have the same head.
+                  if run.get("head_branch") == pr["head"]["ref"]
+                  and (run.get("head_repository") or {}).get("full_name") == repository
+              ]
+              runs, waits = {}, False
+              if asked:
+                  last = max(asked, key=lambda run: run["run_started_at"])
+                  runs = _left_by(f"claude-review-asked-by-{last['id']}-{last['run_attempt']}", prefix, api)
+                  waits = not runs
+              return [*{**_left_by(f"claude-review-of-{pr['number']}", prefix, api), **runs}.values()], waits
 
 
           # The jobs of claude-review.yml read here. The last one says in its name the commit the diff it judged starts at,
@@ -552,7 +566,7 @@ jobs:
               """Why the review holds the merge, empty when it allows it: a function of six facts and
               of nothing else, so a proved table can take its place (ADR-0065).
 
-              running    a review of this head has not ended
+              running    a review asked for this head has not ended, or got no run that says anything
               made       a run of this head was not passed over
               answered   the last review of this head gave a verdict, and so did each other review of
                          this head that no review was given since (`_reviews_left`)
@@ -561,7 +575,7 @@ jobs:
               others_approve  so is that of each review of another head that no review was given since
               """
               if running:
-                  return "merge held: a Claude review of this head has not ended"
+                  return "merge held: a Claude review asked for this head has not ended, or could not start"
               if not made:
                   return "merge held: no Claude review ran on this head"
               if not answered:
@@ -627,12 +641,9 @@ jobs:
               """
               prefix = f"/repos/{repository}"
               bound = (pr["head"]["ref"], head)
-              runs = [
-                  run
-                  for run in _reviews_of(pr["number"], repository, api)
-                  if (_reviewed(run) or [None])[0] == bound[0]
-              ]
-              running = any(run.get("status") != "completed" for run in runs if _reviewed(run) == bound)
+              found, waits = _reviews_of(pr, head, repository, api)
+              runs = [run for run in found if (_reviewed(run) or [None])[0] == bound[0]]
+              running = waits or any(run.get("status") != "completed" for run in runs if _reviewed(run) == bound)
               answers, others = ([], []) if running else _reviews_left(runs, bound, prefix, api)
               start = git.start(head) if answers else None
               hold = _review_hold(

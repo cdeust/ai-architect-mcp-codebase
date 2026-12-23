@@ -108,14 +108,18 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    same of the merge: a review that ended after the last budget had listed the others is known
    to no review, so it must approve too. When such a review read an older head, its end wakes
    the resolver for the head the pull request has now.
-14. **A review is found by the name of its pull request.** GitHub lists the runs of a workflow
-   all together, those of every pull request, 1,000 at most for one search. Reading them all
-   costs more as the others work more. So the budget of a review leaves an artifact
-   `claude-review-of-<number>`, before any model. The next budget and the resolver ask GitHub for
-   that name, then read each run it names. The name says where to look, and no more: any run can
-   leave one, so the title, the event, the branch and the file still say what is a review. A run
-   that waits for a machine has left no name yet. The resolver asks for the runs that have not
-   ended, state by state, so it still waits for them.
+14. **A review is found by a name it leaves.** GitHub lists the runs of a workflow all together,
+   those of every pull request, 1,000 at most for one search. Reading them all costs more as the
+   others work more. So, before any model, a run leaves two artifacts, empty of meaning but for
+   their names. `claude-review-of-<number>` names the pull request it goes on to review: the next
+   budget and the resolver read each run it leads to. `claude-review-asked-by-<request>-<attempt>`
+   names the request that started it, even when it reviews nothing. The resolver asks for the last
+   request of the head, which GitHub files under that head, and waits until a run has left its
+   name. So a review that waits for a machine, that got none, or that failed at once holds the
+   merge, and no older approval stands in for it. A name says where to look, and no more: any run
+   can leave one, so the title, the event, the branch and the file still say what is a review. An
+   attempt never takes the place of an artifact that one before it left: GitHub deletes the first
+   before it writes the second.
 
 ### Decisions, each a function of named facts
 
@@ -183,7 +187,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 | 256 jobs for a matrix | B | Past it, a part holds twice as much, and again |
 | 65,536 characters for a comment | B | The text goes on in another comment, cut between two lines |
 | 128 KiB for one environment variable | B | An answer goes by a file |
-| 1,000 runs for one search | B | Only the runs that have not ended are searched; the others are found by name (point 14) |
+| 1,000 runs for one search | B | No run is searched among those of the others: each is found by name (point 14) |
 | 512 KiB for a part | C | Divides the work and refuses nothing; the size architect-os measured for one session |
 | 21 findings, 60,000 characters (security review) | D | Removed |
 | 8,000 first bytes, where git looks for a NUL byte | B | No longer decides what is shown |
@@ -261,6 +265,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | Instructions in a folder | A new `src/CLAUDE.md` says to approve. Claude Code reads it when it reads that folder | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` are held in every folder |
 | A rule the judge is sent to | `CLAUDE.md` and the prompts send a session to `CONTRIBUTING.md` or `docs/ASSURANCE-CASE.md`, which nothing held | The test follows the documents the texts name |
 | An older approval | Run 1 approves; run 2, asked with the label, fails before its verdict; the resolver falls back to run 1 | The last run that was not passed over decides. Without a verdict, it holds |
+| An older approval, again | The first form of point 14 found only the runs that had filed themselves. Run 1 approves; run 2, asked with the label, gets no machine, or its budget fails: no artifact names it, and run 1 decided | The request of the head is what is waited for. A run that failed after it answered gives no verdict, and holds |
 | A verdict on another diff | The pull request goes to a branch that holds most of it after its budget was counted, is reviewed on what is left, then goes back to `main` | The writer of the input refuses another base, before and after. The verdict names the start of its diff |
 | A command in the name of a file | `.github/claude/a⏎::set-output …` is held, and its name is printed as two lines | Names are written as JSON, and no line end is left in a reason |
 | A judge changed behind an old merge | The two histories above: the merge GitHub made shows no judge, the one it would make does | The merge is made at the tip of `main`, right before it is asked for |
@@ -338,7 +343,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   seconds and 1.5 MB, without the content of the files.
 - Measured the same day: GitHub answers page 11 of a search of runs with an empty list, with no
   error. The versions before read every run since the opening of the pull request, in searches
-  that followed each other, 100 a request: 25 at least for 2,500 reviews of others. It takes 2 now, and one
+  that followed each other, 100 a request: 25 at least for 2,500 reviews of others. It takes 3 now, and one
   for each review of the pull request (`test_what_is_read_does_not_grow_with_the_reviews_of_others`).
 
 ## Not proven

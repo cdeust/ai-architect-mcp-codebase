@@ -99,8 +99,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(
             out,
             {
-                "pr": 7, "skip": "false", "round": 1, "cap": 3, "filed": "claude-review-of-7", "reviews": "[]",
-                "why": "review",
+                "pr": 7, "skip": "false", "round": 1, "cap": 3, "reviews": "[]", "why": "review",
             },
         )
 
@@ -192,7 +191,7 @@ class BudgetTests(unittest.TestCase):
         done = run(1, OLD, title="Claude security review", file=file)
         jobs = {1: [session(name="Claude security review", step="Security review")]}
         out = self.budget(FakeGitHub([pull(labels=[{"name": "claude-rereview"}])], [done], jobs), file)
-        self.assertEqual((out["skip"], out["cap"], out["filed"]), ("true", 1, "claude-security-review-of-7"))
+        self.assertEqual((out["skip"], out["cap"]), ("true", 1))
 
     def test_what_is_read_does_not_grow_with_the_reviews_of_others(self):
         read = []
@@ -205,6 +204,27 @@ class BudgetTests(unittest.TestCase):
             read.append(github.asked)
         self.assertEqual(read[0], read[1])
         self.assertEqual(read[0], [f"commits/{HEAD}/pulls", "actions/artifacts", "actions/runs/1", "actions/runs/1/jobs"])
+
+    def leaves(self, github, skip="false", file=FILE):
+        return self.ns.leaves(github, "o/r", file, {"pr": 7, "skip": skip}, 99, (31, 2))
+
+    def test_a_run_leaves_its_name_for_its_request_and_for_the_pull_request_it_goes_on_to_review(self):
+        for file, stem in ((FILE, "claude-review"), ("claude-security-review.yml", "claude-security-review")):
+            with self.subTest(file=file):
+                answers, filed = f"{stem}-asked-by-31-2", f"{stem}-of-7"
+                self.assertEqual(self.leaves(FakeGitHub(), file=file), {"filed": filed, "answers": answers})
+                self.assertEqual(self.leaves(FakeGitHub(), "true", file), {"filed": "", "answers": answers})
+
+    def test_an_attempt_puts_nothing_in_the_place_of_what_one_before_it_left(self):
+        # The names that another run left are no names of this one.
+        for left, given in (
+            ({99: "claude-review-of-7"}, {"filed": "", "answers": "claude-review-asked-by-31-2"}),
+            ({99: "claude-review-asked-by-31-2"}, {"filed": "claude-review-of-7", "answers": ""}),
+            ({99: "claude-review-asked-by-31-1"}, {"filed": "claude-review-of-7", "answers": "claude-review-asked-by-31-2"}),
+            ({98: "claude-review-of-7"}, {"filed": "claude-review-of-7", "answers": "claude-review-asked-by-31-2"}),
+        ):
+            with self.subTest(left=left):
+                self.assertEqual(self.leaves(FakeGitHub(left=left)), given)
 
     def test_a_run_that_left_two_artifacts_counts_once(self):
         github = FakeGitHub([pull()], [run(1, OLD)])
@@ -275,6 +295,7 @@ class CommandTests(unittest.TestCase):
             out_file = Path(tmp) / "out"
             env = {
                 "GH_REPO": "o/r", "REVIEW_FILE": FILE, "RUN_ID": "99", "RUN_ATTEMPT": "1", "HEAD_SHA": HEAD,
+                "REQUEST_ID": "31", "REQUEST_ATTEMPT": "2",
                 "GITHUB_OUTPUT": str(out_file), "RUNNER_TEMP": tmp,
             }
             printed = StringIO()
@@ -289,7 +310,11 @@ class CommandTests(unittest.TestCase):
     def test_the_outputs_are_plain_key_value_lines(self):
         lines, text = self.invoke(FakeGitHub([pull()], [run(1, OLD)]))
         self.assertEqual(
-            lines, ["pr=7", "skip=false", "round=2", "cap=3", "filed=claude-review-of-7", 'reviews=[{"head": "%s", "run": 1, "attempt": 1}]' % OLD]
+            lines,
+            [
+                "pr=7", "skip=false", "round=2", "cap=3", 'reviews=[{"head": "%s", "run": 1, "attempt": 1}]' % OLD,
+                "filed=claude-review-of-7", "answers=claude-review-asked-by-31-2",
+            ],
         )
         self.assertIn("review 2 of 3 of pull request 7", text)
 
@@ -302,6 +327,7 @@ class CommandTests(unittest.TestCase):
     def test_no_pull_request_calls_no_model(self):
         lines, text = self.invoke(FakeGitHub())
         self.assertEqual(lines[:2], ["pr=", "skip=true"])
+        self.assertEqual(lines[-2:], ["filed=", "answers=claude-review-asked-by-31-2"])
         self.assertIn("no open pull request", text)
 
     def test_the_output_file_must_sit_inside_the_runner_temp(self):

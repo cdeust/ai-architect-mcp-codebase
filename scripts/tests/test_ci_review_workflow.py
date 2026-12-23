@@ -16,7 +16,7 @@ REVIEWS = {
     "claude-security-review.yml": ("security-review", "Security review", "claude-security-review", "claude-security-review"),
 }
 # What scripts/ci_review_budget.py and scripts/ci_review_input.py write to their outputs, as their own tests hold them.
-BUDGET_SAYS = {"pr", "skip", "round", "cap", "filed", "reviews"}
+BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews", "filed", "answers"}
 INPUT_SAYS = {"base", "complete", "cut", "refused", "parts"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
@@ -70,6 +70,9 @@ class OriginTests(ReviewCase):
             "github.event.workflow_run.head_repository.full_name",
             "github.event.workflow_run.head_branch",  # the title and the concurrency group: no script reads it
             "github.event.workflow_run.head_sha",
+            # Two numbers that GitHub gives: the name by which the resolver finds the run that answers the request.
+            "github.event.workflow_run.id",
+            "github.event.workflow_run.run_attempt",
         }
         for _, text, workflow, *_ in self.each():
             self.assertEqual(set(re.findall(r"github\.event\.[\w.]+", text)), read)
@@ -104,23 +107,35 @@ class NamesTests(ReviewCase):
         for file, _, workflow, *_ in self.each():
             budget = workflow["jobs"]["budget"]
             self.assertEqual(budget["permissions"], {"contents": "read", "actions": "read", "pull-requests": "read"})
-            self.assertEqual(budget["steps"][-2]["run"], "python3 -I scripts/ci_review_budget.py")
-            env = budget["steps"][-2]["env"]
+            count = next(one for one in budget["steps"] if one.get("id") == "count")
+            self.assertEqual(count["run"], "python3 -I scripts/ci_review_budget.py")
+            env = count["env"]
             self.assertEqual((env["REVIEW_FILE"], env["HEAD_SHA"]), (file, HEAD))
+            asked = env["REQUEST_ID"], env["REQUEST_ATTEMPT"]
+            self.assertEqual(asked, ("${{ github.event.workflow_run.id }}", "${{ github.event.workflow_run.run_attempt }}"))
             this = env["RUN_ID"], env["RUN_ATTEMPT"]
             self.assertEqual(this, ("${{ github.run_id }}", "${{ github.run_attempt }}"))
 
-    def test_a_review_files_itself_before_any_model_by_the_name_the_budget_gives(self):
+    def test_a_run_leaves_the_names_the_budget_gives_before_any_model(self):
+        # The resolver waits for the answer of a request: it comes first, so a run that is filed has given it.
         for file, _, workflow, *_ in self.each():
-            jobs = workflow["jobs"]
+            left = [one for one in workflow["jobs"]["budget"]["steps"] if one.get("uses", "").startswith("actions/upload-artifact@")]
+            names = ["filed"] if "security" in file else ["answers", "filed"]
             with self.subTest(file=file):
-                last = jobs["budget"]["steps"][-1]
-                self.assertEqual(last["uses"].split("@")[0], "actions/upload-artifact")
-                self.assertEqual(last["if"], "steps.count.outputs.skip == 'false'")
-                self.assertEqual(last["with"]["name"], "${{ steps.count.outputs.filed }}")
-                self.assertIs(last["with"]["overwrite"], True)
-                self.assertTrue((ROOT / last["with"]["path"]).is_file())
-                self.assertIn("budget", [jobs["input"]["needs"]])
+                self.assertEqual([one["if"] for one in left], [f"steps.count.outputs.{name} != ''" for name in names])
+                for one, name in zip(left, names):
+                    self.assertEqual(one["with"]["name"], "${{ steps.count.outputs.%s }}" % name)
+                    self.assertTrue((ROOT / one["with"]["path"]).is_file())
+                    # An upload in the place of another takes it away first.
+                    self.assertNotIn("overwrite", one["with"])
+                self.assertEqual(workflow["jobs"]["input"]["needs"], "budget")
+
+    def test_the_requests_the_resolver_reads_are_those_of_the_file_that_asks(self):
+        asks = yaml.safe_load((WORKFLOWS / "claude-review-request.yml").read_text())
+        self.assertEqual(list(asks[True]), ["pull_request"])
+        for _, _, workflow, *_ in self.each():
+            self.assertEqual(workflow[True]["workflow_run"]["workflows"], [asks["name"]])
+        self.assertIn("/workflows/claude-review-request.yml/runs?event=pull_request&", (WORKFLOWS / "pipeline-post-merge.yml").read_text())
 
     def test_every_python_leaves_the_directory_it_runs_in_off_its_import_path(self):
         # Without -I, a json.py beside the program, or where the step runs, takes the place of the library's.

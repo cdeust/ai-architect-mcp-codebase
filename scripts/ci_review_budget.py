@@ -17,8 +17,8 @@ At the budget of ADR-1119 (three reviews) no fourth review runs: the accepted pa
 request for a refinement one with a new budget. The label `claude-rereview` allows one more review, however long it
 stays attached, and lets it be of a head already reviewed. Without it a head is reviewed once.
 
-Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; `filed`, the
-name of the artifact by which the next reader finds this run (ci_review_runs.py, `review_runs`); and `reviews`, the
+Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; `filed` and
+`answers`, the names of the artifacts this run is to leave (`leaves`); and `reviews`, the
 head, the run and the attempt of each review that was made, in no order that says which knew of which: a run started
 again keeps the input it had (scripts/ci_review_later.py). Any API or protocol error exits non-zero: no silent fallback
 to "review".
@@ -84,7 +84,6 @@ def decide(file: str, pull: Record | None, reviews: list[Record], head: str, run
         "skip": "false" if why == decisions.REVIEW else "true",
         "round": len(made) + 1,
         "cap": cap,
-        "filed": runs_module.filed(file, pull["number"]) if pull is not None else "",
         "reviews": json.dumps(
             [{"head": run["head"], "run": run["id"], "attempt": attempt} for run in reviews for attempt in run["made"]]
         ),
@@ -103,13 +102,26 @@ def budget(gh, repo: str, file: str, head: str, run_id: int, attempt: int) -> Re
     return decide(file, pull, [run for run in before if run["made"]], head, run_id)
 
 
+def leaves(gh, repo: str, file: str, result: Record, run_id: int, request: tuple[int, int]) -> dict[str, str]:
+    """The names of the artifacts by which the next reader finds this run: `filed`, for the pull request it is to
+    review, and `answers`, for the request that started it. A name is empty for one that an earlier attempt of this
+    run left: an upload in its place takes it away first, and nothing would name the run if it then failed."""
+    names = {
+        "filed": runs_module.filed(file, result["pr"]) if result["skip"] == "false" else "",
+        "answers": runs_module.answers(file, *request),
+    }
+    return {key: name if name and run_id not in runs_module.left_by(gh, repo, name) else "" for key, name in names.items()}
+
+
 def main() -> int:
     env = os.environ
     file = env["REVIEW_FILE"]
     if file not in REVIEWS:
         raise SystemExit("REVIEW_FILE names no review")
     this = int(env["RUN_ID"]), int(env["RUN_ATTEMPT"])
+    request = int(env["REQUEST_ID"]), int(env["REQUEST_ATTEMPT"])
     result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], *this)
+    result |= leaves(runs_module.gh_api, env["GH_REPO"], file, result, this[0], request)
     why = result.pop("why")
     with open(runs_module.output_file(env), "a", encoding="utf-8") as out:
         for key, value in result.items():
