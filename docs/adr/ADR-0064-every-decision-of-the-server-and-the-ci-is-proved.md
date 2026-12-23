@@ -20,7 +20,7 @@ ADR-0063, whose decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. There are fifteen new programs, so twenty-five in all.
+   method is that of ADR-0062. There are sixteen new programs, so twenty-six in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
@@ -31,7 +31,8 @@ ADR-0063, whose decisions this record proves.
    merges nothing, and that is an error) or `hold_…` (the merge waits, which is no failure). The sentence that a person
    reads for each is in `scripts/ci_steps.py`, and a test compares its keys with the tables.
 5. **The proof runs in the same stage as before.** `scripts/ci_rattle.sh` proves all programs, compares every table with
-   what its program prints, and requires a program for each table and a table for each program.
+   what its program prints, and requires a program for each table and a table for each program. What spares that proof is
+   itself a proved decision: when `main` has proved the very files of the commit (ADR-0062, points 7 to 10).
 
 ## The decisions
 
@@ -68,8 +69,10 @@ Facts are in the order of the columns. What a fact reads is an input: the proof 
 | `documentation_only` `part` | ends_badly, has_a_reserved_character, is_a_device | `portable`, `not_portable` | `ci_merge_policy.py` | the names that Windows reserves |
 | `path` | in_the_documentation, some_part_not_portable | `documentation`, `code` | `ci_merge_policy.py` | `docs_paths` of `ci.json` |
 | `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | the files of the pull request |
-| `main_evidence` `proof` | expired, of_main, of_this_repository, by_push, after_merge | `counts`, `passed_over` | `proof_record.py` | the artifacts of that name |
-| `work` | answered, found | `spared`, `done` | `proof_record.py` | — |
+| `proof_record` `entry` | is_file, is_program | `counted`, `refused` | `proof_record.py` | the mode that git gives a path |
+| `receipt` | same_repository, same_branch, known_event, known_workflow, proved, same_files | `kept`, `passed_over` | `proof_record.py` | the run that left a record, its jobs and the tree of its commit |
+| `proof` | kept | `done`, `needed` | `proof_record.py` | — |
+| `main_evidence` `work` | found | `spared`, `done` | `tested_binary.py` | — |
 | `job` | of_the_runner, succeeded | `counts`, `passed_over` | `tested_binary.py` | the jobs of a run |
 | `binary` | expired, of_pipeline, of_merged, by_push, by_workflow_run, of_this_repository, of_main, tested | `tested`, `untested`, `elsewhere`, `not_a_keeper`, `expired` | `tested_binary.py` | the artifacts of the commit |
 | `archive` | as_recorded, holds_it_alone | `whole`, `altered`, `other_content` | `tested_binary.py` | the digest that GitHub recorded |
@@ -91,9 +94,11 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   is all that the merge lacks. An approval has no blocker, whatever the reviewer says.
 - **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows
   can hold each part of its name. One path of code is enough for the three systems.
-- **The evidence of `main`.** A proof is spared exactly when an artifact of `main` of this repository says so, and never when
-  GitHub did not answer. A release takes a binary only from a run on `main` whose job tested it, and only as GitHub recorded
-  it.
+- **The record of a proof.** What is counted is a file. The proof is spared exactly when some run is of this repository, of
+  `main`, of the event and the workflow that prove for it, succeeded in its proof, and had the same files; one such run is
+  enough among any number of others, and without one everything is proved.
+- **The binary of `main`.** A release takes a binary only from a run on `main` whose job tested it, and only as GitHub
+  recorded it.
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs had no machine, and GitHub still runs it.
   The request for every failed job starts none that failed by itself. No stopped job is forgotten: if nothing is asked for a
@@ -165,7 +170,10 @@ Putting a rule in a table asks for every combination. These had been left out, o
 - **The files of the graph that cannot be read are an error of `validate_prd_against_graph`.** They used to count as "no
   file", and each claim about a file was then blamed or not scored.
 - **A commit of `git log` without its two dates is an error of the co-change pass.** The commit was skipped.
-- **The records of the proof are read by pages.** Only the first 30 artifacts of a name were looked at.
+- **A proof is spared by a run that proved the same files, not by an artifact of that name.** The branch, the repository and
+  the event of its run were enough, and only the first 30 artifacts of a name were looked at. Now the job has to have
+  succeeded, and the tree of the commit to hold the same inputs. The inputs come from the commit: a link was left out of
+  the digest in silence, and a file beside the commit was proved.
 - **The retry reads a job without a step,** which ended the program with an error of `jq`, and a head that is a commit and not
   a branch.
 
@@ -194,12 +202,12 @@ Putting a rule in a table asks for every combination. These had been left out, o
 
 Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
 
-**The proof.** `bazel build //...` proved the twenty-five programs, each table is what its program prints, byte for byte, and
-the checker refused the five weakened sets at each of the 82 places that they name. The theorem of each new program took 24
-to 50 s in the slowest of its builds. The fifteen programs took 13 min of one processor in all, so about 4 min of the four
-of a runner. A weakened set of the twenty-five programs took 3 to 5 min.
+**The proof.** `bazel build //...` proved the twenty-six programs, each table is what its program prints, byte for byte, and
+the checker refused the five weakened sets at each of the 85 places that they name. The theorem of each new program took 24
+to 50 s in the slowest of its builds. The sixteen programs took 14 min of one processor in all, so about 4 min of the four
+of a runner. A weakened set of all the programs took 3 to 5 min.
 
-`scripts/ci_rattle.sh` did not run whole on the twenty-five: it proves Rattle's own libraries again, 29 min of the 32 that
+`scripts/ci_rattle.sh` did not run whole on the twenty-six: it proves Rattle's own libraries again, 29 min of the 32 that
 ADR-0062 measured, and this container has no disk left for a second build of them. From these parts the whole should take
 about 45 min here when nothing is kept. That is an estimate. The first run on `ubuntu-latest` will give the number.
 
@@ -213,7 +221,7 @@ error.
 - A change of one of these rules starts in `rattle/`: specification, code, theorems, then the printed table. An edit of a
   table alone is refused by the stage, and so is a table without a program.
 - The stage has two and a half times the programs of ADR-0062 to prove when one of its inputs changes. It runs beside the
-  tests, in its own job, and only then: a run on `main` that proved the same files spares it.
+  tests, in its own job, and only then: the scheduled run on `main` that proved the same files spares it.
 - `scripts/decisions/` is an input of the merge. The resolver reads it from `main`, like its own programs, and never from the
   pull request.
 - The proof says nothing of the inputs. If GitHub says that a job succeeded, or the parser that a name is a function, the

@@ -82,6 +82,10 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   there, then commit the new output. Never edit a table, and never answer in a caller what a
   table answers. A new decision needs its program, with a change in each of the first three
   patches of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
+- `scripts/ci_rattle.sh` proves what is committed: commit first, and leave no other file under
+  `rattle/` or in the two folders of tables. Only `rattle-proof.yml`, on a schedule of `main`,
+  leaves the record that spares a proof. Its job `proof` runs that script and nothing else, and
+  a file that the script reads belongs to the inputs of `scripts/proof_record.py` (ADR-0062).
 - Only `build-cache.yml` writes the build caches, on a schedule of `main`. A `cache/save` step in
   another workflow writes an entry that no pull request can read (ADR-0061).
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.

@@ -3,7 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
-**Related:** `rattle/`; `src/decisions/`; `scripts/ci_rattle.sh`; `scripts/proved_sources.py`;
+**Related:** `rattle/`; `src/decisions/`; `scripts/ci_rattle.sh`; `scripts/proof_record.py`;
+`.github/workflows/rattle-proof.yml`; `scripts/proved_sources.py`;
 `src/graph_store/by_name.rs`; ADR-0059, whose rows "the printing of the table" and "the nine
 facts are right" this record replaces; ADR-0061 (size decides the work);
 ADR-0064 (the other decisions of the server and those of the CI, proved the same way).
@@ -46,9 +47,22 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
    [doi:10.1016/j.cosrev.2010.09.009](https://doi.org/10.1016/j.cosrev.2010.09.009).
 6. **Each table of the graph is read once in a call,** whatever the number of changed
    symbols. The names are joined with `UNWIND`.
-7. **What is proved is not proved again.** The digest of all the inputs of the proof
-   (`rattle/`, the tables, the pins, the scripts) names a record. A run that finds a record
-   of this name, left by a run on `main`, takes it. Any change of an input proves everything.
+7. **What is proved is what the commit holds.** `scripts/proof_record.py` takes the inputs of
+   the proof (`rattle/`, the tables, the pins, the scripts, the workflow of point 8) from git,
+   with the mode, the path and the digest of each, and writes them to a folder of their own.
+   That is what Bazel gets. An input that is a link or another repository stops the stage, and
+   so does a file that is not in the commit or differs from it.
+8. **What `main` has proved is not proved again.** The digest of that list names a record. An
+   artifact of this name only says which run to look at, and nothing in it is read. The run
+   counts if GitHub says six things of it: it is of this repository, of the branch `main`,
+   started by the schedule, of the workflow `rattle-proof.yml`; its job `proof` succeeded; and
+   the tree of its commit holds the same inputs, each with the same mode and digest. Any doubt
+   proves everything. The rule is a table that `rattle/proof_record` proved (ADR-0064).
+9. **One workflow leaves the records.** `rattle-proof.yml` runs on a schedule of `main`. Its one
+   job runs the script and nothing else, so its success is that of the proof.
+10. **A verdict asks for the proof of its own commit.** The script gives the commit it answered
+    for. The job `merge`, and the job `tag` in both workflows, are red when it is another one
+    or none, for example because a change of `ci.json` no longer starts the script.
 
 ### What was not chosen
 
@@ -63,8 +77,16 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
   request could write a false record in one commit and hide it in the next. A run started by
   `workflow_run` can't write the caches of `main`
   ([GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers)),
-  and the pipeline after a merge is such a run. The record is an artifact. It counts only if
-  its run was on `main` of this repository, and was started by a push or after a merge.
+  and the pipeline after a merge is such a run. The record is an artifact.
+- **A record of the pipeline after a merge.** GitHub gives such a run the commit that was
+  `main` before the merge, not the one it tests. Run 51241980748 has the `head_sha` 963daadf
+  and tested f5083d22; run 51260595767 has f5083d22 and tested 2c012621. So nothing that
+  GitHub says of the run names the files it proved. The run could write that in its artifact,
+  but any run can write that.
+- **A record of the pipeline on a push.** The commit is right, but a merge by the resolver
+  starts no such run: the last one before this change is of 22 December, 09:22 UTC. The
+  success of `regression` is also that of its other commands, and it doesn't say that the proof
+  was among them.
 - **An `IN` list for the names.** On the graph of architect-os, with its 4,579 functions, a
   match with `IN` took 96 ms for 1,000 names and 1,463 ms for 20,000. Joined with `UNWIND`
   it took 67 ms and 804 ms, nearly all of it to parse the list.
@@ -138,7 +160,7 @@ Measured on 23 December 2026 in a Linux container with 4 CPUs that other work wa
 well (load average between 12 and 28), so the times are upper bounds.
 
 **The proof.** `scripts/ci_rattle.sh` ran whole on these ten programs, with no proof kept from
-an earlier run. ADR-0064 gives the numbers for the twenty-five of today. It exited 0 after 31 min 43 s. Of that, 29 min 11 s went on one `bazel build`
+an earlier run. ADR-0064 gives the numbers for the programs of today. It exited 0 after 31 min 43 s. Of that, 29 min 11 s went on one `bazel build`
 of all the programs, and most of the rest on the five weakened sets, each refused at the
 theorems it names. The ten tables were the committed files, byte for byte. For comparison,
 one program took 12 min 33 s on `ubuntu-latest`, a machine that did nothing else (run
@@ -149,10 +171,27 @@ killed there when a test suite ran beside it in the same 16 GB, so the stage nee
 to itself. Bazel's registry can't be reached from this container. Its files came from a local
 copy, which Bazel checks against the digests of `rattle/MODULE.bazel.lock`.
 
-When nothing that the proof reads has changed, the stage only looks for the record: the
-check of the copied sources takes 0.06 s, and the digest with the question to GitHub 0.6 s.
-A record that is there takes one more request. No run on `main` has left one yet, so that
-path is tested with GitHub replaced (`scripts/tests/test_ci_rattle.py`).
+When `main` has proved the same files, the stage only looks for the record: the check of the
+copied sources takes 0.06 s, and there are four requests to GitHub for the first run that may
+count: the list, the run, its jobs, its tree. No run has left a record yet, because the
+workflow starts once it is on `main`. That path is tested with GitHub replaced
+(`scripts/tests/test_proof_record.py`).
+
+**The interval of the schedule.** The method is that of ADR-0061, "The interval of the cache".
+Between a change of an input on `main` and its record, each pull request proves again what
+`main` holds. A run every T hours that finds its record costs b/T, and the wait costs λρtT/2.
+
+| Quantity | Value | Source |
+|---|---|---|
+| Changes of an input on `main`, λ | 0.018 an hour | assumed equal to that of the cache keys: the proof came to `main` on 23 December, too late for a rate of its own |
+| Runs of the Pipeline for pull requests, ρ | 0.32 an hour | ADR-0061 |
+| The proof, t | 45 min | the estimate of ADR-0064 |
+| A run that finds its record, b | 30 s | the checkout and four requests |
+
+The sum is least at T = √(2b/λρt) = 2 hours, and the schedule asks for that. GitHub gave one run
+every 7.7 hours in the median to a schedule of two hours (ADR-0061), so the wait will be longer
+than the best one. It costs machine time and never a check: without a record, everything is
+proved.
 
 **The answers.** A build of `main` before this change and one after it were compared on three
 calls of `verify_codebase_changes`, between commits `b297e1b` and `2c01262` of this
@@ -190,10 +229,16 @@ and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries
 - An answer of `codebase_verify` can carry an error where it had a verdict: when a table lacks
   a row or a certificate fails. Neither can happen with the committed tables and a right
   algorithm, and neither may pass for a verdict.
-- `regression` reads the list of artifacts and the event of a run. Its token has
-  `actions: read` for it. If GitHub doesn't answer, everything is proved.
-- An artifact lives 90 days. If no input changes for that long, the next run on `main` proves
-  again and leaves a new record.
+- `regression` reads the list of artifacts, and the event, the jobs and the tree of a run. Its
+  token has `actions: read` and `contents: read` for it. If GitHub doesn't answer, everything
+  is proved.
+- An artifact lives 90 days. If no input changes for that long, the next run of the schedule
+  proves again and leaves a new record.
+- A change of an input proves everything in its pull request, once more after the merge, and
+  once in the schedule. The proof runs beside the tests, so nothing waits for it but the merge.
+- `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents.
+  The output `proved` of `regression` and the two checks of point 10 have to be in it as well,
+  or a new rendering removes them, and `scripts/tests/test_ci_rattle.py` fails.
 
 **Rollback:** revert the pull request. The tables and the rules are only in this repository.
 The record of a run is found by a digest that no other version has.
