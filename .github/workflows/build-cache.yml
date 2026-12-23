@@ -43,7 +43,7 @@ jobs:
       # No `restore-keys`: an entry grown from the one before it would keep every crate version it ever held.
       - name: Look for the entry of this key
         id: cargo_cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             target
@@ -61,7 +61,7 @@ jobs:
 
       - name: Save the entry
         if: steps.cargo_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             target

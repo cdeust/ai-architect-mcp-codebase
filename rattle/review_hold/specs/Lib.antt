@@ -1,0 +1,94 @@
+-- What the reviews of a pull request say of its merge.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.review_hold.types use
+    Attempt, Awaited, Blocked, Counted, Free, Hold, Jobs, Moved, OthersBlock, PassedOver, Reviews,
+    Running, Unanswered, Unmade
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub passed_over : Jobs → Attempt
+passed_over it =
+    cond it.budget_skipped PassedOver
+      (cond it.budget_ended_well (cond it.input_skipped PassedOver Counted) Counted)
+
+abbrev pub review_hold : Reviews → Hold
+review_hold it =
+    cond it.awaited Awaited
+      (cond it.running Running
+        (cond it.made
+          (cond it.answered
+            (cond it.same_base (cond it.approves (cond it.others_approve Free OthersBlock) Blocked) Moved)
+            Unanswered)
+          Unmade))
+
+-- ---- The table
+
+abbrev pub attempt_name : Attempt → List ℕ
+attempt_name PassedOver = ascii "yes"
+attempt_name Counted = ascii "no"
+
+abbrev pub hold_name : Hold → List ℕ
+hold_name Free = ascii "pass"
+hold_name Awaited = ascii "hold_awaited"
+hold_name Running = ascii "hold_running"
+hold_name Unmade = ascii "hold_unmade"
+hold_name Unanswered = ascii "hold_unanswered"
+hold_name Moved = ascii "hold_moved"
+hold_name Blocked = ascii "hold_blocked"
+hold_name OthersBlock = ascii "hold_others"
+
+abbrev pub passed_over_cells : Jobs → List Bool
+passed_over_cells it = [ it.budget_skipped, it.budget_ended_well, it.input_skipped ]
+
+abbrev pub passed_over_of : (cells : List Bool) → Jobs
+passed_over_of cells = record {
+  budget_skipped = get_or cells 0 false;
+  budget_ended_well = get_or cells 1 false;
+  input_skipped = get_or cells 2 false;
+}
+
+abbrev pub passed_over_answer : (cells : List Bool) → List ℕ
+passed_over_answer cells = attempt_name (passed_over (passed_over_of cells))
+
+abbrev pub passed_over_section : Section
+passed_over_section = record {
+  name = ascii "passed_over\t";
+  title = ascii "budget_skipped\tbudget_ended_well\tinput_skipped\tanswer";
+  columns = 3;
+  answer = passed_over_answer;
+}
+
+abbrev pub review_hold_cells : Reviews → List Bool
+review_hold_cells it =
+    [ it.awaited, it.running, it.made, it.answered, it.same_base, it.approves, it.others_approve ]
+
+abbrev pub review_hold_of : (cells : List Bool) → Reviews
+review_hold_of cells = record {
+  awaited = get_or cells 0 false;
+  running = get_or cells 1 false;
+  made = get_or cells 2 false;
+  answered = get_or cells 3 false;
+  same_base = get_or cells 4 false;
+  approves = get_or cells 5 false;
+  others_approve = get_or cells 6 false;
+}
+
+abbrev pub review_hold_answer : (cells : List Bool) → List ℕ
+review_hold_answer cells = hold_name (review_hold (review_hold_of cells))
+
+abbrev pub review_hold_section : Section
+review_hold_section = record {
+  name = ascii "review_hold\t";
+  title = ascii "awaited\trunning\tmade\tanswered\tsame_base\tapproves\tothers_approve\tanswer";
+  columns = 7;
+  answer = review_hold_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ passed_over_section, review_hold_section ]

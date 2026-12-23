@@ -3,9 +3,8 @@
 use decision_table::Decision;
 
 use super::{
-    Change, Comment, PostedReview, Readiness, ReviewRun, Settlement, Thread, Together, comment,
-    needs, needs_name, posted_review, readiness, review_run, settlement, step_name, thread,
-    together, weight_name,
+    Change, Readiness, Settlement, Thread, Together, needs, needs_name, readiness, settlement,
+    step_name, thread, together, weight_name,
 };
 
 pub struct ReadinessTable;
@@ -67,107 +66,8 @@ impl Decision for NeedsTable {
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        needs_name(needs(Change { low_risk: cells[0] }))
-    }
-}
-
-pub struct ReviewRunTable;
-
-impl Decision for ReviewRunTable {
-    ghost name = { specs.review_run_section.name };
-    ghost title = { specs.review_run_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.review_run_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "review_run\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "same_head\tsucceeded\tsame_base\treviewed\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        4
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        weight_name(review_run(ReviewRun {
-            same_head: cells[0],
-            succeeded: cells[1],
-            same_base: cells[2],
-            reviewed: cells[3],
-        }))
-    }
-}
-
-pub struct CommentTable;
-
-impl Decision for CommentTable {
-    ghost name = { specs.comment_section.name };
-    ghost title = { specs.comment_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.comment_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "comment\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "by_claude\tby_a_bot\tof_a_review\thas_a_verdict\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        4
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        weight_name(comment(Comment {
-            by_claude: cells[0],
-            by_a_bot: cells[1],
-            of_a_review: cells[2],
-            has_a_verdict: cells[3],
-        }))
-    }
-}
-
-pub struct PostedReviewTable;
-
-impl Decision for PostedReviewTable {
-    ghost name = { specs.posted_review_section.name };
-    ghost title = { specs.posted_review_section.title };
-    ghost columns = { 3 };
-    ghost answer = { specs.posted_review_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "posted_review\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "some_review\tsome_verdict\tlatest_approves\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        3
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        step_name(posted_review(PostedReview {
-            some_review: cells[0],
-            some_verdict: cells[1],
-            latest_approves: cells[2],
+        needs_name(needs(Change {
+            low_risk: cells[0],
         }))
     }
 }
@@ -242,7 +142,7 @@ pub struct TogetherTable;
 impl Decision for TogetherTable {
     ghost name = { specs.together_section.name };
     ghost title = { specs.together_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 9 };
     ghost answer = { specs.together_answer };
 
     #[total]
@@ -252,12 +152,12 @@ impl Decision for TogetherTable {
 
     #[total]
     fn title() -> &'static str {
-        "read\tmerges\tof_main\tis_mains\tis_judged\tanswer"
+        "read\tmerges\tof_main\tkeeps_judges\tupdates_alone\tby_mains_judges\tby_updated_judges\tis_mains\tis_judged\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        9
     }
 
     #[total]
@@ -266,8 +166,12 @@ impl Decision for TogetherTable {
             read: cells[0],
             merges: cells[1],
             of_main: cells[2],
-            is_mains: cells[3],
-            is_judged: cells[4],
+            keeps_judges: cells[3],
+            updates_alone: cells[4],
+            by_mains_judges: cells[5],
+            by_updated_judges: cells[6],
+            is_mains: cells[7],
+            is_judged: cells[8],
         }))
     }
 }

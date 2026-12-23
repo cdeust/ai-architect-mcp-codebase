@@ -69,9 +69,9 @@ ANSWERS = [(*place, answer) for place in WORDS for answer in WORDS[place]]
 class HeldMergeTests(unittest.TestCase):
     def test_a_waiting_merge_is_green_and_writes_no_output(self):
         waits = [place for place in ANSWERS if place[2].startswith("hold_")]
-        # The merges that wait: for the Pipeline, a newer head, a review, a verdict, a thread, or for a run
-        # with main (its four reasons).
-        self.assertEqual(len(waits), 10)
+        # The merges that wait: for the Pipeline, for a newer head, for a review and its verdict (seven reasons), for a
+        # thread, for a merge without conflict, for a run with main and by its judges (four reasons), or for the owner.
+        self.assertEqual(len(waits), 16)
         for place in waits:
             with self.subTest(place=place):
                 held = stopped(*place, about="x")
@@ -108,6 +108,15 @@ class HeldMergeTests(unittest.TestCase):
                 code, _, err, outputs = run_main(error)
                 self.assertEqual((code, outputs), (1, ""))
                 self.assertIn(f"post-merge: {error}", err)
+
+    def test_a_reason_is_one_line_of_the_log_whatever_it_quotes(self):
+        # A line that starts with `::` is a command of the runner, on either stream.
+        quoted = "a\n::set-output name=run_tests::true\r\n::add-mask::b%0A"
+        said = "a%0A::set-output name=run_tests::true%0D%0A::add-mask::b%250A"
+        _, out, _, _ = run_main(Held(f"merge held: {quoted}"))
+        self.assertEqual(out, f"::notice title=Merge not made::merge held: {said}\n")
+        _, _, err, _ = run_main(PostMergeError(quoted))
+        self.assertEqual(err, f"post-merge: {said}\n")
 
     def test_a_merge_still_writes_its_outputs(self):
         result = {

@@ -1,0 +1,63 @@
+-- That what judged a merge is main's own, and stays so. The build fails if an edit of `specs` breaks one.
+
+from Rattle.merge_gate.specs use Candidate, merges, passes, together
+from Rattle.merge_gate.types use OfTheOwner, OtherJudges, Pass, Together
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+by_main : (it : Together)
+    → passes (together it) ≡ true
+    → ((it.keeps_judges ≡ true) ⊎ (it.updates_alone ≡ true))
+      × ((it.by_mains_judges ≡ true) ⊎ (it.by_updated_judges ≡ true))
+by_main it is = grind_qf
+
+last : (it : Candidate) → merges it ≡ true → passes (together it.at_last) ≡ true
+last it is = grind_qf
+
+-- Whatever makes the review needless, the files that judged the run of what merges are those of the commit of main that
+-- it was tested with (`Tested.antt`), and the merge changes none of them. Only the version of an action may differ, in
+-- the one and in the other.
+pub merged_was_judged_by_mains_files : (it : Candidate)
+    → merges it ≡ true
+    → ((it.at_last.keeps_judges ≡ true) ⊎ (it.at_last.updates_alone ≡ true))
+      × ((it.at_last.by_mains_judges ≡ true) ⊎ (it.at_last.by_updated_judges ≡ true))
+merged_was_judged_by_mains_files it is = by_main it.at_last (last it is)
+
+-- Any other change of a judge is for the owner, whatever its own run says of it,
+pub change_of_a_judge_is_the_owners : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ true
+    → it.keeps_judges ≡ false
+    → it.updates_alone ≡ false
+    → together it ≡ OfTheOwner
+change_of_a_judge_is_the_owners it read merges main changes more = grind_qf
+
+-- as nothing else is.
+pub the_owners_changes_a_judge : (it : Together)
+    → together it ≡ OfTheOwner
+    → (it.keeps_judges ≡ false) × (it.updates_alone ≡ false)
+the_owners_changes_a_judge it is = grind_qf
+
+-- The update of an action goes on by what its own run judged, which had the later version.
+pub update_of_an_action_is_enough : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ true
+    → it.updates_alone ≡ true
+    → it.by_updated_judges ≡ true
+    → it.is_judged ≡ true
+    → together it ≡ Pass
+update_of_an_action_is_enough it read merges main updates had judged = grind_qf
+
+-- A run that other files judged waits for one of main's, even when the merge changes none.
+pub other_judges_wait : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ true
+    → (it.keeps_judges ≡ true) ⊎ (it.updates_alone ≡ true)
+    → it.by_mains_judges ≡ false
+    → it.by_updated_judges ≡ false
+    → together it ≡ OtherJudges
+other_judges_wait it read merges main keeps others more = grind_qf

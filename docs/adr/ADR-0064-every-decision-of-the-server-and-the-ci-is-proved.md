@@ -5,8 +5,8 @@ gate; the others came after it.
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_decisions.py`; `scripts/ci_steps.py`;
-`scripts/ci_rattle.sh`; ADR-0062 (the ten programs behind `codebase_verify`, and the method); ADR-0060 and ADR-0061, whose
-decisions this record proves.
+`scripts/ci_rattle.sh`; ADR-0062 (the ten programs behind `codebase_verify`, and the method); ADR-0060, ADR-0061 and
+ADR-0063, whose decisions this record proves.
 
 ## Context
 
@@ -21,7 +21,7 @@ decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. There are sixteen new programs, so twenty-six in all.
+   method is that of ADR-0062. There are nineteen new programs, two of them for ADR-0065 and one for ADR-0063, so twenty-nine in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
@@ -45,37 +45,52 @@ by the script that the table names, and a test fails when one is asked by none.
 | Program, section | Facts | Answers | Taken in | Input |
 | --- | --- | --- | --- | --- |
 | `tested_run` `run` | by_pull_request, completed, succeeded, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_not_successful`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_resolver.py` | the run, as GitHub gives it |
-| `wake` | of_the_review, by_pull_request, completed, succeeded, of_this_repository, pipeline_succeeded | `pass`, `refuse_not_successful`, `refuse_other_repository`, `hold_no_pipeline` | `ci_resolver.py` | the run that woke the resolver |
+| `wake` | of_a_review, completed, succeeded, pipeline_succeeded | `pass`, `refuse_not_successful`, `hold_no_pipeline` | `ci_resolver.py` | the run that woke the resolver |
 | `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_resolver.py` | the names of the jobs |
 | `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_resolver.py` | the list of required jobs |
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
+| `admission` | some_job_not_green, names_tested, names_proved, same_commit | `pass`, `refuse_not_green`, `refuse_nothing_tested`, `refuse_nothing_proved`, `refuse_other_commit` | `ci_admission.py`, in the job `merge` and in the two jobs `admission`, before a tag | what became of the jobs before it, and the two commits that they name |
 | `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
-| `needs` | low_risk | `nothing`, `posted` | `ci_resolver.py` | — |
-| `review_run` | same_head, succeeded, same_base, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head, and the events of the pull request |
-| `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
-| `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
+| `needs` | low_risk | `nothing`, `review` | `ci_resolver.py` | — |
 | `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
 | `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
-| `together` | read, merges, of_main, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_stale` | `ci_merge_policy.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, and what `rattle/surface.json` lists of the three trees |
+| `together` | read, merges, of_main, keeps_judges, updates_alone, by_mains_judges, by_updated_judges, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_owner`, `hold_other_judges`, `hold_stale` | `ci_merge_result.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, what `ci_judges.py` names of the files that differ, what `action_update` says of the lines that differ there, and what `rattle/surface.json` lists of the three trees |
+| `pull_review` `admission` | pull_found, asked_again, merges_unread, budget_left, head_reviewed | `review`, `no pull request`, `merges unread`, `budget spent`, `head reviewed` | `ci_review_budget.py` | the open pull requests, their labels and their runs |
+| `standing` | taken_up, readable, loss_told | `taken`, `open`, `lost` | `ci_review_later.py` | the results that the reviews kept |
+| `scope` | result_whole, results_known, pushed_known, pushed_shown, head_moved | `since`, `whole` | `ci_review_later.py` | what git gives between two heads |
+| `reading` | before_shown, same_change, same_base, modified_since, pushed_shown | `read`, `pushed`, `whole` | `ci_review_later.py` | the versions of a file that a review compared |
+| `seen` | given_whole, lines_shown | `yes`, `no` | `ci_review_later.py` | — |
+| `display` | known_type, readable, removed | `shown`, `named`, `cut` | `ci_review_shown.py` | the first bytes, the name and the mode of a file |
+| `complete` | lists_agree, files_shown, controls_found | `yes`, `no` | `ci_review_input.py` | the files that git and GitHub list |
+| `verdict` | input_complete, results_known, all_answered, all_approve, blocker_open | `approve`, `block`, `none` | `scripts/ci_review_publish.py` | what the sessions answered |
+| `explained` | approves, names_blocker, earlier_open | `yes`, `no` | `scripts/ci_review_publish.py` | the answer about one part |
+| `resumable` | input_complete, all_answered, all_explained | `yes`, `no` | `scripts/ci_review_publish.py` | — |
+| `loss_carried` | results_known, loss_said | `yes`, `no` | `scripts/ci_review_publish.py` | — |
+| `leaves` | looked_for, left_before | `yes`, `no` | `ci_review_budget.py` | the artifacts of the attempts before |
+| `review_hold` `passed_over` | budget_skipped, budget_ended_well, input_skipped | `yes`, `no` | `ci_review_gate.py` | the jobs of an attempt |
+| `review_hold` | awaited, running, made, answered, same_base, approves, others_approve | `pass`, `hold_awaited`, `hold_running`, `hold_unmade`, `hold_unanswered`, `hold_moved`, `hold_blocked`, `hold_others` | `ci_review_gate.py` | the runs of the reviews, and the steps that GitHub writes of them |
+| `action_update` `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_action_pins.py` | the commit that GitHub gives for a tag |
+| `difference` | pins, same_action, later, of_the_version | `update`, `rewrite` | `ci_action_pins.py` | a line of a workflow, before and after the merge |
+| `differences` | some_rewrite | `updates_alone`, `rewritten` | `ci_action_pins.py` | — |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
-| `change` | by_dependabot, one_commit, commit_counts, some_update_not_low, some_file, some_file_not_low | `low`, `not_low` | `ci_merge_policy.py` | — |
+| `change` | by_dependabot, one_commit, commit_counts, some_update_not_low, some_file, some_file_not_low | `low`, `not_low` | `ci_merge_policy.py` | every path that the merge changes in `main`, from git |
 | `documentation_only` `part` | ends_badly, has_a_reserved_character, is_a_device | `portable`, `not_portable` | `ci_merge_policy.py` | the names that Windows reserves |
 | `path` | in_the_documentation, some_part_not_portable | `documentation`, `code` | `ci_merge_policy.py` | `docs_paths` of `ci.json` |
-| `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | the files of the pull request |
+| `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | every path that the tested commit changes in its base, from git |
 | `proof_record` `entry` | has_a_place, is_file, is_program | `counted`, `refused` | `proof_inputs.py` | the path and the mode that git lists |
 | `export` | files, builds, toolchain, modules, claims, weakened, surface | `exported`, `refused` | `proof_inputs.py` | the bytes of each file, beside the texts and the digests that the script holds |
 | `receipt` | this_kind, this_signer, this_run, these_commits, same_files | `kept`, `passed_over` | `proof_record.py` | the statement and the certificate that `gh` verified |
 | `proof` | kept | `done`, `needed` | `proof_record.py` | — |
-| `main_evidence` `work` | found | `spared`, `done` | `tested_binary.py` | — |
-| `job` | of_the_runner, succeeded | `counts`, `passed_over` | `tested_binary.py` | the jobs of a run |
-| `binary` | expired, of_pipeline, of_merged, by_push, by_workflow_run, of_this_repository, of_main, tested | `tested`, `untested`, `elsewhere`, `not_a_keeper`, `expired` | `tested_binary.py` | the artifacts of the commit |
-| `archive` | as_recorded, holds_it_alone | `whole`, `altered`, `other_content` | `tested_binary.py` | the digest that GitHub recorded |
+| `main_evidence` `work` | found | `spared`, `done` | `ci_tested_binary.py` | — |
+| `job` | of_the_runner, succeeded | `counts`, `passed_over` | `ci_tested_binary.py` | the jobs of a run |
+| `binary` | expired, of_pipeline, of_merged, by_push, by_workflow_run, of_this_repository, of_main, tested | `tested`, `untested`, `elsewhere`, `not_a_keeper`, `expired` | `ci_tested_binary.py` | the artifacts of the commit |
+| `archive` | as_recorded, holds_it_alone | `whole`, `altered`, `other_content` | `ci_tested_binary.py` | the digest that GitHub recorded |
 | `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
@@ -87,15 +102,27 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. Each thread that a person of the repository opened is resolved, and nobody else can hold
-  a merge by opening one. What merges without a low risk was approved, by a comment of Claude's own account that links a
-  review of this head against the base that the pull request has. A missing part never merges. What a merge gives `main` of
-  the files that decide is what the run judged, or what `main` has already. Each of the two is enough, and neither of them
-  waits (ADR-0062, point 16).
+  a merge by opening one. What merges without a low risk was approved by the reviews. A missing part never merges. What a
+  merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is
+  enough, and neither of them waits (ADR-0062, point 16).
+  Its run was judged by the files of `main`, and it changes none of them: a change of a judge is the owner's (point 22).
+  A later version of an action is no such change, on either side, and it waits for nobody (ADR-0063).
+- **A review (ADR-0065).** An approval is of the whole pull request: every part was answered and approved, none has a
+  Blocker, whatever their number, and the input was whole. A file is recorded as shown only when a review was given its
+  whole change with its lines. A result that can be read stays open until a review that was given it takes it up, and one
+  that is lost blocks. The merge is free only when the last review that was asked for has ended, is of the change as it
+  merges now, and approves it, as each other one does that no review was given since.
+- **An admission.** A commit is said to be ready, or tagged, only when every job before that step succeeded and the proof
+  is of the very commit that they tested. A commit that nobody named is never enough (point 14).
 - **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
   one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
+- **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when
+  each difference there, whatever their number, is the same action pinned to the commit that GitHub gives for a later
+  version. The owner is never asked for less than one that is not.
 - **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
-  or a patch, and each of its files is one that `ci.json` names, outside `.github/`.
-- **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows
+  or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review leaves out exactly these,
+  unless a person asks for it.
+- **The systems.** Nothing is tested on Linux alone unless git gave every path, each path is documentation, and Windows
   can hold each part of its name. One path of code is enough for the three systems.
 - **What is proved.** What is counted is a file in a place that the script names. The files of a commit are proved exactly
   when none of them is a stranger or missing, and the build files, the toolchain, the modules, the claims, the weakened sets

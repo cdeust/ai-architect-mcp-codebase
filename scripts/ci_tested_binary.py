@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Take the binary that main's pipeline built and tested for this commit, instead of building it again (ADR-0061).
 
-    tested_binary.py RUNNER DESTINATION
+    ci_tested_binary.py RUNNER DESTINATION
 
 The `environment` job of the pipeline builds the release binary on a bare runner, starts it and keeps it as the artifact
 `tested-binary-<runner>-<commit>`. A release leg on the same runner takes that file when all of this holds, and builds
@@ -35,7 +35,7 @@ import zipfile
 from pathlib import Path
 
 from ci_decisions import decide
-from gh_rest import Gh, Record, gh_api, pages
+from ci_gh_rest import Gh, Record, gh_api, pages
 
 # The workflows of main that keep a tested binary: on a push, and after a merge.
 PIPELINE, MERGED = ".github/workflows/pipeline.yml", ".github/workflows/pipeline-after-merge.yml"
@@ -116,8 +116,8 @@ def tested(gh: Gh, repository: str, commit: str, runner: str, name: str) -> tupl
     return None, "; ".join(reasons) or f"no artifact {artifact}"
 
 
-def main(arguments: list[str], gh: Gh = gh_api) -> int:
-    runner, destination = arguments[0], Path(arguments[1])
+def main(runner: str, place: str, gh: Gh = gh_api) -> int:
+    destination = Path(place)
     # HEAD, not GITHUB_SHA: the commit whose files this job packages.
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     content, origin = tested(gh, os.environ["GITHUB_REPOSITORY"], commit, runner, destination.name)
@@ -138,4 +138,4 @@ def main(arguments: list[str], gh: Gh = gh_api) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main(*sys.argv[1:]))

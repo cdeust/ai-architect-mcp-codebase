@@ -65,6 +65,9 @@ REGRESSION = [
             "test_ci_resolver_closes_issues.py",
             "test_ci_held_merge_is_not_a_failure.py",
             "test_ci_proved_together.py",
+            "test_ci_judges.py",
+            "test_ci_start.py",
+            "test_ci_admission.py",
             "test_ci_merge_receipt.py",
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",
@@ -80,7 +83,7 @@ REGRESSION = [
             "test_decision_surface.py",
             "test_rattle_toolchain.py",
             "test_ci_job_retry.py",
-            "test_tested_binary.py",
+            "test_ci_tested_binary.py",
             "test_ci_unit.py",
             "test_ci_build_cache.py",
             "test_proved_sources.py",
@@ -216,7 +219,7 @@ class RegressionStageTests(unittest.TestCase):
             else:
                 named |= {Path(word).name for word in words[3:]}
         pipeline = (WORKFLOWS / "pipeline.yml").read_text()
-        patterns += re.findall(r"unittest discover -s scripts/tests -p (\S+)", pipeline)
+        named |= {*re.findall(r"run: python3 -I scripts/tests/(test_\w+\.py)", pipeline)}
         files = sorted(path.name for path in (SCRIPTS / "tests").glob("test_*.py"))
         self.assertGreater(len(files), 20)
         unrun = [f for f in files if f not in named and not any(fnmatch(f, p) for p in patterns)]

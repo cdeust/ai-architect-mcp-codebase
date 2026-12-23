@@ -44,14 +44,25 @@ updates:
       include: scope
 
   - package-ecosystem: github-actions
-    directory: "/"
+    # "/" is the workflows, and an action.yml at the root; the actions of this
+    # repository are folders of their own.
+    # source: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Once reviewed, it merges without a person when GitHub gives the commit of
+      # each new version (ADR-0063).
       github-actions:
         patterns:
           - "*"
+        # Pinned to a commit that no release holds: its update waits for the owner,
+        # and would make every other one of the group wait with it.
+        exclude-patterns:
+          - "anthropics/claude-code-action"
     commit-message:
       prefix: "ci"
       include: scope

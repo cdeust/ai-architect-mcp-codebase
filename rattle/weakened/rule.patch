@@ -1,5 +1,6 @@
 Every program decides one case wrongly, and a level of a function never ends. The code is no longer what `specs` say.
 
+Refused: action_update/src/main.rt
 Refused: after_merge/src/main.rt
 Refused: change_scope/src/main.rt
 Refused: cloned/src/main.rt
@@ -22,15 +23,24 @@ Refused: paging/src/main.rt
 Refused: prd_claim/src/main.rt
 Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
+Refused: pull_review/src/main.rt
+Refused: review_hold/src/main.rt
 Refused: security_gates/src/main.rt
 Refused: source_file/src/main.rt
 Refused: test_shards/src/main.rt
 Refused: tested_run/src/main.rt
 Refused: verify_verdict/src/main.rt
 
+--- a/action_update/src/main.rt
++++ b/action_update/src/main.rt
+@@ -81,3 +81,3 @@ pub fn difference(it: Difference) -> Change
+ {
+-    if it.pins && it.same_action && it.later && it.of_the_version {
++    if it.pins && it.same_action && it.later {
+         Change::Update
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) ->
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
@@ -141,9 +151,14 @@ Refused: verify_verdict/src/main.rt
          return Origin::Elsewhere;
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -233,3 +233,3 @@ pub fn together(it: Together) -> Step
+@@ -168,3 +168,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
++        return Step::Pass;
+     }
+@@ -172,3 +172,3 @@ pub fn together(it: Together) -> Step
+     if !it.keeps_judges && !it.updates_alone {
+-        return Step::OfTheOwner;
 +        return Step::Pass;
      }
 --- a/new_cycle/src/main.rt
@@ -181,6 +196,20 @@ Refused: verify_verdict/src/main.rt
 -    if it.files && it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface {
 +    if it.files && it.builds && it.toolchain && it.modules && it.weakened && it.surface {
          Export::Exported
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -318,3 +318,3 @@ pub fn verdict(it: Answers) -> Verdict
+     }
+-    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
++    if it.all_approve { Verdict::Approve } else { Verdict::Block }
+ }
+--- a/review_hold/src/main.rt
++++ b/review_hold/src/main.rt
+@@ -88,3 +88,3 @@ pub fn review_hold(it: Reviews) -> Hold
+     if it.awaited {
+-        return Hold::Awaited;
++        return Hold::Free;
+     }
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding
@@ -204,10 +233,15 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -73,3 +73,3 @@ pub fn run(it: Run) -> Step
+@@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
+ }
+@@ -225,3 +225,3 @@ pub fn admission(it: Admission) -> Step
+     }
+-    if it.same_commit { Step::Pass } else { Step::OtherCommit }
++    if it.same_commit { Step::Pass } else { Step::Pass }
  }
 --- a/verify_verdict/src/main.rt
 +++ b/verify_verdict/src/main.rt

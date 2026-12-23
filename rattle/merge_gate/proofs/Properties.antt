@@ -1,20 +1,17 @@
--- What merges, whatever the number of runs, of comments and of threads. The build fails if an edit of `specs`
--- breaks one.
+-- What merges, whatever the number of threads. The build fails if an edit of `specs` breaks one.
 
 from Rattle.merge_gate.specs use
-    Candidate, comment, findings_of, finds, is_a_verdict, is_open_thread, is_reviewed, merges,
-    needs, passes, posted_of, posted_review, readiness, review_of, review_run, thread, waits
-from Rattle.merge_gate.types use
-    Comment, Counts, PostedReview, Readiness, ReviewRun, Thread
+    Candidate, finds, is_open_thread, is_reviewed, merges, needs, passes, readiness
+from Rattle.merge_gate.types use AReview, Change, Readiness, Thread
 from Rattle.row_rules.specs use Among
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts
-from std.Bool use Bool, false, true
+from std.Bool use false, true
 from std.Logic use ◌⊎◌
-from std.Path use refl, ◌≡◌
+from std.Path use ◌≡◌
 
 parts : (it : Candidate)
     → merges it ≡ true
-    → (passes (readiness it.readiness) ≡ true) × (passes (review_of it) ≡ true)
+    → (passes (readiness it.readiness) ≡ true) × (is_reviewed it ≡ true)
       × (finds is_open_thread it.threads ≡ false)
 parts it is = grind_qf
 
@@ -60,53 +57,23 @@ stranger_holds_nothing it is =
 
 -- ---- What was reviewed
 
-pub posted_approval : (it : PostedReview)
-    → passes (posted_review it) ≡ true
-    → (it.some_review ≡ true) × (it.some_verdict ≡ true) × (it.latest_approves ≡ true)
-posted_approval it is = grind_qf
-
 approved : (it : Candidate)
-    → passes (review_of it) ≡ true
-    → (it.change.low_risk ≡ true) ⊎ (passes (posted_review (posted_of it)) ≡ true)
+    → is_reviewed it ≡ true
+    → (it.change.low_risk ≡ true) ⊎ (it.approved ≡ true)
 approved it is = grind_qf
 
--- What merges without a low risk was approved, by a review that a comment gives.
+-- What merges without a low risk was approved.
 pub merged_was_approved : (it : Candidate)
     → merges it ≡ true
-    → (it.change.low_risk ≡ true) ⊎ (passes (posted_review (posted_of it)) ≡ true)
+    → (it.change.low_risk ≡ true) ⊎ (it.approved ≡ true)
 merged_was_approved it is = approved it (parts it is).1
 
-counted_run : (it : ReviewRun)
-    → is_reviewed it ≡ true
-    → (it.same_head ≡ true) × (it.succeeded ≡ true) × (it.same_base ≡ true) × (it.reviewed ≡ true)
-counted_run it is = grind_qf
+pub without_low_risk_is_reviewed : (it : Change) → it.low_risk ≡ false → needs it ≡ AReview
+without_low_risk_is_reviewed it is = grind_qf
 
-counted_comment : (it : Comment)
-    → is_a_verdict it ≡ true
-    → (it.by_claude ≡ true) × (it.by_a_bot ≡ true) × (it.of_a_review ≡ true)
-      × (it.has_a_verdict ≡ true)
-counted_comment it is = grind_qf
-
--- A posted approval has a review that read this head against the branch that the pull request goes into,
-pub approval_read_this_change : (it : Candidate)
-    → passes (posted_review (posted_of it)) ≡ true
-    → (one : ReviewRun) × Among one it.reviews × (one.same_head ≡ true) × (one.same_base ≡ true)
-      × (one.reviewed ≡ true)
-approval_read_this_change it is =
-    let one = found_is_some_row is_reviewed it.reviews (posted_approval (posted_of it) is).0 in
-    let (same_head, _, same_base, reviewed) = counted_run one.0 one.2 in
-    (one.0, one.1, same_head, same_base, reviewed)
-
--- and a comment of Claude's own account that links such a run.
-pub approval_is_claudes : (it : Candidate)
-    → passes (posted_review (posted_of it)) ≡ true
-    → (one : Comment) × Among one it.comments × (one.by_claude ≡ true) × (one.by_a_bot ≡ true)
-      × (one.of_a_review ≡ true)
-approval_is_claudes it is =
-    let one = found_is_some_row is_a_verdict it.comments (posted_approval (posted_of it) is).1 in
-    let (claude, bot, linked, _) = counted_comment one.0 one.2 in
-    (one.0, one.1, claude, bot, linked)
-
--- A part that is missing never merges.
-pub waiting_does_not_merge : (it : Candidate) → waits (review_of it) ≡ true → merges it ≡ false
-waiting_does_not_merge it is = grind_qf
+-- A review that is missing, or does not approve, never merges.
+pub unreviewed_does_not_merge : (it : Candidate)
+    → it.change.low_risk ≡ false
+    → it.approved ≡ false
+    → merges it ≡ false
+unreviewed_does_not_merge it risk is = grind_qf

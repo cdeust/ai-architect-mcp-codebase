@@ -17,17 +17,14 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from ci_decisions import decide
+from ci_git import Git
 from ci_github import GitHub, PostMergeError, full_sha, require
-from ci_merge_policy import (
-    COUNTS,
-    _documentation_only,
-    _is_low_risk,
-    _no_open_thread,
-    _review_approves,
-    proved_together,
-)
+from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
+from ci_merge_result import MergeResult, is_proved
+from ci_review_gate import head_now, review_approves, reviewed
 from ci_steps import PASS, Held, step
 
 
@@ -66,7 +63,7 @@ def _validate_jobs(jobs):
     # Owner rule 2026-10-29: the required jobs are the tests, the proof of the
     # decisions (ADR-0062), which its own workflow makes, and their
     # aggregate `merge`; the Claude verdict is read by
-    # _review_approves. Overall success alone accepts skipped jobs.
+    # review_approves. Overall success alone accepts skipped jobs.
     # ADR-1133: environment and install ran on the three systems, or both on
     # Linux alone. False is returned for Linux alone: resolve() then requires a
     # documentation-only pull request.
@@ -130,22 +127,18 @@ def _effective_jobs(rows, run):
     return list(indexed.values())
 
 
-# source: .github/workflows/claude-review.yml, `name: PR Review`.
-REVIEW_WORKFLOW_NAME = "PR Review"
-
-
 def _pipeline_of_review(review, repository, api):
-    """The successful Pipeline run of the head a completed review ran on.
+    """The successful Pipeline run of the head to merge when a review has completed.
 
     The review and the Pipeline finish in either order (ADR-1127). When the
     review ends last, its completion wakes the resolver, which then needs the
     Pipeline run of the same head: the newest one that succeeded. Without one
     the merge is held, and the Pipeline's own completion will wake the resolver.
     """
-    found = []
+    bound, found = reviewed(review), []
 
     def pipeline_succeeded():
-        head = full_sha(review.get("head_sha"))
+        head = full_sha(head_now(bound, repository, api))
         path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
         listed = api.records(f"{path}?head_sha={head}&event=pull_request&status=success", "workflow_runs")
         # Read again: a filter the API dropped would let the run of another head in.
@@ -155,11 +148,9 @@ def _pipeline_of_review(review, repository, api):
     step(
         "tested_run",
         "wake",
-        of_the_review=review.get("path") == ".github/workflows/claude-review.yml",
-        by_pull_request=review.get("event") == "pull_request",
+        of_a_review=bound is not None,
         completed=review.get("status") == "completed",
         succeeded=review.get("conclusion") == "success",
-        of_this_repository=review.get("head_repository", {}).get("full_name") == repository,
         pipeline_succeeded=pipeline_succeeded,
     )
     return max(found, key=lambda run: run["id"])
@@ -177,7 +168,8 @@ def _source_run(event, repository, api):
     source = event.get("workflow_run")
     require(isinstance(source, dict), "missing workflow_run")
     prefix = f"/repos/{repository}"
-    woken_by_review = source.get("name") == REVIEW_WORKFLOW_NAME
+    # A run with a title has it as its name too, so the review is known by its event.
+    woken_by_review = source.get("event") == "workflow_run"
     if woken_by_review:
         source = _pipeline_of_review(source, repository, api)
     _validate_run(source, repository)
@@ -261,18 +253,22 @@ def _open_for_merge(pr):
     step("merge_gate", "readiness", **_readiness(pr))
 
 
-def _merge_open_pr(pr, run, api, repository):
-    head, is_proved = run["head_sha"], proved_together(run, repository, api)
+def _merge_open_pr(pr, merge, api, repository):
+    head = merge.run["head_sha"]
     _open_for_merge(pr)
-    is_proved()
-    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api))
+    is_proved(merge, api)
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api, merge.gives_main))
     if needs == "nothing":
         print("post-merge: low-risk dependency update, no review required")
     else:
-        _review_approves(pr["number"], head, repository, api)
+        review_approves(pr, head, api, merge.git())
     _no_open_thread(pr["number"], repository, api)
-    # Main can have moved while GitHub answered the rest, and the merge pins the head alone.
-    is_proved()
+    # GitHub binds a merge to the head alone. The base, the title and the labels are read again after these.
+    pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
+    _pr_identity(pr, repository, head)
+    _open_for_merge(pr)
+    # Main can have moved meanwhile, and the merge does not pin it either.
+    is_proved(merge, api)
     result = api.request(
         "PUT",
         f"/repos/{repository}/pulls/{pr['number']}/merge",
@@ -312,19 +308,20 @@ AFTER = {
 def resolve(event, repository: str, api: GitHub, started_again: bool):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
-    step(
-        "tested_run",
-        "coverage",
-        all_systems=run["all_systems"],
-        documentation_only=lambda: _documentation_only(pr, repository, api),
-    )
-    pr_path = f"/repos/{repository}/pulls/{number}"
     already_merged = pr.get("merged") is True
-    if already_merged:
-        sha = full_sha(pr.get("merge_commit_sha"))
-    else:
-        sha = _merge_open_pr(pr, run, api, repository)
-    _confirm_pr_merge(pr_path, pr, sha, api)
+    with tempfile.TemporaryDirectory() as folder:
+        merge = MergeResult(run, repository, lambda: Git(folder, repository, api.token))
+        step(
+            "tested_run",
+            "coverage",
+            all_systems=run["all_systems"],
+            documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
+        )
+        if already_merged:
+            sha = full_sha(pr.get("merge_commit_sha"))
+        else:
+            sha = _merge_open_pr(pr, merge, api, repository)
+    _confirm_pr_merge(f"/repos/{repository}/pulls/{number}", pr, sha, api)
     after = decide(
         "after_merge",
         "after",
@@ -337,13 +334,12 @@ def resolve(event, repository: str, api: GitHub, started_again: bool):
     return {"tested_sha": sha, "run_tests": run_tests, "pr_number": str(number), "reason": reason}
 
 
-def _notice(title, message):
-    """A workflow command on one line: a path in the message can hold a line break.
+def _one_line(message):
+    """A message on one line of the log: a line that a path begins with `::` would be a command, on either stream.
 
     source: https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts (escapeData)
     """
-    data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::notice title={title}::{data}")
+    return str(message).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def main():
@@ -369,7 +365,7 @@ def main():
         return 0
     except Held as exc:
         # No output is written: no downstream job runs, the run is green.
-        _notice("Merge not made", str(exc))
+        print(f"::notice title=Merge not made::{_one_line(exc)}")
         return 0
     except (
         PostMergeError,
@@ -379,7 +375,7 @@ def main():
         TypeError,
         AttributeError,
     ) as exc:
-        print(f"post-merge: {exc}", file=sys.stderr)
+        print(f"post-merge: {_one_line(exc)}", file=sys.stderr)
         return 1
 
 

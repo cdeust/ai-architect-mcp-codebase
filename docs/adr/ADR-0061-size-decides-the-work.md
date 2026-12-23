@@ -4,7 +4,7 @@
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `src/response_budget.rs`; `src/prd_input/`; `src/history/`; `src/indexer/`; `src/parser/spec/rust_file.rs`;
-`scripts/ci_unit.sh`; `scripts/tested_binary.py`; `scripts/ci_job_retry.py`; ADR-0057 (every check runs in a stage);
+`scripts/ci_unit.sh`; `scripts/ci_tested_binary.py`; `scripts/ci_job_retry.py`; ADR-0057 (every check runs in a stage);
 ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here, proved for any number of rows).
 
 ## Context
@@ -163,7 +163,7 @@ So the cause is gone, and every build takes the published library again, whose v
    grew from the entry before it, as those of the push runs did, kept every version it ever held. A test compares the
    key, the paths, the system and the version of the action with those of the jobs that read. See "The interval of the
    cache". The workflow has no `workflow_dispatch`: from another branch it would write entries that nobody reads.
-6. **A release takes the binary that `main` tested.** `scripts/tested_binary.py` takes the artifact of the Pipeline run of
+6. **A release takes the binary that `main` tested.** `scripts/ci_tested_binary.py` takes the artifact of the Pipeline run of
    the tagged commit, when that run is of this repository, on `main`, and its `environment` job for this system
    succeeded. It compares the archive with the digest GitHub gives. The run is named in the summary of the release. When
    there is none, the release builds. Installed launchers check that `release.yml` attested the binary from the tag; that

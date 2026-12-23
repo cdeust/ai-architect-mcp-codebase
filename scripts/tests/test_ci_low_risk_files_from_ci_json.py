@@ -18,7 +18,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
 # source: the heredoc opener of the ci.json validator in
 # .github/workflows/pipeline-post-merge.yml and pipeline.yml.
-VALIDATOR = "          python3 - \"$GITHUB_WORKSPACE\" --github-output <<'PY'\n"
+VALIDATOR = "          python3 -I - \"$GITHUB_WORKSPACE\" --github-output <<'PY'\n"
 # source: .github/dependabot.yml of the fleet's repositories (uv, npm, cargo): the
 # names Cortex's resolver held before ADR-1131 must no longer be in its source.
 ECOSYSTEM_FILES = ("uv.lock", "pyproject.toml", "package.json", "Cargo.lock")
@@ -47,15 +47,14 @@ def commit():
 
 
 class FakeApi:
-    """document: what the default branch's ci.json parses to; files: the PR's."""
+    """document: what the default branch's ci.json parses to."""
 
-    def __init__(self, document, files=()):
-        self.document, self.files, self.gets = document, files, []
+    def __init__(self, document):
+        self.document, self.gets = document, []
 
     def records(self, path, key=None):
-        if path.endswith("/commits"):
-            return [commit()]
-        return [{"filename": name} for name in self.files]
+        assert path.endswith("/pulls/7/commits"), path
+        return [commit()]
 
     def request(self, method, path, body=None):
         self.gets.append((method, path))
@@ -69,8 +68,8 @@ class ResolverReadsCiJsonTests(unittest.TestCase):
         self.pr = {"number": 7, "user": {"login": "dependabot[bot]", "type": "Bot"}}
 
     def low(self, listed, files):
-        api = FakeApi({"low_risk_files": listed}, files)
-        return self.ns["_is_low_risk"](self.pr, REPO, api)
+        api = FakeApi({"low_risk_files": listed})
+        return self.ns["_is_low_risk"](self.pr, REPO, api, lambda: files)
 
     def test_the_names_come_from_the_default_branch_ci_json(self):
         api = FakeApi({"low_risk_files": ["Cargo.lock"]})
@@ -93,9 +92,7 @@ class ResolverReadsCiJsonTests(unittest.TestCase):
         for document in ({}, {"unit": "true"}, ["uv.lock"], None):
             with self.subTest(document=document):
                 with self.assertRaises(self.ns["PostMergeError"]) as caught:
-                    self.ns["_is_low_risk"](
-                        self.pr, REPO, FakeApi(document, ("uv.lock",))
-                    )
+                    self.ns["_is_low_risk"](self.pr, REPO, FakeApi(document), lambda: ("uv.lock",))
                 self.assertIn("low_risk_files: missing", str(caught.exception))
 
     def test_a_missing_key_is_not_a_merge_that_waits(self):
@@ -139,7 +136,7 @@ class ResolverReadsCiJsonTests(unittest.TestCase):
     def test_a_person_s_pull_request_does_not_read_ci_json(self):
         api = FakeApi({})
         person = {"number": 7, "user": {"login": "someone", "type": "User"}}
-        self.assertFalse(self.ns["_is_low_risk"](person, REPO, api))
+        self.assertFalse(self.ns["_is_low_risk"](person, REPO, api, self.fail))
         self.assertEqual(api.gets, [])
 
 

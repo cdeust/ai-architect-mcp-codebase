@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-import gh_rest  # noqa: E402
-import tested_binary  # noqa: E402
+import ci_gh_rest  # noqa: E402
+import ci_tested_binary  # noqa: E402
 
 REPOSITORY = "owner/repository"
 COMMIT = "a" * 40
@@ -55,12 +55,12 @@ class GitHub:
         path = arguments[0]
         self.calls.append(path)
         page = int(match.group(1)) if (match := re.search(r"[?&]page=(\d+)", path)) else 1
-        first = (page - 1) * gh_rest.PER_PAGE
+        first = (page - 1) * ci_gh_rest.PER_PAGE
         if f"/artifacts?name=tested-binary-{RUNNER}-{COMMIT}&" in path:
-            return json.dumps({"artifacts": self.artifacts[first : first + gh_rest.PER_PAGE]}).encode()
+            return json.dumps({"artifacts": self.artifacts[first : first + ci_gh_rest.PER_PAGE]}).encode()
         if match := re.search(r"/runs/(\d+)/jobs\?", path):
             rows = [{"name": name, "conclusion": end} for name, end in self.jobs[int(match.group(1))]]
-            return json.dumps({"jobs": rows[first : first + gh_rest.PER_PAGE]}).encode()
+            return json.dumps({"jobs": rows[first : first + ci_gh_rest.PER_PAGE]}).encode()
         if match := re.search(r"/runs/(\d+)$", path):
             return json.dumps(self.runs[int(match.group(1))]).encode()
         if match := re.search(r"/artifacts/(\d+)/zip$", path):
@@ -69,7 +69,7 @@ class GitHub:
 
 
 def take(github):
-    return tested_binary.tested(github, REPOSITORY, COMMIT, RUNNER, NAME)
+    return ci_tested_binary.tested(github, REPOSITORY, COMMIT, RUNNER, NAME)
 
 
 class TestedBinaryTests(unittest.TestCase):
@@ -119,9 +119,9 @@ class TestedBinaryTests(unittest.TestCase):
 
     def test_every_page_of_the_jobs_and_of_the_artifacts_is_read(self):
         github = GitHub()
-        for number in range(1, gh_rest.PER_PAGE + 1):
+        for number in range(1, ci_gh_rest.PER_PAGE + 1):
             github.add(number, expired=True)
-        others = [(f"unit-suite ({number})", "success") for number in range(gh_rest.PER_PAGE)]
+        others = [(f"unit-suite ({number})", "success") for number in range(ci_gh_rest.PER_PAGE)]
         github.add(1000, jobs=[*others, ("environment (ubuntu-latest)", "success")])
         self.assertEqual(take(github)[0], b"program")
 
@@ -155,7 +155,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_a_release_leg_builds_only_what_it_did_not_find(self):
         build = self.read("release.yml").split("\n  build:\n")[1].split("\n  sbom:\n")[0]
-        self.assertIn("python3 scripts/tested_binary.py ${{ matrix.runner }}", build)
+        self.assertIn("python3 -I scripts/ci_start.py scripts/ci_tested_binary.py ${{ matrix.runner }}", build)
         self.assertIn("actions: read", build)
         for step in build.split("      - name: ")[1:]:
             compiles = "cargo build" in step or "apt-get install" in step or "rust-toolchain@" in step

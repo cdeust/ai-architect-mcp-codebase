@@ -4,6 +4,8 @@ GitHub pins the head of a merge and not its base. Two pull requests that each ch
 alone, and both reach main. The tests run the resolver from the event to the PUT, on commits of git.
 """
 
+import contextlib
+import io
 import itertools
 import json
 from pathlib import Path
@@ -26,12 +28,14 @@ from proved_commits import (  # noqa: E402
     PAGE,
     PINS,
     READER,
+    REVIEW_WORKFLOW,
     RULE,
     SERVER_TABLE,
     TABLE,
     Commits,
     changed,
     git,
+    told,
 )
 from proved_commits import REPOSITORY as REPO  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
@@ -41,11 +45,16 @@ from ci_github import PostMergeError  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
 
-DECIDES = (RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, WORKFLOW)
+# What decides, and of it what judges pull requests: a pull request that brings one of these is the owner's to merge
+# (test_ci_judges.py).
+JUDGES = (TABLE, PINS, READER, WORKFLOW)
+OTHERS = (RULE, OTHER_RULE, SERVER_TABLE)
+DECIDES = (*OTHERS, *JUDGES)
 STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
 ELSEWHERE = "which is no commit of main"
 MERGED = "c" * 40
+BRANCH = "of-the-pull-request"
 PIPELINE, REVIEW = 5, 6
 JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
     f"{kind} ({system})"
@@ -62,40 +71,51 @@ def pipeline(commits):
     return {
         "id": PIPELINE, "run_attempt": 1, "name": "Pipeline", "path": ".github/workflows/pipeline.yml",
         "event": "pull_request", "status": "completed", "conclusion": "success", "head_sha": commits.head,
-        "head_branch": "of-the-pull-request", "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
+        "head_branch": BRANCH, "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
         "referenced_workflows": commits.kept,
+    }  # fmt: skip
+
+
+def review(commits):
+    """The run of claude-review.yml that read this head."""
+    title = f"PR Review {BRANCH} {commits.head}"
+    return {
+        "id": REVIEW, "run_attempt": 1, "name": title, "display_title": title, "event": "workflow_run",
+        "path": ".github/workflows/claude-review.yml", "status": "completed", "conclusion": "success",
+        "head_branch": "main", "head_sha": "f" * 40, "run_started_at": "2026-12-23T00:00:00Z",
     }  # fmt: skip
 
 
 class FakeGitHub:
     """One repository whose pull request 7 passed its Pipeline and has the verdict of its review, or no review. Main
-    moves once GitHub is asked for the comments."""
+    moves once GitHub is asked for the reviews, and the pull request then is what `meanwhile` says. `tags` are the
+    answers about the tags of the actions, by the path that asks for each."""
 
     token = "the token of the resolver"
+    meanwhile, tags, author = {}, {}, {"login": "someone", "type": "User"}
 
     def __init__(self, commits, reviewed=True):
-        self.commits, self.reviewed, self.puts, self.events = commits, reviewed, [], []
+        self.commits, self.reviewed, self.puts = commits, reviewed, []
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
-            "user": {"login": "someone", "type": "User"},
-            "head": {**side, "sha": commits.head}, "base": {**side, "ref": "main"},
+            "user": self.author,
+            "head": {**side, "sha": commits.head, "ref": BRANCH}, "base": {**side, "ref": "main"},
         }  # fmt: skip
 
     def records(self, path, key=None):
-        if path.endswith("/comments"):
+        if path.endswith("/actions/artifacts?name=claude-review-of-7"):
             self.commits.move()
-            body = f"https://github.com/{REPO}/actions/runs/{REVIEW}\n\nVerdict: approve\n"
-            by_claude = {"login": "claude[bot]", "type": "Bot"}
-            return [{"user": by_claude, "body": body, "updated_at": "2026-12-23T00:00:00Z"}]
-        if path.endswith("/issues/7/events"):
-            return self.events
+            self.pull = self.pull | self.meanwhile
+            return [{"workflow_run": {"id": REVIEW}}] if self.reviewed else []
+        if "/workflows/claude-review-request.yml/runs" in path:
+            return []
+        if "/pulls?state=open" in path:
+            return [] if self.pull["merged"] else [self.pull]
         if f"/actions/runs/{REVIEW}/jobs" in path:
-            return [{"name": "Claude review", "steps": [{"name": "PR Review", "conclusion": "success"}]}]
-        if "/workflows/claude-review.yml/runs" in path:
-            created = "2026-12-22T23:00:00Z"
-            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success", "created_at": created}
-            return [run] if self.reviewed else []
+            left = git(self.commits.bare, "merge-base", "main", self.commits.head)
+            approves = [{"name": "Verdict approve", "conclusion": "success"}]
+            return [{"name": f"Claude review verdict of the diff from {left}", "run_attempt": 1, "steps": approves}]
         ended = {"status": "completed", "conclusion": "success"}
         of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
         return [{"id": number, "name": name, **of, **ended} for number, name in enumerate(JOBS, start=1)]
@@ -105,11 +125,15 @@ class FakeGitHub:
             return self.merge(path, body)
         if path.endswith(f"/actions/runs/{PIPELINE}"):
             return pipeline(self.commits)
+        if path.endswith(f"/actions/runs/{REVIEW}"):
+            return review(self.commits)
         if path.endswith("/pulls/7"):
             return self.pull
         if path == "/graphql":
             threads = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        if path in self.tags:
+            return self.tags[path]
         raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
 
     def merge(self, path, body):
@@ -132,36 +156,53 @@ class Resolved(unittest.TestCase):
         api, result = self.resolve(commits)
         self.assertEqual((result["tested_sha"], [body["sha"] for _, body in api.puts]), (MERGED, [commits.head]))
 
-    def waits(self, reason, commits=None, reviewed=True, **history):
-        """Nothing is merged, the run is green, and its notice says why and what starts the merge again."""
+    def held(self, reason, commits=None, reviewed=True, **history):
+        """Nothing is merged, the run is green, and its notice says why."""
         commits = commits or Commits(**history)
         with mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged")):
             with self.assertRaises(Held) as caught:
                 self.resolve(commits, reviewed)
         said = str(caught.exception)
         self.assertIn(reason, said)
-        self.assertIn("run of its new head", said)
         code, out, _, outputs = run_main(caught.exception)
         self.assertEqual((code, outputs), (0, ""))
         self.assertIn(f"::notice title=Merge not made::{said}", out)
         return said
 
+    def waits(self, reason, commits=None, reviewed=True, **history):
+        """It is held, and the notice says what starts the merge again."""
+        said = self.held(reason, commits, reviewed, **history)
+        self.assertIn("run of its new head", said)
+        return said
+
 
 class JudgedTogetherTests(Resolved):
     def test_two_changes_that_nobody_judged_together_wait_in_either_order(self):
-        # A reader and a table are two of these: each was judged with the other as it was.
-        for one, other in itertools.permutations(DECIDES, 2):
+        # Each was judged with the other as it was.
+        for one, other in itertools.product(OTHERS, DECIDES):
             with self.subTest(brought=one, moved=other):
-                said = self.waits(STALE, brings=brought(one), since=[changed(other)])
-                listed = next(it for it in LISTED if other == it or other.startswith(f"{it}/"))
-                self.assertIn(f"({listed})", said)
+                if one != other:
+                    said = self.waits(STALE, brings=brought(one), since=[changed(other)])
+                    listed = next(it for it in LISTED if other == it or other.startswith(f"{it}/"))
+                    self.assertIn(f'("{listed}")', said)
+
+    def test_a_policy_that_main_changed_waits_and_a_document_does_not(self):
+        # ci.json and the workflow of the review are inputs of the decision that merges. The rest of ci.json is what the
+        # tests run, and a pull request may change it.
+        self.waits(STALE, brings=told(unit="cargo test --all"), since=[changed(RULE)])
+        for policy in (told(low_risk_files=["Cargo.lock"]), changed(REVIEW_WORKFLOW)):
+            with self.subTest(sorted(policy)):
+                self.waits(STALE, brings=brought(RULE), since=[policy])
+                self.merges(brings=brought(PAGE), since=[policy])
+        self.merges(brings=brought(RULE), since=[changed(PAGE)])
 
     def test_a_change_of_one_side_alone_merges(self):
         for path in DECIDES:
             with self.subTest(path):
-                self.merges(brings=brought(path))
-                self.merges(brings=brought(path), since=[changed(CODE, PAGE)])
                 self.merges(brings=brought(CODE), since=[changed(path)])
+                if path in OTHERS:
+                    self.merges(brings=brought(path))
+                    self.merges(brings=brought(path), since=[changed(CODE, PAGE)])
 
     def test_what_decides_nothing_holds_nothing(self):
         self.merges(brings=brought(PAGE), since=[changed(CODE)])
@@ -194,11 +235,22 @@ class JudgedTogetherTests(Resolved):
             with self.subTest(path):
                 self.waits(CONFLICT, brings=brought(path), since=[changed(path)])
         self.waits(CONFLICT, brings=brought(CODE), since=[{CODE: None}])
+        # The attributes of a branch say how git merges. With this one, two changes of one line would be no conflict.
+        self.waits(CONFLICT, brings=brought(CODE) | {".gitattributes": "* merge=union\n"}, since=[changed(CODE)])
 
     def test_main_that_moves_while_github_answers_the_rest_holds_the_merge(self):
         self.waits(STALE, brings=brought(RULE), since=[{}, changed(OTHER_RULE)])
         self.waits(CONFLICT, brings=brought(RULE), since=[{}, changed(RULE)])
         self.merges(brings=brought(RULE), since=[{}, changed(CODE)])
+
+    def test_a_merge_that_is_made_says_what_was_judged_and_by_which_judges(self):
+        commits = Commits(brings=brought(RULE), before=[changed(READER)], since=[changed(CODE)])
+        base = git(commits.bare, "rev-parse", f"{commits.judged}^1")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.resolve(commits)
+        tree = git(commits.bare, "merge-tree", "--write-tree", "main", commits.head)
+        said = f"post-merge: the merge is the tree {tree}; {commits.judged} was judged, by the judges of main's {base}"
+        self.assertIn(said, out.getvalue().splitlines())
 
     def test_a_merge_that_waits_asks_for_no_review(self):
         # The reason is what the merge gives main, and not the review that this head lacks as well.
@@ -251,6 +303,36 @@ class TestedWithMainTests(Resolved):
         commits.judged = commits.merge("main", commits.head)
         commits.kept = [{**commits.kept[0], "sha": commits.judged}]
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+    def test_the_change_that_a_review_reads_starts_where_the_head_left_main(self):
+        commits = Commits(brings=brought(CODE))
+        first, left = commits.head, git(commits.bare, "rev-parse", "main")
+        head = commits.commit(BRANCH, {CODE: FILES[CODE]} | brought(PAGE))
+        with commits.served(), tempfile.TemporaryDirectory() as folder:
+            asked = Git(folder, REPO, "the token of the resolver")
+            self.assertEqual(asked.start(head), left)
+            commits.commit("main", changed(READER))
+            self.assertEqual(asked.start(head), left)
+            # A review read a change that takes nothing back. From here on the head takes the first commit back.
+            commits.take(first)
+            self.assertEqual(asked.start(head), first)
+
+
+class ReadAgainTests(Resolved):
+    def test_the_pull_request_is_read_again_once_its_review_is(self):
+        # GitHub pins the head of a merge, and nothing else of the pull request.
+        side = {"repo": {"full_name": REPO}}
+        for now, why in (
+            ({"base": {**side, "ref": "other"}}, "PR base is not this main"),
+            ({"head": {**side, "sha": "e" * 40}}, "PR head advanced after testing"),
+            ({"labels": [{"name": "hold"}]}, "PR label holds merge"),
+            ({"title": "Do not merge: x"}, "PR title holds merge"),
+            ({"draft": True}, "PR is closed or draft"),
+        ):
+            merged = mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged"))
+            with self.subTest(why), mock.patch.object(FakeGitHub, "meanwhile", now), merged:
+                with self.assertRaisesRegex(PostMergeError, why):
+                    self.resolve(Commits(brings=brought(CODE)))
 
 
 class UnreadableTests(Resolved):
@@ -315,7 +397,7 @@ class UnreadableTests(Resolved):
         # The same run started again merges once git answers.
         commits.server = server
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
-        with mock.patch("ci_merge_policy.Git", side_effect=OSError("no git")):
+        with mock.patch("ci_resolver.Git", side_effect=OSError("no git")):
             self.fails("no git", Commits(brings=brought(RULE)))
 
     def test_a_git_that_goes_silent_ends_the_command(self):

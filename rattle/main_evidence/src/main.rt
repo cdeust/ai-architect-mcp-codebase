@@ -6,7 +6,7 @@
 //! to over any number of artifacts and of jobs: nothing of a pull request, of a fork or past its
 //! time is ever evidence, and work is spared exactly when some artifact is. `main` is proved to
 //! write `specs.table` and nothing else. `scripts/decisions/main_evidence.tsv` is that output, and
-//! `scripts/tested_binary.py` reads each decision from there.
+//! `scripts/ci_tested_binary.py` reads each decision from there.
 
 #![targets("x86_64-linux")]
 

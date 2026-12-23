@@ -47,13 +47,9 @@ import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from functools import cache
-from pathlib import Path
 from typing import Any
 
-# job-retry.yml starts this with `python3 -I`, which looks for modules in no folder of the repository. This folder comes
-# last, so that none of its files stands for a module of Python.
-sys.path.append(str(Path(__file__).resolve().parent))
-from ci_decisions import decide  # noqa: E402
+from ci_decisions import decide
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -67,7 +63,12 @@ NO_MACHINE = "The job was not acquired by Runner"
 # The jobs that wait for others, whatever became of them, by workflow and by name, and the step with which each refuses
 # to go on without one. Failed there and nowhere else, it failed for the others and not for the commit.
 # test_ci_job_retry.py holds this table to the workflows.
-AGGREGATES = {("Pipeline", "merge"): "Require the test jobs of this run"}
+ADMITTED = "Require the jobs of this run, and the proof of this commit"
+AGGREGATES = {
+    ("Pipeline", "merge"): "Require the test jobs of this run",
+    ("Pipeline", "admission"): ADMITTED,
+    ("Pipeline after merge", "pipeline / admission"): ADMITTED,
+}
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")

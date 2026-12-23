@@ -13,8 +13,9 @@ from ci_decisions import TABLES, Undecided, decide, section_of  # noqa: E402
 
 PROGRAMS = sorted(path.stem for path in TABLES.glob("*.tsv"))
 # Whoever asks a table names its program and its section first.
-READERS = [*SCRIPTS.glob("*.py"), *ROOT.glob(".github/*/publish.py")]
 ASKS = {"decide", "step"}
+# The sections of this one are functions of ci_review_decisions.py, by the same names: a script asks by a call of one.
+FUNCTIONS = "pull_review"
 
 
 def sections(program):
@@ -24,13 +25,17 @@ def sections(program):
 
 def questions():
     """Every question of a script, as its place, what it asks, and the facts that it gives."""
-    for path in READERS:
+    named = sections(FUNCTIONS)
+    for path in sorted(SCRIPTS.glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            # `decide(...)`, or `module.decide(...)`.
-            if isinstance(node, ast.Call) and ast.unparse(node.func).rpartition(".")[2] in ASKS:
-                asked = tuple(it.value for it in node.args[:2] if isinstance(it, ast.Constant))
-                if len(asked) == 2:
-                    yield f"{path.name}:{node.lineno}", asked, node.keywords
+            if not isinstance(node, ast.Call):
+                continue
+            module, _, name = ast.unparse(node.func).rpartition(".")
+            asked = tuple(it.value for it in node.args[:2] if isinstance(it, ast.Constant))
+            if name in ASKS and len(asked) == 2:
+                yield f"{path.name}:{node.lineno}", asked, node.keywords
+            elif module == "decisions" and name in named:
+                yield f"{path.name}:{node.lineno}", (FUNCTIONS, name), node.keywords
 
 
 class TheTables(unittest.TestCase):

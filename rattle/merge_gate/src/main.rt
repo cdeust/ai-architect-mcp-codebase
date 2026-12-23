@@ -5,12 +5,14 @@
 //! resolver again (ADR-1127, ADR-1128).
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to, over any number of runs, of comments and of threads: what merges was approved at this head
-//! unless it is a low-risk update of dependencies, nobody holds it, and each finding of the people
-//! of the repository is settled. `proofs/Together.antt` says that the decisions which it gives main
-//! were proved, and `proofs/Tested.antt` that its run tested it with a commit of main. `main` is
-//! proved to write `specs.table` and nothing else. `scripts/decisions/merge_gate.tsv` is that
-//! output, and `scripts/ci_merge_policy.py` reads each decision from there.
+//! to: nobody holds what merges, a review approves it unless it is a low-risk update of
+//! dependencies, and each finding of the people of the repository is settled, over any number of
+//! threads. What a review says is decided by `review_hold`. `proofs/Together.antt` says that the
+//! decisions which it gives main were proved, `proofs/Tested.antt` that its run tested it with a
+//! commit of main, and `proofs/Judged.antt` that the files which judged it are main's, but for the
+//! updates of the actions that they run. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/merge_gate.tsv` is that output, and `scripts/ci_merge_policy.py` reads each
+//! decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -18,10 +20,14 @@ use decision_table::{print, push_table};
 
 mod tables;
 
-use tables::{
-    CommentTable, NeedsTable, PostedReviewTable, ReadinessTable, ReviewRunTable, SettlementTable,
-    ThreadTable, TogetherTable,
-};
+use tables::{NeedsTable, ReadinessTable, SettlementTable, ThreadTable, TogetherTable};
+
+/// Whether a row counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
 
 /// What a condition of the merge says.
 #[derive(Clone, Copy)]
@@ -30,13 +36,12 @@ pub enum Step {
     NotOpen,
     TitleHolds,
     LabelHolds,
-    NoReview,
-    NoVerdict,
-    Blocked,
     OpenThread,
     Unread,
     Conflict,
     OtherBase,
+    OfTheOwner,
+    OtherJudges,
     Stale,
 }
 
@@ -44,15 +49,8 @@ pub enum Step {
 #[derive(Clone, Copy)]
 pub enum Needs {
     Nothing,
-    /// One that a comment gives.
-    FromAComment,
-}
-
-/// Whether a row counts.
-#[derive(Clone, Copy)]
-pub enum Weight {
-    Counts,
-    PassedOver,
+    /// One of Claude that approves this head.
+    AReview,
 }
 
 /// The state of the pull request, and the word of a person on it.
@@ -80,7 +78,7 @@ pub fn readiness(it: Readiness) -> Step
     if it.label_holds { Step::LabelHolds } else { Step::Pass }
 }
 
-/// What decides which review is read.
+/// What decides whether a review is read.
 #[derive(Clone, Copy)]
 pub struct Change {
     /// It is a low-risk update of dependencies.
@@ -91,78 +89,7 @@ pub struct Change {
 pub fn needs(it: Change) -> Needs
     ensures { result ≡ specs.needs it }
 {
-    if it.low_risk { Needs::Nothing } else { Needs::FromAComment }
-}
-
-/// A run of the review.
-#[derive(Clone, Copy)]
-pub struct ReviewRun {
-    /// It is of the commit that was tested.
-    same_head: bool,
-    succeeded: bool,
-    /// The pull request went into the branch that it goes into now. A review reads the difference with
-    /// its base, and a new base starts no review.
-    same_base: bool,
-    /// The step that reviews ran and succeeded: past the cap it is skipped.
-    reviewed: bool,
-}
-
-#[total]
-pub fn review_run(it: ReviewRun) -> Weight
-    ensures { result ≡ specs.review_run it }
-{
-    if it.same_head && it.succeeded && it.same_base && it.reviewed {
-        Weight::Counts
-    } else {
-        Weight::PassedOver
-    }
-}
-
-/// A comment of the pull request.
-#[derive(Clone, Copy)]
-pub struct Comment {
-    /// Its account is Claude's,
-    by_claude: bool,
-    /// and it is one of an app.
-    by_a_bot: bool,
-    /// It links a run that counts.
-    of_a_review: bool,
-    has_a_verdict: bool,
-}
-
-#[total]
-pub fn comment(it: Comment) -> Weight
-    ensures { result ≡ specs.comment it }
-{
-    if it.by_claude && it.by_a_bot && it.of_a_review && it.has_a_verdict {
-        Weight::Counts
-    } else {
-        Weight::PassedOver
-    }
-}
-
-/// What the comments say.
-#[derive(Clone, Copy)]
-pub struct PostedReview {
-    /// Some run of the review counts.
-    some_review: bool,
-    /// Some comment counts.
-    some_verdict: bool,
-    /// The latest of them approves.
-    latest_approves: bool,
-}
-
-#[total]
-pub fn posted_review(it: PostedReview) -> Step
-    ensures { result ≡ specs.posted_review it }
-{
-    if !it.some_review {
-        return Step::NoReview;
-    }
-    if !it.some_verdict {
-        return Step::NoVerdict;
-    }
-    if it.latest_approves { Step::Pass } else { Step::Blocked }
+    if it.low_risk { Needs::Nothing } else { Needs::AReview }
 }
 
 /// A review thread of the pull request. Anyone can open one on a public pull request, so that only
@@ -211,6 +138,14 @@ pub struct Together {
     merges: bool,
     /// The run put the head on a commit that main has in its history.
     of_main: bool,
+    /// It changes no file that judges pull requests.
+    keeps_judges: bool,
+    /// All that it changes in these files is the version of actions (`action_update`).
+    updates_alone: bool,
+    /// The files that judged the run are those of that commit of main.
+    by_mains_judges: bool,
+    /// All that differs between the two is the version of actions.
+    by_updated_judges: bool,
     /// It has what main has already.
     is_mains: bool,
     /// It has what the run judged and proved.
@@ -233,6 +168,14 @@ pub fn together(it: Together) -> Step
     if !it.of_main {
         return Step::OtherBase;
     }
+    // Every later pull request would be judged by what this one brings: a person reads it and merges it.
+    if !it.keeps_judges && !it.updates_alone {
+        return Step::OfTheOwner;
+    }
+    // A run judges with its own copy of these files, so its word counts when the copy is main's.
+    if !it.by_mains_judges && !it.by_updated_judges {
+        return Step::OtherJudges;
+    }
     if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 }
 
@@ -245,13 +188,12 @@ fn step_name(it: Step) -> &'static str
         Step::NotOpen => "refuse_not_open",
         Step::TitleHolds => "refuse_title_holds",
         Step::LabelHolds => "refuse_label_holds",
-        Step::NoReview => "hold_no_review",
-        Step::NoVerdict => "hold_no_verdict",
-        Step::Blocked => "hold_blocked",
         Step::OpenThread => "hold_open_thread",
         Step::Unread => "hold_unread",
         Step::Conflict => "hold_conflict",
         Step::OtherBase => "hold_other_base",
+        Step::OfTheOwner => "hold_owner",
+        Step::OtherJudges => "hold_other_judges",
         Step::Stale => "hold_stale",
     }
 }
@@ -262,7 +204,7 @@ fn needs_name(it: Needs) -> &'static str
 {
     match it {
         Needs::Nothing => "nothing",
-        Needs::FromAComment => "posted",
+        Needs::AReview => "review",
     }
 }
 
@@ -283,9 +225,6 @@ fn table() -> Vec<u8>
     let mut text = Vec::new();
     push_table::<ReadinessTable>(&mut text);
     push_table::<NeedsTable>(&mut text);
-    push_table::<ReviewRunTable>(&mut text);
-    push_table::<CommentTable>(&mut text);
-    push_table::<PostedReviewTable>(&mut text);
     push_table::<ThreadTable>(&mut text);
     push_table::<SettlementTable>(&mut text);
     push_table::<TogetherTable>(&mut text);

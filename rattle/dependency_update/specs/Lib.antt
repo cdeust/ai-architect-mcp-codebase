@@ -170,5 +170,4 @@ change_section = record {
 }
 
 abbrev pub table : List ℕ
-table =
-    tables [ commit_section, update_section, file_section, change_section ]
+table = tables [ commit_section, update_section, file_section, change_section ]

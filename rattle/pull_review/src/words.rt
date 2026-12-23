@@ -1,0 +1,133 @@
+//! The words of the answers.
+
+use super::{
+    Account, Admission, Display, Input, Loss, Memory, Reading, Resumption, Scope, Standing, Trace,
+    Verdict,
+};
+
+#[total]
+pub fn admission_name(it: Admission) -> &'static str
+    ensures { result.now ≡ specs.admission_name it }
+{
+    match it {
+        Admission::Review => "review",
+        Admission::NoPull => "no pull request",
+        Admission::Unread => "merges unread",
+        Admission::Spent => "budget spent",
+        Admission::Reviewed => "head reviewed",
+    }
+}
+
+#[total]
+pub fn standing_name(it: Standing) -> &'static str
+    ensures { result.now ≡ specs.standing_name it }
+{
+    match it {
+        Standing::Taken => "taken",
+        Standing::Open => "open",
+        Standing::Lost => "lost",
+    }
+}
+
+#[total]
+pub fn scope_name(it: Scope) -> &'static str
+    ensures { result.now ≡ specs.scope_name it }
+{
+    match it {
+        Scope::Since => "since",
+        Scope::Again => "whole",
+    }
+}
+
+#[total]
+pub fn reading_name(it: Reading) -> &'static str
+    ensures { result.now ≡ specs.reading_name it }
+{
+    match it {
+        Reading::Read => "read",
+        Reading::Pushed => "pushed",
+        Reading::Whole => "whole",
+    }
+}
+
+#[total]
+pub fn memory_name(it: Memory) -> &'static str
+    ensures { result.now ≡ specs.memory_name it }
+{
+    match it {
+        Memory::Recorded => "yes",
+        Memory::Unrecorded => "no",
+    }
+}
+
+#[total]
+pub fn display_name(it: Display) -> &'static str
+    ensures { result.now ≡ specs.display_name it }
+{
+    match it {
+        Display::Shown => "shown",
+        Display::Named => "named",
+        Display::Cut => "cut",
+    }
+}
+
+#[total]
+pub fn input_name(it: Input) -> &'static str
+    ensures { result.now ≡ specs.input_name it }
+{
+    match it {
+        Input::Complete => "yes",
+        Input::Partial => "no",
+    }
+}
+
+#[total]
+pub fn verdict_name(it: Verdict) -> &'static str
+    ensures { result.now ≡ specs.verdict_name it }
+{
+    match it {
+        Verdict::Approve => "approve",
+        Verdict::Block => "block",
+        Verdict::Silent => "none",
+    }
+}
+
+#[total]
+pub fn account_name(it: Account) -> &'static str
+    ensures { result.now ≡ specs.account_name it }
+{
+    match it {
+        Account::Explained => "yes",
+        Account::Unexplained => "no",
+    }
+}
+
+#[total]
+pub fn resumption_name(it: Resumption) -> &'static str
+    ensures { result.now ≡ specs.resumption_name it }
+{
+    match it {
+        Resumption::Resumable => "yes",
+        Resumption::Restarted => "no",
+    }
+}
+
+#[total]
+pub fn loss_name(it: Loss) -> &'static str
+    ensures { result.now ≡ specs.loss_name it }
+{
+    match it {
+        Loss::Carried => "yes",
+        Loss::Settled => "no",
+    }
+}
+
+#[total]
+pub fn trace_name(it: Trace) -> &'static str
+    ensures { result.now ≡ specs.trace_name it }
+{
+    match it {
+        Trace::Left => "yes",
+        Trace::Kept => "no",
+    }
+}

@@ -1,0 +1,147 @@
+-- What the reviews of a pull request guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.pull_review.specs use
+    Part, Step, admission, answers_of, complete, display, explained, finds_blocker, given_with, is_against,
+    is_approved, is_clear, is_cut, is_explained, is_owed, is_unanswered, is_unexplained, is_whole, leaves, loss_carried, negated,
+    reading, recorded_after, records, resumable, scope, seen, shows_lines, standing, verdict
+from Rattle.pull_review.types use
+    Admission, Answer, Approve, Block, Bytes, Carried, Change, Complete, Earlier, Ended, Last, Left, Lost, Naming,
+    Open, Request, Resumable, Review, Shown, Since, Taken, Telling, Unread, Whole
+from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- The model is called for a pull request, within its budget, and once for a head unless a person asks again.
+pub review_is_asked : (it : Request)
+    → admission it ≡ Review
+    → (it.pull_found ≡ true) × (it.budget_left ≡ true) × ((it.head_reviewed ≡ false) ⊎ (it.asked_again ≡ true))
+review_is_asked it is = grind_qf
+
+-- Only an update that the resolver merges on its tests alone goes without a review for that reason, and no longer once a
+-- person asks for one.
+pub unread_merges_unread : (it : Request)
+    → admission it ≡ Unread
+    → (it.merges_unread ≡ true) × (it.asked_again ≡ false)
+unread_merges_unread it is = grind_qf
+
+-- A result that no review was given is never dropped: its Blockers are given to the next one,
+pub readable_stays_open : (it : Earlier) → it.taken_up ≡ false → it.readable ≡ true → standing it ≡ Open
+readable_stays_open it taken readable = grind_qf
+
+-- or the next one blocks, until a review said so where the owner reads it.
+pub unreadable_is_lost : (it : Earlier)
+    → it.taken_up ≡ false
+    → it.readable ≡ false
+    → it.loss_told ≡ false
+    → standing it ≡ Lost
+unreadable_is_lost it taken readable told = grind_qf
+
+pub taken_is_answered_for : (it : Earlier)
+    → standing it ≡ Taken
+    → (it.taken_up ≡ true) ⊎ ((it.readable ≡ false) × (it.loss_told ≡ true))
+taken_is_answered_for it is = grind_qf
+
+pub loss_is_told_or_carried : (it : Telling)
+    → it.results_known ≡ false
+    → it.loss_said ≡ false
+    → loss_carried it ≡ Carried
+loss_is_told_or_carried it known said = grind_qf
+
+-- A review starts from the last one only when that one left nothing unread and nothing unknown.
+pub since_is_after_a_whole : (it : Last)
+    → scope it ≡ Since
+    → (it.result_whole ≡ true) × (it.results_known ≡ true) × (it.pushed_known ≡ true) × (it.pushed_shown ≡ true)
+since_is_after_a_whole it is = grind_qf
+
+-- Less than the whole change of a file is given only when its lines were recorded as shown.
+pub less_was_shown : (it : Change) → (reading it ≡ Whole → ⊥) → it.before_shown ≡ true
+less_was_shown it less = grind_qf
+
+-- What a review records of a file was recorded before it, or it was given the whole change and saw the lines.
+records_from : (before : Bool) (step : Step)
+    → records before step ≡ true
+    → (before ≡ true) ⊎ (shows_lines step ≡ true)
+records_from before step is = grind_qf
+
+-- Over any number of reviews: a file is recorded as shown only when one of them saw its lines.
+from_a_showing : (before : Bool) (steps : List Step)
+    → recorded_after before steps ≡ true
+    → (before ≡ true) ⊎ Somewhere shows_lines steps
+from_a_showing before [] is = inl is
+from_a_showing before (step ∷ later) is =
+    elim (from_a_showing (records before step) later is) [
+      inl first ↦ elim (records_from before step first) [ inl held ↦ inl held | inr shown ↦ inr (inl shown) ]
+    | inr after ↦ inr (inr after)
+    ]
+
+pub recorded_was_shown : (steps : List Step)
+    → recorded_after false steps ≡ true
+    → Somewhere shows_lines steps
+recorded_was_shown steps is =
+    elim (from_a_showing false steps is) [ inl never ↦ absurd (false≢true never) | inr shown ↦ shown ]
+
+-- A byte that makes git take a script for a binary hides none of its lines.
+pub script_is_shown : (it : Bytes) → it.known_type ≡ false → it.readable ≡ true → display it ≡ Shown
+script_is_shown it unknown readable = grind_qf
+
+-- Over any number of files: one that nobody reads leaves the input incomplete,
+pub cut_is_never_complete : (lists_agree controls_found : Bool) (files : List Bytes)
+    → Somewhere is_cut files
+    → complete (given_with lists_agree controls_found files) ≡ Complete
+    → ⊥
+cut_is_never_complete lists_agree controls_found files somewhere is =
+    grind_qf (somewhere_is_found is_cut files somewhere)
+
+-- and an incomplete one is never approved, whatever the sessions said.
+pub incomplete_blocks : (results_known : Bool) (parts : List Part)
+    → verdict (answers_of false results_known parts) ≡ Block
+incomplete_blocks results_known parts = grind_qf
+
+pub lost_result_blocks : (input_complete : Bool) (parts : List Part)
+    → verdict (answers_of input_complete false parts) ≡ Block
+lost_result_blocks input_complete parts = grind_qf
+
+clear_if_nothing_is_held : (it : Part)
+    → is_unanswered it ≡ false
+    → finds_blocker it ≡ false
+    → is_clear it ≡ true
+clear_if_nothing_is_held it answered blocker = grind_qf
+
+approved_if_not_against : (it : Part) → is_against it ≡ false → is_against it ≡ false → is_approved it ≡ true
+approved_if_not_against it approved _ = grind_qf
+
+-- Over any number of parts: an approval says that each part was answered for, approved, and holds no Blocker.
+pub approve_is_of_every_part : (input_complete results_known : Bool) (parts : List Part)
+    → verdict (answers_of input_complete results_known parts) ≡ Approve
+    → Everywhere is_approved parts × Everywhere is_clear parts × (input_complete ≡ true)
+      × (results_known ≡ true)
+approve_is_of_every_part input_complete results_known parts is =
+    let facts : (is_over 0 (each is_against parts) ≡ false) × (is_over 0 (each is_unanswered parts) ≡ false)
+        × (is_over 0 (each finds_blocker parts) ≡ false) × (input_complete ≡ true) × (results_known ≡ true) =
+      grind_qf in
+    (left_everywhere is_against is_against is_approved parts approved_if_not_against facts.0 facts.0,
+     left_everywhere is_unanswered finds_blocker is_clear parts clear_if_nothing_is_held facts.1 facts.2,
+     facts.3, facts.4)
+
+-- One Blocker is enough, wherever it is, and one of an earlier review that nobody settled is one.
+pub one_blocker_never_approves : (input_complete results_known : Bool) (parts : List Part)
+    → Somewhere finds_blocker parts
+    → verdict (answers_of input_complete results_known parts) ≡ Approve
+    → ⊥
+one_blocker_never_approves input_complete results_known parts somewhere is =
+    grind_qf (somewhere_is_found finds_blocker parts somewhere)
+
+-- A review that holds something it does not name is not one that the next may start from.
+pub resumed_explains_all : (it : Ended)
+    → resumable it ≡ Resumable
+    → (it.input_complete ≡ true) × (it.all_answered ≡ true) × (it.all_explained ≡ true)
+resumed_explains_all it is = grind_qf
+
+-- A run never leaves a name twice: the upload would take away the first artifact before it writes the second.
+pub left_once : (it : Naming)
+    → leaves it ≡ Left
+    → (it.looked_for ≡ true) × (it.left_before ≡ false)
+left_once it is = grind_qf

@@ -11,12 +11,20 @@ import base64
 import os
 import subprocess
 
-from ci_github import CALL_SECONDS, PostMergeError
+from ci_github import CALL_SECONDS, Unanswered
 
 
-class GitFailed(PostMergeError):
-    """Git did not answer. It says nothing of the pull request, so the run ends in red, as it does when a call of the
-    REST API fails, and somebody runs it again."""
+# source: https://git-scm.com/docs/git-diff-tree. A file that moves differs at both places.
+CHANGED = ("diff-tree", "-r", "-z", "--name-only", "--no-renames")
+
+
+def paths_in(answer):
+    """The paths that git writes, each with a NUL after it. A name that is no UTF-8 keeps its bytes."""
+    return [name.decode("utf-8", errors="surrogateescape") for name in answer.split(b"\0")[:-1]]
+
+
+class GitFailed(Unanswered):
+    """Git did not answer."""
 
 
 class Git:
@@ -63,6 +71,11 @@ class Git:
             "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{self.TIP}", head
         )
 
+    def start(self, head):
+        """Where the diff of a pull request into main starts: the commit its head left main at."""
+        self.fetch(head)
+        return self.run("merge-base", self.TIP, head).stdout.decode().strip()
+
     def merged(self, head):
         """The tree of the merge of a head into main as it is now, None when they conflict: the one
         the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed
@@ -72,6 +85,21 @@ class Git:
         self.fetch(head)
         done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
         return None if done.returncode else done.stdout.decode().split("\n", 1)[0]
+
+    def changed(self, before, after):
+        """The path of each file that differs between two commits or trees, by its content or its mode: all of them,
+        however many."""
+        return paths_in(self.run(*CHANGED, before, after).stdout)
+
+    def content(self, tree, path):
+        """What a file holds in a commit or a tree, None when it is not there."""
+        blob = self.run("ls-tree", "-z", "--object-only", tree, "--", path).stdout.decode().rstrip("\0")
+        return self.run("cat-file", "blob", blob).stdout if blob else None
+
+    def is_plain(self, tree, path):
+        """Whether a commit or a tree has a file there that is neither a program, nor a link, nor another repository.
+        source: https://git-scm.com/docs/git-ls-tree#_output_format; git's object model, the mode 100644"""
+        return self.run("ls-tree", "-z", tree, "--", path).stdout.startswith(b"100644 blob ")
 
     def in_main(self, commit):
         """Whether main as it is now has this commit in its history.

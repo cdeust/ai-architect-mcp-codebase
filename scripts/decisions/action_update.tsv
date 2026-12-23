@@ -1,0 +1,25 @@
+pin	answered	same_commit	answer
+pin	0	0	unknown
+pin	0	1	unknown
+pin	1	0	different
+pin	1	1	same
+difference	pins	same_action	later	of_the_version	answer
+difference	0	0	0	0	rewrite
+difference	0	0	0	1	rewrite
+difference	0	0	1	0	rewrite
+difference	0	0	1	1	rewrite
+difference	0	1	0	0	rewrite
+difference	0	1	0	1	rewrite
+difference	0	1	1	0	rewrite
+difference	0	1	1	1	rewrite
+difference	1	0	0	0	rewrite
+difference	1	0	0	1	rewrite
+difference	1	0	1	0	rewrite
+difference	1	0	1	1	rewrite
+difference	1	1	0	0	rewrite
+difference	1	1	0	1	rewrite
+difference	1	1	1	0	rewrite
+difference	1	1	1	1	update
+differences	some_rewrite	answer
+differences	0	updates_alone
+differences	1	rewritten

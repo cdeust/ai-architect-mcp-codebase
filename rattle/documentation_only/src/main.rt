@@ -3,7 +3,7 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to over any number of paths: all of them are in the documentation, each has a name that Windows
-//! can hold, and GitHub listed them all. `main` is proved to write `specs.table` and nothing else.
+//! can hold, and git gave them all. `main` is proved to write `specs.table` and nothing else.
 //! `scripts/decisions/documentation_only.tsv` is that output: the pipeline reads each decision from
 //! there when it chooses the systems, and the resolver before it accepts them.
 
@@ -77,7 +77,7 @@ pub fn path(it: Path) -> Kind
 pub struct Change {
     /// A push is tested everywhere.
     of_a_pull_request: bool,
-    /// GitHub gave each path, and did not cut the list.
+    /// Git said which paths it changes: every one of them.
     listed: bool,
     some_path: bool,
     /// Some path is not documentation.

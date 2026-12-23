@@ -1,10 +1,10 @@
 """A job GitHub had no machine for is run again, against a GitHub in memory (scripts/ci_job_retry.py, ADR-0061)."""
 
 import copy
-import importlib.util
 import json
 import re
 import subprocess
+import sys
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -13,9 +13,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-_SPEC = importlib.util.spec_from_file_location("ci_job_retry", ROOT / "scripts" / "ci_job_retry.py")
-RETRY = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(RETRY)
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_job_retry as RETRY  # noqa: E402, N812
 
 REPO = "o/r"
 SHA = "a" * 40
@@ -53,6 +52,7 @@ def ran(identity, conclusion="success", *failed, **changed):
 
 
 ASKS = "Require the test jobs of this run"
+ADMISSION = "python3 -I scripts/ci_start.py scripts/ci_admission.py"
 
 
 def merge_of(*failed, conclusion="failure", **changed):
@@ -152,14 +152,12 @@ def that_go_on(documents):
 
 
 def refuses_first(steps, name):
-    """True when the step of that name, and no other, comes first and refuses to go on without the jobs it needs: it
-    reads nothing else."""
-    asks, *others = steps
-    needed = re.compile(r"\$\{\{ needs\.[\w-]+\.result \}\}")
+    """True when the step of that name, and no other, is the first after the checkout of the scripts, and refuses to go
+    on without the jobs it needs: it reads nothing else."""
+    checkout, asks, *others = steps
     return (
-        asks.get("name") == name
-        and "env" in asks
-        and all(needed.fullmatch(value) for value in asks["env"].values())
+        (checkout.get("uses", "").partition("@")[0], "name" in checkout) == ("actions/checkout", False)
+        and asks == {"name": name, "env": {"NEEDS": "${{ toJSON(needs) }}"}, "run": ADMISSION}
         and not any(step.get("name") == name for step in others)
     )
 
@@ -382,10 +380,15 @@ class ASweep(unittest.TestCase):
 
 # The jobs that run though one they need did not succeed and go on with work of their own: a failure there is theirs.
 OWN_WORK = {
+    # Without the sessions it runs only when the input refused the pull request: then there is nothing for them to read.
+    ("PR Review", "Claude review verdict of the diff from ${{ needs.input.outputs.base }}"),
     # Runs when the review left findings to post, whatever its end. Without a machine there is none: this is skipped.
     ("Claude security review", "Publish the security review"),
     # Started by a person it publishes the entry of a release that exists; the jobs that build one are skipped then.
     ("Release binaries", "Publish server.json to the MCP Registry"),
+    # Runs only once `admission` succeeded, which asks for every other job.
+    ("Pipeline", "tag"),
+    ("Pipeline after merge", "pipeline / tag"),
 }
 
 
@@ -420,12 +423,14 @@ class TheWorkflow(unittest.TestCase):
             with self.subTest(where):
                 steps = found[where]
                 self.assertTrue(refuses_first(steps, name))
-                first, *others = steps
+                checkout, first, *others = steps
                 for copied in (
-                    [{**first, "name": "Judge"}, *others],
-                    [{"name": "Checkout"}, *steps],
-                    [{**first, "env": {"HEAD": "${{ github.sha }}"}}, *others],
-                    [first, {"name": name, "run": "cargo test"}],
+                    [checkout, {**first, "name": "Judge"}, *others],
+                    [checkout, {"name": "Build"}, first, *others],
+                    [{"name": "Build", "run": "cargo build"}, first, *others],
+                    [checkout, {**first, "env": {"HEAD": "${{ github.sha }}"}}, *others],
+                    [checkout, {**first, "run": "cargo test"}, *others],
+                    [checkout, first, {"name": name, "run": "cargo test"}],
                 ):
                     self.assertFalse(refuses_first(copied, name))
 

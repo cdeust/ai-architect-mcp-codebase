@@ -332,7 +332,7 @@ def install_job_runners():
         re.search(r"^    runs-on: \$\{\{ matrix\.os \}\}$", body, re.M),
         "the `install` job does not run on `matrix.os`",
     )
-    require("run: python3 scripts/ci_platforms.py " in pipeline, "the `contract` job selects no platforms")
+    require("run: python3 -I scripts/ci_start.py scripts/ci_platforms.py " in pipeline, "the `contract` job selects no platforms")
     require(len(set(RUNNERS)) == len(RUNNERS), "an `install` runner is listed twice")
     return RUNNERS
 

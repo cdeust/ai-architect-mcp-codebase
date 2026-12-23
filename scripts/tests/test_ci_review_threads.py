@@ -6,6 +6,7 @@ had left four findings on it: the Claude review and the checks had all passed.
 
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -13,8 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
+from ci_git import Git  # noqa: E402
+from ci_merge_result import MergeResult  # noqa: E402
 from ci_steps import Held  # noqa: E402
-from proved_commits import HEAD, QUIET, REPOSITORY as REPO  # noqa: E402
+from proved_commits import CODE, Commits, REPOSITORY as REPO, changed  # noqa: E402
 
 
 def thread(association="OWNER", resolved=False, path="scripts/a.py", line=12):
@@ -27,11 +30,14 @@ class FakeApi:
     """pages: one list of review threads for each page."""
 
     token = "the token of the resolver"
+    pull = {"number": 7, "state": "open", "draft": False, "title": "x", "labels": []}
 
     def __init__(self, *pages):
         self.pages, self.puts = pages or ([],), []
 
     def request(self, method, path, body=None):
+        if method == "GET":
+            return self.pull
         if (method, path) != ("POST", "/graphql"):
             self.puts.append((method, path, body))
             return {"merged": True, "sha": "c" * 40}
@@ -75,17 +81,21 @@ class ReviewThreadTests(unittest.TestCase):
                 self.held(api, "GitHub returned no review threads")
 
     def test_the_merge_asks_whatever_let_it_through(self):
-        pull = {"number": 7, "state": "open", "draft": False, "title": "x", "labels": []}
-        self.enterContext(QUIET.served())
-        run = {"head_sha": HEAD, "referenced_workflows": QUIET.kept}
+        commits = Commits(brings=changed(CODE, by="the pull request"))
+        self.enterContext(commits.served())
+        run = {"head_sha": commits.head, "referenced_workflows": commits.kept}
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        merge = MergeResult(run, REPO, lambda: Git(folder, REPO, FakeApi.token))
         for low_risk in (True, False):
-            reads = {"_is_low_risk": lambda *_, low=low_risk: low, "_review_approves": lambda *_: None}
+            # What the other questions of a merge answer has its own tests.
+            reads = {name: lambda *_: None for name in ("review_approves", "_pr_identity")}
+            reads["_is_low_risk"] = lambda *_, low=low_risk: low
             with self.subTest(low_risk=low_risk), mock.patch.multiple(ci_resolver, **reads):
                 api = FakeApi([thread()])
                 with self.assertRaises(ci_resolver.PostMergeError):
-                    ci_resolver._merge_open_pr(pull, run, api, REPO)
+                    ci_resolver._merge_open_pr(api.pull, merge, api, REPO)
                 self.assertEqual(api.puts, [])
-                self.assertEqual(ci_resolver._merge_open_pr(pull, run, FakeApi(), REPO), "c" * 40)
+                self.assertEqual(ci_resolver._merge_open_pr(api.pull, merge, FakeApi(), REPO), "c" * 40)
 
 
 if __name__ == "__main__":
