@@ -17,7 +17,7 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -143,3 +143,2 @@ pub fn change(it: Change) -> Risk
+@@ -112,3 +112,2 @@ pub fn change(it: Change) -> Risk
          && it.some_file
 -        && !it.some_file_not_low
      {
@@ -30,7 +30,7 @@ Refused: verify_verdict/src/main.rt
          Kind::Documentation
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -260,3 +260,3 @@ pub fn together(it: Together) -> Step
+@@ -192,3 +192,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;

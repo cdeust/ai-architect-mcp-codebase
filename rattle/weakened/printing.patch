@@ -18,7 +18,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -291,3 +291,4 @@ fn main() -> u8
+@@ -157,3 +157,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -34,7 +34,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -321,3 +321,4 @@ fn main() -> u8
+@@ -255,3 +255,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

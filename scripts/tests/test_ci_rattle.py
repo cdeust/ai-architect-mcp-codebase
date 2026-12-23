@@ -345,9 +345,10 @@ class WeakenedTests(unittest.TestCase):
         meaning = {file.split("/")[0] for file in self.refused("meaning")}
         self.assertEqual(meaning, programs)
 
-    def test_each_library_and_each_loop_is_weakened_in_its_code_and_in_its_meaning(self):
-        libraries = {path.parts[-3] for path in self.RATTLE.glob("*/src/lib.rt")}
-        code = [f"{it}/src/lib.rt" for it in sorted(libraries)]
+    def test_each_library_is_weakened_in_its_meaning_and_in_its_code_if_it_has_some(self):
+        sources = {path.parts[-3]: path.read_text() for path in self.RATTLE.glob("*/src/lib.rt")}
+        libraries = set(sources)
+        code = [f"{name}/src/lib.rt" for name, text in sorted(sources.items()) if "fn " in text]
         self.assertEqual(self.refused("library-code"), code)
         meaning = {file.split("/")[0] for file in self.refused("library-meaning")}
         self.assertEqual(meaning, libraries)

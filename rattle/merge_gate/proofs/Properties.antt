@@ -1,14 +1,11 @@
--- What merges, whatever the number of runs, of comments and of threads. The build fails if an edit of `specs`
--- breaks one.
+-- What merges, whatever the number of runs and of comments. The build fails if an edit of `specs` breaks one.
 
 from Rattle.merge_gate.specs use
-    Candidate, comment, finds, is_a_verdict, is_open_thread, is_reviewed, merges, needs,
-    own_review, passes, posted_of, posted_review, readiness, review_of, review_run,
-    findings_of, thread, waits
-from Rattle.merge_gate.types use
-    Comment, Counts, OwnReview, PostedReview, Readiness, ReviewRun, Thread
+    Candidate, comment, finds, is_a_verdict, is_reviewed, merges, needs, passes, posted_of,
+    posted_review, readiness, review_of, review_run, waits
+from Rattle.merge_gate.types use Comment, Counts, PostedReview, Readiness, ReviewRun
 from Rattle.row_rules.specs use Among
-from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
 from std.Bool use Bool, false, true
 from std.Logic use ◌⊎◌
 from std.Path use refl, ◌≡◌
@@ -16,7 +13,6 @@ from std.Path use refl, ◌≡◌
 parts : (it : Candidate)
     → merges it ≡ true
     → (passes (readiness it.readiness) ≡ true) × (passes (review_of it) ≡ true)
-      × (finds is_open_thread it.threads ≡ false)
 parts it is = grind_qf
 
 free : (it : Readiness)
@@ -30,41 +26,7 @@ pub nobody_holds_it : (it : Candidate)
       × (it.readiness.title_holds ≡ false) × (it.readiness.label_holds ≡ false)
 nobody_holds_it it is = free it.readiness (parts it is).0
 
-of_the_people : (it : Thread)
-    → is_open_thread it ≡ false
-    → (it.by_owner ≡ true) ⊎ (it.by_member ≡ true) ⊎ (it.by_collaborator ≡ true)
-    → it.resolved ≡ true
-of_the_people it is by = grind_qf
-
--- Each thread that one of the people of the repository opened is resolved.
-pub every_finding_is_settled : (it : Candidate) (one : Thread)
-    → merges it ≡ true
-    → Among one it.threads
-    → (one.by_owner ≡ true) ⊎ (one.by_member ≡ true) ⊎ (one.by_collaborator ≡ true)
-    → one.resolved ≡ true
-every_finding_is_settled it one is among =
-    of_the_people one (none_counts is_open_thread it.threads one (parts it is).2 among)
-
-of_a_stranger : (it : Thread)
-    → is_open_thread it ≡ true
-    → (it.by_owner ≡ true) ⊎ (it.by_member ≡ true) ⊎ (it.by_collaborator ≡ true)
-of_a_stranger it is = grind_qf
-
--- Nobody else can hold a merge by opening one.
-pub stranger_holds_nothing : (it : Candidate)
-    → finds is_open_thread it.threads ≡ true
-    → (one : Thread) × Among one it.threads
-      × ((one.by_owner ≡ true) ⊎ (one.by_member ≡ true) ⊎ (one.by_collaborator ≡ true))
-stranger_holds_nothing it is =
-    let one = found_is_some_row is_open_thread it.threads is in
-    (one.0, one.1, of_a_stranger one.0 one.2)
-
 -- ---- What was reviewed
-
-pub own_approval : (it : OwnReview)
-    → passes (own_review it) ≡ true
-    → (it.same_head ≡ true) × (it.given ≡ true) × (it.approves ≡ true)
-own_approval it is = grind_qf
 
 pub posted_approval : (it : PostedReview)
     → passes (posted_review it) ≡ true
@@ -73,15 +35,13 @@ posted_approval it is = grind_qf
 
 approved : (it : Candidate)
     → passes (review_of it) ≡ true
-    → (it.change.low_risk ≡ true) ⊎ (passes (own_review it.own) ≡ true)
-      ⊎ (passes (posted_review (posted_of it)) ≡ true)
+    → (it.change.low_risk ≡ true) ⊎ (passes (posted_review (posted_of it)) ≡ true)
 approved it is = grind_qf
 
--- What merges without a low risk was approved, by the review of this run or by one that a comment gives.
+-- What merges without a low risk was approved, and a comment says it.
 pub merged_was_approved : (it : Candidate)
     → merges it ≡ true
-    → (it.change.low_risk ≡ true) ⊎ (passes (own_review it.own) ≡ true)
-      ⊎ (passes (posted_review (posted_of it)) ≡ true)
+    → (it.change.low_risk ≡ true) ⊎ (passes (posted_review (posted_of it)) ≡ true)
 merged_was_approved it is = approved it (parts it is).1
 
 counted_run : (it : ReviewRun)

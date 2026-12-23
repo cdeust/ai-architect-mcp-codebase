@@ -1,7 +1,7 @@
 # ADR-0064: every decision of the server and of the CI is proved before it is delivered
 
-**Status:** Accepted, in two parts. This one has the decisions of the CI that the gate and the merge take. Those of
-the server, and of the parts of the CI that do not exist here yet, come with their programs.
+**Status:** Accepted, in two parts. This one has the decisions that the gate and the merge take. Those of the server,
+and of the parts of the CI that do not exist here yet, come with what asks them.
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_decisions.py`; `scripts/ci_steps.py`;
@@ -34,9 +34,8 @@ the server, and of the parts of the CI that do not exist here yet, come with the
 
 ## The decisions
 
-Facts are in the order of the columns. What a fact reads is an input: the proof takes it as given. "None yet" marks a
-section that is proved ahead of what will read it (ADR-0062, "What was not chosen"): the review of a Dependabot update
-within the run that merges it, and the threads that a person leaves open.
+Facts are in the order of the columns. What a fact reads is an input: the proof takes it as given. Each section is asked
+by the script that the table names, and a test fails when one is asked by none.
 
 ### The CI (`scripts/decisions/`)
 
@@ -49,13 +48,10 @@ within the run that merges it, and the threads that a person leaves open.
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
-| `needs` | low_risk, reviewed_here | `nothing`, `own`, `posted` | `ci_resolver.py` | — |
-| `own_review` | same_head, given, approves | `pass`, `refuse_other_head`, `hold_no_verdict`, `hold_blocked` | none yet | the output of the review |
+| `needs` | low_risk | `nothing`, `posted` | `ci_resolver.py` | — |
 | `review_run` | same_head, succeeded, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head |
 | `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
 | `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
-| `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | none yet | the threads of the review |
-| `settlement` | some_open_thread | `pass`, `hold_open_thread` | none yet | — |
 | `together` | read, merges, of_main, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_stale` | `ci_merge_policy.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, and what `rattle/surface.json` lists of the three trees |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
@@ -64,9 +60,6 @@ within the run that merges it, and the threads that a person leaves open.
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
 | `change` | by_dependabot, one_commit, commit_counts, some_update_not_low, some_file, some_file_not_low | `low`, `not_low` | `ci_merge_policy.py` | — |
-| `admission` | by_dependabot, already_merged, may_merge, low_risk, settled | `not_dependabot`, `already_merged`, `held`, `low_risk`, `open_thread`, `review` | none yet | — |
-| `pin` | answered, same_commit | `unknown`, `same`, `different` | none yet | the commit of a tag |
-| `verdict` | some_blocker, approves | `approve`, `block` | none yet | what the reviewer found |
 | `documentation_only` `part` | ends_badly, has_a_reserved_character, is_a_device | `portable`, `not_portable` | `ci_merge_policy.py` | the names that Windows reserves |
 | `path` | in_the_documentation, some_part_not_portable | `documentation`, `code` | `ci_merge_policy.py` | `docs_paths` of `ci.json` |
 | `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | the files of the pull request |
@@ -75,7 +68,7 @@ within the run that merges it, and the threads that a person leaves open.
 | `receipt` | this_kind, this_signer, this_run, these_commits, same_files | `kept`, `passed_over` | `proof_record.py` | the statement and the certificate that `gh` verified |
 | `proof` | kept | `done`, `needed` | `proof_record.py` | — |
 
-What is proved of them, for any number of runs, jobs, comments, threads, files and records:
+What is proved of them, for any number of runs, jobs, comments, files and records:
 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. What merges without a low risk was approved, by a comment of Claude's own account that
@@ -91,14 +84,11 @@ What is proved of them, for any number of runs, jobs, comments, threads, files a
 - **The record of a proof.** The proof is spared exactly when some record is of this kind, signed by the workflow of `main`
   that signs them, says the run and the commits of its own certificate, and is about the same files. One such record is
   enough among any number of others, and without one everything is proved.
-- **What is read later.** No thread of a person is left open, and nobody else can hold a merge by opening one. The review of a
-  Dependabot update is asked for exactly when it is all that the merge lacks, and an approval has no blocker, whatever the
-  reviewer says. The specification of a whole merge has these steps already. The resolver does not ask them yet, so until it
-  does an open thread holds nothing, as before.
 
 ## What is not in a table
 
-- **A rule of one yes/no fact that has one use.** A table of two lines says no more than the condition.
+- **A rule of one yes/no fact that has one use.** A table of two lines says no more than the condition. `needs` and `proof`
+  are such tables because a theorem joins each to the step before it: what merges unread, and what is left unproved.
 - **The facts themselves,** such as whether a path is on the list of `ci.json`, or which attempt of a job is the last.
 
 ## What was not chosen

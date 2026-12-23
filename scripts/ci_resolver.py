@@ -264,13 +264,7 @@ def _merge_open_pr(pr, run, api, repository):
     head, is_proved = run["head_sha"], proved_together(run, repository, api)
     _open_for_merge(pr)
     is_proved()
-    needs = decide(
-        "merge_gate",
-        "needs",
-        low_risk=lambda: _is_low_risk(pr, repository, api),
-        # No job of this run reviews: the verdict is the one of claude-review.yml.
-        reviewed_here=False,
-    )
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api))
     if needs == "nothing":
         print("post-merge: low-risk dependency update, no review required")
     else:

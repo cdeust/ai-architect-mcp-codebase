@@ -34,8 +34,8 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
    `scripts/decisions/` for the CI. The reader finds the cells in its inputs and looks the answer up. A
    missing row is an error, never a default answer.
 3. **What a decision says of all rows is a theorem of any length.** `rattle/row_rules` proves
-   that a tally is over its limit exactly when more rows count than the limit. A program states
-   with it what holds for any number of jobs, comments, files or records.
+   what it comes to that some row of a list counts, and that none does. A program states with it
+   what holds for any number of jobs, comments, files or records.
 
    Points 4 to 6 are about the facts of the server: the loops that it compiles, the components of a
    graph, and the queries. They keep their numbers and come with their programs.
@@ -227,11 +227,12 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 - **The gate and every decision of the server in one pull request.** The gate would have judged for the
   first time in the change that it judges. One review would have read 670 files, and GitHub gives the diff of
   a pull request for 300 at most.
-- **Programs cut to the sections that this part reads.** Six sections have no reader yet
-  (`TO_COME` in `scripts/tests/test_ci_decisions.py`). Without them each program would be proved twice, once
-  cut and once whole, and the first text would be read by nobody after the second. They are proved
-  before what uses them is delivered, which is the rule. A test fails when one gets a reader and stays on that
-  list, or loses one and isn't on it.
+- **Sections that no script asks yet.** Six were written: the threads that a person leaves open, the
+  review that a run makes itself, and that of a Dependabot update. To deliver them here would have spared a
+  second proof of two programs. But a table that nobody reads is dead code, and says of the merge what the
+  merge doesn't do. A decision is proved before it is delivered, and delivered with what asks it. Two tests of
+  `scripts/tests/test_ci_decisions.py` hold that: a script asks each section of `scripts/decisions/`, and no
+  script gives a fact that is always the same.
 - **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
   resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
   `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.
@@ -245,7 +246,7 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 | The verdict, for its 512 combinations | Proved | `verify_verdict`: `passes_only_clean`, `clean_passes`, `blocking_blocks`, `blocks_only_on_blocking`, `is_monotone` |
 | The printing of every table | Proved | `decision_table`: `is_printing`, `is_printed`, `has_stopped` |
 | How a table is read back | Proved for the rule | `decision_table`: `reads_back`; each program's `reads_…` |
-| The tally | Proved, any number of rows | `row_rules`: the contract of `over_limit` |
+| What it says that some row counts, or none | Proved, any number of rows | `row_rules`: `found_is_some_row`, `some_row_is_found`, `none_counts` |
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
 | What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
