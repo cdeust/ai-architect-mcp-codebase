@@ -99,7 +99,6 @@ class AfterTheMergeTests(unittest.TestCase):
     def setUp(self):
         self.commits, self.pushes = Commits(brings=played.brought(CODE)), []
         self.api = GITHUB(commits=self.commits)
-        self.reviewed = played.Reviewed(self.commits.head, "approve")
         self.pipeline = self.api.request("GET", f"/repos/{played.REPO}/actions/runs/5")
         records = GITHUB.records
 
@@ -115,8 +114,7 @@ class AfterTheMergeTests(unittest.TestCase):
     def is_tested(self, run, started_again=False):
         event = {"repository": {"full_name": played.REPO}, "workflow_run": run}
         with self.commits.served():
-            answer = played.ci_resolver.resolve(event, played.REPO, self.api, started_again, self.reviewed)
-        return answer["run_tests"] == "true"
+            return played.ci_resolver.resolve(event, played.REPO, self.api, started_again)["run_tests"] == "true"
 
     def test_a_review_that_ends_after_the_merge_tests_nothing_again(self):
         review = {**self.pipeline, "name": "PR Review", "path": ".github/workflows/claude-review.yml"}
@@ -158,7 +156,7 @@ class ReducedMatrixTests(played.Resolved):
 
         def documented(api, method, asked, body=None):
             if asked.endswith("/contents/ci.json"):
-                listed = json.dumps({"docs_paths": [PAGE], "low_risk_files": ["Cargo.lock"]}).encode()
+                listed = json.dumps({"docs_paths": [PAGE]}).encode()
                 return {"encoding": "base64", "content": base64.b64encode(listed).decode()}
             return request(api, method, asked, body)
 

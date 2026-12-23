@@ -69,9 +69,9 @@ ANSWERS = [(*place, answer) for place in WORDS for answer in WORDS[place]]
 class HeldMergeTests(unittest.TestCase):
     def test_a_waiting_merge_is_green_and_writes_no_output(self):
         waits = [place for place in ANSWERS if place[2].startswith("hold_")]
-        # The merges that wait: for the Pipeline, a newer head, a review (made here or posted), a verdict, a thread, or
-        # for a run with main (its four reasons).
-        self.assertEqual(len(waits), 12)
+        # The merges that wait: for the Pipeline, a newer head, a review, a verdict, a thread, or for a run
+        # with main (its four reasons).
+        self.assertEqual(len(waits), 10)
         for place in waits:
             with self.subTest(place=place):
                 held = stopped(*place, about="x")

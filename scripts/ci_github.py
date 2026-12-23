@@ -27,14 +27,14 @@ class GitHub:
             raise PostMergeError("GH_TOKEN is required")
         self.token = token
 
-    def _read(self, method: str, path: str, body=None, accept="application/vnd.github+json"):
+    def _read(self, method: str, path: str, body=None):
         request = Request(
             "https://api.github.com" + path,
             data=json.dumps(body).encode("utf-8") if body is not None else None,
             method=method,
             headers={
                 "Authorization": "Bearer " + self.token,
-                "Accept": accept,
+                "Accept": "application/vnd.github+json",
                 "Content-Type": "application/json",
             },
         )
@@ -52,13 +52,6 @@ class GitHub:
             return json.loads(self._read(method, path, body))
         except ValueError as exc:
             raise PostMergeError(f"GitHub {method} {path}: unreadable response") from exc
-
-    def diff(self, path: str) -> str:
-        """A pull request as GitHub presents its diff, whole, or a failure (HTTP 406 above GitHub's own limits).
-
-        source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request (media type `diff`)
-        """
-        return self._read("GET", path, accept="application/vnd.github.diff").decode("utf-8", "replace")
 
     def records(self, path: str, key: str | None = None):
         # Pagination only, not retries or polling. REST per_page maximum is 100.

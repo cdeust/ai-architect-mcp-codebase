@@ -50,11 +50,6 @@ WORDS = {
         "refuse_title_holds": "PR title holds merge",
         "refuse_label_holds": "PR label holds merge",
     },
-    ("merge_gate", "own_review"): {
-        "refuse_other_head": "the review of this run is of another head",
-        "hold_no_verdict": "merge held: the Claude review of this run gave no verdict",
-        "hold_blocked": "merge held: Claude review verdict is block",
-    },
     ("merge_gate", "posted_review"): {
         "hold_no_review": "merge held: no Claude review ran on this head since the pull request has its base",
         "hold_no_verdict": "merge held: Claude has not posted a verdict on this head",

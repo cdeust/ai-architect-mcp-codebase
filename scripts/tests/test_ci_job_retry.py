@@ -382,8 +382,6 @@ class ASweep(unittest.TestCase):
 
 # The jobs that run though one they need did not succeed and go on with work of their own: a failure there is theirs.
 OWN_WORK = {
-    # Without the verdict of the review it holds the merge, and ends green.
-    ("Pipeline after merge", "pipeline / resolve"),
     # Runs when the review left findings to post, whatever its end. Without a machine there is none: this is skipped.
     ("Claude security review", "Publish the security review"),
     # Started by a person it publishes the entry of a release that exists; the jobs that build one are skipped then.
@@ -408,10 +406,10 @@ class TheWorkflow(unittest.TestCase):
         # The Pipeline takes the systems of two jobs from scripts/ci_platforms.py.
         asks = {name for name, text in code.items() if re.search(r"\b(macos|windows)-|outputs\.platforms\b", text)}
         # The events of a called workflow are those of its caller.
-        asks |= {name for name, text in code.items() for called in asks if f"uses: ./.github/workflows/{called}" in text}
-        names = {
-            yaml.safe_load(texts[name])["name"] for name in asks if "workflow_call" not in yaml.safe_load(texts[name])[True]
-        }
+        calls = {called: f"uses: ./.github/workflows/{called}" for called in asks}
+        asks |= {name for name, text in code.items() for call in calls.values() if call in text}
+        read = [yaml.safe_load(texts[name]) for name in asks]
+        names = {workflow["name"] for workflow in read if "workflow_call" not in workflow[True]}
         self.assertEqual(set(self.events["workflow_run"]["workflows"]), names)
         self.assertEqual(self.events["workflow_run"]["types"], ["completed"])
 
@@ -436,13 +434,17 @@ class TheWorkflow(unittest.TestCase):
         half = {**late, "if": "!cancelled() && needs.unit.result == 'success'"}
         whole = {**late, "if": f"{half['if']} && needs.e2e.result == 'success'"}
         added = {("Pipeline", "late")}
+        called = {
+            ("Pipeline", "proof / late"),
+            ("Pipeline after merge", "pipeline / proof / late"),
+            ("Rattle record", "proof / late"),
+        }
         for what, file, change, differs in (
             ("one more", "pipeline.yml", {"late": late}, added),
             ("one that asks for the success of one of two", "pipeline.yml", {"late": half}, added),
             ("one that asks for the success of both", "pipeline.yml", {"late": whole}, set()),
             ("one that runs when they succeed", "pipeline.yml", {"late": {"needs": "unit", "steps": []}}, set()),
-            ("one in a called file", "claude-dependabot-review.yml", {"late": late},
-             {("Pipeline after merge", "pipeline / dependabot-review / late")}),
+            ("one in a called file, once for each way to it", "rattle-proof.yml", {"late": late}, called),
         ):
             with self.subTest(what):
                 documents = copy.deepcopy(self.documents)

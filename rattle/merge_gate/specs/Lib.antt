@@ -4,10 +4,9 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.merge_gate.types use
-    Blocked, Change, Comment, Conflict, Counts, FromAComment, FromThisRun, LabelHolds, Needs,
-    NoReview, NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, OtherHead, OwnReview, Pass,
-    PassedOver, PostedReview, Readiness, ReviewRun, Settlement, Stale, Step, Thread, TitleHolds,
-    Together, Unread, Weight
+    Blocked, Change, Comment, Conflict, Counts, FromAComment, LabelHolds, Needs, NoReview,
+    NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, Pass, PassedOver, PostedReview, Readiness,
+    ReviewRun, Settlement, Stale, Step, Thread, TitleHolds, Together, Unread, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -17,10 +16,7 @@ abbrev pub readiness : Readiness → Step
 readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds (cond it.label_holds LabelHolds Pass)) NotOpen) NotOpen
 
 abbrev pub needs : Change → Needs
-needs it = cond it.low_risk Nothing (cond it.reviewed_here FromThisRun FromAComment)
-
-abbrev pub own_review : OwnReview → Step
-own_review it = cond it.same_head (cond it.given (cond it.approves Pass Blocked) NoVerdict) OtherHead
+needs it = cond it.low_risk Nothing FromAComment
 
 abbrev pub review_run : ReviewRun → Weight
 review_run it =
@@ -62,7 +58,6 @@ passes it = elim it [
   | NotOpen ↦ false
   | TitleHolds ↦ false
   | LabelHolds ↦ false
-  | OtherHead ↦ false
   | NoReview ↦ false
   | NoVerdict ↦ false
   | Blocked ↦ false
@@ -80,7 +75,6 @@ waits it = elim it [
   | NotOpen ↦ false
   | TitleHolds ↦ false
   | LabelHolds ↦ false
-  | OtherHead ↦ false
   | NoReview ↦ true
   | NoVerdict ↦ true
   | Blocked ↦ true
@@ -115,7 +109,6 @@ pub record Candidate : Type 0 where
   pub readiness : Readiness
   pub at_first : Together
   pub change : Change
-  pub own : OwnReview
   pub reviews : List ReviewRun
   pub comments : List Comment
   pub latest_approves : Bool
@@ -132,7 +125,6 @@ posted_of it = record {
 abbrev pub review_of : Candidate → Step
 review_of it = elim (needs it.change) [
     Nothing ↦ Pass
-  | FromThisRun ↦ own_review it.own
   | FromAComment ↦ posted_review (posted_of it)
   ]
 
@@ -155,7 +147,6 @@ step_name Pass = ascii "pass"
 step_name NotOpen = ascii "refuse_not_open"
 step_name TitleHolds = ascii "refuse_title_holds"
 step_name LabelHolds = ascii "refuse_label_holds"
-step_name OtherHead = ascii "refuse_other_head"
 step_name NoReview = ascii "hold_no_review"
 step_name NoVerdict = ascii "hold_no_verdict"
 step_name Blocked = ascii "hold_blocked"
@@ -167,7 +158,6 @@ step_name Stale = ascii "hold_stale"
 
 abbrev pub needs_name : Needs → List ℕ
 needs_name Nothing = ascii "nothing"
-needs_name FromThisRun = ascii "own"
 needs_name FromAComment = ascii "posted"
 
 abbrev pub weight_name : Weight → List ℕ
@@ -197,12 +187,11 @@ readiness_section = record {
 }
 
 abbrev pub needs_cells : Change → List Bool
-needs_cells it = [ it.low_risk, it.reviewed_here ]
+needs_cells it = [ it.low_risk ]
 
 abbrev pub needs_of : (cells : List Bool) → Change
 needs_of cells = record {
   low_risk = get_or cells 0 false;
-  reviewed_here = get_or cells 1 false;
 }
 
 abbrev pub needs_answer : (cells : List Bool) → List ℕ
@@ -211,30 +200,9 @@ needs_answer cells = needs_name (needs (needs_of cells))
 abbrev pub needs_section : Section
 needs_section = record {
   name = ascii "needs\t";
-  title = ascii "low_risk\treviewed_here\tanswer";
-  columns = 2;
+  title = ascii "low_risk\tanswer";
+  columns = 1;
   answer = needs_answer;
-}
-
-abbrev pub own_review_cells : OwnReview → List Bool
-own_review_cells it = [ it.same_head, it.given, it.approves ]
-
-abbrev pub own_review_of : (cells : List Bool) → OwnReview
-own_review_of cells = record {
-  same_head = get_or cells 0 false;
-  given = get_or cells 1 false;
-  approves = get_or cells 2 false;
-}
-
-abbrev pub own_review_answer : (cells : List Bool) → List ℕ
-own_review_answer cells = step_name (own_review (own_review_of cells))
-
-abbrev pub own_review_section : Section
-own_review_section = record {
-  name = ascii "own_review\t";
-  title = ascii "same_head\tgiven\tapproves\tanswer";
-  columns = 3;
-  answer = own_review_answer;
 }
 
 abbrev pub review_run_cells : ReviewRun → List Bool
@@ -369,5 +337,5 @@ together_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ readiness_section, needs_section, own_review_section, review_run_section, comment_section,
-        posted_review_section, thread_section, settlement_section, together_section ]
+      [ readiness_section, needs_section, review_run_section, comment_section, posted_review_section,
+        thread_section, settlement_section, together_section ]

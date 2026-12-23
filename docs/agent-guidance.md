@@ -121,11 +121,10 @@ apply. It never widens what a prompt allows.
    checks are green. Three cases differ: a Dependabot update the resolver classes as low risk
    (one commit signed by GitHub, minor or patch only, dependency manifests and lock
    files only, nothing under `.github/`) merges on green required checks without a
-   review; any other Dependabot update is reviewed in the `Pipeline after merge` run of its
-   head, by `claude-dependabot-review.yml`, whose verdict the resolver takes from that run
-   and whose comment is by `github-actions[bot]` (ADR-0063); and a title that contains "do not merge" is never merged. A review thread
-   that a person with a role on the repository opened and nobody resolved holds the merge
-   of any pull request. Resolve a thread only when its finding is settled, right after the
+   review; any other Dependabot update gets no review, since GitHub gives the runs of
+   Dependabot no secret, and waits for the owner; and a title that contains "do not merge"
+   is never merged. A review thread that a person with a role on the repository opened and
+   nobody resolved holds the merge of any pull request. Resolve a thread only when its finding is settled, right after the
    push that settles it: GitHub starts nothing when a thread is resolved, so without a push
    run the last `Pipeline after merge` of the head again. No
    agent merges by hand or enables auto-merge. The `Claude security review` is advisory:

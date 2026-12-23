@@ -1,8 +1,6 @@
 [
   ".gitattributes",
   ".github/actions/rattle-leg/action.yml",
-  ".github/claude-dependabot-review/publish.py",
-  ".github/workflows/claude-dependabot-review.yml",
   ".github/workflows/job-retry.yml",
   ".github/workflows/pipeline-after-merge.yml",
   ".github/workflows/pipeline-post-merge.yml",
@@ -15,7 +13,6 @@
   "rattle",
   "scripts/admit_rattle_toolchain.sh",
   "scripts/ci_decisions.py",
-  "scripts/ci_dependabot_review.py",
   "scripts/ci_git.py",
   "scripts/ci_github.py",
   "scripts/ci_job_retry.py",

@@ -183,7 +183,6 @@ So the cause is gone, and every build takes the published library again, whose v
    asks for such a machine, and by the hour for an event that got lost. What it reads does not grow: a run is looked
    into once for each attempt.
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends cancelled.
-   The resolver reads the verdict of `claude-dependabot-review.yml` and holds the merge when there is none (ADR-0063);
    `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point 14).
 10. **A merge makes no other pull request late.** One waits for `main` only when the merge of the two would have decisions
    that neither `main` nor the run of the pull request has (ADR-0062, point 16). A rule that asks every branch to be up

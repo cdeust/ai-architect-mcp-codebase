@@ -185,9 +185,7 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
     still counted: `main` could get the commits of that branch, which the review had not been shown. A
     review now counts only if its run was created after the last event of the pull request whose name
     speaks of its base (`base_ref_changed`; GitHub has it for six pull requests of architect-os in
-    December 2026). It is the fact `same_base` of the section `review_run`. The review of a Dependabot
-    update needs no such fact: it is made in the run that merges, and is asked for only when the pull
-    request goes into `main` (ADR-0063).
+    December 2026). It is the fact `same_base` of the section `review_run`.
 21. **No caller chooses the commit that is judged.** The job took its name as an input, and checked out
     what it was given. The callers gave the right one, and the job did not know it: a run in the context
     of `main` writes the caches that its other runs read, and CodeQL said that this one would run any

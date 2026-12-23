@@ -11,8 +11,6 @@ on:
     secrets:
       RELEASE_TAG_SSH_KEY:
         required: false
-      CLAUDE_CODE_OAUTH_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -31,30 +29,9 @@ env:
   CLAUDE_CODE_VERSION: "2.1.306"
 
 jobs:
-  # Dependabot's own runs have no secret, so claude-review.yml skips them: its actor is
-  # the one that file excludes. The review that such a pull request needs is made here,
-  # and the resolver below reads its verdict from this run (ADR-0063).
-  dependabot-review:
+  resolve:
     if: >-
       github.event_name == 'workflow_run'
-      && github.event.workflow_run.name == 'Pipeline'
-      && github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.actor.login == 'dependabot[bot]'
-    permissions:
-      contents: read
-      pull-requests: write
-      actions: read
-    uses: ./.github/workflows/claude-dependabot-review.yml
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-
-  resolve:
-    # Skipped for every other pull request, and failed when the review could not be
-    # made: the resolver runs all the same, and holds the merge that lacks a verdict.
-    needs: dependabot-review
-    if: >-
-      !cancelled() && github.event_name == 'workflow_run'
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.conclusion == 'success'
     # One merge at a time: each reads the rules that the one before it gave main. Without `queue: max` GitHub cancels
@@ -88,8 +65,6 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-          REVIEWED_HEAD: ${{ needs.dependabot-review.outputs.head }}
-          REVIEW_VERDICT: ${{ needs.dependabot-review.outputs.verdict }}
         run: python3 scripts/ci_resolver.py
 
   # GitHub does not close the issues a PR names with a closing keyword when the

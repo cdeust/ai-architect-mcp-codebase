@@ -11,7 +11,6 @@ from functools import cache
 import json
 import re
 import tempfile
-from typing import NamedTuple
 
 from ci_decisions import decide
 from ci_git import Git, GitFailed
@@ -100,27 +99,6 @@ def _verdict_of(comment, links):
         has_a_verdict=bool(found),
     )
     return [(comment["updated_at"], found[-1])] if weight == COUNTS else []
-
-
-class Reviewed(NamedTuple):
-    """The review made in the resolver's own run (claude-dependabot-review.yml, ADR-0063).
-
-    `head` is empty when that run asked for none; `verdict` when it gave none.
-    """
-
-    head: str = ""
-    verdict: str = ""
-
-
-def _own_review_approves(reviewed, head):
-    """The verdict comes from a job of this run, for the head this run tested: no comment is read."""
-    step(
-        "merge_gate",
-        "own_review",
-        same_head=reviewed.head == head,
-        given=bool(reviewed.verdict),
-        approves=reviewed.verdict == "approve",
-    )
 
 
 # source: https://docs.github.com/en/graphql/reference/objects#pullrequestreviewthread;

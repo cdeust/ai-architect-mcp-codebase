@@ -33,12 +33,11 @@ from proved_commits import (  # noqa: E402
     changed,
     git,
 )
+from proved_commits import REPOSITORY as REPO  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
-from test_ci_review_dependabot import MERGED, REPO, FakeGitHub, event_of  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_git import Git, GitFailed  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
-from ci_merge_policy import Reviewed  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
 
@@ -46,27 +45,94 @@ DECIDES = (RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, WORKFLOW)
 STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
 ELSEWHERE = "which is no commit of main"
+MERGED = "c" * 40
+PIPELINE, REVIEW = 5, 6
+JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
+    f"{kind} ({system})"
+    for kind in ("environment", "install")
+    for system in ("ubuntu-latest", "macos-latest", "windows-latest")
+]
 
 
 def brought(*paths):
     return changed(*paths, by="the pull request")
 
 
+def pipeline(commits):
+    return {
+        "id": PIPELINE, "run_attempt": 1, "name": "Pipeline", "path": ".github/workflows/pipeline.yml",
+        "event": "pull_request", "status": "completed", "conclusion": "success", "head_sha": commits.head,
+        "head_branch": "of-the-pull-request", "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
+        "referenced_workflows": commits.kept,
+    }  # fmt: skip
+
+
+class FakeGitHub:
+    """One repository whose pull request 7 passed its Pipeline and has the verdict of its review, or no review. Main
+    moves once GitHub is asked for the comments."""
+
+    token = "the token of the resolver"
+
+    def __init__(self, commits, reviewed=True):
+        self.commits, self.reviewed, self.puts, self.events = commits, reviewed, [], []
+        side = {"repo": {"full_name": REPO}}
+        self.pull = {
+            "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
+            "user": {"login": "someone", "type": "User"},
+            "head": {**side, "sha": commits.head}, "base": {**side, "ref": "main"},
+        }  # fmt: skip
+
+    def records(self, path, key=None):
+        if path.endswith("/comments"):
+            self.commits.move()
+            body = f"https://github.com/{REPO}/actions/runs/{REVIEW}\n\nVerdict: approve\n"
+            by_claude = {"login": "claude[bot]", "type": "Bot"}
+            return [{"user": by_claude, "body": body, "updated_at": "2026-12-23T00:00:00Z"}]
+        if path.endswith("/issues/7/events"):
+            return self.events
+        if f"/actions/runs/{REVIEW}/jobs" in path:
+            return [{"name": "Claude review", "steps": [{"name": "PR Review", "conclusion": "success"}]}]
+        if "/workflows/claude-review.yml/runs" in path:
+            created = "2026-12-22T23:00:00Z"
+            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success", "created_at": created}
+            return [run] if self.reviewed else []
+        ended = {"status": "completed", "conclusion": "success"}
+        of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
+        return [{"id": number, "name": name, **of, **ended} for number, name in enumerate(JOBS, start=1)]
+
+    def request(self, method, path, body=None):
+        if method == "PUT":
+            return self.merge(path, body)
+        if path.endswith(f"/actions/runs/{PIPELINE}"):
+            return pipeline(self.commits)
+        if path.endswith("/pulls/7"):
+            return self.pull
+        if path == "/graphql":
+            threads = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
+
+    def merge(self, path, body):
+        self.puts.append((path, body))
+        self.pull |= {"merged": True, "merge_commit_sha": MERGED}
+        return {"merged": True, "sha": MERGED}
+
+
 class Resolved(unittest.TestCase):
     """What the resolver did with these commits."""
 
-    def resolve(self, commits, reviewed=None):
-        api = FakeGitHub(commits=commits)
+    def resolve(self, commits, reviewed=True):
+        api = FakeGitHub(commits, reviewed)
+        event = {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
         with commits.served():
-            reviewed = reviewed or Reviewed(commits.head, "approve")
-            return api, ci_resolver.resolve(event_of(commits), REPO, api, False, reviewed)
+            return api, ci_resolver.resolve(event, REPO, api, False)
 
     def merges(self, **history):
         commits = Commits(**history)
         api, result = self.resolve(commits)
         self.assertEqual((result["tested_sha"], [body["sha"] for _, body in api.puts]), (MERGED, [commits.head]))
 
-    def waits(self, reason, commits=None, reviewed=None, **history):
+    def waits(self, reason, commits=None, reviewed=True, **history):
         """Nothing is merged, the run is green, and its notice says why and what starts the merge again."""
         commits = commits or Commits(**history)
         with mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged")):
@@ -136,7 +202,7 @@ class JudgedTogetherTests(Resolved):
 
     def test_a_merge_that_waits_asks_for_no_review(self):
         # The reason is what the merge gives main, and not the review that this head lacks as well.
-        self.waits(STALE, brings=brought(RULE), since=[changed(TABLE)], reviewed=Reviewed())
+        self.waits(STALE, brings=brought(RULE), since=[changed(TABLE)], reviewed=False)
 
     def test_the_same_event_is_answered_by_main_as_it_is_then(self):
         # A run of the resolver that is started again, as after GitHub cancelled it in the queue of the merges, has the
@@ -174,8 +240,8 @@ class TestedWithMainTests(Resolved):
     def test_a_merge_that_needs_no_review_waits_as_well(self):
         with mock.patch.object(ci_resolver, "_is_low_risk", return_value=True):
             commits = Commits(brings=brought(CODE))
-            self.assertEqual(self.resolve(commits, reviewed=Reviewed())[1]["tested_sha"], MERGED)
-            self.waits(ELSEWHERE, brings=brought(CODE), beside=changed(PAGE), reviewed=Reviewed())
+            self.assertEqual(self.resolve(commits, reviewed=False)[1]["tested_sha"], MERGED)
+            self.waits(ELSEWHERE, brings=brought(CODE), beside=changed(PAGE), reviewed=False)
 
     def test_a_new_head_is_tested_with_main(self):
         # What the notice asks for: main merged into the branch, whose run is then of main.

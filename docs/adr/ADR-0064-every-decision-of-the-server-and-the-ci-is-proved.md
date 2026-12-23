@@ -5,8 +5,8 @@ gate; the others came after it.
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_decisions.py`; `scripts/ci_steps.py`;
-`scripts/ci_rattle.sh`; ADR-0062 (the ten programs behind `codebase_verify`, and the method); ADR-0060, ADR-0061 and
-ADR-0063, whose decisions this record proves.
+`scripts/ci_rattle.sh`; ADR-0062 (the ten programs behind `codebase_verify`, and the method); ADR-0060 and ADR-0061, whose
+decisions this record proves.
 
 ## Context
 
@@ -51,8 +51,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
-| `needs` | low_risk, reviewed_here | `nothing`, `own`, `posted` | `ci_resolver.py` | — |
-| `own_review` | same_head, given, approves | `pass`, `refuse_other_head`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | the output of the review |
+| `needs` | low_risk | `nothing`, `posted` | `ci_resolver.py` | — |
 | `review_run` | same_head, succeeded, same_base, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head, and the events of the pull request |
 | `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
 | `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
@@ -66,9 +65,6 @@ by the script that the table names, and a test fails when one is asked by none.
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
 | `change` | by_dependabot, one_commit, commit_counts, some_update_not_low, some_file, some_file_not_low | `low`, `not_low` | `ci_merge_policy.py` | — |
-| `admission` | by_dependabot, already_merged, may_merge, low_risk, settled | `not_dependabot`, `already_merged`, `held`, `low_risk`, `open_thread`, `review` | `ci_dependabot_review.py` | — |
-| `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_dependabot_review.py` | the commit of a tag |
-| `verdict` | some_blocker, approves | `approve`, `block` | `claude-dependabot-review/publish.py` | what the reviewer found |
 | `documentation_only` `part` | ends_badly, has_a_reserved_character, is_a_device | `portable`, `not_portable` | `ci_merge_policy.py` | the names that Windows reserves |
 | `path` | in_the_documentation, some_part_not_portable | `documentation`, `code` | `ci_merge_policy.py` | `docs_paths` of `ci.json` |
 | `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | the files of the pull request |
@@ -91,15 +87,14 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. Each thread that a person of the repository opened is resolved, and nobody else can hold
-  a merge by opening one. What merges without a low risk was approved, by the review of this run or by a comment of Claude's
-  own account that links a review of this head against the base that the pull request has. A missing part never
-  merges. What a merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is enough, and neither of them waits
-  (ADR-0062, point 16).
+  a merge by opening one. What merges without a low risk was approved, by a comment of Claude's own account that links a
+  review of this head against the base that the pull request has. A missing part never merges. What a merge gives `main` of
+  the files that decide is what the run judged, or what `main` has already. Each of the two is enough, and neither of them
+  waits (ADR-0062, point 16).
 - **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
   one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
 - **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
-  or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review is asked for exactly when it
-  is all that the merge lacks. An approval has no blocker, whatever the reviewer says.
+  or a patch, and each of its files is one that `ci.json` names, outside `.github/`.
 - **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows
   can hold each part of its name. One path of code is enough for the three systems.
 - **What is proved.** What is counted is a file in a place that the script names. The files of a commit are proved exactly

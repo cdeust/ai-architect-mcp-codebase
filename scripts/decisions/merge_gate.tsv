@@ -15,20 +15,9 @@ readiness	1	1	0	0	pass
 readiness	1	1	0	1	refuse_label_holds
 readiness	1	1	1	0	refuse_title_holds
 readiness	1	1	1	1	refuse_title_holds
-needs	low_risk	reviewed_here	answer
-needs	0	0	posted
-needs	0	1	own
-needs	1	0	nothing
-needs	1	1	nothing
-own_review	same_head	given	approves	answer
-own_review	0	0	0	refuse_other_head
-own_review	0	0	1	refuse_other_head
-own_review	0	1	0	refuse_other_head
-own_review	0	1	1	refuse_other_head
-own_review	1	0	0	hold_no_verdict
-own_review	1	0	1	hold_no_verdict
-own_review	1	1	0	hold_blocked
-own_review	1	1	1	pass
+needs	low_risk	answer
+needs	0	posted
+needs	1	nothing
 review_run	same_head	succeeded	same_base	reviewed	answer
 review_run	0	0	0	0	passed_over
 review_run	0	0	0	1	passed_over

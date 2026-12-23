@@ -4,17 +4,15 @@ from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.merge_gate.specs use
     comment, comment_cells, comment_of, comment_section, needs, needs_cells, needs_name, needs_of,
-    needs_section, own_review, own_review_cells, own_review_of, own_review_section, posted_review,
-    posted_review_cells, posted_review_of, posted_review_section, readiness, readiness_cells,
-    readiness_of, readiness_section, review_run, review_run_cells, review_run_of,
-    review_run_section, settlement, settlement_cells, settlement_of, settlement_section, step_name,
-    table, thread, thread_cells, thread_of, thread_section, together, together_cells, together_of,
-    together_section, weight_name
+    needs_section, posted_review, posted_review_cells, posted_review_of, posted_review_section,
+    readiness, readiness_cells, readiness_of, readiness_section, review_run, review_run_cells,
+    review_run_of, review_run_section, settlement, settlement_cells, settlement_of,
+    settlement_section, step_name, table, thread, thread_cells, thread_of, thread_section, together,
+    together_cells, together_of, together_section, weight_name
 from Rattle.merge_gate.types use
-    Blocked, Change, Comment, Conflict, Counts, FromAComment, FromThisRun, LabelHolds, Needs,
-    NoReview, NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, OtherHead, OwnReview, Pass,
-    PassedOver, PostedReview, Readiness, ReviewRun, Settlement, Stale, Step, Thread, TitleHolds,
-    Together, Unread, Weight
+    Blocked, Change, Comment, Conflict, Counts, FromAComment, LabelHolds, Needs, NoReview,
+    NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, Pass, PassedOver, PostedReview, Readiness,
+    ReviewRun, Settlement, Stale, Step, Thread, TitleHolds, Together, Unread, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -25,7 +23,6 @@ step_name_fits Pass = refl
 step_name_fits NotOpen = refl
 step_name_fits TitleHolds = refl
 step_name_fits LabelHolds = refl
-step_name_fits OtherHead = refl
 step_name_fits NoReview = refl
 step_name_fits NoVerdict = refl
 step_name_fits Blocked = refl
@@ -37,7 +34,6 @@ step_name_fits Stale = refl
 
 needs_name_fits : (it : Needs) → is_in_line (needs_name it) ≡ true
 needs_name_fits Nothing = refl
-needs_name_fits FromThisRun = refl
 needs_name_fits FromAComment = refl
 
 weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
@@ -53,11 +49,6 @@ needs_fits : Fits needs_section
 needs_fits =
     (refl, refl, refl, λ (cells : List Bool).
       needs_name_fits (needs (needs_of cells)))
-
-own_review_fits : Fits own_review_section
-own_review_fits =
-    (refl, refl, refl, λ (cells : List Bool).
-      step_name_fits (own_review (own_review_of cells)))
 
 review_run_fits : Fits review_run_section
 review_run_fits =
@@ -96,8 +87,8 @@ reads_readiness it =
     reads_back
       []
       readiness_section
-      [ needs_section, own_review_section, review_run_section, comment_section,
-        posted_review_section, thread_section, settlement_section, together_section ]
+      [ needs_section, review_run_section, comment_section, posted_review_section, thread_section,
+        settlement_section, together_section ]
       (readiness_cells it)
       tt
       readiness_fits refl
@@ -109,36 +100,23 @@ reads_needs it =
     reads_back
       [ readiness_section ]
       needs_section
-      [ own_review_section, review_run_section, comment_section, posted_review_section,
-        thread_section, settlement_section, together_section ]
+      [ review_run_section, comment_section, posted_review_section, thread_section,
+        settlement_section, together_section ]
       (needs_cells it)
       ((refl, readiness_fits), tt)
       needs_fits refl
-
-pub reads_own_review : (it : OwnReview)
-    → read own_review_section.name (own_review_cells it) table
-      ≡ some (step_name (own_review it))
-reads_own_review it =
-    reads_back
-      [ readiness_section, needs_section ]
-      own_review_section
-      [ review_run_section, comment_section, posted_review_section, thread_section,
-        settlement_section, together_section ]
-      (own_review_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), tt))
-      own_review_fits refl
 
 pub reads_review_run : (it : ReviewRun)
     → read review_run_section.name (review_run_cells it) table
       ≡ some (weight_name (review_run it))
 reads_review_run it =
     reads_back
-      [ readiness_section, needs_section, own_review_section ]
+      [ readiness_section, needs_section ]
       review_run_section
       [ comment_section, posted_review_section, thread_section, settlement_section,
         together_section ]
       (review_run_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), ((refl, own_review_fits), tt)))
+      ((refl, readiness_fits), ((refl, needs_fits), tt))
       review_run_fits refl
 
 pub reads_comment : (it : Comment)
@@ -146,12 +124,11 @@ pub reads_comment : (it : Comment)
       ≡ some (weight_name (comment it))
 reads_comment it =
     reads_back
-      [ readiness_section, needs_section, own_review_section, review_run_section ]
+      [ readiness_section, needs_section, review_run_section ]
       comment_section
       [ posted_review_section, thread_section, settlement_section, together_section ]
       (comment_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), ((refl, own_review_fits), ((refl,
-        review_run_fits), tt))))
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, review_run_fits), tt)))
       comment_fits refl
 
 pub reads_posted_review : (it : PostedReview)
@@ -159,12 +136,12 @@ pub reads_posted_review : (it : PostedReview)
       ≡ some (step_name (posted_review it))
 reads_posted_review it =
     reads_back
-      [ readiness_section, needs_section, own_review_section, review_run_section, comment_section ]
+      [ readiness_section, needs_section, review_run_section, comment_section ]
       posted_review_section
       [ thread_section, settlement_section, together_section ]
       (posted_review_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), ((refl, own_review_fits), ((refl,
-        review_run_fits), ((refl, comment_fits), tt)))))
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, review_run_fits), ((refl, comment_fits),
+        tt))))
       posted_review_fits refl
 
 pub reads_thread : (it : Thread)
@@ -172,13 +149,13 @@ pub reads_thread : (it : Thread)
       ≡ some (weight_name (thread it))
 reads_thread it =
     reads_back
-      [ readiness_section, needs_section, own_review_section, review_run_section, comment_section,
+      [ readiness_section, needs_section, review_run_section, comment_section,
         posted_review_section ]
       thread_section
       [ settlement_section, together_section ]
       (thread_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), ((refl, own_review_fits), ((refl,
-        review_run_fits), ((refl, comment_fits), ((refl, posted_review_fits), tt))))))
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, review_run_fits), ((refl, comment_fits),
+        ((refl, posted_review_fits), tt)))))
       thread_fits refl
 
 pub reads_settlement : (it : Settlement)
@@ -186,14 +163,13 @@ pub reads_settlement : (it : Settlement)
       ≡ some (step_name (settlement it))
 reads_settlement it =
     reads_back
-      [ readiness_section, needs_section, own_review_section, review_run_section, comment_section,
+      [ readiness_section, needs_section, review_run_section, comment_section,
         posted_review_section, thread_section ]
       settlement_section
       [ together_section ]
       (settlement_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), ((refl, own_review_fits), ((refl,
-        review_run_fits), ((refl, comment_fits), ((refl, posted_review_fits), ((refl, thread_fits),
-        tt)))))))
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, review_run_fits), ((refl, comment_fits),
+        ((refl, posted_review_fits), ((refl, thread_fits), tt))))))
       settlement_fits refl
 
 pub reads_together : (it : Together)
@@ -201,12 +177,11 @@ pub reads_together : (it : Together)
       ≡ some (step_name (together it))
 reads_together it =
     reads_back
-      [ readiness_section, needs_section, own_review_section, review_run_section, comment_section,
+      [ readiness_section, needs_section, review_run_section, comment_section,
         posted_review_section, thread_section, settlement_section ]
       together_section
       []
       (together_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), ((refl, own_review_fits), ((refl,
-        review_run_fits), ((refl, comment_fits), ((refl, posted_review_fits), ((refl, thread_fits),
-        ((refl, settlement_fits), tt))))))))
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, review_run_fits), ((refl, comment_fits),
+        ((refl, posted_review_fits), ((refl, thread_fits), ((refl, settlement_fits), tt)))))))
       together_fits refl

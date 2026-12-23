@@ -22,11 +22,9 @@ from ci_decisions import decide
 from ci_github import GitHub, PostMergeError, full_sha, require
 from ci_merge_policy import (
     COUNTS,
-    Reviewed,
     _documentation_only,
     _is_low_risk,
     _no_open_thread,
-    _own_review_approves,
     _review_approves,
     proved_together,
 )
@@ -263,20 +261,13 @@ def _open_for_merge(pr):
     step("merge_gate", "readiness", **_readiness(pr))
 
 
-def _merge_open_pr(pr, run, api, repository, reviewed=Reviewed()):
+def _merge_open_pr(pr, run, api, repository):
     head, is_proved = run["head_sha"], proved_together(run, repository, api)
     _open_for_merge(pr)
     is_proved()
-    needs = decide(
-        "merge_gate",
-        "needs",
-        low_risk=lambda: _is_low_risk(pr, repository, api),
-        reviewed_here=bool(reviewed.head),
-    )
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api))
     if needs == "nothing":
         print("post-merge: low-risk dependency update, no review required")
-    elif needs == "own":
-        _own_review_approves(reviewed, head)
     else:
         _review_approves(pr["number"], head, repository, api)
     _no_open_thread(pr["number"], repository, api)
@@ -318,7 +309,7 @@ AFTER = {
 }
 
 
-def resolve(event, repository: str, api: GitHub, started_again: bool, reviewed=Reviewed()):
+def resolve(event, repository: str, api: GitHub, started_again: bool):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
     step(
@@ -332,7 +323,7 @@ def resolve(event, repository: str, api: GitHub, started_again: bool, reviewed=R
     if already_merged:
         sha = full_sha(pr.get("merge_commit_sha"))
     else:
-        sha = _merge_open_pr(pr, run, api, repository, reviewed)
+        sha = _merge_open_pr(pr, run, api, repository)
     _confirm_pr_merge(pr_path, pr, sha, api)
     after = decide(
         "after_merge",
@@ -355,8 +346,8 @@ def _notice(title, message):
     print(f"::notice title={title}::{data}")
 
 
-def run(decide):
-    """Exit code of `decide` on the event of this run; what it returns is written for the next jobs."""
+def main():
+    """Exit code of `resolve` on the event of this run; what it returns is written for the next jobs."""
     try:
         require(
             os.environ.get("GITHUB_EVENT_NAME") == "workflow_run",
@@ -365,10 +356,11 @@ def run(decide):
         event = json.loads(
             Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")
         )
-        result = decide(
+        result = resolve(
             event,
             os.environ["GITHUB_REPOSITORY"],
             GitHub(os.environ.get("GH_TOKEN", "")),
+            os.environ["GITHUB_RUN_ATTEMPT"] != "1",
         )
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             for key, value in result.items():
@@ -389,15 +381,6 @@ def run(decide):
     ) as exc:
         print(f"post-merge: {exc}", file=sys.stderr)
         return 1
-
-
-def main():
-    reviewed = Reviewed(os.environ.get("REVIEWED_HEAD", ""), os.environ.get("REVIEW_VERDICT", ""))
-    return run(
-        lambda event, repository, api: resolve(
-            event, repository, api, os.environ["GITHUB_RUN_ATTEMPT"] != "1", reviewed
-        )
-    )
 
 
 if __name__ == "__main__":

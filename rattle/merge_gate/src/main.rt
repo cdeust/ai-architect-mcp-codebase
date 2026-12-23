@@ -19,8 +19,8 @@ use decision_table::{print, push_table};
 mod tables;
 
 use tables::{
-    CommentTable, NeedsTable, OwnReviewTable, PostedReviewTable, ReadinessTable, ReviewRunTable,
-    SettlementTable, ThreadTable, TogetherTable,
+    CommentTable, NeedsTable, PostedReviewTable, ReadinessTable, ReviewRunTable, SettlementTable,
+    ThreadTable, TogetherTable,
 };
 
 /// What a condition of the merge says.
@@ -30,7 +30,6 @@ pub enum Step {
     NotOpen,
     TitleHolds,
     LabelHolds,
-    OtherHead,
     NoReview,
     NoVerdict,
     Blocked,
@@ -45,8 +44,6 @@ pub enum Step {
 #[derive(Clone, Copy)]
 pub enum Needs {
     Nothing,
-    /// The one that this very run made (ADR-0063).
-    FromThisRun,
     /// One that a comment gives.
     FromAComment,
 }
@@ -88,40 +85,13 @@ pub fn readiness(it: Readiness) -> Step
 pub struct Change {
     /// It is a low-risk update of dependencies.
     low_risk: bool,
-    /// This run asked for a review.
-    reviewed_here: bool,
 }
 
 #[total]
 pub fn needs(it: Change) -> Needs
     ensures { result ≡ specs.needs it }
 {
-    if it.low_risk {
-        return Needs::Nothing;
-    }
-    if it.reviewed_here { Needs::FromThisRun } else { Needs::FromAComment }
-}
-
-/// The review that this run made.
-#[derive(Clone, Copy)]
-pub struct OwnReview {
-    same_head: bool,
-    /// It gave a verdict.
-    given: bool,
-    approves: bool,
-}
-
-#[total]
-pub fn own_review(it: OwnReview) -> Step
-    ensures { result ≡ specs.own_review it }
-{
-    if !it.same_head {
-        return Step::OtherHead;
-    }
-    if !it.given {
-        return Step::NoVerdict;
-    }
-    if it.approves { Step::Pass } else { Step::Blocked }
+    if it.low_risk { Needs::Nothing } else { Needs::FromAComment }
 }
 
 /// A run of the review.
@@ -275,7 +245,6 @@ fn step_name(it: Step) -> &'static str
         Step::NotOpen => "refuse_not_open",
         Step::TitleHolds => "refuse_title_holds",
         Step::LabelHolds => "refuse_label_holds",
-        Step::OtherHead => "refuse_other_head",
         Step::NoReview => "hold_no_review",
         Step::NoVerdict => "hold_no_verdict",
         Step::Blocked => "hold_blocked",
@@ -293,7 +262,6 @@ fn needs_name(it: Needs) -> &'static str
 {
     match it {
         Needs::Nothing => "nothing",
-        Needs::FromThisRun => "own",
         Needs::FromAComment => "posted",
     }
 }
@@ -315,7 +283,6 @@ fn table() -> Vec<u8>
     let mut text = Vec::new();
     push_table::<ReadinessTable>(&mut text);
     push_table::<NeedsTable>(&mut text);
-    push_table::<OwnReviewTable>(&mut text);
     push_table::<ReviewRunTable>(&mut text);
     push_table::<CommentTable>(&mut text);
     push_table::<PostedReviewTable>(&mut text);

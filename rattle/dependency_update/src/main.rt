@@ -1,13 +1,11 @@
-//! Which updates that Dependabot proposes merge without a review, and what the review of the others
-//! comes to.
+//! Which updates that Dependabot proposes merge without a review.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to, over any number of updates, of files and of blockers: an update merges unread only as one
-//! commit that GitHub signed, with nothing but minor and patch versions and nothing but files that
-//! `ci.json` names; and one blocker blocks, whatever the verdict of the reviewer says. `main` is
-//! proved to write `specs.table` and nothing else. `scripts/decisions/dependency_update.tsv` is
-//! that output: `scripts/ci_merge_policy.py`, `scripts/ci_dependabot_review.py` and
-//! `.github/claude-dependabot-review/publish.py` read each decision from there.
+//! to, over any number of updates and of files: an update merges unread only as one commit that
+//! GitHub signed, with nothing but minor and patch versions and nothing but files that `ci.json`
+//! names. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/dependency_update.tsv` is that output, and `scripts/ci_merge_policy.py` reads
+//! each decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -15,9 +13,7 @@ use decision_table::{print, push_table};
 
 mod tables;
 
-use tables::{
-    AdmissionTable, ChangeTable, CommitTable, FileTable, PinTable, UpdateTable, VerdictTable,
-};
+use tables::{ChangeTable, CommitTable, FileTable, UpdateTable};
 
 /// Whether a row counts.
 #[derive(Clone, Copy)]
@@ -30,33 +26,6 @@ pub enum Weight {
 pub enum Risk {
     Low,
     NotLow,
-}
-
-/// Whether the review is asked for, or why it is not.
-#[derive(Clone, Copy)]
-pub enum Admission {
-    NotDependabot,
-    AlreadyMerged,
-    /// The merge is held or refused, whatever the review would say.
-    Held,
-    LowRisk,
-    OpenThread,
-    Review,
-}
-
-/// The version that a pin names, beside the commit that it runs.
-#[derive(Clone, Copy)]
-pub enum Pin {
-    /// GitHub names no commit for it.
-    Unknown,
-    Same,
-    Different,
-}
-
-#[derive(Clone, Copy)]
-pub enum Verdict {
-    Approve,
-    Block,
 }
 
 /// A commit of the pull request.
@@ -149,71 +118,6 @@ pub fn change(it: Change) -> Risk
     }
 }
 
-/// A pull request whose pipeline succeeded.
-#[derive(Clone, Copy)]
-pub struct Request {
-    by_dependabot: bool,
-    already_merged: bool,
-    /// Neither its state nor the word of a person holds the merge.
-    may_merge: bool,
-    low_risk: bool,
-    /// No thread of a reviewer is open.
-    settled: bool,
-}
-
-#[total]
-pub fn admission(it: Request) -> Admission
-    ensures { result ≡ specs.admission it }
-{
-    if !it.by_dependabot {
-        return Admission::NotDependabot;
-    }
-    if it.already_merged {
-        return Admission::AlreadyMerged;
-    }
-    if !it.may_merge {
-        return Admission::Held;
-    }
-    if it.low_risk {
-        return Admission::LowRisk;
-    }
-    if it.settled { Admission::Review } else { Admission::OpenThread }
-}
-
-/// What GitHub says of the version that a pin names.
-#[derive(Clone, Copy)]
-pub struct Reference {
-    /// It names a commit for it.
-    answered: bool,
-    /// That is the commit of the pin.
-    same_commit: bool,
-}
-
-#[total]
-pub fn pin(it: Reference) -> Pin
-    ensures { result ≡ specs.pin it }
-{
-    if !it.answered {
-        return Pin::Unknown;
-    }
-    if it.same_commit { Pin::Same } else { Pin::Different }
-}
-
-/// The answer of the reviewer.
-#[derive(Clone, Copy)]
-pub struct Answer {
-    some_blocker: bool,
-    /// Its field `verdict` says so.
-    approves: bool,
-}
-
-#[total]
-pub fn verdict(it: Answer) -> Verdict
-    ensures { result ≡ specs.verdict it }
-{
-    if it.approves && !it.some_blocker { Verdict::Approve } else { Verdict::Block }
-}
-
 #[total]
 fn weight_name(it: Weight) -> &'static str
     ensures { result.now ≡ specs.weight_name it }
@@ -235,41 +139,6 @@ fn risk_name(it: Risk) -> &'static str
 }
 
 #[total]
-fn admission_name(it: Admission) -> &'static str
-    ensures { result.now ≡ specs.admission_name it }
-{
-    match it {
-        Admission::NotDependabot => "not_dependabot",
-        Admission::AlreadyMerged => "already_merged",
-        Admission::Held => "held",
-        Admission::LowRisk => "low_risk",
-        Admission::OpenThread => "open_thread",
-        Admission::Review => "review",
-    }
-}
-
-#[total]
-fn pin_name(it: Pin) -> &'static str
-    ensures { result.now ≡ specs.pin_name it }
-{
-    match it {
-        Pin::Unknown => "unknown",
-        Pin::Same => "same",
-        Pin::Different => "different",
-    }
-}
-
-#[total]
-fn verdict_name(it: Verdict) -> &'static str
-    ensures { result.now ≡ specs.verdict_name it }
-{
-    match it {
-        Verdict::Approve => "approve",
-        Verdict::Block => "block",
-    }
-}
-
-#[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
@@ -278,9 +147,6 @@ fn table() -> Vec<u8>
     push_table::<UpdateTable>(&mut text);
     push_table::<FileTable>(&mut text);
     push_table::<ChangeTable>(&mut text);
-    push_table::<AdmissionTable>(&mut text);
-    push_table::<PinTable>(&mut text);
-    push_table::<VerdictTable>(&mut text);
     text
 }
 
