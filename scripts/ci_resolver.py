@@ -253,12 +253,18 @@ def _open_for_merge(pr):
     step("merge_gate", "readiness", **_readiness(pr))
 
 
+def _needs_no_review(pr, merge, api, repository):
+    """Whether the files that the merge made last gives main are those of a low-risk update."""
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api, merge.gives_main))
+    return needs == "nothing"
+
+
 def _merge_open_pr(pr, merge, api, repository):
     head = merge.run["head_sha"]
     _open_for_merge(pr)
     is_proved(merge)
-    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api, merge.gives_main))
-    if needs == "nothing":
+    without_review = _needs_no_review(pr, merge, api, repository)
+    if without_review:
         print("post-merge: low-risk dependency update, no review required")
     else:
         review_approves(pr, head, api, merge.git())
@@ -268,6 +274,9 @@ def _merge_open_pr(pr, merge, api, repository):
     _open_for_merge(pr)
     # Main can have moved meanwhile, and the merge does not pin it either.
     is_proved(merge)
+    # What a review read is a change of the head. What needs none is what this merge gives main.
+    if without_review and not _needs_no_review(pr, merge, api, repository):
+        review_approves(pr, head, api, merge.git())
     result = api.request(
         "PUT",
         f"/repos/{repository}/pulls/{pr['number']}/merge",
