@@ -476,7 +476,7 @@ jobs:
 
 
           def _passed_over(budget_skipped, budget_ended_well, input_skipped):
-              """Whether a run of the review made none on purpose, and so says nothing of the head: a
+              """Whether an attempt of a run made no review on purpose, and so says nothing of the head: a
               function of three facts and of nothing else, so a proved table can take its place (ADR-0065).
 
               budget_skipped     GitHub skipped the job of the budget: a fork asked, or no pull request
@@ -486,31 +486,42 @@ jobs:
               return budget_skipped or (budget_ended_well and input_skipped)
 
 
-          def _answer_of(run, prefix, api):
-              """What the last attempt of a review says of its head: None when it made no review on
-              purpose, else its verdict (`approve`, `block`, or None when it gave none) and the commit
-              its diff starts at. The verdict is the step GitHub marks in success, which only the
-              workflow file of the default branch names; no comment is read."""
-              last = {}
-              for job in api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"):
-                  name = VERDICT_JOB if job["name"].startswith(VERDICT_JOB) else job["name"]
-                  if name not in last or job["run_attempt"] > last[name]["run_attempt"]:
-                      last[name] = job
-              ended = {name: job.get("conclusion") for name, job in last.items()}
-              if _passed_over(
-                  budget_skipped=ended.get(BUDGET_JOB) == "skipped",
-                  budget_ended_well=ended.get(BUDGET_JOB) == "success",
-                  input_skipped=ended.get(INPUT_JOB) == "skipped",
-              ):
-                  return None
-              # The job of the verdict needs every other one, so each attempt that gives a verdict runs it.
-              job = last.get(VERDICT_JOB, {})
-              if job.get("run_attempt") != run["run_attempt"]:
-                  return None, None
+          def _verdict_said(job):
+              """What the job of the verdict says: `approve`, `block`, or None when it gave none, and the
+              commit its diff starts at. The verdict is the step GitHub marks in success, which only
+              the workflow file of the default branch names; no comment is read."""
               said = {step.get("name") for step in job.get("steps") or [] if step.get("conclusion") == "success"}
               found = [word for word in ("approve", "block") if f"Verdict {word}" in said]
-              base = VERDICT_BASE.fullmatch(job["name"])
+              base = VERDICT_BASE.fullmatch(job.get("name", ""))
               return (found[0] if len(found) == 1 else None), (base[1] if base else None)
+
+
+          def _answer_of(run, prefix, api):
+              """The last review a run made of its head: when it started, its verdict and the commit its
+              diff starts at; None when it made none. A run started again is one more attempt of the same
+              run. One that was passed over says nothing, so the review before it still stands."""
+              attempts = {}
+              for job in api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"):
+                  name = VERDICT_JOB if job["name"].startswith(VERDICT_JOB) else job["name"]
+                  attempts.setdefault(job["run_attempt"], {})[name] = job
+              for number in range(max([run["run_attempt"], *attempts]), 0, -1):
+                  jobs = attempts.get(number, {})
+                  ended = {name: job.get("conclusion") for name, job in jobs.items()}
+                  if not _passed_over(
+                      budget_skipped=ended.get(BUDGET_JOB) == "skipped",
+                      budget_ended_well=ended.get(BUDGET_JOB) == "success",
+                      input_skipped=ended.get(INPUT_JOB) == "skipped",
+                  ):
+                      return _started(run, number, prefix, api), *_verdict_said(jobs.get(VERDICT_JOB, {}))
+              return None
+
+
+          def _started(run, number, prefix, api):
+              """When this attempt of the run started. GitHub gives a run the start of its newest one.
+              source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt"""
+              if number == run["run_attempt"]:
+                  return run["run_started_at"]
+              return api.request("GET", f"{prefix}/actions/runs/{run['id']}/attempts/{number}")["run_started_at"]
 
 
           def _review_hold(running, made, answered, same_base, approves):
@@ -535,8 +546,8 @@ jobs:
 
 
           def _last_answers(runs, prefix, api):
-              """What the last review of a head says: of the last run created that was not passed over,
-              and of the last one started, which is another one when an older run was started again."""
+              """What the last review of a head says: the last one of the last run created that made any,
+              and the one started last, which is another when an older run was started again."""
               known = {}
 
               def answer(run):
@@ -544,12 +555,17 @@ jobs:
                       known[run["id"]] = _answer_of(run, prefix, api)
                   return known[run["id"]]
 
-              orders = (lambda run: run["id"], lambda run: (run["run_started_at"], run["id"]))
-              lasts = [
-                  next((run["id"] for run in sorted(runs, key=order, reverse=True) if answer(run)), None)
-                  for order in orders
-              ]
-              return [known[run] for run in dict.fromkeys(lasts) if run is not None]
+              created = next(filter(answer, sorted(runs, key=lambda run: run["id"], reverse=True)), None)
+              if created is None:
+                  return []
+              started = created
+              for run in sorted(runs, key=lambda run: run["run_started_at"], reverse=True):
+                  # No review of a run started after its newest attempt: from here on they are all older.
+                  if run["run_started_at"] < answer(started)[0]:
+                      break
+                  if answer(run) and answer(run)[0] > answer(started)[0]:
+                      started = run
+              return [known[run_id][1:] for run_id in dict.fromkeys((created["id"], started["id"]))]
 
 
           def _review_approves(pr, head, repository, api, git):

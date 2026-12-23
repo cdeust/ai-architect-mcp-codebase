@@ -68,7 +68,8 @@ def reason(file: str, why: str) -> str:
 def decide(file: str, pull: Record | None, reviews: list[Record], head: str) -> Record:
     """What the workflow is told of this request, from the pull request and the reviews that were made of it."""
     cap, label = REVIEWS[file]["cap"], REVIEWS[file]["label"]
-    made = sorted(reviews, key=lambda run: (run["created_at"], run["id"]))
+    # A run started again reviews again: what orders the reviews is when each was made, not when its run was created.
+    made = sorted(reviews, key=lambda run: (run["reviewed_at"], run["id"]))
     asked = pull is not None and label is not None and label in pull["labels"]
     why = decisions.admission(
         pull_found=pull is not None,
@@ -95,7 +96,8 @@ def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
         for run in runs_module.review_runs(gh, repo, file, pull["created_at"])
         if run["id"] != run_id and run["branch"] == pull["branch"]
     ]
-    return decide(file, pull, [run for run in runs if runs_module.ran_the_model(gh, repo, file, run)], head)
+    dated = [{**run, "reviewed_at": runs_module.ran_the_model(gh, repo, file, run)} for run in runs]
+    return decide(file, pull, [run for run in dated if run["reviewed_at"]], head)
 
 
 def main() -> int:

@@ -32,7 +32,7 @@ def run(run_id=100, head=HEAD, branch=BRANCH, **changes):
         "id": run_id, "event": "workflow_run", "status": "completed", "conclusion": "success", "head_branch": "main",
         "head_sha": "f" * 40, "path": ".github/workflows/claude-review.yml", "name": f"PR Review {branch} {head}",
         "display_title": f"PR Review {branch} {head}", "created_at": "2026-12-02T00:00:00Z", "run_attempt": 1,
-        "run_started_at": f"2026-12-02T00:00:00.{run_id:06d}Z",
+        "run_started_at": f"2026-12-02T00:{run_id // 60 % 60:02d}:{run_id % 60:02d}Z",
     }
     return {**row, **changes}
 
@@ -64,10 +64,17 @@ def verdict_job(*said, attempt=1, name=None, base=BASE):
 
 
 class FakeApi:
-    """The runs of the review and their jobs; any other endpoint fails the test, a list of comments first of all."""
+    """The runs of the review, their jobs and when their attempts started; any other endpoint fails the test, a list of
+    comments first of all."""
 
-    def __init__(self, runs, jobs):
+    def __init__(self, runs, jobs, started=None):
         self.runs, self.jobs, self.searches, self.read = runs, jobs, [], []
+        self.started = started or {}
+
+    def request(self, method, path):
+        run_id, _, attempt = path.partition("/actions/runs/")[2].partition("/attempts/")
+        assert method == "GET" and attempt, path
+        return {"run_started_at": self.started[int(run_id), int(attempt)]}
 
     def records(self, path, key=None):
         url = urlsplit(path)
@@ -84,15 +91,15 @@ class FakeApi:
 
 
 class ReviewDictatesMergeTests(unittest.TestCase):
-    def check(self, runs, jobs):
-        api = FakeApi(runs, jobs)
+    def check(self, runs, jobs, started=None):
+        api = FakeApi(runs, jobs, started)
         resolver()["_review_approves"](PR, HEAD, REPO, api, SimpleNamespace(start={HEAD: BASE}.get))
         return api
 
-    def held(self, runs, jobs, fragment, start=BASE):
+    def held(self, runs, jobs, fragment, start=BASE, started=None):
         ns, git = resolver(), SimpleNamespace(start={HEAD: start}.get)
         with self.assertRaises(ns["PostMergeError"]) as caught:
-            ns["_review_approves"](PR, HEAD, REPO, FakeApi(runs, jobs), git)
+            ns["_review_approves"](PR, HEAD, REPO, FakeApi(runs, jobs, started), git)
         self.assertIn(fragment, str(caught.exception))
 
     def test_approve_on_this_head_allows_the_merge(self):
@@ -170,7 +177,8 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         for jobs, why in (([], NO_VERDICT), ([verdict_job("approve", attempt=2, base="d" * 40)], OTHER_BASE)):
             self.held([again, run(101)], {100: [*first, *jobs], 101: first}, why)
         self.held([again, run(101)], {100: [verdict_job("approve", attempt=2)], 101: []}, NO_VERDICT)
-        api = self.check([again, run(101)], {100: [*first, *passed_over(attempt=2)], 101: first})
+        started = {(100, 1): "2026-12-02T00:00:00Z"}
+        api = self.check([again, run(101)], {100: [*first, *passed_over(attempt=2)], 101: first}, started)
         self.assertEqual(sorted(api.read), [100, 101], "the jobs of a run are asked for once")
 
     def test_the_last_attempt_of_a_run_decides(self):
@@ -181,6 +189,90 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         # The second attempt gave none: GitHub skipped the job, or cancelled the run before it was there.
         self.held([again], {100: [first, job("Claude review budget"), job(RAW, "skipped", 2)]}, NO_VERDICT)
         self.held([again], {100: [first, job("Claude review budget", "cancelled", 2)]}, NO_VERDICT)
+
+    def test_an_attempt_passed_over_leaves_what_the_run_said_before(self):
+        # Run 100 approves and run 101, asked with the label, blocks. The label is taken off and 101 is started again:
+        # its budget finds a head already reviewed.
+        again = run(101, run_attempt=2, run_started_at="2026-12-03T00:00:00Z")
+        started = {(101, 1): "2026-12-02T01:00:00Z", (101, 2): "2026-12-02T02:00:00Z"}
+        approve, block, over = [verdict_job("approve")], [verdict_job("block")], passed_over(attempt=2)
+        fork = [job("Claude review budget", "skipped", 2)]
+        for name, last in {"by its budget": over, "asked by a fork": fork}.items():
+            with self.subTest(name):
+                self.held([run(100), again], {100: approve, 101: [*block, *last]}, "verdict is block", started=started)
+                self.held([run(100), again], {100: approve, 101: [*last, *block]}, "verdict is block", started=started)
+                self.check([run(100), again], {100: block, 101: [*approve, *last]}, started)
+        # What stands is the attempt before: its verdict, the diff it read, and that it gave none.
+        other = [verdict_job("approve", base="d" * 40)]
+        self.held([run(100), again], {100: approve, 101: [*other, *over]}, OTHER_BASE, started=started)
+        failed = [job("Claude review budget"), job("Claude review input", "failure")]
+        self.held([run(100), again], {100: approve, 101: [*failed, *over]}, NO_VERDICT, started=started)
+        # Started again and reviewed again, it says the last thing; and none made is none.
+        self.check([run(100), again], {100: approve, 101: [*block, verdict_job("approve", attempt=2)]})
+        self.check([run(100), again], {100: approve, 101: [*passed_over(), *over]})
+        self.held([again], {101: [*passed_over(), *over]}, "no Claude review ran")
+
+    def test_any_number_of_attempts_passed_over_leaves_the_last_review(self):
+        for count in (1, 40):
+            again = run(101, run_attempt=count + 1, run_started_at="2026-12-03T00:00:00Z")
+            started = {(101, 1): "2026-12-02T01:00:00Z"}
+            over = [one for n in range(count) for one in passed_over(attempt=n + 2)]
+            with self.subTest(count=count):
+                jobs = {100: [verdict_job("approve")], 101: [verdict_job("block"), *over]}
+                self.held([run(100), again], jobs, "verdict is block", started=started)
+
+    def test_the_review_started_last_is_not_the_run_started_last(self):
+        # Run 101 approves; run 100 is started again and blocks; then 101 is started again and passed over.
+        older = run(100, run_attempt=2, run_started_at="2026-12-03T00:00:00Z")
+        newer = run(101, run_attempt=2, run_started_at="2026-12-04T00:00:00Z")
+        started = {(101, 1): "2026-12-02T01:00:00Z"}
+        approve, over = [verdict_job("approve")], passed_over(attempt=2)
+        jobs = {100: [*approve, verdict_job("block", attempt=2)], 101: [*approve, *over]}
+        self.held([older, newer], jobs, "verdict is block", started=started)
+        # Run 100 blocked before run 101 approved: starting it again only to be passed over does not make it the last.
+        self.check([older, run(101)], {100: [verdict_job("block"), *over], 101: approve}, {(100, 1): "2026-12-02T00:00:00Z"})
+
+    def test_an_attempt_that_starts_while_the_runs_are_read_is_no_approval(self):
+        # The run had ended when GitHub listed it, and was started again before its jobs were read.
+        jobs = [verdict_job("approve"), job("Claude review budget", None, 2)]
+        self.held([run()], {100: jobs}, NO_VERDICT, started={(100, 2): "2026-12-03T00:00:00Z"})
+
+    def test_the_runs_older_than_the_last_review_are_not_read(self):
+        runs = [run(200 + n) for n in range(40)]
+        self.assertEqual(self.check(runs, {239: [verdict_job("approve")]}).read, [239])
+
+    def merges(self, ns, history):
+        """Whether the resolver merges after these attempts, each a run and what it did, one a minute."""
+        jobs, started = {}, {}
+        for minute, (run_id, did) in enumerate(history):
+            attempt = sum(1 for known, _ in started if known == run_id) + 1
+            started[run_id, attempt] = f"2026-12-02T00:{minute:02d}:00Z"
+            none = [job("Claude review budget", attempt=attempt)]
+            made = {"over": passed_over(attempt), "none": none}.get(did) or [verdict_job(did, attempt=attempt)]
+            jobs.setdefault(run_id, []).extend(made)
+        newest = dict(sorted(started))  # the number of the last attempt of each run
+        rows = [run(one, run_attempt=n, run_started_at=started[one, n]) for one, n in newest.items()]
+        try:
+            ns["_review_approves"](PR, HEAD, REPO, FakeApi(rows, jobs, started), SimpleNamespace(start={HEAD: BASE}.get))
+        except ns["PostMergeError"]:
+            return False
+        return True
+
+    def test_every_history_of_four_attempts(self):
+        """The head merges when the review made last and the last review of the last run that made one both approve,
+        whatever was passed over, before, between or after."""
+        ns = resolver()
+        shapes = [[]]
+        for _ in range(4):
+            # An attempt is of a run already there, or of the next one.
+            shapes = [[*shape, one] for shape in shapes for one in range(100, max(shape, default=99) + 2)]
+            for shape, did in product(shapes, product(("approve", "block", "none", "over"), repeat=len(shapes[0]))):
+                history = list(zip(shape, did))
+                made = [one for one in history if one[1] != "over"]
+                of_last_run = [what for run_id, what in made if run_id == max(made)[0]]
+                expected = made != [] and made[-1][1] == "approve" and of_last_run[-1] == "approve"
+                if self.merges(ns, history) != expected:
+                    self.fail(f"{history}: merged is not {expected}")
 
     def test_two_verdicts_at_once_are_none(self):
         self.held([run()], {100: [verdict_job("approve", "block")]}, NO_VERDICT)

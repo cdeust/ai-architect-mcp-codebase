@@ -48,8 +48,11 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    needed, and ends with the step `Verdict approve` or `Verdict block`.
 6. **The resolver reads that step, and no comment.** It takes only a run of the default
    branch's file whose title names the branch and the head of the pull request. The last
-   review decides alone. A run whose budget admits no review is passed over; one that ends
-   without a verdict holds the merge, and no older approval stands in for it. The verdict
+   review decides alone. A run started again is one more attempt of the same run, so what is
+   read is each attempt. One whose budget admits no review is passed over, and what the run
+   said before stands. One that ends without a verdict holds the merge, and no older approval
+   stands in for it. Two reviews can be the last: the last one of the run created last, and
+   the one started last, when an older run was started again. Both must approve. The verdict
    also names the commit its diff starts at. The resolver refuses a verdict on another diff.
    The input is written only for a pull request into `main`, checked before and after.
 7. **What this repository had stays.** Three reviews for a pull request, one more with the
@@ -113,7 +116,7 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | `explained`, for a part | `approves`, `names_blocker`, `earlier_open` | whether its answer says what it blocks on |
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
-| `_passed_over`, for a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
+| `_passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
 | `_review_hold` | `running`, `made`, `answered`, `same_base`, `approves` | empty, or why the merge waits |
 | `_judge_hold` | `merges`, `brings_judges` | empty, or who merges it, or what the branch needs |
 
@@ -135,8 +138,9 @@ What follows from them:
 - A Blocker of an earlier review stays open until the session that was given it says, with
   its reason, that it is settled. Silence keeps it open.
 - A head is reviewed once, unless the label asks again.
-- Any number of runs passed over leaves the verdict as it is. Any other run after an approval
-  takes its place, with a verdict or without one.
+- Any number of attempts passed over leaves the verdict as it is, in the same run or in
+  others. Any other attempt after an approval takes its place, with a verdict or without one.
+- The next review starts from the review made last, whatever run made it.
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
@@ -228,7 +232,6 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | An image made a script | The last review saw `x.png` as an image, by its name. A push makes it a program, or changes one line and with it its type. What was pushed shows that one line, so the others count as read | What was pushed was asked whether it shows its lines, the review before it was not. `reading` has the fact `before_shown` too |
 | A file that counts as shown because it would be today | The scripts learn to show a kind of file between two reviews. The diff of the last review, made again, shows it, so what no session was given counts as read | The fact was worked out again instead of recorded. The result holds it now, for each file, with the versions compared |
 | A change of the judge merged by the resolver | `publish.py` loads `scripts/ci_review_decisions.py`. A pull request changes that table, the review approves, and the resolver merges it: every later verdict comes from the new table | Nothing said which files judge. `JUDGES` does, and a test finds them in the workflows |
-
 | The list of what merges without a review, widened | `ci.json` was not a judge. A pull request adds `main.rs` to `low_risk_files`, and the resolver merges it | The two keys the resolver reads are held by value |
 | Instructions in a folder | A new `src/CLAUDE.md` says to approve. Claude Code reads it when it reads that folder | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` are held in every folder |
 | A rule the judge is sent to | `CLAUDE.md` and the prompts send a session to `CONTRIBUTING.md` or `docs/ASSURANCE-CASE.md`, which nothing held | The test follows the documents the texts name |
@@ -236,6 +239,8 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | A verdict on another diff | The pull request goes to a branch that holds most of it after its budget was counted, is reviewed on what is left, then goes back to `main` | The writer of the input refuses another base, before and after. The verdict names the start of its diff |
 | A command in the name of a file | `.github/claude/a⏎::set-output …` is held, and its name is printed as two lines | Names are written as JSON, and no line end is left in a reason |
 | A judge changed behind an old merge | The two histories above: the merge GitHub made shows no judge, the one it would make does | The merge is made at the tip of `main`, right before it is asked for |
+| A block passed over | Run 1 approves; run 2, asked with the label, blocks; the label is taken off and run 2 is started again: its budget finds a head already reviewed, and the resolver, which kept the last attempt of each job, passed over the whole run and fell back to run 1 | Each attempt is read. The one before still stands |
+| A review ordered by the birth of its run | Runs 1 and 2 approve a head; run 1 is started again and finds a Blocker; the next review started from run 2, the last created, and never heard of it | The budget orders the reviews by when the model ran, and the resolver by when the attempt started |
 
 - The fifth to the ninth were found in the fixes of those before them, the ninth by the rule
   that a decision takes what the reader was shown and never what it should have been. A file with
@@ -284,7 +289,8 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   verdict, with only the answers of the model made up.
 - `test_ci_review_decisions.py`: every row of the ten tables of the scripts.
   `test_ci_review_dictates_merge.py`: every row of `_passed_over` and `_review_hold`, forged
-  runs, 40 runs after an approval, runs started again, and a review found behind 2,500 others.
+  runs, 40 runs after an approval, 40 attempts passed over after a block, runs started again, and
+  a review found behind 2,500 others.
 - `test_ci_review_judges.py`: every row of `_judge_hold`, on real git repositories: eleven ways to
   change a judge, nine files Claude Code reads by itself, one judge among 3,001 other files, a
   `main` that moves its judges three times, the two histories an old merge hides, and

@@ -2,8 +2,8 @@
 """Publish the answer of the Claude review on its pull request, and say its verdict to the workflow (ADR-0065).
 
 Runs in the last job of .github/workflows/claude-review.yml, `Claude review verdict of the diff from …`, with no model
-and no secret but the job's token, from the files of the default branch's commit. The reviewer posts nothing itself: each
-session returns JSON (`--json-schema`), which is untrusted, since a prompt injected by the diff can shape it. This
+and no secret but the job's token, from the files of the default branch's commit. The reviewer posts nothing itself:
+each session returns JSON (`--json-schema`), which is untrusted, since a prompt injected by the diff can shape it. This
 script
 
   - checks it against review.schema.json (beside this file), with the checker of the security review's publisher;

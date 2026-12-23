@@ -50,9 +50,9 @@ def run(run_id, head, branch=BRANCH, title="PR Review", file=FILE, **changes):
     return {**row, **changes}
 
 
-def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="PR Review"):
+def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="PR Review", at="2026-12-02T00:00:00Z"):
     steps = [{"name": "Checkout", "conclusion": "success"}, {"name": step, "conclusion": outcome}]
-    return {"name": f"{name} ({part} of {count})", "run_attempt": attempt, "steps": steps}
+    return {"name": f"{name} ({part} of {count})", "run_attempt": attempt, "started_at": at, "steps": steps}
 
 
 class FakeGitHub:
@@ -136,6 +136,21 @@ class BudgetTests(unittest.TestCase):
         runs = [run(1, "1" * 40), run(2, "2" * 40), run(3, "3" * 40), run(4, "4" * 40)]
         out = self.budget(FakeGitHub([pull()], runs, jobs))
         self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
+
+    def test_the_newest_review_is_the_one_made_last_whatever_run_made_it(self):
+        # Runs 1 and 2 reviewed the same head, the second with the label. Then run 1 was started again and reviewed it.
+        early, late = "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z"
+        first, again = session(at="2026-12-02T00:00:01Z"), session(attempt=2, at=late)
+        for jobs, newest in (
+            ([first, again], [1, 2]),
+            ([first, session(outcome="skipped", attempt=2, at=late)], [2, 1]),
+            # An attempt that runs one part again lists the others as they were.
+            ([session(1, 2, at="2026-12-02T00:00:01Z"), session(1, 2, attempt=2, at="2026-12-02T00:00:01Z"),
+              session(2, 2, attempt=2, at=late)], [1, 2]),
+        ):
+            github = FakeGitHub([pull()], [run(1, OLD, run_attempt=2), run(2, OLD)], {1: jobs, 2: [session(at=early)]})
+            with self.subTest(newest=newest):
+                self.assertEqual([one["run"] for one in json.loads(self.budget(github)["reviews"])], newest)
 
     def test_no_run_a_pull_request_can_make_counts(self):
         forged = [
