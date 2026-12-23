@@ -301,10 +301,13 @@ and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries
   `test_ci_held_merge_is_not_a_failure.py` fail.
 - A Pipeline that ran before this change has no job `proof`. The resolver doesn't merge on it: the
   pull request needs a new run, which its next push starts.
-- `scripts/ci_rattle.sh`, `scripts/proof_inputs.py` and the workflows run in the version of the pull
-  request, as every check does. A pull request that rewrites them can make its own run green. So a
-  change of one of these files has to wait for the owner. ADR-0065, on a branch of its own, holds
-  that list of files. Until it has these, only the review stands between such a change and `main`.
+- What proves a pull request runs in its own version, as every check does. One that rewrites it can
+  make its own run green, so a change of one of these files has to wait for the owner:
+  `rattle-proof.yml`, `pipeline.yml` and `pipeline-post-merge.yml` in `.github/workflows/`; the
+  files of `JUDGING` in `scripts/proof_record.py`; the resolver, which is `ci_resolver.py`,
+  `ci_merge_policy.py`, `ci_github.py` and `ci_steps.py` in `scripts/`; and `scripts/decisions/`. The
+  list that the resolver holds a merge for is that of ADR-0065. Where a file is not on it, only the
+  review stands between such a change and `main`.
 - A new program needs a `BUILD.bazel` with the text of `build_file` in `scripts/proof_inputs.py`.
   A new version of Rattle needs a new `MODULE.bazel.lock`, and its digest there.
 
