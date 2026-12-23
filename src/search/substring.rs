@@ -6,12 +6,10 @@
 // alone. It is the v1 ranking, kept so a graph without a search index still
 // answers.
 
-use super::enrichment::{
-    decode_row, lookup_community, lookup_processes, return_clause, BoostWeights, RankBoosts,
-};
-use super::qualified_name::file_path_of;
+use super::binding::symbol;
+use super::enrichment::{decode_row, return_clause, BoostWeights, RankBoosts};
 use super::{sort_and_truncate, SearchOptions, SearchResult, SEARCHABLE_LABELS};
-use crate::graph_store::GraphStore;
+use crate::graph_store::{GraphStore, Memberships};
 
 /// Boost weights for the fallback path, which scores overlap in 0..1.
 const SUBSTRING_WEIGHTS: BoostWeights = BoostWeights {
@@ -19,110 +17,89 @@ const SUBSTRING_WEIGHTS: BoostWeights = BoostWeights {
     per_process: 0.05,
 };
 
-pub(super) fn search_substring(
-    store: &GraphStore,
-    terms: &[&str],
-    options: &SearchOptions,
-) -> Result<Vec<SearchResult>, String> {
-    let boosts = RankBoosts::load(store);
-    let mut results: Vec<SearchResult> = Vec::new();
-
-    for &label in SEARCHABLE_LABELS {
-        if let Some(ref filter) = options.label_filter {
-            if !filter.eq_ignore_ascii_case(label) {
-                continue;
-            }
-        }
-        for c in fetch_candidates(store, label)? {
-            let score = score_candidate(&c, terms, &boosts);
-            if score < options.min_score {
-                continue;
-            }
-            results.push(SearchResult {
-                qualified_name: c.qualified_name,
-                name: c.name,
-                label: label.to_string(),
-                file_path: c.file_path,
-                score,
-                community_id: c.community_id,
-                process_names: c.process_names,
-                start_line: c.start_line,
-                end_line: c.end_line,
-            });
-        }
-    }
-
-    sort_and_truncate(&mut results, options.limit);
-    Ok(results)
-}
+/// Every symbol of the graph, read once for all the queries of a search. This path has no retriever to narrow
+/// the candidates, so each query scores each symbol.
+pub(super) struct Corpus(Vec<Candidate>);
 
 struct Candidate {
-    qualified_name: String,
-    name: String,
-    file_path: String,
-    community_id: Option<String>,
-    process_names: Vec<String>,
-    start_line: Option<u64>,
-    end_line: Option<u64>,
+    /// The answer for this symbol, with its boost in the place of the score.
+    symbol: SearchResult,
+    name_lower: String,
+    qn_lower: String,
 }
 
-/// Every node of `label`, decoded and enriched. Unlike the hybrid path this
-/// scans the whole label — the substring scorer has no retriever to narrow the
-/// candidate set for it.
-fn fetch_candidates(store: &GraphStore, label: &str) -> Result<Vec<Candidate>, String> {
-    let (clause, has_lines) = return_clause(label);
-    let qr = store.execute_query(&format!("MATCH (n:{label}) RETURN {clause}"))?;
-
-    let mut candidates = Vec::new();
-    for row in &qr.rows {
-        let Some(node) = decode_row(row, has_lines) else {
-            continue;
-        };
-        candidates.push(Candidate {
-            file_path: file_path_of(&node.qualified_name).to_string(),
-            community_id: lookup_community(store, label, &node.id),
-            process_names: lookup_processes(store, label, &node.id),
-            qualified_name: node.qualified_name,
-            name: node.name,
-            start_line: node.start_line,
-            end_line: node.end_line,
-        });
-    }
-    Ok(candidates)
-}
-
-fn score_candidate(c: &Candidate, terms: &[&str], boosts: &RankBoosts) -> f64 {
-    let name_lower = c.name.to_lowercase();
-    let qn_lower = c.qualified_name.to_lowercase();
-
-    let mut best_term_score: f64 = 0.0;
-    for &term in terms {
-        let ts = term_score(term, &name_lower, &qn_lower);
-        if ts > best_term_score {
-            best_term_score = ts;
+impl Corpus {
+    pub(super) fn read(store: &GraphStore, options: &SearchOptions) -> Result<Self, String> {
+        let boosts = RankBoosts::load(store);
+        let mut out = Vec::new();
+        for &label in SEARCHABLE_LABELS {
+            let filter = options.label_filter.as_deref();
+            if filter.is_some_and(|f| !f.eq_ignore_ascii_case(label)) {
+                continue;
+            }
+            let (clause, has_lines) = return_clause(label);
+            let answer = store.execute_query(&format!("MATCH (n:{label}) RETURN {clause}"))?;
+            let memberships = Memberships::load(store, label, None);
+            for row in &answer.rows {
+                let Some(node) = decode_row(row, has_lines) else {
+                    continue;
+                };
+                let mut symbol = symbol(node, label, &memberships);
+                let community = symbol.community_id.as_deref();
+                symbol.score =
+                    boosts.boost_for(&symbol.qualified_name, community, &SUBSTRING_WEIGHTS);
+                out.push(Candidate {
+                    name_lower: symbol.name.to_lowercase(),
+                    qn_lower: symbol.qualified_name.to_lowercase(),
+                    symbol,
+                });
+            }
         }
+        Ok(Self(out))
     }
 
-    if best_term_score == 0.0 {
-        return 0.0;
+    pub(super) fn search(&self, query: &str, options: &SearchOptions) -> Vec<SearchResult> {
+        let query = query.to_lowercase();
+        let terms: Vec<&str> = query.split_whitespace().collect();
+        let mut results = Vec::new();
+        for candidate in &self.0 {
+            let score = candidate.score(&terms);
+            if score > 0.0 && score >= options.min_score {
+                let symbol = candidate.symbol.clone();
+                results.push(SearchResult { score, ..symbol });
+            }
+        }
+        sort_and_truncate(&mut results, options.limit);
+        results
     }
 
-    let all_match = terms
-        .iter()
-        .all(|t| qn_lower.contains(t) || name_lower.contains(t));
-    let multi_bonus = if all_match && terms.len() > 1 {
-        0.1
-    } else {
-        0.0
-    };
+    pub(super) fn count(&self, query: &str) -> usize {
+        let query = query.to_lowercase();
+        let terms: Vec<&str> = query.split_whitespace().collect();
+        self.0.iter().filter(|c| c.score(&terms) > 0.0).count()
+    }
+}
 
-    let boost = boosts.boost_for(
-        &c.qualified_name,
-        c.community_id.as_deref(),
-        &SUBSTRING_WEIGHTS,
-    );
-
-    (best_term_score + multi_bonus + boost).min(1.0)
+impl Candidate {
+    /// Zero when no term matches, whatever the boost.
+    fn score(&self, terms: &[&str]) -> f64 {
+        let best = terms
+            .iter()
+            .map(|term| term_score(term, &self.name_lower, &self.qn_lower))
+            .fold(0.0, f64::max);
+        if best == 0.0 {
+            return 0.0;
+        }
+        let all_match = terms
+            .iter()
+            .all(|t| self.qn_lower.contains(t) || self.name_lower.contains(t));
+        let multi_bonus = if all_match && terms.len() > 1 {
+            0.1
+        } else {
+            0.0
+        };
+        (best + multi_bonus + self.symbol.score).min(1.0)
+    }
 }
 
 fn term_score(term: &str, name_lower: &str, qn_lower: &str) -> f64 {

@@ -6,75 +6,62 @@
 //! offset could reach row 501.
 
 use super::*;
-use crate::graph_store::{GraphStore, QueryResult, NODE_FUNCTION};
+use crate::graph_store::{GraphStore, NODE_FUNCTION};
 
 const N: usize = QUERY_GRAPH_ROW_LIMIT;
 
-/// Pages `rows` (already fetched by the engine) as `run_gated_cypher` does.
-fn page_of(mut rows: Vec<Vec<String>>, offset: u64, limit_injected: bool) -> Value {
-    let row_limit_reached = limit_injected && clip_probe_row(&mut rows, offset);
-    let qr = QueryResult {
-        columns: vec!["n.id".to_string()],
-        rows,
-    };
-    paged_query_response(
-        &qr,
-        QueryPageMeta {
-            offset,
-            elapsed_ms: 0,
-            order_stable: true,
-            limit_injected,
-            row_limit_reached,
-        },
-    )
-}
-
-fn rows(count: usize) -> Vec<Vec<String>> {
-    (0..count).map(|i| vec![format!("f{i:04}")]).collect()
-}
-
 #[test]
 fn an_injected_limit_that_cuts_the_result_reports_truncated() {
-    // The engine answered the probe: N + 1 rows came back for LIMIT N + 1.
-    let page = page_of(rows(N + 1), 0, true);
+    let (_dir, graph) = seeded_graph("row_limit_cut", 2 * N);
+    let query = "MATCH (n:Function) RETURN n.id ORDER BY n.id";
+    let page = query_page(&graph, query, 0);
     assert_eq!(page["truncated"], json!(true), "{page}");
     assert_eq!(page["returned_count"], json!(N));
     assert_eq!(page["rows"].as_array().map(Vec::len), Some(N));
     assert_eq!(page["row_limit"], json!(N));
     assert_eq!(page["next_offset"], json!(N));
     assert_eq!(page["limit_injected"], json!(true));
-}
 
-#[test]
-fn a_result_of_exactly_the_row_limit_is_not_truncated() {
-    let page = page_of(rows(N), 0, true);
-    assert_eq!(page["truncated"], json!(false), "{page}");
-    assert_eq!(page["total_count"], json!(N));
-    assert_eq!(page["row_limit"], json!(N));
-    assert!(page.get("next_offset").is_none(), "{page}");
-}
-
-#[test]
-fn the_probe_window_follows_the_offset() {
-    // Page 2 of a 2N-row result: LIMIT offset + N + 1 returned 2N rows, so the
-    // window [N, 2N) is complete and nothing follows it.
-    let page = page_of(rows(2 * N), N as u64, true);
+    // Page 2 of a 2N-row result is complete and nothing follows it.
+    let page = query_page(&graph, query, N as u64);
     assert_eq!(page["truncated"], json!(false), "{page}");
     assert_eq!(page["returned_count"], json!(N));
+    assert_eq!(page["total_count"], json!(2 * N));
     assert!(page.get("next_offset").is_none());
-    assert_eq!(injected_fetch_limit(N as u64), 2 * N as u64 + 1);
-}
 
-#[test]
-fn a_caller_limit_is_not_reported_as_truncated() {
+    // A SKIP of the caller is part of the result, not of the page.
+    let mine = query_page(&graph, &format!("{query} SKIP 10"), N as u64);
+    assert_eq!(mine["rows"][0][0], json!(format!("f{:04}", N + 10)));
+    assert_eq!(mine["total_count"], json!(2 * N - 10), "{mine}");
+
     // The caller declared LIMIT N + 1: that bound is theirs, every row it
     // admits is returned, and no probe row is dropped.
-    let page = page_of(rows(N + 1), 0, false);
+    let page = query_page(&graph, &format!("{query} LIMIT {}", N + 1), 0);
     assert_eq!(page["truncated"], json!(false), "{page}");
     assert_eq!(page["total_count"], json!(N + 1));
     assert_eq!(page["returned_count"], json!(N + 1));
     assert!(page.get("row_limit").is_none(), "{page}");
     assert!(page.get("next_offset").is_none());
+}
+
+/// An offset past 100,000 and a result of more than 100,501 rows were both refused.
+#[test]
+fn a_result_of_a_quarter_of_a_million_rows_is_read_to_its_end() {
+    let (_dir, graph) = seeded_graph("row_limit_large", 1);
+    let rows = 250_000;
+    for bound in ["", " LIMIT 1000000"] {
+        let query = format!("UNWIND range(1, {rows}) AS i RETURN i ORDER BY i{bound}");
+        let page = query_page(&graph, &query, 200_000);
+        assert_eq!(page["rows"][0], json!(["200001"]), "{bound}");
+        assert_eq!(page["truncated"], json!(true));
+        let last = query_page(&graph, &query, rows - 1);
+        assert_eq!(last["rows"], json!([[rows.to_string()]]));
+        assert_eq!(last["total_count"], json!(rows));
+        assert_eq!(last["truncated"], json!(false));
+        let past = query_page(&graph, &query, rows + 5);
+        assert_eq!(past["returned_count"], json!(0));
+        assert_eq!(past["total_count"], json!(rows), "{bound}");
+    }
 }
 
 /// A graph on disk with `count` Function nodes whose ids sort in insertion
@@ -163,9 +150,8 @@ fn paging_walks_past_the_injected_row_limit_without_gap_or_duplicate() {
     assert!(mine.get("row_limit").is_none(), "{mine}");
 }
 
-/// The injected bound now grows with `offset` and saturates at `u64::MAX`. A
-/// huge offset must stay an ordinary empty page, as it was when the bound was
-/// a constant, rather than become an engine error over the printed literal.
+/// A huge offset must stay an ordinary empty page rather than become an engine
+/// error over the printed literal.
 #[test]
 fn a_huge_offset_is_an_empty_page_not_an_engine_error() {
     let (_dir, graph) = seeded_graph("row_limit_huge_offset", 3);

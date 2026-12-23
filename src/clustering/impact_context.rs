@@ -19,7 +19,7 @@ use crate::graph_store::GraphStore;
 
 /// Sets `context` on every caller and returns where the answer comes from
 /// (`cargo+source`, `source_only`, `absent`).
-pub(super) fn attach(store: &GraphStore, callers: &mut [ImpactNode]) -> &'static str {
+pub(super) fn attach(store: &GraphStore, callers: &mut [&mut ImpactNode]) -> &'static str {
     let contexts = {
         let handles: Vec<(&str, &str)> = callers
             .iter()

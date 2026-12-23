@@ -19,11 +19,7 @@
 
 use std::io::Read;
 use std::path::Path;
-use tantivy::collector::sort_key::{SortBySimilarityScore, SortByString};
-use tantivy::collector::TopDocs;
-use tantivy::query::QueryParser;
-use tantivy::schema::{Field, Value as _};
-use tantivy::{doc, Index, IndexWriter, Order, TantivyDocument};
+use tantivy::{doc, Index, IndexWriter};
 
 use super::qualified_name::file_path_of;
 use crate::graph_store::{GraphStore, NODE_FILE};
@@ -44,6 +40,12 @@ pub use schema::indexes_doc_bodies;
 // where `pub(crate)` would not resolve.
 use schema::OpenedFields;
 pub use schema::{build_schema, Bm25Fields};
+
+#[path = "bm25_query.rs"]
+mod query;
+#[cfg(test)]
+pub(super) use query::query_index;
+pub(super) use query::OpenIndex;
 
 // ---------------------------------------------------------------------------
 // Schema fields
@@ -307,119 +309,8 @@ fn read_doc_body(abs_path: &Path, rel_path: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Querying
-// ---------------------------------------------------------------------------
-
-/// A single BM25 search result with its score.
-#[allow(dead_code)]
-pub struct Bm25Result {
-    pub qualified_name: String,
-    pub name: String,
-    pub label: String,
-    pub file_path: String,
-    pub score: f32,
-}
-
-/// Queries the Tantivy index at `index_dir` and returns ranked results.
-///
-/// The query is tokenized the same way symbol names are. For a plain
-/// multi-word prose query that is a no-op — `tokenize_symbol` only splits on
-/// `_ : / .` and camelCase boundaries, none of which a space-separated query
-/// contains — so it does not distort doc-content queries either.
-///
-/// Up to three fields are searched: `name`, `qualified_name` and
-/// (fleet-watch#112) `body`. `name` is boosted 2x over the other two, so an
-/// exact symbol-name match still outranks an incidental mention of the same
-/// words in a long doc's prose; `body` carries no boost of its own and so ranks
-/// level with `qualified_name`. Every `Field` handed to the parser is resolved
-/// from the OPENED index's own schema — see [`OpenedFields`] for why minting
-/// them from `build_schema` instead is a panic against any older index.
-pub fn query_index(
-    index_dir: &Path,
-    query_str: &str,
-    limit: usize,
-) -> Result<Vec<Bm25Result>, String> {
-    if !index_dir.exists() {
-        return Ok(Vec::new());
-    }
-
-    let index = Index::open_in_dir(index_dir).map_err(|e| format!("tantivy open index: {e}"))?;
-    let schema = index.schema();
-    let fields = OpenedFields::resolve(&schema)?;
-    let reader = index.reader().map_err(|e| format!("tantivy reader: {e}"))?;
-    let searcher = reader.searcher();
-
-    let tokenized_query = tokenize_symbol(query_str);
-
-    let mut parser = QueryParser::for_index(&index, fields.default_query_fields());
-    parser.set_field_boost(fields.name, 2.0);
-
-    let query = parser
-        .parse_query(&tokenized_query)
-        .map_err(|e| format!("tantivy parse query: {e}"))?;
-
-    // Resolve ties before TopDocs drops hits and RRF assigns ranks. Otherwise
-    // equal scores follow DocAddress, which changes across index builds.
-    // Source: Tantivy 0.27 collector/sort_key/mod.rs, test_order_by_score_then_string.
-    let top = TopDocs::with_limit(limit);
-    let top_docs = if schema.get_field_entry(fields.qualified_name).is_fast() {
-        let order = (
-            (SortBySimilarityScore, Order::Desc),
-            (
-                SortByString::for_field(schema.get_field_name(fields.qualified_name)),
-                Order::Asc,
-            ),
-        );
-        searcher.search(&query, &top.order_by(order)).map(|hits| {
-            hits.into_iter()
-                .map(|((score, _), addr)| (score, addr))
-                .collect()
-        })
-    } else {
-        // Existing indexes have no sort column. Keep their original ranking
-        // until rebuilt, without mutating an index during a read.
-        searcher.search(&query, &top.order_by_score())
-    }
-    .map_err(|e| format!("tantivy search: {e}"))?;
-
-    decode_hits(&searcher, &fields, top_docs)
-}
-
-/// Reads the stored fields of each scored hit back into a [`Bm25Result`].
-///
-/// Split from [`query_index`] so that function stays about building and running
-/// the query (§4.2); this one is only about decoding what came back.
-fn decode_hits(
-    searcher: &tantivy::Searcher,
-    fields: &OpenedFields,
-    top_docs: Vec<(f32, tantivy::DocAddress)>,
-) -> Result<Vec<Bm25Result>, String> {
-    let mut results = Vec::with_capacity(top_docs.len());
-    for (score, doc_addr) in top_docs {
-        let doc: TantivyDocument = searcher
-            .doc(doc_addr)
-            .map_err(|e| format!("tantivy doc retrieve: {e}"))?;
-        results.push(Bm25Result {
-            qualified_name: field_text(&doc, fields.qualified_name),
-            name: field_text(&doc, fields.name),
-            label: field_text(&doc, fields.label),
-            file_path: field_text(&doc, fields.file_path),
-            score,
-        });
-    }
-    Ok(results)
-}
-
-// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-fn field_text(doc: &TantivyDocument, field: Field) -> String {
-    doc.get_first(field)
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string()
-}
 
 /// Tokenizes a symbol name for BM25 indexing/querying.
 /// Splits on `_`, `::`, `/`, `.`, and camelCase boundaries.

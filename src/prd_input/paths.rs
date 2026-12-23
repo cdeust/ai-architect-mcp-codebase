@@ -1,7 +1,8 @@
 //! The files and directories of the graph that a text cites, and the scope they give to a name.
 use super::matching::{Reason, Unresolved};
+use super::references::Distinct;
 use crate::graph_store::GraphStore;
-use lbug::{LogicalType, Value};
+use std::collections::{HashMap, HashSet};
 
 /// A word that names a path. A mixed-case ending is a member access (`process.execArgv`), and a leading `@` with a
 /// slash is a package (`@scope/name`): neither is a file.
@@ -31,50 +32,44 @@ enum Held {
 }
 
 /// Each cited path with what the graph holds there.
-pub(super) struct CitedPaths(Vec<(String, Held)>);
+pub(super) struct CitedPaths<'a> {
+    cited: &'a [String],
+    held: HashMap<&'a str, Held>,
+}
 
 /// The declarations a name may designate: anywhere, or in these files and under these directories.
 #[derive(Default)]
 pub(super) struct FileScope {
-    files: Vec<String>,
+    files: HashSet<String>,
     directories: Vec<String>,
 }
 
-pub(super) fn strings(values: &[String]) -> Value {
-    Value::List(
-        LogicalType::String,
-        values.iter().map(|s| Value::String(s.clone())).collect(),
-    )
-}
-
-impl CitedPaths {
-    pub fn look_up(store: &GraphStore, cited: &[String]) -> Result<Self, String> {
-        let mut out = Vec::new();
-        for path in cited {
-            out.push((path.clone(), held(store, path)?));
-        }
-        Ok(Self(out))
+impl<'a> CitedPaths<'a> {
+    /// An exact path, else a file name alone that one file has, else a directory. The files of the graph are
+    /// read once, and each cited path is then a lookup by hash.
+    pub fn look_up(store: &GraphStore, cited: &'a [String]) -> Result<Self, String> {
+        let files = Files::read(store, cited)?;
+        let held = cited.iter().map(|p| (p.as_str(), files.held(p))).collect();
+        Ok(Self { cited, held })
     }
 
     /// The paths that exist, a file name alone completed with its directory.
     pub fn matched(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for (cited, held) in &self.0 {
-            let path = match held {
-                Held::File(path) => path,
-                Held::Directory => cited,
-                Held::Nothing(_) => continue,
-            };
-            if !out.contains(path) {
-                out.push(path.clone());
+        let mut out = Distinct::default();
+        for cited in self.cited {
+            match &self.held[cited.as_str()] {
+                Held::File(path) => out.add(path),
+                Held::Directory => out.add(cited),
+                Held::Nothing(_) => {}
             }
         }
-        out
+        out.into_values()
     }
 
     pub fn unresolved(&self) -> impl Iterator<Item = Unresolved> + '_ {
-        self.0.iter().filter_map(|(cited, held)| match held {
-            Held::Nothing(reason) => Some(Unresolved::new(cited, *reason)),
+        let cited = self.cited.iter();
+        cited.filter_map(|cited| match self.held[cited.as_str()] {
+            Held::Nothing(reason) => Some(Unresolved::new(cited, reason)),
             _ => None,
         })
     }
@@ -83,12 +78,16 @@ impl CitedPaths {
     /// An ending of file names (`.test.ts`) is no place, so it says nothing of where a name is.
     pub fn scope(&self, cited: &[String]) -> FileScope {
         let mut scope = FileScope::default();
-        for (path, held) in self.0.iter().filter(|(path, _)| cited.contains(path)) {
-            match held {
-                Held::File(file) => scope.files.push(file.clone()),
+        for path in cited {
+            match &self.held[path.as_str()] {
+                Held::File(file) => {
+                    scope.files.insert(file.clone());
+                }
                 Held::Directory => scope.directories.push(directory(path)),
                 Held::Nothing(_) if is_ending(path) => {}
-                Held::Nothing(_) => scope.files.push(path.clone()),
+                Held::Nothing(_) => {
+                    scope.files.insert(path.clone());
+                }
             }
         }
         scope
@@ -100,20 +99,12 @@ impl FileScope {
         self.files.is_empty() && self.directories.is_empty()
     }
 
-    /// The condition on `id`, an identity that starts with its file, and the values it reads.
-    pub fn condition(&self, id: &str) -> (String, Vec<(&'static str, Value)>) {
-        if self.is_anywhere() {
-            return (String::new(), Vec::new());
-        }
-        let text = format!(
-            "AND (split_part({id}, '::', 1) IN $files \
-             OR any(d IN $directories WHERE starts_with({id}, d)))"
-        );
-        let values = vec![
-            ("files", strings(&self.files)),
-            ("directories", strings(&self.directories)),
-        ];
-        (text, values)
+    /// Whether `id`, an identity that starts with its file, is in the scope.
+    pub fn holds(&self, id: &str) -> bool {
+        let file = id.split("::").next().unwrap_or_default();
+        self.is_anywhere()
+            || self.files.contains(file)
+            || self.directories.iter().any(|d| id.starts_with(d))
     }
 }
 
@@ -121,26 +112,61 @@ fn directory(path: &str) -> String {
     format!("{}/", path.trim_end_matches('/'))
 }
 
-/// An exact path, else a file name alone that one file has, else a directory.
-fn held(store: &GraphStore, path: &str) -> Result<Held, String> {
-    let ask = |condition: &str, value: String| {
-        let query = format!("MATCH (f:File) WHERE {condition} RETURN f.path LIMIT 2");
-        store
-            .query_prepared_params(&query, vec![("value", Value::String(value))])
-            .map(|answer| answer.rows)
-    };
-    if !ask("f.path = $value", path.into())?.is_empty() {
-        return Ok(Held::File(path.into()));
-    }
-    if !path.contains('/') {
-        match ask("f.name = $value", path.into())?.as_slice() {
-            [] => {}
-            [file] => return Ok(Held::File(file[0].clone())),
-            _ => return Ok(Held::Nothing(Reason::SeveralFiles)),
+/// The part of the files of the graph that the cited paths ask about.
+#[derive(Default)]
+struct Files {
+    paths: HashSet<String>,
+    /// For each cited file name, the file that has it, or `None` when several do.
+    names: HashMap<String, Option<String>>,
+    directories: HashSet<String>,
+}
+
+impl Files {
+    fn read(store: &GraphStore, cited: &[String]) -> Result<Self, String> {
+        let mut out = Self::default();
+        if cited.is_empty() {
+            return Ok(out);
         }
+        let exact: HashSet<&str> = cited.iter().map(String::as_str).collect();
+        let below: HashSet<String> = cited.iter().map(|path| directory(path)).collect();
+        for row in store
+            .execute_query("MATCH (f:File) RETURN f.path, f.name")?
+            .rows
+        {
+            let [path, name] = row.as_slice() else {
+                continue;
+            };
+            for (slash, _) in path.match_indices('/') {
+                if let Some(directory) = below.get(&path[..=slash]) {
+                    out.directories.insert(directory.clone());
+                }
+            }
+            if exact.contains(name.as_str()) {
+                let several = out.names.contains_key(name);
+                let only = (!several).then(|| path.clone());
+                out.names.insert(name.clone(), only);
+            }
+            if exact.contains(path.as_str()) {
+                out.paths.insert(path.clone());
+            }
+        }
+        Ok(out)
     }
-    if !ask("starts_with(f.path, $value)", directory(path))?.is_empty() {
-        return Ok(Held::Directory);
+
+    fn held(&self, path: &str) -> Held {
+        if self.paths.contains(path) {
+            return Held::File(path.into());
+        }
+        if !path.contains('/') {
+            match self.names.get(path) {
+                Some(Some(file)) => return Held::File(file.clone()),
+                Some(None) => return Held::Nothing(Reason::SeveralFiles),
+                None => {}
+            }
+        }
+        if self.directories.contains(&directory(path)) {
+            return Held::Directory;
+        }
+        Held::Nothing(Reason::NoPath)
     }
-    Ok(Held::Nothing(Reason::NoPath))
 }

@@ -132,7 +132,6 @@ fn indexes_and_finds_markdown_prose_content() {
     assert_eq!(hits.len(), 1, "must find the doc by its body content");
     assert_eq!(hits[0].label, "File");
     assert_eq!(hits[0].qualified_name, "docs/coding-standards.md");
-    assert_eq!(hits[0].file_path, "docs/coding-standards.md");
 }
 
 #[test]

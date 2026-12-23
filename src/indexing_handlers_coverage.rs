@@ -14,8 +14,8 @@ use serde_json::{json, Value};
 use crate::indexer;
 use crate::indexing_handlers::{COVERAGE_CAVEAT, COVERAGE_LIST_CAP};
 
-/// The capped example-file lists `coverage_summary` renders, one per kind —
-/// split out of `coverage_summary` (Fowler "Extract Function", §4.2: adding
+/// The example files `coverage_summary` renders, one list per kind. The counts are exact, and
+/// `query_graph(graph="missed")` pages through every file. Split out of `coverage_summary` (Fowler "Extract Function", §4.2: adding
 /// the `outside_build_targets` bucket, issue #284, pushed the single-function
 /// version past the 50-line cap) so the JSON-shaping function stays a plain
 /// assembly of already-computed pieces.
@@ -44,47 +44,36 @@ fn bucket_coverage_files(report: &indexer::coverage::CoverageReport) -> Coverage
         user_excluded_count: 0,
     };
     for (rel, cov) in &report.files {
-        match cov.kind {
-            CoverageKind::ParsePartial => {
-                if b.partial_files.len() < COVERAGE_LIST_CAP {
-                    b.partial_files
-                        .push(json!({"path": rel, "error_ranges": cov.error_ranges}));
-                }
-            }
-            CoverageKind::Skipped => {
-                if cov.detail == "user_excluded" {
-                    b.user_excluded_count += 1;
-                }
-                if b.skipped_files.len() < COVERAGE_LIST_CAP {
-                    b.skipped_files
-                        .push(json!({"path": rel, "reason": cov.detail}));
-                }
-            }
-            CoverageKind::Quarantined => {
-                if b.quarantined_files.len() < COVERAGE_LIST_CAP {
-                    b.quarantined_files
-                        .push(json!({"path": rel, "reason": cov.detail}));
-                }
-            }
-            CoverageKind::OutsideBuildTargets => {
-                if b.outside_build_target_files.len() < COVERAGE_LIST_CAP {
-                    b.outside_build_target_files.push(json!(rel));
-                }
-            }
-            CoverageKind::UnlinkedFile => {
-                if b.unlinked_files.len() < COVERAGE_LIST_CAP {
-                    b.unlinked_files.push(json!(rel));
-                }
-            }
-            CoverageKind::FeatureGated => {
-                if b.feature_gated_files.len() < COVERAGE_LIST_CAP {
-                    b.feature_gated_files
-                        .push(json!({"path": rel, "reason": cov.detail}));
-                }
-            }
+        if cov.kind == CoverageKind::Skipped && cov.detail == "user_excluded" {
+            b.user_excluded_count += 1;
+        }
+        let (list, entry) = match cov.kind {
+            CoverageKind::ParsePartial => (&mut b.partial_files, partial_example(rel, cov)),
+            CoverageKind::Skipped => (&mut b.skipped_files, reasoned(rel, cov)),
+            CoverageKind::Quarantined => (&mut b.quarantined_files, reasoned(rel, cov)),
+            CoverageKind::OutsideBuildTargets => (&mut b.outside_build_target_files, json!(rel)),
+            CoverageKind::UnlinkedFile => (&mut b.unlinked_files, json!(rel)),
+            CoverageKind::FeatureGated => (&mut b.feature_gated_files, reasoned(rel, cov)),
+        };
+        if list.len() < COVERAGE_LIST_CAP {
+            list.push(entry);
         }
     }
     b
+}
+
+fn reasoned(rel: &str, cov: &indexer::coverage::FileCoverage) -> Value {
+    json!({"path": rel, "reason": cov.detail})
+}
+
+/// The first line ranges of a file with parse errors, and how many it has.
+fn partial_example(rel: &str, cov: &indexer::coverage::FileCoverage) -> Value {
+    let shown = cov.error_ranges.len().min(COVERAGE_LIST_CAP);
+    json!({
+        "path": rel,
+        "error_ranges": cov.error_ranges[..shown],
+        "error_range_count": cov.error_ranges.len(),
+    })
 }
 
 /// Renders a `CoverageReport` into an honest, budget-bounded JSON block: exact
@@ -92,7 +81,7 @@ fn bucket_coverage_files(report: &indexer::coverage::CoverageReport) -> Coverage
 /// skipped/quarantined/feature_gated carry reasons), and the
 /// completeness caveat.
 /// A capped, deterministic sample of the pruned directories, newest-sorted by
-/// path so the list is stable across runs. The full map lives in the sidecar.
+/// path so the list is stable across runs. `query_graph(graph="missed")` pages through all of them.
 fn pruned_dir_sample(report: &indexer::coverage::CoverageReport) -> Value {
     const MAX: usize = 25;
     let sample: Vec<Value> = report
@@ -300,36 +289,6 @@ pub(crate) fn zero_result_no_extraction(graph_dir: &Path) -> Value {
         None => {}
     }
     block
-}
-
-/// The `query_graph(graph="missed")` response (issue #57): a structural
-/// enumeration of what the index does NOT fully cover, so an agent can pivot to
-/// grep. `null` coverage means no coverage sidecar exists for this graph — which
-/// is itself NOT a completeness claim (the index may predate coverage tracking).
-pub(crate) fn query_missed_response(graph_path: &Path) -> Value {
-    let coverage = coverage_summary_for_graph(graph_path);
-    if coverage.is_null() {
-        return json!({
-            "stage": 3,
-            "status": "ok",
-            "tool": "query_graph",
-            "graph": "missed",
-            "coverage": Value::Null,
-            "note": "No coverage sidecar for this graph (indexed before coverage \
-                     tracking, or the sidecar was not carried alongside the graph). \
-                     Absence of coverage data is NOT a completeness guarantee — \
-                     re-index to generate it.",
-        });
-    }
-    json!({
-        "stage": 3,
-        "status": "ok",
-        "tool": "query_graph",
-        "graph": "missed",
-        "coverage": coverage,
-        "note": "These files/ranges are where the index is known to be incomplete \
-                 — prefer grep for them before trusting a negative graph result.",
-    })
 }
 
 #[cfg(test)]

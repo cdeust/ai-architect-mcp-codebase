@@ -68,16 +68,10 @@ pub struct VectorIndex {
     pub(super) vocabulary: Vec<String>,
 }
 
-pub struct VectorResult {
-    pub qualified_name: String,
-    #[allow(dead_code)]
-    pub name: String,
-    #[allow(dead_code)]
-    pub label: String,
-    #[allow(dead_code)]
-    pub file_path: String,
-    #[allow(dead_code)]
-    pub score: f32,
+/// A document that a query matches: its key and its label.
+pub(super) struct VectorResult {
+    pub(super) qualified_name: String,
+    pub(super) label: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -156,54 +150,73 @@ fn collect_raw_docs(store: &GraphStore) -> Vec<(String, String, String, String, 
     raw_docs
 }
 
-/// Loads a persisted vector index and queries it with cosine similarity.
-pub fn query_index(
-    index_dir: &Path,
-    query_str: &str,
-    limit: usize,
-) -> Result<Vec<VectorResult>, String> {
-    let index_path = index_dir.join("vector_index.bin");
-    if !index_path.exists() {
-        return Ok(Vec::new());
-    }
-    let index = load_index(index_dir)?;
-    if index.docs.is_empty() {
-        return Ok(Vec::new());
-    }
+/// The index read once, its documents reachable from each term: a query costs the documents that hold one of
+/// its terms, not the whole corpus.
+pub(super) struct OpenIndex {
+    pub(super) docs: Vec<VectorDoc>,
+    term_id_of: HashMap<String, u32>,
+    idf: Vec<f32>,
+    norms: Vec<f32>,
+    /// `postings[term]` lists the documents that hold the term, with its weight in each.
+    postings: Vec<Vec<(u32, f32)>>,
+}
 
-    let query_tokens = tokenize_to_terms(query_str);
-    let idf = reconstruct_idf(&index);
-    let term_id_of = vocab_to_map(&index.vocabulary);
-    let query_terms = compute_sparse_tf_idf(&query_tokens, &term_id_of, &idf);
-    let query_norm = sparse_norm(&query_terms);
-    if query_norm < 1e-10 {
-        return Ok(Vec::new());
-    }
-
-    let mut scored: Vec<(&VectorDoc, f32)> = index
-        .docs
-        .iter()
-        .map(|doc| (doc, sparse_cosine(&query_terms, query_norm, &doc.terms)))
-        .filter(|(_, s)| *s > 0.0)
-        .collect();
-    // Match search::sort_and_truncate before fusion. Equal cosine scores
-    // otherwise inherit the graph scan order and can cross the cutoff.
-    scored.sort_by(|a, b| {
-        b.1.total_cmp(&a.1)
-            .then_with(|| a.0.qualified_name.cmp(&b.0.qualified_name))
-    });
-    scored.truncate(limit);
-
-    Ok(scored
-        .into_iter()
-        .map(|(doc, score)| VectorResult {
-            qualified_name: doc.qualified_name.clone(),
-            name: doc.name.clone(),
-            label: doc.label.clone(),
-            file_path: doc.file_path.clone(),
-            score,
+impl OpenIndex {
+    pub(super) fn open(index_dir: &Path) -> Result<Self, String> {
+        let index = load_index(index_dir)?;
+        let mut postings = vec![Vec::new(); index.vocabulary.len()];
+        for (at, doc) in index.docs.iter().enumerate() {
+            for &(term, weight) in &doc.terms {
+                postings[term as usize].push((at as u32, weight));
+            }
+        }
+        Ok(Self {
+            idf: reconstruct_idf(&index),
+            term_id_of: vocab_to_map(&index.vocabulary),
+            norms: index.docs.iter().map(|d| sparse_norm(&d.terms)).collect(),
+            docs: index.docs,
+            postings,
         })
-        .collect())
+    }
+
+    /// The position of every document with a positive cosine similarity, and that similarity.
+    pub(super) fn matches(&self, query_str: &str) -> Vec<(u32, f32)> {
+        let query =
+            compute_sparse_tf_idf(&tokenize_to_terms(query_str), &self.term_id_of, &self.idf);
+        let query_norm = sparse_norm(&query);
+        if query_norm < NEGLIGIBLE_NORM {
+            return Vec::new();
+        }
+        // The terms are in ascending order, so each sum adds up in the order of a merge of the two vectors.
+        let mut dots: HashMap<u32, f32> = HashMap::new();
+        for (term, weight) in query {
+            for &(doc, held) in &self.postings[term as usize] {
+                *dots.entry(doc).or_insert(0.0) += weight * held;
+            }
+        }
+        dots.into_iter()
+            .filter(|(doc, _)| self.norms[*doc as usize] >= NEGLIGIBLE_NORM)
+            .map(|(doc, dot)| (doc, dot / (query_norm * self.norms[doc as usize])))
+            .filter(|(_, score)| *score > 0.0)
+            .collect()
+    }
+
+    pub(super) fn query(&self, query_str: &str, limit: usize) -> Vec<VectorResult> {
+        let mut scored = self.matches(query_str);
+        // Match search::sort_and_truncate before fusion. Equal cosine scores
+        // otherwise inherit the graph scan order and can cross the cutoff.
+        let key = |doc: u32| &self.docs[doc as usize].qualified_name;
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| key(a.0).cmp(key(b.0))));
+        scored
+            .into_iter()
+            .take(limit)
+            .map(|(doc, _)| &self.docs[doc as usize])
+            .map(|doc| VectorResult {
+                qualified_name: doc.qualified_name.clone(),
+                label: doc.label.clone(),
+            })
+            .collect()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -289,34 +302,8 @@ fn sparse_norm(v: &SparseTerms) -> f32 {
     v.iter().map(|(_, w)| w * w).sum::<f32>().sqrt()
 }
 
-/// Cosine similarity of a sparse query against a sparse doc. Merges the
-/// two sorted (term_id, weight) lists in a single linear pass.
-fn sparse_cosine(query: &SparseTerms, query_norm: f32, doc: &SparseTerms) -> f32 {
-    if query.is_empty() || doc.is_empty() {
-        return 0.0;
-    }
-    let mut i = 0usize;
-    let mut j = 0usize;
-    let mut dot = 0.0f32;
-    while i < query.len() && j < doc.len() {
-        let (qi, qw) = query[i];
-        let (dj, dw) = doc[j];
-        if qi == dj {
-            dot += qw * dw;
-            i += 1;
-            j += 1;
-        } else if qi < dj {
-            i += 1;
-        } else {
-            j += 1;
-        }
-    }
-    let doc_norm = sparse_norm(doc);
-    if query_norm < 1e-10 || doc_norm < 1e-10 {
-        return 0.0;
-    }
-    dot / (query_norm * doc_norm)
-}
+/// Below this norm a vector has no direction to compare.
+const NEGLIGIBLE_NORM: f32 = 1e-10;
 
 fn reconstruct_idf(index: &VectorIndex) -> Vec<f32> {
     let n = index.docs.len() as f32;
@@ -358,24 +345,34 @@ mod tests {
             docs: docs.into(),
         };
         save_index(&index, dir.path()).unwrap();
-        let hits = query_index(dir.path(), "find", 1).unwrap();
+        let hits = OpenIndex::open(dir.path()).unwrap().query("find", 1);
         assert_eq!(hits[0].qualified_name, "a::find");
     }
 
+    /// The cosine of a document with itself is 1, and a document that shares no term is no match.
     #[test]
-    fn test_sparse_cosine_identical() {
-        let v = vec![(0u32, 1.0f32), (3, 2.0), (7, 3.0)];
-        let n = sparse_norm(&v);
-        let sim = sparse_cosine(&v, n, &v);
-        assert!((sim - 1.0).abs() < 1e-5, "identical: {sim}");
-    }
-
-    #[test]
-    fn test_sparse_cosine_orthogonal() {
-        let a = vec![(0u32, 1.0f32)];
-        let b = vec![(1u32, 1.0f32)];
-        let sim = sparse_cosine(&a, sparse_norm(&a), &b);
-        assert!(sim.abs() < 1e-5, "orthogonal: {sim}");
+    fn a_query_scores_the_documents_that_hold_one_of_its_terms() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = |name: &str, terms| VectorDoc {
+            qualified_name: name.into(),
+            name: name.into(),
+            label: "Function".into(),
+            file_path: String::new(),
+            terms,
+        };
+        let index = VectorIndex {
+            vocabulary: vec!["alpha".into(), "beta".into(), "gamma".into()],
+            docs: vec![doc("x", vec![(0, 1.0)]), doc("y", vec![(1, 2.0), (2, 1.0)])],
+        };
+        save_index(&index, dir.path()).unwrap();
+        let open = OpenIndex::open(dir.path()).unwrap();
+        let hits = open.query("alpha", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].qualified_name, "x");
+        let (_, score) = open.matches("alpha")[0];
+        assert!((score - 1.0).abs() < 1e-5, "{score}");
+        assert_eq!(open.matches("beta alpha").len(), 2);
+        assert!(open.matches("unknown").is_empty());
     }
 
     #[test]

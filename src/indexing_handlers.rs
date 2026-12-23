@@ -10,9 +10,7 @@ use std::path::Path;
 use crate::handler_util::*;
 use crate::history_handlers::*;
 use crate::indexer;
-pub(crate) use crate::indexing_handlers_coverage::{
-    coverage_summary, coverage_summary_for_graph, query_missed_response,
-};
+pub(crate) use crate::indexing_handlers_coverage::{coverage_summary, coverage_summary_for_graph};
 use crate::query_handlers::*;
 
 // ---------------------------------------------------------------------------
@@ -334,7 +332,7 @@ fn full_index_response(
 /// Max example files listed per coverage kind in a tool response. The counts are
 /// always exact; the example lists are capped so a repo with thousands of
 /// parse-incomplete files cannot blow the MCP tool-result budget. The full lists
-/// live in the `index_coverage.json` sidecar and are queryable via index_status.
+/// live in the `index_coverage.json` sidecar and `query_graph(graph="missed")` pages through them.
 // source: DeusData/codebase-memory-mcp mcp.c — coverage responses carry "counts
 // plus a FEW EXAMPLES only", the complete lists queryable separately.
 pub(crate) const COVERAGE_LIST_CAP: usize = 50;

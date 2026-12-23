@@ -8,7 +8,7 @@
 use crate::clustering;
 use crate::graph_cache;
 use crate::graph_store;
-use crate::response_budget;
+use crate::response_budget::{self, ListsPage};
 use crate::search;
 use crate::token_surface;
 use serde_json::{json, Value};
@@ -43,6 +43,9 @@ pub(crate) fn run_get_impact(arguments: &Value) -> Value {
 /// form and absent in json form.
 pub(crate) const IMPACT_COLUMNS: &[&str] =
     &["qualified_name", "label", "confidence", "id", "context"];
+
+/// The lists of `dependents_total`: what depends on the target in code.
+const CODE_LISTS: [&str; 4] = ["callers", "importers", "users", "implementors"];
 
 pub(crate) fn do_get_impact(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
@@ -127,14 +130,30 @@ fn impact_response(
     };
     sort_impact_lists(&mut impact);
 
-    let sections = paged_impact_sections(&impact, offset);
-    let mut out = impact_envelope(&sections, &impact, &target.key, args);
-    impact_followups::attach_cochange_section(&mut out, store, target.file.as_deref(), args);
+    let foreign = impact_followups::foreign_callers(arguments, graph_path, &target.key);
+    let partners = target.file.as_deref();
+    let partners = partners.map(|f| impact_followups::cochange_partners(store, f));
+    let lists = vec![
+        ("callers", impact_handles(&impact.callers)),
+        ("importers", impact_handles(&impact.importers)),
+        ("users", impact_handles(&impact.users)),
+        ("implementors", impact_handles(&impact.implementors)),
+        ("references", impact_handles(&impact.references)),
+        ("unresolved_callsites", unresolved_rows(&impact, args)),
+        ("cochange_partners", partners.unwrap_or_default()),
+        ("foreign_callers", foreign.handles()),
+        ("communities", names(&impact.communities)),
+        ("processes", names(&impact.processes)),
+    ];
+    // Two sections' share: the rest of the response is for the envelope.
+    let page = ListsPage::of(lists, offset, 2 * response_budget::per_section_chars());
+    let mut out = impact_envelope(&page, &impact, &target.key, args);
+    impact_followups::attach_cochange_section(&mut out, &page, args);
 
     // Suggested follow-up traversals from this blast-radius result.
     out["next_steps"] = impact_followups::impact_next_steps(&impact, &target.key);
 
-    impact_followups::attach_foreign_callers(&mut out, arguments, graph_path, &target.key);
+    foreign.attach(&mut out, &page);
     // `exact` is a completeness claim, and every other surface of this server
     // disclaims completeness. It must rest on a positive coverage signal rather
     // than on the absence of a negative one. source: ADR-9839.
@@ -198,59 +217,19 @@ fn impact_handles(nodes: &[clustering::ImpactNode]) -> Vec<Value> {
         .collect()
 }
 
-/// The five bounded reverse-dependency sections of one `get_impact` response,
-/// plus the pre-truncation totals, grouped so the envelope builder takes one
-/// parameter object (§4.4).
-struct ImpactSections {
-    offset: u64,
-    callers: response_budget::BoundedPage,
-    importers: response_budget::Bounded,
-    users: response_budget::Bounded,
-    implementors: response_budget::Bounded,
-    references: response_budget::Bounded,
-    dependents_total: usize,
-    references_total_full: usize,
+/// Sorted, so that a page of them is the same on every call.
+fn names(names: &[String]) -> Vec<Value> {
+    let mut names = names.to_vec();
+    names.sort();
+    names.into_iter().map(Value::String).collect()
 }
 
-/// Pages the primary list and byte-bounds the secondary ones.
+/// Builds the `get_impact` response envelope from one page of its lists.
 ///
-/// `callers` is the PRIMARY list and the only one the `offset` cursor pages:
-/// a caller can page callers to exhaustion via `next_offset`. The remaining
-/// sections (importers/users/implementors/references) are bounded SUMMARIES —
-/// they start from index 0 and are byte-capped, not cursored. This is reported
-/// honestly (see `secondary_lists_paged: false`) rather than inventing a
-/// multi-cursor scheme. To page a secondary blast-radius dimension at scale,
-/// query it directly via query_graph (which carries its own ORDER BY + offset).
-///
-/// `dependents_total` is computed from the FULL, pre-truncation counts so the
-/// caller always sees the true blast-radius size even when a section is cut.
-/// Deliberately CODE-ONLY (callers/importers/users/implementors) — the
-/// `counts` object splits code vs. reference fan-in explicitly (issue #205),
-/// so this field's meaning is unchanged for existing callers. `references`
-/// (doc/script cross-references, issue #205) gets the same bounded-summary
-/// treatment, kept in its own section since it is not a code dependency.
-fn paged_impact_sections(impact: &clustering::ImpactResult, offset: u64) -> ImpactSections {
-    let budget = response_budget::per_section_chars();
-    ImpactSections {
-        offset,
-        callers: response_budget::bound_values_paged(
-            impact_handles(&impact.callers),
-            offset,
-            budget,
-        ),
-        importers: response_budget::bound_values(impact_handles(&impact.importers), budget),
-        users: response_budget::bound_values(impact_handles(&impact.users), budget),
-        implementors: response_budget::bound_values(impact_handles(&impact.implementors), budget),
-        references: response_budget::bound_values(impact_handles(&impact.references), budget),
-        dependents_total: impact.callers.len()
-            + impact.importers.len()
-            + impact.users.len()
-            + impact.implementors.len(),
-        references_total_full: impact.references.len(),
-    }
-}
-
-/// Builds the `get_impact` response envelope from the bounded sections.
+/// `offset` walks all the lists as one sequence, in the order of `paged_lists`.
+/// The totals count the full lists, so the caller always sees the true size of
+/// the blast radius. `dependents_total` is code only: the `counts` object splits
+/// code from reference fan-in (doc and script cross-references, issue #205).
 ///
 /// Token-surface shaping (issue #56): each reverse-dependency section renders
 /// under the shared detail/format. ids → bare qualified names; tabular →
@@ -261,104 +240,65 @@ fn paged_impact_sections(impact: &clustering::ImpactResult, offset: u64) -> Impa
 /// dynamic dispatch and/or heuristically-resolved edges; `epistemic_reasons`
 /// names the carriers of uncertainty (source: epistemic module).
 fn impact_envelope(
-    sections: &ImpactSections,
+    page: &ListsPage,
     impact: &clustering::ImpactResult,
     qn: &str,
     args: &serde_json::Map<String, Value>,
 ) -> Value {
-    let views = SectionViews::render(sections, args);
+    let dependents: usize = CODE_LISTS.iter().map(|list| page.total(list)).sum();
     let mut out = json!({
         "stage": 3,
         "status": "ok",
         "tool": "get_impact",
         "qualified_name": qn,
-        "communities": impact.communities,
+        "communities": page.items("communities"),
         "communities_affected": impact.communities.len(),
-        "processes": impact.processes,
+        "processes": page.items("processes"),
         "processes_affected": impact.processes.len(),
-        "detail": views.callers.detail,
-        "format": views.callers.format,
-        "callers": views.callers.value,
-        "callers_total": sections.callers.total_count,
-        "offset": sections.offset,
-        "primary_list": "callers",
-        "secondary_lists_paged": false,
-        "importers": views.importers.value,
-        "importers_total": sections.importers.total_count,
-        "users": views.users.value,
-        "users_total": sections.users.total_count,
-        "implementors": views.implementors.value,
-        "implementors_total": sections.implementors.total_count,
-        "references": views.references.value,
-        "references_total": sections.references.total_count,
-        "dependents_total": sections.dependents_total,
-        "counts": dependents_counts(sections),
-        "truncated": views.any_truncated(sections),
+        "dependents_total": dependents,
+        "counts": { "code": dependents, "references": page.total("references") },
         "epistemic": impact.epistemic.as_str(),
         "epistemic_reasons": impact.epistemic_reasons,
     });
-    attach_unresolved_callsites(&mut out, impact, args);
+    page.write_cursor(&mut out);
+    let detail = token_surface::parse_detail(args);
+    let format = token_surface::parse_format(args);
+    for list in CODE_LISTS.into_iter().chain(["references"]) {
+        let rows = page.items(list);
+        let view =
+            token_surface::render_list(rows, IMPACT_COLUMNS, "qualified_name", &detail, &format);
+        out[list] = view.value;
+        out[format!("{list}_total")] = json!(page.total(list));
+        out["detail"] = json!(view.detail);
+        out["format"] = json!(view.format);
+        if view.columns.is_some() {
+            // One header covers all homogeneous sections.
+            out["columns"] = json!(IMPACT_COLUMNS);
+        }
+    }
+    attach_unresolved_callsites(&mut out, impact, page, args);
     attach_cfg_twins(&mut out, impact, qn);
-    attach_caller_contexts(&mut out, impact, sections.dependents_total);
-    if views.callers.columns.is_some() {
-        // One header covers all homogeneous sections.
-        out["columns"] = json!(IMPACT_COLUMNS);
-    }
-    if let Some(next) = sections.callers.next_offset {
-        out["next_offset"] = json!(next);
-    }
+    attach_caller_contexts(&mut out, impact, dependents);
     out
-}
-
-/// The `counts` object: code vs. reference fan-in reported together (issue #205).
-fn dependents_counts(sections: &ImpactSections) -> Value {
-    json!({
-        "code": sections.dependents_total,
-        "references": sections.references_total_full,
-    })
 }
 
 /// The open call sites that name the target, how they split by reason, and
 /// (issue #392) how many were left out because their spelling names another
-/// owner. Issue #445: the sites themselves (file and line), capped by count
-/// and by bytes, rendered as `file:line` under `detail='ids'`.
+/// owner. Issue #445: the sites themselves (file and line), those of this page.
 pub(super) fn attach_unresolved_callsites(
     out: &mut Value,
     impact: &clustering::ImpactResult,
+    page: &ListsPage,
     args: &serde_json::Map<String, Value>,
 ) {
+    let listed = page.items("unresolved_callsites");
     out["unresolved_callsites_naming_target"] = json!(impact.unresolved_callsites_naming_target);
-    let ids = matches!(
-        token_surface::parse_detail(args),
-        token_surface::Detail::Ids
-    );
-    let tabular = !ids
-        && matches!(
-            token_surface::parse_format(args),
-            token_surface::Format::Tabular
-        );
-    let rows: Vec<Value> = impact
-        .unresolved_callsites
-        .iter()
-        .map(|s| {
-            if ids {
-                json!(format!("{}:{}", s.file, s.line))
-            } else if tabular {
-                json!([s.id, s.file, s.line, s.callee_name, s.reason])
-            } else {
-                clustering::UnresolvedSite::to_json(s)
-            }
-        })
-        .collect();
-    if tabular {
+    if matches!(site_rows(args), SiteRows::Tabular) {
         out["unresolved_callsites_columns"] = json!(UNRESOLVED_SITE_COLUMNS);
     }
-    let listed = response_budget::bound_values(rows, unresolved_sites_chars());
-    // The listing holds at most the counted sites, so a count cap and a byte
-    // cut both show as fewer items than the count.
     out["unresolved_callsites_truncated"] =
-        json!((listed.items.len() as u64) < impact.unresolved_callsites_naming_target);
-    out["unresolved_callsites"] = json!(listed.items);
+        json!((listed.len() as u64) < impact.unresolved_callsites_naming_target);
+    out["unresolved_callsites"] = json!(listed);
     out["unresolved_callsites_outside_targets"] =
         json!(impact.unresolved_callsites_outside_targets);
     out["unresolved_callsites_by_reason"] = json!(impact.unresolved_callsites_by_reason);
@@ -369,11 +309,37 @@ pub(super) fn attach_unresolved_callsites(
 /// Row layout of `unresolved_callsites` under `format='tabular'`. Issue #445.
 const UNRESOLVED_SITE_COLUMNS: &[&str] = &["id", "file", "line", "callee_name", "reason"];
 
-/// Byte share of the response for the open-site list: a quarter of one
-/// section's share, so the list never outweighs the dependency sections it
-/// explains. Issue #445.
-fn unresolved_sites_chars() -> usize {
-    response_budget::per_section_chars() / 4
+/// How one open call site is written.
+enum SiteRows {
+    Ids,
+    Tabular,
+    Full,
+}
+
+fn site_rows(args: &serde_json::Map<String, Value>) -> SiteRows {
+    match (
+        token_surface::parse_detail(args),
+        token_surface::parse_format(args),
+    ) {
+        (token_surface::Detail::Ids, _) => SiteRows::Ids,
+        (_, token_surface::Format::Tabular) => SiteRows::Tabular,
+        _ => SiteRows::Full,
+    }
+}
+
+/// Every open call site that names the target, `file:line` under `detail='ids'`.
+pub(super) fn unresolved_rows(
+    impact: &clustering::ImpactResult,
+    args: &serde_json::Map<String, Value>,
+) -> Vec<Value> {
+    let rows = site_rows(args);
+    let sites = impact.unresolved_callsites.iter();
+    let sites = sites.map(|s| match rows {
+        SiteRows::Ids => json!(format!("{}:{}", s.file, s.line)),
+        SiteRows::Tabular => json!([s.id, s.file, s.line, s.callee_name, s.reason]),
+        SiteRows::Full => clustering::UnresolvedSite::to_json(s),
+    });
+    sites.collect()
 }
 
 /// Issue #445: `exact` when the final boundary (after the coverage downgrade)
@@ -426,44 +392,6 @@ fn attach_caller_contexts(out: &mut Value, impact: &clustering::ImpactResult, de
     out["callers_production_total"] = json!(summary.production_total);
     out["dependents_production_total"] = json!(dependents - proven_away);
     out["code_context_basis"] = json!(impact.code_context_basis);
-}
-
-/// The five reverse-dependency sections rendered under one detail/format
-/// choice. Split out of `impact_envelope` so the envelope reads as the shape
-/// it emits rather than as rendering plus shape (§4.2).
-struct SectionViews {
-    callers: token_surface::ListView,
-    importers: token_surface::ListView,
-    users: token_surface::ListView,
-    implementors: token_surface::ListView,
-    references: token_surface::ListView,
-}
-
-impl SectionViews {
-    fn render(sections: &ImpactSections, args: &serde_json::Map<String, Value>) -> Self {
-        let detail = token_surface::parse_detail(args);
-        let format = token_surface::parse_format(args);
-        let render = |items: &[Value]| {
-            token_surface::render_list(items, IMPACT_COLUMNS, "qualified_name", &detail, &format)
-        };
-        SectionViews {
-            callers: render(&sections.callers.items),
-            importers: render(&sections.importers.items),
-            users: render(&sections.users.items),
-            implementors: render(&sections.implementors.items),
-            references: render(&sections.references.items),
-        }
-    }
-
-    /// True when ANY section was cut, so the envelope's `truncated` flag
-    /// covers the whole response rather than its primary list alone.
-    fn any_truncated(&self, sections: &ImpactSections) -> bool {
-        sections.callers.truncated
-            || sections.importers.truncated
-            || sections.users.truncated
-            || sections.implementors.truncated
-            || sections.references.truncated
-    }
 }
 
 #[cfg(test)]

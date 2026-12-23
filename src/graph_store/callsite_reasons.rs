@@ -101,17 +101,6 @@ impl UnresolvedSiteSummary {
     }
 }
 
-/// Reasons counted one per item; a blank reads `not_recorded`.
-pub(crate) fn count_by_reason(reasons: impl Iterator<Item = String>) -> BTreeMap<String, u64> {
-    let mut by_reason = BTreeMap::new();
-    for reason in reasons {
-        *by_reason
-            .entry(reason_or_not_recorded(&reason))
-            .or_insert(0) += 1;
-    }
-    by_reason
-}
-
 /// The reason a site carries, or `not_recorded` when the cell is empty or the
 /// engine's NULL sentinel (`Null(String)`, how lbug renders an unset STRING
 /// cell; see `resolver::extends`). Issue #445: a site with no reason written

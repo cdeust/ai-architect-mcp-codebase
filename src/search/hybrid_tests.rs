@@ -80,6 +80,16 @@ fn hit(key: &str, score: f64) -> rrf::RrfResult {
     }
 }
 
+fn enrich_from_graph(
+    store: &GraphStore,
+    hit: &rrf::RrfResult,
+    boosts: &RankBoosts,
+    options: &SearchOptions,
+) -> Option<SearchResult> {
+    let bound = Bindings::load(store, [hit.key.clone()].into(), options);
+    scored(&bound, hit, boosts, options)
+}
+
 fn options(min_score: f64) -> SearchOptions {
     SearchOptions {
         limit: 10,
@@ -339,15 +349,26 @@ fn a_rare_label_escalates_until_the_pool_is_deep_enough() {
             "{rare}: escalation must fill the pool, got {}",
             ranked.len()
         );
-        assert!(
-            *calls.borrow().last().expect("a call") <= MAX_FETCH_LIMIT,
-            "{rare}: escalation must respect the ceiling"
-        );
     }
 }
 
+/// A class so rare that its first member lies past 4,000 documents is found. That depth was once the ceiling, and
+/// the search then answered that no such symbol exists.
+#[test]
+fn escalation_reaches_the_only_member_of_a_class_at_the_end_of_a_large_index() {
+    let retriever = |n: usize| {
+        let label = |i| if i == 49_999 { "Trait" } else { "Function" };
+        Ok((0..n.min(50_000))
+            .map(|i| candidate(format!("k{i}"), label(i).to_string()))
+            .collect())
+    };
+    let ranked = retrieve_ranked(retriever, &opts(20, Some("Trait"))).expect("retrieve");
+    assert_eq!(ranked.len(), 1);
+    assert_eq!(ranked[0].key, "k49999");
+}
+
 /// Escalation stops when the retriever has nothing more to give, rather than
-/// re-reading a complete result set until it hits the ceiling.
+/// re-reading a complete result set.
 #[test]
 fn escalation_stops_when_the_index_is_exhausted() {
     let calls = std::cell::RefCell::new(Vec::new());

@@ -7,9 +7,7 @@
 // score boosts read. They live together because they are one question —
 // "what does the graph say about this hit?" — asked once per result.
 
-use crate::graph_store::{
-    community_of, label_declares_column, process_names, GraphStore, SymbolMatch,
-};
+use crate::graph_store::{label_declares_column, GraphStore};
 use std::collections::HashMap;
 
 /// Corpus-wide inputs to the score boosts, loaded ONCE per search rather than
@@ -145,7 +143,7 @@ pub(super) fn parse_opt_u64(s: &str) -> Option<u64> {
     s.parse::<u64>().ok()
 }
 
-pub(super) fn load_community_sizes(store: &GraphStore) -> HashMap<String, u64> {
+pub(crate) fn load_community_sizes(store: &GraphStore) -> HashMap<String, u64> {
     let mut sizes = HashMap::new();
     let cypher = "MATCH (c:Community) RETURN c.id, c.member_count";
     if let Ok(qr) = store.execute_query(cypher) {
@@ -183,21 +181,6 @@ pub(super) fn load_process_counts(store: &GraphStore) -> HashMap<String, usize> 
         }
     }
     counts
-}
-
-/// The community this node belongs to, or `None`.
-///
-/// `community_of` caps the probe at one row, which matters here: this runs once
-/// per candidate on the substring fallback, and that path scans every node of
-/// every searchable label.
-pub(super) fn lookup_community(store: &GraphStore, label: &str, node_id: &str) -> Option<String> {
-    community_of(store, label, SymbolMatch::Id(node_id)).map(|c| c.id)
-}
-
-/// The processes this node participates in. Empty for every label but
-/// `Function` and `Method`, which `process_names` enforces.
-pub(super) fn lookup_processes(store: &GraphStore, label: &str, node_id: &str) -> Vec<String> {
-    process_names(store, label, SymbolMatch::Id(node_id))
 }
 
 #[cfg(test)]
@@ -288,7 +271,7 @@ mod tests {
             .expect("insert MemberOf");
 
         assert_eq!(
-            lookup_community(&store, "Function", qn),
+            crate::graph_store::Memberships::load(&store, "Function", None).community(qn),
             None,
             "an empty Community.id must read as no community, as it does on \
              the other two consumers of this traversal"

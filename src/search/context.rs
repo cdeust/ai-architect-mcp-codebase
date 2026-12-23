@@ -7,7 +7,8 @@
 
 use super::enrichment::parse_opt_u64;
 use super::qualified_name::file_path_of;
-use super::{resolve_qualified_name, SymbolNotFound, SEARCHABLE_LABELS};
+use super::{related, resolve_qualified_name, Direction, RelatedSymbol};
+use super::{SymbolNotFound, SEARCHABLE_LABELS};
 use crate::graph_store::{
     community_of, cypher_str, label_declares_column, process_names, CommunityRow, GraphStore,
     SymbolMatch,
@@ -32,25 +33,6 @@ pub struct SymbolContext {
     pub community: Option<CommunityRow>,
     pub processes: Vec<ProcessRef>,
 }
-
-pub struct RelatedSymbol {
-    pub qualified_name: String,
-    pub name: String,
-    pub label: String,
-}
-
-/// Maximum related symbols collected per direction (calls/called_by/etc.) in
-/// `find_related_out` / `find_related_in`.
-///
-/// source: derived from the response budget. `get_context` ships up to eight
-/// such arrays (imports/imported_by/calls/called_by/implements/implemented_by/
-/// uses/used_by). With the host cap at `response_budget::MAX_RESPONSE_CHARS`
-/// (100_000 chars) and a typical `RelatedSymbol` row serializing to ~80–140
-/// chars, dividing the budget across eight sections leaves ~12_500 chars each;
-/// at ~140 chars/row that admits ~89 rows. We round to 100 as a clean,
-/// slightly-conservative per-direction cap, and push the same value into the
-/// Cypher `LIMIT` so the engine never materializes more rows than we keep.
-const MAX_RELATED_PER_DIRECTION: usize = 100;
 
 pub struct ProcessRef {
     pub name: String,
@@ -83,18 +65,23 @@ pub fn get_context(
     let (label, name, file_path, start_line, end_line, visibility) =
         find_node_details(store, &escaped)?;
 
-    let imports = find_related_out(store, &escaped, "Imports_");
-    let imported_by = find_related_in(store, &escaped, "Imports_");
-    let calls = find_related_out(store, &escaped, "Calls_");
-    let called_by = find_related_in(store, &escaped, "Calls_");
-    let implements = find_related_out(store, &escaped, "Implements_");
-    let implemented_by = find_related_in(store, &escaped, "Implements_");
-    let uses = find_related_out(store, &escaped, "Uses_");
-    let used_by = find_related_in(store, &escaped, "Uses_");
+    let target = [resolved.clone()];
+    let linked = |prefix: &str, direction: Direction| {
+        let mut found = related(store, &target, prefix, direction);
+        found.remove(&resolved).unwrap_or_default()
+    };
     let community = find_community(store, &resolved);
     let processes = find_processes(store, &resolved);
 
     Ok(SymbolContext {
+        imports: linked("Imports_", Direction::Out),
+        imported_by: linked("Imports_", Direction::In),
+        calls: linked("Calls_", Direction::Out),
+        called_by: linked("Calls_", Direction::In),
+        implements: linked("Implements_", Direction::Out),
+        implemented_by: linked("Implements_", Direction::In),
+        uses: linked("Uses_", Direction::Out),
+        used_by: linked("Uses_", Direction::In),
         qualified_name: resolved,
         name,
         label,
@@ -102,14 +89,6 @@ pub fn get_context(
         start_line,
         end_line,
         visibility,
-        imports,
-        imported_by,
-        calls,
-        called_by,
-        implements,
-        implemented_by,
-        uses,
-        used_by,
         community,
         processes,
     })
@@ -177,94 +156,6 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
         ));
     }
     Err(format!("symbol not found: {escaped}"))
-}
-
-fn find_related_out(store: &GraphStore, escaped: &str, prefix: &str) -> Vec<RelatedSymbol> {
-    let mut related = Vec::new();
-    for &(rel, from_label, to_label) in crate::graph_store::REL_TABLES {
-        if related.len() >= MAX_RELATED_PER_DIRECTION {
-            break;
-        }
-        if !rel.starts_with(prefix) {
-            continue;
-        }
-        // source: stages/stage-3b-v2.md §5 — StdlibSymbol targets are
-        // infrastructure-only (used for analysis + query_graph precision
-        // metrics) and explicitly excluded from the flat get_context
-        // calls/called_by result. Agents asking "what does X call?" expect
-        // user-code callees, not every framework/std method implicitly
-        // invoked.
-        if to_label == crate::graph_store::NODE_STDLIB_SYMBOL {
-            continue;
-        }
-        // A `CallSite` is not a symbol: its `Calls_CallSite_*` rows (issue
-        // #335) are the per-site twins of the symbol-level `Calls_*` edges
-        // this list already reports. Same exclusion as clustering::impact.
-        if from_label == crate::graph_store::NODE_CALL_SITE {
-            continue;
-        }
-        // LIMIT bounds the per-relation result so an unbounded fan-out cannot
-        // flood the accumulated Vec or the downstream MCP response.
-        let cypher = format!(
-            "MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) \
-             WHERE a.qualified_name = {escaped} OR a.id = {escaped} \
-             RETURN b.name, b.qualified_name LIMIT {MAX_RELATED_PER_DIRECTION}"
-        );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if related.len() >= MAX_RELATED_PER_DIRECTION {
-                    break;
-                }
-                if row.len() >= 2 {
-                    related.push(RelatedSymbol {
-                        name: row[0].clone(),
-                        qualified_name: row[1].clone(),
-                        label: to_label.to_string(),
-                    });
-                }
-            }
-        }
-    }
-    related
-}
-
-fn find_related_in(store: &GraphStore, escaped: &str, prefix: &str) -> Vec<RelatedSymbol> {
-    let mut related = Vec::new();
-    for &(rel, from_label, to_label) in crate::graph_store::REL_TABLES {
-        if related.len() >= MAX_RELATED_PER_DIRECTION {
-            break;
-        }
-        if !rel.starts_with(prefix) {
-            continue;
-        }
-        // source: see find_related_out — symmetric exclusions.
-        if to_label == crate::graph_store::NODE_STDLIB_SYMBOL
-            || from_label == crate::graph_store::NODE_CALL_SITE
-        {
-            continue;
-        }
-        // LIMIT bounds the per-relation result; see find_related_out.
-        let cypher = format!(
-            "MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) \
-             WHERE b.qualified_name = {escaped} OR b.id = {escaped} \
-             RETURN a.name, a.qualified_name LIMIT {MAX_RELATED_PER_DIRECTION}"
-        );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if related.len() >= MAX_RELATED_PER_DIRECTION {
-                    break;
-                }
-                if row.len() >= 2 {
-                    related.push(RelatedSymbol {
-                        name: row[0].clone(),
-                        qualified_name: row[1].clone(),
-                        label: from_label.to_string(),
-                    });
-                }
-            }
-        }
-    }
-    related
 }
 
 /// The community the target belongs to, through the shared membership

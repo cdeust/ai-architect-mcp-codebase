@@ -27,6 +27,8 @@ pub(crate) fn stage4_error_response(msg: &str) -> Value {
         || msg.starts_with("stage_1_refined_corrupt")
     {
         "stage_1_refined_missing"
+    } else if msg.starts_with("prepared_input_missing") {
+        "prepared_input_missing"
     } else {
         "prepare_prd_input_failed"
     };
@@ -80,17 +82,20 @@ pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
         return Err(format!("graph_path does not exist: {graph_path_str}"));
     }
 
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
     let prepared_at = format_iso8601_utc(now_unix_seconds_nanos().0);
-    let outcome = prd_input::prepare(
-        &prd_input::PrdInputArgs {
-            run_id: run_id.clone(),
-            finding_id: finding_id.clone(),
-            feature_description: feature_description.clone(),
-            output_dir,
-            graph_path,
-        },
-        prepared_at.clone(),
-    )?;
+    let input = prd_input::PrdInputArgs {
+        run_id: run_id.clone(),
+        finding_id: finding_id.clone(),
+        feature_description,
+        output_dir,
+        graph_path,
+    };
+    let outcome = match offset {
+        0 => prd_input::prepare(&input, prepared_at)?,
+        _ => prd_input::prepared(&input)?,
+    };
+    let page = prd_input::page(&outcome.prd_context, offset);
 
     Ok(json!({
         "stage": 4,
@@ -100,7 +105,9 @@ pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
         "run_id": run_id,
         "finding_id": finding_id,
         "artifact_path": outcome.artifact_path.to_string_lossy(),
-        "prepared_at": prepared_at,
+        "prepared_at": outcome.prepared_at,
+        // The counts are those of the whole bundle; the lists of
+        // `prd_context` hold the entries of this page.
         "matched_symbol_count": outcome.matched_symbol_count,
         // Lexical-only hits, never counted as verified grounding (issue #14).
         "candidate_symbol_count": outcome.candidate_symbol_count,
@@ -108,7 +115,11 @@ pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
         "impacted_process_count": outcome.impacted_process_count,
         // Grounding returned inline so the PRD generator can inject it without
         // a second read of artifact_path.
-        "prd_context": outcome.prd_context,
+        "prd_context": page.prd_context,
+        "offset": offset,
+        "total_count": page.total_count,
+        "truncated": page.next_offset.is_some(),
+        "next_offset": page.next_offset,
         "preparer_version": prd_input::PREPARER_VERSION,
     }))
 }

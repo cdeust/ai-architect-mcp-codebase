@@ -18,6 +18,7 @@
 // `name_lookup` (caller input → stored key), `grouping` (the process index
 // over a page), `qualified_name` (the shape of a stored key).
 
+mod binding;
 pub mod bm25;
 pub mod context;
 mod enrichment;
@@ -26,7 +27,9 @@ mod hybrid;
 pub mod impact_target;
 mod name_lookup;
 mod qualified_name;
+mod related;
 pub mod rrf;
+mod searcher;
 mod substring;
 pub mod vector;
 mod vector_format;
@@ -37,15 +40,19 @@ mod vector_format;
 // name them without this file carrying a blanket `allow(unused_imports)` to
 // silence per-binary "unused re-export" warnings — that allow is what keeps
 // dead public items alive.
-pub use context::{get_context, GetContextError, RelatedSymbol, SymbolContext};
+pub use context::{get_context, GetContextError, SymbolContext};
 pub use grouping::group_hits_by_process;
 pub use impact_target::{resolve_impact_target, ImpactTarget};
 pub use name_lookup::{resolve_qualified_name, SymbolNotFound};
+pub use related::{related, Direction, RelatedSymbol};
+pub use searcher::Searcher;
 
 // pub(crate): reused by prd_validator's unverifiable-file classification,
 // which must apply the same src/-stripping retry this layer-2 lookup does
 // before concluding a claimed file is outside the indexed graph.
 pub(crate) use name_lookup::strip_leading_path_component;
+
+pub(crate) use enrichment::load_community_sizes as community_sizes;
 
 use crate::graph_store::{GraphStore, NODE_FILE};
 use hybrid::HybridIndexes;
@@ -82,6 +89,7 @@ pub fn resolve_search_index_dir(graph_path: &Path) -> Option<PathBuf> {
 // Public types
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug)]
 pub struct SearchResult {
     pub qualified_name: String,
     pub name: String,
@@ -215,41 +223,8 @@ pub fn search_graph(
     options: &SearchOptions,
     index_dir: Option<&Path>,
 ) -> Result<Vec<SearchResult>, String> {
-    // The search-index directory is passed by the caller (sibling
-    // ``search_index/`` of the graph dir). It used to be smuggled through the
-    // process-global env var ``AA_SEARCH_INDEX_DIR``, which raced across
-    // parallel callers/tests (tantivy FileDoesNotExist). Passing it as an
-    // argument removes that hidden global channel entirely. source: dijkstra
-    // root-cause audit of the stage3d_hybrid_search flake.
-    let indexes = index_dir.map(|dir| HybridIndexes {
-        dir,
-        bm25: dir.join("bm25").exists(),
-        vector: dir.join("vector_index.bin").exists(),
-    });
-
-    // ONE capability check, before EVERY return this function can take.
-    // It has now been placed too late twice: first inside the substring arm
-    // only, leaving the hybrid arm unguarded; then above the dispatch but below
-    // the empty-query return, leaving that third path answering `Ok([])` to an
-    // unservable filter — the same silent-empty-versus-explanatory-refusal
-    // guarantee, defeated by a return the guard sat beneath. It answers a
-    // question about the INDEX, not about the query, so nothing about the query
-    // belongs above it.
-    reject_unservable_file_filter(options, indexes.as_ref())?;
-
-    let query_lower = query.to_lowercase();
-    let terms: Vec<&str> = query_lower.split_whitespace().collect();
-    if terms.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    match indexes {
-        Some(ref indexes) if indexes.bm25 || indexes.vector => {
-            hybrid::search_hybrid(store, query, options, indexes)
-        }
-        // Fallback: graph-only substring search (v1 behavior).
-        _ => substring::search_substring(store, &terms, options),
-    }
+    let found = Searcher::open(store, options, index_dir)?.search(&[query])?;
+    Ok(found.into_iter().next().unwrap_or_default())
 }
 
 /// Refuses `label_filter: "File"` whenever no index on disk can actually serve

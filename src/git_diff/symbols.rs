@@ -128,6 +128,11 @@ impl DiffSymbols {
                 }
             }
         }
+        // A scan has no order: without one here, the pages of `detect_changes` would repeat some symbols and miss
+        // others (lbug hands the rows of a table over in a different order from one call to the next).
+        for candidates in loaded.by_file.values_mut() {
+            candidates.sort_by(|a, b| (a.start, a.end, &a.id).cmp(&(b.start, b.end, &b.id)));
+        }
         loaded
     }
 

@@ -354,25 +354,36 @@ impl GraphStore {
     /// every node whose id gives `plain` once the suffixes are stripped, by id.
     /// Empty when the item has no twin. Read-only.
     pub fn cfg_twin_rows(&self, plain: &str) -> Vec<TwinRow> {
-        let leaf = plain.rsplit("::").next().unwrap_or(plain);
-        let mut out = Vec::new();
+        let plains = [plain.to_string()].into();
+        self.cfg_twin_sets(&plains)
+            .remove(plain)
+            .unwrap_or_default()
+    }
+
+    /// [`Self::cfg_twin_rows`] of every item of `plains`, in one read of each label. An item without a twin has no
+    /// entry.
+    pub fn cfg_twin_sets(&self, plains: &BTreeSet<String>) -> HashMap<String, Vec<TwinRow>> {
+        let leaf = |plain: &String| plain.rsplit("::").next().unwrap_or(plain).to_string();
+        let leaves: Vec<String> = plains.iter().map(leaf).collect();
+        let mut out: HashMap<String, Vec<TwinRow>> = HashMap::new();
         for label in CFG_GATE_LABELS {
             let has_active = self
                 .node_column_exists(label, "cfg_active")
                 .unwrap_or(false);
             let active = if has_active { "n.cfg_active" } else { "''" };
             let cypher = format!(
-                "MATCH (n:{label}) WHERE n.name = {} AND n.id CONTAINS {} \
-                 RETURN n.id, n.cfg_gate, {active}",
-                cypher_str(leaf),
+                "MATCH (n:{label}) WHERE n.id CONTAINS {} AND n.name IN $leaves \
+                 RETURN n.id, n.cfg_gate, {active} ORDER BY n.id",
                 cypher_str(TWIN_MARK)
             );
-            let Ok(rows) = self.execute_query(&cypher) else {
+            let params = vec![("leaves", super::strings(&leaves))];
+            let Ok(rows) = self.query_prepared_params(&cypher, params) else {
                 continue;
             };
             for row in rows.rows {
-                if strip_cfg_gates(&row[0]) == plain {
-                    out.push(TwinRow {
+                let plain = strip_cfg_gates(&row[0]);
+                if plains.contains(&plain) {
+                    out.entry(plain).or_default().push(TwinRow {
                         cfg_gate: display_gate(&row[1], &row[0]),
                         cfg_active: normalize(&row[2]),
                         id: row[0].clone(),
@@ -381,7 +392,9 @@ impl GraphStore {
                 }
             }
         }
-        out.sort_by(|a, b| a.id.cmp(&b.id));
+        for twins in out.values_mut() {
+            twins.sort_by(|a, b| a.id.cmp(&b.id));
+        }
         out
     }
 

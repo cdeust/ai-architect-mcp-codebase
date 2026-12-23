@@ -6,7 +6,8 @@
 // for field, and keeping them adjacent is what makes a mismatch visible.
 
 use super::vector::{VectorDoc, VectorIndex, VECTOR_MAGIC, VECTOR_VERSION};
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read, Take, Write};
+use std::mem::size_of;
 use std::path::Path;
 
 // ---------------------------------------------------------------------------
@@ -45,14 +46,27 @@ fn write_doc<W: Write>(w: &mut W, doc: &VectorDoc) -> Result<(), String> {
     Ok(())
 }
 
-/// Hard bounds on binary vector index fields to prevent OOM panics from
-/// untrusted length prefixes (`SEC-CB-009`).
-const MAX_VECTOR_FILE_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_VOCAB_SIZE: usize = 5_000_000;
-const MAX_DOC_COUNT: usize = 5_000_000;
-const MAX_TERMS_PER_DOC: usize = 100_000;
-const MAX_STRING_BYTES: usize = 1_048_576;
-const INITIAL_CAPACITY_CAP: usize = 4_096;
+/// The rest of the index file. A length prefix that asks for more than `limit()` bytes is forged, so the file
+/// itself bounds every count and every allocation (`SEC-CB-009`).
+type Source = Take<BufReader<std::fs::File>>;
+
+/// Refuses `count` items of at least `each` bytes when the file cannot hold them.
+fn fits(r: &Source, count: usize, each: u64, what: &str) -> Result<(), String> {
+    let left = r.limit();
+    if (count as u64).saturating_mul(each) > left {
+        return Err(format!(
+            "vector index {what} {count} exceeds the {left} bytes left in the file"
+        ));
+    }
+    Ok(())
+}
+
+/// The bytes of a `u32`, which is also those of an empty string: its length alone.
+const U32_BYTES: u64 = size_of::<u32>() as u64;
+/// The bytes of the smallest document: four strings and a term count.
+const DOC_BYTES: u64 = 5 * U32_BYTES;
+/// The bytes of a term id and its weight.
+const TERM_BYTES: u64 = 2 * U32_BYTES;
 
 pub(super) fn load_index(dir: &Path) -> Result<VectorIndex, String> {
     let path = dir.join("vector_index.bin");
@@ -60,14 +74,8 @@ pub(super) fn load_index(dir: &Path) -> Result<VectorIndex, String> {
     if !meta.file_type().is_file() {
         return Err("vector index is not a regular file".to_string());
     }
-    if meta.len() > MAX_VECTOR_FILE_BYTES {
-        return Err(format!(
-            "vector index exceeds {} byte limit",
-            MAX_VECTOR_FILE_BYTES
-        ));
-    }
     let file = std::fs::File::open(&path).map_err(|e| format!("open vector index: {e}"))?;
-    let mut r = BufReader::new(file.take(MAX_VECTOR_FILE_BYTES));
+    let mut r = BufReader::new(file).take(meta.len());
 
     let magic = read_u32(&mut r)?;
     if magic != VECTOR_MAGIC {
@@ -79,45 +87,34 @@ pub(super) fn load_index(dir: &Path) -> Result<VectorIndex, String> {
     }
     let vocab_size = read_u32(&mut r)? as usize;
     let doc_count = read_u32(&mut r)? as usize;
-    if vocab_size > MAX_VOCAB_SIZE {
-        return Err(format!(
-            "vector index vocab_size {vocab_size} exceeds limit {MAX_VOCAB_SIZE}"
-        ));
-    }
-    if doc_count > MAX_DOC_COUNT {
-        return Err(format!(
-            "vector index doc_count {doc_count} exceeds limit {MAX_DOC_COUNT}"
-        ));
-    }
 
-    let mut vocabulary = Vec::with_capacity(vocab_size.min(INITIAL_CAPACITY_CAP));
+    fits(&r, vocab_size, U32_BYTES, "vocab_size")?;
+    let mut vocabulary = Vec::new();
     for _ in 0..vocab_size {
         vocabulary.push(read_string(&mut r)?);
     }
-
-    let mut docs = Vec::with_capacity(doc_count.min(INITIAL_CAPACITY_CAP));
+    fits(&r, doc_count, DOC_BYTES, "doc_count")?;
+    let mut docs = Vec::new();
     for _ in 0..doc_count {
-        docs.push(read_doc(&mut r)?);
+        docs.push(read_doc(&mut r, vocab_size)?);
     }
     Ok(VectorIndex { docs, vocabulary })
 }
 
-fn read_doc<R: Read>(r: &mut R) -> Result<VectorDoc, String> {
+fn read_doc(r: &mut Source, vocab_size: usize) -> Result<VectorDoc, String> {
     let qualified_name = read_string(r)?;
     let name = read_string(r)?;
     let label = read_string(r)?;
     let file_path = read_string(r)?;
     let nnz = read_u32(r)? as usize;
-    if nnz > MAX_TERMS_PER_DOC {
-        return Err(format!(
-            "vector index doc terms {nnz} exceeds limit {MAX_TERMS_PER_DOC}"
-        ));
-    }
-    let mut terms = Vec::with_capacity(nnz.min(INITIAL_CAPACITY_CAP));
+    fits(r, nnz, TERM_BYTES, "doc terms")?;
+    let mut terms = Vec::with_capacity(nnz);
     for _ in 0..nnz {
         let id = read_u32(r)?;
-        let w = read_f32(r)?;
-        terms.push((id, w));
+        if id as usize >= vocab_size {
+            return Err(format!("vector index term {id} is not in the vocabulary"));
+        }
+        terms.push((id, read_f32(r)?));
     }
     Ok(VectorDoc {
         qualified_name,
@@ -160,21 +157,12 @@ fn read_f32<R: Read>(r: &mut R) -> Result<f32, String> {
     Ok(f32::from_le_bytes(b))
 }
 
-fn read_string<R: Read>(r: &mut R) -> Result<String, String> {
+fn read_string(r: &mut Source) -> Result<String, String> {
     let len = read_u32(r)? as usize;
-    if len > MAX_STRING_BYTES {
-        return Err(format!(
-            "vector index string length {len} exceeds limit {MAX_STRING_BYTES}"
-        ));
-    }
-    let mut buf = Vec::with_capacity(len.min(INITIAL_CAPACITY_CAP));
-    let copied = r
-        .take(len as u64)
-        .read_to_end(&mut buf)
+    fits(r, len, 1, "string length")?;
+    let mut buf = vec![0; len];
+    r.read_exact(&mut buf)
         .map_err(|e| format!("read string: {e}"))?;
-    if copied != len {
-        return Err(format!("read string: truncated ({copied} of {len} bytes)"));
-    }
     String::from_utf8(buf).map_err(|e| format!("utf8 string: {e}"))
 }
 

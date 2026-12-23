@@ -31,6 +31,7 @@ pub mod prd_input;
 pub mod prd_validator;
 pub mod resolver;
 pub mod resolver_layers;
+pub mod response_budget;
 pub mod runtime_policy;
 pub mod search;
 pub mod security_gates;

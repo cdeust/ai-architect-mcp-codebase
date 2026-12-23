@@ -84,11 +84,11 @@ fn get_impact_names_the_file_and_line_of_an_unresolved_caller() {
 }
 
 #[test]
-fn get_impact_lists_sites_by_file_then_line_and_caps_the_list() {
+fn get_impact_lists_every_site_by_file_then_line() {
     let (_dir, store) = empty_store();
     let target = "src/tasks.rs::TaskSet::response_of";
     insert_function(&store, target);
-    let total = impact_sites::UNRESOLVED_SITES_LISTED as u32 + 10;
+    let total = 1_000;
     for i in 0..total {
         let file = if i % 2 == 0 { "src/b.rs" } else { "src/a.rs" };
         insert_open_site(&store, file, total - i, "response_of");
@@ -97,10 +97,7 @@ fn get_impact_lists_sites_by_file_then_line_and_caps_the_list() {
     let result = get_impact(&store, target).expect("get_impact");
 
     assert_eq!(result.unresolved_callsites_naming_target, u64::from(total));
-    assert_eq!(
-        result.unresolved_callsites.len(),
-        impact_sites::UNRESOLVED_SITES_LISTED
-    );
+    assert_eq!(result.unresolved_callsites.len(), total as usize);
     let keys: Vec<(&str, i64)> = result
         .unresolved_callsites
         .iter()

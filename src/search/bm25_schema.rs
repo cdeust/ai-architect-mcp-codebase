@@ -87,7 +87,6 @@ pub(super) struct OpenedFields {
     pub(super) qualified_name: Field,
     pub(super) name: Field,
     pub(super) label: Field,
-    pub(super) file_path: Field,
     /// `None` for an index built before fleet-watch#112 added the field.
     pub(super) body: Option<Field>,
 }
@@ -103,7 +102,6 @@ impl OpenedFields {
             qualified_name: required(F_QUALIFIED_NAME)?,
             name: required(F_NAME)?,
             label: required(F_LABEL)?,
-            file_path: required(F_FILE_PATH)?,
             body: schema.get_field(F_BODY).ok(),
         })
     }

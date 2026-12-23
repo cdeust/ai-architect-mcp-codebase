@@ -1,7 +1,10 @@
-use crate::epistemic::{self, Boundary};
-use crate::graph_store::{community_ids, cypher_str, process_names, GraphStore, SymbolMatch};
+use std::collections::HashMap;
 
-use super::{impact_context, impact_reasons, impact_sites};
+use crate::epistemic::Boundary;
+use crate::graph_store::GraphStore;
+
+use super::impact_facts::{Dependents, ImpactFacts};
+use super::{impact_reasons, impact_sites};
 
 /// A reverse-dependency edge endpoint, carried as a re-queryable handle
 /// (id + qualified_name + label) rather than a flattened name string, so a
@@ -87,8 +90,7 @@ pub struct ImpactResult {
     /// receiver is kept. Issue #392.
     pub unresolved_callsites_excluded_other_owner: u64,
     /// Where the sites of `unresolved_callsites_naming_target` are (id, file,
-    /// line, spelling, reason), by file then line, at most
-    /// `impact_sites::UNRESOLVED_SITES_LISTED` of them: what the agent reads
+    /// line, spelling, reason), by file then line: what the agent reads
     /// when `callers` is incomplete. On a graph without the `unresolved_reason`
     /// column every site carries `not_recorded`. Issue #445.
     pub unresolved_callsites: Vec<impact_sites::UnresolvedSite>,
@@ -107,280 +109,114 @@ pub struct ImpactResult {
 // source: stages/stage-3c.md §5 get_impact
 // ---------------------------------------------------------------------------
 
+///
+/// The answer is a set of re-queryable handles, not a digest: the caller keeps
+/// walking the graph from them. Doc and script cross-references (issue #205)
+/// stay apart from `importers`: they are file-level References_File_File edges,
+/// not a code dependency.
 pub fn get_impact(store: &GraphStore, qualified_name: &str) -> Result<ImpactResult, String> {
-    let esc = cypher_str(qualified_name);
-
-    let communities = collect_communities(store, qualified_name);
-    let processes = collect_processes(store, qualified_name);
-
-    let (dependents, code_context_basis) = collect_dependents(store, &esc);
-    let deps = dependents.as_view();
-    let Epistemics {
-        attribution,
-        reasons: epistemic_reasons,
-        boundary: epistemic,
-        twins: cfg_twins,
-    } = resolve_epistemics(store, qualified_name, &esc, &deps);
-
+    let mut facts = ImpactFacts::load(store, &[qualified_name.to_string()]);
+    let dependents = facts.take_dependents(qualified_name);
+    let trust = epistemics(&facts, qualified_name, &dependents);
+    let attribution = trust.attribution;
     Ok(ImpactResult {
-        communities,
-        processes,
+        communities: facts.communities(qualified_name),
+        processes: facts.processes(qualified_name),
         callers: dependents.callers,
         importers: dependents.importers,
         users: dependents.users,
         implementors: dependents.implementors,
         references: dependents.references,
-        epistemic,
-        epistemic_reasons,
+        epistemic: trust.boundary,
+        epistemic_reasons: trust.reasons,
         unresolved_callsites_naming_target: attribution.total,
         unresolved_callsites_outside_targets: attribution.outside_targets,
         unresolved_callsite_outside_target_files: attribution.outside_target_files,
         unresolved_callsites_cfg_twins: attribution.cfg_twins,
         unresolved_callsites_by_reason: attribution.by_reason,
         unresolved_callsites_excluded_other_owner: attribution.excluded_other_owner,
-        unresolved_callsites: attribution.sites,
-        cfg_twins,
-        code_context_basis,
+        unresolved_callsites: impact_sites::listed_sites(&attribution.kept),
+        cfg_twins: trust.twins,
+        code_context_basis: facts.code_context_basis,
     })
 }
 
-/// The five reverse-dependency sections of one target, owned.
-struct OwnedDependents {
-    callers: Vec<ImpactNode>,
-    importers: Vec<ImpactNode>,
-    users: Vec<ImpactNode>,
-    implementors: Vec<ImpactNode>,
-    references: Vec<ImpactNode>,
+/// What `detect_changes` needs of one changed symbol's impact.
+pub struct ImpactDigest {
+    pub communities: Vec<String>,
+    pub processes: Vec<String>,
+    /// The confidence of each code dependent's edge.
+    pub confidences: Vec<f64>,
+    pub epistemic: Boundary,
+    pub epistemic_reasons: Vec<String>,
 }
 
-impl OwnedDependents {
-    fn as_view(&self) -> ReverseDependents<'_> {
-        ReverseDependents {
-            callers: &self.callers,
-            importers: &self.importers,
-            users: &self.users,
-            implementors: &self.implementors,
-            references: &self.references,
+/// The digest of every symbol of `names`, by name, from one read of the graph
+/// whatever their number: the same facts and rules as [`get_impact`].
+pub fn impact_digests(store: &GraphStore, names: &[String]) -> HashMap<String, ImpactDigest> {
+    let mut facts = ImpactFacts::load(store, names);
+    let mut digests = HashMap::with_capacity(names.len());
+    for name in names {
+        if digests.contains_key(name) {
+            continue;
         }
+        let dependents = facts.take_dependents(name);
+        let trust = epistemics(&facts, name, &dependents);
+        let code = [
+            &dependents.callers,
+            &dependents.importers,
+            &dependents.users,
+            &dependents.implementors,
+        ];
+        let digest = ImpactDigest {
+            communities: facts.communities(name),
+            processes: facts.processes(name),
+            confidences: code.into_iter().flatten().map(|n| n.confidence).collect(),
+            epistemic: trust.boundary,
+            epistemic_reasons: trust.reasons,
+        };
+        digests.insert(name.clone(), digest);
     }
-}
-
-/// Reverse-dependency traversal — the actual blast radius. The tool is named
-/// for impact analysis but previously returned only community + process
-/// membership; the set of symbols that DEPEND ON the target (callers,
-/// importers, users, implementors) is what a "what breaks if I change this?"
-/// query needs. Each is a re-queryable handle so the caller can keep walking
-/// the graph through MCP rather than stopping at a digest. Doc/script
-/// cross-references (issue #205) stay separate from `importers`: they are
-/// file-level References_File_File edges, not a code dependency. Also returns
-/// the basis the callers' code context was attached under.
-fn collect_dependents(store: &GraphStore, esc: &str) -> (OwnedDependents, &'static str) {
-    let mut callers = reverse_dependents(store, esc, "Calls_");
-    let code_context_basis = impact_context::attach(store, &mut callers);
-    let dependents = OwnedDependents {
-        callers,
-        importers: reverse_dependents(store, esc, "Imports_"),
-        users: reverse_dependents(store, esc, "Uses_"),
-        implementors: reverse_dependents(store, esc, "Implements_"),
-        references: reverse_dependents(store, esc, "References_"),
-    };
-    (dependents, code_context_basis)
-}
-
-/// Communities (`MemberOf_<Label>_Community`) the target symbol belongs to,
-/// across every `SYMBOL_LABELS` kind. Takes the RAW target — `membership`
-/// escapes it.
-fn collect_communities(store: &GraphStore, target: &str) -> Vec<String> {
-    let symbol = SymbolMatch::IdOrQualifiedName(target);
-    super::SYMBOL_LABELS
-        .iter()
-        .flat_map(|label| community_ids(store, label, symbol))
-        .collect()
-}
-
-/// Processes (`ParticipatesIn_<Label>_Process`) the target symbol
-/// participates in. Takes the RAW target — `membership` escapes it.
-fn collect_processes(store: &GraphStore, target: &str) -> Vec<String> {
-    let symbol = SymbolMatch::IdOrQualifiedName(target);
-    ["Function", "Method"]
-        .iter()
-        .flat_map(|label| process_names(store, label, symbol))
-        .collect()
-}
-
-/// Resolves the epistemic boundary of a `get_impact` result: the unresolved
-/// call-site attribution (issue #283 (a)/#284 (lot 5), see
-/// `impact_reasons::unresolved_callsite_attribution`), the prose reasons
-/// built from it (plus dynamic-dispatch / heuristic-edge / file-fan-in
-/// carriers), and the resulting `Boundary`. `esc` must already be a
-/// `cypher_str`-quoted literal; `target_bare_name` is the target's own
-/// unescaped unqualified identifier (see `get_impact`).
-///
-/// The attribution is computed once here and threaded into both the prose
-/// reason and the structured counts returned to the caller — the query used
-/// to run twice before this field existed; a single result is now the source
-/// every surface reads, so they can never disagree on N.
-fn resolve_epistemic(
-    store: &GraphStore,
-    esc: &str,
-    target_bare_name: &str,
-    deps: &ReverseDependents,
-) -> (
-    impact_reasons::UnresolvedCallsiteAttribution,
-    Vec<String>,
-    Boundary,
-) {
-    let attribution = impact_reasons::unresolved_callsite_attribution(store, esc, target_bare_name);
-    let epistemic_reasons = impact_reasons::build_epistemic_reasons(store, esc, &attribution, deps);
-    let epistemic = if epistemic_reasons.is_empty() {
-        Boundary::Exact
-    } else {
-        Boundary::LowerBound
-    };
-    (attribution, epistemic_reasons, epistemic)
+    digests
 }
 
 /// What `get_impact` knows about how far its answer can be trusted, and the
 /// twins of the target (issue #353).
-struct Epistemics {
-    attribution: impact_reasons::UnresolvedCallsiteAttribution,
+struct Epistemics<'f> {
+    attribution: impact_reasons::UnresolvedCallsiteAttribution<'f>,
     reasons: Vec<String>,
     boundary: Boundary,
     twins: Vec<crate::graph_store::TwinRow>,
 }
 
-/// `resolve_epistemic` for the target `qualified_name`, plus its `#[cfg]` twins.
+/// Resolves the epistemic boundary of a target: the attribution of the open call
+/// sites that name it, the prose reasons built from it (plus dynamic-dispatch,
+/// heuristic-edge and file-fan-in carriers) and the resulting `Boundary`. The
+/// attribution is computed once and read by every surface, so the prose and the
+/// structured counts can never disagree.
 ///
-/// A twin's id ends in `#cfg(<gate>)`, which is not part of the name a call site
-/// spells, so the suffixes are stripped before the bare name is taken. A target
-/// that has a twin under another gate is never `Exact`: the dependents are those
-/// of THIS twin, and a caller that names the item without a gate is recorded on
-/// a twin only when the default build decides which one it reaches.
-fn resolve_epistemics(
-    store: &GraphStore,
-    qualified_name: &str,
-    esc: &str,
-    deps: &ReverseDependents,
-) -> Epistemics {
-    let plain = crate::graph_store::strip_cfg_gates(qualified_name);
-    let bare = crate::bridge::last_segment(&plain);
-    let (attribution, mut reasons, mut boundary) = resolve_epistemic(store, esc, bare, deps);
-    let twins = if crate::graph_store::has_cfg_gate(qualified_name) {
-        store.cfg_twin_rows(&plain)
-    } else {
-        Vec::new()
+/// A target that has a twin under another gate is never `Exact`: the dependents
+/// are those of THIS twin, and a caller that names the item without a gate is
+/// recorded on a twin only when the default build decides which one it reaches.
+fn epistemics<'f>(
+    facts: &'f ImpactFacts<'_>,
+    target: &str,
+    dependents: &Dependents,
+) -> Epistemics<'f> {
+    let attribution = impact_reasons::unresolved_callsite_attribution(facts, target);
+    let mut reasons =
+        impact_reasons::build_epistemic_reasons(facts, target, &attribution, dependents);
+    let twins = facts.twins(target);
+    reasons.extend(impact_reasons::cfg_twin_reason(&twins, &attribution));
+    let boundary = match reasons.is_empty() {
+        true => Boundary::Exact,
+        false => Boundary::LowerBound,
     };
-    if let Some(reason) = impact_reasons::cfg_twin_reason(&twins, &attribution) {
-        reasons.push(reason);
-        boundary = Boundary::LowerBound;
-    }
     Epistemics {
         attribution,
         reasons,
         boundary,
         twins,
-    }
-}
-
-/// The five reverse-dependency slices `get_impact` collects, grouped into one
-/// handle so downstream epistemic-reason helpers take a parameter object
-/// instead of five positional slices (coding-standards §4.4: >4 parameters is
-/// a missing data type). `pub(super)` — `impact_reasons` (a sibling module
-/// under `clustering`) reads it too.
-pub(super) struct ReverseDependents<'a> {
-    pub(super) callers: &'a [ImpactNode],
-    pub(super) importers: &'a [ImpactNode],
-    pub(super) users: &'a [ImpactNode],
-    pub(super) implementors: &'a [ImpactNode],
-    pub(super) references: &'a [ImpactNode],
-}
-
-/// Reverse-traverses every `REL_TABLES` edge whose name starts with `prefix`,
-/// binding the escaped target to the edge's `to` endpoint and returning the
-/// `from` endpoints as re-queryable handles. This is the inverse of the
-/// forward "what does X reference?" walk: "what references X?".
-///
-/// `esc` must already be a `cypher_str`-quoted literal (see `get_impact`).
-/// CallSite sources are skipped: they carry no `qualified_name`, so they
-/// would contribute null-name noise — the function-level caller is the
-/// meaningful dependent and is captured by the direct `Calls_Function_*` /
-/// `Calls_Method_*` edges the resolver also emits.
-fn reverse_dependents(store: &GraphStore, esc: &str, prefix: &str) -> Vec<ImpactNode> {
-    // Per-relation-type floor for this traversal, used when an edge carries no
-    // stored confidence (older graphs / untyped edges) so a dependent is never
-    // silently treated as fully confident. source: epistemic module.
-    let floor = epistemic::relation_confidence_floor(prefix);
-    let mut out = Vec::new();
-    for &(rel, from_label, to_label) in crate::graph_store::REL_TABLES {
-        if !rel.starts_with(prefix) {
-            continue;
-        }
-        if from_label == crate::graph_store::NODE_CALL_SITE {
-            continue;
-        }
-        let cypher = dependents_cypher(esc, rel, from_label, to_label);
-        if let Ok(qr) = store.execute_query(&cypher) {
-            out.extend(
-                qr.rows
-                    .iter()
-                    .filter(|row| row.len() >= 2)
-                    .map(|row| dependent_node(row, from_label, floor)),
-            );
-        }
-    }
-    out
-}
-
-/// Builds the reverse-traversal Cypher for one `REL_TABLES` edge: matches
-/// `a -[rel]-> b` where `b` is the escaped target, returning
-/// `a.id, <a name handle>, r.confidence`.
-fn dependents_cypher(esc: &str, rel: &str, from_label: &str, to_label: &str) -> String {
-    // Bind the edge as `r` so its stored `confidence` property surfaces; a
-    // resolution/provenance edge carries it, structural edges do not (then
-    // `r.confidence` is empty and we fall back to the relation floor).
-    //
-    // Gate every `qualified_name` reference on whether the label declares
-    // that column. lbug raises a hard Binder exception (not NULL) when a
-    // query binds a property the matched label lacks, which silently drops
-    // the ENTIRE query's rows. Before this gate, any Imports_/Uses_/… table
-    // whose `to`-label (e.g. File) or `from`-label lacked `qualified_name`
-    // errored out, so File-targeted and File-sourced dependents never
-    // surfaced — the exact gap that made IaC manifest→File edges (issue #63)
-    // invisible to get_impact, and that already dropped plain
-    // Imports_File_File light-links. source: graph_store::label_has_qualified_name.
-    let b_pred = if crate::graph_store::label_has_qualified_name(to_label) {
-        format!("b.id = {esc} OR b.qualified_name = {esc}")
-    } else {
-        format!("b.id = {esc}")
-    };
-    let a_qn = if crate::graph_store::label_has_qualified_name(from_label) {
-        "a.qualified_name"
-    } else {
-        // No qualified_name column — the id is the traversal handle.
-        "a.id"
-    };
-    format!(
-        "MATCH (a:{from_label})-[r:{rel}]->(b:{to_label}) \
-         WHERE {b_pred} \
-         RETURN a.id, {a_qn}, r.confidence"
-    )
-}
-
-/// Builds one `ImpactNode` from a `reverse_dependents` result row
-/// (`a.id, a.qualified_name/a.id, r.confidence`, already length-checked by
-/// the caller). Falls back to `floor` when the row has no parseable
-/// confidence (structural edges carry no `r.confidence` property).
-fn dependent_node(row: &[String], from_label: &str, floor: f64) -> ImpactNode {
-    let confidence = row
-        .get(2)
-        .and_then(|c| c.parse::<f64>().ok())
-        .unwrap_or(floor);
-    ImpactNode {
-        id: row[0].clone(),
-        qualified_name: row[1].clone(),
-        label: from_label.to_string(),
-        confidence,
-        context: String::new(),
     }
 }
 

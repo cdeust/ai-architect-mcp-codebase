@@ -57,6 +57,9 @@
 //! UTF-16-units-vs-code-points estimator divergence that motivates the Cortex
 //! `SAFETY_FACTOR`.
 
+mod lists;
+pub use lists::ListsPage;
+
 use serde_json::Value;
 
 /// Maximum serialized characters allowed in an MCP tool-result payload.
@@ -153,7 +156,8 @@ pub fn bound_values_paged(values: Vec<Value>, offset: u64, char_budget: usize) -
     let mut consumed: usize = 0; // items placed on this page
 
     for v in values.into_iter().skip(start) {
-        let size = serde_json::to_string(&v).map(|s| s.len()).unwrap_or(0);
+        // One more character for the comma that separates it from the next.
+        let size = serde_json::to_string(&v).map(|s| s.len() + 1).unwrap_or(0);
         // Always admit the first item of the page so a single large row never
         // yields an empty page (mirrors bound_values). Otherwise stop before
         // the running serialized total would exceed the budget.
@@ -179,6 +183,29 @@ pub fn bound_values_paged(values: Vec<Value>, offset: u64, char_budget: usize) -
     }
 }
 
+/// Where a page of a list starts, and the characters it may take.
+pub struct PageFields {
+    pub offset: u64,
+    pub room: usize,
+}
+
+impl PageFields {
+    /// Puts one page of `values` in `out[key]`, with the fields that lead to the next one.
+    ///
+    /// precondition: `values` is in the same total order on every call (see [`BoundedPage`]).
+    pub fn fill(&self, out: &mut Value, key: &str, values: Vec<Value>) {
+        // source: the five fields below with 20-digit numbers serialize to 160 characters.
+        let room = self.room.saturating_sub(key.len() + 160);
+        let page = bound_values_paged(values, self.offset, room);
+        out["returned_count"] = page.items.len().into();
+        out["offset"] = self.offset.into();
+        out["total_count"] = page.total_count.into();
+        out["truncated"] = page.truncated.into();
+        out["next_offset"] = page.next_offset.into();
+        out[key] = Value::Array(page.items);
+    }
+}
+
 /// Accumulates serialized JSON values until the next one would push the running
 /// serialized size past `char_budget`, then stops.
 ///
@@ -200,7 +227,8 @@ pub fn bound_values(values: Vec<Value>, char_budget: usize) -> Bounded {
         // safety factor is applied"). Counting bytes therefore only ever
         // overestimates payload size against the host budget — the safe
         // direction — so no inflation or safety factor is needed here.
-        let size = serde_json::to_string(&v).map(|s| s.len()).unwrap_or(0);
+        // One more character for the comma that separates it from the next.
+        let size = serde_json::to_string(&v).map(|s| s.len() + 1).unwrap_or(0);
         // Always admit the first item so the caller never gets an empty section
         // purely because one row is large; otherwise stop before overflowing.
         if !items.is_empty() && used + size > char_budget {

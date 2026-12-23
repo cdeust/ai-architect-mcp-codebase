@@ -101,14 +101,16 @@ fn test_tokenize_natural_basic() {
     assert!(!t.iter().any(|x| x.len() < MIN_TOKEN_LEN));
 }
 
+/// The first 32 words were kept, and the others lost without a word.
 #[test]
-fn test_tokenize_natural_respects_max_tokens() {
-    let description = (0..100)
-        .map(|i| format!("word{i}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let t = tokenize_natural("title", &description);
-    assert!(t.len() <= MAX_TOKENS);
+fn every_word_and_every_identifier_of_a_long_text_is_read() {
+    let words = (0..5_000).map(|i| format!("word{i} `name_{i}`"));
+    let description = words.collect::<Vec<_>>().join(" ");
+    let natural = tokenize_natural("title", &description);
+    let verbatim = extract_verbatim_identifiers(&description);
+    assert!(natural.contains(&"word4999".to_string()));
+    assert_eq!(verbatim.len(), 5_000);
+    assert_eq!(verbatim[4_999], "name_4999");
 }
 
 #[test]

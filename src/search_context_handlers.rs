@@ -292,6 +292,9 @@ fn search_envelope(
         "query": req.query,
         "result_count": page.items.len(),
         "total_count": page.total_count,
+        // The ranking stops at `limit`, the caller's own bound: a larger one may find more.
+        "limit": req.limit,
+        "limit_reached": page.total_count == req.limit,
         "offset": req.offset,
         "truncated": page.truncated,
         "detail": view.detail,
@@ -399,7 +402,8 @@ pub(crate) fn do_get_context(arguments: &Value) -> Result<Value, String> {
         Err(search::GetContextError::Other(m)) => return Err(m),
     };
 
-    Ok(context_envelope(&ctx))
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
+    Ok(context_envelope(&ctx, offset))
 }
 
 /// One JSON object per related symbol, in the shape every relationship list of
@@ -453,10 +457,46 @@ fn context_next_steps(ctx: &search::SymbolContext) -> Vec<String> {
     steps
 }
 
-/// The `get_context` response envelope for a resolved symbol.
-fn context_envelope(ctx: &search::SymbolContext) -> Value {
+/// The lists of `relationships`, in the order of the pages.
+const RELATIONSHIPS: [&str; 8] = [
+    "calls",
+    "called_by",
+    "uses",
+    "used_by",
+    "implements",
+    "implemented_by",
+    "imports",
+    "imported_by",
+];
+
+fn context_lists(ctx: &search::SymbolContext) -> Vec<(&'static str, Vec<Value>)> {
+    let related = [
+        &ctx.calls,
+        &ctx.called_by,
+        &ctx.uses,
+        &ctx.used_by,
+        &ctx.implements,
+        &ctx.implemented_by,
+        &ctx.imports,
+        &ctx.imported_by,
+    ];
+    let related = related.map(|items| related_symbols_json(items));
+    let mut lists: Vec<_> = RELATIONSHIPS.into_iter().zip(related).collect();
+    let processes = ctx.processes.iter();
+    let processes = processes.map(|p| json!({ "name": p.name, "role": p.role }));
+    lists.push(("processes", processes.collect()));
+    lists
+}
+
+/// The `get_context` response envelope for a resolved symbol, with one page of
+/// its lists. `offset` walks them as one sequence, in the order of `paged_lists`.
+fn context_envelope(ctx: &search::SymbolContext, offset: u64) -> Value {
     let (epistemic_status, epistemic_reasons) = context_epistemic(ctx);
-    json!({
+    let budget = 2 * response_budget::per_section_chars();
+    let page = response_budget::ListsPage::of(context_lists(ctx), offset, budget);
+    let of_page = |list: &str| (list.to_string(), json!(page.items(list)));
+    let totals = |list: &str| (list.to_string(), json!(page.total(list)));
+    let mut out = json!({
         "stage": 3,
         "status": "ok",
         "tool": "get_context",
@@ -469,29 +509,21 @@ fn context_envelope(ctx: &search::SymbolContext) -> Value {
             "end_line": ctx.end_line,
             "visibility": ctx.visibility,
         },
-        "relationships": {
-            "imports": related_symbols_json(&ctx.imports),
-            "imported_by": related_symbols_json(&ctx.imported_by),
-            "calls": related_symbols_json(&ctx.calls),
-            "called_by": related_symbols_json(&ctx.called_by),
-            "implements": related_symbols_json(&ctx.implements),
-            "implemented_by": related_symbols_json(&ctx.implemented_by),
-            "uses": related_symbols_json(&ctx.uses),
-            "used_by": related_symbols_json(&ctx.used_by),
-        },
+        "relationships": RELATIONSHIPS.map(of_page).into_iter().collect::<serde_json::Map<_, _>>(),
+        "relationship_totals": RELATIONSHIPS.map(totals).into_iter().collect::<serde_json::Map<_, _>>(),
         "community": ctx.community.as_ref().map(|c| json!({
             "id": c.id,
             "name": c.name,
             "member_count": c.member_count,
         })),
-        "processes": ctx.processes.iter().map(|p| json!({
-            "name": p.name,
-            "role": p.role,
-        })).collect::<Vec<_>>(),
+        "processes": page.items("processes"),
+        "processes_total": page.total("processes"),
         "epistemic": epistemic_status,
         "epistemic_reasons": epistemic_reasons,
         "next_steps": context_next_steps(ctx),
-    })
+    });
+    page.write_cursor(&mut out);
+    out
 }
 
 #[cfg(test)]

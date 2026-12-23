@@ -275,19 +275,10 @@ pub(crate) fn count_parse_errors(root: Node) -> u32 {
     errors
 }
 
-/// Maximum number of error ranges recorded per file. A file keyed to the wrong
-/// grammar can produce thousands of ERROR nodes; recording every one would bloat
-/// the coverage sidecar for no added signal — the point is "this file is gappy;
-/// grep it", which a bounded, merged list conveys. Beyond the cap the ranges are
-/// truncated (the count on the File node still reflects the true total).
-// source: heuristic — 64 disjoint bad regions is far more than any real file has
-// while a wrong-grammar file trips the cap and is flagged wholesale anyway.
-const MAX_ERROR_RANGES: usize = 64;
-
 /// Collects the 1-based inclusive line spans of ERROR/MISSING nodes, merging
 /// adjacent/overlapping spans so a run of sibling error tokens on the same lines
-/// becomes one range. Returns at most `MAX_ERROR_RANGES` ranges (sorted by start
-/// line). Empty for a clean parse. This is the coverage-honesty detail (#57):
+/// becomes one range. The ranges are sorted by start line, and a file has fewer of
+/// them than lines. Empty for a clean parse. This is the coverage-honesty detail (#57):
 /// the graph may be missing constructs inside these lines.
 pub(crate) fn collect_error_ranges(root: Node) -> Vec<(u32, u32)> {
     let mut spans: Vec<(u32, u32)> = Vec::new();
@@ -315,7 +306,6 @@ pub(crate) fn collect_error_ranges(root: Node) -> Vec<(u32, u32)> {
             _ => merged.push((start, end)),
         }
     }
-    merged.truncate(MAX_ERROR_RANGES);
     merged
 }
 

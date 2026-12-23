@@ -30,12 +30,14 @@ pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
+mod membership_batch;
 mod python_import_facts;
 mod read_queries;
 mod recovery;
 mod result_rows;
 mod ts_import_facts;
 pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
+pub use result_rows::RowWindow;
 use result_rows::{count_result, drain_result};
 mod schema;
 pub mod seal;
@@ -55,7 +57,8 @@ pub use config::*;
 pub use counts::GraphCounts;
 use ddl::*;
 pub use handles::{register_release_hook, release_open_handles};
-pub use membership::{community_ids, community_of, process_names, CommunityRow, SymbolMatch};
+pub use membership::{community_of, process_names, CommunityRow, SymbolMatch};
+pub(crate) use membership_batch::{strings, Memberships};
 // Only `tests.rs` reaches these via `use super::*` (production code calls
 // `Self::recover_from_stale_sidecars`/`is_stale_sidecar_db_id_error` through
 // their full paths) — gated to match, so a non-test build has no unused-import warning.

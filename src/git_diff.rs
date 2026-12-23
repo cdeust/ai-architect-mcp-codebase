@@ -19,7 +19,7 @@
 use crate::clustering;
 use crate::graph_store::GraphStore;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -108,45 +108,10 @@ pub struct DiffAnalysis {
 // Symbol mapping — lines to graph nodes
 // ---------------------------------------------------------------------------
 
-/// Most distinct qualified names whose `get_impact` one diff expands. Each
-/// expansion runs several graph queries, and an indexed file can hold tens of
-/// thousands of symbols on one line (Codex security review of PR #482), so the
-/// work per call is bounded. Past it, a symbol is still reported, without its
-/// community, processes or dependents, and the answer is `lower-bound`.
-const IMPACT_BUDGET: usize = 256;
-
-/// `get_impact` per qualified name, computed once per diff: the symbol mapping
-/// and `assess_dependency_confidence` both read it. `None` mirrors its `Err`
-/// signature (it reports no inner query failure today), or a name past
-/// `IMPACT_BUDGET`, counted in `over_budget`.
-#[derive(Default)]
-struct ImpactCache {
-    expanded: HashMap<String, Option<clustering::ImpactResult>>,
-    over_budget: HashSet<String>,
-}
-
-fn impact_of<'c>(
-    store: &GraphStore,
-    cache: &'c mut ImpactCache,
-    qualified_name: &str,
-) -> Option<&'c clustering::ImpactResult> {
-    if !cache.expanded.contains_key(qualified_name) && cache.expanded.len() >= IMPACT_BUDGET {
-        cache.over_budget.insert(qualified_name.to_string());
-        return None;
-    }
-    cache
-        .expanded
-        .entry(qualified_name.to_string())
-        .or_insert_with(|| clustering::get_impact(store, qualified_name).ok())
-        .as_ref()
-}
-
 /// The changed symbols of one file, plus why the file's changes may be
 /// under-counted (none when every changed line lies in a symbol).
 fn map_lines_to_symbols(
-    store: &GraphStore,
     loaded: &symbols::DiffSymbols,
-    impacts: &mut ImpactCache,
     hunk: &FileHunk,
 ) -> (Vec<ChangedSymbol>, Option<String>) {
     let whole_file = hunk.is_new || hunk.is_deleted;
@@ -163,25 +128,19 @@ fn map_lines_to_symbols(
         .candidates
         .into_iter()
         .filter(|c| whole_file || c.overlap > 0)
-        .map(|c| {
-            let (community_id, processes) = match impact_of(store, impacts, &c.qualified_name) {
-                Some(imp) => (imp.communities.first().cloned(), imp.processes.clone()),
-                None => (None, Vec::new()),
-            };
-            ChangedSymbol {
-                lines_changed: if whole_file {
-                    c.end.saturating_sub(c.start).saturating_add(1)
-                } else {
-                    c.overlap
-                },
-                qualified_name: c.qualified_name,
-                name: c.name,
-                label: c.label.to_string(),
-                file_path: hunk.file_path.clone(),
-                change_type: change_type.to_string(),
-                community_id,
-                processes,
-            }
+        .map(|c| ChangedSymbol {
+            lines_changed: if whole_file {
+                c.end.saturating_sub(c.start).saturating_add(1)
+            } else {
+                c.overlap
+            },
+            qualified_name: c.qualified_name,
+            name: c.name,
+            label: c.label.to_string(),
+            file_path: hunk.file_path.clone(),
+            change_type: change_type.to_string(),
+            community_id: None,
+            processes: Vec::new(),
         })
         .collect();
     (changed, coverage_gap)
@@ -422,7 +381,6 @@ pub(super) fn merge_by_path(hunks: Vec<FileHunk>) -> Vec<FileHunk> {
 fn map_all_hunks(
     store: &GraphStore,
     hunks: &[FileHunk],
-    impacts: &mut ImpactCache,
     out: &mut Vec<ChangedSymbol>,
 ) -> Vec<String> {
     let mut coverage_gaps: Vec<String> = Vec::new();
@@ -437,7 +395,7 @@ fn map_all_hunks(
         );
     }
     for hunk in hunks {
-        let (symbols, gap) = map_lines_to_symbols(store, &loaded, impacts, hunk);
+        let (symbols, gap) = map_lines_to_symbols(&loaded, hunk);
         out.extend(symbols);
         coverage_gaps.extend(gap);
     }
@@ -451,36 +409,31 @@ pub(super) fn build_analysis(
     let files_changed = hunks.len() as u64;
     let mut all_symbols: Vec<ChangedSymbol> = Vec::new();
 
-    let mut impacts = ImpactCache::default();
-    let coverage_gaps = map_all_hunks(store, hunks, &mut impacts, &mut all_symbols);
-
-    let communities: Vec<String> = all_symbols
+    let coverage_gaps = map_all_hunks(store, hunks, &mut all_symbols);
+    // One read of the graph for the whole diff: an indexed file can hold tens of thousands of symbols on one line
+    // (Codex security review of PR #482), and every one of them gets its community, processes and dependents.
+    let names: Vec<String> = all_symbols
         .iter()
-        .filter_map(|s| s.community_id.clone())
-        .collect::<HashSet<_>>()
-        .into_iter()
+        .map(|s| s.qualified_name.clone())
         .collect();
+    let impacts = clustering::impact_digests(store, &names);
+    for symbol in &mut all_symbols {
+        if let Some(impact) = impacts.get(&symbol.qualified_name) {
+            symbol.community_id = impact.communities.first().cloned();
+            symbol.processes = impact.processes.clone();
+        }
+    }
 
-    let processes: Vec<String> = all_symbols
-        .iter()
-        .flat_map(|s| s.processes.iter().cloned())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
+    // Sorted sets, so that a page of them is the same on every call.
+    let communities = all_symbols.iter().filter_map(|s| s.community_id.clone());
+    let communities: BTreeSet<String> = communities.collect();
+    let processes = all_symbols.iter().flat_map(|s| s.processes.iter().cloned());
+    let processes: BTreeSet<String> = processes.collect();
 
     let total_communities = count_total_communities(store);
     let risk_score = compute_risk_score(&all_symbols, total_communities);
     let (mean_dependency_confidence, mut epistemic, mut epistemic_reasons) =
-        assess_dependency_confidence(store, &mut impacts, &all_symbols);
-    if !impacts.over_budget.is_empty() {
-        epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        epistemic_reasons.push(format!(
-            "{} changed symbols past the first {IMPACT_BUDGET} have no community, \
-             process or dependent data (impact budget); run get_impact on the ones \
-             that matter",
-            impacts.over_budget.len()
-        ));
-    }
+        assess_dependency_confidence(&impacts, &all_symbols);
     // A change no symbol carries is a change the risk does not see: the answer
     // is a lower bound, never `exact` (issue #446).
     let coverage_gap_count = coverage_gaps.len();
@@ -492,8 +445,8 @@ pub(super) fn build_analysis(
     Ok(DiffAnalysis {
         files_changed,
         symbols_affected: all_symbols,
-        communities_affected: communities,
-        processes_affected: processes,
+        communities_affected: communities.into_iter().collect(),
+        processes_affected: processes.into_iter().collect(),
         risk_score,
         mean_dependency_confidence,
         epistemic,
@@ -504,37 +457,25 @@ pub(super) fn build_analysis(
 
 /// Qualifies `risk_score` with the epistemic reliability of the graph edges it
 /// rests on. For each changed symbol it pulls the depth-1 reverse-dependency
-/// edges via `clustering::get_impact` (which now carries per-edge confidence and
-/// a lower-bound flag), then reports the mean edge confidence and whether any
+/// edges from `clustering::impact_digests`, then reports the mean edge confidence and whether any
 /// changed symbol's blast radius is a lower bound. This SURFACES uncertainty
 /// rather than folding invented weights into the risk scalar — `risk_score`'s
 /// formula is unchanged. source: epistemic module; checkpoint Phase 1 #2.
 fn assess_dependency_confidence(
-    store: &GraphStore,
-    impacts: &mut ImpactCache,
+    impacts: &HashMap<String, clustering::ImpactDigest>,
     symbols: &[ChangedSymbol],
 ) -> (f64, &'static str, Vec<String>) {
     let mut confidence_sum = 0.0_f64;
-    let mut edge_count = 0_u64;
+    let mut edge_count = 0_usize;
     let mut reasons = Vec::new();
     let mut any_lower_bound = false;
 
     for sym in symbols {
-        // `get_impact` returns `Ok` even when its inner queries fail (they
-        // yield empty lists), so `None` only stands for its `Err` signature.
-        let Some(impact) = impact_of(store, impacts, &sym.qualified_name) else {
+        let Some(impact) = impacts.get(&sym.qualified_name) else {
             continue;
         };
-        for node in impact
-            .callers
-            .iter()
-            .chain(impact.importers.iter())
-            .chain(impact.users.iter())
-            .chain(impact.implementors.iter())
-        {
-            confidence_sum += node.confidence;
-            edge_count += 1;
-        }
+        confidence_sum += impact.confidences.iter().sum::<f64>();
+        edge_count += impact.confidences.len();
         if impact.epistemic == crate::epistemic::Boundary::LowerBound {
             any_lower_bound = true;
             for reason in &impact.epistemic_reasons {

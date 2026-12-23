@@ -17,10 +17,12 @@
 //
 // Only explicit references with a unique graph identity can establish
 // impact. Both scorers provide suggestions independently of this proof.
-use super::references::{self, References};
-use crate::graph_store::{cypher_str, GraphStore, NODE_FILE};
-use crate::search;
+use super::references::{self, Distinct, References};
+use super::resolution;
+use crate::graph_store::{GraphStore, NODE_FILE};
+use crate::search::{self, related, Direction, RelatedSymbol};
 use serde_json::{json, Value};
+use std::collections::{hash_map::Entry, HashMap};
 use std::path::Path;
 
 // Minimum token length — single-letter tokens ("a", "i") produce noise.
@@ -29,14 +31,9 @@ use std::path::Path;
 // per-token search stays focused on symbol-like words.
 pub const MIN_TOKEN_LEN: usize = 3;
 
-// Cap token count so a pathologically-long description can't explode the
-// search budget. Shared by prose, paths and cited identifiers. source: stage-4 brief ("compact artifact") —
-// no paper source.
-pub const MAX_TOKENS: usize = 32;
-
-// source: stage-4 brief — "top-3 matches per token" caps the cost of
-// description-driven search. Not paper-backed; chosen to keep output
-// compact while capturing the obvious per-token hit plus two backups.
+/// How many of the ranked matches of a term an answer lists. The others are counted in [`TermMatches`], and
+/// `search_codebase` lists them all.
+/// source: stage-4 brief, "top-3 matches per token".
 pub const MATCHES_PER_TOKEN: usize = 3;
 
 /// How a symbol earned its place in the output. Drives inclusion in
@@ -61,10 +58,8 @@ impl MatchMode {
         }
     }
 
-    /// Trust ordering: Verbatim > ExactName > Lexical. Used by
-    /// `search_and_classify`/`upsert_best` to make sure a symbol hit by
-    /// several tokens with different modes always keeps its BEST evidence,
-    /// regardless of which token was processed first.
+    /// Trust ordering: Verbatim > ExactName > Lexical. `best_of` keeps the best
+    /// evidence of a symbol that several tokens hit, whatever their order.
     fn rank(self) -> u8 {
         match self {
             MatchMode::Lexical => 0,
@@ -107,10 +102,6 @@ pub enum Reason {
     SeveralDeclarations,
     /// The text does not say which of several files it means: those it cites, or those of that name.
     SeveralFiles,
-    /// It designates a declaration beyond the first `MAX_TOKENS` ones.
-    OverLimit,
-    /// The text names more distinct references than one request looks up; none was.
-    TooManyReferences,
 }
 
 impl Reason {
@@ -121,13 +112,11 @@ impl Reason {
             Reason::NoDeclaration => "no_declaration",
             Reason::SeveralDeclarations => "several_declarations",
             Reason::SeveralFiles => "several_files",
-            Reason::OverLimit => "over_limit",
-            Reason::TooManyReferences => "too_many_references",
         }
     }
 }
 
-/// A reference as the text spells it (`*` for all of them), and why it is in no match.
+/// A reference as the text spells it, and why it is in no match.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Unresolved {
     pub reference: String,
@@ -143,6 +132,14 @@ impl Unresolved {
     }
 }
 
+/// What the search found for one term: `listed` symbols of the `total` that match are in the answer.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TermMatches {
+    pub term: String,
+    pub listed: usize,
+    pub total: usize,
+}
+
 #[derive(Default)]
 pub struct MatchOutcome {
     /// Verbatim + ExactName hits — trustworthy grounding.
@@ -153,14 +150,16 @@ pub struct MatchOutcome {
     pub paths: Vec<String>,
     /// Explicit references that prove nothing, each with its reason.
     pub unresolved: Vec<Unresolved>,
+    /// The terms searched for candidates, each with what it matches.
+    pub terms: Vec<TermMatches>,
 }
 
 /// Extracts identifiers the description cited verbatim in backticks, e.g.
 /// "the `grad_rgb` helper" → ["grad_rgb"]. Order-preserving, deduplicated,
-/// capped at MAX_TOKENS. Punctuation adjacent to the identifier inside the
+/// complete. Punctuation adjacent to the identifier inside the
 /// backticks (trailing commas) is stripped by `clean_token`.
 pub fn extract_verbatim_identifiers(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+    let mut out = Distinct::default();
     let mut rest = text;
     while let Some(open) = rest.find('`') {
         let after_open = &rest[open + 1..];
@@ -169,15 +168,12 @@ pub fn extract_verbatim_identifiers(text: &str) -> Vec<String> {
         };
         let raw = &after_open[..close];
         let cleaned = clean_token(raw);
-        if !cleaned.is_empty() && !out.iter().any(|t| t == &cleaned) {
-            out.push(cleaned);
+        if !cleaned.is_empty() {
+            out.add(&cleaned);
         }
         rest = &after_open[close + 1..];
-        if out.len() >= MAX_TOKENS {
-            break;
-        }
     }
-    out
+    out.into_values()
 }
 
 /// Keep source spelling and reserve space for references before prose.
@@ -216,76 +212,89 @@ pub(crate) fn match_text(
     classify(store, References::scan(title, description), index_dir)
 }
 
+/// The graph and the indexes are read once for the whole text. What grows with the number of references is the
+/// work on each one in memory.
 fn classify(
     store: &GraphStore,
     refs: References,
     index_dir: Option<&Path>,
 ) -> Result<MatchOutcome, String> {
-    let mut best = Vec::new();
-    let resolution = refs.resolve(store)?;
-    for (hit, mode) in resolution.hits {
-        upsert_best(&mut best, hit, mode);
-    }
-    for token in refs.lexical() {
-        for hit in search_hits(store, &token, index_dir) {
-            upsert_best(&mut best, hit, MatchMode::Lexical);
-        }
-    }
-    let mut matched: Vec<MatchedSymbol> = Vec::new();
-    let mut candidates: Vec<MatchedSymbol> = Vec::new();
-    for (hit, mode) in best {
-        let enriched = enrich(store, hit, mode);
-        if mode == MatchMode::Lexical {
-            candidates.push(enriched);
-        } else {
-            matched.push(enriched);
-        }
-    }
-
+    let resolution = resolution::resolve(&refs, store)?;
+    let (hits, terms) = lexical_hits(store, &refs.lexical(), index_dir);
+    let lexical = hits.into_iter().map(|hit| (hit, MatchMode::Lexical));
+    let best = best_of(resolution.hits.into_iter().chain(lexical));
+    let (matched, candidates) = enrich(store, best)
+        .into_iter()
+        .partition(|m| m.match_mode != MatchMode::Lexical);
     Ok(MatchOutcome {
         matched,
         candidates,
         paths: resolution.paths,
         unresolved: resolution.unresolved,
+        terms,
     })
 }
 
-/// Inserts `hit` into `best` keyed by qualified_name, keeping the
-/// highest-ranked `MatchMode` seen so far for that symbol (see
-/// `search_and_classify` doc comment for why this must never downgrade).
-fn upsert_best(
-    best: &mut Vec<(search::SearchResult, MatchMode)>,
-    hit: search::SearchResult,
-    mode: MatchMode,
-) {
-    if let Some(existing) = best
-        .iter_mut()
-        .find(|(h, _)| h.qualified_name == hit.qualified_name)
-    {
-        if mode.rank() > existing.1.rank() {
-            existing.1 = mode;
+/// Each symbol once, at the place of its first hit, with the highest-ranked `MatchMode` of all its hits: a
+/// later weaker hit never downgrades it.
+fn best_of(
+    hits: impl Iterator<Item = (search::SearchResult, MatchMode)>,
+) -> Vec<(search::SearchResult, MatchMode)> {
+    let mut best: Vec<(search::SearchResult, MatchMode)> = Vec::new();
+    let mut position: HashMap<String, usize> = HashMap::new();
+    for (hit, mode) in hits {
+        match position.entry(hit.qualified_name.clone()) {
+            Entry::Vacant(entry) => {
+                entry.insert(best.len());
+                best.push((hit, mode));
+            }
+            Entry::Occupied(entry) => {
+                let held = &mut best[*entry.get()].1;
+                if mode.rank() > held.rank() {
+                    *held = mode;
+                }
+            }
         }
-        return;
     }
-    best.push((hit, mode));
+    best
 }
 
-/// Search hits for one token, restricted to CODE SYMBOLS.
-fn search_hits(
+/// The search hits of every term, restricted to CODE SYMBOLS, and what each term matches in all. A search that
+/// fails leaves the proven references whole: it says so and suggests nothing.
+fn lexical_hits(
     store: &GraphStore,
-    token: &str,
+    terms: &[String],
     index_dir: Option<&Path>,
-) -> Vec<search::SearchResult> {
-    let opts = search::SearchOptions {
+) -> (Vec<search::SearchResult>, Vec<TermMatches>) {
+    let options = search::SearchOptions {
         limit: MATCHES_PER_TOKEN,
         label_filter: None,
         min_score: 0.0,
     };
-    search::search_graph(store, token, &opts, index_dir)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|hit| is_code_symbol(hit) && hit.score > 0.0)
-        .collect()
+    let queries: Vec<&str> = terms.iter().map(String::as_str).collect();
+    let found = search::Searcher::open(store, &options, index_dir)
+        .and_then(|s| Ok((s.search(&queries)?, s.count_symbols(&queries)?)));
+    let (found, totals) = found.unwrap_or_else(|err| {
+        eprintln!("[ap] prepare_prd_input: no candidate, the search failed: {err}");
+        Default::default()
+    });
+    let mut hits = Vec::new();
+    let mut matches = Vec::new();
+    for ((term, results), total) in terms.iter().zip(found).zip(totals) {
+        let before = hits.len();
+        let symbols = results
+            .into_iter()
+            .filter(|h| is_code_symbol(h) && h.score > 0.0);
+        hits.extend(symbols);
+        if total > 0 {
+            matches.push(TermMatches {
+                term: term.clone(),
+                listed: hits.len() - before,
+                total,
+            });
+        }
+    }
+    (hits, matches)
 }
 
 /// True for a hit the graph holds as a code symbol, false for a doc-content
@@ -295,46 +304,37 @@ fn is_code_symbol(hit: &search::SearchResult) -> bool {
     !hit.label.eq_ignore_ascii_case(NODE_FILE)
 }
 
-fn enrich(store: &GraphStore, hit: search::SearchResult, match_mode: MatchMode) -> MatchedSymbol {
-    let confidence = hit.score;
-    let community_size = hit
-        .community_id
-        .as_ref()
-        .and_then(|cid| lookup_community_size(store, cid));
-    // 1-hop neighbors via get_context — reuses the SAME three-layer lookup
-    // that get_context uses, so PRD consumers see exactly what the search
-    // tools expose. Graceful degradation if the symbol is fuzzy-matched only.
-    let (calls, called_by, uses) = match search::get_context(store, &hit.qualified_name) {
-        Ok(ctx) => (
-            ctx.calls.iter().map(|r| r.name.clone()).collect(),
-            ctx.called_by.iter().map(|r| r.name.clone()).collect(),
-            ctx.uses.iter().map(|r| r.name.clone()).collect(),
-        ),
-        Err(_) => (Vec::new(), Vec::new(), Vec::new()),
+/// Adds the size of its community and its neighbours to each symbol. The neighbours come from the reader that
+/// `get_context` uses, so PRD consumers see what the search tools show.
+fn enrich(store: &GraphStore, hits: Vec<(search::SearchResult, MatchMode)>) -> Vec<MatchedSymbol> {
+    let names: Vec<String> = hits.iter().map(|(h, _)| h.qualified_name.clone()).collect();
+    let mut calls = related(store, &names, "Calls_", Direction::Out);
+    let mut callers = related(store, &names, "Calls_", Direction::In);
+    let mut uses = related(store, &names, "Uses_", Direction::Out);
+    let sizes = search::community_sizes(store);
+    let symbol = |(hit, match_mode): (search::SearchResult, MatchMode)| {
+        let community = hit.community_id.as_ref();
+        MatchedSymbol {
+            community_size: community.and_then(|id| sizes.get(id).copied()),
+            calls: take_names(&mut calls, &hit.qualified_name),
+            called_by: take_names(&mut callers, &hit.qualified_name),
+            uses: take_names(&mut uses, &hit.qualified_name),
+            qualified_name: hit.qualified_name,
+            name: hit.name,
+            label: hit.label,
+            file_path: hit.file_path,
+            community_id: hit.community_id,
+            processes: hit.process_names,
+            match_mode,
+            confidence: hit.score,
+        }
     };
-    MatchedSymbol {
-        qualified_name: hit.qualified_name,
-        name: hit.name,
-        label: hit.label,
-        file_path: hit.file_path,
-        community_id: hit.community_id,
-        community_size,
-        processes: hit.process_names,
-        calls,
-        called_by,
-        uses,
-        match_mode,
-        confidence,
-    }
+    hits.into_iter().map(symbol).collect()
 }
 
-fn lookup_community_size(store: &GraphStore, community_id: &str) -> Option<u64> {
-    let escaped = cypher_str(community_id);
-    let cypher =
-        format!("MATCH (c:Community) WHERE c.id = {escaped} RETURN c.member_count LIMIT 1");
-    let qr = store.execute_query(&cypher).ok()?;
-    let row = qr.rows.first()?;
-    row.first().and_then(|s| s.parse::<u64>().ok())
+fn take_names(related: &mut HashMap<String, Vec<RelatedSymbol>>, symbol: &str) -> Vec<String> {
+    let found = related.remove(symbol).unwrap_or_default();
+    found.into_iter().map(|r| r.name).collect()
 }
 
 pub fn matched_to_json(m: &MatchedSymbol) -> Value {
@@ -360,31 +360,27 @@ pub fn unresolved_to_json(u: &Unresolved) -> Value {
     json!({ "reference": u.reference, "reason": u.reason.as_str() })
 }
 
+pub fn term_to_json(t: &TermMatches) -> Value {
+    json!({ "term": t.term, "listed": t.listed, "total": t.total })
+}
+
 pub fn dedup_keys<F>(matched: &[MatchedSymbol], key: F) -> Vec<String>
 where
     F: Fn(&MatchedSymbol) -> Option<String>,
 {
-    let mut out: Vec<String> = Vec::new();
-    for m in matched {
-        if let Some(k) = key(m) {
-            if !k.is_empty() && !out.contains(&k) {
-                out.push(k);
-            }
-        }
+    let mut out = Distinct::default();
+    for key in matched.iter().filter_map(key).filter(|k| !k.is_empty()) {
+        out.add(&key);
     }
-    out
+    out.into_values()
 }
 
 pub fn impacted_processes_from_symbols(matched: &[MatchedSymbol]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for m in matched {
-        for p in &m.processes {
-            if !out.contains(p) {
-                out.push(p.clone());
-            }
-        }
+    let mut out = Distinct::default();
+    for process in matched.iter().flat_map(|m| &m.processes) {
+        out.add(process);
     }
-    out
+    out.into_values()
 }
 
 // ---------------------------------------------------------------------------

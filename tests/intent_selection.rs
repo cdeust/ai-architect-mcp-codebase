@@ -71,9 +71,7 @@ fn fixture() -> common::TestTempDir {
 #[test]
 fn long_intent_uses_cited_files_and_real_declarations() {
     let dir = fixture();
-    let prefix = (0..=ai_architect_mcp::prd_input::matching::MAX_TOKENS)
-        .map(|i| format!("word{i} "))
-        .collect::<String>();
+    let prefix = (0..1_000).map(|i| format!("word{i} ")).collect::<String>();
     let text=format!("Status: ready\n{prefix}From the module in ./lib/entry.ts fix PROJECT_ROOT. Use locatePackage(import.meta.url) in lib/lookup.ts. PROJECT_ROOT. Add tests/future.ts.");
     for backend in ["substring_fallback", "hybrid"] {
         if backend == "hybrid" {
@@ -220,62 +218,101 @@ fn a_name_resolves_in_the_file_or_directory_the_text_means() {
     assert!(matches(&packet(&dir, "Fix `ready` in lib")).is_empty());
 }
 
-/// Thirty-two was the bound of the lexical search: one reference more emptied the whole answer, without a word.
-#[test]
-fn references_past_the_search_bound_still_resolve() {
-    use ai_architect_mcp::prd_input::matching::MAX_TOKENS;
-    let dir = fixture();
-    let absent = (0..MAX_TOKENS)
-        .map(|i| format!("`gone_{i}` "))
-        .collect::<String>();
-    let ctx = packet(&dir, &format!("{absent}. Fix `ready` in lib/entry.ts."));
-    assert_eq!(matches(&ctx), ["lib/entry.ts::ready"]);
-    assert_eq!(unresolved(&ctx).len(), MAX_TOKENS);
-    assert!(unresolved(&ctx).iter().all(|(_, r)| *r == "no_declaration"));
-}
+/// More references than any bound this tool ever had (32, then 256).
+const MANY: usize = 1_000;
 
-#[test]
-fn a_text_past_the_reference_bound_resolves_nothing_and_says_so() {
-    let dir = fixture();
-    // 256 references are looked up; the one that follows ends the scan.
-    let many = |n: usize| (0..n).map(|i| format!("`gone_{i}` ")).collect::<String>();
-    let at = packet(&dir, &format!("{}`module`", many(255)));
-    assert_eq!(matches(&at), ["noise.ts::module"]);
-    let past = packet(&dir, &format!("{}`module`", many(256)));
-    assert!(matches(&past).is_empty());
-    assert_eq!(unresolved(&past), [("*", "too_many_references")]);
-}
-
-#[test]
-fn declarations_past_the_answer_bound_are_named() {
-    use ai_architect_mcp::prd_input::matching::MAX_TOKENS;
+/// `count` functions named `step_{i}` in one file, indexed.
+fn steps(count: usize) -> common::TestTempDir {
     let dir = tempfile::tempdir().unwrap().keep_managed();
     let src = dir.join("src");
     fs::create_dir_all(&src).unwrap();
-    let code = (0..=MAX_TOKENS)
+    let code = (0..count)
         .map(|i| format!("export function step_{i}() {{}}\n"))
         .collect::<String>();
     fs::write(src.join("steps.ts"), code).unwrap();
     indexer::index_codebase(&src, &dir.join("graph")).unwrap();
-    let cited = (0..=MAX_TOKENS)
+    dir
+}
+
+/// A text of more than 256 references resolved none of them, and one of more than 32 left the others out.
+#[test]
+fn a_thousand_references_each_get_their_answer() {
+    let dir = steps(MANY);
+    let present = (0..MANY)
         .map(|i| format!("`step_{i}` "))
         .collect::<String>();
-    let ctx = packet(&dir, &cited);
-    assert_eq!(matches(&ctx).len(), MAX_TOKENS);
-    let last = format!("step_{MAX_TOKENS}");
-    assert_eq!(unresolved(&ctx), [(last.as_str(), "over_limit")]);
+    let absent = (0..MANY)
+        .map(|i| format!("`gone_{i}` "))
+        .collect::<String>();
+    let ctx = packet(&dir, &format!("{present}{absent}"));
+    let expected: Vec<String> = (0..MANY).map(|i| format!("steps.ts::step_{i}")).collect();
+    assert_eq!(matches(&ctx), expected);
+    let gone: Vec<String> = (0..MANY).map(|i| format!("gone_{i}")).collect();
+    let answers = |why| gone.iter().map(move |name| (name.as_str(), why));
+    assert!(unresolved(&ctx).into_iter().eq(answers("no_declaration")));
+
+    let paths: Vec<String> = (0..MANY).map(|i| format!("x{i}.ts")).collect();
+    let ctx = packet(&dir, &format!("See {}", paths.join(" ")));
+    let answers = paths.iter().map(|path| (path.as_str(), "no_path"));
+    assert!(unresolved(&ctx).into_iter().eq(answers));
 }
 
 #[test]
-fn overflow_cannot_detach_an_identifier_from_its_file() {
-    use ai_architect_mcp::prd_input::matching::MAX_TOKENS;
+fn references_past_a_thousand_absent_ones_still_resolve() {
     let dir = fixture();
-    let paths = (0..MAX_TOKENS)
-        .map(|i| format!("x{i}.ts "))
+    let absent = (0..MANY)
+        .map(|i| format!("`gone_{i}` "))
         .collect::<String>();
+    let ctx = packet(&dir, &format!("{absent}. Fix `ready` in lib/entry.ts."));
+    assert_eq!(matches(&ctx), ["lib/entry.ts::ready"]);
+    assert_eq!(unresolved(&ctx).len(), MANY);
+    assert!(unresolved(&ctx).iter().all(|(_, r)| *r == "no_declaration"));
+}
+
+/// The candidates are the best three of a term. The others are counted, not lost.
+#[test]
+fn a_term_says_how_many_symbols_match_it() {
+    let dir = steps(MANY);
+    for backend in ["substring_fallback", "hybrid"] {
+        if backend == "hybrid" {
+            let store = GraphStore::open_or_create(&dir.join("graph")).unwrap();
+            search::build_search_index(&store, &dir, &dir.join("src")).unwrap();
+        }
+        let ctx = packet(&dir, "Make every step faster");
+        assert_eq!(ctx["search_backend"], backend);
+        let terms = ctx["candidate_terms"].as_array().unwrap();
+        let step = terms.iter().find(|t| t["term"] == "step").unwrap();
+        assert_eq!(step["listed"], 3, "{backend}");
+        assert_eq!(step["total"], MANY, "{backend}");
+    }
+}
+
+#[test]
+fn many_paths_cannot_detach_an_identifier_from_its_file() {
+    let dir = fixture();
+    let paths = (0..MANY).map(|i| format!("x{i}.ts ")).collect::<String>();
     assert!(matches(&packet(&dir, &format!("`module` in missing.ts. {paths}"))).is_empty());
     assert_eq!(
         matches(&packet(&dir, "Fix `module` for v1.2")),
         ["noise.ts::module"]
     );
+}
+
+/// Eight times the references cost less than sixteen times the time: a cost by pairs would take 64 times more.
+#[test]
+fn the_cost_of_the_references_is_not_quadratic() {
+    let dir = steps(MANY);
+    let time = |n: usize| {
+        let text = (0..n)
+            .map(|i| format!("`step_{i}` `gone_{i}` y{i}.ts "))
+            .collect::<String>();
+        let runs = (0..3).map(|_| {
+            let start = std::time::Instant::now();
+            packet(&dir, &text);
+            start.elapsed()
+        });
+        runs.min().unwrap()
+    };
+    let (few, many) = (time(MANY / 2), time(MANY * 4));
+    assert!(many < few * 16, "{few:?} then {many:?}");
 }
