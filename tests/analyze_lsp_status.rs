@@ -1,4 +1,5 @@
 //! Regression: requested LSP failure must not look like a disabled phase.
+use crate::common::needs;
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
@@ -93,8 +94,8 @@ fn disabled_lsp_is_distinct_from_a_failed_request() {
 }
 
 #[test]
-#[ignore = "requires rust-analyzer; run explicitly with --ignored"]
 fn successful_requested_lsp_retains_counts_and_reports_completion() {
+    needs("rust-analyzer");
     let tmp = tempfile::tempdir().unwrap();
     let repo = fixture(tmp.path());
     let result = analyze(&repo, &tmp.path().join("out"), true, None);
@@ -120,8 +121,8 @@ fn successful_requested_lsp_retains_counts_and_reports_completion() {
 /// `textDocument/diagnostic` answers `unlinked-file` for it. Both files carry
 /// a receiver call the static resolver cannot bind, so the LSP pass opens both.
 #[test]
-#[ignore = "requires rust-analyzer; run explicitly with --ignored"]
 fn rust_analyzer_unlinked_file_verdict_reaches_the_coverage_report() {
+    needs("rust-analyzer");
     let tmp = tempfile::tempdir().unwrap();
     let repo = fixture(tmp.path());
     std::fs::write(
@@ -166,8 +167,8 @@ fn rust_analyzer_unlinked_file_verdict_reaches_the_coverage_report() {
 /// Every unresolved site is attributed outside the compiled targets, none
 /// resolves, and `state` must say so instead of reporting `completed`.
 #[test]
-#[ignore = "requires rust-analyzer; run explicitly with --ignored"]
 fn workspace_root_whose_every_site_is_outside_targets_reports_completed_unresolved() {
+    needs("rust-analyzer");
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("root");
     std::fs::create_dir(&root).unwrap();
@@ -201,8 +202,8 @@ fn workspace_root_whose_every_site_is_outside_targets_reports_completed_unresolv
 /// pre-fix, from 634 individually "not found" call sites. The phase must now
 /// fail loudly instead of reporting `state: "completed"`.
 #[test]
-#[ignore = "requires rust-analyzer; run explicitly with --ignored"]
 fn nested_under_a_parent_workspace_fails_the_lsp_phase_loudly() {
+    needs("rust-analyzer");
     let tmp = tempfile::tempdir().unwrap();
     std::fs::write(
         tmp.path().join("Cargo.toml"),

@@ -7,6 +7,7 @@ use super::outside_targets_tests::insert_caller_and_site;
 use super::*;
 use crate::indexer::cargo_targets;
 use crate::lsp_client::{CargoAttribution, LspClient};
+use crate::test_support::needs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -73,10 +74,8 @@ fn run_pass(root: &Path, store: &GraphStore, log: &Path) -> LspResolutionResult 
 
 #[test]
 fn unlinked_verdicts_are_reported_against_the_cargo_attribution_in_both_directions() {
-    if !lsp_client::is_command_available("python3") || !lsp_client::is_command_available("cargo") {
-        eprintln!("skipping: python3 and cargo are both needed by this fixture");
-        return;
-    }
+    needs("python3");
+    needs("cargo");
     let dir = tempfile::tempdir().expect("tempdir");
     let (root, store) = fixture(dir.path());
     let log = dir.path().join("requests.log");

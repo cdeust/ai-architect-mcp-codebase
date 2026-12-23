@@ -31,6 +31,15 @@ coverage() {
   eval "$variables"
 }
 
+# A corpus can name a revision of this repository, and the checkout holds the tested commit alone. A test that lacks its
+# revision fails (ADR-0066).
+pinned_corpora() {
+  local revision
+  sed -n 's/^git_rev = "\([0-9a-f]\{40\}\)"$/\1/p' benches/corpora/*/corpus.toml | sort -u | while read -r revision; do
+    git cat-file -e "$revision^{commit}" 2> /dev/null || git fetch --quiet --depth 1 origin "$revision"
+  done
+}
+
 build() {
   tools
   coverage
@@ -53,6 +62,7 @@ print("shards=" + json.dumps(list(range(1, len(shards) + 1))))' \
 run() {
   tar --zstd -xf "$OUT/tests.tar.zst"
   coverage
+  pinned_corpora
   mkdir -p "$OUT/parts"
   local code=0
   python3 scripts/unit_shards.py run "$PLAN" "$1" 2>&1 | tee "$OUT/parts/$1.log" || code=$?
@@ -87,6 +97,7 @@ main() {
         coverage
       else
         build
+        pinned_corpora
         python3 scripts/unit_shards.py run "$PLAN" all 2>&1 | tee "$OUT/parts/all.log"
       fi
       report

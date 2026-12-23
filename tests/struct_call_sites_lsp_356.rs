@@ -4,9 +4,8 @@
 //! sits after a `use` inside the function) is resolved by rust-analyzer to the
 //! struct, and its per-site row needs the table. Without the table created first
 //! the row is dropped and the site falls back to unresolved.
-//!
-//! Needs rust-analyzer, like the other real-LSP tests: `--ignored`.
 
+use crate::common::needs;
 use ai_architect_mcp::graph_store::GraphStore;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -73,13 +72,6 @@ impl Server {
     }
 }
 
-fn rust_analyzer_available() -> bool {
-    Command::new("rust-analyzer")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
 fn count(graph: &Path, cypher: &str) -> i64 {
     let store = GraphStore::open_or_create(graph).expect("open graph");
     store.execute_query(cypher).expect("query").rows[0][0]
@@ -114,12 +106,8 @@ const OPEN_CTOR: &str = "MATCH (c:CallSite) WHERE c.callee_name = 'Tier' \
                          AND c.is_resolved = false RETURN count(c)";
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with --ignored"]
 fn lsp_resolve_over_a_graph_without_the_struct_table_writes_the_constructor_row() {
-    if !rust_analyzer_available() {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
     let tmp = tempfile::tempdir().expect("tmp");
     let (repo, graph) = analyzed_and_closed(tmp.path());
     assert_eq!(

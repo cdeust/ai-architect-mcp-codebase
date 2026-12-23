@@ -5,10 +5,8 @@
 //! `next_steps` although `callers` is not empty, and the query it hands out
 //! must return them when it is run through `query_graph`.
 //!
-//! `#[ignore]`d because it needs rust-analyzer and cargo on PATH (the language
-//! server is what attributes a site outside the compiled targets); run with
-//! `cargo test --test suite impact_outside_targets_stdio_318:: -- --ignored`.
-use ai_architect_mcp::lsp_client::is_command_available;
+//! The language server is what attributes a site outside the compiled targets.
+use crate::common::needs;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -124,13 +122,9 @@ fn assert_the_query_lists_the_harness_site(server: &mut Server, graph: &Path, st
 }
 
 #[test]
-#[ignore = "requires rust-analyzer and cargo on PATH; run with `cargo test --test \
-            impact_outside_targets_stdio_318 -- --ignored`"]
 fn get_impact_points_at_outside_target_sites_even_with_resolved_callers() {
-    if !is_command_available("rust-analyzer") || !is_command_available("cargo") {
-        eprintln!("skipping: rust-analyzer or cargo not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
+    needs("cargo");
     let (_tmp, repo, out) = write_fixture();
     let mut server = Server::spawn();
     let analysis = server.call_tool(

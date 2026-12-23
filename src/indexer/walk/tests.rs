@@ -235,37 +235,30 @@ fn build_locked_fixture() -> (crate::test_support::TestTempDir, std::path::PathB
 #[test]
 #[cfg(unix)]
 fn permission_denied_directory_is_skipped_and_reported_not_fatal() {
-    let (root, locked_dir) = build_locked_fixture();
-    // Declared after `root` so it drops FIRST: perms restored, then cleanup.
-    let _restore = RestorePerms(locked_dir.clone());
+    crate::test_support::without_roots_access(
+        "indexer::walk::tests::permission_denied_directory_is_skipped_and_reported_not_fatal",
+        || {
+            let (root, locked_dir) = build_locked_fixture();
+            // Declared after `root` so it drops FIRST: perms restored, then cleanup.
+            let _restore = RestorePerms(locked_dir.clone());
 
-    // Precondition guard: running as root (or on a filesystem that ignores
-    // the mode bit) makes read_dir succeed anyway — skip rather than assert
-    // a false failure in that environment.
-    if std::fs::read_dir(&locked_dir).is_ok() {
-        eprintln!(
-            "permission_denied_directory_is_skipped_and_reported_not_fatal: \
-             read_dir on a chmod-000 dir unexpectedly succeeded (running as \
-             root?) — skipping this test's assertions"
-        );
-        return;
-    }
-
-    let outcome = collect_source_files(&root, WalkOptions::default())
-        .expect("a PermissionDenied subdirectory must not abort the walk");
-    assert_eq!(
-        outcome.files.len(),
-        1,
-        "app.rs must still be collected despite the locked sibling dir: {:?}",
-        outcome.files
+            let outcome = collect_source_files(&root, WalkOptions::default())
+                .expect("a PermissionDenied subdirectory must not abort the walk");
+            assert_eq!(
+                outcome.files.len(),
+                1,
+                "app.rs must still be collected despite the locked sibling dir: {:?}",
+                outcome.files
+            );
+            assert_eq!(outcome.files[0].file_name().unwrap(), "app.rs");
+            assert_eq!(
+                outcome.unreadable_dirs,
+                vec!["locked".to_string()],
+                "the locked directory must be reported, not silently dropped"
+            );
+            assert!(outcome.excluded_dirs.is_empty());
+        },
     );
-    assert_eq!(outcome.files[0].file_name().unwrap(), "app.rs");
-    assert_eq!(
-        outcome.unreadable_dirs,
-        vec!["locked".to_string()],
-        "the locked directory must be reported, not silently dropped"
-    );
-    assert!(outcome.excluded_dirs.is_empty());
 }
 
 /// A directory named `bin` is walked wherever it sits. `src/bin` is a Cargo

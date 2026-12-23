@@ -209,76 +209,29 @@ fn test_resolve_one_extends_base_unknown_target_not_counted_resolved() {
     assert_eq!(staged, 0, "an unresolved base must not stage any edge");
 }
 
-// -----------------------------------------------------------------
-// Non-termination reproduction (2026-07-04) — glob-import resolution.
-//
-// resolve_glob_import scanned idx.by_qn (ALL symbols in the graph)
-// once per glob import. On a repo with a vendored dependency tree
-// (e.g. a .venv), by_qn holds every vendored symbol too, and Python
-// packages commonly re-export via `from .submodule import *` inside
-// __init__.py — so glob-import count scales with the number of
-// vendored packages/files. Cost was O(glob_imports * total_symbols):
-// quadratic in corpus size, not just "large but linear". This test
-// builds a synthetic index (M modules x K symbols each = total
-// symbols) and N glob imports (one per module) and measures wall
-// time. Run manually (ignored by default — timing, not CI-stable):
-//   cargo test --release resolver::tests::bench_glob_import_scaling -- --ignored --nocapture
-// source: measured on 2026-07-04 in this environment (Apple Silicon,
-// `cargo test --release`), numbers reported in the commit message.
+/// A glob import costs what it brings in, not what the graph holds. On 2026-07-04 each one read every symbol of the
+/// graph, and a repository with a vendored dependency tree did not end. The members are in `by_parent_module` alone
+/// here, so a version that reads the maps of the whole graph finds none (ADR-0066).
 #[test]
-#[ignore]
-fn bench_glob_import_scaling() {
-    fn build_index(modules: usize, symbols_per_module: usize) -> SymbolIndex {
-        let mut by_name: HashMap<String, Vec<SymbolEntry>> = HashMap::new();
-        let mut by_qn: HashMap<String, SymbolEntry> = HashMap::new();
-        let mut by_parent_module: HashMap<String, Vec<SymbolEntry>> = HashMap::new();
-        for m in 0..modules {
-            let module_path = format!("pkg{m}");
-            for s in 0..symbols_per_module {
-                let qn = format!("{module_path}::sym{s}");
-                let entry = SymbolEntry {
-                    id: format!("file{m}.py::sym{s}"),
-                    label: "Function".to_string(),
-                    qualified_name: qn.clone(),
-                };
-                by_name
-                    .entry(format!("sym{s}"))
-                    .or_default()
-                    .push(entry.clone());
-                by_qn.insert(qn.clone(), entry.clone());
-                by_parent_module
-                    .entry(module_path.clone())
-                    .or_default()
-                    .push(entry);
-            }
-        }
-        SymbolIndex {
-            by_name,
-            by_qn,
-            by_parent_module,
-        }
-    }
-
-    let modules = 2_000;
-    let symbols_per_module = 50; // total_symbols = 100_000
-    let idx = build_index(modules, symbols_per_module);
-    let existing: HashSet<(String, String, String)> = HashSet::new();
-    let mut buf = EdgeBuffer::new(existing);
-
-    let start = Instant::now();
-    let mut total_edges = 0u64;
-    for m in 0..modules {
-        let file_id = format!("caller{m}.py");
-        let module_path = format!("pkg{m}");
-        total_edges += resolve_glob_import(&idx, &mut buf, &file_id, &module_path);
-    }
-    let elapsed = start.elapsed();
-    println!(
-        "glob-import scaling: modules={modules} symbols/module={symbols_per_module} \
-         total_symbols={} glob_imports={modules} edges_generated={total_edges} elapsed={elapsed:?}",
-        modules * symbols_per_module
-    );
-    assert_eq!(total_edges as usize, modules * symbols_per_module);
+fn a_glob_import_reads_the_members_of_its_module_alone() {
+    let member = |module: &str, name: &str| SymbolEntry {
+        id: format!("{module}.py::{name}"),
+        label: "Function".to_string(),
+        qualified_name: format!("{module}::{name}"),
+    };
+    let idx = SymbolIndex {
+        by_name: HashMap::new(),
+        by_qn: HashMap::new(),
+        by_parent_module: HashMap::from([
+            ("a".to_string(), vec![member("a", "f"), member("a", "g")]),
+            ("b".to_string(), vec![member("b", "h")]),
+        ]),
+    };
+    let mut buf = EdgeBuffer::new(HashSet::new());
+    assert_eq!(resolve_glob_import(&idx, &mut buf, "caller.py", "a"), 2);
+    let rows = &buf.by_table["Imports_File_Function"];
+    let reached: Vec<_> = rows.iter().map(|row| row.1.as_str()).collect();
+    assert_eq!(reached, ["a.py::f", "a.py::g"]);
 }
 
 /// A glob import writes each member at the policy's values for an import

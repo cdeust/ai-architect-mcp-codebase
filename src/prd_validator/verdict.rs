@@ -111,8 +111,8 @@ fn classify_name(
 
 // A claimed qualified_name follows `<file_path>::name[::name...]` — file_path
 // up to the FIRST `::`, with the rest naming a possibly-nested symbol
-// (method, nested module). source: tests/corpus_full.rs::file_id_of, whose
-// doc comment cites the authoritative convention from parser/mod.rs::qual;
+// (method, nested module). source: parser/mod.rs::qual,
+// where the convention is made;
 // the same first-`::` split search::resolve_qualified_name's layer-2
 // strip-prefix retry relies on. Splitting on the LAST `::` instead would
 // mis-extract the file_path of any multi-segment QN (e.g.

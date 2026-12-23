@@ -1,0 +1,84 @@
+//! The structure that the indexer finds in every Python file of this repository's scripts, against what Python's own
+//! `ast` module counts there: the imports, constants, functions, classes and methods of each file, exactly.
+//!
+//! `graph_accuracy` compares names and edges on small projects written for it. This compares counts on a hundred files
+//! that people wrote for another purpose, and their oracle is not of our making. The counts are made during the test
+//! (`tests/fixtures/graph_accuracy/python_ast_counts.py`), so they are those of the files as they are. Until ADR-0066
+//! they were a list made on one machine from the files of another repository, and nothing ran the test.
+
+use crate::common::needs;
+use ai_architect_mcp::graph_store::GraphStore;
+use ai_architect_mcp::indexer::{self, IndexOptions};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Command;
+
+/// Imports, constants, functions, classes, methods.
+type Counts = [u64; 5];
+const KINDS: [(&str, &str); 5] = [
+    ("Import", "id"),
+    ("Constant", "qualified_name"),
+    ("Function", "qualified_name"),
+    ("Struct", "qualified_name"),
+    ("Method", "qualified_name"),
+];
+
+/// What `ast` counts in each file under `root`.
+fn counted_by_python(root: &Path) -> BTreeMap<String, Counts> {
+    needs("python3");
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/graph_accuracy/python_ast_counts.py"
+    );
+    let output = Command::new("python3")
+        .args(["-I", script])
+        .arg(root)
+        .output()
+        .expect("python3 starts");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+    serde_json::from_slice(&output.stdout).expect("the counts of each file")
+}
+
+/// What the index of `root` holds of each file.
+fn counted_by_the_indexer(root: &Path) -> BTreeMap<String, Counts> {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let graph = tmp.path().join("graph");
+    let options = IndexOptions {
+        language_filter: Some(ai_architect_mcp::parser::Language::Python),
+        ..IndexOptions::default()
+    };
+    indexer::index_codebase_with_language(root, &graph, &options).expect("index");
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    let mut found: BTreeMap<String, Counts> = BTreeMap::new();
+    for (kind, (label, column)) in KINDS.iter().enumerate() {
+        let query = format!("MATCH (n:{label}) RETURN n.{column}");
+        for row in store.execute_query(&query).expect("query").rows {
+            // An identifier starts with the path of its file (parser/mod.rs::qual).
+            let file = row[0].split("::").next().unwrap_or_default();
+            found.entry(file.to_string()).or_default()[kind] += 1;
+        }
+    }
+    found
+}
+
+#[test]
+fn the_indexer_finds_in_each_python_file_what_pythons_own_parser_counts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts");
+    let expected = counted_by_python(&root);
+    assert!(!expected.is_empty(), "no Python file under {root:?}");
+    let found = counted_by_the_indexer(&root);
+    let differ: Vec<String> = expected
+        .iter()
+        .filter(|(_, counts)| **counts != Counts::default())
+        .filter(|(file, counts)| found.get(*file) != Some(counts))
+        .map(|(file, counts)| format!("{file}: ast {counts:?}, index {:?}", found.get(file)))
+        .collect();
+    assert!(
+        differ.is_empty(),
+        "[imports, constants, functions, classes, methods] of {} of {} files:\n{}",
+        differ.len(),
+        expected.len(),
+        differ.join("\n")
+    );
+}

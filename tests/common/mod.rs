@@ -8,7 +8,13 @@
 // here regardless of `pub`. `tests/common/mod.rs` is Rust's own idiom for
 // sharing code between integration test binaries without it being picked up
 // as an integration test target itself.
-#![allow(dead_code)] // not every integration test file uses every item here.
+#![allow(dead_code, unused_imports)] // not every integration test file uses every item here.
+
+#[path = "../../src/test_support/needs.rs"]
+mod needs;
+pub use needs::needs;
+#[cfg(unix)]
+pub use needs::without_roots_access;
 
 use std::ops::Deref;
 use std::path::Path;

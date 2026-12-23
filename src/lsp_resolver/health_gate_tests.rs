@@ -8,6 +8,7 @@
 use super::*;
 use crate::graph_store::{GraphStore, NODE_CALL_SITE, NODE_FUNCTION};
 use crate::lsp_client::{LspClient, ServerHealthLevel};
+use crate::test_support::needs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -111,10 +112,7 @@ fn plan_for<'a>(
 
 #[test]
 fn resolve_with_client_fails_before_issuing_a_definition_request() {
-    if !crate::lsp_client::is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
+    needs("python3");
     let fixture = gate_fixture("lsp_health_gate");
     let unresolved = collect_unresolved_callsites(&fixture.store).expect("collect");
     assert_eq!(unresolved.len(), 1, "the fixture must have one open site");
@@ -164,10 +162,7 @@ fn resolve_with_client_fails_before_issuing_a_definition_request() {
 /// the site simply goes unresolved rather than the whole pass failing.
 #[test]
 fn a_healthy_server_is_not_gated() {
-    if !crate::lsp_client::is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
+    needs("python3");
     let fixture = gate_fixture("lsp_health_gate_ok");
     let unresolved = collect_unresolved_callsites(&fixture.store).expect("collect");
 

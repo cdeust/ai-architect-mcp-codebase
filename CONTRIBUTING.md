@@ -164,6 +164,11 @@ are answered against, so it has to be true rather than aspirational.
    Cobertura line rate to a 90% floor, and checks the README coverage badge
    against that same run (ADR-0057). Run it locally before a large change:
    `bash scripts/ci_unit.sh`.
+5. **Every test has a result** (ADR-0066). No `#[ignore]`, and no `return` before
+   the assertions because a tool or a file is missing: Rust counts that as a pass.
+   A test calls `needs("…")`, which fails and says how to install the program. The
+   tools come from `rust-toolchain.toml`, a test for one platform is `#[cfg]`-gated,
+   and a measure is a benchmark. `tests/every_test_has_a_result.rs` refuses the rest.
 
 ---
 

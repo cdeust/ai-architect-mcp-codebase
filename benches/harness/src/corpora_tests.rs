@@ -1,12 +1,10 @@
 // corpora_tests.rs — unit tests for corpora.rs.
 //
-// Split out of corpora.rs (issue #428: the shallow-checkout skip pushed
-// corpora.rs to the 500-line file cap in coding-standards.md §4.1) via
+// Split out of corpora.rs (the 500-line file cap in coding-standards.md §4.1) via
 // #[path] inclusion, the same way runner.rs includes runner_tests.rs.
 
 use super::*;
 use serde_json::json;
-use std::collections::BTreeMap;
 
 fn label(input: Value, expected: Value) -> GroundTruthLabel {
     GroundTruthLabel {
@@ -99,51 +97,6 @@ fn stale_guard_query_extraction_is_position_and_type_accurate() {
     );
 }
 
-/// Issue #428: every `(corpus dir, name, git_rev)` whose manifest sets
-/// `git_rev` — the input `pinned::shallow_skips` filters.
-fn git_rev_pins(corpora_root: &Path) -> Vec<(PathBuf, String, String)> {
-    let Ok(entries) = fs::read_dir(corpora_root) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let dir = entry.path();
-            let manifest = read_manifest(&dir.join("corpus.toml")).ok()?;
-            let rev = manifest.git_rev.clone()?;
-            Some((dir, manifest.name, rev))
-        })
-        .collect()
-}
-
-/// Issue #428: corpus directory name -> skip reason, for each pinned corpus
-/// whose rev this shallow checkout dropped. Only those corpora are skipped;
-/// every other corpus is still checked. Each reason is printed uncaptured,
-/// so every skipped corpus is named in the test output.
-fn shallow_skipped(corpora_root: &Path) -> BTreeMap<String, String> {
-    pinned::shallow_skips(&git_rev_pins(corpora_root))
-        .into_iter()
-        .map(|(dir, reason)| {
-            pinned::eprint_uncaptured(&format!("[bench] skipping: {reason}"));
-            let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
-            (name.unwrap_or_default(), reason)
-        })
-        .collect()
-}
-
-/// `discover_except`'s postcondition: a skipped corpus is never loaded, so
-/// its error cannot fail the discovery of the others.
-#[test]
-fn a_skipped_corpus_is_never_loaded_and_the_others_still_are() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let broken = tmp.path().join("broken");
-    std::fs::create_dir_all(&broken).unwrap();
-    std::fs::write(broken.join("corpus.toml"), "not = [valid").unwrap();
-    assert!(discover_all(tmp.path()).is_err());
-    let loaded = discover_except(tmp.path(), |name| name == "broken").expect("skip broken");
-    assert!(loaded.is_empty());
-}
-
 /// Issue #359: the guard above only warned when the whole benchmark ran,
 /// and three module splits (#132, #210, #359) left dead labels behind. This
 /// test reads the real corpora, so a split that deletes a labelled path
@@ -151,9 +104,7 @@ fn a_skipped_corpus_is_never_loaded_and_the_others_still_are() {
 #[test]
 fn every_label_of_every_corpus_references_existing_paths() {
     let corpora_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../corpora");
-    let skipped = shallow_skipped(&corpora_root);
-    let corpora = discover_except(&corpora_root, |name| skipped.contains_key(name))
-        .expect("load benches/corpora");
+    let corpora = discover_all(&corpora_root).expect("load benches/corpora");
     assert!(!corpora.is_empty(), "no labelled corpus found");
     let mut dead = Vec::new();
     for corpus in &corpora {
@@ -220,9 +171,6 @@ fn stale_guard_is_empty_when_every_path_exists() {
 #[test]
 fn the_rust_self_corpus_is_read_from_its_pinned_revision() {
     let corpora_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../corpora");
-    if shallow_skipped(&corpora_root).contains_key("rust-self") {
-        return;
-    }
     let corpus = load_one(&corpora_root, "rust-self").expect("load rust-self");
     assert!(
         corpus._pinned_tree.is_some(),

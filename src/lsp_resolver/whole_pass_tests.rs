@@ -4,6 +4,7 @@
 use super::outside_targets_tests::insert_caller_and_site;
 use super::*;
 use crate::lsp_client::{ReadinessOutcome, ServerHealth};
+use crate::test_support::needs;
 
 const FILES: usize = 40;
 
@@ -15,11 +16,8 @@ struct Server {
 }
 
 /// The result of a pass over `FILES` files of one site each, the health of the server, and what the server was sent.
-fn pass_against(server: &Server) -> Option<(LspResolutionResult, ServerHealth, Vec<String>)> {
-    if !lsp_client::is_command_available("python3") {
-        eprintln!("skipping: python3 is needed by this fixture");
-        return None;
-    }
+fn pass_against(server: &Server) -> (LspResolutionResult, ServerHealth, Vec<String>) {
+    needs("python3");
     let dir = tempfile::tempdir().expect("tempdir");
     let root = std::fs::canonicalize(dir.path()).expect("canonicalize");
     let store = GraphStore::open_or_create(&root.join("db")).expect("open");
@@ -60,7 +58,7 @@ fn pass_against(server: &Server) -> Option<(LspResolutionResult, ServerHealth, V
     let _ = client.shutdown();
     let events = std::fs::read_to_string(&log).expect("read log");
     let events = events.lines().map(String::from).collect();
-    Some((pass.into_result(0, health.clone()), health, events))
+    (pass.into_result(0, health.clone()), health, events)
 }
 
 #[test]
@@ -71,9 +69,7 @@ fn every_site_is_asked_about_however_long_the_pass_takes() {
         delay_ms: 50,
         timeout: Duration::from_secs(1), // half of what the answers take together
     };
-    let Some((result, _, events)) = pass_against(&slow) else {
-        return;
-    };
+    let (result, _, events) = pass_against(&slow);
     assert_eq!(
         (result.failed_count, result.skipped_count),
         (FILES as u64, 0)
@@ -96,9 +92,7 @@ fn a_server_that_stops_answering_ends_the_pass_and_the_sites_left_are_counted() 
         delay_ms: 0,
         timeout: Duration::from_millis(500),
     };
-    let Some((result, _, events)) = pass_against(&gone) else {
-        return;
-    };
+    let (result, _, events) = pass_against(&gone);
     assert_eq!(result.failed_count, 3);
     let left = [("no_answer", 2), ("not_asked", FILES as u64 - 5)];
     assert_eq!(
@@ -117,9 +111,7 @@ fn a_workspace_loads_for_as_long_as_the_server_says_that_it_does() {
         delay_ms: 0,
         timeout: Duration::from_secs(1), // two thirds of what the load takes
     };
-    let Some((result, health, _)) = pass_against(&loading) else {
-        return;
-    };
+    let (result, health, _) = pass_against(&loading);
     assert_eq!(health.readiness, ReadinessOutcome::ServerReportedQuiescent);
     assert_eq!(result.failed_count, FILES as u64);
 }

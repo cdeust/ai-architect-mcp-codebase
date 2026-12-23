@@ -146,20 +146,6 @@ fn resolve_source(
 /// labels array.  Stubs (is_stub=true) are skipped but logged to stderr so
 /// the operator knows they exist.
 pub fn discover_all(corpora_root: &Path) -> Result<Vec<CorpusConfig>, String> {
-    discover_except(corpora_root, |_| false)
-}
-
-/// `discover_all`, minus every corpus directory whose name `skip` accepts.
-///
-/// precondition:  `skip` is a pure predicate on a corpus directory name.
-/// postcondition: the same result `discover_all` would give over the corpus
-///                directories `skip` rejects; a skipped directory is never
-///                loaded, so its errors cannot surface (issue #428: a pinned
-///                corpus whose rev a shallow checkout dropped).
-fn discover_except(
-    corpora_root: &Path,
-    skip: impl Fn(&str) -> bool,
-) -> Result<Vec<CorpusConfig>, String> {
     let mut out = Vec::new();
     let entries = fs::read_dir(corpora_root)
         .map_err(|e| format!("read corpora root {:?}: {e}", corpora_root))?;
@@ -170,7 +156,7 @@ fn discover_except(
         }
         let name = entry.file_name().to_string_lossy().to_string();
         let dir = entry.path();
-        if !dir.join("corpus.toml").exists() || skip(&name) {
+        if !dir.join("corpus.toml").exists() {
             continue;
         }
         match load_one(corpora_root, &name) {

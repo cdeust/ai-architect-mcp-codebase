@@ -5,8 +5,9 @@
 //
 // Each sequence below runs in one server process, closes it cleanly, starts a
 // second one and counts the `lsp-definition` rows. Every order of calls must
-// leave the same rows. Needs rust-analyzer, like the other real-LSP tests.
+// leave the same rows.
 
+use crate::common::needs;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -63,13 +64,6 @@ impl Server {
         let status = self.child.wait().expect("wait");
         assert!(status.success(), "server exit: {status}");
     }
-}
-
-fn rust_analyzer_available() -> bool {
-    Command::new("rust-analyzer")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
 }
 
 fn write_crate(root: &Path) {
@@ -149,24 +143,16 @@ fn durable_lsp_rows(steps: &[&str]) -> u64 {
 }
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with --ignored"]
 fn a_query_before_lsp_resolve_does_not_cost_the_lsp_rows() {
-    if !rust_analyzer_available() {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
     let baseline = durable_lsp_rows(&["lsp"]);
     assert!(baseline > 0, "the fixture must yield LSP rows: {baseline}");
     assert_eq!(durable_lsp_rows(&["query", "lsp"]), baseline);
 }
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with --ignored"]
 fn queries_on_both_sides_of_lsp_resolve_keep_the_lsp_rows() {
-    if !rust_analyzer_available() {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
     let baseline = durable_lsp_rows(&["lsp"]);
     assert_eq!(
         durable_lsp_rows(&["query", "query", "lsp", "query"]),

@@ -7,6 +7,7 @@
 //! The binary under test is `CARGO_BIN_EXE_*` unless `AP_TEST_BIN` names another
 //! one, so the same test runs against an older release, where the incremental
 //! graph keeps the row and these tests must FAIL.
+use crate::common::needs;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
 use serde_json::{json, Value};
@@ -17,13 +18,6 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 const LIB: &str = "pub struct Set;\n\nimpl Set {\n    pub fn answer(&self) -> u32 {\n        1\n    }\n}\n\npub fn touch() -> u32 {\n    0\n}\n";
 
 const TEST: &str = "use old_name::Set;\n\nfn make() -> Set {\n    old_name::Set\n}\n\n#[test]\nfn t() {\n    let s = make();\n    s.answer();\n}\n";
-
-fn cargo_available() -> bool {
-    Command::new("cargo")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
 
 fn manifest(name: &str) -> String {
     format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
@@ -111,9 +105,7 @@ fn answer_rows(graph: &Path) -> Vec<Vec<String>> {
 
 #[test]
 fn an_incremental_pass_after_a_crate_rename_agrees_with_a_fresh_full_index() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
     let out = tmp.path().join("out");

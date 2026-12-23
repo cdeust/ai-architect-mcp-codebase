@@ -4,9 +4,7 @@
 // the three root causes are fixed together: `CallSite.col` is persisted (not
 // hardcoded to 0), `textDocument/definition` targets the method identifier
 // (not the receiver), and the client waits for rust-analyzer's own
-// workDoneProgress before issuing the first request. `#[ignore]`d when
-// `rust-analyzer` is not on PATH — the reason is in the ignore string, per
-// CONTRIBUTING.md's testing policy.
+// statement that it is ready before issuing the first request.
 //
 // Issue #283 lot 4: the fixture's receiver call was originally
 // `self.response_of(i)` inside `impl TaskSet`, which the static resolver
@@ -18,26 +16,19 @@
 // path.
 
 use ai_architect_mcp::graph_store::GraphStore;
-use ai_architect_mcp::lsp_client::is_command_available;
 use ai_architect_mcp::{indexer, lsp_resolver, resolver};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::common;
-use common::{TempDirExt, TestTempDir};
+use common::{needs, TempDirExt, TestTempDir};
 
 const RESPONSE_OF_QN: &str = "src/lib.rs::TaskSet::response_of";
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with `cargo test -- --ignored` \
-            once `rustup component add rust-analyzer` or an equivalent install \
-            has put it there"]
 fn lsp_resolve_binds_receiver_method_calls_via_rust_analyzer() {
-    if !is_command_available("rust-analyzer") {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
 
     // `_tmp_root` must outlive the whole test: `TestTempDir::drop` deletes
     // its directory on a PASSING test (see src/test_support.rs), so a

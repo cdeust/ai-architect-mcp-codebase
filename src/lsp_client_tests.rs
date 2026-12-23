@@ -6,6 +6,7 @@
 //! properties of how the wire behaves, not of how we model it.
 
 use super::*;
+use crate::test_support::needs;
 
 #[test]
 fn test_lsp_graceful_fallback_on_fake_lsp() {
@@ -57,10 +58,7 @@ fn test_lsp_graceful_fallback_on_fake_lsp() {
 /// END is what gates the first definition request.
 #[test]
 fn lsp_client_waits_for_work_done_progress_end_before_first_definition() {
-    if !is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
+    needs("python3");
     let log = tempfile::Builder::new()
         .prefix("lsp_readiness_log")
         .tempfile()
@@ -112,10 +110,7 @@ fn lsp_client_waits_for_work_done_progress_end_before_first_definition() {
 /// timing.
 #[test]
 fn lsp_client_resolves_via_server_status_quiescent_not_progress() {
-    if !is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
+    needs("python3");
     let log = tempfile::Builder::new()
         .prefix("lsp_readiness_status_log")
         .tempfile()
@@ -163,10 +158,7 @@ fn lsp_client_resolves_via_server_status_quiescent_not_progress() {
 /// `textDocument/definition` request.
 #[test]
 fn initialize_with_probe_reports_server_health_error() {
-    if !is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
+    needs("python3");
     let log = tempfile::Builder::new()
         .prefix("lsp_health_error_log")
         .tempfile()

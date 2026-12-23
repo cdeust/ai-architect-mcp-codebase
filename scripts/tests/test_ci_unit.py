@@ -5,6 +5,8 @@ red, and a shard whose result is missing does too. Cargo and the coverage tool a
 small scripts that answer `--list` and `--exact` as a Rust test program does. Nothing is compiled or fetched.
 """
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +28,7 @@ import os, sys
 tests = {tests!r}
 if "--list" in sys.argv:
     print("".join(name + ": test\\n" for name in tests)); sys.exit()
-print("configured", os.environ["FROM_CARGO"])
+print("configured", os.environ["FROM_CARGO"], os.environ["RUSTUP_TOOLCHAIN"])
 ran = sys.argv[2:] if sys.argv[1:2] == ["--exact"] else tests
 assert set(ran) <= set(tests), ran
 failed = [name for name in ran if name == os.environ.get("BREAKS")]
@@ -52,6 +55,13 @@ case "$*" in
   "llvm-cov report --json"*) ls target/*.profraw | wc -l > profiles ;;
 esac
 """
+
+
+# The checkout of a runner has the tested commit alone, so the revision that a corpus names is not there.
+GIT = RECORD + """
+case "$*" in cat-file*) exit 1 ;; esac
+"""
+PIN = "0123456789abcdef0123456789abcdef01234567"
 
 
 def tests_of(program, count):
@@ -131,6 +141,7 @@ class StageTests(unittest.TestCase):
         self.tools = self.base / "tools"
         self.tools.mkdir()
         self.write(self.tools / "cargo", CARGO)
+        self.write(self.tools / "git", GIT)
         for name in ("sudo", "rustup"):
             self.write(self.tools / name, RECORD)
         self.builder = self.machine("builder")
@@ -170,6 +181,10 @@ class StageTests(unittest.TestCase):
         (checkout / "scripts").mkdir(parents=True)
         (checkout / ".cargo").mkdir()
         (checkout / ".cargo" / "config.toml").write_text('[env]\nFROM_CARGO = "4096"\n')
+        (checkout / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.2.3"\n')
+        for corpus, manifest in (("live", 'path = "src"\n'), ("pinned", f'path = "src"\ngit_rev = "{PIN}"\n')):
+            (checkout / "benches" / "corpora" / corpus).mkdir(parents=True)
+            (checkout / "benches" / "corpora" / corpus / "corpus.toml").write_text(manifest)
         (checkout / "scripts" / "decisions").mkdir()
         for script in ("ci_unit.sh", "unit_shards.py", "ci_decisions.py", "decisions/test_shards.tsv"):
             shutil.copy(ROOT / "scripts" / script, checkout / "scripts" / script)
@@ -183,8 +198,9 @@ class StageTests(unittest.TestCase):
             "TOOL_LOG": str(self.base / "tools.log"),
             "GITHUB_OUTPUT": str(self.base / "output"),
             "PROFILES": str(checkout / "target"),
-            **variables,
         }
+        environment.pop("RUSTUP_TOOLCHAIN", None)
+        environment.update(variables)
         return subprocess.run(
             ["bash", "scripts/ci_unit.sh", *arguments],
             cwd=checkout,
@@ -235,12 +251,18 @@ class StageTests(unittest.TestCase):
         after = (self.base / "tools.log").read_text().rsplit("llvm-tools-preview", 1)[1]
         self.assertNotIn("cargo test", after)
 
-    def test_each_program_has_the_variables_of_cargos_configuration_unless_one_is_already_set(self):
+    def test_each_program_has_the_variables_that_cargo_and_rustup_give_unless_one_is_already_set(self):
         parts, _ = self.on_shards()
         checkout, _ = self.report(parts)
-        self.assertEqual((checkout / "test-output.log").read_text().count("configured 4096\n"), 6)
-        alone = self.stage(self.builder, FROM_CARGO="1")
-        self.assertEqual(alone.stdout.count("configured 1\n"), 2)
+        self.assertEqual((checkout / "test-output.log").read_text().count("configured 4096 1.2.3\n"), 6)
+        alone = self.stage(self.builder, FROM_CARGO="1", RUSTUP_TOOLCHAIN="nightly")
+        self.assertEqual(alone.stdout.count("configured 1 nightly\n"), 2)
+
+    def test_the_toolchain_of_the_tests_is_the_repositorys_and_has_the_language_server_they_need(self):
+        text = (ROOT / "rust-toolchain.toml").read_text(encoding="utf-8")
+        toolchain = tomllib.loads(text)["toolchain"]
+        self.assertEqual(unit_shards.toolchain_variables(text), {"RUSTUP_TOOLCHAIN": toolchain["channel"]})
+        self.assertIn("rust-analyzer", toolchain["components"])
 
     def test_a_failing_test_fails_its_shard_and_its_result_is_kept(self):
         parts, codes = self.on_shards(BREAKS="integration::case_7")
@@ -263,6 +285,13 @@ class StageTests(unittest.TestCase):
         self.assertEqual(unit_shards.check(document, {"all": log.format(3)}), 0)
         self.assertEqual(unit_shards.check(document, {"all": log.format(2)}), 1)
 
+    def test_an_ignored_test_has_no_result_and_the_report_names_it(self):
+        document = {"shards": [[{"path": "p", "tests": ["a", "b"]}]], "programs": []}
+        log = "test a ... ok\ntest b ... ignored, a reason\ntest result: ok. 1 passed; 0 failed; 1 ignored\n"
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(unit_shards.check(document, {"1": log}), 1)
+        self.assertIn("(short): 1: 1 of 2\nignored, so without a result: b\n", said.getvalue())
+
     def test_one_machine_runs_everything_when_the_workflow_does_not_divide(self):
         # The run after a merge uses the workflow of the commit before it, which calls the stage once.
         result = self.stage(self.builder)
@@ -282,6 +311,8 @@ class StageTests(unittest.TestCase):
         "cargo llvm-cov show-env --sh",
         "cargo llvm-cov clean --workspace --locked",
         "cargo test --workspace --locked --no-run --message-format=json-render-diagnostics",
+        f"git cat-file -e {PIN}^{{commit}}",
+        f"git fetch --quiet --depth 1 origin {PIN}",
         "cargo llvm-cov report --cobertura --output-path coverage.xml",
         "cargo llvm-cov report --json --output-path coverage.json",
     ]
@@ -291,6 +322,8 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.stage(self.builder).returncode, 0)
         self.assertEqual(log.read_text().splitlines(), self.CALLS)
         for index, call in enumerate(self.CALLS):
+            if call.startswith("git cat-file"):
+                continue  # a question: no is the answer that has the revision fetched
             with self.subTest(call=call):
                 log.unlink()
                 self.assertNotEqual(self.stage(self.builder, FAIL_ON=call).returncode, 0)

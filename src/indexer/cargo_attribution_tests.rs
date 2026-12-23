@@ -1,12 +1,8 @@
 // Tests for `cargo_attribution` (issue #316).
 
 use super::*;
+use crate::test_support::needs;
 use std::fs;
-use std::process::Command;
-
-fn cargo_available() -> bool {
-    Command::new("cargo").arg("--version").output().is_ok()
-}
 
 fn rust_files(rels: &[&str]) -> BTreeSet<PathBuf> {
     rels.iter().map(PathBuf::from).collect()
@@ -52,10 +48,7 @@ fn a_manifest_without_rust_files_is_not_applicable() {
 /// carry cargo's own words, and both buckets must stay empty.
 #[test]
 fn a_nested_crate_cargo_refuses_is_unknown_with_cargos_stderr() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (cargo_targets::discover needs it)");
-        return;
-    }
+    needs("cargo");
     let dir = tempfile::tempdir().expect("temp dir");
     write(dir.path(), "Cargo.toml", "[workspace]\nmembers = []\n");
     let child = dir.path().join("child");
@@ -73,10 +66,7 @@ fn a_nested_crate_cargo_refuses_is_unknown_with_cargos_stderr() {
 
 #[test]
 fn a_crate_cargo_loads_is_known_and_attributes_the_harness() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (cargo_targets::discover needs it)");
-        return;
-    }
+    needs("cargo");
     let dir = tempfile::tempdir().expect("temp dir");
     // Its own `[workspace]` table keeps cargo from walking up into any
     // manifest above the temp dir.
@@ -97,10 +87,7 @@ fn a_crate_cargo_loads_is_known_and_attributes_the_harness() {
 /// same rule from its own directory.
 #[test]
 fn a_file_a_crate_root_reaches_through_a_climbing_path_is_inside_the_target() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (cargo_targets::discover needs it)");
-        return;
-    }
+    needs("cargo");
     let dir = tempfile::tempdir().expect("temp dir");
     let manifest = CRATE_MANIFEST.to_string() + "\n[workspace]\n";
     write(dir.path(), "Cargo.toml", &manifest);

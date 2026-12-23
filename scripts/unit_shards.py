@@ -10,8 +10,9 @@ The number of shards follows the number of tests, so a shard takes about as long
 n takes every n-th test, from the k-th on: each test is in exactly one shard, and neighbours, which tend to cost the
 same, are spread. The plan writes the shards out, and no plan is written unless the proved table says that they are the
 suite, each test once, on no more machines than GitHub starts (rattle/test_shards, ADR-0064). `cargo test` semantics are
-kept: a program runs in its package's directory, with the variables that cargo's configuration gives it, and its tests
-share its process.
+kept: a program runs in its package's directory, with the variables that cargo's configuration gives it and the
+repository's toolchain, and its tests share its process. An ignored test has no result, so the check refuses the run
+(ADR-0066).
 """
 
 from __future__ import annotations
@@ -26,7 +27,9 @@ from pathlib import Path
 
 from ci_decisions import decide
 
-CONFIGURATION = Path(__file__).resolve().parents[1] / ".cargo" / "config.toml"
+REPOSITORY = Path(__file__).resolve().parents[1]
+CONFIGURATION = REPOSITORY / ".cargo" / "config.toml"
+TOOLCHAIN = REPOSITORY / "rust-toolchain.toml"
 
 # source: hosted run 51179396327 (4 CPUs): 1,866 unit tests took 108 s beside one that took 300 s and is now divided
 # between the cores, and the integration programs 334 s one after the other. 2,900 tests in 440 s, so 700 take less
@@ -139,11 +142,21 @@ def cargo_variables(configuration: str) -> dict[str, str]:
     return variables
 
 
+def toolchain_variables(toolchain: str) -> dict[str, str]:
+    """What rustup's `cargo` gives to each program it starts. Without it the `cargo` and the `rust-analyzer` that a test
+    starts are those of the directory they are started in, and a fixture is outside the repository: the machine's
+    default toolchain, with another compiler and perhaps no rust-analyzer."""
+    return {"RUSTUP_TOOLCHAIN": tomllib.loads(toolchain)["toolchain"]["channel"]}
+
+
 def execute(program: dict, *arguments: str, **options) -> subprocess.CompletedProcess:
     """One program as `cargo test` starts it."""
     directory = Path(program["directory"]).resolve()
-    # As in cargo, a variable that is already set wins over the configuration.
-    configured = cargo_variables(CONFIGURATION.read_text(encoding="utf-8"))
+    # As in cargo and in rustup, a variable that is already set wins over the files.
+    configured = {
+        **cargo_variables(CONFIGURATION.read_text(encoding="utf-8")),
+        **toolchain_variables(TOOLCHAIN.read_text(encoding="utf-8")),
+    }
     environment = {**configured, **os.environ, "CARGO_MANIFEST_DIR": str(directory)}
     command = [str(Path(program["path"]).resolve()), *arguments]
     return subprocess.run(command, cwd=directory, env=environment, text=True, **options)
@@ -171,9 +184,15 @@ def run(document: dict, shard: str) -> int:
 
 
 def accounted(log: str) -> int:
-    """The tests a log gives a result for: passed, failed or ignored."""
-    results = re.findall(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", log, re.MULTILINE)
+    """The tests a log gives a result for: passed or failed. An ignored one was not run, so what it would say is not
+    known."""
+    results = re.findall(r"^test result: \w+\. (\d+) passed; (\d+) failed;", log, re.MULTILINE)
     return sum(int(count) for counts in results for count in counts)
+
+
+def ignored(logs: dict[str, str]) -> list[str]:
+    text = "\n".join(logs.values())
+    return sorted(re.findall(r"^test (.+?) \.\.\. ignored", text, re.MULTILINE))
 
 
 def check(document: dict, logs: dict[str, str]) -> int:
@@ -194,6 +213,8 @@ def check(document: dict, logs: dict[str, str]) -> int:
         return 0
     given = ", ".join(f"{name}: {seen.get(name, 'no log')} of {number}" for name, number in sizes.items())
     print(f"the logs do not account for the suite ({results}): {given}", file=sys.stderr)
+    if ignored(logs):
+        print("ignored, so without a result: " + ", ".join(ignored(logs)), file=sys.stderr)
     return 1
 
 

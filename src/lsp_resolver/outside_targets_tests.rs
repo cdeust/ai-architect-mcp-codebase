@@ -14,6 +14,7 @@ use super::*;
 use crate::graph_store::{GraphStore, NODE_CALL_SITE, NODE_FUNCTION};
 use crate::indexer::cargo_targets::{self, TargetMap};
 use crate::lsp_client::{self, LspClient};
+use crate::test_support::needs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -168,14 +169,8 @@ fn run_pass_and_capture_log(
 
 #[test]
 fn a_site_outside_the_compiled_targets_never_gets_a_definition_request() {
-    if !lsp_client::is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
-    if !lsp_client::is_command_available("cargo") {
-        eprintln!("skipping: cargo not on PATH (cargo_targets::discover needs it)");
-        return;
-    }
+    needs("python3");
+    needs("cargo");
     let fx = fixture();
     let unresolved = collect_unresolved_callsites(&fx.store).expect("collect");
     assert_eq!(unresolved.len(), 2, "one site inside, one outside");

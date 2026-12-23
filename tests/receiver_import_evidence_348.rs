@@ -9,9 +9,8 @@
 use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use common::TempDirExt;
+use common::{needs, TempDirExt};
 use std::fs;
-use std::process::Command;
 
 /// The `answer` type every fixture owns: exactly one candidate in the repo.
 const OWNER: &str =
@@ -23,13 +22,6 @@ fn user(import: &str, var: &str) -> String {
         "{import}\n\npub fn make_{var}() -> Set {{\n    todo!()\n}}\n\n\
          pub fn run_{var}() -> u32 {{\n    let {var} = make_{var}();\n    {var}.answer()\n}}\n"
     )
-}
-
-fn cargo_available() -> bool {
-    Command::new("cargo")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
 }
 
 /// Writes `files` (relative path, text) under a fresh root and indexes it,
@@ -80,9 +72,7 @@ fn manifest(name: &str, extra: &str) -> String {
 /// comes from a crate the repository does not hold.
 #[test]
 fn a_type_imported_from_a_foreign_crate_gets_no_edge_to_a_namesake() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_and_resolve(
         "import_evidence_foreign_",
         &[
@@ -102,9 +92,7 @@ fn a_type_imported_from_a_foreign_crate_gets_no_edge_to_a_namesake() {
 /// A crate that exists in the repository under another name is not `foreign`.
 #[test]
 fn an_external_crate_of_a_different_name_is_declined_beside_the_own_crate() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_and_resolve(
         "import_evidence_other_name_",
         &[
@@ -119,9 +107,7 @@ fn an_external_crate_of_a_different_name_is_declined_beside_the_own_crate() {
 
 #[test]
 fn a_type_imported_through_crate_is_accepted() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_and_resolve(
         "import_evidence_crate_",
         &[
@@ -138,9 +124,7 @@ fn a_type_imported_through_crate_is_accepted() {
 /// library by name, which is the package name with hyphens as underscores.
 #[test]
 fn a_hyphenated_package_is_imported_by_its_underscored_name() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_and_resolve(
         "import_evidence_hyphen_",
         &[
@@ -155,9 +139,7 @@ fn a_hyphenated_package_is_imported_by_its_underscored_name() {
 /// `[lib] name` decides the crate name; the package name no longer works.
 #[test]
 fn a_lib_name_override_is_the_crate_name_and_the_package_name_is_not() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_and_resolve(
         "import_evidence_lib_name_",
         &[
@@ -181,9 +163,7 @@ fn a_lib_name_override_is_the_crate_name_and_the_package_name_is_not() {
 /// Two members of a workspace importing each other.
 #[test]
 fn workspace_members_importing_each_other_are_crates_of_the_repository() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_and_resolve(
         "import_evidence_workspace_",
         &[
@@ -222,9 +202,7 @@ fn a_repository_without_cargo_metadata_declines_a_type_from_an_external_path() {
 /// its mark, and a resolve under facts that no longer name the crate declines it.
 #[test]
 fn an_import_hint_is_decided_by_the_latest_recorded_evidence() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (store, _tmp) = index_only(
         "import_evidence_latest_",
         &[

@@ -157,8 +157,8 @@ pub(super) fn resolve_glob_import(
     // `from .submodule import *` inside __init__.py, so glob_imports also
     // scales with corpus size — the product is quadratic in corpus size.
     // Measured: 2_000 glob imports x 100_000 symbols took ~1.3s with the
-    // linear-scan version (see bench_glob_import_scaling, "before" run,
-    // commit message for the exact numbers). by_parent_module groups
+    // linear-scan version; `a_glob_import_reads_the_members_of_its_module_alone`
+    // (resolver/tests.rs) fails on it. by_parent_module groups
     // symbols by parent qualified-name once (O(total_symbols) at index
     // build time), turning each glob import's cost into O(matches)
     // instead of O(total_symbols).

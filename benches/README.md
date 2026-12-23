@@ -148,7 +148,7 @@ score fell from 0.906 to 0.752 without any regression in the tools (issue
 #397). `corpus.toml` therefore sets `git_rev`: the harness extracts
 `<git_rev>:<path>` with `git archive` into a temporary directory and indexes
 that immutable tree. It needs the commit in the local object database, so a
-shallow clone must `git fetch --unshallow` first (the error says so).
+shallow clone fetches it first (the error gives the command).
 
 - q4/q7 callers are ALL callers, test functions included, including calls
   inside `assert!` token trees and via `use super::*`. The labels follow the
