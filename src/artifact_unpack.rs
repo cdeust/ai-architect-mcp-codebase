@@ -22,6 +22,12 @@ pub(super) const MAX_BYTES_ENV: &str = "AP_ARTIFACT_MAX_BYTES";
 /// it the import is refused by name and the index is built from the sources.
 const DEFAULT_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
+/// What part of the bound one sidecar may take: 1/64, 64 MiB when the operator
+/// sets none. A read tool holds a sidecar whole in memory, and never the graph.
+/// source: measured for ADR-0061 on the indexes of architect-os, a 3,000-constant
+/// tree and a one-file tree, where the larger sidecar is 1/163 of the graph at most.
+const SIDECAR_SHARE: u64 = 64;
+
 /// What an archive may hold.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bounds {
@@ -59,11 +65,9 @@ impl Bounds {
             .saturating_add(self.entries as u64 * BLOCKS_OF_AN_ENTRY)
     }
 
-    /// A sidecar is read whole into memory when the graph is used, and the graph
-    /// itself is not: it has a quarter of the archive's bytes.
     fn of_entry(&self, is_sidecar: bool) -> u64 {
         if is_sidecar {
-            self.bytes / 4
+            self.bytes / SIDECAR_SHARE
         } else {
             self.bytes
         }
@@ -304,15 +308,20 @@ mod tests {
 
     #[test]
     fn an_archive_past_the_bound_is_refused_by_name_and_the_operator_can_raise_it() {
-        assert_eq!(import(75, 25, 100), Ok(()));
-        for (graph, sidecar, file) in [(101, 0, "graph"), (76, 25, SIDECAR), (10, 26, SIDECAR)] {
-            let refused = import(graph, sidecar, 100).unwrap_err();
+        assert_eq!(import(6_300, 100, 6_400), Ok(()));
+        let past = [
+            (6_401, 0, "graph"),
+            (6_301, 100, SIDECAR),
+            (10, 101, SIDECAR),
+        ];
+        for (graph, sidecar, file) in past {
+            let refused = import(graph, sidecar, 6_400).unwrap_err();
             assert!(
                 refused.contains(&format!("{file} expands past")),
                 "{refused}"
             );
             assert!(refused.contains(MAX_BYTES_ENV), "{refused}");
-            assert_eq!(import(graph, sidecar, 1_000), Ok(()));
+            assert_eq!(import(graph, sidecar, 64_000), Ok(()));
         }
     }
 

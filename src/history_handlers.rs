@@ -13,8 +13,6 @@ use crate::indexer;
 use crate::indexing_handlers::*;
 use crate::query_handlers::*;
 
-mod imported_scope;
-
 /// Node labels a runtime trace endpoint may resolve to (callables).
 pub(crate) const CALLABLE_LABELS: &[&str] = &["Function", "Method"];
 
@@ -246,12 +244,13 @@ fn reindex_from_nothing(
 ///
 /// | condition | action | response |
 /// |---|---|---|
-/// | no artifact / unreadable sidecar | full index | `bootstrap_skipped=None` |
+/// | no artifact | full index | `bootstrap_skipped=None` |
+/// | unreadable `artifact.json` | full index | `bootstrap_skipped{reason:"artifact_meta_unreadable", detail}` |
 /// | fresh (sha == HEAD, or repo not git) | import as-is | `source=artifact_bootstrap` |
 /// | stale + `accept_stale=true` | import as-is, SKIP fill | `source=artifact_bootstrap`, `stale_artifact{…}` |
 /// | stale (DEFAULT) | import THEN incremental fill to the working tree | `source=artifact_bootstrap_fill`, `fill_method`, fill counts |
 /// | stale, fill fails (no git diff AND no bundled manifest) | full index | `bootstrap_skipped{reason:"stale_artifact_fill_failed"}` |
-/// | import fails | full index | `bootstrap_skipped=None` |
+/// | import fails | full index | `bootstrap_skipped{reason:"artifact_import_failed", detail}` |
 ///
 /// The DEFAULT for a stale artifact is now bootstrap-then-fill (it replaces the
 /// old refuse-and-full-reindex): a one-commit-stale snapshot pays a cheap diff
@@ -276,7 +275,8 @@ pub(crate) fn attempt_bootstrap(
         Ok(m) => m,
         Err(e) => {
             eprintln!("[ap] artifact sidecar unreadable ({e}); running a full index");
-            return BootstrapOutcome::Reindex(None);
+            let note = json!({ "reason": "artifact_meta_unreadable", "detail": e });
+            return BootstrapOutcome::Reindex(Some(note));
         }
     };
     match artifact::artifact_staleness(codebase, &meta.commit) {
@@ -303,8 +303,7 @@ pub(crate) fn attempt_bootstrap(
 /// obsolete. Refuse before publishing freshness or attempting an incremental
 /// fill: only a full reparse can recover source facts the old graph never recorded.
 pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> Result<(), String> {
-    let imported = artifact::import_artifact(codebase, graph_dir);
-    imported_scope::forget(graph_dir, imported.map(|_| ()))?;
+    artifact::import_artifact(codebase, graph_dir)?;
     let store = graph_store::GraphStore::open_or_create(graph_dir)?;
     store.require_entry_metadata()?;
     store.require_cfg_gate_metadata()?;
@@ -313,16 +312,18 @@ pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> R
     store.require_crate_evidence_metadata()?;
     store.require_ts_import_columns()?;
     crate::indexer::require_path_identity(&store)?;
-    store.require_http_contract_columns()
+    store.require_http_contract_columns()?;
+    let output_dir = graph_dir.parent().ok_or("graph path has no parent")?;
+    indexer::imported_manifest::adopt(&store, &indexer::manifest::manifest_path(output_dir))
 }
 
 /// Imports the snapshot into `graph_dir` and builds the bootstrap response
 /// WITHOUT a fill (fresh, or accept_stale). On import failure, logs loudly and
-/// returns `Reindex(None)`. When `stale` is set, the response carries a
+/// returns `Reindex` with the reason. When `stale` is set, the response carries a
 /// `stale_artifact` object so a caller can never mistake an accepted-stale graph
 /// for a fresh one. The bundled per-file manifest unpacked alongside the graph
-/// keeps its per-file states but loses its scope (`imported_scope::forget`;
-/// one that is a symlink or does not parse is removed), so no
+/// keeps its per-file states but loses its scope (`imported_manifest::adopt`;
+/// one that contradicts the graph refuses the import), so no
 /// `analyze_codebase` reuses the imported graph. For a fresh graph the states
 /// let the next local `index_codebase` run incrementally; for an accepted-stale
 /// graph they are the baseline the next run diffs against to fill the skipped delta (so accepting stale never leaves
@@ -339,7 +340,8 @@ pub(crate) fn bootstrap_import(
             "[ap] artifact bootstrap failed ({e}); falling back to full index of {}",
             codebase.display()
         );
-        return reindex_from_nothing(output_dir, graph_dir, None);
+        let note = json!({ "reason": "artifact_import_failed", "detail": e });
+        return reindex_from_nothing(output_dir, graph_dir, Some(note));
     }
     let meta_err = write_graph_meta(output_dir, codebase).err().inspect(|e| {
         eprintln!("[ap] graph meta sidecar write failed (bootstrap succeeded): {e}");
@@ -389,7 +391,8 @@ pub(crate) fn bootstrap_import_and_fill(
             "[ap] artifact bootstrap failed ({e}); falling back to full index of {}",
             codebase.display()
         );
-        return reindex_from_nothing(output_dir, graph_dir, None);
+        let note = json!({ "reason": "artifact_import_failed", "detail": e });
+        return reindex_from_nothing(output_dir, graph_dir, Some(note));
     }
     // The bundled manifest (unpacked alongside the graph) is the artifact-sha
     // baseline the content-hash fallback classifies against when git can't diff.
@@ -407,6 +410,7 @@ pub(crate) fn bootstrap_import_and_fill(
             eprintln!("[ap] artifact bootstrap fill failed ({e}); falling back to a full index");
             let mut note = serde_json::to_value(&info).unwrap_or_else(|_| json!({}));
             note["reason"] = json!("stale_artifact_fill_failed");
+            note["detail"] = json!(e);
             return reindex_from_nothing(output_dir, graph_dir, Some(note));
         }
     };

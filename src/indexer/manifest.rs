@@ -110,8 +110,9 @@ pub fn manifest_path(output_dir: &Path) -> PathBuf {
 /// so it must fall back to a full index — never a hard error, so a corrupt
 /// sidecar degrades to a full rebuild instead of failing the tool. The manifest
 /// has one entry per file of the repository, so it has no size of its own to
-/// exceed: a bound here would rebuild a large tree at each call (ADR-0061). The
-/// one that comes from outside is bounded as it is imported (`artifact_unpack`).
+/// exceed: a bound here would rebuild a large tree at each call (ADR-0061). For a
+/// manifest that this server wrote; one that came with an artifact goes through
+/// [`super::imported_manifest`] first.
 pub fn load(path: &Path) -> Option<FileManifest> {
     parse(&read_regular(path)?.0)
 }
@@ -144,7 +145,7 @@ pub(crate) fn read_regular(path: &Path) -> Option<(Vec<u8>, fs::Metadata)> {
 /// artifact, so a FIFO (whose `open` blocks) or a link to `/dev/zero` (endless)
 /// must not be opened: the type is checked before `open` and again on the
 /// handle (reviews of #478).
-fn open_regular(path: &Path) -> Option<(fs::File, fs::Metadata)> {
+pub(super) fn open_regular(path: &Path) -> Option<(fs::File, fs::Metadata)> {
     if !fs::symlink_metadata(path).ok()?.file_type().is_file() {
         eprintln!(
             "[ap] sidecar {} is not a regular file; treated as absent",
