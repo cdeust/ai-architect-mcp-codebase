@@ -30,9 +30,9 @@ ADR-0063, whose decisions this record proves.
 4. **An answer has a name, and the name says what to do.** The steps of the resolver answer `pass`, `refuse_…` (this run
    merges nothing, and that is an error) or `hold_…` (the merge waits, which is no failure). The sentence that a person
    reads for each is in `scripts/ci_steps.py`, and a test compares its keys with the tables.
-5. **The proof runs in the same stage as before.** `scripts/ci_rattle.sh` proves all programs, compares every table with
-   what its program prints, and requires a program for each table and a table for each program. What spares that proof is
-   itself a proved decision: when `main` has proved the very files of the commit (ADR-0062, points 7 to 11).
+5. **One job proves them all.** `scripts/ci_rattle.sh` proves the programs, compares every table with what its program
+   prints, and requires a program for each table and a table for each program. What spares that proof is itself a proved
+   decision: when `main` has proved the very files of the commit (ADR-0062, points 7 to 14).
 
 ## The decisions
 
@@ -174,7 +174,7 @@ Putting a rule in a table asks for every combination. These had been left out, o
   the event of its run were enough, and only the first 30 artifacts of a name were looked at. Now the job has to have
   made the proof itself and succeeded, and the tree of the commit to hold the same inputs. The inputs come from the
   commit: a link was left out of the digest in silence, and a file beside the commit was proved. The question is asked in
-  the version of `main`, never in that of the commit under judgement.
+  the version of `main`, never in that of the commit under judgement, and in a step that starts nothing of that commit.
 - **The retry reads a job without a step,** which ended the program with an error of `jq`, and a head that is a commit and not
   a branch.
 
@@ -220,9 +220,9 @@ error.
 ## Consequences
 
 - A change of one of these rules starts in `rattle/`: specification, code, theorems, then the printed table. An edit of a
-  table alone is refused by the stage, and so is a table without a program.
-- The stage has two and a half times the programs of ADR-0062 to prove when one of its inputs changes. It runs beside the
-  tests, in its own job, and only then: the scheduled run on `main` that proved the same files spares it.
+  table alone is refused by the job `proof`, and so is a table without a program.
+- The job has two and a half times the programs of ADR-0062 to prove when one of its inputs changes. It runs beside the
+  tests, and only then: the scheduled run on `main` that proved the same files spares it.
 - `scripts/decisions/` is an input of the merge. The resolver reads it from `main`, like its own programs, and never from the
   pull request.
 - The proof says nothing of the inputs. If GitHub says that a job succeeded, or the parser that a name is a function, the

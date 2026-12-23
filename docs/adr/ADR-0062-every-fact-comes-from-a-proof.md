@@ -36,7 +36,7 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
 4. **What loops is the proved text.** The tally and the sums over a syntax tree are Rattle
    functions with contracts. The server compiles the same text without the lines that only
    the prover reads. `scripts/proved_sources.py` makes the copies. It only leaves lines out,
-   and the stage compares them each time.
+   and `regression` compares them each time.
 5. **The components of a graph come with a certificate.** Tarjan's algorithm stays plain
    Rust, and nothing relies on it. It gives two trees for each component, one that leads
    from a root to every node and one that leads back. The server asks a table about each
@@ -49,9 +49,9 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
    symbols. The names are joined with `UNWIND`.
 7. **What is proved is what the commit holds, and nothing in it turns the proof off.**
    `scripts/proof_inputs.py` takes the inputs of the proof (`rattle/`, the tables, the pins, the
-   scripts, the workflow of point 10) from git, with the mode, the path and the digest of each,
+   scripts, the workflow of point 13) from git, with the mode, the path and the digest of each,
    and writes them to a folder of their own. That is what Bazel gets. An input that is a link or
-   another repository stops the stage, and so does a file that is not in the commit or differs
+   another repository stops the job, and so does a file that is not in the commit or differs
    from it. The rules of Rattle have `proved = False` and `axioms`, and a module can be patched.
    So each `BUILD.bazel` and `MODULE.bazel` has to be, byte for byte, the text that the script
    writes, `MODULE.bazel.lock` the one whose digest it holds, and every other file of `rattle/` a
@@ -65,18 +65,48 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
    one, and GitHub says so in the same job. The rule is a table that `rattle/proof_record`
    proved (ADR-0064).
 9. **A change never says of itself that it need not be proved.** The question of point 8, the
-   programs that it runs and the table that it reads are those that `main` holds: the script
-   takes them from the first parent of the commit, into a folder of their own. It asks only for
-   a commit of `main`, or for the merge that GitHub tries for a pull request into `main`, since
-   the parent of another commit may be of the same branch. When `main` lacks one of these files,
-   or the commit changes one, the proof is made. So the name of a record, a digest of the files
-   of the commit, covers the files that judge as well: they are the same. No table spares a
-   proof alone: without a run that was kept, and after any error, everything is proved.
-10. **One workflow leaves the records.** `rattle-proof.yml` runs on a schedule of `main`. Its one
-    job runs the script and nothing else, so its success is that of the proof.
-11. **A verdict asks for the proof of its own commit.** The script gives the commit it answered
-    for. The job `merge`, and the job `tag` in both workflows, are red when it is another one
-    or none, for example because a change of `ci.json` no longer starts the script.
+   programs that it runs and the table that it reads are those that `main` holds: the workflow
+   checks them out beside the commit, and starts them from there. They answer only for a commit
+   that has the same ones. When `main` lacks one of these files, or the commit changes one, the
+   proof is made. So the name of a record, a digest of the files of the commit, covers the files
+   that judge as well: they are the same. No table spares a proof alone: without a run that was
+   kept, and after any error, everything is proved.
+10. **The proof is a job of its own, and what it builds has no token in reach.** Bazel's sandbox
+    is no guard here. On `ubuntu-latest` it is `processwrapper-sandbox`, for all 54 processes of
+    [the proof of one program](https://github.com/cdeust/ai-architect-mcp-codebase/actions/runs/51151197640/job/157971858325).
+    It arranges the files, and leaves the environment, the processes and the network in reach
+    ([Bazel's documentation](https://bazel.build/docs/sandboxing)). `unset` leaves a variable in
+    `/proc/<parent>/environ`. So the job of `rattle-proof.yml` has two steps. The first has the
+    token: it names the commit and the record, asks GitHub, and starts no file of the commit. The
+    second builds and runs programs of the commit, and is given nothing. What the job gives was
+    written by the first step. Of the second it takes only whether it succeeded.
+11. **A program is proved to keep the claim of a printer, and no other.** A theorem of `main`
+    says what a program may do, and the program is run once it is proved. If the program could
+    choose the claim, it could be proved to send a file away. So `proofs/Guarantee.antt` has to
+    be, byte for byte once the name of the program is replaced, the text whose digest
+    `scripts/proof_inputs.py` holds: it writes its table on the standard output, and makes no
+    other call to the system. `proofs/Lib.antt` has to begin with the lines that name that claim,
+    since one that is not named is not checked. `decision_table/specs/Lib.antt`, which says what
+    printing is, is held in the same way. The pinned Rattle refuses two files for one module and
+    a crate with the name of one of its own, so no second file stands for any of these. Another
+    honest claim gets its digest there, once it was read.
+12. **A weakened set changes the sources of the commit and nothing else.** `patch` can create a
+    file, follow a path out of its folder, and hand a script to `ed`. Before anything runs,
+    `git apply --numstat` and `--summary` say what each set changes. It has to be `.rt` and
+    `.antt` files that the commit holds, with no creation, removal, new name or new mode.
+    `git apply` then makes the change, so the program that was asked is the one that acts.
+13. **One workflow proves, for every caller.** `pipeline.yml` and `pipeline-post-merge.yml` call
+    `rattle-proof.yml` for the commit they judge, beside the tests. Its schedule proves `main`
+    and is the only one that leaves a record.
+14. **A verdict asks for the proof of its own commit.** The job `merge`, and the job `tag` in both
+    workflows, need the job `proof`, and are red when it answered for another commit or for none.
+    The resolver asks for `proof / proof` among the jobs that succeeded.
+15. **One merge at a time.** The end of each Pipeline and of each review starts a resolver, and
+    two could merge at once. The second would have judged by the tables that `main` had before
+    the first. The job `resolve` is now alone in its group, reads the rules of `main` when its
+    turn comes, and `queue: max` keeps those that wait: without it GitHub cancels all but the last
+    ([changelog, 7 May 2026](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues)).
+    A hundred can wait. That bound is GitHub's, and a run that it cancels can be started again.
 
 ### What was not chosen
 
@@ -102,8 +132,16 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
   but any run can write that.
 - **A record of the pipeline on a push.** The commit is right, but a merge by the resolver
   starts no such run: the last one before this change is of 22 December, 09:22 UTC. The
-  success of `regression` is also that of its other commands, and it doesn't say that the proof
-  was among them.
+  success of `regression`, which held the proof then, was also that of its other commands, and
+  didn't say that the proof was among them.
+- **The proof as a command of `regression`.** It was so at first. The job had the token in the
+  environment of `ci_regression.sh`, a parent of every program that the proof builds, and one of
+  its outputs was written by a script of the pull request.
+- **A sandbox of our own around Bazel.** It would be one more thing to trust and to keep right. A
+  step without a secret, whose output nobody reads, needs no wall around it.
+- **A review of the claim in place of its digest.** A claim that is too wide looks like one that
+  is right. The digest moves the question to one line of `scripts/proof_inputs.py`, which no new
+  program touches.
 - **An `IN` list for the names.** On the graph of architect-os, with its 4,579 functions, a
   match with `IN` took 96 ms for 1,000 names and 1,463 ms for 20,000. Joined with `UNWIND`
   it took 67 ms and 804 ms, nearly all of it to parse the list.
@@ -176,7 +214,7 @@ Both were on `main`. Each has a test that failed before the correction.
 Measured on 23 December 2026 in a Linux container with 4 CPUs that other work was using as
 well (load average between 12 and 28), so the times are upper bounds.
 
-**The proof.** `scripts/ci_rattle.sh` ran whole on these ten programs, with no proof kept from
+**The proof.** An earlier `scripts/ci_rattle.sh` ran whole on these ten programs, with no proof kept from
 an earlier run. ADR-0064 gives the numbers for the programs of today. It exited 0 after 31 min 43 s. Of that, 29 min 11 s went on one `bazel build`
 of all the programs, and most of the rest on the five weakened sets, each refused at the
 theorems it names. The ten tables were the committed files, byte for byte. For comparison,
@@ -188,11 +226,15 @@ killed there when a test suite ran beside it in the same 16 GB, so the stage nee
 to itself. Bazel's registry can't be reached from this container. Its files came from a local
 copy, which Bazel checks against the digests of `rattle/MODULE.bazel.lock`.
 
-When `main` has proved the same files, the stage only looks for the record: the check of the
-copied sources takes 0.06 s, and there are four requests to GitHub for the first run that may
-count: the list, the run, its jobs, its tree. No run has left a record yet, because the
-workflow starts once it is on `main`. That path is tested with GitHub replaced
-(`scripts/tests/test_proof_record.py`).
+When `main` has proved the same files, the job only looks for the record: two checkouts, and four
+requests to GitHub for the first run that may count: the list, the run, its jobs, its tree. No
+run has left a record yet, because the workflow starts once it is on `main`. That path is tested
+with GitHub replaced: `scripts/tests/played_proof.py` plays the steps of the workflow with their
+conditions, and its stand-in for Bazel looks for the token in every process above it.
+
+**The fixtures.** Each refusal of points 7 to 14 has a copy that breaks it, and a test that fails
+if the copy passes: `test_ci_rattle.py` (the files, the claims, the weakened sets, the verdicts)
+and `test_proof_record.py` (the record, the token, the outputs, each rule of the workflow).
 
 **The interval of the schedule.** The method is that of ADR-0061, "The interval of the cache".
 Between a change of an input on `main` and its record, each pull request proves again what
@@ -237,32 +279,32 @@ and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries
 ## Consequences
 
 - A change of a rule starts in `rattle/`: the specification, the code, the properties, then
-  the output committed as the new table. The stage refuses a table that its
+  the output committed as the new table. The job `proof` refuses a table that its
   program doesn't print.
-- Five patches in `rattle/weakened/` make every program wrong in one place. The stage
+- Five patches in `rattle/weakened/` make every program wrong in one place. The job
   requires the checker to refuse each, at the file that the patch names: the rule against its
   specification, the printing, the meaning (rule and specification changed together), and the
   code and the meaning of the two libraries. A theorem that says nothing would accept one.
 - An answer of `codebase_verify` can carry an error where it had a verdict: when a table lacks
   a row or a certificate fails. Neither can happen with the committed tables and a right
   algorithm, and neither may pass for a verdict.
-- `regression` reads the list of artifacts, and the event, the jobs and the tree of a run. Its
-  token has `actions: read` and `contents: read` for it. If GitHub doesn't answer, everything
-  is proved.
+- The first step of the job reads the list of artifacts, and the event, the jobs and the tree of a
+  run. Its token has `actions: read` and `contents: read`. If GitHub doesn't answer, everything is
+  proved. `regression` has no token any more.
 - An artifact lives 90 days. If no input changes for that long, the next run of the schedule
   proves again and leaves a new record.
 - A change of an input proves everything in its pull request, once more after the merge, and
   once in the schedule. The proof runs beside the tests, so nothing waits for it but the merge.
 - `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents.
-  The output `proved` of `regression`, its checkout of two commits and the checks of point 11
-  have to be in it as well, or a new rendering removes them, and
-  `scripts/tests/test_ci_rattle.py` fails.
-- After a merge that changes one of the files of point 9, the schedule proves again each time,
-  until another commit is on `main`: the parent holds the other version. Pull requests are
-  spared by the first of these records.
-- `scripts/ci_rattle.sh` and the workflows run in the version of the pull request, as every check
-  of `regression` does. A pull request that rewrites them can make its own run green. That is a
-  change of a program, which the review reads, and no longer one cell of a table.
+  The job `proof`, the checks of point 14 and the group of point 15 have to be in it as well, or a
+  new rendering removes them, and `scripts/tests/test_ci_rattle.py` and
+  `test_ci_held_merge_is_not_a_failure.py` fail.
+- A Pipeline that ran before this change has no job `proof`. The resolver doesn't merge on it: the
+  pull request needs a new run, which its next push starts.
+- `scripts/ci_rattle.sh`, `scripts/proof_inputs.py` and the workflows run in the version of the pull
+  request, as every check does. A pull request that rewrites them can make its own run green. So a
+  change of one of these files has to wait for the owner. ADR-0065, on a branch of its own, holds
+  that list of files. Until it has these, only the review stands between such a change and `main`.
 - A new program needs a `BUILD.bazel` with the text of `build_file` in `scripts/proof_inputs.py`.
   A new version of Rattle needs a new `MODULE.bazel.lock`, and its digest there.
 

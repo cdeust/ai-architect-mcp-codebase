@@ -151,8 +151,8 @@ So the cause is gone, and every build takes the published library again, whose v
    Cargo does not start these programs, so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a
    test graph reserved 8 TiB of addresses in place of 4 GiB, and two tests of the cache, side by side, used up the 128 TiB
    of a process.
-4. **The jobs that do not depend on each other start together.** `regression`, `e2e`, `environment` and `install` wait for
-   `contract` only. `merge` waits for all of them, as before.
+4. **The jobs that do not depend on each other start together.** `regression`, `proof` (ADR-0062), `e2e`, `environment` and
+   `install` wait for `contract` only. `merge` waits for all of them, as before.
 5. **One workflow writes the build caches, on a schedule of `main`** (`build-cache.yml`), and the Pipeline only reads them.
    GitHub lets a pull request read the caches of `main` and of itself only; before, each wrote its own and no other could
    read it. The run that follows a merge by the resolver is a `workflow_run`, to which GitHub gives no write access to
@@ -182,8 +182,9 @@ So the cause is gone, and every build takes the published library again, whose v
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of each workflow that
    asks for such a machine, and by the hour for an event that got lost. What it reads does not grow: a run is looked
    into once for each attempt.
-9. **No required check reads the output of a called workflow**, which GitHub drops when the called run ends cancelled. The
-   one reusable workflow, called by `pipeline-after-merge.yml`, has no job after it.
+9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends cancelled.
+   The resolver reads the verdict of `claude-dependabot-review.yml` and holds the merge when there is none (ADR-0063);
+   `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point 14).
 
 ### The interval of the cache
 
@@ -208,7 +209,8 @@ No check is dropped or weakened, and no limit was raised.
 ### What stays outside this repository's reach
 
 The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now differ
-from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (point 11), until the template holds them.
+from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (points 13 to 15), until the template holds
+them.
 `build-cache.yml` and `rattle-proof.yml` are files of this repository.
 
 ## What was not chosen

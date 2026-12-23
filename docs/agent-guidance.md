@@ -83,10 +83,14 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   table answers. A new decision needs its program, with a change in each of the first three
   patches of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
 - `scripts/ci_rattle.sh` proves what is committed: commit first, and leave no other file under
-  `rattle/` or in the two folders of tables. Only `rattle-proof.yml`, on a schedule of `main`,
-  leaves the record that spares a proof. Its job `proof` runs that script and nothing else, and
-  a file that the script reads belongs to `FILES` in `scripts/proof_inputs.py`. That file also
-  holds the text of each `BUILD.bazel`: a new program takes it from `build_file` (ADR-0062).
+  `rattle/` or in the two folders of tables. It is the job `proof` of the Pipeline
+  (`rattle-proof.yml`), no part of `regression`. Only the schedule of that workflow, on `main`,
+  leaves the record that spares a proof. A file that the script reads belongs to `FILES` in
+  `scripts/proof_inputs.py`. That file also holds the text of each `BUILD.bazel` and the claim of
+  a program: a new one takes the first from `build_file`, and copies `proofs/Guarantee.antt` from
+  another program with its own name in it (ADR-0062).
+- The step that builds and runs programs of a pull request has no token and writes nothing that
+  another step reads. A test refuses one that gets either (`scripts/tests/test_proof_record.py`).
 - Only `build-cache.yml` writes the build caches, on a schedule of `main`. A `cache/save` step in
   another workflow writes an entry that no pull request can read (ADR-0061).
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
@@ -159,7 +163,8 @@ apply. It never widens what a prompt allows.
    this machine; the hosted Pipeline divides the same tests between runners) on a clean copy of the commit, a worktree under
    `.claude/worktrees/` (a `git archive` is not one here: tests of the `regression`
    command call git), plus what the change needs beyond them, and put each command with
-   its passed, failed and skipped counts in the pull request body.
+   its passed, failed and skipped counts in the pull request body. A change of `rattle/`, of a
+   table or of a file in `FILES` also needs `bash scripts/ci_rattle.sh`, the job `proof`.
    A command the session cannot run is named there with the reason. The hosted Pipeline
    stays the gate; it is not the place to find out whether a change works. After a
    conflict merge under rule 4, the touched tests are enough. A changelog or
