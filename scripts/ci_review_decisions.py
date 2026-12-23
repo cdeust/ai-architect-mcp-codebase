@@ -75,23 +75,27 @@ def scope(
     return SINCE if whole and pushed_known and pushed_shown and head_moved else WHOLE
 
 
-def reading(*, same_change: bool, same_base: bool, modified_since: bool, pushed_shown: bool) -> str:
+def reading(
+    *, same_change: bool, same_base: bool, modified_since: bool, before_shown: bool, pushed_shown: bool
+) -> str:
     """What a review that starts from the last one reads of a file the pull request changes: nothing more when it was
     `read`, what was `pushed` after that review, or its `whole` change.
 
     Every line of the pull request is so read once. What was pushed adds to a change that was read; it says nothing
     of a side that moved under it, by a merge of the base or by one that kept the files of the branch. Nor does it
-    say anything when its lines are not shown: a script pushed over an image is a file git takes for binary between
-    the two heads, and lines between the base and the head.
+    say anything when its lines are not shown, as when a script is pushed over an image: git takes the file for binary
+    between the two heads. And it is not enough when the change it adds to was not shown: an image is named, so when
+    one line of it changes, or its mode, and makes it a script, nobody has read the others.
 
     same_change     the last review read this very change: the same two versions, under the same two names
     same_base       it read a change of this file that starts from the same version, under the same name
     modified_since  the file is there at both heads, and what was pushed modified it
+    before_shown    the diff of the last review showed the lines of this file: it was neither `named` nor a `cut`
     pushed_shown    the diff of what was pushed shows its lines: it is neither `named` nor a `cut` (`display`)
     """
     if same_change:
         return READ
-    return PUSHED if same_base and modified_since and pushed_shown else WHOLE
+    return PUSHED if same_base and modified_since and before_shown and pushed_shown else WHOLE
 
 
 def loss_carried(*, results_known: bool, loss_said: bool) -> bool:

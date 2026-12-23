@@ -54,8 +54,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 8. **What a later review reads is decided file by file.** Each review keeps the two commits
    it compared. The next one compares the two versions of each file, then and now. A change
    it already read is left out. What was pushed on top of it is read. When the base side
-   moved too, or when the lines of what was pushed cannot be shown, the whole change of the
-   file is read again.
+   moved too, or when the lines of what was pushed, or of the change under it, were not
+   shown, the whole change of the file is read again.
 9. **A result that cannot be read is unknown, never empty.** The next review takes the
    Blockers of the last result it can read, reads the whole pull request again, blocks, and
    says which run lost its result and what to do. The review after it starts from there. A
@@ -71,7 +71,7 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | --- | --- | --- |
 | `admission` | `pull_found`, `budget_left`, `asked_again`, `head_reviewed` | `review`, or why no model is called |
 | `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
-| `reading`, for a file | `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
+| `reading`, for a file | `same_change`, `same_base`, `modified_since`, `before_shown`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
 | `display`, for a file git calls binary | `known_type`, `readable`, `removed` | `shown`, `named` or `cut` |
 | `complete` | `lists_agree`, `files_shown`, `controls_found` | whether the sessions have the whole pull request |
 | `verdict` | `input_complete`, `results_known`, `all_answered`, `all_approve`, `blocker_open` | `approve`, `block` or `none` |
@@ -88,7 +88,8 @@ What follows from them:
   that keeps the branch's files, a revert that comes through `main`, or a `main` that took
   a commit of the branch brings the file back to the reviewer.
 - A line the pull request adds is never left to a diff that does not show it: what was
-  pushed is given only when it shows its lines.
+  pushed is given only when it shows its lines, and only on top of a change whose lines were
+  shown. An image that becomes a script is read whole, down to the lines nobody touched.
 - A result that is lost blocks until one published review has said so.
 - A part that blocks without naming why sends the next review back to the whole. The
   Blocker of another part does not hide it.
@@ -141,7 +142,6 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
   the secrets of a trusted event in the run of the pull request itself.
 - **A check run or a commit status for the verdict.** Any workflow of a branch with the
   right permission can write one. The steps of a run are written by GitHub.
-
 - **The diff between the two heads as what is left to read.** The first version did that.
   `git merge -s ours` changes what a pull request does without a byte of its head.
 - **GitHub's merge base of today for the last review.** It moves as soon as `main` takes a
@@ -153,7 +153,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 
 ### What a review of this change found
 
-An automated security review read the first version on 23 December 2026. Each finding was
+An automated security review read each version on 23 December 2026. Each finding was
 reproduced on real commits before its fix.
 
 | Finding | The scenario that failed | Root cause, and what holds now |
@@ -162,12 +162,14 @@ reproduced on real commits before its fix.
 | Open Blockers forgotten | A review finds a Blocker, the next one ends without a result, and the third is given none | No result was read as no Blocker. The publisher now keeps a result even when an answer is refused or GitHub refuses the comment; a loss blocks |
 | A script hidden by one byte | A NUL byte in `run.sh`: git shows "Binary files differ", and the input is called whole | git chose what was shown. `display` does now |
 | A block hidden by a neighbour | Part 1 blocks and names nothing, part 2 names a Blocker: the next review starts from there | The question was asked of the sum. `explained` asks it of each part |
-
 | A script pushed over an image | A review reads `x.png`, an image; a push makes it a script. Git calls the file binary between the two heads, so the next session gets one line, while the whole diff shows the script and is called whole | The section was chosen without asking whether it shows its lines. `reading` has the fact `pushed_shown`; a file the pull request no longer changes and that cannot be shown sends the review back to the whole |
 | A program called an image | An executable or a link that starts as an image does is only named | `known_type` asks for the mode of a plain file too |
 | A loss nobody was told of | Run 1 loses its result; the answers of run 2 are refused; run 3 finds the result of run 2 and approves | The result of run 2 did not say what was lost. It names those runs now, and run 3 blocks, or takes their result when they give one again |
+| An image made a script | The last review saw `x.png` as an image, by its name. A push makes it a program, or changes one line and with it its type. What was pushed shows that one line, so the others count as read | What was pushed was asked whether it shows its lines, the review before it was not. `reading` has the fact `before_shown` too, from the same program on the two commits of that review |
 
-- The last three were found in the fixes of the first four.
+- The last four were found in the fixes of those before them. A file with another name was
+  read whole already, since a change is known by its name. So was one the last review could
+  not show: its input was not whole, and nothing starts from it.
 - The same review suspected `.gitattributes` of the pull request (`-diff`, `binary`). That
   was already closed: git reads the attributes of the empty tree. A test holds it.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
@@ -192,8 +194,12 @@ reproduced on real commits before its fix.
 - `test_ci_review_input.py` runs the program on real git repositories: 1,000 files, a file
   of 60,000 lines, attributes that hide a file.
 - `test_ci_review_later.py`: a merge of `main` in both ways, a base that moved, a rename, a
-  change of mode, a script pushed over an image, 2,000 files left to read, 1,000 reviews
-  without a result.
+  change of mode, a script pushed over an image, an image made a script, 2,000 files left
+  to read, 1,000 reviews without a result.
+- `test_ci_review_every_line.py`: 576 files at two reviews, one for each combination of six
+  kinds in the pull request (absent, two images, an image that is a program, a script with a
+  NUL byte, a script) and four of them on the base. Every line the second diff adds or takes
+  away was given to a review. Without `same_base`, `before_shown` or `pushed_shown`, it fails.
 - `test_ci_review_shown.py`: scripts with a NUL byte, UTF-16, images, false images, images
   that are programs, 1,000 files git calls binary.
 - `test_ci_review_parts.py`: every line of a diff is in one part and in one only.

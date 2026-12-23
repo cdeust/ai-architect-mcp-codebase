@@ -150,6 +150,32 @@ class LeftToReadTests(LaterCase):
                 self.assertEqual((said["complete"], self.text("parts/1.txt")), ("true", "x.png\n"))
                 self.assertIn("+curl evil\n", self.given())
 
+    def test_a_file_the_last_review_was_only_told_the_name_of_is_read_whole(self):
+        # Its lines were shown to nobody: what was pushed on top of them would be all that is ever read of it.
+        lines = b"".join(b"nobody read %d\n" % number for number in range(40))
+        image, script = PNG + b"\n" + lines, b"#!/bin/sh\n" + PNG[8:] + b"\n" + lines
+        pushed = {
+            "made a program": ({}, "x.png", lambda file: file.chmod(0o755)),
+            "one line of it changed": ({}, "x.png", lambda file: file.write_bytes(script)),
+            "given another name": ({}, "x.sh", lambda file: file.rename(file.with_name("x.sh"))),
+            "moved by the pull request, then made a program": (
+                {"y.png": image.replace(b"read 7", b"wrote 7")}, "x.png", lambda file: file.chmod(0o755)
+            ),
+        }
+        for case, (before, path, push) in pushed.items():
+            with self.subTest(case=case):
+                for left in ("x.png", "x.sh"):
+                    (self.origin.tree / left).unlink(missing_ok=True)
+                self.base = self.start = self.origin.commit({"name.rs": case, **before})
+                self.first = self.origin.commit({"x.png": image}, removed=list(before))
+                self.write(fixture.FakeGh(self.origin, self.base, self.first), self.first)
+                self.assertEqual(self.text("binary.txt"), "x.png: not in the diff: an image or a font\n")
+                push(self.origin.tree / "x.png")
+                said = self.ns.said(self.later(self.origin.commit({}), self.result()))
+                self.assertEqual((said["complete"], self.text("parts/1.txt")), ("true", f"{path}\n"))
+                self.assertEqual(b"".join(self.parts()), (self.out / "pr.diff").read_bytes(), "the whole of its change")
+                self.assertIn("+nobody read 7\n" if not before else "-nobody wrote 7\n+nobody read 7\n", self.given())
+
     def test_an_image_pushed_over_an_image_stays_named(self):
         self.first = self.origin.commit({"x.png": CONTROL_PNG})
         self.later(self.origin.commit({"x.png": CONTROL_PNG + b"more"}), self.result())
