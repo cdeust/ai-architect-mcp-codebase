@@ -22,7 +22,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-mod common;
+use crate::common;
 use common::{TempDirExt, TestTempDir};
 
 const DEADLINE_QN: &str = "src/lib.rs::Task::deadline";

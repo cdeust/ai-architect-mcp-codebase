@@ -4,12 +4,12 @@
 // prototype in the header, the definition in the .c file) and left the call
 // open as ambiguous: FreeRTOS `pvPortMalloc` resolved only from its own file.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use std::fs;
 use std::path::Path;
-mod common;
-use common::TempDirExt;
 
 fn index_and_resolve(files: &[(&str, &str)]) -> (GraphStore, common::TestTempDir) {
     let tmp = tempfile::Builder::new()

@@ -20,6 +20,7 @@ exclude = ["fuzz"]
 name = "ai-architect-mcp-codebase"
 version = "0.16.0"
 edition = "2021"
+autotests = false
 description = "Cross-platform codebase-intelligence MCP server: tree-sitter parsing into a LadybugDB graph, cross-file resolution, hybrid search, and impact analysis for AI agents."
 license = "MIT"
 repository = "https://github.com/cdeust/ai-architect-mcp-codebase"
@@ -39,13 +40,32 @@ include = ["/src/**", "/Cargo.toml", "/README.md", "/LICENSE", "/mcp-contract.js
 name = "ai_architect_mcp"
 path = "src/lib.rs"
 
+# One program for the integration tests (tests/suite.rs says why), and one for each gate that a command names.
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
+
+[[test]]
+name = "artifact_bootstrap"
+path = "tests/artifact_bootstrap.rs"
+
+[[test]]
+name = "graph_accuracy"
+path = "tests/graph_accuracy.rs"
+
+[[test]]
+name = "repo_path_identity"
+path = "tests/repo_path_identity.rs"
+
 [[bin]]
 name = "ai-architect-mcp-codebase"
 path = "src/main.rs"
+# It holds no test: the library does. Without this line Cargo links the server once more for an empty test program.
+test = false
+bench = false
 
 [[bin]]
-# Compatibility alias only. Do not duplicate the binary's 500+ unit tests in
-# `--all-targets`; the canonical target above is the test-bearing executable.
+# Compatibility alias only.
 name = "automatised-pipeline"
 path = "src/bin/automatised-pipeline.rs"
 test = false
@@ -125,14 +145,3 @@ libc = "0.2"
 [profile.release]
 opt-level = 3
 lto = "thin"
-
-# lbug built from source (Linux CI, see scripts/ci_e2e.sh) is compiled by
-# the `cmake` crate with CMAKE_BUILD_TYPE taken from the Rust profile: opt-level 0
-# gives Debug, opt-level 3 with debug=false gives Release (cmake 0.1.58
-# src/lib.rs get_profile). A Debug liblbug.a, linked into every one of the
-# integration test binaries, filled the runner disk ("No space left on device",
-# PR #473 run 41644233337); the prebuilt archive it replaces was a Release build.
-# source: https://docs.rs/cmake/0.1.58/cmake/struct.Config.html#method.profile
-[profile.dev.package.lbug]
-opt-level = 3
-debug = false

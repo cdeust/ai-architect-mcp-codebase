@@ -3,11 +3,11 @@
 // Creates a temporary fixture Rust project, indexes it, and verifies
 // the graph contains expected nodes and edges via Cypher queries.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 // ---------------------------------------------------------------------------
 // Fixture source files — small Rust project with known structure

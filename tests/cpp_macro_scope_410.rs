@@ -9,11 +9,11 @@
 // class the parser read. A receiver of a class the repository does not hold
 // stays open.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const HEADER: &str = "\
 namespace etl

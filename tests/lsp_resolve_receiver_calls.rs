@@ -24,7 +24,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-mod common;
+use crate::common;
 use common::{TempDirExt, TestTempDir};
 
 const RESPONSE_OF_QN: &str = "src/lib.rs::TaskSet::response_of";
@@ -77,7 +77,7 @@ fn lsp_resolve_binds_receiver_method_calls_via_rust_analyzer() {
         "response_of must gain exactly one caller — total — via the LSP pass"
     );
 
-    // Soundness regression (PR #267 follow-up): `extra_call_entries`
+    // Soundness regression (PR #267 follow-up): `RustConventions::call_entries`
     // (#87, deliberate) also emits a speculative CallSite for the bare
     // argument `i` in `sets[0].response_of(i)`. rust-analyzer resolves `i`
     // to `total`'s own PARAMETER declaration, which sits on the SAME

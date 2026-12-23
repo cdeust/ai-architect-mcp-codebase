@@ -6,13 +6,13 @@
 // - processes are traced from main + test entry points
 // source: stages/stage-3c.md §6
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 // ---------------------------------------------------------------------------
 // Fixture: multi-module project with known call structure

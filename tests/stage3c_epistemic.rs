@@ -8,17 +8,17 @@
 // `epistemic == Exact`.
 // source: epistemic module contract; checkpoint Phase 1 #1.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::epistemic::Boundary;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
+use common::{TempDirExt, TestTempDir};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-mod common;
-use common::{TempDirExt, TestTempDir};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ai-architect-mcp-codebase");
 

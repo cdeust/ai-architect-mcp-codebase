@@ -23,16 +23,16 @@
 //
 // source: Spike B' full-extension gate (2026-05-25).
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::parser::Language;
 use ai_architect_mcp::resolver;
+use common::TempDirExt;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-mod common;
-use common::TempDirExt;
 
 #[derive(Debug, Deserialize)]
 struct CorpusFile {

@@ -7,10 +7,10 @@
 // shape now gets the one target the evidence names, or none, and a site with
 // no determined target stays unresolved and says why.
 
+use crate::common;
+use crate::macro_339_support;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::resolver;
-mod common;
-mod macro_339_support;
 use macro_339_support::{
     index_files, is_resolved, macro_rows, reason_of, reason_on_line, rows_on_line,
 };

@@ -7,14 +7,14 @@
 //
 // source: second-brain history requirement — full symbol-level versioning.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::history;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
+use common::TempDirExt;
 use std::path::Path;
 use std::process::Command;
-mod common;
-use common::TempDirExt;
 
 fn git(repo: &Path, args: &[&str]) {
     let status = Command::new("git")

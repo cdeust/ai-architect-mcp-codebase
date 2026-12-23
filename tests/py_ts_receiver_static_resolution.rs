@@ -3,13 +3,13 @@
 // callers (the #283 defect outside the Rust-only fix). Real indexer +
 // resolver, no LSP. source: issue #290; tests/rust_receiver_static_resolution.rs.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// source: src/ambiguity_policy.rs (`Evidence::ReceiverBound => 0.93`).
 const RECEIVER_BOUND_CONFIDENCE: f64 = 0.93;

@@ -10,15 +10,15 @@
 //               reported as a cross-repo caller (precision, not name-broadcast).
 // source: cross-repo bridge spec (engineer memory 4197914).
 
+use crate::common;
 use ai_architect_mcp::bridge::{self, SiblingGraphs};
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
+use common::TempDirExt;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
-mod common;
-use common::TempDirExt;
 
 // Provider repo (B): DEFINES process_payment. No local caller.
 const PROVIDER_LIB: &str = r#"

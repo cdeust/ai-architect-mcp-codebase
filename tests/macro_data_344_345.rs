@@ -11,14 +11,13 @@
 // #345: `matches!`, `include_str!` and their kind call nothing, yet counted as
 // unresolved references and lowered `resolution_rate`. They are not references.
 
+use crate::macro_339_support;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::resolver;
+use macro_339_support::{index_files, is_resolved, macro_rows, reason_on_line, rows_on_line};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-mod common;
-mod macro_339_support;
-use macro_339_support::{index_files, is_resolved, macro_rows, reason_on_line, rows_on_line};
 
 const BY_ARGUMENTS: &str = "callee depends on the arguments of the macro";
 

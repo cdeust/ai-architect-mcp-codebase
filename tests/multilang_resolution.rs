@@ -14,13 +14,13 @@
 //
 // source: stages/stage-3b.md §5; language_provider.rs.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::language_provider::{extract_file_prefix, provider_for};
 use ai_architect_mcp::resolver::{self, ResolutionResult};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Index a set of (relative_path, source) files into a fresh graph and run
 /// the Stage-3b resolution pass. Returns the resolution result.

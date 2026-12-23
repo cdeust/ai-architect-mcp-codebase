@@ -1,13 +1,13 @@
-// tfidf_size_report — one-off measurement harness. Indexes the crate's own
-// src/ and reports the on-disk size of the sparse TF-IDF index so the
+// tfidf_size_report — measures the index. It indexes one directory of the crate, src/search, so that its time does
+// not grow with the crate, and reports the on-disk size of the sparse TF-IDF index so the
 // scalability report can compare it against the previous dense CSV format.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::search::vector;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 #[test]
 fn report_tfidf_index_size() {
@@ -23,7 +23,8 @@ fn report_tfidf_index_size() {
     let graph_dir = tmp.join("graph");
     let index_dir = tmp.join("index");
 
-    indexer::index_codebase(std::path::Path::new("src"), &graph_dir).expect("index_codebase");
+    indexer::index_codebase(std::path::Path::new("src/search"), &graph_dir)
+        .expect("index_codebase");
     let store = GraphStore::open_or_create(&graph_dir).expect("open graph");
     let doc_count = vector::build_index(&store, &index_dir).expect("build index");
 

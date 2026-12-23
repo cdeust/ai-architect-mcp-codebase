@@ -9,11 +9,11 @@
 // in the same file). The resolver reads whatever `CallSite` rows the graph holds, so
 // those tests rewrite one row's hint before resolving: the contract under test is the
 // resolver's, not the parser's.
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const LIB: &str = "mod other;
 pub struct Set;

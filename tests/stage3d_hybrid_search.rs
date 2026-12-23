@@ -3,16 +3,16 @@
 // Verifies the full pipeline: index → resolve → cluster → build_search_index → search.
 // Tests both BM25 keyword matching and TF-IDF semantic matching via RRF fusion.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
 use ai_architect_mcp::search;
+use common::TempDirExt;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-mod common;
-use common::TempDirExt;
 
 // These tests run in parallel (cargo default). Each builds its own index in a
 // per-test temp dir and passes that dir EXPLICITLY to search_graph, so there

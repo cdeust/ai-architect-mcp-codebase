@@ -8,11 +8,11 @@
 // none for an unresolved site, no duplicate on a second resolve, and no
 // leak of the rows into the symbol-level `called_by` / `callers` readers.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{clustering, indexer, resolver, search};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Line numbers below refer to this text (1-based, as `CallSite.line`).
 const FIXTURE: &str = "pub struct Counter {

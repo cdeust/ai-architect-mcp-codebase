@@ -3,12 +3,12 @@
 // nothing, and labelled a zero-symbol answer for a non-empty diff `exact`.
 // Real indexer, no LSP. Paths are relative to the indexed root (`File.path`).
 
+use crate::common;
 use ai_architect_mcp::git_diff::{analyze_diff, DiffAnalysis};
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const TS: &str = "export class Shape {\n\
     \x20\x20area(): number {\n\

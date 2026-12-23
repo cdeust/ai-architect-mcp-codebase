@@ -35,7 +35,7 @@ EXPECTED_PLUGIN_MANIFEST_SHA256="7c29bd84fa245c2a63cb1c62512547e475eb12bbbee9db5
 # table still binds the package name, version and metadata to the reviewed
 # release. scripts/bootstrap_pins.py defines the same bytes: both refuse a
 # manifest holding a NUL byte or no [package] table, and agree on every other.
-EXPECTED_CARGO_PACKAGE_SHA256="b66c6711b01a2c411c0e84d57f8350b162130f4637c6ed8884e97e6d526bf622"
+EXPECTED_CARGO_PACKAGE_SHA256="7d05164bf5ea30b4497291d61b32d373414bab598d6db96cbe4f565eef6462f2"
 
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 BINARY_NAME="ai-architect-mcp-codebase"
@@ -360,11 +360,9 @@ command -v cargo >/dev/null 2>&1 \
     || fatal "cargo not found; install Rust from https://rustup.rs"
 err "building from source (reason: $needs_build; first build can take several minutes)"
 if [ "$(uname -s)" = "Linux" ]; then
-    # Same linkage as scripts/ci_e2e.sh: the crates.io prebuilt liblbug.a
-    # SIGSEGVs under GCC 15's libstdc++ (Ubuntu 26.04, PR #473), so lbug is
-    # compiled here; zstd-sys links the system libzstd so its copy does not
-    # collide with lbug's. Needs cmake, pkg-config and libzstd-dev.
-    export LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1
+    # Same linkage as scripts/ci_e2e.sh: zstd-sys links the system libzstd so
+    # its copy does not collide with lbug's. Needs pkg-config and libzstd-dev.
+    export ZSTD_SYS_USE_PKG_CONFIG=1
 fi
 # Cargo discovers .cargo/config.toml from its working directory, not from
 # --manifest-path. Build at our checkout root, never the project being indexed.
@@ -372,5 +370,5 @@ if (cd -- "$ROOT" && cargo build --release --quiet) >&2; then
     [ -x "$BIN" ] || fatal "cargo succeeded but $BIN is not executable"
     err "source build complete"
 else
-    fatal "cargo build failed; rerun without --quiet for full output (Linux needs cmake, pkg-config and libzstd-dev)"
+    fatal "cargo build failed; rerun without --quiet for full output (Linux needs pkg-config and libzstd-dev)"
 fi

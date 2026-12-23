@@ -1,11 +1,11 @@
 // stage3b_v2_layers — Layer 4 (macro expansion) and Layer 5 (stdlib index)
 // tests. source: stages/stage-3b-v2.md §5.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, macro_expansion, parser, resolver, stdlib_index};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 #[test]
 fn test_stdlib_table_size_rust() {

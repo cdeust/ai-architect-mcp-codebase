@@ -4,16 +4,16 @@
 // resolve → cluster → search index), stages a fake verified finding on
 // disk, invokes stage 4, and asserts the artifact's shape.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::prd_input::{self, PrdInputArgs};
 use ai_architect_mcp::resolver;
 use ai_architect_mcp::search;
+use common::TempDirExt;
 use serde_json::{json, Value};
 use std::fs;
-mod common;
-use common::TempDirExt;
 
 const FIXTURE_MAIN: &str = r#"
 fn main() {

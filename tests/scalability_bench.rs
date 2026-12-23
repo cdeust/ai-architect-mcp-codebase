@@ -8,12 +8,12 @@
 // scale past ~10K LOC; after bulk_insert_nodes/edges the same workload must
 // finish in a small multiple of parse time.
 
+use crate::common;
 use ai_architect_mcp::indexer;
+use common::TempDirExt;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
-mod common;
-use common::TempDirExt;
 
 /// Number of synthetic Rust files generated for the benchmark.
 /// 500 files × ~20 LOC each ≈ 10K LOC, roughly the size of this crate's src/.

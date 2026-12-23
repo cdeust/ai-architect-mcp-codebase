@@ -2,10 +2,10 @@
 // is placed by the imports of its file: aliases, conflicting bindings,
 // function-local `use`, and graphs written by an older build.
 
+use crate::common;
+use crate::macro_339_support;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::resolver;
-mod common;
-mod macro_339_support;
 use macro_339_support::{index_files, is_resolved, macro_rows, reason_on_line, rows_on_line};
 
 /// `File` is an alias of the tokio type, `SF` of the std one, and `Custom`

@@ -6,12 +6,12 @@
 // never from the name of the type: the last-segment lookup would otherwise
 // match an unrelated repository type of the same name.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use std::fs;
 use std::process::Command;
-mod common;
-use common::TempDirExt;
 
 /// The `answer` type every fixture owns: exactly one candidate in the repo.
 const OWNER: &str =

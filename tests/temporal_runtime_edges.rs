@@ -7,7 +7,7 @@
 // a re-walk (the append-only contract). Also asserts the edges are reachable via
 // a plain Cypher MATCH (the query_graph surface).
 
-mod common;
+use crate::common;
 use ai_architect_mcp::cochange::{self, Mode};
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer::{self, IndexOptions};

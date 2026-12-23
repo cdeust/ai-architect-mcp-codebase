@@ -1,6 +1,6 @@
 //! Regression coverage for #646 and #14. The expected paths and symbols come from the source fixtures, independently
 //! of the retriever. The same contract applies with and without a search index.
-mod common;
+use crate::common;
 use ai_architect_mcp::{
     graph_store::GraphStore,
     indexer,

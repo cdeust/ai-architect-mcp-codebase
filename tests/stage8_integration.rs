@@ -3,14 +3,14 @@
 // Uses a fixture with auth-pattern symbols and verifies S1, S3, S5 gate
 // behaviors plus the S2 info-skip mode.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
 use ai_architect_mcp::security_gates;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 // Fixture: one auth-pattern fn (`verify_token`) and a caller — Louvain puts
 // them in the same community (direct Calls edge + same-file containment).

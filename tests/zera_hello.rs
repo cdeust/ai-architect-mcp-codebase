@@ -20,16 +20,16 @@
 // Opt-in via CORTEX_FULL_CORPUS=1, same gate as corpus_full.rs, because
 // the indexer takes ~30 s on the full Cortex tree.
 
+use crate::common;
 use ai_architect_mcp::graph_store::{GraphStore, REL_TABLES};
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::parser::Language;
 use ai_architect_mcp::resolver;
+use common::TempDirExt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use zera::{hello, EdgeRef, GraphState, HelloRequest, HelloResponse, NodeRef};
-mod common;
-use common::TempDirExt;
 
 fn opt_in() -> bool {
     std::env::var("CORTEX_FULL_CORPUS").ok().as_deref() == Some("1")

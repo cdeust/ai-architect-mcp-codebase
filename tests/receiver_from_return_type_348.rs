@@ -6,11 +6,11 @@
 // local-binding tier), the shapes that must stay unresolved (a wrong single
 // edge is worse than none), and that a second resolve adds nothing.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{clustering, indexer, resolver};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Each `answer(N)` marker sits on its own line; `line_of` finds it.
 const FIXTURE: &str = "pub struct Set {

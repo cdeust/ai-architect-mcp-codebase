@@ -6,12 +6,12 @@
 // was never nameable from an includer, and a `static inline` in any header
 // was nameable from files that never include it.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use std::fs;
 use std::path::Path;
-mod common;
-use common::TempDirExt;
 
 fn index_and_resolve(files: &[(&str, &str)]) -> (GraphStore, common::TestTempDir) {
     let tmp = tempfile::Builder::new()

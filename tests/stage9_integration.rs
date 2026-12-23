@@ -3,12 +3,12 @@
 // Builds two indexed graphs from two slightly-different fixture versions,
 // runs the diff, and asserts the regression_score + verdict.
 
+use crate::common;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::semantic_diff::{self, SemanticDiffArgs};
+use common::TempDirExt;
 use std::fs;
 use std::path::PathBuf;
-mod common;
-use common::TempDirExt;
 
 // v1 fixture — has a helper function
 const FIXTURE_BEFORE_MAIN: &str = r#"

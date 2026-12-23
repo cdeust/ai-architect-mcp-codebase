@@ -10,12 +10,11 @@
 //      where no scope of the caller holds a class of that name, and where a
 //      declaration the graph does not model can make the name mean another class.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use std::fs;
-#[path = "../common/mod.rs"]
-mod common;
 use common::TempDirExt;
+use std::fs;
 mod alias_units;
 mod body_receivers;
 mod catch_guard;

@@ -17,12 +17,12 @@
 //      via the qualifier-preservation path,
 //   6. the existing multi-language regression fixtures are unaffected.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Writes `files` into a fresh tempdir, indexes and resolves it, and returns
 /// the open graph plus the tempdir guard (the on-disk graph outlives the
