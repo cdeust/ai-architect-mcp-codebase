@@ -1,30 +1,27 @@
 """The Claude review verdict of the exact head decides the merge (ADR-1121)."""
 
 from pathlib import Path
-import textwrap
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_resolver  # noqa: E402
 HEAD = "a" * 40
 OLD_HEAD = "b" * 40
 REPO = "cdeust/ai-architect-mcp-codebase"
 
 
 def resolver():
-    text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+    return vars(ci_resolver)
 
 
 class FakeApi:
-    """runs: workflow runs of the head; ran: run ids whose review step succeeded."""
+    """runs: workflow runs of the head; ran: run ids whose review step succeeded; events: what happened to the pull
+    request."""
 
-    def __init__(self, runs, comments, ran=()):
-        self.runs, self.comments, self.ran = runs, comments, set(ran)
+    def __init__(self, runs, comments, ran=(), events=()):
+        self.runs, self.comments, self.ran, self.events = runs, comments, set(ran), events
 
     def records(self, path, key=None):
         if "claude-review.yml/runs" in path:
@@ -37,11 +34,11 @@ class FakeApi:
                 {"name": "PR Review", "conclusion": outcome},
             ]
             return [{"name": "Claude review", "steps": steps}]
-        return self.comments
+        return self.events if path == f"/repos/{REPO}/issues/7/events" else self.comments
 
 
-def run(run_id=100, conclusion="success", sha=HEAD):
-    return {"id": run_id, "head_sha": sha, "conclusion": conclusion}
+def run(run_id=100, conclusion="success", sha=HEAD, created="2026-11-04T10:00:00Z"):
+    return {"id": run_id, "head_sha": sha, "conclusion": conclusion, "created_at": created}
 
 
 def comment(
@@ -56,15 +53,33 @@ def comment(
 
 
 class ReviewDictatesMergeTests(unittest.TestCase):
-    def check(self, runs, comments, ran=(100,)):
+    def check(self, runs, comments, ran=(100,), events=()):
         ns = resolver()
-        ns["_review_approves"](7, HEAD, REPO, FakeApi(runs, comments, ran))
+        ns["_review_approves"](7, HEAD, REPO, FakeApi(runs, comments, ran, events))
 
-    def held(self, runs, comments, fragment, ran=(100,)):
+    def held(self, runs, comments, fragment, ran=(100,), events=()):
         ns = resolver()
         with self.assertRaises(ns["PostMergeError"]) as caught:
-            ns["_review_approves"](7, HEAD, REPO, FakeApi(runs, comments, ran))
+            ns["_review_approves"](7, HEAD, REPO, FakeApi(runs, comments, ran, events))
         self.assertIn(fragment, str(caught.exception))
+
+    def test_a_review_of_the_change_to_another_base_approves_nothing(self):
+        # The review read what the head changes in that branch. What the branch itself brings was shown to nobody.
+        def event(name, at):
+            return {"event": name, "created_at": f"2026-11-04T{at}Z"}
+
+        approve = [comment("Verdict: approve")]
+        for name in ("base_ref_changed", "automatic_base_change_succeeded", "base_ref_force_pushed"):
+            for at in ("10:00:00", "10:00:01", "23:59:59"):
+                with self.subTest(name=name, at=at):
+                    events = [event(name, "09:00:00"), event(name, at), event("labeled", "09:30:00")]
+                    self.held([run()], approve, "no Claude review ran", events=events)
+            self.check([run()], approve, events=[event(name, "09:59:59"), event("labeled", "10:30:00")])
+        # One that ran since then read the change to this base, and its verdict is the one that counts.
+        later = run(101, created="2026-11-04T11:00:00Z")
+        events = [event("base_ref_changed", "10:30:00")]
+        self.held([run(), later], approve, "has not posted a verdict", ran=(100, 101), events=events)
+        self.check([run(), later], [*approve, comment("Verdict: approve", 101)], ran=(100, 101), events=events)
 
     def test_approve_on_this_head_allows_the_merge(self):
         self.check([run()], [comment("Blockers: none.\n\nVerdict: approve")])
@@ -120,7 +135,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         )
 
     def test_merge_calls_the_review_gate_before_the_put(self):
-        text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
+        text = (ROOT / "scripts/ci_resolver.py").read_text()
         body = text.split("def _merge_open_pr", 1)[1].split("def _confirm_pr_merge", 1)[
             0
         ]

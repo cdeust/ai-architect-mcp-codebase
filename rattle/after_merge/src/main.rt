@@ -1,0 +1,261 @@
+//! What is tested once a pull request is merged, decided for every combination of what GitHub says.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
+//! tests it, or another run merged it. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/after_merge.tsv` is that output, and `scripts/ci_resolver.py` reads each
+//! decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether GitHub made the merge that it announced.
+#[derive(Clone, Copy)]
+pub enum Receipt {
+    Confirmed,
+    NotConfirmed,
+}
+
+/// Whether a row counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
+
+/// What is done with the merge commit.
+#[derive(Clone, Copy)]
+pub enum After {
+    Tests,
+    /// A run of `main` tests it.
+    Covered,
+    /// Another run merged it, and tests it.
+    TestedAtMerge,
+}
+
+/// The pull request, read again after the merge.
+#[derive(Clone, Copy)]
+pub struct Confirmation {
+    merged: bool,
+    /// Its merge commit is the one that GitHub returned.
+    this_commit: bool,
+}
+
+#[total]
+pub fn confirmation(it: Confirmation) -> Receipt
+    ensures { result ≡ specs.confirmation it }
+{
+    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
+}
+
+/// A run that a push started.
+#[derive(Clone, Copy)]
+pub struct Push {
+    by_push: bool,
+    /// It is of the merge commit.
+    this_commit: bool,
+    of_pipeline: bool,
+    on_main: bool,
+    /// It waits or runs.
+    to_come: bool,
+    completed: bool,
+    /// It ended in success or in failure.
+    said: bool,
+}
+
+#[total]
+pub fn push(it: Push) -> Weight
+    ensures { result ≡ specs.push it }
+{
+    if it.by_push
+        && it.this_commit
+        && it.of_pipeline
+        && it.on_main
+        && (it.to_come || it.completed && it.said)
+    {
+        Weight::Counts
+    } else {
+        Weight::PassedOver
+    }
+}
+
+/// How the pull request came to be merged.
+#[derive(Clone, Copy)]
+pub struct Merged {
+    /// It was when the resolver read it.
+    merged_before: bool,
+    /// Some run of a push counts.
+    push_covers: bool,
+    /// The end of the review woke the resolver.
+    woken_by_review: bool,
+    /// This run was started again: an attempt before this one may have made the merge.
+    started_again: bool,
+}
+
+#[total]
+pub fn after(it: Merged) -> After
+    ensures { result ≡ specs.after it }
+{
+    if it.merged_before && it.push_covers {
+        return After::Covered;
+    }
+    if it.merged_before && it.woken_by_review && !it.started_again {
+        After::TestedAtMerge
+    } else {
+        After::Tests
+    }
+}
+
+#[total]
+fn receipt_name(it: Receipt) -> &'static str
+    ensures { result.now ≡ specs.receipt_name it }
+{
+    match it {
+        Receipt::Confirmed => "confirmed",
+        Receipt::NotConfirmed => "not_confirmed",
+    }
+}
+
+#[total]
+fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Counts => "counts",
+        Weight::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn after_name(it: After) -> &'static str
+    ensures { result.now ≡ specs.after_name it }
+{
+    match it {
+        After::Tests => "tests",
+        After::Covered => "covered",
+        After::TestedAtMerge => "tested_at_merge",
+    }
+}
+
+struct ConfirmationTable;
+
+impl Decision for ConfirmationTable {
+    ghost name = { specs.confirmation_section.name };
+    ghost title = { specs.confirmation_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.confirmation_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "confirmation\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "merged\tthis_commit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        receipt_name(confirmation(Confirmation {
+            merged: cells[0],
+            this_commit: cells[1],
+        }))
+    }
+}
+
+struct PushTable;
+
+impl Decision for PushTable {
+    ghost name = { specs.push_section.name };
+    ghost title = { specs.push_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.push_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "push\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_push\tthis_commit\tof_pipeline\ton_main\tto_come\tcompleted\tsaid\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(push(Push {
+            by_push: cells[0],
+            this_commit: cells[1],
+            of_pipeline: cells[2],
+            on_main: cells[3],
+            to_come: cells[4],
+            completed: cells[5],
+            said: cells[6],
+        }))
+    }
+}
+
+struct AfterTable;
+
+impl Decision for AfterTable {
+    ghost name = { specs.after_section.name };
+    ghost title = { specs.after_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.after_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "after\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "merged_before\tpush_covers\twoken_by_review\tstarted_again\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        after_name(after(Merged {
+            merged_before: cells[0],
+            push_covers: cells[1],
+            woken_by_review: cells[2],
+            started_again: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ConfirmationTable>(&mut text);
+    push_table::<PushTable>(&mut text);
+    push_table::<AfterTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

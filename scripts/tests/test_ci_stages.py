@@ -64,7 +64,13 @@ REGRESSION = [
             "test_ci_low_risk*.py",
             "test_ci_resolver_closes_issues.py",
             "test_ci_held_merge_is_not_a_failure.py",
+            "test_ci_proved_together.py",
+            "test_ci_judges.py",
+            "test_ci_start.py",
+            "test_ci_admission.py",
+            "test_ci_merge_receipt.py",
             "test_ci_platform_selection.py",
+            "test_ci_decisions.py",
             "test_ci_docs_paths_contract.py",
             "test_no_main_comparison_guard.py",
             "test_check_index_cost.py",
@@ -72,6 +78,9 @@ REGRESSION = [
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_ci_rattle.py",
+            "test_proof_record.py",
+            "test_rattle_workflows.py",
+            "test_decision_surface.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",
@@ -91,7 +100,6 @@ REGRESSION = [
     "python3 scripts/check_distribution_identity.py",
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
-    "bash scripts/ci_rattle.sh",
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
     "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "

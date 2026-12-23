@@ -1,0 +1,244 @@
+//! Whether a pull request changes documentation alone, so that it is tested on Linux only (Cortex
+//! ADR-1133).
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to over any number of paths: all of them are in the documentation, each has a name that Windows
+//! can hold, and git gave them all. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/documentation_only.tsv` is that output: the pipeline reads each decision from
+//! there when it chooses the systems, and the resolver before it accepts them.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether Windows can hold a name.
+#[derive(Clone, Copy)]
+pub enum Name {
+    Portable,
+    NotPortable,
+}
+
+/// What a path is.
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Documentation,
+    Code,
+}
+
+/// Where the pull request is tested.
+#[derive(Clone, Copy)]
+pub enum Systems {
+    LinuxAlone,
+    All,
+}
+
+/// A part of a path, between two slashes.
+#[derive(Clone, Copy)]
+pub struct Part {
+    /// Its last character is a space or a dot.
+    ends_badly: bool,
+    has_a_reserved_character: bool,
+    /// What is before its first dot is the name of a device, such as `NUL`.
+    is_a_device: bool,
+}
+
+#[total]
+pub fn part(it: Part) -> Name
+    ensures { result ≡ specs.part it }
+{
+    if it.ends_badly || it.has_a_reserved_character || it.is_a_device {
+        Name::NotPortable
+    } else {
+        Name::Portable
+    }
+}
+
+/// A path that the pull request touches. A file that it renames has two.
+#[derive(Clone, Copy)]
+pub struct Path {
+    /// `ci.json` names it, or a directory above it, as documentation.
+    in_the_documentation: bool,
+    some_part_not_portable: bool,
+}
+
+#[total]
+pub fn path(it: Path) -> Kind
+    ensures { result ≡ specs.path it }
+{
+    if it.in_the_documentation && !it.some_part_not_portable {
+        Kind::Documentation
+    } else {
+        Kind::Code
+    }
+}
+
+/// The whole pull request.
+#[derive(Clone, Copy)]
+pub struct Change {
+    /// A push is tested everywhere.
+    of_a_pull_request: bool,
+    /// Git said which paths it changes: every one of them.
+    listed: bool,
+    some_path: bool,
+    /// Some path is not documentation.
+    some_code: bool,
+}
+
+#[total]
+pub fn systems(it: Change) -> Systems
+    ensures { result ≡ specs.systems it }
+{
+    if it.of_a_pull_request && it.listed && it.some_path && !it.some_code {
+        Systems::LinuxAlone
+    } else {
+        Systems::All
+    }
+}
+
+#[total]
+fn name_name(it: Name) -> &'static str
+    ensures { result.now ≡ specs.name_name it }
+{
+    match it {
+        Name::Portable => "portable",
+        Name::NotPortable => "not_portable",
+    }
+}
+
+#[total]
+fn kind_name(it: Kind) -> &'static str
+    ensures { result.now ≡ specs.kind_name it }
+{
+    match it {
+        Kind::Documentation => "documentation",
+        Kind::Code => "code",
+    }
+}
+
+#[total]
+fn systems_name(it: Systems) -> &'static str
+    ensures { result.now ≡ specs.systems_name it }
+{
+    match it {
+        Systems::LinuxAlone => "linux_alone",
+        Systems::All => "all",
+    }
+}
+
+struct PartTable;
+
+impl Decision for PartTable {
+    ghost name = { specs.part_section.name };
+    ghost title = { specs.part_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.part_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "part\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "ends_badly\thas_a_reserved_character\tis_a_device\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        name_name(part(Part {
+            ends_badly: cells[0],
+            has_a_reserved_character: cells[1],
+            is_a_device: cells[2],
+        }))
+    }
+}
+
+struct PathTable;
+
+impl Decision for PathTable {
+    ghost name = { specs.path_section.name };
+    ghost title = { specs.path_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.path_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "path\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "in_the_documentation\tsome_part_not_portable\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        kind_name(path(Path {
+            in_the_documentation: cells[0],
+            some_part_not_portable: cells[1],
+        }))
+    }
+}
+
+struct SystemsTable;
+
+impl Decision for SystemsTable {
+    ghost name = { specs.systems_section.name };
+    ghost title = { specs.systems_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.systems_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "systems\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_a_pull_request\tlisted\tsome_path\tsome_code\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        systems_name(systems(Change {
+            of_a_pull_request: cells[0],
+            listed: cells[1],
+            some_path: cells[2],
+            some_code: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<PartTable>(&mut text);
+    push_table::<PathTable>(&mut text);
+    push_table::<SystemsTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

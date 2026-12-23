@@ -1,0 +1,395 @@
+"""A merge gives main nothing that was judged only in parts (ADR-0062).
+
+GitHub pins the head of a merge and not its base. Two pull requests that each change what decides can so each be judged
+alone, and both reach main. The tests run the resolver from the event to the PUT, on commits of git.
+"""
+
+import contextlib
+import io
+import itertools
+import json
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from proved_commits import (  # noqa: E402
+    BESIDE,
+    CODE,
+    FILES,
+    LISTED,
+    OTHER_RULE,
+    PAGE,
+    PINS,
+    READER,
+    REVIEW_WORKFLOW,
+    RULE,
+    SERVER_TABLE,
+    TABLE,
+    Commits,
+    changed,
+    git,
+    told,
+)
+from proved_commits import REPOSITORY as REPO  # noqa: E402
+from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
+import ci_resolver  # noqa: E402
+from ci_git import Git, GitFailed  # noqa: E402
+from ci_github import PostMergeError  # noqa: E402
+from ci_steps import Held  # noqa: E402
+from proof_inputs import LIST, WORKFLOW  # noqa: E402
+
+# What decides, and of it what judges pull requests: a pull request that brings one of these is the owner's to merge
+# (test_ci_judges.py).
+JUDGES = (TABLE, PINS, READER, WORKFLOW)
+OTHERS = (RULE, OTHER_RULE, SERVER_TABLE)
+DECIDES = (*OTHERS, *JUDGES)
+STALE = "neither those of main nor those that its run judged"
+CONFLICT = "this pull request and main as it is now conflict"
+ELSEWHERE = "which is no commit of main"
+MERGED = "c" * 40
+PIPELINE, REVIEW = 5, 6
+JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
+    f"{kind} ({system})"
+    for kind in ("environment", "install")
+    for system in ("ubuntu-latest", "macos-latest", "windows-latest")
+]
+
+
+def brought(*paths):
+    return changed(*paths, by="the pull request")
+
+
+def pipeline(commits):
+    return {
+        "id": PIPELINE, "run_attempt": 1, "name": "Pipeline", "path": ".github/workflows/pipeline.yml",
+        "event": "pull_request", "status": "completed", "conclusion": "success", "head_sha": commits.head,
+        "head_branch": "of-the-pull-request", "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
+        "referenced_workflows": commits.kept,
+    }  # fmt: skip
+
+
+class FakeGitHub:
+    """One repository whose pull request 7 passed its Pipeline and has the verdict of its review, or no review. Main
+    moves once GitHub is asked for the comments."""
+
+    token = "the token of the resolver"
+
+    def __init__(self, commits, reviewed=True):
+        self.commits, self.reviewed, self.puts, self.events = commits, reviewed, [], []
+        side = {"repo": {"full_name": REPO}}
+        self.pull = {
+            "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
+            "user": {"login": "someone", "type": "User"},
+            "head": {**side, "sha": commits.head}, "base": {**side, "ref": "main"},
+        }  # fmt: skip
+
+    def records(self, path, key=None):
+        if path.endswith("/comments"):
+            self.commits.move()
+            body = f"https://github.com/{REPO}/actions/runs/{REVIEW}\n\nVerdict: approve\n"
+            by_claude = {"login": "claude[bot]", "type": "Bot"}
+            return [{"user": by_claude, "body": body, "updated_at": "2026-12-23T00:00:00Z"}]
+        if path.endswith("/issues/7/events"):
+            return self.events
+        if f"/actions/runs/{REVIEW}/jobs" in path:
+            return [{"name": "Claude review", "steps": [{"name": "PR Review", "conclusion": "success"}]}]
+        if "/workflows/claude-review.yml/runs" in path:
+            created = "2026-12-22T23:00:00Z"
+            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success", "created_at": created}
+            return [run] if self.reviewed else []
+        ended = {"status": "completed", "conclusion": "success"}
+        of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
+        return [{"id": number, "name": name, **of, **ended} for number, name in enumerate(JOBS, start=1)]
+
+    def request(self, method, path, body=None):
+        if method == "PUT":
+            return self.merge(path, body)
+        if path.endswith(f"/actions/runs/{PIPELINE}"):
+            return pipeline(self.commits)
+        if path.endswith("/pulls/7"):
+            return self.pull
+        raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
+
+    def merge(self, path, body):
+        self.puts.append((path, body))
+        self.pull |= {"merged": True, "merge_commit_sha": MERGED}
+        return {"merged": True, "sha": MERGED}
+
+
+class Resolved(unittest.TestCase):
+    """What the resolver did with these commits."""
+
+    def resolve(self, commits, reviewed=True):
+        api = FakeGitHub(commits, reviewed)
+        event = {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
+        with commits.served():
+            return api, ci_resolver.resolve(event, REPO, api, False)
+
+    def merges(self, **history):
+        commits = Commits(**history)
+        api, result = self.resolve(commits)
+        self.assertEqual((result["tested_sha"], [body["sha"] for _, body in api.puts]), (MERGED, [commits.head]))
+
+    def held(self, reason, commits=None, reviewed=True, **history):
+        """Nothing is merged, the run is green, and its notice says why."""
+        commits = commits or Commits(**history)
+        with mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged")):
+            with self.assertRaises(Held) as caught:
+                self.resolve(commits, reviewed)
+        said = str(caught.exception)
+        self.assertIn(reason, said)
+        code, out, _, outputs = run_main(caught.exception)
+        self.assertEqual((code, outputs), (0, ""))
+        self.assertIn(f"::notice title=Merge not made::{said}", out)
+        return said
+
+    def waits(self, reason, commits=None, reviewed=True, **history):
+        """It is held, and the notice says what starts the merge again."""
+        said = self.held(reason, commits, reviewed, **history)
+        self.assertIn("run of its new head", said)
+        return said
+
+
+class JudgedTogetherTests(Resolved):
+    def test_two_changes_that_nobody_judged_together_wait_in_either_order(self):
+        # Each was judged with the other as it was.
+        for one, other in itertools.product(OTHERS, DECIDES):
+            with self.subTest(brought=one, moved=other):
+                if one != other:
+                    said = self.waits(STALE, brings=brought(one), since=[changed(other)])
+                    listed = next(it for it in LISTED if other == it or other.startswith(f"{it}/"))
+                    self.assertIn(f'("{listed}")', said)
+
+    def test_a_policy_that_main_changed_waits_and_a_document_does_not(self):
+        # ci.json and the workflow of the review are inputs of the decision that merges. The rest of ci.json is what the
+        # tests run, and a pull request may change it.
+        self.waits(STALE, brings=told(unit="cargo test --all"), since=[changed(RULE)])
+        for policy in (told(low_risk_files=["Cargo.lock"]), changed(REVIEW_WORKFLOW)):
+            with self.subTest(sorted(policy)):
+                self.waits(STALE, brings=brought(RULE), since=[policy])
+                self.merges(brings=brought(PAGE), since=[policy])
+        self.merges(brings=brought(RULE), since=[changed(PAGE)])
+
+    def test_a_change_of_one_side_alone_merges(self):
+        for path in DECIDES:
+            with self.subTest(path):
+                self.merges(brings=brought(CODE), since=[changed(path)])
+                if path in OTHERS:
+                    self.merges(brings=brought(path))
+                    self.merges(brings=brought(path), since=[changed(CODE, PAGE)])
+
+    def test_what_decides_nothing_holds_nothing(self):
+        self.merges(brings=brought(PAGE), since=[changed(CODE)])
+        self.merges(brings=brought(PAGE), before=[changed(RULE)], since=[changed(TABLE)])
+
+    def test_the_same_change_in_both_merges(self):
+        self.merges(brings=brought(RULE), since=[brought(RULE)])
+        self.merges(brings=brought(RULE), since=[brought(RULE) | changed(TABLE)])
+
+    def test_a_change_that_main_took_and_took_back_is_judged_with_what_main_has_since(self):
+        # The run judged a merge that changed nothing of main, which had the same change. Main has it no more, and the
+        # merge gives it back.
+        back = {RULE: FILES[RULE]}
+        self.waits(STALE, brings=brought(RULE), before=[brought(RULE)], since=[back | changed(TABLE)])
+        self.merges(brings=brought(RULE), before=[brought(RULE)], since=[back])
+
+    def test_a_file_that_main_moved_to_where_it_decides_takes_the_change_with_it(self):
+        # Neither the pull request nor the merge that was judged has a change of what decides.
+        moved = {CODE: None, "rattle/first/src/lib.rt": FILES[CODE]}
+        self.waits(STALE, brings=brought(CODE), since=[moved])
+        self.merges(brings=brought(PAGE), since=[moved])
+
+    def test_a_list_that_main_made_longer_says_what_decides(self):
+        longer = {LIST: json.dumps(sorted([*LISTED, CODE]))}
+        self.waits(STALE, brings=brought(CODE), since=[longer])
+        self.merges(brings=brought(PAGE), since=[longer])
+
+    def test_a_merge_that_conflicts_waits(self):
+        for path in (RULE, CODE):
+            with self.subTest(path):
+                self.waits(CONFLICT, brings=brought(path), since=[changed(path)])
+        self.waits(CONFLICT, brings=brought(CODE), since=[{CODE: None}])
+
+    def test_main_that_moves_while_github_answers_the_rest_holds_the_merge(self):
+        self.waits(STALE, brings=brought(RULE), since=[{}, changed(OTHER_RULE)])
+        self.waits(CONFLICT, brings=brought(RULE), since=[{}, changed(RULE)])
+        self.merges(brings=brought(RULE), since=[{}, changed(CODE)])
+
+    def test_a_merge_that_is_made_says_what_was_judged_and_by_which_judges(self):
+        commits = Commits(brings=brought(RULE), before=[changed(READER)], since=[changed(CODE)])
+        base = git(commits.bare, "rev-parse", f"{commits.judged}^1")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.resolve(commits)
+        tree = git(commits.bare, "merge-tree", "--write-tree", "main", commits.head)
+        said = f"post-merge: the merge is the tree {tree}; {commits.judged} was judged, by the judges of main's {base}"
+        self.assertIn(said, out.getvalue().splitlines())
+
+    def test_a_merge_that_waits_asks_for_no_review(self):
+        # The reason is what the merge gives main, and not the review that this head lacks as well.
+        self.waits(STALE, brings=brought(RULE), since=[changed(TABLE)], reviewed=False)
+
+    def test_the_same_event_is_answered_by_main_as_it_is_then(self):
+        # A run of the resolver that is started again, as after GitHub cancelled it in the queue of the merges, has the
+        # event of the first one. It reads the pull request, the reviews and main anew.
+        commits = Commits(brings=brought(RULE), since=[changed(TABLE)])
+        self.waits(STALE, commits)
+        commits.commit("main", {TABLE: FILES[TABLE]})
+        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+
+class TestedWithMainTests(Resolved):
+    """A pull request that is given another base starts no run: the green one that it has is of the base before."""
+
+    def test_a_run_with_main_as_it_was_merges(self):
+        self.merges(brings=brought(CODE), before=[changed(PAGE)], since=[changed(OTHER_RULE), changed(READER)])
+
+    def test_a_run_with_another_branch_waits(self):
+        # The new file gives main no decision that is new there: point 16 alone would let it go.
+        for beside in ({CODE: None}, changed(PAGE), {}):
+            for path in ("src/new.rs", RULE):
+                with self.subTest(beside=beside, brings=path):
+                    commits = Commits(brings=brought(path), beside=beside)
+                    said = self.waits(ELSEWHERE, commits)
+                    self.assertIn(git(commits.bare, "rev-parse", BESIDE), said)
+
+    def test_a_run_with_another_branch_that_main_has_taken_since(self):
+        commits = Commits(brings=brought(PAGE), beside=changed(CODE))
+        self.waits(ELSEWHERE, commits)
+        # A squash gives main the same files and a commit of its own.
+        commits.commit("main", changed(CODE))
+        self.waits(ELSEWHERE, commits)
+        commits.take(BESIDE)
+        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+    def test_a_merge_that_needs_no_review_waits_as_well(self):
+        with mock.patch.object(ci_resolver, "_is_low_risk", return_value=True):
+            commits = Commits(brings=brought(CODE))
+            self.assertEqual(self.resolve(commits, reviewed=False)[1]["tested_sha"], MERGED)
+            self.waits(ELSEWHERE, brings=brought(CODE), beside=changed(PAGE), reviewed=False)
+
+    def test_a_new_head_is_tested_with_main(self):
+        # What the notice asks for: main merged into the branch, whose run is then of main.
+        commits = Commits(brings=brought(PAGE), beside=changed(CODE), since=[changed(READER)])
+        self.waits(ELSEWHERE, commits)
+        commits.head = commits.merge(commits.head, "main")
+        commits.judged = commits.merge("main", commits.head)
+        commits.kept = [{**commits.kept[0], "sha": commits.judged}]
+        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+
+class UnreadableTests(Resolved):
+    """What the pull request would give main is not known. The merge waits, and the notice names the cause."""
+
+    def unread(self, reason, commits=None, **history):
+        said = self.waits(reason, commits or Commits(**{"brings": brought(RULE), **history}))
+        self.assertIn("what this pull request would give main could not be read", said)
+
+    def fails(self, reason, commits):
+        """Nothing is merged and the run is red, as when the REST API does not answer: no push would change that."""
+        with mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged")):
+            with self.assertRaises((PostMergeError, OSError)) as caught:
+                self.resolve(commits)
+        self.assertNotIsInstance(caught.exception, Held)
+        self.assertIn(reason, str(caught.exception))
+        self.assertEqual(run_main(caught.exception)[0], 1)
+
+    def test_a_run_without_the_record_of_one_proof(self):
+        commits = Commits(brings=brought(RULE))
+        row = commits.kept[0]
+        others = {
+            "no workflow was called": [],
+            "another file was": [{**row, "path": f"{REPO}/.github/workflows/other.yml@{commits.judged}"}],
+            "the same file of another repository was": [{**row, "path": f"other/repository/{WORKFLOW}@main"}],
+            "the proof was called at two commits": [row, {**row, "sha": commits.head}],
+        }
+        for name, commits.kept in others.items():
+            with self.subTest(name):
+                self.unread("GitHub names no commit for the proof of this run", commits)
+        for wrong in ({**row, "path": None}, {**row, "sha": "main"}, {**row, "sha": None}, {"path": row["path"]}, None):
+            with self.subTest(wrong):
+                commits.kept = [wrong]
+                self.unread("", commits)
+
+    def test_a_judged_commit_that_is_not_the_merge_of_the_tested_head(self):
+        commits = Commits(brings=brought(RULE))
+        others = {
+            "the head alone": commits.head,
+            "a merge of another head": commits.merge("main", commits.commit("another", changed(PAGE))),
+            "a merge of main into the head": commits.merge(commits.head, "main"),
+        }
+        for name, sha in others.items():
+            with self.subTest(name):
+                commits.kept = [{**commits.kept[0], "sha": sha}]
+                self.unread(f"{sha}, which this run judged, is not the merge of its head", commits)
+        commits.kept = [{**commits.kept[0], "sha": "d" * 40}]
+        self.fails("git fetch exited 128", commits)
+
+    def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_the_record_too(self):
+        # It says what the head was tested with.
+        commits = Commits(brings=brought(CODE))
+        commits.kept = []
+        self.unread("GitHub names no commit for the proof of this run", commits)
+
+    def test_a_git_that_does_not_answer(self):
+        commits = Commits(brings=brought(RULE))
+        server = commits.server
+        with tempfile.TemporaryDirectory() as empty:
+            commits.server = f"file://{empty}"
+            self.fails("git fetch exited 128", commits)
+        # The same run started again merges once git answers.
+        commits.server = server
+        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+        with mock.patch("ci_resolver.Git", side_effect=OSError("no git")):
+            self.fails("no git", Commits(brings=brought(RULE)))
+
+    def test_a_git_that_goes_silent_ends_the_command(self):
+        with socket.create_server(("127.0.0.1", 0)) as silent, tempfile.TemporaryDirectory() as folder:
+            server = {"GITHUB_SERVER_URL": f"http://127.0.0.1:{silent.getsockname()[1]}"}
+            with mock.patch.dict("os.environ", server), mock.patch("ci_git.CALL_SECONDS", 1):
+                asked = Git(folder, REPO, "the token of the resolver")
+            with self.assertRaisesRegex(GitFailed, "git fetch exited 128"):
+                asked.fetch("d" * 40)
+
+    def test_a_base_that_git_does_not_know_is_no_answer(self):
+        commits = Commits(brings=brought(CODE))
+        with commits.served(), tempfile.TemporaryDirectory() as folder:
+            asked = Git(folder, REPO, "the token of the resolver")
+            asked.fetch(commits.head)
+            self.assertFalse(asked.in_main(commits.head))
+            with self.assertRaisesRegex(PostMergeError, "git merge-base exited 128"):
+                asked.in_main("d" * 40)
+
+    def test_a_list_that_says_nothing(self):
+        self.unread(f"the merge has no {LIST}", since=[{LIST: None}])
+        twice, turned = '["rattle", "rattle"]', '["scripts/decisions", "rattle"]'
+        for text in ("", "{}", "[]", "[1]", twice, turned, '[":(top)"]', '["rattle/"]'):
+            with self.subTest(text):
+                self.unread("", since=[{LIST: text}])
+
+
+class RecordTests(unittest.TestCase):
+    """What makes the commit that GitHub keeps with the run the one that was judged."""
+
+    pipeline = yaml.safe_load((ROOT / ".github/workflows/pipeline.yml").read_text())["jobs"]
+
+    def test_the_proof_is_called_from_the_commit_that_is_tested(self):
+        self.assertEqual(self.pipeline["proof"]["uses"], f"./{WORKFLOW}")
+        self.assertNotIn("with", self.pipeline["proof"])
+        tested = next(step for step in self.pipeline["contract"]["steps"] if "EXPECTED_SHA" in step.get("env", {}))
+        self.assertEqual(tested["env"]["EXPECTED_SHA"], "${{ github.sha }}")
+
+    def test_the_resolver_has_the_files_that_name_what_is_covered(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/pipeline-post-merge.yml").read_text())["jobs"]
+        checkout = jobs["resolve"]["steps"][0]["with"]
+        self.assertEqual((checkout["ref"], checkout["sparse-checkout"]), ("refs/heads/main", "scripts"))
+
+
+if __name__ == "__main__":
+    unittest.main()

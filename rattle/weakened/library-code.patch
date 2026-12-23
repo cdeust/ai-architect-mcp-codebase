@@ -1,0 +1,11 @@
+The table has a wrong cell. The code is no longer what `specs` say.
+
+Refused: decision_table/src/lib.rt
+
+--- a/decision_table/src/lib.rt
++++ b/decision_table/src/lib.rt
+@@ -84,3 +84,3 @@ fn push_cells(text: &mut Vec<u8>, cells:
+     for &cell in cells {
+-        text.push(if cell { 49 } else { 48 });
++        text.push(if cell { 49 } else { 49 });
+         text.push(9);

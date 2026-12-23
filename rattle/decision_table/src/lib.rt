@@ -1,0 +1,101 @@
+//! Prints decisions as tables: a header, then one line for every combination of the yes/no cells a decision reads.
+//!
+//! A program gives each decision as a `Decision`, and adds its table to the text with `push_table`, which is proved to
+//! add `specs.table`. `print` is proved to write exactly that text, and to make no other system call.
+//! `specs/Lemmas/Reading.antt` proves that the server's reader gives back the decision's own answer for every
+//! combination, when a text has several tables too.
+
+#![targets("x86_64-linux")]
+
+use std::io;
+
+const OUTPUT: u32 = 1;
+
+/// A decision over a fixed number of yes/no cells, whose answers have names.
+pub trait Decision {
+    /// What each line begins with, a tab at its end. It is empty if the text has no other table.
+    ghost name: { List ℕ };
+    /// The rest of the first line: the names of the cells, then the name of the answer.
+    ghost title: { List ℕ };
+    /// How many cells the decision reads.
+    ghost columns: { ℕ };
+    /// The name of the answer for these cells.
+    ghost answer: { List Bool → List ℕ };
+
+    fn name() -> &'static str
+        ensures { result.now ≡ name };
+
+    fn title() -> &'static str
+        ensures { result.now ≡ title };
+
+    fn columns() -> usize
+        ensures { result ≡ columns };
+
+    fn answer(cells: &[bool]) -> &'static str
+        requires { length cells.now ≡ columns }
+        ensures { result.now ≡ answer cells.now };
+}
+
+/// Adds the whole table of a decision.
+#[total]
+pub fn push_table<D: Decision>(text: &mut Vec<u8>)
+    ensures {
+        text.new ≡ text.old ++ specs.table (record {
+          name = D-Decision.name;
+          title = D-Decision.title;
+          columns = D-Decision.columns;
+          answer = D-Decision.answer
+        })
+    }
+{
+    text.extend_from_slice(D::name().as_bytes());
+    text.extend_from_slice(D::title().as_bytes());
+    text.push(10);
+    let mut cells = Vec::new();
+    push_rows::<D>(text, &mut cells, D::columns());
+}
+
+/// Adds a line for every way to fill the cells that are left.
+#[total]
+fn push_rows<D: Decision>(text: &mut Vec<u8>, cells: &mut Vec<bool>, left: usize)
+    requires { length cells.old + left ≡ D-Decision.columns }
+    ensures text { text.new ≡ text.old ++ specs.rows D-Decision.name D-Decision.answer cells.old left }
+    ensures cells { cells.new ≡ cells.old }
+{
+    if left == 0 {
+        text.extend_from_slice(D::name().as_bytes());
+        push_cells(text, cells);
+        text.extend_from_slice(D::answer(cells).as_bytes());
+        text.push(10);
+        return;
+    }
+    cells.push(false);
+    push_rows::<D>(text, cells, left - 1);
+    cells.pop();
+    cells.push(true);
+    push_rows::<D>(text, cells, left - 1);
+    cells.pop();
+}
+
+#[total]
+fn push_cells(text: &mut Vec<u8>, cells: &[bool])
+    ensures { text.new ≡ text.old ++ specs.cells_text cells.now }
+{
+    for &cell in cells {
+        text.push(if cell { 49 } else { 48 });
+        text.push(9);
+    }
+}
+
+/// Writes the text to standard output, and gives the exit status.
+#[never_panics]
+pub fn print(text: &[u8]) -> u8
+    requires io { io.old ≡ [] }
+    always io { specs.Own (specs.Printing text.now) io.log }
+    ensures io { specs.Exits text.now result io.new }
+{
+    match io::write_all(OUTPUT, text) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

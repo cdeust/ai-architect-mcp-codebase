@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.decision_table.crate.given use push_cells-given, push_rows-size-type
+from Rattle.decision_table.specs use cells_text
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub push_cells {𝓁} : push_cells-given {𝓁, _}
+push_cells = record {
+  loop-cell = λ now. now.text.old ++ cells_text now.cell-iterator ≡ now.args.text.old ++ cells_text now.cells.now;
+}
+
+abbrev pub push_rows-size {𝓁} : push_rows-size-type {𝓁}
+push_rows-size _ _ _ _ left = left

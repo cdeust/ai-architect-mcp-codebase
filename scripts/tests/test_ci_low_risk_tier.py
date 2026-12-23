@@ -4,27 +4,27 @@ review; every other change keeps the reviewed path (ADR-1126)."""
 import base64
 import json
 from pathlib import Path
-import textwrap
+import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-REPO = "cdeust/ai-architect-mcp-codebase"
-HEAD = "a" * 40
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
+import ci_resolver  # noqa: E402
+from ci_git import Git  # noqa: E402
+from ci_merge_result import MergeResult  # noqa: E402
+from proved_commits import CODE, FILES, OTHER_RULE, REPOSITORY as REPO, RULE, Commits, changed  # noqa: E402
+
 MINOR = "version-update:semver-minor"
 PATCH = "version-update:semver-patch"
 MAJOR = "version-update:semver-major"
 # source: ci.json at the repository root, `low_risk_files` (ADR-1131).
 LISTED = json.loads((ROOT / "ci.json").read_text())["low_risk_files"]
+LOCK = {"Cargo.lock": "x 1.0.1\n"}
 
 
 def resolver():
-    text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+    return vars(ci_resolver)
 
 
 def commit(
@@ -53,31 +53,52 @@ def pull(login="dependabot[bot]", kind="Bot"):
 
 
 class FakeApi:
-    def __init__(self, commits, files):
-        self.commits, self.files, self.puts = commits, files, []
+    token = "the token of the resolver"
+
+    def __init__(self, commits):
+        self.commits, self.puts = commits, []
 
     def records(self, path, key=None):
-        if path.endswith("/commits"):
-            return self.commits
-        if path.endswith("/files"):
-            return [
-                name if isinstance(name, dict) else {"filename": name}
-                for name in self.files
-            ]
-        return []  # no review run, no comment: the reviewed path holds
+        # GitHub's list of the files of a pull request stops at 3000, so nothing may ask for it.
+        assert not path.endswith("/files"), path
+        # No review run, and no comment: the reviewed path holds.
+        return self.commits if path.endswith("/commits") else []
 
     def request(self, method, path, body=None):
         if (method, path) == ("GET", f"/repos/{REPO}/contents/ci.json"):
             content = json.dumps({"low_risk_files": LISTED}).encode()
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
+        if path == "/graphql":
+            threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        if method == "GET":
+            raise ci_resolver.PostMergeError(f"GitHub {method} {path}: HTTP 404")
         self.puts.append((method, path, body))
         return {"merged": True, "sha": "c" * 40}
 
 
 class LowRiskTierTests(unittest.TestCase):
     def low(self, commits=None, files=("Cargo.lock",), pr=None):
-        api = FakeApi([commit()] if commits is None else commits, files)
-        return resolver()["_is_low_risk"](pr or pull(), REPO, api)
+        api = FakeApi([commit()] if commits is None else commits)
+        return resolver()["_is_low_risk"](pr or pull(), REPO, api, lambda: files)
+
+    def merge(self, commits=None, pr=None, **history):
+        """What the resolver asks GitHub to merge, of a pull request that brings these files."""
+        served, api = Commits(**history), FakeApi([commit()] if commits is None else commits)
+        run = {"head_sha": served.head, "referenced_workflows": served.kept}
+        with served.served(), tempfile.TemporaryDirectory() as folder:
+            merge = MergeResult(run, REPO, lambda: Git(folder, REPO, api.token))
+            try:
+                self.assertEqual(resolver()["_merge_open_pr"](pr or pull(), merge, api, REPO), "c" * 40)
+            except resolver()["PostMergeError"]:
+                self.assertEqual(api.puts, [])
+                raise
+        asked = ("PUT", f"/repos/{REPO}/pulls/7/merge", {"sha": served.head, "merge_method": "squash"})
+        self.assertEqual(api.puts, [asked])
+
+    def is_reviewed(self, **history):
+        with self.assertRaisesRegex(resolver()["PostMergeError"], "no Claude review ran"):
+            self.merge(**history)
 
     def test_a_dependabot_patch_of_the_lock_is_low_risk(self):
         self.assertTrue(self.low())
@@ -124,38 +145,36 @@ class LowRiskTierTests(unittest.TestCase):
         self.assertFalse(self.low([untyped]))
 
     def test_a_file_renamed_to_a_dependency_file_is_not(self):
-        renamed = {
-            "filename": "Cargo.lock",
-            "previous_filename": ".github/workflows/pipeline.yml",
-        }
-        self.assertFalse(self.low(files=(renamed,)))
+        # Git says that a file moved by the two places where it differs.
+        self.is_reviewed(brings={CODE: None, "Cargo.lock": FILES[CODE]})
 
     def test_a_low_risk_pr_merges_without_a_review(self):
-        api = FakeApi([commit()], ("Cargo.lock",))
-        merge = resolver()["_merge_open_pr"]
-        self.assertEqual(merge(pull(), "/merge", HEAD, api, REPO), "c" * 40)
-        self.assertEqual(
-            api.puts, [("PUT", "/merge", {"sha": HEAD, "merge_method": "squash"})]
-        )
+        self.merge(brings=LOCK)
 
     def test_any_other_pr_still_needs_the_review(self):
-        ns = resolver()
-        for api in (
-            FakeApi([commit((MAJOR,))], ("Cargo.lock",)),
-            FakeApi([commit()], (".github/workflows/pipeline.yml",)),
-        ):
-            with self.assertRaises(ns["PostMergeError"]) as caught:
-                ns["_merge_open_pr"](pull(), "/merge", HEAD, api, REPO)
-            self.assertIn("no Claude review ran", str(caught.exception))
-            self.assertEqual(api.puts, [])
+        self.is_reviewed(brings=LOCK, commits=[commit((MAJOR,))])
+        self.is_reviewed(brings={".github/workflows/scorecard.yml": "a\n"})
+
+    def test_every_file_is_read_however_many_there_are(self):
+        # source: "Responses include a maximum of 3000 files", the list of GitHub that this does not read. The files are
+        # in the order of their names, and the one that is no manifest is the last.
+        many = {f"packages/{index % 60}/{index}/Cargo.toml": "a\n" for index in range(3001)}
+        self.merge(brings=many)
+        self.is_reviewed(brings={**many, "src/main.rs": "a\n"})
+
+    def test_what_counts_is_what_the_merge_changes_in_main_as_it_is_now(self):
+        # Main took the change of the code as well, then took it back: the merge brings it again.
+        code = changed(CODE, by="the pull request")
+        self.merge(brings={**LOCK, **code}, before=[code])
+        self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{CODE: FILES[CODE]}])
 
     def test_a_hold_label_still_holds_a_low_risk_pr(self):
-        ns = resolver()
-        pr = {**pull(), "labels": [{"name": "hold"}]}
-        api = FakeApi([commit()], ("Cargo.lock",))
-        with self.assertRaises(ns["PostMergeError"]):
-            ns["_merge_open_pr"](pr, "/merge", HEAD, api, REPO)
-        self.assertEqual(api.puts, [])
+        with self.assertRaisesRegex(resolver()["PostMergeError"], "PR label holds merge"):
+            self.merge(brings=LOCK, pr={**pull(), "labels": [{"name": "hold"}]})
+
+    def test_a_low_risk_pr_is_held_by_what_the_merge_gives_main(self):
+        with self.assertRaisesRegex(resolver()["PostMergeError"], "neither those of main"):
+            self.merge(brings=changed(RULE, by="the pull request"), since=[changed(OTHER_RULE)])
 
 
 if __name__ == "__main__":

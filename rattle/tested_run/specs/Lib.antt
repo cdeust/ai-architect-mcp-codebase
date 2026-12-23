@@ -1,0 +1,345 @@
+-- Whether a pull request was tested as its merge requires.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.tested_run.types use
+    Admission, All, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
+    Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce, NotSuccessful,
+    OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, Step, Systems, Unlike, Wake
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub run : Run → Step
+run it =
+    cond it.by_pull_request
+      (cond it.completed (cond it.succeeded of_success NotSuccessful) NotSuccessful)
+      OtherEvent where
+  of_success : Step
+  of_success =
+      cond it.of_this_repository
+        (cond it.of_pipeline (cond it.outside_main Pass OtherBranch) OtherWorkflow)
+        OtherRepository
+
+abbrev pub wake : Wake → Step
+wake it =
+    cond it.of_the_review
+      (cond it.by_pull_request (cond it.completed (cond it.succeeded of_success NotSuccessful) NotSuccessful)
+        NotSuccessful)
+      NotSuccessful where
+  of_success : Step
+  of_success =
+      cond it.of_this_repository (cond it.pipeline_succeeded Pass NoPipeline) OtherRepository
+
+abbrev pub matrices : Matrices → Systems
+matrices it =
+    cond it.environment_full
+      (cond it.install_full All (cond it.install_linux (cond it.environment_linux LinuxAlone Unlike) InstallInexact))
+      (cond it.environment_linux
+        (cond it.install_linux LinuxAlone (cond it.install_full Unlike InstallInexact))
+        EnvironmentInexact)
+
+abbrev pub job : Job → Step
+job it = cond it.once (cond it.completed (cond it.succeeded Pass NotSuccessful) NotSuccessful) NotOnce
+
+abbrev pub coverage : Coverage → Step
+coverage it = cond it.all_systems Pass (cond it.documentation_only Pass NotCovered)
+
+abbrev pub identity : Identity → Step
+identity it =
+    cond it.from_here
+      (cond it.to_here (cond it.to_main (cond it.same_head Pass HeadAdvanced) OtherBranch) OtherBranch)
+      OtherRepository
+
+abbrev pub admission : Admission → Step
+admission it =
+    cond it.some_job_not_green NotGreen
+      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
+        NothingTested)
+
+-- ---- What an answer amounts to
+
+abbrev pub passes : Step → Bool
+passes it = elim it [
+    Pass ↦ true
+  | OtherEvent ↦ false
+  | NotSuccessful ↦ false
+  | OtherRepository ↦ false
+  | OtherWorkflow ↦ false
+  | OtherBranch ↦ false
+  | NotOnce ↦ false
+  | NotCovered ↦ false
+  | NoPipeline ↦ false
+  | HeadAdvanced ↦ false
+  | NotGreen ↦ false
+  | NothingTested ↦ false
+  | NothingProved ↦ false
+  | OtherCommit ↦ false
+  ]
+
+-- A part that is not there yet, and not something that is wrong.
+abbrev pub waits : Step → Bool
+waits it = elim it [
+    Pass ↦ false
+  | OtherEvent ↦ false
+  | NotSuccessful ↦ false
+  | OtherRepository ↦ false
+  | OtherWorkflow ↦ false
+  | OtherBranch ↦ false
+  | NotOnce ↦ false
+  | NotCovered ↦ false
+  | NoPipeline ↦ true
+  | HeadAdvanced ↦ true
+  | NotGreen ↦ false
+  | NothingTested ↦ false
+  | NothingProved ↦ false
+  | OtherCommit ↦ false
+  ]
+
+abbrev pub on_all : Systems → Bool
+on_all it = elim it [ All ↦ true | LinuxAlone ↦ false | EnvironmentInexact ↦ false | InstallInexact ↦ false | Unlike ↦ false ]
+
+abbrev pub is_exact : Systems → Bool
+is_exact it = elim it [ All ↦ true | LinuxAlone ↦ true | EnvironmentInexact ↦ false | InstallInexact ↦ false | Unlike ↦ false ]
+
+-- ---- The whole pull request, with any number of jobs
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub both : Bool → Bool → Bool
+both a b = cond a b false
+
+abbrev pub fails : Job → Bool
+fails it = cond (passes (job it)) false true
+
+pub record Candidate : Type 0 where
+  pub tested : Run
+  pub systems : Matrices
+  -- Those that the merge requires.
+  pub jobs : List Job
+  pub documentation_only : Bool
+  pub identity : Identity
+
+abbrev pub covered_by : Candidate → Coverage
+covered_by it =
+    record { all_systems = on_all (matrices it.systems); documentation_only = it.documentation_only; }
+
+-- The resolver asks these one after the other, and ends at the first that does not pass.
+abbrev pub is_tested : Candidate → Bool
+is_tested it =
+    both (passes (run it.tested))
+      (both (is_exact (matrices it.systems))
+        (both (cond (finds fails it.jobs) false true)
+          (both (passes (coverage (covered_by it))) (passes (identity it.identity)))))
+
+-- What a run gives the step that lets a pull request merge, or a release out.
+pub record Judged : Type 0 where
+  -- Of each job that the step needs, whether it succeeded.
+  pub jobs : List Bool
+  pub names_tested : Bool
+  pub names_proved : Bool
+  pub same_commit : Bool
+
+abbrev pub is_red : Bool → Bool
+is_red it = cond it false true
+
+abbrev pub admission_of_run : Judged → Admission
+admission_of_run it = record {
+  some_job_not_green = finds is_red it.jobs;
+  names_tested = it.names_tested;
+  names_proved = it.names_proved;
+  same_commit = it.same_commit;
+}
+
+-- ---- The table
+
+abbrev pub step_name : Step → List ℕ
+step_name Pass = ascii "pass"
+step_name OtherEvent = ascii "refuse_other_event"
+step_name NotSuccessful = ascii "refuse_not_successful"
+step_name OtherRepository = ascii "refuse_other_repository"
+step_name OtherWorkflow = ascii "refuse_other_workflow"
+step_name OtherBranch = ascii "refuse_other_branch"
+step_name NotOnce = ascii "refuse_not_once"
+step_name NotCovered = ascii "refuse_not_covered"
+step_name NoPipeline = ascii "hold_no_pipeline"
+step_name HeadAdvanced = ascii "hold_head_advanced"
+step_name NotGreen = ascii "refuse_not_green"
+step_name NothingTested = ascii "refuse_nothing_tested"
+step_name NothingProved = ascii "refuse_nothing_proved"
+step_name OtherCommit = ascii "refuse_other_commit"
+
+abbrev pub systems_name : Systems → List ℕ
+systems_name All = ascii "all"
+systems_name LinuxAlone = ascii "linux_alone"
+systems_name EnvironmentInexact = ascii "environment_inexact"
+systems_name InstallInexact = ascii "install_inexact"
+systems_name Unlike = ascii "unlike"
+
+abbrev pub run_cells : Run → List Bool
+run_cells it =
+    [ it.by_pull_request, it.completed, it.succeeded, it.of_this_repository, it.of_pipeline,
+      it.outside_main ]
+
+abbrev pub run_of : (cells : List Bool) → Run
+run_of cells = record {
+  by_pull_request = get_or cells 0 false;
+  completed = get_or cells 1 false;
+  succeeded = get_or cells 2 false;
+  of_this_repository = get_or cells 3 false;
+  of_pipeline = get_or cells 4 false;
+  outside_main = get_or cells 5 false;
+}
+
+abbrev pub run_answer : (cells : List Bool) → List ℕ
+run_answer cells = step_name (run (run_of cells))
+
+abbrev pub run_section : Section
+run_section = record {
+  name = ascii "run\t";
+  title = ascii "by_pull_request\tcompleted\tsucceeded\tof_this_repository\tof_pipeline\toutside_main\tanswer";
+  columns = 6;
+  answer = run_answer;
+}
+
+abbrev pub wake_cells : Wake → List Bool
+wake_cells it =
+    [ it.of_the_review, it.by_pull_request, it.completed, it.succeeded, it.of_this_repository,
+      it.pipeline_succeeded ]
+
+abbrev pub wake_of : (cells : List Bool) → Wake
+wake_of cells = record {
+  of_the_review = get_or cells 0 false;
+  by_pull_request = get_or cells 1 false;
+  completed = get_or cells 2 false;
+  succeeded = get_or cells 3 false;
+  of_this_repository = get_or cells 4 false;
+  pipeline_succeeded = get_or cells 5 false;
+}
+
+abbrev pub wake_answer : (cells : List Bool) → List ℕ
+wake_answer cells = step_name (wake (wake_of cells))
+
+abbrev pub wake_section : Section
+wake_section = record {
+  name = ascii "wake\t";
+  title = ascii "of_the_review\tby_pull_request\tcompleted\tsucceeded\tof_this_repository\tpipeline_succeeded\tanswer";
+  columns = 6;
+  answer = wake_answer;
+}
+
+abbrev pub matrices_cells : Matrices → List Bool
+matrices_cells it = [ it.environment_full, it.environment_linux, it.install_full, it.install_linux ]
+
+abbrev pub matrices_of : (cells : List Bool) → Matrices
+matrices_of cells = record {
+  environment_full = get_or cells 0 false;
+  environment_linux = get_or cells 1 false;
+  install_full = get_or cells 2 false;
+  install_linux = get_or cells 3 false;
+}
+
+abbrev pub matrices_answer : (cells : List Bool) → List ℕ
+matrices_answer cells = systems_name (matrices (matrices_of cells))
+
+abbrev pub matrices_section : Section
+matrices_section = record {
+  name = ascii "matrices\t";
+  title = ascii "environment_full\tenvironment_linux\tinstall_full\tinstall_linux\tanswer";
+  columns = 4;
+  answer = matrices_answer;
+}
+
+abbrev pub job_cells : Job → List Bool
+job_cells it = [ it.once, it.completed, it.succeeded ]
+
+abbrev pub job_of : (cells : List Bool) → Job
+job_of cells = record {
+  once = get_or cells 0 false;
+  completed = get_or cells 1 false;
+  succeeded = get_or cells 2 false;
+}
+
+abbrev pub job_answer : (cells : List Bool) → List ℕ
+job_answer cells = step_name (job (job_of cells))
+
+abbrev pub job_section : Section
+job_section = record {
+  name = ascii "job\t";
+  title = ascii "once\tcompleted\tsucceeded\tanswer";
+  columns = 3;
+  answer = job_answer;
+}
+
+abbrev pub coverage_cells : Coverage → List Bool
+coverage_cells it = [ it.all_systems, it.documentation_only ]
+
+abbrev pub coverage_of : (cells : List Bool) → Coverage
+coverage_of cells = record {
+  all_systems = get_or cells 0 false;
+  documentation_only = get_or cells 1 false;
+}
+
+abbrev pub coverage_answer : (cells : List Bool) → List ℕ
+coverage_answer cells = step_name (coverage (coverage_of cells))
+
+abbrev pub coverage_section : Section
+coverage_section = record {
+  name = ascii "coverage\t";
+  title = ascii "all_systems\tdocumentation_only\tanswer";
+  columns = 2;
+  answer = coverage_answer;
+}
+
+abbrev pub identity_cells : Identity → List Bool
+identity_cells it = [ it.from_here, it.to_here, it.to_main, it.same_head ]
+
+abbrev pub identity_of : (cells : List Bool) → Identity
+identity_of cells = record {
+  from_here = get_or cells 0 false;
+  to_here = get_or cells 1 false;
+  to_main = get_or cells 2 false;
+  same_head = get_or cells 3 false;
+}
+
+abbrev pub identity_answer : (cells : List Bool) → List ℕ
+identity_answer cells = step_name (identity (identity_of cells))
+
+abbrev pub identity_section : Section
+identity_section = record {
+  name = ascii "identity\t";
+  title = ascii "from_here\tto_here\tto_main\tsame_head\tanswer";
+  columns = 4;
+  answer = identity_answer;
+}
+
+abbrev pub admission_cells : Admission → List Bool
+admission_cells it = [ it.some_job_not_green, it.names_tested, it.names_proved, it.same_commit ]
+
+abbrev pub admission_of : (cells : List Bool) → Admission
+admission_of cells = record {
+  some_job_not_green = get_or cells 0 false;
+  names_tested = get_or cells 1 false;
+  names_proved = get_or cells 2 false;
+  same_commit = get_or cells 3 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = step_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = ascii "admission\t";
+  title = ascii "some_job_not_green\tnames_tested\tnames_proved\tsame_commit\tanswer";
+  columns = 4;
+  answer = admission_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ run_section, wake_section, matrices_section, job_section, coverage_section, identity_section,
+        admission_section ]

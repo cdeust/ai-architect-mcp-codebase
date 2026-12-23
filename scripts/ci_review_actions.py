@@ -4,7 +4,7 @@ This is a candidate for the renderer, not an installed workflow. See
 docs/verification/dependabot-actions-635.md for the required caller protocol.
 Only GitHub REST metadata enters here. No checkout, secret, comment or merge.
 
-Sources: pipeline-post-merge.yml (_source_run, _pr_identity, _declared_updates),
+Sources: ci_resolver.py (_source_run, _pr_identity), ci_merge_policy.py (_declared_updates),
 architect-os scripts/ci_review_runs.py (default-branch run names and verdict jobs),
 https://docs.github.com/en/rest/actions/workflow-jobs
 https://docs.github.com/en/rest/commits/commits#get-a-commit
@@ -72,7 +72,7 @@ def admit(repository, source, api):
     require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository), "repository")
     require(source["name"] == "Pipeline" and source["path"] == ".github/workflows/pipeline.yml"
             and source["event"] == "pull_request" and source["status"] == "completed"
-            and source["conclusion"] == "success" and source["reduced_matrix"] is False,
+            and source["conclusion"] == "success" and source["all_systems"] is True,
             "full Pipeline required")
     require(source["repository"]["full_name"] == source["head_repository"]["full_name"]
             == repository, "foreign Pipeline")

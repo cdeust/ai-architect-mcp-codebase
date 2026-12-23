@@ -1,0 +1,77 @@
+-- The scripts get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.documentation_only.specs use
+    kind_name, name_name, part, part_cells, part_of, part_section, path, path_cells, path_of,
+    path_section, systems, systems_cells, systems_name, systems_of, systems_section, table
+from Rattle.documentation_only.types use
+    All, Change, Code, Documentation, Kind, LinuxAlone, Name, NotPortable, Part, Path, Portable,
+    Systems
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+name_name_fits : (it : Name) → is_in_line (name_name it) ≡ true
+name_name_fits Portable = refl
+name_name_fits NotPortable = refl
+
+kind_name_fits : (it : Kind) → is_in_line (kind_name it) ≡ true
+kind_name_fits Documentation = refl
+kind_name_fits Code = refl
+
+systems_name_fits : (it : Systems) → is_in_line (systems_name it) ≡ true
+systems_name_fits LinuxAlone = refl
+systems_name_fits All = refl
+
+part_fits : Fits part_section
+part_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      name_name_fits (part (part_of cells)))
+
+path_fits : Fits path_section
+path_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      kind_name_fits (path (path_of cells)))
+
+systems_fits : Fits systems_section
+systems_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      systems_name_fits (systems (systems_of cells)))
+
+pub reads_part : (it : Part)
+    → read part_section.name (part_cells it) table
+      ≡ some (name_name (part it))
+reads_part it =
+    reads_back
+      []
+      part_section
+      [ path_section, systems_section ]
+      (part_cells it)
+      tt
+      part_fits refl
+
+pub reads_path : (it : Path)
+    → read path_section.name (path_cells it) table
+      ≡ some (kind_name (path it))
+reads_path it =
+    reads_back
+      [ part_section ]
+      path_section
+      [ systems_section ]
+      (path_cells it)
+      ((refl, part_fits), tt)
+      path_fits refl
+
+pub reads_systems : (it : Change)
+    → read systems_section.name (systems_cells it) table
+      ≡ some (systems_name (systems it))
+reads_systems it =
+    reads_back
+      [ part_section, path_section ]
+      systems_section
+      []
+      (systems_cells it)
+      ((refl, part_fits), ((refl, path_fits), tt))
+      systems_fits refl

@@ -1,0 +1,108 @@
+commit	by_dependabot	committed_by_github	verified	some_update	one_type_each	answer
+commit	0	0	0	0	0	passed_over
+commit	0	0	0	0	1	passed_over
+commit	0	0	0	1	0	passed_over
+commit	0	0	0	1	1	passed_over
+commit	0	0	1	0	0	passed_over
+commit	0	0	1	0	1	passed_over
+commit	0	0	1	1	0	passed_over
+commit	0	0	1	1	1	passed_over
+commit	0	1	0	0	0	passed_over
+commit	0	1	0	0	1	passed_over
+commit	0	1	0	1	0	passed_over
+commit	0	1	0	1	1	passed_over
+commit	0	1	1	0	0	passed_over
+commit	0	1	1	0	1	passed_over
+commit	0	1	1	1	0	passed_over
+commit	0	1	1	1	1	passed_over
+commit	1	0	0	0	0	passed_over
+commit	1	0	0	0	1	passed_over
+commit	1	0	0	1	0	passed_over
+commit	1	0	0	1	1	passed_over
+commit	1	0	1	0	0	passed_over
+commit	1	0	1	0	1	passed_over
+commit	1	0	1	1	0	passed_over
+commit	1	0	1	1	1	passed_over
+commit	1	1	0	0	0	passed_over
+commit	1	1	0	0	1	passed_over
+commit	1	1	0	1	0	passed_over
+commit	1	1	0	1	1	passed_over
+commit	1	1	1	0	0	passed_over
+commit	1	1	1	0	1	passed_over
+commit	1	1	1	1	0	passed_over
+commit	1	1	1	1	1	counts
+update	minor	patch	answer
+update	0	0	not_low
+update	0	1	low
+update	1	0	low
+update	1	1	low
+file	of_github	named	answer
+file	0	0	not_low
+file	0	1	low
+file	1	0	not_low
+file	1	1	not_low
+change	by_dependabot	one_commit	commit_counts	some_update_not_low	some_file	some_file_not_low	answer
+change	0	0	0	0	0	0	not_low
+change	0	0	0	0	0	1	not_low
+change	0	0	0	0	1	0	not_low
+change	0	0	0	0	1	1	not_low
+change	0	0	0	1	0	0	not_low
+change	0	0	0	1	0	1	not_low
+change	0	0	0	1	1	0	not_low
+change	0	0	0	1	1	1	not_low
+change	0	0	1	0	0	0	not_low
+change	0	0	1	0	0	1	not_low
+change	0	0	1	0	1	0	not_low
+change	0	0	1	0	1	1	not_low
+change	0	0	1	1	0	0	not_low
+change	0	0	1	1	0	1	not_low
+change	0	0	1	1	1	0	not_low
+change	0	0	1	1	1	1	not_low
+change	0	1	0	0	0	0	not_low
+change	0	1	0	0	0	1	not_low
+change	0	1	0	0	1	0	not_low
+change	0	1	0	0	1	1	not_low
+change	0	1	0	1	0	0	not_low
+change	0	1	0	1	0	1	not_low
+change	0	1	0	1	1	0	not_low
+change	0	1	0	1	1	1	not_low
+change	0	1	1	0	0	0	not_low
+change	0	1	1	0	0	1	not_low
+change	0	1	1	0	1	0	not_low
+change	0	1	1	0	1	1	not_low
+change	0	1	1	1	0	0	not_low
+change	0	1	1	1	0	1	not_low
+change	0	1	1	1	1	0	not_low
+change	0	1	1	1	1	1	not_low
+change	1	0	0	0	0	0	not_low
+change	1	0	0	0	0	1	not_low
+change	1	0	0	0	1	0	not_low
+change	1	0	0	0	1	1	not_low
+change	1	0	0	1	0	0	not_low
+change	1	0	0	1	0	1	not_low
+change	1	0	0	1	1	0	not_low
+change	1	0	0	1	1	1	not_low
+change	1	0	1	0	0	0	not_low
+change	1	0	1	0	0	1	not_low
+change	1	0	1	0	1	0	not_low
+change	1	0	1	0	1	1	not_low
+change	1	0	1	1	0	0	not_low
+change	1	0	1	1	0	1	not_low
+change	1	0	1	1	1	0	not_low
+change	1	0	1	1	1	1	not_low
+change	1	1	0	0	0	0	not_low
+change	1	1	0	0	0	1	not_low
+change	1	1	0	0	1	0	not_low
+change	1	1	0	0	1	1	not_low
+change	1	1	0	1	0	0	not_low
+change	1	1	0	1	0	1	not_low
+change	1	1	0	1	1	0	not_low
+change	1	1	0	1	1	1	not_low
+change	1	1	1	0	0	0	not_low
+change	1	1	1	0	0	1	not_low
+change	1	1	1	0	1	0	low
+change	1	1	1	0	1	1	not_low
+change	1	1	1	1	0	0	not_low
+change	1	1	1	1	0	1	not_low
+change	1	1	1	1	1	0	not_low
+change	1	1	1	1	1	1	not_low

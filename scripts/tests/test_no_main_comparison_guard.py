@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "scripts" / "tests" / "test_no_main_comparison.py"
 WORKFLOWS = ROOT / ".github" / "workflows"
 PIPELINES = ("pipeline.yml", "pipeline-post-merge.yml")
-STEP = "python3 -m unittest discover -s scripts/tests -p test_no_main_comparison.py -v"
+STEP = "python3 -I -m unittest discover -s scripts/tests -p test_no_main_comparison.py -v"
 COMPANION = "python3 -m unittest discover -s scripts/tests -p test_no_main_comparison_guard.py"
 
 

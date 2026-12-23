@@ -1,0 +1,174 @@
+-- Which updates of Dependabot merge without a review.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.dependency_update.types use
+    Change, Commit, Counts, File, Low, NotLow, PassedOver, Risk, Update, Weight
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub commit : Commit → Weight
+commit it =
+    cond it.by_dependabot
+      (cond it.committed_by_github (cond it.verified of_github PassedOver) PassedOver)
+      PassedOver where
+  of_github : Weight
+  of_github = cond it.some_update (cond it.one_type_each Counts PassedOver) PassedOver
+
+abbrev pub update : Update → Risk
+update it = cond it.minor Low (cond it.patch Low NotLow)
+
+abbrev pub file : File → Risk
+file it = cond it.of_github NotLow (cond it.named Low NotLow)
+
+abbrev pub change : Change → Risk
+change it =
+    cond it.by_dependabot (cond it.one_commit (cond it.commit_counts of_commit NotLow) NotLow) NotLow where
+  of_commit : Risk
+  of_commit =
+      cond it.some_update_not_low NotLow (cond it.some_file (cond it.some_file_not_low NotLow Low) NotLow)
+
+-- ---- A whole pull request, with any number of updates and of files
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub counts : Weight → Bool
+counts it = elim it [ Counts ↦ true | PassedOver ↦ false ]
+
+abbrev pub is_low : Risk → Bool
+is_low it = elim it [ Low ↦ true | NotLow ↦ false ]
+
+abbrev pub not_small : Update → Bool
+not_small it = cond (is_low (update it)) false true
+
+abbrev pub not_a_manifest : File → Bool
+not_a_manifest it = cond (is_low (file it)) false true
+
+pub record Proposal : Type 0 where
+  pub by_dependabot : Bool
+  pub one_commit : Bool
+  pub commit : Commit
+  pub updates : List Update
+  pub some_file : Bool
+  pub files : List File
+
+abbrev pub said_of : Proposal → Change
+said_of it = record {
+  by_dependabot = it.by_dependabot;
+  one_commit = it.one_commit;
+  commit_counts = counts (commit it.commit);
+  some_update_not_low = finds not_small it.updates;
+  some_file = it.some_file;
+  some_file_not_low = finds not_a_manifest it.files;
+}
+
+abbrev pub risk_of : Proposal → Risk
+risk_of it = change (said_of it)
+
+-- ---- The table
+
+abbrev pub weight_name : Weight → List ℕ
+weight_name Counts = ascii "counts"
+weight_name PassedOver = ascii "passed_over"
+
+abbrev pub risk_name : Risk → List ℕ
+risk_name Low = ascii "low"
+risk_name NotLow = ascii "not_low"
+
+abbrev pub commit_cells : Commit → List Bool
+commit_cells it =
+    [ it.by_dependabot, it.committed_by_github, it.verified, it.some_update, it.one_type_each ]
+
+abbrev pub commit_of : (cells : List Bool) → Commit
+commit_of cells = record {
+  by_dependabot = get_or cells 0 false;
+  committed_by_github = get_or cells 1 false;
+  verified = get_or cells 2 false;
+  some_update = get_or cells 3 false;
+  one_type_each = get_or cells 4 false;
+}
+
+abbrev pub commit_answer : (cells : List Bool) → List ℕ
+commit_answer cells = weight_name (commit (commit_of cells))
+
+abbrev pub commit_section : Section
+commit_section = record {
+  name = ascii "commit\t";
+  title = ascii "by_dependabot\tcommitted_by_github\tverified\tsome_update\tone_type_each\tanswer";
+  columns = 5;
+  answer = commit_answer;
+}
+
+abbrev pub update_cells : Update → List Bool
+update_cells it = [ it.minor, it.patch ]
+
+abbrev pub update_of : (cells : List Bool) → Update
+update_of cells = record {
+  minor = get_or cells 0 false;
+  patch = get_or cells 1 false;
+}
+
+abbrev pub update_answer : (cells : List Bool) → List ℕ
+update_answer cells = risk_name (update (update_of cells))
+
+abbrev pub update_section : Section
+update_section = record {
+  name = ascii "update\t";
+  title = ascii "minor\tpatch\tanswer";
+  columns = 2;
+  answer = update_answer;
+}
+
+abbrev pub file_cells : File → List Bool
+file_cells it = [ it.of_github, it.named ]
+
+abbrev pub file_of : (cells : List Bool) → File
+file_of cells = record {
+  of_github = get_or cells 0 false;
+  named = get_or cells 1 false;
+}
+
+abbrev pub file_answer : (cells : List Bool) → List ℕ
+file_answer cells = risk_name (file (file_of cells))
+
+abbrev pub file_section : Section
+file_section = record {
+  name = ascii "file\t";
+  title = ascii "of_github\tnamed\tanswer";
+  columns = 2;
+  answer = file_answer;
+}
+
+abbrev pub change_cells : Change → List Bool
+change_cells it =
+    [ it.by_dependabot, it.one_commit, it.commit_counts, it.some_update_not_low, it.some_file,
+      it.some_file_not_low ]
+
+abbrev pub change_of : (cells : List Bool) → Change
+change_of cells = record {
+  by_dependabot = get_or cells 0 false;
+  one_commit = get_or cells 1 false;
+  commit_counts = get_or cells 2 false;
+  some_update_not_low = get_or cells 3 false;
+  some_file = get_or cells 4 false;
+  some_file_not_low = get_or cells 5 false;
+}
+
+abbrev pub change_answer : (cells : List Bool) → List ℕ
+change_answer cells = risk_name (change (change_of cells))
+
+abbrev pub change_section : Section
+change_section = record {
+  name = ascii "change\t";
+  title = ascii "by_dependabot\tone_commit\tcommit_counts\tsome_update_not_low\tsome_file\tsome_file_not_low\tanswer";
+  columns = 6;
+  answer = change_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables [ commit_section, update_section, file_section, change_section ]

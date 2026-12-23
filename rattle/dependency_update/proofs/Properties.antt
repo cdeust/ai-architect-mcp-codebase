@@ -1,0 +1,58 @@
+-- What merges unread, whatever the number of updates and of files. The build fails if an edit of `specs` breaks one.
+
+from Rattle.dependency_update.specs use
+    Proposal, change, said_of, commit, counts, file, finds, is_low, not_a_manifest, not_small,
+    risk_of, update
+from Rattle.dependency_update.types use Change, Commit, File, Low, Update
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+parts : (it : Change)
+    → change it ≡ Low
+    → (it.by_dependabot ≡ true) × (it.one_commit ≡ true) × (it.commit_counts ≡ true)
+      × (it.some_update_not_low ≡ false) × (it.some_file ≡ true) × (it.some_file_not_low ≡ false)
+parts it is = grind_qf
+
+signed : (it : Commit)
+    → counts (commit it) ≡ true
+    → (it.by_dependabot ≡ true) × (it.committed_by_github ≡ true) × (it.verified ≡ true)
+      × (it.one_type_each ≡ true)
+signed it is = grind_qf
+
+-- What merges unread is Dependabot's one commit, and GitHub signed it.
+pub unread_is_dependabots : (it : Proposal)
+    → risk_of it ≡ Low
+    → (it.by_dependabot ≡ true) × (it.one_commit ≡ true) × (it.commit.by_dependabot ≡ true)
+      × (it.commit.committed_by_github ≡ true) × (it.commit.verified ≡ true)
+unread_is_dependabots it is =
+    let (account, one, of_commit, _, _, _) = parts (said_of it) is in
+    let (author, committer, verified, _) = signed it.commit of_commit in
+    (account, one, author, committer, verified)
+
+small : (it : Update) → not_small it ≡ false → (it.minor ≡ true) ⊎ (it.patch ≡ true)
+small it is = grind_qf
+
+-- Each of its updates is minor or a patch,
+pub every_update_is_small : (it : Proposal) (one : Update)
+    → risk_of it ≡ Low
+    → Among one it.updates
+    → (one.minor ≡ true) ⊎ (one.patch ≡ true)
+every_update_is_small it one is among =
+    small one (none_counts not_small it.updates one (parts (said_of it) is).3 among)
+
+manifest : (it : File) → not_a_manifest it ≡ false → (it.of_github ≡ false) × (it.named ≡ true)
+manifest it is = grind_qf
+
+-- and each of its files is one that `ci.json` names, outside `.github/`.
+pub every_file_is_named : (it : Proposal) (one : File)
+    → risk_of it ≡ Low
+    → Among one it.files
+    → (one.of_github ≡ false) × (one.named ≡ true)
+every_file_is_named it one is among =
+    manifest one (none_counts not_a_manifest it.files one (parts (said_of it) is).5 among)
+
+pub unread_changes_something : (it : Proposal) → risk_of it ≡ Low → it.some_file ≡ true
+unread_changes_something it is = (parts (said_of it) is).4

@@ -1,0 +1,20 @@
+A row has the answer of other cells, and the limit is ignored, both in `specs`. Reading a table and counting rows no
+longer give what they should.
+
+Refused: decision_table/specs/Lemmas/Reading.antt
+Refused: row_rules/specs/Lemmas/Rows.antt
+
+--- a/decision_table/specs/Lib.antt
++++ b/decision_table/specs/Lib.antt
+@@ -45,3 +45,3 @@ abbrev pub rows :
+     (name : List ℕ) (answer : List Bool → List ℕ) (cells : List Bool) (left : ℕ) → List ℕ
+-rows name answer cells zero = name ++ (cells_text cells ++ (answer cells ++ [ line_feed ]))
++rows name answer cells zero = name ++ (cells_text cells ++ (answer [] ++ [ line_feed ]))
+ rows name answer cells (suc left) =
+--- a/row_rules/specs/Lib.antt
++++ b/row_rules/specs/Lib.antt
+@@ -18,3 +18,3 @@ count (counts ∷ later) = cond counts (
+ abbrev pub is_over : (limit : ℕ) → List Bool → Bool
+-is_over limit rows = ltb limit (count rows)
++is_over limit rows = ltb 0 (count rows)
+ 

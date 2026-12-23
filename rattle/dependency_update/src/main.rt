@@ -1,0 +1,159 @@
+//! Which updates that Dependabot proposes merge without a review.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of updates and of files: an update merges unread only as one commit that
+//! GitHub signed, with nothing but minor and patch versions and nothing but files that `ci.json`
+//! names. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/dependency_update.tsv` is that output, and `scripts/ci_merge_policy.py` reads
+//! each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{ChangeTable, CommitTable, FileTable, UpdateTable};
+
+/// Whether a row counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
+
+#[derive(Clone, Copy)]
+pub enum Risk {
+    Low,
+    NotLow,
+}
+
+/// A commit of the pull request.
+#[derive(Clone, Copy)]
+pub struct Commit {
+    /// Its author is the account of Dependabot.
+    by_dependabot: bool,
+    /// Its committer is `web-flow`,
+    committed_by_github: bool,
+    /// whose signature GitHub verified.
+    verified: bool,
+    /// It declares the type of some update,
+    some_update: bool,
+    /// and as many types as it names dependencies.
+    one_type_each: bool,
+}
+
+#[total]
+pub fn commit(it: Commit) -> Weight
+    ensures { result ≡ specs.commit it }
+{
+    if it.by_dependabot
+        && it.committed_by_github
+        && it.verified
+        && it.some_update
+        && it.one_type_each
+    {
+        Weight::Counts
+    } else {
+        Weight::PassedOver
+    }
+}
+
+/// An update that the commit declares.
+#[derive(Clone, Copy)]
+pub struct Update {
+    minor: bool,
+    patch: bool,
+}
+
+#[total]
+pub fn update(it: Update) -> Risk
+    ensures { result ≡ specs.update it }
+{
+    if it.minor || it.patch { Risk::Low } else { Risk::NotLow }
+}
+
+/// A file that the pull request touches.
+#[derive(Clone, Copy)]
+pub struct File {
+    /// It is in `.github/`.
+    of_github: bool,
+    /// `ci.json` of the default branch names it.
+    named: bool,
+}
+
+#[total]
+pub fn file(it: File) -> Risk
+    ensures { result ≡ specs.file it }
+{
+    if it.named && !it.of_github { Risk::Low } else { Risk::NotLow }
+}
+
+/// The whole pull request.
+#[derive(Clone, Copy)]
+pub struct Change {
+    /// Its account is that of Dependabot.
+    by_dependabot: bool,
+    one_commit: bool,
+    commit_counts: bool,
+    some_update_not_low: bool,
+    some_file: bool,
+    some_file_not_low: bool,
+}
+
+#[total]
+pub fn change(it: Change) -> Risk
+    ensures { result ≡ specs.change it }
+{
+    if it.by_dependabot
+        && it.one_commit
+        && it.commit_counts
+        && !it.some_update_not_low
+        && it.some_file
+        && !it.some_file_not_low
+    {
+        Risk::Low
+    } else {
+        Risk::NotLow
+    }
+}
+
+#[total]
+fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Counts => "counts",
+        Weight::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn risk_name(it: Risk) -> &'static str
+    ensures { result.now ≡ specs.risk_name it }
+{
+    match it {
+        Risk::Low => "low",
+        Risk::NotLow => "not_low",
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<CommitTable>(&mut text);
+    push_table::<UpdateTable>(&mut text);
+    push_table::<FileTable>(&mut text);
+    push_table::<ChangeTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

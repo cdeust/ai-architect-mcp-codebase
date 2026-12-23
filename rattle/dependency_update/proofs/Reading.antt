@@ -1,0 +1,90 @@
+-- The scripts get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.dependency_update.specs use
+    change, change_cells, change_of, change_section, commit, commit_cells, commit_of,
+    commit_section, file, file_cells, file_of, file_section, risk_name, table, update, update_cells,
+    update_of, update_section, weight_name
+from Rattle.dependency_update.types use
+    Change, Commit, Counts, File, Low, NotLow, PassedOver, Risk, Update, Weight
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
+weight_name_fits Counts = refl
+weight_name_fits PassedOver = refl
+
+risk_name_fits : (it : Risk) → is_in_line (risk_name it) ≡ true
+risk_name_fits Low = refl
+risk_name_fits NotLow = refl
+
+commit_fits : Fits commit_section
+commit_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      weight_name_fits (commit (commit_of cells)))
+
+update_fits : Fits update_section
+update_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      risk_name_fits (update (update_of cells)))
+
+file_fits : Fits file_section
+file_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      risk_name_fits (file (file_of cells)))
+
+change_fits : Fits change_section
+change_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      risk_name_fits (change (change_of cells)))
+
+pub reads_commit : (it : Commit)
+    → read commit_section.name (commit_cells it) table
+      ≡ some (weight_name (commit it))
+reads_commit it =
+    reads_back
+      []
+      commit_section
+      [ update_section, file_section, change_section ]
+      (commit_cells it)
+      tt
+      commit_fits refl
+
+pub reads_update : (it : Update)
+    → read update_section.name (update_cells it) table
+      ≡ some (risk_name (update it))
+reads_update it =
+    reads_back
+      [ commit_section ]
+      update_section
+      [ file_section, change_section ]
+      (update_cells it)
+      ((refl, commit_fits), tt)
+      update_fits refl
+
+pub reads_file : (it : File)
+    → read file_section.name (file_cells it) table
+      ≡ some (risk_name (file it))
+reads_file it =
+    reads_back
+      [ commit_section, update_section ]
+      file_section
+      [ change_section ]
+      (file_cells it)
+      ((refl, commit_fits), ((refl, update_fits), tt))
+      file_fits refl
+
+pub reads_change : (it : Change)
+    → read change_section.name (change_cells it) table
+      ≡ some (risk_name (change it))
+reads_change it =
+    reads_back
+      [ commit_section, update_section, file_section ]
+      change_section
+      []
+      (change_cells it)
+      ((refl, commit_fits), ((refl, update_fits), ((refl, file_fits), tt)))
+      change_fits refl

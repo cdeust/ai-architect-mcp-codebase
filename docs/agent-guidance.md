@@ -56,14 +56,41 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
     commit, binary built from source), and the download path is proved by
     `release.yml`'s `publish_verified_release` and by the next `install` run
     after the release.
+- **A decision is proved before it is delivered.** The server reads its decisions from
+  `src/decisions/*.tsv`, the CI from `scripts/decisions/*.tsv`, and each file is what a program
+  of `rattle/` prints. To change a rule, change its specification, its code and its theorems
+  there, then commit the new output. Never edit a table, and never answer in a caller what a
+  table answers. A new decision needs its program, with a change in each of the patches `rule`, `meaning`
+  and `printing` of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
+- `scripts/ci_rattle.sh` proves what is committed: commit first, and leave no other file under
+  `rattle/` or in the two folders of tables. It is the job `proof` of the Pipeline
+  (`rattle-proof.yml`), no part of `regression`. Only the schedule of `rattle-record.yml`, on
+  `main`, signs the record that spares a proof. A file that the script reads belongs to `FILES` in
+  `scripts/proof_inputs.py`. That file also holds the text of each `BUILD.bazel` and the claim of
+  a program: a new one takes the first from `build_file`, and copies `proofs/Guarantee.antt` from
+  another program with its own name in it (ADR-0062).
+- `rattle/surface.json` lists every file that turns a fact into a decision, and the resolver
+  compares a merge by it. A new file that reads a table, asks a program that does, is named by
+  one, or is started by a workflow of the list goes on it. `scripts/tests/test_decision_surface.py`
+  says which is missing, and which has no more reason to be there.
+- `JUDGES` in `scripts/ci_judges.py` lists what judges pull requests: the workflows that test, prove,
+  review and merge, their scripts and tables, and this file. The resolver never merges a change of
+  one: it holds the merge, and the owner reads the change and merges it by hand (ADR-0062, point 22).
+  Say so in the body of such a pull request. `scripts/tests/test_ci_judges.py` says which file is
+  missing on that list.
+- The step that builds and runs programs of a pull request has no token and writes nothing that
+  another step reads. A test refuses one that gets either
+  (`scripts/tests/test_rattle_workflows.py`).
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
 
 ## Etiquette
 
 Conventional commits, staged file-by-file, never `git add -A`. One PR per concern. A pull
 request merges when CI is green and the review's last verdict on its head is an approve;
-the owner does not gate merges by hand. CI is the authority: it exists to catch
-regressions and enforce the engineering standards.
+the owner does not gate merges by hand. One kind is theirs: a change of a file that judges pull
+requests (`scripts/ci_judges.py`, ADR-0062, point 22). The resolver holds it, says which file, and
+the owner reads it and merges it. CI is the authority: it exists to catch regressions and enforce the
+engineering standards.
 
 ## CI contract for agents and routines
 
@@ -79,8 +106,9 @@ apply. It never widens what a prompt allows.
    checks are green. Two cases differ: a Dependabot update the resolver classes as low risk
    (one commit signed by GitHub, minor or patch only, dependency manifests and lock
    files only, nothing under `.github/`) merges on green required checks without a
-   review, and a title that contains "do not merge" is never merged. No
-   agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
+   review, and a title that contains "do not merge" is never merged. A pull request that
+   changes what judges pull requests waits for the owner, who merges it by hand
+   (ADR-0062, point 22). No agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
    when a pull request is opened ready, becomes ready or is reopened, never on a push, it
    reads the diff and posts its findings in one
    comment of `github-actions[bot]`, which the resolver never reads. Treat a finding as a
@@ -101,9 +129,17 @@ apply. It never widens what a prompt allows.
 4. **No comparison with the main branch.** Do not measure how far a branch is behind, do
    not rebase a pull request branch onto the main branch, do not use the branch-update
    button or its API, and do not write that a pull request is late: a late pull request
-   merges. The only exception is a real conflict (`mergeable_state` is `dirty`): merge the
+   merges. There are two exceptions. A real conflict (`mergeable_state` is `dirty`): merge the
    main branch into the branch with a merge commit, resolve it, rerun the touched tests,
-   check that the merge did not change the meaning of either side, and push normally.
+   check that the merge did not change the meaning of either side, and push normally. And a
+   merge that the resolver holds with a notice that asks for the main branch: the merge of the
+   two would have decisions, or files that prove them, which nobody judged together
+   (ADR-0062, point 16), the pull request was tested while it went into another branch
+   (point 19), or its run was judged by files that the main branch did not have then
+   (point 22). Merge the main branch into the branch with a merge commit and push it: the
+   run of that head judges them. An approve is of one head, so the merge starts again once
+   that head has its review as well. When the three reviews are spent, it goes to
+   `<branch>-r<N>` as in rule 3, or the owner sets `claude-rereview`.
 5. **One pull request in flight.** A pull request is in flight while a check runs on it, a
    review runs on it, or an approve waits for the merge. While one is in flight, open no
    other pull request (issue, relaunch or next slice) and push to no other branch. A pull
@@ -119,7 +155,8 @@ apply. It never widens what a prompt allows.
    commands of `ci.json` on a clean copy of the commit, a worktree under
    `.claude/worktrees/` (a `git archive` is not one here: tests of the `regression`
    command call git), plus what the change needs beyond them, and put each command with
-   its passed, failed and skipped counts in the pull request body.
+   its passed, failed and skipped counts in the pull request body. A change of `rattle/`, of a
+   table or of a file in `FILES` also needs `bash scripts/ci_rattle.sh`, the job `proof`.
    A command the session cannot run is named there with the reason. The hosted Pipeline
    stays the gate; it is not the place to find out whether a change works. After a
    conflict merge under rule 4, the touched tests are enough. A changelog or

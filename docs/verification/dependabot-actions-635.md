@@ -57,7 +57,7 @@ maintainers to edit the template. The portable checks in
    Bind the run name to the triggering Pipeline's GitHub metadata in the
    exact form `Actions review #<PR> <head SHA> <Pipeline ID>.<attempt>`.
 2. Call `review_budget` with read permissions. The resolver's `_source_run` fetches the
-   current Pipeline attempt, checks its jobs and computes `reduced_matrix`.
+   current Pipeline attempt, checks its jobs and computes `all_systems`.
    Give that result to `admit`. A missing or ambiguous PR association holds.
    The signed single commit must modify existing workflow files only. The
    immutable commit's complete file count must match the open PR. This

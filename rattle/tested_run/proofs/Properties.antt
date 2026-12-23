@@ -1,0 +1,126 @@
+-- What was tested, whatever the number of jobs. The build fails if an edit of `specs` breaks one.
+
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from Rattle.tested_run.specs use
+    Candidate, Judged, admission, admission_of_run, coverage, covered_by, fails, finds, identity,
+    is_red, is_tested, job, matrices, passes, run, waits, wake
+from Rattle.tested_run.types use Admission, All, Identity, Job, Matrices, Run, Wake
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+parts : (it : Candidate)
+    → is_tested it ≡ true
+    → (passes (run it.tested) ≡ true) × (finds fails it.jobs ≡ false)
+      × (passes (coverage (covered_by it)) ≡ true) × (passes (identity it.identity) ≡ true)
+parts it is = grind_qf
+
+passed_run : (it : Run)
+    → passes (run it) ≡ true
+    → (it.by_pull_request ≡ true) × (it.completed ≡ true) × (it.succeeded ≡ true)
+      × (it.of_this_repository ≡ true) × (it.of_pipeline ≡ true) × (it.outside_main ≡ true)
+passed_run it is = grind_qf
+
+-- The run is a successful one of this repository's own pipeline.
+pub tested_by_this_pipeline : (it : Candidate)
+    → is_tested it ≡ true
+    → (it.tested.succeeded ≡ true) × (it.tested.of_this_repository ≡ true)
+      × (it.tested.of_pipeline ≡ true)
+tested_by_this_pipeline it is =
+    let (_, _, succeeded, here, pipeline, _) = passed_run it.tested (parts it is).0 in
+    (succeeded, here, pipeline)
+
+not_failed : (it : Job)
+    → fails it ≡ false
+    → (it.once ≡ true) × (it.completed ≡ true) × (it.succeeded ≡ true)
+not_failed it is = grind_qf
+
+-- Each job that the merge requires is there once, and succeeded: a skipped one holds the merge.
+pub every_job_succeeded : (it : Candidate) (one : Job)
+    → is_tested it ≡ true
+    → Among one it.jobs
+    → (one.once ≡ true) × (one.completed ≡ true) × (one.succeeded ≡ true)
+every_job_succeeded it one is among =
+    not_failed one (none_counts fails it.jobs one (parts it is).1 among)
+
+covered : (it : Candidate)
+    → passes (coverage (covered_by it)) ≡ true
+    → (matrices it.systems ≡ All) ⊎ (it.documentation_only ≡ true)
+covered it is = grind_qf
+
+all_is_three : (it : Matrices)
+    → matrices it ≡ All
+    → (it.environment_full ≡ true) × (it.install_full ≡ true)
+all_is_three it is = grind_qf
+
+-- Only documentation goes without the three systems.
+pub code_ran_on_three_systems : (it : Candidate)
+    → is_tested it ≡ true
+    → it.documentation_only ≡ false
+    → (it.systems.environment_full ≡ true) × (it.systems.install_full ≡ true)
+code_ran_on_three_systems it is code =
+    all_is_three it.systems (three (covered it (parts it is).2)) where
+  three : (matrices it.systems ≡ All) ⊎ (it.documentation_only ≡ true)
+      → matrices it.systems ≡ All
+  three either = grind_qf
+
+same : (it : Identity)
+    → passes (identity it) ≡ true
+    → (it.from_here ≡ true) × (it.to_here ≡ true) × (it.to_main ≡ true) × (it.same_head ≡ true)
+same it is = grind_qf
+
+-- What merges is the commit that was tested, from this repository into its `main`.
+pub tested_is_the_head : (it : Candidate)
+    → is_tested it ≡ true
+    → (it.identity.from_here ≡ true) × (it.identity.to_here ≡ true)
+      × (it.identity.to_main ≡ true) × (it.identity.same_head ≡ true)
+tested_is_the_head it is = same it.identity (parts it is).3
+
+-- ---- Waiting, and what is wrong
+
+-- A run waits only for one that is still to come: that of the pipeline, or that of a newer head.
+pub wake_waits_for_the_pipeline : (it : Wake)
+    → waits (wake it) ≡ true
+    → (it.succeeded ≡ true) × (it.of_this_repository ≡ true) × (it.pipeline_succeeded ≡ false)
+wake_waits_for_the_pipeline it is = grind_qf
+
+pub new_head_waits : (it : Identity)
+    → waits (identity it) ≡ true
+    → (it.from_here ≡ true) × (it.to_here ≡ true) × (it.to_main ≡ true) × (it.same_head ≡ false)
+new_head_waits it is = grind_qf
+
+pub failed_run_is_refused : (it : Run) → (passes (run it) ≡ false) × (waits (run it) ≡ true) → ⊥
+failed_run_is_refused it both = grind_qf
+
+-- ---- What lets a pull request merge, or a release out
+
+admitted : (it : Admission)
+    → passes (admission it) ≡ true
+    → (it.some_job_not_green ≡ false) × (it.names_tested ≡ true) × (it.names_proved ≡ true)
+      × (it.same_commit ≡ true)
+admitted it is = grind_qf
+
+green : (one : Bool) → is_red one ≡ false → one ≡ true
+green one is = grind_qf
+
+-- Each job of the step succeeded, however many it needs,
+pub admitted_has_every_job : (it : Judged) (one : Bool)
+    → passes (admission (admission_of_run it)) ≡ true
+    → Among one it.jobs
+    → one ≡ true
+admitted_has_every_job it one is among =
+    green one (none_counts is_red it.jobs one (admitted (admission_of_run it) is).0 among)
+
+-- and what was proved is the commit that they tested. A name that was not given is no commit, so two of them are not one.
+pub admitted_was_proved : (it : Judged)
+    → passes (admission (admission_of_run it)) ≡ true
+    → (it.names_tested ≡ true) × (it.names_proved ≡ true) × (it.same_commit ≡ true)
+admitted_was_proved it is =
+    let (_, tested, proved, same_one) = admitted (admission_of_run it) is in
+    (tested, proved, same_one)
+
+pub unnamed_proof_admits_nothing : (it : Admission)
+    → it.names_proved ≡ false
+    → passes (admission it) ≡ false
+unnamed_proof_admits_nothing it is = grind_qf

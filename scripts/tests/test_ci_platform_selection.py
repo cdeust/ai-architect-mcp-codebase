@@ -3,67 +3,42 @@ Linux alone, and the resolver accepts that matrix only when it finds the same
 thing from the default branch's ci.json (Cortex ADR-1133)."""
 
 import base64
-import http.client
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
-import textwrap
 import unittest
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
+import ci_merge_policy  # noqa: E402
+import ci_platforms  # noqa: E402
+import ci_resolver  # noqa: E402
+from ci_steps import Held  # noqa: E402
+from proved_commits import CODE, FILES, PAGE, Commits, changed, git  # noqa: E402
+
 WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
-# source: the heredoc openers of the embedded scripts in pipeline.yml and
-# pipeline-post-merge.yml.
-RESOLVER = "          python3 - <<'PY'\n"
-SELECTOR = "          python3 - \"$GITHUB_WORKSPACE\" --platforms <<'PY'\n"
 # source: the matrix of the environment and install jobs before ADR-1133.
 ALL = ["ubuntu-latest", "macos-latest", "windows-latest"]
 LINUX = ALL[:1]
 DOCS = ["docs/", "wiki/", "CHANGELOG.md"]
-# source: GitHub REST, "List pull requests files": 100 a page, 3000 in all.
-PAGE, LISTED_AT_MOST = 100, 3000
-RENAMES = [
-    {"filename": f"docs/b{index}.md", "previous_filename": f"docs/a{index}.md"}
-    for index in range(LISTED_AT_MOST // 2)
-]
 
 
-def embedded(workflow, opener):
-    text = (WORKFLOWS / workflow).read_text()
-    source = text.split(opener, 1)[1].split("\n          PY", 1)[0]
-    return textwrap.dedent(source)
-
-
-def load(workflow, opener):
-    namespace = {"__name__": "embedded_test"}
-    exec(compile(embedded(workflow, opener), workflow, "exec"), namespace)
-    return namespace
-
-
-def function_source(source, name):
-    start = source.index(f"def {name}(")
-    return source[start : source.index("\n\n\n", start)]
-
-
-def rows(*names):
-    return [name if isinstance(name, dict) else {"filename": name} for name in names]
-
-
-def fetcher(listed):
-    return lambda page: listed[(page - 1) * PAGE : page * PAGE]
+def select(event, docs, changed):
+    systems, reason = ci_platforms.select(event, docs, changed)
+    return list(systems), reason
 
 
 class FakeApi:
-    """document: what the default branch's ci.json parses to; files: the PR's."""
+    """document: what the default branch's ci.json parses to."""
 
-    def __init__(self, document, files=()):
-        self.document, self.files, self.gets = document, files, []
-
-    def records(self, path, key=None):
-        return rows(*self.files)
+    def __init__(self, document):
+        self.document, self.gets = document, []
 
     def request(self, method, path, body=None):
         self.gets.append((method, path))
@@ -72,11 +47,8 @@ class FakeApi:
 
 
 class SelectionTests(unittest.TestCase):
-    def setUp(self):
-        self.ns = load("pipeline.yml", SELECTOR)
-
     def systems(self, *names, event="pull_request", docs=DOCS):
-        return self.ns["select"](event, docs, fetcher(rows(*names)))[0]
+        return select(event, docs, lambda: names)[0]
 
     def test_a_documentation_only_pull_request_runs_linux_alone(self):
         self.assertEqual(
@@ -100,48 +72,45 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(self.systems(*names), ALL)
 
     def test_a_rename_counts_under_both_of_its_names(self):
-        moved = {"filename": "docs/a.md", "previous_filename": "mcp_server/a.py"}
-        self.assertEqual(self.systems(moved), ALL)
-        inside = {"filename": "docs/b.md", "previous_filename": "docs/a.md"}
-        self.assertEqual(self.systems(inside), LINUX)
+        for old, systems in ((CODE, ALL), (PAGE, LINUX)):
+            with self.subTest(old):
+                self.assertEqual(self.checked_out(brings={old: None, "docs/b.md": FILES[old]}), systems)
 
     def test_another_event_or_an_empty_list_keeps_the_three_systems(self):
-        def never(page):
-            raise AssertionError("the file list must not be read")
-
-        self.assertEqual(self.ns["select"]("push", DOCS, never)[0], ALL)
-        self.assertEqual(self.ns["select"]("pull_request", [], never)[0], ALL)
+        self.assertEqual(select("push", DOCS, self.fail)[0], ALL)
+        self.assertEqual(select("pull_request", [], self.fail)[0], ALL)
         self.assertEqual(self.systems(), ALL)
 
-    def test_an_unreadable_file_list_keeps_the_three_systems(self):
-        cut = http.client.IncompleteRead(b"")
-        for error in (OSError("refused"), ValueError("not json"), cut):
-            with self.subTest(error=error):
+    def checked_out(self, depth=2, **history):
+        """The systems of the merge of a pull request with these changes, checked out with this many commits."""
+        commits = Commits(**history)
+        with tempfile.TemporaryDirectory() as root:
+            git(root, "init", "--quiet")
+            git(root, "fetch", "--quiet", f"--depth={depth}", f"file://{commits.bare}", commits.judged)
+            git(root, "checkout", "--quiet", "FETCH_HEAD")
+            systems, self.reason = select("pull_request", ["docs/"], lambda: ci_platforms.changed_in(root))
+        return systems
 
-                def broken(page, error=error):
-                    raise error
+    def test_what_a_pull_request_changes_is_read_from_the_commit_that_is_tested(self):
+        # Main moved since the pull request left it, and that is no change of the pull request.
+        self.assertEqual(self.checked_out(brings=changed(PAGE), before=[changed(CODE)]), LINUX)
+        self.assertEqual(self.checked_out(brings=changed(PAGE, CODE)), ALL)
 
-                self.assertEqual(
-                    self.ns["select"]("pull_request", DOCS, broken)[0], ALL
-                )
-        for row in ({"status": "added"}, {"filename": 7}, {"filename": ""}):
-            with self.subTest(row=row):
-                listed = fetcher([row])
-                self.assertEqual(
-                    self.ns["select"]("pull_request", DOCS, listed)[0], ALL
-                )
+    def test_every_path_is_read_however_many_there_are(self):
+        # source: "Responses include a maximum of 3000 files", the list of GitHub that this does not read.
+        many = {f"docs/{index % 60}/{index}.md": "a\n" for index in range(3001)}
+        self.assertEqual(self.checked_out(brings=many), LINUX)
+        self.assertIn("3001 changed paths", self.reason)
+        self.assertEqual(self.checked_out(brings={**many, "src/main.rs": "a\n"}), ALL)
 
-    def test_a_list_at_github_s_limit_keeps_the_three_systems(self):
-        full = [f"docs/{index}.md" for index in range(LISTED_AT_MOST)]
-        self.assertEqual(self.systems(*full), ALL)
-        self.assertEqual(self.systems(*full[:-1]), LINUX)
-        # Paths are counted, as the resolver counts them: a rename is two.
-        self.assertEqual(self.systems(*RENAMES), ALL)
+    def test_a_checkout_without_the_parents_keeps_the_three_systems(self):
+        self.assertEqual(self.checked_out(depth=1, brings=changed(PAGE)), ALL)
+        self.assertEqual(self.reason, ci_platforms.NOT_SAID)
 
     def test_the_reason_never_quotes_a_path(self):
         # A file name can hold a line break followed by a workflow command.
         evil = "src/x\n::add-mask::y"
-        reason = self.ns["select"]("pull_request", DOCS, fetcher(rows(evil)))[1]
+        reason = select("pull_request", DOCS, lambda: [evil])[1]
         self.assertNotIn("add-mask", reason)
 
     def test_the_step_exports_the_matrix_as_json(self):
@@ -150,12 +119,12 @@ class SelectionTests(unittest.TestCase):
             output = Path(root, "out")
             env = {"EVENT_NAME": "push", "GITHUB_OUTPUT": str(output)}
             with mock.patch.dict(os.environ, env):
-                self.assertEqual(self.ns["main"]([root]), 0)
+                self.assertEqual(ci_platforms.main(root), 0)
             self.assertEqual(output.read_text(), f"platforms={json.dumps(ALL)}\n")
 
 
 def jobs(environment, install, conclusion="success"):
-    names = ["contract", "unit", "regression", "e2e", "merge"]
+    names = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"]
     names += [f"environment ({runner})" for runner in environment]
     names += [f"install ({runner})" for runner in install]
     return [
@@ -166,17 +135,17 @@ def jobs(environment, install, conclusion="success"):
 
 class ResolverTests(unittest.TestCase):
     def setUp(self):
-        self.ns = load("pipeline-post-merge.yml", RESOLVER)
+        self.ns = vars(ci_resolver)
         self.pr = {"number": 7, "merged": False}
 
     def only_docs(self, document, *files):
-        return self.ns["_documentation_only"](self.pr, REPO, FakeApi(document, files))
+        return self.ns["_documentation_only"](files, REPO, FakeApi(document))
 
-    def test_the_three_systems_are_not_a_reduced_matrix(self):
-        self.assertIs(self.ns["_validate_jobs"](jobs(ALL, ALL)), False)
+    def test_the_three_systems_are_all_systems(self):
+        self.assertIs(self.ns["_validate_jobs"](jobs(ALL, ALL)), True)
 
-    def test_linux_alone_on_both_jobs_is_a_reduced_matrix(self):
-        self.assertIs(self.ns["_validate_jobs"](jobs(LINUX, LINUX)), True)
+    def test_linux_alone_on_both_jobs_is_not_all_systems(self):
+        self.assertIs(self.ns["_validate_jobs"](jobs(LINUX, LINUX)), False)
 
     def test_any_other_matrix_is_refused(self):
         two, mac = ALL[:2], ALL[1:2]
@@ -192,8 +161,8 @@ class ResolverTests(unittest.TestCase):
             self.ns["_validate_jobs"](jobs(LINUX, LINUX, conclusion="failure"))
 
     def test_the_paths_come_from_the_default_branch_ci_json(self):
-        api = FakeApi({"docs_paths": DOCS}, ("docs/a.md",))
-        self.assertTrue(self.ns["_documentation_only"](self.pr, REPO, api))
+        api = FakeApi({"docs_paths": DOCS})
+        self.assertTrue(self.ns["_documentation_only"](("docs/a.md",), REPO, api))
         # No `ref`: the contents API then reads the default branch.
         self.assertEqual(api.gets, [("GET", f"/repos/{REPO}/contents/ci.json")])
 
@@ -201,16 +170,7 @@ class ResolverTests(unittest.TestCase):
         self.assertFalse(self.only_docs({"docs_paths": DOCS}, "docs/a.md", "ci.json"))
         self.assertFalse(self.only_docs({"docs_paths": DOCS}))
         self.assertFalse(self.only_docs({}, "docs/a.md"))
-        moved = {"filename": "docs/a.md", "previous_filename": "scripts/a.py"}
-        for row in (moved, "docs/what?.md", {"status": "added"}, {"filename": 7}):
-            with self.subTest(row=row):
-                self.assertFalse(self.only_docs({"docs_paths": DOCS}, row))
-
-    def test_a_file_list_at_github_s_limit_is_not_documentation_only(self):
-        full = [f"docs/{index}.md" for index in range(LISTED_AT_MOST)]
-        self.assertFalse(self.only_docs({"docs_paths": DOCS}, *full))
-        self.assertTrue(self.only_docs({"docs_paths": DOCS}, *full[:-1]))
-        self.assertFalse(self.only_docs({"docs_paths": DOCS}, *RENAMES))
+        self.assertFalse(self.only_docs({"docs_paths": DOCS}, "docs/what?.md"))
 
     def test_a_malformed_list_fails_the_resolver(self):
         for listed in (
@@ -227,40 +187,48 @@ class ResolverTests(unittest.TestCase):
                     self.only_docs({"docs_paths": listed}, "docs/a.md")
                 self.assertIn("must be a list of paths", str(caught.exception))
 
-    def resolve(self, reduced, documentation):
+    def resolve(self, all_systems, documentation):
         """resolve() with its GitHub reads replaced; merged records a merge."""
         merged = []
-        self.ns.update(
-            _source_run=lambda *_: {"head_sha": "a" * 40, "reduced_matrix": reduced},
+        source = {"head_sha": "a" * 40, "all_systems": all_systems, "woken_by_review": False}
+        tested = mock.patch.object(ci_resolver.MergeResult, "was_tested", return_value=[])
+        reads = mock.patch.multiple(
+            ci_resolver,
+            _source_run=lambda *_: source,
             _pull_request=lambda *_: (7, self.pr),
             _documentation_only=lambda *_: documentation,
             _merge_open_pr=lambda *_: merged.append(True) or "b" * 40,
             _confirm_pr_merge=lambda *_: None,
         )
-        return self.ns["resolve"]({}, REPO, None), merged
+        with reads, tested:
+            return ci_resolver.resolve({}, REPO, None, False), merged
 
     def test_a_reduced_matrix_merges_only_a_documentation_only_pull_request(self):
-        result, merged = self.resolve(reduced=True, documentation=True)
+        result, merged = self.resolve(all_systems=False, documentation=True)
         self.assertEqual((result["run_tests"], merged), ("true", [True]))
         with self.assertRaises(self.ns["PostMergeError"]) as caught:
-            self.resolve(reduced=True, documentation=False)
+            self.resolve(all_systems=False, documentation=False)
         self.assertIn("requires the three systems", str(caught.exception))
-        # ADR-1128: only a WAITING message ends green; this refusal ends red.
-        self.assertFalse(str(caught.exception).startswith(self.ns["WAITING"]))
+        # ADR-1128: only a merge that is held ends green; this refusal ends red.
+        self.assertNotIsInstance(caught.exception, Held)
 
     def test_the_three_systems_never_ask_whether_the_change_is_documentation(self):
-        result, merged = self.resolve(reduced=False, documentation=None)
+        result, merged = self.resolve(all_systems=True, documentation=None)
         self.assertEqual((result["run_tests"], merged), ("true", [True]))
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_both_scripts_hold_the_same_documentation_only(self):
-        self.assertEqual(
-            function_source(embedded("pipeline.yml", SELECTOR), "documentation_only"),
-            function_source(
-                embedded("pipeline-post-merge.yml", RESOLVER), "documentation_only"
-            ),
-        )
+    def test_the_selection_and_the_resolver_ask_one_rule(self):
+        text = (WORKFLOWS / "pipeline.yml").read_text()
+        self.assertIn('run: python3 -I scripts/ci_start.py scripts/ci_platforms.py "$GITHUB_WORKSPACE"\n', text)
+        self.assertIs(ci_platforms.linux_is_enough, ci_merge_policy.linux_is_enough)
+
+    def test_the_checkout_that_the_selection_reads_has_the_parents_of_the_tested_commit(self):
+        jobs = yaml.safe_load((WORKFLOWS / "pipeline.yml").read_text())["jobs"]
+        steps = jobs["contract"]["steps"]
+        self.assertEqual(steps[0]["with"], {"ref": "${{ github.sha }}", "fetch-depth": 2})
+        # It asks GitHub nothing, so its job has no other right than to read the files.
+        self.assertEqual(jobs["contract"]["permissions"], {"contents": "read"})
 
     def test_the_two_jobs_take_their_matrix_from_the_selection(self):
         text = (WORKFLOWS / "pipeline.yml").read_text()

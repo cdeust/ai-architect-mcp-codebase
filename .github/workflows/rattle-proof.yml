@@ -1,0 +1,89 @@
+name: Rattle proof
+
+# Proves the decisions of rattle/ for a commit (ADR-0062). It is the one that a run of the Pipeline judges, or that of
+# main: rattle-record.yml has it proved every two hours, and signs a record that spares the Pipeline the same proof.
+#
+# The commit is that of the run, so no caller chooses it: the merge that GitHub made of a pull request, or a commit of
+# main. The run that follows a merge is the one exception. GitHub gives it the commit that main had before, so its caller
+# names the merge, and the job looks for it in the history of main and nowhere else (ADR-0062, point 21).
+#
+# A caller names this file with `./`. GitHub keeps with its run the commit that the file came from, and the resolver
+# reads there what was judged (ADR-0062, points 16 and 18).
+on:
+  workflow_call:
+    inputs:
+      merge:
+        description: The merge commit of main to judge, for a run whose own commit is the one before it
+        type: string
+    outputs:
+      commit:
+        description: The commit whose decisions were judged, which the verdict compares with the one that it is about
+        value: ${{ jobs.proof.outputs.commit }}
+      attempt:
+        description: The attempt of this run that judged them
+        value: ${{ jobs.proof.outputs.attempt }}
+      proved:
+        description: Whether they were proved here, `true` or `false`, and not found in a record of main
+        value: ${{ jobs.proof.outputs.proved }}
+
+permissions: {}
+
+jobs:
+  # scripts/proof_record.py names this job in what it signs, and this file is among those that a record is about.
+  proof:
+    name: proof
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      commit: ${{ steps.record.outputs.commit }}
+      attempt: ${{ steps.record.outputs.attempt }}
+      proved: ${{ steps.proof.outcome == 'success' }}
+    steps:
+      - name: Checkout the commit of the run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: judged
+          persist-credentials: false
+
+      # The run that names a merge can write what the runs of main read, so it judges commits of main alone. The checkout
+      # above has one of them; this adds the history of main to it, and no other. A commit that main does not have is then
+      # unknown to git, whoever names it.
+      - name: Take the merge to judge from the history of main
+        if: inputs.merge != ''
+        env:
+          MERGE: ${{ inputs.merge }}
+        run: |
+          # source: scripts/ci_git.py, the same limits: git that receives nothing for a minute fails.
+          git -C judged -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+            fetch --quiet --no-tags --unshallow origin refs/heads/main
+          git -C judged checkout --quiet --detach "$MERGE"
+
+      - name: Checkout the files of main that say whether a proof was made
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # The one step with the token. It starts no file of the commit to judge, and all that the job gives is written
+      # here.
+      - name: Name what is to be proved, and the run of main that has proved it
+        id: record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "commit=$(git -C judged rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
+            echo "::notice::Main has no answer on this proof, so it is made."
+
+      # It builds and runs programs of the commit to judge. On this runner Bazel's sandbox leaves the environment, the
+      # processes and the network in reach, so there is no token here to be read, and nothing that this step writes is
+      # taken: only whether it succeeded.
+      - name: Prove the decisions
+        id: proof
+        if: steps.record.outputs.run == ''
+        run: bash judged/scripts/ci_rattle.sh

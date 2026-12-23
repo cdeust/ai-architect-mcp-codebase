@@ -1,6 +1,8 @@
 # ADR-0059: the verdict of `codebase_verify` comes from a table that a proved program prints
 
-**Status:** Accepted
+**Status:** Accepted. ADR-0062 replaces the row "The printing of the table" of the table of assurance and
+decision 4: the proof is a job of its own, and a signed record of `main` can spare it. The table is now
+`src/decisions/verify_verdict.tsv`.
 **Date:** 2026-12-22
 **Decision-makers:** cdeust
 **Related:** `rattle/verify_verdict/`; `src/simplification/verify_verdict.rs`;

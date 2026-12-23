@@ -1,0 +1,247 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Admission, Coverage, Identity, Job, Matrices, Run, Wake, admission, coverage, identity,
+    job, matrices, run, step_name, systems_name, wake,
+};
+
+pub struct RunTable;
+
+impl Decision for RunTable {
+    ghost name = { specs.run_section.name };
+    ghost title = { specs.run_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_pull_request\tcompleted\tsucceeded\tof_this_repository\tof_pipeline\toutside_main\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(run(Run {
+            by_pull_request: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+            of_this_repository: cells[3],
+            of_pipeline: cells[4],
+            outside_main: cells[5],
+        }))
+    }
+}
+
+pub struct WakeTable;
+
+impl Decision for WakeTable {
+    ghost name = { specs.wake_section.name };
+    ghost title = { specs.wake_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.wake_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "wake\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_the_review\tby_pull_request\tcompleted\tsucceeded\tof_this_repository\tpipeline_succeeded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(wake(Wake {
+            of_the_review: cells[0],
+            by_pull_request: cells[1],
+            completed: cells[2],
+            succeeded: cells[3],
+            of_this_repository: cells[4],
+            pipeline_succeeded: cells[5],
+        }))
+    }
+}
+
+pub struct MatricesTable;
+
+impl Decision for MatricesTable {
+    ghost name = { specs.matrices_section.name };
+    ghost title = { specs.matrices_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.matrices_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "matrices\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "environment_full\tenvironment_linux\tinstall_full\tinstall_linux\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        systems_name(matrices(Matrices {
+            environment_full: cells[0],
+            environment_linux: cells[1],
+            install_full: cells[2],
+            install_linux: cells[3],
+        }))
+    }
+}
+
+pub struct JobTable;
+
+impl Decision for JobTable {
+    ghost name = { specs.job_section.name };
+    ghost title = { specs.job_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.job_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "job\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "once\tcompleted\tsucceeded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(job(Job {
+            once: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+        }))
+    }
+}
+
+pub struct CoverageTable;
+
+impl Decision for CoverageTable {
+    ghost name = { specs.coverage_section.name };
+    ghost title = { specs.coverage_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.coverage_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "coverage\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "all_systems\tdocumentation_only\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(coverage(Coverage {
+            all_systems: cells[0],
+            documentation_only: cells[1],
+        }))
+    }
+}
+
+pub struct IdentityTable;
+
+impl Decision for IdentityTable {
+    ghost name = { specs.identity_section.name };
+    ghost title = { specs.identity_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.identity_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "identity\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "from_here\tto_here\tto_main\tsame_head\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(identity(Identity {
+            from_here: cells[0],
+            to_here: cells[1],
+            to_main: cells[2],
+            same_head: cells[3],
+        }))
+    }
+}
+
+pub struct AdmissionTable;
+
+impl Decision for AdmissionTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "admission\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_job_not_green\tnames_tested\tnames_proved\tsame_commit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(admission(Admission {
+            some_job_not_green: cells[0],
+            names_tested: cells[1],
+            names_proved: cells[2],
+            same_commit: cells[3],
+        }))
+    }
+}

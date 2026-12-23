@@ -1,25 +1,21 @@
 """The review job is not a required job at the protected merge boundary (owner rule 2026-10-29)."""
 
 from pathlib import Path
-import textwrap
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_resolver  # noqa: E402
 
 
 def resolver():
-    text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+    return vars(ci_resolver)
 
 
 def completed_jobs(*extra):
     # Source: the canonical test categories, their aggregate merge and the three-OS matrices.
-    names = ["contract", "unit", "regression", "e2e", "merge", *extra]
+    names = ["contract", "unit", "regression", "proof / proof", "e2e", "merge", *extra]
     names += [
         f"{kind} ({os})"
         for kind in ("environment", "install")
@@ -51,6 +47,7 @@ class ReviewIsNotRequiredTests(unittest.TestCase):
             "contract",
             "unit",
             "regression",
+            "proof / proof",
             "e2e",
             "merge",
             "install (macos-latest)",
@@ -66,10 +63,7 @@ class ReviewIsNotRequiredTests(unittest.TestCase):
                 namespace["_validate_jobs"](jobs)
 
     def test_the_resolver_source_names_no_review_job(self):
-        text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-        source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-            "\n          PY", 1
-        )[0]
+        source = (ROOT / "scripts/ci_resolver.py").read_text()
         for forbidden in ('"review"', "merge pending review", "review_pending"):
             self.assertNotIn(forbidden, source)
 

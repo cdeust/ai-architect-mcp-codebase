@@ -1,0 +1,59 @@
+-- When a merge commit is tested, whatever the number of runs. The build fails if an edit of `specs` breaks one.
+
+from Rattle.after_merge.specs use Resolved, after, confirmation, covers, next_for, push
+from Rattle.after_merge.types use
+    Confirmation, Confirmed, Covered, Merged, Push, TestedAtMerge, Tests
+from Rattle.row_rules.specs use Among, each, is_over
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+pub confirmed_is_this_commit : (it : Confirmation)
+    → confirmation it ≡ Confirmed
+    → (it.merged ≡ true) × (it.this_commit ≡ true)
+confirmed_is_this_commit it is = grind_qf
+
+-- The merge that this run made is tested by it.
+pub own_merge_is_tested : (it : Resolved) → it.merged_before ≡ false → next_for it ≡ Tests
+own_merge_is_tested it now = grind_qf
+
+covering : (it : Push)
+    → covers it ≡ true
+    → (it.by_push ≡ true) × (it.this_commit ≡ true) × (it.of_pipeline ≡ true)
+      × (it.on_main ≡ true) × ((it.to_come ≡ true) ⊎ (it.completed ≡ true) × (it.said ≡ true))
+covering it is = grind_qf
+
+was_covered : (it : Merged)
+    → after it ≡ Covered
+    → (it.merged_before ≡ true) × (it.push_covers ≡ true)
+was_covered it is = grind_qf
+
+-- It is left to a run of `main` only if there is one of this very commit, which says or will say how it is.
+pub covered_has_a_run_of_main : (it : Resolved)
+    → next_for it ≡ Covered
+    → (one : Push) × Among one it.pushes × (one.this_commit ≡ true) × (one.on_main ≡ true)
+      × ((one.to_come ≡ true) ⊎ (one.completed ≡ true) × (one.said ≡ true))
+covered_has_a_run_of_main it is =
+    let found =
+        (was_covered
+          (record {
+            merged_before = it.merged_before;
+            push_covers = is_over 0 (each covers it.pushes);
+            woken_by_review = it.woken_by_review;
+            started_again = it.started_again;
+          }) is).1 in
+    let one = found_is_some_row covers it.pushes found in
+    let (_, commit, _, main, says) = covering one.0 one.2 in
+    (one.0, one.1, commit, main, says)
+
+pub tested_when_it_merged : (it : Resolved)
+    → next_for it ≡ TestedAtMerge
+    → (it.merged_before ≡ true) × (it.woken_by_review ≡ true) × (it.started_again ≡ false)
+tested_when_it_merged it is = grind_qf
+
+-- A run that is started again cannot tell whether it made the merge, so it leaves the tests to a run of `main` alone.
+pub again_is_tested_or_covered : (it : Resolved)
+    → it.started_again ≡ true
+    → (next_for it ≡ Tests) ⊎ (next_for it ≡ Covered)
+again_is_tested_or_covered it again = grind_qf

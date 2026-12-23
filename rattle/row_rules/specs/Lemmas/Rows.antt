@@ -1,0 +1,85 @@
+-- What it amounts to that more rows count than the limit.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.row_rules.specs use Everywhere, Somewhere, count, each, is_over
+from native.Bool use ltb-eq-true_iff
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Over the limit says that more rows count than the limit,
+pub over_is_more : (limit : ℕ) (rows : List Bool) → is_over limit rows ≡ true → limit < count rows
+over_is_more limit rows is = grind (ltb-eq-true_iff limit (count rows))
+
+-- and not over it says that no more rows count than the limit.
+pub under_is_no_more : (limit : ℕ) (rows : List Bool)
+    → is_over limit rows ≡ false
+    → (limit < count rows → ⊥)
+under_is_no_more limit rows is more = grind (ltb-eq-true_iff limit (count rows))
+
+one_is_enough : (later : List Bool) → is_over 0 (true ∷ later) ≡ true
+one_is_enough later = grind (ltb-eq-true_iff 0 (count (true ∷ later)))
+
+-- With no allowance, one row is enough.
+pub found_somewhere : {A : Type 0} (rule : A → Bool) (rows : List A)
+    → is_over 0 (each rule rows) ≡ true
+    → Somewhere rule rows
+found_somewhere rule [] is = absurd (false≢true is)
+found_somewhere rule (row ∷ later) is = by_first (rule row) refl is (found_somewhere rule later) where
+  by_first : (counts : Bool)
+      → rule row ≡ counts
+      → is_over 0 (counts ∷ each rule later) ≡ true
+      → (is_over 0 (each rule later) ≡ true → Somewhere rule later)
+      → (rule row ≡ true) ⊎ Somewhere rule later
+  by_first true it _ _ = inl it
+  by_first false _ is others = inr (others is)
+
+pub somewhere_is_found : {A : Type 0} (rule : A → Bool) (rows : List A)
+    → Somewhere rule rows
+    → is_over 0 (each rule rows) ≡ true
+somewhere_is_found rule [] nowhere = absurd nowhere
+somewhere_is_found rule (row ∷ later) (inl it) =
+    ap (λ counts. is_over 0 (counts ∷ each rule later)) it ∙ one_is_enough (each rule later)
+somewhere_is_found rule (row ∷ later) (inr others) =
+    by_first (rule row) (somewhere_is_found rule later others) where
+  by_first : (counts : Bool)
+      → is_over 0 (each rule later) ≡ true
+      → is_over 0 (counts ∷ each rule later) ≡ true
+  by_first true _ = one_is_enough (each rule later)
+  by_first false found = found
+
+-- A rule that finds no row doesn't find the first, nor one of the others.
+found_nowhere : {A : Type 0} (rule : A → Bool) (row : A) (later : List A)
+    → is_over 0 (each rule (row ∷ later)) ≡ false
+    → (rule row ≡ false) × (is_over 0 (each rule later) ≡ false)
+found_nowhere rule row later none = by_first (rule row) refl none where
+  by_first : (counts : Bool)
+      → rule row ≡ counts
+      → is_over 0 (counts ∷ each rule later) ≡ false
+      → (rule row ≡ false) × (is_over 0 (each rule later) ≡ false)
+  by_first true _ is = absurd (false≢true (sym is ∙ one_is_enough (each rule later)))
+  by_first false it is = (it, is)
+
+-- If two rules find no row, one that finds all that they leave finds every row.
+pub left_everywhere : {A : Type 0} (one two other : A → Bool) (rows : List A)
+    → ((row : A) → one row ≡ false → two row ≡ false → other row ≡ true)
+    → is_over 0 (each one rows) ≡ false
+    → is_over 0 (each two rows) ≡ false
+    → Everywhere other rows
+left_everywhere one two other [] _ _ _ = tt
+left_everywhere one two other (row ∷ later) left no_one no_two =
+    let first_one = found_nowhere one row later no_one in
+    let first_two = found_nowhere two row later no_two in
+    (left row first_one.0 first_two.0,
+      left_everywhere one two other later left first_one.1 first_two.1)
+
+-- If a rule finds every row, one that finds none of those finds no row.
+pub everywhere_leaves_none : {A : Type 0} (rule other : A → Bool) (rows : List A)
+    → ((row : A) → rule row ≡ true → other row ≡ false)
+    → Everywhere rule rows
+    → is_over 0 (each other rows) ≡ false
+everywhere_leaves_none rule other [] _ _ = refl
+everywhere_leaves_none rule other (row ∷ later) none (is, others) =
+    ap (λ counts. is_over 0 (counts ∷ each other later)) (none row is)
+    ∙ everywhere_leaves_none rule other later none others

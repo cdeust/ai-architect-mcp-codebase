@@ -1,0 +1,28 @@
+-- That what merges was tested with a commit of main. The build fails if an edit of `specs` breaks one.
+
+from Rattle.merge_gate.specs use Candidate, merges, passes, together
+from Rattle.merge_gate.types use OtherBase, Together
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+with_main : (it : Together) → passes (together it) ≡ true → it.of_main ≡ true
+with_main it is = grind_qf
+
+last : (it : Candidate) → merges it ≡ true → passes (together it.at_last) ≡ true
+last it is = grind_qf
+
+-- Whatever makes the review needless, the run of what merges put the head on a commit that main has in its history.
+pub merged_was_tested_with_main : (it : Candidate) → merges it ≡ true → it.at_last.of_main ≡ true
+merged_was_tested_with_main it is = with_main it.at_last (last it is)
+
+-- A run that put it on another commit waits, even when the merge gives main no decision that is new there,
+pub other_base_waits : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ false
+    → together it ≡ OtherBase
+other_base_waits it read merges other = grind_qf
+
+-- as nothing else does for that reason.
+pub other_base_is_not_mains : (it : Together) → together it ≡ OtherBase → it.of_main ≡ false
+other_base_is_not_mains it is = grind_qf

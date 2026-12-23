@@ -1,0 +1,73 @@
+-- That what a merge gives main was proved. The build fails if an edit of `specs` breaks one.
+
+from Rattle.merge_gate.specs use Candidate, merges, passes, together
+from Rattle.merge_gate.types use Conflict, Pass, Stale, Together, Unread
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+known : (it : Together)
+    → passes (together it) ≡ true
+    → (it.read ≡ true) × (it.merges ≡ true) × ((it.is_mains ≡ true) ⊎ (it.is_judged ≡ true))
+known it is = grind_qf
+
+last : (it : Candidate) → merges it ≡ true → passes (together it.at_last) ≡ true
+last it is = grind_qf
+
+-- As it was read last, what the merge gives main is what main has already, or what the run judged and proved.
+pub merged_is_mains_or_judged : (it : Candidate)
+    → merges it ≡ true
+    → (it.at_last.read ≡ true) × (it.at_last.merges ≡ true)
+      × ((it.at_last.is_mains ≡ true) ⊎ (it.at_last.is_judged ≡ true))
+merged_is_mains_or_judged it is = known it.at_last (last it is)
+
+-- For a run that tested it with a commit of main (`Tested.antt`), by files that are main's (`Judged.antt`), each of the
+-- two is enough alone, so a merge goes on however far main has moved,
+pub mains_is_enough : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ true
+    → it.keeps_judges ≡ true
+    → it.by_mains_judges ≡ true
+    → it.is_mains ≡ true
+    → together it ≡ Pass
+mains_is_enough it read merges main keeps judges mains = grind_qf
+
+pub judged_is_enough : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ true
+    → it.keeps_judges ≡ true
+    → it.by_mains_judges ≡ true
+    → it.is_judged ≡ true
+    → together it ≡ Pass
+judged_is_enough it read merges main keeps judges judged = grind_qf
+
+-- and what is neither waits,
+pub neither_is_stale : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ true
+    → it.of_main ≡ true
+    → it.keeps_judges ≡ true
+    → it.by_mains_judges ≡ true
+    → it.is_mains ≡ false
+    → it.is_judged ≡ false
+    → together it ≡ Stale
+neither_is_stale it read merges main keeps judges mains judged = grind_qf
+
+-- as nothing else does for that reason.
+pub stale_is_neither : (it : Together)
+    → together it ≡ Stale
+    → (it.is_mains ≡ false) × (it.is_judged ≡ false)
+stale_is_neither it is = grind_qf
+
+-- What was not said is no answer,
+pub unread_waits : (it : Together) → it.read ≡ false → together it ≡ Unread
+unread_waits it is = grind_qf
+
+-- and a conflict has nothing to judge.
+pub conflict_waits : (it : Together)
+    → it.read ≡ true
+    → it.merges ≡ false
+    → together it ≡ Conflict
+conflict_waits it read merges = grind_qf

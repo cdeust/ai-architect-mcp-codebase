@@ -1,0 +1,171 @@
+-- When the programs of this folder are not proved again, and of which files they can be proved at all.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.proof_record.types use
+    Attestation, Brought, Counted, Done, Entry, Evidence, Export, Exported, Kept, Mode, Needed,
+    PassedOver, Proof, Receipt, Refused, Withheld
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- A link, or a commit of another repository, says where the bytes are and not which they are. A file that the proof has
+-- no use for could turn it off unread.
+abbrev pub entry : Mode → Entry
+entry it = cond it.has_a_place (cond it.is_file Counted (cond it.is_program Counted Refused)) Refused
+
+-- A build file can leave out its proof, a claim can let a program do anything, a weakened set can change the build, and
+-- another toolchain can accept anything. A list that leaves out what decides lets two changes of it meet unproved.
+abbrev pub export : Brought → Export
+export it =
+    cond it.files
+      (cond it.builds
+        (cond it.toolchain
+          (cond it.modules
+            (cond it.claims
+              (cond it.weakened
+                (cond it.surface Exported Withheld)
+                Withheld)
+              Withheld)
+            Withheld)
+          Withheld)
+        Withheld)
+      Withheld
+
+-- The certificate is GitHub's, and what is signed is the job's: a record counts when the two say the same.
+abbrev pub receipt : Attestation → Receipt
+receipt it =
+    cond it.this_kind
+      (cond it.this_signer
+        (cond it.this_run
+          (cond it.these_commits
+            (cond it.same_files Kept PassedOver)
+            PassedOver)
+          PassedOver)
+        PassedOver)
+      PassedOver
+
+abbrev pub proof : Evidence → Proof
+proof it = cond it.kept Done Needed
+
+abbrev pub is_kept : Attestation → Bool
+is_kept it = elim (receipt it) [ Kept ↦ true | PassedOver ↦ false ]
+
+-- The evidence with every record that was verified, none when GitHub has none or does not answer.
+abbrev pub evidence_of : (records : List Attestation) → Evidence
+evidence_of records = record { kept = is_over 0 (each is_kept records); }
+
+-- ---- The table
+
+abbrev pub entry_name : Entry → List ℕ
+entry_name Counted = ascii "counted"
+entry_name Refused = ascii "refused"
+
+abbrev pub export_name : Export → List ℕ
+export_name Exported = ascii "exported"
+export_name Withheld = ascii "refused"
+
+abbrev pub receipt_name : Receipt → List ℕ
+receipt_name Kept = ascii "kept"
+receipt_name PassedOver = ascii "passed_over"
+
+abbrev pub proof_name : Proof → List ℕ
+proof_name Done = ascii "done"
+proof_name Needed = ascii "needed"
+
+abbrev pub entry_cells : Mode → List Bool
+entry_cells it = [ it.has_a_place, it.is_file, it.is_program ]
+
+abbrev pub entry_of : (cells : List Bool) → Mode
+entry_of cells = record {
+  has_a_place = get_or cells 0 false;
+  is_file = get_or cells 1 false;
+  is_program = get_or cells 2 false;
+}
+
+abbrev pub entry_answer : (cells : List Bool) → List ℕ
+entry_answer cells = entry_name (entry (entry_of cells))
+
+abbrev pub entry_section : Section
+entry_section = record {
+  name = ascii "entry\t";
+  title = ascii "has_a_place\tis_file\tis_program\tanswer";
+  columns = 3;
+  answer = entry_answer;
+}
+
+abbrev pub export_cells : Brought → List Bool
+export_cells it =
+    [ it.files, it.builds, it.toolchain, it.modules, it.claims,
+      it.weakened, it.surface ]
+
+abbrev pub export_of : (cells : List Bool) → Brought
+export_of cells = record {
+  files = get_or cells 0 false;
+  builds = get_or cells 1 false;
+  toolchain = get_or cells 2 false;
+  modules = get_or cells 3 false;
+  claims = get_or cells 4 false;
+  weakened = get_or cells 5 false;
+  surface = get_or cells 6 false;
+}
+
+abbrev pub export_answer : (cells : List Bool) → List ℕ
+export_answer cells = export_name (export (export_of cells))
+
+abbrev pub export_section : Section
+export_section = record {
+  name = ascii "export\t";
+  title = ascii "files\tbuilds\ttoolchain\tmodules\tclaims\tweakened\tsurface\tanswer";
+  columns = 7;
+  answer = export_answer;
+}
+
+abbrev pub receipt_cells : Attestation → List Bool
+receipt_cells it = [ it.this_kind, it.this_signer, it.this_run, it.these_commits, it.same_files ]
+
+abbrev pub receipt_of : (cells : List Bool) → Attestation
+receipt_of cells = record {
+  this_kind = get_or cells 0 false;
+  this_signer = get_or cells 1 false;
+  this_run = get_or cells 2 false;
+  these_commits = get_or cells 3 false;
+  same_files = get_or cells 4 false;
+}
+
+abbrev pub receipt_answer : (cells : List Bool) → List ℕ
+receipt_answer cells = receipt_name (receipt (receipt_of cells))
+
+abbrev pub receipt_section : Section
+receipt_section = record {
+  name = ascii "receipt\t";
+  title = ascii "this_kind\tthis_signer\tthis_run\tthese_commits\tsame_files\tanswer";
+  columns = 5;
+  answer = receipt_answer;
+}
+
+abbrev pub proof_cells : Evidence → List Bool
+proof_cells it = [ it.kept ]
+
+abbrev pub proof_of : (cells : List Bool) → Evidence
+proof_of cells = record {
+  kept = get_or cells 0 false;
+}
+
+abbrev pub proof_answer : (cells : List Bool) → List ℕ
+proof_answer cells = proof_name (proof (proof_of cells))
+
+abbrev pub proof_section : Section
+proof_section = record {
+  name = ascii "proof\t";
+  title = ascii "kept\tanswer";
+  columns = 1;
+  answer = proof_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ entry_section, export_section, receipt_section, proof_section ]

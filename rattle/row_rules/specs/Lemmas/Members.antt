@@ -1,0 +1,71 @@
+-- What a search comes to for one row of the list.
+
+from Rattle.row_rules.specs use Among, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+a_row : {A : Type 0} (rule : A → Bool) (rows : List A)
+    → Somewhere rule rows
+    → (row : A) × Among row rows × (rule row ≡ true)
+a_row rule [] nowhere = absurd nowhere
+a_row rule (row ∷ later) (inl is) = (row, inl refl, is)
+a_row rule (row ∷ later) (inr others) = let one = a_row rule later others in (one.0, inr one.1, one.2)
+
+somewhere_for : {A : Type 0} (rule : A → Bool) (rows : List A) (row : A)
+    → Among row rows
+    → rule row ≡ true
+    → Somewhere rule rows
+somewhere_for rule [] row among _ = absurd among
+somewhere_for rule (first ∷ later) row (inl is) counts = inl (sym (ap rule is) ∙ counts)
+somewhere_for rule (first ∷ later) row (inr among) counts = inr (somewhere_for rule later row among counts)
+
+-- The search finds a row of the list that counts,
+pub found_is_some_row : {A : Type 0} (rule : A → Bool) (rows : List A)
+    → is_over 0 (each rule rows) ≡ true
+    → (row : A) × Among row rows × (rule row ≡ true)
+found_is_some_row rule rows is = a_row rule rows (found_somewhere rule rows is)
+
+-- and finds one if there is one.
+pub some_row_is_found : {A : Type 0} (rule : A → Bool) (rows : List A) (row : A)
+    → Among row rows
+    → rule row ≡ true
+    → is_over 0 (each rule rows) ≡ true
+some_row_is_found rule rows row among counts =
+    somewhere_is_found rule rows (somewhere_for rule rows row among counts)
+
+-- If it finds none, no row of the list counts.
+pub none_counts : {A : Type 0} (rule : A → Bool) (rows : List A) (row : A)
+    → is_over 0 (each rule rows) ≡ false
+    → Among row rows
+    → rule row ≡ false
+none_counts rule rows row none among = by_answer (rule row) refl where
+  by_answer : (counts : Bool) → rule row ≡ counts → rule row ≡ false
+  by_answer false it = it
+  by_answer true it = absurd (false≢true (sym none ∙ some_row_is_found rule rows row among it))
+
+pub none_is_found : {A : Type 0} (rule : A → Bool) (rows : List A)
+    → ((row : A) → Among row rows → rule row ≡ false)
+    → is_over 0 (each rule rows) ≡ false
+none_is_found rule rows none = by_answer (is_over 0 (each rule rows)) refl where
+  by_answer : (found : Bool)
+      → is_over 0 (each rule rows) ≡ found
+      → is_over 0 (each rule rows) ≡ false
+  by_answer false it = it
+  by_answer true it =
+      let one = found_is_some_row rule rows it in
+      absurd (false≢true (sym (none one.0 one.1) ∙ one.2))
+
+-- So the first doesn't count, and the others hold none that does.
+pub first_is_quiet : {A : Type 0} (rule : A → Bool) (row : A) (later : List A)
+    → is_over 0 (each rule (row ∷ later)) ≡ false
+    → rule row ≡ false
+first_is_quiet rule row later none = none_counts rule (row ∷ later) row none (inl refl)
+
+pub others_are_quiet : {A : Type 0} (rule : A → Bool) (row : A) (later : List A)
+    → is_over 0 (each rule (row ∷ later)) ≡ false
+    → is_over 0 (each rule later) ≡ false
+others_are_quiet rule row later none =
+    none_is_found rule later (λ one among. none_counts rule (row ∷ later) one none (inr among))

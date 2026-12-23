@@ -1,0 +1,5 @@
+//! What a rule says of a list of rows, whatever their number. `specs` has the words, and
+//! `specs/Lemmas` what they come to: the proofs of the programs name these. No program counts rows
+//! itself, so there is no code here.
+
+#![targets("x86_64-linux")]

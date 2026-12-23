@@ -1,15 +1,15 @@
 //! The verdict of `codebase_verify`, read from a decision table.
 //!
-//! `verify_verdict.tsv` is the output of `rattle/verify_verdict`, a program
-//! whose decision is proved: a blocking finding always blocks, one more
-//! finding never makes the verdict milder, and only the absence of any finding
-//! passes. This module holds no rule of its own. `scripts/ci_rattle.sh`, in the
-//! `regression` stage, proves the program again, runs it, and refuses a table
-//! that differs by one byte.
+//! `src/decisions/verify_verdict.tsv` is the output of `rattle/verify_verdict`,
+//! a program whose decision is proved: a blocking finding always blocks, one
+//! more finding never makes the verdict milder, and only the absence of any
+//! finding passes. This module holds no rule of its own. `scripts/ci_rattle.sh`,
+//! in the job `proof` of the Pipeline, proves the program again, runs it, and
+//! refuses a table that differs by one byte.
 
 use super::VerifyVerdict;
 
-const TABLE: &str = include_str!("verify_verdict.tsv");
+const TABLE: &str = include_str!("../decisions/verify_verdict.tsv");
 
 /// What the five checks found. The first five findings block; the last four
 /// ask for simplification.

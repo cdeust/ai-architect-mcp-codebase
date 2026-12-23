@@ -1,0 +1,290 @@
+-- Whether a tested pull request merges.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.merge_gate.types use
+    Blocked, Change, Comment, Conflict, Counts, FromAComment, LabelHolds, Needs, NoReview,
+    NoVerdict, NotOpen, Nothing, OfTheOwner, OtherBase, OtherJudges, Pass, PassedOver, PostedReview,
+    Readiness, ReviewRun, Stale, Step, TitleHolds, Together, Unread, Weight
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub readiness : Readiness → Step
+readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds (cond it.label_holds LabelHolds Pass)) NotOpen) NotOpen
+
+abbrev pub needs : Change → Needs
+needs it = cond it.low_risk Nothing FromAComment
+
+abbrev pub review_run : ReviewRun → Weight
+review_run it =
+    cond it.same_head
+      (cond it.succeeded (cond it.same_base (cond it.reviewed Counts PassedOver) PassedOver) PassedOver)
+      PassedOver
+
+abbrev pub comment : Comment → Weight
+comment it =
+    cond it.by_claude
+      (cond it.by_a_bot (cond it.of_a_review (cond it.has_a_verdict Counts PassedOver) PassedOver) PassedOver)
+      PassedOver
+
+abbrev pub posted_review : PostedReview → Step
+posted_review it = cond it.some_review (cond it.some_verdict (cond it.latest_approves Pass Blocked) NoVerdict) NoReview
+
+-- What a merge gives main is judged on the merge itself. Which side changed what since the run says less: main can take
+-- a change and give it back, and a file can move under the change of the other side. The tests say less of it than the
+-- proof: they ran on the head and one commit of main, which has to be in the history of main. And both are the word of
+-- the files that judge, in the copy that the run had: it has to be main's own, and to stay so.
+abbrev pub together : Together → Step
+together it =
+    cond it.read (cond it.merges (cond it.of_main (cond it.keeps_judges of_main OfTheOwner) OtherBase) Conflict) Unread where
+  of_main : Step
+  of_main = cond it.by_mains_judges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherJudges
+
+-- ---- What an answer amounts to
+
+abbrev pub passes : Step → Bool
+passes it = elim it [
+    Pass ↦ true
+  | NotOpen ↦ false
+  | TitleHolds ↦ false
+  | LabelHolds ↦ false
+  | NoReview ↦ false
+  | NoVerdict ↦ false
+  | Blocked ↦ false
+  | Unread ↦ false
+  | Conflict ↦ false
+  | OtherBase ↦ false
+  | OfTheOwner ↦ false
+  | OtherJudges ↦ false
+  | Stale ↦ false
+  ]
+
+-- A part that is not there yet, and not something that is wrong.
+abbrev pub waits : Step → Bool
+waits it = elim it [
+    Pass ↦ false
+  | NotOpen ↦ false
+  | TitleHolds ↦ false
+  | LabelHolds ↦ false
+  | NoReview ↦ true
+  | NoVerdict ↦ true
+  | Blocked ↦ true
+  | Unread ↦ true
+  | Conflict ↦ true
+  | OtherBase ↦ true
+  | OfTheOwner ↦ true
+  | OtherJudges ↦ true
+  | Stale ↦ true
+  ]
+
+abbrev pub counts : Weight → Bool
+counts it = elim it [ Counts ↦ true | PassedOver ↦ false ]
+
+-- ---- The whole pull request, with any number of runs and of comments
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub both : Bool → Bool → Bool
+both a b = cond a b false
+
+abbrev pub is_reviewed : ReviewRun → Bool
+is_reviewed it = counts (review_run it)
+
+abbrev pub is_a_verdict : Comment → Bool
+is_a_verdict it = counts (comment it)
+
+pub record Candidate : Type 0 where
+  pub readiness : Readiness
+  pub at_first : Together
+  pub change : Change
+  pub reviews : List ReviewRun
+  pub comments : List Comment
+  pub latest_approves : Bool
+  pub at_last : Together
+
+abbrev pub posted_of : Candidate → PostedReview
+posted_of it = record {
+  some_review = finds is_reviewed it.reviews;
+  some_verdict = finds is_a_verdict it.comments;
+  latest_approves = it.latest_approves;
+}
+
+abbrev pub review_of : Candidate → Step
+review_of it = elim (needs it.change) [
+    Nothing ↦ Pass
+  | FromAComment ↦ posted_review (posted_of it)
+  ]
+
+-- The resolver asks these one after the other, and ends at the first that does not pass.
+abbrev pub merges : Candidate → Bool
+merges it =
+    both (passes (readiness it.readiness))
+      (both (passes (together it.at_first))
+        (both (passes (review_of it)) (passes (together it.at_last))))
+
+-- ---- The table
+
+abbrev pub step_name : Step → List ℕ
+step_name Pass = ascii "pass"
+step_name NotOpen = ascii "refuse_not_open"
+step_name TitleHolds = ascii "refuse_title_holds"
+step_name LabelHolds = ascii "refuse_label_holds"
+step_name NoReview = ascii "hold_no_review"
+step_name NoVerdict = ascii "hold_no_verdict"
+step_name Blocked = ascii "hold_blocked"
+step_name Unread = ascii "hold_unread"
+step_name Conflict = ascii "hold_conflict"
+step_name OtherBase = ascii "hold_other_base"
+step_name OfTheOwner = ascii "hold_owner"
+step_name OtherJudges = ascii "hold_other_judges"
+step_name Stale = ascii "hold_stale"
+
+abbrev pub needs_name : Needs → List ℕ
+needs_name Nothing = ascii "nothing"
+needs_name FromAComment = ascii "posted"
+
+abbrev pub weight_name : Weight → List ℕ
+weight_name Counts = ascii "counts"
+weight_name PassedOver = ascii "passed_over"
+
+abbrev pub readiness_cells : Readiness → List Bool
+readiness_cells it = [ it.is_open, it.ready, it.title_holds, it.label_holds ]
+
+abbrev pub readiness_of : (cells : List Bool) → Readiness
+readiness_of cells = record {
+  is_open = get_or cells 0 false;
+  ready = get_or cells 1 false;
+  title_holds = get_or cells 2 false;
+  label_holds = get_or cells 3 false;
+}
+
+abbrev pub readiness_answer : (cells : List Bool) → List ℕ
+readiness_answer cells = step_name (readiness (readiness_of cells))
+
+abbrev pub readiness_section : Section
+readiness_section = record {
+  name = ascii "readiness\t";
+  title = ascii "is_open\tready\ttitle_holds\tlabel_holds\tanswer";
+  columns = 4;
+  answer = readiness_answer;
+}
+
+abbrev pub needs_cells : Change → List Bool
+needs_cells it = [ it.low_risk ]
+
+abbrev pub needs_of : (cells : List Bool) → Change
+needs_of cells = record {
+  low_risk = get_or cells 0 false;
+}
+
+abbrev pub needs_answer : (cells : List Bool) → List ℕ
+needs_answer cells = needs_name (needs (needs_of cells))
+
+abbrev pub needs_section : Section
+needs_section = record {
+  name = ascii "needs\t";
+  title = ascii "low_risk\tanswer";
+  columns = 1;
+  answer = needs_answer;
+}
+
+abbrev pub review_run_cells : ReviewRun → List Bool
+review_run_cells it = [ it.same_head, it.succeeded, it.same_base, it.reviewed ]
+
+abbrev pub review_run_of : (cells : List Bool) → ReviewRun
+review_run_of cells = record {
+  same_head = get_or cells 0 false;
+  succeeded = get_or cells 1 false;
+  same_base = get_or cells 2 false;
+  reviewed = get_or cells 3 false;
+}
+
+abbrev pub review_run_answer : (cells : List Bool) → List ℕ
+review_run_answer cells = weight_name (review_run (review_run_of cells))
+
+abbrev pub review_run_section : Section
+review_run_section = record {
+  name = ascii "review_run\t";
+  title = ascii "same_head\tsucceeded\tsame_base\treviewed\tanswer";
+  columns = 4;
+  answer = review_run_answer;
+}
+
+abbrev pub comment_cells : Comment → List Bool
+comment_cells it = [ it.by_claude, it.by_a_bot, it.of_a_review, it.has_a_verdict ]
+
+abbrev pub comment_of : (cells : List Bool) → Comment
+comment_of cells = record {
+  by_claude = get_or cells 0 false;
+  by_a_bot = get_or cells 1 false;
+  of_a_review = get_or cells 2 false;
+  has_a_verdict = get_or cells 3 false;
+}
+
+abbrev pub comment_answer : (cells : List Bool) → List ℕ
+comment_answer cells = weight_name (comment (comment_of cells))
+
+abbrev pub comment_section : Section
+comment_section = record {
+  name = ascii "comment\t";
+  title = ascii "by_claude\tby_a_bot\tof_a_review\thas_a_verdict\tanswer";
+  columns = 4;
+  answer = comment_answer;
+}
+
+abbrev pub posted_review_cells : PostedReview → List Bool
+posted_review_cells it = [ it.some_review, it.some_verdict, it.latest_approves ]
+
+abbrev pub posted_review_of : (cells : List Bool) → PostedReview
+posted_review_of cells = record {
+  some_review = get_or cells 0 false;
+  some_verdict = get_or cells 1 false;
+  latest_approves = get_or cells 2 false;
+}
+
+abbrev pub posted_review_answer : (cells : List Bool) → List ℕ
+posted_review_answer cells = step_name (posted_review (posted_review_of cells))
+
+abbrev pub posted_review_section : Section
+posted_review_section = record {
+  name = ascii "posted_review\t";
+  title = ascii "some_review\tsome_verdict\tlatest_approves\tanswer";
+  columns = 3;
+  answer = posted_review_answer;
+}
+
+abbrev pub together_cells : Together → List Bool
+together_cells it =
+    [ it.read, it.merges, it.of_main, it.keeps_judges, it.by_mains_judges, it.is_mains, it.is_judged ]
+
+abbrev pub together_of : (cells : List Bool) → Together
+together_of cells = record {
+  read = get_or cells 0 false;
+  merges = get_or cells 1 false;
+  of_main = get_or cells 2 false;
+  keeps_judges = get_or cells 3 false;
+  by_mains_judges = get_or cells 4 false;
+  is_mains = get_or cells 5 false;
+  is_judged = get_or cells 6 false;
+}
+
+abbrev pub together_answer : (cells : List Bool) → List ℕ
+together_answer cells = step_name (together (together_of cells))
+
+abbrev pub together_section : Section
+together_section = record {
+  name = ascii "together\t";
+  title = ascii "read\tmerges\tof_main\tkeeps_judges\tby_mains_judges\tis_mains\tis_judged\tanswer";
+  columns = 7;
+  answer = together_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ readiness_section, needs_section, review_run_section, comment_section,
+        posted_review_section, together_section ]
