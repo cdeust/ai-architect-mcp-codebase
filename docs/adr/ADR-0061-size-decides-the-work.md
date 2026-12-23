@@ -5,7 +5,7 @@
 **Decision-makers:** cdeust
 **Related:** `src/response_budget.rs`; `src/prd_input/`; `src/history/`; `src/indexer/`; `src/parser/spec/rust_file.rs`;
 `scripts/ci_unit.sh`; `scripts/tested_binary.py`; `scripts/ci_job_retry.py`; ADR-0057 (every check runs in a stage);
-ADR-0060 (every cited reference is answered).
+ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here, proved for any number of rows).
 
 ## Context
 
@@ -90,7 +90,7 @@ first commits of the same branch had brought (ADR-0060).
 | Fixed-format records of the server: metadata 1 MiB, seal 64 KiB | the size of the format | read as absent, and rebuilt |
 | `git_diff` `ATTRIBUTION_BUDGET` 64 M comparisons | a diff of one line of megabytes | `coverage_gap` names the file |
 | `READ_QUERY_TIMEOUT_MS` 30 s, for `query_graph` only | a free Cypher query can be a product of tables | the error names the time |
-| Language server: 2 s for the first answer, `timeout_ms` for the loading and for each answer, 0.2 s to stop | a server that hangs | `deadline_expired`. Progress on another subject than the loading no longer extends the wait, and a second loading that says the same thing ends it (commit 2763cf3) |
+| Language server: 2 s for the first answer, `timeout_ms` for the loading and for each answer, 0.2 s to stop | a server that hangs | `deadline_expired`. Progress on another subject than the loading no longer extends the wait, and a second loading that says the same thing ends it (commit 2763cf3). A server that says it is not ready and stands still ends the same way (ADR-0064) |
 | `atomic_file` 8 attempts | a name already taken by a file of a random name | an error |
 | `graph_cache` 8 graphs open | memory | the ninth opens in place of the one opened the longest ago that no request uses; when all are in use, it opens too |
 | `graph_cache` stamp of a graph: 8 levels, 1,024 files | a wrong `graph_path` can name the root of a disk; a graph is one file and its log | an error that says so |
@@ -273,7 +273,7 @@ the report read the five parts as one run with 94 % of the lines covered.
 | Run | Measured before | Expected now | From which measured parts |
 | --- | --- | --- | --- |
 | Pipeline of a pull request | 15 to 60 min | 13 min | the longest of `unit` (build 5.7, a shard 4, report 1.5) and Windows (8.6 to 11.8), after `contract` |
-| The same, when an input of the proof changed (ADR-0062) | the proof of one program, 12.5 min in each run | not known: 32 min in a container that did other work too | the proof of ten programs, which runs beside `unit` |
+| The same, when an input of the proof changed (ADR-0062, ADR-0064) | the proof of one program, 12.5 min in each run | not known: about 45 min, estimated in ADR-0064 for a container that did other work too | the proof of twenty-five programs, which runs beside `unit` |
 | Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
 | Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
 | Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |

@@ -5,7 +5,8 @@
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `src/decisions/`; `scripts/ci_rattle.sh`; `scripts/proved_sources.py`;
 `src/graph_store/by_name.rs`; ADR-0059, whose rows "the printing of the table" and "the nine
-facts are right" this record replaces; ADR-0061 (size decides the work).
+facts are right" this record replaces; ADR-0061 (size decides the work);
+ADR-0064 (the other decisions of the server and those of the CI, proved the same way).
 
 ## Context
 
@@ -25,8 +26,8 @@ facts are right" this record replaces; ADR-0061 (size decides the work).
    proves that the rule by which the server reads a table (the first line that begins with
    the section and the cells) gives the decision's own answer, for every table whose
    sections have different names.
-2. **What a fact asks of one row is a table.** There are ten programs, and each prints one
-   file of `src/decisions/`. The server reads the cells from the graph, the diff or the
+2. **What a fact asks of one row is a table.** Ten programs answer for the verdict and its
+   facts, and each prints one file of `src/decisions/`. The server reads the cells from the graph, the diff or the
    source and looks the answer up. A missing row is an error, never a default answer.
 3. **What a fact says of all rows is a theorem of any length.** `rattle/row_rules` proves
    that a tally is over its limit exactly when more rows count than the limit. Each program
@@ -92,7 +93,8 @@ facts are right" this record replaces; ADR-0061 (size decides the work).
 | The tally and the sums | Proved | contracts of `over_limit`, `measure`, `compare` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 
-No decision is left without a proof. These are not decisions, and are not proved:
+No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
+not decisions, and are not proved:
 
 - **The inputs.** What a row of the graph says, which lines a diff touches, the kind of a
   syntax node, the words that a list holds. The parser and the resolver can be wrong, and
@@ -135,8 +137,8 @@ Both were on `main`. Each has a test that failed before the correction.
 Measured on 23 December 2026 in a Linux container with 4 CPUs that other work was using as
 well (load average between 12 and 28), so the times are upper bounds.
 
-**The proof.** `scripts/ci_rattle.sh` ran whole on the final sources, with no proof kept from an
-earlier run. It exited 0 after 31 min 43 s. Of that, 29 min 11 s went on one `bazel build`
+**The proof.** `scripts/ci_rattle.sh` ran whole on these ten programs, with no proof kept from
+an earlier run. ADR-0064 gives the numbers for the twenty-five of today. It exited 0 after 31 min 43 s. Of that, 29 min 11 s went on one `bazel build`
 of all the programs, and most of the rest on the five weakened sets, each refused at the
 theorems it names. The ten tables were the committed files, byte for byte. For comparison,
 one program took 12 min 33 s on `ubuntu-latest`, a machine that did nothing else (run

@@ -76,6 +76,14 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   that table, or in the test's list of the jobs that go on with work of their own. The
   list of workflows it listens to must hold each one that asks for such a machine; a test
   compares the two.
+- **A decision is proved before it is delivered.** The server reads its decisions from
+  `src/decisions/*.tsv`, the CI from `scripts/decisions/*.tsv`, and each file is what a program
+  of `rattle/` prints. To change a rule, change its specification, its code and its theorems
+  there, then commit the new output. Never edit a table, and never answer in a caller what a
+  table answers. A new decision needs its program, with a change in each of the first three
+  patches of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
+- Only `build-cache.yml` writes the build caches, on a schedule of `main`. A `cache/save` step in
+  another workflow writes an entry that no pull request can read (ADR-0061).
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
 
 ## Etiquette

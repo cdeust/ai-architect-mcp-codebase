@@ -33,7 +33,10 @@ A closed decision can use a proof all the same. When its inputs are few and
 finite, a proved program prints the decision for every combination, and the
 consumer reads that table instead of holding the rule. The verdict of
 `codebase_verify` and the nine facts behind it work this way
-([ADR-0062](../adr/ADR-0062-every-fact-comes-from-a-proof.md)). The proof covers
+([ADR-0062](../adr/ADR-0062-every-fact-comes-from-a-proof.md)), and so do the
+other decisions of the server and those of the CI
+([ADR-0064](../adr/ADR-0064-every-decision-of-the-server-and-the-ci-is-proved.md)).
+The proof covers
 the rules and the printing, over any number of rows. It doesn't cover what a row
 of the graph says.
 

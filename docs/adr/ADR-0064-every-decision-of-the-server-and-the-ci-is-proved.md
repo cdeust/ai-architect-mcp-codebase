@@ -1,0 +1,223 @@
+# ADR-0064: every decision of the server and of the CI is proved before it is delivered
+
+**Status:** Accepted
+**Date:** 2026-12-23
+**Decision-makers:** cdeust
+**Related:** `rattle/`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_decisions.py`; `scripts/ci_steps.py`;
+`scripts/ci_rattle.sh`; ADR-0062 (the ten programs behind `codebase_verify`, and the method); ADR-0060, ADR-0061 and
+ADR-0063, whose decisions this record proves.
+
+## Context
+
+- ADR-0062 proves the verdict of `codebase_verify` and its nine facts. The pull request that holds it also adds or changes
+  other decisions: which references of a text are proven, where a page ends, when a merge waits, when a job starts again,
+  which binary a release takes. These had tests of examples only.
+- On 23 December 2026 the owner decided that the proof of a decision comes before its delivery, never after.
+- A test of examples is weakest where these decisions are used: a list of any length. "The merge waits if a thread is
+  open" was tested with one thread and with none.
+
+## Decision
+
+1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
+   any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
+   method is that of ADR-0062. There are fifteen new programs, so twenty-five in all.
+2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
+   programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
+   table does not answer is an error, never a default.
+3. **A fact that costs a request is asked last.** `scripts/ci_decisions.py` takes a fact as a value or as a function. It
+   asks the facts in the order of the header, and stops when every line left has the same answer. So the table also says
+   which requests to GitHub are needed.
+4. **An answer has a name, and the name says what to do.** The steps of the resolver answer `pass`, `refuse_…` (this run
+   merges nothing, and that is an error) or `hold_…` (the merge waits, which is no failure). The sentence that a person
+   reads for each is in `scripts/ci_steps.py`, and a test compares its keys with the tables.
+5. **The proof runs in the same stage as before.** `scripts/ci_rattle.sh` proves all programs, compares every table with
+   what its program prints, and requires a program for each table and a table for each program.
+
+## The decisions
+
+Facts are in the order of the columns. What a fact reads is an input: the proof takes it as given.
+
+### The CI (`scripts/decisions/`)
+
+| Program, section | Facts | Answers | Taken in | Input |
+| --- | --- | --- | --- | --- |
+| `tested_run` `run` | by_pull_request, completed, succeeded, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_not_successful`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_resolver.py` | the run, as GitHub gives it |
+| `wake` | of_the_review, by_pull_request, completed, succeeded, of_this_repository, pipeline_succeeded | `pass`, `refuse_not_successful`, `refuse_other_repository`, `hold_no_pipeline` | `ci_resolver.py` | the run that woke the resolver |
+| `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_resolver.py` | the names of the jobs |
+| `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_resolver.py` | the list of required jobs |
+| `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
+| `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
+| `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
+| `needs` | low_risk, reviewed_here | `nothing`, `own`, `posted` | `ci_resolver.py` | — |
+| `own_review` | same_head, given, approves | `pass`, `refuse_other_head`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | the output of the review |
+| `review_run` | same_head, succeeded, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head |
+| `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
+| `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
+| `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
+| `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
+| `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
+| `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
+| `after` | merged_before, push_covers, woken_by_review | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
+| `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
+| `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
+| `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
+| `change` | by_dependabot, one_commit, commit_counts, some_update_not_low, some_file, some_file_not_low | `low`, `not_low` | `ci_merge_policy.py` | — |
+| `admission` | by_dependabot, already_merged, may_merge, low_risk, settled | `not_dependabot`, `already_merged`, `held`, `low_risk`, `open_thread`, `review` | `ci_dependabot_review.py` | — |
+| `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_dependabot_review.py` | the commit of a tag |
+| `verdict` | some_blocker, approves | `approve`, `block` | `claude-dependabot-review/publish.py` | what the reviewer found |
+| `documentation_only` `part` | ends_badly, has_a_reserved_character, is_a_device | `portable`, `not_portable` | `ci_merge_policy.py` | the names that Windows reserves |
+| `path` | in_the_documentation, some_part_not_portable | `documentation`, `code` | `ci_merge_policy.py` | `docs_paths` of `ci.json` |
+| `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | the files of the pull request |
+| `main_evidence` `proof` | expired, of_main, of_this_repository, by_push, after_merge | `counts`, `passed_over` | `proof_record.py` | the artifacts of that name |
+| `work` | answered, found | `spared`, `done` | `proof_record.py` | — |
+| `job` | of_the_runner, succeeded | `counts`, `passed_over` | `tested_binary.py` | the jobs of a run |
+| `binary` | expired, of_pipeline, of_merged, by_push, by_workflow_run, of_this_repository, of_main, tested | `tested`, `untested`, `elsewhere`, `not_a_keeper`, `expired` | `tested_binary.py` | the artifacts of the commit |
+| `archive` | as_recorded, holds_it_alone | `whole`, `altered`, `other_content` | `tested_binary.py` | the digest that GitHub recorded |
+| `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
+| `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
+| `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
+| `job_retry` `job` | succeeded, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine | `done`, `waited`, `stopped`, `broken` | `ci_job_retry.py` | the annotation of the job |
+| `run` | swept_before, of_pull_request, on_open_pull, of_this_repository | `awaited`, `unwanted` | `ci_job_retry.py` | the head of a pull request |
+| `again` | some_stopped, several_stopped, some_broken, too_old, no_attempt_left | `nothing`, `person`, `all_failed`, `one_job` | `ci_job_retry.py` | 30 days and 50 attempts, GitHub's own |
+
+What is proved of them, for any number of runs, jobs, comments, threads, files, artifacts and tests:
+
+- **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
+  job is there once and succeeded. Each thread that a person of the repository opened is resolved, and nobody else can hold
+  a merge by opening one. What merges without a low risk was approved, by the review of this run or by a comment of Claude's
+  own account that links a review of this head. A missing part never merges.
+- **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
+  or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review is asked for exactly when it
+  is all that the merge lacks. An approval has no blocker, whatever the reviewer says.
+- **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows
+  can hold each part of its name. One path of code is enough for the three systems.
+- **The evidence of `main`.** A proof is spared exactly when an artifact of `main` of this repository says so, and never when
+  GitHub did not answer. A release takes a binary only from a run on `main` whose job tested it, and only as GitHub recorded
+  it.
+- **The tests.** If no log is short, the machines gave one result for each test of the workspace.
+- **The retry.** Nothing starts unless somebody waits for the run, one of its jobs had no machine, and GitHub still runs it.
+  The request for every failed job starts none that failed by itself. No stopped job is forgotten: if nothing is asked for a
+  run that somebody waits for, there is none.
+
+### The server (`src/decisions/`)
+
+| Program, section | Facts | Answers | Taken in | Input |
+| --- | --- | --- | --- | --- |
+| `paging` `entry` | is_first, fits | `placed`, `later` | `response_budget.rs` | the size of an entry |
+| `end` | some_left, engine_stopped | `more`, `last` | `response_budget.rs`, `query_handlers.rs` | the rows of the engine |
+| `source` | begins, some_kept, of_this_graph | `prepare`, `kept`, `missing`, `other_graph` | `prd_input/page.rs` | the artifact of the first page |
+| `prd_reference` `word` | verbatim, explicit, is_long_enough, is_empty, is_a_path, is_a_name | `skipped`, `plain`, `path`, `name`, `not_a_name` | `prd_input/references.rs` | the spelling of a name |
+| `path` | is_a_file, has_a_slash, one_file_has_the_name, several_files_have_the_name, is_a_directory | `file`, `named_file`, `directory`, `several_files`, `no_path` | `prd_input/paths.rs` | the files of the graph |
+| `scope` | is_a_file, is_a_directory, is_an_ending | `in_file`, `below`, `in_nothing`, `unbound` | `prd_input/paths.rs` | — |
+| `place` | is_qualified, has_several_own_files, has_an_own_file, text_has_several_files | `qualified`, `own_files`, `all_files`, `unsaid` | `prd_input/resolution.rs` | the sentence of a reference |
+| `owner` | some_owner, several_owners, one_constant, ends_with_its_name | `absent`, `unique`, `ambiguous` | `prd_input/resolution.rs` | the edges of the graph |
+| `reference` | unsaid, some_fits, several_fit, asks_for_owner, has_no_owner, has_one_owner | `declaration`, `constant`, `no_declaration`, `several_declarations`, `several_files` | `prd_input/resolution.rs` | the declarations of the graph |
+| `mode` | was_verbatim, was_exact, is_verbatim, is_exact | `raised`, `unchanged` | `prd_input/matching.rs` | — |
+| `prd_claim` `claim` | is_resolved, backticked, is_there_already | `resolved`, `by_name`, `by_file`, `unscored` | `prd_validator/verdict.rs` | what a text claims |
+| `name` | is_a_name, has_a_near_name, was_looked_up, is_known | `absent`, `unscored` | `prd_validator/verdict.rs` | the names of the graph |
+| `file` | names_a_file, has_no_parser, is_indexed | `hallucinated`, `no_parser`, `not_indexed` | `prd_validator/verdict.rs` | the coverage record |
+| `graph_boundary` `symbol` | is_dispatched, has_a_guessed_edge, is_called_openly, is_an_unread_file, has_a_twin | `exact`, `lower-bound` | `clustering/impact_reasons.rs` | the confidence of an edge |
+| `change` | some_symbol_is_lower, some_part_is_unread, base_is_lower | `exact`, `lower-bound` | `git_diff.rs`, `detect_changes_page.rs` | the hunks of a diff |
+| `impact` | is_lower, has_foreign_callers, is_covered | `exact`, `lower-bound` | `coverage_evidence.rs` | the coverage record |
+| `callers` | is_exact, some_caller | `exact`, `none_found`, `found_more_may_exist` | `impact.rs` | — |
+| `language_server` `wait` | says_its_state, some_work, some_work_is_open | `standstill`, `onset`, `quiet` | `lsp_client/readiness.rs` | the times, and what the server sends |
+| `end` | is_ready, says_its_state, some_work, some_work_is_open | `server_reported_quiescent`, `no_progress_reported`, `all_progress_ended`, `deadline_expired` | `lsp_client/readiness.rs` | — |
+| `next` | last_expired, one_before_expired | `ask`, `leave` | `lsp_resolver/pass.rs` | the time for one answer |
+| `report` | some_unlinked, some_linked_anyway | `merged`, `nothing_to_merge` | `lsp_coverage.rs` | — |
+| `git_history` `run` | may_continue, is_there, is_an_ancestor | `incremental`, `full` | `cochange.rs` | what git says of the last commit read |
+| `commit` | has_a_file, has_too_many | `outside`, `coupling`, `sweep` | `cochange.rs` | 20 files for a commit that couples them |
+| `pair` | is_frequent, is_strong, both_are_held | `tied`, `untied` | `cochange.rs` | the least counts of a coupling |
+| `parent` | child_is_new, parent_is_new, child_was_held, parent_was_held | `tied`, `untied` | `history/persist.rs` | the commits of the graph |
+| `file` | is_new, is_deleted | `added`, `deleted`, `modified` | `git_diff/parse.rs` | the header of a diff |
+| `symbol` | of_a_modified_file, has_a_changed_line | `whole`, `lines`, `untouched` | `git_diff.rs`, `history/mod.rs` | the lines of a symbol |
+| `source_file` `content` | was_read, is_too_large, is_text, is_prose | `text`, `mended`, `oversized`, `unreadable` | `indexer/source_text.rs` | the bytes of a file, 1 MiB for the parser |
+| `directory` | was_listed, is_the_root, is_closed_to_us | `entered`, `passed_over`, `fatal` | `indexer/walk.rs` | the error of the system |
+| `typescript` | is_oversized, is_an_unlisted_directory, is_known_by_name | `nothing`, `its_path`, `any_module` | `indexer/ts_import_coverage.rs` | the names of the files |
+| `python` | is_a_module, is_oversized, is_an_unlisted_directory | `nothing`, `its_path`, `any_module` | `indexer/python_import_coverage.rs` | the same |
+| `witness` | is_partial, some_gap_hides_any | `known`, `unknown` | both | — |
+
+What is proved of them, for any list, text, graph or history:
+
+- **The pages.** A page and what it leaves are the list, in its order. Each page holds one entry at least, so as many pages as
+  the list has entries are enough, and together they are the list. After the last one nothing is left. A later page is of
+  what the first one kept, never of a graph read again.
+- **A reference.** A proven one has one declaration where the text says, and no other. "No declaration" never stands for too
+  many. What is spelled as code is a path, a name, or said to be neither: it is never left out. A cited path that the graph
+  does not hold never widens the search.
+- **A claim of a PRD.** A blamed text has a claim that the graph lacks, and the graph was asked for it. A question that
+  failed blames nobody.
+- **The boundary of an answer.** `exact` for a change means that each of its symbols is exact, on both sides, and that every
+  part of the diff reached a symbol. A part found unread later gives the answer that it would have given at first.
+- **A language server.** "Ready" is what the server said. While it says that it loads, no short time ends the wait. A server
+  that no longer answers costs two requests, whatever the number of call sites; one that answers every other time is asked
+  about every site.
+- **The history.** After a run that reads the new commits only, the graph has the links that a run which reads them all
+  would write, and none twice. A symbol is left out only if its file still exists and no line of it changed.
+- **The sources.** Text is read as source only if it is the file itself. Files that are too large and directories that are
+  closed, however many, leave the imports of the others resolved, and each keeps its own path unsaid.
+
+## Rules that changed
+
+Putting a rule in a table asks for every combination. These had been left out, or were answered in silence.
+
+- **A language server that says it is not ready, and then stands still, ends as `deadline_expired`.** It ended as
+  `all_progress_ended`, which says that the loading was over (`a_server_that_says_it_is_not_ready_and_stands_still_has_expired`).
+- **The files of the graph that cannot be read are an error of `validate_prd_against_graph`.** They used to count as "no
+  file", and each claim about a file was then blamed or not scored.
+- **A commit of `git log` without its two dates is an error of the co-change pass.** The commit was skipped.
+- **The records of the proof are read by pages.** Only the first 30 artifacts of a name were looked at.
+- **The retry reads a job without a step,** which ended the program with an error of `jq`, and a head that is a commit and not
+  a branch.
+
+## What is not in a table
+
+- **A rule of one yes/no fact that has one use.** A table of two lines says no more than the condition: which entries of
+  `graph_cache` are surplus, the sizes that `artifact_unpack.rs` admits, whether `build-cache.yml` finds the key, whether the
+  epistemic of a context is a dispatch surface, the twins of a `cfg` in `name_lookup.rs`.
+- **An order of reasons.** `coverage_gap` in `git_diff.rs` and `missing_evidence_reason` give the first cause that
+  applies. Whether there is a cause is the decision, and it is in `graph_boundary`.
+- **Sums and counts,** such as `skipped_by_reason` or the time left before a deadline. What is done with them is decided by
+  a table.
+- **The manifest of an imported artifact.** Its check compares two lists of files for inclusion, and one name too many
+  refuses the import.
+
+## What was not chosen
+
+- **One table for the whole of a merge.** It would have more than thirty facts, and more lines than anybody can read. Each
+  step has its own, and the specification of each program joins its steps for the theorems (`merges` in `merge_gate`).
+- **The decisions of the CI in Rust,** next to those of the server. The jobs that take them run before anything is compiled,
+  and without a toolchain. They read a file with the standard library of Python.
+- **A generator run by the build.** The parts that repeat from program to program (the printing of a section, its reading)
+  were written by a script outside the repository, and are committed as they are. What is proved is what is read.
+
+## Results
+
+Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
+
+**The proof.** `bazel build //...` proved the twenty-five programs, each table is what its program prints, byte for byte, and
+the checker refused the five weakened sets at each of the 82 places that they name. The theorem of each new program took 24
+to 50 s in the slowest of its builds. The fifteen programs took 13 min of one processor in all, so about 4 min of the four
+of a runner. A weakened set of the twenty-five programs took 3 to 5 min.
+
+`scripts/ci_rattle.sh` did not run whole on the twenty-five: it proves Rattle's own libraries again, 29 min of the 32 that
+ADR-0062 measured, and this container has no disk left for a second build of them. From these parts the whole should take
+about 45 min here when nothing is kept. That is an estimate. The first run on `ubuntu-latest` will give the number.
+
+**The answers.** The tests that say which merge is made, held or refused, which job starts again and which test runs on which
+machine expect what they expected before, except for the rules listed above. Some of them read the source of the resolver, or
+knew a held merge by the first words of its message. They now call the function, read the table, and look at the type of the
+error.
+
+## Consequences
+
+- A change of one of these rules starts in `rattle/`: specification, code, theorems, then the printed table. An edit of a
+  table alone is refused by the stage, and so is a table without a program.
+- The stage has two and a half times the programs of ADR-0062 to prove when one of its inputs changes. It runs beside the
+  tests, in its own job, and only then: a run on `main` that proved the same files spares it.
+- `scripts/decisions/` is an input of the merge. The resolver reads it from `main`, like its own programs, and never from the
+  pull request.
+- The proof says nothing of the inputs. If GitHub says that a job succeeded, or the parser that a name is a function, the
+  table takes it as given.
+
+**Rollback:** revert the pull request. The tables and the callers change together, and nothing outside this repository reads
+them.

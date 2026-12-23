@@ -32,8 +32,8 @@ exploit is now rejected.
 | Cypher injection when inserting edges | Centralized `cypher_str()` escaping (`\` first, then `'`); hot read lookups bind values as parameters (0.12.0) |
 | Git argument injection | `validate_git_ref` rejects `--`, newlines and NUL, and a `--` separator precedes refs |
 | Arbitrary binary execution through `lsp_command` | Allowlist of bare names: `rust-analyzer`, `pyright`, `pyright-langserver`, `typescript-language-server` |
-| Symlink traversal | `fs::symlink_metadata` plus a maximum walk depth |
-| Resource exhaustion | One file at a time: a file past `MAX_PARSE_BYTES` keeps its node and is named in the coverage report, not read; a directory deeper than `MAX_DEPTH = 64` is named, not entered. The number of files and their total size have no bound: the operator chose the repository, and the work follows its size (ADR-0061) |
+| Symlink traversal | `fs::symlink_metadata`: no link is followed, so the walk stays in the repository and ends |
+| Resource exhaustion | One file at a time: a file past `MAX_PARSE_BYTES` keeps its node and is named in the coverage report, not read. The number of files, their total size and the depth of the directories have no bound: the operator chose the repository, and the work follows its size (ADR-0061) |
 | Decompression bomb in a committed artifact | `AP_ARTIFACT_MAX_BYTES` (4 GiB unless the operator sets it) bounds what `graph.zst` may expand to; past it the import is refused by name and the index is built from the sources |
 | Forged file manifest in a committed artifact | An import whose manifest names a file that its own graph does not hold is refused (ADR-0061) |
 | Pathological parser input | A 5-second parse deadline per file (`PARSE_TIMEOUT_MICROS`) and `MAX_PARSE_BYTES` = 1 MiB |
