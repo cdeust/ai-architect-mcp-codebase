@@ -1,0 +1,156 @@
+-- How the complexity of a function is counted, and when it is too high.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.complexity.types use
+    Branch, Child, Deepen, Descent, Enter, Follow, Measures, Nest, Node, Over, Pass, Size, Skip,
+    Step, Within
+from native.Bool use ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+
+-- What a node adds is what the first of its kinds says, from the one that weighs most.
+abbrev pub node : Node → Step
+node it =
+    cond it.is_function Enter
+      (cond it.nesting_branch Nest
+        (cond it.flat_branch Branch
+          (cond it.logical_operator Branch (cond it.nested_function Deepen Pass))))
+
+-- A definition right below the node may be the function that is measured, in a wrapper such as a
+-- decorator.
+abbrev pub child : Child → Descent
+child it = cond it.standalone_function (cond it.below_function Follow Skip) Follow
+
+-- One measure over its threshold is enough.
+abbrev pub function : Measures → Size
+function it =
+    cond it.cyclomatic_over Over
+      (cond it.cognitive_over Over (cond it.nesting_over Over (cond it.lines_over Over Within)))
+
+abbrev pub adds_a_path : Step → Bool
+adds_a_path Enter = false
+adds_a_path Nest = true
+adds_a_path Branch = true
+adds_a_path Deepen = false
+adds_a_path Pass = false
+
+abbrev pub goes_deeper : Step → Bool
+goes_deeper Enter = false
+goes_deeper Nest = true
+goes_deeper Branch = false
+goes_deeper Deepen = true
+goes_deeper Pass = false
+
+-- What is measured of a function, and what is allowed.
+pub record Counts : Type 0 where
+  pub cyclomatic : ℕ
+  pub cognitive : ℕ
+  pub nesting : ℕ
+  pub lines : ℕ
+
+abbrev pub over : (thresholds measured : Counts) → Measures
+over thresholds measured = record {
+  cyclomatic_over = ltb thresholds.cyclomatic measured.cyclomatic;
+  cognitive_over = ltb thresholds.cognitive measured.cognitive;
+  nesting_over = ltb thresholds.nesting measured.nesting;
+  lines_over = ltb thresholds.lines measured.lines;
+}
+
+abbrev pub is_over_threshold : (thresholds measured : Counts) → Bool
+is_over_threshold thresholds measured = elim (function (over thresholds measured)) [ Over ↦ true | Within ↦ false ]
+
+abbrev pub ExceedsOne : (thresholds measured : Counts) → Type 0
+ExceedsOne thresholds measured =
+    (thresholds.cyclomatic < measured.cyclomatic) ⊎ (thresholds.cognitive < measured.cognitive)
+    ⊎ (thresholds.nesting < measured.nesting) ⊎ (thresholds.lines < measured.lines)
+
+-- ---- The table
+
+abbrev pub step_name : Step → List ℕ
+step_name Enter = ascii "enter"
+step_name Nest = ascii "nest"
+step_name Branch = ascii "branch"
+step_name Deepen = ascii "deepen"
+step_name Pass = ascii "pass"
+
+abbrev pub descent_name : Descent → List ℕ
+descent_name Follow = ascii "follow"
+descent_name Skip = ascii "skip"
+
+abbrev pub size_name : Size → List ℕ
+size_name Over = ascii "over"
+size_name Within = ascii "within"
+
+abbrev pub node_cells : Node → List Bool
+node_cells it =
+    [ it.is_function, it.nesting_branch, it.flat_branch, it.logical_operator, it.nested_function
+      ]
+
+abbrev pub node_of : (cells : List Bool) → Node
+node_of cells = record {
+  is_function = get_or cells 0 false;
+  nesting_branch = get_or cells 1 false;
+  flat_branch = get_or cells 2 false;
+  logical_operator = get_or cells 3 false;
+  nested_function = get_or cells 4 false;
+}
+
+abbrev pub node_answer : (cells : List Bool) → List ℕ
+node_answer cells = step_name (node (node_of cells))
+
+abbrev pub node_section : Section
+node_section = record {
+  name = ascii "node\t";
+  title = ascii "is_function\tnesting_branch\tflat_branch\tlogical_operator\tnested_function\tstep";
+  columns = 5;
+  answer = node_answer;
+}
+
+abbrev pub child_cells : Child → List Bool
+child_cells it = [ it.below_function, it.standalone_function ]
+
+abbrev pub child_of : (cells : List Bool) → Child
+child_of cells = record {
+  below_function = get_or cells 0 false;
+  standalone_function = get_or cells 1 false;
+}
+
+abbrev pub child_answer : (cells : List Bool) → List ℕ
+child_answer cells = descent_name (child (child_of cells))
+
+abbrev pub child_section : Section
+child_section = record {
+  name = ascii "child\t";
+  title = ascii "below_function\tstandalone_function\tdescent";
+  columns = 2;
+  answer = child_answer;
+}
+
+abbrev pub function_cells : Measures → List Bool
+function_cells it = [ it.cyclomatic_over, it.cognitive_over, it.nesting_over, it.lines_over ]
+
+abbrev pub function_of : (cells : List Bool) → Measures
+function_of cells = record {
+  cyclomatic_over = get_or cells 0 false;
+  cognitive_over = get_or cells 1 false;
+  nesting_over = get_or cells 2 false;
+  lines_over = get_or cells 3 false;
+}
+
+abbrev pub function_answer : (cells : List Bool) → List ℕ
+function_answer cells = size_name (function (function_of cells))
+
+abbrev pub function_section : Section
+function_section = record {
+  name = ascii "function\t";
+  title = ascii "cyclomatic_over\tcognitive_over\tnesting_over\tlines_over\tsize";
+  columns = 4;
+  answer = function_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ node_section, child_section, function_section ]

@@ -1,0 +1,127 @@
+-- What the decisions guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
+from Rattle.cloned.specs use
+    IsIn, Span, copies, ends, group, has_several, inside, is_outside, limits, overlap, reports
+from Rattle.cloned.types use Apart, Covered, Inside, Outside, Report, Reported, Shared, Single
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use somewhere_is_found
+from native.Bool use eqb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+shared_meets : (first second : Span)
+    → overlap (ends first second) ≡ Shared
+    → (first.file ≡ second.file) × (first.start < second.end) × (second.start < first.end)
+shared_meets first second shared =
+    grind_qf (eqb-eq-true_iff first.file second.file, ltb-eq-true_iff first.start second.end,
+      ltb-eq-true_iff second.start first.end)
+
+-- Two spans that are found to share code have a place in common.
+pub shared_has_a_place : (first second : Span)
+    → first.start < first.end
+    → second.start < second.end
+    → overlap (ends first second) ≡ Shared
+    → (at : ℕ) × IsIn first first.file at × IsIn second first.file at
+shared_has_a_place first second some other shared =
+    by_later (ltb first.start second.start) refl (shared_meets first second shared) where
+  by_later : (is_second_later : Bool)
+      → ltb first.start second.start ≡ is_second_later
+      → (first.file ≡ second.file) × (first.start < second.end) × (second.start < first.end)
+      → (at : ℕ) × IsIn first first.file at × IsIn second first.file at
+  by_later true later (same, before, after) =
+      let starts = (ltb-eq-true_iff first.start second.start).0 later in
+      (second.start, (refl, omega, after), (sym same, omega, other))
+  by_later false later (same, before, after) =
+      let starts = (ltb-eq-false_iff first.start second.start).0 later in
+      (first.start, (refl, omega, some), (sym same, starts, before))
+
+-- Two that are found apart have none.
+pub apart_has_no_place : (first second : Span) (file at : ℕ)
+    → overlap (ends first second) ≡ Apart
+    → IsIn first file at
+    → IsIn second file at
+    → ⊥
+apart_has_no_place first second file at apart in_first in_second =
+    grind_qf (eqb-eq-true_iff first.file second.file, ltb-eq-true_iff first.start second.end,
+      ltb-eq-true_iff second.start first.end)
+
+-- A span that is found inside another has all of its code there,
+pub inside_is_all_there : (span other : Span) (file at : ℕ)
+    → inside (limits span other) ≡ Inside
+    → IsIn span file at
+    → IsIn other file at
+inside_is_all_there span other file at is there =
+    grind_qf (eqb-eq-true_iff span.file other.file, ltb-eq-false_iff span.start other.start,
+      ltb-eq-false_iff other.end span.end)
+
+leaves_by_the_end : (span other : Span)
+    → span.file ≡ other.file
+    → ltb span.start other.start ≡ false
+    → inside (limits span other) ≡ Outside
+    → other.end < span.end
+leaves_by_the_end span other same early is =
+    grind_qf (eqb-eq-true_iff span.file other.file, ltb-eq-true_iff other.end span.end)
+
+-- and one that is found outside has some that isn't.
+pub outside_is_not_all_there : (span other : Span)
+    → span.start < span.end
+    → inside (limits span other) ≡ Outside
+    → (at : ℕ) × IsIn span span.file at × (IsIn other span.file at → ⊥)
+outside_is_not_all_there span other some is =
+    by_early (ltb span.start other.start) refl where
+  by_early : (is_early : Bool)
+      → ltb span.start other.start ≡ is_early
+      → (at : ℕ) × IsIn span span.file at × (IsIn other span.file at → ⊥)
+  by_early true early =
+      let before = (ltb-eq-true_iff span.start other.start).0 early in
+      (span.start, (refl, omega, some), λ there. omega (before, there.1))
+  by_early false early =
+      (span.end - 1, (refl, omega, omega), λ there.
+        let elsewhere : (span.file ≡ other.file) → other.end < span.end =
+          λ same. leaves_by_the_end span other same early is in
+        omega (elsewhere (sym there.0), there.2))
+
+-- The fact, over any number of groups: something is reported exactly when some shape has several copies left by `keep`. What
+-- is left out for being covered never leaves the report empty.
+pub reported_is_some_shape : (groups : List (List Span))
+    → reports [] groups ≡ true
+    → Somewhere has_several groups
+reported_is_some_shape groups is = by_groups [] groups is where
+  by_groups : (reported : List Span) (groups : List (List Span))
+      → reports reported groups ≡ true
+      → Somewhere has_several groups
+  by_groups reported [] is = absurd (false≢true is)
+  by_groups reported (first ∷ later) is =
+      by_first (group (copies reported first)) refl is (by_groups reported later) where
+    by_first : (report : Report)
+        → group (copies reported first) ≡ report
+        → reports reported (first ∷ later) ≡ true
+        → (reports reported later ≡ true → Somewhere has_several later)
+        → (has_several first ≡ true) ⊎ Somewhere has_several later
+    by_first Reported it _ _ = inl (grind_qf)
+    by_first Covered it is rest = inr (rest grind_qf)
+    by_first Single it is rest = inr (rest grind_qf)
+
+nothing_covers : (group : List Span)
+    → has_several group ≡ true
+    → is_over 0 (each (is_outside []) group) ≡ true
+nothing_covers [] is = absurd (false≢true is)
+nothing_covers (span ∷ others) _ = somewhere_is_found (is_outside []) (span ∷ others) (inl refl)
+
+pub some_shape_is_reported : (groups : List (List Span))
+    → Somewhere has_several groups
+    → reports [] groups ≡ true
+some_shape_is_reported [] none = absurd none
+some_shape_is_reported (first ∷ later) some =
+    by_first (has_several first) refl some (some_shape_is_reported later) where
+  by_first : (several : Bool)
+      → has_several first ≡ several
+      → (has_several first ≡ true) ⊎ Somewhere has_several later
+      → (Somewhere has_several later → reports [] later ≡ true)
+      → reports [] (first ∷ later) ≡ true
+  by_first true is _ _ = grind_qf (nothing_covers first is)
+  by_first false is (inl is_not) _ = absurd (false≢true (sym is ∙ is_not))
+  by_first false is (inr others) rest = grind_qf (rest others)

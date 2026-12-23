@@ -1,0 +1,30 @@
+-- What the decision guarantees. The build fails if an edit of `specs.scope` breaks one of these.
+
+from Rattle.change_scope.specs use scope
+from Rattle.change_scope.types use ByDiff, ByRefs, Incomplete, Selectors
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+-- The scope is incomplete exactly when the caller gave no selector.
+pub incomplete_without_selector : (it : Selectors)
+    → scope it ≡ Incomplete
+    → (it.diff_given ≡ false) × (it.base_given ≡ false) × (it.head_given ≡ false)
+incomplete_without_selector it is = grind_qf
+
+pub no_selector_is_incomplete : (it : Selectors)
+    → it.diff_given ≡ false
+    → it.base_given ≡ false
+    → it.head_given ≡ false
+    → scope it ≡ Incomplete
+no_selector_is_incomplete it diff base head = grind_qf
+
+-- The server reads the one selector that it takes, and it takes no part of one.
+pub by_diff_has_only_a_diff : (it : Selectors)
+    → scope it ≡ ByDiff
+    → (it.diff_given ≡ true) × (it.base_given ≡ false) × (it.head_given ≡ false)
+by_diff_has_only_a_diff it is = grind_qf
+
+pub by_refs_has_both_refs : (it : Selectors)
+    → scope it ≡ ByRefs
+    → (it.diff_given ≡ false) × (it.base_given ≡ true) × (it.head_given ≡ true)
+by_refs_has_both_refs it is = grind_qf

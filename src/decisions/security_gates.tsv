@@ -1,0 +1,40 @@
+auth_critical_touch	shares_community	finding
+auth_critical_touch	0	none
+auth_critical_touch	1	critical
+unsafe_symbol	language_checked	marks_recorded	callable	marked_unsafe	finding
+unsafe_symbol	0	0	0	0	info:language_not_checked
+unsafe_symbol	0	0	0	1	info:language_not_checked
+unsafe_symbol	0	0	1	0	info:language_not_checked
+unsafe_symbol	0	0	1	1	info:language_not_checked
+unsafe_symbol	0	1	0	0	info:language_not_checked
+unsafe_symbol	0	1	0	1	info:language_not_checked
+unsafe_symbol	0	1	1	0	info:language_not_checked
+unsafe_symbol	0	1	1	1	info:language_not_checked
+unsafe_symbol	1	0	0	0	info:marks_not_recorded
+unsafe_symbol	1	0	0	1	info:marks_not_recorded
+unsafe_symbol	1	0	1	0	info:marks_not_recorded
+unsafe_symbol	1	0	1	1	info:marks_not_recorded
+unsafe_symbol	1	1	0	0	info:not_callable
+unsafe_symbol	1	1	0	1	info:not_callable
+unsafe_symbol	1	1	1	0	none
+unsafe_symbol	1	1	1	1	critical
+public_api_change	declared_pub	defined_by_file	finding
+public_api_change	0	0	none
+public_api_change	0	1	none
+public_api_change	1	0	none
+public_api_change	1	1	warning
+unresolved_imports	file_known	some_unresolved	several_unresolved	finding
+unresolved_imports	0	0	0	info:file_unknown
+unresolved_imports	0	0	1	info:file_unknown
+unresolved_imports	0	1	0	info:file_unknown
+unresolved_imports	0	1	1	info:file_unknown
+unresolved_imports	1	0	0	none
+unresolved_imports	1	0	1	critical
+unresolved_imports	1	1	0	warning
+unresolved_imports	1	1	1	critical
+test_coverage_gap	reached_by_test	finding
+test_coverage_gap	0	warning
+test_coverage_gap	1	none
+input_unresolved	found	finding
+input_unresolved	0	warning
+input_unresolved	1	none

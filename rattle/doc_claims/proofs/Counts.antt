@@ -1,0 +1,69 @@
+-- What a ruling on a count means, over all numbers.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.doc_claims.specs use Claimed, IsTrueOf, count, shape, total, variants
+from Rattle.doc_claims.types use Contradicted, Supported
+from std.Path use ◌≡◌
+
+-- ---- Tests and proofs
+-- The graph can lack some, so that as many as surely run, or any number more, may be there.
+
+pub contradicted_count_is_never_true : (claimed : Claimed) (surely_run declared there : ℕ)
+    → count (total claimed surely_run declared) ≡ Contradicted
+    → surely_run ≤ there
+    → IsTrueOf claimed there
+    → ⊥
+contradicted_count_is_never_true claimed surely_run declared there is enough true_of = grind_qf
+
+pub count_never_true_is_contradicted : (claimed : Claimed) (surely_run declared : ℕ)
+    → ((there : ℕ) → surely_run ≤ there → IsTrueOf claimed there → ⊥)
+    → count (total claimed surely_run declared) ≡ Contradicted
+count_never_true_is_contradicted claimed surely_run declared never =
+    grind_qf (never claimed.number, never (claimed.number + surely_run))
+
+-- A count is supported exactly when it is true of whatever part of the declared ones runs.
+pub supported_count_is_true : (claimed : Claimed) (surely_run declared there : ℕ)
+    → count (total claimed surely_run declared) ≡ Supported
+    → surely_run ≤ there
+    → there ≤ declared
+    → IsTrueOf claimed there
+supported_count_is_true claimed surely_run declared there is enough most = grind_qf
+
+pub count_always_true_is_supported : (claimed : Claimed) (surely_run declared : ℕ)
+    → surely_run ≤ declared
+    → ((there : ℕ) → surely_run ≤ there → there ≤ declared → IsTrueOf claimed there)
+    → count (total claimed surely_run declared) ≡ Supported
+count_always_true_is_supported claimed surely_run declared part always =
+    grind_qf (always surely_run, always declared)
+
+-- ---- Variants
+-- Each build has those that every build has, and no more than are declared.
+
+pub contradicted_variants_are_never_true : (claimed : Claimed) (in_every_build declared there : ℕ)
+    → variants (shape claimed in_every_build declared) ≡ Contradicted
+    → in_every_build ≤ there
+    → there ≤ declared
+    → IsTrueOf claimed there
+    → ⊥
+contradicted_variants_are_never_true claimed in_every_build declared there is least most true_of = grind_qf
+
+pub variants_never_true_are_contradicted : (claimed : Claimed) (in_every_build declared : ℕ)
+    → in_every_build ≤ declared
+    → ((there : ℕ) → in_every_build ≤ there → there ≤ declared → IsTrueOf claimed there → ⊥)
+    → variants (shape claimed in_every_build declared) ≡ Contradicted
+variants_never_true_are_contradicted claimed in_every_build declared part never =
+    grind_qf (never claimed.number, never declared)
+
+pub supported_variants_are_true : (claimed : Claimed) (in_every_build declared there : ℕ)
+    → variants (shape claimed in_every_build declared) ≡ Supported
+    → in_every_build ≤ there
+    → there ≤ declared
+    → IsTrueOf claimed there
+supported_variants_are_true claimed in_every_build declared there is least most = grind_qf
+
+pub variants_always_true_are_supported : (claimed : Claimed) (in_every_build declared : ℕ)
+    → in_every_build ≤ declared
+    → ((there : ℕ) → in_every_build ≤ there → there ≤ declared → IsTrueOf claimed there)
+    → variants (shape claimed in_every_build declared) ≡ Supported
+variants_always_true_are_supported claimed in_every_build declared part always =
+    grind_qf (always in_every_build, always declared)

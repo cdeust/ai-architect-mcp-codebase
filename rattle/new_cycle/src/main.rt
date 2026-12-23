@@ -1,0 +1,274 @@
+//! Whether the components that the server found in a graph are its cycles, and which of them the change brought,
+//! decided for every combination.
+//!
+//! The search itself is not proved, and doesn't have to be. It hands over a certificate: the number of each
+//! node's component, and for each component two trees over its nodes, one that leads from a root to every node
+//! and one that leads from every node back to it. `edge` checks one edge of the graph against it and `node` one
+//! node, so that the check takes time and room in proportion to the graph. `proofs/OneWay.antt` and
+//! `proofs/Mutual.antt` prove of a graph of any size that if every edge and every node passes, two nodes have the
+//! same component exactly when each can be reached from the other.
+//!
+//! `cycle` then says what one component is. All three are proved to be what `specs` says, and `main` is proved to
+//! write `specs.table` and nothing else. `src/decisions/new_cycle.tsv` is that output, and the server reads each
+//! decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What an edge does, by the numbers of the components of its ends.
+#[derive(Clone, Copy)]
+pub enum Direction {
+    /// It stays in one component.
+    Within,
+    /// It goes to a component with a lower number, so that no edge comes back.
+    Down,
+    /// It goes up: the certificate is wrong.
+    Wrong,
+}
+
+/// How a node hangs on the two trees of its component.
+#[derive(Clone, Copy)]
+pub enum Link {
+    Joined,
+    /// A tree doesn't reach it: the certificate is wrong.
+    Loose,
+}
+
+/// What a component is to the comparison of two graphs.
+#[derive(Clone, Copy)]
+pub enum Cycle {
+    /// One node, with no edge to itself: no cycle.
+    Open,
+    /// One node with an edge to itself, which is no dependency between two symbols.
+    SelfEdge,
+    /// The same nodes were a cycle before the change.
+    Known,
+    /// A cycle of several nodes, which were not one before.
+    New,
+}
+
+/// How the components of an edge's ends compare.
+#[derive(Clone, Copy)]
+pub struct Ends {
+    same_component: bool,
+    /// The component that it enters has a lower number than the one that it leaves.
+    goes_down: bool,
+}
+
+#[total]
+pub fn edge(it: Ends) -> Direction
+    ensures { result ≡ specs.edge it }
+{
+    if it.same_component {
+        return Direction::Within;
+    }
+    if it.goes_down { Direction::Down } else { Direction::Wrong }
+}
+
+/// What the two trees say of one node.
+#[derive(Clone, Copy)]
+pub struct Place {
+    /// It is the root of its component.
+    is_root: bool,
+    /// The graph has the edge by which the first tree enters it.
+    has_edge_in: bool,
+    /// That edge begins in its component.
+    same_component_in: bool,
+    /// That edge begins at a node that the tree reaches in fewer steps.
+    nearer_in: bool,
+    /// The graph has the edge by which the second tree leaves it.
+    has_edge_out: bool,
+    same_component_out: bool,
+    /// That edge ends at a node that has fewer steps left to the root.
+    nearer_out: bool,
+}
+
+#[total]
+pub fn node(it: Place) -> Link
+    ensures { result ≡ specs.node it }
+{
+    if it.is_root {
+        return Link::Joined;
+    }
+    if it.has_edge_in && it.same_component_in && it.nearer_in
+        && it.has_edge_out && it.same_component_out && it.nearer_out
+    {
+        return Link::Joined;
+    }
+    Link::Loose
+}
+
+/// What is known of one component.
+#[derive(Clone, Copy)]
+pub struct Component {
+    several_nodes: bool,
+    /// Its only node has an edge to itself.
+    self_edge: bool,
+    /// The graph before the change has a component of the same nodes.
+    known_before: bool,
+}
+
+#[total]
+pub fn cycle(it: Component) -> Cycle
+    ensures { result ≡ specs.cycle it }
+{
+    if it.several_nodes {
+        return if it.known_before { Cycle::Known } else { Cycle::New };
+    }
+    if it.self_edge { Cycle::SelfEdge } else { Cycle::Open }
+}
+
+#[total]
+fn direction_name(it: Direction) -> &'static str
+    ensures { result.now ≡ specs.direction_name it }
+{
+    match it {
+        Direction::Within => "within",
+        Direction::Down => "down",
+        Direction::Wrong => "wrong",
+    }
+}
+
+#[total]
+fn link_name(it: Link) -> &'static str
+    ensures { result.now ≡ specs.link_name it }
+{
+    match it {
+        Link::Joined => "joined",
+        Link::Loose => "loose",
+    }
+}
+
+#[total]
+fn cycle_name(it: Cycle) -> &'static str
+    ensures { result.now ≡ specs.cycle_name it }
+{
+    match it {
+        Cycle::Open => "open",
+        Cycle::SelfEdge => "self_edge",
+        Cycle::Known => "known",
+        Cycle::New => "new",
+    }
+}
+
+struct EndsTable;
+
+impl Decision for EndsTable {
+    ghost name = { specs.edge_section.name };
+    ghost title = { specs.edge_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.edge_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "edge\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_component\tgoes_down\tdirection"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        direction_name(edge(Ends {
+            same_component: cells[0],
+            goes_down: cells[1],
+        }))
+    }
+}
+
+struct PlaceTable;
+
+impl Decision for PlaceTable {
+    ghost name = { specs.node_section.name };
+    ghost title = { specs.node_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.node_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "node\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_root\thas_edge_in\tsame_component_in\tnearer_in\thas_edge_out\tsame_component_out\tnearer_out\tlink"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        link_name(node(Place {
+            is_root: cells[0],
+            has_edge_in: cells[1],
+            same_component_in: cells[2],
+            nearer_in: cells[3],
+            has_edge_out: cells[4],
+            same_component_out: cells[5],
+            nearer_out: cells[6],
+        }))
+    }
+}
+
+struct ComponentTable;
+
+impl Decision for ComponentTable {
+    ghost name = { specs.cycle_section.name };
+    ghost title = { specs.cycle_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.cycle_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "cycle\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "several_nodes\tself_edge\tknown_before\tcycle"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        cycle_name(cycle(Component {
+            several_nodes: cells[0],
+            self_edge: cells[1],
+            known_before: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<EndsTable>(&mut text);
+    push_table::<PlaceTable>(&mut text);
+    push_table::<ComponentTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

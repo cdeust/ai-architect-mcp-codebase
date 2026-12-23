@@ -1,0 +1,47 @@
+-- What the decision guarantees. The build fails if an edit of `specs.reference` breaks one of these.
+
+from Rattle.dangling_reference.specs use is_dangling, reference
+from Rattle.dangling_reference.types use Dangling, Edge, Ignored
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List
+from std.Path use ◌≡◌
+
+-- An edge dangles exactly when it counts and no node has its target's name.
+pub dangles_only_without_target : (it : Edge)
+    → is_dangling it ≡ true
+    → (it.compared_kinds ≡ true) × (it.source_named ≡ true) × (it.target_named ≡ true)
+      × (it.target_present ≡ false)
+dangles_only_without_target it dangles = grind_qf
+
+pub without_target_dangles : (it : Edge)
+    → it.compared_kinds ≡ true
+    → it.source_named ≡ true
+    → it.target_named ≡ true
+    → it.target_present ≡ false
+    → is_dangling it ≡ true
+without_target_dangles it kinds source target absent = grind_qf
+
+-- An edge is ignored for what it is, never for what its target is: the server reads the edges first.
+pub ignored_whatever_the_target : (it another : Edge)
+    → it.compared_kinds ≡ another.compared_kinds
+    → it.source_named ≡ another.source_named
+    → it.target_named ≡ another.target_named
+    → reference it ≡ Ignored
+    → reference another ≡ Ignored
+ignored_whatever_the_target it another kinds source target ignored = grind_qf
+
+pub other_kinds_are_ignored : (it : Edge) → it.compared_kinds ≡ false → reference it ≡ Ignored
+other_kinds_are_ignored it kinds = grind_qf
+
+-- The fact, over any number of edges: it is found exactly when some edge dangles.
+pub found_is_some_edge : (edges : List Edge)
+    → is_over 0 (each is_dangling edges) ≡ true
+    → Somewhere is_dangling edges
+found_is_some_edge = found_somewhere is_dangling
+
+pub some_edge_is_found : (edges : List Edge)
+    → Somewhere is_dangling edges
+    → is_over 0 (each is_dangling edges) ≡ true
+some_edge_is_found = somewhere_is_found is_dangling

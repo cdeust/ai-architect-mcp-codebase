@@ -1,0 +1,54 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.dead_symbol.specs use
+    access_name, declaration, declaration_cells, declaration_of, declaration_section, life_name,
+    symbol, symbol_cells, symbol_of, symbol_section, table
+from Rattle.dead_symbol.types use
+    Access, Alive, Dead, Declaration, Ignored, Life, Private, Reachable, Suppressed, Symbol
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+access_name_fits : (it : Access) → is_in_line (access_name it) ≡ true
+access_name_fits Reachable = refl
+access_name_fits Private = refl
+
+life_name_fits : (it : Life) → is_in_line (life_name it) ≡ true
+life_name_fits Ignored = refl
+life_name_fits Alive = refl
+life_name_fits Suppressed = refl
+life_name_fits Dead = refl
+
+declaration_fits : Fits declaration_section
+declaration_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      access_name_fits (declaration (declaration_of cells)))
+
+symbol_fits : Fits symbol_section
+symbol_fits = (refl, refl, refl, λ (cells : List Bool). life_name_fits (symbol (symbol_of cells)))
+
+pub reads_declaration : (it : Declaration)
+    → read declaration_section.name (declaration_cells it) table
+      ≡ some (access_name (declaration it))
+reads_declaration it =
+    reads_back
+      []
+      declaration_section
+      [ symbol_section ]
+      (declaration_cells it)
+      tt
+      declaration_fits refl
+
+pub reads_symbol : (it : Symbol)
+    → read symbol_section.name (symbol_cells it) table ≡ some (life_name (symbol it))
+reads_symbol it =
+    reads_back
+      [ declaration_section ]
+      symbol_section
+      []
+      (symbol_cells it)
+      ((refl, declaration_fits), tt)
+      symbol_fits refl

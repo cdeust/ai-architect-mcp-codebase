@@ -1,0 +1,17 @@
+compared_kinds	source_named	target_named	target_present	reference
+0	0	0	0	ignored
+0	0	0	1	ignored
+0	0	1	0	ignored
+0	0	1	1	ignored
+0	1	0	0	ignored
+0	1	0	1	ignored
+0	1	1	0	ignored
+0	1	1	1	ignored
+1	0	0	0	ignored
+1	0	0	1	ignored
+1	0	1	0	ignored
+1	0	1	1	ignored
+1	1	0	0	ignored
+1	1	0	1	ignored
+1	1	1	0	dangling
+1	1	1	1	whole

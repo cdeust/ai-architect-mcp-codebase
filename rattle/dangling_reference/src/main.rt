@@ -1,0 +1,104 @@
+//! Whether an edge of the graph after the change has lost its target, decided for every combination of what the
+//! graph says of the edge.
+//!
+//! `reference` is proved to be `specs.reference`. `proofs/Properties.antt` says what it amounts to over a graph
+//! of any size: the fact `dangling_reference` holds exactly when some edge names a target that no node has.
+//! `main` is proved to write `specs.table` and nothing else. `src/decisions/dangling_reference.tsv` is that
+//! output, and the server reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the edge is to the comparison of two graphs.
+#[derive(Clone, Copy)]
+pub enum Reference {
+    /// The comparison doesn't read it.
+    Ignored,
+    Whole,
+    /// Its target is named, and no node has that name.
+    Dangling,
+}
+
+/// What the graph says of one edge.
+#[derive(Clone, Copy)]
+pub struct Edge {
+    /// Both ends are of kinds that the comparison follows from one graph to the next.
+    compared_kinds: bool,
+    source_named: bool,
+    target_named: bool,
+    /// A node of the graph has the target's name.
+    target_present: bool,
+}
+
+#[total]
+pub fn reference(it: Edge) -> Reference
+    ensures { result ≡ specs.reference it }
+{
+    if !it.compared_kinds || !it.source_named || !it.target_named {
+        return Reference::Ignored;
+    }
+    if it.target_present { Reference::Whole } else { Reference::Dangling }
+}
+
+#[total]
+fn reference_name(it: Reference) -> &'static str
+    ensures { result.now ≡ specs.reference_name it }
+{
+    match it {
+        Reference::Ignored => "ignored",
+        Reference::Whole => "whole",
+        Reference::Dangling => "dangling",
+    }
+}
+
+struct EdgeTable;
+
+impl Decision for EdgeTable {
+    ghost name = { specs.reference_section.name };
+    ghost title = { specs.reference_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.reference_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        ""
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "compared_kinds\tsource_named\ttarget_named\ttarget_present\treference"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reference_name(reference(Edge {
+            compared_kinds: cells[0],
+            source_named: cells[1],
+            target_named: cells[2],
+            target_present: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<EdgeTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

@@ -1,0 +1,139 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.security_gates.specs use
+    auth_critical_touch, auth_critical_touch_cells, auth_critical_touch_of,
+    auth_critical_touch_section, finding_name, input_unresolved, input_unresolved_cells,
+    input_unresolved_of, input_unresolved_section, public_api_change, public_api_change_cells,
+    public_api_change_of, public_api_change_section, table, test_coverage_gap,
+    test_coverage_gap_cells, test_coverage_gap_of, test_coverage_gap_section,
+    unresolved_imports, unresolved_imports_cells, unresolved_imports_of,
+    unresolved_imports_section, unsafe_symbol, unsafe_symbol_cells, unsafe_symbol_of,
+    unsafe_symbol_section
+from Rattle.security_gates.types use
+    Coverage, Critical, FileUnknown, Finding, Imports, Input, LanguageNotChecked, Marks,
+    MarksNotRecorded, Neighbours, NotCallable, Nothing, Surface, Warning
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+finding_name_fits : (it : Finding) → is_in_line (finding_name it) ≡ true
+finding_name_fits Nothing = refl
+finding_name_fits LanguageNotChecked = refl
+finding_name_fits MarksNotRecorded = refl
+finding_name_fits NotCallable = refl
+finding_name_fits FileUnknown = refl
+finding_name_fits Warning = refl
+finding_name_fits Critical = refl
+
+auth_critical_touch_fits : Fits auth_critical_touch_section
+auth_critical_touch_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (auth_critical_touch (auth_critical_touch_of cells)))
+
+unsafe_symbol_fits : Fits unsafe_symbol_section
+unsafe_symbol_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (unsafe_symbol (unsafe_symbol_of cells)))
+
+public_api_change_fits : Fits public_api_change_section
+public_api_change_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (public_api_change (public_api_change_of cells)))
+
+unresolved_imports_fits : Fits unresolved_imports_section
+unresolved_imports_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (unresolved_imports (unresolved_imports_of cells)))
+
+test_coverage_gap_fits : Fits test_coverage_gap_section
+test_coverage_gap_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (test_coverage_gap (test_coverage_gap_of cells)))
+
+input_unresolved_fits : Fits input_unresolved_section
+input_unresolved_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (input_unresolved (input_unresolved_of cells)))
+
+pub reads_auth_critical_touch : (it : Neighbours)
+    → read auth_critical_touch_section.name (auth_critical_touch_cells it) table
+      ≡ some (finding_name (auth_critical_touch it))
+reads_auth_critical_touch it =
+    reads_back
+      []
+      auth_critical_touch_section
+      [ unsafe_symbol_section, public_api_change_section, unresolved_imports_section,
+        test_coverage_gap_section, input_unresolved_section ]
+      (auth_critical_touch_cells it)
+      tt
+      auth_critical_touch_fits refl
+
+pub reads_unsafe_symbol : (it : Marks)
+    → read unsafe_symbol_section.name (unsafe_symbol_cells it) table
+      ≡ some (finding_name (unsafe_symbol it))
+reads_unsafe_symbol it =
+    reads_back
+      [ auth_critical_touch_section ]
+      unsafe_symbol_section
+      [ public_api_change_section, unresolved_imports_section, test_coverage_gap_section,
+        input_unresolved_section ]
+      (unsafe_symbol_cells it)
+      ((refl, auth_critical_touch_fits), tt)
+      unsafe_symbol_fits refl
+
+pub reads_public_api_change : (it : Surface)
+    → read public_api_change_section.name (public_api_change_cells it) table
+      ≡ some (finding_name (public_api_change it))
+reads_public_api_change it =
+    reads_back
+      [ auth_critical_touch_section, unsafe_symbol_section ]
+      public_api_change_section
+      [ unresolved_imports_section, test_coverage_gap_section, input_unresolved_section ]
+      (public_api_change_cells it)
+      ((refl, auth_critical_touch_fits), ((refl, unsafe_symbol_fits), tt))
+      public_api_change_fits refl
+
+pub reads_unresolved_imports : (it : Imports)
+    → read unresolved_imports_section.name (unresolved_imports_cells it) table
+      ≡ some (finding_name (unresolved_imports it))
+reads_unresolved_imports it =
+    reads_back
+      [ auth_critical_touch_section, unsafe_symbol_section, public_api_change_section ]
+      unresolved_imports_section
+      [ test_coverage_gap_section, input_unresolved_section ]
+      (unresolved_imports_cells it)
+      ((refl, auth_critical_touch_fits), ((refl, unsafe_symbol_fits), ((refl,
+        public_api_change_fits), tt)))
+      unresolved_imports_fits refl
+
+pub reads_test_coverage_gap : (it : Coverage)
+    → read test_coverage_gap_section.name (test_coverage_gap_cells it) table
+      ≡ some (finding_name (test_coverage_gap it))
+reads_test_coverage_gap it =
+    reads_back
+      [ auth_critical_touch_section, unsafe_symbol_section, public_api_change_section,
+        unresolved_imports_section ]
+      test_coverage_gap_section
+      [ input_unresolved_section ]
+      (test_coverage_gap_cells it)
+      ((refl, auth_critical_touch_fits), ((refl, unsafe_symbol_fits), ((refl,
+        public_api_change_fits), ((refl, unresolved_imports_fits), tt))))
+      test_coverage_gap_fits refl
+
+pub reads_input_unresolved : (it : Input)
+    → read input_unresolved_section.name (input_unresolved_cells it) table
+      ≡ some (finding_name (input_unresolved it))
+reads_input_unresolved it =
+    reads_back
+      [ auth_critical_touch_section, unsafe_symbol_section, public_api_change_section,
+        unresolved_imports_section, test_coverage_gap_section ]
+      input_unresolved_section
+      []
+      (input_unresolved_cells it)
+      ((refl, auth_critical_touch_fits), ((refl, unsafe_symbol_fits), ((refl,
+        public_api_change_fits), ((refl, unresolved_imports_fits), ((refl,
+        test_coverage_gap_fits), tt)))))
+      input_unresolved_fits refl

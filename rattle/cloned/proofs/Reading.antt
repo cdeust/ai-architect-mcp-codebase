@@ -1,0 +1,95 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.cloned.specs use
+    candidacy_name, candidate, candidate_cells, candidate_of, candidate_section, group,
+    group_cells, group_of, group_section, inside, inside_cells, inside_of, inside_section,
+    meeting_name, nesting_name, overlap, overlap_cells, overlap_of, overlap_section,
+    report_name, table
+from Rattle.cloned.types use
+    Apart, Candidacy, Compared, Copies, Covered, Ends, Ignored, Inside, Limits, Meeting,
+    Nesting, Node, Outside, Report, Reported, Shared, Single
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+candidacy_name_fits : (it : Candidacy) → is_in_line (candidacy_name it) ≡ true
+candidacy_name_fits Compared = refl
+candidacy_name_fits Ignored = refl
+
+meeting_name_fits : (it : Meeting) → is_in_line (meeting_name it) ≡ true
+meeting_name_fits Shared = refl
+meeting_name_fits Apart = refl
+
+nesting_name_fits : (it : Nesting) → is_in_line (nesting_name it) ≡ true
+nesting_name_fits Inside = refl
+nesting_name_fits Outside = refl
+
+report_name_fits : (it : Report) → is_in_line (report_name it) ≡ true
+report_name_fits Reported = refl
+report_name_fits Covered = refl
+report_name_fits Single = refl
+
+candidate_fits : Fits candidate_section
+candidate_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      candidacy_name_fits (candidate (candidate_of cells)))
+
+overlap_fits : Fits overlap_section
+overlap_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      meeting_name_fits (overlap (overlap_of cells)))
+
+inside_fits : Fits inside_section
+inside_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      nesting_name_fits (inside (inside_of cells)))
+
+group_fits : Fits group_section
+group_fits = (refl, refl, refl, λ (cells : List Bool). report_name_fits (group (group_of cells)))
+
+pub reads_candidate : (it : Node)
+    → read candidate_section.name (candidate_cells it) table ≡ some (candidacy_name (candidate it))
+reads_candidate it =
+    reads_back
+      []
+      candidate_section
+      [ overlap_section, inside_section, group_section ]
+      (candidate_cells it)
+      tt
+      candidate_fits refl
+
+pub reads_overlap : (it : Ends)
+    → read overlap_section.name (overlap_cells it) table ≡ some (meeting_name (overlap it))
+reads_overlap it =
+    reads_back
+      [ candidate_section ]
+      overlap_section
+      [ inside_section, group_section ]
+      (overlap_cells it)
+      ((refl, candidate_fits), tt)
+      overlap_fits refl
+
+pub reads_inside : (it : Limits)
+    → read inside_section.name (inside_cells it) table ≡ some (nesting_name (inside it))
+reads_inside it =
+    reads_back
+      [ candidate_section, overlap_section ]
+      inside_section
+      [ group_section ]
+      (inside_cells it)
+      ((refl, candidate_fits), ((refl, overlap_fits), tt))
+      inside_fits refl
+
+pub reads_group : (it : Copies)
+    → read group_section.name (group_cells it) table ≡ some (report_name (group it))
+reads_group it =
+    reads_back
+      [ candidate_section, overlap_section, inside_section ]
+      group_section
+      []
+      (group_cells it)
+      ((refl, candidate_fits), ((refl, overlap_fits), ((refl, inside_fits), tt)))
+      group_fits refl

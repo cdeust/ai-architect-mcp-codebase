@@ -1,0 +1,226 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.doc_claims.specs use
+    access, access_cells, access_name, access_of, access_section, anchor, anchor_cells,
+    anchor_name, anchor_of, anchor_section, compiled_name, count, count_cells, count_of,
+    count_section, existence, existence_cells, existence_name, existence_of, existence_section,
+    file, file_cells, file_of, file_section, function, function_cells, function_of,
+    function_section, is_public, is_public_cells, is_public_of, is_public_section, ruling_name,
+    subject, subject_cells, subject_name, subject_of, subject_section, table, variants,
+    variants_cells, variants_of, variants_section
+from Rattle.doc_claims.types use
+    Absent, Access, AccessUnknown, Ambiguous, Anchor, BuildDependent, Checked, Claim, Compiled,
+    Conditional, Contradicted, Counted, Declaration, Declarations, EitherWay, Existence, Exists,
+    File, FileGated, FileUnknown, FileUnread, Function, Gated, GraphTooOld, KindSilent,
+    KindUnknown, LanguageUnread, MoreMayExist, Name, Nested, NoLine, NotAtLine, NoText,
+    NotFound, NotRust, OfTrait, One, Private, Public, Restricted, Ruling, Shape,
+    SourceDisagrees, SourceUnread, Subject, Supported, TargetNotRun, TextElsewhere, Total,
+    Trace, TwinsDisagree, Undecided, Unestablished, Unnamed, WordUnknown
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+anchor_name_fits : (it : Anchor) → is_in_line (anchor_name it) ≡ true
+anchor_name_fits Checked = refl
+anchor_name_fits FileUnread = refl
+anchor_name_fits NoText = refl
+anchor_name_fits NoLine = refl
+anchor_name_fits TextElsewhere = refl
+anchor_name_fits KindUnknown = refl
+
+subject_name_fits : (it : Subject) → is_in_line (subject_name it) ≡ true
+subject_name_fits Unnamed = refl
+subject_name_fits Absent = refl
+subject_name_fits One = refl
+subject_name_fits Ambiguous = refl
+
+existence_name_fits : (it : Existence) → is_in_line (existence_name it) ≡ true
+existence_name_fits Exists = refl
+existence_name_fits NotFound = refl
+existence_name_fits Undecided = refl
+
+access_name_fits : (it : Access) → is_in_line (access_name it) ≡ true
+access_name_fits Public = refl
+access_name_fits Restricted = refl
+access_name_fits Private = refl
+access_name_fits KindSilent = refl
+access_name_fits LanguageUnread = refl
+access_name_fits OfTrait = refl
+access_name_fits EitherWay = refl
+access_name_fits WordUnknown = refl
+
+ruling_name_fits : (it : Ruling) → is_in_line (ruling_name it) ≡ true
+ruling_name_fits Supported = refl
+ruling_name_fits Contradicted = refl
+ruling_name_fits MoreMayExist = refl
+ruling_name_fits BuildDependent = refl
+ruling_name_fits Unestablished = refl
+ruling_name_fits SourceDisagrees = refl
+ruling_name_fits TwinsDisagree = refl
+ruling_name_fits AccessUnknown = refl
+
+compiled_name_fits : (it : Compiled) → is_in_line (compiled_name it) ≡ true
+compiled_name_fits Counted = refl
+compiled_name_fits NotRust = refl
+compiled_name_fits GraphTooOld = refl
+compiled_name_fits FileUnknown = refl
+compiled_name_fits TargetNotRun = refl
+compiled_name_fits FileGated = refl
+compiled_name_fits SourceUnread = refl
+compiled_name_fits NotAtLine = refl
+compiled_name_fits Nested = refl
+compiled_name_fits Conditional = refl
+compiled_name_fits Gated = refl
+
+anchor_fits : Fits anchor_section
+anchor_fits = (refl, refl, refl, λ (cells : List Bool). anchor_name_fits (anchor (anchor_of cells)))
+
+subject_fits : Fits subject_section
+subject_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      subject_name_fits (subject (subject_of cells)))
+
+existence_fits : Fits existence_section
+existence_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      existence_name_fits (existence (existence_of cells)))
+
+access_fits : Fits access_section
+access_fits = (refl, refl, refl, λ (cells : List Bool). access_name_fits (access (access_of cells)))
+
+is_public_fits : Fits is_public_section
+is_public_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      ruling_name_fits (is_public (is_public_of cells)))
+
+file_fits : Fits file_section
+file_fits = (refl, refl, refl, λ (cells : List Bool). compiled_name_fits (file (file_of cells)))
+
+function_fits : Fits function_section
+function_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      compiled_name_fits (function (function_of cells)))
+
+count_fits : Fits count_section
+count_fits = (refl, refl, refl, λ (cells : List Bool). ruling_name_fits (count (count_of cells)))
+
+variants_fits : Fits variants_section
+variants_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      ruling_name_fits (variants (variants_of cells)))
+
+pub reads_anchor : (it : Claim)
+    → read anchor_section.name (anchor_cells it) table ≡ some (anchor_name (anchor it))
+reads_anchor it =
+    reads_back
+      []
+      anchor_section
+      [ subject_section, existence_section, access_section, is_public_section, file_section,
+        function_section, count_section, variants_section ]
+      (anchor_cells it)
+      tt
+      anchor_fits refl
+
+pub reads_subject : (it : Name)
+    → read subject_section.name (subject_cells it) table ≡ some (subject_name (subject it))
+reads_subject it =
+    reads_back
+      [ anchor_section ]
+      subject_section
+      [ existence_section, access_section, is_public_section, file_section,
+        function_section, count_section, variants_section ]
+      (subject_cells it)
+      ((refl, anchor_fits), tt)
+      subject_fits refl
+
+pub reads_existence : (it : Trace)
+    → read existence_section.name (existence_cells it) table ≡ some (existence_name (existence it))
+reads_existence it =
+    reads_back
+      [ anchor_section, subject_section ]
+      existence_section
+      [ access_section, is_public_section, file_section, function_section, count_section,
+        variants_section ]
+      (existence_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), tt))
+      existence_fits refl
+
+pub reads_access : (it : Declaration)
+    → read access_section.name (access_cells it) table ≡ some (access_name (access it))
+reads_access it =
+    reads_back
+      [ anchor_section, subject_section, existence_section ]
+      access_section
+      [ is_public_section, file_section, function_section, count_section, variants_section ]
+      (access_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), ((refl, existence_fits), tt)))
+      access_fits refl
+
+pub reads_is_public : (it : Declarations)
+    → read is_public_section.name (is_public_cells it) table ≡ some (ruling_name (is_public it))
+reads_is_public it =
+    reads_back
+      [ anchor_section, subject_section, existence_section, access_section ]
+      is_public_section
+      [ file_section, function_section, count_section, variants_section ]
+      (is_public_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), ((refl, existence_fits), ((refl,
+        access_fits), tt))))
+      is_public_fits refl
+
+pub reads_file : (it : File)
+    → read file_section.name (file_cells it) table ≡ some (compiled_name (file it))
+reads_file it =
+    reads_back
+      [ anchor_section, subject_section, existence_section, access_section,
+        is_public_section ]
+      file_section
+      [ function_section, count_section, variants_section ]
+      (file_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), ((refl, existence_fits), ((refl,
+        access_fits), ((refl, is_public_fits), tt)))))
+      file_fits refl
+
+pub reads_function : (it : Function)
+    → read function_section.name (function_cells it) table ≡ some (compiled_name (function it))
+reads_function it =
+    reads_back
+      [ anchor_section, subject_section, existence_section, access_section,
+        is_public_section, file_section ]
+      function_section
+      [ count_section, variants_section ]
+      (function_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), ((refl, existence_fits), ((refl,
+        access_fits), ((refl, is_public_fits), ((refl, file_fits), tt))))))
+      function_fits refl
+
+pub reads_count : (it : Total)
+    → read count_section.name (count_cells it) table ≡ some (ruling_name (count it))
+reads_count it =
+    reads_back
+      [ anchor_section, subject_section, existence_section, access_section,
+        is_public_section, file_section, function_section ]
+      count_section
+      [ variants_section ]
+      (count_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), ((refl, existence_fits), ((refl,
+        access_fits), ((refl, is_public_fits), ((refl, file_fits), ((refl, function_fits),
+        tt)))))))
+      count_fits refl
+
+pub reads_variants : (it : Shape)
+    → read variants_section.name (variants_cells it) table ≡ some (ruling_name (variants it))
+reads_variants it =
+    reads_back
+      [ anchor_section, subject_section, existence_section, access_section,
+        is_public_section, file_section, function_section, count_section ]
+      variants_section
+      []
+      (variants_cells it)
+      ((refl, anchor_fits), ((refl, subject_fits), ((refl, existence_fits), ((refl,
+        access_fits), ((refl, is_public_fits), ((refl, file_fits), ((refl, function_fits),
+        ((refl, count_fits), tt))))))))
+      variants_fits refl

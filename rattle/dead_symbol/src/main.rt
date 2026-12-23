@@ -1,0 +1,201 @@
+//! Whether a symbol that the change adds is dead, decided for every combination of what the graph says of it.
+//!
+//! `declaration` reads one declaration, since a symbol can have several under different build conditions, and
+//! `symbol` reads the symbol. Both are proved to be what `specs` says. `proofs/Properties.antt` says what they
+//! amount to over any number of symbols: the fact `dead_symbol` holds exactly when more symbols are dead than the
+//! limit allows. `main` is proved to write `specs.table` and nothing else. `src/decisions/dead_symbol.tsv` is
+//! that output, and the server reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Who can name what a declaration declares.
+#[derive(Clone, Copy)]
+pub enum Access {
+    /// Code that the graph doesn't hold: a caller outside, a test runner, a trait.
+    Reachable,
+    /// Only code of its own module.
+    Private,
+}
+
+/// What is known of a symbol's use.
+#[derive(Clone, Copy)]
+pub enum Life {
+    /// It isn't a function or a method, or the graph has no declaration of it.
+    Ignored,
+    /// Something uses it, or something outside the graph can.
+    Alive,
+    /// Nothing is known to use it, but a call that nobody resolved has its name.
+    Suppressed,
+    /// Nothing uses it, and nothing can that the graph wouldn't show.
+    Dead,
+}
+
+/// What the graph says of one declaration.
+#[derive(Clone, Copy)]
+pub struct Declaration {
+    /// The system or a framework calls it.
+    entry_point: bool,
+    /// It is in a test, a benchmark, an example or a proof.
+    test_code: bool,
+    /// Its visibility is one of the words that open it to other modules.
+    public_word: bool,
+    visibility_recorded: bool,
+    /// Its language writes nothing on a private declaration.
+    silence_is_private: bool,
+    /// It answers calls to a trait.
+    trait_method: bool,
+    /// A runner finds it by its name.
+    runner_name: bool,
+}
+
+#[total]
+pub fn declaration(it: Declaration) -> Access
+    ensures { result ≡ specs.declaration it }
+{
+    if it.entry_point || it.test_code || it.public_word || it.trait_method || it.runner_name {
+        return Access::Reachable;
+    }
+    if it.visibility_recorded || it.silence_is_private { Access::Private } else { Access::Reachable }
+}
+
+/// What the graph says of one symbol that the change adds.
+#[derive(Clone, Copy)]
+pub struct Symbol {
+    /// It is a function or a method.
+    callable: bool,
+    /// The graph has a declaration of it.
+    declared: bool,
+    /// One of its declarations is reachable.
+    reachable: bool,
+    /// An edge of the graph calls or imports it.
+    referenced: bool,
+    /// A call that nobody resolved has its name.
+    name_unresolved: bool,
+}
+
+#[total]
+pub fn symbol(it: Symbol) -> Life
+    ensures { result ≡ specs.symbol it }
+{
+    if !it.callable || !it.declared {
+        return Life::Ignored;
+    }
+    if it.reachable || it.referenced {
+        return Life::Alive;
+    }
+    if it.name_unresolved { Life::Suppressed } else { Life::Dead }
+}
+
+#[total]
+fn access_name(it: Access) -> &'static str
+    ensures { result.now ≡ specs.access_name it }
+{
+    match it {
+        Access::Reachable => "reachable",
+        Access::Private => "private",
+    }
+}
+
+#[total]
+fn life_name(it: Life) -> &'static str
+    ensures { result.now ≡ specs.life_name it }
+{
+    match it {
+        Life::Ignored => "ignored",
+        Life::Alive => "alive",
+        Life::Suppressed => "suppressed",
+        Life::Dead => "dead",
+    }
+}
+
+struct DeclarationTable;
+
+impl Decision for DeclarationTable {
+    ghost name = { specs.declaration_section.name };
+    ghost title = { specs.declaration_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.declaration_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "declaration\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "entry_point\ttest_code\tpublic_word\tvisibility_recorded\tsilence_is_private\ttrait_method\trunner_name\taccess"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        access_name(declaration(Declaration {
+            entry_point: cells[0],
+            test_code: cells[1],
+            public_word: cells[2],
+            visibility_recorded: cells[3],
+            silence_is_private: cells[4],
+            trait_method: cells[5],
+            runner_name: cells[6],
+        }))
+    }
+}
+
+struct SymbolTable;
+
+impl Decision for SymbolTable {
+    ghost name = { specs.symbol_section.name };
+    ghost title = { specs.symbol_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.symbol_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "symbol\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "callable\tdeclared\treachable\treferenced\tname_unresolved\tlife"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        life_name(symbol(Symbol {
+            callable: cells[0],
+            declared: cells[1],
+            reachable: cells[2],
+            referenced: cells[3],
+            name_unresolved: cells[4],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<DeclarationTable>(&mut text);
+    push_table::<SymbolTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

@@ -1,0 +1,67 @@
+-- What the decisions guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.complexity.specs use
+    Counts, ExceedsOne, adds_a_path, child, goes_deeper, is_over_threshold, node, over
+from Rattle.complexity.types use Child, Node, Skip
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- A path is added by a branch or a logical operator, and by nothing else. The function itself is not a branch.
+pub a_path_is_a_branch : (it : Node)
+    → adds_a_path (node it) ≡ true
+    → (it.is_function ≡ false)
+      × ((it.nesting_branch ≡ true) ⊎ (it.flat_branch ≡ true) ⊎ (it.logical_operator ≡ true))
+a_path_is_a_branch it adds = grind_qf
+
+pub every_branch_adds_a_path : (it : Node)
+    → it.is_function ≡ false
+    → (it.nesting_branch ≡ true) ⊎ (it.flat_branch ≡ true) ⊎ (it.logical_operator ≡ true)
+    → adds_a_path (node it) ≡ true
+every_branch_adds_a_path it below branch = grind_qf
+
+-- Only what opens a level puts the nodes below it one level deeper.
+pub deeper_is_a_level : (it : Node)
+    → goes_deeper (node it) ≡ true
+    → (it.is_function ≡ false) × ((it.nesting_branch ≡ true) ⊎ (it.nested_function ≡ true))
+deeper_is_a_level it deeper = grind_qf
+
+-- Only a function of its own is left out of the function around it.
+pub only_functions_are_skipped : (it : Child)
+    → child it ≡ Skip
+    → (it.standalone_function ≡ true) × (it.below_function ≡ false)
+only_functions_are_skipped it skipped = grind_qf
+
+-- A function is over exactly when one of its measures is greater than its threshold.
+pub over_exceeds_one : (thresholds measured : Counts)
+    → is_over_threshold thresholds measured ≡ true
+    → ExceedsOne thresholds measured
+over_exceeds_one thresholds measured is =
+    grind_qf (ltb-eq-true_iff thresholds.cyclomatic measured.cyclomatic,
+      ltb-eq-true_iff thresholds.cognitive measured.cognitive,
+      ltb-eq-true_iff thresholds.nesting measured.nesting,
+      ltb-eq-true_iff thresholds.lines measured.lines)
+
+pub one_that_exceeds_is_over : (thresholds measured : Counts)
+    → ExceedsOne thresholds measured
+    → is_over_threshold thresholds measured ≡ true
+one_that_exceeds_is_over thresholds measured exceeds =
+    grind_qf (ltb-eq-true_iff thresholds.cyclomatic measured.cyclomatic,
+      ltb-eq-true_iff thresholds.cognitive measured.cognitive,
+      ltb-eq-true_iff thresholds.nesting measured.nesting,
+      ltb-eq-true_iff thresholds.lines measured.lines)
+
+-- The fact, over any number of functions: it is found exactly when some function is over a threshold.
+pub found_is_some_function : (thresholds : Counts) (functions : List Counts)
+    → is_over 0 (each (is_over_threshold thresholds) functions) ≡ true
+    → Somewhere (is_over_threshold thresholds) functions
+found_is_some_function thresholds = found_somewhere (is_over_threshold thresholds)
+
+pub some_function_is_found : (thresholds : Counts) (functions : List Counts)
+    → Somewhere (is_over_threshold thresholds) functions
+    → is_over 0 (each (is_over_threshold thresholds) functions) ≡ true
+some_function_is_found thresholds = somewhere_is_found (is_over_threshold thresholds)

@@ -1,0 +1,262 @@
+//! How a function's complexity is counted, and whether it is over a threshold, decided for every combination.
+//!
+//! `node` says what one node of the syntax tree adds to the counts, `child` whether a node below is counted at
+//! all, and `function` whether the function is over a threshold. All three are proved to be what `specs` says.
+//! `proofs/Properties.antt` says what they amount to over any number of functions: the fact `over_threshold`
+//! holds exactly when a measure of some function is greater than its threshold. `main` is proved to write
+//! `specs.table` and nothing else. `src/decisions/complexity.tsv` is that output, and the server reads each
+//! decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a node adds to the counts, and how deep the nodes below it are.
+#[derive(Clone, Copy)]
+pub enum Step {
+    /// The function itself adds nothing, and its body is at depth zero.
+    Enter,
+    /// One more path, which costs one more for each level it is at. What is below is one level deeper.
+    Nest,
+    /// One more path, which costs one.
+    Branch,
+    /// No path, but what is below is one level deeper.
+    Deepen,
+    /// Nothing.
+    Pass,
+}
+
+/// Whether a node is counted with the function above it.
+#[derive(Clone, Copy)]
+pub enum Descent {
+    Follow,
+    /// It is a function of its own, and counted as one.
+    Skip,
+}
+
+/// What the four measures of a function say.
+#[derive(Clone, Copy)]
+pub enum Size {
+    /// One of them is greater than its threshold.
+    Over,
+    Within,
+}
+
+/// What a node of the syntax tree is.
+#[derive(Clone, Copy)]
+pub struct Node {
+    /// The node of the function that is measured.
+    is_function: bool,
+    /// A condition, a loop, or what catches an error.
+    nesting_branch: bool,
+    /// A case of a choice that another node opened.
+    flat_branch: bool,
+    /// A binary node that evaluates its second side only sometimes.
+    logical_operator: bool,
+    /// A closure, or a block passed to a call.
+    nested_function: bool,
+}
+
+#[total]
+pub fn node(it: Node) -> Step
+    ensures { result ≡ specs.node it }
+{
+    if it.is_function {
+        return Step::Enter;
+    }
+    if it.nesting_branch {
+        return Step::Nest;
+    }
+    if it.flat_branch || it.logical_operator {
+        return Step::Branch;
+    }
+    if it.nested_function { Step::Deepen } else { Step::Pass }
+}
+
+/// Where a node of the syntax tree stands.
+#[derive(Clone, Copy)]
+pub struct Child {
+    /// Its parent is the node of the function that is measured.
+    below_function: bool,
+    /// It defines a function or a method by itself.
+    standalone_function: bool,
+}
+
+#[total]
+pub fn child(it: Child) -> Descent
+    ensures { result ≡ specs.child it }
+{
+    if it.standalone_function && !it.below_function { Descent::Skip } else { Descent::Follow }
+}
+
+/// Which measures of a function are greater than their threshold.
+#[derive(Clone, Copy)]
+pub struct Measures {
+    cyclomatic_over: bool,
+    cognitive_over: bool,
+    nesting_over: bool,
+    lines_over: bool,
+}
+
+#[total]
+pub fn function(it: Measures) -> Size
+    ensures { result ≡ specs.function it }
+{
+    if it.cyclomatic_over || it.cognitive_over || it.nesting_over || it.lines_over {
+        return Size::Over;
+    }
+    Size::Within
+}
+
+#[total]
+fn step_name(it: Step) -> &'static str
+    ensures { result.now ≡ specs.step_name it }
+{
+    match it {
+        Step::Enter => "enter",
+        Step::Nest => "nest",
+        Step::Branch => "branch",
+        Step::Deepen => "deepen",
+        Step::Pass => "pass",
+    }
+}
+
+#[total]
+fn descent_name(it: Descent) -> &'static str
+    ensures { result.now ≡ specs.descent_name it }
+{
+    match it {
+        Descent::Follow => "follow",
+        Descent::Skip => "skip",
+    }
+}
+
+#[total]
+fn size_name(it: Size) -> &'static str
+    ensures { result.now ≡ specs.size_name it }
+{
+    match it {
+        Size::Over => "over",
+        Size::Within => "within",
+    }
+}
+
+struct NodeTable;
+
+impl Decision for NodeTable {
+    ghost name = { specs.node_section.name };
+    ghost title = { specs.node_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.node_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "node\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_function\tnesting_branch\tflat_branch\tlogical_operator\tnested_function\tstep"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(node(Node {
+            is_function: cells[0],
+            nesting_branch: cells[1],
+            flat_branch: cells[2],
+            logical_operator: cells[3],
+            nested_function: cells[4],
+        }))
+    }
+}
+
+struct ChildTable;
+
+impl Decision for ChildTable {
+    ghost name = { specs.child_section.name };
+    ghost title = { specs.child_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.child_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "child\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "below_function\tstandalone_function\tdescent"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        descent_name(child(Child {
+            below_function: cells[0],
+            standalone_function: cells[1],
+        }))
+    }
+}
+
+struct MeasuresTable;
+
+impl Decision for MeasuresTable {
+    ghost name = { specs.function_section.name };
+    ghost title = { specs.function_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.function_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "function\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "cyclomatic_over\tcognitive_over\tnesting_over\tlines_over\tsize"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        size_name(function(Measures {
+            cyclomatic_over: cells[0],
+            cognitive_over: cells[1],
+            nesting_over: cells[2],
+            lines_over: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<NodeTable>(&mut text);
+    push_table::<ChildTable>(&mut text);
+    push_table::<MeasuresTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}
