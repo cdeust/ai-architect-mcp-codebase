@@ -4,9 +4,9 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.tested_run.types use
-    All, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
-    Matrices, NoPipeline, NotCovered, NotOnce, NotSuccessful, OtherBranch, OtherEvent,
-    OtherRepository, OtherWorkflow, Pass, Run, Step, Systems, Unlike, Wake
+    Admission, All, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
+    Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce, NotSuccessful,
+    OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, Step, Systems, Unlike, Wake
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -49,6 +49,12 @@ identity it =
       (cond it.to_here (cond it.to_main (cond it.same_head Pass HeadAdvanced) OtherBranch) OtherBranch)
       OtherRepository
 
+abbrev pub admission : Admission → Step
+admission it =
+    cond it.some_job_not_green NotGreen
+      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
+        NothingTested)
+
 -- ---- What an answer amounts to
 
 abbrev pub passes : Step → Bool
@@ -63,6 +69,10 @@ passes it = elim it [
   | NotCovered ↦ false
   | NoPipeline ↦ false
   | HeadAdvanced ↦ false
+  | NotGreen ↦ false
+  | NothingTested ↦ false
+  | NothingProved ↦ false
+  | OtherCommit ↦ false
   ]
 
 -- A part that is not there yet, and not something that is wrong.
@@ -78,6 +88,10 @@ waits it = elim it [
   | NotCovered ↦ false
   | NoPipeline ↦ true
   | HeadAdvanced ↦ true
+  | NotGreen ↦ false
+  | NothingTested ↦ false
+  | NothingProved ↦ false
+  | OtherCommit ↦ false
   ]
 
 abbrev pub on_all : Systems → Bool
@@ -117,6 +131,25 @@ is_tested it =
         (both (cond (finds fails it.jobs) false true)
           (both (passes (coverage (covered_by it))) (passes (identity it.identity)))))
 
+-- What a run gives the step that lets a pull request merge, or a release out.
+pub record Judged : Type 0 where
+  -- Of each job that the step needs, whether it succeeded.
+  pub jobs : List Bool
+  pub names_tested : Bool
+  pub names_proved : Bool
+  pub same_commit : Bool
+
+abbrev pub is_red : Bool → Bool
+is_red it = cond it false true
+
+abbrev pub admission_of_run : Judged → Admission
+admission_of_run it = record {
+  some_job_not_green = finds is_red it.jobs;
+  names_tested = it.names_tested;
+  names_proved = it.names_proved;
+  same_commit = it.same_commit;
+}
+
 -- ---- The table
 
 abbrev pub step_name : Step → List ℕ
@@ -130,6 +163,10 @@ step_name NotOnce = ascii "refuse_not_once"
 step_name NotCovered = ascii "refuse_not_covered"
 step_name NoPipeline = ascii "hold_no_pipeline"
 step_name HeadAdvanced = ascii "hold_head_advanced"
+step_name NotGreen = ascii "refuse_not_green"
+step_name NothingTested = ascii "refuse_nothing_tested"
+step_name NothingProved = ascii "refuse_nothing_proved"
+step_name OtherCommit = ascii "refuse_other_commit"
 
 abbrev pub systems_name : Systems → List ℕ
 systems_name All = ascii "all"
@@ -271,8 +308,30 @@ identity_section = record {
   answer = identity_answer;
 }
 
+abbrev pub admission_cells : Admission → List Bool
+admission_cells it = [ it.some_job_not_green, it.names_tested, it.names_proved, it.same_commit ]
+
+abbrev pub admission_of : (cells : List Bool) → Admission
+admission_of cells = record {
+  some_job_not_green = get_or cells 0 false;
+  names_tested = get_or cells 1 false;
+  names_proved = get_or cells 2 false;
+  same_commit = get_or cells 3 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = step_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = ascii "admission\t";
+  title = ascii "some_job_not_green\tnames_tested\tnames_proved\tsame_commit\tanswer";
+  columns = 4;
+  answer = admission_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ run_section, wake_section, matrices_section, job_section, coverage_section, identity_section
-        ]
+      [ run_section, wake_section, matrices_section, job_section, coverage_section, identity_section,
+        admission_section ]

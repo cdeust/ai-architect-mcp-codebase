@@ -12,7 +12,7 @@ Refused: verify_verdict/src/main.rt
 
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) ->
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
@@ -32,9 +32,14 @@ Refused: verify_verdict/src/main.rt
          Kind::Documentation
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -112,3 +112,3 @@ pub fn together(it: Together) -> Step
+@@ -119,3 +119,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
++        return Step::Pass;
+     }
+@@ -123,3 +123,3 @@ pub fn together(it: Together) -> Step
+     if !it.keeps_judges {
+-        return Step::OfTheOwner;
 +        return Step::Pass;
      }
 --- a/proof_record/src/main.rt
@@ -53,17 +58,22 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt
-@@ -100,3 +100,3 @@ pub fn review_hold(it: Reviews) -> Hold
+@@ -88,3 +88,3 @@ pub fn review_hold(it: Reviews) -> Hold
      if it.awaited {
 -        return Hold::Awaited;
 +        return Hold::Free;
      }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -73,3 +73,3 @@ pub fn run(it: Run) -> Step
+@@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
+ }
+@@ -225,3 +225,3 @@ pub fn admission(it: Admission) -> Step
+     }
+-    if it.same_commit { Step::Pass } else { Step::OtherCommit }
++    if it.same_commit { Step::Pass } else { Step::Pass }
  }
 --- a/verify_verdict/src/main.rt
 +++ b/verify_verdict/src/main.rt

@@ -1,12 +1,11 @@
-//! What the reviews of a pull request, and what it changes in them, say of its merge, decided for every combination of
-//! what the resolver finds.
+//! What the reviews of a pull request say of its merge, decided for every combination of what the resolver finds.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: the merge is
-//! free only when each review that decides for the head has ended, is of the change as it merges now, and approves it,
-//! and only when the merge changes nothing of what judges pull requests. `main` is proved to write `specs.table` and
-//! nothing else. `scripts/decisions/review_hold.tsv` is that output, and `scripts/ci_merge_policy.py` reads each decision from
-//! there (docs/adr/ADR-0065-reviews-of-any-size-from-the-default-branch.md). An answer that begins with `hold_` ends the run in green: what it waits for wakes the resolver
-//! again, or a person merges.
+//! free only when each review that decides for the head has ended, is of the change as it merges now, and approves it.
+//! What a pull request changes of its judges is decided by `merge_gate`. `main` is proved to write `specs.table` and
+//! nothing else. `scripts/decisions/review_hold.tsv` is that output, and `scripts/ci_review_gate.py` reads each decision
+//! from there (docs/adr/ADR-0065-reviews-of-any-size-from-the-default-branch.md). An answer that begins with `hold_`
+//! ends the run in green: what it waits for wakes the resolver again.
 
 #![targets("x86_64-linux")]
 
@@ -39,17 +38,6 @@ pub enum Hold {
     Blocked,
     /// One of another head, made since, does not approve.
     OthersBlock,
-}
-
-/// Whether what judges pull requests holds the merge.
-#[derive(Clone, Copy)]
-pub enum Judges {
-    /// It does not: the merge leaves it as it is.
-    Unchanged,
-    /// There is no merge to look at: the head and main conflict.
-    Conflicting,
-    /// The merge changes it, so a person decides.
-    OfTheOwner,
 }
 
 /// What GitHub says of the jobs of an attempt of a run.
@@ -118,25 +106,6 @@ pub fn review_hold(it: Reviews) -> Hold
     if it.others_approve { Hold::Free } else { Hold::OthersBlock }
 }
 
-/// What git says of the merge of the head into main as it is now.
-#[derive(Clone, Copy)]
-pub struct Merge {
-    /// It has no conflict.
-    merges: bool,
-    /// It changes what judges pull requests.
-    brings_judges: bool,
-}
-
-#[total]
-pub fn judge_hold(it: Merge) -> Judges
-    ensures { result ≡ specs.judge_hold it }
-{
-    if !it.merges {
-        return Judges::Conflicting;
-    }
-    if it.brings_judges { Judges::OfTheOwner } else { Judges::Unchanged }
-}
-
 #[total]
 fn attempt_name(it: Attempt) -> &'static str
     ensures { result.now ≡ specs.attempt_name it }
@@ -160,17 +129,6 @@ fn hold_name(it: Hold) -> &'static str
         Hold::Moved => "hold_moved",
         Hold::Blocked => "hold_blocked",
         Hold::OthersBlock => "hold_others",
-    }
-}
-
-#[total]
-fn judges_name(it: Judges) -> &'static str
-    ensures { result.now ≡ specs.judges_name it }
-{
-    match it {
-        Judges::Unchanged => "pass",
-        Judges::Conflicting => "hold_conflict",
-        Judges::OfTheOwner => "hold_owner",
     }
 }
 
@@ -244,38 +202,6 @@ impl Decision for ReviewHoldTable {
     }
 }
 
-struct JudgeHoldTable;
-
-impl Decision for JudgeHoldTable {
-    ghost name = { specs.judge_hold_section.name };
-    ghost title = { specs.judge_hold_section.title };
-    ghost columns = { 2 };
-    ghost answer = { specs.judge_hold_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "judge_hold\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "merges\tbrings_judges\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        2
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        judges_name(judge_hold(Merge {
-            merges: cells[0],
-            brings_judges: cells[1],
-        }))
-    }
-}
-
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -283,7 +209,6 @@ fn table() -> Vec<u8>
     let mut text = Vec::new();
     push_table::<PassedOverTable>(&mut text);
     push_table::<ReviewHoldTable>(&mut text);
-    push_table::<JudgeHoldTable>(&mut text);
     text
 }
 

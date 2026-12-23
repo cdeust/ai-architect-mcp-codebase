@@ -1,7 +1,7 @@
-"""What lets a pull request merge beside its review (ci_review_gate.py): a low-risk dependency update; what it touches; and
-whether the decisions that it would give main were judged.
+"""What lets a pull request merge without a review: a low-risk dependency update; and what it touches.
 
-The resolver (ci_resolver.py) asks these questions with its own client, from the files of the default branch.
+The other way is the review of its head (ci_review_gate.py). The resolver (ci_resolver.py) asks these questions with its
+own client, from the files of the default branch.
 """
 
 from __future__ import annotations
@@ -10,91 +10,12 @@ import base64
 from functools import cache
 import json
 import re
-import tempfile
 
 from ci_decisions import decide
-from ci_git import Git, GitFailed
-from ci_github import PostMergeError, full_sha, require
-from ci_steps import go_on, step
-from proof_inputs import LIST, WORKFLOW as PROOF, surface_of
+from ci_github import PostMergeError, require
 
 # What a table answers of a row that is evidence.
 COUNTS = "counts"
-
-
-def _judged(run, repository, git):
-    """The commit that this run judged, brought here, and its base: it is the merge of the tested head into the branch
-    that the pull request went into then.
-
-    GitHub keeps with a run the commit that it took each called workflow from. The Pipeline calls the proof from its
-    own commit, and its job `merge` refuses the proof of another one. Any step can leave an artifact, and none can
-    write this. The event of the run names the base of today, not the one of then.
-    source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `referenced_workflows`
-    """
-    called = f"{repository}/{PROOF}@"
-    found = {row["sha"] for row in run.get("referenced_workflows") or () if row["path"].startswith(called)}
-    require(len(found) == 1, "GitHub names no commit for the proof of this run")
-    commit = full_sha(found.pop())
-    git.run("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", commit)
-    parents = git.run("rev-parse", f"{commit}^@").stdout.decode().split()
-    require(parents[1:] == [run["head_sha"]], f"{commit}, which this run judged, is not the merge of its head")
-    return commit, parents[0]
-
-
-# What is known of the merge when nothing was read.
-NOTHING = dict.fromkeys(("read", "merges", "of_main", "is_mains", "is_judged"), False)
-
-
-def _given_main(run, repository, git):
-    """What the merge gives main, by what turns a fact into a decision there (rattle/surface.json): the facts of the
-    decision, each read when it is asked, and what a merge that waits is about."""
-    tree = git.merged(run["head_sha"])
-    if tree is None:
-        return {**NOTHING, "read": True}, {}
-
-    @cache
-    def surface(of):
-        return surface_of(lambda *command: git.run(*command).stdout, of)
-
-    judged = cache(lambda: _judged(run, repository, git))
-    require(surface(tree), f"the merge has no {LIST}")
-
-    def apart():
-        given = surface(tree).items() ^ surface(judged()[0]).items()
-        return ", ".join(sorted({path for path, _ in given}))
-
-    facts = {
-        "read": True,
-        "merges": True,
-        # The unit, end-to-end and install jobs have no digest to compare. They ran with this base.
-        "of_main": lambda: git.in_main(judged()[1]),
-        "is_mains": lambda: surface(tree) == surface(git.TIP),
-        "is_judged": lambda: surface(tree) == surface(judged()[0]),
-    }
-    return facts, {"hold_stale": apart, "hold_other_base": lambda: judged()[1]}
-
-
-def proved_together(run, repository, api):
-    """The step that asks whether the run tested the head with a commit of main, and whether what the merge gives main
-    was judged (ADR-0062). Every merge asks it, one that needs no review as well. Each time it is asked it makes the
-    merge anew, by git, with main as it is then: GitHub pins the head of a merge, and not the main that it goes into."""
-
-    def ask():
-        with tempfile.TemporaryDirectory() as folder:
-            try:
-                facts, abouts = _given_main(run, repository, Git(folder, repository, api.token))
-                answer = decide("merge_gate", "together", **facts)
-                about = abouts[answer]() if answer in abouts else ""
-            except (GitFailed, OSError):
-                # Nothing is known of the pull request, and no push to it would change that.
-                raise
-            except (PostMergeError, ValueError, TypeError, AttributeError, KeyError) as exc:
-                answer, about = None, str(exc) if isinstance(exc, PostMergeError) else repr(exc)
-        if answer is None:
-            answer = decide("merge_gate", "together", **NOTHING)
-        go_on("merge_gate", "together", answer, about)
-
-    return ask
 
 
 # The ci.json key that names the files a low-risk dependency update may touch
@@ -185,8 +106,9 @@ def is_dependabot(pr):
     return (user.get("login"), user.get("type")) == DEPENDABOT
 
 
-def _is_low_risk(pr, repository, api):
-    """True for a Dependabot minor or patch update of the dependency files.
+def _is_low_risk(pr, repository, api, changed):
+    """True for a Dependabot minor or patch update of the dependency files. `changed` gives the path of each file that
+    the merge changes in main (ci_merge_result.py).
 
     The tier comes from the change, not from a label or a title (ADR-1126): the
     PR is Dependabot's single commit (committed and signed by GitHub), every
@@ -198,7 +120,7 @@ def _is_low_risk(pr, repository, api):
     # Each is asked of GitHub once, and only if the ones before it leave the answer open.
     commits = cache(lambda: list(api.records(path + "/commits")))
     updates = cache(lambda: _declared_updates(commits()[0]))
-    files = cache(lambda: _touched(api.records(path + "/files")))
+    files = cache(changed)
     allowed = cache(lambda: _low_risk_files(repository, api))
     risk = decide(
         "dependency_update",
@@ -215,16 +137,9 @@ def _is_low_risk(pr, repository, api):
     return risk == LOW
 
 
-def _touched(rows):
-    """The files of a pull request. A rename counts under both of its names."""
-    return {name for row in rows for name in (row.get("filename"), row.get("previous_filename")) if name is not None}
-
-
 # The ci.json key that names the documentation paths (ADR-1133).
 # source: DOCS_KEY of the contract step's validator in .github/workflows/pipeline.yml.
 DOCS_KEY = "docs_paths"
-# source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
-FILES_LISTED_AT_MOST = 3000
 # source: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
 RESERVED_CHARACTERS = frozenset('<>:"|?*\\') | frozenset(map(chr, range(32)))
 DEVICES = {"CON", "PRN", "AUX", "NUL"} | {f"{port}{digit}" for port in ("COM", "LPT") for digit in "123456789"}
@@ -253,20 +168,9 @@ def _is_documentation(path, docs):
     return answer == "documentation"
 
 
-def changed_paths(rows):
-    """Every path a pull request touches, a rename under both of its names. None when GitHub gave a file without a
-    usable name, or may have cut the list short."""
-    paths = []
-    for row in rows:
-        names = [row.get("filename"), row.get("previous_filename")]
-        if not names[0] or not all(isinstance(name, (str, type(None))) for name in names):
-            return None
-        paths += [name for name in names if name]
-    return paths if len(paths) < FILES_LISTED_AT_MOST else None
-
-
 def linux_is_enough(of_a_pull_request, paths, docs):
-    """Whether environment and install need no other system than Linux. ``docs`` gives the documentation paths."""
+    """Whether environment and install need no other system than Linux. ``paths`` has every one that the pull request
+    changes, or is None when git could not say; ``docs`` gives the documentation paths."""
     answer = decide(
         "documentation_only",
         "systems",
@@ -307,7 +211,6 @@ def _docs_paths(repository, api):
     return paths
 
 
-def _documentation_only(pr, repository, api):
-    """True when every path the pull request touches lies under ci.json's `docs_paths` (ADR-1133)."""
-    paths = changed_paths(api.records(f"/repos/{repository}/pulls/{pr['number']}/files"))
+def _documentation_only(paths, repository, api):
+    """True when every path of the change that the run tested lies under ci.json's `docs_paths` (ADR-1133)."""
     return linux_is_enough(True, paths, cache(lambda: _docs_paths(repository, api)))

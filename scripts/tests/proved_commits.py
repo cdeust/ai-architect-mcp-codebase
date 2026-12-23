@@ -21,13 +21,22 @@ from proof_inputs import LIST, WORKFLOW  # noqa: E402
 REPOSITORY = "owner/any-repository"
 RULE, OTHER_RULE, TABLE = "rattle/first/src/main.rt", "rattle/second/src/main.rt", "scripts/decisions/first.tsv"
 SERVER_TABLE, PINS, READER = "src/decisions/second.tsv", "scripts/rattle-tools.json", "scripts/ci_steps.py"
+POLICY, REVIEW_WORKFLOW = "ci.json", ".github/workflows/claude-review.yml"
 CODE, PAGE = "src/lib.rs", "docs/page.md"
 BESIDE = "another-branch"
-HELD = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, CODE, PAGE)
-LISTED = sorted((WORKFLOW, "rattle", "scripts/decisions", "src/decisions", PINS, READER))
+HELD = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, POLICY, REVIEW_WORKFLOW, CODE, PAGE)
+LISTED = sorted((WORKFLOW, "rattle", "scripts/decisions", "src/decisions", PINS, READER, POLICY, REVIEW_WORKFLOW))
 # Each has lines enough for git to know it again when it is moved and changed.
 TEXT = "".join(f"line {number}\n" for number in range(10))
-FILES = {path: f"{path}\n{TEXT}" for path in HELD} | {LIST: json.dumps(LISTED)}
+# What ci.json tells the resolver, and one of the commands that it gives the tests.
+TOLD = {"low_risk_files": ["Cargo.lock", "Cargo.toml"], "docs_paths": ["docs/"], "unit": "cargo test"}
+
+
+def told(**changes):
+    return {POLICY: json.dumps({**TOLD, **changes}, indent=1)}
+
+
+FILES = {path: f"{path}\n{TEXT}" for path in HELD} | {LIST: json.dumps(LISTED)} | told()
 
 
 def git(folder, *arguments, given=None):
@@ -48,8 +57,9 @@ def changed(*paths, by="main"):
 class Commits:
     """Main, a pull request into it, and the commit that the run of its head judged.
 
-    The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, None for a
-    file that it removes. Main takes each of `before`, and then the run judges the merge. Main takes the first of
+    The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, with its
+    mode before it when that is not the one of a plain file, None for a file that it removes. Main takes each of
+    `before`, and then the run judges the merge. Main takes the first of
     `since` before the resolver reads it, and the next ones each time that it moves. With `beside`, the run was of a
     pull request into another branch: one that left main with these changes.
     """
@@ -79,9 +89,10 @@ class Commits:
         there = git(self.bare, "for-each-ref", "--format=%(refname)").split()
         parent = f"refs/heads/{branch}" if f"refs/heads/{branch}" in there else "refs/heads/main"
         said += [f"from {parent}^0\n"] if parent in there else []
-        for path, text in dict(changes).items():
+        for path, what in dict(changes).items():
+            mode, text = what if isinstance(what, tuple) else ("100644", what)
             size = len((text or "").encode())
-            said.append(f"D {path}\n" if text is None else f"M 100644 inline {path}\ndata {size}\n{text}\n")
+            said.append(f"D {path}\n" if text is None else f"M {mode} inline {path}\ndata {size}\n{text}\n")
         git(self.bare, "fast-import", "--quiet", given="".join(said).encode())
         return git(self.bare, "rev-parse", branch)
 
@@ -106,7 +117,3 @@ class Commits:
         with mock.patch.dict(os.environ, {"GITHUB_SERVER_URL": self.server}):
             yield self
 
-
-# A pull request that touches no decision, into a main that stays.
-QUIET = Commits(brings=changed(CODE, by="the pull request"))
-HEAD = QUIET.head

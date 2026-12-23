@@ -12,7 +12,7 @@ Refused: verify_verdict/proofs/Lib.antt
 
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -256,3 +256,4 @@ fn main() -> u8
+@@ -259,3 +259,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -36,7 +36,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -159,3 +159,4 @@ fn main() -> u8
+@@ -176,3 +176,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -60,7 +60,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt
-@@ -294,3 +294,4 @@ fn main() -> u8
+@@ -219,3 +219,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -68,7 +68,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -441,3 +441,4 @@ fn main() -> u8
+@@ -283,3 +283,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

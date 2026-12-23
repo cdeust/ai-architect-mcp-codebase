@@ -136,8 +136,3 @@ review_hold	1	1	1	1	1	0	0	hold_awaited
 review_hold	1	1	1	1	1	0	1	hold_awaited
 review_hold	1	1	1	1	1	1	0	hold_awaited
 review_hold	1	1	1	1	1	1	1	hold_awaited
-judge_hold	merges	brings_judges	answer
-judge_hold	0	0	hold_conflict
-judge_hold	0	1	hold_conflict
-judge_hold	1	0	pass
-judge_hold	1	1	hold_owner

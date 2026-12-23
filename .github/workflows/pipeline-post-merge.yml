@@ -766,19 +766,34 @@ jobs:
           CLAUDE_CONFIG_DIR: ${{ env.CI_WORK }}/claude
         run: bash -eo pipefail -c "$CI_COMMAND"
 
-  tag:
-    # Publish only after all five categories and the proof pass on the actual merge commit.
+  admission:
+    # Whether the commit may be tagged: each job succeeded, and the proof is of the commit that they tested (ADR-0062,
+    # point 14). It is a job of its own because it checks out scripts, those of main, and the next one holds a deploy key.
     needs: [contract, unit, regression, proof, e2e, environment, install]
+    if: >-
+      always() && !cancelled()
+      && github.event_name == 'workflow_run' && needs.contract.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Require the jobs of this run, and the proof of this commit
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -I scripts/ci_admission.py
+
+  tag:
+    # Publish only the commit that the job before admitted.
+    needs: [contract, admission]
     if: >-
       !cancelled()
       && github.event_name == 'workflow_run'
-      && needs.contract.result == 'success'
-      && needs.unit.result == 'success'
-      && needs.regression.result == 'success'
-      && needs.proof.result == 'success'
-      && needs.e2e.result == 'success'
-      && needs.environment.result == 'success'
-      && needs.install.result == 'success'
+      && needs.admission.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -786,13 +801,6 @@ jobs:
       group: release-tag-${{ needs.contract.outputs.release_group }}
       cancel-in-progress: false
     steps:
-      # An output that the proof did not set is empty: it is no commit (ADR-0062).
-      - name: Refuse the proof of another commit
-        env:
-          PROVED_SHA: ${{ needs.proof.outputs.commit }}
-          TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
-        run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
-
       - name: Guard, skip cleanly when RELEASE_TAG_SSH_KEY is missing
         id: guard
         env:

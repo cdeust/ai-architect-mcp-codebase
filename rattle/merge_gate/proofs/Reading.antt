@@ -7,8 +7,8 @@ from Rattle.merge_gate.specs use
     readiness_of, readiness_section, step_name, table, together, together_cells, together_of,
     together_section
 from Rattle.merge_gate.types use
-    AReview, Change, Conflict, LabelHolds, Needs, NotOpen, Nothing, OtherBase, Pass, Readiness,
-    Stale, Step, TitleHolds, Together, Unread
+    AReview, Change, Conflict, LabelHolds, Needs, NotOpen, Nothing, OfTheOwner, OtherBase,
+    OtherJudges, Pass, Readiness, Stale, Step, TitleHolds, Together, Unread
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -22,6 +22,8 @@ step_name_fits LabelHolds = refl
 step_name_fits Unread = refl
 step_name_fits Conflict = refl
 step_name_fits OtherBase = refl
+step_name_fits OfTheOwner = refl
+step_name_fits OtherJudges = refl
 step_name_fits Stale = refl
 
 needs_name_fits : (it : Needs) → is_in_line (needs_name it) ≡ true

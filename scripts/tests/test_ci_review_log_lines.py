@@ -1,7 +1,7 @@
 """What a workflow quotes in its log starts no line of it: the runner takes one that starts with `::` for a command.
 
 The resolver's own reasons are in test_ci_held_merge_is_not_a_failure.py, and the names of files in
-test_ci_review_judges.py. Here, the two other texts nobody of this repository wrote: the author of a commit, and what
+test_ci_judges.py. Here, the two other texts nobody of this repository wrote: the author of a commit, and what
 the MCP registry answers.
 source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
 """

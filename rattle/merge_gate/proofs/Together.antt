@@ -21,33 +21,39 @@ pub merged_is_mains_or_judged : (it : Candidate)
       × ((it.at_last.is_mains ≡ true) ⊎ (it.at_last.is_judged ≡ true))
 merged_is_mains_or_judged it is = known it.at_last (last it is)
 
--- For a run that tested it with a commit of main (`Tested.antt`), each of the two is enough alone, so a merge goes on
--- however far main has moved,
+-- For a run that tested it with a commit of main (`Tested.antt`), by files that are main's (`Judged.antt`), each of the
+-- two is enough alone, so a merge goes on however far main has moved,
 pub mains_is_enough : (it : Together)
     → it.read ≡ true
     → it.merges ≡ true
     → it.of_main ≡ true
+    → it.keeps_judges ≡ true
+    → it.by_mains_judges ≡ true
     → it.is_mains ≡ true
     → together it ≡ Pass
-mains_is_enough it read merges main mains = grind_qf
+mains_is_enough it read merges main keeps judges mains = grind_qf
 
 pub judged_is_enough : (it : Together)
     → it.read ≡ true
     → it.merges ≡ true
     → it.of_main ≡ true
+    → it.keeps_judges ≡ true
+    → it.by_mains_judges ≡ true
     → it.is_judged ≡ true
     → together it ≡ Pass
-judged_is_enough it read merges main judged = grind_qf
+judged_is_enough it read merges main keeps judges judged = grind_qf
 
 -- and what is neither waits,
 pub neither_is_stale : (it : Together)
     → it.read ≡ true
     → it.merges ≡ true
     → it.of_main ≡ true
+    → it.keeps_judges ≡ true
+    → it.by_mains_judges ≡ true
     → it.is_mains ≡ false
     → it.is_judged ≡ false
     → together it ≡ Stale
-neither_is_stale it read merges main mains judged = grind_qf
+neither_is_stale it read merges main keeps judges mains judged = grind_qf
 
 -- as nothing else does for that reason.
 pub stale_is_neither : (it : Together)

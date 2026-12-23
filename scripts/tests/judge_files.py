@@ -1,4 +1,4 @@
-"""The files a verdict of the Claude review depends on, found in the workflows and in the programs they start.
+"""The files that a merge by the resolver depends on, found in the workflows and in the programs that they start.
 
 Nothing here is a list to keep: a workflow says which it calls, listens to and starts, a program says which it loads.
 """
@@ -24,8 +24,8 @@ LISTS = {"JUDGES", "MEMORY"}  # where the resolver keeps the names it holds
 # Named by them, and holding no merge: why, for each.
 HELD_BY_THE_PROOF = "scripts/proof_inputs.py, which is held, refuses any other text of it: a change of one changes both"
 ASIDE = {
-    "ci.json": "the tests of a pull request, which the review reads a change of; the two lists that the resolver reads "
-    "in it are compared by their value",
+    "ci.json": "the tests of a pull request, which a pull request may change for itself; the two lists that the resolver "
+    "reads in it are compared by their value",
     "manifest.json": "the name that the record of a proof has too: nothing here reads the one of the repository",
     "rattle/.bazelversion": HELD_BY_THE_PROOF,
     "rattle/MODULE.bazel": HELD_BY_THE_PROOF,
@@ -57,21 +57,26 @@ def workflow(path):
     return document, document.get("on", document.get(True))
 
 
-def named(path):
-    """The name of a workflow, which another one listens to."""
-    return workflow(path)[0].get("name")
+def listens(path):
+    """The names of the workflows whose completion starts this one."""
+    wakes = workflow(path)[1]
+    return set(wakes["workflow_run"]["workflows"]) if "workflow_run" in wakes else set()
 
 
 def runs_the_model(path):
     return any("anthropics/claude-code-action@" in text for text in strings(workflow(path)[0]))
 
 
-def reviews(files):
-    """The workflows whose completion wakes the merge and that run the model, and the reviews that judge beside them."""
+def heard(files):
+    """The workflows whose completion wakes the merge: the tests of a pull request, and its review. With them the
+    security review, whose word is for whoever merges, and what asks for the reviews."""
     flows = {path for path in files if path.startswith(WORKFLOWS) and path.endswith((".yml", ".yaml"))}
-    by_request = {path for path in flows if runs_the_model(path) and "workflow_run" in workflow(path)[1]}
-    heard = {name for path in by_request for name in workflow(path)[1]["workflow_run"]["workflows"]}
-    return by_request | {path for path in flows if named(path) in heard}
+    # Claude also answers a comment that names it (claude.yml). Nobody waits for that before a merge.
+    found, names = {path for path in flows if runs_the_model(path) and listens(path)}, listens(MERGES)
+    named = {path: workflow(path)[0].get("name") for path in flows}
+    while more := {path for path in flows - found if named[path] in names.union(*map(listens, found))}:
+        found |= more
+    return found
 
 
 def in_text(text, files):
@@ -127,7 +132,7 @@ def judges(aside=ASIDE):
     to read send it to others, which hold rules too: those are followed one step, since the ones they name in turn are
     all the documentation. What else a document names, a program or a page of settings, is what it speaks of."""
     files = tracked() - set(aside)
-    found, left = set(), {MERGES} | reviews(files) | (READ_BY_CLAUDE_CODE & files)
+    found, left = set(), {MERGES} | heard(files) | (READ_BY_CLAUDE_CODE & files)
     while left:
         path = left.pop()
         found.add(path)

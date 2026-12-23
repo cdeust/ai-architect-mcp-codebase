@@ -15,7 +15,7 @@ parts_of : (it : Change)
       × (it.some_code ≡ false)
 parts_of it is = grind_qf
 
--- Nothing is tested on Linux alone unless GitHub listed every path of a pull request, and some.
+-- Nothing is tested on Linux alone unless git gave every path of a pull request, and some.
 pub linux_alone_was_listed : (it : Request)
     → tested_on it ≡ LinuxAlone
     → (it.of_a_pull_request ≡ true) × (it.listed ≡ true) × (it.some_path ≡ true)

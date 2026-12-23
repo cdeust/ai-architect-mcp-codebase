@@ -19,22 +19,15 @@ import re
 import sys
 import tempfile
 
-# Python runs this file with -I, which leaves its folder off the import path. The folder comes last there: no file of it
-# takes the place of a module of the library.
+# `python3 -I` leaves this folder out. After the standard library, no file of it can stand for a module of Python.
 sys.path.append(str(Path(__file__).resolve().parent))
-
-from ci_decisions import decide  # noqa: E402
-from ci_git import Git  # noqa: E402
-from ci_github import GitHub, PostMergeError, full_sha, require  # noqa: E402
-from ci_judges import judges_unchanged  # noqa: E402
-from ci_merge_policy import (  # noqa: E402
-    COUNTS,
-    _documentation_only,
-    _is_low_risk,
-    proved_together,
-)
-from ci_review_gate import head_now, review_approves, reviewed  # noqa: E402
-from ci_steps import PASS, Held, step  # noqa: E402
+from ci_decisions import decide
+from ci_git import Git
+from ci_github import GitHub, PostMergeError, full_sha, require
+from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk
+from ci_merge_result import MergeResult, is_proved
+from ci_review_gate import head_now, review_approves, reviewed
+from ci_steps import PASS, Held, step
 
 
 def _validate_run(run, repository):
@@ -262,25 +255,21 @@ def _open_for_merge(pr):
     step("merge_gate", "readiness", **_readiness(pr))
 
 
-def _merge_open_pr(pr, run, api, repository):
-    head, is_proved = run["head_sha"], proved_together(run, repository, api)
+def _merge_open_pr(pr, merge, api, repository):
+    head = merge.run["head_sha"]
     _open_for_merge(pr)
-    is_proved()
-    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api))
-    with tempfile.TemporaryDirectory() as folder:
-        git = Git(folder, repository, api.token)
-        if needs == "nothing":
-            print("post-merge: low-risk dependency update, no review required")
-        else:
-            review_approves(pr, head, api, git)
-        # GitHub binds a merge to the head alone. The rest is read again after the checks above: its
-        # base, its title and its labels, then main as it is now, and what the merge would change.
-        pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
-        _pr_identity(pr, repository, head)
-        _open_for_merge(pr)
-        judges_unchanged(git, head)
-    # Main can have moved while GitHub answered the rest, and the merge pins the head alone.
-    is_proved()
+    is_proved(merge)
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api, merge.gives_main))
+    if needs == "nothing":
+        print("post-merge: low-risk dependency update, no review required")
+    else:
+        review_approves(pr, head, api, merge.git())
+    # GitHub binds a merge to the head alone. The base, the title and the labels are read again after the review.
+    pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
+    _pr_identity(pr, repository, head)
+    _open_for_merge(pr)
+    # Main can have moved meanwhile, and the merge does not pin it either.
+    is_proved(merge)
     result = api.request(
         "PUT",
         f"/repos/{repository}/pulls/{pr['number']}/merge",
@@ -320,19 +309,20 @@ AFTER = {
 def resolve(event, repository: str, api: GitHub, started_again: bool):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
-    step(
-        "tested_run",
-        "coverage",
-        all_systems=run["all_systems"],
-        documentation_only=lambda: _documentation_only(pr, repository, api),
-    )
-    pr_path = f"/repos/{repository}/pulls/{number}"
     already_merged = pr.get("merged") is True
-    if already_merged:
-        sha = full_sha(pr.get("merge_commit_sha"))
-    else:
-        sha = _merge_open_pr(pr, run, api, repository)
-    _confirm_pr_merge(pr_path, pr, sha, api)
+    with tempfile.TemporaryDirectory() as folder:
+        merge = MergeResult(run, repository, lambda: Git(folder, repository, api.token))
+        step(
+            "tested_run",
+            "coverage",
+            all_systems=run["all_systems"],
+            documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
+        )
+        if already_merged:
+            sha = full_sha(pr.get("merge_commit_sha"))
+        else:
+            sha = _merge_open_pr(pr, merge, api, repository)
+    _confirm_pr_merge(f"/repos/{repository}/pulls/{number}", pr, sha, api)
     after = decide(
         "after_merge",
         "after",

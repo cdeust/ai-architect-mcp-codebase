@@ -7,6 +7,7 @@ this gate will prove before they are delivered.
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `rattle/surface.json`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_rattle.sh`;
 `scripts/proof_inputs.py`; `scripts/proof_record.py`; `scripts/ci_git.py`; `scripts/ci_resolver.py`;
+`scripts/ci_merge_result.py`; `scripts/ci_judges.py`; `scripts/ci_admission.py`;
 `.github/workflows/rattle-proof.yml` and `rattle-record.yml`; ADR-0059, whose row "the printing of the
 table" this record replaces; ADR-0064 (the decisions that the programs of the CI take).
 
@@ -95,6 +96,10 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     token: it names the commit and the attempt, asks for the record, and starts no file of the
     commit. The second builds and runs programs of the commit, and is given nothing. What the job
     gives was written by the first step. Of the second it takes only whether it succeeded.
+    "Given nothing" is not "out of reach of an attacker". The user of the runner can become root
+    without a password, and root can read the memory of the runner, where the token of the job is. So
+    the safety is in what that token may do: it reads what anybody can read here, writes nothing,
+    signs nothing, and ends with the job. No secret of the repository is given to this workflow.
 11. **A program is proved to keep the claim of a printer, and no other.** A theorem of `main`
     says what a program may do, and the program is run once it is proved. If the program could
     choose the claim, it could be proved to send a file away. So `proofs/Guarantee.antt` has to
@@ -113,9 +118,16 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 13. **One workflow proves, for every caller.** `pipeline.yml` and `pipeline-post-merge.yml` call
     `rattle-proof.yml` for the commit they judge, beside the tests. `rattle-record.yml` calls it for
     `main`, and is the only one that signs. Point 21 says where the job takes the commit from.
-14. **A verdict asks for the proof of its own commit.** The job `merge`, and the job `tag` in both
-    workflows, need the job `proof`, and are red when it answered for another commit or for none.
-    The resolver asks for `proof / proof` among the jobs that succeeded.
+14. **A verdict asks for the proof of its own commit, and a proved table says whether it has it.** The
+    job `merge` says that a pull request may merge, and the job `admission` of both workflows that a commit
+    may be tagged. Each needs the job `proof` and all the others, and starts
+    `scripts/ci_admission.py`. It takes from GitHub what became of each job that it needs, and
+    the two commits that `contract` and `proof` name. Four facts then decide, in the section
+    `admission` of `rattle/tested_run`: some job is not green, the tested commit is named, the proved one
+    is, and they are one. An output that no job set is no commit, so two of them are not one. It was a
+    comparison in shell, written three times. The two jobs `tag` hold a key of the repository, so they check nothing out: `admission`
+    comes before them, without a key and with the script of `main`. The resolver asks for `proof / proof` among
+    the jobs that succeeded.
 15. **One merge at a time.** The end of each Pipeline and of each review starts a resolver, and
     two could merge at once. The second would have judged by the tables that `main` had before
     the first. The job `resolve` is now alone in its group, reads the rules of `main` when its
@@ -150,10 +162,15 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     rule 4 of `docs/agent-guidance.md`.
 17. **One list says which files decide.** `rattle/surface.json` has `rattle/`, the folders of
     tables, each reader of a table, each program that asks one, and the workflows that call the
-    proof and that merge. A tree is compared by its own list, which is in `rattle/` and so on the
-    list itself. A test reads every file of the repository outside the documents and the tests, and
-    refuses the list if it lacks a file that names the programs, a table or a reader, or if it has
-    one that doesn't (`test_decision_surface.py`).
+    proof and that merge. It also has what these take their facts from in the repository: `ci.json`,
+    whose lists say which update is of low risk and which path is documentation, and the workflows
+    of the reviews with the scripts that they start, whose runs are the evidence of a verdict. Two
+    pull requests, one that changes such a policy and one that changes a decision, are so judged
+    together as well. A tree is compared by its own list, which is in `rattle/` and so on the list
+    itself. A test reads every file of the repository outside the documents and the tests, and
+    refuses the list if it lacks a file that names the programs, a table or a reader, that a script
+    of the list names (a workflow by its file name), or that a workflow of the list starts, or if it
+    has one that does none of it (`test_decision_surface.py`).
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
@@ -190,6 +207,37 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     checkout before it looks for that name there. Git does not know a commit that `main` does not have.
     A test plays the step on a server that gives any commit by its name, as GitHub does, with a commit
     of another branch (`test_rattle_workflows.py`).
+22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
+    its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
+    what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of
+    `together`. *The merge changes no file that judges pull requests* (`keeps_judges`). If it does, the
+    owner reads the change and merges it by hand: every later pull request would be judged by it. *The
+    commit that the run judged has the judges of its base* (`by_mains_judges`), and that base is a commit
+    of `main` (point 19). If it doesn't, although the merge changes none, `main` has taken the same change
+    since, and the run was judged before that: the merge waits for a run with `main` merged into the
+    branch. So the identity of the judge is not something that a run says of itself. When a merge is
+    made, the resolver writes the tree that it gives, the commit that was judged and the commit of `main`
+    whose files judged it. The first run of a new judge has nothing of `main` to be held against, and
+    that is why a person merges it.
+    What judges is one list, in `scripts/ci_judges.py`: the workflows that test, prove, review and
+    merge, the scripts and the tables that they read, the prompts, the shapes and the settings of
+    the reviews (ADR-0065), the list of point 17, what Claude Code reads by itself in any folder,
+    the documents that these send it to, and the two lists of `ci.json` that the resolver reads. The
+    security review is on it as well. It holds no merge, and a change of it that the resolver merged
+    would change what it says of every later pull request. The commands of `ci.json` are what a pull
+    request tests itself with, and are not on it. A test follows the workflows and the imports of
+    their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
+    (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of
+    that name before the script. A compiled file in a folder `__pycache__` is held wherever it is:
+    Python runs it in place of the source beside it, and the file itself can say that the two are
+    not to be compared. `python3 -I` starts the scripts of the merge, with their folder after the
+    standard library, so that no new file there can stand for a module of Python.
+23. **What a pull request changes is read from git, whole.** GitHub's API lists 3000 files of a pull
+    request at most, and the policy that merges a low-risk update without a review had lost what said
+    that the list was cut. No table asks now whether a list is whole: `git diff-tree` compares two trees
+    and gives every path, with a file that moves at both of its places. For the policy they are `main`
+    as it is and the merge, so what counts is what `main` would get. For the systems that a run may leave
+    out they are the commit that it tested and its base, in the run and again in the resolver.
 
 ### What was not chosen
 
@@ -264,6 +312,13 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 - **The alert of CodeQL dismissed, or the input given another name.** The three callers of the job gave it
   commits that were safe, so the alert named no way in. But the rule was in the callers, where the next one
   could break it. It is now in the job.
+- **A judge that is brought from `main` into each run.** The workflow file itself would still be that of
+  the pull request, and it says what is brought. A run started from `main` instead, with
+  `pull_request_target` or `workflow_run`, would run the programs of a pull request with the rights and
+  the caches of `main`, which point 21 closed. To compare the copy that the run had with the one of
+  `main` needs neither.
+- **The number of files that the pull request says it has, beside the list.** It would tell a list that
+  was cut, and leave a pull request of 3001 files without an answer. Git has no such bound.
 - **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
   resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
   `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.
@@ -280,6 +335,8 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 | What it says that some row counts, or none | Proved, any number of rows | `row_rules`: `found_is_some_row`, `some_row_is_found`, `none_counts` |
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
 | What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
+| What merges was judged by the files of `main`, and changes none of them | Proved, from what git says of the trees | `merge_gate`: `merged_was_judged_by_mains_files`, `change_of_a_judge_is_the_owners`, `the_owners_changes_a_judge`, `other_judges_wait` |
+| What is merged or tagged has every job that it needs, and the proof of its very commit | Proved, any number of jobs | `tested_run`: `admitted_has_every_job`, `admitted_was_proved`, `unnamed_proof_admits_nothing` |
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
@@ -297,7 +354,8 @@ The other decisions of the CI are in ADR-0064. These are not decisions, and are 
 - **The moment between the last reading of `main` and the merge.** GitHub takes the head as a
   condition of a merge and nothing about the base. The merges of the resolver come one after the
   other (point 15), so only a person who merges by hand in that second can cross it. A merge by hand
-  asks no table at all. The proof of `main` after the merge is then red, and nothing is tagged.
+  asks no table at all, and nothing then says that what `main` has was judged together: the proof of
+  `main` is red only where a table and its program no longer agree, and otherwise the tag can be made.
 - **The trusted base.** The Rattle compiler at its pinned digest, with its proof checker, and Python, which reads the
   tables.
 
@@ -339,7 +397,12 @@ either order; a change of documents; a change that `main` took and took back; a 
 that decides; a conflict; `main` that moves between the two readings; each way in which the commit
 that was judged is not known; and a run with `main` as it was, with another branch, with one that
 `main` has taken since by a merge or by a squash, for a change that is reviewed, for one that needs
-no review and for the documentation. `test_ci_review_dictates_merge.py` has the reviews of before and
+no review and for the documentation. `test_ci_judges.py` does the same for point 22: two revisions
+of one change, with the judges of `main` and with one of their own; every way to change a judge; and a run
+that judged with a change which `main` took later. `test_ci_low_risk_tier.py` and
+`test_ci_platform_selection.py` have pull requests of 3001 and 3002 files for point 23.
+`test_ci_admission.py` runs the step of the three jobs of point 14, with a proof that is absent, of
+another commit, and of the right one. `test_ci_review_dictates_merge.py` has the reviews of before and
 after a change of the base, and `test_ci_merge_receipt.py` a run that merged and is started again.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
@@ -390,9 +453,8 @@ proved.
 - A Pipeline that ran before this change has no job `proof`. The resolver doesn't merge on it: the
   pull request needs a new run, which its next push starts.
 - What proves a pull request runs in its own version, as every check does. One that rewrites it can
-  make its own run green, so only the review stands between a change of one of these files and `main`. They are those of
-  `rattle/surface.json`: the workflows that prove, sign and merge, the scripts of the proof, the
-  resolver with what it imports, and the tables.
+  make its own run green, and the resolver merges none of these: the owner does, by hand (point 22). A
+  change of a decision changes its table, which the resolver reads, so it is the owner's to merge.
 - Two pull requests open at once that both change what decides merge one after the other: the second
   needs a run with the first in its branch. It needs a proof of its own if an input of the proof
   changed. No other pull request waits.
@@ -400,8 +462,8 @@ proved.
   to add.
 - A new program needs a `BUILD.bazel` with the text of `build_file` in `scripts/proof_inputs.py`.
   A new version of Rattle needs a new `MODULE.bazel.lock`, and its digest there.
-- This change is itself merged by the resolver that `main` has before it, which knows no proof. It is proved in its own
-  run, and `merge` asks for that proof.
+- The resolver that `main` has before this change knows no proof and no list of judges, and it is the one that decides
+  whether to merge this change. It is proved in its own run, and `merge` asks for that proof.
 
 **Rollback:** revert the pull request. The tables and the rules are only in this repository.
 A record is kept only for the very files that it names.

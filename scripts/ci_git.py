@@ -14,6 +14,15 @@ import subprocess
 from ci_github import CALL_SECONDS, PostMergeError
 
 
+# source: https://git-scm.com/docs/git-diff-tree. A file that moves differs at both places.
+CHANGED = ("diff-tree", "-r", "-z", "--name-only", "--no-renames")
+
+
+def paths_in(answer):
+    """The paths that git writes, each with a NUL after it. A name that is no UTF-8 keeps its bytes."""
+    return [name.decode("utf-8", errors="surrogateescape") for name in answer.split(b"\0")[:-1]]
+
+
 class GitFailed(PostMergeError):
     """Git did not answer. It says nothing of the pull request, so the run ends in red, as it does when a call of the
     REST API fails, and somebody runs it again."""
@@ -68,18 +77,6 @@ class Git:
         self.fetch(head)
         return self.run("merge-base", self.TIP, head).stdout.decode().strip()
 
-    def changed(self, tree):
-        """The path of each file that differs between main and a tree, by its content or its mode; a
-        file that moves differs at both places."""
-        names = self.run("diff-tree", "-r", "-z", "--name-only", "--no-renames", self.TIP, tree).stdout
-        return [name.decode("utf-8", errors="surrogateescape") for name in names.split(b"\0")[:-1]]
-
-    def content(self, tree, path):
-        """What a file holds in a tree, None when it is not there."""
-        done = self.run("ls-tree", "-z", "--object-only", tree, "--", path)
-        blob = done.stdout.decode().rstrip("\0")
-        return self.run("cat-file", "blob", blob).stdout if blob else None
-
     def merged(self, head):
         """The tree of the merge of a head into main as it is now, None when they conflict: the one
         the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed
@@ -89,6 +86,16 @@ class Git:
         self.fetch(head)
         done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
         return None if done.returncode else done.stdout.decode().split("\n", 1)[0]
+
+    def changed(self, before, after):
+        """The path of each file that differs between two commits or trees, by its content or its mode: all of them,
+        however many."""
+        return paths_in(self.run(*CHANGED, before, after).stdout)
+
+    def content(self, tree, path):
+        """What a file holds in a commit or a tree, None when it is not there."""
+        blob = self.run("ls-tree", "-z", "--object-only", tree, "--", path).stdout.decode().rstrip("\0")
+        return self.run("cat-file", "blob", blob).stdout if blob else None
 
     def in_main(self, commit):
         """Whether main as it is now has this commit in its history.

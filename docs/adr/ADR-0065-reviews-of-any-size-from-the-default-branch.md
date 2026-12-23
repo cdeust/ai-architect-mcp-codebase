@@ -71,31 +71,25 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    review that could not be published has told nobody, and the next one says it.
 10. **The owner merges by hand what changes the judge.** A pull request cannot change its own
    verdict, but the resolver could have merged a change of the scripts that every later
-   verdict comes from. It now holds a pull request that changes one of these, and names it:
-   - both reviews: their workflows, programs, prompts, shapes and settings;
-   - what Claude Code reads by itself, in any folder, new files too: `CLAUDE.md`,
-     `CLAUDE.local.md`, `AGENTS.md`, `.claude/`;
-   - the documents those texts name: `CONTRIBUTING.md`, `SECURITY.md`,
-     `docs/ASSURANCE-CASE.md`, `docs/agent-guidance.md`, `docs/security.md`,
-     `benches/README.md`;
-   - the merge chain: its workflows, `pipeline.yml` with them since it calls the proof, the
-     scripts they run, the tables these read (`scripts/decisions/`), and what makes the proof
-     of these tables and asks for it (ADR-0062);
-   - the two keys of `ci.json` the resolver reads: `low_risk_files` (what merges without a
-     review) and `docs_paths`.
+   verdict comes from. ADR-0062, point 22, has the rule: a merge that changes what judges
+   pull requests waits for the owner, and names it. This decision puts on its list
+   (`JUDGES` in `scripts/ci_judges.py`):
+   - both reviews and what asks for them: their workflows, programs, prompts, shapes and
+     settings;
+   - the documents that those texts name: `SECURITY.md`, `docs/ASSURANCE-CASE.md`,
+     `docs/security.md` and `benches/README.md`, beside `CONTRIBUTING.md` and
+     `docs/agent-guidance.md`, which were on it.
 
-   The list is `JUDGES` in `scripts/ci_judges.py`. A test finds the files again, from the
-   workflows, from what their programs load and from the documents their texts name, and fails
-   when one is not held. The commands of `ci.json` say what the tests are; a change of them
-   stays with the review. From 1 November to 23 December 2026, 36 of the 154 commits of `main`
-   changed what this list names: 11 of them `claude-review.yml`, 9 `CONTRIBUTING.md`. Each of
-   the 4 that changed `pipeline.yml` changed another judge as well.
-11. **What a merge changes is read from the merge.** The resolver fetches `main` and the head
-   without the content of their files, makes the merge with `git merge-tree`, and compares its
-   tree with `main` as it is now. Nothing is checked out. The number of files changes nothing.
-   Nothing asks the branch to follow `main`: a late pull request merges, as the owner ruled on
-   29 October 2026 (`test_no_main_comparison.py`). `git merge-tree` gives the tree that GitHub
-   committed for each of the 370 squash merges of this repository, and for each of the 367 of
+   The test of that list finds these files again, from the workflows, from what their
+   programs load and from the documents that their texts name, and fails when one is not
+   held (`test_ci_judges.py`). From 1 November to 23 December 2026, 36 of the 154 commits of
+   `main` changed what this list names: 11 of them `claude-review.yml`, 9 `CONTRIBUTING.md`.
+   Each of the 4 that changed `pipeline.yml` changed another judge as well.
+11. **What a merge changes is read from the merge** that git makes of the head into `main` as it
+   is now (ADR-0062, points 16 and 23). The number of files changes nothing. Nothing asks the
+   branch to follow `main`: a late pull request merges, as the owner ruled on 29 October 2026
+   (`test_no_main_comparison.py`). `git merge-tree` gives the tree that GitHub committed for
+   each of the 370 squash merges of this repository, and for each of the 367 of
    ai-architect-mcp-spec (23 December 2026).
 12. **A text of a pull request is one line of a log.** The runner takes a line that starts with
    `::` for a command. The resolver writes the names of files as JSON and escapes the line ends
@@ -128,8 +122,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 ### Decisions, each a function of named facts
 
 The facts are booleans, so each decision is a finite table. Two programs proved with Rattle
-print them (ADR-0064): `rattle/pull_review` all but the last three, which the scripts read
-through `scripts/ci_review_decisions.py`, and `rattle/review_hold` the last three, which the
+print them (ADR-0064): `rattle/pull_review` all but the last two, which the scripts read
+through `scripts/ci_review_decisions.py`, and `rattle/review_hold` the last two, which the
 resolver reads. No script holds a second rule.
 
 | Decision | Facts | Says |
@@ -148,7 +142,6 @@ resolver reads. No script holds a second rule.
 | `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
 | `passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
 | `review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | `pass`, or why the merge waits |
-| `judge_hold` | `merges`, `brings_judges` | `pass`, or who merges it, or what the branch needs |
 
 What follows from them. The theorems of `proofs/Properties.antt` of the two programs say it for any
 number of parts, files and reviews, where it follows from the decisions alone; the tests named
@@ -240,7 +233,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
   back when the branch and `main` each took commits of the other.
 - **The merge GitHub makes to test a head, to find a changed judge.** GitHub does not make it
   again when `main` moves (seen on ai-architect-mcp-spec pull request 509, 23 December 2026).
-  Two histories with squash merges only show the gap, both in `test_ci_review_judges.py`:
+  Two histories with squash merges only show the gap, both in `test_ci_judges.py`:
   `main` takes the branch's change of a judge from another pull request, then takes it back; or
   `main` moves a file the branch changes to a place that judges. In both, the old merge changes
   no judge and the one of today does.
@@ -339,12 +332,13 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   runs, 40 runs after an approval, 40 attempts passed over after a block, every history of four
   attempts of a head and of three attempts of two heads, and
   a review found behind 2,500 others.
-- `test_ci_review_judges.py`: every row of `judge_hold`, on real git repositories: eleven ways to
-  change a judge, nine files Claude Code reads by itself, one judge among 3,001 other files, a
-  `main` that moves its judges three times, the two histories an old merge hides, and
-  attributes of the pull request that would choose how git merges.
-- `test_ci_review_judge_list.py`: the search for the files that judge, and what it misses when a
-  name is taken out of the list.
+- `test_ci_judges.py`, on real git repositories, from the event to the request that merges: fifteen
+  ways to change a judge, files that Claude Code reads by itself, one judge among 3,001 other
+  files, a `main` that moves its judges three times, the two histories that an old merge hides, a
+  branch that takes back what `main` changed, and what the search for the judges finds.
+- `test_ci_proved_together.py`: attributes of the pull request that would choose how git merges,
+  where the diff that a review reads starts, and a pull request that is given another base, head,
+  title or label while its review is read.
 - `test_ci_review_log_lines.py`, `test_ci_held_merge_is_not_a_failure.py`: line ends in an
   author's name, in the answer of the registry and in the reasons of the resolver.
 - `test_ci_review_workflow.py`: permissions, secrets, checkouts and names of both files.

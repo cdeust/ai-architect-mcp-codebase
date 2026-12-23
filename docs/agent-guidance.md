@@ -70,9 +70,14 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
   a program: a new one takes the first from `build_file`, and copies `proofs/Guarantee.antt` from
   another program with its own name in it (ADR-0062).
 - `rattle/surface.json` lists every file that turns a fact into a decision, and the resolver
-  compares a merge by it. A new file that reads a table, asks a program that does, or is started
-  by a workflow that merges goes on it. `scripts/tests/test_decision_surface.py` says which is
-  missing, and which has no more reason to be there.
+  compares a merge by it. A new file that reads a table, asks a program that does, is named by
+  one, or is started by a workflow of the list goes on it. `scripts/tests/test_decision_surface.py`
+  says which is missing, and which has no more reason to be there.
+- `JUDGES` in `scripts/ci_judges.py` lists what judges pull requests: the workflows that test, prove,
+  review and merge, their scripts and tables, and this file. The resolver never merges a change of
+  one: it holds the merge, and the owner reads the change and merges it by hand (ADR-0062, point 22).
+  Say so in the body of such a pull request. `scripts/tests/test_ci_judges.py` says which file is
+  missing on that list.
 - The step that builds and runs programs of a pull request has no token and writes nothing that
   another step reads. A test refuses one that gets either
   (`scripts/tests/test_rattle_workflows.py`).
@@ -99,18 +104,16 @@ apply. It never widens what a prompt allows.
    `github-actions[bot]`, are for readers. It merges a pull request whose last review covers
    its head and approves, and whose required checks are green; a last review without a verdict
    holds it, and so does a run started again that finds something after it. The review has no
-   size limit: a
-   large diff is reviewed in parts, and each part must be approved. Two cases differ: a
-   Dependabot update the resolver classes as low risk (one commit signed by GitHub, minor or
-   patch only, dependency manifests and lock files only, nothing under `.github/`) merges on
-   green required checks without a review, and a title that contains "do not merge" is never
-   merged. The owner merges by hand a pull request that changes what judges pull requests:
-   both reviews with every file they load, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and
-   `.claude/` in any folder, the documents they name (this file, `CONTRIBUTING.md`,
-   `SECURITY.md`, `docs/ASSURANCE-CASE.md`, `docs/security.md`, `benches/README.md`), the keys
-   `low_risk_files` and `docs_paths` of `ci.json`, and the merge chain: the workflows of the
-   Pipeline, the scripts they run, the tables these read and what proves those tables
-   (`JUDGES` in `scripts/ci_judges.py`; ADR-0065). No
+   size limit: a large diff is reviewed in parts, and each part must be approved. Two cases
+   differ: a Dependabot update the resolver classes as low risk (one commit signed by GitHub,
+   minor or patch only, dependency manifests and lock files only, nothing under `.github/`)
+   merges on green required checks without a review, and a title that contains "do not merge"
+   is never merged. A pull request that changes what judges pull requests waits for the owner,
+   who merges it by hand (ADR-0062, point 22). That is the merge chain and both reviews with
+   every file they load, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` in any
+   folder, the documents they name (this file, `CONTRIBUTING.md`, `SECURITY.md`,
+   `docs/ASSURANCE-CASE.md`, `docs/security.md`, `benches/README.md`) and the keys
+   `low_risk_files` and `docs_paths` of `ci.json`; `scripts/ci_judges.py` has the list. No
    agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
    once for each pull request, it reads the diff and posts its findings as
    `github-actions[bot]`, which the resolver never reads. Treat a finding as a
@@ -140,8 +143,9 @@ apply. It never widens what a prompt allows.
    check that the merge did not change the meaning of either side, and push normally. And a
    merge that the resolver holds with a notice that asks for the main branch: the merge of the
    two would have decisions, or files that prove them, which nobody judged together
-   (ADR-0062, point 16), or the pull request was tested while it went into another branch
-   (point 19). Merge the main branch into the branch with a merge commit and push it: the
+   (ADR-0062, point 16), the pull request was tested while it went into another branch
+   (point 19), or its run was judged by files that the main branch did not have then
+   (point 22). Merge the main branch into the branch with a merge commit and push it: the
    run of that head judges them. An approve is of one head, so the merge starts again once
    that head has its review as well. When the three reviews are spent, it goes to
    `<branch>-r<N>` as in rule 3, or the owner sets `claude-rereview`.
