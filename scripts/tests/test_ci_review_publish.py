@@ -20,6 +20,12 @@ FILE = {
     "old_blob": "c" * 40, "shown": True,
 }
 
+# What the writer of the input says of the reviews before: none; and two that are lost, after one said to be already.
+BEFORE = {"taken": [], "told": [], "lost": []}
+LOST = {
+    "taken": [], "told": [{"run": 39, "attempt": 1}], "lost": [{"run": 41, "attempt": 1}, {"run": 41, "attempt": 2}, {"run": 40, "attempt": 1}],
+}
+
 
 def blocker(**changes):
     return {"file": "src/lib.rs", "line": 3, "title": "t", "description": "d", **changes}
@@ -36,20 +42,19 @@ class PublishCase(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.tmp = Path(scratch.name)
 
-    def publish(self, *reviews, earlier=(), files=(), code=0, parts=None, **more):
+    def publish(self, *reviews, earlier=(), files=(), before=BEFORE, code=0, parts=None, **more):
         """Publishes the answers of the parts; what was posted, the outputs, and the result kept for the next one."""
         work = Path(tempfile.mkdtemp(dir=self.tmp))
         for part, answer in enumerate(reviews, 1):
             if answer is not None:
                 (work / f"{part}.json").write_text(answer if isinstance(answer, str) else json.dumps(answer))
-        for name, value in (("earlier", earlier), ("files", files)):
+        for name, value in (("earlier", earlier), ("files", files), ("reviews", before)):
             if value is not None:
-                (work / f"{name}.json").write_text(json.dumps(list(value)))
+                (work / f"{name}.json").write_text(json.dumps(value if isinstance(value, dict) else list(value)))
         env = {
             "PARTS": json.dumps(list(range(1, len(reviews) + 1))) if parts is None else parts,
             "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "RUN_URL": RUN,
             "RESULT": str(work / "result.json"), "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": "false",
-            "RESULTS_LOST": "[]",
             "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"), **more,
         }
         posted = []
@@ -100,6 +105,7 @@ class VerdictTests(PublishCase):
         )
         self.assertEqual(self.said["verdict"], "block")
         self.assertIn("review input refused", text)
+        self.assertIsNone(self.result, "no session answered: the reviews before it are still the last ones")
         self.assertIn("still open", text)
 
     def test_a_part_without_a_valid_answer_gives_no_verdict(self):
@@ -125,7 +131,7 @@ class VerdictTests(PublishCase):
         self.assertEqual(self.result["blockers"], [blocker()], "what was found is not lost")
 
     def test_an_earlier_review_without_a_result_blocks_and_says_what_to_do(self):
-        text, _ = self.publish(review(), RESULTS_LOST="[41, 40]")
+        text, _ = self.publish(review(), before=LOST)
         self.assertEqual(self.said["verdict"], "block")
         self.assertIn("[run 41](https://github.com/o/r/actions/runs/41), [run 40](https://github.com/o/r/actions/runs/40)", text)
         self.assertIn("claude-rereview", text)
@@ -135,18 +141,23 @@ class VerdictTests(PublishCase):
         self.assertEqual(self.said["verdict"], "approve")
 
     def test_a_loss_is_handed_on_until_a_published_review_says_it(self):
-        lost = {"RESULTS_LOST": "[41, 40]"}
-        self.publish(review(), **lost)
-        self.assertEqual(self.result["lost"], [], "this review said it")
-        self.publish(review(), None, **lost)
-        self.assertEqual(self.result["lost"], [41, 40], "the notice of refused answers does not say it")
-        self.publish(review(), code=3, **lost)
-        self.assertEqual(self.result["lost"], [41, 40], "GitHub refused the comment that says it")
+        self.publish(review(), before=LOST)
+        self.assertEqual(self.result["told"], [*LOST["told"], *LOST["lost"]], "this review said it")
+        self.publish(review(), None, before=LOST)
+        self.assertEqual(self.result["told"], LOST["told"], "the notice of refused answers does not say it")
+        self.publish(review(), code=3, before=LOST)
+        self.assertEqual(self.result["told"], LOST["told"], "GitHub refused the comment that says it")
+
+    def test_a_result_names_the_reviews_it_answers_for_whatever_became_of_it(self):
+        taken = {**LOST, "taken": [{"run": 38, "attempt": 1}, {"run": 38, "attempt": 3}]}
+        for answers, code in (((review(),), 0), ((None,), 0), ((review("block"),), 3)):
+            self.publish(*answers, before=taken, code=code)
+            self.assertEqual(self.result["taken"], taken["taken"])
 
     def test_only_the_writer_of_the_input_says_that_no_result_is_lost(self):
-        for lost in ("", "no", "{}", '["41"]', "[true]"):
-            with self.subTest(lost=lost):
-                text, _ = self.publish(review(), RESULTS_LOST=lost)
+        for before in (None, [], {}, {**BEFORE, "lost": None}, {"taken": [], "told": []}):
+            with self.subTest(before=before):
+                text, _ = self.publish(review(), before=before)
                 self.assertEqual(self.said["verdict"], "block")
                 self.assertIn("did not say which earlier reviews are known", text)
                 self.assertIsNone(self.result, "a result would say that the next review knows them")
@@ -193,7 +204,7 @@ class ResultTests(PublishCase):
         self.publish(review("block", blockers=[blocker(title="new")]), earlier=[{"id": 1, "part": 1, **blocker()}])
         self.assertEqual(
             self.result,
-            {"head": HEAD, "complete": True, "blockers": [blocker(title="new"), blocker()], "lost": [], "files": []},
+            {"head": HEAD, "complete": True, "blockers": [blocker(title="new"), blocker()], "taken": [], "told": [], "files": []},
         )
 
     def test_the_next_review_is_given_what_the_writer_of_the_input_says_was_shown(self):

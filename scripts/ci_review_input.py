@@ -208,7 +208,7 @@ def write_diff(whole: Any, last: Any, out: Path) -> int:
     if last.left is not None:
         (out / "since.diff").write_bytes(b"".join(last.left.sections))
     files = [(change.path, section) for change, section in zip(given.changes, given.sections)]
-    return parts_module.write(files, names, out, last.since, last.blockers)
+    return parts_module.write(files, names, out, last.since, last.before.blockers)
 
 
 def refuse(out: Path, base: str, last: Any) -> Written:
@@ -269,8 +269,8 @@ def write_input(gh: Gh, env, out: Path) -> Written:
 
 
 def said(written: Written) -> dict[str, str]:
-    """What the job is told of the input: the commit its diff starts at, whether it is whole, what was cut, its parts,
-    and the runs of the reviews before whose result cannot be read."""
+    """What the job is told of the input: the commit its diff starts at, whether it is whole, what was cut, its
+    parts."""
     refused = "controls_found" in written.cuts
     whole = decisions.complete(
         lists_agree="lists_agree" not in written.cuts,
@@ -283,7 +283,6 @@ def said(written: Written) -> dict[str, str]:
         "cut": "; ".join(written.cuts.values()),
         "refused": "true" if refused else "false",
         "parts": json.dumps(list(range(1, written.parts + 1))),
-        "lost": json.dumps(written.last.lost),
     }
 
 
@@ -296,10 +295,11 @@ def main() -> int:
         name = f"CI_REVIEW_{failed.program.upper()}_FAILED"
         print(f"::error title=Claude review input::{name}: {failed.program} exited {failed.code}")
         return 1
-    # The publisher answers for every earlier Blocker, and hands on what the sessions are shown of each file. It is
-    # given all of it, apart from what they read.
+    # The publisher answers for every earlier Blocker, says which reviews this one answers for and which are lost, and
+    # hands on what the sessions are shown of each file. It is given all of it, apart from what they read.
     Path("review-earlier").mkdir()
-    for name, value in (("earlier", written.last.blockers), ("files", written.files)):
+    before = written.last.before
+    for name, value in (("earlier", before.blockers), ("reviews", before.named()), ("files", written.files)):
         Path(f"review-earlier/{name}.json").write_text(json.dumps(value) + "\n", encoding="utf-8")
     told = said(written)
     with open(output, "a", encoding="utf-8") as handle:

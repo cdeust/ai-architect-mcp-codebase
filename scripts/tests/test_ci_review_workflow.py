@@ -17,7 +17,7 @@ REVIEWS = {
 }
 # What scripts/ci_review_budget.py and scripts/ci_review_input.py write to their outputs, as their own tests hold them.
 BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews"}
-INPUT_SAYS = {"base", "complete", "cut", "refused", "parts", "lost"}
+INPUT_SAYS = {"base", "complete", "cut", "refused", "parts"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
 
@@ -107,6 +107,8 @@ class NamesTests(ReviewCase):
             self.assertEqual(budget["steps"][-1]["run"], "python3 -I scripts/ci_review_budget.py")
             env = budget["steps"][-1]["env"]
             self.assertEqual((env["REVIEW_FILE"], env["HEAD_SHA"]), (file, HEAD))
+            this = env["RUN_ID"], env["RUN_ATTEMPT"]
+            self.assertEqual(this, ("${{ github.run_id }}", "${{ github.run_attempt }}"))
 
     def test_every_python_leaves_the_directory_it_runs_in_off_its_import_path(self):
         # Without -I, a json.py beside the program, or where the step runs, takes the place of the library's.
@@ -134,7 +136,9 @@ class NamesTests(ReviewCase):
         text = (ROOT / "scripts/ci_review_earlier.py").read_text()
         publish = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
         kept = step(publish, "Keep the result for the next review")["with"]
-        self.assertIn(f'NAME = "{kept["name"]}"\n', text)
+        name = re.search(r'^NAME = "(.+)"$', text, re.MULTILINE)[1]
+        self.assertEqual(kept["name"], name + "${{ github.run_attempt }}", "each attempt keeps its own")
+        self.assertNotIn("overwrite", kept)
         self.assertEqual(step(publish, "Publish the review")["env"]["RESULT"], "${{ runner.temp }}/result.json")
         self.assertIn('FILE = "result.json"\n', text)
 
@@ -222,8 +226,7 @@ class HandOverTests(ReviewCase):
         for file, _, workflow, *_ in self.each():
             steps = workflow["jobs"]["publish"]["steps"]
             env = next(one["env"] for one in steps if "publish.py post" in one.get("run", ""))
-            more = {} if "security" in file else {"RESULTS_LOST": "lost"}
-            for name, output in {**said, **more}.items():
+            for name, output in said.items():
                 self.assertEqual(env[name], "${{ needs.input.outputs.%s }}" % output, (file, name))
 
     def test_the_reviews_before_are_given_to_the_one_that_answers_for_them(self):

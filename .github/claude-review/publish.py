@@ -10,7 +10,7 @@ script
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
   - refuses an answer that holds the shape of a credential;
   - writes the result of the review, for the next one, to RESULT (scripts/ci_review_earlier.py), whatever became of the
-    answers: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known, and so
+    answers, unless no session was asked: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known, and so
     do the earlier reviews whose result is lost, which nobody was told of;
   - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT.
 
@@ -19,17 +19,17 @@ Note. The Blockers an earlier review left open are part of it: each is open unti
 why it is settled, so an earlier Blocker no session answers for stays open, with its first words. What the sum says
 is a decision of named facts (scripts/ci_review_decisions.py, `verdict`), and a verdict is `block` too whenever the
 sessions were not given the whole pull request, or the Blockers of an earlier review are not known. The writer of the
-input says both: INPUT_COMPLETE is `true` and INPUT_CUT empty for a whole input, RESULTS_LOST is `[]` when no review
-lost its result, and nothing else lets an `approve` through.
+input says both: INPUT_COMPLETE is `true` and INPUT_CUT empty for a whole input, `lost` is empty in `reviews.json` when
+no review lost its result, and nothing else lets an `approve` through.
 
 The verdict the merge resolver reads is not this comment: it is the step of the workflow that GitHub marks in success
 for the value written here (`Verdict approve`, `Verdict block`).
 
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
                        (.github/claude/answer.py), with two files of the writer of the input: `earlier.json`, the
-                       Blockers left open by the review before, and `files.json`, what the sessions were shown of each
-                       file; then PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RESULTS_LOST, RUN_URL, RESULT,
-                       GITHUB_REPOSITORY. An answer refused, or a part without one, posts a fixed notice and gives no
+                       Blockers left open by the reviews before, `reviews.json`, which of those this one answers for and
+                       which are lost, and `files.json`, what the sessions were shown of each file; then PR, HEAD_SHA,
+                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY. An answer refused, or a part without one, posts a fixed notice and gives no
                        verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
 Adapted from cdeust/architect-os .github/claude-review/publish.py. Only the standard library.
@@ -109,8 +109,8 @@ def merged(reviews: list[dict[str, Any]], earlier: list[dict[str, Any]]) -> dict
     }
 
 
-def written(env, name: str, what: str) -> list[dict[str, Any]]:
-    """A list the writer of the input handed over; it always does."""
+def written(env, name: str, what: str) -> Any:
+    """A list, or lists by name, the writer of the input handed over; it always does."""
     try:
         return json.loads(shared.handed(Path(env.get("ANSWERS", "")) / name))
     except ValueError:
@@ -118,7 +118,7 @@ def written(env, name: str, what: str) -> list[dict[str, Any]]:
 
 
 def earlier_of(env) -> list[dict[str, Any]]:
-    """The Blockers the last review left open."""
+    """The Blockers the reviews before left open."""
     return written(env, "earlier.json", "the earlier blockers")
 
 
@@ -136,13 +136,21 @@ def review_of(env) -> dict[str, Any]:
     return merged(reviews, earlier)
 
 
-def lost(env) -> list[int] | None:
-    """The runs of the earlier reviews whose result cannot be read; None when the writer of the input did not say."""
+def reviews_before(env) -> dict[str, list[dict[str, int]]]:
+    """The earlier reviews by what this one is to them (scripts/ci_review_later.py, `Before`): `taken`, those it answers
+    for; `lost`, those whose result cannot be read; `told`, those of which a review before said so."""
+    said = written(env, "reviews.json", "the earlier reviews")
+    if not isinstance(said, dict) or not all(isinstance(said.get(name), list) for name in ("taken", "told", "lost")):
+        raise Refused("the writer of the input did not say which earlier reviews are known")
+    return said
+
+
+def lost(env) -> list[dict[str, int]] | None:
+    """The earlier reviews whose result cannot be read; None when the writer of the input did not say."""
     try:
-        runs = json.loads(env.get("RESULTS_LOST", ""))
-    except ValueError:
+        return reviews_before(env)["lost"]
+    except Refused:
         return None
-    return runs if isinstance(runs, list) and all(type(run) is int for run in runs) else None
 
 
 def verdict_of(review: dict[str, Any] | None, env) -> str:
@@ -158,11 +166,12 @@ def verdict_of(review: dict[str, Any] | None, env) -> str:
 
 def unknown(env) -> str:
     """Which earlier reviews lost their result, why that blocks, and what to do; nothing when there is none."""
-    runs = lost(env)
-    if runs == []:
+    reviews = lost(env)
+    if reviews == []:
         return ""
-    if runs is None:
+    if reviews is None:
         return "\nThe writer of the input did not say which earlier reviews are known, so this review blocks.\n"
+    runs = dict.fromkeys(review["run"] for review in reviews)
     links = ", ".join(f"[run {run}]({env['RUN_URL'].rpartition('/')[0]}/{run})" for run in runs)
     return (
         f"\nThe result of an earlier review cannot be read ({links}): the Blockers it left open are not known, so "
@@ -217,16 +226,14 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
 
 def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any]:
     """What the next review is given of this one: the commit it read, what the sessions were shown of each file, the
-    Blockers still open, whether it can start from there, and the earlier results that are lost, until a review that
-    is `posted` says so.
+    Blockers still open, whether it can start from there, the earlier reviews it answers for, and those said to be
+    lost, which this one says once it is `posted`.
 
     Of a review whose answers were refused (None), every Blocker it was given is still open. Those of the parts that
     did answer are left out: the result is not `complete`, so the next review reads these parts again."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
-    runs = lost(env)
-    if runs is None:
-        raise Refused("the writer of the input did not say which earlier reviews are known")
-    carried = decisions.loss_carried(results_known=not runs, loss_said=posted and review is not None)
+    before = reviews_before(env)
+    carried = decisions.loss_carried(results_known=not before["lost"], loss_said=posted and review is not None)
     still = review["blockers"] + review["open"] if review else earlier_of(env)
     return {
         "head": env["HEAD_SHA"],
@@ -236,7 +243,8 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
             all_explained=review is not None and review["explained"],
         ),
         "blockers": [{key: one[key] for key in fields} for one in still],
-        "lost": runs if carried else [],
+        "taken": before["taken"],
+        "told": before["told"] + ([] if carried else before["lost"]),
         "files": written(env, "files.json", "what the sessions were shown"),
     }
 
@@ -259,7 +267,11 @@ def answered(env) -> tuple[dict[str, Any] | None, str, str]:
 
 def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
     """Writes the result for the next review; whether there is one. There is none when the writer of the input did not
-    hand its lists over, or did not say which results are known: the next review finds none, and says so."""
+    hand its lists over, or did not say which results are known: the next review finds none, and says so. There is none
+    of an input that was refused either: no session read anything, so this attempt is no review, and its result would be
+    taken for the one of the review an attempt before it made."""
+    if env.get("INPUT_REFUSED") == "true":
+        return False
     try:
         result = result_of(review, env, posted)
     except Refused:

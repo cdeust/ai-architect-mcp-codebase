@@ -62,6 +62,7 @@ WAITS = (
     "merge held: Claude review verdict is block",
     "merge held: the last Claude review of this head gave no verdict, run it again",
     "merge held: the last Claude review of this head read it from another base, run it again",
+    "merge held: a Claude review of another head of this pull request was made since the last one ",
     "merge held: this head and main conflict, merge main into the branch",
     "merge held: the PR changes what judges pull requests, and the owner merges it by hand: ",
     "PR head advanced after testing",

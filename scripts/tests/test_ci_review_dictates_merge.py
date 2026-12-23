@@ -240,39 +240,99 @@ class ReviewDictatesMergeTests(unittest.TestCase):
     def test_the_runs_older_than_the_last_review_are_not_read(self):
         runs = [run(200 + n) for n in range(40)]
         self.assertEqual(self.check(runs, {239: [verdict_job("approve")]}).read, [239])
+        # Nor those older than the last review of another head, whose budget listed them too.
+        minutes = {200 + n: f"2026-12-02T01:{n:02d}:00Z" for n in range(40)}
+        runs = [run(one, head=HEAD if one == 200 else OLD_HEAD, run_started_at=at) for one, at in minutes.items()]
+        budget = {**job("Claude review budget"), "started_at": minutes[239]}
+        jobs = {200: [verdict_job("approve")], 239: [budget, verdict_job("approve")]}
+        self.assertEqual(self.check(runs, jobs).read, [200, 239])
 
-    def merges(self, ns, history):
-        """Whether the resolver merges after these attempts, each a run and what it did, one a minute."""
-        jobs, started = {}, {}
-        for minute, (run_id, did) in enumerate(history):
+    def merges(self, ns, history, heads=None):
+        """Whether the resolver merges after these attempts, one a minute: each a run, whether all its jobs ran or one
+        session again, and what it said. `heads` names the runs that reviewed another head."""
+        jobs, started, listed = {}, {}, {}
+        for minute, (run_id, again, did) in enumerate(history):
             attempt = sum(1 for known, _ in started if known == run_id) + 1
             started[run_id, attempt] = f"2026-12-02T00:{minute:02d}:00Z"
-            none = [job("Claude review budget", attempt=attempt)]
-            made = {"over": passed_over(attempt), "none": none}.get(did) or [verdict_job(did, attempt=attempt)]
+            if not again:
+                listed[run_id] = f"2026-12-02T00:{minute:02d}:09Z"
+            made = [{**job("Claude review budget", attempt=attempt), "started_at": listed[run_id]}]
+            made += {"over": passed_over(attempt)[1:], "none": []}.get(did, [verdict_job(did, attempt=attempt)])
             jobs.setdefault(run_id, []).extend(made)
         newest = dict(sorted(started))  # the number of the last attempt of each run
-        rows = [run(one, run_attempt=n, run_started_at=started[one, n]) for one, n in newest.items()]
+        rows = [
+            run(one, head=(heads or {}).get(one, HEAD), run_attempt=n, run_started_at=started[one, n]) for one, n in newest.items()
+        ]
         try:
             ns["_review_approves"](PR, HEAD, REPO, FakeApi(rows, jobs, started), SimpleNamespace(start={HEAD: BASE}.get))
         except ns["PostMergeError"]:
             return False
         return True
 
+    @staticmethod
+    def expected(history, heads=None):
+        """The merge, from the whole history: the last review of each run, but those a later budget had listed."""
+        last, budget = {}, {}
+        for moment, (run_id, again, did) in enumerate(history):
+            budget[run_id] = budget[run_id] if again else moment
+            if did != "over":
+                last[run_id] = moment, budget[run_id], did
+        own = [run_id for run_id in last if (heads or {}).get(run_id, HEAD) == HEAD]
+        left = [
+            did for run_id, (moment, _, did) in last.items()
+            if not any(other != run_id and at > moment for other, (_, at, _) in last.items())
+        ]
+        return bool(own) and last[max(own)][2] == "approve" and set(left) == {"approve"}
+
+    def histories(self, length, words):
+        """Every history of so many attempts. One session of a run is started again only where the run had one."""
+        known = [[]]
+        for _ in range(length):
+            longer = []
+            for history in known:
+                runs = sorted({run_id for run_id, _, _ in history})
+                last = {run_id: did for run_id, _, did in history}
+                for run_id, again in product([*runs, 100 + len(runs)], (False, True)):
+                    if not again or last.get(run_id, "over") != "over":
+                        longer += [[*history, (run_id, again, did)] for did in words if not again or did != "over"]
+            known = longer
+        return known
+
     def test_every_history_of_four_attempts(self):
-        """The head merges when the review made last and the last review of the last run that made one both approve,
-        whatever was passed over, before, between or after."""
+        """The head merges when the last review of its last run approves, and so does every review no other was given."""
         ns = resolver()
-        shapes = [[]]
-        for _ in range(4):
-            # An attempt is of a run already there, or of the next one.
-            shapes = [[*shape, one] for shape in shapes for one in range(100, max(shape, default=99) + 2)]
-            for shape, did in product(shapes, product(("approve", "block", "none", "over"), repeat=len(shapes[0]))):
-                history = list(zip(shape, did))
-                made = [one for one in history if one[1] != "over"]
-                of_last_run = [what for run_id, what in made if run_id == max(made)[0]]
-                expected = made != [] and made[-1][1] == "approve" and of_last_run[-1] == "approve"
-                if self.merges(ns, history) != expected:
-                    self.fail(f"{history}: merged is not {expected}")
+        for history in self.histories(4, ("approve", "block", "over")) + self.histories(3, ("approve", "block", "none", "over")):
+            expected = self.expected(history)
+            if self.merges(ns, history) != expected:
+                self.fail(f"{history}: merged is not {expected}")
+
+    def test_every_history_of_two_heads(self):
+        ns = resolver()
+        for history in self.histories(3, ("approve", "block", "none", "over")):
+            for heads in ({100: OLD_HEAD}, {101: OLD_HEAD}, {100: OLD_HEAD, 101: OLD_HEAD}):
+                expected = self.expected(history, heads)
+                if self.merges(ns, history, heads) != expected:
+                    self.fail(f"{history} {heads}: merged is not {expected}")
+
+    def test_a_blocker_found_by_the_run_of_an_older_head_after_the_last_review_holds_the_merge(self):
+        older, budget = {100: OLD_HEAD}, "of another head of this pull request was made since"
+        ns, told = resolver(), [(100, False, "approve"), (101, False, "approve"), (100, True, "block")]
+        self.assertFalse(self.merges(ns, told, older))
+        # One more review of this head is given what was found, and decides.
+        self.assertTrue(self.merges(ns, [*told, (102, False, "approve")], older))
+        # Found before the last review, it was given to it.
+        self.assertTrue(self.merges(ns, [told[0], told[2], told[1]], older))
+        again = run(100, head=OLD_HEAD, run_attempt=2, run_started_at="2026-12-03T00:00:00Z")
+        kept = {**job("Claude review budget", attempt=2), "started_at": "2026-12-02T00:00:00Z"}
+        jobs = {100: [kept, verdict_job("block", attempt=2)], 101: [verdict_job("approve")]}
+        self.held([again, run(101)], jobs, budget)
+        self.held([{**again, "status": "in_progress", "conclusion": None}, run(101)], {**jobs, 100: [kept]}, budget)
+
+    def test_of_the_same_head_two_runs_started_again_must_both_approve(self):
+        # Neither was given what the other found: the one that answers last does not speak for the one before it.
+        ns, told = resolver(), [(100, False, "approve"), (101, False, "approve"), (102, False, "approve"), (100, True, "block")]
+        self.assertFalse(self.merges(ns, [*told, (101, True, "approve")]))
+        self.assertTrue(self.merges(ns, [*told[:3], (100, True, "approve"), (101, True, "approve")]))
 
     def test_two_verdicts_at_once_are_none(self):
         self.held([run()], {100: [verdict_job("approve", "block")]}, NO_VERDICT)
@@ -290,7 +350,9 @@ class ReviewDictatesMergeTests(unittest.TestCase):
     def test_a_review_of_this_head_that_has_not_ended_is_waited_for(self):
         jobs = {100: [verdict_job("approve")]}
         self.held([run(100), run(101, status="in_progress", conclusion=None)], jobs, "has not ended")
-        self.check([run(100), run(101, head=OLD_HEAD, status="queued", conclusion=None)], jobs)
+        # The queue of the branch lets one review of a pull request run at a time: another one starts after this one.
+        self.held([run(100), run(101, head=OLD_HEAD, status="queued", conclusion=None)], jobs, "of another head")
+        self.check([run(101), run(100, head=OLD_HEAD, status="queued", conclusion=None)], {101: jobs[100]})
 
     def test_past_a_thousand_runs_the_search_goes_on(self):
         others = [
@@ -302,13 +364,13 @@ class ReviewDictatesMergeTests(unittest.TestCase):
 
     def test_the_decisions_are_tables_and_the_merge_has_one_row(self):
         ns = resolver()
-        rows = {facts: ns["_review_hold"](*facts) for facts in product((False, True), repeat=5)}
-        self.assertEqual([facts for facts, why in rows.items() if not why], [(False, True, True, True, True)])
+        rows = {facts: ns["_review_hold"](*facts) for facts in product((False, True), repeat=6)}
+        self.assertEqual([facts for facts, why in rows.items() if not why], [(False, True, True, True, True, True)])
         for facts, why in rows.items():
-            running, made, answered, same_base, approves = facts
+            running, made, answered, same_base, approves, others_approve = facts
             said = [
                 (running, "has not ended"), (not made, "no Claude review ran"), (not answered, NO_VERDICT),
-                (not same_base, OTHER_BASE), (not approves, "verdict is block"),
+                (not same_base, OTHER_BASE), (not approves, "verdict is block"), (not others_approve, "of another head"),
             ]
             expected = next((words for told, words in said if told), "")
             with self.subTest(facts=facts):

@@ -6,6 +6,7 @@ boolean, so each decision is a finite table: `rows` gives all of it, and a table
 the place of the function without a change to its callers (ADR-0059 did so for the verdict of `codebase_verify`).
 
   admission     whether a request for a review calls the model             (ci_review_budget.py)
+  standing      what the result of an earlier review is to a later one     (ci_review_later.py)
   scope         whether a later review starts from the last one            (ci_review_later.py)
   reading       what a later review reads of one file                      (ci_review_later.py)
   seen          whether the lines of one file are recorded as shown        (ci_review_later.py)
@@ -29,6 +30,10 @@ REVIEW = "review"
 NO_PULL = "no pull request"
 SPENT = "budget spent"
 REVIEWED = "head reviewed"
+
+TAKEN = "taken"
+OPEN = "open"
+LOST = "lost"
 
 SINCE = "since"
 WHOLE = "whole"
@@ -59,14 +64,30 @@ def admission(*, pull_found: bool, budget_left: bool, asked_again: bool, head_re
     return REVIEWED if head_reviewed and not asked_again else REVIEW
 
 
+def standing(*, taken_up: bool, readable: bool, loss_told: bool) -> str:
+    """What the result of an earlier review is to a later one. `open`: the Blockers it leaves are given to the later
+    one. `lost`: nobody knows them, and the later review blocks. `taken`: a review between them has answered for it.
+
+    taken_up   the result of another review says that it was given this one's: it settled each Blocker or kept it open
+    readable   the result can be read
+    loss_told  a review whose result can be read has said, in a published comment, that this one is lost
+    """
+    if taken_up:
+        return TAKEN
+    if readable:
+        return OPEN
+    return TAKEN if loss_told else LOST
+
+
 def scope(
     *, result_whole: bool, results_known: bool, pushed_known: bool, pushed_shown: bool, head_moved: bool
 ) -> str:
     """What a review reads: `since`, what the last review has not read (`reading`, for each file), or `whole`, the
     pull request again.
 
-    result_whole   the last review that gave a result had read the whole pull request, itself or with those before it
-    results_known  no review lost its result, but those a published review has said
+    result_whole   every result that is `open` (`standing`) is of a review that had read the whole pull request, itself
+                   or with those before it, and there is one
+    results_known  no result is `lost` (`standing`)
     pushed_known   git gives the diff from the commit it read to the head
     pushed_shown   that diff can be shown: no terminal control, and no `cut` (`display`) of a file the pull request
                    does not change any more, whose whole change nobody would be given instead
@@ -112,7 +133,7 @@ def seen(*, given_whole: bool, lines_shown: bool) -> bool:
 
 
 def loss_carried(*, results_known: bool, loss_said: bool) -> bool:
-    """Whether the result of a review names the earlier ones whose result is lost, for the next review to block on.
+    """Whether the next review is to block on the earlier ones whose result is lost, since this one told nobody.
 
     results_known  no earlier review lost its result: the Blockers it left open are known
     loss_said      this review was published, and so said which results are lost and what to do

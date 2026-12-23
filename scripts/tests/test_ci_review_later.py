@@ -25,7 +25,8 @@ class LaterCase(fixture.InputCase):
         return fixture.kept(self.ns, self.origin, self.start, head or self.first, *blockers, **more)
 
     def later(self, head, *results):
-        """The review of `head`, after reviews made in this order: each a result, or the head of one that kept none."""
+        """The review of `head`, after reviews made in this order, each by one run: a result, or the head of a review that
+        kept none."""
         gh = fixture.FakeGh(self.origin, self.base, head)
         made = []
         for run, result in enumerate(results, RUN):
@@ -51,14 +52,14 @@ class LeftToReadTests(LaterCase):
     def test_only_what_was_pushed_is_divided_and_the_whole_stays_beside_it(self):
         head = self.origin.commit({"b.rs": "b\nc\n"})
         written = self.later(head, self.result(self.BLOCKER))
-        self.assertEqual(written.last.blockers, [{"id": 1, **self.BLOCKER, "part": 1}])
+        self.assertEqual(written.last.before.blockers, [{"id": 1, **self.BLOCKER, "part": 1}])
         self.assertEqual(self.text("parts/1.txt"), "b.rs\n")
         self.assertIn(f"what the last review, of commit {self.first}, has not read", self.text("parts/1.diff"))
         self.assertIn("+c\n", self.text("since.diff"))
         self.assertNotIn("+b\n", self.text("since.diff"), "read by the last review")
         self.assertNotIn("+two\n", self.text("since.diff"))
         self.assertIn("+two\n", self.text("pr.diff"))
-        self.assertEqual(json.loads(self.text("parts/1.json")), written.last.blockers)
+        self.assertEqual(json.loads(self.text("parts/1.json")), written.last.before.blockers)
 
     def test_what_was_pushed_has_any_size_too(self):
         head = self.origin.commit({"b.rs": "b\n" + "".join(f"let x{number} = {number};\n" for number in range(60_000))})
@@ -218,7 +219,7 @@ class LeftToReadTests(LaterCase):
         self.assertEqual({one["path"]: one["shown"] for one in result["files"]}, {"b.rs": True, "x.png": False})
         third = self.origin.commit({"b.rs": "first\n" + "b\n" * 40 + "second\nthird\n"})
         (self.origin.tree / "x.png").chmod(0o755)
-        self.later(self.origin.commit({}), self.result(), result)
+        self.later(self.origin.commit({}), self.result(), {**result, "taken": fixture.named(RUN)})
         self.assertNotEqual(third, self.first)
         self.assertIn("+third\n", self.given())
         self.assertNotIn("+first\n", self.given())
@@ -263,11 +264,11 @@ class WholeAgainTests(LaterCase):
                 self.assertFalse((self.out / "since.diff").exists())
                 self.assertIn("of the diff of the pull request,", self.text("parts/1.diff").split("\n", 1)[0])
                 self.assertEqual(self.ns.said(written)["complete"], "true")
-                self.assertEqual(len(written.last.blockers), len(result["blockers"]))
+                self.assertEqual(len(written.last.before.blockers), len(result["blockers"]))
 
     def test_the_first_review_has_nothing_before_it(self):
         written = self.later(self.first)
-        self.assertEqual((written.last.blockers, written.last.lost, self.printed.getvalue()), ([], [], ""))
+        self.assertEqual((written.last.before.blockers, written.last.before.lost, self.printed.getvalue()), ([], [], ""))
 
 
 class LostResultTests(LaterCase):
@@ -277,8 +278,8 @@ class LostResultTests(LaterCase):
         lost = self.origin.commit({"b.rs": "b\nc\n"})
         head = self.origin.commit({"b.rs": "b\nc\nd\n"})
         written = self.later(head, self.result(self.BLOCKER), lost)
-        self.assertEqual([one["title"] for one in written.last.blockers], ["t"])
-        self.assertEqual(self.ns.said(written)["lost"], f"[{RUN + 1}]")
+        self.assertEqual([one["title"] for one in written.last.before.blockers], ["t"])
+        self.assertEqual(written.last.before.lost, [(RUN + 1, 1)])
         self.assertIn("the result of a review before cannot be read", self.printed.getvalue())
         self.assertFalse((self.out / "since.diff").exists(), "the whole is read again")
 
@@ -290,8 +291,8 @@ class LostResultTests(LaterCase):
             "a result of another commit": other,
             "a result of another shape": {**self.result(), "blockers": [{"file": 3}]},
             "a result that does not say what was shown": {**self.result(), "files": None},
-            "a result that does not say what was lost": {**self.result(), "lost": None},
-            "a result that names what was lost by no run": {**self.result(), "lost": ["41"]},
+            "a result that does not say what it answers for": {**self.result(), "taken": None},
+            "a result that names what is lost by no attempt": {**self.result(), "told": [{"run": 41}]},
         }
         for name, result in cases.items():
             with self.subTest(case=name):
@@ -299,14 +300,14 @@ class LostResultTests(LaterCase):
                 if isinstance(result, dict):
                     gh.kept[RUN] = result
                 written = self.write(gh, head, REVIEWS=fixture.reviews((self.first, RUN)))
-                self.assertEqual((written.last.blockers, written.last.lost), ([], [RUN]))
+                self.assertEqual((written.last.before.blockers, written.last.before.lost), ([], [(RUN, 1)]))
 
     def test_the_review_that_read_the_whole_after_a_loss_is_a_new_start(self):
         lost = self.origin.commit({"b.rs": "b\nc\n"})
         again = self.origin.commit({"b.rs": "b\nc\nd\n"})
         head = self.origin.commit({"b.rs": "b\nc\nd\ne\n"})
-        written = self.later(head, self.result(self.BLOCKER), lost, self.result(head=again))
-        self.assertEqual((written.last.blockers, written.last.lost), ([], []))
+        written = self.later(head, self.result(self.BLOCKER), lost, self.result(head=again, taken=[RUN], told=[RUN + 1]))
+        self.assertEqual((written.last.before.blockers, written.last.before.lost), ([], []))
         self.assertIn("+e\n", self.text("since.diff"))
 
     def test_a_loss_no_published_review_has_said_is_said_by_the_next_one(self):
@@ -314,41 +315,46 @@ class LostResultTests(LaterCase):
         lost = self.origin.commit({"b.rs": "b\nc\n"})
         refused = self.origin.commit({"b.rs": "b\nc\nd\n"})
         head = self.origin.commit({"b.rs": "b\nc\nd\ne\n"})
-        first = self.result(self.BLOCKER)
-        written = self.later(head, first, lost, self.result(self.BLOCKER, complete=False, head=refused, lost=[RUN + 1]))
-        self.assertEqual((written.last.lost, len(written.last.blockers)), ([RUN + 1], 1))
+        last = self.result(self.BLOCKER, complete=False, head=refused, taken=[RUN])
+        written = self.later(head, self.result(self.BLOCKER), lost, last)
+        self.assertEqual((written.last.before.lost, len(written.last.before.blockers)), ([(RUN + 1, 1)], 1))
         self.assertIn("the result of a review before cannot be read", self.printed.getvalue())
 
-    def test_a_loss_of_a_run_that_is_no_counted_review_stays_a_loss(self):
-        head = self.origin.commit({"b.rs": "b\nc\n"})
-        self.assertEqual(self.later(head, self.result(lost=[7])).last.lost, [7])
-
-    def test_a_loss_that_was_said_ends_when_its_run_gives_its_result(self):
-        # The way out the publisher says: the run that lost its result is run again.
+    def test_a_loss_ends_when_its_run_gives_its_result(self):
+        # The way out the publisher says: the run that lost its result is run again. Its Blockers are open, whether a
+        # published review said the loss or not.
         found = self.origin.commit({"b.rs": "b\nc\n"})
-        refused = self.origin.commit({"b.rs": "b\nc\nd\n"})
+        again = self.origin.commit({"b.rs": "b\nc\nd\n"})
         head = self.origin.commit({"b.rs": "b\nc\nd\ne\n"})
         other = {**self.BLOCKER, "title": "found by the run that is known again"}
-        first, last = self.result(self.BLOCKER), self.result(self.BLOCKER, head=refused, lost=[RUN + 1])
-        written = self.later(head, first, self.result(self.BLOCKER, other, head=found), last)
-        self.assertEqual(written.last.lost, [])
-        self.assertEqual([one["title"] for one in written.last.blockers], ["t", other["title"]])
-        self.assertIn("+e\n", self.text("since.diff"))
-        # Its own result may name another loss, which both name.
-        last = self.result(self.BLOCKER, head=refused, lost=[RUN + 1, RUN])
-        written = self.later(head, self.first, self.result(other, head=found, lost=[RUN]), last)
-        self.assertEqual((written.last.lost, len(written.last.blockers)), ([RUN], 2))
+        for told in ([], [RUN + 1]):
+            first, last = self.result(self.BLOCKER), self.result(self.BLOCKER, head=again, taken=[RUN], told=told)
+            with self.subTest(told=told):
+                written = self.later(head, first, self.result(self.BLOCKER, other, head=found, taken=[RUN]), last)
+                self.assertEqual(written.last.before.lost, [])
+                self.assertEqual([one["title"] for one in written.last.before.blockers], ["t", other["title"]])
+                self.assertIn("+e\n", self.text("since.diff"))
 
-    def test_a_thousand_reviews_without_a_result_are_all_said(self):
+    def test_only_the_results_no_other_one_answers_for_are_asked_for(self):
         head = self.origin.commit({"b.rs": "b\nc\n"})
-        written = self.later(head, self.result(self.BLOCKER), *[self.first] * 1000)
-        self.assertEqual((len(written.last.lost), len(written.last.blockers)), (1000, 1))
-        refused = self.result(self.BLOCKER, complete=False, lost=range(RUN + 1, RUN + 1001))
-        written = self.later(head, self.result(self.BLOCKER), *[self.first] * 1000, refused)
-        self.assertEqual((len(written.last.lost), len(written.last.blockers)), (1000, 1))
+        gh = fixture.FakeGh(self.origin, self.base, head)
+        gh.kept = {RUN + n: self.result(self.BLOCKER, taken=range(RUN, RUN + n)) for n in range(30)}
+        self.write(gh, head, REVIEWS=fixture.reviews(*((self.first, run) for run in gh.kept)))
+        self.assertEqual(len([args for args in gh.calls if "/artifacts" in args[0]]), 2, "one list and one result")
+
+    def test_any_number_of_reviews_without_a_result_are_all_said(self):
+        head = self.origin.commit({"b.rs": "b\nc\n"})
+        written = self.later(head, self.result(self.BLOCKER), *[self.first] * 200)
+        self.assertEqual((len(written.last.before.lost), len(written.last.before.blockers)), (200, 1))
+        for told, left in (((), 40), (range(RUN + 1, RUN + 41), 0)):
+            last = self.result(self.BLOCKER, taken=[RUN], told=told)
+            written = self.later(head, self.result(self.BLOCKER), *[self.first] * 40, last)
+            self.assertEqual((len(written.last.before.lost), len(written.last.before.told)), (left, 40 - left))
 
     def test_what_names_the_reviews_is_checked(self):
-        for reviews in ("", "{}", "[{}]", '[{"head": "HEAD", "run": 41}]', f'[{{"head": "{self.first}", "run": "41"}}]'):
+        named = {"head": self.first, "run": 41, "attempt": 1}
+        wrong = ({}, [{}], *([{**named, **change}] for change in ({"head": "HEAD"}, {"run": "41"}, {"attempt": None})))
+        for reviews in ("", *map(json.dumps, (*wrong, [{"head": self.first, "run": 41}]))):
             gh = fixture.FakeGh(self.origin, self.base, self.first)
             with self.subTest(reviews=reviews), self.assertRaises(SystemExit):
                 self.write(gh, self.first, REVIEWS=reviews)

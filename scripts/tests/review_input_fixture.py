@@ -77,17 +77,25 @@ class Origin:
         return self.git("rev-parse", "HEAD")
 
 
-def kept(ns, origin, base, head, *blockers, complete=True, lost=()):
-    """The result of a first review of this head: its writer records what the sessions are shown of each file."""
+def named(*reviews):
+    """Reviews as a result names them, each given as its run, or as its run and its attempt."""
+    pairs = [one if isinstance(one, tuple) else (one, 1) for one in reviews]
+    return [{"run": run, "attempt": attempt} for run, attempt in pairs]
+
+
+def kept(ns, origin, base, head, *blockers, complete=True, taken=(), told=()):
+    """The result of a review of the whole of this head: its writer records what the sessions are shown of each file."""
     start = origin.git("merge-base", base, head)
     shown = ns.shown_module.compared(ns.Git(origin.bare), start, head)
     files = ns.later_module.recorded(shown, None)
-    return {"head": head, "complete": complete, "blockers": list(blockers), "lost": list(lost), "files": files}
+    names = {"taken": named(*taken), "told": named(*told)}
+    return {"head": head, "complete": complete, "blockers": list(blockers), **names, "files": files}
 
 
 def reviews(*made):
-    """What the budget hands over: the head and the run of each review that counts, given here in the order made."""
-    return json.dumps([{"head": head, "run": run} for head, run in reversed(made)])
+    """What the budget hands over: the head of each review that was made, its run and its attempt, the first by
+    default."""
+    return json.dumps([{"head": head, **named(review)[0]} for head, review in made])
 
 
 class FakeGh:
@@ -97,7 +105,8 @@ class FakeGh:
     def __init__(self, origin, base, *heads, title="A title", body="A body"):
         self.origin, self.base, self.heads = origin, base, list(heads)
         self.title, self.body = title, body
-        self.only, self.calls, self.kept = None, [], {}  # kept: the result of each run that kept one
+        # kept: the result of each review that kept one, by its run, or by its run and its attempt
+        self.only, self.calls, self.kept = None, [], {}
         self.branches = [("main", base)]
 
     def files(self):
@@ -118,22 +127,28 @@ class FakeGh:
             return {"title": self.title, "body": self.body, "head": {"sha": head}, "base": {"ref": branch, "sha": tip}}
         if path.startswith(f"{prefix}/pulls/{PR}/files"):
             return self.files()
-        asked = re.fullmatch(rf"{prefix}/actions/runs/(\d+)/artifacts\?name=claude-review-result", path)
+        asked = re.fullmatch(rf"{prefix}/actions/runs/(\d+)/artifacts\?per_page=100", path)
         if asked:
-            run = int(asked[1])
-            return {"artifacts": [{"id": run, "name": "claude-review-result", "expired": False}] if run in self.kept else []}
+            return {"artifacts": [row for run, row, _ in self.artifacts() if run == int(asked[1])]}
         compared = re.fullmatch(rf"{prefix}/compare/(\w+)\.\.\.(\w+)\?per_page=1", path)
         if compared:
             return {"merge_base_commit": {"sha": self.origin.git("merge-base", *compared.groups())}}
         raise AssertionError(f"an endpoint this input does not need: {path}")
+
+    def artifacts(self):
+        """Each artifact of a result as GitHub lists it, after its run and before what it holds."""
+        for number, (review, result) in enumerate(self.kept.items(), 1):
+            run, attempt = named(review)[0].values()
+            yield run, {"id": number, "name": f"claude-review-result-{attempt}", "expired": False}, result
 
     def __call__(self, args):
         self.calls.append(args)
         archived = re.fullmatch(rf"repos/{REPO}/actions/artifacts/(\d+)/zip", args[0])
         if archived:
             archive = io.BytesIO()
+            result = next(result for _, row, result in self.artifacts() if row["id"] == int(archived[1]))
             with zipfile.ZipFile(archive, "w") as made:
-                made.writestr("result.json", json.dumps(self.kept[int(archived[1])]))
+                made.writestr("result.json", json.dumps(result))
             return archive.getvalue()
         return jq(args[args.index("--jq") + 1], self.document(args[0]))
 

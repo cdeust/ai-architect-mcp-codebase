@@ -37,6 +37,13 @@ class DecisionTests(unittest.TestCase):
             {"review", "no pull request", "budget spent", "head reviewed"},
         )
 
+    def test_a_result_is_open_or_lost_until_another_review_answers_for_it(self):
+        for facts, said in self.table("standing", 8):
+            with self.subTest(**facts):
+                self.assertEqual(said == "open", facts["readable"] and not facts["taken_up"])
+                self.assertEqual(said == "lost", not any(facts.values()))
+        self.assertEqual({said for _, said in self.table("standing", 8)}, {"taken", "open", "lost"})
+
     def test_a_review_starts_from_the_last_one_only_when_every_fact_holds(self):
         for facts, said in self.table("scope", 32):
             with self.subTest(**facts):

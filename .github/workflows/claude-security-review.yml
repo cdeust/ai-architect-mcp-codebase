@@ -62,6 +62,7 @@ jobs:
           REVIEW_FILE: claude-security-review.yml
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: python3 -I scripts/ci_review_budget.py
 
   # The diff the reviewers read, written once, before any model, with the job's read token: the diff of the pull

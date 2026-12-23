@@ -11,14 +11,16 @@ of the review that GitHub binds to its branch. It reads metadata only: no conten
 A review counts when its model step succeeded for every part of the pull request, in any attempt: runs that skipped
 the model do not count, nor do reviews of the workflow that preceded this one (ADR-1129). The run itself is not
 counted: "Re-run all jobs" of a review, which only an account with write access can do, asks for that review again.
+What an earlier attempt of it found is handed over with the reviews of the other runs.
 
 At the budget of ADR-1119 (three reviews) no fourth review runs: the accepted part merges, the rest leaves the pull
 request for a refinement one with a new budget. The label `claude-rereview` allows one more review, however long it
 stays attached, and lets it be of a head already reviewed. Without it a head is reviewed once.
 
 Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; and `reviews`, the
-head and the run of each review that counts, the newest first. Any API or protocol error exits non-zero: no silent
-fallback to "review".
+head, the run and the attempt of each review that was made, in no order that says which knew of which: a run started
+again keeps the input it had (scripts/ci_review_later.py). Any API or protocol error exits non-zero: no silent fallback
+to "review".
 
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
@@ -65,11 +67,10 @@ def reason(file: str, why: str) -> str:
     )
 
 
-def decide(file: str, pull: Record | None, reviews: list[Record], head: str) -> Record:
-    """What the workflow is told of this request, from the pull request and the reviews that were made of it."""
+def decide(file: str, pull: Record | None, reviews: list[Record], head: str, run_id: int) -> Record:
+    """What the workflow is told of this request, from the pull request and the runs that made a review of it."""
     cap, label = REVIEWS[file]["cap"], REVIEWS[file]["label"]
-    # A run started again reviews again: what orders the reviews is when each was made, not when its run was created.
-    made = sorted(reviews, key=lambda run: (run["reviewed_at"], run["id"]))
+    made = [run for run in reviews if run["id"] != run_id]
     asked = pull is not None and label is not None and label in pull["labels"]
     why = decisions.admission(
         pull_found=pull is not None,
@@ -82,22 +83,26 @@ def decide(file: str, pull: Record | None, reviews: list[Record], head: str) -> 
         "skip": "false" if why == decisions.REVIEW else "true",
         "round": len(made) + 1,
         "cap": cap,
-        "reviews": json.dumps([{"head": run["head"], "run": run["id"]} for run in reversed(made)]),
+        "reviews": json.dumps(
+            [{"head": run["head"], "run": run["id"], "attempt": attempt} for run in reviews for attempt in run["made"]]
+        ),
         "why": why,
     }
 
 
-def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
+def budget(gh, repo: str, file: str, head: str, run_id: int, attempt: int) -> Record:
+    """The decision for one attempt of one run, whose own jobs say nothing yet."""
     pull = runs_module.pull_of(gh, repo, head)
     if pull is None:
-        return decide(file, None, [], head)
+        return decide(file, None, [], head, run_id)
     runs = [
         run
         for run in runs_module.review_runs(gh, repo, file, pull["created_at"])
-        if run["id"] != run_id and run["branch"] == pull["branch"]
+        if run["branch"] == pull["branch"]
     ]
-    dated = [{**run, "reviewed_at": runs_module.ran_the_model(gh, repo, file, run)} for run in runs]
-    return decide(file, pull, [run for run in dated if run["reviewed_at"]], head)
+    found = [{**run, "made": runs_module.reviews_made(gh, repo, file, run)} for run in runs]
+    before = [{**run, "made": [n for n in run["made"] if run["id"] != run_id or n < attempt]} for run in found]
+    return decide(file, pull, [run for run in before if run["made"]], head, run_id)
 
 
 def main() -> int:
@@ -105,7 +110,8 @@ def main() -> int:
     file = env["REVIEW_FILE"]
     if file not in REVIEWS:
         raise SystemExit("REVIEW_FILE names no review")
-    result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+    this = int(env["RUN_ID"]), int(env["RUN_ATTEMPT"])
+    result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], *this)
     why = result.pop("why")
     with open(runs_module.output_file(env), "a", encoding="utf-8") as out:
         for key, value in result.items():

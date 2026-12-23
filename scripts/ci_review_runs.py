@@ -204,27 +204,32 @@ def of_job(file: str) -> str:
     return f'.name | startswith("{REVIEWS[file]["job"]} (")'
 
 
-def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> str | None:
-    """When this run last ran its model step in success, once it did so for each part of the pull request; else None.
+def reviews_made(gh: Gh, repo: str, file: str, run: Record) -> list[int]:
+    """The attempts of this run that made a review: the model step of each part of the pull request had ended in
+    success, and one of them, at least, ran in that attempt.
 
     `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
     attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review,
     and a part without its review leaves the pull request without one. An attempt lists the jobs it did not run again
-    with the times of the attempt that did, so the last start is the one of the last review that was made.
-    source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
+    too, with the times of the attempt that did: one whose sessions are all older gives no other answer.
+    source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run; run 51194495549 of
+    cdeust/architect-os, whose three attempts list twenty jobs each.
     """
     success = f'any(.steps[]?; .name == "{REVIEWS[file]["step"]}" and .conclusion == "success")'
-    jq = f".jobs[] | select({of_job(file)}) | {{name, started_at, ran: {success}}}"
+    jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, ran: {success}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
     jobs = rows(text)
-    if any(not isinstance(job.get("name"), str) or type(job.get("ran")) is not bool for job in jobs):
+    if any(type(job.get("run_attempt")) is not int or type(job.get("ran")) is not bool for job in jobs):
         raise RunsError("protocol")
-    ran = [job for job in jobs if job["ran"]]
-    if any(not isinstance(job.get("started_at"), str) for job in ran):
+    if any(job["ran"] and not isinstance(job.get("started_at"), str) for job in jobs):
         raise RunsError("protocol")
-    if {job["name"] for job in jobs} != {job["name"] for job in ran}:
-        return None
-    return max((job["started_at"] for job in ran), default=None)
+    made, last = [], ""
+    for attempt in sorted({job["run_attempt"] for job in jobs}):
+        listed = [job for job in jobs if job["run_attempt"] == attempt]
+        if all(job["ran"] for job in listed) and max(job["started_at"] for job in listed) > last:
+            last = max(job["started_at"] for job in listed)
+            made.append(attempt)
+    return made
 
 
 def output_file(env) -> str:

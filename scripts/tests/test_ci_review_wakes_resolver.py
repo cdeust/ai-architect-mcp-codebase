@@ -55,12 +55,18 @@ def pipeline_jobs():
 
 
 class FakeApi:
-    def __init__(self, pipelines):
-        self.pipelines, self.paths = pipelines, []
+    def __init__(self, pipelines, pulls=()):
+        self.pipelines, self.pulls, self.paths = pipelines, pulls, []
 
     def records(self, path, key=None):
         self.paths.append(path)
-        return pipeline_jobs() if "/jobs" in path else self.pipelines
+        if "/pulls?" in path:
+            return self.pulls
+        if "/jobs" not in path:
+            return self.pipelines
+        heads = {str(run["id"]): run["head_sha"] for run in self.pipelines}
+        number = path.split("/runs/")[1].split("/")[0]
+        return [{**job, "run_id": int(number), "head_sha": heads[number]} for job in pipeline_jobs()]
 
     def request(self, method, path, body=None):
         self.paths.append(path)
@@ -82,7 +88,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         found, api = self.pipeline_of(review(), [pipeline(5), pipeline(9)])
         self.assertEqual(found["id"], 9)
         path = f"/repos/{REPO}/actions/workflows/pipeline.yml/runs"
-        self.assertEqual(api.paths, [f"{path}?head_sha={HEAD}&event=pull_request&status=success"])
+        self.assertEqual(api.paths[1:], [f"{path}?head_sha={HEAD}&event=pull_request&status=success"])
 
     def test_a_pipeline_of_another_head_does_not_count(self):
         self.held(review(), [pipeline(head="b" * 40)], "has not succeeded")
@@ -106,6 +112,19 @@ class ReviewWakesResolverTests(unittest.TestCase):
         event = {"repository": {"full_name": REPO}, "workflow_run": review()}
         run = resolver()["_source_run"](event, REPO, FakeApi([pipeline()]))
         self.assertEqual((run["id"], run["head_sha"], run["woken_by_review"]), (9, HEAD, True))
+
+    def test_a_review_of_an_older_head_wakes_the_merge_of_the_present_one(self):
+        def pull(head, branch="feat/x", base="main", repo=REPO):
+            return {"head": {"ref": branch, "sha": head, "repo": repo and {"full_name": repo}}, "base": {"ref": base}}
+
+        now, others = "b" * 40, [pull("c" * 40, branch="feat/y"), pull("d" * 40, base="next"), pull("e" * 40, repo=None)]
+        for pulls, head in (([pull(now)], now), ([*others, pull(now)], now), (others, HEAD), ([], HEAD)):
+            with self.subTest(pulls=len(pulls)):
+                api = FakeApi([pipeline(5, HEAD), pipeline(9, now)], pulls)
+                event = {"repository": {"full_name": REPO}, "workflow_run": review(display_title=f"PR Review feat/x {HEAD}")}
+                self.assertEqual(resolver()["_source_run"](event, REPO, api)["head_sha"], head)
+                asked = "state=open&base=main&head=cdeust:feat%2Fx"
+                self.assertEqual(api.paths[0], f"/repos/{REPO}/pulls?{asked}")
 
     def test_the_event_of_a_pipeline_is_its_own_source(self):
         event = {"repository": {"full_name": REPO}, "workflow_run": pipeline()}

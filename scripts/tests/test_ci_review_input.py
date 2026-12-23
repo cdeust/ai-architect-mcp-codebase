@@ -18,7 +18,7 @@ class FirstReviewTests(fixture.InputCase):
         head = self.origin.commit(files)
         written = self.write(fixture.FakeGh(self.origin, base, head), head)
         self.assertEqual(self.ns.said(written), {
-            "base": base, "complete": "true", "cut": "", "refused": "false", "lost": "[]",
+            "base": base, "complete": "true", "cut": "", "refused": "false",
             "parts": json.dumps(list(range(1, written.parts + 1))),
         })
         self.assertGreater(written.parts, 1)
@@ -122,7 +122,7 @@ class ControlTests(fixture.InputCase):
         head = self.origin.commit(files)
         written = self.write(fixture.FakeGh(self.origin, base, head, **pull), head)
         self.assertEqual(self.ns.said(written), {
-            "base": base, "complete": "false", "cut": self.ns.ESCAPES, "refused": "true", "parts": "[]", "lost": "[]",
+            "base": base, "complete": "false", "cut": self.ns.ESCAPES, "refused": "true", "parts": "[]",
         })
         self.assertEqual({file.name for file in self.out.rglob("*") if file.is_file()}, {"pr.diff", "files.txt"})
         self.assertEqual((self.out / "pr.diff").read_bytes(), self.ns.REFUSED_DIFF)

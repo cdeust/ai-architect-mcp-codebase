@@ -72,7 +72,7 @@ class EveryLineTests(fixture.InputCase):
                 given.setdefault(path, set()).update(lines)
             gh = fixture.FakeGh(self.origin, base, head)
             gh.kept[fixture.REVIEW_RUN] = {
-                "head": first, "complete": True, "blockers": [], "lost": [], "files": written.files,
+                "head": first, "complete": True, "blockers": [], "taken": [], "told": [], "files": written.files,
             }
         self.assertTrue((self.out / "since.diff").exists(), "the second review starts from the first")
 

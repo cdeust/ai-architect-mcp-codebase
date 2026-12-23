@@ -51,13 +51,13 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    review decides alone. A run started again is one more attempt of the same run, so what is
    read is each attempt. One whose budget admits no review is passed over, and what the run
    said before stands. One that ends without a verdict holds the merge, and no older approval
-   stands in for it. Two reviews can be the last: the last one of the run created last, and
-   the one started last, when an older run was started again. Both must approve. The verdict
+   stands in for it. Each review that no other one was given must approve too, whatever head
+   it read (point 13). The verdict
    also names the commit its diff starts at. The resolver refuses a verdict on another diff.
    The input is written only for a pull request into `main`, checked before and after.
 7. **What this repository had stays.** Three reviews for a pull request, one more with the
    label `claude-rereview`; a later review reads what the last one has not read, and
-   answers for the Blockers it left open; the same models, effort and false-positive rules.
+   answers for the Blockers still open; the same models, effort and false-positive rules.
 8. **What a later review reads is decided file by file, from what the last one was shown.**
    Each review records, for each file, the two versions it compared and whether the lines
    were shown to a session. The next review compares that record with the change of today.
@@ -66,9 +66,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    shown, the whole change of the file is read again. Nothing is worked out again from the
    two commits: the scripts may have changed, and would say what should have been shown.
 9. **A result that cannot be read is unknown, never empty.** The next review takes the
-   Blockers of the last result it can read, reads the whole pull request again, blocks, and
+   Blockers of every result it can read, reads the whole pull request again, blocks, and
    says which run lost its result and what to do. The review after it starts from there. A
-   review that could not be published hands the loss on, and the next one says it.
+   review that could not be published has told nobody, and the next one says it.
 10. **The owner merges by hand what changes the judge.** A pull request cannot change its own
    verdict, but the resolver could have merged a change of the scripts that every later
    verdict comes from. It now holds a pull request that changes one of these, and names it:
@@ -97,6 +97,17 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    `::` for a command. The resolver writes the names of files as JSON and escapes the line ends
    of every reason it prints. So does the DCO check for the name of an author, and the release
    for the version the registry answers.
+13. **A result names the reviews it answers for, and no order of time stands in for that.** A
+   run can be started again at any time, whole or one session of it. It then answers last, and
+   still for the input it had. So a review is one attempt of one run, and each attempt keeps its
+   own result. An attempt whose input was refused asked no session, so it keeps none: its result
+   would be taken for the one of the attempt before. A result names the reviews its input came
+   from (`taken`), and those it said to be lost (`told`). The next review is given the Blockers
+   of every result that no other one names, and its own result names them all. A Blocker leaves
+   the list only when a session that was given it says why it is settled. The resolver asks the
+   same of the merge: a review that ended after the last budget had listed the others is known
+   to no review, so it must approve too. When such a review read an older head, its end wakes
+   the resolver for the head the pull request has now.
 
 ### Decisions, each a function of named facts
 
@@ -116,8 +127,9 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | `explained`, for a part | `approves`, `names_blocker`, `earlier_open` | whether its answer says what it blocks on |
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
+| `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
 | `_passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
-| `_review_hold` | `running`, `made`, `answered`, `same_base`, `approves` | empty, or why the merge waits |
+| `_review_hold` | `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | empty, or why the merge waits |
 | `_judge_hold` | `merges`, `brings_judges` | empty, or who merges it, or what the branch needs |
 
 What follows from them:
@@ -140,7 +152,12 @@ What follows from them:
 - A head is reviewed once, unless the label asks again.
 - Any number of attempts passed over leaves the verdict as it is, in the same run or in
   others. Any other attempt after an approval takes its place, with a verdict or without one.
-- The next review starts from the review made last, whatever run made it.
+- The next review is given every Blocker found by a result that can be read, but those that a
+  review that was given them settled. The order in which the runs answer changes nothing.
+- A Blocker that the first attempt of a run found and its second does not see is given to the next
+  review: the second attempt was not told of it. This may give a session a Blocker already dealt
+  with. It never hides one.
+- A head merges only when no review that found something is unknown to the reviews after it.
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
@@ -240,7 +257,8 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | A command in the name of a file | `.github/claude/a⏎::set-output …` is held, and its name is printed as two lines | Names are written as JSON, and no line end is left in a reason |
 | A judge changed behind an old merge | The two histories above: the merge GitHub made shows no judge, the one it would make does | The merge is made at the tip of `main`, right before it is asked for |
 | A block passed over | Run 1 approves; run 2, asked with the label, blocks; the label is taken off and run 2 is started again: its budget finds a head already reviewed, and the resolver, which kept the last attempt of each job, passed over the whole run and fell back to run 1 | Each attempt is read. The one before still stands |
-| A review ordered by the birth of its run | Runs 1 and 2 approve a head; run 1 is started again and finds a Blocker; the next review started from run 2, the last created, and never heard of it | The budget orders the reviews by when the model ran, and the resolver by when the attempt started |
+| A review ordered by the birth of its run | Runs 1 and 2 approve a head; run 1 is started again and finds a Blocker; the next review started from run 2, the last created, and never heard of it | Ordered by when the model ran, then by no order at all: see the next one |
+| A Blocker hidden by a session run again | Run 1 approves; run 2, asked with the label, blocks; one session of run 1 is run again and approves. Run 1 answered last, so the next review started from it, and was not given the Blocker of run 2 | An order of time does not say which review knew of which. Each result names the reviews it answers for, and `standing` keeps every other one open. Playing every history found one more: an attempt whose input was refused wrote a result in the place of the review before it |
 
 - The fifth to the ninth were found in the fixes of those before them, the ninth by the rule
   that a decision takes what the reader was shown and never what it should have been. A file with
@@ -274,8 +292,12 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   of 60,000 lines, attributes that hide a file.
 - `test_ci_review_later.py`: a merge of `main` in both ways, a base that moved, a rename, a
   change of mode, a script pushed over an image, an image made a script, 2,000 files left
-  to read, 1,000 reviews without a result, a record that says something else than the
-  scripts of today would show.
+  to read, 200 reviews without a result, a record that says something else than the
+  scripts of today would show, and results that name each other in every way.
+- `test_ci_review_history.py`: every history of three attempts of any runs, 3,515 of them, and
+  60 of fifteen drawn at random, with six ends for a review, a last job run again and an input
+  that is refused. What the next review is given is held to an account kept apart, which reads
+  no result. The history of the last finding is played with the budget, git and the input.
 - `test_ci_review_every_line.py`: 576 files at two reviews, one for each combination of six
   kinds in the pull request (absent, two images, an image that is a program, a script with a
   NUL byte, a script) and four of them on the base. Every line the second diff adds or takes
@@ -287,9 +309,10 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   findings are all posted, each comment within GitHub's limit.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
-- `test_ci_review_decisions.py`: every row of the ten tables of the scripts.
+- `test_ci_review_decisions.py`: every row of the eleven tables of the scripts.
   `test_ci_review_dictates_merge.py`: every row of `_passed_over` and `_review_hold`, forged
-  runs, 40 runs after an approval, 40 attempts passed over after a block, runs started again, and
+  runs, 40 runs after an approval, 40 attempts passed over after a block, every history of four
+  attempts of a head and of three attempts of two heads, and
   a review found behind 2,500 others.
 - `test_ci_review_judges.py`: every row of `_judge_hold`, on real git repositories: eleven ways to
   change a judge, nine files Claude Code reads by itself, one judge among 3,001 other files, a
@@ -312,7 +335,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 
 - **No such review has run on GitHub in this repository yet.** The files take effect once
   they are on `main`. The first pull request after the merge shows it.
-- The thirteen decisions are tested on every row and not proved in Rattle. That proof comes
+- The fourteen decisions are tested on every row and not proved in Rattle. That proof comes
   before the delivery of this change.
 - That the facts are true is tested on scenarios, not proved: the tables take them as given.
 - **An image is named, and its content is not read by anybody.** It is known by its name, its

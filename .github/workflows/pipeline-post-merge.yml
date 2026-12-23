@@ -71,6 +71,7 @@ jobs:
           import sys
           import tempfile
           from urllib.error import HTTPError, URLError
+          from urllib.parse import quote
           from urllib.request import Request, urlopen
 
 
@@ -328,8 +329,25 @@ jobs:
               return (title["branch"], title["head"]) if title else None
 
 
+          def _head_now(reviewed, repository, api):
+              """The head of the open pull request a completed review speaks of; the head it read when none
+              is open. They differ when a run of an older head is started again. The merge of the present
+              head may have waited for that review (`_reviews_left`), and nothing else would wake it."""
+              branch, head = reviewed
+              owner = repository.split("/")[0]
+              asked = f"/repos/{repository}/pulls?state=open&base=main&head={owner}:{quote(branch, safe='')}"
+              heads = [
+                  pr["head"]["sha"]
+                  for pr in api.records(asked)
+                  if pr["head"]["ref"] == branch
+                  and (pr["head"].get("repo") or {}).get("full_name") == repository
+                  and pr["base"]["ref"] == "main"
+              ]
+              return heads[0] if len(heads) == 1 else head
+
+
           def _pipeline_of_review(review, repository, api):
-              """The successful Pipeline run of the head a completed review speaks of.
+              """The successful Pipeline run of the head to merge when a review has completed.
 
               The review and the Pipeline finish in either order (ADR-1127). When the
               review ends last, its completion wakes the resolver, which then needs the
@@ -343,7 +361,7 @@ jobs:
                   and review.get("conclusion") == "success",
                   "source review did not complete successfully",
               )
-              head = full_sha(reviewed[1])
+              head = full_sha(_head_now(reviewed, repository, api))
               path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
               runs = [
                   run
@@ -497,9 +515,11 @@ jobs:
 
 
           def _answer_of(run, prefix, api):
-              """The last review a run made of its head: when it started, its verdict and the commit its
-              diff starts at; None when it made none. A run started again is one more attempt of the same
-              run. One that was passed over says nothing, so the review before it still stands."""
+              """The last review a run made of its head: when it started, when its budget listed the
+              reviews before it, its verdict and the commit its diff starts at; None when it made none.
+              A run started again is one more attempt of the same run. One that was passed over says
+              nothing, so the review before it still stands. An attempt that runs one session again
+              lists the other jobs as they were, the budget with the time it had."""
               attempts = {}
               for job in api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"):
                   name = VERDICT_JOB if job["name"].startswith(VERDICT_JOB) else job["name"]
@@ -512,7 +532,9 @@ jobs:
                       budget_ended_well=ended.get(BUDGET_JOB) == "success",
                       input_skipped=ended.get(INPUT_JOB) == "skipped",
                   ):
-                      return _started(run, number, prefix, api), *_verdict_said(jobs.get(VERDICT_JOB, {}))
+                      started = _started(run, number, prefix, api)
+                      listed = jobs.get(BUDGET_JOB, {}).get("started_at") or started
+                      return started, listed, *_verdict_said(jobs.get(VERDICT_JOB, {}))
               return None
 
 
@@ -524,15 +546,17 @@ jobs:
               return api.request("GET", f"{prefix}/actions/runs/{run['id']}/attempts/{number}")["run_started_at"]
 
 
-          def _review_hold(running, made, answered, same_base, approves):
-              """Why the review holds the merge, empty when it allows it: a function of five facts and
+          def _review_hold(running, made, answered, same_base, approves, others_approve):
+              """Why the review holds the merge, empty when it allows it: a function of six facts and
               of nothing else, so a proved table can take its place (ADR-0065).
 
               running    a review of this head has not ended
               made       a run of this head was not passed over
-              answered   the last of those gave a verdict
-              same_base  it read the change from the commit where the head leaves main now
-              approves   its verdict is `approve`
+              answered   the last review of this head gave a verdict, and so did each other review of
+                         this head that no review was given since (`_reviews_left`)
+              same_base  they read the change from the commit where the head leaves main now
+              approves   their verdict is `approve`
+              others_approve  so is that of each review of another head that no review was given since
               """
               if running:
                   return "merge held: a Claude review of this head has not ended"
@@ -542,12 +566,24 @@ jobs:
                   return "merge held: the last Claude review of this head gave no verdict, run it again"
               if not same_base:
                   return "merge held: the last Claude review of this head read it from another base, run it again"
-              return "" if approves else "merge held: Claude review verdict is block"
+              if not approves:
+                  return "merge held: Claude review verdict is block"
+              if not others_approve:
+                  return (
+                      "merge held: a Claude review of another head of this pull request was made since the last one "
+                      "of this head and does not approve; the label claude-rereview asks for one that is given it"
+                  )
+              return ""
 
 
-          def _last_answers(runs, prefix, api):
-              """What the last review of a head says: the last one of the last run created that made any,
-              and the one started last, which is another when an older run was started again."""
+          def _reviews_left(runs, bound, prefix, api):
+              """What the reviews of a pull request say that decide for the head `bound`: those of this head,
+              then those of others, none of either when no review of this head was made.
+
+              They are the last review of the last run created for this head, and every review no other
+              one was given: a budget lists the reviews made before it, and the review it admits answers
+              for their Blockers (scripts/ci_review_later.py). One made after the last budget, by a run
+              started again, is known to no review."""
               known = {}
 
               def answer(run):
@@ -555,36 +591,47 @@ jobs:
                       known[run["id"]] = _answer_of(run, prefix, api)
                   return known[run["id"]]
 
-              created = next(filter(answer, sorted(runs, key=lambda run: run["id"], reverse=True)), None)
+              own = sorted((run for run in runs if _reviewed(run) == bound), key=lambda run: run["id"], reverse=True)
+              created = next(filter(answer, own), None)
               if created is None:
-                  return []
-              started = created
+                  return [], []
+              made = {created["id"]: created}
               for run in sorted(runs, key=lambda run: run["run_started_at"], reverse=True):
-                  # No review of a run started after its newest attempt: from here on they are all older.
-                  if run["run_started_at"] < answer(started)[0]:
+                  # No review of a run started after its newest attempt: from here on a budget listed them all.
+                  if run["run_started_at"] < max(answer(one)[1] for one in made.values()):
                       break
-                  if answer(run) and answer(run)[0] > answer(started)[0]:
-                      started = run
-              return [known[run_id][1:] for run_id in dict.fromkeys((created["id"], started["id"]))]
+                  if answer(run):
+                      made[run["id"]] = run
+              left = [
+                  run
+                  for run in made.values()
+                  if run is created
+                  or not any(answer(other)[1] > answer(run)[0] for other in made.values() if other is not run)
+              ]
+              said = {True: [], False: []}
+              for run in left:
+                  said[_reviewed(run) == bound].append(answer(run)[2:])
+              return said[True], said[False]
 
 
           def _review_approves(pr, head, repository, api, git):
               """The Claude review of this exact head decides the merge (ADR-1121).
 
               Only a run of the default branch's review file, bound by its title to the
-              branch and the head of this pull request, counts. A review of an older head has
-              another title, so it cannot approve a newer head. The last review decides alone:
-              when it gave no verdict, an older one does not stand in for it.
+              branch and the head of this pull request, approves it. A review of an older head
+              has another title, so it cannot approve a newer head; it holds it when it blocks
+              and no review was given what it found. The last review decides alone: when it gave
+              no verdict, an older one does not stand in for it.
               """
               prefix = f"/repos/{repository}"
               bound = (pr["head"]["ref"], head)
               runs = [
                   run
                   for run in _reviews_since(pr["created_at"], repository, api)
-                  if _reviewed(run) == bound
+                  if (_reviewed(run) or [None])[0] == bound[0]
               ]
-              running = any(run.get("status") != "completed" for run in runs)
-              answers = [] if running else _last_answers(runs, prefix, api)
+              running = any(run.get("status") != "completed" for run in runs if _reviewed(run) == bound)
+              answers, others = ([], []) if running else _reviews_left(runs, bound, prefix, api)
               start = git.start(head) if answers else None
               hold = _review_hold(
                   running=running,
@@ -592,6 +639,7 @@ jobs:
                   answered=all(verdict is not None for verdict, _ in answers),
                   same_base=all(base == start for _, base in answers),
                   approves=all(verdict == "approve" for verdict, _ in answers),
+                  others_approve=all(verdict == "approve" for verdict, _ in others),
               )
               require(not hold, hold)
 

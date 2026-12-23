@@ -64,17 +64,18 @@ jobs:
           REVIEW_FILE: claude-review.yml
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: python3 -I scripts/ci_review_budget.py
 
   # What the reviewer reads of the pull request, written once, before any model, with the job's read token: without
   # Bash, Claude cannot run gh, and nothing of the head is checked out. A pull request of any size is given whole, in
   # parts, and one session answers for each (scripts/ci_review_input.py, scripts/ci_review_parts.py). A later review is
-  # divided over what the last one has not read, and is given the Blockers that one left open (ADR-1119,
+  # divided over what the last one has not read, and is given every Blocker the reviews before left open (ADR-1119,
   # scripts/ci_review_later.py). The outputs `complete` and `cut` say whether that input is the whole pull request: a
   # file that is in GitHub's list and not in the diff is a cut, and so is one no reviewer can be shown
-  # (scripts/ci_review_shown.py). `lost` names the earlier reviews whose result cannot be read. The job `publish`
-  # renders `block` for either, whatever the reviewers answer. `base` is the commit the diff starts at, where the head
-  # leaves the default branch.
+  # (scripts/ci_review_shown.py). The job `publish` renders `block` for a cut, and for an earlier review whose result
+  # cannot be read, whatever the reviewers answer. `base` is the commit the diff starts at, where the head leaves the
+  # default branch.
   input:
     name: Claude review input
     needs: budget
@@ -93,7 +94,6 @@ jobs:
       complete: ${{ steps.diff.outputs.complete }}
       cut: ${{ steps.diff.outputs.cut }}
       refused: ${{ steps.diff.outputs.refused }}
-      lost: ${{ steps.diff.outputs.lost }}
     steps:
       - name: Checkout the default branch's commit of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,8 +119,9 @@ jobs:
           path: review-input/
           if-no-files-found: error
           retention-days: 30 # as long as GitHub lets a session of this run be started again
-      # Beside the answers, for the job that publishes them: earlier.json, and files.json, what the sessions are shown
-      # of each file, which the result of this review records for the next one.
+      # Beside the answers, for the job that publishes them: earlier.json, the Blockers; reviews.json, the earlier
+      # reviews this one answers for and those that are lost; and files.json, what the sessions are shown of each file,
+      # which the result of this review records for the next one.
       - name: Hand the earlier Blockers and the record of what is shown over
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -289,7 +290,6 @@ jobs:
           INPUT_COMPLETE: ${{ needs.input.outputs.complete }}
           INPUT_CUT: ${{ needs.input.outputs.cut }}
           INPUT_REFUSED: ${{ needs.input.outputs.refused }}
-          RESULTS_LOST: ${{ needs.input.outputs.lost }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -297,15 +297,15 @@ jobs:
         run: python3 -I .github/claude-review/publish.py post
       # For the next review of this pull request (scripts/ci_review_earlier.py), as long as GitHub keeps an artifact of
       # a public repository. Past it, the next review reads the whole pull request again, and blocks. Kept too when
-      # GitHub refused the comment and the step above failed: what was found is not lost.
+      # GitHub refused the comment and the step above failed: what was found is not lost. Each attempt keeps its own:
+      # a session that is run again does not take away what the one before it found.
       - name: Keep the result for the next review
         if: ${{ !cancelled() && steps.publish.outputs.result != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: claude-review-result
+          name: claude-review-result-${{ github.run_attempt }}
           path: ${{ steps.publish.outputs.result }}
           if-no-files-found: error
-          overwrite: true
           retention-days: 90
       - name: Verdict approve
         if: steps.publish.outputs.verdict == 'approve'

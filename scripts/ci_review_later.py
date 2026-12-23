@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Find what a later review of a pull request starts from, and what is left for it to read (ADR-0065, ADR-1119).
 
-A review starts from the last one that gave a result (ci_review_earlier.py): the commit it read, what it was shown of
-each file, and the Blockers it left open. The reviews are those the budget counted, the newest first (REVIEWS). One
-whose result cannot be read may have left Blockers nobody knows: it is `lost`, never taken for one that found nothing.
-Then the search goes on to the review before it, whose Blockers are carried on, the whole pull request is read again,
-and the publisher blocks and says why. The review that does so is a new start: it has read everything, so the next one
-does not look past it. As long as none has said it in a published comment, its result names the runs that are lost, and
-the next review takes them up: it reads their result again, since the way out is to run them again, and is told of those
-still lost.
+A review is what one attempt of a run answered. It is given the result (ci_review_earlier.py) of every review the
+budget found (REVIEWS) that no other one answers for: the Blockers of all of them, and what the newest of them was shown
+of each file. A result names the reviews it answers for (`taken`), since no order of time says that: a run whose session
+is started again answers last, and still for the input it had. So a Blocker leaves this list only by a review that was
+given it.
+
+A review whose result cannot be read may have left Blockers nobody knows: it is `lost`, never taken for one that found
+nothing. The whole pull request is read again, and the publisher blocks and says why. The review that does so is a new
+start: its result says which are lost (`told`), and the next one is not told again, as long as they stay lost. The way
+out is to run them again, and the Blockers of one that gives its result are open like any other. A review that was not
+published has told nobody.
 
 What is left to read is decided for each file (ci_review_decisions.py, `reading`) on the two versions its diff goes
 between, at that review and now. The diff between the two heads would not do: `git merge -s ours`, or a revert that
@@ -26,9 +29,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import re
 import sys
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -52,7 +57,7 @@ Gh = Callable[[list[str]], bytes]
 SHA = re.compile(r"[0-9a-f]{40}")
 # Why a later review reads the whole pull request again, by the fact of `decisions.scope` that does not hold.
 WHOLE_AGAIN = {
-    "result_whole": "no review before kept a result of the whole pull request",
+    "result_whole": "a review before did not read the whole pull request, or kept no result",
     "results_known": "the result of a review before cannot be read",
     "pushed_known": "git does not give what was pushed since the last review",
     "pushed_shown": "what was pushed since the last review cannot be shown",
@@ -70,57 +75,102 @@ class Left(NamedTuple):
     shown: bool
 
 
-class Later(NamedTuple):
-    """What the reviews before left: the Blockers still open, the runs whose result cannot be read, the commit the
-    last one read, and what is left to read since; None for the whole again, with the reason."""
+class Review(NamedTuple):
+    """One attempt of one run that made a review."""
 
-    blockers: list[dict[str, Any]]
-    lost: list[int]
+    run: int
+    attempt: int
+
+
+class Before(NamedTuple):
+    """What the reviews before left: the newest result that is open (None without one), whether all that are open are
+    of the whole pull request, the Blockers they leave, the reviews whose result is lost, and what the result of this
+    review is to name: the reviews it answers for, and those already said to be lost."""
+
+    last: dict[str, Any] | None = None
+    whole: bool = False
+    blockers: list[dict[str, Any]] = []
+    lost: list[Review] = []
+    taken: list[Review] = []
+    told: list[Review] = []
+
+    def named(self) -> dict[str, list[dict[str, int]]]:
+        """The reviews of each kind, for the publisher and for the result."""
+        return {name: [one._asdict() for one in getattr(self, name)] for name in ("taken", "told", "lost")}
+
+
+class Later(NamedTuple):
+    """What this review takes from those before: what they left, the commit the last one read, and what is left to read
+    since; None for the whole again, with the reason."""
+
+    before: Before
     since: str
     left: Left | None
     why: str
 
 
-FIRST = Later([], [], "", None, "")
+FIRST = Later(Before(), "", None, "")
 
 
-def reviews_of(env: Any) -> list[tuple[str, int]]:
-    """The head and the run of each review the budget counted, the newest first."""
+def reviews_of(env: Any) -> dict[Review, str]:
+    """The head of each review the budget found, the newest run first."""
     try:
         made = json.loads(env.get("REVIEWS", "[]"))
-        found = [(one["head"], one["run"]) for one in made]
-        if isinstance(made, list) and all(SHA.fullmatch(head) and type(run) is int for head, run in found):
-            return found
+        found = {Review(one["run"], one["attempt"]): one["head"] for one in made}
+        numbers = all(type(number) is int for review in found for number in review)
+        if isinstance(made, list) and numbers and all(SHA.fullmatch(head) for head in found.values()):
+            return dict(sorted(found.items(), reverse=True))
     except (ValueError, TypeError, KeyError):
         pass
-    raise SystemExit("REVIEWS does not name the head and the run of each review")
+    raise SystemExit("REVIEWS does not name the head, the run and the attempt of each review")
 
 
-def last_result(gh: Gh, repo: str, reviews: list[tuple[str, int]]) -> tuple[dict[str, Any] | None, list[int]]:
-    """The result of the last review that has one, and the runs whose result cannot be read: those after it, and those
-    it names, unless they give one now, whose Blockers are then open too."""
-    lost = []
-    for head, run in reviews:
-        result = earlier_module.read(gh, repo, str(run), head)
-        if result is not None:
-            return with_named(gh, repo, dict((run, head) for head, run in reviews), result, lost)
-        lost.append(run)
-    return None, lost
+def reviews_in(rows: list[dict[str, int]]) -> set[Review]:
+    return {Review(one["run"], one["attempt"]) for one in rows}
 
 
-def with_named(
-    gh: Gh, repo: str, heads: dict[int, str], result: dict[str, Any], lost: list[int]
-) -> tuple[dict[str, Any], list[int]]:
-    """This result and these losses, with what the runs it names as lost give now. A run may name others in turn."""
-    blockers, lost, named = list(result["blockers"]), list(lost), list(result["lost"])
-    for run in named:  # it grows as it is read
-        found = earlier_module.read(gh, repo, str(run), heads[run]) if run in heads else None
-        if found is None:
-            lost.append(run)
+def results_of(gh: Gh, repo: str, reviews: dict[Review, str]) -> dict[Review, dict[str, Any]]:
+    """The result of each review that can be read, but for one that another result answers for, which nobody asks for.
+    An attempt that only published again kept the same answers: its result is the one of the review before it, and the
+    last that can be read counts."""
+    found, taken, later_one = {}, set(), None
+    kept = cache(lambda run: earlier_module.kept(gh, repo, run))
+    for review, head in reviews.items():
+        same_run = later_one is not None and later_one.run == review.run
+        until, later_one = (later_one.attempt if same_run else math.inf), review
+        if review in taken:
             continue
-        blockers += [one for one in found["blockers"] if one not in blockers]
-        named += [one for one in found["lost"] if one not in named]
-    return {**result, "blockers": blockers}, lost
+        for attempt in sorted((n for n in kept(review.run) if review.attempt <= n < until), reverse=True):
+            result = earlier_module.read(gh, repo, kept(review.run)[attempt], head)
+            if result is not None:
+                found[review] = result
+                taken |= reviews_in(result["taken"])
+                break
+    return found
+
+
+def gathered(gh: Gh, repo: str, reviews: dict[Review, str]) -> Before:
+    """What these reviews left, from the results they kept."""
+    results = results_of(gh, repo, reviews)
+    taken = {one for result in results.values() for one in reviews_in(result["taken"])}
+    told = {one for result in results.values() for one in reviews_in(result["told"])}
+    says = {
+        review: decisions.standing(taken_up=review in taken, readable=review in results, loss_told=review in told)
+        for review in reviews
+    }
+    left = [(review, results[review]) for review in reviews if says[review] == decisions.OPEN]
+    # Two reviews of one run that are both open had the same input: the later one is a session run again. What it says of
+    # that input counts.
+    last_answers = {review.run: result["complete"] for review, result in reversed(left)}
+    blockers = {json.dumps(one, sort_keys=True): one for _, result in left for one in result["blockers"]}
+    return Before(
+        last=left[0][1] if left else None,
+        whole=bool(left) and all(last_answers.values()),
+        blockers=[{"id": rank, **blocker} for rank, blocker in enumerate(blockers.values(), 1)],
+        lost=[review for review in reviews if says[review] == decisions.LOST],
+        taken=sorted(taken | set(results)),
+        told=sorted(told),
+    )
 
 
 def recorded(whole: Any, left: Left | None) -> list[dict[str, Any]]:
@@ -190,19 +240,19 @@ def later(gh: Gh, git: Any, env: Any, whole: Any) -> Later:
     reviews = reviews_of(env)
     if not reviews:
         return FIRST
-    result, lost = last_result(gh, env["GH_REPO"], reviews)
+    before = gathered(gh, env["GH_REPO"], reviews)
+    result = before.last
     known = result is not None
     moved = known and result["head"] != env["HEAD_SHA"]
     left = left_since(git, env, whole, result) if moved else None
     facts = {
-        "result_whole": known and result["complete"],
-        "results_known": not lost,
+        "result_whole": before.whole,
+        "results_known": not before.lost,
         "pushed_known": left is not None or not moved,  # nothing was pushed, and that is known
         "pushed_shown": left is None or left.shown,
         "head_moved": moved or not known,  # no head was read, that this one could be
     }
-    blockers = [{"id": rank, **blocker} for rank, blocker in enumerate(result["blockers"], 1)] if known else []
     if decisions.scope(**facts) == decisions.SINCE:
-        return Later(blockers, lost, result["head"], left, "")
+        return Later(before, result["head"], left, "")
     missing = "; ".join(WHOLE_AGAIN[name] for name, holds in facts.items() if not holds)
-    return Later(blockers, lost, "", None, f"the whole pull request is read again: {missing}")
+    return Later(before, "", None, f"the whole pull request is read again: {missing}")

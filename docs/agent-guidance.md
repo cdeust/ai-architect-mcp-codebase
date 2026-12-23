@@ -78,7 +78,8 @@ apply. It never widens what a prompt allows.
    The resolver reads that step, and never a comment: the comments of the review, posted by
    `github-actions[bot]`, are for readers. It merges a pull request whose last review covers
    its head and approves, and whose required checks are green; a last review without a verdict
-   holds it. The review has no size limit: a
+   holds it, and so does a run started again that finds something after it. The review has no
+   size limit: a
    large diff is reviewed in parts, and each part must be approved. Two cases differ: a
    Dependabot update the resolver classes as low risk (one commit signed by GitHub, minor or
    patch only, dependency manifests and lock files only, nothing under `.github/`) merges on
@@ -97,8 +98,8 @@ apply. It never widens what a prompt allows.
    whose every part ran the model, so a push to an open pull request spends one. The same
    head is not reviewed twice. The `claude-rereview` label grants one more review, of the
    same head too; it is the owner's to set, and the next push or a re-run uses it. A later
-   review reads what the last one has not read of each file, and answers for the Blockers it
-   left open. When the result of an earlier review cannot be read, the review blocks, names
+   review reads what the last one has not read of each file, and answers for the Blockers the
+   reviews before left open. When the result of an earlier review cannot be read, the review blocks, names
    that run and says what to do. Push once
    per verdict, with every blocker of that verdict fixed, and never while a `PR Review`
    run is in progress on the pull request: the review would land on a commit that is no

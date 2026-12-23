@@ -3,12 +3,14 @@
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+import io
 import json
 import os
 import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,7 +27,7 @@ class StepTests(unittest.TestCase):
         self.origin = fixture.Origin(self.tmp)
         self.base = self.origin.commit({"a.rs": "one\n"})
         self.head = self.origin.commit({"a.rs": "two\n", "b.rs": "new\n"})
-        self.last = {"head": self.base, "complete": True, "lost": [], "files": []}
+        self.last = {"head": self.base, "complete": True, "taken": [], "told": [], "files": []}
         self.reviews = fixture.reviews((self.base, fixture.REVIEW_RUN))
 
     def step(self, gh, **more):
@@ -59,10 +61,12 @@ class StepTests(unittest.TestCase):
         code, said, printed, work = self.step(gh, REVIEWS=self.reviews)
         self.assertEqual((code, printed), (0, ""))
         self.assertEqual(said, {
-            "base": self.base, "complete": "true", "cut": "", "refused": "false", "parts": "[1]", "lost": "[]",
+            "base": self.base, "complete": "true", "cut": "", "refused": "false", "parts": "[1]",
         })
         kept = json.loads((work / "review-earlier/earlier.json").read_text())
         self.assertEqual(kept, [{"id": 1, **blocker, "part": 1}])
+        reviews = json.loads((work / "review-earlier/reviews.json").read_text())
+        self.assertEqual(reviews, {"taken": fixture.named(fixture.REVIEW_RUN), "told": [], "lost": []})
         shown = json.loads((work / "review-earlier/files.json").read_text())
         self.assertEqual([(one["path"], one["status"], one["shown"]) for one in shown], [("a.rs", "M", True), ("b.rs", "A", True)])
 
@@ -105,28 +109,42 @@ class EarlierTests(unittest.TestCase):
     """What is kept of a review is believed only in the shape its publisher writes."""
 
     HEAD = "a" * 40
+    NAMED = {"taken": fixture.named(41), "told": fixture.named((40, 2))}
 
     def setUp(self):
         self.ns = fixture.load("ci_review_earlier")
 
-    def read(self, listed, archive=b""):
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_the_result_of_each_attempt_is_found_by_its_name(self):
+        asked = []
+
         def gh(args):
-            return archive if args[0].endswith("/zip") else "".join(json.dumps(row) + "\n" for row in listed).encode()
+            asked.append(args)
+            return fixture.jq(args[args.index("--jq") + 1], {"artifacts": listed})
 
-        return self.ns.read(gh, "o/r", "41", self.HEAD)
+        row = {"id": 5, "name": "claude-review-result-1", "expired": False}
+        listed = [
+            row, {**row, "id": 6, "name": "claude-review-result-12"}, {**row, "id": 7, "name": "claude-review-result-3", "expired": True},
+            {**row, "id": 8, "name": "claude-review-result"}, {**row, "id": 9, "name": "claude-review-result-"},
+            {**row, "id": 10, "name": "claude-review-result-x"}, {**row, "id": 11, "name": "claude-review-input-41-4"},
+        ]
+        self.assertEqual(self.ns.kept(gh, "o/r", 41), {1: 5, 12: 6})
+        self.assertIn("--paginate", asked[0], "a review of many parts keeps many artifacts")
+        listed = []
+        self.assertEqual(self.ns.kept(gh, "o/r", 41), {})
 
-    def test_an_artifact_that_is_absent_expired_or_no_archive_is_no_result(self):
-        row = {"id": 5, "name": "claude-review-result", "expired": False}
-        self.assertIsNone(self.read([]))
-        self.assertIsNone(self.read([{**row, "expired": True}]))
-        self.assertIsNone(self.read([{**row, "name": "claude-review-result-2"}]))
-        self.assertIsNone(self.read([row], b"not a zip"))
+    def test_an_artifact_that_is_no_archive_of_a_result_is_none(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as made:
+            made.writestr("other.json", "{}")
+        for content in (b"", b"not a zip", archive.getvalue()):
+            self.assertIsNone(self.ns.read(lambda args: content, "o/r", 5, self.HEAD))
 
     def test_the_shape_is_the_one_the_publisher_writes(self):
         blocker = {"file": "a", "line": 1, "title": "t", "description": "d"}
         names = ("path", "was", "status", "mode", "blob", "old_mode", "old_blob")
         file = {**dict.fromkeys(names, "a"), "shown": True}
-        whole = {"head": self.HEAD, "complete": True, "blockers": [blocker], "lost": [41], "files": [file]}
+        whole = {"head": self.HEAD, "complete": True, "blockers": [blocker], "files": [file], **self.NAMED}
         self.assertTrue(self.ns.valid(whole, self.HEAD))
         for wrong in (
             [], {**whole, "files": None}, {key: whole[key] for key in whole if key != "files"},
@@ -134,7 +152,8 @@ class EarlierTests(unittest.TestCase):
             {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
             {**whole, "blockers": ["x"]}, {**whole, "blockers": [{**blocker, "line": "1"}]},
             {**whole, "blockers": [{**blocker, "line": True}]}, {**whole, "blockers": [{"file": "a"}]},
-            {**whole, "lost": None}, {**whole, "lost": [True]}, {key: whole[key] for key in whole if key != "lost"},
+            *({**whole, name: rows} for name in self.NAMED for rows in (None, [41], [{"run": 41}], [{"run": 41, "attempt": "1"}])),
+            *({key: whole[key] for key in whole if key != name} for name in self.NAMED),
         ):
             with self.subTest(wrong=str(wrong)[:60]):
                 self.assertFalse(self.ns.valid(wrong, self.HEAD))

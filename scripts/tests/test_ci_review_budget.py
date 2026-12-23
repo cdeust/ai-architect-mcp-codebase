@@ -93,8 +93,8 @@ class BudgetTests(unittest.TestCase):
     def setUp(self):
         self.ns = load()
 
-    def budget(self, github, file=FILE, run_id=99):
-        return self.ns.budget(github, "o/r", file, HEAD, run_id)
+    def budget(self, github, file=FILE, run_id=99, attempt=1):
+        return self.ns.budget(github, "o/r", file, HEAD, run_id, attempt)
 
     def test_the_first_review_runs_with_nothing_before_it(self):
         out = self.budget(FakeGitHub([pull()]))
@@ -103,10 +103,11 @@ class BudgetTests(unittest.TestCase):
             {"pr": 7, "skip": "false", "round": 1, "cap": 3, "reviews": "[]", "why": "review"},
         )
 
-    def test_the_third_review_runs_and_names_those_before_it_the_newest_first(self):
+    def test_the_third_review_runs_and_names_those_before_it(self):
         out = self.budget(FakeGitHub([pull()], [run(1, OLDER), run(2, OLD)]))
         self.assertEqual((out["skip"], out["round"]), ("false", 3))
-        self.assertEqual(json.loads(out["reviews"]), [{"head": OLD, "run": 2}, {"head": OLDER, "run": 1}])
+        named = [{"head": OLDER, "run": 1, "attempt": 1}, {"head": OLD, "run": 2, "attempt": 1}]
+        self.assertCountEqual(json.loads(out["reviews"]), named)
 
     def test_a_fourth_review_is_not_run_and_the_label_grants_one_more(self):
         spent = [run(1, "1" * 40), run(2, OLDER), run(3, OLD)]
@@ -120,7 +121,7 @@ class BudgetTests(unittest.TestCase):
         done = [run(1, HEAD)]
         self.assertEqual(self.budget(FakeGitHub([pull()], done))["why"], "head reviewed")
         asked = self.budget(FakeGitHub([pull(labels=[{"name": "claude-rereview"}])], done))
-        self.assertEqual((asked["skip"], json.loads(asked["reviews"])), ("false", [{"head": HEAD, "run": 1}]))
+        self.assertEqual((asked["skip"], json.loads(asked["reviews"])), ("false", [{"head": HEAD, "run": 1, "attempt": 1}]))
 
     def test_the_run_itself_is_not_counted(self):
         out = self.budget(FakeGitHub([pull()], [run(99, HEAD)]), run_id=99)
@@ -137,20 +138,37 @@ class BudgetTests(unittest.TestCase):
         out = self.budget(FakeGitHub([pull()], runs, jobs))
         self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
 
-    def test_the_newest_review_is_the_one_made_last_whatever_run_made_it(self):
-        # Runs 1 and 2 reviewed the same head, the second with the label. Then run 1 was started again and reviewed it.
-        early, late = "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z"
-        first, again = session(at="2026-12-02T00:00:01Z"), session(attempt=2, at=late)
-        for jobs, newest in (
-            ([first, again], [1, 2]),
-            ([first, session(outcome="skipped", attempt=2, at=late)], [2, 1]),
-            # An attempt that runs one part again lists the others as they were.
-            ([session(1, 2, at="2026-12-02T00:00:01Z"), session(1, 2, attempt=2, at="2026-12-02T00:00:01Z"),
-              session(2, 2, attempt=2, at=late)], [1, 2]),
+    def reviews(self, jobs, runs=1, **this):
+        """The run and the attempt of each review handed over, for runs that each did these jobs."""
+        rows = [run(number, OLD, run_attempt=3) for number in range(1, runs + 1)]
+        out = self.budget(FakeGitHub([pull()], rows, dict.fromkeys(range(1, runs + 1), jobs)), **this)
+        return out["round"], sorted((one["run"], one["attempt"]) for one in json.loads(out["reviews"]))
+
+    def test_each_attempt_that_made_a_review_is_handed_over_and_its_run_counts_once(self):
+        at = [f"2026-12-02T0{hour}:00:00Z" for hour in range(6)]
+        first = [session(1, 2, at=at[0]), session(2, 2, at=at[1])]
+        kept = [session(1, 2, attempt=2, at=at[0]), session(2, 2, attempt=2, at=at[1])]
+        for name, jobs, attempts in (
+            ("a session was run again, and the other is listed as it was", [*first, kept[0], session(2, 2, attempt=2, at=at[3])], [1, 2]),
+            ("only the publisher was run again", [*first, *kept], [1]),
+            ("all was run again, and no session was asked", [*first, session(outcome="skipped", attempt=2, at=at[3])], [1]),
+            ("a session was run again, and failed", [*first, kept[0], session(2, 2, "failure", attempt=2, at=at[3])], [1]),
+            ("it failed, then answered", [first[0], session(2, 2, "failure", at=at[1]), kept[0], session(2, 2, attempt=2, at=at[3])], [2]),
+            # The second time, what was left to read had another size.
+            ("in other parts", [*first, session(1, 1, attempt=2, at=at[3])], [1, 2]),
+            ("in other parts, one without an answer", [*first, session(1, 3, attempt=2, at=at[3]), session(2, 3, "failure", attempt=2, at=at[3])], [1]),
+            ("three times", [*first, session(1, 1, attempt=3, at=at[5]), session(1, 1, attempt=2, at=at[4])], [1, 2, 3]),
         ):
-            github = FakeGitHub([pull()], [run(1, OLD, run_attempt=2), run(2, OLD)], {1: jobs, 2: [session(at=early)]})
-            with self.subTest(newest=newest):
-                self.assertEqual([one["run"] for one in json.loads(self.budget(github)["reviews"])], newest)
+            with self.subTest(name):
+                self.assertEqual(self.reviews(jobs), (2, [(1, attempt) for attempt in attempts]))
+        self.assertEqual(self.reviews([*first, session(1, 1, attempt=2, at=at[3])], runs=2), (3, [(1, 1), (1, 2), (2, 1), (2, 2)]))
+
+    def test_an_attempt_is_handed_what_those_before_it_found_and_not_itself(self):
+        jobs = [session(attempt=number, at=f"2026-12-02T0{number}:00:00Z") for number in (1, 2, 3)]
+        for attempt in (1, 2, 3):
+            with self.subTest(attempt=attempt):
+                # The budget does not count them: "Re-run all jobs" asks for that review again.
+                self.assertEqual(self.reviews(jobs, run_id=1, attempt=attempt), (1, [(1, one) for one in range(1, attempt)]))
 
     def test_no_run_a_pull_request_can_make_counts(self):
         forged = [
@@ -242,7 +260,7 @@ class CommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out_file = Path(tmp) / "out"
             env = {
-                "GH_REPO": "o/r", "REVIEW_FILE": FILE, "RUN_ID": "99", "HEAD_SHA": HEAD,
+                "GH_REPO": "o/r", "REVIEW_FILE": FILE, "RUN_ID": "99", "RUN_ATTEMPT": "1", "HEAD_SHA": HEAD,
                 "GITHUB_OUTPUT": str(out_file), "RUNNER_TEMP": tmp,
             }
             printed = StringIO()
@@ -257,7 +275,7 @@ class CommandTests(unittest.TestCase):
     def test_the_outputs_are_plain_key_value_lines(self):
         lines, text = self.invoke(FakeGitHub([pull()], [run(1, OLD)]))
         self.assertEqual(
-            lines, ["pr=7", "skip=false", "round=2", "cap=3", 'reviews=[{"head": "%s", "run": 1}]' % OLD]
+            lines, ["pr=7", "skip=false", "round=2", "cap=3", 'reviews=[{"head": "%s", "run": 1, "attempt": 1}]' % OLD]
         )
         self.assertIn("review 2 of 3 of pull request 7", text)
 
