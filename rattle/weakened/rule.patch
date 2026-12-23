@@ -1,0 +1,58 @@
+Every program decides one case wrongly, and a level of a function never ends. The code is no longer what `specs` say.
+
+Refused: after_merge/src/main.rt
+Refused: dependency_update/src/main.rt
+Refused: documentation_only/src/main.rt
+Refused: merge_gate/src/main.rt
+Refused: proof_record/src/main.rt
+Refused: tested_run/src/main.rt
+Refused: verify_verdict/src/main.rt
+
+--- a/after_merge/src/main.rt
++++ b/after_merge/src/main.rt
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+ {
+-    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
++    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
+ }
+--- a/dependency_update/src/main.rt
++++ b/dependency_update/src/main.rt
+@@ -143,3 +143,2 @@ pub fn change(it: Change) -> Risk
+         && it.some_file
+-        && !it.some_file_not_low
+     {
+--- a/documentation_only/src/main.rt
++++ b/documentation_only/src/main.rt
+@@ -67,3 +67,3 @@ pub fn path(it: Path) -> Kind
+ {
+-    if it.in_the_documentation && !it.some_part_not_portable {
++    if it.in_the_documentation {
+         Kind::Documentation
+--- a/merge_gate/src/main.rt
++++ b/merge_gate/src/main.rt
+@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+     }
+-    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
++    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
+ }
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -85,3 +85,3 @@ pub fn export(it: Brought) -> Export
+ {
+-    if it.files && it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface {
++    if it.files && it.builds && it.toolchain && it.modules && it.weakened && it.surface {
+         Export::Exported
+--- a/tested_run/src/main.rt
++++ b/tested_run/src/main.rt
+@@ -73,3 +73,3 @@ pub fn run(it: Run) -> Step
+     }
+-    if it.outside_main { Step::Pass } else { Step::OtherBranch }
++    if it.outside_main { Step::Pass } else { Step::Pass }
+ }
+--- a/verify_verdict/src/main.rt
++++ b/verify_verdict/src/main.rt
+@@ -42,3 +42,3 @@ pub fn decide(it: Findings) -> Verdict
+     {
+-        return Verdict::Block;
++        return Verdict::SimplifyRecommended;
+     }

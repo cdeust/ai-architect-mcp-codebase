@@ -1,0 +1,53 @@
+-- What the writes of `io::write_all` amount to.
+
+from Prim.Native.Nat use ℕ
+from Rattle.decision_table.specs use HasStopped, IsPrinted, Printing, is_output
+from Rattle.std.specs.Lemmas.Io use
+    all_and_one_more, append_assoc, append_nothing, is_a_write, take-drop, write_adds_output
+from Rattle.std.specs.System.Io use
+    Exchange, GivesUp, Writes, WritesOn, bytes_out, count_of, no_write_yet, one_more_write
+from RattleLanguage.Options use all
+from native.List use drop, take
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The writes so far, and what they have left of the table.
+abbrev Leaves : (table : List ℕ) (calls : List Exchange) (left : List ℕ) → Type 0
+Leaves table calls left = (all is_output calls ≡ true) × (bytes_out 1 calls ++ left ≡ table)
+
+one_more : {table left : List ℕ} {before after : List Exchange}
+    → Leaves table before left
+    → (it : Writes 1 left before after)
+    → Leaves table after (drop (count_of it.call) left)
+one_more {left = left} {before = before} so_far it =
+    let count = count_of it.call in
+    (ap (all is_output) (sym it.is_next) ∙ all_and_one_more is_output before it.call (is_a_write it)
+        ∙ so_far.0,
+      ap (◌++ drop count left) (write_adds_output it)
+        ∙ append_assoc (bytes_out 1 before) (take count left) (drop count left)
+        ∙ ap (bytes_out 1 before ++◌) (take-drop count left)
+        ∙ so_far.1)
+
+leaves : {table left : List ℕ} {calls : List Exchange}
+    → WritesOn 1 table [] calls left
+    → Leaves table calls left
+leaves no_write_yet = (refl, refl)
+leaves (one_more_write _ _ _ earlier it) = one_more (leaves earlier) it
+
+pub is_printing : {table left : List ℕ} {calls : List Exchange}
+    → WritesOn 1 table [] calls left
+    → Printing table calls
+is_printing {left = left} writes = let (outputs, is) = leaves writes in (outputs, left, is)
+
+pub is_printed :
+    {table : List ℕ} {calls : List Exchange} → WritesOn 1 table [] calls [] → IsPrinted table calls
+is_printed writes =
+    let (outputs, is) = leaves writes in (outputs, sym (append_nothing _) ∙ is)
+
+pub has_stopped : {table : List ℕ} {calls : List Exchange} {error : ℕ}
+    → GivesUp 1 table [] calls error
+    → HasStopped table calls
+has_stopped (middle, _, writes, it, took_none, _) =
+    let (outputs, is) = one_more (leaves writes) it in
+    ((outputs, _, is), middle, it.call, it.is_next, took_none)

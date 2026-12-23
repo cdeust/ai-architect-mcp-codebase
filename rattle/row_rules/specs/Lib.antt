@@ -1,0 +1,38 @@
+-- What a limit on a list of rows says.
+
+pub mod Lemmas
+
+from Prim.Native.Nat use suc, ℕ
+from native.Bool use ltb
+from std.Bool use Bool, cond, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- How many rows count.
+abbrev pub count : List Bool → ℕ
+count [] = 0
+count (counts ∷ later) = cond counts (suc (count later)) (count later)
+
+-- More rows count than the limit.
+abbrev pub is_over : (limit : ℕ) → List Bool → Bool
+is_over limit rows = ltb limit (count rows)
+
+abbrev pub each : {A : Type 0} → (A → Bool) → List A → List Bool
+each _ [] = []
+each rule (row ∷ later) = rule row ∷ each rule later
+
+-- A row that the rule finds is among them.
+abbrev pub Somewhere : {A : Type 0} → (A → Bool) → List A → Type 0
+Somewhere _ [] = ⊥
+Somewhere rule (row ∷ later) = (rule row ≡ true) ⊎ Somewhere rule later
+
+-- The rule finds every row.
+abbrev pub Everywhere : {A : Type 0} → (A → Bool) → List A → Type 0
+Everywhere _ [] = Unit {0}
+Everywhere rule (row ∷ later) = (rule row ≡ true) × Everywhere rule later
+
+-- The row is one of these.
+abbrev pub Among : {A : Type 0} → A → List A → Type 0
+Among _ [] = ⊥
+Among row (first ∷ later) = (row ≡ first) ⊎ Among row later

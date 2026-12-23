@@ -1,0 +1,82 @@
+"""What the resolver says and does when a step on the way to a merge doesn't pass.
+
+Which answer a step gets is in the proved tables (ci_decisions.py): `pass`, `refuse_...` or `hold_...`. This file has
+the words for the others, and the difference between the two: a merge that is held waits for something that wakes the
+resolver again, and a merge that is refused is an error of the run.
+"""
+
+from __future__ import annotations
+
+from ci_decisions import decide
+from ci_github import PostMergeError
+
+PASS = "pass"
+HOLD = "hold_"
+# `{about}` is what the caller names: a job, files, or why there was no answer.
+WORDS = {
+    ("tested_run", "run"): {
+        "refuse_other_event": "source event is not pull_request",
+        "refuse_not_successful": "source Pipeline did not complete successfully",
+        "refuse_other_repository": "source head repository differs",
+        "refuse_other_workflow": "source workflow differs",
+        "refuse_other_branch": "source must be a PR branch outside main",
+    },
+    ("tested_run", "wake"): {
+        "refuse_not_successful": "source review did not complete successfully",
+        "refuse_other_repository": "source head repository differs",
+        "hold_no_pipeline": "merge held: Pipeline has not succeeded on this head",
+    },
+    ("tested_run", "job"): {
+        "refuse_not_once": "source merge gate requires exactly one {about} job",
+        "refuse_not_successful": "source merge gate requires completed {about}",
+    },
+    ("tested_run", "coverage"): {
+        "refuse_not_covered": "source merge gate requires the three systems: "
+        "the pull request is not documentation only",
+    },
+    ("tested_run", "identity"): {
+        "refuse_other_repository": "PR head repository differs",
+        "refuse_other_branch": "PR base is not this main",
+        "hold_head_advanced": "PR head advanced after testing",
+    },
+    ("merge_gate", "readiness"): {
+        "refuse_not_open": "PR is closed or draft",
+        "refuse_title_holds": "PR title holds merge",
+        "refuse_label_holds": "PR label holds merge",
+    },
+    ("merge_gate", "posted_review"): {
+        "hold_no_review": "merge held: no Claude review ran on this head",
+        "hold_no_verdict": "merge held: Claude has not posted a verdict on this head",
+        "hold_blocked": "merge held: Claude review verdict is block",
+    },
+    ("merge_gate", "together"): {
+        "hold_unread": "merge held: what this pull request would give main could not be read ({about}). "
+        "Run this job again, or push to the branch: the run of its new head starts the merge again",
+        "hold_conflict": "merge held: this pull request and main as it is now conflict. "
+        "Merge main into the branch: the run of its new head starts the merge again",
+        "hold_stale": "merge held: merged into main as it is now, this pull request gives it decisions, or files that "
+        "read, ask or prove them, which are neither those of main nor those that its run judged ({about}). "
+        "Merge main into the branch: the run of its new head judges them together and starts the merge again",
+    },
+}
+
+
+class Held(PostMergeError):
+    """The merge waits, and nothing is wrong with main.
+
+    The review or the Pipeline of this head is not there yet, or a newer head has its own run, or a new head has to be
+    judged with main. The run that brings the missing part wakes the resolver again (ADR-1127), so this ends green with
+    a notice (ADR-1128).
+    """
+
+
+def step(program, section, about="", **facts):
+    """Go on, or raise what the table answers."""
+    go_on(program, section, decide(program, section, **facts), about)
+
+
+def go_on(program, section, answer, about=""):
+    """Go on, or raise what the table answered."""
+    if answer != PASS:
+        kind = Held if answer.startswith(HOLD) else PostMergeError
+        raise kind(WORDS[program, section][answer].replace("{about}", about))

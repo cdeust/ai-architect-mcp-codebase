@@ -1,0 +1,323 @@
+//! Whether a tested pull request merges, decided for every combination of what GitHub says of it.
+//!
+//! An answer that begins with `refuse_` ends the run in red: something is wrong. One that begins
+//! with `hold_` ends it in green: a part is not there yet, and the run that brings it wakes the
+//! resolver again (ADR-1127, ADR-1128).
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of runs, of comments and of threads: what merges was approved at this head
+//! unless it is a low-risk update of dependencies, nobody holds it, and each finding of the people
+//! of the repository is settled. `proofs/Together.antt` says that the decisions which it gives main
+//! were proved. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/merge_gate.tsv` is that output, and `scripts/ci_merge_policy.py` reads each
+//! decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{
+    CommentTable, NeedsTable, OwnReviewTable, PostedReviewTable, ReadinessTable, ReviewRunTable,
+    SettlementTable, ThreadTable, TogetherTable,
+};
+
+/// What a condition of the merge says.
+#[derive(Clone, Copy)]
+pub enum Step {
+    Pass,
+    NotOpen,
+    TitleHolds,
+    LabelHolds,
+    OtherHead,
+    NoReview,
+    NoVerdict,
+    Blocked,
+    OpenThread,
+    Unread,
+    Conflict,
+    Stale,
+}
+
+/// The review that the merge needs.
+#[derive(Clone, Copy)]
+pub enum Needs {
+    Nothing,
+    /// The one that this very run made.
+    FromThisRun,
+    /// One that a comment gives.
+    FromAComment,
+}
+
+/// Whether a row counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
+
+/// The state of the pull request, and the word of a person on it.
+#[derive(Clone, Copy)]
+pub struct Readiness {
+    is_open: bool,
+    /// It is not a draft.
+    ready: bool,
+    /// The title says not to merge.
+    title_holds: bool,
+    /// So does a label.
+    label_holds: bool,
+}
+
+#[total]
+pub fn readiness(it: Readiness) -> Step
+    ensures { result ≡ specs.readiness it }
+{
+    if !it.is_open || !it.ready {
+        return Step::NotOpen;
+    }
+    if it.title_holds {
+        return Step::TitleHolds;
+    }
+    if it.label_holds { Step::LabelHolds } else { Step::Pass }
+}
+
+/// What decides which review is read.
+#[derive(Clone, Copy)]
+pub struct Change {
+    /// It is a low-risk update of dependencies.
+    low_risk: bool,
+    /// This run asked for a review.
+    reviewed_here: bool,
+}
+
+#[total]
+pub fn needs(it: Change) -> Needs
+    ensures { result ≡ specs.needs it }
+{
+    if it.low_risk {
+        return Needs::Nothing;
+    }
+    if it.reviewed_here { Needs::FromThisRun } else { Needs::FromAComment }
+}
+
+/// The review that this run made.
+#[derive(Clone, Copy)]
+pub struct OwnReview {
+    same_head: bool,
+    /// It gave a verdict.
+    given: bool,
+    approves: bool,
+}
+
+#[total]
+pub fn own_review(it: OwnReview) -> Step
+    ensures { result ≡ specs.own_review it }
+{
+    if !it.same_head {
+        return Step::OtherHead;
+    }
+    if !it.given {
+        return Step::NoVerdict;
+    }
+    if it.approves { Step::Pass } else { Step::Blocked }
+}
+
+/// A run of the review.
+#[derive(Clone, Copy)]
+pub struct ReviewRun {
+    /// It is of the commit that was tested.
+    same_head: bool,
+    succeeded: bool,
+    /// The step that reviews ran and succeeded: past the cap it is skipped.
+    reviewed: bool,
+}
+
+#[total]
+pub fn review_run(it: ReviewRun) -> Weight
+    ensures { result ≡ specs.review_run it }
+{
+    if it.same_head && it.succeeded && it.reviewed {
+        Weight::Counts
+    } else {
+        Weight::PassedOver
+    }
+}
+
+/// A comment of the pull request.
+#[derive(Clone, Copy)]
+pub struct Comment {
+    /// Its account is Claude's,
+    by_claude: bool,
+    /// and it is one of an app.
+    by_a_bot: bool,
+    /// It links a run that counts.
+    of_a_review: bool,
+    has_a_verdict: bool,
+}
+
+#[total]
+pub fn comment(it: Comment) -> Weight
+    ensures { result ≡ specs.comment it }
+{
+    if it.by_claude && it.by_a_bot && it.of_a_review && it.has_a_verdict {
+        Weight::Counts
+    } else {
+        Weight::PassedOver
+    }
+}
+
+/// What the comments say.
+#[derive(Clone, Copy)]
+pub struct PostedReview {
+    /// Some run of the review counts.
+    some_review: bool,
+    /// Some comment counts.
+    some_verdict: bool,
+    /// The latest of them approves.
+    latest_approves: bool,
+}
+
+#[total]
+pub fn posted_review(it: PostedReview) -> Step
+    ensures { result ≡ specs.posted_review it }
+{
+    if !it.some_review {
+        return Step::NoReview;
+    }
+    if !it.some_verdict {
+        return Step::NoVerdict;
+    }
+    if it.latest_approves { Step::Pass } else { Step::Blocked }
+}
+
+/// A review thread of the pull request. Anyone can open one on a public pull request, so that only
+/// those of the people of the repository hold the merge.
+#[derive(Clone, Copy)]
+pub struct Thread {
+    resolved: bool,
+    /// The author of its first comment is the owner of the repository.
+    by_owner: bool,
+    by_member: bool,
+    by_collaborator: bool,
+}
+
+#[total]
+pub fn thread(it: Thread) -> Weight
+    ensures { result ≡ specs.thread it }
+{
+    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
+        Weight::Counts
+    } else {
+        Weight::PassedOver
+    }
+}
+
+/// The findings that people left.
+#[derive(Clone, Copy)]
+pub struct Settlement {
+    /// Some thread counts.
+    some_open_thread: bool,
+}
+
+#[total]
+pub fn settlement(it: Settlement) -> Step
+    ensures { result ≡ specs.settlement it }
+{
+    if it.some_open_thread { Step::OpenThread } else { Step::Pass }
+}
+
+/// What git makes of the head and of main as main is now, by what turns a fact into a decision there
+/// (`rattle/surface.json`).
+#[derive(Clone, Copy)]
+pub struct Together {
+    /// Git and GitHub said what the others are.
+    read: bool,
+    /// It is a merge, and no conflict.
+    merges: bool,
+    /// It has what main has already.
+    is_mains: bool,
+    /// It has what the run judged and proved.
+    is_judged: bool,
+}
+
+/// Asked before the review is read, and again when nothing else is left to ask: GitHub pins the
+/// head of a merge, and not the main that it goes into.
+#[total]
+pub fn together(it: Together) -> Step
+    ensures { result ≡ specs.together it }
+{
+    if !it.read {
+        return Step::Unread;
+    }
+    if !it.merges {
+        return Step::Conflict;
+    }
+    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
+}
+
+#[total]
+fn step_name(it: Step) -> &'static str
+    ensures { result.now ≡ specs.step_name it }
+{
+    match it {
+        Step::Pass => "pass",
+        Step::NotOpen => "refuse_not_open",
+        Step::TitleHolds => "refuse_title_holds",
+        Step::LabelHolds => "refuse_label_holds",
+        Step::OtherHead => "refuse_other_head",
+        Step::NoReview => "hold_no_review",
+        Step::NoVerdict => "hold_no_verdict",
+        Step::Blocked => "hold_blocked",
+        Step::OpenThread => "hold_open_thread",
+        Step::Unread => "hold_unread",
+        Step::Conflict => "hold_conflict",
+        Step::Stale => "hold_stale",
+    }
+}
+
+#[total]
+fn needs_name(it: Needs) -> &'static str
+    ensures { result.now ≡ specs.needs_name it }
+{
+    match it {
+        Needs::Nothing => "nothing",
+        Needs::FromThisRun => "own",
+        Needs::FromAComment => "posted",
+    }
+}
+
+#[total]
+fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Counts => "counts",
+        Weight::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ReadinessTable>(&mut text);
+    push_table::<NeedsTable>(&mut text);
+    push_table::<OwnReviewTable>(&mut text);
+    push_table::<ReviewRunTable>(&mut text);
+    push_table::<CommentTable>(&mut text);
+    push_table::<PostedReviewTable>(&mut text);
+    push_table::<ThreadTable>(&mut text);
+    push_table::<SettlementTable>(&mut text);
+    push_table::<TogetherTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

@@ -3,10 +3,10 @@
 # Most ran before only in ci.yml, which did not gate the merge (ADR-0057), and
 # the marketplace-pin tests only in marketplace-pins.yml, which does not either,
 # and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
-# a red result stops the Pipeline. The proof of the verdict table (ADR-0059) has
-# run here from the start. The graph_accuracy gate is not here: it
-# runs inside `unit` (`cargo llvm-cov --workspace`), so a second run compiled
-# the whole dependency tree again for a 14 s test.
+# a red result stops the Pipeline. The proof of the decision tables is a job of
+# its own (.github/workflows/rattle-proof.yml, ADR-0062). The graph_accuracy gate
+# is not here: it runs inside `unit` (`cargo llvm-cov --workspace`), so a second
+# run compiled the whole dependency tree again for a 14 s test.
 set -euo pipefail
 
 unit_tests() {
@@ -14,7 +14,9 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p 'test_ci_low_risk*.py'
   python3 -m unittest discover -s scripts/tests -p test_ci_resolver_closes_issues.py
   python3 -m unittest discover -s scripts/tests -p test_ci_held_merge_is_not_a_failure.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_proved_together.py
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
   python3 -m unittest discover -s scripts/tests -p test_no_main_comparison_guard.py
   python3 -m unittest discover -s scripts/tests -p test_check_index_cost.py
@@ -22,6 +24,9 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
+  python3 -m unittest discover -s scripts/tests -p test_proof_record.py
+  python3 -m unittest discover -s scripts/tests -p test_rattle_workflows.py
+  python3 -m unittest discover -s scripts/tests -p test_decision_surface.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
   python3 -m unittest discover -s scripts/tests -p test_check_sbom_identity.py
@@ -73,9 +78,6 @@ main() {
   # Dependabot update of Cargo.lock merges without a review, so this stage is
   # the only check between a vulnerable dependency and main.
   bash scripts/run-supply-chain-audit.sh
-  # The verdict of codebase_verify comes from a table: its program is proved
-  # again here and must print that table (ADR-0059).
-  bash scripts/ci_rattle.sh
   shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
     scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
     scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \

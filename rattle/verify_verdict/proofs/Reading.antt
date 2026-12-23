@@ -1,0 +1,26 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.verify_verdict.specs use
+    decide, decide_cells, decide_of, decide_section, table, verdict_name
+from Rattle.verify_verdict.types use Block, Findings, Pass, SimplifyRecommended, Verdict
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
+verdict_name_fits Pass = refl
+verdict_name_fits SimplifyRecommended = refl
+verdict_name_fits Block = refl
+
+decide_fits : Fits decide_section
+decide_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdict_name_fits (decide (decide_of cells)))
+
+pub reads_decide : (it : Findings)
+    → read decide_section.name (decide_cells it) table ≡ some (verdict_name (decide it))
+reads_decide it =
+    reads_back [] decide_section [] (decide_cells it) tt decide_fits refl

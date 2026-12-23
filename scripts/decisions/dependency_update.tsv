@@ -1,0 +1,151 @@
+commit	by_dependabot	committed_by_github	verified	some_update	one_type_each	answer
+commit	0	0	0	0	0	passed_over
+commit	0	0	0	0	1	passed_over
+commit	0	0	0	1	0	passed_over
+commit	0	0	0	1	1	passed_over
+commit	0	0	1	0	0	passed_over
+commit	0	0	1	0	1	passed_over
+commit	0	0	1	1	0	passed_over
+commit	0	0	1	1	1	passed_over
+commit	0	1	0	0	0	passed_over
+commit	0	1	0	0	1	passed_over
+commit	0	1	0	1	0	passed_over
+commit	0	1	0	1	1	passed_over
+commit	0	1	1	0	0	passed_over
+commit	0	1	1	0	1	passed_over
+commit	0	1	1	1	0	passed_over
+commit	0	1	1	1	1	passed_over
+commit	1	0	0	0	0	passed_over
+commit	1	0	0	0	1	passed_over
+commit	1	0	0	1	0	passed_over
+commit	1	0	0	1	1	passed_over
+commit	1	0	1	0	0	passed_over
+commit	1	0	1	0	1	passed_over
+commit	1	0	1	1	0	passed_over
+commit	1	0	1	1	1	passed_over
+commit	1	1	0	0	0	passed_over
+commit	1	1	0	0	1	passed_over
+commit	1	1	0	1	0	passed_over
+commit	1	1	0	1	1	passed_over
+commit	1	1	1	0	0	passed_over
+commit	1	1	1	0	1	passed_over
+commit	1	1	1	1	0	passed_over
+commit	1	1	1	1	1	counts
+update	minor	patch	answer
+update	0	0	not_low
+update	0	1	low
+update	1	0	low
+update	1	1	low
+file	of_github	named	answer
+file	0	0	not_low
+file	0	1	low
+file	1	0	not_low
+file	1	1	not_low
+change	by_dependabot	one_commit	commit_counts	some_update_not_low	some_file	some_file_not_low	answer
+change	0	0	0	0	0	0	not_low
+change	0	0	0	0	0	1	not_low
+change	0	0	0	0	1	0	not_low
+change	0	0	0	0	1	1	not_low
+change	0	0	0	1	0	0	not_low
+change	0	0	0	1	0	1	not_low
+change	0	0	0	1	1	0	not_low
+change	0	0	0	1	1	1	not_low
+change	0	0	1	0	0	0	not_low
+change	0	0	1	0	0	1	not_low
+change	0	0	1	0	1	0	not_low
+change	0	0	1	0	1	1	not_low
+change	0	0	1	1	0	0	not_low
+change	0	0	1	1	0	1	not_low
+change	0	0	1	1	1	0	not_low
+change	0	0	1	1	1	1	not_low
+change	0	1	0	0	0	0	not_low
+change	0	1	0	0	0	1	not_low
+change	0	1	0	0	1	0	not_low
+change	0	1	0	0	1	1	not_low
+change	0	1	0	1	0	0	not_low
+change	0	1	0	1	0	1	not_low
+change	0	1	0	1	1	0	not_low
+change	0	1	0	1	1	1	not_low
+change	0	1	1	0	0	0	not_low
+change	0	1	1	0	0	1	not_low
+change	0	1	1	0	1	0	not_low
+change	0	1	1	0	1	1	not_low
+change	0	1	1	1	0	0	not_low
+change	0	1	1	1	0	1	not_low
+change	0	1	1	1	1	0	not_low
+change	0	1	1	1	1	1	not_low
+change	1	0	0	0	0	0	not_low
+change	1	0	0	0	0	1	not_low
+change	1	0	0	0	1	0	not_low
+change	1	0	0	0	1	1	not_low
+change	1	0	0	1	0	0	not_low
+change	1	0	0	1	0	1	not_low
+change	1	0	0	1	1	0	not_low
+change	1	0	0	1	1	1	not_low
+change	1	0	1	0	0	0	not_low
+change	1	0	1	0	0	1	not_low
+change	1	0	1	0	1	0	not_low
+change	1	0	1	0	1	1	not_low
+change	1	0	1	1	0	0	not_low
+change	1	0	1	1	0	1	not_low
+change	1	0	1	1	1	0	not_low
+change	1	0	1	1	1	1	not_low
+change	1	1	0	0	0	0	not_low
+change	1	1	0	0	0	1	not_low
+change	1	1	0	0	1	0	not_low
+change	1	1	0	0	1	1	not_low
+change	1	1	0	1	0	0	not_low
+change	1	1	0	1	0	1	not_low
+change	1	1	0	1	1	0	not_low
+change	1	1	0	1	1	1	not_low
+change	1	1	1	0	0	0	not_low
+change	1	1	1	0	0	1	not_low
+change	1	1	1	0	1	0	low
+change	1	1	1	0	1	1	not_low
+change	1	1	1	1	0	0	not_low
+change	1	1	1	1	0	1	not_low
+change	1	1	1	1	1	0	not_low
+change	1	1	1	1	1	1	not_low
+admission	by_dependabot	already_merged	may_merge	low_risk	settled	answer
+admission	0	0	0	0	0	not_dependabot
+admission	0	0	0	0	1	not_dependabot
+admission	0	0	0	1	0	not_dependabot
+admission	0	0	0	1	1	not_dependabot
+admission	0	0	1	0	0	not_dependabot
+admission	0	0	1	0	1	not_dependabot
+admission	0	0	1	1	0	not_dependabot
+admission	0	0	1	1	1	not_dependabot
+admission	0	1	0	0	0	not_dependabot
+admission	0	1	0	0	1	not_dependabot
+admission	0	1	0	1	0	not_dependabot
+admission	0	1	0	1	1	not_dependabot
+admission	0	1	1	0	0	not_dependabot
+admission	0	1	1	0	1	not_dependabot
+admission	0	1	1	1	0	not_dependabot
+admission	0	1	1	1	1	not_dependabot
+admission	1	0	0	0	0	held
+admission	1	0	0	0	1	held
+admission	1	0	0	1	0	held
+admission	1	0	0	1	1	held
+admission	1	0	1	0	0	open_thread
+admission	1	0	1	0	1	review
+admission	1	0	1	1	0	low_risk
+admission	1	0	1	1	1	low_risk
+admission	1	1	0	0	0	already_merged
+admission	1	1	0	0	1	already_merged
+admission	1	1	0	1	0	already_merged
+admission	1	1	0	1	1	already_merged
+admission	1	1	1	0	0	already_merged
+admission	1	1	1	0	1	already_merged
+admission	1	1	1	1	0	already_merged
+admission	1	1	1	1	1	already_merged
+pin	answered	same_commit	answer
+pin	0	0	unknown
+pin	0	1	unknown
+pin	1	0	different
+pin	1	1	same
+verdict	some_blocker	approves	answer
+verdict	0	0	block
+verdict	0	1	approve
+verdict	1	0	block
+verdict	1	1	block

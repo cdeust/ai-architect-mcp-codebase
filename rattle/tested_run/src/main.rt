@@ -1,0 +1,449 @@
+//! Whether a pull request was tested as its merge requires, decided for every combination of what
+//! GitHub says of it.
+//!
+//! An answer that begins with `refuse_` ends the run in red: something is wrong. One that begins
+//! with `hold_` ends it in green: a part is not there yet, and the run that brings it wakes the
+//! resolver again (ADR-1127, ADR-1128).
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of jobs: what passes ran in the pipeline of this repository, each required
+//! job is there once and succeeded, on the three systems unless the pull request is documentation
+//! alone, and at the very head that is merged. `main` is proved to write `specs.table` and nothing
+//! else. `scripts/decisions/tested_run.tsv` is that output, and `scripts/ci_resolver.py` reads each
+//! decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a condition says.
+#[derive(Clone, Copy)]
+pub enum Step {
+    Pass,
+    OtherEvent,
+    NotSuccessful,
+    OtherRepository,
+    OtherWorkflow,
+    OtherBranch,
+    NotOnce,
+    NotCovered,
+    NoPipeline,
+    HeadAdvanced,
+}
+
+/// The systems that a run tested on.
+#[derive(Clone, Copy)]
+pub enum Systems {
+    All,
+    LinuxAlone,
+    /// It has neither the one job of Linux nor the three.
+    EnvironmentInexact,
+    InstallInexact,
+    /// One has three jobs and the other has one.
+    Unlike,
+}
+
+/// The run that tested the pull request.
+#[derive(Clone, Copy)]
+pub struct Run {
+    by_pull_request: bool,
+    completed: bool,
+    succeeded: bool,
+    of_this_repository: bool,
+    of_pipeline: bool,
+    /// It has a branch, which is not `main`.
+    outside_main: bool,
+}
+
+#[total]
+pub fn run(it: Run) -> Step
+    ensures { result ≡ specs.run it }
+{
+    if !it.by_pull_request {
+        return Step::OtherEvent;
+    }
+    if !it.completed || !it.succeeded {
+        return Step::NotSuccessful;
+    }
+    if !it.of_this_repository {
+        return Step::OtherRepository;
+    }
+    if !it.of_pipeline {
+        return Step::OtherWorkflow;
+    }
+    if it.outside_main { Step::Pass } else { Step::OtherBranch }
+}
+
+/// The review whose end woke the resolver, in place of the run that tested.
+#[derive(Clone, Copy)]
+pub struct Wake {
+    of_the_review: bool,
+    by_pull_request: bool,
+    completed: bool,
+    succeeded: bool,
+    of_this_repository: bool,
+    /// Some run of the pipeline succeeded on its head.
+    pipeline_succeeded: bool,
+}
+
+#[total]
+pub fn wake(it: Wake) -> Step
+    ensures { result ≡ specs.wake it }
+{
+    if !it.of_the_review || !it.by_pull_request || !it.completed || !it.succeeded {
+        return Step::NotSuccessful;
+    }
+    if !it.of_this_repository {
+        return Step::OtherRepository;
+    }
+    if it.pipeline_succeeded { Step::Pass } else { Step::NoPipeline }
+}
+
+/// The jobs of the two matrices, `environment` and `install`, each once.
+#[derive(Clone, Copy)]
+pub struct Matrices {
+    /// They are those of the three systems.
+    environment_full: bool,
+    /// It is that of Linux alone.
+    environment_linux: bool,
+    install_full: bool,
+    install_linux: bool,
+}
+
+#[total]
+pub fn matrices(it: Matrices) -> Systems
+    ensures { result ≡ specs.matrices it }
+{
+    if !it.environment_full && !it.environment_linux {
+        return Systems::EnvironmentInexact;
+    }
+    if !it.install_full && !it.install_linux {
+        return Systems::InstallInexact;
+    }
+    if it.environment_full && it.install_full {
+        return Systems::All;
+    }
+    if it.environment_linux && it.install_linux {
+        Systems::LinuxAlone
+    } else {
+        Systems::Unlike
+    }
+}
+
+/// A job that the merge requires.
+#[derive(Clone, Copy)]
+pub struct Job {
+    /// The run has one job of that name.
+    once: bool,
+    completed: bool,
+    succeeded: bool,
+}
+
+#[total]
+pub fn job(it: Job) -> Step
+    ensures { result ≡ specs.job it }
+{
+    if !it.once {
+        return Step::NotOnce;
+    }
+    if it.completed && it.succeeded { Step::Pass } else { Step::NotSuccessful }
+}
+
+/// What was tested, beside what changed.
+#[derive(Clone, Copy)]
+pub struct Coverage {
+    /// It ran on the three systems.
+    all_systems: bool,
+    documentation_only: bool,
+}
+
+#[total]
+pub fn coverage(it: Coverage) -> Step
+    ensures { result ≡ specs.coverage it }
+{
+    if it.all_systems || it.documentation_only { Step::Pass } else { Step::NotCovered }
+}
+
+/// The pull request, beside the run that tested it.
+#[derive(Clone, Copy)]
+pub struct Identity {
+    /// Its branch is of this repository.
+    from_here: bool,
+    /// So is the one it merges into,
+    to_here: bool,
+    /// which is `main`.
+    to_main: bool,
+    /// Its head is the commit that was tested.
+    same_head: bool,
+}
+
+#[total]
+pub fn identity(it: Identity) -> Step
+    ensures { result ≡ specs.identity it }
+{
+    if !it.from_here {
+        return Step::OtherRepository;
+    }
+    if !it.to_here || !it.to_main {
+        return Step::OtherBranch;
+    }
+    if it.same_head { Step::Pass } else { Step::HeadAdvanced }
+}
+
+#[total]
+fn step_name(it: Step) -> &'static str
+    ensures { result.now ≡ specs.step_name it }
+{
+    match it {
+        Step::Pass => "pass",
+        Step::OtherEvent => "refuse_other_event",
+        Step::NotSuccessful => "refuse_not_successful",
+        Step::OtherRepository => "refuse_other_repository",
+        Step::OtherWorkflow => "refuse_other_workflow",
+        Step::OtherBranch => "refuse_other_branch",
+        Step::NotOnce => "refuse_not_once",
+        Step::NotCovered => "refuse_not_covered",
+        Step::NoPipeline => "hold_no_pipeline",
+        Step::HeadAdvanced => "hold_head_advanced",
+    }
+}
+
+#[total]
+fn systems_name(it: Systems) -> &'static str
+    ensures { result.now ≡ specs.systems_name it }
+{
+    match it {
+        Systems::All => "all",
+        Systems::LinuxAlone => "linux_alone",
+        Systems::EnvironmentInexact => "environment_inexact",
+        Systems::InstallInexact => "install_inexact",
+        Systems::Unlike => "unlike",
+    }
+}
+
+struct RunTable;
+
+impl Decision for RunTable {
+    ghost name = { specs.run_section.name };
+    ghost title = { specs.run_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_pull_request\tcompleted\tsucceeded\tof_this_repository\tof_pipeline\toutside_main\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(run(Run {
+            by_pull_request: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+            of_this_repository: cells[3],
+            of_pipeline: cells[4],
+            outside_main: cells[5],
+        }))
+    }
+}
+
+struct WakeTable;
+
+impl Decision for WakeTable {
+    ghost name = { specs.wake_section.name };
+    ghost title = { specs.wake_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.wake_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "wake\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_the_review\tby_pull_request\tcompleted\tsucceeded\tof_this_repository\tpipeline_succeeded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(wake(Wake {
+            of_the_review: cells[0],
+            by_pull_request: cells[1],
+            completed: cells[2],
+            succeeded: cells[3],
+            of_this_repository: cells[4],
+            pipeline_succeeded: cells[5],
+        }))
+    }
+}
+
+struct MatricesTable;
+
+impl Decision for MatricesTable {
+    ghost name = { specs.matrices_section.name };
+    ghost title = { specs.matrices_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.matrices_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "matrices\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "environment_full\tenvironment_linux\tinstall_full\tinstall_linux\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        systems_name(matrices(Matrices {
+            environment_full: cells[0],
+            environment_linux: cells[1],
+            install_full: cells[2],
+            install_linux: cells[3],
+        }))
+    }
+}
+
+struct JobTable;
+
+impl Decision for JobTable {
+    ghost name = { specs.job_section.name };
+    ghost title = { specs.job_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.job_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "job\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "once\tcompleted\tsucceeded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(job(Job {
+            once: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+        }))
+    }
+}
+
+struct CoverageTable;
+
+impl Decision for CoverageTable {
+    ghost name = { specs.coverage_section.name };
+    ghost title = { specs.coverage_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.coverage_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "coverage\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "all_systems\tdocumentation_only\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(coverage(Coverage {
+            all_systems: cells[0],
+            documentation_only: cells[1],
+        }))
+    }
+}
+
+struct IdentityTable;
+
+impl Decision for IdentityTable {
+    ghost name = { specs.identity_section.name };
+    ghost title = { specs.identity_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.identity_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "identity\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "from_here\tto_here\tto_main\tsame_head\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(identity(Identity {
+            from_here: cells[0],
+            to_here: cells[1],
+            to_main: cells[2],
+            same_head: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<RunTable>(&mut text);
+    push_table::<WakeTable>(&mut text);
+    push_table::<MatricesTable>(&mut text);
+    push_table::<JobTable>(&mut text);
+    push_table::<CoverageTable>(&mut text);
+    push_table::<IdentityTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

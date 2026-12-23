@@ -1,0 +1,242 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Answer, Change, Commit, File, Reference, Request, Update, admission, admission_name, change,
+    commit, file, pin, pin_name, risk_name, update, verdict, verdict_name, weight_name,
+};
+
+pub struct CommitTable;
+
+impl Decision for CommitTable {
+    ghost name = { specs.commit_section.name };
+    ghost title = { specs.commit_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.commit_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "commit\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_dependabot\tcommitted_by_github\tverified\tsome_update\tone_type_each\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(commit(Commit {
+            by_dependabot: cells[0],
+            committed_by_github: cells[1],
+            verified: cells[2],
+            some_update: cells[3],
+            one_type_each: cells[4],
+        }))
+    }
+}
+
+pub struct UpdateTable;
+
+impl Decision for UpdateTable {
+    ghost name = { specs.update_section.name };
+    ghost title = { specs.update_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.update_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "update\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "minor\tpatch\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        risk_name(update(Update {
+            minor: cells[0],
+            patch: cells[1],
+        }))
+    }
+}
+
+pub struct FileTable;
+
+impl Decision for FileTable {
+    ghost name = { specs.file_section.name };
+    ghost title = { specs.file_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.file_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "file\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_github\tnamed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        risk_name(file(File {
+            of_github: cells[0],
+            named: cells[1],
+        }))
+    }
+}
+
+pub struct ChangeTable;
+
+impl Decision for ChangeTable {
+    ghost name = { specs.change_section.name };
+    ghost title = { specs.change_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.change_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "change\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_dependabot\tone_commit\tcommit_counts\tsome_update_not_low\tsome_file\tsome_file_not_low\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        risk_name(change(Change {
+            by_dependabot: cells[0],
+            one_commit: cells[1],
+            commit_counts: cells[2],
+            some_update_not_low: cells[3],
+            some_file: cells[4],
+            some_file_not_low: cells[5],
+        }))
+    }
+}
+
+pub struct AdmissionTable;
+
+impl Decision for AdmissionTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "admission\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_dependabot\talready_merged\tmay_merge\tlow_risk\tsettled\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        admission_name(admission(Request {
+            by_dependabot: cells[0],
+            already_merged: cells[1],
+            may_merge: cells[2],
+            low_risk: cells[3],
+            settled: cells[4],
+        }))
+    }
+}
+
+pub struct PinTable;
+
+impl Decision for PinTable {
+    ghost name = { specs.pin_section.name };
+    ghost title = { specs.pin_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.pin_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pin\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tsame_commit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        pin_name(pin(Reference {
+            answered: cells[0],
+            same_commit: cells[1],
+        }))
+    }
+}
+
+pub struct VerdictTable;
+
+impl Decision for VerdictTable {
+    ghost name = { specs.verdict_section.name };
+    ghost title = { specs.verdict_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.verdict_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "verdict\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_blocker\tapproves\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(verdict(Answer {
+            some_blocker: cells[0],
+            approves: cells[1],
+        }))
+    }
+}

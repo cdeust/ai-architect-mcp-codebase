@@ -1,0 +1,307 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Change, Comment, OwnReview, PostedReview, Readiness, ReviewRun, Settlement, Thread, Together,
+    comment, needs, needs_name, own_review, posted_review, readiness, review_run, settlement,
+    step_name, thread, together, weight_name,
+};
+
+pub struct ReadinessTable;
+
+impl Decision for ReadinessTable {
+    ghost name = { specs.readiness_section.name };
+    ghost title = { specs.readiness_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.readiness_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "readiness\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_open\tready\ttitle_holds\tlabel_holds\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(readiness(Readiness {
+            is_open: cells[0],
+            ready: cells[1],
+            title_holds: cells[2],
+            label_holds: cells[3],
+        }))
+    }
+}
+
+pub struct NeedsTable;
+
+impl Decision for NeedsTable {
+    ghost name = { specs.needs_section.name };
+    ghost title = { specs.needs_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.needs_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "needs\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "low_risk\treviewed_here\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        needs_name(needs(Change {
+            low_risk: cells[0],
+            reviewed_here: cells[1],
+        }))
+    }
+}
+
+pub struct OwnReviewTable;
+
+impl Decision for OwnReviewTable {
+    ghost name = { specs.own_review_section.name };
+    ghost title = { specs.own_review_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.own_review_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "own_review\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_head\tgiven\tapproves\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(own_review(OwnReview {
+            same_head: cells[0],
+            given: cells[1],
+            approves: cells[2],
+        }))
+    }
+}
+
+pub struct ReviewRunTable;
+
+impl Decision for ReviewRunTable {
+    ghost name = { specs.review_run_section.name };
+    ghost title = { specs.review_run_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.review_run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "review_run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_head\tsucceeded\treviewed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(review_run(ReviewRun {
+            same_head: cells[0],
+            succeeded: cells[1],
+            reviewed: cells[2],
+        }))
+    }
+}
+
+pub struct CommentTable;
+
+impl Decision for CommentTable {
+    ghost name = { specs.comment_section.name };
+    ghost title = { specs.comment_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.comment_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "comment\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_claude\tby_a_bot\tof_a_review\thas_a_verdict\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(comment(Comment {
+            by_claude: cells[0],
+            by_a_bot: cells[1],
+            of_a_review: cells[2],
+            has_a_verdict: cells[3],
+        }))
+    }
+}
+
+pub struct PostedReviewTable;
+
+impl Decision for PostedReviewTable {
+    ghost name = { specs.posted_review_section.name };
+    ghost title = { specs.posted_review_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.posted_review_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "posted_review\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_review\tsome_verdict\tlatest_approves\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(posted_review(PostedReview {
+            some_review: cells[0],
+            some_verdict: cells[1],
+            latest_approves: cells[2],
+        }))
+    }
+}
+
+pub struct ThreadTable;
+
+impl Decision for ThreadTable {
+    ghost name = { specs.thread_section.name };
+    ghost title = { specs.thread_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.thread_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "thread\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "resolved\tby_owner\tby_member\tby_collaborator\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(thread(Thread {
+            resolved: cells[0],
+            by_owner: cells[1],
+            by_member: cells[2],
+            by_collaborator: cells[3],
+        }))
+    }
+}
+
+pub struct SettlementTable;
+
+impl Decision for SettlementTable {
+    ghost name = { specs.settlement_section.name };
+    ghost title = { specs.settlement_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.settlement_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "settlement\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_open_thread\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(settlement(Settlement {
+            some_open_thread: cells[0],
+        }))
+    }
+}
+
+pub struct TogetherTable;
+
+impl Decision for TogetherTable {
+    ghost name = { specs.together_section.name };
+    ghost title = { specs.together_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.together_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "together\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tmerges\tis_mains\tis_judged\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(together(Together {
+            read: cells[0],
+            merges: cells[1],
+            is_mains: cells[2],
+            is_judged: cells[3],
+        }))
+    }
+}

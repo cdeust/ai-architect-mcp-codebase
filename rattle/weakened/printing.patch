@@ -1,0 +1,66 @@
+Every program reports success, whatever it wrote.
+
+Refused: after_merge/proofs/Lib.antt
+Refused: dependency_update/proofs/Lib.antt
+Refused: documentation_only/proofs/Lib.antt
+Refused: merge_gate/proofs/Lib.antt
+Refused: proof_record/proofs/Lib.antt
+Refused: tested_run/proofs/Lib.antt
+Refused: verify_verdict/proofs/Lib.antt
+
+--- a/after_merge/src/main.rt
++++ b/after_merge/src/main.rt
+@@ -256,3 +256,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/dependency_update/src/main.rt
++++ b/dependency_update/src/main.rt
+@@ -291,3 +291,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/documentation_only/src/main.rt
++++ b/documentation_only/src/main.rt
+@@ -242,3 +242,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/merge_gate/src/main.rt
++++ b/merge_gate/src/main.rt
+@@ -321,3 +321,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -325,3 +325,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/tested_run/src/main.rt
++++ b/tested_run/src/main.rt
+@@ -447,3 +447,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/verify_verdict/src/main.rt
++++ b/verify_verdict/src/main.rt
+@@ -114,3 +114,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }

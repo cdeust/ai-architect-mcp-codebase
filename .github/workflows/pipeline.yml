@@ -2,8 +2,8 @@
 name: Pipeline
 
 # The single CI of docs/superpowers/specs/2026-10-22-single-ci-design.md:
-# contract, unit, regression, e2e, environment, install, merge on a
-# pull request; five tests then tag on main or a resolved merge SHA. Rendered by
+# contract, unit, regression, proof, e2e, environment, install, merge on a
+# pull request; the same tests then tag on main or a resolved merge SHA. Rendered by
 # zetetic-team-subagents `scripts/setup.sh render-ci`: edit the template.
 
 on:
@@ -340,125 +340,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          python3 - "$GITHUB_WORKSPACE" --platforms <<'PY'
-          """ci_platforms.py -- the systems the environment and install jobs run on.
-
-          ADR-1133: a pull request whose every changed path lies under an entry of
-          ci.json's ``docs_paths`` runs those two jobs on Linux alone. Any other event,
-          any other change, an unreadable or cut-short file list keeps the three systems.
-          The file list is the pull request's, as the GitHub API gives it. ci.json is the
-          one of the tested commit: a pull request that changes it keeps the three
-          systems, because ci.json is never a documentation path.
-
-          Sources: Meta, "Predictive test selection" (engineering.fb.com, 2018): run
-          what a change can fail, keep the exhaustive run after it lands.
-          https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
-          (100 files per page, 3000 in all).
-          """
-
-          from __future__ import annotations
-
-          import http.client
-          import json
-          import os
-          import sys
-          import urllib.request
-          from pathlib import Path
-
-          # source: the matrix of the environment and install jobs before ADR-1133.
-          RUNNERS = ["ubuntu-latest", "macos-latest", "windows-latest"]
-          # source: GitHub REST, "List pull requests files".
-          PAGE = 100
-          FILES_LISTED_AT_MOST = 3000
-
-          def documentation_only(paths, docs):
-              """True when ``paths`` is not empty and each lies under an entry of ``docs``
-              (an entry ending in "/" is a directory, any other names one file) and has a
-              name Windows can hold: one it cannot would fail only there, after the merge.
-              source: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file"""
-              devices = {"CON", "PRN", "AUX", "NUL"}
-              devices |= {f"{port}{digit}" for port in ("COM", "LPT") for digit in "123456789"}
-
-              def portable(part):
-                  return (
-                      part == part.rstrip(" .")
-                      and not any(char in '<>:"|?*\\' or ord(char) < 32 for char in part)
-                      and part.split(".")[0].upper() not in devices
-                  )
-
-              return bool(paths) and all(
-                  all(portable(part) for part in path.split("/"))
-                  and any(path.startswith(entry) if entry.endswith("/") else path == entry for entry in docs)
-                  for path in paths
-              )
-
-
-          def changed_paths(fetch):
-              """Every path the pull request touches, a rename under both of its names;
-              None when GitHub may have cut the list short. Paths are counted, as the
-              resolver counts them."""
-              paths = []
-              for page in range(1, FILES_LISTED_AT_MOST // PAGE + 1):
-                  rows = fetch(page)
-                  for row in rows:
-                      names = [row["filename"], row.get("previous_filename")]
-                      if not names[0] or not all(isinstance(name, (str, type(None))) for name in names):
-                          raise TypeError("a file without a usable name")
-                      paths += [name for name in names if name]
-                  if len(rows) < PAGE:
-                      return paths if len(paths) < FILES_LISTED_AT_MOST else None
-              return None
-
-
-          def select(event, docs, fetch):
-              """The systems to run, and why."""
-              if event != "pull_request":
-                  return RUNNERS, "not a pull request"
-              if not docs:
-                  return RUNNERS, "ci.json names no docs_paths"
-              try:
-                  paths = changed_paths(fetch)
-              except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as exc:
-                  return RUNNERS, f"the file list could not be read ({type(exc).__name__})"
-              if paths is None:
-                  return RUNNERS, "the file list reaches GitHub's limit"
-              if not documentation_only(paths, docs):
-                  return RUNNERS, "a changed path lies outside docs_paths"
-              return RUNNERS[:1], f"all {len(paths)} changed paths lie under docs_paths"
-
-
-          def github_page(page):
-              url = (
-                  f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}"
-                  f"/pulls/{os.environ['PR_NUMBER']}/files?per_page={PAGE}&page={page}"
-              )
-              request = urllib.request.Request(
-                  url,
-                  headers={
-                      "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
-                      "Accept": "application/vnd.github+json",
-                  },
-              )
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  rows = json.load(response)
-              if not isinstance(rows, list):
-                  raise ValueError("the answer is not a list")
-              return rows
-
-
-          def main(argv):
-              document = json.loads((Path(argv[0]) / "ci.json").read_text(encoding="utf-8"))
-              systems, reason = select(os.environ["EVENT_NAME"], document.get("docs_paths", []), github_page)
-              print(f"platforms: {', '.join(systems)} ({reason})")
-              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-                  out.write(f"platforms={json.dumps(systems)}\n")
-              return 0
-
-
-          if __name__ == "__main__":
-              sys.exit(main(sys.argv[1:]))
-          PY
+        run: python3 scripts/ci_platforms.py "$GITHUB_WORKSPACE"
 
   # The unit command must leave a Cobertura coverage.xml; the reader is
   # tools/ci_coverage.py of zetetic-team-subagents, embedded byte for byte,
@@ -621,6 +503,20 @@ jobs:
           CI_COMMAND: ${{ needs.contract.outputs.regression }}
         run: bash -eo pipefail -c "$CI_COMMAND"
 
+  # The proof of the decision tables, or the signed record of main's (ADR-0062). It takes no command of ci.json: it
+  # builds and runs programs of the commit, in a step that has no token.
+  proof:
+    needs: contract
+    if: >-
+      !cancelled()
+      && needs.contract.result == 'success'
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/rattle-proof.yml
+    with:
+      commit: ${{ needs.contract.outputs.tested_sha }}
+
   e2e:
     needs: [contract, regression]
     if: >-
@@ -731,7 +627,7 @@ jobs:
   merge:
     # The aggregate of the test jobs of this run: green when they all are. It reads
     # nothing else (no main, no review state, no live PR label).
-    needs: [contract, unit, regression, e2e, environment, install]
+    needs: [contract, unit, regression, proof, e2e, environment, install]
     if: >-
       always() && !cancelled() && github.event_name == 'pull_request'
       && !github.event.pull_request.draft
@@ -745,12 +641,13 @@ jobs:
           CONTRACT: ${{ needs.contract.result }}
           UNIT: ${{ needs.unit.result }}
           REGRESSION: ${{ needs.regression.result }}
+          PROOF: ${{ needs.proof.result }}
           E2E: ${{ needs.e2e.result }}
           ENVIRONMENT: ${{ needs.environment.result }}
           INSTALL: ${{ needs.install.result }}
         run: |
           blocked=""
-          for pair in "contract=$CONTRACT" "unit=$UNIT" "regression=$REGRESSION" "e2e=$E2E" "environment=$ENVIRONMENT" "install=$INSTALL"; do
+          for pair in "contract=$CONTRACT" "unit=$UNIT" "regression=$REGRESSION" "proof=$PROOF" "e2e=$E2E" "environment=$ENVIRONMENT" "install=$INSTALL"; do
             case "$pair" in
               *=success) ;;
               *) echo "::error::${pair%%=*}: ${pair#*=}, needs success"; blocked=1 ;;
@@ -762,20 +659,28 @@ jobs:
           fi
           echo "## Merge: the test jobs are green on this commit" >> "$GITHUB_STEP_SUMMARY"
 
+      # An output that the proof did not set is empty: it is no commit (ADR-0062).
+      - name: Refuse the proof of another commit
+        env:
+          PROVED_SHA: ${{ needs.proof.outputs.commit }}
+          TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
+        run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
+
 
   # Decision 1: the release gate that Cortex ran in .github/workflows/ci.yml
   # (Cortex ADR-0802), with validated versions from ci.json. Missing tags are
   # pushed atomically over the deploy key so the tag-triggered release
   # workflows fire.
   tag:
-    # Publish only after all five categories pass on the actual merge commit.
-    needs: [contract, unit, regression, e2e, environment, install]
+    # Publish only after all five categories and the proof pass on the actual merge commit.
+    needs: [contract, unit, regression, proof, e2e, environment, install]
     if: >-
       !cancelled()
       && github.event_name == 'push' && github.ref == 'refs/heads/main'
       && needs.contract.result == 'success'
       && needs.unit.result == 'success'
       && needs.regression.result == 'success'
+      && needs.proof.result == 'success'
       && needs.e2e.result == 'success'
       && needs.environment.result == 'success'
       && needs.install.result == 'success'
@@ -786,6 +691,13 @@ jobs:
       group: release-tag-${{ needs.contract.outputs.release_group }}
       cancel-in-progress: false
     steps:
+      # An output that the proof did not set is empty: it is no commit (ADR-0062).
+      - name: Refuse the proof of another commit
+        env:
+          PROVED_SHA: ${{ needs.proof.outputs.commit }}
+          TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
+        run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
+
       - name: Guard, skip cleanly when RELEASE_TAG_SSH_KEY is missing
         id: guard
         env:

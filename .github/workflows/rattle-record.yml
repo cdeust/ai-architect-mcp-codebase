@@ -1,0 +1,63 @@
+name: Rattle record
+
+# Proves the decisions of rattle/ for main, and signs a record of the proof: the Pipeline does not make it again for the
+# same files (ADR-0062). A run that finds its record ends after a few requests.
+#
+# A record counts when its certificate names this file at main (scripts/proof_record.py), and GitHub gives that
+# certificate to the jobs of this file alone. So it has no other trigger: nothing can call it, start it by hand or start
+# it from another branch. The commit of a scheduled run is the one that it proves. A run after a merge cannot say so: it
+# is a `workflow_run`, whose commit is the one before the merge, and a merge by the resolver starts no run for the push.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+on:
+  # Every two hours, at minute 17, off the hour, when the schedules of GitHub crowd. ADR-0062 derives the interval.
+  schedule:
+    - cron: "17 */2 * * *"
+
+permissions: {}
+
+# A run that starts while another proves waits, finds the record of that one and ends. One that waits gives its place to
+# a newer one, which proves the main of its own time.
+concurrency:
+  group: rattle-record
+
+jobs:
+  proof:
+    name: proof
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/rattle-proof.yml
+    with:
+      commit: ${{ github.sha }}
+
+  # Apart from the proof, which runs the programs: this job alone can sign, and it runs none of them. It names the files
+  # itself, and takes from the other job what that one said before it ran any.
+  sign:
+    name: sign
+    needs: proof
+    if: needs.proof.outputs.proved == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout the commit that was proved
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: Write what the record says
+        env:
+          PROOF_COMMIT: ${{ needs.proof.outputs.commit }}
+          PROOF_ATTEMPT: ${{ needs.proof.outputs.attempt }}
+        run: python3 -I scripts/proof_record.py sign "$PROOF_COMMIT" "$RUNNER_TEMP/record"
+
+      - name: Sign the record
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/record/manifest.json
+          predicate-type: https://github.com/cdeust/ai-architect-mcp-codebase/rattle-proof/v1
+          predicate-path: ${{ runner.temp }}/record/predicate.json

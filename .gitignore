@@ -53,3 +53,7 @@ fuzz/coverage/
 !fuzz/corpus/parse_file_utf8/ae4da5a379eebe86c21aaeb63e0e01c1659472db
 !fuzz/corpus/parse_file/
 !fuzz/corpus/parse_file/2f76b08c2590a629c2fcbc8839a19e92e2bfc143
+
+# Bazel's links to its outputs, where a developer proved the programs. What is not in
+# the commit is not proved, and scripts/ci_rattle.sh refuses any other file there.
+/rattle/bazel-*

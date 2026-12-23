@@ -1,0 +1,130 @@
+-- What is tested once a pull request is merged.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.after_merge.types use
+    After, Confirmation, Confirmed, Counts, Covered, Merged, NotConfirmed, PassedOver, Push,
+    Receipt, TestedAtMerge, Tests, Weight
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub confirmation : Confirmation → Receipt
+confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
+
+abbrev pub push : Push → Weight
+push it =
+    cond it.by_push
+      (cond it.this_commit (cond it.of_pipeline (cond it.on_main of_main PassedOver) PassedOver) PassedOver)
+      PassedOver where
+  of_main : Weight
+  of_main = cond it.to_come Counts (cond it.completed (cond it.said Counts PassedOver) PassedOver)
+
+abbrev pub after : Merged → After
+after it = cond it.merged_before (cond it.push_covers Covered (cond it.woken_by_review TestedAtMerge Tests)) Tests
+
+-- ---- The runs of the merge commit, of any number
+
+abbrev pub covers : Push → Bool
+covers it = elim (push it) [ Counts ↦ true | PassedOver ↦ false ]
+
+pub record Resolved : Type 0 where
+  pub merged_before : Bool
+  pub woken_by_review : Bool
+  pub pushes : List Push
+
+abbrev pub next_for : Resolved → After
+next_for it = after (record {
+  merged_before = it.merged_before;
+  push_covers = is_over 0 (each covers it.pushes);
+  woken_by_review = it.woken_by_review;
+})
+
+-- ---- The table
+
+abbrev pub receipt_name : Receipt → List ℕ
+receipt_name Confirmed = ascii "confirmed"
+receipt_name NotConfirmed = ascii "not_confirmed"
+
+abbrev pub weight_name : Weight → List ℕ
+weight_name Counts = ascii "counts"
+weight_name PassedOver = ascii "passed_over"
+
+abbrev pub after_name : After → List ℕ
+after_name Tests = ascii "tests"
+after_name Covered = ascii "covered"
+after_name TestedAtMerge = ascii "tested_at_merge"
+
+abbrev pub confirmation_cells : Confirmation → List Bool
+confirmation_cells it = [ it.merged, it.this_commit ]
+
+abbrev pub confirmation_of : (cells : List Bool) → Confirmation
+confirmation_of cells = record {
+  merged = get_or cells 0 false;
+  this_commit = get_or cells 1 false;
+}
+
+abbrev pub confirmation_answer : (cells : List Bool) → List ℕ
+confirmation_answer cells = receipt_name (confirmation (confirmation_of cells))
+
+abbrev pub confirmation_section : Section
+confirmation_section = record {
+  name = ascii "confirmation\t";
+  title = ascii "merged\tthis_commit\tanswer";
+  columns = 2;
+  answer = confirmation_answer;
+}
+
+abbrev pub push_cells : Push → List Bool
+push_cells it =
+    [ it.by_push, it.this_commit, it.of_pipeline, it.on_main, it.to_come, it.completed, it.said ]
+
+abbrev pub push_of : (cells : List Bool) → Push
+push_of cells = record {
+  by_push = get_or cells 0 false;
+  this_commit = get_or cells 1 false;
+  of_pipeline = get_or cells 2 false;
+  on_main = get_or cells 3 false;
+  to_come = get_or cells 4 false;
+  completed = get_or cells 5 false;
+  said = get_or cells 6 false;
+}
+
+abbrev pub push_answer : (cells : List Bool) → List ℕ
+push_answer cells = weight_name (push (push_of cells))
+
+abbrev pub push_section : Section
+push_section = record {
+  name = ascii "push\t";
+  title = ascii "by_push\tthis_commit\tof_pipeline\ton_main\tto_come\tcompleted\tsaid\tanswer";
+  columns = 7;
+  answer = push_answer;
+}
+
+abbrev pub after_cells : Merged → List Bool
+after_cells it = [ it.merged_before, it.push_covers, it.woken_by_review ]
+
+abbrev pub after_of : (cells : List Bool) → Merged
+after_of cells = record {
+  merged_before = get_or cells 0 false;
+  push_covers = get_or cells 1 false;
+  woken_by_review = get_or cells 2 false;
+}
+
+abbrev pub after_answer : (cells : List Bool) → List ℕ
+after_answer cells = after_name (after (after_of cells))
+
+abbrev pub after_section : Section
+after_section = record {
+  name = ascii "after\t";
+  title = ascii "merged_before\tpush_covers\twoken_by_review\tanswer";
+  columns = 3;
+  answer = after_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ confirmation_section, push_section, after_section ]

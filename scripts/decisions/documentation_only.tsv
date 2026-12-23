@@ -1,0 +1,31 @@
+part	ends_badly	has_a_reserved_character	is_a_device	answer
+part	0	0	0	portable
+part	0	0	1	not_portable
+part	0	1	0	not_portable
+part	0	1	1	not_portable
+part	1	0	0	not_portable
+part	1	0	1	not_portable
+part	1	1	0	not_portable
+part	1	1	1	not_portable
+path	in_the_documentation	some_part_not_portable	answer
+path	0	0	code
+path	0	1	code
+path	1	0	documentation
+path	1	1	code
+systems	of_a_pull_request	listed	some_path	some_code	answer
+systems	0	0	0	0	all
+systems	0	0	0	1	all
+systems	0	0	1	0	all
+systems	0	0	1	1	all
+systems	0	1	0	0	all
+systems	0	1	0	1	all
+systems	0	1	1	0	all
+systems	0	1	1	1	all
+systems	1	0	0	0	all
+systems	1	0	0	1	all
+systems	1	0	1	0	all
+systems	1	0	1	1	all
+systems	1	1	0	0	all
+systems	1	1	0	1	all
+systems	1	1	1	0	linux_alone
+systems	1	1	1	1	all

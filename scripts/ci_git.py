@@ -1,0 +1,61 @@
+"""The merge of a pull request, made by git with main as main is now.
+
+`mergeable` and `merge_commit_sha` of the REST API are of a test merge that GitHub makes later, and that stays the one
+with an older main: on 23 December 2026 a pull request of cdeust/ai-architect-mcp-spec said `mergeable: true` with a
+merge of a main that had moved since. What decides a merge asks git instead.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import subprocess
+
+from ci_github import require
+
+
+class Git:
+    """The commits of the repository, in a folder of this run: their trees, and the content of a
+    file once it is asked for. Nothing is checked out, so nothing that a pull request holds runs,
+    or sets anything. A failure says the command and its exit code, and nothing git printed.
+    source: https://git-scm.com/docs/partial-clone"""
+
+    TIP = "refs/heads/tip"
+
+    def __init__(self, folder, repository, token):
+        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        self.folder = folder
+        self.env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": folder,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+            # The token goes by the environment, as a header, the way actions/checkout sends it.
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"http.{server}/.extraheader",
+            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+        }
+        self.run("init", "--quiet", "--bare")
+        self.run("remote", "add", "origin", f"{server}/{repository}")
+
+    def run(self, *args, ends=(0,)):
+        done = subprocess.run(["git", *args], cwd=self.folder, env=self.env, capture_output=True)
+        require(done.returncode in ends, f"git {args[0]} exited {done.returncode}")
+        return done
+
+    def fetch(self, head):
+        self.run(
+            "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{self.TIP}", head
+        )
+
+    def merged(self, head):
+        """The tree of the merge of a head into main as it is now, None when they conflict: the one
+        the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed
+        for each of the 370 squash merges of this repository's main, and for each of the 367 of
+        cdeust/ai-architect-mcp-spec.
+        source: https://git-scm.com/docs/git-merge-tree#_exit_status"""
+        self.fetch(head)
+        done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
+        return None if done.returncode else done.stdout.decode().split("\n", 1)[0]

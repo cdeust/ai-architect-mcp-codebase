@@ -1,0 +1,66 @@
+-- What is tested on Linux alone, whatever the number of paths. The build fails if an edit of `specs` breaks one.
+
+from Rattle.documentation_only.specs use
+    Request, Touched, said_of, finds, is_code, is_not_portable, part, path, named_by, systems,
+    tested_on
+from Rattle.documentation_only.types use All, Change, LinuxAlone, Part, Path
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use none_counts, some_row_is_found
+from std.Bool use Bool, false, true
+from std.Path use refl, ◌≡◌
+
+parts_of : (it : Change)
+    → systems it ≡ LinuxAlone
+    → (it.of_a_pull_request ≡ true) × (it.listed ≡ true) × (it.some_path ≡ true)
+      × (it.some_code ≡ false)
+parts_of it is = grind_qf
+
+-- Nothing is tested on Linux alone unless GitHub listed every path of a pull request, and some.
+pub linux_alone_was_listed : (it : Request)
+    → tested_on it ≡ LinuxAlone
+    → (it.of_a_pull_request ≡ true) × (it.listed ≡ true) × (it.some_path ≡ true)
+linux_alone_was_listed it is =
+    let (of_one, listed, some, _) = parts_of (said_of it) is in (of_one, listed, some)
+
+in_documentation : (it : Touched)
+    → is_code it ≡ false
+    → (it.in_the_documentation ≡ true) × (finds is_not_portable it.parts ≡ false)
+in_documentation it is = grind_qf
+
+-- Then each path is documentation,
+pub every_path_is_documentation : (it : Request) (one : Touched)
+    → tested_on it ≡ LinuxAlone
+    → Among one it.paths
+    → one.in_the_documentation ≡ true
+every_path_is_documentation it one is among =
+    (in_documentation one
+      (none_counts is_code it.paths one (parts_of (said_of it) is).3 among)).0
+
+holds : (it : Part)
+    → is_not_portable it ≡ false
+    → (it.ends_badly ≡ false) × (it.has_a_reserved_character ≡ false) × (it.is_a_device ≡ false)
+holds it is = grind_qf
+
+-- and Windows can hold each part of its name, which nothing but a test on Windows would say otherwise.
+pub every_name_is_portable : (it : Request) (one : Touched) (name : Part)
+    → tested_on it ≡ LinuxAlone
+    → Among one it.paths
+    → Among name one.parts
+    → (name.ends_badly ≡ false) × (name.has_a_reserved_character ≡ false)
+      × (name.is_a_device ≡ false)
+every_name_is_portable it one name is among in_name =
+    holds name
+      (none_counts is_not_portable one.parts name
+        (in_documentation one
+          (none_counts is_code it.paths one (parts_of (said_of it) is).3 among)).1 in_name)
+
+code_is_everywhere : (it : Change) → it.some_code ≡ true → systems it ≡ All
+code_is_everywhere it some = grind_qf
+
+-- One path of code is enough for the three systems.
+pub one_named_by_code_is_enough : (it : Request) (one : Touched)
+    → Among one it.paths
+    → is_code one ≡ true
+    → tested_on it ≡ All
+one_named_by_code_is_enough it one among code =
+    code_is_everywhere (said_of it) (some_row_is_found is_code it.paths one among code)
