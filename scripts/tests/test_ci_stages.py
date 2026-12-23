@@ -99,7 +99,7 @@ REGRESSION = [
     "python3 scripts/check_distribution_identity.py",
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
-    "bash scripts/ci_rattle.sh",
+    "python3 -I scripts/proved_sources.py --check",
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
     "scripts/ci_cache.sh scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "

@@ -2,8 +2,8 @@
 name: Pipeline post-merge tests
 
 # The single CI of docs/superpowers/specs/2026-10-22-single-ci-design.md:
-# contract, unit, regression, e2e, environment, install, merge on a
-# pull request; five tests then tag on main or a resolved merge SHA. Rendered by
+# contract, unit, regression, proof, e2e, environment, install, merge on a
+# pull request; the same tests then tag on main or a resolved merge SHA. Rendered by
 # zetetic-team-subagents `scripts/setup.sh render-ci`: edit the template.
 
 on:
@@ -731,19 +731,10 @@ jobs:
       !cancelled()
       && needs.contract.result == 'success'
     runs-on: ubuntu-latest
-    # actions: read lets the command ask whether a run of main made the proof already.
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      # The commit whose decisions scripts/ci_rattle.sh found proved, empty when it did not run (ADR-0062).
-      proved: ${{ steps.regression.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.contract.outputs.tested_sha }}
-          # Its first parent, the commit of main, holds what may say that the proof was made (ADR-0062).
-          fetch-depth: 2
 
       - name: Restore Cargo build cache
         id: cargo_cache
@@ -760,11 +751,23 @@ jobs:
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-
 
       - name: Run the regression command
-        id: regression
         env:
           CI_COMMAND: ${{ needs.contract.outputs.regression }}
-          GH_TOKEN: ${{ github.token }}
         run: bash -eo pipefail -c "$CI_COMMAND"
+
+  # The proof of the decision tables, or the run of main that has made it (ADR-0062). It takes no command of ci.json: it
+  # builds and runs programs of the commit, in a step that has no token.
+  proof:
+    needs: contract
+    if: >-
+      !cancelled()
+      && needs.contract.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/rattle-proof.yml
+    with:
+      commit: ${{ needs.contract.outputs.tested_sha }}
 
   e2e:
     needs: contract
@@ -883,14 +886,15 @@ jobs:
         run: bash -eo pipefail -c "$CI_COMMAND"
 
   tag:
-    # Publish only after all five categories pass on the actual merge commit.
-    needs: [contract, unit, regression, e2e, environment, install]
+    # Publish only after all five categories and the proof pass on the actual merge commit.
+    needs: [contract, unit, regression, proof, e2e, environment, install]
     if: >-
       !cancelled()
       && github.event_name == 'workflow_run'
       && needs.contract.result == 'success'
       && needs.unit.result == 'success'
       && needs.regression.result == 'success'
+      && needs.proof.result == 'success'
       && needs.e2e.result == 'success'
       && needs.environment.result == 'success'
       && needs.install.result == 'success'
@@ -904,7 +908,7 @@ jobs:
       # An output that the proof did not set is empty: it is no commit (ADR-0062).
       - name: Refuse the proof of another commit
         env:
-          PROVED_SHA: ${{ needs.regression.outputs.proved }}
+          PROVED_SHA: ${{ needs.proof.outputs.commit }}
           TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
         run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
 

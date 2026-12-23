@@ -3,8 +3,9 @@
 # Most ran before only in ci.yml, which did not gate the merge (ADR-0057), and
 # the marketplace-pin tests only in marketplace-pins.yml, which does not either,
 # and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
-# a red result stops the Pipeline. The proof of the decision tables (ADR-0062)
-# runs here. The graph_accuracy gate is not here: it runs inside `unit`, so a
+# a red result stops the Pipeline. The proof of the decision tables is a job of
+# its own (.github/workflows/rattle-proof.yml, ADR-0062); that the server has the
+# proved text is read here. The graph_accuracy gate runs inside `unit`, so a
 # second run compiled the whole dependency tree again for a 14 s test. This stage
 # runs beside `unit`, not after it (ADR-0061).
 set -euo pipefail
@@ -80,9 +81,9 @@ main() {
   # Dependabot update of Cargo.lock merges without a review, so this stage is
   # the only check between a vulnerable dependency and main.
   bash scripts/run-supply-chain-audit.sh
-  # The decisions of codebase_verify come from tables: their programs are proved
-  # here, or were by a run of main, and must print those tables (ADR-0062).
-  bash scripts/ci_rattle.sh
+  # The loops that the server compiles are the proved text (ADR-0062). No record
+  # of a proof speaks for these copies, so this runs each time.
+  python3 -I scripts/proved_sources.py --check
   shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
     scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
     scripts/ci_cache.sh \

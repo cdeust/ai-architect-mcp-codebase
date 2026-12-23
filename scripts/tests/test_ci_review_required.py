@@ -15,7 +15,7 @@ def resolver():
 
 def completed_jobs(*extra):
     # Source: the canonical test categories, their aggregate merge and the three-OS matrices.
-    names = ["contract", "unit", "regression", "e2e", "merge", *extra]
+    names = ["contract", "unit", "regression", "proof / proof", "e2e", "merge", *extra]
     names += [
         f"{kind} ({os})"
         for kind in ("environment", "install")
@@ -47,6 +47,7 @@ class ReviewIsNotRequiredTests(unittest.TestCase):
             "contract",
             "unit",
             "regression",
+            "proof / proof",
             "e2e",
             "merge",
             "install (macos-latest)",

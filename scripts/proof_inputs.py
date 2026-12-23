@@ -11,6 +11,10 @@ beside the commit comes between the name and the proof.
 It stops when git holds an input as anything but a file, when one differs from the commit, and when rattle/ has a file
 that a proof has no use for. Bazel can be told to prove nothing (`proved = False`), to assume (`axioms`), or to patch
 Rattle, so the files that it reads as its own are not a program's to write: they have to be the text that is here.
+
+A proof is that of the claim which a program makes, and a proved program is then run. So the claim is not a program's to
+write either: it has to be the one whose digest is here. And a weakened set may change the sources of the commit, with
+which the checker is tried, and no other file.
 """
 
 from __future__ import annotations
@@ -41,10 +45,9 @@ FILES = (
 TABLES = ("src/decisions/", "scripts/decisions/")
 
 CRATE = r"rattle/(?!weakened/)[a-z][a-z0-9_]*"
-KINDS = re.compile(
-    r"rattle/(\.bazelversion|MODULE\.bazel|MODULE\.bazel\.lock|weakened/[a-z-]+\.patch)"
-    rf"|{CRATE}/(BUILD\.bazel|src/[a-z][a-z0-9_]*\.rt|(specs|proofs)/([A-Z][A-Za-z0-9]*/)*[A-Z][A-Za-z0-9]*\.antt)"
-)
+SOURCE = re.compile(rf"{CRATE}/(src/[a-z][a-z0-9_]*\.rt|(specs|proofs)/([A-Z][A-Za-z0-9]*/)*[A-Z][A-Za-z0-9]*\.antt)")
+WEAKENED = re.compile(r"rattle/weakened/[a-z-]+\.patch")
+OF_BAZEL = re.compile(rf"rattle/(\.bazelversion|MODULE\.bazel|MODULE\.bazel\.lock)|{CRATE}/BUILD\.bazel")
 MODULE = """\
 bazel_dep(name = "rattle")
 local_path_override(
@@ -56,6 +59,23 @@ local_path_override(
 # the Rattle of rattle-tools.json: a new Rattle needs a new one, and its digest here.
 # source: sha256sum rattle/MODULE.bazel.lock, as #653 committed it with Bazel 9.3.1 and Rattle 3237c149.
 LOCK = "ab1270dbaae4da1f22824b4839c695249dbcfb6f3d77c4f28d18bc62d2ae35f2"
+# The claim of a program: it writes its table on the standard output, and makes no other call to the system. Its build
+# fails unless `main` has that very claim. Nothing else holds a program back: on a runner of GitHub, Bazel's sandbox
+# leaves the environment, the processes and the network in reach (ADR-0062). Another claim gets its digest here once it
+# was read as this one was. No second file can stand for the one that is read here: Rattle refuses two for one module
+# ("two files define", compiler/antt-facade/src/project.rs), and a crate with the name of one of its own (bazel/proofs.bzl).
+# source: sha256sum rattle/complexity/proofs/Guarantee.antt, once its ` Rattle.complexity.` is ` Rattle.<program>.`, the
+# name of no crate. The 26 programs have the same.
+CLAIMS = ("2533e9f1f0e0983c820826b876b1d909b0495b79053f2b3bcb55db7797212a9c",)
+# What that claim calls printing. source: sha256sum rattle/decision_table/specs/Lib.antt
+PRINTING = "2caaf4e65612b9a64a852f5d078e05462320321f5b941081841d1136f1ae776c"
+# The proofs of a program begin so: a claim that they do not name is not checked.
+PROOFS = """\
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Guarantee
+"""
 
 
 class Entry(NamedTuple):
@@ -68,6 +88,10 @@ class Entry(NamedTuple):
 
 def is_input(path: str) -> bool:
     return path in FILES or path.startswith("rattle/") or (path.startswith(TABLES) and path.endswith(".tsv"))
+
+
+def digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
 
 
 def git(repository: Path, *arguments: str) -> bytes:
@@ -83,7 +107,7 @@ def committed(repository: Path) -> list[Entry]:
 
 def name_of(entries: Iterable[Entry]) -> str:
     text = "".join(f"{mode} {blob} {path}\0" for path, mode, blob in sorted(entries))
-    return f"rattle-proof-{hashlib.sha256(os.fsencode(text)).hexdigest()}"
+    return f"rattle-proof-{digest(os.fsencode(text))}"
 
 
 def build_file(name: str, libraries: Iterable[str]) -> str:
@@ -97,15 +121,27 @@ def build_file(name: str, libraries: Iterable[str]) -> str:
     return f'load("@rattle//bazel:rules.bzl", "{rule}")\n\n{rule}(\n    name = "{name}",\n{rest})\n'
 
 
+def unclaimed(files: dict[str, bytes], program: str) -> Iterator[str]:
+    """What keeps a program from being proved to print its table and to do no more."""
+    claim, proofs = (f"rattle/{program}/proofs/{name}.antt" for name in ("Guarantee", "Lib"))
+    said = files.get(claim, b"").replace(f" Rattle.{program}.".encode(), b" Rattle.<program>.")
+    if digest(said) not in CLAIMS:
+        yield f"{claim} is not a claim that scripts/proof_inputs.py names"
+    if not files.get(proofs, b"").startswith(PROOFS.encode()):
+        yield f"{proofs} doesn't begin as scripts/proof_inputs.py says, so nothing checks the claim"
+
+
 def faults(files: dict[str, bytes]) -> Iterator[str]:
     """What keeps these files of rattle/ from being those of a proof that nothing turns off."""
     for path in files:
-        if path.startswith("rattle/") and not KINDS.fullmatch(path):
+        if path.startswith("rattle/") and not any(kind.fullmatch(path) for kind in (SOURCE, WEAKENED, OF_BAZEL)):
             yield f"{path} is no file that a proof reads"
     if files.get("rattle/MODULE.bazel") != MODULE.encode():
         yield "rattle/MODULE.bazel is not the text of scripts/proof_inputs.py"
-    if hashlib.sha256(files.get("rattle/MODULE.bazel.lock", b"")).hexdigest() != LOCK:
+    if digest(files.get("rattle/MODULE.bazel.lock", b"")) != LOCK:
         yield "rattle/MODULE.bazel.lock is not the one that scripts/proof_inputs.py names"
+    if digest(files.get("rattle/decision_table/specs/Lib.antt", b"")) != PRINTING:
+        yield "rattle/decision_table/specs/Lib.antt is not the one that scripts/proof_inputs.py names"
     crates = sorted({found[0] for path in files if (found := re.match(CRATE + "(?=/)", path))})
     libraries = {crate.removeprefix("rattle/") for crate in crates if f"{crate}/src/lib.rt" in files}
     for crate in crates:
@@ -113,6 +149,25 @@ def faults(files: dict[str, bytes]) -> Iterator[str]:
             yield f"{crate} has to have one of src/main.rt and src/lib.rt"
         if files.get(f"{crate}/BUILD.bazel") != build_file(crate.removeprefix("rattle/"), libraries).encode():
             yield f"{crate}/BUILD.bazel is not the text of scripts/proof_inputs.py"
+        if f"{crate}/src/main.rt" in files:
+            yield from unclaimed(files, crate.removeprefix("rattle/"))
+
+
+def strays(folder: Path, files: dict[str, bytes]) -> Iterator[str]:
+    """Each weakened set of the files written there that does more than to change their sources, as told by the program
+    that applies it for ci_rattle.sh."""
+    for path in filter(WEAKENED.fullmatch, files):
+        patch = path.removeprefix("rattle/")
+        try:
+            rows = os.fsdecode(git(folder / "rattle", "apply", "--numstat", "-z", patch)).split("\0")
+            made = git(folder / "rattle", "apply", "--summary", patch)
+        except subprocess.CalledProcessError:
+            yield f"{path} is no patch that git reads"
+            continue
+        # Each row is two counts and a path, with a tab between them.
+        changed = [f"rattle/{row.split(chr(9), 2)[2]}" for row in rows if row]
+        if made or not changed or not all(name in files and SOURCE.fullmatch(name) for name in changed):
+            yield f"{path} has to change sources of the commit and nothing else, not: {' '.join(changed) or 'nothing'}"
 
 
 def changed(repository: Path) -> list[str]:
@@ -131,11 +186,13 @@ def export(repository: Path, folder: Path) -> str:
     if not found:
         files = {path: git(repository, "cat-file", "blob", blob) for path, _, blob in entries}
         found = list(faults(files))
+    if not found:
+        for path, content in files.items():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_bytes(content)
+        found = list(strays(folder, files))
     if found:
         sys.exit("\n".join(f"rattle: {fault}" for fault in found))
-    for path, content in files.items():
-        (folder / path).parent.mkdir(parents=True, exist_ok=True)
-        (folder / path).write_bytes(content)
     return name_of(entries)
 
 

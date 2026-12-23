@@ -25,7 +25,7 @@ REPO = "owner/any-repository"
 HEAD, MERGED, OTHER = "a" * 40, "c" * 40, "d" * 40
 CHECKOUT = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 WORKFLOW = {"filename": ".github/workflows/release.yml"}
-JOBS = ["contract", "unit", "regression", "e2e", "merge"] + [
+JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
     f"{kind} ({system})"
     for kind in ("environment", "install")
     for system in ("ubuntu-latest", "macos-latest", "windows-latest")

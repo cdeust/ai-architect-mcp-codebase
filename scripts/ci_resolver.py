@@ -64,13 +64,14 @@ INEXACT = {
 
 
 def _validate_jobs(jobs):
-    # Owner rule 2026-10-29: the required jobs are the tests and their
+    # Owner rule 2026-10-29: the required jobs are the tests, the proof of the
+    # decisions (ADR-0062), which its own workflow makes, and their
     # aggregate `merge`; the Claude verdict is read by
     # _review_approves. Overall success alone accepts skipped jobs.
     # ADR-1133: environment and install ran on the three systems, or both on
     # Linux alone. False is returned for Linux alone: resolve() then requires a
     # documentation-only pull request.
-    required = ["contract", "unit", "regression", "e2e", "merge"]
+    required = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"]
     facts = {}
     for category in ("environment", "install"):
         actual = sorted(job.get("name", "") for job in jobs if job.get("name", "").startswith(category + " ("))

@@ -130,7 +130,7 @@ class SelectionTests(unittest.TestCase):
 
 
 def jobs(environment, install, conclusion="success"):
-    names = ["contract", "unit", "regression", "e2e", "merge"]
+    names = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"]
     names += [f"environment ({runner})" for runner in environment]
     names += [f"install ({runner})" for runner in install]
     return [
