@@ -145,7 +145,8 @@ So the cause is gone, and every build takes the published library again, whose v
    of every test.
 2. **The integration tests are one program.** `tests/suite.rs` declares each file and refuses one that is not declared.
 3. **`unit` is divided by the size of the suite.** One job compiles; `scripts/unit_shards.py` counts the tests and gives
-   one runner for each 700, so ten times the tests take ten times the runners and the same time. A last job reads the
+   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,885 tests, five
+   runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the
    parts as one run, refuses a missing or doubled test, and holds the coverage to its floor.
 4. **The jobs that do not depend on each other start together.** `regression`, `e2e`, `environment` and `install` wait for
    `contract` only. `merge` waits for all of them, as before.
