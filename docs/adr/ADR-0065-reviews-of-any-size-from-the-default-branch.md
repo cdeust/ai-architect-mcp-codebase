@@ -397,8 +397,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   a review of Dependabot's pull requests (#642), called by nothing, and it read the runs of
   the old review. Such a pull request still gets no review here, as before; the low-risk
   ones still merge without one.
-- The two pipeline files are rendered by zetetic-team-subagents. Its template must take the
-  same change, or the next rendering brings the old resolver back.
+- The three files `pipeline*.yml` no longer say that zetetic-team-subagents renders them. Its
+  template has been behind them since ADR-1133, and rendering them again would bring the old
+  resolver back. The tests would then fail.
 
 **Rollback:** revert the merge commit. The old review and the old resolver come back
 together. Reverting only one of them holds every merge, since each reads a verdict the

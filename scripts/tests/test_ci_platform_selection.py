@@ -215,7 +215,7 @@ class ResolverTests(unittest.TestCase):
             _confirm_pr_merge=lambda *_: None,
         )
         with reads:
-            return ci_resolver.resolve({}, REPO, None), merged
+            return ci_resolver.resolve({}, REPO, None, False), merged
 
     def test_a_reduced_matrix_merges_only_a_documentation_only_pull_request(self):
         result, merged = self.resolve(all_systems=False, documentation=True)

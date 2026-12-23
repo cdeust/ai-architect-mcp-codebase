@@ -127,7 +127,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         run = ci_resolver._source_run(event, REPO, FakeApi([pipeline()]))
         self.assertEqual((run["id"], run["woken_by_review"]), (9, False))
 
-    def after(self, merged, pushed, woken_by_review):
+    def after(self, merged, pushed, woken_by_review, started_again=False):
         """What resolve() has tested, with its reads of GitHub replaced."""
         pr = {"number": 7, "merged": merged, "merge_commit_sha": "c" * 40}
         reads = mock.patch.multiple(
@@ -139,7 +139,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             _has_push_pipeline=lambda *_: pushed,
         )
         with reads:
-            return ci_resolver.resolve({}, REPO, None)
+            return ci_resolver.resolve({}, REPO, None, started_again)
 
     def test_a_pr_merged_before_the_review_ended_is_not_tested_twice(self):
         # The Pipeline's completion merged it and tests the merge commit.
@@ -149,6 +149,11 @@ class ReviewWakesResolverTests(unittest.TestCase):
         for merged, woken_by_review in ((True, False), (False, True), (False, False)):
             with self.subTest(merged=merged, woken_by_review=woken_by_review):
                 self.assertEqual(self.after(merged, False, woken_by_review)["run_tests"], "true")
+
+    def test_a_run_that_is_started_again_tests_what_it_may_have_merged(self):
+        self.assertEqual(self.after(True, False, True, started_again=True)["run_tests"], "true")
+        # A run of main says how this commit is, whatever started this one.
+        self.assertEqual(self.after(True, True, True, started_again=True)["run_tests"], "false")
 
     def test_both_workflows_wake_the_resolver(self):
         caller = yaml.safe_load((WORKFLOWS / "pipeline-after-merge.yml").read_text())

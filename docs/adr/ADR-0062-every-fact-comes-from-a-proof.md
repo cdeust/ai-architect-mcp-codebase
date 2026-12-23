@@ -62,7 +62,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
    with the certificate that GitHub gives one job
    ([GitHub's documentation](https://docs.github.com/en/actions/concepts/security/artifact-attestations)).
    - *What it is about* is the manifest of the proof: the path, the mode and the digest of each file
-     that judges, the workflows and the scripts, and of each file that is judged.
+     that judges, the workflows and the scripts, and of each file that is judged. The proof also
+     refuses a list of what decides (point 17) that names a path the commit doesn't have, so the
+     manifest says which of its paths are there.
    - *What it says* is that manifest whole, the commit that was tested, the commit whose files
      judged, and the run, the attempt and the job that proved.
    - *Who signs it* is the job `sign` of `rattle-record.yml`, once the job of the proof has
@@ -110,7 +112,7 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     `git apply` then makes the change, so the program that was asked is the one that acts.
 13. **One workflow proves, for every caller.** `pipeline.yml` and `pipeline-post-merge.yml` call
     `rattle-proof.yml` for the commit they judge, beside the tests. `rattle-record.yml` calls it for
-    `main`, and is the only one that signs.
+    `main`, and is the only one that signs. Point 21 says where the job takes the commit from.
 14. **A verdict asks for the proof of its own commit.** The job `merge`, and the job `tag` in both
     workflows, need the job `proof`, and are red when it answered for another commit or for none.
     The resolver asks for `proof / proof` among the jobs that succeeded.
@@ -124,7 +126,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
     reviews and `main` as they are then. It refuses only a run of the Pipeline that has
-    a newer attempt. In architect-os a merge job that is started again merges nothing, by design,
+    a newer attempt. It cannot tell a merge of its own earlier attempt from one of another run, so
+    it tests the merge commit again unless a run of `main` does: a commit can be tested twice, and
+    none goes untested because the run that merged it stopped before the tests. In architect-os a merge job that is started again merges nothing, by design,
     and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
     its base. Two pull requests that each change a decision could each be proved with the `main` of
@@ -133,12 +137,16 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     contents of files, `scripts/ci_git.py`). It looks at what the resulting tree has of the files
     that turn a fact into a decision. The merge goes on when they are those that `main` has now, or
     those that the run of this head judged. If they are neither, it waits. If the two sides
-    conflict, or an answer is missing, it waits as well. Each of the two is enough, so a merge goes
+    conflict, or the run does not say what it judged, it waits as well. Git that fails or goes
+    silent for a minute is another matter: no new head would change it, so the run ends red, as it
+    does when a call of the API fails, and is started again. Each of the two is enough, so a merge goes
     on however far `main` has moved. The question comes first, before anything is asked about the
     review, and again just before the merge, when `main` can have moved: the merge is
     then made anew. The rule is the section `together` of `rattle/merge_gate` (ADR-0064). A merge
     that waits ends green, and its notice names the files and says what starts it again: `main`
-    merged into the branch, whose new run judges the two together. It is the second exception to
+    merged into the branch, whose new run judges the two together, and the review of that new
+    head. When the pull request has spent its three reviews the notice says that too, and where the
+    commits go then (`docs/agent-guidance.md`, rule 3). It is the second exception to
     rule 4 of `docs/agent-guidance.md`.
 17. **One list says which files decide.** `rattle/surface.json` has `rattle/`, the folders of
     tables, each reader of a table, each program that asks one, and the workflows that call the
@@ -150,8 +158,8 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
     The second parent of that commit has to be the tested head. Nothing that runs in the Pipeline
-    can write this. If GitHub names no such commit, or two, or does not answer, the merge waits and
-    the notice gives the cause.
+    can write this. If GitHub names no such commit, or two, the merge waits and the notice gives the
+    cause.
 19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files
@@ -162,6 +170,26 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
     low-risk update of dependencies and a change of the documentation as well: the question is part of
     `together`, before the one about the review. The commit of point 18 is now read for each merge.
+20. **What merges was reviewed against the base that it has.** The review reads what the head changes
+    in its base, and GitHub starts no review when the base is changed. Once a pull request was approved
+    into another branch, then given `main` as its base and run again by the Pipeline, the approval
+    still counted: `main` could get the commits of that branch, which the review had not been shown. A
+    review now counts only if its run was created after the last event of the pull request whose name
+    speaks of its base (`base_ref_changed`; GitHub has it for six pull requests of architect-os in
+    December 2026). Since the review by parts (ADR-0065) the review says it itself: GitHub writes in the
+    name of its last job the commit that its difference starts from, and the last review counts only if
+    the difference to `main` still starts there. A new base that leaves the difference as it was asks for
+    no new review. It is the fact `same_base` of the section `review_hold`.
+21. **No caller chooses the commit that is judged.** The job took its name as an input, and checked out
+    what it was given. The callers gave the right one, and the job did not know it: a run in the context
+    of `main` writes the caches that its other runs read, and CodeQL said that this one would run any
+    commit there (`Cache Poisoning via execution of untrusted code`, check of 5c5a507 on #654). The job
+    now judges the commit of its run, which is the merge that GitHub made of a pull request, or a commit
+    of `main`. Only the run after a merge has another to judge, since GitHub gives it the one before. Its
+    caller names the merge, and the job takes the history of `main`, and no other branch, into its
+    checkout before it looks for that name there. Git does not know a commit that `main` does not have.
+    A test plays the step on a server that gives any commit by its name, as GitHub does, with a commit
+    of another branch (`test_rattle_workflows.py`).
 
 ### What was not chosen
 
@@ -233,6 +261,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
   merge doesn't do. A decision is proved before it is delivered, and delivered with what asks it. Two tests of
   `scripts/tests/test_ci_decisions.py` hold that: a script asks each section of `scripts/decisions/`, and no
   script gives a fact that is always the same.
+- **The alert of CodeQL dismissed, or the input given another name.** The three callers of the job gave it
+  commits that were safe, so the alert named no way in. But the rule was in the callers, where the next one
+  could break it. It is now in the job.
 - **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
   resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
   `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.
@@ -252,6 +283,8 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
+| What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
+| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main` | `after_merge`: `own_merge_is_tested`, `again_is_tested_or_covered` |
 | The nine facts of the verdict | Not proved yet: they have tests of examples, as before | the second part of this record |
 
 The other decisions of the CI are in ADR-0064. These are not decisions, and are not proved:
@@ -306,7 +339,8 @@ either order; a change of documents; a change that `main` took and took back; a 
 that decides; a conflict; `main` that moves between the two readings; each way in which the commit
 that was judged is not known; and a run with `main` as it was, with another branch, with one that
 `main` has taken since by a merge or by a squash, for a change that is reviewed, for one that needs
-no review and for the documentation.
+no review and for the documentation. `test_ci_review_dictates_merge.py` has the reviews of before and
+after a change of the base, and `test_ci_merge_receipt.py` a run that merged and is started again.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow
@@ -349,10 +383,10 @@ proved.
   digests of files that anybody can read here, and nothing else.
 - A change of an input proves everything in its pull request, once more after the merge, and
   once in the schedule. The proof runs beside the tests, so nothing waits for it but the merge.
-- `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents.
-  The job `proof`, the checks of point 14 and the group of point 15 have to be in it as well, or a
-  new rendering removes them, and `scripts/tests/test_ci_rattle.py` and
-  `test_ci_held_merge_is_not_a_failure.py` fail.
+- The three files `pipeline*.yml` were first rendered from a template of zetetic-team-subagents, which has
+  been behind them since ADR-1133. They are this repository's own, and say so. Rendering them again would
+  remove the job `proof`, the checks of point 14 and the group of point 15, and
+  `scripts/tests/test_ci_rattle.py` and `test_ci_held_merge_is_not_a_failure.py` would fail.
 - A Pipeline that ran before this change has no job `proof`. The resolver doesn't merge on it: the
   pull request needs a new run, which its next push starts.
 - What proves a pull request runs in its own version, as every check does. One that rewrites it can

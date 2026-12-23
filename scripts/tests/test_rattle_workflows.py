@@ -6,16 +6,19 @@ speak, breaks a rule here.
 """
 
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from played_proof import RECORD, WORKFLOW  # noqa: E402
+from played_proof import RECORD, WORKFLOW, commit, git  # noqa: E402
 import proof_inputs  # noqa: E402
 import proof_record  # noqa: E402
 
@@ -40,7 +43,14 @@ class Rules(unittest.TestCase):
 
 
 class ProofTests(Rules):
-    """rattle-proof.yml, which a caller starts for a commit."""
+    """rattle-proof.yml, which a caller starts."""
+
+    TAKE = """\
+# source: scripts/ci_git.py, the same limits: git that receives nothing for a minute fails.
+git -C judged -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \\
+  fetch --quiet --no-tags --unshallow origin refs/heads/main
+git -C judged checkout --quiet --detach "$MERGE"
+"""
 
     ASK = """\
 echo "commit=$(git -C judged rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -53,16 +63,19 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
         # `on` is a boolean in YAML 1.1.
         events, job = workflow[True], workflow["jobs"].get("proof", {})
         steps = job.get("steps", [])
-        judged, main, record, proof = steps if len(steps) == 4 else [{"with": {}}] * 4
+        judged, merge, main, record, proof = steps if len(steps) == 5 else [{"with": {}}] * 5
+        asked = events.get("workflow_call", {}).get("inputs", {})
         given = {name: value["value"] for name, value in events.get("workflow_call", {}).get("outputs", {}).items()}
         with_token = [it for it in (workflow, job, *steps) if "token" in json.dumps(it.get("env")).lower()]
         made = (list(workflow["jobs"]), job.get("name"), len(steps))
         return {
             "a caller starts it and nothing else": list(events) == ["workflow_call"],
-            "it has one job of four steps": made == (["proof"], "proof", 4) and "if" not in job,
+            "it has one job of five steps": made == (["proof"], "proof", 5) and "if" not in job,
             "nothing lets a failure pass": "continue-on-error" not in json.dumps(job),
-            "it judges the commit that it is given": judged["with"]
-            == {"ref": "${{ inputs.commit }}", "path": "judged", **CHECKOUT},
+            "it judges the commit of the run": judged["with"] == {"path": "judged", **CHECKOUT} and "if" not in judged,
+            "a caller names a merge and nothing else": [*asked] == ["merge"] and "required" not in asked["merge"],
+            "that merge comes from the history of main": {**merge, "name": ""}
+            == {"name": "", "if": "inputs.merge != ''", "env": {"MERGE": "${{ inputs.merge }}"}, "run": self.TAKE},
             "it asks the files of main": main["with"]
             == {"ref": "refs/heads/main", "path": "main", "sparse-checkout": "scripts", **CHECKOUT},
             "it reads and does not write": (workflow["permissions"], job.get("permissions")) == ({}, READS),
@@ -87,12 +100,23 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
         named = "    name: proof\n"
         copies = {
             "a caller starts it and nothing else": [("  workflow_call:\n", "  push:\n  workflow_call:\n")],
-            "it has one job of four steps": [
+            "it has one job of five steps": [
                 (named, "    name: another\n"),
                 (named, f"{named}    if: false\n"),
             ],
             "nothing lets a failure pass": [(named, f"{named}    continue-on-error: true\n")],
-            "it judges the commit that it is given": [("${{ inputs.commit }}", "${{ github.sha }}")],
+            "it judges the commit of the run": [
+                ("          path: judged\n", "          ref: ${{ inputs.merge }}\n          path: judged\n"),
+            ],
+            "a caller names a merge and nothing else": [
+                ("      merge:\n", "      commit:\n        type: string\n      merge:\n"),
+                ("        type: string\n", "        type: string\n        required: true\n"),
+            ],
+            "that merge comes from the history of main": [
+                ("origin refs/heads/main\n", 'origin "$MERGE"\n'),
+                ("        if: inputs.merge != ''\n", ""),
+                ("-c http.lowSpeedTime=60 ", ""),
+            ],
             "it asks the files of main": [("ref: refs/heads/main", "ref: ${{ github.head_ref }}")],
             "it reads and does not write": [("      attestations: read\n", "      attestations: write\n")],
             "one step has the token": [
@@ -118,7 +142,46 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
         self.assert_each_rule_is_broken_alone(WORKFLOW, copies, {token + run: ["the proof is given nothing"]})
         with self.subTest("a step more"):
             more = WORKFLOW.replace("    steps:\n", "    steps:\n      - run: bash judged/scripts/other.sh\n")
-            self.assertIn("it has one job of four steps", self.broken(more))
+            self.assertIn("it has one job of five steps", self.broken(more))
+
+    def take(self, script, merge):
+        """What the step takes in a checkout of the commit that main had before `merge`, from a server that gives any
+        commit by its name, as GitHub does: the subject of the commit, or nothing when the step fails."""
+        with tempfile.TemporaryDirectory() as directory:
+            server, judged = Path(directory, "server"), Path(directory, "judged")
+            server.mkdir()
+            git(server, "init", "--quiet", "--initial-branch=main")
+            git(server, "config", "uploadpack.allowAnySHA1InWant", "true")
+            for subject in ("The first", "The one before"):
+                commit(server, subject)
+            before = git(server, "rev-parse", "HEAD").strip()
+            for subject in ("The merge", "The one after"):
+                commit(server, subject)
+            git(server, "checkout", "--quiet", "-b", "topic", before)
+            commit(server, "The pull request")
+            named = git(server, "log", "--all", "--format=%H", f"--grep=^{merge}$").strip()
+            self.assertRegex(named, "^[0-9a-f]{40}$")
+            # As actions/checkout makes it: one commit, and no more.
+            git(server, "init", "--quiet", str(judged))
+            git(judged, "remote", "add", "origin", f"file://{server}")
+            git(judged, "fetch", "--quiet", "--depth=1", "origin", before)
+            git(judged, "checkout", "--quiet", "--detach", before)
+            environment = {**os.environ, "MERGE": named}
+            done = subprocess.run(["bash", "-e", "-c", script], cwd=directory, env=environment, capture_output=True)
+            return None if done.returncode else git(judged, "log", "-1", "--format=%s").strip()
+
+    def test_a_commit_that_main_does_not_have_is_not_taken(self):
+        for merge, taken in {
+            "The merge": "The merge",
+            "The one after": "The one after",
+            "The first": "The first",
+            "The pull request": None,
+        }.items():
+            with self.subTest(merge):
+                self.assertEqual(self.take(self.TAKE, merge), taken)
+        # The copy that asks the server for the commit by its name would have it from any branch.
+        by_name = self.TAKE.replace("refs/heads/main", '"$MERGE"')
+        self.assertEqual(self.take(by_name, "The pull request"), "The pull request")
 
 
 class RecordTests(Rules):
@@ -142,7 +205,6 @@ class RecordTests(Rules):
                 "name": "proof",
                 "permissions": READS,
                 "uses": f"./{proof_inputs.WORKFLOW}",
-                "with": {"commit": "${{ github.sha }}"},
             },
             "it signs only what it proved": (sign.get("needs"), sign.get("if"))
             == ("proof", "needs.proof.outputs.proved == 'true'"),
@@ -176,7 +238,9 @@ class RecordTests(Rules):
             "one run proves at a time, and none is stopped": [
                 ("  group: rattle-record\n", "  group: rattle-record\n  cancel-in-progress: true\n")
             ],
-            "it proves its own commit": [("      commit: ${{ github.sha }}\n", "      commit: refs/heads/main\n")],
+            "it proves its own commit": [
+                (f"    uses: ./{proof_inputs.WORKFLOW}\n", f"    uses: ./{proof_inputs.WORKFLOW}\n    with:\n      merge: main\n")
+            ],
             "it signs only what it proved": [("needs.proof.outputs.proved == 'true'", "always()")],
             "only the job that signs can sign": [
                 ("permissions: {}\n", "permissions:\n  id-token: write\n"),

@@ -67,7 +67,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `judge_hold` | merges, brings_judges | `pass`, `hold_conflict`, `hold_owner` | `ci_judges.py` | the merge that git makes with `main` as it is then |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
-| `after` | merged_before, push_covers, woken_by_review | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
+| `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
@@ -91,6 +91,8 @@ What is proved of them, for any number of runs, jobs, comments, files and record
   that is lost blocks. The merge is free only when the last review that was asked for has ended, is of the change as it
   merges now, and approves it, as each other one does that no review was given since. It is never free when it changes
   what judges pull requests.
+- **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
+  one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
 - **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
   or a patch, and each of its files is one that `ci.json` names, outside `.github/`.
 - **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows

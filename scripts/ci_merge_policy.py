@@ -13,7 +13,7 @@ import re
 import tempfile
 
 from ci_decisions import decide
-from ci_git import Git
+from ci_git import Git, GitFailed
 from ci_github import PostMergeError, full_sha, require
 from ci_steps import go_on, step
 from proof_inputs import LIST, WORKFLOW as PROOF, surface_of
@@ -85,7 +85,10 @@ def proved_together(run, repository, api):
                 facts, abouts = _given_main(run, repository, Git(folder, repository, api.token))
                 answer = decide("merge_gate", "together", **facts)
                 about = abouts[answer]() if answer in abouts else ""
-            except (PostMergeError, OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+            except (GitFailed, OSError):
+                # Nothing is known of the pull request, and no push to it would change that.
+                raise
+            except (PostMergeError, ValueError, TypeError, AttributeError, KeyError) as exc:
                 answer, about = None, str(exc) if isinstance(exc, PostMergeError) else repr(exc)
         if answer is None:
             answer = decide("merge_gate", "together", **NOTHING)
