@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -40,15 +40,22 @@ def run_of(**changed):
 
 
 def job_of(**changed):
-    return {"id": 410, "conclusion": "cancelled", "runner_id": 0, "steps": 0, "note": NOTE, **changed}
+    job = {"id": 410, "name": "environment", "conclusion": "cancelled", "runner_id": 0, "steps": 0}
+    return {**job, "completed_at": "2026-12-20T00:50:00Z", "failed": [], "note": NOTE, **changed}
+
+
+def ran(identity, conclusion="success", *failed, **changed):
+    """A job a machine ran, which failed at the steps of `failed`."""
+    return job_of(id=identity, name="unit", conclusion=conclusion, runner_id=7, steps=3, failed=list(failed), **changed)
 
 
 class GitHub:
-    """Answers what `gh api` would; `asked` keeps the calls, `started` what was asked to run again."""
+    """Answers what `gh api` would; `asked` keeps the calls, `started` what was asked to run again. `before` holds the
+    jobs of the earlier attempts, which the list of every attempt gives too."""
 
-    def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=()):
+    def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=()):
         self.runs, self.jobs, self.pulls, self.last = runs, jobs, pulls, last
-        self.refused, self.asked, self.started = refused, [], []
+        self.refused, self.before, self.asked, self.started = refused, list(before), [], []
 
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
@@ -70,10 +77,59 @@ class GitHub:
         if path.startswith("commits/"):
             return list(self.pulls)
         if path.startswith("check-runs/"):
-            job = next(job for job in self.jobs if str(job["id"]) == path.split("/")[1])
-            return [{"message": job["note"]}]
+            job = next(job for job in [*self.before, *self.jobs] if str(job["id"]) == path.split("/")[1])
+            return [{"message": job["note"]}] if job["note"] else []
         number = int(path.split("/")[2])
-        return [job for job in self.jobs if job.get("run", 41) == number]
+        held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
+        return [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
+
+
+class Machines(GitHub):
+    """A GitHub that starts the job it is asked for: the next attempt holds that job as `later` says it ends, and a copy
+    of each other one, with another id and without its annotations."""
+
+    def __init__(self, run, jobs, later):
+        super().__init__([run], jobs)
+        self.later = later
+
+    def __call__(self, arguments):
+        answer = super().__call__(arguments)
+        if "POST" in arguments:
+            run, identity = self.runs[0], int(arguments[0].split("/")[-2])
+            self.before += self.jobs
+            turn = 1000 * run["run_attempt"]
+            self.jobs = [
+                self.later.pop(0) if job["id"] == identity else {**job, "id": turn + job["id"], "note": None}
+                for job in self.jobs
+            ]
+            run["run_attempt"] += 1
+            bad = any(job["conclusion"] != "success" for job in self.jobs)
+            run["conclusion"] = "failure" if bad else "success"
+        return answer
+
+
+def judges(path):
+    """The jobs of that file that run though a job they need did not succeed: their `if` holds a function of the state
+    and asks for the success of none of them (then such a job is skipped, and is no failure)."""
+    for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+        condition = str(job.get("if"))
+        whatever = "needs" in job and re.search(r"always\(\)|cancelled\(\)|failure\(\)", condition)
+        asks = re.search(r"needs\.[\w-]+\.(result == 'success'|outputs\.\w+ == 'true')", condition)
+        if whatever and not asks:
+            yield f"{path.name}: {name}", job["steps"]
+
+
+def refuses_first(steps):
+    """True when the first step refuses to go on without the jobs it needs, reads nothing else, and no other step has a
+    name of that kind."""
+    asks, *others = steps
+    needed = re.compile(r"\$\{\{ needs\.[\w-]+\.result \}\}")
+    return (
+        asks.get("name", "").startswith(RETRY.REQUIRES)
+        and "env" in asks
+        and all(needed.fullmatch(value) for value in asks["env"].values())
+        and not any(step.get("name", "").startswith(RETRY.REQUIRES) for step in others)
+    )
 
 
 def swept(github, now="01:00:09"):
@@ -84,16 +140,76 @@ class AJobNoMachineRan(unittest.TestCase):
     def test_it_starts_again_alone_with_its_dependents(self):
         for run in (run_of(), run_of(event="push"), run_of(event="workflow_dispatch")):
             with self.subTest(event=run["event"]):
-                github = GitHub([run], [job_of(), job_of(id=411, conclusion="success", runner_id=7, steps=3)])
+                github = GitHub([run], [job_of(), ran(411)])
                 self.assertEqual(
                     swept(github), [(True, "run 41: attempt 2 started, GitHub gave a job no machine")]
                 )
                 self.assertEqual(github.started, ["jobs/410/rerun"])
 
     def test_two_of_them_start_again_together(self):
-        github = GitHub([run_of()], [job_of(), job_of(id=411)])
+        # A second request would be refused: the run is in progress after the first.
+        others = [ran(412), ran(413, "skipped"), ran(414, "neutral")]
+        github = GitHub([run_of()], [job_of(), job_of(id=411), *others])
         swept(github)
         self.assertEqual(github.started, ["runs/41/rerun-failed-jobs"])
+
+    def test_a_job_that_failed_for_want_of_them_does_not_keep_them_apart(self):
+        merge = ran(412, "failure", "Require the test jobs of this run")
+        for jobs, started in (
+            ([job_of(), job_of(id=411), merge], ["runs/41/rerun-failed-jobs"]),
+            ([job_of(), merge], ["jobs/410/rerun"]),
+        ):
+            with self.subTest(started=started):
+                github = GitHub([run_of()], jobs)
+                swept(github)
+                self.assertEqual(github.started, started)
+
+    def test_beside_any_other_bad_job_the_one_that_waited_longest_starts_alone(self):
+        # The request that starts them together would start the other one too.
+        others = {
+            "a test that failed": ran(412, "failure", "Run the shard"),
+            "a test that failed before a step of that name": ran(412, "failure", "Run the shard", "Require the rest"),
+            "one that ran past its time": ran(412, "timed_out"),
+            "one cancelled on its machine": ran(412, "cancelled"),
+            "one a person took out of the queue": job_of(id=412, note="The run was canceled by @someone."),
+        }
+        for what, other in others.items():
+            with self.subTest(what):
+                longest = job_of(id=411, name="install", completed_at="2026-12-20T00:40:00Z")
+                github = GitHub([run_of()], [job_of(), other, longest])
+                self.assertEqual(
+                    swept(github),
+                    [(True, "run 41: attempt 2 started, GitHub gave a job no machine, 1 more after it")],
+                )
+                self.assertEqual(github.started, ["jobs/411/rerun"])
+
+    def test_each_has_its_turn_from_attempt_to_attempt_and_the_failure_none(self):
+        jobs = [
+            job_of(id=1, completed_at="2026-12-20T00:40:00Z"),
+            ran(2, "failure", "Run the shard"),
+            job_of(id=3, name="install"),
+        ]
+        # The first finds no machine again, so the other one, which has waited longer now, comes next.
+        later = [job_of(id=4, completed_at="2026-12-20T00:55:00Z"), ran(5), ran(6)]
+        github = Machines(run_of(), jobs, later)
+        for _ in range(5):
+            swept(github)
+        self.assertEqual(github.started, ["jobs/1/rerun", "jobs/1003/rerun", "jobs/2004/rerun"])
+        self.assertEqual([job["failed"] for job in github.jobs if job["conclusion"] != "success"], [["Run the shard"]])
+
+    def test_a_job_a_partial_run_only_copied_is_read_on_its_original(self):
+        copied = job_of(id=420, note=None)
+        for what, original, started in (
+            ("its original", job_of(), ["jobs/420/rerun"]),
+            ("another job", job_of(name="install"), []),
+            ("the same job, at another attempt", job_of(completed_at="2026-12-20T00:20:00Z"), []),
+            ("an original with a machine", job_of(runner_id=7, steps=2), []),
+            ("an original a person cancelled", job_of(note="The run was canceled by @someone."), []),
+        ):
+            with self.subTest(what):
+                github = GitHub([run_of(run_attempt=2)], [copied], before=[original])
+                swept(github)
+                self.assertEqual(github.started, started)
 
     def test_on_a_pull_request_it_starts_again_while_that_head_is_open(self):
         run = run_of(event="pull_request", head_repository="fork/r")
@@ -128,11 +244,35 @@ class AJobNoMachineRan(unittest.TestCase):
                 self.assertEqual(github.started, [])
 
 
+    def test_a_job_of_the_api_is_read_with_the_fields_it_has_there(self):
+        asked = []
+        RETRY.jobs_of(lambda arguments: asked.append(arguments) or "", REPO, run_of(), "all")
+        answer = {"jobs": [{
+            "id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7, "completed_at": "2026-12-20T00:50:00Z",
+            "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": "Require it", "conclusion": "failure"}],
+            "labels": ["ubuntu-latest"],
+        }]}
+        expression = asked[0][asked[0].index("--jq") + 1]
+        command = ["jq", "-c", expression]
+        read = subprocess.run(command, input=json.dumps(answer), text=True, capture_output=True, check=True)
+        want = {"id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7}
+        want |= {"completed_at": "2026-12-20T00:50:00Z", "steps": 2, "failed": ["Require it"]}
+        self.assertEqual(json.loads(read.stdout), want)
+
+
 class ASweep(unittest.TestCase):
     def test_a_run_the_last_sweep_saw_is_not_read_again(self):
-        github = GitHub([run_of()], [job_of()], last="2026-12-20T01:17:00Z")
-        self.assertEqual(swept(github, "02:17:00"), [])
-        self.assertEqual([path for path in github.asked if "/jobs" in path], [])
+        # GitHub gives its times to the second: a run that ended in that one second may be new to this sweep.
+        for last, looked in (("01:17:00", 0), ("01:00:01", 0), ("01:00:00", 1), ("00:59:59", 1)):
+            with self.subTest(last=last):
+                github = GitHub([run_of()], [job_of()], last=f"2026-12-20T{last}Z")
+                self.assertEqual(len(swept(github, "02:17:00")), looked)
+                self.assertEqual(len([path for path in github.asked if "/jobs?" in path]), looked)
+
+    def test_a_run_started_again_in_the_second_two_sweeps_share_is_not_started_twice(self):
+        github = Machines(run_of(), [job_of()], [ran(411)])
+        github.last = "2026-12-20T01:00:00Z"
+        self.assertEqual([len(swept(github)) for _ in range(2)], [1, 0])
 
     def test_the_first_sweep_reads_the_whole_period(self):
         github = GitHub([run_of(created_at="2026-11-25T00:00:00Z")], [job_of()], last=None)
@@ -187,10 +327,37 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(set(self.events["workflow_run"]["workflows"]), names)
         self.assertEqual(self.events["workflow_run"]["types"], ["completed"])
 
+    def test_a_job_that_waits_for_others_whatever_became_of_them_asks_for_them_first(self):
+        found = {name: steps for path in sorted(WORKFLOWS.glob("*.yml")) for name, steps in judges(path)}
+        self.assertEqual(set(found), {"pipeline.yml: merge"})
+        for name, steps in found.items():
+            with self.subTest(name):
+                self.assertTrue(refuses_first(steps))
+                first, *others = steps
+                for copied in (
+                    [{**first, "name": "Judge"}, *others],
+                    [{"name": "Checkout"}, *steps],
+                    [{**first, "env": {"HEAD": "${{ github.sha }}"}}, *others],
+                    [first, {"name": "Require the tests to pass", "run": "cargo test"}],
+                ):
+                    self.assertFalse(refuses_first(copied))
+
+    def test_no_job_takes_the_name_of_that_step_for_its_own_work(self):
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            judged = {name for name, _ in judges(path)}
+            for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+                with self.subTest(job=f"{path.name}: {name}"):
+                    names = [step.get("name", "") for step in job.get("steps", [])]
+                    asks = [step for step in names if step.startswith(RETRY.REQUIRES)]
+                    self.assertEqual(bool(asks), f"{path.name}: {name}" in judged)
+
     def test_it_runs_the_default_branch_alone_with_the_permissions_it_needs(self):
         self.assertEqual(set(self.events), {"workflow_run", "schedule"})
         self.assertEqual(self.workflow["permissions"], {})
         job = self.workflow["jobs"]["retry"]
+        # Of the job, not of the file: a run that skips the job would push out a sweep that waits.
+        self.assertNotIn("concurrency", self.workflow)
+        self.assertEqual(job["concurrency"], {"group": "job-retry"})
         self.assertEqual(
             job["permissions"],
             {"contents": "read", "actions": "write", "checks": "read", "pull-requests": "read"},

@@ -21,15 +21,16 @@ on:
 
 permissions: {}
 
-# One sweep at a time: the next one reads what this one did. One that waits gives its place to a newer one, which reads
-# everything since the last that succeeded.
-concurrency:
-  group: job-retry
-
 jobs:
   retry:
     name: Job retry
+    # A run with a job that had no machine ends in failure; one that ends cancelled was cancelled whole.
     if: github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure'
+    # One sweep at a time: the next one reads what this one did. One that waits gives its place to a newer one, which
+    # reads everything since the last that succeeded. The group is the job's: a run of this file that skips its job
+    # takes no place, so it cannot push out a sweep that waits.
+    concurrency:
+      group: job-retry
     runs-on: ubuntu-latest
     permissions:
       contents: read

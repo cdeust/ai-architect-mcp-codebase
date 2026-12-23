@@ -66,7 +66,12 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   reads `failure` though nothing ran. `job-retry.yml` starts that job and the ones that
   depend on it again, as soon as the run ends, on `main`, on a tag and on the head of an
   open pull request. Do not start it by hand, and do not look for a cause in the change:
-  the annotation of the job says "The job was not acquired by Runner". The list of
+  the annotation of the job says "The job was not acquired by Runner". A job that failed
+  on its machine is not started again, unless it depends on one that is: beside such a
+  failure the jobs without a machine start one at a time, since GitHub's one other request
+  starts every failed job. A job that runs whatever became of those it needs asks for them
+  in its first step, named `Require …`: that failure is theirs, and keeps none of them
+  apart. No other step takes a name of that kind (a test holds both). The list of
   workflows it listens to must hold each one that asks for such a machine; a test
   compares the two.
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
