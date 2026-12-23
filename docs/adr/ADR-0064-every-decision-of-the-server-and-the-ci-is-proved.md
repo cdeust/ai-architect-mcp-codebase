@@ -21,8 +21,8 @@ ADR-0063, whose decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. There are nineteen new programs, two of them for ADR-0065 and one for ADR-0063, so
-   twenty-nine in all.
+   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are nineteen, two of
+   them for ADR-0065 and one for ADR-0063: twenty-nine in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
