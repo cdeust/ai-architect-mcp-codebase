@@ -22,8 +22,8 @@ use crate::parser::{
 };
 
 use super::ast_kinds::{
-    is_callable_definition, is_flat_branch, is_logical_binary, is_nested_callable,
-    is_nesting_branch, is_standalone_function_item,
+    is_callable_definition, is_flat_branch, is_logical_binary, is_lone_branch, is_nested_callable,
+    is_nesting_branch, is_standalone_function_item, is_word,
 };
 use super::schema::SimplificationThresholds;
 
@@ -74,47 +74,54 @@ pub(super) fn measure_symbol_complexity(
     Ok(measure(&visits, lines as usize))
 }
 
-/// What is left of a walk: a node and whether it is the function that is
-/// measured, or the end of the nodes below one.
+/// What is left of a walk: a node with the kind of the one above it, which the
+/// function that is measured has not, or the end of the nodes below one.
 enum Next<'a> {
-    Open(Node<'a>, bool),
+    Open(Node<'a>, Option<&'a str>),
     Close(Step),
 }
 
+/// What a node is for the measures. A word has no node below it, so it opens no
+/// level.
+fn kind_of(node: Node<'_>, above: Option<&str>, source: &str) -> Kind {
+    let kind = node.kind();
+    let above_word = above.filter(|above| is_word(node, above));
+    Kind {
+        is_function: above.is_none(),
+        nesting_branch: above_word.is_none() && is_nesting_branch(kind),
+        flat_branch: match above_word {
+            Some(above) => is_lone_branch(kind, above),
+            None => is_flat_branch(kind),
+        },
+        logical_operator: is_logical_binary(kind, node, source),
+        nested_function: above_word.is_none() && is_nested_callable(kind),
+    }
+}
+
 /// The nodes that count with `function`, each before the nodes below it, and
-/// closed after them. What is left to visit is kept on the heap. Only named
-/// nodes are read: the keyword `if` of an `if_expression` is a node of its own,
-/// whose kind is that of Ruby's whole statement.
+/// closed after them. What is left to visit is kept on the heap.
 fn walk(function: Node<'_>, source: &str) -> Result<Vec<Visit>, String> {
     let mut visits = Vec::new();
-    let mut left = vec![Next::Open(function, true)];
+    let mut left = vec![Next::Open(function, None)];
     while let Some(next) = left.pop() {
-        let (node, is_function) = match next {
-            Next::Open(node, is_function) => (node, is_function),
+        let (node, above) = match next {
+            Next::Open(node, above) => (node, above),
             Next::Close(step) => {
                 visits.push(Visit::Close(step));
                 continue;
             }
         };
-        let kind = node.kind();
-        let step = Kind {
-            is_function,
-            nesting_branch: is_nesting_branch(kind),
-            flat_branch: is_flat_branch(kind),
-            logical_operator: is_logical_binary(kind, node, source),
-            nested_function: is_nested_callable(kind),
-        }
-        .decide()?;
+        let step = kind_of(node, above, source).decide()?;
         visits.push(Visit::Open(step));
         left.push(Next::Close(step));
         let below = left.len();
-        for child in node.named_children(&mut node.walk()) {
+        for child in node.children(&mut node.walk()) {
             let place = Child {
-                below_function: is_function,
+                below_function: above.is_none(),
                 standalone_function: is_standalone_function_item(child.kind()),
             };
             if place.decide()? == Descent::Follow {
-                left.push(Next::Open(child, false));
+                left.push(Next::Open(child, Some(node.kind())));
             }
         }
         left[below..].reverse();

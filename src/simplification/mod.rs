@@ -336,6 +336,8 @@ fn hex_lower(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod facts_tests;
 #[cfg(test)]
+mod measures_tests;
+#[cfg(test)]
 mod reading_tests;
 #[cfg(test)]
 mod tests;
