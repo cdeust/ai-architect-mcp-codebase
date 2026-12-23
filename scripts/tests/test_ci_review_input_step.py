@@ -1,4 +1,4 @@
-"""The step that writes the input of a review: what it tells its job, and how it fails (ADR-0064)."""
+"""The step that writes the input of a review: what it tells its job, and how it fails (ADR-0065)."""
 
 from contextlib import redirect_stdout
 from io import StringIO

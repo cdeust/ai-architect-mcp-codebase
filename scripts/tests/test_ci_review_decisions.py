@@ -1,4 +1,4 @@
-"""The decisions of the Claude reviews, whole: each is a finite table over named facts (ADR-0064).
+"""The decisions of the Claude reviews, whole: each is a finite table over named facts (ADR-0065).
 
 A table that a proved program prints can take the place of a function here; these tests then hold it to the same
 rows. The decision of the resolver, `_review_hold`, is in test_ci_review_dictates_merge.py.

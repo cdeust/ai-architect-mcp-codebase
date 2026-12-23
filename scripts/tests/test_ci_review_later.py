@@ -1,4 +1,4 @@
-"""What a later review starts from and what is left for it to read, on real commits (ADR-0064, ADR-1119)."""
+"""What a later review starts from and what is left for it to read, on real commits (ADR-0065, ADR-1119)."""
 
 from pathlib import Path
 import json

@@ -1,7 +1,7 @@
 """Two reviews of one pull request, end to end without a model: what each step writes is what the next one reads.
 
 The input, the parts, the answer of a session, the publisher and the result for the next review run as the jobs of
-claude-review.yml run them, in directories laid out as their artifacts are (ADR-0064). The answers of the sessions are
+claude-review.yml run them, in directories laid out as their artifacts are (ADR-0065). The answers of the sessions are
 the only thing made here.
 """
 

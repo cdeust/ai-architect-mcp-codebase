@@ -1,5 +1,5 @@
 """The Claude review verdict of the exact head decides the merge (ADR-1121), read from the runs of the default
-branch's file and from no comment (ADR-0064)."""
+branch's file and from no comment (ADR-0065)."""
 
 from itertools import product
 from pathlib import Path

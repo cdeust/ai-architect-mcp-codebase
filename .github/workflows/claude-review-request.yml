@@ -1,6 +1,6 @@
 name: Claude review request
 
-# The one file of the Claude reviews that GitHub takes from the pull request (ADR-0064). It asks for nothing and
+# The one file of the Claude reviews that GitHub takes from the pull request (ADR-0065). It asks for nothing and
 # holds nothing: no permission, no secret, no checkout, a job that only ends. Its completion starts claude-review.yml
 # and claude-security-review.yml on `workflow_run`, which GitHub serves from the default branch with the default
 # branch's files; they believe one thing of this run, the head commit GitHub gives in the event, and read the pull

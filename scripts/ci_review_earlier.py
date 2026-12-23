@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the result of a review of a pull request, which its publisher kept as an artifact (ADR-0064).
+"""Read the result of a review of a pull request, which its publisher kept as an artifact (ADR-0065).
 
 The reviewer has no shell and sees no comment, so it cannot know the Blockers of the review before it. The job that
 publishes a review keeps its result, whole, as the artifact `claude-review-result` of its run

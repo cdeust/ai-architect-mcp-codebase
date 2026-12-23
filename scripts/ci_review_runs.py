@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a run of a Claude review is, and which pull request it reviewed: the one reader (ADR-0064).
+"""What a run of a Claude review is, and which pull request it reviewed: the one reader (ADR-0065).
 
 The reviews run on `workflow_run`, from the files of the default branch. Such a run carries the default branch and its
 commit as `head_branch` and `head_sha`, whatever pull request it reviews, so nothing GitHub files it under names the

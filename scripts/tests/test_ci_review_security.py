@@ -3,7 +3,7 @@
 claude-security-review.yml comes from architect-os. The reviewer returns JSON and posts nothing; the job
 `publish` validates it with .github/claude-security-review/publish.py, which keeps every byte of the
 answer inside one code span, and posts it as github-actions[bot], in as many comments as it needs
-(ADR-0064). The resolver reads a verdict only from the steps of a claude-review.yml run
+(ADR-0065). The resolver reads a verdict only from the steps of a claude-review.yml run
 (test_ci_review_dictates_merge.py), so nothing this workflow posts can approve or hold a merge. How the
 two reviews are wired is in test_ci_review_workflow.py.
 """

@@ -11,7 +11,7 @@ since a prompt injected by the diff can shape it. This script checks it against 
 file), neutralises what a reader could act on (an @mention, which an app such as Codex obeys whoever writes it; a
 line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each field is one code span on one line
 after a prefix), refuses an answer that holds the shape of a credential, and writes one comment, or as many as GitHub
-needs for the whole answer (ADR-0064).
+needs for the whole answer (ADR-0065).
 
   publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each

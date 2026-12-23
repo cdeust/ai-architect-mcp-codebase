@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Divide the diff a review reads into parts, one for each session (ADR-0064).
+"""Divide the diff a review reads into parts, one for each session (ADR-0065).
 
 `ci_review_input.py` writes the input of a review once, for the whole pull request. A session of Claude reads a bounded
 number of tokens, and a pull request has no size: so the diff is divided, and nothing of it is left out. A part holds

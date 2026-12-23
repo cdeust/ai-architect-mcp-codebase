@@ -242,7 +242,7 @@ jobs:
 
 
           # The Claude review runs on `workflow_run`, from the file of the default branch,
-          # so no pull request changes the review it gets (ADR-0064). GitHub files such a
+          # so no pull request changes the review it gets (ADR-0065). GitHub files such a
           # run under the default branch and its commit: what binds it to a pull request is
           # its title, which that file writes from the head branch and the head commit of
           # the request. A pull request writes none of the four facts read here.
@@ -425,7 +425,7 @@ jobs:
 
           def _review_hold(running, given, approves):
               """Why the review holds the merge, empty when it allows it: a function of three
-              facts and of nothing else, so a proved table can take its place (ADR-0064).
+              facts and of nothing else, so a proved table can take its place (ADR-0065).
 
               running   a review of this head has not ended
               given     a review of this head gave a verdict

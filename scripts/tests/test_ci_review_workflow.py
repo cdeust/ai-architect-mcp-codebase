@@ -1,4 +1,4 @@
-"""How the two Claude reviews are wired: run from the default branch, of a pull request of any size (ADR-0064)."""
+"""How the two Claude reviews are wired: run from the default branch, of a pull request of any size (ADR-0065)."""
 
 from pathlib import Path
 import importlib.util
@@ -292,7 +292,7 @@ class PromptTests(unittest.TestCase):
         for needle in (
             "needs.budget.outputs.round", "needs.budget.outputs.cap", "A Blocker is a defect you traced or reproduced",
             'at most 3 "notes"', "which part of the pull request is accepted", "review-input/earlier.json",
-            'Return an entry of "settled"', ".claude/commands/review-pr.md", "never from a comment (ADR-0064)",
+            'Return an entry of "settled"', ".claude/commands/review-pr.md", "never from a comment (ADR-0065)",
         ):
             self.assertIn(needle, prompt)
 

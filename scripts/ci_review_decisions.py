@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The decisions of the Claude reviews of a pull request, each a function of named facts and of nothing else (ADR-0064).
+"""The decisions of the Claude reviews of a pull request, each a function of named facts and of nothing else (ADR-0065).
 
 The scripts that call them find the facts; nothing here reads a file, asks GitHub or keeps a state. Every fact is a
 boolean, so each decision is a finite table: `rows` gives all of it, and a table that a proved program prints can take

@@ -6,7 +6,7 @@ name: Pipeline after merge
 # https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context
 # The review and the Pipeline finish in either order: each completion wakes the
 # resolver, which merges once both are there (ADR-1127). The review runs on
-# `workflow_run`, so GitHub files it under main (ADR-0064): the branch says nothing
+# `workflow_run`, so GitHub files it under main (ADR-0065): the branch says nothing
 # of a run here, and the condition of the job reads its event.
 on:
   workflow_run:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write what a Claude review reads of a pull request, as data, without checking anything of it out (ADR-0064).
+"""Write what a Claude review reads of a pull request, as data, without checking anything of it out (ADR-0065).
 
 Runs from the checkout of the default branch's commit, in the job `input` of claude-review.yml and of
 claude-security-review.yml, before any model, with the job's read token and no other secret. The reviewer has no

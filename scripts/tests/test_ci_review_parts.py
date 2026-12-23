@@ -1,4 +1,4 @@
-"""A diff of any size is divided into parts, and nothing of it is left out (ADR-0064)."""
+"""A diff of any size is divided into parts, and nothing of it is left out (ADR-0065)."""
 
 from pathlib import Path
 import importlib.util

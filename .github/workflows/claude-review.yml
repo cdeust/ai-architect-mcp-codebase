@@ -1,6 +1,6 @@
 name: PR Review
 
-# The Claude review of a pull request of any size, run from the files of the default branch (ADR-0064).
+# The Claude review of a pull request of any size, run from the files of the default branch (ADR-0065).
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the managed settings, the scripts and the publisher all come from that one commit, on a
 # re-run too. The request that starts it (claude-review-request.yml) is a file of the pull request, so nothing of it
@@ -80,7 +80,7 @@ jobs:
     # `skip` is `false` only for a pull request the budget found and admitted.
     if: needs.budget.outputs.skip == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # finds a hang: a change of 500 files takes seconds (ADR-0064).
+    timeout-minutes: 60 # finds a hang: a change of 500 files takes seconds (ADR-0065).
     permissions:
       contents: read # the checkout, and the commits compared
       pull-requests: read
@@ -139,7 +139,7 @@ jobs:
         part: ${{ fromJSON(needs.input.outputs.parts) }}
     runs-on: ubuntu-24.04
     # The model job reads: its token writes nothing, and the action is given that token, so it asks for no token of
-    # the Claude app. The repository secret has no environment here (ADR-0064, "What differs"): only a file of the
+    # the Claude app. The repository secret has no environment here (ADR-0065, "What differs"): only a file of the
     # default branch reads it in this workflow.
     permissions:
       contents: read
@@ -216,7 +216,7 @@ jobs:
             First answer for each Blocker of review-input/earlier.json. Return an entry of "settled", with its "id" and "why", when the pull request fixes it, or when it was no defect: say what you read that shows it. Leave it out of "settled" while it holds, and do not repeat it in "blockers".
             Then review part.diff, and do not audit again the code it leaves unchanged. Return one entry of "blockers" per new Blocker, with the file and a line the diff adds or changes, numbered as in the pull request's version of that file (the "+" side of its hunk header, or its file under review-input/head/), never the line number of a .diff file. Return at most 3 "notes", one line each. Rate a docstring, comment, wording, naming or test-coverage gap above Note only if it states something false about security or behaviour.
             In "summary", say what you reviewed and which files carry the open Blockers. On the last review, say too which part of the pull request is accepted, so the author can merge it and send the rest to a refinement PR.
-            Return "verdict": "approve" when no Blocker is open, earlier ones included, "block" otherwise. The resolver reads the verdict from this run, never from a comment (ADR-0064).
+            Return "verdict": "approve" when no Blocker is open, earlier ones included, "block" otherwise. The resolver reads the verdict from this run, never from a comment (ADR-0065).
           # No Bash: the managed settings deny it. No comment tool: the job `publish` posts the answer.
           claude_args: |
             --strict-mcp-config

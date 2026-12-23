@@ -22,7 +22,7 @@ def resolver():
 
 
 def review(**changes):
-    """A run of the review as GitHub gives it: the default branch's, with its title as its name (ADR-0064)."""
+    """A run of the review as GitHub gives it: the default branch's, with its title as its name (ADR-0065)."""
     run = {
         "name": f"PR Review feat/x {HEAD}",
         "display_title": f"PR Review feat/x {HEAD}",

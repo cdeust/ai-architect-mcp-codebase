@@ -1,4 +1,4 @@
-# ADR-0064: the Claude reviews run from the default branch, on a pull request of any size
+# ADR-0065: the Claude reviews run from the default branch, on a pull request of any size
 
 **Status:** Accepted
 **Date:** 2026-12-23

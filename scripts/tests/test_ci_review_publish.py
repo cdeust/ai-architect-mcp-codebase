@@ -1,4 +1,4 @@
-"""The publisher of the Claude review: the sum of its parts, its comments, its verdict and its result (ADR-0064)."""
+"""The publisher of the Claude review: the sum of its parts, its comments, its verdict and its result (ADR-0065)."""
 
 from pathlib import Path
 import json

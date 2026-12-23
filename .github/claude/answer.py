@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the answer of a Claude session as a file, for the job of the same run that publishes it (ADR-0064).
+"""Keep the answer of a Claude session as a file, for the job of the same run that publishes it (ADR-0065).
 
 The job that holds the credential of the model writes nothing, so its answer goes to another job. A job output would
 bring it there in one environment variable, and Linux gives a program no variable over 128 KiB (MAX_ARG_STRLEN, 32

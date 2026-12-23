@@ -74,7 +74,7 @@ wins: the prompt was written before the contract, and the repository's own stand
 apply. It never widens what a prompt allows.
 
 1. **The review verdict decides the merge.** The `PR Review` workflow runs from the files of
-   the default branch (ADR-0064) and ends with the step `Verdict approve` or `Verdict block`.
+   the default branch (ADR-0065) and ends with the step `Verdict approve` or `Verdict block`.
    The resolver reads that step, and never a comment: the comments of the review, posted by
    `github-actions[bot]`, are for readers. It merges a pull request whose last verdict covers
    its head, is approve, and whose required checks are green. The review has no size limit: a

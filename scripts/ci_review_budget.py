@@ -3,7 +3,7 @@
 
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
-branch (ADR-0064): the request that started them is a file of the pull request, so nothing of it is believed but the
+branch (ADR-0065): the request that started them is a file of the pull request, so nothing of it is believed but the
 head commit GitHub gives in the event. From that commit this script reads, by the API, the one open pull request of
 this repository whose head it is and whose author the repository trusts (ci_review_runs.py, `pull_of`), then the runs
 of the review that GitHub binds to its branch. It reads metadata only: no content, no comment.

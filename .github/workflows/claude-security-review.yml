@@ -1,7 +1,7 @@
 name: Claude security review
 
 # Advisory security review of a pull request of any size by Claude, on the owner's subscription, run from the files of
-# the default branch (ADR-0064; docs/agent-guidance.md, "CI contract for agents and routines"). Taken from
+# the default branch (ADR-0065; docs/agent-guidance.md, "CI contract for agents and routines"). Taken from
 # cdeust/architect-os (owner decision 2026-12-22); only the documents it cites, and the secret of the repository in
 # place of an environment, differ. It blocks nothing: the resolver of pipeline-post-merge.yml does not name it. The
 # reviewer publishes nothing: it returns JSON, and the job `publish`, without a model or a secret, validates it,
@@ -73,7 +73,7 @@ jobs:
     # `skip` is `false` only for a pull request the budget found and admitted.
     if: needs.budget.outputs.skip == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # finds a hang: a change of 500 files takes seconds (ADR-0064).
+    timeout-minutes: 60 # finds a hang: a change of 500 files takes seconds (ADR-0065).
     permissions:
       contents: read # the checkout, and the commits compared
       pull-requests: read
@@ -119,7 +119,7 @@ jobs:
         part: ${{ fromJSON(needs.input.outputs.parts) }}
     runs-on: ubuntu-24.04
     # The model job reads: its token writes nothing, and the action is given that token, so it asks for no token of
-    # the Claude app. The repository secret has no environment here (ADR-0064, "What differs"): only a file of the
+    # the Claude app. The repository secret has no environment here (ADR-0065, "What differs"): only a file of the
     # default branch reads it in this workflow.
     permissions:
       contents: read

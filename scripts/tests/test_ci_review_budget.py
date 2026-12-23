@@ -1,6 +1,6 @@
 """The Claude review budget: three reviews per PR, counted from the runs of the default branch's file.
 
-Source: ADR-1119, ADR-0064, scripts/ci_review_runs.py and scripts/ci_review_budget.py. The GitHub played here applies
+Source: ADR-1119, ADR-0065, scripts/ci_review_runs.py and scripts/ci_review_budget.py. The GitHub played here applies
 the `--jq` filters of the scripts with jq, and the filters of a search as the API documents them.
 """
 

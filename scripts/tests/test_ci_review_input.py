@@ -1,4 +1,4 @@
-"""What a review reads of a pull request of any size, written from real commits (ADR-0064)."""
+"""What a review reads of a pull request of any size, written from real commits (ADR-0065)."""
 
 from pathlib import Path
 import json

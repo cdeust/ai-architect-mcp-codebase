@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show a reviewer every line a pull request changes, and name each file whose lines are not shown (ADR-0064).
+"""Show a reviewer every line a pull request changes, and name each file whose lines are not shown (ADR-0065).
 
 Git shows no line of a file it takes for binary, and one NUL byte among the first 8,000 makes it take a script for one.
 An author would so hide a change with one byte. Here, such a file is

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the commits of a pull request with git, without checking anything of them out (ADR-0064).
+"""Read the commits of a pull request with git, without checking anything of them out (ADR-0065).
 
 GitHub presents no diff over 300 files or 20,000 lines, and gives the content of one file for each request of the
 thousand a job may make in an hour. So git reads the change: the commits compared are fetched without their history

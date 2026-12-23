@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the answer of the Claude review on its pull request, and say its verdict to the workflow (ADR-0064).
+"""Publish the answer of the Claude review on its pull request, and say its verdict to the workflow (ADR-0065).
 
 Runs in the job `Claude review verdict` of .github/workflows/claude-review.yml, after the review, with no model and no
 secret but the job's token, from the files of the default branch's commit. The reviewer posts nothing itself: each

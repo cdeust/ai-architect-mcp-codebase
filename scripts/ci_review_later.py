@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find what a later review of a pull request starts from, and what is left for it to read (ADR-0064, ADR-1119).
+"""Find what a later review of a pull request starts from, and what is left for it to read (ADR-0065, ADR-1119).
 
 A review starts from the last one that gave a result (ci_review_earlier.py): the commit it read, what it was shown of
 each file, and the Blockers it left open. The reviews are those the budget counted, the newest first (REVIEWS). One

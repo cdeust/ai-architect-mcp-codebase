@@ -1,4 +1,4 @@
-"""The answer of a session goes to the job that publishes it as a file, whole whatever its size (ADR-0064)."""
+"""The answer of a session goes to the job that publishes it as a file, whole whatever its size (ADR-0065)."""
 
 from contextlib import redirect_stdout
 from io import StringIO

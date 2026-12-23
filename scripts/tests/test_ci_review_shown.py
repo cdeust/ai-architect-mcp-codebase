@@ -1,4 +1,4 @@
-"""No file of a pull request is kept from its reviewer without being named (ADR-0064)."""
+"""No file of a pull request is kept from its reviewer without being named (ADR-0065)."""
 
 from pathlib import Path
 import sys
