@@ -1,4 +1,4 @@
-"""What lets a pull request merge: the review of its head, or a low-risk dependency update; what it touches; and
+"""What lets a pull request merge beside its review (ci_review_gate.py): a low-risk dependency update; what it touches; and
 whether the decisions that it would give main were judged.
 
 The resolver (ci_resolver.py) asks these questions with its own client, from the files of the default branch.
@@ -20,73 +20,6 @@ from proof_inputs import LIST, WORKFLOW as PROOF, surface_of
 
 # What a table answers of a row that is evidence.
 COUNTS = "counts"
-
-
-def _ran_the_review(run, prefix, api):
-    """True when this run's `Claude review` job executed the `PR Review` step."""
-    jobs = api.records(f"{prefix}/actions/runs/{run['id']}/jobs", "jobs")
-    return any(
-        job.get("name") == "Claude review"
-        and any(
-            step.get("name") == "PR Review" and step.get("conclusion") == "success"
-            for step in job.get("steps") or []
-        )
-        for job in jobs
-    )
-
-
-def _review_approves(number, head, repository, api):
-    """The Claude review of this exact head decides the merge (ADR-1121).
-
-    A verdict counts only when its comment links the run id of a claude-review.yml
-    run of this head whose `PR Review` step succeeded. A review of an older head
-    links another run, and a run that skipped the review (past the cap) has no
-    such step, so neither can approve a newer head. The latest verdict wins.
-    """
-    prefix = f"/repos/{repository}"
-
-    def counts(run):
-        weight = decide(
-            "merge_gate",
-            "review_run",
-            same_head=run.get("head_sha") == head,
-            succeeded=run.get("conclusion") == "success",
-            reviewed=lambda: _ran_the_review(run, prefix, api),
-        )
-        return weight == COUNTS
-
-    path = f"{prefix}/actions/workflows/claude-review.yml/runs?head_sha={head}"
-    links = [f"/actions/runs/{run['id']}" for run in api.records(path, "workflow_runs") if counts(run)]
-    verdicts = []
-
-    def some_verdict():
-        for comment in api.records(f"{prefix}/issues/{number}/comments"):
-            verdicts.extend(_verdict_of(comment, links))
-        return bool(verdicts)
-
-    step(
-        "merge_gate",
-        "posted_review",
-        some_review=bool(links),
-        some_verdict=some_verdict,
-        latest_approves=lambda: max(verdicts)[1] == "approve",
-    )
-
-
-def _verdict_of(comment, links):
-    """The verdict of a comment of the review with its date, when the comment counts."""
-    user = comment.get("user") or {}
-    body = comment.get("body") or ""
-    found = re.findall(r"^Verdict: (approve|block)\s*$", body, re.M)
-    weight = decide(
-        "merge_gate",
-        "comment",
-        by_claude=user.get("login") == "claude[bot]",
-        by_a_bot=user.get("type") == "Bot",
-        of_a_review=any(re.search(re.escape(link) + r"(?!\d)", body) for link in links),
-        has_a_verdict=bool(found),
-    )
-    return [(comment["updated_at"], found[-1])] if weight == COUNTS else []
 
 
 def _judged(run, repository, git):

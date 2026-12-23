@@ -50,6 +50,23 @@ class Git:
             "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{self.TIP}", head
         )
 
+    def start(self, head):
+        """Where the diff of a pull request into main starts: the commit its head left main at."""
+        self.fetch(head)
+        return self.run("merge-base", self.TIP, head).stdout.decode().strip()
+
+    def changed(self, tree):
+        """The path of each file that differs between main and a tree, by its content or its mode; a
+        file that moves differs at both places."""
+        names = self.run("diff-tree", "-r", "-z", "--name-only", "--no-renames", self.TIP, tree).stdout
+        return [name.decode("utf-8", errors="surrogateescape") for name in names.split(b"\0")[:-1]]
+
+    def content(self, tree, path):
+        """What a file holds in a tree, None when it is not there."""
+        done = self.run("ls-tree", "-z", "--object-only", tree, "--", path)
+        blob = done.stdout.decode().rstrip("\0")
+        return self.run("cat-file", "blob", blob).stdout if blob else None
+
     def merged(self, head):
         """The tree of the merge of a head into main as it is now, None when they conflict: the one
         the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed

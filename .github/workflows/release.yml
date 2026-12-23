@@ -837,14 +837,16 @@ jobs:
           fi
           URL="https://registry.modelcontextprotocol.io/v0/servers?search=ai-architect-mcp-codebase"
           LATEST_PY='
-          import json, sys
+          import json, re, sys
           try:
               servers = json.load(open(sys.argv[1]))["servers"]
-              print(next(
+              version = next(
                   s["server"]["version"] for s in servers
                   if s["server"]["name"] == "io.github.cdeust/ai-architect-mcp-codebase"
                   and s["_meta"]["io.modelcontextprotocol.registry/official"]["isLatest"]
-              ))
+              )
+              # What the registry says is quoted in the log, where a line that starts with `::` is a command.
+              print(version if re.fullmatch(r"[0-9A-Za-z.+-]+", version) else "unreadable")
           except (OSError, ValueError, KeyError, TypeError, StopIteration):
               pass
           '

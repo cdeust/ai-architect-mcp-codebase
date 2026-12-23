@@ -29,6 +29,7 @@ from proved_commits import (  # noqa: E402
     TABLE,
     Commits,
     changed,
+    git,
 )
 from proved_commits import REPOSITORY as REPO  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
@@ -41,6 +42,7 @@ DECIDES = (RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, WORKFLOW)
 STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
 MERGED = "c" * 40
+BRANCH = "of-the-pull-request"
 PIPELINE, REVIEW = 5, 6
 JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
     f"{kind} ({system})"
@@ -57,14 +59,24 @@ def pipeline(commits):
     return {
         "id": PIPELINE, "run_attempt": 1, "name": "Pipeline", "path": ".github/workflows/pipeline.yml",
         "event": "pull_request", "status": "completed", "conclusion": "success", "head_sha": commits.head,
-        "head_branch": "of-the-pull-request", "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
+        "head_branch": BRANCH, "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
         "referenced_workflows": commits.kept,
+    }  # fmt: skip
+
+
+def review(commits):
+    """The run of claude-review.yml that read this head."""
+    title = f"PR Review {BRANCH} {commits.head}"
+    return {
+        "id": REVIEW, "run_attempt": 1, "name": title, "display_title": title, "event": "workflow_run",
+        "path": ".github/workflows/claude-review.yml", "status": "completed", "conclusion": "success",
+        "head_branch": "main", "head_sha": "f" * 40, "run_started_at": "2026-12-23T00:00:00Z",
     }  # fmt: skip
 
 
 class FakeGitHub:
     """One repository whose pull request 7 passed its Pipeline and has the verdict of its review, or no review. Main
-    moves once GitHub is asked for the comments."""
+    moves once GitHub is asked for the reviews."""
 
     token = "the token of the resolver"
 
@@ -74,20 +86,19 @@ class FakeGitHub:
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
             "user": {"login": "someone", "type": "User"},
-            "head": {**side, "sha": commits.head}, "base": {**side, "ref": "main"},
+            "head": {**side, "sha": commits.head, "ref": BRANCH}, "base": {**side, "ref": "main"},
         }  # fmt: skip
 
     def records(self, path, key=None):
-        if path.endswith("/comments"):
+        if path.endswith("/actions/artifacts?name=claude-review-of-7"):
             self.commits.move()
-            body = f"https://github.com/{REPO}/actions/runs/{REVIEW}\n\nVerdict: approve\n"
-            by_claude = {"login": "claude[bot]", "type": "Bot"}
-            return [{"user": by_claude, "body": body, "updated_at": "2026-12-23T00:00:00Z"}]
+            return [{"workflow_run": {"id": REVIEW}}] if self.reviewed else []
+        if "/workflows/claude-review-request.yml/runs" in path:
+            return []
         if f"/actions/runs/{REVIEW}/jobs" in path:
-            return [{"name": "Claude review", "steps": [{"name": "PR Review", "conclusion": "success"}]}]
-        if "/workflows/claude-review.yml/runs" in path:
-            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success"}
-            return [run] if self.reviewed else []
+            left = git(self.commits.bare, "merge-base", "main", self.commits.head)
+            approves = [{"name": "Verdict approve", "conclusion": "success"}]
+            return [{"name": f"Claude review verdict of the diff from {left}", "run_attempt": 1, "steps": approves}]
         ended = {"status": "completed", "conclusion": "success"}
         of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
         return [{"id": number, "name": name, **of, **ended} for number, name in enumerate(JOBS, start=1)]
@@ -97,6 +108,8 @@ class FakeGitHub:
             return self.merge(path, body)
         if path.endswith(f"/actions/runs/{PIPELINE}"):
             return pipeline(self.commits)
+        if path.endswith(f"/actions/runs/{REVIEW}"):
+            return review(self.commits)
         if path.endswith("/pulls/7"):
             return self.pull
         raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
@@ -108,12 +121,13 @@ class FakeGitHub:
 
 
 class Resolved(unittest.TestCase):
-    """What the resolver did with these commits."""
+    """What the resolver did with these commits. Most files that decide also judge pull requests, whose change the owner
+    merges: that hold has its own tests (test_ci_review_judges.py) and is left out here."""
 
     def resolve(self, commits, reviewed=True):
         api = FakeGitHub(commits, reviewed)
         event = {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
-        with commits.served():
+        with commits.served(), mock.patch.object(ci_resolver, "judges_unchanged"):
             return api, ci_resolver.resolve(event, REPO, api)
 
     def merges(self, **history):

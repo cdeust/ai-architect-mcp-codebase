@@ -1,0 +1,85 @@
+-- The resolver gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.review_hold.specs use
+    attempt_name, hold_name, judge_hold, judge_hold_cells, judge_hold_of, judge_hold_section,
+    judges_name, passed_over, passed_over_cells, passed_over_of, passed_over_section, review_hold,
+    review_hold_cells, review_hold_of, review_hold_section, table
+from Rattle.review_hold.types use
+    Attempt, Awaited, Blocked, Conflicting, Counted, Free, Hold, Jobs, Judges, Merge, Moved,
+    OfTheOwner, OthersBlock, PassedOver, Reviews, Running, Unanswered, Unchanged, Unmade
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+attempt_name_fits : (it : Attempt) → is_in_line (attempt_name it) ≡ true
+attempt_name_fits PassedOver = refl
+attempt_name_fits Counted = refl
+
+hold_name_fits : (it : Hold) → is_in_line (hold_name it) ≡ true
+hold_name_fits Free = refl
+hold_name_fits Awaited = refl
+hold_name_fits Running = refl
+hold_name_fits Unmade = refl
+hold_name_fits Unanswered = refl
+hold_name_fits Moved = refl
+hold_name_fits Blocked = refl
+hold_name_fits OthersBlock = refl
+
+judges_name_fits : (it : Judges) → is_in_line (judges_name it) ≡ true
+judges_name_fits Unchanged = refl
+judges_name_fits Conflicting = refl
+judges_name_fits OfTheOwner = refl
+
+passed_over_fits : Fits passed_over_section
+passed_over_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      attempt_name_fits (passed_over (passed_over_of cells)))
+
+review_hold_fits : Fits review_hold_section
+review_hold_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      hold_name_fits (review_hold (review_hold_of cells)))
+
+judge_hold_fits : Fits judge_hold_section
+judge_hold_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      judges_name_fits (judge_hold (judge_hold_of cells)))
+
+pub reads_passed_over : (it : Jobs)
+    → read passed_over_section.name (passed_over_cells it) table
+      ≡ some (attempt_name (passed_over it))
+reads_passed_over it =
+    reads_back
+      []
+      passed_over_section
+      [ review_hold_section, judge_hold_section ]
+      (passed_over_cells it)
+      tt
+      passed_over_fits refl
+
+pub reads_review_hold : (it : Reviews)
+    → read review_hold_section.name (review_hold_cells it) table
+      ≡ some (hold_name (review_hold it))
+reads_review_hold it =
+    reads_back
+      [ passed_over_section ]
+      review_hold_section
+      [ judge_hold_section ]
+      (review_hold_cells it)
+      ((refl, passed_over_fits), tt)
+      review_hold_fits refl
+
+pub reads_judge_hold : (it : Merge)
+    → read judge_hold_section.name (judge_hold_cells it) table
+      ≡ some (judges_name (judge_hold it))
+reads_judge_hold it =
+    reads_back
+      [ passed_over_section, review_hold_section ]
+      judge_hold_section
+      []
+      (judge_hold_cells it)
+      ((refl, passed_over_fits), ((refl, review_hold_fits), tt))
+      judge_hold_fits refl

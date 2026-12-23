@@ -23,7 +23,6 @@ WORDS = {
     },
     ("tested_run", "wake"): {
         "refuse_not_successful": "source review did not complete successfully",
-        "refuse_other_repository": "source head repository differs",
         "hold_no_pipeline": "merge held: Pipeline has not succeeded on this head",
     },
     ("tested_run", "job"): {
@@ -44,10 +43,20 @@ WORDS = {
         "refuse_title_holds": "PR title holds merge",
         "refuse_label_holds": "PR label holds merge",
     },
-    ("merge_gate", "posted_review"): {
-        "hold_no_review": "merge held: no Claude review ran on this head",
-        "hold_no_verdict": "merge held: Claude has not posted a verdict on this head",
+    ("review_hold", "review_hold"): {
+        "hold_awaited": "merge held: the last request for a Claude review of this head has no review yet, "
+        "run it again if none starts",
+        "hold_running": "merge held: a Claude review of this head has not ended",
+        "hold_unmade": "merge held: no Claude review ran on this head",
+        "hold_unanswered": "merge held: the last Claude review of this head gave no verdict, run it again",
+        "hold_moved": "merge held: the last Claude review of this head read it from another base, run it again",
         "hold_blocked": "merge held: Claude review verdict is block",
+        "hold_others": "merge held: a Claude review of another head of this pull request was made since the last one "
+        "of this head and does not approve; the label claude-rereview asks for one that is given it",
+    },
+    ("review_hold", "judge_hold"): {
+        "hold_conflict": "merge held: this head and main conflict, merge main into the branch",
+        "hold_owner": "merge held: the PR changes what judges pull requests, and the owner merges it by hand: {about}",
     },
     ("merge_gate", "together"): {
         "hold_unread": "merge held: what this pull request would give main could not be read ({about}). "

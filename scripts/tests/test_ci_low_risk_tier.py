@@ -5,7 +5,9 @@ import base64
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
@@ -45,7 +47,16 @@ def pull(login="dependabot[bot]", kind="Bot"):
         "title": "deps: bump x",
         "labels": [],
         "user": {"login": login, "type": kind},
+        "created_at": "2026-12-01T00:00:00Z",
+        "head": {"ref": "dependabot/cargo/x-1.2.3", "sha": HEAD, "repo": {"full_name": REPO}},
+        "base": {"ref": "main", "repo": {"full_name": REPO}},
     }
+
+
+def merging(*changed):
+    """The resolver, where the merge of the head into main changes these files."""
+    git = SimpleNamespace(merged=lambda head: "a tree", changed=lambda tree: list(changed))
+    return mock.patch.object(ci_resolver, "Git", lambda folder, repository, token: git)
 
 
 class FakeApi:
@@ -63,7 +74,7 @@ class FakeApi:
                 name if isinstance(name, dict) else {"filename": name}
                 for name in self.files
             ]
-        return []  # no review run, no comment: the reviewed path holds
+        return []  # no review run: the reviewed path holds
 
     def request(self, method, path, body=None):
         if (method, path) == ("GET", f"/repos/{REPO}/contents/ci.json"):
@@ -72,6 +83,8 @@ class FakeApi:
         if path == "/graphql":
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        if (method, path) == ("GET", f"/repos/{REPO}/pulls/7"):
+            return pull()
         if method == "GET":
             raise ci_resolver.PostMergeError(f"GitHub {method} {path}: HTTP 404")
         self.puts.append((method, path, body))
@@ -139,11 +152,20 @@ class LowRiskTierTests(unittest.TestCase):
 
     def test_a_low_risk_pr_merges_without_a_review(self):
         api = FakeApi([commit()], ("Cargo.lock",))
-        merge = resolver()["_merge_open_pr"]
-        self.assertEqual(merge(pull(), api.run, api, REPO), "c" * 40)
+        with merging("Cargo.lock"):
+            self.assertEqual(ci_resolver._merge_open_pr(pull(), api.run, api, REPO), "c" * 40)
         self.assertEqual(
             api.puts, [("PUT", f"/repos/{REPO}/pulls/7/merge", {"sha": HEAD, "merge_method": "squash"})]
         )
+
+    def test_a_low_risk_pr_whose_merge_changes_a_judge_is_held(self):
+        # A manifest that main moved, for one: the merge writes where main has it now.
+        api = FakeApi([commit()], ("Cargo.lock",))
+        with merging("Cargo.lock", "scripts/ci_review_x.py"):
+            with self.assertRaises(ci_resolver.Held) as caught:
+                ci_resolver._merge_open_pr(pull(), api.run, api, REPO)
+        self.assertIn('by hand: "scripts/ci_review_x.py"', str(caught.exception))
+        self.assertEqual(api.puts, [])
 
     def test_any_other_pr_still_needs_the_review(self):
         ns = resolver()

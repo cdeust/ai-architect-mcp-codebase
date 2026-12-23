@@ -77,12 +77,11 @@ pub fn run(it: Run) -> Step
 /// The review whose end woke the resolver, in place of the run that tested.
 #[derive(Clone, Copy)]
 pub struct Wake {
-    of_the_review: bool,
-    by_pull_request: bool,
+    /// It is one of the default branch's file, and its title names a head: GitHub says so.
+    of_a_review: bool,
     completed: bool,
     succeeded: bool,
-    of_this_repository: bool,
-    /// Some run of the pipeline succeeded on its head.
+    /// Some run of the pipeline succeeded on the head that is to be merged.
     pipeline_succeeded: bool,
 }
 
@@ -90,11 +89,8 @@ pub struct Wake {
 pub fn wake(it: Wake) -> Step
     ensures { result ≡ specs.wake it }
 {
-    if !it.of_the_review || !it.by_pull_request || !it.completed || !it.succeeded {
+    if !it.of_a_review || !it.completed || !it.succeeded {
         return Step::NotSuccessful;
-    }
-    if !it.of_this_repository {
-        return Step::OtherRepository;
     }
     if it.pipeline_succeeded { Step::Pass } else { Step::NoPipeline }
 }
@@ -262,7 +258,7 @@ struct WakeTable;
 impl Decision for WakeTable {
     ghost name = { specs.wake_section.name };
     ghost title = { specs.wake_section.title };
-    ghost columns = { 6 };
+    ghost columns = { 4 };
     ghost answer = { specs.wake_answer };
 
     #[total]
@@ -272,23 +268,21 @@ impl Decision for WakeTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_the_review\tby_pull_request\tcompleted\tsucceeded\tof_this_repository\tpipeline_succeeded\tanswer"
+        "of_a_review\tcompleted\tsucceeded\tpipeline_succeeded\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        6
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         step_name(wake(Wake {
-            of_the_review: cells[0],
-            by_pull_request: cells[1],
-            completed: cells[2],
-            succeeded: cells[3],
-            of_this_repository: cells[4],
-            pipeline_succeeded: cells[5],
+            of_a_review: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+            pipeline_succeeded: cells[3],
         }))
     }
 }

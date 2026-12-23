@@ -68,9 +68,9 @@ ANSWERS = [(*place, answer) for place in WORDS for answer in WORDS[place]]
 class HeldMergeTests(unittest.TestCase):
     def test_a_waiting_merge_is_green_and_writes_no_output(self):
         waits = [place for place in ANSWERS if place[2].startswith("hold_")]
-        # The merges that wait: for the Pipeline, a newer head, a review, its verdict, an approval, or for a run with
-        # main (its three reasons).
-        self.assertEqual(len(waits), 8)
+        # The merges that wait: for the Pipeline, for a newer head, for a review and its verdict (seven reasons), for a
+        # merge without conflict, for the owner, or for a run with main (three reasons).
+        self.assertEqual(len(waits), 14)
         for place in waits:
             with self.subTest(place=place):
                 held = stopped(*place, about="x")
@@ -94,12 +94,6 @@ class HeldMergeTests(unittest.TestCase):
                 answers = {answer for _, answer in section_of(*place).lines}
                 self.assertEqual(answers, {"pass", *words})
 
-    def test_a_path_in_the_reason_cannot_start_a_workflow_command(self):
-        about = "a%\n::add-mask::b:3"
-        code, out, _, _ = run_main(stopped("merge_gate", "together", "hold_stale", about))
-        self.assertEqual((code, out.count("\n")), (0, 1))
-        self.assertIn("a%25%0A::add-mask::b:3", out)
-
     def test_any_other_error_still_fails(self):
         for error in (PostMergeError("GitHub did not confirm a completed merge"), LookupError("no line"), OSError("x")):
             with self.subTest(error=error):
@@ -107,6 +101,15 @@ class HeldMergeTests(unittest.TestCase):
                 code, _, err, outputs = run_main(error)
                 self.assertEqual((code, outputs), (1, ""))
                 self.assertIn(f"post-merge: {error}", err)
+
+    def test_a_reason_is_one_line_of_the_log_whatever_it_quotes(self):
+        # A line that starts with `::` is a command of the runner, on either stream.
+        quoted = "a\n::set-output name=run_tests::true\r\n::add-mask::b%0A"
+        said = "a%0A::set-output name=run_tests::true%0D%0A::add-mask::b%250A"
+        _, out, _, _ = run_main(Held(f"merge held: {quoted}"))
+        self.assertEqual(out, f"::notice title=Merge not made::merge held: {said}\n")
+        _, _, err, _ = run_main(PostMergeError(quoted))
+        self.assertEqual(err, f"post-merge: {said}\n")
 
     def test_a_merge_still_writes_its_outputs(self):
         result = {

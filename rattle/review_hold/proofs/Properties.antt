@@ -1,0 +1,32 @@
+-- What the holds on a merge guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.review_hold.specs use judge_hold, passed_over, review_hold
+from Rattle.review_hold.types use Awaited, Free, Jobs, Merge, PassedOver, Reviews, Unchanged
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- An attempt is passed over only when its budget said so: one that failed is a review without a verdict.
+pub failure_is_counted : (it : Jobs)
+    → passed_over it ≡ PassedOver
+    → (it.budget_skipped ≡ true) ⊎ ((it.budget_ended_well ≡ true) × (it.input_skipped ≡ true))
+failure_is_counted it is = grind_qf
+
+-- No answer of an older review stands in for one that was asked for since and that no run has answered.
+pub awaited_holds : (it : Reviews)
+    → it.awaited ≡ true
+    → review_hold it ≡ Awaited
+awaited_holds it is = grind_qf
+
+-- The merge is free only when every review that decides for the head has ended, is of this change, and approves it.
+pub free_is_approved : (it : Reviews)
+    → review_hold it ≡ Free
+    → (it.awaited ≡ false) × (it.running ≡ false) × (it.made ≡ true) × (it.answered ≡ true) × (it.same_base ≡ true)
+      × (it.approves ≡ true) × (it.others_approve ≡ true)
+free_is_approved it is = grind_qf
+
+-- No approval lets a change of the judges through: it is free only when the merge is made and leaves them as they are.
+pub judges_stay : (it : Merge)
+    → judge_hold it ≡ Unchanged
+    → (it.merges ≡ true) × (it.brings_judges ≡ false)
+judges_stay it is = grind_qf

@@ -25,13 +25,9 @@ run it =
 
 abbrev pub wake : Wake → Step
 wake it =
-    cond it.of_the_review
-      (cond it.by_pull_request (cond it.completed (cond it.succeeded of_success NotSuccessful) NotSuccessful)
-        NotSuccessful)
-      NotSuccessful where
-  of_success : Step
-  of_success =
-      cond it.of_this_repository (cond it.pipeline_succeeded Pass NoPipeline) OtherRepository
+    cond it.of_a_review
+      (cond it.completed (cond it.succeeded (cond it.pipeline_succeeded Pass NoPipeline) NotSuccessful) NotSuccessful)
+      NotSuccessful
 
 abbrev pub matrices : Matrices → Systems
 matrices it =
@@ -169,18 +165,14 @@ run_section = record {
 }
 
 abbrev pub wake_cells : Wake → List Bool
-wake_cells it =
-    [ it.of_the_review, it.by_pull_request, it.completed, it.succeeded, it.of_this_repository,
-      it.pipeline_succeeded ]
+wake_cells it = [ it.of_a_review, it.completed, it.succeeded, it.pipeline_succeeded ]
 
 abbrev pub wake_of : (cells : List Bool) → Wake
 wake_of cells = record {
-  of_the_review = get_or cells 0 false;
-  by_pull_request = get_or cells 1 false;
-  completed = get_or cells 2 false;
-  succeeded = get_or cells 3 false;
-  of_this_repository = get_or cells 4 false;
-  pipeline_succeeded = get_or cells 5 false;
+  of_a_review = get_or cells 0 false;
+  completed = get_or cells 1 false;
+  succeeded = get_or cells 2 false;
+  pipeline_succeeded = get_or cells 3 false;
 }
 
 abbrev pub wake_answer : (cells : List Bool) → List ℕ
@@ -189,8 +181,8 @@ wake_answer cells = step_name (wake (wake_of cells))
 abbrev pub wake_section : Section
 wake_section = record {
   name = ascii "wake\t";
-  title = ascii "of_the_review\tby_pull_request\tcompleted\tsucceeded\tof_this_repository\tpipeline_succeeded\tanswer";
-  columns = 6;
+  title = ascii "of_a_review\tcompleted\tsucceeded\tpipeline_succeeded\tanswer";
+  columns = 4;
   answer = wake_answer;
 }
 

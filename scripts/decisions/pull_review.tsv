@@ -1,0 +1,176 @@
+admission	pull_found	budget_left	asked_again	head_reviewed	answer
+admission	0	0	0	0	no pull request
+admission	0	0	0	1	no pull request
+admission	0	0	1	0	no pull request
+admission	0	0	1	1	no pull request
+admission	0	1	0	0	no pull request
+admission	0	1	0	1	no pull request
+admission	0	1	1	0	no pull request
+admission	0	1	1	1	no pull request
+admission	1	0	0	0	budget spent
+admission	1	0	0	1	budget spent
+admission	1	0	1	0	budget spent
+admission	1	0	1	1	budget spent
+admission	1	1	0	0	review
+admission	1	1	0	1	head reviewed
+admission	1	1	1	0	review
+admission	1	1	1	1	review
+standing	taken_up	readable	loss_told	answer
+standing	0	0	0	lost
+standing	0	0	1	taken
+standing	0	1	0	open
+standing	0	1	1	open
+standing	1	0	0	taken
+standing	1	0	1	taken
+standing	1	1	0	taken
+standing	1	1	1	taken
+scope	result_whole	results_known	pushed_known	pushed_shown	head_moved	answer
+scope	0	0	0	0	0	whole
+scope	0	0	0	0	1	whole
+scope	0	0	0	1	0	whole
+scope	0	0	0	1	1	whole
+scope	0	0	1	0	0	whole
+scope	0	0	1	0	1	whole
+scope	0	0	1	1	0	whole
+scope	0	0	1	1	1	whole
+scope	0	1	0	0	0	whole
+scope	0	1	0	0	1	whole
+scope	0	1	0	1	0	whole
+scope	0	1	0	1	1	whole
+scope	0	1	1	0	0	whole
+scope	0	1	1	0	1	whole
+scope	0	1	1	1	0	whole
+scope	0	1	1	1	1	whole
+scope	1	0	0	0	0	whole
+scope	1	0	0	0	1	whole
+scope	1	0	0	1	0	whole
+scope	1	0	0	1	1	whole
+scope	1	0	1	0	0	whole
+scope	1	0	1	0	1	whole
+scope	1	0	1	1	0	whole
+scope	1	0	1	1	1	whole
+scope	1	1	0	0	0	whole
+scope	1	1	0	0	1	whole
+scope	1	1	0	1	0	whole
+scope	1	1	0	1	1	whole
+scope	1	1	1	0	0	whole
+scope	1	1	1	0	1	whole
+scope	1	1	1	1	0	whole
+scope	1	1	1	1	1	since
+reading	before_shown	same_change	same_base	modified_since	pushed_shown	answer
+reading	0	0	0	0	0	whole
+reading	0	0	0	0	1	whole
+reading	0	0	0	1	0	whole
+reading	0	0	0	1	1	whole
+reading	0	0	1	0	0	whole
+reading	0	0	1	0	1	whole
+reading	0	0	1	1	0	whole
+reading	0	0	1	1	1	whole
+reading	0	1	0	0	0	whole
+reading	0	1	0	0	1	whole
+reading	0	1	0	1	0	whole
+reading	0	1	0	1	1	whole
+reading	0	1	1	0	0	whole
+reading	0	1	1	0	1	whole
+reading	0	1	1	1	0	whole
+reading	0	1	1	1	1	whole
+reading	1	0	0	0	0	whole
+reading	1	0	0	0	1	whole
+reading	1	0	0	1	0	whole
+reading	1	0	0	1	1	whole
+reading	1	0	1	0	0	whole
+reading	1	0	1	0	1	whole
+reading	1	0	1	1	0	whole
+reading	1	0	1	1	1	pushed
+reading	1	1	0	0	0	read
+reading	1	1	0	0	1	read
+reading	1	1	0	1	0	read
+reading	1	1	0	1	1	read
+reading	1	1	1	0	0	read
+reading	1	1	1	0	1	read
+reading	1	1	1	1	0	read
+reading	1	1	1	1	1	read
+seen	given_whole	lines_shown	answer
+seen	0	0	yes
+seen	0	1	yes
+seen	1	0	no
+seen	1	1	yes
+display	known_type	readable	removed	answer
+display	0	0	0	cut
+display	0	0	1	named
+display	0	1	0	shown
+display	0	1	1	shown
+display	1	0	0	named
+display	1	0	1	named
+display	1	1	0	named
+display	1	1	1	named
+complete	lists_agree	files_shown	controls_found	answer
+complete	0	0	0	no
+complete	0	0	1	no
+complete	0	1	0	no
+complete	0	1	1	no
+complete	1	0	0	no
+complete	1	0	1	no
+complete	1	1	0	yes
+complete	1	1	1	no
+verdict	input_complete	results_known	all_answered	all_approve	blocker_open	answer
+verdict	0	0	0	0	0	block
+verdict	0	0	0	0	1	block
+verdict	0	0	0	1	0	block
+verdict	0	0	0	1	1	block
+verdict	0	0	1	0	0	block
+verdict	0	0	1	0	1	block
+verdict	0	0	1	1	0	block
+verdict	0	0	1	1	1	block
+verdict	0	1	0	0	0	block
+verdict	0	1	0	0	1	block
+verdict	0	1	0	1	0	block
+verdict	0	1	0	1	1	block
+verdict	0	1	1	0	0	block
+verdict	0	1	1	0	1	block
+verdict	0	1	1	1	0	block
+verdict	0	1	1	1	1	block
+verdict	1	0	0	0	0	block
+verdict	1	0	0	0	1	block
+verdict	1	0	0	1	0	block
+verdict	1	0	0	1	1	block
+verdict	1	0	1	0	0	block
+verdict	1	0	1	0	1	block
+verdict	1	0	1	1	0	block
+verdict	1	0	1	1	1	block
+verdict	1	1	0	0	0	none
+verdict	1	1	0	0	1	none
+verdict	1	1	0	1	0	none
+verdict	1	1	0	1	1	none
+verdict	1	1	1	0	0	block
+verdict	1	1	1	0	1	block
+verdict	1	1	1	1	0	approve
+verdict	1	1	1	1	1	block
+explained	approves	names_blocker	earlier_open	answer
+explained	0	0	0	no
+explained	0	0	1	yes
+explained	0	1	0	yes
+explained	0	1	1	yes
+explained	1	0	0	yes
+explained	1	0	1	yes
+explained	1	1	0	yes
+explained	1	1	1	yes
+resumable	input_complete	all_answered	all_explained	answer
+resumable	0	0	0	no
+resumable	0	0	1	no
+resumable	0	1	0	no
+resumable	0	1	1	no
+resumable	1	0	0	no
+resumable	1	0	1	no
+resumable	1	1	0	no
+resumable	1	1	1	yes
+loss_carried	results_known	loss_said	answer
+loss_carried	0	0	yes
+loss_carried	0	1	no
+loss_carried	1	0	no
+loss_carried	1	1	no
+leaves	looked_for	left_before	answer
+leaves	0	0	no
+leaves	0	1	no
+leaves	1	0	yes
+leaves	1	1	no

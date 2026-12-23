@@ -1,0 +1,483 @@
+-- What the Claude reviews of a pull request read, say and leave to the next one.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.pull_review.types use
+    Account, Admission, Again, Answer, Answers, Approve, Block, Bytes, Carried, Change, Complete,
+    Cut, Display, Earlier, Ended, Explained, Given, Input, Kept, Last, Left, Loss, Lost, Memory,
+    Named, Naming, NoPull, Open, Partial, Pushed, Read, Reading, Recorded, Request, Restarted,
+    Resumable, Resumption, Review, Reviewed, Scope, Settled, Showing, Shown, Silent, Since, Spent,
+    Standing, Taken, Telling, Trace, Unexplained, Unrecorded, Verdict, Whole
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub admission : Request → Admission
+admission it =
+    cond it.pull_found
+      (cond it.budget_left (cond it.head_reviewed (cond it.asked_again Review Reviewed) Review) Spent)
+      NoPull
+
+abbrev pub standing : Earlier → Standing
+standing it = cond it.taken_up Taken (cond it.readable Open (cond it.loss_told Taken Lost))
+
+abbrev pub scope : Last → Scope
+scope it =
+    cond it.result_whole
+      (cond it.results_known
+        (cond it.pushed_known (cond it.pushed_shown (cond it.head_moved Since Again) Again) Again)
+        Again)
+      Again
+
+abbrev pub reading : Change → Reading
+reading it =
+    cond it.before_shown
+      (cond it.same_change Read
+        (cond it.same_base (cond it.modified_since (cond it.pushed_shown Pushed Whole) Whole) Whole))
+      Whole
+
+abbrev pub seen : Showing → Memory
+seen it = cond it.lines_shown Recorded (cond it.given_whole Unrecorded Recorded)
+
+abbrev pub display : Bytes → Display
+display it = cond it.known_type Named (cond it.readable Shown (cond it.removed Named Cut))
+
+abbrev pub complete : Given → Input
+complete it = cond it.lists_agree (cond it.files_shown (cond it.controls_found Partial Complete) Partial) Partial
+
+abbrev pub verdict : Answers → Verdict
+verdict it =
+    cond it.input_complete
+      (cond it.results_known
+        (cond it.all_answered (cond it.all_approve (cond it.blocker_open Block Approve) Block) Silent)
+        Block)
+      Block
+
+abbrev pub explained : Answer → Account
+explained it =
+    cond it.approves Explained (cond it.names_blocker Explained (cond it.earlier_open Explained Unexplained))
+
+abbrev pub resumable : Ended → Resumption
+resumable it =
+    cond it.input_complete
+      (cond it.all_answered (cond it.all_explained Resumable Restarted) Restarted)
+      Restarted
+
+abbrev pub loss_carried : Telling → Loss
+loss_carried it = cond it.results_known Settled (cond it.loss_said Settled Carried)
+
+abbrev pub leaves : Naming → Trace
+leaves it = cond it.looked_for (cond it.left_before Kept Left) Kept
+
+abbrev pub is_cut : Bytes → Bool
+is_cut it = elim (display it) [ Shown ↦ false | Named ↦ false | Cut ↦ true ]
+
+abbrev pub is_complete : Given → Bool
+is_complete it = elim (complete it) [ Complete ↦ true | Partial ↦ false ]
+
+abbrev pub is_explained : Answer → Bool
+is_explained it = elim (explained it) [ Explained ↦ true | Unexplained ↦ false ]
+
+abbrev pub is_unexplained : Answer → Bool
+is_unexplained it = elim (explained it) [ Explained ↦ false | Unexplained ↦ true ]
+
+abbrev pub negated : Bool → Bool
+negated it = cond it false true
+
+-- An input with what is known of each file that git takes for binary.
+abbrev pub given_with : (lists_agree controls_found : Bool) → (files : List Bytes) → Given
+given_with lists_agree controls_found files = record {
+  lists_agree = lists_agree;
+  files_shown = negated (is_over 0 (each is_cut files));
+  controls_found = controls_found;
+}
+
+-- What a session said of its part: `answered` when it satisfies the schema.
+pub record Part : Type 0 where
+  pub answered : Bool
+  pub said : Answer
+
+abbrev pub is_unanswered : Part → Bool
+is_unanswered it = negated it.answered
+
+abbrev pub is_against : Part → Bool
+is_against it = negated it.said.approves
+
+abbrev pub finds_blocker : Part → Bool
+finds_blocker it = cond it.said.names_blocker true it.said.earlier_open
+
+abbrev pub is_approved : Part → Bool
+is_approved it = it.said.approves
+
+-- There is an answer, and no Blocker in it.
+abbrev pub is_clear : Part → Bool
+is_clear it = cond it.answered (negated (finds_blocker it)) false
+
+-- A review with the answer about each part.
+abbrev pub answers_of : (input_complete results_known : Bool) → (parts : List Part) → Answers
+answers_of input_complete results_known parts = record {
+  input_complete = input_complete;
+  results_known = results_known;
+  all_answered = negated (is_over 0 (each is_unanswered parts));
+  all_approve = negated (is_over 0 (each is_against parts));
+  blocker_open = is_over 0 (each finds_blocker parts);
+}
+
+-- What one review after another is given of a file, and what each records.
+pub record Step : Type 0 where
+  pub same_change : Bool
+  pub same_base : Bool
+  pub modified_since : Bool
+  pub pushed_shown : Bool
+  pub lines_shown : Bool
+
+abbrev pub is_whole : (before_shown : Bool) → Step → Bool
+is_whole before_shown it =
+    elim (reading (record {
+      before_shown = before_shown;
+      same_change = it.same_change;
+      same_base = it.same_base;
+      modified_since = it.modified_since;
+      pushed_shown = it.pushed_shown;
+    })) [ Read ↦ false | Pushed ↦ false | Whole ↦ true ]
+
+abbrev pub records : (before_shown : Bool) → Step → Bool
+records before_shown it =
+    elim (seen (record { given_whole = is_whole before_shown it; lines_shown = it.lines_shown }))
+      [ Recorded ↦ true | Unrecorded ↦ false ]
+
+abbrev pub shows_lines : Step → Bool
+shows_lines it = it.lines_shown
+
+-- What is recorded of a file once each review was made, from what was recorded before the first.
+abbrev pub recorded_after : (before_shown : Bool) → (steps : List Step) → Bool
+recorded_after before_shown [] = before_shown
+recorded_after before_shown (step ∷ later) = recorded_after (records before_shown step) later
+
+-- An earlier result that no later review was given.
+abbrev pub is_owed : Earlier → Bool
+is_owed it = elim (standing it) [ Taken ↦ false | Open ↦ true | Lost ↦ true ]
+
+-- ---- The table
+
+abbrev pub admission_name : Admission → List ℕ
+admission_name Review = ascii "review"
+admission_name NoPull = ascii "no pull request"
+admission_name Spent = ascii "budget spent"
+admission_name Reviewed = ascii "head reviewed"
+
+abbrev pub standing_name : Standing → List ℕ
+standing_name Taken = ascii "taken"
+standing_name Open = ascii "open"
+standing_name Lost = ascii "lost"
+
+abbrev pub scope_name : Scope → List ℕ
+scope_name Since = ascii "since"
+scope_name Again = ascii "whole"
+
+abbrev pub reading_name : Reading → List ℕ
+reading_name Read = ascii "read"
+reading_name Pushed = ascii "pushed"
+reading_name Whole = ascii "whole"
+
+abbrev pub memory_name : Memory → List ℕ
+memory_name Recorded = ascii "yes"
+memory_name Unrecorded = ascii "no"
+
+abbrev pub display_name : Display → List ℕ
+display_name Shown = ascii "shown"
+display_name Named = ascii "named"
+display_name Cut = ascii "cut"
+
+abbrev pub input_name : Input → List ℕ
+input_name Complete = ascii "yes"
+input_name Partial = ascii "no"
+
+abbrev pub verdict_name : Verdict → List ℕ
+verdict_name Approve = ascii "approve"
+verdict_name Block = ascii "block"
+verdict_name Silent = ascii "none"
+
+abbrev pub account_name : Account → List ℕ
+account_name Explained = ascii "yes"
+account_name Unexplained = ascii "no"
+
+abbrev pub resumption_name : Resumption → List ℕ
+resumption_name Resumable = ascii "yes"
+resumption_name Restarted = ascii "no"
+
+abbrev pub loss_name : Loss → List ℕ
+loss_name Carried = ascii "yes"
+loss_name Settled = ascii "no"
+
+abbrev pub trace_name : Trace → List ℕ
+trace_name Left = ascii "yes"
+trace_name Kept = ascii "no"
+
+abbrev pub admission_cells : Request → List Bool
+admission_cells it = [ it.pull_found, it.budget_left, it.asked_again, it.head_reviewed ]
+
+abbrev pub admission_of : (cells : List Bool) → Request
+admission_of cells = record {
+  pull_found = get_or cells 0 false;
+  budget_left = get_or cells 1 false;
+  asked_again = get_or cells 2 false;
+  head_reviewed = get_or cells 3 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = admission_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = ascii "admission\t";
+  title = ascii "pull_found\tbudget_left\tasked_again\thead_reviewed\tanswer";
+  columns = 4;
+  answer = admission_answer;
+}
+
+abbrev pub standing_cells : Earlier → List Bool
+standing_cells it = [ it.taken_up, it.readable, it.loss_told ]
+
+abbrev pub standing_of : (cells : List Bool) → Earlier
+standing_of cells = record {
+  taken_up = get_or cells 0 false;
+  readable = get_or cells 1 false;
+  loss_told = get_or cells 2 false;
+}
+
+abbrev pub standing_answer : (cells : List Bool) → List ℕ
+standing_answer cells = standing_name (standing (standing_of cells))
+
+abbrev pub standing_section : Section
+standing_section = record {
+  name = ascii "standing\t";
+  title = ascii "taken_up\treadable\tloss_told\tanswer";
+  columns = 3;
+  answer = standing_answer;
+}
+
+abbrev pub scope_cells : Last → List Bool
+scope_cells it =
+    [ it.result_whole, it.results_known, it.pushed_known, it.pushed_shown, it.head_moved ]
+
+abbrev pub scope_of : (cells : List Bool) → Last
+scope_of cells = record {
+  result_whole = get_or cells 0 false;
+  results_known = get_or cells 1 false;
+  pushed_known = get_or cells 2 false;
+  pushed_shown = get_or cells 3 false;
+  head_moved = get_or cells 4 false;
+}
+
+abbrev pub scope_answer : (cells : List Bool) → List ℕ
+scope_answer cells = scope_name (scope (scope_of cells))
+
+abbrev pub scope_section : Section
+scope_section = record {
+  name = ascii "scope\t";
+  title = ascii "result_whole\tresults_known\tpushed_known\tpushed_shown\thead_moved\tanswer";
+  columns = 5;
+  answer = scope_answer;
+}
+
+abbrev pub reading_cells : Change → List Bool
+reading_cells it =
+    [ it.before_shown, it.same_change, it.same_base, it.modified_since, it.pushed_shown ]
+
+abbrev pub reading_of : (cells : List Bool) → Change
+reading_of cells = record {
+  before_shown = get_or cells 0 false;
+  same_change = get_or cells 1 false;
+  same_base = get_or cells 2 false;
+  modified_since = get_or cells 3 false;
+  pushed_shown = get_or cells 4 false;
+}
+
+abbrev pub reading_answer : (cells : List Bool) → List ℕ
+reading_answer cells = reading_name (reading (reading_of cells))
+
+abbrev pub reading_section : Section
+reading_section = record {
+  name = ascii "reading\t";
+  title = ascii "before_shown\tsame_change\tsame_base\tmodified_since\tpushed_shown\tanswer";
+  columns = 5;
+  answer = reading_answer;
+}
+
+abbrev pub seen_cells : Showing → List Bool
+seen_cells it = [ it.given_whole, it.lines_shown ]
+
+abbrev pub seen_of : (cells : List Bool) → Showing
+seen_of cells = record {
+  given_whole = get_or cells 0 false;
+  lines_shown = get_or cells 1 false;
+}
+
+abbrev pub seen_answer : (cells : List Bool) → List ℕ
+seen_answer cells = memory_name (seen (seen_of cells))
+
+abbrev pub seen_section : Section
+seen_section = record {
+  name = ascii "seen\t";
+  title = ascii "given_whole\tlines_shown\tanswer";
+  columns = 2;
+  answer = seen_answer;
+}
+
+abbrev pub display_cells : Bytes → List Bool
+display_cells it = [ it.known_type, it.readable, it.removed ]
+
+abbrev pub display_of : (cells : List Bool) → Bytes
+display_of cells = record {
+  known_type = get_or cells 0 false;
+  readable = get_or cells 1 false;
+  removed = get_or cells 2 false;
+}
+
+abbrev pub display_answer : (cells : List Bool) → List ℕ
+display_answer cells = display_name (display (display_of cells))
+
+abbrev pub display_section : Section
+display_section = record {
+  name = ascii "display\t";
+  title = ascii "known_type\treadable\tremoved\tanswer";
+  columns = 3;
+  answer = display_answer;
+}
+
+abbrev pub complete_cells : Given → List Bool
+complete_cells it = [ it.lists_agree, it.files_shown, it.controls_found ]
+
+abbrev pub complete_of : (cells : List Bool) → Given
+complete_of cells = record {
+  lists_agree = get_or cells 0 false;
+  files_shown = get_or cells 1 false;
+  controls_found = get_or cells 2 false;
+}
+
+abbrev pub complete_answer : (cells : List Bool) → List ℕ
+complete_answer cells = input_name (complete (complete_of cells))
+
+abbrev pub complete_section : Section
+complete_section = record {
+  name = ascii "complete\t";
+  title = ascii "lists_agree\tfiles_shown\tcontrols_found\tanswer";
+  columns = 3;
+  answer = complete_answer;
+}
+
+abbrev pub verdict_cells : Answers → List Bool
+verdict_cells it =
+    [ it.input_complete, it.results_known, it.all_answered, it.all_approve, it.blocker_open ]
+
+abbrev pub verdict_of : (cells : List Bool) → Answers
+verdict_of cells = record {
+  input_complete = get_or cells 0 false;
+  results_known = get_or cells 1 false;
+  all_answered = get_or cells 2 false;
+  all_approve = get_or cells 3 false;
+  blocker_open = get_or cells 4 false;
+}
+
+abbrev pub verdict_answer : (cells : List Bool) → List ℕ
+verdict_answer cells = verdict_name (verdict (verdict_of cells))
+
+abbrev pub verdict_section : Section
+verdict_section = record {
+  name = ascii "verdict\t";
+  title = ascii "input_complete\tresults_known\tall_answered\tall_approve\tblocker_open\tanswer";
+  columns = 5;
+  answer = verdict_answer;
+}
+
+abbrev pub explained_cells : Answer → List Bool
+explained_cells it = [ it.approves, it.names_blocker, it.earlier_open ]
+
+abbrev pub explained_of : (cells : List Bool) → Answer
+explained_of cells = record {
+  approves = get_or cells 0 false;
+  names_blocker = get_or cells 1 false;
+  earlier_open = get_or cells 2 false;
+}
+
+abbrev pub explained_answer : (cells : List Bool) → List ℕ
+explained_answer cells = account_name (explained (explained_of cells))
+
+abbrev pub explained_section : Section
+explained_section = record {
+  name = ascii "explained\t";
+  title = ascii "approves\tnames_blocker\tearlier_open\tanswer";
+  columns = 3;
+  answer = explained_answer;
+}
+
+abbrev pub resumable_cells : Ended → List Bool
+resumable_cells it = [ it.input_complete, it.all_answered, it.all_explained ]
+
+abbrev pub resumable_of : (cells : List Bool) → Ended
+resumable_of cells = record {
+  input_complete = get_or cells 0 false;
+  all_answered = get_or cells 1 false;
+  all_explained = get_or cells 2 false;
+}
+
+abbrev pub resumable_answer : (cells : List Bool) → List ℕ
+resumable_answer cells = resumption_name (resumable (resumable_of cells))
+
+abbrev pub resumable_section : Section
+resumable_section = record {
+  name = ascii "resumable\t";
+  title = ascii "input_complete\tall_answered\tall_explained\tanswer";
+  columns = 3;
+  answer = resumable_answer;
+}
+
+abbrev pub loss_carried_cells : Telling → List Bool
+loss_carried_cells it = [ it.results_known, it.loss_said ]
+
+abbrev pub loss_carried_of : (cells : List Bool) → Telling
+loss_carried_of cells = record {
+  results_known = get_or cells 0 false;
+  loss_said = get_or cells 1 false;
+}
+
+abbrev pub loss_carried_answer : (cells : List Bool) → List ℕ
+loss_carried_answer cells = loss_name (loss_carried (loss_carried_of cells))
+
+abbrev pub loss_carried_section : Section
+loss_carried_section = record {
+  name = ascii "loss_carried\t";
+  title = ascii "results_known\tloss_said\tanswer";
+  columns = 2;
+  answer = loss_carried_answer;
+}
+
+abbrev pub leaves_cells : Naming → List Bool
+leaves_cells it = [ it.looked_for, it.left_before ]
+
+abbrev pub leaves_of : (cells : List Bool) → Naming
+leaves_of cells = record {
+  looked_for = get_or cells 0 false;
+  left_before = get_or cells 1 false;
+}
+
+abbrev pub leaves_answer : (cells : List Bool) → List ℕ
+leaves_answer cells = trace_name (leaves (leaves_of cells))
+
+abbrev pub leaves_section : Section
+leaves_section = record {
+  name = ascii "leaves\t";
+  title = ascii "looked_for\tleft_before\tanswer";
+  columns = 2;
+  answer = leaves_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section, verdict_section, explained_section, resumable_section,
+        loss_carried_section, leaves_section ]
