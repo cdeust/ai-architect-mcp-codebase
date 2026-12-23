@@ -185,9 +185,9 @@ So the cause is gone, and every build takes the published library again, whose v
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends cancelled.
    The resolver reads the verdict of `claude-dependabot-review.yml` and holds the merge when there is none (ADR-0063);
    `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point 14).
-10. **A merge makes no other pull request late.** One waits for `main` only when both have changed what the proof of the
-   decisions covers (ADR-0062, point 16). A rule that asks every branch to be up to date would start the tests of all the
-   open pull requests again at each merge.
+10. **A merge makes no other pull request late.** One waits for `main` only when the merge of the two would have decisions
+   that neither `main` nor the run of the pull request has (ADR-0062, point 16). A rule that asks every branch to be up
+   to date would start the tests of all the open pull requests again at each merge.
 
 ### The interval of the cache
 
@@ -214,7 +214,7 @@ No check is dropped or weakened, and no limit was raised.
 The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now differ
 from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (points 13 to 15), until the template holds
 them.
-`build-cache.yml` and `rattle-proof.yml` are files of this repository.
+`build-cache.yml`, `rattle-proof.yml` and `rattle-record.yml` are files of this repository.
 
 ## What was not chosen
 

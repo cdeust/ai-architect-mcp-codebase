@@ -84,13 +84,18 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   patches of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
 - `scripts/ci_rattle.sh` proves what is committed: commit first, and leave no other file under
   `rattle/` or in the two folders of tables. It is the job `proof` of the Pipeline
-  (`rattle-proof.yml`), no part of `regression`. Only the schedule of that workflow, on `main`,
-  leaves the record that spares a proof. A file that the script reads belongs to `FILES` in
+  (`rattle-proof.yml`), no part of `regression`. Only the schedule of `rattle-record.yml`, on
+  `main`, signs the record that spares a proof. A file that the script reads belongs to `FILES` in
   `scripts/proof_inputs.py`. That file also holds the text of each `BUILD.bazel` and the claim of
   a program: a new one takes the first from `build_file`, and copies `proofs/Guarantee.antt` from
   another program with its own name in it (ADR-0062).
+- `rattle/surface.json` lists every file that turns a fact into a decision, and the resolver
+  compares a merge by it. A new file that reads a table, asks a program that does, or is started
+  by a workflow that merges goes on it. `scripts/tests/test_decision_surface.py` says which is
+  missing, and which has no more reason to be there.
 - The step that builds and runs programs of a pull request has no token and writes nothing that
-  another step reads. A test refuses one that gets either (`scripts/tests/test_proof_record.py`).
+  another step reads. A test refuses one that gets either
+  (`scripts/tests/test_rattle_workflows.py`).
 - Only `build-cache.yml` writes the build caches, on a schedule of `main`. A `cache/save` step in
   another workflow writes an entry that no pull request can read (ADR-0061).
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
@@ -147,10 +152,10 @@ apply. It never widens what a prompt allows.
    merges. There are two exceptions. A real conflict (`mergeable_state` is `dirty`): merge the
    main branch into the branch with a merge commit, resolve it, rerun the touched tests,
    check that the merge did not change the meaning of either side, and push normally. And a
-   merge that the resolver holds with a notice that asks for the main branch: both sides
-   changed decisions or what proves them, and nobody proved the two together (ADR-0062,
-   point 16). Merge the main branch into the branch with a merge commit and push it: the run
-   of that head proves them and starts the merge again.
+   merge that the resolver holds with a notice that asks for the main branch: the merge of the
+   two would have decisions, or files that prove them, which nobody judged together
+   (ADR-0062, point 16). Merge the main branch into the branch with a merge commit and push
+   it: the run of that head judges them and starts the merge again.
 5. **One pull request in flight.** A pull request is in flight while a check runs on it, a
    review runs on it, or an approve waits for the merge. While one is in flight, open no
    other pull request (issue, relaunch or next slice) and push to no other branch. A pull
