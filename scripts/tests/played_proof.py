@@ -73,7 +73,8 @@ for name in complexity proof_record; do
   mkdir -p "bazel-bin/$name"
   cp "$BODIES/$name.tsv" "bazel-bin/$name.tsv"
   if [ "$name" = complexity ] && [ -n "${PRINTS:-}" ]; then echo "$PRINTS" > "bazel-bin/$name.tsv"; fi
-  printf '#!/bin/sh\\ncat bazel-bin/%s.tsv\\n' "$name" > "bazel-bin/$name/$name"
+  # A program that finds an environment prints it before its table.
+  printf '#!/bin/sh\\nprintf %%s "$TOOL_LOG"\\ncat bazel-bin/%s.tsv\\n' "$name" > "bazel-bin/$name/$name"
   chmod +x "bazel-bin/$name/$name"
 done
 """
