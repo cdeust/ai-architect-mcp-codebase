@@ -13,7 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **The verdict of `codebase_verify` comes from a decision table that a program proved with Rattle prints (ADR-0059).** `rattle/verify_verdict` proves that a blocking finding always blocks, that one more finding never softens the verdict, and that the verdict is a pass exactly when nothing was found. The server looks the verdict up in the 512 rows of `src/simplification/verify_verdict.tsv` and keeps no rule of its own; the verdicts and their reasons do not change. `regression` proves the program again on every pull request, compares its output with the table byte for byte, and requires Rattle to refuse a weakened program (`scripts/ci_rattle.sh`). `rattle-toolchain.yml`, started by the owner, builds the compiler from its sources at the commit it is given, so a new one is published before the pull request that pins it. The first compiler was built by the same script before that workflow was on `main` (ADR-0059). `release.yml` no longer restores a build cache.
+- **The verdict of `codebase_verify`, and the nine facts behind it, come from decision tables that programs proved with Rattle print (ADR-0059, ADR-0062).** Ten programs of `rattle/` print the files of `src/decisions/`, and the server looks each answer up there. The proof covers the printing, what each fact says of any number of rows, the sums over a syntax tree of any size, and the check of the components of a graph. The loops that the server runs are the proved text, copied by `scripts/proved_sources.py`. What a row of the graph says is an input and is not proved. `regression` proves everything again when an input of the proof changed, and otherwise takes the record that a run on `main` left (`scripts/ci_rattle.sh`). `rattle-toolchain.yml`, started by the owner, builds the compiler from its sources at the commit it is given, so a new one is published before the pull request that pins it. The first compiler was built by the same script before that workflow was on `main` (ADR-0059). `release.yml` no longer restores a build cache.
+- **`check_security_gates` and `codebase_verify` read each table of the graph once in a call**, whatever the number of changed symbols (ADR-0062).
 - **The README shows one picture shared by the three repositories.**
   `docs/diagrams/three-repositories.svg` follows one request through
   architect-os, Spec and Codebase and is drawn to be read on a phone.
@@ -23,6 +24,11 @@ adheres to [Semantic Versioning](https://semver.org/).
 - **The Claude review and the `@claude` bot run Claude Sonnet 5.6 instead of Opus 5.5, and the new security review runs Opus 5.6**, the same split as ai-architect-mcp-spec and architect-os. Claude Code is 2.1.354, the first version that knows both, with the effort written (`medium`, its default for these models). `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Sonnet 5.6 costs half of Opus 5.5 per token. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
 - The registry staleness check covers this server again: the MCP registry serves 0.16.0, so its pending entry is gone.
 - `docs/install.md` describes the direct upgrade of an index from v0.15.0 to v0.16.0, which the 0.16.0 storage note did not cover.
+
+### Fixed
+
+- **`codebase_verify` no longer blocks on a function that calls itself and has a comma in its name**, as the twin of a `#[cfg(any(unix, windows))]` has. It counted as a cycle of several nodes (ADR-0062).
+- **The complexity of a function counts each branch once, in all eleven languages.** The keyword `if` is a node of its own in a syntax tree and counted as a second branch, one level deeper. `while`, `for`, `else` and `case` did as well. A function that was over `max_cyclomatic`, `max_cognitive` or `max_nesting_depth` for this reason is no longer reported (ADR-0062).
 
 ## [0.16.0] - 2026-12-22
 

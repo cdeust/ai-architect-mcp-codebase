@@ -1,6 +1,7 @@
 # ADR-0059: the verdict of `codebase_verify` comes from a table that a proved program prints
 
-**Status:** Accepted
+**Status:** Accepted. ADR-0062 replaces two rows of the table of assurance: "The printing of the
+table" and "The nine facts are right". It moves the table and the stage's proof as well.
 **Date:** 2026-12-22
 **Decision-makers:** cdeust
 **Related:** `rattle/verify_verdict/`; `src/simplification/verify_verdict.rs`;

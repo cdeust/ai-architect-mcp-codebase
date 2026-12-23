@@ -8,7 +8,8 @@
 fuzz, identity and the other extra workflows stop running on pull requests, and the
 `Pipeline` is the one CI of a pull request.
 **Amended by:** ADR-0058 (`cargo audit` and `cargo deny` run in `regression`);
-ADR-0059 (the proof of the verdict table runs in `regression`).
+ADR-0059 (the proof of the verdict table runs in `regression`);
+ADR-0062 (so does the proof of every other table, unless a run on `main` left its record).
 **Related:** the measurements of PR #620 and #622 (below); `ci.json`;
 `scripts/ci_regression.sh`; `scripts/ci_e2e.sh`; `scripts/ci_environment.sh`;
 `scripts/tests/test_ci_stages.py`.
