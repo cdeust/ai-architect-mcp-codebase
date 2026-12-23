@@ -87,8 +87,10 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
 
 Conventional commits, staged file-by-file, never `git add -A`. One PR per concern. A pull
 request merges when CI is green and the review's last verdict on its head is an approve;
-the owner does not gate merges by hand. CI is the authority: it exists to catch
-regressions and enforce the engineering standards.
+the owner does not gate merges by hand. One kind is theirs: a change of a file that judges pull
+requests (`scripts/ci_judges.py`, ADR-0062, point 22). The resolver holds it, says which file, and
+the owner reads it and merges it. CI is the authority: it exists to catch regressions and enforce the
+engineering standards.
 
 ## CI contract for agents and routines
 

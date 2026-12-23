@@ -36,6 +36,7 @@ JUDGES = (
     "scripts/ci_rattle.sh",
     "scripts/ci_resolver",
     "scripts/ci_review_budget",
+    "scripts/ci_start",
     "scripts/ci_steps",
     "scripts/decisions/",
     "scripts/lib/pinned-fetch.sh",

@@ -18,7 +18,7 @@ import ci_admission  # noqa: E402
 from ci_decisions import decide  # noqa: E402
 
 COMMIT, OTHER = "a" * 40, "b" * 40
-ASK = "python3 -I scripts/ci_admission.py"
+ASK = "python3 -I scripts/ci_start.py scripts/ci_admission.py"
 # Where a run says that its commit may be merged, or tagged, and whose copy of the scripts says so.
 PLACES = {("pipeline", "merge"): "${{ github.sha }}", ("pipeline", "admission"): "refs/heads/main"}
 PLACES |= {("pipeline-post-merge", "admission"): "refs/heads/main"}

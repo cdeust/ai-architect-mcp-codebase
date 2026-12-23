@@ -41,6 +41,10 @@ jobs:
     concurrency:
       group: merge-into-main
       queue: max
+    # Every other merge waits while one holds the group. source: the longest of the last 60 took 13 seconds
+    # (23 December 2026) and one call of the API may take 60 (scripts/ci_github.py). Past ten of those something hangs:
+    # the run is red, and can be started again.
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -65,7 +69,7 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I scripts/ci_resolver.py
+        run: python3 -I scripts/ci_start.py scripts/ci_resolver.py
 
   # GitHub does not close the issues a PR names with a closing keyword when the
   # merge is made with the workflow's GITHUB_TOKEN (the resolver's PUT): the 8 such
@@ -89,7 +93,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
         run: |
-          python3 - <<'CLOSE'
+          python3 -I - <<'CLOSE'
           """Close the open issues GitHub links to a PR the resolver merged.
 
           Sources:
@@ -215,12 +219,12 @@ jobs:
           echo "tested_sha=$actual" >> "$GITHUB_OUTPUT"
 
       - name: Guard - no comparison against main (owner rule 2026-10-29)
-        run: python3 -m unittest discover -s scripts/tests -p test_no_main_comparison.py -v
+        run: python3 -I -m unittest discover -s scripts/tests -p test_no_main_comparison.py -v
 
       - name: Validate ci.json
         id: commands
         run: |
-          python3 - "$GITHUB_WORKSPACE" --github-output <<'PY'
+          python3 -I - "$GITHUB_WORKSPACE" --github-output <<'PY'
           #!/usr/bin/env python3
           """ci_contract.py -- validates a repository's ``ci.json`` before any test runs.
 
@@ -532,7 +536,7 @@ jobs:
 
       - name: Enforce the coverage floor
         run: |
-          python3 - coverage.xml --min 90 <<'PY'
+          python3 -I - coverage.xml --min 90 <<'PY'
           #!/usr/bin/env python3
           """ci_coverage.py -- reads a Cobertura report and fails under a line threshold.
 
@@ -785,7 +789,7 @@ jobs:
       - name: Require the jobs of this run, and the proof of this commit
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: python3 -I scripts/ci_admission.py
+        run: python3 -I scripts/ci_start.py scripts/ci_admission.py
 
   tag:
     # Publish only the commit that the job before admitted.
@@ -863,7 +867,7 @@ jobs:
           RELEASE_TAGS: ${{ needs.contract.outputs.release_tags }}
           TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
         run: |
-          python3 - <<'PY'
+          python3 -I - <<'PY'
           #!/usr/bin/env python3
           """Publish validated package versions without overwriting an existing tag.
 

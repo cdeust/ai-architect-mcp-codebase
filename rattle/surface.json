@@ -24,6 +24,7 @@
   "scripts/ci_regression.sh",
   "scripts/ci_resolver.py",
   "scripts/ci_review_budget.py",
+  "scripts/ci_start.py",
   "scripts/ci_steps.py",
   "scripts/decisions",
   "scripts/lib/pinned-fetch.sh",

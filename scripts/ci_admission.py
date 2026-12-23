@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whether the jobs of a run let its commit be merged, or tagged (ADR-0062, point 14).
 
-    NEEDS='${{ toJSON(needs) }}' ci_admission.py
+    NEEDS='${{ toJSON(needs) }}' ci_start.py ci_admission.py
 
 A job that says "merge" or that publishes a tag needs others: each has to have succeeded, and the commit that the proof
 was of has to be the one that they tested. What GitHub says of them is read here, and `admission` of
@@ -17,8 +17,6 @@ from pathlib import Path
 import re
 import sys
 
-# `python3 -I` leaves this folder out. After the standard library, no file of it can stand for a module of Python.
-sys.path.append(str(Path(__file__).resolve().parent))
 from ci_github import PostMergeError
 from ci_steps import step
 

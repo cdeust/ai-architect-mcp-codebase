@@ -61,12 +61,12 @@ jobs:
           echo "tested_sha=$actual" >> "$GITHUB_OUTPUT"
 
       - name: Guard - no comparison against main (owner rule 2026-10-29)
-        run: python3 -m unittest discover -s scripts/tests -p test_no_main_comparison.py -v
+        run: python3 -I -m unittest discover -s scripts/tests -p test_no_main_comparison.py -v
 
       - name: Validate ci.json
         id: commands
         run: |
-          python3 - "$GITHUB_WORKSPACE" --github-output <<'PY'
+          python3 -I - "$GITHUB_WORKSPACE" --github-output <<'PY'
           #!/usr/bin/env python3
           """ci_contract.py -- validates a repository's ``ci.json`` before any test runs.
 
@@ -338,7 +338,7 @@ jobs:
         id: platforms
         env:
           EVENT_NAME: ${{ github.event_name }}
-        run: python3 -I scripts/ci_platforms.py "$GITHUB_WORKSPACE"
+        run: python3 -I scripts/ci_start.py scripts/ci_platforms.py "$GITHUB_WORKSPACE"
 
   # The unit command must leave a Cobertura coverage.xml; the reader is
   # tools/ci_coverage.py of zetetic-team-subagents, embedded byte for byte,
@@ -388,7 +388,7 @@ jobs:
 
       - name: Enforce the coverage floor
         run: |
-          python3 - coverage.xml --min 90 <<'PY'
+          python3 -I - coverage.xml --min 90 <<'PY'
           #!/usr/bin/env python3
           """ci_coverage.py -- reads a Cobertura report and fails under a line threshold.
 
@@ -641,7 +641,7 @@ jobs:
       - name: Require the test jobs of this run
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: python3 -I scripts/ci_admission.py
+        run: python3 -I scripts/ci_start.py scripts/ci_admission.py
 
   admission:
     # Whether the commit may be tagged: each job succeeded, and the proof is of the commit that they tested (ADR-0062,
@@ -662,7 +662,7 @@ jobs:
       - name: Require the jobs of this run, and the proof of this commit
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: python3 -I scripts/ci_admission.py
+        run: python3 -I scripts/ci_start.py scripts/ci_admission.py
 
   # Decision 1: the release gate that Cortex ran in .github/workflows/ci.yml
   # (Cortex ADR-0802), with validated versions from ci.json. Missing tags are
@@ -744,7 +744,7 @@ jobs:
           RELEASE_TAGS: ${{ needs.contract.outputs.release_tags }}
           TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
         run: |
-          python3 - <<'PY'
+          python3 -I - <<'PY'
           #!/usr/bin/env python3
           """Publish validated package versions without overwriting an existing tag.
 

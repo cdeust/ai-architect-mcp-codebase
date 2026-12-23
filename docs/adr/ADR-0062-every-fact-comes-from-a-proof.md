@@ -7,7 +7,8 @@ this gate will prove before they are delivered.
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `rattle/surface.json`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_rattle.sh`;
 `scripts/proof_inputs.py`; `scripts/proof_record.py`; `scripts/ci_git.py`; `scripts/ci_resolver.py`;
-`scripts/ci_merge_result.py`; `scripts/ci_judges.py`; `scripts/ci_admission.py`;
+`scripts/ci_merge_result.py`; `scripts/ci_judges.py`; `scripts/ci_start.py`;
+`scripts/ci_admission.py`;
 `.github/workflows/rattle-proof.yml` and `rattle-record.yml`; ADR-0059, whose row "the printing of the
 table" this record replaces; ADR-0064 (the decisions that the programs of the CI take).
 
@@ -224,9 +225,16 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     file that it finds or has one that it doesn't (`test_ci_judges.py`). A script is held by the start
     of its name: Python would take a folder of that name before the script. A compiled file in a folder
     `__pycache__` is held wherever it is: Python runs it in place of the source beside it, and the file itself can say
-    that the two are not to be compared. `python3 -I` starts the
-    scripts of the merge, with their folder after the standard library, so that no new file there can
-    stand for a module of Python.
+    that the two are not to be compared.
+    No new file can stand for a module that a judge loads. Python looks for some that it doesn't have
+    (`subprocess` asks for `msvcrt` on every system), so a folder on its path can answer, even the last one.
+    `python3 -I` leaves out the folder of a program and the working directory, and
+    `scripts/ci_start.py` starts the programs of the merge: it finds the scripts named `ci_` or `proof_`
+    by their name, from their text, and nothing else of the folder. The programs that a workflow holds in its
+    own text start with `-I` too: a new `hashlib.py` at the top of the repository made the one that reads
+    `ci.json` end green without a word. `test_ci_start.py` plants such files and runs each program.
+    `main` may have changed what judges since the run. The run stays good, as it does for any other
+    file: its judges were those of `main`, and no pull request waits because `main` moved (point 15).
 23. **What a pull request changes is read from git, whole.** GitHub's API lists 3000 files of a pull
     request at most, and the policy that merges a low-risk update without a review had lost what said
     that the list was cut. No table asks now whether a list is whole: `git diff-tree` compares two trees
@@ -394,7 +402,9 @@ that was judged is not known; and a run with `main` as it was, with another bran
 `main` has taken since by a merge or by a squash, for a change that is reviewed, for one that needs
 no review and for the documentation. `test_ci_judges.py` does the same for point 22: two revisions
 of one change, with the judges of `main` and with one of their own; every way to change a judge; and a run
-that judged with a change which `main` took later. `test_ci_low_risk_tier.py` and
+that judged with a change which `main` took later. `test_ci_start.py` plants modules, folders and compiled
+files beside the programs of the merge and in the working directory, starts each program as its workflow does, and
+shows that the same files do run when the folder is on the path. `test_ci_low_risk_tier.py` and
 `test_ci_platform_selection.py` have pull requests of 3001 and 3002 files for point 23.
 `test_ci_admission.py` runs the step of the three jobs of point 14, with a proof that is absent, of
 another commit, and of the right one. `test_ci_review_dictates_merge.py` has the reviews of before and
@@ -448,8 +458,11 @@ proved.
 - A Pipeline that ran before this change has no job `proof`. The resolver doesn't merge on it: the
   pull request needs a new run, which its next push starts.
 - What proves a pull request runs in its own version, as every check does. One that rewrites it can
-  make its own run green, and the resolver merges none of these: the owner does, by hand (point 22). A
-  change of a decision changes its table, which the resolver reads, so it is the owner's to merge.
+  make its own run green, and the resolver merges none of these: the owner does, by hand (point 22). So
+  is a change of a decision of the merge, because it changes a table of `scripts/decisions/`. Two others
+  are proved and reviewed, and the resolver merges them on an approve: a change of a decision of the
+  server (`src/decisions/`), which judges no pull request, and one of a theorem in `rattle/` that leaves
+  every table as it was. The review is what reads whether a theorem still says enough.
 - Two pull requests open at once that both change what decides merge one after the other: the second
   needs a run with the first in its branch. It needs a proof of its own if an input of the proof
   changed. No other pull request waits.
