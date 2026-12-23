@@ -63,6 +63,8 @@ pub(crate) fn do_index_history(arguments: &Value) -> Result<Value, String> {
         "versions": result.versions,
         "commit_edges": result.commit_edges,
         "version_edges": result.version_edges,
+        "total_commits": result.total_commits,
+        "remaining_commits": result.remaining_commits,
     }))
 }
 

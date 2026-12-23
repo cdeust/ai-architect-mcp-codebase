@@ -7,6 +7,7 @@
 // a re-walk (the append-only contract). Also asserts the edges are reachable via
 // a plain Cypher MATCH (the query_graph surface).
 
+mod common;
 use ai_architect_mcp::cochange::{self, Mode};
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer::{self, IndexOptions};
@@ -237,7 +238,8 @@ fn an_incremental_pass_moves_the_window_and_answers_as_a_full_one() {
         change(["a.py", "b.py"], i, 364);
     }
     let mine = |mode, prior| {
-        let graph = index(&repo, &out);
+        let fresh = tempfile::tempdir().expect("temp dir");
+        let graph = index(&repo, fresh.path());
         let store = GraphStore::open_or_create(&graph).expect("open");
         let mined = cochange::mine(&store, &repo, &out, mode, prior)
             .unwrap()
@@ -293,7 +295,10 @@ fn every_commit_of_the_window_counts() {
     std::fs::create_dir_all(&repo).expect("mk repo");
     std::fs::create_dir_all(&out).expect("mk out");
     init_git(&repo);
-    fast_import(&repo, COMMITS);
+    let body = |i| format!("X = {i}\n");
+    common::fast_import(&repo, COMMITS, |i| {
+        vec![("a.py", body(i)), ("b.py", body(i))]
+    });
     let graph = index(&repo, &out);
     let store = GraphStore::open_or_create(&graph).expect("open");
     let mined = cochange::mine(&store, &repo, &out, Mode::Full, None)
@@ -301,31 +306,4 @@ fn every_commit_of_the_window_counts() {
         .unwrap();
     assert_eq!(mined.window_commits, COMMITS);
     assert_eq!(cochange_count(&store, "a.py", "b.py"), Some(COMMITS as i64));
-}
-
-/// `commits` commits that each change a.py and b.py.
-fn fast_import(repo: &Path, commits: usize) {
-    use std::io::Write;
-    let mut stream = String::new();
-    for i in 0..commits {
-        stream += "commit refs/heads/main\ncommitter T <t@ap.dev> now\ndata 1\nc\n";
-        for file in ["a.py", "b.py"] {
-            let body = format!("X = {i}\n");
-            stream += &format!("M 644 inline {file}\ndata {}\n{body}\n", body.len());
-        }
-    }
-    let mut command = Command::new("git");
-    command.arg("-C").arg(repo);
-    command.args(["fast-import", "--quiet", "--date-format=now"]);
-    let mut run = command
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("run git");
-    run.stdin
-        .take()
-        .unwrap()
-        .write_all(stream.as_bytes())
-        .unwrap();
-    assert!(run.wait().unwrap().success());
-    git(repo, &["checkout", "-q", "-f", "main"]);
 }

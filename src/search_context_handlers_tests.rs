@@ -450,7 +450,7 @@ fn index_history_folds_commits_into_the_graph() {
 }
 
 #[test]
-fn index_history_honours_a_commit_cap() {
+fn index_history_continues_after_a_batch() {
     let f = build_fixture("history_cap");
     let repo = f.src.parent().expect("fixture root");
     let git = |args: &[&str]| {
@@ -471,14 +471,17 @@ fn index_history_honours_a_commit_cap() {
         git(&["commit", "-qm", "c"]);
     }
 
-    let out = run_index_history(&json!({
-        "graph_path": graph_arg(&f),
-        "codebase_path": repo.to_str().unwrap(),
-        "max_commits": 1,
-    }));
-    assert_eq!(out["status"], "ok", "response: {out}");
-    assert!(
-        out["commits"].as_u64().unwrap() <= 1,
-        "max_commits must bound the walk, got: {out}"
-    );
+    for remaining in [2, 1, 0] {
+        let out = run_index_history(&json!({
+            "graph_path": graph_arg(&f),
+            "codebase_path": repo.to_str().unwrap(),
+            "max_commits": 1,
+        }));
+        assert_eq!(out["status"], "ok", "response: {out}");
+        assert_eq!(
+            (&out["commits"], &out["total_commits"]),
+            (&json!(1), &json!(3))
+        );
+        assert_eq!(out["remaining_commits"], remaining);
+    }
 }

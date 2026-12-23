@@ -200,3 +200,55 @@ fn test_index_history_builds_traversable_version_spine() {
 
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// The walk stopped at the 200th commit, and a second call wrote the same ones twice.
+#[test]
+fn the_whole_history_is_read_at_once_or_in_batches() {
+    const COMMITS: usize = 1_000;
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    let body = |i| {
+        format!("pub fn alpha() -> usize {{\n    {i}\n}}\n\npub fn beta() -> usize {{\n    0\n}}\n")
+    };
+    common::fast_import(&repo, COMMITS, |i| vec![("src/lib.rs", body(i))]);
+
+    let spine = |name: &str, batch: Option<usize>| {
+        let graph = tmp.path().join(name).join("graph");
+        std::fs::create_dir_all(graph.parent().unwrap()).unwrap();
+        indexer::index_codebase(&repo, &graph).expect("index_codebase");
+        let store = GraphStore::open_or_create(&graph).unwrap();
+        let mut commits = 0;
+        loop {
+            let added = history::index_history(&store, &repo, batch).expect("index_history");
+            assert_eq!(added.total_commits, COMMITS as u64);
+            commits += added.commits;
+            if added.remaining_commits == 0 {
+                break;
+            }
+        }
+        assert_eq!(commits, COMMITS as u64);
+        let again = history::index_history(&store, &repo, batch).expect("again");
+        assert_eq!((again.commits, again.versions), (0, 0));
+        let edges = |rel: &str| {
+            let rows = store.execute_query(&format!("MATCH (a)-[r:{rel}]->(b) RETURN a.id, b.id"));
+            let mut rows = rows.unwrap().rows;
+            rows.sort();
+            rows
+        };
+        [
+            "PreviousVersion_Commit_Commit",
+            "PreviousVersion_Version_Version",
+        ]
+        .map(edges)
+    };
+    let whole = spine("whole", None);
+    assert_eq!(whole[0].len(), COMMITS - 1);
+    // The file and `alpha` change in every commit, `beta` in the first alone.
+    assert_eq!(whole[1].len(), 2 * (COMMITS - 1));
+    assert!(
+        spine("batches", Some(400)) == whole,
+        "batches draw another spine"
+    );
+}

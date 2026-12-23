@@ -52,7 +52,7 @@ impl GraphStore {
             return Ok(0);
         }
         let schema = node_column_types(label)?;
-        let prop_order = node_prop_order(rows, schema);
+        let prop_order = node_prop_order(rows, schema).map_err(|e| format!("{label}: {e}"))?;
         let (cypher, row_type) = build_node_unwind(label, &prop_order);
         let mut inserted: u64 = 0;
         for chunk in rows.chunks(BULK_BATCH_SIZE) {
@@ -83,7 +83,8 @@ impl GraphStore {
         }
         let (from_label, to_label) = parse_rel_endpoints(rel_table)?;
         let prop_schema = edge_column_types(rel_table);
-        let prop_order = edge_prop_order(edges, prop_schema);
+        let prop_order =
+            edge_prop_order(edges, prop_schema).map_err(|e| format!("{rel_table}: {e}"))?;
         let (cypher, row_type) = build_edge_unwind(rel_table, from_label, to_label, &prop_order);
         let mut inserted: u64 = 0;
         for chunk in edges.chunks(BULK_BATCH_SIZE) {

@@ -353,7 +353,15 @@ pub fn label_declares_column(label: &str, column: &str) -> bool {
 /// Returns the declared property schema for an edge table. Empty for
 /// untyped rel tables. source: rel_table_ddl() in this module.
 pub(crate) fn edge_column_types(rel_table: &str) -> ColTypes {
-    if is_resolution_rel(rel_table) || is_structural_provenance_rel(rel_table) {
+    if is_observed_calls_rel(rel_table) {
+        &[("observed_count", LogicalType::Int64)]
+    } else if is_observable_static_calls_rel(rel_table) {
+        &[
+            ("confidence", LogicalType::Double),
+            ("resolution_method", LogicalType::String),
+            ("observed_count", LogicalType::Int64),
+        ]
+    } else if is_resolution_rel(rel_table) || is_structural_provenance_rel(rel_table) {
         &[
             ("confidence", LogicalType::Double),
             ("resolution_method", LogicalType::String),
@@ -366,6 +374,14 @@ pub(crate) fn edge_column_types(rel_table: &str) -> ColTypes {
         &[
             ("child_index", LogicalType::Int64),
             ("field_name", LogicalType::String),
+        ]
+    } else if is_cochange_rel(rel_table) {
+        &[
+            ("cochange_count", LogicalType::Int64),
+            ("support", LogicalType::Int64),
+            ("coupling", LogicalType::Double),
+            ("jaccard", LogicalType::Double),
+            ("last_co_change", LogicalType::Int64),
         ]
     } else {
         &[]
