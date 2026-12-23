@@ -29,6 +29,13 @@ through a symlink. Its [formal model and assumptions](https://github.com/anthrop
 apply to Rattle MIR and x86 Linux. This Rust server and the TypeScript consumers
 cannot inherit those guarantees by calling Rattle.
 
+A closed decision can use a proof all the same. When its inputs are few and
+finite, a proved program prints the decision for every combination, and the
+consumer reads that table instead of holding the rule. The verdict of
+`codebase_verify` works this way
+([ADR-0059](../adr/ADR-0059-proved-verdict-table.md)). The proof covers the rule,
+not how the server finds the facts it looks up.
+
 The equivalent enforcement point belongs in Architect OS. The following is a
 proposal for the host, with no change to the current wire formats.
 

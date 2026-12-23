@@ -1,0 +1,27 @@
+-- What `codebase_verify` decides.
+
+from Prim.Native.Nat use ℕ
+from Rattle.verify_verdict.types use Block, Findings, Pass, SimplifyRecommended, Verdict
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub blocking : Findings → List Bool
+blocking found =
+    [ found.dangling_reference, found.new_cycle, found.security_failed, found.doc_contradicted,
+      found.scope_incomplete ]
+
+abbrev pub advisory : Findings → List Bool
+advisory found = [ found.over_threshold, found.cloned, found.dead_symbol, found.god_node ]
+
+abbrev pub any : List Bool → Bool
+any [] = false
+any (is_found ∷ rest) = cond is_found true (any rest)
+
+-- A blocking finding blocks, whatever else was found. Without one, an advisory finding asks for simplification.
+abbrev pub decide : Findings → Verdict
+decide found = cond (any (blocking found)) Block (cond (any (advisory found)) SimplifyRecommended Pass)
+
+abbrev pub severity : Verdict → ℕ
+severity Pass = 0
+severity SimplifyRecommended = 1
+severity Block = 2

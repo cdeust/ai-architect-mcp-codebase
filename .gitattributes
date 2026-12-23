@@ -13,3 +13,6 @@ docs/diagrams/** text eol=lf
 # Supplied compiler facts are pinned and read byte for byte (including on Windows).
 /scripts/fixtures/jhipster-http/*.json text eol=lf
 /scripts/fixtures/jhipster-http/*.jsonl text eol=lf
+
+# The proved verdict table is compared byte for byte with the output of its program.
+/src/simplification/verify_verdict.tsv text eol=lf

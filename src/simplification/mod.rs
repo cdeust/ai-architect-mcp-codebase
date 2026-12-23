@@ -12,6 +12,7 @@ mod ast_metrics;
 mod dead_code;
 pub mod schema;
 mod touched;
+mod verify_verdict;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -25,6 +26,7 @@ use crate::language_provider::extract_file_prefix;
 use crate::security_gates;
 use crate::semantic_diff::{self, SemanticDiffArgs};
 use crate::wiki::god_nodes;
+use verify_verdict::{verify_verdict, Findings};
 
 pub use schema::{
     CloneGroup, CloneOccurrence, CodebaseVerifyReport, ComplexityFinding, DeadSymbolFinding,
@@ -174,7 +176,7 @@ pub fn verify(
         docs: doc_summary.as_ref(),
         thresholds: &opts.thresholds,
         change_scope_complete,
-    });
+    })?;
 
     let report = CodebaseVerifyReport {
         schema_version: VERIFY_SCHEMA_VERSION.to_string(),
@@ -216,83 +218,98 @@ struct VerdictInput<'a> {
     change_scope_complete: bool,
 }
 
-fn decide_verdict(input: &VerdictInput<'_>) -> (VerifyVerdict, Vec<String>) {
-    let VerdictInput {
-        sem,
-        multi_node_new_cycles,
-        sec,
-        simp,
-        docs,
-        thresholds,
-        change_scope_complete,
-    } = *input;
-    let mut block_reasons = Vec::new();
-    if sem.dangling_references > 0 {
-        block_reasons.push(format!(
+/// The findings that the verdict rests on.
+fn findings(input: &VerdictInput<'_>) -> Findings {
+    Findings {
+        dangling_reference: input.sem.dangling_references > 0,
+        new_cycle: input.multi_node_new_cycles > 0,
+        security_failed: !input.sec.gates_passed,
+        doc_contradicted: input.docs.is_some_and(|d| !d.contradicted.is_empty()),
+        scope_incomplete: !input.change_scope_complete,
+        over_threshold: !input.simp.complexity_findings.is_empty(),
+        cloned: !input.simp.clone_groups.is_empty(),
+        dead_symbol: input.simp.dead_symbols.len() > input.thresholds.max_dead_symbols_added,
+        god_node: input.simp.god_node_delta.added.len() > input.thresholds.max_god_nodes_added,
+    }
+}
+
+fn decide_verdict(input: &VerdictInput<'_>) -> Result<(VerifyVerdict, Vec<String>), String> {
+    let found = findings(input);
+    let verdict = verify_verdict(found)?;
+    let reasons = match verdict {
+        VerifyVerdict::Block => block_reasons(input, found),
+        VerifyVerdict::SimplifyRecommended => simplification_reasons(input, found),
+        VerifyVerdict::Pass => Vec::new(),
+    };
+    Ok((verdict, reasons))
+}
+
+fn block_reasons(input: &VerdictInput<'_>, found: Findings) -> Vec<String> {
+    let contradicted = input.docs.map_or(0, |d| d.contradicted.len());
+    [
+        (found.dangling_reference, format!(
             "semantic_diff detected {} dangling reference(s)",
-            sem.dangling_references
-        ));
-    }
-    if multi_node_new_cycles > 0 {
-        block_reasons.push(format!(
-            "semantic_diff detected {multi_node_new_cycles} new multi-node dependency cycle(s)"
-        ));
-    }
-    if !sec.gates_passed {
-        block_reasons.push(format!(
+            input.sem.dangling_references
+        )),
+        (found.new_cycle, format!(
+            "semantic_diff detected {} new multi-node dependency cycle(s)",
+            input.multi_node_new_cycles
+        )),
+        (found.security_failed, format!(
             "security_gates failed with {} critical flag(s)",
-            sec.critical_count
-        ));
-    }
-    if let Some(d) = docs {
-        if !d.contradicted.is_empty() {
-            block_reasons.push(format!(
-                "doc_claims found {} contradicted documentation claim(s)",
-                d.contradicted.len()
-            ));
-        }
-    }
-    if !change_scope_complete {
-        block_reasons.push(
+            input.sec.critical_count
+        )),
+        (found.doc_contradicted, format!(
+            "doc_claims found {contradicted} contradicted documentation claim(s)"
+        )),
+        (found.scope_incomplete,
             "no 'diff' or 'base_ref'+'head_ref' selector provided: cannot verify existing symbols whose line spans and graph properties did not change".to_string(),
-        );
-    }
-    if !block_reasons.is_empty() {
-        return (VerifyVerdict::Block, block_reasons);
-    }
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(is_found, reason)| is_found.then_some(reason))
+    .collect()
+}
 
-    let mut simp_reasons = Vec::new();
-    if !simp.complexity_findings.is_empty() {
-        simp_reasons.push(format!(
-            "{} function(s) exceed complexity/size thresholds",
-            simp.complexity_findings.len()
-        ));
-    }
-    if !simp.clone_groups.is_empty() {
-        simp_reasons.push(format!(
-            "{} structural AST clone group(s) detected in touched files",
-            simp.clone_groups.len()
-        ));
-    }
-    if simp.dead_symbols.len() > thresholds.max_dead_symbols_added {
-        simp_reasons.push(format!(
-            "{} newly added unreferenced private symbol(s) (limit {})",
-            simp.dead_symbols.len(),
-            thresholds.max_dead_symbols_added
-        ));
-    }
-    if simp.god_node_delta.added.len() > thresholds.max_god_nodes_added {
-        simp_reasons.push(format!(
-            "{} new god node(s) introduced (limit {})",
-            simp.god_node_delta.added.len(),
-            thresholds.max_god_nodes_added
-        ));
-    }
-    if !simp_reasons.is_empty() {
-        return (VerifyVerdict::SimplifyRecommended, simp_reasons);
-    }
-
-    (VerifyVerdict::Pass, Vec::new())
+fn simplification_reasons(input: &VerdictInput<'_>, found: Findings) -> Vec<String> {
+    let VerdictInput {
+        simp, thresholds, ..
+    } = *input;
+    [
+        (
+            found.over_threshold,
+            format!(
+                "{} function(s) exceed complexity/size thresholds",
+                simp.complexity_findings.len()
+            ),
+        ),
+        (
+            found.cloned,
+            format!(
+                "{} structural AST clone group(s) detected in touched files",
+                simp.clone_groups.len()
+            ),
+        ),
+        (
+            found.dead_symbol,
+            format!(
+                "{} newly added unreferenced private symbol(s) (limit {})",
+                simp.dead_symbols.len(),
+                thresholds.max_dead_symbols_added
+            ),
+        ),
+        (
+            found.god_node,
+            format!(
+                "{} new god node(s) introduced (limit {})",
+                simp.god_node_delta.added.len(),
+                thresholds.max_god_nodes_added
+            ),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(is_found, reason)| is_found.then_some(reason))
+    .collect()
 }
 
 fn collect_changed_scope(

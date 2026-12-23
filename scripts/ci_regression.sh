@@ -3,7 +3,8 @@
 # Most ran before only in ci.yml, which did not gate the merge (ADR-0057), and
 # the marketplace-pin tests only in marketplace-pins.yml, which does not either,
 # and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
-# a red result stops the Pipeline. The graph_accuracy gate is not here: it
+# a red result stops the Pipeline. The proof of the verdict table (ADR-0059) has
+# run here from the start. The graph_accuracy gate is not here: it
 # runs inside `unit` (`cargo llvm-cov --workspace`), so a second run compiled
 # the whole dependency tree again for a 14 s test.
 set -euo pipefail
@@ -20,6 +21,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_codebase_diagrams.py
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
   python3 -m unittest discover -s scripts/tests -p test_check_sbom_identity.py
@@ -71,10 +73,14 @@ main() {
   # Dependabot update of Cargo.lock merges without a review, so this stage is
   # the only check between a vulnerable dependency and main.
   bash scripts/run-supply-chain-audit.sh
+  # The verdict of codebase_verify comes from a table: its program is proved
+  # again here and must print that table (ADR-0059).
+  bash scripts/ci_rattle.sh
   shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
     scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
     scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \
-    scripts/lib/pinned-fetch.sh
+    scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh \
+    scripts/admit_rattle_toolchain.sh
   cargo fmt --all --check
 }
 
