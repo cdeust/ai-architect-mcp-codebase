@@ -104,13 +104,16 @@ def budget(gh, repo: str, file: str, head: str, run_id: int, attempt: int) -> Re
 
 def leaves(gh, repo: str, file: str, result: Record, run_id: int, request: tuple[int, int]) -> dict[str, str]:
     """The names of the artifacts by which the next reader finds this run: `filed`, for the pull request it is to
-    review, and `answers`, for the request that started it. A name is empty for one that an earlier attempt of this
-    run left: an upload in its place takes it away first, and nothing would name the run if it then failed."""
-    names = {
-        "filed": runs_module.filed(file, result["pr"]) if result["skip"] == "false" else "",
-        "answers": runs_module.answers(file, *request),
+    review, and `answers`, for the request that started it; each is empty when no artifact is to be left."""
+
+    def named(name: str, looked_for: bool) -> str:
+        left = looked_for and run_id in runs_module.left_by(gh, repo, name)
+        return name if decisions.leaves(looked_for=looked_for, left_before=left) else ""
+
+    return {
+        "filed": named(runs_module.filed(file, result["pr"]), result["skip"] == "false"),
+        "answers": named(runs_module.answers(file, *request), True),
     }
-    return {key: name if name and run_id not in runs_module.left_by(gh, repo, name) else "" for key, name in names.items()}
 
 
 def main() -> int:

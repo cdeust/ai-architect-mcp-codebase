@@ -406,7 +406,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 api = FakeApi([run(100), run(101)], {**approved, 101: passed_over()}, left={101: None, **left}, requests=requests)
-                self.assertEqual("has not ended, or could not start" in self.hold_of(api), waits)
+                self.assertEqual("has no review yet" in self.hold_of(api), waits)
                 self.assertEqual(self.hold_of(api) == "", not waits)
 
     def test_a_review_that_failed_before_it_filed_itself_does_not_leave_the_one_before_it_to_decide(self):
@@ -437,12 +437,12 @@ class ReviewDictatesMergeTests(unittest.TestCase):
 
     def test_the_decisions_are_tables_and_the_merge_has_one_row(self):
         ns = resolver()
-        rows = {facts: ns["_review_hold"](*facts) for facts in product((False, True), repeat=6)}
-        self.assertEqual([facts for facts, why in rows.items() if not why], [(False, True, True, True, True, True)])
+        rows = {facts: ns["_review_hold"](*facts) for facts in product((False, True), repeat=7)}
+        self.assertEqual([facts for facts, why in rows.items() if not why], [(False, False, True, True, True, True, True)])
         for facts, why in rows.items():
-            running, made, answered, same_base, approves, others_approve = facts
+            awaited, running, made, answered, same_base, approves, others_approve = facts
             said = [
-                (running, "has not ended"), (not made, "no Claude review ran"), (not answered, NO_VERDICT),
+                (awaited, "has no review yet"), (running, "has not ended"), (not made, "no Claude review ran"), (not answered, NO_VERDICT),
                 (not same_base, OTHER_BASE), (not approves, "verdict is block"), (not others_approve, "of another head"),
             ]
             expected = next((words for told, words in said if told), "")

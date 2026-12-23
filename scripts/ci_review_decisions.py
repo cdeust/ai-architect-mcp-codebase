@@ -16,6 +16,7 @@ the place of the function without a change to its callers (ADR-0059 did so for t
   explained     whether the answer about one part names what it blocks on  (.github/claude-review/publish.py)
   resumable     whether the next review may start from this one            (.github/claude-review/publish.py)
   loss_carried  whether the next review is told of a result that is lost   (.github/claude-review/publish.py)
+  leaves        whether a run leaves an artifact by which it is found      (ci_review_budget.py)
 
 Only the standard library.
 """
@@ -204,6 +205,17 @@ def resumable(*, input_complete: bool, all_answered: bool, all_explained: bool) 
     all_explained   every part says all that it holds against it (`explained`)
     """
     return input_complete and all_answered and all_explained
+
+
+def leaves(*, looked_for: bool, left_before: bool) -> bool:
+    """Whether a run leaves an artifact of a name, by which the next reader finds it.
+
+    looked_for   the run is to be found by this name: that of the request it answers, or that of the pull request it
+                 goes on to review
+    left_before  an earlier attempt of the run left it: an upload in its place takes it away first, and nothing would
+                 name the run if it then failed
+    """
+    return looked_for and not left_before
 
 
 def rows(decision: Callable[..., object]) -> Iterator[tuple[dict[str, bool], object]]:

@@ -66,6 +66,10 @@ class DecisionTests(unittest.TestCase):
         carried = [facts for facts, said in self.table("loss_carried", 4) if said]
         self.assertEqual(carried, [{"results_known": False, "loss_said": False}])
 
+    def test_a_run_leaves_a_name_once(self):
+        left = [facts for facts, said in self.table("leaves", 4) if said]
+        self.assertEqual(left, [{"looked_for": True, "left_before": False}])
+
     def test_a_file_nobody_can_read_is_a_cut(self):
         for facts, said in self.table("display", 8):
             with self.subTest(**facts):

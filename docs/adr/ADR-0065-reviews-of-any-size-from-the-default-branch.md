@@ -139,9 +139,10 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | `explained`, for a part | `approves`, `names_blocker`, `earlier_open` | whether its answer says what it blocks on |
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
+| `leaves`, for a name | `looked_for`, `left_before` | whether the run leaves an artifact of this name |
 | `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
 | `_passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
-| `_review_hold` | `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | empty, or why the merge waits |
+| `_review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | empty, or why the merge waits |
 | `_judge_hold` | `merges`, `brings_judges` | empty, or who merges it, or what the branch needs |
 
 What follows from them:
@@ -169,6 +170,8 @@ What follows from them:
 - A Blocker that the first attempt of a run found and its second does not see is given to the next
   review: the second attempt was not told of it. This may give a session a Blocker already dealt
   with. It never hides one.
+- A head whose last request got no run waits, whatever an older review said. A run leaves a name
+  once, whatever its attempts.
 - A head merges only when no review that found something is unknown to the reviews after it.
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of

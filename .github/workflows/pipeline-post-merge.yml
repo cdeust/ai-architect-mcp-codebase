@@ -490,12 +490,12 @@ jobs:
                   if run.get("head_branch") == pr["head"]["ref"]
                   and (run.get("head_repository") or {}).get("full_name") == repository
               ]
-              runs, waits = {}, False
+              runs, awaited = {}, False
               if asked:
                   last = max(asked, key=lambda run: run["run_started_at"])
                   runs = _left_by(f"claude-review-asked-by-{last['id']}-{last['run_attempt']}", prefix, api)
-                  waits = not runs
-              return [*{**_left_by(f"claude-review-of-{pr['number']}", prefix, api), **runs}.values()], waits
+                  awaited = not runs
+              return [*{**_left_by(f"claude-review-of-{pr['number']}", prefix, api), **runs}.values()], awaited
 
 
           # The jobs of claude-review.yml read here. The last one says in its name the commit the diff it judged starts at,
@@ -562,11 +562,12 @@ jobs:
               return api.request("GET", f"{prefix}/actions/runs/{run['id']}/attempts/{number}")["run_started_at"]
 
 
-          def _review_hold(running, made, answered, same_base, approves, others_approve):
-              """Why the review holds the merge, empty when it allows it: a function of six facts and
+          def _review_hold(awaited, running, made, answered, same_base, approves, others_approve):
+              """Why the review holds the merge, empty when it allows it: a function of seven facts and
               of nothing else, so a proved table can take its place (ADR-0065).
 
-              running    a review asked for this head has not ended, or got no run that says anything
+              awaited    the last request for a review of this head has no run that answers it
+              running    a review of this head has not ended
               made       a run of this head was not passed over
               answered   the last review of this head gave a verdict, and so did each other review of
                          this head that no review was given since (`_reviews_left`)
@@ -574,8 +575,10 @@ jobs:
               approves   their verdict is `approve`
               others_approve  so is that of each review of another head that no review was given since
               """
+              if awaited:
+                  return "merge held: the last request for a Claude review of this head has no review yet, run it again if none starts"
               if running:
-                  return "merge held: a Claude review asked for this head has not ended, or could not start"
+                  return "merge held: a Claude review of this head has not ended"
               if not made:
                   return "merge held: no Claude review ran on this head"
               if not answered:
@@ -641,12 +644,13 @@ jobs:
               """
               prefix = f"/repos/{repository}"
               bound = (pr["head"]["ref"], head)
-              found, waits = _reviews_of(pr, head, repository, api)
+              found, awaited = _reviews_of(pr, head, repository, api)
               runs = [run for run in found if (_reviewed(run) or [None])[0] == bound[0]]
-              running = waits or any(run.get("status") != "completed" for run in runs if _reviewed(run) == bound)
-              answers, others = ([], []) if running else _reviews_left(runs, bound, prefix, api)
+              running = any(run.get("status") != "completed" for run in runs if _reviewed(run) == bound)
+              answers, others = ([], []) if awaited or running else _reviews_left(runs, bound, prefix, api)
               start = git.start(head) if answers else None
               hold = _review_hold(
+                  awaited=awaited,
                   running=running,
                   made=bool(answers),
                   answered=all(verdict is not None for verdict, _ in answers),
