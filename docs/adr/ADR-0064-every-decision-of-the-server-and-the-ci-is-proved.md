@@ -32,7 +32,7 @@ ADR-0063, whose decisions this record proves.
    reads for each is in `scripts/ci_steps.py`, and a test compares its keys with the tables.
 5. **The proof runs in the same stage as before.** `scripts/ci_rattle.sh` proves all programs, compares every table with
    what its program prints, and requires a program for each table and a table for each program. What spares that proof is
-   itself a proved decision: when `main` has proved the very files of the commit (ADR-0062, points 7 to 10).
+   itself a proved decision: when `main` has proved the very files of the commit (ADR-0062, points 7 to 11).
 
 ## The decisions
 
@@ -69,7 +69,7 @@ Facts are in the order of the columns. What a fact reads is an input: the proof 
 | `documentation_only` `part` | ends_badly, has_a_reserved_character, is_a_device | `portable`, `not_portable` | `ci_merge_policy.py` | the names that Windows reserves |
 | `path` | in_the_documentation, some_part_not_portable | `documentation`, `code` | `ci_merge_policy.py` | `docs_paths` of `ci.json` |
 | `systems` | of_a_pull_request, listed, some_path, some_code | `linux_alone`, `all` | `ci_merge_policy.py`, called by `ci_platforms.py` and the resolver | the files of the pull request |
-| `proof_record` `entry` | is_file, is_program | `counted`, `refused` | `proof_record.py` | the mode that git gives a path |
+| `proof_record` `entry` | is_file, is_program | `counted`, `refused` | `proof_inputs.py` | the mode that git gives a path |
 | `receipt` | same_repository, same_branch, known_event, known_workflow, proved, same_files | `kept`, `passed_over` | `proof_record.py` | the run that left a record, its jobs and the tree of its commit |
 | `proof` | kept | `done`, `needed` | `proof_record.py` | — |
 | `main_evidence` `work` | found | `spared`, `done` | `tested_binary.py` | — |
@@ -95,8 +95,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows
   can hold each part of its name. One path of code is enough for the three systems.
 - **The record of a proof.** What is counted is a file. The proof is spared exactly when some run is of this repository, of
-  `main`, of the event and the workflow that prove for it, succeeded in its proof, and had the same files; one such run is
-  enough among any number of others, and without one everything is proved.
+  `main`, of the event and the workflow that prove for it, made the proof and succeeded, and had the same files; one such
+  run is enough among any number of others, and without one everything is proved.
 - **The binary of `main`.** A release takes a binary only from a run on `main` whose job tested it, and only as GitHub
   recorded it.
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
@@ -172,8 +172,9 @@ Putting a rule in a table asks for every combination. These had been left out, o
 - **A commit of `git log` without its two dates is an error of the co-change pass.** The commit was skipped.
 - **A proof is spared by a run that proved the same files, not by an artifact of that name.** The branch, the repository and
   the event of its run were enough, and only the first 30 artifacts of a name were looked at. Now the job has to have
-  succeeded, and the tree of the commit to hold the same inputs. The inputs come from the commit: a link was left out of
-  the digest in silence, and a file beside the commit was proved.
+  made the proof itself and succeeded, and the tree of the commit to hold the same inputs. The inputs come from the
+  commit: a link was left out of the digest in silence, and a file beside the commit was proved. The question is asked in
+  the version of `main`, never in that of the commit under judgement.
 - **The retry reads a job without a step,** which ended the program with an error of `jq`, and a head that is a commit and not
   a branch.
 

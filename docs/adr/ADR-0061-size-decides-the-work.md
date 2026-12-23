@@ -208,7 +208,7 @@ No check is dropped or weakened, and no limit was raised.
 ### What stays outside this repository's reach
 
 The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now differ
-from it, and a new rendering would undo points 3 to 6, and the checks of ADR-0062 (point 10), until the template holds them.
+from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (point 11), until the template holds them.
 `build-cache.yml` and `rattle-proof.yml` are files of this repository.
 
 ## What was not chosen
