@@ -15,7 +15,8 @@ Taken from cdeust/architect-os scripts/ci_review_runs.py. What differs: the budg
 delivery App, since no App opens a pull request here.
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
-https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
+https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run
 https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
 """
 
@@ -65,9 +66,6 @@ SHA = re.compile(r"[0-9a-f]{40}")
 BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
-# "This endpoint will return up to 1,000 results for each search" with the parameters used here.
-# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-SEARCH_MAX = 1000
 # source: operational bound on one `gh api` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 60
 
@@ -113,48 +111,31 @@ def is_review(file: str, run: Record) -> bool:
     )
 
 
-def listed(gh: Gh, repo: str, file: str, since: str, until: str) -> list[Record]:
-    """The runs of a review file created between two dates that GitHub gives for one search, the newest first."""
-    shown = "{id, status, conclusion, run_attempt, created_at, event, path, head_branch, display_title}"
-    asked = [f"event={EVENT}", f"branch={MAIN}", f"created={since}..{until}", f"per_page={PER_PAGE}"]
-    text = gh(
-        [
-            f"repos/{repo}/actions/workflows/{file}/runs",
-            "--method",
-            "GET",
-            "--paginate",
-            "--jq",
-            f".workflow_runs[] | {shown}",
-            *(word for field in asked for word in ("-f", field)),
-        ]
-    )
-    found = rows(text)
-    if any(type(run.get("id")) is not int or not isinstance(run.get("created_at"), str) for run in found):
-        raise RunsError("protocol")
-    return found
+def filed(file: str, number: int) -> str:
+    """The name of the artifact a review leaves of the pull request it reviews, before it calls a model."""
+    return f"{file.removesuffix('.yml')}-of-{number}"
 
 
-def review_runs(gh: Gh, repo: str, file: str, since: str) -> list[Record]:
-    """The runs of this review that the default branch's file ran, created since `since`, each with what it reviewed.
+def review_runs(gh: Gh, repo: str, file: str, number: int) -> list[Record]:
+    """The runs of this review that the default branch's file made of a pull request, each with what it reviewed.
 
-    `since` is the creation of the pull request asked about: no review of it is older. GitHub gives a thousand runs
-    for one search, the newest first, so a full answer is followed by a search that ends where it stopped. What is
-    asked of GitHub is read again here: a filter the API dropped would let a pull request's own run in.
+    GitHub gives the runs of a workflow all together, those of every pull request, and the artifacts by their name: one
+    answer, whatever the number of reviews of the repository. Any run can leave an artifact of that name, so the name
+    says where to look, and what GitHub says of the run decides (`is_review`).
     """
-    seen: dict[int, Record] = {}
-    until = "*"
-    while True:
-        answer = listed(gh, repo, file, since, until)
-        known = len(seen)
-        seen.update((run["id"], run) for run in answer)
-        if len(answer) < SEARCH_MAX or len(seen) == known:
-            break
-        until = min(run["created_at"] for run in answer)
+    where = f"repos/{repo}/actions/artifacts?name={filed(file, number)}&per_page={PER_PAGE}"
+    ids = {row["run"] for row in rows(gh([where, "--paginate", "--jq", ".artifacts[] | {run: .workflow_run.id}"]))}
+    if any(type(run_id) is not int for run_id in ids):
+        raise RunsError("protocol")
+    shown = "{id, status, conclusion, run_attempt, event, path, head_branch, display_title}"
     found = []
-    for run in seen.values():
-        if is_review(file, run):
-            branch, head = bound_to(file, run["display_title"])
-            found.append({**run, "branch": branch, "head": head})
+    for run_id in sorted(ids):
+        for run in rows(gh([f"repos/{repo}/actions/runs/{run_id}", "--jq", shown])):
+            if run.get("id") != run_id:
+                raise RunsError("protocol")
+            if is_review(file, run):
+                branch, head = bound_to(file, run["display_title"])
+                found.append({**run, "branch": branch, "head": head})
     return found
 
 
@@ -181,7 +162,7 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
     jq = (
-        ".[] | {number, state, draft, created_at, head: .head.sha, branch: .head.ref, "
+        ".[] | {number, state, draft, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
         "author: .user.login, association: .author_association, labels: [.labels[].name]}"
     )
@@ -192,8 +173,8 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     pull = pulls[0]
     if pull.get("draft") is not False or pull.get("author") == "dependabot[bot]":
         return None
-    named = isinstance(pull.get("created_at"), str) and isinstance(pull.get("branch"), str)
-    if type(pull.get("number")) is not int or not named or not isinstance(pull.get("labels"), list):
+    named = type(pull.get("number")) is int and isinstance(pull.get("branch"), str)
+    if not named or not isinstance(pull.get("labels"), list):
         raise RunsError("protocol")
     return pull
 

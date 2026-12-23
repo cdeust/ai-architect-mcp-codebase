@@ -17,12 +17,13 @@ At the budget of ADR-1119 (three reviews) no fourth review runs: the accepted pa
 request for a refinement one with a new budget. The label `claude-rereview` allows one more review, however long it
 stays attached, and lets it be of a head already reviewed. Without it a head is reviewed once.
 
-Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; and `reviews`, the
+Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; `filed`, the
+name of the artifact by which the next reader finds this run (ci_review_runs.py, `review_runs`); and `reviews`, the
 head, the run and the attempt of each review that was made, in no order that says which knew of which: a run started
 again keeps the input it had (scripts/ci_review_later.py). Any API or protocol error exits non-zero: no silent fallback
 to "review".
 
-Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+Sources: https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
 """
 
@@ -83,6 +84,7 @@ def decide(file: str, pull: Record | None, reviews: list[Record], head: str, run
         "skip": "false" if why == decisions.REVIEW else "true",
         "round": len(made) + 1,
         "cap": cap,
+        "filed": runs_module.filed(file, pull["number"]) if pull is not None else "",
         "reviews": json.dumps(
             [{"head": run["head"], "run": run["id"], "attempt": attempt} for run in reviews for attempt in run["made"]]
         ),
@@ -95,11 +97,7 @@ def budget(gh, repo: str, file: str, head: str, run_id: int, attempt: int) -> Re
     pull = runs_module.pull_of(gh, repo, head)
     if pull is None:
         return decide(file, None, [], head, run_id)
-    runs = [
-        run
-        for run in runs_module.review_runs(gh, repo, file, pull["created_at"])
-        if run["branch"] == pull["branch"]
-    ]
+    runs = [run for run in runs_module.review_runs(gh, repo, file, pull["number"]) if run["branch"] == pull["branch"]]
     found = [{**run, "made": runs_module.reviews_made(gh, repo, file, run)} for run in runs]
     before = [{**run, "made": [n for n in run["made"] if run["id"] != run_id or n < attempt]} for run in found]
     return decide(file, pull, [run for run in before if run["made"]], head, run_id)

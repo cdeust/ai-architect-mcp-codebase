@@ -16,7 +16,7 @@ REVIEWS = {
     "claude-security-review.yml": ("security-review", "Security review", "claude-security-review", "claude-security-review"),
 }
 # What scripts/ci_review_budget.py and scripts/ci_review_input.py write to their outputs, as their own tests hold them.
-BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews"}
+BUDGET_SAYS = {"pr", "skip", "round", "cap", "filed", "reviews"}
 INPUT_SAYS = {"base", "complete", "cut", "refused", "parts"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
@@ -104,11 +104,23 @@ class NamesTests(ReviewCase):
         for file, _, workflow, *_ in self.each():
             budget = workflow["jobs"]["budget"]
             self.assertEqual(budget["permissions"], {"contents": "read", "actions": "read", "pull-requests": "read"})
-            self.assertEqual(budget["steps"][-1]["run"], "python3 -I scripts/ci_review_budget.py")
-            env = budget["steps"][-1]["env"]
+            self.assertEqual(budget["steps"][-2]["run"], "python3 -I scripts/ci_review_budget.py")
+            env = budget["steps"][-2]["env"]
             self.assertEqual((env["REVIEW_FILE"], env["HEAD_SHA"]), (file, HEAD))
             this = env["RUN_ID"], env["RUN_ATTEMPT"]
             self.assertEqual(this, ("${{ github.run_id }}", "${{ github.run_attempt }}"))
+
+    def test_a_review_files_itself_before_any_model_by_the_name_the_budget_gives(self):
+        for file, _, workflow, *_ in self.each():
+            jobs = workflow["jobs"]
+            with self.subTest(file=file):
+                last = jobs["budget"]["steps"][-1]
+                self.assertEqual(last["uses"].split("@")[0], "actions/upload-artifact")
+                self.assertEqual(last["if"], "steps.count.outputs.skip == 'false'")
+                self.assertEqual(last["with"]["name"], "${{ steps.count.outputs.filed }}")
+                self.assertIs(last["with"]["overwrite"], True)
+                self.assertTrue((ROOT / last["with"]["path"]).is_file())
+                self.assertIn("budget", [jobs["input"]["needs"]])
 
     def test_every_python_leaves_the_directory_it_runs_in_off_its_import_path(self):
         # Without -I, a json.py beside the program, or where the step runs, takes the place of the library's.

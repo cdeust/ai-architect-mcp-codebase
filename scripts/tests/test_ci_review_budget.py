@@ -1,7 +1,7 @@
 """The Claude review budget: three reviews per PR, counted from the runs of the default branch's file.
 
 Source: ADR-1119, ADR-0065, scripts/ci_review_runs.py and scripts/ci_review_budget.py. The GitHub played here applies
-the `--jq` filters of the scripts with jq, and the filters of a search as the API documents them.
+the `--jq` filters of the scripts with jq, and gives the artifacts of the exact name asked.
 """
 
 from contextlib import redirect_stdout
@@ -34,7 +34,7 @@ def pull(**changes):
     head = {"sha": HEAD, "ref": BRANCH, "repo": {"full_name": "o/r"}}
     base = {"ref": "main", "repo": {"full_name": "o/r"}}
     row = {
-        "number": 7, "state": "open", "draft": False, "created_at": "2026-12-01T00:00:00Z", "head": head, "base": base,
+        "number": 7, "state": "open", "draft": False, "head": head, "base": base,
         "user": {"login": "someone"}, "author_association": "OWNER", "labels": [],
     }
     return {**row, **changes}
@@ -44,8 +44,7 @@ def run(run_id, head, branch=BRANCH, title="PR Review", file=FILE, **changes):
     """A run of a review as GitHub files it: under the default branch and its commit, whatever it reviewed."""
     row = {
         "id": run_id, "status": "completed", "conclusion": "success", "run_attempt": 1, "event": "workflow_run",
-        "created_at": f"2026-12-02T00:{run_id % 3600 // 60:02d}:{run_id % 60:02d}Z", "head_branch": "main",
-        "head_sha": "f" * 40, "path": f".github/workflows/{file}", "display_title": f"{title} {branch} {head}",
+        "head_branch": "main", "head_sha": "f" * 40, "path": f".github/workflows/{file}", "display_title": f"{title} {branch} {head}",
     }
     return {**row, **changes}
 
@@ -56,31 +55,30 @@ def session(part=1, count=1, outcome="success", attempt=1, name="Claude review",
 
 
 class FakeGitHub:
-    def __init__(self, pulls=(), runs=(), jobs=None):
-        self.pulls, self.runs, self.jobs, self.searches = list(pulls), list(runs), jobs or {}, []
+    """Each run left an artifact named after pull request 7, but those of `left`, which says what the others left."""
 
-    def search(self, args):
-        asked = dict(args[at + 1].split("=", 1) for at, word in enumerate(args) if word == "-f")
-        self.searches.append(asked["created"])
-        since, until = asked["created"].split("..")
-        rows = [
-            row for row in self.runs
-            if row["event"] == asked["event"] and row["head_branch"] == asked["branch"]
-            and row["created_at"] >= since and (until == "*" or row["created_at"] <= until)
-        ]
-        rows.sort(key=lambda row: (row["created_at"], row["id"]), reverse=True)
-        return {"total_count": len(rows), "workflow_runs": rows[:1000]}
+    def __init__(self, pulls=(), runs=(), jobs=None, left=None):
+        self.pulls, self.runs, self.jobs, self.asked = list(pulls), {row["id"]: row for row in runs}, jobs or {}, []
+        self.left = {**{row["id"]: f"{Path(row['path']).stem}-of-7" for row in runs}, **(left or {})}
+
+    def artifacts(self, name):
+        rows = [{"id": 5000 + run_id, "workflow_run": {"id": run_id}} for run_id, given in self.left.items() if given == name]
+        return {"total_count": len(rows), "artifacts": rows}
 
     def document(self, args):
         url = urlsplit(args[0])
+        self.asked.append(url.path.partition("/o/r/")[2])
         if url.path.endswith("/pulls"):
             return self.pulls
         if url.path.endswith("/jobs"):
             assert parse_qs(url.query)["filter"] == ["all"], "a review paid in an earlier attempt is paid"
             jobs = self.jobs.get(int(url.path.split("/")[-2]), [session()])
             return {"jobs": [{"name": "Claude review budget", "run_attempt": 1, "steps": []}, *jobs]}
-        assert url.path.endswith("/runs"), url.path
-        return self.search(args)
+        if url.path.endswith("/actions/artifacts"):
+            assert "--paginate" in args and parse_qs(url.query)["per_page"] == ["100"]
+            return self.artifacts(*parse_qs(url.query)["name"])
+        assert url.path.rpartition("/")[0].endswith("/actions/runs"), url.path
+        return self.runs[int(url.path.rpartition("/")[2])]
 
     def __call__(self, args):
         document = json.dumps(self.document(args))
@@ -100,7 +98,10 @@ class BudgetTests(unittest.TestCase):
         out = self.budget(FakeGitHub([pull()]))
         self.assertEqual(
             out,
-            {"pr": 7, "skip": "false", "round": 1, "cap": 3, "reviews": "[]", "why": "review"},
+            {
+                "pr": 7, "skip": "false", "round": 1, "cap": 3, "filed": "claude-review-of-7", "reviews": "[]",
+                "why": "review",
+            },
         )
 
     def test_the_third_review_runs_and_names_those_before_it(self):
@@ -180,10 +181,10 @@ class BudgetTests(unittest.TestCase):
             run(6, OLD, display_title=f"PR Review x {BRANCH} {OLD}"),
             run(7, OLD, title="Claude security review"),
         ]
-        github = FakeGitHub([pull()], forged)
-        # Even when the search answers with more than it was asked for.
-        github.search = lambda args: {"workflow_runs": forged}
+        # Any run can leave an artifact of the name that a review leaves.
+        github = FakeGitHub([pull()], forged, left={one["id"]: "claude-review-of-7" for one in forged})
         self.assertEqual(self.budget(github)["round"], 1)
+        self.assertEqual(github.asked[2:], [f"actions/runs/{number}" for number in range(1, 8)])
 
     def test_the_security_review_runs_once(self):
         file = "claude-security-review.yml"
@@ -191,23 +192,36 @@ class BudgetTests(unittest.TestCase):
         done = run(1, OLD, title="Claude security review", file=file)
         jobs = {1: [session(name="Claude security review", step="Security review")]}
         out = self.budget(FakeGitHub([pull(labels=[{"name": "claude-rereview"}])], [done], jobs), file)
-        self.assertEqual((out["skip"], out["cap"]), ("true", 1))
+        self.assertEqual((out["skip"], out["cap"], out["filed"]), ("true", 1, "claude-security-review-of-7"))
 
-    def test_past_a_thousand_runs_the_search_goes_on(self):
-        # The one review of this pull request is older than 2,500 reviews of others.
-        others = [run(10 + number, OLD, branch="other") for number in range(2500)]
-        for number, row in enumerate(others):
-            row["created_at"] = f"2026-12-03T{number // 3600:02d}:{number % 3600 // 60:02d}:{number % 60:02d}Z"
-        github = FakeGitHub([pull()], [run(1, OLD), *others])
-        out = self.budget(github)
-        self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
-        self.assertGreater(len(github.searches), 2)
+    def test_what_is_read_does_not_grow_with_the_reviews_of_others(self):
+        read = []
+        for count in (0, 2500):
+            others = [run(10 + number, OLD, branch="other") for number in range(count)]
+            left = {row["id"]: "claude-review-of-70" for row in others}
+            github = FakeGitHub([pull()], [run(1, OLD), *others], left=left)
+            out = self.budget(github)
+            self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
+            read.append(github.asked)
+        self.assertEqual(read[0], read[1])
+        self.assertEqual(read[0], [f"commits/{HEAD}/pulls", "actions/artifacts", "actions/runs/1", "actions/runs/1/jobs"])
 
-    def test_a_search_that_brings_nothing_new_ends(self):
-        same = [run(number, OLD, branch="other", created_at="2026-12-03T00:00:00Z") for number in range(1000)]
-        github = FakeGitHub([pull()], same)
-        self.budget(github)
-        self.assertEqual(len(github.searches), 2)
+    def test_a_run_that_left_two_artifacts_counts_once(self):
+        github = FakeGitHub([pull()], [run(1, OLD)])
+        one = github.artifacts("claude-review-of-7")
+        github.artifacts = lambda name: {"artifacts": one["artifacts"] * 2}
+        self.assertEqual(self.budget(github)["round"], 2)
+
+    def test_an_artifact_that_names_no_run_and_a_run_that_is_another_are_protocol_errors(self):
+        github = FakeGitHub([pull()])
+        for given in (None, {"id": None}, {"id": "1"}):
+            github.artifacts = lambda name, given=given: {"artifacts": [{"id": 5001, "workflow_run": given}]}
+            with self.subTest(given=given), self.assertRaises(self.ns.runs_module.RunsError):
+                self.budget(github)
+        github = FakeGitHub([pull()], [run(1, OLD)])
+        github.runs[1] = run(2, OLD)
+        with self.assertRaises(self.ns.runs_module.RunsError):
+            self.budget(github)
 
     def test_a_failure_of_the_api_is_not_swallowed(self):
         def broken(args):
@@ -275,7 +289,7 @@ class CommandTests(unittest.TestCase):
     def test_the_outputs_are_plain_key_value_lines(self):
         lines, text = self.invoke(FakeGitHub([pull()], [run(1, OLD)]))
         self.assertEqual(
-            lines, ["pr=7", "skip=false", "round=2", "cap=3", 'reviews=[{"head": "%s", "run": 1, "attempt": 1}]' % OLD]
+            lines, ["pr=7", "skip=false", "round=2", "cap=3", "filed=claude-review-of-7", 'reviews=[{"head": "%s", "run": 1, "attempt": 1}]' % OLD]
         )
         self.assertIn("review 2 of 3 of pull request 7", text)
 

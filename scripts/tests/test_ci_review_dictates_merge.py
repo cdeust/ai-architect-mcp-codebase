@@ -14,9 +14,8 @@ HEAD = "a" * 40
 OLD_HEAD = "b" * 40
 BRANCH = "feat/x"
 REPO = "cdeust/ai-architect-mcp-codebase"
-CREATED = "2026-12-01T00:00:00Z"
 BASE = "c" * 40  # where the head leaves main
-PR = {"number": 7, "created_at": CREATED, "head": {"ref": BRANCH, "sha": HEAD}}
+PR = {"number": 7, "head": {"ref": BRANCH, "sha": HEAD}}
 
 
 def resolver():
@@ -31,7 +30,7 @@ def run(run_id=100, head=HEAD, branch=BRANCH, **changes):
     row = {
         "id": run_id, "event": "workflow_run", "status": "completed", "conclusion": "success", "head_branch": "main",
         "head_sha": "f" * 40, "path": ".github/workflows/claude-review.yml", "name": f"PR Review {branch} {head}",
-        "display_title": f"PR Review {branch} {head}", "created_at": "2026-12-02T00:00:00Z", "run_attempt": 1,
+        "display_title": f"PR Review {branch} {head}", "run_attempt": 1,
         "run_started_at": f"2026-12-02T00:{run_id // 60 % 60:02d}:{run_id % 60:02d}Z",
     }
     return {**row, **changes}
@@ -65,26 +64,31 @@ def verdict_job(*said, attempt=1, name=None, base=BASE):
 
 class FakeApi:
     """The runs of the review, their jobs and when their attempts started; any other endpoint fails the test, a list of
-    comments first of all."""
+    comments first of all. Each run left an artifact named after pull request 7, but those of `left`, which says what
+    the others left."""
 
-    def __init__(self, runs, jobs, started=None):
-        self.runs, self.jobs, self.searches, self.read = runs, jobs, [], []
-        self.started = started or {}
+    def __init__(self, runs, jobs, started=None, left=None):
+        self.runs, self.jobs, self.asked, self.read = {row["id"]: row for row in runs}, jobs, [], []
+        self.started, self.left = started or {}, {**dict.fromkeys(self.runs, "claude-review-of-7"), **(left or {})}
 
     def request(self, method, path):
         run_id, _, attempt = path.partition("/actions/runs/")[2].partition("/attempts/")
-        assert method == "GET" and attempt, path
+        assert method == "GET" and run_id, path
+        if not attempt:
+            self.asked.append(int(run_id))
+            return self.runs[int(run_id)]
         return {"run_started_at": self.started[int(run_id), int(attempt)]}
 
     def records(self, path, key=None):
         url = urlsplit(path)
         asked = {name: values[0] for name, values in parse_qs(url.query).items()}
         if url.path.endswith("/actions/workflows/claude-review.yml/runs"):
-            self.searches.append(asked["created"])
+            self.asked.append(asked["status"])
             assert (asked["event"], asked["branch"]) == ("workflow_run", "main")
-            until = asked["created"].split("..")[1]
-            rows = [row for row in self.runs if until == "*" or row["created_at"] <= until]
-            return iter(sorted(rows, key=lambda row: row["created_at"], reverse=True)[:1000])
+            return iter([row for row in self.runs.values() if row["status"] == asked["status"]])
+        if url.path.endswith("/actions/artifacts"):
+            self.asked.append(asked["name"])
+            return iter([{"workflow_run": {"id": run_id}} for run_id, name in self.left.items() if name == asked["name"]])
         assert url.path.endswith("/jobs") and asked["filter"] == "all", path
         self.read.append(int(url.path.split("/")[-2]))
         return iter(self.jobs.get(self.read[-1], []))
@@ -101,6 +105,15 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         with self.assertRaises(ns["PostMergeError"]) as caught:
             ns["_review_approves"](PR, HEAD, REPO, FakeApi(runs, jobs, started), git)
         self.assertIn(fragment, str(caught.exception))
+
+    def hold_of(self, api):
+        """Why the review holds the merge, empty when it does not."""
+        ns, git = resolver(), SimpleNamespace(start={HEAD: BASE}.get)
+        try:
+            ns["_review_approves"](PR, HEAD, REPO, api, git)
+        except ns["PostMergeError"] as hold:
+            return str(hold)
+        return ""
 
     def test_approve_on_this_head_allows_the_merge(self):
         self.check([run()], {100: [verdict_job("approve")]})
@@ -354,13 +367,51 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         self.held([run(100), run(101, head=OLD_HEAD, status="queued", conclusion=None)], jobs, "of another head")
         self.check([run(101), run(100, head=OLD_HEAD, status="queued", conclusion=None)], {101: jobs[100]})
 
-    def test_past_a_thousand_runs_the_search_goes_on(self):
-        others = [
-            run(1000 + n, branch="other", created_at=f"2026-12-03T00:{n % 3600 // 60:02d}:{n % 60:02d}Z") for n in range(2500)
-        ]
-        api = self.check([run(), *others], {100: [verdict_job("approve")]})
-        self.assertEqual(api.searches[0], f"{CREATED}..*")
-        self.assertGreater(len(api.searches), 2)
+    def test_what_is_read_does_not_grow_with_the_reviews_of_others(self):
+        ended, read = {100: [verdict_job("approve")]}, []
+        for count in (0, 2500):
+            others = [run(1000 + number, branch="other") for number in range(count)]
+            left = {row["id"]: "claude-review-of-70" for row in others}
+            api = FakeApi([run(), *others], ended, left=left)
+            self.assertEqual([one["id"] for one in resolver()["_reviews_of"](7, REPO, api)], [100])
+            read.append(api.asked)
+        self.assertEqual(read[0], read[1])
+        self.assertEqual(read[0], ["requested", "waiting", "pending", "queued", "in_progress", "claude-review-of-7", 100])
+
+    def test_a_review_that_has_not_filed_itself_yet_is_waited_for(self):
+        asked = resolver()["UNENDED"]
+        for state in asked:
+            with self.subTest(state=state):
+                late = run(101, status=state, conclusion=None)
+                api = FakeApi([run(100), late], {100: [verdict_job("approve")]}, left={101: None})
+                self.assertIn("has not ended", self.hold_of(api))
+
+    def test_a_run_that_files_itself_while_it_is_looked_for_is_not_missed(self):
+        # It is queued when the runs that wait are asked, and has ended with a block when those that run are.
+        api = FakeApi([run(100), run(101, status="queued")], {100: [verdict_job("approve")], 101: [verdict_job("block")]})
+        listed = api.records
+
+        def records(path, key=None):
+            answer = list(listed(path, key))
+            if path.endswith("status=pending"):
+                api.runs[101] = run(101)
+            return iter(answer)
+
+        api.records = records
+        self.assertIn("verdict is block", self.hold_of(api))
+
+    def test_a_run_of_another_kind_that_leaves_the_name_of_a_review_says_nothing(self):
+        forged = run(101, event="pull_request", head_branch=BRANCH)
+        self.held([forged], {101: [verdict_job("approve")]}, "no Claude review ran")
+        self.check([run(), forged], {100: [verdict_job("approve")], 101: [verdict_job("block")]})
+
+    def test_an_artifact_that_names_no_run_is_refused(self):
+        ns = resolver()
+        for given in (None, {}, {"id": None}):
+            api = FakeApi([], {})
+            api.records = lambda path, key=None, given=given: iter([{"workflow_run": given}] if key == "artifacts" else [])
+            with self.subTest(given=given), self.assertRaisesRegex(ns["PostMergeError"], "names no run"):
+                ns["_reviews_of"](7, REPO, api)
 
     def test_the_decisions_are_tables_and_the_merge_has_one_row(self):
         ns = resolver()

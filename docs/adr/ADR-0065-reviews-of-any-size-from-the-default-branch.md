@@ -108,6 +108,14 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    same of the merge: a review that ended after the last budget had listed the others is known
    to no review, so it must approve too. When such a review read an older head, its end wakes
    the resolver for the head the pull request has now.
+14. **A review is found by the name of its pull request.** GitHub lists the runs of a workflow
+   all together, those of every pull request, 1,000 at most for one search. Reading them all
+   costs more as the others work more. So the budget of a review leaves an artifact
+   `claude-review-of-<number>`, before any model. The next budget and the resolver ask GitHub for
+   that name, then read each run it names. The name says where to look, and no more: any run can
+   leave one, so the title, the event, the branch and the file still say what is a review. A run
+   that waits for a machine has left no name yet. The resolver asks for the runs that have not
+   ended, state by state, so it still waits for them.
 
 ### Decisions, each a function of named facts
 
@@ -175,7 +183,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 | 256 jobs for a matrix | B | Past it, a part holds twice as much, and again |
 | 65,536 characters for a comment | B | The text goes on in another comment, cut between two lines |
 | 128 KiB for one environment variable | B | An answer goes by a file |
-| 1,000 runs for one search | B | The search goes on from the oldest run it gave |
+| 1,000 runs for one search | B | Only the runs that have not ended are searched; the others are found by name (point 14) |
 | 512 KiB for a part | C | Divides the work and refuses nothing; the size architect-os measured for one session |
 | 21 findings, 60,000 characters (security review) | D | Removed |
 | 8,000 first bytes, where git looks for a NUL byte | B | No longer decides what is shown |
@@ -328,8 +336,10 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   500,000 lines (23 MB) takes 1.2 seconds, without the network, and makes 46 parts.
 - Measured the same day: the two commits and the history of `main` (625 commits) come in 0.7
   seconds and 1.5 MB, without the content of the files.
-- Measured the same day: GitHub answers page 11 of a search of runs with an empty list, so
-  the search ends cleanly at its 1,000 results.
+- Measured the same day: GitHub answers page 11 of a search of runs with an empty list, with no
+  error. The versions before read every run since the opening of the pull request, in searches
+  that followed each other, 100 a request: 25 at least for 2,500 reviews of others. It takes 2 now, and one
+  for each review of the pull request (`test_what_is_read_does_not_grow_with_the_reviews_of_others`).
 
 ## Not proven
 
@@ -337,6 +347,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   they are on `main`. The first pull request after the merge shows it.
 - The fourteen decisions are tested on every row and not proved in Rattle. That proof comes
   before the delivery of this change.
+- **An artifact is kept 90 days, the setting of this repository.** A review older than that is no
+  longer found, nor is its result. The pull request is then read again whole, as a new one, and
+  its budget starts again.
 - That the facts are true is tested on scenarios, not proved: the tables take them as given.
 - **An image is named, and its content is not read by anybody.** It is known by its name, its
   first bytes and its mode. What follows the first bytes may be anything: a chunk of a PNG

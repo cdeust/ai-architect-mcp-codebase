@@ -461,25 +461,27 @@ jobs:
               return any(_push_covers_commit(push, sha) for push in pushes)
 
 
-          # "This endpoint will return up to 1,000 results for each search".
-          # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-          SEARCH_MAX = 1000
+          # The states of a run that has not ended, in the order it goes through them.
+          # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
+          UNENDED = ("requested", "waiting", "pending", "queued", "in_progress")
 
 
-          def _reviews_since(since, repository, api):
-              """Every run of the review created since a date. GitHub gives a thousand for
-              one search, the newest first: a full answer is followed by a search that ends
-              where it stopped, until one brings nothing new."""
-              path = f"/repos/{repository}/actions/workflows/claude-review.yml/runs"
-              found, until = {}, "*"
-              while True:
-                  asked = f"?event=workflow_run&branch=main&created={since}..{until}"
-                  answer = list(api.records(path + asked, "workflow_runs"))
-                  known = len(found)
-                  found.update((run["id"], run) for run in answer)
-                  if len(answer) < SEARCH_MAX or len(found) == known:
-                      return list(found.values())
-                  until = min(run["created_at"] for run in answer)
+          def _reviews_of(number, repository, api):
+              """The runs of the review that may speak of a pull request, for `_reviewed` to judge.
+
+              Before it calls a model, a run files itself under its pull request, by the name of an
+              artifact (scripts/ci_review_runs.py). GitHub answers by that name, whatever the number of
+              reviews of the repository. A run that has not filed itself has not ended: those are asked
+              first, state by state, so one that moves on meanwhile is in a later answer.
+              source: https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository"""
+              prefix = f"/repos/{repository}/actions"
+              asked = f"{prefix}/workflows/claude-review.yml/runs?event=workflow_run&branch=main&status="
+              found = {run["id"]: run for state in UNENDED for run in api.records(asked + state, "workflow_runs")}
+              for left in api.records(f"{prefix}/artifacts?name=claude-review-of-{number}", "artifacts"):
+                  run_id = (left.get("workflow_run") or {}).get("id")
+                  require(type(run_id) is int, "an artifact of a review names no run")
+                  found[run_id] = api.request("GET", f"{prefix}/runs/{run_id}")
+              return list(found.values())
 
 
           # The jobs of claude-review.yml read here. The last one says in its name the commit the diff it judged starts at,
@@ -627,7 +629,7 @@ jobs:
               bound = (pr["head"]["ref"], head)
               runs = [
                   run
-                  for run in _reviews_since(pr["created_at"], repository, api)
+                  for run in _reviews_of(pr["number"], repository, api)
                   if (_reviewed(run) or [None])[0] == bound[0]
               ]
               running = any(run.get("status") != "completed" for run in runs if _reviewed(run) == bound)
