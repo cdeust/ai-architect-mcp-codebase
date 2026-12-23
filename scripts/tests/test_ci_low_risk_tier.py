@@ -49,6 +49,8 @@ def pull(login="dependabot[bot]", kind="Bot"):
         "title": "deps: bump x",
         "labels": [],
         "user": {"login": login, "type": kind},
+        "created_at": "2026-12-01T00:00:00Z",
+        "head": {"ref": "dependabot/cargo/x-1.2.3", "sha": HEAD},
     }
 
 
@@ -64,7 +66,7 @@ class FakeApi:
                 name if isinstance(name, dict) else {"filename": name}
                 for name in self.files
             ]
-        return []  # no review run, no comment: the reviewed path holds
+        return []  # no review run: the reviewed path holds
 
     def request(self, method, path, body=None):
         if (method, path) == ("GET", f"/repos/{REPO}/contents/ci.json"):

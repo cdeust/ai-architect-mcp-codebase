@@ -32,7 +32,7 @@ jobs:
   resolve:
     if: >-
       github.event_name == 'workflow_run'
-      && github.event.workflow_run.event == 'pull_request'
+      && contains(fromJSON('["pull_request", "workflow_run"]'), github.event.workflow_run.event)
       && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -241,30 +241,45 @@ jobs:
               return list(indexed.values())
 
 
-          # source: .github/workflows/claude-review.yml, `name: PR Review`.
-          REVIEW_WORKFLOW_NAME = "PR Review"
+          # The Claude review runs on `workflow_run`, from the file of the default branch,
+          # so no pull request changes the review it gets (ADR-0064). GitHub files such a
+          # run under the default branch and its commit: what binds it to a pull request is
+          # its title, which that file writes from the head branch and the head commit of
+          # the request. A pull request writes none of the four facts read here.
+          # source: .github/workflows/claude-review.yml, `run-name`.
+          REVIEW_PATH = ".github/workflows/claude-review.yml"
+          REVIEW_TITLE = re.compile(r"PR Review (?P<branch>\S+) (?P<head>[0-9a-f]{40})")
+
+
+          def _reviewed(run):
+              """The head branch and commit a run of the review speaks of, or None when the
+              run is no review of the default branch's file."""
+              if (
+                  run.get("event") != "workflow_run"
+                  or run.get("head_branch") != "main"
+                  or run.get("path") != REVIEW_PATH
+              ):
+                  return None
+              title = REVIEW_TITLE.fullmatch(run.get("display_title") or "")
+              return (title["branch"], title["head"]) if title else None
 
 
           def _pipeline_of_review(review, repository, api):
-              """The successful Pipeline run of the head a completed review ran on.
+              """The successful Pipeline run of the head a completed review speaks of.
 
               The review and the Pipeline finish in either order (ADR-1127). When the
               review ends last, its completion wakes the resolver, which then needs the
               Pipeline run of the same head: the newest one that succeeded. Without one
               the merge is held, and the Pipeline's own completion will wake the resolver.
               """
+              reviewed = _reviewed(review)
               require(
-                  review.get("path") == ".github/workflows/claude-review.yml"
-                  and review.get("event") == "pull_request"
+                  reviewed is not None
                   and review.get("status") == "completed"
                   and review.get("conclusion") == "success",
                   "source review did not complete successfully",
               )
-              require(
-                  review.get("head_repository", {}).get("full_name") == repository,
-                  "source head repository differs",
-              )
-              head = full_sha(review.get("head_sha"))
+              head = full_sha(reviewed[1])
               path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
               runs = [
                   run
@@ -290,7 +305,8 @@ jobs:
               source = event.get("workflow_run")
               require(isinstance(source, dict), "missing workflow_run")
               prefix = f"/repos/{repository}"
-              woken_by_review = source.get("name") == REVIEW_WORKFLOW_NAME
+              # A run with a title has it as its name too, so the review is known by its event.
+              woken_by_review = source.get("event") == "workflow_run"
               if woken_by_review:
                   source = _pipeline_of_review(source, repository, api)
               _validate_run(source, repository)
@@ -363,52 +379,91 @@ jobs:
               return any(_push_covers_commit(push, sha) for push in pushes)
 
 
-          def _ran_the_review(run, prefix, api):
-              """True when this run's `Claude review` job executed the `PR Review` step."""
-              jobs = api.records(f"{prefix}/actions/runs/{run['id']}/jobs", "jobs")
-              return any(
-                  job.get("name") == "Claude review"
-                  and any(
-                      step.get("name") == "PR Review" and step.get("conclusion") == "success"
-                      for step in job.get("steps") or []
+          # "This endpoint will return up to 1,000 results for each search".
+          # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+          SEARCH_MAX = 1000
+
+
+          def _reviews_since(since, repository, api):
+              """Every run of the review created since a date. GitHub gives a thousand for
+              one search, the newest first: a full answer is followed by a search that ends
+              where it stopped, until one brings nothing new."""
+              path = f"/repos/{repository}/actions/workflows/claude-review.yml/runs"
+              found, until = {}, "*"
+              while True:
+                  asked = f"?event=workflow_run&branch=main&created={since}..{until}"
+                  answer = list(api.records(path + asked, "workflow_runs"))
+                  known = len(found)
+                  found.update((run["id"], run) for run in answer)
+                  if len(answer) < SEARCH_MAX or len(found) == known:
+                      return list(found.values())
+                  until = min(run["created_at"] for run in answer)
+
+
+          def _verdict_of(run, prefix, api):
+              """What the last attempt of a review's verdict job said: `approve`, `block`, or
+              None. The verdict is the step GitHub marks in success, which only the workflow
+              file of the default branch names; no comment is read."""
+              jobs = [
+                  job
+                  for job in api.records(
+                      f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"
                   )
-                  for job in jobs
-              )
+                  if job.get("name") == "Claude review verdict"
+              ]
+              if not jobs:
+                  return None
+              last = max(jobs, key=lambda job: job["run_attempt"])
+              said = {
+                  step.get("name")
+                  for step in last.get("steps") or []
+                  if step.get("conclusion") == "success"
+              }
+              found = [word for word in ("approve", "block") if f"Verdict {word}" in said]
+              return found[0] if len(found) == 1 else None
 
 
-          def _review_approves(number, head, repository, api):
+          def _review_hold(running, given, approves):
+              """Why the review holds the merge, empty when it allows it: a function of three
+              facts and of nothing else, so a proved table can take its place (ADR-0064).
+
+              running   a review of this head has not ended
+              given     a review of this head gave a verdict
+              approves  the last verdict given is `approve`
+              """
+              if running:
+                  return "merge held: a Claude review of this head has not ended"
+              if not given:
+                  return "merge held: no Claude review ran on this head"
+              return "" if approves else "merge held: Claude review verdict is block"
+
+
+          def _review_approves(pr, head, repository, api):
               """The Claude review of this exact head decides the merge (ADR-1121).
 
-              A verdict counts only when its comment links the run id of a claude-review.yml
-              run of this head whose `PR Review` step succeeded. A review of an older head
-              links another run, and a run that skipped the review (past the cap) has no
-              such step, so neither can approve a newer head. The latest verdict wins.
+              Only a run of the default branch's review file, bound by its title to the
+              branch and the head of this pull request, counts. A review of an older head has
+              another title, and a run that made no review (past the cap) has no verdict, so
+              neither can approve a newer head. The last run that gave a verdict decides.
               """
               prefix = f"/repos/{repository}"
+              bound = (pr["head"]["ref"], head)
               runs = [
                   run
-                  for run in api.records(
-                      f"{prefix}/actions/workflows/claude-review.yml/runs?head_sha={head}",
-                      "workflow_runs",
-                  )
-                  if run.get("head_sha") == head and run.get("conclusion") == "success"
+                  for run in _reviews_since(pr["created_at"], repository, api)
+                  if _reviewed(run) == bound
               ]
-              reviewed = [run for run in runs if _ran_the_review(run, prefix, api)]
-              require(reviewed, "merge held: no Claude review ran on this head")
-              links = [f"/actions/runs/{run['id']}" for run in reviewed]
-              verdicts = []
-              for comment in api.records(f"{prefix}/issues/{number}/comments"):
-                  user = comment.get("user") or {}
-                  body = comment.get("body") or ""
-                  if user.get("login") != "claude[bot]" or user.get("type") != "Bot":
-                      continue
-                  if not any(re.search(re.escape(link) + r"(?!\d)", body) for link in links):
-                      continue
-                  found = re.findall(r"^Verdict: (approve|block)\s*$", body, re.M)
-                  if found:
-                      verdicts.append((comment["updated_at"], found[-1]))
-              require(verdicts, "merge held: Claude has not posted a verdict on this head")
-              require(max(verdicts)[1] == "approve", "merge held: Claude review verdict is block")
+              verdict = None
+              for run in sorted(runs, key=lambda run: run["id"], reverse=True):
+                  verdict = _verdict_of(run, prefix, api)
+                  if verdict is not None:
+                      break
+              hold = _review_hold(
+                  running=any(run.get("status") != "completed" for run in runs),
+                  given=verdict is not None,
+                  approves=verdict == "approve",
+              )
+              require(not hold, hold)
 
 
           # The ci.json key that names the files a low-risk dependency update may touch
@@ -597,7 +652,7 @@ jobs:
               if _is_low_risk(pr, repository, api):
                   print("post-merge: low-risk dependency update, no review required")
               else:
-                  _review_approves(pr["number"], head, repository, api)
+                  _review_approves(pr, head, repository, api)
               result = api.request(
                   "PUT",
                   merge_path,

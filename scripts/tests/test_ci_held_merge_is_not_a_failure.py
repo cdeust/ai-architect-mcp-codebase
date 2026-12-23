@@ -58,7 +58,7 @@ def run_main(outcome):
 WAITS = (
     "merge held: Pipeline has not succeeded on this head",
     "merge held: no Claude review ran on this head",
-    "merge held: Claude has not posted a verdict on this head",
+    "merge held: a Claude review of this head has not ended",
     "merge held: Claude review verdict is block",
     "PR head advanced after testing",
 )

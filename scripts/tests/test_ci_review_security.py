@@ -1,11 +1,11 @@
 """The Claude security review is advisory: its block holds no merge (owner decision 2026-12-22).
 
-claude-security-review.yml comes from ai-architect-mcp-spec, which took it from architect-os. The reviewer returns JSON and posts nothing;
-the job `publish` validates it with .github/claude-security-review/publish.py, which keeps
-every byte of the answer inside one code span, and posts one comment as
-github-actions[bot]. The resolver reads a verdict only from claude[bot] next to the link of
-a claude-review.yml run of the head (test_ci_review_dictates_merge.py), so nothing this workflow posts
-can approve or hold a merge.
+claude-security-review.yml comes from architect-os. The reviewer returns JSON and posts nothing; the job
+`publish` validates it with .github/claude-security-review/publish.py, which keeps every byte of the
+answer inside one code span, and posts it as github-actions[bot], in as many comments as it needs
+(ADR-0064). The resolver reads a verdict only from the steps of a claude-review.yml run
+(test_ci_review_dictates_merge.py), so nothing this workflow posts can approve or hold a merge. How the
+two reviews are wired is in test_ci_review_workflow.py.
 """
 
 import json
@@ -13,11 +13,11 @@ import os
 from pathlib import Path
 import re
 import runpy
+import tempfile
 import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github/workflows/claude-security-review.yml"
 PUBLISH = ROOT / ".github/claude-security-review/publish.py"
 
 
@@ -74,132 +74,61 @@ class PublishTests(unittest.TestCase):
 
     def test_an_answer_outside_the_schema_is_refused(self):
         for raw in ("not json", "{}", answer(finding(severity="LOW")),
-                    answer(finding(confidence=0.5)), answer(finding(extra=1)),
-                    json.dumps({"findings": [finding()] * 21}), '{"findings": NaN}'):
+                    answer(finding(confidence=0.5)), answer(finding(extra=1)), '{"findings": NaN}'):
             with self.subTest(raw=raw[:40]), self.assertRaises(self.ns["Refused"]):
                 self.ns["parse"](raw)
 
-    def test_a_review_that_did_not_finish_is_not_called_refused(self):
-        for raw, notice in (("", "NO_ANSWER"), (" \n", "NO_ANSWER"), ("not json", "REFUSED")):
-            posted = []
-            self.ns["main"].__globals__["post"] = lambda body: posted.append(body) or 0
-            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"PR": "7", "FINDINGS": raw}):
-                os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    def post(self, *answers, **more):
+        """What `publish.py post` posts for the answers of the parts, None for a part without one."""
+        posted = []
+        self.ns["main"].__globals__["post"] = lambda *bodies: posted.extend(bodies) or 0
+        with tempfile.TemporaryDirectory() as tmp:
+            for part, raw in enumerate(answers, 1):
+                if raw is not None:
+                    (Path(tmp) / f"{part}.json").write_text(raw)
+            env = {"PR": "7", "PARTS": json.dumps(list(range(1, len(answers) + 1))), "ANSWERS": tmp,
+                   "GITHUB_STEP_SUMMARY": f"{tmp}/summary", **more}
+            with mock.patch.dict(os.environ, env):
                 self.assertEqual(self.ns["main"](["post"]), 0)
-                self.assertEqual(posted, [self.ns[notice]])
+        return posted
+
+    def test_a_review_that_did_not_finish_is_not_called_refused(self):
+        for raw, notice in ((None, "NO_ANSWER"), ("", "NO_ANSWER"), (" \n", "NO_ANSWER"), ("not json", "REFUSED")):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.post(raw), [self.ns[notice]])
 
     def test_a_missing_answer_links_its_run_and_nothing_else(self):
         run = "https://github.com/o/r/actions/runs/7"
         for url, link in ((run, f"\n[Run]({run})\n"), ("https://evil.example/1", ""), (run + ") [x](y", "")):
-            posted = []
-            self.ns["main"].__globals__["post"] = lambda body: posted.append(body) or 0
-            with self.subTest(url=url), mock.patch.dict(os.environ, {"PR": "7", "FINDINGS": "", "RUN_URL": url}):
-                os.environ.pop("GITHUB_STEP_SUMMARY", None)
-                self.assertEqual(self.ns["main"](["post"]), 0)
-                self.assertEqual(posted, [self.ns["NO_ANSWER"] + link])
+            with self.subTest(url=url):
+                self.assertEqual(self.post(None, RUN_URL=url), [self.ns["NO_ANSWER"] + link])
+
+    def test_the_findings_of_every_part_are_posted_and_a_part_without_an_answer_is_named(self):
+        text = "".join(self.post(answer(finding(category="first")), None, answer(finding(category="third"))))
+        self.assertIn("**1. HIGH** `first`", text)
+        self.assertIn("**2. HIGH** `third`", text)
+        self.assertIn("No answer could be published for part 2 of 3 of the pull request", text)
+
+    def test_a_thousand_findings_are_all_posted(self):
+        many = [finding(category=f"kind {number:04d}", description="d" * 400) for number in range(1000)]
+        posted = self.post(answer(*many[:400]), answer(*many[400:]))
+        self.assertGreater(len(posted), 1)
+        for body in posted:
+            self.assertLessEqual(len(body), 65_536)
+        self.assertEqual(re.findall(r"`kind (\d{4})`", "".join(posted)), [f"{number:04d}" for number in range(1000)])
+
+    def test_a_refused_pull_request_is_said_and_quotes_nothing(self):
+        self.assertEqual(self.post(PARTS="[]", INPUT_REFUSED="true"), [self.ns["REFUSED_INPUT"]])
 
     def test_no_finding_says_so(self):
         self.assertIn("No security finding passed the filter.", self.render())
 
 
-def job(text, name):
-    return text.split(f"\n  {name}:\n", 1)[1].split("\n  # ", 1)[0].split("\n  publish:\n", 1)[0]
-
-
-class WorkflowTests(unittest.TestCase):
-    def test_the_trust_rule_is_the_one_of_the_claude_review(self):
-        review = (ROOT / ".github/workflows/claude-review.yml").read_text()
-        security = WORKFLOW.read_text()
-        rule = (
-            "github.event.pull_request.head.repo.full_name == github.repository\n"
-            "      && !github.event.pull_request.draft\n"
-            "      && github.actor != 'dependabot[bot]'"
-        )
-        self.assertIn(rule, review)
-        self.assertIn(rule, job(security, "security-review"))
-
-    def test_the_reviewer_only_reads_the_default_branch(self):
-        reviewer = job(WORKFLOW.read_text(), "security-review")
-        checkouts = reviewer.split("uses: actions/checkout@")[1:]
-        self.assertEqual(len(checkouts), 2)
-        # The working directory: main. The other checkout takes the review files only, under its own path.
-        self.assertRegex(checkouts[0], r"^\S+ # v\S+\n        with:\n          ref: main\n")
-        self.assertNotIn("path:", checkouts[0].split("- name:")[0])
-        self.assertIn("ref: ${{ github.sha }}\n          path: review-config\n", checkouts[1])
-        self.assertIn("sparse-checkout: .github/claude-security-review\n", checkouts[1])
-        self.assertNotIn("pull_request.head.sha", reviewer)
-        self.assertNotIn("head_ref", reviewer)
-        permissions = reviewer.split("    permissions:\n", 1)[1].split("    outputs:\n", 1)[0]
-        self.assertEqual(re.findall(r"^      (\S+: \w+)", permissions, re.M),
-                         ["contents: read", "pull-requests: read"])
-
-    def test_the_reviewer_starts_only_restricted_to_reading(self):
-        reviewer = job(WORKFLOW.read_text(), "security-review")
-        engine = reviewer.split("        id: engine\n", 1)[1]
-        self.assertEqual(
-            engine.split("\n", 1)[0].strip(),
-            "if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success'"
-            " && steps.bubblewrap.outcome == 'success'",
-        )
-        # The whole block: a flag given twice, or one that skips the permissions, would follow the first.
-        self.assertEqual(
-            [line.strip() for line in engine.split("          claude_args: |\n", 1)[1].split("\n      - name:", 1)[0].splitlines()],
-            ["--strict-mcp-config", "--permission-mode default", '--allowedTools "Read,Grep,Glob"',
-             '--model "claude-opus-5-6"', "--effort medium", "--json-schema '${{ steps.schema.outputs.json }}'"],
-        )
-        self.assertIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'\n", engine)
-        self.assertIn(
-            "review-config/.github/claude-security-review/managed-settings.json /etc/claude-code/managed-settings.json",
-            reviewer,
-        )
-        settings = json.loads(PUBLISH.with_name("managed-settings.json").read_text())
-        self.assertIs(settings["disableAllHooks"], True)
-        permissions = settings["permissions"]
-        self.assertEqual(
-            permissions["deny"],
-            ["Bash", "WebFetch", "WebSearch", "Write", "Edit", "NotebookEdit", "Read(.git/**)", "Read(//proc/**)",
-             "Read(~/.claude/**)", "Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.gitconfig)",
-             "Read(//home/runner/work/_temp/**)"],
-        )
-        self.assertNotIn("allow", permissions)
-        self.assertEqual(permissions["disableBypassPermissionsMode"], "disable")
-        self.assertEqual(permissions["disableAutoMode"], "disable")
-        self.assertIs(permissions["blockReadsOutsideWorkingDirectories"], True)
-
-    def test_the_secret_and_the_event_reach_no_script(self):
-        text = WORKFLOW.read_text()
-        self.assertIn("\non:\n  pull_request:\n", text)
-        self.assertNotIn("pull_request_target", text)
-        self.assertIn("\npermissions: {}\n", text)
-        checkouts = text.split("uses: actions/checkout@")[1:]
-        self.assertTrue(all("persist-credentials: false\n" in c.split("- name:")[0] for c in checkouts))
-        # The secret: asked for once, as a comparison, and given once, to the engine.
-        lines = [line.strip() for line in text.splitlines() if "secrets." in line]
-        self.assertEqual(lines, ["PRESENT: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}",
-                                 "claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"])
-        # An expression in a script is text the event could write; only the compact schema's file is read there.
-        for script in re.findall(r"^        run: (\|\n(?:          .*\n|\n)+|.*\n)", text, re.M):
-            self.assertNotIn("${{", script)
-        publisher = text.split("\n  publish:\n", 1)[1]
-        permissions = publisher.split("    permissions:\n", 1)[1].split("    steps:\n", 1)[0]
-        self.assertEqual(re.findall(r"^      (\S+: \w+)", permissions, re.M), ["pull-requests: write"])
-
-    def test_the_reviewer_cannot_post_and_the_publisher_holds_no_secret(self):
-        text = WORKFLOW.read_text()
-        reviewer = job(text, "security-review")
-        self.assertIn("pull-requests: read", reviewer)
-        self.assertNotIn("pull-requests: write", reviewer)
-        self.assertNotIn("id-token", text)
-        self.assertIn("github_token: ${{ github.token }}", reviewer)
-        publisher = text.split("\n  publish:\n", 1)[1]
-        self.assertNotIn("secrets.", publisher)
-        self.assertIn("python3 -I review-config/.github/claude-security-review/publish.py post", publisher)
-
+class PlaceTests(unittest.TestCase):
     def test_nothing_that_decides_a_merge_reads_it(self):
         resolver = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
         caller = (ROOT / ".github/workflows/pipeline-after-merge.yml").read_text()
-        actions = (ROOT / "scripts/ci_review_actions.py").read_text()
-        for text in (resolver, caller, actions):
+        for text in (resolver, caller):
             self.assertNotIn("security review", text.lower())
             self.assertNotIn("claude-security-review", text)
 

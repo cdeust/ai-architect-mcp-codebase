@@ -5,12 +5,13 @@ name: Pipeline after merge
 # The local reusable retains this caller's workflow_run event context.
 # https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context
 # The review and the Pipeline finish in either order: each completion wakes the
-# resolver, which merges once both are there (ADR-1127).
+# resolver, which merges once both are there (ADR-1127). The review runs on
+# `workflow_run`, so GitHub files it under main (ADR-0064): the branch says nothing
+# of a run here, and the condition of the job reads its event.
 on:
   workflow_run:
     workflows: [Pipeline, PR Review]
     types: [completed]
-    branches-ignore: [main]
 
 permissions:
   contents: read
@@ -18,7 +19,7 @@ permissions:
 jobs:
   pipeline:
     if: >-
-      github.event.workflow_run.event == 'pull_request'
+      contains(fromJSON('["pull_request", "workflow_run"]'), github.event.workflow_run.event)
       && github.event.workflow_run.conclusion == 'success'
     # Only the completion engine is callable. It has no PR review job or OAuth
     # secret. Its jobs narrow these permissions; no caller concurrency.

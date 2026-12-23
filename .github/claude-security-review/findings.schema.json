@@ -5,7 +5,6 @@
   "properties": {
     "findings": {
       "type": "array",
-      "maxItems": 20,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -20,13 +19,13 @@
           "confidence"
         ],
         "properties": {
-          "file": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "file": { "type": "string", "minLength": 1 },
           "line": { "type": "integer", "minimum": 1 },
           "severity": { "enum": ["HIGH", "MEDIUM"] },
-          "category": { "type": "string", "minLength": 1, "maxLength": 80 },
-          "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "exploit_scenario": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "recommendation": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "category": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "exploit_scenario": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string", "minLength": 1 },
           "confidence": { "type": "number", "minimum": 0.8, "maximum": 1 }
         }
       }
