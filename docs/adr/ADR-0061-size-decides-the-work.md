@@ -14,8 +14,8 @@ ADR-0060 (every cited reference is answered).
   does not take days, a release that does not take hours, and a system that lasts.
 - This server held about sixty bounds. Some protect a resource. Many were numbers somebody chose, and past them the
   server answered `ok` with a part of the truth, or refused: a repository of more than 100,000 files was not indexed, the
-  257th reference of a text was not looked up, the 4,097th node of a brief stopped the search of its partners, and the
-  history of a project stopped at 2,000 commits.
+  257th reference of a text was not looked up, the impact of a change stopped at its 256th symbol, and
+  the history of a project at 200 commits.
 - Two defects had the same cause, a bound that hides what it dropped: an imported graph could name files that it does not
   hold, and a language server that reports progress about anything kept `lsp_resolve` waiting without an end.
 - A pull request took 60 minutes at worst and a release 25, because the stages ran one after the other, one job ran
@@ -41,52 +41,60 @@ ADR-0060 (every cited reference is answered).
 
 ### Class D: gone
 
+"Before" is `f5083d2`, the commit of `main` this work started from, except for the references of `prd_input`, which the
+first commits of the same branch had brought (ADR-0060).
+
 | Bound | What was dropped or refused past it | Now |
 | --- | --- | --- |
-| `prd_input` `MAX_REFERENCES` 256 | every reference: `too_many_references` | all resolved, one query for all the names |
-| `prd_input` `MAX_TOKENS` 32, `MAX_MATCHES` 32 | the declarations after the 32nd: `over_limit` | all in the answer, by pages; the reason is gone |
-| `prd_input` lexical words 32, 3 candidates each | the other words, in silence | all words; `candidate_terms` gives, for each word, how many candidates are listed out of how many |
-| `prd_input` finding summary and graph lists | a cut text, a cut list | whole in the artifact, `finding_summary_total_bytes` in the answer, pages |
-| `query_graph` 10,000 rows, offset 10,000 | an error | any offset; one page is 500 rows |
-| `query_graph` `missed` list | the rest of the list | pages |
-| `compiler_http` `MAX_ROWS`, `MAX_BYTES` | an error, `facts_size_exceeded` | pages of `correlation.matches` |
-| `get_impact` 200 dependents, 50 per secondary list | the rest, with a flag | pages over all the lists |
-| `get_context`, `get_symbol` related symbols | the rest, in silence | `relationship_totals`, pages |
-| `detect_changes` symbols, communities, processes; `IMPACT_BUDGET` | the impact of the symbols past the budget | all, in one pass over the tables; pages |
-| `validate_prd_against_graph`, `check_security_gates`, `verify_semantic_diff` lists of 50 to 500 | the rest of the findings | pages |
-| `prd_validator` `FALLBACK_MAX_TOKENS` | the names after the bound were not checked | all are checked |
-| `did_you_mean` | silent | five are a sample, with `did_you_mean_total` |
-| `build_codebase_brief` 12 fixed list sizes, `max_bytes` clamp | the rest of each list | the byte budget the caller gives is shared between the lists; every list has its total |
+| `prd_input` `MAX_REFERENCES` 256 | the whole request: `too_many_references` | all resolved, one query for all the names |
+| `prd_input` `MAX_TOKENS` 32 | names after the 32nd: `over_limit`; words, in silence | all looked up; the reason is gone |
+| `prd_input` 3 candidates for a word | the other candidates, in silence | `candidate_terms` says how many are listed out of how many |
+| `prd_input` lists of the answer | the answer was longer than a host accepts | pages; the artifact is whole |
+| `query_graph` offset 100,000, 100,501 rows read | `query_offset_exceeded`, `query_row_limit_exceeded` | any offset |
+| `query_graph` `missed` list | the rest, with a flag | pages |
+| `compiler_http` 512 rows, 2,048 candidates, 2 MiB and 4 MiB of facts | an error, `facts_size_exceeded` | all rows; pages of `correlation.matches` |
+| `get_impact` 50 unresolved sites, a quarter of a section for each secondary list | the rest, with a flag | one offset runs through all the lists |
+| `get_context` 100 related symbols for a direction | the rest, in silence | `relationship_totals`, pages |
+| `get_symbol` edges | the answer grew without a bound | pages |
+| `detect_changes` `IMPACT_BUDGET` 256 symbols | the communities, processes and reasons of the symbols after the 256th | all of them, read by table; pages |
+| `detect_changes` lists | the rest, with a flag | pages |
+| `verify_semantic_diff` `DETAILS_TRUNCATION` 100 | the rest of each list | pages |
+| `validate_prd_against_graph`, `check_security_gates` | an answer of 1.9 MB for 1,000 symbols | pages |
+| `prd_validator` `FALLBACK_MAX_TOKENS` 64 | the names after the 64th were not checked | all are checked |
+| `codebase_verify` 500 claims, 10 MiB of diff; intent of 64 KiB for a brief | an error | the size of one request, class C |
+| `did_you_mean` | the other candidates, in silence | five are a sample, with `did_you_mean_total` |
+| `build_codebase_brief` 24 communities, 24 processes, 16 god nodes, 12 files, 32 unresolved sites, 32 gaps, 24 co-change partners; `max_bytes` of 128 KiB at most | the rest of each list | the byte budget that the caller gives is shared between the lists; every list has its total |
 | `cluster_graph` 10,000 memberships | the rest | pages |
-| `resolve_graph` `cross_repo_sample` | the rest | `cross_repo_definitions`, pages |
-| `lsp_resolve` 5,000 call sites, whole-pass deadline | the sites after them | every site is asked; `timeout_ms` is the time for one answer; `skipped_by_reason` |
+| `resolve_graph` 10 definitions of other repositories | the rest | `cross_repo_definitions`, pages |
+| `lsp_resolve` 30 s for the whole pass, 5 s for an answer | the call sites after the deadline: `skipped` | every site is asked; `timeout_ms` is the time for one answer; `skipped_by_reason` |
 | `export_wiki_skeleton` lists | the rest | the whole report is a file, `report_path` |
-| `ingest_traces` divergences | the rest | `observed_divergences_truncated` and the total |
-| indexer `MAX_FILES`, `MAX_TOTAL_BYTES` | the repository was refused | gone: a file is read, parsed and released one at a time |
-| indexer IaC `MAX_REFS`, `MAX_PORTS`, `MAX_IMAGES`, `MAX_STAGES` | the rest of the document | gone: a document is bounded by its own size |
-| coverage record 1 GiB, manifest and graph counts bounds | the record read as absent | gone: the server wrote them |
-| process depth and nodes; process name of 40 letters | the end of a call chain; the name | a breadth-first walk of a finite set of nodes; any length |
-| `cochange` 5,000 commits | the older commits of the year | the year; `window_commits`, `sweeps_skipped` |
-| `index_history` 2,000 commits by default | the older commits | the whole history; `max_commits` stays as the caller's choice, with `remaining_commits` |
-| artifact import 512 MiB, 64 entries | a graph of a large repository | see `AP_ARTIFACT_MAX_BYTES`, class C |
-| security gates and semantic diff scans | `LIMIT` in the queries | whole tables |
+| `ingest_traces` 50 unresolved spans, divergences | the rest | the whole report is in its file; the total is in the answer |
+| `search_codebase` 4,000 results fetched for a kind | the results of a kind that others outrank | the search reads twice as many until it has `limit`, or all |
+| Search index: text of a document of 256 KiB; vector file of 512 MiB, 5 M words, 5 M symbols, 100,000 words for a symbol | the text; the index, refused | the bound of the parser, 1 MiB; each count is compared with the bytes left in the file |
+| Indexer `MAX_FILES` 100,000, `MAX_TOTAL_BYTES` 2 GiB, `MAX_DEPTH` 64 | the repository was refused | gone: a file is read, parsed and released one at a time, and links are not followed, so the walk ends |
+| Indexer: a file of 10 MiB | not in the graph | in the graph, its text not read |
+| IaC: 16 stages, ports and sources, 32 images, 64 and 512 references | the rest of the document | gone: a document is bounded by its own size |
+| Parser: 64 error ranges for a file; 16 types to follow | the other ranges; the type | all; the walk ends when a type comes back |
+| Coverage record of 1 GiB, manifest of 122 MiB | read as absent | gone: the server wrote them |
+| Process: depth 20; names of 40 letters for a component | the end of a call chain; the process | a breadth-first walk of a finite set of nodes; any length |
+| `cochange` 10,000 commits | the older commits of the year | the year; `window_commits`, `sweeps_skipped` |
+| `index_history` 200 commits by default | the older commits | the whole history; `max_commits` stays as the caller's choice, with `remaining_commits` |
 
 ### Class C: guards that stay, named in the answer
 
 | Bound | Source | What is past it |
 | --- | --- | --- |
 | Parser: 1 MiB for a file, 5 s, depth 512 | issue #148: a generated file held the parser for minutes, and a deep tree the stack | the file is in the graph and in the coverage record, as `oversized` or skipped; since this change it hides nothing else |
-| Walk depth 64 | a link loop has no end | the directory is named in the coverage record |
 | Request and input document 32 MiB | a client that never ends a line | the request is refused, with the size |
-| Artifact import: 4 GiB unpacked (`AP_ARTIFACT_MAX_BYTES`), 4,096 entries, manifest a 1/64 of it | a small archive can unpack to any size | refused, with the variable to raise. The import is refused too when the manifest names a file that the graph does not hold (commit 2a69742) |
+| Artifact import: 4 GiB unpacked (`AP_ARTIFACT_MAX_BYTES`), 4,096 entries, a 1/64 for the manifest | a small archive can unpack to any size; an archive holds a few files | refused, with the variable to raise, which did not exist before. The import is refused too when the manifest names a file that the graph does not hold (commit 2a69742) |
 | Fixed-format records of the server: metadata 1 MiB, seal 64 KiB | the size of the format | read as absent, and rebuilt |
 | `git_diff` `ATTRIBUTION_BUDGET` 64 M comparisons | a diff of one line of megabytes | `coverage_gap` names the file |
-| `READ_QUERY_TIMEOUT_MS` 30 s | a free Cypher query can be a product of tables | the error names the time |
-| Language server: `timeout_ms` for an answer, 2 s to start, a time to stop | a server that hangs | `deadline_expired`. Progress on another subject than the loading no longer extends the wait, and a second loading that says the same thing ends it (commit 2763cf3) |
+| `READ_QUERY_TIMEOUT_MS` 30 s, for `query_graph` only | a free Cypher query can be a product of tables | the error names the time |
+| Language server: 2 s for the first answer, `timeout_ms` for the loading and for each answer, 0.2 s to stop | a server that hangs | `deadline_expired`. Progress on another subject than the loading no longer extends the wait, and a second loading that says the same thing ends it (commit 2763cf3) |
 | `atomic_file` 8 attempts | a name already taken by a file of a random name | an error |
 | `graph_cache` 8 graphs open | memory | the ninth opens in place of the one opened the longest ago that no request uses; when all are in use, it opens too |
 | `graph_cache` stamp of a graph: 8 levels, 1,024 files | a wrong `graph_path` can name the root of a disk; a graph is one file and its log | an error that says so |
-| Workflows: 60 s and 300 s for one call to GitHub, 45 min for fuzz | a call that hangs; the longest night measured without the C++ is 29 min | the job fails and says where |
+| Workflows: 60 s and 300 s for one call to GitHub, 45 min for fuzz | a call that hangs; the longest of six nights took 49 min, 20 of them for the C++ that is gone | the job fails and says where |
 
 ### Class B: limits of a platform, where the work goes on
 
