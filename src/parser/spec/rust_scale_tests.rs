@@ -2,7 +2,7 @@
 //! the bindings of its receiver by reading the whole function again, and for its types the whole file: a function of
 //! 1,000 calls did not end in 100 seconds.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::parser::{parse_file, Language, ParseResult};
 
@@ -31,13 +31,24 @@ fn many_functions(n: usize) -> String {
         .collect()
 }
 
+/// The processor time of this thread, which does not count what the machine does beside it.
+fn worked() -> Duration {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: the clock exists since Linux 2.6.12, and `time` outlives the call that fills it.
+    let failed = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    assert_eq!(failed, 0);
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
 fn parsed(source: &str) -> (ParseResult, Duration) {
-    // The machine may be busy with something else: the best of three is the work.
     (0..3)
         .map(|_| {
-            let start = Instant::now();
+            let start = worked();
             let result = parse_file(source, "src/table.rs", Language::Rust).unwrap();
-            (result, start.elapsed())
+            (result, worked() - start)
         })
         .min_by_key(|(_, time)| *time)
         .unwrap()
