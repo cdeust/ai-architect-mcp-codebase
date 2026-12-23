@@ -44,12 +44,14 @@ class ChangedJudgeTests(Resolved):
 
     def test_every_way_to_change_a_judge_is_the_owners(self):
         package = "scripts/ci_decisions/__init__.py"
+        cached = "scripts/__pycache__/ci_git.cpython-312.pyc"
         ways = {
             "a changed script": (brought(READER), [READER]),
             "a removed one": ({READER: None}, [READER]),
             "one that moves away": ({READER: None, "src/steps.py": FILES[READER]}, [READER]),
             "a folder that Python takes before the script": ({package: "\n"}, [package]),
             "a compiled file, which it takes as well": ({"scripts/ci_git.pyc": "\n"}, ["scripts/ci_git.pyc"]),
+            "one that it takes beside the source": ({cached: "\n"}, [cached]),
             "a table": ({"scripts/decisions/new.tsv": "\n"}, ["scripts/decisions/new.tsv"]),
             "the workflow of the proof": (brought(WORKFLOW), [WORKFLOW]),
             "the list of what decides": ({LIST: json.dumps(sorted([*LISTED, CODE]))}, [LIST]),

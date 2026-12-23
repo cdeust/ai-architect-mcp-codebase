@@ -119,13 +119,14 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     `rattle-proof.yml` for the commit they judge, beside the tests. `rattle-record.yml` calls it for
     `main`, and is the only one that signs. Point 21 says where the job takes the commit from.
 14. **A verdict asks for the proof of its own commit, and a proved table says whether it has it.** The
-    job `merge`, and the job `tag` in both workflows, need the job `proof`. Each starts
-    `scripts/ci_admission.py` first. It takes from GitHub what became of each job that it needs, and
+    job `merge` says that a pull request may merge, and the job `admission` of both workflows that a commit
+    may be tagged. Each needs the job `proof` and all the others, and starts
+    `scripts/ci_admission.py`. It takes from GitHub what became of each job that it needs, and
     the two commits that `contract` and `proof` name. Four facts then decide, in the section
     `admission` of `rattle/tested_run`: some job is not green, the tested commit is named, the proved one
     is, and they are one. An output that no job set is no commit, so two of them are not one. It was a
-    comparison in shell, written three times. The two jobs `tag` hold a key of the repository: they take
-    the script from `main`, and no file of the tested commit. The resolver asks for `proof / proof` among
+    comparison in shell, written three times. The two jobs `tag` hold a key of the repository, so they check nothing out: `admission`
+    comes before them, without a key and with the script of `main`. The resolver asks for `proof / proof` among
     the jobs that succeeded.
 15. **One merge at a time.** The end of each Pipeline and of each review starts a resolver, and
     two could merge at once. The second would have judged by the tables that `main` had before
@@ -221,7 +222,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     resolver reads. The commands of `ci.json` are what a pull request tests itself with, and are not on it.
     A test follows the workflows and the imports of their programs, and refuses the list if it lacks a
     file that it finds or has one that it doesn't (`test_ci_judges.py`). A script is held by the start
-    of its name: Python would take a folder of that name before the script. `python3 -I` starts the
+    of its name: Python would take a folder of that name before the script. A compiled file in a folder
+    `__pycache__` is held wherever it is: Python runs it in place of the source beside it, and the file itself can say
+    that the two are not to be compared. `python3 -I` starts the
     scripts of the merge, with their folder after the standard library, so that no new file there can
     stand for a module of Python.
 23. **What a pull request changes is read from git, whole.** GitHub's API lists 3000 files of a pull

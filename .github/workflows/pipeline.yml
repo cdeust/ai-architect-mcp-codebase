@@ -643,34 +643,18 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -I scripts/ci_admission.py
 
-
-  # Decision 1: the release gate that Cortex ran in .github/workflows/ci.yml
-  # (Cortex ADR-0802), with validated versions from ci.json. Missing tags are
-  # pushed atomically over the deploy key so the tag-triggered release
-  # workflows fire.
-  tag:
-    # Publish only after all five categories and the proof pass on the actual merge commit.
+  admission:
+    # Whether the commit may be tagged: each job succeeded, and the proof is of the commit that they tested (ADR-0062,
+    # point 14). It is a job of its own because it checks out scripts, those of main, and the next one holds a deploy key.
     needs: [contract, unit, regression, proof, e2e, environment, install]
     if: >-
-      !cancelled()
+      always() && !cancelled()
       && github.event_name == 'push' && github.ref == 'refs/heads/main'
-      && needs.contract.result == 'success'
-      && needs.unit.result == 'success'
-      && needs.regression.result == 'success'
-      && needs.proof.result == 'success'
-      && needs.e2e.result == 'success'
-      && needs.environment.result == 'success'
-      && needs.install.result == 'success'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    concurrency:
-      group: release-tag-${{ needs.contract.outputs.release_group }}
-      cancel-in-progress: false
+      contents: read
     steps:
-      # The scripts are main's, and no file of the tested commit is checked out: this job holds a deploy key.
-      - name: Checkout the admission from the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/heads/main
           sparse-checkout: scripts
@@ -680,6 +664,24 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -I scripts/ci_admission.py
 
+  # Decision 1: the release gate that Cortex ran in .github/workflows/ci.yml
+  # (Cortex ADR-0802), with validated versions from ci.json. Missing tags are
+  # pushed atomically over the deploy key so the tag-triggered release
+  # workflows fire.
+  tag:
+    # Publish only the commit that the job before admitted.
+    needs: [contract, admission]
+    if: >-
+      !cancelled()
+      && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.admission.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-tag-${{ needs.contract.outputs.release_group }}
+      cancel-in-progress: false
+    steps:
       - name: Guard, skip cleanly when RELEASE_TAG_SSH_KEY is missing
         id: guard
         env:

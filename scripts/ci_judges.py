@@ -49,12 +49,15 @@ JUDGES = (
 # CLAUDE.local.md and AGENTS.md in the project root and its ancestor and nested directories".
 MEMORY = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
 SETTINGS = ".claude"
+# Python runs a compiled file of this folder in place of the source beside it, and can be told not to compare the two.
+# source: https://docs.python.org/3/reference/import.html#cached-bytecode-invalidation, "unchecked hash-based .pycs"
+COMPILED = "__pycache__"
 
 
 def is_a_judge(path):
     """Whether a file judges pull requests, by its path in the repository."""
     parts = path.split("/")
-    return path.startswith(JUDGES) or parts[-1] in MEMORY or SETTINGS in parts
+    return path.startswith(JUDGES) or parts[-1] in MEMORY or SETTINGS in parts or COMPILED in parts
 
 
 def _told(content):

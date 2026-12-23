@@ -19,9 +19,9 @@ from ci_decisions import decide  # noqa: E402
 
 COMMIT, OTHER = "a" * 40, "b" * 40
 ASK = "python3 -I scripts/ci_admission.py"
-# Where a run says that its commit may be merged, or publishes it, and whose copy of the scripts says so.
-PLACES = {("pipeline", "merge"): "${{ github.sha }}", ("pipeline", "tag"): "refs/heads/main"}
-PLACES |= {("pipeline-post-merge", "tag"): "refs/heads/main"}
+# Where a run says that its commit may be merged, or tagged, and whose copy of the scripts says so.
+PLACES = {("pipeline", "merge"): "${{ github.sha }}", ("pipeline", "admission"): "refs/heads/main"}
+PLACES |= {("pipeline-post-merge", "admission"): "refs/heads/main"}
 TESTED = ["contract", "unit", "regression", "proof", "e2e", "environment", "install"]
 
 
@@ -39,12 +39,15 @@ def needs(tested=COMMIT, proved=COMMIT, names=TESTED, **results):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_every_place_that_merges_or_publishes_asks_before_anything_else(self):
+    def test_every_place_that_admits_a_commit_asks_and_does_nothing_else(self):
         for (workflow, name), ref in PLACES.items():
             with self.subTest(workflow=workflow, job=name):
                 job = jobs(workflow)[name]
                 self.assertEqual(job["needs"], TESTED)
-                checkout, ask = job["steps"][:2]
+                checkout, ask = job["steps"]
+                self.assertEqual(job["permissions"], {"contents": "read"})
+                # A job that did not succeed would leave it out, and a job that is left out counts as passed.
+                self.assertIn("always() && !cancelled()", " ".join(job["if"].split()))
                 self.assertEqual(checkout["with"], {"ref": ref, "sparse-checkout": "scripts", "persist-credentials": False})
                 self.assertEqual((ask["env"], ask["run"]), ({"NEEDS": "${{ toJSON(needs) }}"}, ASK))
                 self.assertNotIn("if", ask)
@@ -55,11 +58,11 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(text.count(ASK), sum(1 for place in PLACES if place[0] == workflow))
             self.assertNotIn("needs.proof.outputs", text)
 
-    def test_a_job_that_did_not_succeed_starts_no_tag(self):
+    def test_nothing_is_tagged_that_was_not_admitted(self):
         for workflow in ("pipeline", "pipeline-post-merge"):
-            terms = " ".join(jobs(workflow)["tag"]["if"].split()).split(" && ")
-            for name in TESTED:
-                self.assertIn(f"needs.{name}.result == 'success'", terms)
+            tag = jobs(workflow)["tag"]
+            self.assertEqual(tag["needs"], ["contract", "admission"])
+            self.assertIn("needs.admission.result == 'success'", " ".join(tag["if"].split()).split(" && "))
 
     def test_the_two_jobs_give_the_commits_that_are_read(self):
         for workflow in ("pipeline", "pipeline-post-merge"):
