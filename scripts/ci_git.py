@@ -59,3 +59,8 @@ class Git:
         self.fetch(head)
         done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
         return None if done.returncode else done.stdout.decode().split("\n", 1)[0]
+
+    def in_main(self, commit):
+        """Whether main as it is now has this commit in its history.
+        source: https://git-scm.com/docs/git-merge-base, `--is-ancestor`"""
+        return self.run("merge-base", "--is-ancestor", commit, self.TIP, ends=(0, 1)).returncode == 0

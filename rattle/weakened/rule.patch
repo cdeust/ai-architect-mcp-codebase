@@ -30,11 +30,11 @@ Refused: verify_verdict/src/main.rt
          Kind::Documentation
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+@@ -260,3 +260,3 @@ pub fn together(it: Together) -> Step
+     if !it.of_main {
+-        return Step::OtherBase;
++        return Step::Pass;
      }
--    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
-+    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
- }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -85,3 +85,3 @@ pub fn export(it: Brought) -> Export

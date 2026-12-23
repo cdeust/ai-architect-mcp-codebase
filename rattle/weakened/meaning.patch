@@ -5,6 +5,7 @@ Refused: after_merge/proofs/Properties.antt
 Refused: dependency_update/proofs/Properties.antt
 Refused: documentation_only/proofs/Properties.antt
 Refused: merge_gate/proofs/Properties.antt
+Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: tested_run/proofs/Properties.antt
@@ -58,19 +59,22 @@ Refused: verify_verdict/proofs/Properties.antt
 -      (cond it.by_owner Counts (cond it.by_member Counts (cond it.by_collaborator Counts PassedOver)))
 +      (cond it.by_owner Counts (cond it.by_member Counts PassedOver))
  
-@@ -48,3 +48,3 @@ abbrev pub together : Together → Step
- together it =
--    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) Conflict) Unread
-+    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Conflict) Unread
- 
+@@ -50,3 +50,3 @@ together it =
+     cond it.read
+-      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherBase) Conflict)
++      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Pass) Conflict)
+       Unread
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -208,3 +208,3 @@ pub fn thread(it: Thread) -> Weight
+@@ -209,3 +209,3 @@ pub fn thread(it: Thread) -> Weight
  {
 -    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
 +    if !it.resolved && (it.by_owner || it.by_member) {
          Weight::Counts
-@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+@@ -260,5 +260,5 @@ pub fn together(it: Together) -> Step
+     if !it.of_main {
+-        return Step::OtherBase;
++        return Step::Pass;
      }
 -    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 +    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }

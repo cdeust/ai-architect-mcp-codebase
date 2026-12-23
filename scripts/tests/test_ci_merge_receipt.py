@@ -138,7 +138,7 @@ class AfterTheMergeTests(unittest.TestCase):
 class ReducedMatrixTests(played.Resolved):
     """The run tested Linux alone, which is enough for documentation and for nothing else (ADR-1133)."""
 
-    def reduced(self, path):
+    def reduced(self, path, **history):
         records, request = GITHUB.records, GITHUB.request
 
         def linux_alone(api, asked, key=None):
@@ -154,11 +154,17 @@ class ReducedMatrixTests(played.Resolved):
             return request(api, method, asked, body)
 
         with mock.patch.multiple(GITHUB, records=linux_alone, request=documented):
-            return self.resolve(Commits(brings=played.brought(path)))
+            return self.resolve(Commits(brings=played.brought(path), **history))
 
     def test_documentation_merges(self):
         api, result = self.reduced(PAGE)
         self.assertEqual((result["tested_sha"], len(api.puts)), (played.MERGED, 1))
+
+    def test_documentation_that_was_tested_with_another_branch_waits(self):
+        with mock.patch.object(GITHUB, "merge", side_effect=AssertionError("it was merged")):
+            with self.assertRaises(Held) as caught:
+                self.reduced(PAGE, beside=played.changed(CODE))
+        self.assertIn(played.ELSEWHERE, str(caught.exception))
 
     def test_code_is_refused(self):
         with mock.patch.object(GITHUB, "merge", side_effect=AssertionError("it was merged")):

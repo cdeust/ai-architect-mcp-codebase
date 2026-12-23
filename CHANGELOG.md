@@ -28,6 +28,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **Two pull requests that each change the decisions no longer merge without a run that judged the two together (ADR-0062).** GitHub pins the head of a merge and not its base, so each could be proved alone and `main` get a set that nobody proved. The resolver now makes the merge itself, with git and `main` as it is then, before the review and again just before the merge. It goes on when the files that decide (`rattle/surface.json`) are those of `main` or those that the run judged. It waits when they are neither or when the two conflict, and says how to start again. The rule is proved (`rattle/merge_gate`, section `together`).
+- **A pull request that was tested into another branch no longer merges into `main` on that run (ADR-0062).** GitHub starts no run when the base of a pull request is changed, so the green one of its merge into the other branch still counted. The resolver now asks git whether the base that the run tested with is in the history of `main`, for every merge, one that needs no review as well. If it is not, the merge waits and the notice says how to start a run with `main`. The rule is proved (`rattle/merge_gate`, section `together`).
 - A run that merged a pull request no longer ends green with "Merge not made" when GitHub then gives the pull request another head. The merge was made and its tests were skipped without a word; the run now ends red.
 
 ## [0.16.0] - 2026-12-22

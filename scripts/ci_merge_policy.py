@@ -90,7 +90,8 @@ def _verdict_of(comment, links):
 
 
 def _judged(run, repository, git):
-    """The commit that this run judged, brought here: the merge of the tested head into the main of that time.
+    """The commit that this run judged, brought here, and its base: it is the merge of the tested head into the branch
+    that the pull request went into then.
 
     GitHub keeps with a run the commit that it took each called workflow from. The Pipeline calls the proof from its
     own commit, and its job `merge` refuses the proof of another one. Any step can leave an artifact, and none can
@@ -104,49 +105,57 @@ def _judged(run, repository, git):
     git.run("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", commit)
     parents = git.run("rev-parse", f"{commit}^@").stdout.decode().split()
     require(parents[1:] == [run["head_sha"]], f"{commit}, which this run judged, is not the merge of its head")
-    return commit
+    return commit, parents[0]
+
+
+# What is known of the merge when nothing was read.
+NOTHING = dict.fromkeys(("read", "merges", "of_main", "is_mains", "is_judged"), False)
 
 
 def _given_main(run, repository, git):
     """What the merge gives main, by what turns a fact into a decision there (rattle/surface.json): the facts of the
-    decision, each read when it is asked, and the paths that nobody judged so."""
+    decision, each read when it is asked, and what a merge that waits is about."""
     tree = git.merged(run["head_sha"])
     if tree is None:
-        return {"merges": False, "is_mains": False, "is_judged": False}, lambda: ""
+        return {**NOTHING, "read": True}, {}
 
     @cache
     def surface(of):
         return surface_of(lambda *command: git.run(*command).stdout, of)
 
-    judged = cache(lambda: surface(_judged(run, repository, git)))
+    judged = cache(lambda: _judged(run, repository, git))
     require(surface(tree), f"the merge has no {LIST}")
 
     def apart():
-        given = surface(tree).items() ^ judged().items()
+        given = surface(tree).items() ^ surface(judged()[0]).items()
         return ", ".join(sorted({path for path, _ in given}))
 
     facts = {
+        "read": True,
         "merges": True,
+        # The unit, end-to-end and install jobs have no digest to compare. They ran with this base.
+        "of_main": lambda: git.in_main(judged()[1]),
         "is_mains": lambda: surface(tree) == surface(git.TIP),
-        "is_judged": lambda: surface(tree) == judged(),
+        "is_judged": lambda: surface(tree) == surface(judged()[0]),
     }
-    return facts, apart
+    return facts, {"hold_stale": apart, "hold_other_base": lambda: judged()[1]}
 
 
 def proved_together(run, repository, api):
-    """The step that asks whether what the merge gives main was judged (ADR-0062). Each time it is asked it makes the
+    """The step that asks whether the run tested the head with a commit of main, and whether what the merge gives main
+    was judged (ADR-0062). Every merge asks it, one that needs no review as well. Each time it is asked it makes the
     merge anew, by git, with main as it is then: GitHub pins the head of a merge, and not the main that it goes into."""
 
     def ask():
         with tempfile.TemporaryDirectory() as folder:
             try:
-                facts, apart = _given_main(run, repository, Git(folder, repository, api.token))
-                answer = decide("merge_gate", "together", read=True, **facts)
-                about = apart() if answer == "hold_stale" else ""
+                facts, abouts = _given_main(run, repository, Git(folder, repository, api.token))
+                answer = decide("merge_gate", "together", **facts)
+                about = abouts[answer]() if answer in abouts else ""
             except (PostMergeError, OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
                 answer, about = None, str(exc) if isinstance(exc, PostMergeError) else repr(exc)
         if answer is None:
-            answer = decide("merge_gate", "together", read=False, merges=False, is_mains=False, is_judged=False)
+            answer = decide("merge_gate", "together", **NOTHING)
         go_on("merge_gate", "together", answer, about)
 
     return ask

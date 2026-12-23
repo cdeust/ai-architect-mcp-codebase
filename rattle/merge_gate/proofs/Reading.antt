@@ -12,9 +12,9 @@ from Rattle.merge_gate.specs use
     together_section, weight_name
 from Rattle.merge_gate.types use
     Blocked, Change, Comment, Conflict, Counts, FromAComment, FromThisRun, LabelHolds, Needs,
-    NoReview, NoVerdict, NotOpen, Nothing, OpenThread, OtherHead, OwnReview, Pass, PassedOver,
-    PostedReview, Readiness, ReviewRun, Settlement, Stale, Step, Thread, TitleHolds, Together,
-    Unread, Weight
+    NoReview, NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, OtherHead, OwnReview, Pass,
+    PassedOver, PostedReview, Readiness, ReviewRun, Settlement, Stale, Step, Thread, TitleHolds,
+    Together, Unread, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -32,6 +32,7 @@ step_name_fits Blocked = refl
 step_name_fits OpenThread = refl
 step_name_fits Unread = refl
 step_name_fits Conflict = refl
+step_name_fits OtherBase = refl
 step_name_fits Stale = refl
 
 needs_name_fits : (it : Needs) → is_in_line (needs_name it) ≡ true
