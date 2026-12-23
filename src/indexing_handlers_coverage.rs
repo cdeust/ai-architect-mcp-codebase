@@ -76,11 +76,7 @@ fn partial_example(rel: &str, cov: &indexer::coverage::FileCoverage) -> Value {
     })
 }
 
-/// Renders a `CoverageReport` into an honest, budget-bounded JSON block: exact
-/// counts per kind, capped example lists (parse_incomplete carries error ranges;
-/// skipped/quarantined/feature_gated carry reasons), and the
-/// completeness caveat.
-/// A capped, deterministic sample of the pruned directories, newest-sorted by
+/// A capped, deterministic sample of the pruned directories, sorted by
 /// path so the list is stable across runs. `query_graph(graph="missed")` pages through all of them.
 fn pruned_dir_sample(report: &indexer::coverage::CoverageReport) -> Value {
     const MAX: usize = 25;
@@ -148,6 +144,10 @@ fn no_extraction_json(report: &indexer::coverage::CoverageReport) -> Value {
     })
 }
 
+/// Renders a `CoverageReport` into an honest, budget-bounded JSON block: exact
+/// counts per kind, capped example lists (parse_incomplete carries error ranges;
+/// skipped/quarantined/feature_gated carry reasons), and the
+/// completeness caveat.
 pub(crate) fn coverage_summary(report: &indexer::coverage::CoverageReport) -> Value {
     let counts = report.counts();
     let b = bucket_coverage_files(report);

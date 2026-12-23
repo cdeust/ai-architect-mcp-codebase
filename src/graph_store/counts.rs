@@ -100,7 +100,7 @@ impl GraphStore {
     }
 
     /// Names of the relationship tables the catalog holds.
-    fn existing_rel_tables(&self) -> Result<std::collections::HashSet<String>, String> {
+    pub(crate) fn existing_rel_tables(&self) -> Result<std::collections::HashSet<String>, String> {
         let listed = self.execute_query("CALL show_tables() RETURN *")?;
         Ok(listed.rows.into_iter().flatten().collect())
     }

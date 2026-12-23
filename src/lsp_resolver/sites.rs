@@ -68,7 +68,7 @@ impl UnresolvedCallSite {
     /// whose OWN name does not match this identifier — the defense against
     /// a same-line collision `find_node_at_position` cannot rule out on
     /// line-only data (fabricated `total -> total` self-edge, PR #267
-    /// follow-up: `extra_call_entries` (#87) emits a speculative CallSite
+    /// follow-up: `RustConventions::call_entries` (#87) emits a speculative CallSite
     /// for a bare-identifier argument; rust-analyzer correctly resolves it
     /// to its own PARAMETER declaration, which sits on the same line as the
     /// enclosing method's own declaration, and a parameter is not itself an

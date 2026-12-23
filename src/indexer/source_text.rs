@@ -4,7 +4,7 @@
 //! A file past `MAX_PARSE_BYTES` is not read: its size is known before its bytes. The walk keeps it, so it has a
 //! File node whatever its size, and the pass that leaves it out names it in the coverage report (ADR-0061).
 
-use super::MAX_PARSE_BYTES;
+use super::{coverage::OVERSIZED, MAX_PARSE_BYTES};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -74,7 +74,7 @@ pub(in crate::indexer) fn size_past_the_bound(path: &Path) -> Option<u64> {
 
 /// How the coverage report says that a file is past the bound.
 pub(in crate::indexer) fn oversized(size: u64) -> String {
-    format!("oversized: {size} bytes > MAX_PARSE_BYTES {MAX_PARSE_BYTES}")
+    format!("{OVERSIZED}: {size} bytes > MAX_PARSE_BYTES {MAX_PARSE_BYTES}")
 }
 
 #[cfg(test)]

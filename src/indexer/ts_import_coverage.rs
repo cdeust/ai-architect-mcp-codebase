@@ -6,8 +6,9 @@ use super::{
 };
 use std::collections::BTreeSet;
 
-fn unreadable_directory(gap: &FileCoverage) -> bool {
-    gap.kind == CoverageKind::Skipped && gap.detail == UNREADABLE_WALK_DETAIL
+/// A gap that hides one path and nothing else: a directory the walk could not list, or a file past the parser's size.
+fn exact_path(gap: &FileCoverage) -> bool {
+    gap.oversized() || (gap.kind == CoverageKind::Skipped && gap.detail == UNREADABLE_WALK_DETAIL)
 }
 
 /// Competing sibling modules can have non-TypeScript extensions, so a
@@ -21,18 +22,18 @@ pub(crate) fn unavailable_paths<'a>(
         || coverage
             .files
             .values()
-            .any(|gap| !unreadable_directory(gap) && !gap.content_unread())
+            .any(|gap| !exact_path(gap) && !gap.content_unread())
     {
         return None;
     }
     let gaps = coverage.files.iter();
-    let unreadable = gaps.filter(|(_, gap)| unreadable_directory(gap));
-    let unreadable = unreadable.map(|(path, _)| path);
+    let hidden = gaps.filter(|(_, gap)| exact_path(gap));
+    let hidden = hidden.map(|(path, _)| path);
     Some(
         coverage
             .pruned_dirs
             .keys()
-            .chain(unreadable)
+            .chain(hidden)
             .map(String::as_str)
             .collect(),
     )
@@ -70,6 +71,15 @@ mod tests {
             assert_eq!(
                 unavailable_paths(&options, &coverage),
                 Some(BTreeSet::from(["app/worker", "nested"]))
+            );
+            let mut collector = CoverageCollector::default();
+            let large = crate::indexer::source_text::oversized(u64::MAX);
+            collector.record_skipped("app/bundle.js", large);
+            coverage.files.extend(collector.into_files());
+            assert_eq!(
+                unavailable_paths(&options, &coverage),
+                Some(BTreeSet::from(["app/bundle.js", "app/worker", "nested"])),
+                "one large bundle hides its own path alone",
             );
             coverage.files.get_mut("app/worker").unwrap().kind = CoverageKind::Quarantined;
             assert_eq!(unavailable_paths(&options, &coverage), None);

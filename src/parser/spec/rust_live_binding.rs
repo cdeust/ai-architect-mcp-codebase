@@ -20,12 +20,9 @@
 //                 body, never the `else`
 //   match arm     the whole arm (guard included), after the arm's pattern
 
-use std::collections::{HashMap, HashSet};
-
 use tree_sitter::Node;
 
-use super::rust_item_binds::is_ancestor;
-use super::rust_scope::{collect_identifiers, OnceBound};
+use super::rust_scope::is_ancestor;
 
 const BODY_FIELD: &str = "body";
 const CONDITION_FIELD: &str = "condition";
@@ -33,74 +30,44 @@ const CONSEQUENCE_FIELD: &str = "consequence";
 const VALUE_FIELD: &str = "value";
 const PATTERN_FIELD: &str = "pattern";
 
-/// For every name bound by two or more of `bindings` (declaring node and
-/// pattern pairs of one function) and not in `rebound`, the binding live at
-/// `call`. A name with no live binding, or one with a form not covered, is
-/// absent: the caller then has no hint for it.
-pub(super) fn live_bindings<'t>(
-    source: &str,
-    call: Node<'t>,
-    bindings: &[(Node<'t>, Node<'t>)],
-    rebound: &HashSet<String>,
-) -> Vec<OnceBound<'t>> {
-    let mut by_name: HashMap<String, Vec<(Node<'t>, Node<'t>)>> = HashMap::new();
-    for &(declaration, pattern) in bindings {
-        let mut names = HashSet::new();
-        collect_identifiers(source, pattern, &mut names);
-        for name in names {
-            by_name
-                .entry(name)
-                .or_default()
-                .push((declaration, pattern));
+/// Where a binding is live: in the bytes of its scope, after its binding point.
+#[derive(Clone, Copy)]
+pub(super) struct Reach {
+    start: usize,
+    end: usize,
+    pub(super) point: usize,
+}
+
+impl Reach {
+    fn new(scope: Node, point: usize) -> Self {
+        Reach {
+            start: scope.start_byte(),
+            end: scope.end_byte(),
+            point,
         }
     }
-    by_name
-        .into_iter()
-        .filter(|(name, sites)| sites.len() >= 2 && !rebound.contains(name))
-        .filter_map(|(name, sites)| {
-            live_of(call, &sites).map(|(declaration, pattern)| OnceBound {
-                name,
-                declaration,
-                pattern,
-            })
-        })
-        .collect()
-}
 
-/// True when the binding `declaration` is in scope at `call`: a form this
-/// module covers, whose scope holds the call after its binding point. Read for
-/// a name bound once, where no other binding competes (issue #390).
-pub(super) fn reaches(declaration: Node, call: Node) -> bool {
-    scope_of(declaration, call).is_some_and(|(reaches, _)| reaches)
-}
-
-/// The binding among `sites` that reaches `call` with the latest binding
-/// point; `None` when one of them has a form not covered or none reaches.
-fn live_of<'t>(call: Node<'t>, sites: &[(Node<'t>, Node<'t>)]) -> Option<(Node<'t>, Node<'t>)> {
-    let mut live: Option<(usize, (Node<'t>, Node<'t>))> = None;
-    for &(declaration, pattern) in sites {
-        let (reaches, point) = scope_of(declaration, call)?;
-        if reaches && live.is_none_or(|(best, _)| point > best) {
-            live = Some((point, (declaration, pattern)));
-        }
+    /// True when the binding is in scope at `call`. A node whose bytes the scope
+    /// holds is a node inside it: two nodes of one tree are nested or apart.
+    pub(super) fn holds(&self, call: Node) -> bool {
+        self.start <= call.start_byte()
+            && call.end_byte() <= self.end
+            && self.point <= call.start_byte()
     }
-    live.map(|(_, site)| site)
 }
 
-/// `(the binding reaches call, its binding point)`, or `None` for a form this
+/// Where the binding `declaration` makes is live, or `None` for a form this
 /// module does not cover.
-fn scope_of<'t>(declaration: Node<'t>, call: Node<'t>) -> Option<(bool, usize)> {
-    let after = |point: usize| point <= call.start_byte();
+pub(super) fn reach_of(declaration: Node) -> Option<Reach> {
     match declaration.kind() {
         "let_declaration" => {
             let block = declaration.parent().filter(|p| p.kind() == "block")?;
-            let point = declaration.end_byte();
-            Some((is_ancestor(block, call) && after(point), point))
+            Some(Reach::new(block, declaration.end_byte()))
         }
         "for_expression" => {
             let body = declaration.child_by_field_name(BODY_FIELD)?;
             let point = declaration.child_by_field_name(VALUE_FIELD)?.end_byte();
-            Some((is_ancestor(body, call) && after(point), point))
+            Some(Reach::new(body, point))
         }
         "let_condition" => {
             let owner = condition_owner(declaration)?;
@@ -113,24 +80,25 @@ fn scope_of<'t>(declaration: Node<'t>, call: Node<'t>) -> Option<(bool, usize)> 
             } else {
                 BODY_FIELD
             };
-            let then = owner.child_by_field_name(then_field)?;
-            let point = declaration.end_byte();
-            let inside = is_ancestor(condition, call) || is_ancestor(then, call);
-            Some((inside && after(point), point))
+            // From the condition to the end of the branch it guards.
+            Some(Reach {
+                start: condition.start_byte(),
+                end: owner.child_by_field_name(then_field)?.end_byte(),
+                point: declaration.end_byte(),
+            })
         }
         "match_arm" => {
             let pattern = declaration.child_by_field_name(PATTERN_FIELD)?;
             let inner = pattern.named_child(0).unwrap_or(pattern);
-            let point = inner.end_byte();
-            Some((is_ancestor(declaration, call) && after(point), point))
+            Some(Reach::new(declaration, inner.end_byte()))
         }
-        _ => parameter_scope(declaration, call),
+        _ => parameter_reach(declaration),
     }
 }
 
 /// A function parameter or a closure parameter (typed or not): scope is the
 /// body of the function or closure, after its parameter list.
-fn parameter_scope<'t>(declaration: Node<'t>, call: Node<'t>) -> Option<(bool, usize)> {
+fn parameter_reach(declaration: Node) -> Option<Reach> {
     let list = declaration.parent()?;
     let owner = list.parent()?;
     if !matches!(
@@ -140,8 +108,7 @@ fn parameter_scope<'t>(declaration: Node<'t>, call: Node<'t>) -> Option<(bool, u
         return None;
     }
     let body = owner.child_by_field_name(BODY_FIELD)?;
-    let point = list.end_byte();
-    Some((is_ancestor(body, call) && point <= call.start_byte(), point))
+    Some(Reach::new(body, list.end_byte()))
 }
 
 /// The `if` or `while` expression a `let` condition belongs to.

@@ -1,6 +1,6 @@
 //! The symbols one relation family links to a set of symbols, read with one query per relation table.
 use crate::graph_store::{strings, GraphStore, NODE_CALL_SITE, NODE_STDLIB_SYMBOL, REL_TABLES};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RelatedSymbol {
@@ -61,8 +61,8 @@ pub fn related(
                 name: name.clone(),
                 label: far_label.to_string(),
             };
-            for key in [qualified, id] {
-                if wanted.contains(key.as_str()) && (key == qualified || id != qualified) {
+            for key in BTreeSet::from([qualified, id]) {
+                if wanted.contains(key.as_str()) {
                     out.entry(key.clone()).or_default().push(symbol.clone());
                 }
             }

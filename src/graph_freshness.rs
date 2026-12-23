@@ -123,7 +123,7 @@ fn attach(response: &mut Value, graph_path: &Path) {
 /// in-progress re-index produces.
 ///
 /// This is called from the `run_*` wrapper of each instrumented tool, and
-/// nowhere else. That wrapper is the tool's ONLY exit — `main.rs` dispatches to
+/// nowhere else. That wrapper is the tool's ONLY exit — `server.rs` dispatches to
 /// `run_get_symbol` / `run_get_impact` / `run_search_codebase`, each of which
 /// funnels both the `Ok` value and the `Err`-turned-envelope through one point.
 /// Attaching there is what makes the guarantee structural rather than a matter

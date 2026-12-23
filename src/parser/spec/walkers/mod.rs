@@ -49,6 +49,7 @@ use tree_sitter::{Node, Parser, Tree};
 
 use super::lang_spec::LangSpec;
 use super::py_receiver::PyReceiverScopes;
+use super::rust_file::RustFile;
 use super::ts_receiver::ReceiverScopes;
 use crate::parser::{
     collect_error_ranges, count_parse_errors, parse_tree_too_deep, parse_with_timeout,
@@ -89,6 +90,8 @@ pub(crate) struct WalkCtx<'a> {
     pub(super) ts_receivers: ReceiverScopes,
     /// Issue #444. The same for the Python constructed-receiver hint.
     pub(super) py_receivers: PyReceiverScopes,
+    /// What the file declares and binds, for a Rust file (ADR-0061).
+    rust: Option<RustFile<'a>>,
     /// Java package, import and body facts scoped to this tree.
     java_static: java_static::JavaStaticProofs,
     http_contracts: http_contract::HttpContracts,
@@ -114,6 +117,7 @@ impl<'a> WalkCtx<'a> {
             twins,
             ts_receivers: ReceiverScopes::default(),
             py_receivers: PyReceiverScopes::default(),
+            rust: None,
             java_static: java_static::JavaStaticProofs::default(),
             http_contracts: http_contract::HttpContracts::default(),
         }
@@ -224,11 +228,16 @@ fn parse_with_spec_mode(
         track_gates.then(Vec::new),
         HashMap::new(),
     );
+    ctx.rust = spec
+        .rust_family
+        .map(|_| RustFile::of(source, tree.root_node()));
     walk_defs(spec, &mut ctx, tree.root_node(), file_path, None);
     // Issue #353: a second walk only when the first found twins, so a file
     // without twins produces exactly the output it always did.
     if let Some(twins) = twin_keys(&ctx) {
+        let rust = ctx.rust.take();
         ctx = WalkCtx::new(source, file_path, None, twins);
+        ctx.rust = rust;
         walk_defs(spec, &mut ctx, tree.root_node(), file_path, None);
     }
     Ok(indexed_parse(ctx, tree.root_node(), spec.language, mode))

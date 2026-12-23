@@ -3,10 +3,11 @@
 // function reference.
 // source: ADR-9836, measured on 2026-09-09 against DYResearch/dy-wcet @ 1e93ccd.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use tree_sitter::Node;
 
+use super::rust_file::{RustFile, Site};
 use crate::parser::node_text;
 
 /// The node kind that bounds a binding scope for this analysis. A closure
@@ -28,10 +29,9 @@ const BINDING_KINDS: [&str; 2] = ["parameter", "let_declaration"];
 /// Node kinds that bind names through a `pattern` field in addition to
 /// `BINDING_KINDS`: `if let` / `while let` (`let_condition`), a `match` arm and
 /// a `for` loop. Counted only where a name must be bound EXACTLY ONCE
-/// (`typed_local_map`, `once_bound_bindings`), so that a name rebound by one of
-/// them cannot keep the type of an earlier binding. `bound_names_in_scope`
-/// keeps its narrower set: adding names there would change which by-value
-/// arguments count as function references.
+/// (`binding_of`), so that a name rebound by one of them cannot keep the type of
+/// an earlier binding. `bound_in_scope` keeps its narrower set: adding names
+/// there would change which by-value arguments count as function references.
 /// source: tree-sitter-rust 0.24.2 src/node-types.json (`let_condition`,
 /// `match_arm` and `for_expression` each declare a `pattern` field).
 const EXTRA_BINDING_KINDS: [&str; 3] = ["let_condition", "match_arm", "for_expression"];
@@ -52,22 +52,15 @@ const PATTERN_FIELD: &str = "pattern";
 /// source: tree-sitter-rust 0.24.2 src/node-types.json.
 const BINDING_LEAF_KINDS: [&str; 2] = ["identifier", "shorthand_field_identifier"];
 
-/// Every name bound by the function enclosing `call_node`: its parameters,
-/// its `let` declarations, and those of every closure inside it.
+/// True when the function enclosing `call_node` binds `name`: by a parameter, a
+/// `let`, or those of a closure inside it.
 ///
-/// precondition: `call_node` is a node inside a parsed Rust tree.
-/// postcondition: the returned set contains only identifier texts read from
-/// `source`; an empty set when `call_node` sits outside any function or
-/// closure. Scope is approximated at function granularity by design; see
-/// ADR-9836.
-pub(super) fn bound_names_in_scope(source: &str, call_node: Node) -> HashSet<String> {
-    let mut names = HashSet::new();
-    if let Some(scope) = enclosing_scope(call_node) {
-        for (_, pattern) in binding_patterns(scope, false) {
-            collect_identifiers(source, pattern, &mut names);
-        }
-    }
-    names
+/// precondition: `call_node` is a node inside the tree of `file`.
+/// postcondition: `false` when `call_node` sits outside any function or closure.
+/// Scope is approximated at function granularity by design; see ADR-9836.
+pub(super) fn bound_in_scope(file: &RustFile, call_node: Node, name: &str) -> bool {
+    enclosing_scope(call_node)
+        .is_some_and(|scope| file.sites(scope, name).iter().any(|site| site.plain))
 }
 
 /// True when a `use` declaration inside the function that encloses `node`
@@ -75,27 +68,11 @@ pub(super) fn bound_names_in_scope(source: &str, call_node: Node) -> HashSet<Str
 /// `use` items of files and modules but not those of function bodies, so such
 /// a declaration may rebind the name in a way the resolver cannot see.
 /// source: measured on tree-sitter-rust 0.24.2 through `parse_file` (issue #339).
-pub(super) fn scope_use_mentions(source: &str, node: Node, path: &str) -> bool {
-    let Some(scope) = enclosing_scope(node) else {
-        return false;
-    };
-    let segments: Vec<&str> = path.split("::").collect();
-    let mut stack = vec![scope];
-    while let Some(current) = stack.pop() {
-        if current.kind() == "use_declaration" {
-            let text = node_text(source, current);
-            let mentioned = text
-                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                .any(|word| segments.contains(&word));
-            if mentioned {
-                return true;
-            }
-            continue;
-        }
-        let mut cursor = current.walk();
-        stack.extend(current.children(&mut cursor));
-    }
-    false
+pub(super) fn scope_use_mentions(file: &RustFile, node: Node, path: &str) -> bool {
+    enclosing_scope(node).is_some_and(|scope| {
+        path.split("::")
+            .any(|segment| file.use_mentions(scope, segment))
+    })
 }
 
 /// The nearest enclosing `function_item`, `call_node` itself included; when
@@ -114,29 +91,26 @@ fn enclosing_scope(call_node: Node) -> Option<Node> {
     outermost_closure
 }
 
-/// Every `(declaring node, pattern)` pair under `scope`: a `parameter` or
-/// `let_declaration` with its `pattern` field, and each untyped closure
-/// parameter, which is its own declaring node and pattern.
-fn binding_patterns(scope: Node, every_form: bool) -> Vec<(Node, Node)> {
-    let mut out = Vec::new();
-    let mut stack = vec![scope];
-    while let Some(node) = stack.pop() {
-        if BINDING_KINDS.contains(&node.kind())
-            || (every_form && EXTRA_BINDING_KINDS.contains(&node.kind()))
-        {
-            if let Some(pattern) = node.child_by_field_name(PATTERN_FIELD) {
-                out.push((node, pattern));
-            }
-        }
-        let mut cursor = node.walk();
-        for child in node.named_children(&mut cursor) {
-            if node.kind() == CLOSURE_PARAMETERS_KIND && !BINDING_KINDS.contains(&child.kind()) {
-                out.push((child, child));
-            }
-            stack.push(child);
-        }
+/// True for a node that binds names by itself: a `parameter`, a `let`, or an
+/// untyped closure parameter, which is its own pattern.
+pub(super) fn binds_plainly(node: Node, parent: Option<Node>) -> bool {
+    BINDING_KINDS.contains(&node.kind())
+        || parent.is_some_and(|p| p.kind() == CLOSURE_PARAMETERS_KIND)
+}
+
+/// The pattern of a node that binds names, whatever its form; `None` for any
+/// other node.
+pub(super) fn pattern_of<'t>(node: Node<'t>, parent: Option<Node>) -> Option<Node<'t>> {
+    let kind = node.kind();
+    if BINDING_KINDS.contains(&kind) || EXTRA_BINDING_KINDS.contains(&kind) {
+        return node.child_by_field_name(PATTERN_FIELD);
     }
-    out
+    binds_plainly(node, parent).then_some(node)
+}
+
+/// True when `ancestor` is `node` or holds it.
+pub(super) fn is_ancestor(ancestor: Node, node: Node) -> bool {
+    std::iter::successors(Some(node), |n| n.parent()).any(|n| n.id() == ancestor.id())
 }
 
 /// Harvests every `identifier` leaf inside one pattern, so destructuring
@@ -158,16 +132,13 @@ pub(super) fn collect_identifiers(source: &str, pattern: Node, out: &mut HashSet
 }
 
 // ---------------------------------------------------------------------------
-// Typed local bindings — issue #283 palier 3 (lot 6), ADR-<pending>.
+// Typed local bindings: issue #283 palier 3 (lot 6).
 //
-// `bound_names_in_scope` (above) answers "is this name bound at all" for
-// issue #87's by-value-argument scan; `receiver_hint` (issue #283 palier 3)
-// needs a strictly stronger answer — "is this name bound EXACTLY ONCE, and
-// if so by a plain identifier pattern carrying a determinable type" — so it
-// is a second, richer read of the SAME binding walk rather than a second
-// traversal: reusing `enclosing_scope`/`binding_patterns`/
-// `collect_identifiers` verbatim is what keeps the two passes from ever
-// disagreeing about what "bound" means (ADR-9836's own rationale).
+// `bound_in_scope` (above) answers "is this name bound at all" for issue #87's
+// by-value-argument scan; `receiver_hint` (issue #283 palier 3) needs a strictly
+// stronger answer: which binding does the name denote at this call, and what
+// type does it declare. Both read the same sites (`RustFile`), so they can never
+// disagree about what "bound" means (ADR-9836's own rationale).
 // ---------------------------------------------------------------------------
 
 /// The `type` field name shared by `parameter` (required) and
@@ -185,139 +156,49 @@ const PATH_FIELD: &str = "path";
 /// The final-segment field shared by the same two node kinds.
 const NAME_FIELD: &str = "name";
 
-/// Every name bound EXACTLY ONCE in the function enclosing `call_node`
-/// (closures included, issue #329), by a plain (optionally `mut`) identifier pattern, mapped to
-/// its simplified type (generics stripped, reduced to the last `::`
-/// segment) — the receiver-hint-eligible subset of `bound_names_in_scope`'s
-/// broader name set.
+/// The binding `name` denotes at `call_node`, whatever its pattern: the only one
+/// of the enclosing function (closures included, issue #329), or, of several, the
+/// one live at the call (issue #350). `None` when something other than a pattern
+/// may bind the name too: an item of the function (`const`, `static`, const
+/// generic, `use`) or a macro.
 ///
-/// precondition: `call_node` is a node inside a parsed Rust tree.
-/// postcondition: `name` is a key iff it is bound EXACTLY ONCE anywhere in
-/// the enclosing scope — by a `parameter`/`let_declaration`/untyped closure
-/// parameter of ANY pattern shape, simple or destructured (a second binding
-/// under a destructuring pattern, or a closure parameter or `let` inside a
-/// closure that shadows an outer name, still counts and still disqualifies)
-/// — AND that one binding is
-/// itself a plain identifier pattern with a type derivable from one of the
-/// three plan §2.2 palier-3 forms: a typed parameter, a typed `let`, or a
-/// `let x = T::assoc(...)` constructor call. A name bound more than once,
-/// bound only by a destructuring pattern, or bound with an untypable
-/// initializer is simply absent from the map — never a `None` value, so
-/// callers can use plain `.get(name)`. With each type, for a type read off
-/// `Type::assoc(..)`, the name of `assoc`: the resolver checks what `assoc`
-/// returns (issue #370).
-pub(super) fn typed_local_declared(source: &str, call_node: Node) -> HashMap<String, Declared> {
-    typed_local_map(source, call_node, false)
+/// precondition: `call_node` is a node inside the tree of `file`.
+pub(super) fn binding_of<'t>(file: &RustFile<'t>, call_node: Node, name: &str) -> Option<Site<'t>> {
+    let scope = enclosing_scope(call_node)?;
+    if file.may_be_rebound(scope, name) {
+        return None;
+    }
+    match file.sites(scope, name) {
+        [] => None,
+        [only] => Some(*only),
+        _ => file.live_site(scope, name, call_node),
+    }
 }
 
-fn types_only(map: HashMap<String, Declared>) -> HashMap<String, String> {
-    map.into_iter().map(|(name, d)| (name, d.ty)).collect()
-}
-
-/// `typed_local_bindings` with each type as written, path included
-/// (`fmt::Formatter`, `std::fs::File`) instead of its last segment. The macro
-/// pass needs the qualifier to tell a std type from a namesake (issue #339).
-pub(super) fn typed_local_paths(source: &str, call_node: Node) -> HashMap<String, String> {
-    types_only(typed_local_map(source, call_node, true))
-}
-
-/// Both readings keep the type as written, path included (`b::Set`): the
-/// resolver needs the path to tell `a::Set` from `b::Set` (issue #368) and the
-/// macro pass to tell a std type from a namesake (issue #339). Only the macro
-/// pass looks through `?`, `.unwrap()` and `.expect(..)` (`through_results`).
-fn typed_local_map(
-    source: &str,
+/// The type the binding of `name` at `call_node` declares, when it is a plain
+/// (optionally `mut`) identifier pattern in one of the three forms of plan §2.2
+/// palier 3: a typed parameter, a typed `let`, or a `let x = T::assoc(...)`
+/// constructor call. With a type read off `Type::assoc(..)`, the name of `assoc`:
+/// the resolver checks what `assoc` returns (issue #370).
+///
+/// The type is kept as written, path included (`b::Set`): the resolver needs the
+/// path to tell `a::Set` from `b::Set` (issue #368) and the macro pass to tell a
+/// std type from a namesake (issue #339). Only the macro pass looks through `?`,
+/// `.unwrap()` and `.expect(..)` (`through_results`).
+pub(super) fn declared_at(
+    file: &RustFile,
     call_node: Node,
+    name: &str,
     through_results: bool,
-) -> HashMap<String, Declared> {
-    let mut counts: HashMap<String, u32> = HashMap::new();
-    let mut typed: HashMap<String, Declared> = HashMap::new();
-    let Some(scope) = enclosing_scope(call_node) else {
-        return HashMap::new();
-    };
-    let all = binding_patterns(scope, true);
-    for &(node, pattern) in &all {
-        let mut names = HashSet::new();
-        collect_identifiers(source, pattern, &mut names);
-        for name in &names {
-            *counts.entry(name.clone()).or_insert(0) += 1;
-        }
-        let reaches = node.kind() != "let_declaration"
-            || super::rust_item_binds::declaration_reaches(node, call_node);
-        if let Some(simple_name) = simple_identifier_name(source, pattern).filter(|_| reaches) {
-            if let Some(ty) = binding_declared(source, node, through_results) {
-                typed.insert(simple_name, ty);
-            }
-        }
+) -> Option<Declared> {
+    let site = binding_of(file, call_node, name)?;
+    if site.declaration.kind() == "let_declaration" && !site.reaches(call_node) {
+        return None;
     }
-    let rebound = other_binders(source, scope);
-    let mut result: HashMap<String, Declared> = counts
-        .into_iter()
-        .filter(|(name, n)| *n == 1 && !rebound.contains(name))
-        .filter_map(|(name, _)| typed.remove(&name).map(|ty| (name, ty)))
-        .collect();
-    for live in super::rust_live_binding::live_bindings(source, call_node, &all, &rebound) {
-        let simple = simple_identifier_name(source, live.pattern);
-        if simple.as_deref() != Some(live.name.as_str()) {
-            continue;
-        }
-        if let Some(ty) = binding_declared(source, live.declaration, through_results) {
-            result.insert(live.name, ty);
-        }
+    if simple_identifier_name(file, site.pattern)? != name {
+        return None;
     }
-    result
-}
-
-/// Names bound by something other than a pattern: an item of the function
-/// (`const`, `static`, const generic, `use`) or a macro that may bind it.
-fn other_binders(source: &str, scope: Node) -> HashSet<String> {
-    let mut names = super::rust_macro_binds::names_macros_may_rebind(source, scope);
-    names.extend(super::rust_item_binds::names_items_bind(source, scope));
-    names
-}
-
-/// One name bound exactly once in a scope, with the node that declares it and
-/// the pattern that names it.
-pub(super) struct OnceBound<'t> {
-    pub(super) name: String,
-    pub(super) declaration: Node<'t>,
-    pub(super) pattern: Node<'t>,
-}
-
-/// Every name bound EXACTLY ONCE in the function enclosing `call_node`, under
-/// any pattern shape, with its declaring node and pattern. The same count
-/// `typed_local_map` uses, so the two can never disagree about "bound once"
-/// (issues #348 and #349 read the initialiser, which `typed_local_map` does
-/// not keep).
-pub(super) fn once_bound_bindings<'t>(source: &str, call_node: Node<'t>) -> Vec<OnceBound<'t>> {
-    let Some(scope) = enclosing_scope(call_node) else {
-        return Vec::new();
-    };
-    let mut counts: HashMap<String, u32> = HashMap::new();
-    let mut sites: Vec<(String, Node<'t>, Node<'t>)> = Vec::new();
-    let all = binding_patterns(scope, true);
-    for &(declaration, pattern) in &all {
-        let mut names = HashSet::new();
-        collect_identifiers(source, pattern, &mut names);
-        for name in names {
-            *counts.entry(name.clone()).or_insert(0) += 1;
-            sites.push((name, declaration, pattern));
-        }
-    }
-    let rebound = other_binders(source, scope);
-    let mut once: Vec<OnceBound<'t>> = sites
-        .into_iter()
-        .filter(|(name, _, _)| counts.get(name) == Some(&1) && !rebound.contains(name))
-        .map(|(name, declaration, pattern)| OnceBound {
-            name,
-            declaration,
-            pattern,
-        })
-        .collect();
-    once.extend(super::rust_live_binding::live_bindings(
-        source, call_node, &all, &rebound,
-    ));
-    once
+    binding_declared(file, site.declaration, through_results)
 }
 
 /// The name bound by a pattern that is a plain identifier, optionally

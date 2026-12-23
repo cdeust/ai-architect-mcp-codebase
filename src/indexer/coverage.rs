@@ -74,6 +74,9 @@ pub const COVERAGE_FILE: &str = "index_coverage.json";
 /// deployment facts are unknown because its text was not read.
 const CONTENT_UNREAD: &str = "content_unread";
 
+/// Opens the detail of a file whose size is past what the parser reads.
+pub(super) const OVERSIZED: &str = "oversized";
+
 // Shared by the walk and the Python import coverage witness.
 pub(super) const UNREADABLE_WALK_DETAIL: &str = "unreadable";
 
@@ -115,6 +118,11 @@ impl FileCoverage {
     /// The file is in the graph; what its text refers to is unknown (`record_content_skipped`).
     pub(super) fn content_unread(&self) -> bool {
         self.kind == CoverageKind::Skipped && self.detail.starts_with(CONTENT_UNREAD)
+    }
+
+    /// The parser did not read the file because of its size alone: the gap is that file and nothing around it.
+    pub(super) fn oversized(&self) -> bool {
+        self.kind == CoverageKind::Skipped && self.detail.starts_with(OVERSIZED)
     }
 }
 

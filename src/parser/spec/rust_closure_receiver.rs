@@ -26,8 +26,9 @@
 use tree_sitter::Node;
 
 use super::rust_constructed_receiver::{hint_of_expression, visible_type};
+use super::rust_file::RustFile;
 use super::rust_receiver::{receiver_hint_with_origin, DerivedHint};
-use super::rust_scope::once_bound_bindings;
+use super::rust_scope::{binding_of, is_ancestor};
 use crate::parser::node_text;
 
 /// source: tree-sitter-rust 0.24.2 src/node-types.json.
@@ -50,7 +51,7 @@ const NON_TAIL_KINDS: [&str; 2] = ["line_comment", "block_comment"];
 /// returning `Self` (all of this file, `constructed`), or an identifier, whose own
 /// receiver hint is then the answer as it stands (a closure has one return type,
 /// so every exit has the type of its tail). Every other shape is `None`.
-pub(super) fn closure_result_hint(source: &str, call: Node) -> Option<DerivedHint> {
+pub(super) fn closure_result_hint(source: &RustFile, call: Node) -> Option<DerivedHint> {
     let function = call.child_by_field_name(FUNCTION_FIELD)?;
     let receiver = function
         .child_by_field_name(VALUE_FIELD)
@@ -66,18 +67,16 @@ pub(super) fn closure_result_hint(source: &str, call: Node) -> Option<DerivedHin
 /// receiver of a method call, inside a parsed Rust function (a call expression's
 /// callee, or a name in a macro's argument tokens).
 /// postcondition: as `closure_result_hint` for the closure `f` names.
-pub(super) fn closure_result_of(source: &str, callee: Node) -> Option<DerivedHint> {
+pub(super) fn closure_result_of(source: &RustFile, callee: Node) -> Option<DerivedHint> {
     if callee.kind() != "identifier" {
         return None;
     }
     let name = node_text(source, callee);
-    let binding = once_bound_bindings(source, callee)
-        .into_iter()
-        .find(|b| b.name == name)?;
+    let binding = binding_of(source, callee, &name)?;
     let declaration = binding.declaration;
     if declaration.kind() != "let_declaration"
         || declaration.child_by_field_name(TYPE_FIELD).is_some()
-        || !super::rust_item_binds::declaration_reaches(declaration, callee)
+        || !binding.reaches(callee)
         || !super::rust_return_type::names_only(source, binding.pattern, &name)
     {
         return None;
@@ -107,7 +106,7 @@ fn spelled(ty: String, via_return_type: bool) -> DerivedHint {
 }
 
 /// The hint the value of `body` gives, seen from the call at `at`.
-fn tail_hint(source: &str, at: Node, body: Node) -> Option<DerivedHint> {
+fn tail_hint(source: &RustFile, at: Node, body: Node) -> Option<DerivedHint> {
     let tail = if body.kind() == "block" {
         let mut cursor = body.walk();
         let last = body
@@ -136,14 +135,12 @@ fn tail_hint(source: &str, at: Node, body: Node) -> Option<DerivedHint> {
 /// `Result` of `T` that `method` opens (`rust_return_type::payload_hint`), and
 /// the call is in the closure's body; every other shape is `None`.
 pub(super) fn closure_parameter_hint(
-    source: &str,
+    source: &RustFile,
     call_node: Node,
     receiver: Node,
 ) -> Option<super::rust_return_type::ReturnTypeHint> {
     let name = node_text(source, receiver);
-    let binding = once_bound_bindings(source, call_node)
-        .into_iter()
-        .find(|b| b.name == name)?;
+    let binding = binding_of(source, call_node, &name)?;
     let parameter = binding.declaration;
     let list = parameter
         .parent()
@@ -153,7 +150,7 @@ pub(super) fn closure_parameter_hint(
     let alone = list.named_child_count() == 1 && parameter.id() == binding.pattern.id();
     let in_body = closure
         .child_by_field_name(BODY_FIELD)
-        .is_some_and(|b| super::rust_item_binds::is_ancestor(b, call_node));
+        .is_some_and(|b| is_ancestor(b, call_node));
     if !(names_it && alone && in_body) {
         return None;
     }

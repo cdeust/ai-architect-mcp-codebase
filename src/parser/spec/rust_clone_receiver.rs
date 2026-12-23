@@ -29,9 +29,10 @@
 
 use tree_sitter::Node;
 
-use super::rust_constructed_receiver::{declares, mentions_word, root_of, visible_type};
+use super::rust_constructed_receiver::{declares, mentions_word, visible_type};
+use super::rust_file::RustFile;
 use super::rust_receiver::{receiver_hint_with_origin, receiver_identifier, DerivedHint};
-use super::rust_scope::once_bound_bindings;
+use super::rust_scope::binding_of;
 use crate::parser::node_text;
 
 const VALUE_FIELD: &str = "value";
@@ -52,16 +53,14 @@ const CLONE_TRAIT: &str = "Clone";
 /// untyped `let` that reaches the call and whose initialiser is `X.clone()` with
 /// no argument, `X` being `self` or a plain identifier, and the module header's
 /// evidence holds for the type; every other shape is `None`.
-pub(super) fn cloned_hint(source: &str, node: Node) -> Option<DerivedHint> {
+pub(super) fn cloned_hint(source: &RustFile, node: Node) -> Option<DerivedHint> {
     let receiver = receiver_identifier(node)?;
     let name = node_text(source, receiver);
-    let binding = once_bound_bindings(source, node)
-        .into_iter()
-        .find(|b| b.name == name)?;
+    let binding = binding_of(source, node, &name)?;
     let declaration = binding.declaration;
     if declaration.kind() != "let_declaration"
         || declaration.child_by_field_name(TYPE_FIELD).is_some()
-        || !super::rust_item_binds::declaration_reaches(declaration, node)
+        || !binding.reaches(node)
         || !super::rust_return_type::names_only(source, binding.pattern, &name)
     {
         return None;
@@ -132,55 +131,56 @@ fn self_hint(source: &str, operand: Node) -> Option<DerivedHint> {
 
 /// True when `ty` is a type of this file that provably has the std `Clone` and
 /// whose `.clone()` no other method can take (module header).
-fn is_std_clone(source: &str, at: Node, ty: &str) -> bool {
-    let Some(item) = visible_type(source, at, ty) else {
+fn is_std_clone(file: &RustFile, at: Node, ty: &str) -> bool {
+    let Some(item) = visible_type(file, at, ty) else {
         return false;
     };
+    if let Some(&known) = file.std_clone.borrow().get(ty) {
+        return known;
+    }
+    let proven = has_std_clone(file, item, ty);
+    file.std_clone.borrow_mut().insert(ty.to_string(), proven);
+    proven
+}
+
+fn has_std_clone(file: &RustFile, item: Node, ty: &str) -> bool {
     if item.child_by_field_name(TYPE_PARAMETERS_FIELD).is_some()
-        || !super::rust_cfg_gate::effective_gate(source, item).is_empty()
+        || !super::rust_cfg_gate::effective_gate(file, item).is_empty()
+        || *file.other_clone.get_or_init(|| has_another_clone(file))
+        // The expansion of a macro call that names the type is not in this file.
+        || file.an_item_macro_mentions(ty)
     {
         return false;
     }
-    let root = root_of(at);
-    let mut derived = derives_clone(source, item);
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        match node.kind() {
-            "use_declaration" if mentions_word(&node_text(source, node), CLONE_TRAIT) => {
-                return false
-            }
-            "trait_item" if declares_clone_method(source, node) => return false,
-            // A macro may expand to an `impl` giving `ty` another `clone`, or to
-            // the `Clone` impl itself; the expansion is not in this file (#418).
-            "macro_definition" if mentions_clone(&node_text(source, node)) => return false,
-            "macro_invocation"
-                if is_item_position(node) && mentions_word(&node_text(source, node), ty) =>
-            {
-                return false
-            }
-            "impl_item" => match clone_role(source, node, ty) {
-                Role::Competes => return false,
-                Role::CloneImpl => derived = true,
-                Role::Unrelated => {}
-            },
-            _ if declares(source, node, CLONE_TRAIT) => return false,
-            _ => {}
+    let mut derived = derives_clone(file, item);
+    for &implementation in file.impls_of(ty) {
+        match clone_role(file, implementation, ty) {
+            Role::Competes => return false,
+            Role::CloneImpl => derived = true,
+            Role::Unrelated => {}
         }
-        let mut cursor = node.walk();
-        stack.extend(node.named_children(&mut cursor));
     }
     derived
 }
 
-fn mentions_clone(text: &str) -> bool {
-    mentions_word(text, CLONE_TRAIT) || mentions_word(text, CLONE)
+/// True when the file holds a `Clone` or a `clone` that may not be the std one:
+/// an import or a declaration of the name, a trait with such a method, or a
+/// macro that may expand to an `impl` giving a type another one (#418).
+fn has_another_clone(file: &RustFile) -> bool {
+    file.names_clone
+        || file.use_mentions(file.root, CLONE_TRAIT)
+        || file
+            .traits()
+            .iter()
+            .any(|t| declares_clone_method(file, *t))
+        || file
+            .macro_definitions()
+            .iter()
+            .any(|m| mentions_clone(&node_text(file, *m)))
 }
 
-/// True for a macro call that stands where an item can: at file level or in a
-/// `mod`, `impl` or `trait` body.
-fn is_item_position(call: Node) -> bool {
-    call.parent()
-        .is_some_and(|p| matches!(p.kind(), "source_file" | "declaration_list"))
+fn mentions_clone(text: &str) -> bool {
+    mentions_word(text, CLONE_TRAIT) || mentions_word(text, CLONE)
 }
 
 /// What an `impl` means for `ty.clone()`.

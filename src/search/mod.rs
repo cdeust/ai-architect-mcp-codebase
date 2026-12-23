@@ -71,7 +71,7 @@ use std::time::Instant;
 /// Every caller of [`search_graph`] against a persisted `graph_path` MUST
 /// resolve the index directory through this function rather than
 /// reimplementing the sibling-path logic inline — `do_search_codebase`
-/// (Stage 3d, `src/main.rs`) and `prd_input::matching::search_and_classify`
+/// (Stage 3d) and `prd_input::matching::search_and_classify`
 /// (Stage 4) both depend on this returning the SAME answer for the same
 /// graph, otherwise one stage silently gets hybrid BM25/vector ranking
 /// while the other silently falls back to substring search on identical

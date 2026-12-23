@@ -249,20 +249,20 @@ mod tests {
 
     #[test]
     fn test_get_context_accepts_src_prefix() {
-        // Callers passing `src/main.rs::handle_tool_call` must resolve to the
-        // stored `main.rs::handle_tool_call`.
+        // Callers passing `src/server.rs::handle_tool_call` must resolve to the
+        // stored `server.rs::handle_tool_call`.
         let (tmp, store) = fresh_store("src_prefix");
-        let resolved = resolve_qualified_name(&store, "src/main.rs::handle_tool_call")
+        let resolved = resolve_qualified_name(&store, "src/server.rs::handle_tool_call")
             .expect("src/-prefixed qualified_name must resolve");
-        assert_eq!(resolved, "main.rs::handle_tool_call");
+        assert_eq!(resolved, "server.rs::handle_tool_call");
 
-        let ctx = get_context(&store, "src/main.rs::handle_tool_call")
+        let ctx = get_context(&store, "src/server.rs::handle_tool_call")
             .map_err(|e| match e {
                 GetContextError::NotFound(nf) => format!("not found: {:?}", nf.did_you_mean),
                 GetContextError::Other(s) => s,
             })
             .expect("get_context must succeed with src/ prefix");
-        assert_eq!(ctx.qualified_name, "main.rs::handle_tool_call");
+        assert_eq!(ctx.qualified_name, "server.rs::handle_tool_call");
         assert_eq!(ctx.name, "handle_tool_call");
 
         let _ = std::fs::remove_dir_all(&tmp);

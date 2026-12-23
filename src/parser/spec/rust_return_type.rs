@@ -25,31 +25,19 @@
 
 use tree_sitter::Node;
 
-use super::rust_scope::{bound_names_in_scope, constructor_call, once_bound_bindings, OnceBound};
+use super::rust_file::{RustFile, Site};
+use super::rust_scope::{binding_of, bound_in_scope, constructor_call, is_ancestor};
 use super::rust_type_scope::Shown;
 use crate::parser::node_text;
 
 /// source: tree-sitter-rust 0.24.2 src/node-types.json.
 const FUNCTION_FIELD: &str = "function";
-const NAME_FIELD: &str = "name";
 const TYPE_FIELD: &str = "type";
 const VALUE_FIELD: &str = "value";
 const RETURN_TYPE_FIELD: &str = "return_type";
 const TYPE_PARAMETERS_FIELD: &str = "type_parameters";
 const ALTERNATIVE_FIELD: &str = "alternative";
 const TYPE_ARGUMENTS_FIELD: &str = "type_arguments";
-
-/// Item kinds that bind a NAME a bare call could reach besides a function.
-/// source: Rust Reference, "Namespaces": tuple structs and consts/statics
-/// share the value namespace with functions.
-const NAME_CLASHING_KINDS: [&str; 6] = [
-    "struct_item",
-    "enum_item",
-    "union_item",
-    "type_item",
-    "const_item",
-    "static_item",
-];
 
 /// The two std wrappers an explicit unwrapping form may open.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -94,32 +82,29 @@ enum Returned<'t> {
 /// described in the module header; `None` on every other shape. `T` is the type's last `::` segment
 /// with generics stripped, like `receiver_hint`.
 pub(super) fn return_type_hint(
-    source: &str,
+    source: &RustFile,
     call_node: Node,
     receiver: Node,
 ) -> Option<ReturnTypeHint> {
     let name = node_text(source, receiver);
-    let binding = once_bound_bindings(source, call_node)
-        .into_iter()
-        .find(|b| b.name == name)?;
+    let binding = binding_of(source, call_node, &name)?;
     let declaration = binding.declaration;
     let reaches = match declaration.kind() {
         "let_declaration" => {
-            declaration.child_by_field_name(TYPE_FIELD).is_none()
-                && super::rust_item_binds::declaration_reaches(declaration, call_node)
+            declaration.child_by_field_name(TYPE_FIELD).is_none() && binding.reaches(call_node)
         }
-        "let_condition" => super::rust_live_binding::reaches(declaration, call_node),
+        "let_condition" => binding.reaches(call_node),
         _ => false,
     };
     if !reaches {
         return None;
     }
-    let shape = binding_shape(source, &binding)?;
+    let shape = binding_shape(source, &binding, &name)?;
     let value = declaration.child_by_field_name(VALUE_FIELD)?;
     let (call, unwrapped) = constructor_call(source, value, true)?;
     let function = callee_function(source, call_node, call)?;
     let ty = pick_type(source, shape, unwrapped, returned_type(source, function)?)?;
-    hint_of_type(source, function, call, ty)
+    hint_of_type(source, function, ty)
 }
 
 /// precondition: `call` is a call expression inside the function that holds
@@ -129,7 +114,7 @@ pub(super) fn return_type_hint(
 /// `wrapper` `method` opens as a closure argument (the module header lists the
 /// methods); `T` is then the type the closure's parameter has.
 pub(super) fn payload_hint(
-    source: &str,
+    source: &RustFile,
     call_node: Node,
     call: Node,
     method: &str,
@@ -142,7 +127,7 @@ pub(super) fn payload_hint(
         return None;
     }
     let ty = plain_type(source, inner)?;
-    hint_of_type(source, function, call, ty)
+    hint_of_type(source, function, ty)
 }
 
 /// source: std docs, `Option::{is_some_and, is_none_or, map, and_then}` and
@@ -157,22 +142,24 @@ fn opened_by(wrapper: Wrapper, method: &str) -> bool {
 
 /// The free function `call` names, when the callee is a plain identifier of
 /// exactly one free function of this file that no local of the caller hides.
-fn callee_function<'t>(source: &str, call_node: Node, call: Node<'t>) -> Option<Node<'t>> {
+fn callee_function<'t>(source: &RustFile<'t>, call_node: Node, call: Node) -> Option<Node<'t>> {
     let callee = call.child_by_field_name(FUNCTION_FIELD)?;
     if callee.kind() != "identifier" {
         return None;
     }
     let callee_name = node_text(source, callee);
-    if bound_names_in_scope(source, call_node).contains(&callee_name) {
+    if bound_in_scope(source, call_node, &callee_name) {
         return None;
     }
     unique_visible_function(source, call, &callee_name)
 }
 
-/// The hint for the return type `ty` of `function`, called at `call`, or `None`
+/// The hint for the return type `ty` of `function`, or `None`
 /// when `ty` is one of the function's generics, an alias, or not shown.
-fn hint_of_type(source: &str, function: Node, call: Node, ty: String) -> Option<ReturnTypeHint> {
-    if is_own_generic(source, function, &ty) || file_declares_alias(source, call, &ty) {
+fn hint_of_type(source: &RustFile, function: Node, ty: String) -> Option<ReturnTypeHint> {
+    // An alias of the file (`type Set = ..`, `use x::Real as Set`) names another
+    // type, which the last-segment lookup would not find.
+    if is_own_generic(source, function, &ty) || source.is_alias(&ty) {
         return None;
     }
     let (import_root, local_import) =
@@ -189,34 +176,12 @@ fn hint_of_type(source: &str, function: Node, call: Node, ty: String) -> Option<
     })
 }
 
-/// True when the file declares `type <ty> = ..`: the return type then names
-/// another type, which the last-segment lookup would not find.
-fn file_declares_alias(source: &str, node: Node, ty: &str) -> bool {
-    let mut stack = vec![root_of(node)];
-    while let Some(current) = stack.pop() {
-        if current.kind() == "type_item" && declares(source, current, ty) {
-            return true;
-        }
-        // `use x::Real as Local`: the name says nothing of the type it renames.
-        if current.kind() == "use_as_clause"
-            && current
-                .child_by_field_name("alias")
-                .is_some_and(|a| node_text(source, a) == ty)
-        {
-            return true;
-        }
-        let mut cursor = current.walk();
-        stack.extend(current.named_children(&mut cursor));
-    }
-    false
-}
-
 /// How `binding` takes its value, from its pattern and the `else` of its
 /// declaration. `None` for every pattern this pass does not cover.
-fn binding_shape(source: &str, binding: &OnceBound) -> Option<Shape> {
+fn binding_shape(source: &str, binding: &Site, name: &str) -> Option<Shape> {
     let pattern = binding.pattern;
     let refutable = binding.declaration.kind() == "let_condition";
-    if !refutable && names_only(source, pattern, &binding.name) {
+    if !refutable && names_only(source, pattern, name) {
         return Some(Shape::Plain);
     }
     // `let Some(s) = .. else` needs its `else`; `if let` / `while let` have none.
@@ -238,8 +203,7 @@ fn binding_shape(source: &str, binding: &OnceBound) -> Option<Shape> {
         .named_children(&mut cursor)
         .filter(|c| c.id() != head.id())
         .collect();
-    (inner.len() == 1 && names_only(source, inner[0], &binding.name))
-        .then_some(Shape::Unwrapping(wrapper))
+    (inner.len() == 1 && names_only(source, inner[0], name)).then_some(Shape::Unwrapping(wrapper))
 }
 
 /// True when `pattern` is exactly the identifier `name`, optionally `mut`.
@@ -275,12 +239,12 @@ fn pick_type(source: &str, shape: Shape, unwrapped: bool, returned: Returned) ->
 /// and its first type argument when it is one. `None` for a function with no
 /// return type, or when the file defines a type of its own named `Option` or
 /// `Result`, which would make the split a guess.
-fn returned_type<'t>(source: &str, function: Node<'t>) -> Option<Returned<'t>> {
+fn returned_type<'t>(source: &RustFile, function: Node<'t>) -> Option<Returned<'t>> {
     let ty = function.child_by_field_name(RETURN_TYPE_FIELD)?;
     let Some(wrapper) = wrapper_of(source, ty) else {
         return Some(Returned::Plain(ty));
     };
-    if file_defines_wrapper_name(source, ty) {
+    if ["Option", "Result"].iter().any(|w| source.redefines(w)) {
         return None;
     }
     let args = ty.child_by_field_name(TYPE_ARGUMENTS_FIELD)?;
@@ -338,69 +302,10 @@ fn is_own_generic(source: &str, function: Node, ty: &str) -> bool {
 
 /// The one free function named `name` declared in this file, when its scope
 /// encloses `call` and nothing else in the file could be what `name` denotes.
-fn unique_visible_function<'t>(source: &str, call: Node<'t>, name: &str) -> Option<Node<'t>> {
-    let mut functions: Vec<Node<'t>> = Vec::new();
-    let mut stack = vec![root_of(call)];
-    while let Some(node) = stack.pop() {
-        match node.kind() {
-            "function_item" if declares(source, node, name) && is_free_function(node) => {
-                functions.push(node);
-            }
-            "use_declaration" if mentions_word(&node_text(source, node), name) => return None,
-            kind if NAME_CLASHING_KINDS.contains(&kind) && declares(source, node, name) => {
-                return None;
-            }
-            _ => {}
-        }
-        let mut cursor = node.walk();
-        stack.extend(node.named_children(&mut cursor));
-    }
-    let [function] = functions.as_slice() else {
-        return None;
-    };
-    let scope = function.parent()?;
-    super::rust_item_binds::is_ancestor(scope, call).then_some(*function)
-}
-
-/// True when the file declares a struct, enum, union or alias named `Option`
-/// or `Result`.
-fn file_defines_wrapper_name(source: &str, ty: Node) -> bool {
-    let mut stack = vec![root_of(ty)];
-    while let Some(node) = stack.pop() {
-        if NAME_CLASHING_KINDS.contains(&node.kind())
-            && ["Option", "Result"]
-                .iter()
-                .any(|w| declares(source, node, w))
-        {
-            return true;
-        }
-        let mut cursor = node.walk();
-        stack.extend(node.named_children(&mut cursor));
-    }
-    false
-}
-
-/// A `function_item` that is not a method: at file level, in a `mod`, or
-/// nested in a body, never in an `impl` or `trait`.
-fn is_free_function(function: Node) -> bool {
-    match function.parent().map(|p| (p.kind(), p.parent())) {
-        Some(("source_file", _)) | Some(("block", _)) => true,
-        Some(("declaration_list", Some(owner))) => owner.kind() == "mod_item",
-        _ => false,
-    }
-}
-
-fn declares(source: &str, node: Node, name: &str) -> bool {
-    node.child_by_field_name(NAME_FIELD)
-        .is_some_and(|n| node_text(source, n) == name)
-}
-
-fn root_of(node: Node) -> Node {
-    let mut current = node;
-    while let Some(parent) = current.parent() {
-        current = parent;
-    }
-    current
+fn unique_visible_function<'t>(file: &RustFile<'t>, call: Node, name: &str) -> Option<Node<'t>> {
+    let function = file.only_function(name)?;
+    let visible = !file.use_mentions(file.root, name) && is_ancestor(function.parent()?, call);
+    visible.then_some(function)
 }
 
 /// True when `text` holds `word` as a whole identifier.

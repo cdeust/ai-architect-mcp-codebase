@@ -2,7 +2,7 @@
 //
 // Wires graph_store (step 1) and parser module (step 2) into an indexer
 // that processes a full directory of source files. Supports Rust, Python,
-// and TypeScript. Zero dependency on main.rs.
+// and TypeScript. Zero dependency on the server.
 
 use crate::graph_store::GraphStore;
 use crate::parser::Language;
@@ -318,10 +318,12 @@ pub fn index_codebase_with_language(
     // source: all-file indexing.
     match light_link::link_loose_file_imports(&store, codebase_path, &source_files) {
         Ok(pass) => {
-            eprintln!(
-                "indexer: light-linked {} loose file imports/references (.js/.md/.sh)",
-                pass.edges
-            );
+            if pass.edges > 0 {
+                eprintln!(
+                    "indexer: light-linked {} loose file imports/references (.js/.md/.sh)",
+                    pass.edges
+                );
+            }
             record_unlinked(&mut collector, pass);
         }
         Err(e) => eprintln!("indexer: light-link pass skipped: {e}"),
@@ -532,5 +534,7 @@ fn record_outcome(collector: &mut CoverageCollector, rel: &str, outcome: ParseOu
 
 #[cfg(test)]
 mod full_ast_tests;
+#[cfg(test)]
+mod oversized_tests;
 #[cfg(test)]
 mod tests;

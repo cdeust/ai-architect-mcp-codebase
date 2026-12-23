@@ -11,18 +11,18 @@ use std::{collections::BTreeSet, path::Path};
 /// Separately record the exact paths whose contents the walk could not see:
 /// a read_dir failure is a Skipped gap keyed by the directory itself, not
 /// by a Python filename. A missing package at that path is not a negative.
+/// A Python file past the parser's size is one path as well: one large
+/// generated module leaves the imports of the others resolved.
 pub(crate) fn unavailable_paths<'a>(
     options: &IndexOptions,
     coverage: &'a CoverageReport,
 ) -> Option<BTreeSet<&'a str>> {
     if !matches!(options.language_filter, None | Some(Language::Python))
         || !options.exclude_dirs.canonical_entries().is_empty()
-        || coverage.files.keys().any(|path| {
-            Path::new(path)
-                .extension()
-                .and_then(std::ffi::OsStr::to_str)
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
-        })
+        || coverage
+            .files
+            .iter()
+            .any(|(path, gap)| is_python(path) && !gap.oversized())
     {
         return None;
     }
@@ -32,13 +32,19 @@ pub(crate) fn unavailable_paths<'a>(
             .keys()
             .map(String::as_str)
             .chain(coverage.files.iter().filter_map(|(path, gap)| {
-                (gap.kind == CoverageKind::Skipped && gap.detail == UNREADABLE_WALK_DETAIL)
-                    .then_some(path.as_str())
+                let unlisted =
+                    gap.kind == CoverageKind::Skipped && gap.detail == UNREADABLE_WALK_DETAIL;
+                (unlisted || is_python(path)).then_some(path.as_str())
             }));
     Some(
         raw.flat_map(|path| [Some(path), binary_module_stem(path)].into_iter().flatten())
             .collect(),
     )
+}
+
+fn is_python(path: &str) -> bool {
+    let extension = Path::new(path).extension();
+    extension.is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
 }
 
 /// A conventional bytecode or extension file that could compete with a .py
@@ -97,6 +103,18 @@ mod tests {
             assert_eq!(
                 unavailable_paths(&options, &coverage),
                 Some(BTreeSet::from(["app/vendor", "target"])),
+            );
+            coverage.files.insert(
+                "app/generated.py".into(),
+                gap(
+                    CoverageKind::Skipped,
+                    &crate::indexer::source_text::oversized(u64::MAX),
+                ),
+            );
+            assert_eq!(
+                unavailable_paths(&options, &coverage),
+                Some(BTreeSet::from(["app/generated.py", "app/vendor", "target"])),
+                "one large module hides its own path alone",
             );
             coverage.files.insert(
                 "app/unknown.PY".into(),

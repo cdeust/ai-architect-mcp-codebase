@@ -65,22 +65,20 @@
 // node (`primitive_type` / `type_identifier` / …) between the second
 // identifier and the call's `token_tree`, so this pattern does not match it.
 // The call is simply not extracted, not mis-extracted — the same honesty
-// discipline `extra_call_entries` already applies to a local-binding argument
-// the resolver cannot bind.
+// discipline `RustConventions::call_entries` already applies to a
+// local-binding argument the resolver cannot bind.
 //
 // source: tree-sitter-rust 0.24.2 src/node-types.json — `macro_invocation`
 // declares exactly one non-field child, of kind `token_tree`, `required: true,
 // multiple: false` (verified 2026-09-04 via `python3 -c 'import json; ...'`
 // against the Cargo.lock-pinned crate source).
 
-use std::cell::OnceCell;
-use std::collections::HashSet;
-
 use tree_sitter::Node;
 
 use super::conventions::CallEntry;
 use super::lang_spec::RustFamilySpec;
 use super::rust::RustConventions;
+use super::rust_file::RustFile;
 
 /// Entry point: `call_node` is one `RUST_FAMILY.macro_invocation_kind` node
 /// already accepted by `walk_calls`'s DFS. Returns one `CallEntry` per bare,
@@ -101,7 +99,7 @@ use super::rust::RustConventions;
 /// this caller's call sites (the same `{caller_qn}::call@{line}:{col}#{span}`
 /// scheme `RustConventions::call_site` uses elsewhere).
 pub(super) fn macro_argument_call_entries(
-    source: &str,
+    source: &RustFile,
     call_node: Node,
     caller_qn: &str,
     family: &RustFamilySpec,
@@ -118,7 +116,6 @@ pub(super) fn macro_argument_call_entries(
         caller_qn,
         token_tree_kind: family.token_tree_kind,
         macro_node: call_node,
-        bound: OnceCell::new(),
     };
     let mut out = Vec::new();
     scan_token_tree(&ctx, token_tree, &mut out);
@@ -197,21 +194,15 @@ const INNER_ATTRIBUTE_MARK: &str = "!";
 /// What one scan of a macro's argument payload reads, shared by every
 /// recursion level.
 struct ScanCtx<'a> {
-    source: &'a str,
+    source: &'a RustFile<'a>,
     caller_qn: &'a str,
     token_tree_kind: &'a str,
     macro_node: Node<'a>,
-    /// Names bound in the enclosing function, computed only once a bare-call
-    /// candidate reaches that check, so a macro without one never walks the
-    /// function for its bindings.
-    bound: OnceCell<HashSet<String>>,
 }
 
 impl ScanCtx<'_> {
     fn is_bound(&self, name: &str) -> bool {
-        self.bound
-            .get_or_init(|| super::rust_scope::bound_names_in_scope(self.source, self.macro_node))
-            .contains(name)
+        super::rust_scope::bound_in_scope(self.source, self.macro_node, name)
     }
 }
 
@@ -296,7 +287,7 @@ fn is_attribute(token_tree: Node) -> bool {
 }
 
 /// Emits one bare call named by `name`. No receiver hint: a bare call has no
-/// receiver, the same as `extra_call_entries`'s by-value sites.
+/// receiver, the same as `RustConventions::call_entries`'s by-value sites.
 fn push_bare_call(ctx: &ScanCtx, name: Node, out: &mut Vec<CallEntry>) {
     let callee = &ctx.source[name.start_byte()..name.end_byte()];
     out.push(RustConventions::call_site_spanning(

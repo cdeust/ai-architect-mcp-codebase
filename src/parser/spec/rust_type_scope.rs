@@ -19,6 +19,7 @@
 
 use tree_sitter::Node;
 
+use super::rust_file::RustFile;
 use crate::parser::node_text;
 
 /// source: tree-sitter-rust 0.24.2 src/node-types.json: `mod_item` holds its
@@ -45,9 +46,9 @@ pub(super) enum Shown {
 
 /// What the file shows about where the type `ty` named in the signature of
 /// `function` comes from, as described in the module header.
-pub(super) fn type_source(source: &str, function: Node, ty: &str) -> Shown {
+pub(super) fn type_source(file: &RustFile, function: Node, ty: &str) -> Shown {
     match module_body_of(function) {
-        Some(body) => shown_in(source, body, ty),
+        Some(body) => shown_in(file, body, ty),
         None => Shown::No,
     }
 }
@@ -67,9 +68,9 @@ fn module_body_of(node: Node) -> Option<Node> {
 }
 
 /// Each step goes to the body that encloses this one, so the root ends it.
-fn shown_in(source: &str, mut body: Node, ty: &str) -> Shown {
+fn shown_in(file: &RustFile, mut body: Node, ty: &str) -> Shown {
     loop {
-        match shown_by(source, body, ty) {
+        match file.module(body, |module| module.shows(ty)) {
             Some(shown) => return shown,
             None => match module_body_of(body) {
                 Some(parent) => body = parent,
@@ -79,55 +80,8 @@ fn shown_in(source: &str, mut body: Node, ty: &str) -> Shown {
     }
 }
 
-/// What the module `body` alone shows, or `None` when only `use super::*;` can show it.
-fn shown_by(source: &str, body: Node, ty: &str) -> Option<Shown> {
-    let mut globs_to_parent = false;
-    let mut other_glob = false;
-    let mut imports: Vec<(String, String)> = Vec::new();
-    let mut cursor = body.walk();
-    for item in body.named_children(&mut cursor) {
-        match item.kind() {
-            "struct_item" | "enum_item" | "union_item" if declares(source, item, ty) => {
-                return Some(Shown::Local);
-            }
-            "use_declaration" => {
-                imports.extend(bound_roots(source, item, ty));
-                for glob in wildcards(item) {
-                    match node_text(source, glob).replace(' ', "").as_str() {
-                        "super::*" => globs_to_parent = true,
-                        "self::*" => {}
-                        _ => other_glob = true,
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    imports.sort();
-    imports.dedup();
-    let mut roots: Vec<&str> = imports.iter().map(|(root, _)| root.as_str()).collect();
-    roots.dedup();
-    match (roots.as_slice(), imports.as_slice()) {
-        ([], _) => {}
-        ([root], [(_, path)]) if ["crate", "self", "super"].contains(root) => {
-            return Some(Shown::LocalImport(path.clone()))
-        }
-        // Two paths of the same crate for one name: in doubt.
-        ([root], _) if ["crate", "self", "super"].contains(root) => return Some(Shown::No),
-        ([root], _) => return Some(Shown::Import((*root).to_string())),
-        // Two explicit imports of the name from different roots: in doubt.
-        _ => return Some(Shown::No),
-    }
-    (other_glob || !globs_to_parent).then_some(Shown::No)
-}
-
-fn declares(source: &str, node: Node, name: &str) -> bool {
-    node.child_by_field_name("name")
-        .is_some_and(|n| node_text(source, n) == name)
-}
-
 /// Every `use_wildcard` node of a `use` declaration.
-fn wildcards(use_declaration: Node) -> Vec<Node> {
+pub(super) fn wildcards(use_declaration: Node) -> Vec<Node> {
     let mut found = Vec::new();
     let mut stack = vec![use_declaration];
     while let Some(node) = stack.pop() {
@@ -141,27 +95,23 @@ fn wildcards(use_declaration: Node) -> Vec<Node> {
     found
 }
 
-/// `(first path segment, whole path)` of every way `use_declaration` binds
-/// exactly the name `ty` (not an alias, not a glob, not a path segment that is
-/// not the last): `use ext::Set;` gives `(ext, ext::Set)`, `use ext::{Set,
-/// Other};` gives `(ext, ext::Set)`, `use ext::Set::{self, A};` gives
-/// `(ext, ext::Set)`, `use ext::Set::Variant;` and `use Set::{A, B};` give none.
-fn bound_roots(source: &str, use_declaration: Node, ty: &str) -> Vec<(String, String)> {
+/// Every way `use_declaration` binds a name (not an alias, not a glob, not a path
+/// segment that is not the last): `use ext::Set;` binds `Set` from `ext`, `use
+/// ext::{Set, Other};` both, `use ext::Set::{self, A};` `Set` and `A`; `use
+/// ext::Set::Variant;` and `use Set::{A, B};` do not bind `Set`.
+pub(super) fn bindings(source: &str, use_declaration: Node) -> Vec<Binding> {
     let mut out = Vec::new();
     if let Some(argument) = use_declaration.child_by_field_name("argument") {
         collect_bindings(source, argument, None, &mut out);
     }
-    out.into_iter()
-        .filter(|b| b.name == ty)
-        .map(|b| (b.root, b.path))
-        .collect()
+    out
 }
 
 /// One name a use tree binds.
-struct Binding {
-    name: String,
-    root: String,
-    path: String,
+pub(super) struct Binding {
+    pub(super) name: String,
+    pub(super) root: String,
+    pub(super) path: String,
 }
 
 /// The enclosing path of a node of a use tree: its first segment and the whole
@@ -271,8 +221,13 @@ fn last_segment(source: &str, node: Node) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{type_source, wildcards, Shown};
+    use super::{wildcards, RustFile, Shown};
     use tree_sitter::{Node, Parser, Tree};
+
+    fn type_source(src: &str, function: Node, ty: &str) -> Shown {
+        let root = std::iter::successors(Some(function), |n| n.parent()).last();
+        super::type_source(&RustFile::of(src, root.expect("a root")), function, ty)
+    }
 
     fn parse(src: &str) -> Tree {
         let mut parser = Parser::new();

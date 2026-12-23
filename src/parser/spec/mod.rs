@@ -40,11 +40,12 @@ mod rust_clone_receiver;
 mod rust_closure_receiver;
 pub(crate) mod rust_code_context;
 mod rust_constructed_receiver;
-mod rust_item_binds;
+mod rust_file;
 mod rust_live_binding;
 mod rust_macro_binds;
 mod rust_macro_calls;
 mod rust_macro_site;
+mod rust_module_scope;
 mod rust_receiver;
 mod rust_return_type;
 mod rust_scope;
@@ -139,6 +140,8 @@ mod rust_receiver_tests;
 mod rust_return_type_rebind_tests;
 #[cfg(test)]
 mod rust_return_type_tests;
+#[cfg(test)]
+mod rust_scale_tests;
 #[cfg(test)]
 mod rust_walker_tests;
 #[cfg(test)]
