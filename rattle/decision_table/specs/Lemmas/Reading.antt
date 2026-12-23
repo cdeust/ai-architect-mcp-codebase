@@ -1,0 +1,239 @@
+-- The server reads a table with `specs.read`. These theorems say that it then has the decision itself.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.decision_table.specs use
+    Before, Fits, Section, after, cells_text, differ, first_after, is_in_line, is_title, line_feed,
+    lines, onto_first, or_else, read, rows, table, tables
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- A text of several lines
+
+abbrev IsInLine : List ℕ → Type 0
+IsInLine [] = Unit {0}
+IsInLine (byte ∷ rest) = (eqb byte line_feed ≡ false) × IsInLine rest
+
+both : (is_met rest : Bool) → cond is_met false rest ≡ true → (is_met ≡ false) × (rest ≡ true)
+both true _ fits = absurd (false≢true fits)
+both false _ fits = (refl, fits)
+
+in_line : (line : List ℕ) → is_in_line line ≡ true → IsInLine line
+in_line [] _ = tt
+in_line (byte ∷ rest) fits =
+    let (is_other, others) = both (eqb byte line_feed) (is_in_line rest) fits in
+    (is_other, in_line rest others)
+
+line_ends : (line rest : List ℕ)
+    → IsInLine line
+    → lines (line ++ (line_feed ∷ rest)) ≡ line ∷ lines rest
+line_ends [] _ _ = refl
+line_ends (byte ∷ line) rest (is_other, others) =
+    ap (λ it. cond it ([] ∷ lines (line ++ (line_feed ∷ rest)))
+          (onto_first byte (lines (line ++ (line_feed ∷ rest))))) is_other
+    ∙ ap (onto_first byte) (line_ends line rest others)
+
+append_in_line : (a b : List ℕ) → IsInLine a → IsInLine b → IsInLine (a ++ b)
+append_in_line [] _ _ fits = fits
+append_in_line (_ ∷ a) b (is_other, others) fits = (is_other, append_in_line a b others fits)
+
+cells_in_line : (cells : List Bool) → IsInLine (cells_text cells)
+cells_in_line [] = tt
+cells_in_line (false ∷ rest) = (refl, (refl, cells_in_line rest))
+cells_in_line (true ∷ rest) = (refl, (refl, cells_in_line rest))
+
+cells_append : (a b : List Bool) → cells_text (a ++ b) ≡ cells_text a ++ cells_text b
+cells_append [] _ = refl
+cells_append (cell ∷ a) b = ap (λ it. cond cell b'1' b'0' ∷ b'\t' ∷ it) (cells_append a b)
+
+-- ---- What a line has after a beginning
+
+byte_is_itself : (byte : ℕ) → eqb byte byte ≡ true
+byte_is_itself byte = grind
+
+after_same : (common beginning line : List ℕ)
+    → after (common ++ beginning) (common ++ line) ≡ after beginning line
+after_same [] _ _ = refl
+after_same (byte ∷ common) beginning line =
+    ap (λ it. cond it (after (common ++ beginning) (common ++ line)) none) (byte_is_itself byte)
+    ∙ after_same common beginning line
+
+after_itself : (beginning line : List ℕ) → after beginning (beginning ++ line) ≡ some line
+after_itself beginning line =
+    ap (λ it. after it (beginning ++ line)) (sym (append-nil beginning))
+    ∙ after_same beginning [] line
+
+after_another : (a b key line : List ℕ) → differ a b ≡ true → after (a ++ key) (b ++ line) ≡ none
+after_another [] _ _ _ differs = absurd (false≢true differs)
+after_another (_ ∷ _) [] _ _ differs = absurd (false≢true differs)
+after_another (x ∷ a) (y ∷ b) key line differs =
+    at_first (eqb x y) (after_another a b key line) differs where
+  at_first : (is_same : Bool)
+      → (differ a b ≡ true → after (a ++ key) (b ++ line) ≡ none)
+      → cond is_same (differ a b) true ≡ true
+      → cond is_same (after (a ++ key) (b ++ line)) none ≡ none
+  at_first true others later = others later
+  at_first false _ _ = refl
+
+-- ---- One table
+
+mod _ (name : List ℕ) (answer : List Bool → List ℕ) (name_fits : is_in_line name ≡ true)
+    (is_name : (cells : List Bool) → is_in_line (answer cells) ≡ true) where
+  one_row : (cells : List Bool) (rest : List ℕ)
+      → lines (rows name answer cells zero ++ rest)
+        ≡ (name ++ (cells_text cells ++ answer cells)) ∷ lines rest
+  one_row cells rest =
+      let row = cells_text cells ++ answer cells in
+      ap lines (
+        append_assoc name (cells_text cells ++ (answer cells ++ [ line_feed ])) rest
+        ∙ ap (name ++◌) (
+          append_assoc (cells_text cells) (answer cells ++ [ line_feed ]) rest
+          ∙ ap (cells_text cells ++◌) (append_assoc (answer cells) [ line_feed ] rest)
+          ∙ sym (append_assoc (cells_text cells) (answer cells) (line_feed ∷ rest)))
+        ∙ sym (append_assoc name row (line_feed ∷ rest)))
+      ∙ line_ends (name ++ row) rest
+          (append_in_line name row (in_line name name_fits)
+            (append_in_line (cells_text cells) (answer cells) (cells_in_line cells)
+              (in_line (answer cells) (is_name cells))))
+
+  -- Rows that don't begin with the key are passed over.
+  passes_over : (key : List ℕ) (cells : List Bool) (left : ℕ) (rest : List ℕ)
+      → ((line : List ℕ) → after key (name ++ (cells_text cells ++ line)) ≡ none)
+      → first_after key (lines (rows name answer cells left ++ rest)) ≡ first_after key (lines rest)
+  passes_over key cells zero rest differs =
+      ap (first_after key) (one_row cells rest)
+      ∙ ap (λ it. or_else it (first_after key (lines rest))) (differs (answer cells))
+  passes_over key cells (suc left) rest differs =
+      let further = λ (cell : Bool) (line : List ℕ).
+        ap (λ it. after key (name ++ (it ++ line))) (cells_append cells [ cell ])
+        ∙ ap (λ it. after key (name ++ it)) (append_assoc (cells_text cells) (cells_text [ cell ]) line)
+        ∙ differs (cells_text [ cell ] ++ line) in
+      let yes = rows name answer (cells ++ [ true ]) left in
+      ap (λ it. first_after key (lines it))
+        (append_assoc (rows name answer (cells ++ [ false ]) left) yes rest)
+      ∙ passes_over key (cells ++ [ false ]) left (yes ++ rest) (further false)
+      ∙ passes_over key (cells ++ [ true ]) left rest (further true)
+
+  no_is_not_yes : (cells more : List Bool) (line : List ℕ)
+      → after (name ++ cells_text (cells ++ (true ∷ more)))
+          (name ++ (cells_text (cells ++ [ false ]) ++ line)) ≡ none
+  no_is_not_yes cells more line =
+      after_same name _ _
+      ∙ ap (λ it. after it (cells_text (cells ++ [ false ]) ++ line)) (cells_append cells (true ∷ more))
+      ∙ ap (λ it. after (cells_text cells ++ cells_text (true ∷ more)) (it ++ line))
+          (cells_append cells [ false ])
+      ∙ ap (after (cells_text cells ++ cells_text (true ∷ more)))
+          (append_assoc (cells_text cells) (cells_text [ false ]) line)
+      ∙ after_same (cells_text cells) (cells_text (true ∷ more)) (cells_text [ false ] ++ line)
+
+  finds : (cells more : List Bool) (rest : List ℕ)
+      → first_after (name ++ cells_text (cells ++ more))
+          (lines (rows name answer cells (length more) ++ rest))
+        ≡ some (answer (cells ++ more))
+  finds cells [] rest =
+      let key = name ++ cells_text cells in
+      ap (λ it. first_after (name ++ cells_text it) (lines (rows name answer cells zero ++ rest)))
+        (append-nil cells)
+      ∙ ap (first_after key) (one_row cells rest)
+      ∙ ap (λ it. or_else it (first_after key (lines rest)))
+          (after_same name (cells_text cells) (cells_text cells ++ answer cells)
+            ∙ after_itself (cells_text cells) (answer cells))
+      ∙ ap (λ it. some (answer it)) (sym (append-nil cells))
+  finds cells (false ∷ more) rest =
+      let left = length more in
+      let no = rows name answer (cells ++ [ false ]) left in
+      let yes = rows name answer (cells ++ [ true ]) left in
+      let same = sym (append_assoc cells [ false ] more) in
+      ap (λ it. first_after (name ++ cells_text (cells ++ (false ∷ more))) (lines it))
+        (append_assoc no yes rest)
+      ∙ ap (λ it. first_after (name ++ cells_text it) (lines (no ++ (yes ++ rest)))) same
+      ∙ finds (cells ++ [ false ]) more (yes ++ rest)
+      ∙ ap (λ it. some (answer it)) (sym same)
+  finds cells (true ∷ more) rest =
+      let left = length more in
+      let key = name ++ cells_text (cells ++ (true ∷ more)) in
+      let yes = rows name answer (cells ++ [ true ]) left in
+      let same = sym (append_assoc cells [ true ] more) in
+      ap (λ it. first_after key (lines it))
+        (append_assoc (rows name answer (cells ++ [ false ]) left) yes rest)
+      ∙ passes_over key (cells ++ [ false ]) left (yes ++ rest) (no_is_not_yes cells more)
+      ∙ ap (λ it. first_after (name ++ cells_text it) (lines (yes ++ rest))) same
+      ∙ finds (cells ++ [ true ]) more rest
+      ∙ ap (λ it. some (answer it)) (sym same)
+
+-- ---- The header
+
+title_in_line : (title : List ℕ) → is_title title ≡ true → is_in_line title ≡ true
+title_in_line [] fits = absurd (false≢true fits)
+title_in_line (first ∷ rest) fits = (both (eqb b'1' first) _ (both (eqb b'0' first) _ fits).1).1
+
+not_the_title : (cell : Bool) (title : List ℕ) (cells : List Bool)
+    → is_title title ≡ true
+    → after (cells_text (cell ∷ cells)) title ≡ none
+not_the_title _ [] _ fits = absurd (false≢true fits)
+not_the_title false (first ∷ rest) cells fits =
+    ap (λ it. cond it (after (b'\t' ∷ cells_text cells) rest) none) (both (eqb b'0' first) _ fits).0
+not_the_title true (first ∷ rest) cells fits =
+    ap (λ it. cond it (after (b'\t' ∷ cells_text cells) rest) none)
+      (both (eqb b'1' first) _ (both (eqb b'0' first) _ fits).1).0
+
+header : (it : Section) (rest : List ℕ)
+    → Fits it
+    → lines (table it ++ rest)
+      ≡ (it.name ++ it.title) ∷ lines (rows it.name it.answer [] it.columns ++ rest)
+unfolding table
+header it rest (name_fits, title_fits, _, _) =
+    let all_rows = rows it.name it.answer [] it.columns in
+    ap lines (
+      append_assoc it.name (it.title ++ (line_feed ∷ all_rows)) rest
+      ∙ ap (it.name ++◌) (append_assoc it.title (line_feed ∷ all_rows) rest)
+      ∙ sym (append_assoc it.name it.title (line_feed ∷ (all_rows ++ rest))))
+    ∙ line_ends (it.name ++ it.title) (all_rows ++ rest)
+        (append_in_line it.name it.title (in_line it.name name_fits)
+          (in_line it.title (title_in_line it.title title_fits)))
+
+-- ---- Several tables
+
+-- A table of another name is passed over.
+skips : (name key : List ℕ) (it : Section) (rest : List ℕ)
+    → differ name it.name ≡ true
+    → Fits it
+    → first_after (name ++ key) (lines (table it ++ rest)) ≡ first_after (name ++ key) (lines rest)
+skips name key it rest differs fits =
+    let (name_fits, _, _, is_name) = fits in
+    let all_rows = rows it.name it.answer [] it.columns in
+    ap (first_after (name ++ key)) (header it rest fits)
+    ∙ ap (λ found. or_else found (first_after (name ++ key) (lines (all_rows ++ rest))))
+        (after_another name it.name key it.title differs)
+    ∙ passes_over it.name it.answer name_fits is_name (name ++ key) [] it.columns rest
+        (λ line. after_another name it.name key line differs)
+
+reads_here : (it : Section) (cells : List Bool) (rest : List ℕ)
+    → Fits it
+    → length cells ≡ it.columns
+    → first_after (it.name ++ cells_text cells) (lines (table it ++ rest)) ≡ some (it.answer cells)
+reads_here it [] _ (_, _, some_cell, _) is_all =
+    absurd (false≢true (sym some_cell ∙ ap (λ count. eqb count 0) (sym is_all)))
+reads_here it (cell ∷ cells) rest fits is_all =
+    let (name_fits, title_fits, _, is_name) = fits in
+    let key = it.name ++ cells_text (cell ∷ cells) in
+    ap (first_after key) (header it rest fits)
+    ∙ ap (λ found. or_else found (first_after key (lines (rows it.name it.answer [] it.columns ++ rest))))
+        (after_same it.name (cells_text (cell ∷ cells)) it.title
+          ∙ not_the_title cell it.title cells title_fits)
+    ∙ ap (λ count. first_after key (lines (rows it.name it.answer [] count ++ rest))) (sym is_all)
+    ∙ finds it.name it.answer name_fits is_name [] (cell ∷ cells) rest
+
+-- For every combination of the cells, the reader's rule gives the decision's own answer, wherever its table stands.
+pub reads_back : (before : List Section) (it : Section) (later : List Section) (cells : List Bool)
+    → Before it.name before
+    → Fits it
+    → length cells ≡ it.columns
+    → read it.name cells (tables (before ++ (it ∷ later))) ≡ some (it.answer cells)
+reads_back [] it later cells _ fits is_all = reads_here it cells (tables later) fits is_all
+reads_back (first ∷ before) it later cells ((differs, first_fits), others) fits is_all =
+    skips it.name (cells_text cells) first (tables (before ++ (it ∷ later))) differs first_fits
+    ∙ reads_back before it later cells others fits is_all

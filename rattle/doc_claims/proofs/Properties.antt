@@ -1,0 +1,118 @@
+-- What the decisions guarantee, other than on counts. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.doc_claims.specs use
+    Read, access, contradicts, declarations, existence, file, is_public, says_not_public,
+    says_nothing, says_public, variants
+from Rattle.doc_claims.types use
+    Claim, Contradicted, Exists, FileGated, FileUnknown, GraphTooOld, NotRust,
+    Private, Supported, TargetNotRun, Trace, counts-File as File, counts-Shape as Shape,
+    visibility-Declaration as Declaration
+from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use
+    everywhere_leaves_none, found_somewhere, left_everywhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List
+from std.Path use ◌≡◌
+
+-- A claim is never contradicted unless its text was found where it says.
+pub contradicted_was_found : (it : Read)
+    → contradicts it ≡ true
+    → (it.claim.file_read ≡ true) × (it.claim.line_in_file ≡ true) × (it.claim.text_at_line ≡ true)
+      × (it.claim.kind_known ≡ true) × (it.ruling ≡ Contradicted)
+contradicted_was_found it is = grind_qf
+
+-- The fact, over any number of claims: it is found exactly when some claim is contradicted.
+pub found_is_some_claim : (claims : List Read)
+    → is_over 0 (each contradicts claims) ≡ true
+    → Somewhere contradicts claims
+found_is_some_claim = found_somewhere contradicts
+
+pub some_claim_is_found : (claims : List Read)
+    → Somewhere contradicts claims
+    → is_over 0 (each contradicts claims) ≡ true
+some_claim_is_found = somewhere_is_found contradicts
+
+-- An enum is never contradicted from the graph alone.
+pub contradicted_was_read : (it : Shape)
+    → variants it ≡ Contradicted
+    → (it.language_read ≡ true) × (it.source_agrees ≡ true)
+contradicted_was_read it is = grind_qf
+
+-- A declaration is private only if it is known to be: no kind, language or trait is left open.
+pub private_is_known : (it : Declaration)
+    → access it ≡ Private
+    → (it.kind_has_access ≡ true) × (it.language_read ≡ true) × (it.no_word ≡ true)
+      × (it.method ≡ false)
+private_is_known it is = grind_qf
+
+-- An item is found public if all of its declarations say so, and not public if all say that.
+pub supported_is_public : (twins : List Declaration)
+    → is_public (declarations twins) ≡ Supported
+    → Somewhere says_public twins × Everywhere says_public twins
+supported_is_public twins is =
+    (found_somewhere says_public twins grind_qf,
+      left_everywhere says_nothing says_not_public says_public twins (λ it nothing not. grind_qf)
+        grind_qf grind_qf)
+
+pub all_public_is_supported : (twins : List Declaration)
+    → Somewhere says_public twins
+    → Everywhere says_public twins
+    → is_public (declarations twins) ≡ Supported
+all_public_is_supported twins some all =
+    grind_qf (somewhere_is_found says_public twins some,
+      everywhere_leaves_none says_public says_not_public twins (λ it is. grind_qf) all,
+      everywhere_leaves_none says_public says_nothing twins (λ it is. grind_qf) all)
+
+pub contradicted_is_not_public : (twins : List Declaration)
+    → is_public (declarations twins) ≡ Contradicted
+    → Somewhere says_not_public twins × Everywhere says_not_public twins
+contradicted_is_not_public twins is =
+    (found_somewhere says_not_public twins grind_qf,
+      left_everywhere says_nothing says_public says_not_public twins
+        (λ it nothing public. grind_qf) grind_qf grind_qf)
+
+pub none_public_is_contradicted : (twins : List Declaration)
+    → Somewhere says_not_public twins
+    → Everywhere says_not_public twins
+    → is_public (declarations twins) ≡ Contradicted
+none_public_is_contradicted twins some all =
+    grind_qf (somewhere_is_found says_not_public twins some,
+      everywhere_leaves_none says_not_public says_public twins (λ it is. grind_qf) all,
+      everywhere_leaves_none says_not_public says_nothing twins (λ it is. grind_qf) all)
+
+-- What a check leaves unread, once the answer is known, changes nothing.
+pub not_rust_whatever_follows : (it : File) → it.rust_source ≡ false → file it ≡ NotRust
+not_rust_whatever_follows it other = grind_qf
+
+pub too_old_whatever_follows : (it : File)
+    → it.rust_source ≡ true
+    → it.columns_recorded ≡ false
+    → file it ≡ GraphTooOld
+too_old_whatever_follows it rust old = grind_qf
+
+pub unknown_whatever_follows : (it : File)
+    → it.rust_source ≡ true
+    → it.columns_recorded ≡ true
+    → it.in_graph ≡ false
+    → file it ≡ FileUnknown
+unknown_whatever_follows it rust recorded absent = grind_qf
+
+pub not_run_whatever_follows : (it : File)
+    → it.rust_source ≡ true
+    → it.columns_recorded ≡ true
+    → it.in_graph ≡ true
+    → it.target_run ≡ false
+    → file it ≡ TargetNotRun
+not_run_whatever_follows it rust recorded known not_run = grind_qf
+
+pub gated_whatever_follows : (it : File)
+    → it.rust_source ≡ true
+    → it.columns_recorded ≡ true
+    → it.in_graph ≡ true
+    → it.target_run ≡ true
+    → it.gated ≡ true
+    → file it ≡ FileGated
+gated_whatever_follows it rust recorded known run gated = grind_qf
+
+pub in_graph_whatever_follows : (it : Trace) → it.in_graph ≡ true → existence it ≡ Exists
+in_graph_whatever_follows it known = grind_qf

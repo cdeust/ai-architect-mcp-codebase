@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "god_node",
+    deps = [
+        "//decision_table",
+        "//row_rules",
+        "@rattle//library/std",
+    ],
+)

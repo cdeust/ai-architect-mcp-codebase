@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "change_scope",
+    deps = [
+        "//decision_table",
+        "@rattle//library/std",
+    ],
+)

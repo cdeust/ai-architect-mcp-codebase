@@ -1,0 +1,111 @@
+//! What the caller of `codebase_verify` said the change is, decided for every combination of the three selectors.
+//!
+//! `scope` is proved to be `specs.scope`, whose properties are in `proofs/Properties.antt`. `main` is proved to
+//! write `specs.table` and nothing else. `src/decisions/change_scope.tsv` is that output, and the server reads
+//! each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// How the change is delimited.
+#[derive(Clone, Copy)]
+pub enum Scope {
+    /// By the text of a diff.
+    ByDiff,
+    /// By two commits.
+    ByRefs,
+    /// By nothing: only what the graphs show is known to have changed.
+    Incomplete,
+    /// Refused: one commit delimits nothing.
+    OneRefMissing,
+    /// Refused: a diff and commits could say two different things.
+    TwoSelectors,
+}
+
+/// Which selectors the caller gave.
+#[derive(Clone, Copy)]
+pub struct Selectors {
+    /// The text of a diff, not blank.
+    diff_given: bool,
+    base_given: bool,
+    head_given: bool,
+}
+
+#[total]
+pub fn scope(it: Selectors) -> Scope
+    ensures { result ≡ specs.scope it }
+{
+    if it.base_given != it.head_given {
+        return Scope::OneRefMissing;
+    }
+    match (it.diff_given, it.base_given) {
+        (true, true) => Scope::TwoSelectors,
+        (true, false) => Scope::ByDiff,
+        (false, true) => Scope::ByRefs,
+        (false, false) => Scope::Incomplete,
+    }
+}
+
+#[total]
+fn scope_name(it: Scope) -> &'static str
+    ensures { result.now ≡ specs.scope_name it }
+{
+    match it {
+        Scope::ByDiff => "by_diff",
+        Scope::ByRefs => "by_refs",
+        Scope::Incomplete => "incomplete",
+        Scope::OneRefMissing => "one_ref_missing",
+        Scope::TwoSelectors => "two_selectors",
+    }
+}
+
+struct SelectorsTable;
+
+impl Decision for SelectorsTable {
+    ghost name = { specs.scope_section.name };
+    ghost title = { specs.scope_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.scope_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        ""
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "diff_given\tbase_given\thead_given\tscope"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        scope_name(scope(Selectors {
+            diff_given: cells[0],
+            base_given: cells[1],
+            head_given: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<SelectorsTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

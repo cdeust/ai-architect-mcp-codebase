@@ -53,9 +53,10 @@ const CLASSIFIED: &[(&str, &str)] = &[
     ("git_diff.rs", "count(c) only — reads no identifier"),
     // --- raw reads, each guarded --------------------------------------------
     (
-        "security_gates/gates.rs",
-        "find_auth_communities skips an empty c.id; run_s5 reads count(p) only. \
-         Sweeps whole edge tables, so membership's per-symbol API does not fit",
+        "security_gates/facts.rs",
+        "auth_communities skips an empty c.id; communities keeps the first c.id \
+         that is not blank; test_processes counts its rows and drops p.id. Each \
+         reads a whole table once for all the symbols of a call (ADR-0062)",
     ),
     (
         "clustering/community_membership.rs",

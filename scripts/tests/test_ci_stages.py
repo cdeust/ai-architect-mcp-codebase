@@ -75,6 +75,7 @@ REGRESSION = [
             "test_ci_job_retry.py",
             "test_tested_binary.py",
             "test_ci_unit.py",
+            "test_proved_sources.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",

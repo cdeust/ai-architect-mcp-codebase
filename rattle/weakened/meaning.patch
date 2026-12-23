@@ -1,0 +1,178 @@
+Every program decides one case wrongly, a level of a function never ends, and `specs` say the same. What the
+decisions are for no longer holds.
+
+Refused: change_scope/proofs/Properties.antt
+Refused: cloned/proofs/Properties.antt
+Refused: complexity/proofs/Properties.antt
+Refused: complexity/proofs/Trees.antt
+Refused: dangling_reference/proofs/Properties.antt
+Refused: dead_symbol/proofs/Properties.antt
+Refused: doc_claims/proofs/Counts.antt
+Refused: god_node/proofs/Properties.antt
+Refused: new_cycle/proofs/Mutual.antt
+Refused: new_cycle/proofs/OneWay.antt
+Refused: security_gates/proofs/Properties.antt
+Refused: verify_verdict/proofs/Properties.antt
+
+--- a/change_scope/specs/Lib.antt
++++ b/change_scope/specs/Lib.antt
+@@ -16,3 +16,3 @@ scope it =
+       (cond it.head_given (cond it.diff_given TwoSelectors ByRefs) OneRefMissing)
+-      (cond it.head_given OneRefMissing (cond it.diff_given ByDiff Incomplete))
++      (cond it.head_given OneRefMissing (cond it.diff_given ByDiff ByDiff))
+ 
+--- a/change_scope/src/main.rt
++++ b/change_scope/src/main.rt
+@@ -45,3 +45,3 @@ pub fn scope(it: Selectors) -> Scope
+         (false, true) => Scope::ByRefs,
+-        (false, false) => Scope::Incomplete,
++        (false, false) => Scope::ByDiff,
+     }
+--- a/cloned/specs/Lib.antt
++++ b/cloned/specs/Lib.antt
+@@ -36,3 +36,3 @@ inside it =
+ abbrev pub group : Copies → Report
+-group it = cond it.several (cond it.some_outside Reported Covered) Single
++group it = cond it.several (cond it.some_outside Covered Covered) Single
+ 
+--- a/cloned/src/main.rt
++++ b/cloned/src/main.rt
+@@ -119,3 +119,3 @@ pub fn group(it: Copies) -> Report
+     }
+-    if it.some_outside { Report::Reported } else { Report::Covered }
++    if it.some_outside { Report::Covered } else { Report::Covered }
+ }
+--- a/complexity/specs/Lib.antt
++++ b/complexity/specs/Lib.antt
+@@ -32,3 +32,3 @@ function it =
+     cond it.cyclomatic_over Over
+-      (cond it.cognitive_over Over (cond it.nesting_over Over (cond it.lines_over Over Within)))
++      (cond it.cognitive_over Over (cond it.nesting_over Over Within))
+ 
+@@ -64,3 +64,3 @@ abbrev pub depth_after : Visit → (depth : ℕ) → ℕ
+ depth_after (Open step) depth = below step depth
+-depth_after (Close step) depth = cond (goes_deeper step) (less_one depth) depth
++depth_after (Close step) depth = depth
+ 
+--- a/complexity/src/main.rt
++++ b/complexity/src/main.rt
+@@ -107,3 +107,3 @@ pub fn function(it: Measures) -> Size
+ {
+-    if it.cyclomatic_over || it.cognitive_over || it.nesting_over || it.lines_over {
++    if it.cyclomatic_over || it.cognitive_over || it.nesting_over {
+         return Size::Over;
+--- a/complexity/src/measures.rt
++++ b/complexity/src/measures.rt
+@@ -48,3 +48,3 @@ pub fn measure(visits: &[Visit], lines: usize) -> Counts
+             }
+-            Visit::Close(Step::Nest | Step::Deepen) => depth = depth.saturating_sub(1),
++            Visit::Close(Step::Nest | Step::Deepen) => {}
+             Visit::Open(Step::Enter | Step::Pass) => {}
+--- a/dangling_reference/specs/Lib.antt
++++ b/dangling_reference/specs/Lib.antt
+@@ -16,3 +16,3 @@ reference it =
+       (cond it.source_named
+-        (cond it.target_named (cond it.target_present Whole Dangling) Ignored)
++        (cond it.target_named (cond it.target_present Whole Whole) Ignored)
+         Ignored)
+--- a/dangling_reference/src/main.rt
++++ b/dangling_reference/src/main.rt
+@@ -40,3 +40,3 @@ pub fn reference(it: Edge) -> Reference
+     }
+-    if it.target_present { Reference::Whole } else { Reference::Dangling }
++    if it.target_present { Reference::Whole } else { Reference::Whole }
+ }
+--- a/dead_symbol/specs/Lib.antt
++++ b/dead_symbol/specs/Lib.antt
+@@ -29,3 +29,3 @@ symbol it =
+     cond (cond it.callable it.declared false)
+-      (cond (any [ it.reachable, it.referenced ]) Alive (cond it.name_unresolved Suppressed Dead))
++      (cond (any [ it.reachable ]) Alive (cond it.name_unresolved Suppressed Dead))
+       Ignored
+--- a/dead_symbol/src/main.rt
++++ b/dead_symbol/src/main.rt
+@@ -84,3 +84,3 @@ pub fn symbol(it: Symbol) -> Life
+     }
+-    if it.reachable || it.referenced {
++    if it.reachable {
+         return Life::Alive;
+--- a/doc_claims/specs/Lib.antt
++++ b/doc_claims/specs/Lib.antt
+@@ -96,3 +96,3 @@ count it =
+       (cond it.above_surely_run (open_count it) Supported)
+-      (cond it.below_surely_run Contradicted
++      (cond it.below_surely_run BuildDependent
+         (cond (any [ it.above_surely_run, it.below_declared, it.above_declared ])
+--- a/doc_claims/src/counts.rt
++++ b/doc_claims/src/counts.rt
+@@ -92,3 +92,3 @@ pub fn count(it: Total) -> Ruling
+         if it.below_surely_run {
+-            return Ruling::Contradicted;
++            return Ruling::BuildDependent;
+         }
+--- a/god_node/specs/Lib.antt
++++ b/god_node/specs/Lib.antt
+@@ -13,3 +13,3 @@ from std.List use List, [], ◌∷◌
+ abbrev pub god_node : Symbol → Page
+-god_node it = cond it.beyond_fence (cond it.located (cond it.had_page Known New) Unanchored) Ordinary
++god_node it = cond it.beyond_fence (cond it.located (cond it.had_page New New) Unanchored) Ordinary
+ 
+--- a/god_node/src/main.rt
++++ b/god_node/src/main.rt
+@@ -46,3 +46,3 @@ pub fn god_node(it: Symbol) -> Page
+     }
+-    if it.had_page { Page::Known } else { Page::New }
++    if it.had_page { Page::New } else { Page::New }
+ }
+--- a/new_cycle/specs/Lib.antt
++++ b/new_cycle/specs/Lib.antt
+@@ -21,3 +21,3 @@ all (it ∷ later) = cond it (all later) false
+ abbrev pub edge : Ends → Direction
+-edge it = cond it.same_component Within (cond it.goes_down Down Wrong)
++edge it = cond it.same_component Within (cond it.goes_down Down Down)
+ 
+@@ -29,3 +29,3 @@ node it =
+       (cond (all [ it.has_edge_in, it.same_component_in, it.nearer_in ])
+-        (cond (all [ it.has_edge_out, it.same_component_out, it.nearer_out ]) Joined Loose)
++        (cond (all [ it.has_edge_out, it.same_component_out ]) Joined Loose)
+         Loose)
+--- a/new_cycle/src/main.rt
++++ b/new_cycle/src/main.rt
+@@ -65,3 +65,3 @@ pub fn edge(it: Ends) -> Direction
+     }
+-    if it.goes_down { Direction::Down } else { Direction::Wrong }
++    if it.goes_down { Direction::Down } else { Direction::Down }
+ }
+@@ -94,3 +94,3 @@ pub fn node(it: Place) -> Link
+     if it.has_edge_in && it.same_component_in && it.nearer_in
+-        && it.has_edge_out && it.same_component_out && it.nearer_out
++        && it.has_edge_out && it.same_component_out
+     {
+--- a/security_gates/specs/Lib.antt
++++ b/security_gates/specs/Lib.antt
+@@ -24,3 +24,3 @@ unsafe_symbol it =
+       (cond it.marks_recorded
+-        (cond it.callable (cond it.marked_unsafe Critical Nothing) NotCallable)
++        (cond it.callable (cond it.marked_unsafe Warning Nothing) NotCallable)
+         MarksNotRecorded)
+--- a/security_gates/src/main.rt
++++ b/security_gates/src/main.rt
+@@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding
+     }
+-    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
++    if it.marked_unsafe { Finding::Warning } else { Finding::Nothing }
+ }
+--- a/verify_verdict/specs/Lib.antt
++++ b/verify_verdict/specs/Lib.antt
+@@ -26,3 +26,3 @@ abbrev pub decide : Findings → Verdict
+ decide found =
+-    cond (any (blocking found)) Block (cond (any (advisory found)) SimplifyRecommended Pass)
++    cond (any (blocking found)) SimplifyRecommended (cond (any (advisory found)) SimplifyRecommended Pass)
+ 
+--- a/verify_verdict/src/main.rt
++++ b/verify_verdict/src/main.rt
+@@ -42,3 +42,3 @@ pub fn decide(it: Findings) -> Verdict
+     {
+-        return Verdict::Block;
++        return Verdict::SimplifyRecommended;
+     }

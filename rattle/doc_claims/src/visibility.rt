@@ -1,0 +1,138 @@
+//! Whether an item is public, from what the graph says of each declaration of it.
+
+use super::{Access, Ruling, access_name, ruling_name};
+use decision_table::Decision;
+
+/// What the graph says of one declaration.
+#[derive(Clone, Copy)]
+pub struct Declaration {
+    /// The graph records a visibility for its kind.
+    pub kind_has_access: bool,
+    /// It is Rust, whose words this check knows.
+    pub language_read: bool,
+    pub bare_pub: bool,
+    /// It has `pub(..)`.
+    pub restricted_pub: bool,
+    pub no_word: bool,
+    pub method: bool,
+    /// It is in an `impl` of a trait.
+    pub of_trait: bool,
+}
+
+#[total]
+pub fn access(it: Declaration) -> Access
+    ensures { result ≡ specs.access it }
+{
+    if !it.kind_has_access {
+        return Access::KindSilent;
+    }
+    if !it.language_read {
+        return Access::LanguageUnread;
+    }
+    if it.bare_pub {
+        return Access::Public;
+    }
+    if it.restricted_pub {
+        return Access::Restricted;
+    }
+    if !it.no_word {
+        return Access::WordUnknown;
+    }
+    if !it.method {
+        return Access::Private;
+    }
+    if it.of_trait { Access::OfTrait } else { Access::EitherWay }
+}
+
+/// What the declarations of one item say, which can be several under different build conditions.
+#[derive(Clone, Copy)]
+pub struct Declarations {
+    pub some_public: bool,
+    pub some_not_public: bool,
+    pub some_unknown: bool,
+}
+
+#[total]
+pub fn is_public(it: Declarations) -> Ruling
+    ensures { result ≡ specs.is_public it }
+{
+    if it.some_unknown {
+        return Ruling::AccessUnknown;
+    }
+    match (it.some_public, it.some_not_public) {
+        (true, false) => Ruling::Supported,
+        (false, true) => Ruling::Contradicted,
+        (true, true) => Ruling::TwinsDisagree,
+        (false, false) => Ruling::AccessUnknown,
+    }
+}
+
+pub struct DeclarationTable;
+
+impl Decision for DeclarationTable {
+    ghost name = { specs.access_section.name };
+    ghost title = { specs.access_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.access_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "access\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "kind_has_access\tlanguage_read\tbare_pub\trestricted_pub\tno_word\tmethod\tof_trait\taccess"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        access_name(access(Declaration {
+            kind_has_access: cells[0],
+            language_read: cells[1],
+            bare_pub: cells[2],
+            restricted_pub: cells[3],
+            no_word: cells[4],
+            method: cells[5],
+            of_trait: cells[6],
+        }))
+    }
+}
+
+pub struct DeclarationsTable;
+
+impl Decision for DeclarationsTable {
+    ghost name = { specs.is_public_section.name };
+    ghost title = { specs.is_public_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.is_public_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "is_public\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_public\tsome_not_public\tsome_unknown\truling"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        ruling_name(is_public(Declarations {
+            some_public: cells[0],
+            some_not_public: cells[1],
+            some_unknown: cells[2],
+        }))
+    }
+}

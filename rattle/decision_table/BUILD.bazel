@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "decision_table",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)

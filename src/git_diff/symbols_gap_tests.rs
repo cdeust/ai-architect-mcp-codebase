@@ -85,21 +85,21 @@ fn a_blank_change_counts_inside_a_symbol_only() {
 
 #[test]
 fn rows_go_to_the_file_their_id_extends() {
+    let owner = |files: &[&str], id: &'static str| {
+        let mut d = loaded(Vec::new());
+        d.known_files = files.iter().map(|it| it.to_string()).collect();
+        d.owning_file(id)
+    };
     assert_eq!(
-        owning_file(&["a.rs", "src/a.rs"], "src/a.rs::f"),
+        owner(&["a.rs", "src/a.rs"], "src/a.rs::f"),
         Some("src/a.rs")
     );
-    assert_eq!(owning_file(&["a.rs"], "a.rsx::f"), None);
-    // Longest match, whatever the order: a directory literally named
-    // `d::e.rs` beside a file `d` (both legal on Unix).
-    assert_eq!(
-        owning_file(&["d", "d::e.rs"], "d::e.rs::f"),
-        Some("d::e.rs")
-    );
-    assert_eq!(
-        owning_file(&["d::e.rs", "d"], "d::e.rs::f"),
-        Some("d::e.rs")
-    );
+    assert_eq!(owner(&["a.rs"], "a.rsx::f"), None);
+    // Longest match: a directory literally named `d::e.rs` beside a file `d`
+    // (both legal on Unix).
+    assert_eq!(owner(&["d", "d::e.rs"], "d::e.rs::f"), Some("d::e.rs"));
+    // The name of a file can end with a colon too.
+    assert_eq!(owner(&["d:"], "d:::f"), Some("d:"));
 }
 
 /// Codex security review of PR #482: a whole-file edit of 60,000
@@ -161,12 +161,47 @@ fn a_huge_identifier_over_many_lines_is_charged_once() {
 fn nested_owner_lookup_is_linear() {
     let n = 50_000;
     let mut d = loaded(Vec::new());
+    d.known_files = HashSet::from(["a.rs".to_string()]);
     d.nested_files = (0..n).map(|k| format!("a.rs::{k}.rs")).collect();
     let started = std::time::Instant::now();
-    let owned = (0..n)
-        .filter(|k| d.owned_by_nested("a.rs", &format!("a.rs::{k}.rs::f")))
-        .count();
-    assert_eq!(owned, n);
-    assert!(!d.owned_by_nested("a.rs", "a.rs::wide"));
+    let is_owned = |k: &i32| d.owning_file(&format!("a.rs::{k}.rs::f")).is_some();
+    assert_eq!((0..n).filter(is_owned).count(), 0);
+    assert_eq!(d.owning_file("a.rs::wide"), Some("a.rs"));
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
+}
+
+/// A diff of a thousand files costs one read of each table, not one for each
+/// file or for each sixty-four of them.
+#[test]
+fn a_thousand_files_take_as_many_queries_as_one() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let store = GraphStore::open_or_create(&dir.path().join("graph")).expect("a store");
+    store.create_schema().expect("a schema");
+    let path = |i: usize| format!("src/m{i}.rs");
+    let text = crate::graph_store::cypher_str;
+    let file = |i: usize| ["id", "path"].map(|column| (column.to_string(), text(&path(i))));
+    let function = |i: usize| {
+        let id = text(&format!("{}::f", path(i)));
+        let column = |name: &str, value: &str| (name.to_string(), value.to_string());
+        let lines = [column("start_line", "1"), column("end_line", "2")];
+        [column("id", &id), column("qualified_name", &id)]
+            .into_iter()
+            .chain(lines)
+    };
+    let files: Vec<_> = (0..1_000).map(|i| file(i).to_vec()).collect();
+    let functions: Vec<Vec<_>> = (0..1_000).map(|i| function(i).collect()).collect();
+    store.bulk_insert_nodes("File", &files).expect("files");
+    store
+        .bulk_insert_nodes("Function", &functions)
+        .expect("functions");
+    let count = |files: usize| {
+        let paths: Vec<String> = (0..files).map(path).collect();
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        store.count_queries(|| {
+            let loaded = DiffSymbols::load(&store, &paths);
+            assert!(!loaded.query_failed());
+            assert_eq!(loaded.by_file.len(), files);
+        })
+    };
+    assert_eq!(count(1_000), count(1));
 }

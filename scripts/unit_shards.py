@@ -6,9 +6,10 @@
     unit_shards.py run PLAN SHARD         run the tests of one shard, or `all`
     unit_shards.py check PLAN LOG...      exit 1 unless the logs together account for every test once
 
-The number of shards follows the number of tests, so a shard takes about as long whatever the suite becomes. Shard k of n
-takes every n-th test, from the k-th on: each test is in exactly one shard, and neighbours, which tend to cost the same,
-are spread. `cargo test` semantics are kept: a program runs in its package's directory, its tests share its process.
+The number of shards follows the number of tests, so a shard takes about as long whatever the suite becomes. Shard k of
+n takes every n-th test, from the k-th on: each test is in exactly one shard, and neighbours, which tend to cost the
+same, are spread. `cargo test` semantics are kept: a program runs in its package's directory, with the variables that
+cargo's configuration gives it, and its tests share its process.
 """
 
 from __future__ import annotations
@@ -18,7 +19,10 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
+
+CONFIGURATION = Path(__file__).resolve().parents[1] / ".cargo" / "config.toml"
 
 # source: hosted run 51179396327 (4 CPUs): 1,866 unit tests took 108 s beside one that took 300 s and is now divided
 # between the cores, and the integration programs 334 s one after the other. 2,900 tests in 440 s, so 700 take less
@@ -76,10 +80,22 @@ def share(document: dict, shard: int) -> list[tuple[dict, list[str]]]:
     return share_of
 
 
+def cargo_variables(configuration: str) -> dict[str, str]:
+    """The `[env]` table that cargo gives to each program it starts. Without it each graph of a test reserves 8 TiB of
+    addresses in place of 4 GiB, and a process has 128 TiB."""
+    variables = tomllib.loads(configuration)["env"]
+    tables = [name for name, value in variables.items() if not isinstance(value, str)]
+    if tables:
+        raise SystemExit(f"[env] of {CONFIGURATION}: only a plain text is read here, unlike {', '.join(tables)}")
+    return variables
+
+
 def execute(program: dict, *arguments: str, **options) -> subprocess.CompletedProcess:
     """One program as `cargo test` starts it."""
     directory = Path(program["directory"]).resolve()
-    environment = {**os.environ, "CARGO_MANIFEST_DIR": str(directory)}
+    # As in cargo, a variable that is already set wins over the configuration.
+    configured = cargo_variables(CONFIGURATION.read_text(encoding="utf-8"))
+    environment = {**configured, **os.environ, "CARGO_MANIFEST_DIR": str(directory)}
     command = [str(Path(program["path"]).resolve()), *arguments]
     return subprocess.run(command, cwd=directory, env=environment, text=True, **options)
 

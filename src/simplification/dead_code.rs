@@ -1,12 +1,13 @@
 //! Graph-grounded detection of newly introduced dead / unreferenced symbols,
 //! guarded by entrypoints, visibility, trait dispatch, and unresolved call sites.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use crate::decisions::dead_symbol::{Access, Declaration, Life, Symbol};
+use crate::decisions::{over_limit, select, Selection};
 use crate::graph_store::{
-    cypher_str, label_declares_column, GraphStore, NODE_CALL_SITE, NODE_FUNCTION, NODE_METHOD,
-    REL_TABLES,
+    label_declares_column, GraphStore, NODE_CALL_SITE, NODE_FUNCTION, NODE_METHOD, REL_TABLES,
 };
 use crate::language_provider::extract_file_prefix;
 use crate::parser::Language;
@@ -14,58 +15,107 @@ use crate::parser::Language;
 use super::schema::DeadSymbolFinding;
 
 /// Outcome of dead-symbol analysis on newly added functions/methods.
-#[derive(Debug, Default)]
 pub(super) struct DeadCodeAnalysis {
-    pub findings: Vec<DeadSymbolFinding>,
+    pub findings: Selection<DeadSymbolFinding>,
     pub suppressed_due_to_unresolved: usize,
 }
 
-/// Checks newly added `(label, qualified_name)` pairs in `after_store` for
-/// private, non-entrypoint, non-trait-impl functions/methods with zero
-/// incoming call edges and zero open unresolved call sites naming them.
+/// A symbol: its label and its qualified name.
+type Key = (String, String);
+
+/// The labels whose nodes can be called.
+const CALLABLE: [&str; 2] = [NODE_FUNCTION, NODE_METHOD];
+
+/// Asks of each added symbol what is known of its use. Each table is read once,
+/// whatever their number.
 pub(super) fn find_new_dead_symbols(
     after_store: &GraphStore,
-    added_symbols: &[(String, String)],
+    added_symbols: &[Key],
+    limit: usize,
 ) -> Result<DeadCodeAnalysis, String> {
-    let open_callee_names = load_open_callee_names(after_store)?;
-    let mut analysis = DeadCodeAnalysis::default();
-
-    for (label, qn) in added_symbols {
-        if label != NODE_FUNCTION && label != NODE_METHOD {
-            continue;
-        }
-        let metas = load_symbol_metas(after_store, label, qn)?;
-        if metas.is_empty() || metas.iter().any(is_externally_reachable) {
-            continue;
-        }
-        if has_incoming_reference(after_store, label, qn)? {
-            continue;
-        }
-        let primary = &metas[0];
-        // Epistemic guard: if the resolver left any CallSite unresolved whose
-        // bare callee_name matches any twin's name, we MUST NOT call it dead.
-        if metas.iter().any(|m| open_callee_names.contains(&m.name)) {
-            analysis.suppressed_due_to_unresolved += 1;
-            continue;
-        }
-        let file = extract_file_prefix(qn).unwrap_or_default();
-        analysis.findings.push(DeadSymbolFinding {
-            qualified_name: qn.clone(),
-            name: primary.name.clone(),
-            kind: label.clone(),
-            file,
-            start_line: primary.start_line,
-            reason: "newly added private symbol has zero incoming call/import edges and zero open matching call sites".to_string(),
-        });
-    }
-
-    analysis.findings.sort_by(|a, b| {
-        a.file
-            .cmp(&b.file)
-            .then(a.start_line.cmp(&b.start_line))
-            .then(a.qualified_name.cmp(&b.qualified_name))
+    let lives = judge_symbols(after_store, added_symbols)?;
+    let suppressed_due_to_unresolved = lives
+        .iter()
+        .filter(|(life, _)| *life == Life::Suppressed)
+        .count();
+    let dead = select(limit, lives, |(life, _)| Ok(*life == Life::Dead))?;
+    let mut findings: Vec<DeadSymbolFinding> =
+        dead.rows.into_iter().filter_map(|(_, it)| it).collect();
+    findings.sort_by(|a, b| {
+        (&a.file, a.start_line, &a.qualified_name).cmp(&(&b.file, b.start_line, &b.qualified_name))
     });
-    Ok(analysis)
+    Ok(DeadCodeAnalysis {
+        findings: Selection {
+            rows: findings,
+            is_over_limit: dead.is_over_limit,
+        },
+        suppressed_due_to_unresolved,
+    })
+}
+
+/// What is known of the use of each symbol, and what a finding would say of it.
+fn judge_symbols(
+    store: &GraphStore,
+    added_symbols: &[Key],
+) -> Result<Vec<(Life, Option<DeadSymbolFinding>)>, String> {
+    let declarations = load_declarations(store, added_symbols)?;
+    let mut symbols = Vec::with_capacity(added_symbols.len());
+    // A reference or an open call changes the answer only for a symbol that
+    // would be dead without one (`unread_uses_matter_only_to_the_dead`), so the
+    // graph is asked for them there alone.
+    let mut unused = BTreeSet::new();
+    for key in added_symbols {
+        let twins = declarations.get(key).map_or(&[][..], Vec::as_slice);
+        let symbol = read_symbol(key, twins)?;
+        if symbol.decide()? == Life::Dead {
+            unused.insert(key.clone());
+        }
+        symbols.push((key, twins, symbol));
+    }
+    let referenced = load_referenced(store, &unused)?;
+    let open_callee_names = match unused.is_empty() {
+        true => BTreeSet::new(),
+        false => load_open_callee_names(store)?,
+    };
+    let mut lives = Vec::with_capacity(symbols.len());
+    for (key, twins, mut symbol) in symbols {
+        symbol.referenced = referenced.contains(key);
+        symbol.name_unresolved = twins.iter().any(|it| open_callee_names.contains(&it.name));
+        let finding = twins.first().map(|primary| finding(key, primary));
+        lives.push((symbol.decide()?, finding));
+    }
+    Ok(lives)
+}
+
+/// What the declarations of a symbol say of it, before its uses are read.
+fn read_symbol((label, _): &Key, twins: &[SymbolMeta]) -> Result<Symbol, String> {
+    let mut reachable = Vec::with_capacity(twins.len());
+    for twin in twins {
+        reachable.push(twin.declaration().decide()? == Access::Reachable);
+    }
+    Ok(Symbol {
+        callable: CALLABLE.contains(&label.as_str()),
+        declared: !twins.is_empty(),
+        reachable: over_limit(0, &reachable),
+        ..Symbol::default()
+    })
+}
+
+fn finding((label, name): &Key, primary: &SymbolMeta) -> DeadSymbolFinding {
+    DeadSymbolFinding {
+        qualified_name: name.clone(),
+        name: primary.name.clone(),
+        kind: label.clone(),
+        file: extract_file_prefix(name).unwrap_or_default(),
+        start_line: primary.start_line,
+        reason: "newly added private symbol has zero incoming call/import edges and zero open matching call sites".to_string(),
+    }
+}
+
+/// The names of `symbols` that have this label.
+fn names_of<'a>(symbols: impl IntoIterator<Item = &'a Key>, label: &str) -> BTreeSet<String> {
+    let of_label = |(its, name): &'a Key| (its == label).then(|| name.clone());
+    symbols.into_iter().filter_map(of_label).collect()
 }
 
 struct SymbolMeta {
@@ -78,130 +128,131 @@ struct SymbolMeta {
     start_line: Option<u32>,
 }
 
-fn is_externally_reachable(meta: &SymbolMeta) -> bool {
-    if !meta.entry_kind.is_empty() {
-        return true;
-    }
-    if matches!(
-        meta.code_context.as_str(),
-        "test" | "bench" | "example" | "proof"
-    ) {
-        return true;
-    }
-    if matches!(
-        meta.visibility.as_str(),
-        "pub" | "public" | "export" | "open" | "exported" | "protected"
-    ) {
-        return true;
-    }
-    if meta.visibility.is_empty() {
-        // Language-specific default visibility:
-        // - Rust and TS/JS record empty visibility for module-private items.
-        // - Python records empty visibility for public names/dunders (and
-        //   "private" for underscore-prefixed names).
-        // - Ruby records no static visibility (private/protected are runtime).
-        // - Any other language with unrecorded visibility defaults safe.
-        if !matches!(meta.language.as_str(), "rust" | "typescript" | "javascript") {
-            return true;
+impl SymbolMeta {
+    /// The qualified name of a row, and what it says of the declaration.
+    fn of_row(row: Vec<String>) -> Result<(String, Self), String> {
+        let [qualified_name, name, visibility, language, entry_kind, code_context, trait_name, line] =
+            <[String; 8]>::try_from(row)
+                .map_err(|row| format!("simplification: not a declaration: {row:?}"))?;
+        let mut language = language.trim().to_ascii_lowercase();
+        if language.is_empty() {
+            language = language_of_file(&qualified_name);
         }
-    }
-    if !meta.trait_name.is_empty() {
-        return true;
-    }
-    // Convention: test functions/hooks in languages without code_context.
-    meta.name.starts_with("test_") || meta.name == "main" || meta.name == "init"
-}
-
-fn load_symbol_metas(store: &GraphStore, label: &str, qn: &str) -> Result<Vec<SymbolMeta>, String> {
-    let has_entry = label_declares_column(label, "entry_kind");
-    let has_trait = label_declares_column(label, "trait_name");
-    let has_ctx = label_declares_column(label, "code_context");
-    let has_lang = label_declares_column(label, "language");
-
-    let entry_col = if has_entry { "n.entry_kind" } else { "''" };
-    let trait_col = if has_trait { "n.trait_name" } else { "''" };
-    let ctx_col = if has_ctx { "n.code_context" } else { "''" };
-    let lang_col = if has_lang { "n.language" } else { "''" };
-
-    let fallback_lang = extract_file_prefix(qn)
-        .and_then(|f| {
-            Path::new(&f)
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(str::to_string)
-        })
-        .and_then(|ext| Language::from_extension(&ext))
-        .map(|l| l.as_str().to_string())
-        .unwrap_or_default();
-
-    let cypher = format!(
-        "MATCH (n:{label}) WHERE n.qualified_name = {} \
-         RETURN n.name, n.visibility, {lang_col}, {entry_col}, {ctx_col}, {trait_col}, n.start_line",
-        cypher_str(qn)
-    );
-    let qr = store
-        .execute_query(&cypher)
-        .map_err(|e| format!("simplification: read symbol metadata: {e}"))?;
-    let mut out = Vec::new();
-    for row in &qr.rows {
-        if row.len() < 7 {
-            continue;
-        }
-        let raw_lang = row[2].trim().to_ascii_lowercase();
-        let language = if raw_lang.is_empty() {
-            fallback_lang.clone()
-        } else {
-            raw_lang
-        };
-        out.push(SymbolMeta {
-            name: row[0].trim().to_string(),
-            visibility: row[1].trim().to_ascii_lowercase(),
+        let declaration = Self {
+            name: name.trim().to_string(),
+            visibility: visibility.trim().to_ascii_lowercase(),
             language,
-            entry_kind: row[3].trim().to_string(),
-            code_context: row[4].trim().to_ascii_lowercase(),
-            trait_name: row[5].trim().to_string(),
-            start_line: row[6].trim().parse::<u32>().ok().filter(|&l| l > 0),
-        });
+            entry_kind: entry_kind.trim().to_string(),
+            code_context: code_context.trim().to_ascii_lowercase(),
+            trait_name: trait_name.trim().to_string(),
+            start_line: line.trim().parse::<u32>().ok().filter(|&l| l > 0),
+        };
+        Ok((qualified_name, declaration))
     }
-    out.sort_by(|a, b| a.start_line.cmp(&b.start_line).then(a.name.cmp(&b.name)));
-    Ok(out)
+
+    /// What the graph's words for this declaration mean.
+    fn declaration(&self) -> Declaration {
+        Declaration {
+            entry_point: !self.entry_kind.is_empty(),
+            test_code: matches!(
+                self.code_context.as_str(),
+                "test" | "bench" | "example" | "proof"
+            ),
+            public_word: matches!(
+                self.visibility.as_str(),
+                "pub" | "public" | "export" | "open" | "exported" | "protected"
+            ),
+            visibility_recorded: !self.visibility.is_empty(),
+            // The parsers of these record nothing on an item that is private to
+            // its module. Python records nothing on a public name, and Ruby
+            // nothing at all.
+            silence_is_private: matches!(
+                self.language.as_str(),
+                "rust" | "typescript" | "javascript"
+            ),
+            trait_method: !self.trait_name.is_empty(),
+            // The convention of languages whose code context isn't recorded.
+            runner_name: self.name.starts_with("test_")
+                || self.name == "main"
+                || self.name == "init",
+        }
+    }
 }
 
-fn has_incoming_reference(store: &GraphStore, label: &str, qn: &str) -> Result<bool, String> {
-    for &(rel, from_label, to_label) in REL_TABLES {
-        if to_label != label {
-            continue;
-        }
-        if !(rel.starts_with("Calls_")
-            || rel.starts_with("OBSERVED_CALLS_")
-            || rel.starts_with("Imports_"))
-        {
-            continue;
-        }
-        let cypher = format!(
-            "MATCH (:{from_label})-[:{rel}]->(t:{label}) WHERE t.qualified_name = {} RETURN count(t)",
-            cypher_str(qn)
+/// The declarations of each function and method, one or several: `#[cfg]` twins
+/// can share a name. A symbol that the graph lacks is absent.
+fn load_declarations(
+    store: &GraphStore,
+    symbols: &[Key],
+) -> Result<BTreeMap<Key, Vec<SymbolMeta>>, String> {
+    let mut declarations: BTreeMap<Key, Vec<SymbolMeta>> = BTreeMap::new();
+    for label in CALLABLE {
+        let column = |name: &str| match label_declares_column(label, name) {
+            true => format!("n.{name}"),
+            false => "''".to_string(),
+        };
+        let reading = format!(
+            "(n:{label}) WHERE n.qualified_name = name \
+             RETURN name, n.name, n.visibility, {}, {}, {}, {}, n.start_line",
+            column("language"),
+            column("entry_kind"),
+            column("code_context"),
+            column("trait_name"),
         );
-        let qr = store
-            .execute_query(&cypher)
-            .map_err(|e| format!("simplification: check incoming references: {e}"))?;
-        let count = qr
-            .rows
-            .first()
-            .and_then(|r| r.first())
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(0);
-        if count > 0 {
-            return Ok(true);
+        let rows = store
+            .read_by_name(&names_of(symbols, label), &reading)
+            .map_err(|e| format!("simplification: read symbol metadata: {e}"))?;
+        for row in rows {
+            let (name, twin) = SymbolMeta::of_row(row)?;
+            let twins = declarations.entry((label.to_string(), name)).or_default();
+            twins.push(twin);
         }
     }
-    Ok(false)
+    for twins in declarations.values_mut() {
+        twins.sort_by(|a, b| a.start_line.cmp(&b.start_line).then(a.name.cmp(&b.name)));
+    }
+    Ok(declarations)
+}
+
+/// The language that a name's file extension says, for a node that records none.
+fn language_of_file(qualified_name: &str) -> String {
+    let file = extract_file_prefix(qualified_name).unwrap_or_default();
+    let extension = Path::new(&file).extension().and_then(|it| it.to_str());
+    let language = extension.and_then(Language::from_extension);
+    language.map_or_else(String::new, |it| it.as_str().to_string())
+}
+
+/// Those of `symbols` that a call or an import of the graph reaches.
+fn load_referenced(store: &GraphStore, symbols: &BTreeSet<Key>) -> Result<BTreeSet<Key>, String> {
+    let mut referenced = BTreeSet::new();
+    for label in CALLABLE {
+        let names = names_of(symbols, label);
+        for &(rel, from_label, to_label) in REL_TABLES {
+            let is_use = ["Calls_", "OBSERVED_CALLS_", "Imports_"]
+                .iter()
+                .any(|kind| rel.starts_with(kind));
+            if to_label != label || !is_use {
+                continue;
+            }
+            let reading = format!(
+                "(:{from_label})-[:{rel}]->(t:{label}) WHERE t.qualified_name = name \
+                 RETURN DISTINCT name"
+            );
+            let rows = store
+                .read_by_name(&names, &reading)
+                .map_err(|e| format!("simplification: check incoming references: {e}"))?;
+            let used = rows.into_iter().flatten();
+            referenced.extend(used.map(|name| (label.to_string(), name)));
+        }
+    }
+    Ok(referenced)
 }
 
 fn load_open_callee_names(store: &GraphStore) -> Result<BTreeSet<String>, String> {
     let qr = store
         .execute_query(&format!(
-            "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false OR cs.is_resolved IS NULL RETURN cs.callee_name"
+            "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false OR cs.is_resolved IS NULL \
+             RETURN DISTINCT cs.callee_name"
         ))
         .map_err(|e| format!("simplification: read open call sites: {e}"))?;
     let mut names = BTreeSet::new();

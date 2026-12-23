@@ -1,0 +1,28 @@
+candidate	large_enough	whole_kind	candidacy
+candidate	0	0	ignored
+candidate	0	1	ignored
+candidate	1	0	ignored
+candidate	1	1	compared
+overlap	same_file	first_begins_before_end	second_begins_before_end	meeting
+overlap	0	0	0	apart
+overlap	0	0	1	apart
+overlap	0	1	0	apart
+overlap	0	1	1	apart
+overlap	1	0	0	apart
+overlap	1	0	1	apart
+overlap	1	1	0	apart
+overlap	1	1	1	shared
+inside	same_file	begins_too_early	ends_too_late	nesting
+inside	0	0	0	outside
+inside	0	0	1	outside
+inside	0	1	0	outside
+inside	0	1	1	outside
+inside	1	0	0	inside
+inside	1	0	1	outside
+inside	1	1	0	outside
+inside	1	1	1	outside
+group	several	some_outside	report
+group	0	0	single
+group	0	1	single
+group	1	0	covered
+group	1	1	reported

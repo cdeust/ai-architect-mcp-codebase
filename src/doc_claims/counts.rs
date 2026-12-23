@@ -28,16 +28,22 @@
 // own `#[cfg]` makes the count depend on the build, and only a claim outside
 // [ungated, declared] is then contradicted. Only Rust enums are read from the
 // source; another language's count can only be `supported`.
+//
+// These rules are not here: `rattle/doc_claims` proves them for every number, and
+// this module reads what each of them asks for.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use serde_json::{json, Value};
 
+use super::graph::{file_of, labels_of, Entry, FileNode, Graph};
 use super::repo_files::RepoFiles;
-use super::symbols::{absent, lookup, Candidate};
-use super::{graph_evidence, repo_evidence, Claim, Outcome, Verdict};
-use crate::graph_store::{cypher_str, GraphStore};
-use crate::parser::rust_item_gates::{enum_shapes, function_gates, FunctionGate};
+use super::symbols::{absent, name_of, query_failed, unnamed, Candidate};
+use super::{graph_evidence, repo_evidence, Claim, Outcome};
+use crate::decisions::doc_claims::{Compiled, File, Function, Ruling, Shape, Subject, Total};
+use crate::graph_store::cypher_str;
+use crate::parser::rust_item_gates::FunctionGate;
 
 /// What a count of harness entry points counts, and what compiles them.
 pub(super) struct Harness {
@@ -60,19 +66,21 @@ pub(super) const PROOFS: Harness = Harness {
     contexts: &["production", "proof"],
 };
 
-/// The value a count claim states.
+/// The number that a claim states: exactly `number`, or at least as many.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Expected {
-    Exact(u64),
-    AtLeast(u64),
+struct Claimed {
+    at_least: bool,
+    number: u64,
 }
 
-fn parse_expected(raw: &str) -> Option<Expected> {
+fn parse_expected(raw: &str) -> Option<Claimed> {
     let raw = raw.trim();
-    match raw.strip_prefix(">=") {
-        Some(n) => n.trim().parse().ok().map(Expected::AtLeast),
-        None => raw.parse().ok().map(Expected::Exact),
-    }
+    let least = raw.strip_prefix(">=");
+    let number = least.unwrap_or(raw).trim().parse().ok()?;
+    Some(Claimed {
+        at_least: least.is_some(),
+        number,
+    })
 }
 
 fn bad_expected(raw: &str) -> Outcome {
@@ -96,29 +104,32 @@ fn scope_prefix(subject: &str) -> Option<String> {
 }
 
 pub(super) fn entry_count(
-    store: &GraphStore,
+    graph: &Graph,
     files: &mut RepoFiles,
     claim: &Claim,
     harness: Harness,
-) -> Outcome {
-    let Some(expected) = parse_expected(&claim.expected) else {
-        return bad_expected(&claim.expected);
+) -> Result<Outcome, String> {
+    let Some(claimed) = parse_expected(&claim.expected) else {
+        return Ok(bad_expected(&claim.expected));
     };
-    let scope = scope_prefix(&claim.subject)
-        .map(|p| format!(" AND f.id STARTS WITH {}", cypher_str(&p)))
+    let prefix = scope_prefix(&claim.subject);
+    let scope = prefix
+        .as_ref()
+        .map(|p| format!(" AND f.id STARTS WITH {}", cypher_str(p)))
         .unwrap_or_default();
     let query = format!(
         "MATCH (f:Function) WHERE f.entry_kind = {}{scope} RETURN f.id, coalesce(f.start_line, 0) \
          ORDER BY f.id",
         cypher_str(harness.entry_kind)
     );
-    let rows = match store.execute_query(&query) {
-        Ok(qr) => qr.rows,
-        Err(e) => return Outcome::not_verifiable(format!("graph_query_failed: {e}"), Vec::new()),
+    let entries = graph.entries(harness.entry_kind, &prefix.unwrap_or_default());
+    let entries = match entries {
+        Ok(entries) => entries,
+        Err(e) => return Ok(query_failed(&e, Vec::new())),
     };
-    let declared = rows.len() as u64;
-    let (floor, excluded) = compiled_floor(store, files, &rows, &harness);
-    let ids: Vec<&String> = rows.iter().map(|r| &r[0]).collect();
+    let declared = entries.len() as u64;
+    let (floor, excluded) = compiled_floor(graph, files, entries, &harness)?;
+    let ids: Vec<&String> = entries.iter().map(|(id, _)| id).collect();
     let evidence = vec![
         graph_evidence(&query, json!({ "declared": declared, "ids": ids })),
         json!({
@@ -128,243 +139,286 @@ pub(super) fn entry_count(
             "epistemic": "lower-bound: the graph misses declarations its parser cannot see",
         }),
     ];
-    count_verdict(expected, declared, floor, evidence)
+    let (ruling, reason) = rule_on_count(claimed, declared, floor)?;
+    Ok(Outcome::of(ruling, reason, evidence))
 }
 
-/// The verdict on a harness count: contradicted by the floor, supported only
-/// when the floor reaches the claim, else why the graph cannot decide.
-fn count_verdict(expected: Expected, declared: u64, floor: u64, evidence: Vec<Value>) -> Outcome {
-    let range = format!("declared {declared}, compiled floor {floor}");
-    match expected {
-        Expected::Exact(n) if floor > n => Outcome::new(
-            Verdict::Contradicted,
-            Some(format!("floor_exceeds_claim: {range}, claimed {n}")),
-            evidence,
-        ),
-        Expected::Exact(n) if floor == n && declared == n => {
-            Outcome::new(Verdict::Supported, None, evidence)
-        }
-        Expected::AtLeast(n) if floor >= n => Outcome::new(Verdict::Supported, None, evidence),
-        Expected::Exact(n) | Expected::AtLeast(n) if n > declared => Outcome::not_verifiable(
-            format!("lower_bound: {range}, claimed {n}; more may exist than the graph holds"),
-            evidence,
-        ),
-        Expected::Exact(n) | Expected::AtLeast(n) => Outcome::not_verifiable(
-            format!("build_dependent: {range}, claimed {n}; it depends on what the build compiles"),
-            evidence,
-        ),
-    }
+/// What a claimed count gets, if `declared` are in the graph and `floor` of
+/// them surely run.
+fn rule_on_count(
+    Claimed { at_least, number }: Claimed,
+    declared: u64,
+    floor: u64,
+) -> Result<(Ruling, Option<String>), String> {
+    let total = Total {
+        at_least,
+        below_surely_run: floor > number,
+        above_surely_run: number > floor,
+        below_declared: declared > number,
+        above_declared: number > declared,
+    };
+    let ruling = total.decide()?;
+    let range = format!("declared {declared}, compiled floor {floor}, claimed {number}");
+    let reason = match ruling {
+        Ruling::Supported => None,
+        Ruling::Contradicted => Some(format!("floor_exceeds_claim: {range}")),
+        Ruling::MoreMayExist => Some(format!(
+            "lower_bound: {range}; more may exist than the graph holds"
+        )),
+        _ => Some(format!(
+            "build_dependent: {range}; it depends on what the build compiles"
+        )),
+    };
+    Ok((ruling, reason))
 }
 
-/// The count of `rows` the harness certainly compiles and runs, and why each
-/// other row was left out.
+/// The count of `entries` the harness certainly compiles and runs, and why each
+/// other one was left out.
 fn compiled_floor(
-    store: &GraphStore,
+    graph: &Graph,
     files: &mut RepoFiles,
-    rows: &[Vec<String>],
+    entries: &[Entry],
     harness: &Harness,
-) -> (u64, BTreeMap<String, u64>) {
+) -> Result<(u64, BTreeMap<String, u64>), String> {
     let mut by_file: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
-    for row in rows {
-        let file = row[0].split("::").next().unwrap_or("");
-        by_file
-            .entry(file)
-            .or_default()
-            .push(row[1].parse().unwrap_or(0));
+    for (id, line) in entries {
+        by_file.entry(file_of(id)).or_default().push(*line);
     }
     let mut floor = 0;
     let mut excluded: BTreeMap<String, u64> = BTreeMap::new();
-    for (file, lines) in by_file {
-        let verdicts: Vec<Option<String>> = match file_gates(store, files, file, harness) {
-            Err(why) => lines.iter().map(|_| Some(why.clone())).collect(),
-            Ok(gates) => lines
-                .iter()
-                .map(|line| function_verdict(&gates, *line, harness))
-                .collect(),
-        };
-        floor += verdicts.iter().filter(|v| v.is_none()).count() as u64;
-        for why in verdicts.into_iter().flatten() {
-            *excluded.entry(why).or_insert(0) += 1;
+    for (path, lines) in by_file {
+        let build = Build::read(graph, files, path, harness);
+        let of_file = build.cells.decide()?;
+        for line in lines {
+            let (answer, detail) = match of_file {
+                Compiled::Counted => look_at_function(&build.gates, line, harness)?,
+                other => (other, build.detail.as_str()),
+            };
+            match word_exclusion(answer, detail) {
+                None => floor += 1,
+                Some(reason) => *excluded.entry(reason).or_insert(0) += 1,
+            }
         }
     }
-    (floor, excluded)
+    Ok((floor, excluded))
 }
 
-/// The functions of `file` when the whole file is compiled by the harness,
-/// else why it is not.
-fn file_gates(
-    store: &GraphStore,
-    files: &mut RepoFiles,
-    file: &str,
+/// What is known of how one file is built. Each part is read only if those
+/// before it leave the answer open: `rattle/doc_claims` proves that the rest
+/// changes nothing.
+#[derive(Default)]
+struct Build {
+    cells: File,
+    /// What the reason names, such as the condition of a file that has one.
+    detail: String,
+    gates: Rc<[FunctionGate]>,
+}
+
+impl Build {
+    fn read(graph: &Graph, files: &mut RepoFiles, path: &str, harness: &Harness) -> Self {
+        let mut build = Self::default();
+        build.cells.rust_source = path.ends_with(".rs");
+        if build.cells.rust_source {
+            let missing = graph.missing_file_column;
+            build.cells.columns_recorded = missing.is_none();
+            build.detail = missing.unwrap_or_default().into();
+        }
+        if build.cells.columns_recorded {
+            build.read_node(graph.file_node(path), harness);
+        }
+        if build.cells.target_run && !build.cells.gated {
+            build.read_source(files, path);
+        }
+        build
+    }
+
+    fn read_node(&mut self, node: Option<&FileNode>, harness: &Harness) {
+        let Some(node) = node else {
+            return;
+        };
+        let (context, gate) = (node.target_context.as_str(), node.cfg_gate.as_str());
+        self.cells.in_graph = true;
+        self.cells.target_run = harness.contexts.contains(&context);
+        self.cells.gated = harness.is_gated_by(gate);
+        self.detail = match (self.cells.target_run, context) {
+            (true, _) => gate.into(),
+            (false, "") => "none".into(),
+            (false, _) => context.into(),
+        };
+    }
+
+    fn read_source(&mut self, files: &mut RepoFiles, path: &str) {
+        let gates = match files.function_gates(path) {
+            Ok(gates) => gates.map_err(|_| "source_parse_failed".to_string()),
+            Err(e) => Err(format!("source_unreadable({})", e.0)),
+        };
+        self.cells.source_read = gates.is_ok();
+        match gates {
+            Ok(gates) => self.gates = gates,
+            Err(why) => self.detail = why,
+        }
+    }
+}
+
+impl Harness {
+    /// Whether `gate` is a build condition that the harness doesn't set itself.
+    fn is_gated_by(&self, gate: &str) -> bool {
+        !gate.is_empty() && gate != self.option
+    }
+}
+
+/// Whether the function at `line` surely runs, and its build condition. The
+/// gates are sorted by line.
+fn look_at_function<'a>(
+    gates: &'a [FunctionGate],
+    line: u64,
     harness: &Harness,
-) -> Result<Vec<FunctionGate>, String> {
-    if !file.ends_with(".rs") {
-        return Err("not_rust_source".into());
-    }
-    for column in ["target_context", "cfg_gate"] {
-        if !store.node_column_exists("File", column).unwrap_or(false) {
-            return Err(format!("graph_without_file_{column}"));
-        }
-    }
-    let query = format!(
-        "MATCH (f:File) WHERE f.id = {} RETURN f.target_context, f.cfg_gate",
-        cypher_str(file)
-    );
-    let row = store
-        .execute_query(&query)
-        .ok()
-        .and_then(|qr| qr.rows.into_iter().next())
-        .ok_or_else(|| "file_not_in_graph".to_string())?;
-    if !harness.contexts.contains(&row[0].as_str()) {
-        let context = if row[0].is_empty() {
-            "none"
-        } else {
-            row[0].as_str()
-        };
-        return Err(format!("target_not_run_by_harness({context})"));
-    }
-    if !row[1].is_empty() && row[1] != harness.option {
-        return Err(format!("file_gated({})", row[1]));
-    }
-    let source = files
-        .read(file)
-        .map_err(|e| format!("source_unreadable({})", e.0))?;
-    function_gates(source).map_err(|_| "source_parse_failed".to_string())
+) -> Result<(Compiled, &'a str), String> {
+    let first = gates.partition_point(|it| it.line < line);
+    let found = gates.get(first).filter(|it| it.line == line);
+    let cells = found.map_or_else(Function::default, |it| Function {
+        at_line: true,
+        nested: it.nested,
+        conditional: it.cfg_attr,
+        gated: harness.is_gated_by(&it.gate),
+    });
+    Ok((cells.decide()?, found.map_or("", |it| it.gate.as_str())))
 }
 
-/// `None` when the function at `line` is in the floor, else why not.
-fn function_verdict(gates: &[FunctionGate], line: u64, harness: &Harness) -> Option<String> {
-    let Some(gate) = gates.iter().find(|g| g.line == line) else {
-        return Some("not_at_graph_line".into());
-    };
-    if gate.nested {
-        return Some("nested_function".into());
-    }
-    if gate.cfg_attr {
-        return Some("cfg_attr".into());
-    }
-    if !gate.gate.is_empty() && gate.gate != harness.option {
-        return Some(format!("gated({})", gate.gate));
-    }
-    None
+/// Why a function is not in the floor, or `None` if it is.
+fn word_exclusion(answer: Compiled, detail: &str) -> Option<String> {
+    Some(match answer {
+        Compiled::Counted => return None,
+        Compiled::NotRust => "not_rust_source".into(),
+        Compiled::GraphTooOld => format!("graph_without_file_{detail}"),
+        Compiled::FileUnknown => "file_not_in_graph".into(),
+        Compiled::TargetNotRun => format!("target_not_run_by_harness({detail})"),
+        Compiled::FileGated => format!("file_gated({detail})"),
+        Compiled::SourceUnread => detail.into(),
+        Compiled::NotAtLine => "not_at_graph_line".into(),
+        Compiled::Nested => "nested_function".into(),
+        Compiled::Conditional => "cfg_attr".into(),
+        Compiled::Gated => format!("gated({detail})"),
+    })
 }
 
-pub(super) fn variant_count(store: &GraphStore, files: &mut RepoFiles, claim: &Claim) -> Outcome {
-    let Some(expected) = parse_expected(&claim.expected) else {
-        return bad_expected(&claim.expected);
+pub(super) fn variant_count(
+    graph: &Graph,
+    files: &mut RepoFiles,
+    claim: &Claim,
+) -> Result<Outcome, String> {
+    let Some(claimed) = parse_expected(&claim.expected) else {
+        return Ok(bad_expected(&claim.expected));
     };
-    let (enum_node, mut evidence) = match single_enum(store, &claim.subject) {
+    let (enum_node, mut evidence) = match single_enum(graph, claim)? {
         Ok(found) => found,
-        Err(outcome) => return outcome,
+        Err(outcome) => return Ok(outcome),
     };
     let query = format!(
         "MATCH (e:Enum)-[:HasVariant_Enum_Variant]->(v:Variant) WHERE e.id = {} RETURN v.name \
          ORDER BY v.name",
         cypher_str(&enum_node.id)
     );
-    let names: Vec<String> = match store.execute_query(&query) {
-        Ok(qr) => qr.rows.into_iter().map(|r| r[0].clone()).collect(),
-        Err(e) => return Outcome::not_verifiable(format!("graph_query_failed: {e}"), evidence),
+    let names = match graph.variants(&enum_node.id) {
+        Ok(names) => names,
+        Err(e) => return Ok(query_failed(&e, evidence)),
     };
     let declared = names.len() as u64;
     evidence.push(graph_evidence(&query, json!({ "variants": names })));
-    if enum_node.language != "rust" {
-        return unread_language_verdict(expected, declared, &enum_node.language, evidence);
-    }
-    match rust_gated_variants(files, &enum_node.id, enum_node.start_line, declared) {
-        Ok((gated, location)) => {
-            evidence.push(repo_evidence(
-                &location,
-                json!({ "variants": declared, "with_their_own_cfg": gated }),
-            ));
-            let shape = VariantShape { declared, gated };
-            variant_verdict(expected, shape, claim.expected.trim(), evidence)
+    let source = if enum_node.language == "rust" {
+        match rust_gated_variants(files, &enum_node.id, enum_node.start_line, declared) {
+            Ok((gated, location)) => {
+                evidence.push(repo_evidence(
+                    &location,
+                    json!({ "variants": declared, "with_their_own_cfg": gated }),
+                ));
+                Source::Agrees { gated }
+            }
+            Err(why) => Source::Disagrees(why),
         }
-        Err(why) => Outcome::not_verifiable(why, evidence),
-    }
-}
-
-/// The one enum `subject` names, with the lookup's evidence, or the outcome
-/// that ends the claim (empty subject, absent, ambiguous).
-fn single_enum(store: &GraphStore, subject: &str) -> Result<(Candidate, Vec<Value>), Outcome> {
-    if subject.trim().is_empty() {
-        return Err(Outcome::not_verifiable("subject_empty", Vec::new()));
-    }
-    let found = lookup(store, subject, &["Enum"])
-        .map_err(|e| Outcome::not_verifiable(format!("graph_query_failed: {e}"), Vec::new()))?;
-    let evidence = found.evidence.clone();
-    match found.candidates.as_slice() {
-        [] => Err(absent(store, subject, evidence)),
-        [only] => Ok((only.clone(), evidence)),
-        _ => Err(Outcome::not_verifiable(
-            format!(
-                "ambiguous_subject: {} enums match ({} distinct); name one, or a #[cfg] twin, by \
-                 its id",
-                found.candidates.len(),
-                found.distinct_items().len()
-            ),
-            evidence,
-        )),
-    }
-}
-
-/// A language whose enums are not read from source: the graph's count can
-/// support a claim, never contradict one.
-fn unread_language_verdict(
-    expected: Expected,
-    declared: u64,
-    language: &str,
-    evidence: Vec<Value>,
-) -> Outcome {
-    match expected {
-        Expected::Exact(n) if n == declared => Outcome::new(Verdict::Supported, None, evidence),
-        Expected::AtLeast(n) if n <= declared => Outcome::new(Verdict::Supported, None, evidence),
-        _ => Outcome::not_verifiable(
-            format!(
-                "variant_completeness_not_established: '{language}' enums are not read from \
-                 source; the graph holds {declared}"
-            ),
-            evidence,
-        ),
-    }
-}
-
-/// A Rust enum's variants: `declared` in source, `gated` of them under their
-/// own `#[cfg]`. Every build has between `declared - gated` and `declared`.
-#[derive(Debug, Clone, Copy)]
-struct VariantShape {
-    declared: u64,
-    gated: u64,
-}
-
-/// The verdict on a claimed variant count against the enum's `shape`.
-fn variant_verdict(
-    expected: Expected,
-    shape: VariantShape,
-    claimed: &str,
-    evidence: Vec<Value>,
-) -> Outcome {
-    let VariantShape { declared, gated } = shape;
-    let ungated = declared - gated;
-    let range = format!("{ungated} ungated of {declared} declared");
-    let (low, high, certain) = match expected {
-        Expected::Exact(n) => (n, n, gated == 0),
-        Expected::AtLeast(n) => (n, u64::MAX, n <= ungated),
-    };
-    if high < ungated || low > declared {
-        Outcome::new(
-            Verdict::Contradicted,
-            Some(format!("variant_count_differs: {range}, claimed {claimed}")),
-            evidence,
-        )
-    } else if certain {
-        Outcome::new(Verdict::Supported, None, evidence)
     } else {
-        Outcome::not_verifiable(
-            format!("build_dependent: {range}, claimed {claimed}"),
-            evidence,
-        )
+        Source::Unread(enum_node.language)
+    };
+    let (ruling, reason) = rule_on_variants(claimed, declared, &source)?;
+    Ok(Outcome::of(ruling, reason, evidence))
+}
+
+/// The one enum that the claim's subject names, with the lookup's evidence, or
+/// the outcome that ends the claim (empty subject, absent, ambiguous).
+fn single_enum(
+    graph: &Graph,
+    claim: &Claim,
+) -> Result<Result<(Candidate, Vec<Value>), Outcome>, String> {
+    let subject = claim.subject.as_str();
+    if name_of(subject, 0)? == Subject::Unnamed {
+        return Ok(Err(unnamed()));
     }
+    let mut found = match graph.lookup(subject, labels_of(&claim.kind)) {
+        Ok(found) => found,
+        Err(e) => return Ok(Err(query_failed(&e, Vec::new()))),
+    };
+    let matches = found.candidates.len();
+    match (name_of(subject, matches)?, found.candidates.pop()) {
+        (Subject::One, Some(only)) => Ok(Ok((only, found.evidence))),
+        (Subject::Ambiguous, Some(last)) => {
+            found.candidates.push(last);
+            let reason = format!(
+                "ambiguous_subject: {matches} enums match ({} distinct); name one, or a #[cfg] \
+                 twin, by its id",
+                found.distinct_items().len()
+            );
+            Ok(Err(Outcome::not_verifiable(reason, found.evidence)))
+        }
+        _ => absent(graph, subject, found.evidence).map(Err),
+    }
+}
+
+/// What the source says of an enum of the graph.
+enum Source {
+    /// It declares as many variants, `gated` of them under their own `#[cfg]`:
+    /// every build has all the others.
+    Agrees {
+        gated: u64,
+    },
+    Disagrees(String),
+    /// Nothing reads the source of this language.
+    Unread(String),
+}
+
+/// What a claimed count of variants gets, if `declared` are in the graph.
+fn rule_on_variants(
+    claimed: Claimed,
+    declared: u64,
+    source: &Source,
+) -> Result<(Ruling, Option<String>), String> {
+    let Claimed { at_least, number } = claimed;
+    let ungated = match source {
+        Source::Agrees { gated } => declared - gated,
+        Source::Disagrees(_) | Source::Unread(_) => declared,
+    };
+    let shape = Shape {
+        language_read: !matches!(source, Source::Unread(_)),
+        source_agrees: matches!(source, Source::Agrees { .. }),
+        at_least,
+        below_in_every_build: ungated > number,
+        above_in_every_build: number > ungated,
+        below_declared: declared > number,
+        above_declared: number > declared,
+    };
+    let ruling = shape.decide()?;
+    let sign = if at_least { ">=" } else { "" };
+    let range = format!("{ungated} ungated of {declared} declared, claimed {sign}{number}");
+    let reason = match (ruling, source) {
+        (Ruling::Supported, _) => None,
+        (Ruling::Contradicted, _) => Some(format!("variant_count_differs: {range}")),
+        (_, Source::Agrees { .. }) => Some(format!("build_dependent: {range}")),
+        (_, Source::Disagrees(why)) => Some(why.clone()),
+        (_, Source::Unread(language)) => Some(format!(
+            "variant_completeness_not_established: '{language}' enums are not read from \
+             source; the graph holds {declared}"
+        )),
+    };
+    Ok((ruling, reason))
 }
 
 /// How many variants of the Rust enum at `line` of the enum's file carry their
@@ -375,14 +429,14 @@ fn rust_gated_variants(
     line: u64,
     declared: u64,
 ) -> Result<(u64, String), String> {
-    let file = enum_id.split("::").next().unwrap_or("");
+    let file = file_of(enum_id);
     let location = format!("{file}:{line}");
-    let source = files
-        .read(file)
-        .map_err(|e| format!("source_unreadable: {}: {}", file, e.0))?;
-    let shapes = enum_shapes(source).map_err(|e| format!("source_parse_failed: {e}"))?;
+    let shapes = files
+        .enum_shapes(file)
+        .map_err(|e| format!("source_unreadable: {}: {}", file, e.0))?
+        .map_err(|e| format!("source_parse_failed: {e}"))?;
     let shape = shapes
-        .into_iter()
+        .iter()
         .find(|s| s.line == line)
         .ok_or_else(|| format!("source_changed_since_indexing: no enum at {location}"))?;
     if shape.variants as u64 != declared {

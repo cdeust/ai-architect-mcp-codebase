@@ -1,0 +1,110 @@
+//! Whether a symbol is a god node that the change brought, decided for every combination of what is measured of
+//! it.
+//!
+//! `god_node` is proved to be `specs.god_node`. `proofs/Properties.antt` says what it amounts to over any number
+//! of symbols: the fact `god_node` holds exactly when more symbols are new god nodes than the limit allows.
+//! `main` is proved to write `specs.table` and nothing else. `src/decisions/god_node.tsv` is that output, and the
+//! server reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the symbol gets among the god nodes.
+#[derive(Clone, Copy)]
+pub enum Page {
+    /// It is not one.
+    Ordinary,
+    /// It is one, and gets no page: the graph gives it no place in the source.
+    Unanchored,
+    /// It has a page, as in the graph before the change.
+    Known,
+    /// It has a page, and had none.
+    New,
+}
+
+/// What is measured of one symbol.
+#[derive(Clone, Copy)]
+pub struct Symbol {
+    /// It has more edges than the fence of its graph.
+    beyond_fence: bool,
+    /// The graph gives its file and line.
+    located: bool,
+    /// It had a page in the graph before the change.
+    had_page: bool,
+}
+
+#[total]
+pub fn god_node(it: Symbol) -> Page
+    ensures { result ≡ specs.god_node it }
+{
+    if !it.beyond_fence {
+        return Page::Ordinary;
+    }
+    if !it.located {
+        return Page::Unanchored;
+    }
+    if it.had_page { Page::Known } else { Page::New }
+}
+
+#[total]
+fn page_name(it: Page) -> &'static str
+    ensures { result.now ≡ specs.page_name it }
+{
+    match it {
+        Page::Ordinary => "ordinary",
+        Page::Unanchored => "unanchored",
+        Page::Known => "known",
+        Page::New => "new",
+    }
+}
+
+struct SymbolTable;
+
+impl Decision for SymbolTable {
+    ghost name = { specs.god_node_section.name };
+    ghost title = { specs.god_node_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.god_node_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        ""
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "beyond_fence\tlocated\thad_page\tpage"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        page_name(god_node(Symbol {
+            beyond_fence: cells[0],
+            located: cells[1],
+            had_page: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<SymbolTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

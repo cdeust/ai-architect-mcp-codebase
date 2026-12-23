@@ -1,0 +1,388 @@
+//! What a claim of a document gets, decided for every combination of what the graph and the source say.
+//!
+//! Each section is one step of the check, and all are proved to be what `specs` says. `proofs/Counts.antt` proves
+//! over all numbers that a count is contradicted exactly when no build could make the claim true.
+//! `proofs/Properties.antt` says what the rest amounts to over any number of claims: the fact `doc_contradicted`
+//! holds exactly when some claim whose text was found is contradicted. `main` is proved to write `specs.table`
+//! and nothing else. `src/decisions/doc_claims.tsv` is that output, and the server reads each decision from
+//! there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+use counts::{FileTable, FunctionTable, ShapeTable, TotalTable};
+use visibility::{DeclarationTable, DeclarationsTable};
+
+mod counts;
+mod visibility;
+
+/// Whether a claim is checked, and if not, why.
+#[derive(Clone, Copy)]
+pub enum Anchor {
+    Checked,
+    FileUnread,
+    NoText,
+    /// The file has fewer lines.
+    NoLine,
+    /// The text isn't at the line that the claim names.
+    TextElsewhere,
+    KindUnknown,
+}
+
+/// What a claim is about.
+#[derive(Clone, Copy)]
+pub enum Subject {
+    Unnamed,
+    Absent,
+    One,
+    Ambiguous,
+}
+
+/// What is said of a thing that a document says is there.
+#[derive(Clone, Copy)]
+pub enum Existence {
+    Exists,
+    /// That the graph doesn't have it is no proof against the document.
+    NotFound,
+    /// The graph couldn't have it, or its path is refused.
+    Undecided,
+}
+
+/// What one declaration says of who can use the item.
+#[derive(Clone, Copy)]
+pub enum Access {
+    Public,
+    /// It is open to a part of the crate.
+    Restricted,
+    Private,
+    /// The graph records no visibility for its kind.
+    KindSilent,
+    LanguageUnread,
+    /// It is as visible as the trait.
+    OfTrait,
+    /// A method without a word is private in a type and public in a trait, and the graph doesn't say which it
+    /// is.
+    EitherWay,
+    WordUnknown,
+}
+
+/// What a claim gets.
+#[derive(Clone, Copy)]
+pub enum Ruling {
+    Supported,
+    Contradicted,
+    /// It claims more than the graph has, and the graph can lack some.
+    MoreMayExist,
+    /// It is true of some builds and false of others.
+    BuildDependent,
+    /// Nobody read the source, so the graph's count can only support a claim.
+    Unestablished,
+    /// The source isn't what the graph was made of.
+    SourceDisagrees,
+    /// Declarations under different build conditions differ.
+    TwinsDisagree,
+    /// One declaration doesn't say.
+    AccessUnknown,
+}
+
+/// Whether the harness surely compiles and runs what is declared, and if not, why.
+#[derive(Clone, Copy)]
+pub enum Compiled {
+    Counted,
+    NotRust,
+    GraphTooOld,
+    FileUnknown,
+    TargetNotRun,
+    FileGated,
+    SourceUnread,
+    NotAtLine,
+    /// The compiler doesn't run a test inside a function.
+    Nested,
+    /// An attribute depends on the build.
+    Conditional,
+    Gated,
+}
+
+/// What is found where the claim says that it was read.
+#[derive(Clone, Copy)]
+pub struct Claim {
+    file_read: bool,
+    text_given: bool,
+    line_in_file: bool,
+    text_at_line: bool,
+    kind_known: bool,
+}
+
+#[total]
+pub fn anchor(it: Claim) -> Anchor
+    ensures { result ≡ specs.anchor it }
+{
+    if !it.file_read {
+        return Anchor::FileUnread;
+    }
+    if !it.text_given {
+        return Anchor::NoText;
+    }
+    if !it.line_in_file {
+        return Anchor::NoLine;
+    }
+    if !it.text_at_line {
+        return Anchor::TextElsewhere;
+    }
+    if it.kind_known { Anchor::Checked } else { Anchor::KindUnknown }
+}
+
+/// What has the name that the claim gives.
+#[derive(Clone, Copy)]
+pub struct Name {
+    given: bool,
+    some_match: bool,
+    several_match: bool,
+}
+
+#[total]
+pub fn subject(it: Name) -> Subject
+    ensures { result ≡ specs.subject it }
+{
+    if !it.given {
+        return Subject::Unnamed;
+    }
+    if it.several_match {
+        return Subject::Ambiguous;
+    }
+    if it.some_match { Subject::One } else { Subject::Absent }
+}
+
+/// Where the thing is found.
+#[derive(Clone, Copy)]
+pub struct Trace {
+    in_graph: bool,
+    /// It is a file of the repository.
+    in_repository: bool,
+    /// It is outside what the graph covers, or can't be looked for.
+    undecidable: bool,
+}
+
+#[total]
+pub fn existence(it: Trace) -> Existence
+    ensures { result ≡ specs.existence it }
+{
+    if it.in_graph || it.in_repository {
+        return Existence::Exists;
+    }
+    if it.undecidable { Existence::Undecided } else { Existence::NotFound }
+}
+
+#[total]
+fn anchor_name(it: Anchor) -> &'static str
+    ensures { result.now ≡ specs.anchor_name it }
+{
+    match it {
+        Anchor::Checked => "checked",
+        Anchor::FileUnread => "file_unread",
+        Anchor::NoText => "no_text",
+        Anchor::NoLine => "no_line",
+        Anchor::TextElsewhere => "text_elsewhere",
+        Anchor::KindUnknown => "kind_unknown",
+    }
+}
+
+#[total]
+fn subject_name(it: Subject) -> &'static str
+    ensures { result.now ≡ specs.subject_name it }
+{
+    match it {
+        Subject::Unnamed => "unnamed",
+        Subject::Absent => "absent",
+        Subject::One => "one",
+        Subject::Ambiguous => "ambiguous",
+    }
+}
+
+#[total]
+fn existence_name(it: Existence) -> &'static str
+    ensures { result.now ≡ specs.existence_name it }
+{
+    match it {
+        Existence::Exists => "exists",
+        Existence::NotFound => "not_found",
+        Existence::Undecided => "undecided",
+    }
+}
+
+#[total]
+fn access_name(it: Access) -> &'static str
+    ensures { result.now ≡ specs.access_name it }
+{
+    match it {
+        Access::Public => "public",
+        Access::Restricted => "restricted",
+        Access::Private => "private",
+        Access::KindSilent => "kind_silent",
+        Access::LanguageUnread => "language_unread",
+        Access::OfTrait => "of_trait",
+        Access::EitherWay => "either_way",
+        Access::WordUnknown => "word_unknown",
+    }
+}
+
+#[total]
+fn ruling_name(it: Ruling) -> &'static str
+    ensures { result.now ≡ specs.ruling_name it }
+{
+    match it {
+        Ruling::Supported => "supported",
+        Ruling::Contradicted => "contradicted",
+        Ruling::MoreMayExist => "more_may_exist",
+        Ruling::BuildDependent => "build_dependent",
+        Ruling::Unestablished => "unestablished",
+        Ruling::SourceDisagrees => "source_disagrees",
+        Ruling::TwinsDisagree => "twins_disagree",
+        Ruling::AccessUnknown => "access_unknown",
+    }
+}
+
+#[total]
+fn compiled_name(it: Compiled) -> &'static str
+    ensures { result.now ≡ specs.compiled_name it }
+{
+    match it {
+        Compiled::Counted => "counted",
+        Compiled::NotRust => "not_rust",
+        Compiled::GraphTooOld => "graph_too_old",
+        Compiled::FileUnknown => "file_unknown",
+        Compiled::TargetNotRun => "target_not_run",
+        Compiled::FileGated => "file_gated",
+        Compiled::SourceUnread => "source_unread",
+        Compiled::NotAtLine => "not_at_line",
+        Compiled::Nested => "nested",
+        Compiled::Conditional => "conditional",
+        Compiled::Gated => "gated",
+    }
+}
+
+struct ClaimTable;
+
+impl Decision for ClaimTable {
+    ghost name = { specs.anchor_section.name };
+    ghost title = { specs.anchor_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.anchor_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "anchor\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "file_read\ttext_given\tline_in_file\ttext_at_line\tkind_known\tanchor"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        anchor_name(anchor(Claim {
+            file_read: cells[0],
+            text_given: cells[1],
+            line_in_file: cells[2],
+            text_at_line: cells[3],
+            kind_known: cells[4],
+        }))
+    }
+}
+
+struct NameTable;
+
+impl Decision for NameTable {
+    ghost name = { specs.subject_section.name };
+    ghost title = { specs.subject_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.subject_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "subject\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "given\tsome_match\tseveral_match\tsubject"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        subject_name(subject(Name {
+            given: cells[0],
+            some_match: cells[1],
+            several_match: cells[2],
+        }))
+    }
+}
+
+struct TraceTable;
+
+impl Decision for TraceTable {
+    ghost name = { specs.existence_section.name };
+    ghost title = { specs.existence_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.existence_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "existence\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "in_graph\tin_repository\tundecidable\texistence"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        existence_name(existence(Trace {
+            in_graph: cells[0],
+            in_repository: cells[1],
+            undecidable: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ClaimTable>(&mut text);
+    push_table::<NameTable>(&mut text);
+    push_table::<TraceTable>(&mut text);
+    push_table::<DeclarationTable>(&mut text);
+    push_table::<DeclarationsTable>(&mut text);
+    push_table::<FileTable>(&mut text);
+    push_table::<FunctionTable>(&mut text);
+    push_table::<TotalTable>(&mut text);
+    push_table::<ShapeTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

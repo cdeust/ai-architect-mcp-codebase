@@ -70,7 +70,7 @@ pub enum VerifyVerdict {
 }
 
 impl VerifyVerdict {
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Pass => "pass",
             Self::SimplifyRecommended => "simplify_recommended",
@@ -143,10 +143,10 @@ pub struct ComplexityFinding {
     pub file: String,
     pub start_line: u32,
     pub end_line: u32,
-    pub cyclomatic: u32,
-    pub cognitive: u32,
-    pub max_nesting: u32,
-    pub line_count: u32,
+    pub cyclomatic: usize,
+    pub cognitive: usize,
+    pub max_nesting: usize,
+    pub line_count: usize,
     pub breached_metrics: Vec<String>,
 }
 

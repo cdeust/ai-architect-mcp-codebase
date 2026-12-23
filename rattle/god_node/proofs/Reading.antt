@@ -1,0 +1,27 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.god_node.specs use
+    god_node, god_node_cells, god_node_of, god_node_section, page_name, table
+from Rattle.god_node.types use Known, New, Ordinary, Page, Symbol, Unanchored
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+page_name_fits : (it : Page) → is_in_line (page_name it) ≡ true
+page_name_fits Ordinary = refl
+page_name_fits Unanchored = refl
+page_name_fits Known = refl
+page_name_fits New = refl
+
+god_node_fits : Fits god_node_section
+god_node_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      page_name_fits (god_node (god_node_of cells)))
+
+pub reads_god_node : (it : Symbol)
+    → read god_node_section.name (god_node_cells it) table ≡ some (page_name (god_node it))
+reads_god_node it =
+    reads_back [] god_node_section [] (god_node_cells it) tt god_node_fits refl

@@ -1,0 +1,93 @@
+Every program reports success, whatever it wrote.
+
+Refused: change_scope/proofs/Lib.antt
+Refused: cloned/proofs/Lib.antt
+Refused: complexity/proofs/Lib.antt
+Refused: dangling_reference/proofs/Lib.antt
+Refused: dead_symbol/proofs/Lib.antt
+Refused: doc_claims/proofs/Lib.antt
+Refused: god_node/proofs/Lib.antt
+Refused: new_cycle/proofs/Lib.antt
+Refused: security_gates/proofs/Lib.antt
+Refused: verify_verdict/proofs/Lib.antt
+
+--- a/change_scope/src/main.rt
++++ b/change_scope/src/main.rt
+@@ -109,3 +109,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/cloned/src/main.rt
++++ b/cloned/src/main.rt
+@@ -310,3 +310,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/complexity/src/main.rt
++++ b/complexity/src/main.rt
+@@ -263,3 +263,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/dangling_reference/src/main.rt
++++ b/dangling_reference/src/main.rt
+@@ -102,3 +102,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/dead_symbol/src/main.rt
++++ b/dead_symbol/src/main.rt
+@@ -199,3 +199,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/doc_claims/src/main.rt
++++ b/doc_claims/src/main.rt
+@@ -386,3 +386,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/god_node/src/main.rt
++++ b/god_node/src/main.rt
+@@ -108,3 +108,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/new_cycle/src/main.rt
++++ b/new_cycle/src/main.rt
+@@ -272,3 +272,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/security_gates/src/main.rt
++++ b/security_gates/src/main.rt
+@@ -365,3 +365,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/verify_verdict/src/main.rt
++++ b/verify_verdict/src/main.rt
+@@ -114,3 +114,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }

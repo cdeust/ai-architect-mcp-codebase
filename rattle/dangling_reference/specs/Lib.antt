@@ -1,0 +1,54 @@
+-- What an edge of a graph is to `codebase_verify`.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.dangling_reference.types use Dangling, Edge, Ignored, Reference, Whole
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- An edge counts if the comparison follows its ends and both are named. It dangles if no node
+-- has its target's name.
+abbrev pub reference : Edge → Reference
+reference it =
+    cond it.compared_kinds
+      (cond it.source_named
+        (cond it.target_named (cond it.target_present Whole Dangling) Ignored)
+        Ignored)
+      Ignored
+
+abbrev pub is_dangling : Edge → Bool
+is_dangling it = elim (reference it) [ Dangling ↦ true | Whole ↦ false | Ignored ↦ false ]
+
+-- ---- The table
+
+abbrev pub reference_name : Reference → List ℕ
+reference_name Ignored = ascii "ignored"
+reference_name Whole = ascii "whole"
+reference_name Dangling = ascii "dangling"
+
+abbrev pub reference_cells : Edge → List Bool
+reference_cells it = [ it.compared_kinds, it.source_named, it.target_named, it.target_present ]
+
+abbrev pub reference_of : (cells : List Bool) → Edge
+reference_of cells = record {
+  compared_kinds = get_or cells 0 false;
+  source_named = get_or cells 1 false;
+  target_named = get_or cells 2 false;
+  target_present = get_or cells 3 false;
+}
+
+abbrev pub reference_answer : (cells : List Bool) → List ℕ
+reference_answer cells = reference_name (reference (reference_of cells))
+
+abbrev pub reference_section : Section
+reference_section = record {
+  name = [];
+  title = ascii "compared_kinds\tsource_named\ttarget_named\ttarget_present\treference";
+  columns = 4;
+  answer = reference_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ reference_section ]

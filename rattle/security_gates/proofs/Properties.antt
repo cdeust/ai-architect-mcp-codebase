@@ -1,0 +1,99 @@
+-- What the gates guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use ◌<◌
+from Rattle.row_rules.specs use Somewhere, count, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, over_is_more, somewhere_is_found, under_is_no_more
+from Rattle.security_gates.specs use
+    IsGrave, Touched, fails, findings, imports, is_critical, public_api_change, unresolved_imports,
+    unsafe_symbol
+from Rattle.security_gates.types use
+    Critical, LanguageNotChecked, Marks, MarksNotRecorded, Nothing, Surface
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
+
+-- Unsafe code is found where it is marked, and only there.
+pub unsafe_is_marked : (it : Marks)
+    → unsafe_symbol it ≡ Critical
+    → (it.language_checked ≡ true) × (it.marks_recorded ≡ true) × (it.callable ≡ true)
+      × (it.marked_unsafe ≡ true)
+unsafe_is_marked it is = grind_qf
+
+pub marked_is_unsafe : (it : Marks)
+    → it.language_checked ≡ true
+    → it.marks_recorded ≡ true
+    → it.callable ≡ true
+    → it.marked_unsafe ≡ true
+    → unsafe_symbol it ≡ Critical
+marked_is_unsafe it checked recorded callable marked = grind_qf
+
+-- A gate that finds nothing did look.
+pub nothing_unsafe_was_checked : (it : Marks)
+    → unsafe_symbol it ≡ Nothing
+    → (it.language_checked ≡ true) × (it.marks_recorded ≡ true) × (it.callable ≡ true)
+      × (it.marked_unsafe ≡ false)
+nothing_unsafe_was_checked it is = grind_qf
+
+-- What a gate leaves unread changes nothing.
+pub unchecked_whatever_the_marks : (it : Marks)
+    → it.language_checked ≡ false
+    → unsafe_symbol it ≡ LanguageNotChecked
+unchecked_whatever_the_marks it unchecked = grind_qf
+
+pub unrecorded_whatever_the_marks : (it : Marks)
+    → it.language_checked ≡ true
+    → it.marks_recorded ≡ false
+    → unsafe_symbol it ≡ MarksNotRecorded
+unrecorded_whatever_the_marks it checked unrecorded = grind_qf
+
+pub not_public_wherever_it_is : (it : Surface)
+    → it.declared_pub ≡ false
+    → public_api_change it ≡ Nothing
+not_public_wherever_it_is it hidden = grind_qf
+
+-- No open import is nothing, one is a warning, and more are critical.
+pub critical_imports_are_open : (file_known : Bool) (open_imports : List Bool)
+    → unresolved_imports (imports file_known open_imports) ≡ Critical
+    → (file_known ≡ true) × (1 < count open_imports)
+critical_imports_are_open file_known open_imports is = grind_qf (over_is_more 1 open_imports)
+
+pub open_imports_are_critical : (file_known : Bool) (open_imports : List Bool)
+    → file_known ≡ true
+    → 1 < count open_imports
+    → unresolved_imports (imports file_known open_imports) ≡ Critical
+open_imports_are_critical file_known open_imports known more =
+    grind_qf (under_is_no_more 1 open_imports)
+
+pub no_finding_is_no_open_import : (open_imports : List Bool)
+    → unresolved_imports (imports true open_imports) ≡ Nothing
+    → count open_imports ≡ 0
+no_finding_is_no_open_import open_imports is =
+    grind_qf (under_is_no_more 0 open_imports, under_is_no_more 1 open_imports)
+
+-- The gates fail on a symbol exactly when it has one of the three grave findings.
+pub failing_is_grave : (it : Touched) → fails it ≡ true → IsGrave it
+failing_is_grave it failing =
+    by_found it.input.found refl (found_somewhere is_critical (findings it) failing) where
+  by_found : (found : Bool)
+      → it.input.found ≡ found
+      → Somewhere is_critical (findings it)
+      → IsGrave it
+  by_found false absent somewhere = grind_qf (critical_imports_are_open it.file_known it.open_imports)
+  by_found true is somewhere = grind_qf (critical_imports_are_open it.file_known it.open_imports)
+
+pub grave_fails : (it : Touched) → IsGrave it → fails it ≡ true
+grave_fails it grave =
+    somewhere_is_found is_critical (findings it) somewhere where
+  somewhere : Somewhere is_critical (findings it)
+  somewhere = grind_qf (open_imports_are_critical it.file_known it.open_imports)
+
+-- The fact, over any number of symbols: the gates fail exactly when they fail on some symbol.
+pub found_is_some_symbol : (symbols : List Touched)
+    → is_over 0 (each fails symbols) ≡ true
+    → Somewhere fails symbols
+found_is_some_symbol = found_somewhere fails
+
+pub some_symbol_is_found : (symbols : List Touched)
+    → Somewhere fails symbols
+    → is_over 0 (each fails symbols) ≡ true
+some_symbol_is_found = somewhere_is_found fails

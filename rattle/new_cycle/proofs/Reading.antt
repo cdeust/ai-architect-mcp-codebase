@@ -1,0 +1,65 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.new_cycle.specs use
+    cycle, cycle_cells, cycle_name, cycle_of, cycle_section, direction_name, edge, edge_cells,
+    edge_of, edge_section, link_name, node, node_cells, node_of, node_section, table
+from Rattle.new_cycle.types use
+    Component, Cycle, Direction, Down, Ends, Joined, Known, Link, Loose, New, Open, Place,
+    SelfEdge, Within, Wrong
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+direction_name_fits : (it : Direction) → is_in_line (direction_name it) ≡ true
+direction_name_fits Within = refl
+direction_name_fits Down = refl
+direction_name_fits Wrong = refl
+
+link_name_fits : (it : Link) → is_in_line (link_name it) ≡ true
+link_name_fits Joined = refl
+link_name_fits Loose = refl
+
+cycle_name_fits : (it : Cycle) → is_in_line (cycle_name it) ≡ true
+cycle_name_fits Open = refl
+cycle_name_fits SelfEdge = refl
+cycle_name_fits Known = refl
+cycle_name_fits New = refl
+
+edge_fits : Fits edge_section
+edge_fits = (refl, refl, refl, λ (cells : List Bool). direction_name_fits (edge (edge_of cells)))
+
+node_fits : Fits node_section
+node_fits = (refl, refl, refl, λ (cells : List Bool). link_name_fits (node (node_of cells)))
+
+cycle_fits : Fits cycle_section
+cycle_fits = (refl, refl, refl, λ (cells : List Bool). cycle_name_fits (cycle (cycle_of cells)))
+
+pub reads_edge : (it : Ends)
+    → read edge_section.name (edge_cells it) table ≡ some (direction_name (edge it))
+reads_edge it =
+    reads_back [] edge_section [ node_section, cycle_section ] (edge_cells it) tt edge_fits refl
+
+pub reads_node : (it : Place)
+    → read node_section.name (node_cells it) table ≡ some (link_name (node it))
+reads_node it =
+    reads_back
+      [ edge_section ]
+      node_section
+      [ cycle_section ]
+      (node_cells it)
+      ((refl, edge_fits), tt)
+      node_fits refl
+
+pub reads_cycle : (it : Component)
+    → read cycle_section.name (cycle_cells it) table ≡ some (cycle_name (cycle it))
+reads_cycle it =
+    reads_back
+      [ edge_section, node_section ]
+      cycle_section
+      []
+      (cycle_cells it)
+      ((refl, edge_fits), ((refl, node_fits), tt))
+      cycle_fits refl

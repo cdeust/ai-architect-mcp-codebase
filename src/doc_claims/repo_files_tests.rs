@@ -1,4 +1,5 @@
 use super::*;
+use crate::decisions::doc_claims::Anchor;
 
 fn repo() -> tempfile::TempDir {
     let tmp = tempfile::tempdir().expect("tmp");
@@ -66,23 +67,23 @@ fn a_missing_file_is_reported_as_missing() {
 #[test]
 fn the_anchor_must_be_verbatim_on_the_named_line() {
     let content = "# t\n\nIt has 3 tests.\nsecond\n";
-    assert_eq!(anchor_holds(content, 3, "3 tests"), Ok(()));
-    assert_eq!(anchor_holds(content, 3, "It has 3 tests.\nsecond"), Ok(()));
-    assert_eq!(
-        anchor_holds(content, 2, "3 tests"),
-        Err("text_not_at_line".into())
-    );
-    assert_eq!(
-        anchor_holds(content, 3, "3  tests"),
-        Err("text_not_at_line".into())
-    );
-    assert!(anchor_holds(content, 0, "3 tests")
-        .unwrap_err()
-        .starts_with("line_out_of_range"));
-    assert!(anchor_holds(content, 9, "3 tests")
-        .unwrap_err()
-        .starts_with("line_out_of_range"));
-    assert_eq!(anchor_holds(content, 3, "  "), Err("text_empty".into()));
+    let answer = |line, text| {
+        let (place, lines) = look_at(content, line, text);
+        assert_eq!(lines, 4);
+        let place = Place {
+            kind_known: true,
+            ..place
+        };
+        place.decide().expect("a row")
+    };
+    assert_eq!(answer(3, "3 tests"), Anchor::Checked);
+    assert_eq!(answer(3, "It has 3 tests.\nsecond"), Anchor::Checked);
+    assert_eq!(answer(2, "3 tests"), Anchor::TextElsewhere);
+    assert_eq!(answer(3, "3  tests"), Anchor::TextElsewhere);
+    assert_eq!(answer(0, "3 tests"), Anchor::NoLine);
+    assert_eq!(answer(9, "3 tests"), Anchor::NoLine);
+    assert_eq!(answer(3, "  "), Anchor::NoText);
+    assert_eq!(answer(9, "  "), Anchor::NoText);
 }
 
 #[test]

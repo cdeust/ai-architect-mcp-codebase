@@ -1,0 +1,221 @@
+-- What counts as a copy of code.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.cloned.types use
+    Apart, Candidacy, Compared, Copies, Covered, Ends, Ignored, Inside, Limits, Meeting,
+    Nesting, Node, Outside, Report, Reported, Shared, Single
+from Rattle.row_rules.specs use each, is_over
+from native.Bool use eqb, ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- Which nodes are compared.
+abbrev pub candidate : Node → Candidacy
+candidate it = cond it.large_enough (cond it.whole_kind Compared Ignored) Ignored
+
+-- Two spans share code if each begins before the other ends.
+abbrev pub overlap : Ends → Meeting
+overlap it =
+    cond it.same_file
+      (cond it.first_begins_before_end (cond it.second_begins_before_end Shared Apart) Apart)
+      Apart
+
+-- A span lies in another if it passes neither end of it.
+abbrev pub inside : Limits → Nesting
+inside it =
+    cond it.same_file
+      (cond it.begins_too_early Outside (cond it.ends_too_late Outside Inside))
+      Outside
+
+-- A group is left out only if what is reported already has each of its copies.
+abbrev pub group : Copies → Report
+group it = cond it.several (cond it.some_outside Reported Covered) Single
+
+-- ---- Spans of code
+
+-- The code of `file` from `start` until before `end`.
+pub record Span : Type 0 where
+  pub file : ℕ
+  pub start : ℕ
+  pub end : ℕ
+
+abbrev pub IsIn : Span → (file at : ℕ) → Type 0
+IsIn it file at = (it.file ≡ file) × (it.start ≤ at) × (at < it.end)
+
+abbrev pub ends : (first second : Span) → Ends
+ends first second = record {
+  same_file = eqb first.file second.file;
+  first_begins_before_end = ltb first.start second.end;
+  second_begins_before_end = ltb second.start first.end;
+}
+
+abbrev pub limits : (span other : Span) → Limits
+limits span other = record {
+  same_file = eqb span.file other.file;
+  begins_too_early = ltb span.start other.start;
+  ends_too_late = ltb other.end span.end;
+}
+
+abbrev pub is_inside : Nesting → Bool
+is_inside Inside = true
+is_inside Outside = false
+
+-- ---- The copies of one shape, in the order of the source
+
+-- Those that share no code with the one kept before them.
+abbrev pub keep_after : (last : Span) → List Span → List Span
+keep_after _ [] = []
+keep_after last (span ∷ later) =
+    elim (overlap (ends last span)) [
+        Shared ↦ keep_after last later
+      | Apart ↦ span ∷ keep_after span later
+      ]
+
+abbrev pub keep : List Span → List Span
+keep [] = []
+keep (first ∷ later) = first ∷ keep_after first later
+
+-- `second` has code, and begins no earlier than `first`.
+abbrev pub Follows : (first second : Span) → Type 0
+Follows first second =
+    (second.start < second.end)
+    × ((first.file < second.file) ⊎ ((first.file ≡ second.file) × (first.start ≤ second.start)))
+
+abbrev pub InOrder : (first : Span) → List Span → Type 0
+InOrder _ [] = Unit {0}
+InOrder first (second ∷ later) = Follows first second × InOrder second later
+
+-- ---- Groups, from the largest shape to the smallest
+
+abbrev pub is_outside : (reported : List Span) → Span → Bool
+is_outside reported span =
+    cond (is_over 0 (each (λ other. is_inside (inside (limits span other))) reported)) false true
+
+-- `group` has the copies of one shape that are kept.
+abbrev pub copies : (reported group : List Span) → Copies
+copies reported group = record {
+  several = is_over 1 (each (λ _. true) group);
+  some_outside = is_over 0 (each (is_outside reported) group);
+}
+
+abbrev pub has_several : List Span → Bool
+has_several group = is_over 1 (each (λ _. true) group)
+
+-- Whether anything is reported.
+abbrev pub reports : (reported : List Span) → (groups : List (List Span)) → Bool
+reports _ [] = false
+reports reported (first ∷ later) =
+    elim (group (copies reported first)) [
+        Reported ↦ true
+      | Covered ↦ reports reported later
+      | Single ↦ reports reported later
+      ]
+
+-- ---- The table
+
+abbrev pub candidacy_name : Candidacy → List ℕ
+candidacy_name Compared = ascii "compared"
+candidacy_name Ignored = ascii "ignored"
+
+abbrev pub meeting_name : Meeting → List ℕ
+meeting_name Shared = ascii "shared"
+meeting_name Apart = ascii "apart"
+
+abbrev pub nesting_name : Nesting → List ℕ
+nesting_name Inside = ascii "inside"
+nesting_name Outside = ascii "outside"
+
+abbrev pub report_name : Report → List ℕ
+report_name Reported = ascii "reported"
+report_name Covered = ascii "covered"
+report_name Single = ascii "single"
+
+abbrev pub candidate_cells : Node → List Bool
+candidate_cells it = [ it.large_enough, it.whole_kind ]
+
+abbrev pub candidate_of : (cells : List Bool) → Node
+candidate_of cells = record {
+  large_enough = get_or cells 0 false;
+  whole_kind = get_or cells 1 false;
+}
+
+abbrev pub candidate_answer : (cells : List Bool) → List ℕ
+candidate_answer cells = candidacy_name (candidate (candidate_of cells))
+
+abbrev pub candidate_section : Section
+candidate_section = record {
+  name = ascii "candidate\t";
+  title = ascii "large_enough\twhole_kind\tcandidacy";
+  columns = 2;
+  answer = candidate_answer;
+}
+
+abbrev pub overlap_cells : Ends → List Bool
+overlap_cells it = [ it.same_file, it.first_begins_before_end, it.second_begins_before_end ]
+
+abbrev pub overlap_of : (cells : List Bool) → Ends
+overlap_of cells = record {
+  same_file = get_or cells 0 false;
+  first_begins_before_end = get_or cells 1 false;
+  second_begins_before_end = get_or cells 2 false;
+}
+
+abbrev pub overlap_answer : (cells : List Bool) → List ℕ
+overlap_answer cells = meeting_name (overlap (overlap_of cells))
+
+abbrev pub overlap_section : Section
+overlap_section = record {
+  name = ascii "overlap\t";
+  title = ascii "same_file\tfirst_begins_before_end\tsecond_begins_before_end\tmeeting";
+  columns = 3;
+  answer = overlap_answer;
+}
+
+abbrev pub inside_cells : Limits → List Bool
+inside_cells it = [ it.same_file, it.begins_too_early, it.ends_too_late ]
+
+abbrev pub inside_of : (cells : List Bool) → Limits
+inside_of cells = record {
+  same_file = get_or cells 0 false;
+  begins_too_early = get_or cells 1 false;
+  ends_too_late = get_or cells 2 false;
+}
+
+abbrev pub inside_answer : (cells : List Bool) → List ℕ
+inside_answer cells = nesting_name (inside (inside_of cells))
+
+abbrev pub inside_section : Section
+inside_section = record {
+  name = ascii "inside\t";
+  title = ascii "same_file\tbegins_too_early\tends_too_late\tnesting";
+  columns = 3;
+  answer = inside_answer;
+}
+
+abbrev pub group_cells : Copies → List Bool
+group_cells it = [ it.several, it.some_outside ]
+
+abbrev pub group_of : (cells : List Bool) → Copies
+group_of cells = record {
+  several = get_or cells 0 false;
+  some_outside = get_or cells 1 false;
+}
+
+abbrev pub group_answer : (cells : List Bool) → List ℕ
+group_answer cells = report_name (group (group_of cells))
+
+abbrev pub group_section : Section
+group_section = record {
+  name = ascii "group\t";
+  title = ascii "several\tsome_outside\treport";
+  columns = 2;
+  answer = group_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ candidate_section, overlap_section, inside_section, group_section ]

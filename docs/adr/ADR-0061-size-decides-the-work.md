@@ -145,13 +145,18 @@ So the cause is gone, and every build takes the published library again, whose v
    of every test.
 2. **The integration tests are one program.** `tests/suite.rs` declares each file and refuses one that is not declared.
 3. **`unit` is divided by the size of the suite.** One job compiles; `scripts/unit_shards.py` counts the tests and gives
-   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,885 tests, five
+   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,904 tests, five
    runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the
    parts as one run, refuses a missing or doubled test, and holds the coverage to its floor.
+   Cargo does not start these programs, so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a
+   test graph reserved 8 TiB of addresses in place of 4 GiB, and two tests of the cache, side by side, used up the 128 TiB
+   of a process.
 4. **The jobs that do not depend on each other start together.** `regression`, `e2e`, `environment` and `install` wait for
    `contract` only. `merge` waits for all of them, as before.
 5. **A cache is written by `main` and read by the pull requests.** GitHub lets a pull request read the caches of `main` and
-   of itself only; before, each wrote its own and no other could read it.
+   of itself only; before, each wrote its own and no other could read it. A push to `main` writes it. The run that follows
+   a merge by the resolver is a `workflow_run`, which GitHub may let read the cache only (the source is in ADR-0062). Its
+   save is then a warning, and the jobs go on with the last cache a push wrote, or compile the dependencies again.
 6. **A release takes the binary that `main` tested.** `scripts/tested_binary.py` takes the artifact of the Pipeline run of
    the tagged commit, when that run is of this repository, on `main`, and its `environment` job for this system
    succeeded. It compares the archive with the digest GitHub gives. The run is named in the summary of the release. When
@@ -217,14 +222,14 @@ Other tools:
 | `detect_changes`, 10 files, 182 symbols | 20.5 s | 0.1 s |
 | `detect_changes`, 100 files, 2,452 symbols | 27.5 s, part of the impact | 0.4 s, all of it |
 | `detect_changes`, 793 files, 9,132 symbols | 41.7 s, 75 processes found | 3.0 s, 1,322 processes found |
-| `check_security_gates`, 1,000 symbols | 29.8 s, an answer of 1.9 MB | 18.3 s, pages |
+| `check_security_gates`, 1,000 symbols | 29.8 s, an answer of 1.9 MB | 0.2 s (ADR-0062), pages |
 | Index of a function with 200 statements of the same kind | 4.3 s | 1.1 s |
 | Index of a function with 1,000 of them (110 KB) | more than 100 s | 1.5 s |
 | Index of a function with 2,000 of them | not measured | 2.2 s |
 | Index of a file of 2,000 pairs of functions (828 KB) | 13.3 s | 5.3 s |
 
-`check_security_gates` still asks its questions one symbol at a time: linear, and slow. Its rules move to Rattle at the same
-time as this change, and that change reads the facts of all the symbols at once.
+With pages alone, `check_security_gates` took 18.3 s: it asked its questions one symbol at a time. ADR-0062, of the same
+change, reads the facts of all the symbols at once.
 
 Each correction has a test with an input past the old bound, which failed before. The ones that measure time compare the
 same work at two sizes: four times the input takes less than eight times the time.
@@ -237,12 +242,13 @@ the report read the five parts as one run with 94 % of the lines covered.
 ## What only a hosted run can prove
 
 - The published library of LadybugDB on `ubuntu-24.04-arm`: the experiment ran on x86-64.
-- The durations below, the reading of `main`'s cache by a pull request, the promotion of a binary, and the new start of a
-  job that had no machine.
+- The durations below, the reading of `main`'s cache by a pull request, whether the run after a merge may write it, the
+  promotion of a binary, and the new start of a job that had no machine.
 
 | Run | Measured before | Expected now | From which measured parts |
 | --- | --- | --- | --- |
 | Pipeline of a pull request | 15 to 60 min | 13 min | the longest of `unit` (build 5.7, a shard 4, report 1.5) and Windows (8.6 to 11.8), after `contract` |
+| The same, when an input of the proof changed (ADR-0062) | the proof of one program, 12.5 min in each run | not known: 32 min in a container that did other work too | the proof of ten programs, which runs beside `unit` |
 | Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
 | Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
 | Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |

@@ -1,0 +1,433 @@
+anchor	file_read	text_given	line_in_file	text_at_line	kind_known	anchor
+anchor	0	0	0	0	0	file_unread
+anchor	0	0	0	0	1	file_unread
+anchor	0	0	0	1	0	file_unread
+anchor	0	0	0	1	1	file_unread
+anchor	0	0	1	0	0	file_unread
+anchor	0	0	1	0	1	file_unread
+anchor	0	0	1	1	0	file_unread
+anchor	0	0	1	1	1	file_unread
+anchor	0	1	0	0	0	file_unread
+anchor	0	1	0	0	1	file_unread
+anchor	0	1	0	1	0	file_unread
+anchor	0	1	0	1	1	file_unread
+anchor	0	1	1	0	0	file_unread
+anchor	0	1	1	0	1	file_unread
+anchor	0	1	1	1	0	file_unread
+anchor	0	1	1	1	1	file_unread
+anchor	1	0	0	0	0	no_text
+anchor	1	0	0	0	1	no_text
+anchor	1	0	0	1	0	no_text
+anchor	1	0	0	1	1	no_text
+anchor	1	0	1	0	0	no_text
+anchor	1	0	1	0	1	no_text
+anchor	1	0	1	1	0	no_text
+anchor	1	0	1	1	1	no_text
+anchor	1	1	0	0	0	no_line
+anchor	1	1	0	0	1	no_line
+anchor	1	1	0	1	0	no_line
+anchor	1	1	0	1	1	no_line
+anchor	1	1	1	0	0	text_elsewhere
+anchor	1	1	1	0	1	text_elsewhere
+anchor	1	1	1	1	0	kind_unknown
+anchor	1	1	1	1	1	checked
+subject	given	some_match	several_match	subject
+subject	0	0	0	unnamed
+subject	0	0	1	unnamed
+subject	0	1	0	unnamed
+subject	0	1	1	unnamed
+subject	1	0	0	absent
+subject	1	0	1	ambiguous
+subject	1	1	0	one
+subject	1	1	1	ambiguous
+existence	in_graph	in_repository	undecidable	existence
+existence	0	0	0	not_found
+existence	0	0	1	undecided
+existence	0	1	0	exists
+existence	0	1	1	exists
+existence	1	0	0	exists
+existence	1	0	1	exists
+existence	1	1	0	exists
+existence	1	1	1	exists
+access	kind_has_access	language_read	bare_pub	restricted_pub	no_word	method	of_trait	access
+access	0	0	0	0	0	0	0	kind_silent
+access	0	0	0	0	0	0	1	kind_silent
+access	0	0	0	0	0	1	0	kind_silent
+access	0	0	0	0	0	1	1	kind_silent
+access	0	0	0	0	1	0	0	kind_silent
+access	0	0	0	0	1	0	1	kind_silent
+access	0	0	0	0	1	1	0	kind_silent
+access	0	0	0	0	1	1	1	kind_silent
+access	0	0	0	1	0	0	0	kind_silent
+access	0	0	0	1	0	0	1	kind_silent
+access	0	0	0	1	0	1	0	kind_silent
+access	0	0	0	1	0	1	1	kind_silent
+access	0	0	0	1	1	0	0	kind_silent
+access	0	0	0	1	1	0	1	kind_silent
+access	0	0	0	1	1	1	0	kind_silent
+access	0	0	0	1	1	1	1	kind_silent
+access	0	0	1	0	0	0	0	kind_silent
+access	0	0	1	0	0	0	1	kind_silent
+access	0	0	1	0	0	1	0	kind_silent
+access	0	0	1	0	0	1	1	kind_silent
+access	0	0	1	0	1	0	0	kind_silent
+access	0	0	1	0	1	0	1	kind_silent
+access	0	0	1	0	1	1	0	kind_silent
+access	0	0	1	0	1	1	1	kind_silent
+access	0	0	1	1	0	0	0	kind_silent
+access	0	0	1	1	0	0	1	kind_silent
+access	0	0	1	1	0	1	0	kind_silent
+access	0	0	1	1	0	1	1	kind_silent
+access	0	0	1	1	1	0	0	kind_silent
+access	0	0	1	1	1	0	1	kind_silent
+access	0	0	1	1	1	1	0	kind_silent
+access	0	0	1	1	1	1	1	kind_silent
+access	0	1	0	0	0	0	0	kind_silent
+access	0	1	0	0	0	0	1	kind_silent
+access	0	1	0	0	0	1	0	kind_silent
+access	0	1	0	0	0	1	1	kind_silent
+access	0	1	0	0	1	0	0	kind_silent
+access	0	1	0	0	1	0	1	kind_silent
+access	0	1	0	0	1	1	0	kind_silent
+access	0	1	0	0	1	1	1	kind_silent
+access	0	1	0	1	0	0	0	kind_silent
+access	0	1	0	1	0	0	1	kind_silent
+access	0	1	0	1	0	1	0	kind_silent
+access	0	1	0	1	0	1	1	kind_silent
+access	0	1	0	1	1	0	0	kind_silent
+access	0	1	0	1	1	0	1	kind_silent
+access	0	1	0	1	1	1	0	kind_silent
+access	0	1	0	1	1	1	1	kind_silent
+access	0	1	1	0	0	0	0	kind_silent
+access	0	1	1	0	0	0	1	kind_silent
+access	0	1	1	0	0	1	0	kind_silent
+access	0	1	1	0	0	1	1	kind_silent
+access	0	1	1	0	1	0	0	kind_silent
+access	0	1	1	0	1	0	1	kind_silent
+access	0	1	1	0	1	1	0	kind_silent
+access	0	1	1	0	1	1	1	kind_silent
+access	0	1	1	1	0	0	0	kind_silent
+access	0	1	1	1	0	0	1	kind_silent
+access	0	1	1	1	0	1	0	kind_silent
+access	0	1	1	1	0	1	1	kind_silent
+access	0	1	1	1	1	0	0	kind_silent
+access	0	1	1	1	1	0	1	kind_silent
+access	0	1	1	1	1	1	0	kind_silent
+access	0	1	1	1	1	1	1	kind_silent
+access	1	0	0	0	0	0	0	language_unread
+access	1	0	0	0	0	0	1	language_unread
+access	1	0	0	0	0	1	0	language_unread
+access	1	0	0	0	0	1	1	language_unread
+access	1	0	0	0	1	0	0	language_unread
+access	1	0	0	0	1	0	1	language_unread
+access	1	0	0	0	1	1	0	language_unread
+access	1	0	0	0	1	1	1	language_unread
+access	1	0	0	1	0	0	0	language_unread
+access	1	0	0	1	0	0	1	language_unread
+access	1	0	0	1	0	1	0	language_unread
+access	1	0	0	1	0	1	1	language_unread
+access	1	0	0	1	1	0	0	language_unread
+access	1	0	0	1	1	0	1	language_unread
+access	1	0	0	1	1	1	0	language_unread
+access	1	0	0	1	1	1	1	language_unread
+access	1	0	1	0	0	0	0	language_unread
+access	1	0	1	0	0	0	1	language_unread
+access	1	0	1	0	0	1	0	language_unread
+access	1	0	1	0	0	1	1	language_unread
+access	1	0	1	0	1	0	0	language_unread
+access	1	0	1	0	1	0	1	language_unread
+access	1	0	1	0	1	1	0	language_unread
+access	1	0	1	0	1	1	1	language_unread
+access	1	0	1	1	0	0	0	language_unread
+access	1	0	1	1	0	0	1	language_unread
+access	1	0	1	1	0	1	0	language_unread
+access	1	0	1	1	0	1	1	language_unread
+access	1	0	1	1	1	0	0	language_unread
+access	1	0	1	1	1	0	1	language_unread
+access	1	0	1	1	1	1	0	language_unread
+access	1	0	1	1	1	1	1	language_unread
+access	1	1	0	0	0	0	0	word_unknown
+access	1	1	0	0	0	0	1	word_unknown
+access	1	1	0	0	0	1	0	word_unknown
+access	1	1	0	0	0	1	1	word_unknown
+access	1	1	0	0	1	0	0	private
+access	1	1	0	0	1	0	1	private
+access	1	1	0	0	1	1	0	either_way
+access	1	1	0	0	1	1	1	of_trait
+access	1	1	0	1	0	0	0	restricted
+access	1	1	0	1	0	0	1	restricted
+access	1	1	0	1	0	1	0	restricted
+access	1	1	0	1	0	1	1	restricted
+access	1	1	0	1	1	0	0	restricted
+access	1	1	0	1	1	0	1	restricted
+access	1	1	0	1	1	1	0	restricted
+access	1	1	0	1	1	1	1	restricted
+access	1	1	1	0	0	0	0	public
+access	1	1	1	0	0	0	1	public
+access	1	1	1	0	0	1	0	public
+access	1	1	1	0	0	1	1	public
+access	1	1	1	0	1	0	0	public
+access	1	1	1	0	1	0	1	public
+access	1	1	1	0	1	1	0	public
+access	1	1	1	0	1	1	1	public
+access	1	1	1	1	0	0	0	public
+access	1	1	1	1	0	0	1	public
+access	1	1	1	1	0	1	0	public
+access	1	1	1	1	0	1	1	public
+access	1	1	1	1	1	0	0	public
+access	1	1	1	1	1	0	1	public
+access	1	1	1	1	1	1	0	public
+access	1	1	1	1	1	1	1	public
+is_public	some_public	some_not_public	some_unknown	ruling
+is_public	0	0	0	access_unknown
+is_public	0	0	1	access_unknown
+is_public	0	1	0	contradicted
+is_public	0	1	1	access_unknown
+is_public	1	0	0	supported
+is_public	1	0	1	access_unknown
+is_public	1	1	0	twins_disagree
+is_public	1	1	1	access_unknown
+file	rust_source	columns_recorded	in_graph	target_run	gated	source_read	compiled
+file	0	0	0	0	0	0	not_rust
+file	0	0	0	0	0	1	not_rust
+file	0	0	0	0	1	0	not_rust
+file	0	0	0	0	1	1	not_rust
+file	0	0	0	1	0	0	not_rust
+file	0	0	0	1	0	1	not_rust
+file	0	0	0	1	1	0	not_rust
+file	0	0	0	1	1	1	not_rust
+file	0	0	1	0	0	0	not_rust
+file	0	0	1	0	0	1	not_rust
+file	0	0	1	0	1	0	not_rust
+file	0	0	1	0	1	1	not_rust
+file	0	0	1	1	0	0	not_rust
+file	0	0	1	1	0	1	not_rust
+file	0	0	1	1	1	0	not_rust
+file	0	0	1	1	1	1	not_rust
+file	0	1	0	0	0	0	not_rust
+file	0	1	0	0	0	1	not_rust
+file	0	1	0	0	1	0	not_rust
+file	0	1	0	0	1	1	not_rust
+file	0	1	0	1	0	0	not_rust
+file	0	1	0	1	0	1	not_rust
+file	0	1	0	1	1	0	not_rust
+file	0	1	0	1	1	1	not_rust
+file	0	1	1	0	0	0	not_rust
+file	0	1	1	0	0	1	not_rust
+file	0	1	1	0	1	0	not_rust
+file	0	1	1	0	1	1	not_rust
+file	0	1	1	1	0	0	not_rust
+file	0	1	1	1	0	1	not_rust
+file	0	1	1	1	1	0	not_rust
+file	0	1	1	1	1	1	not_rust
+file	1	0	0	0	0	0	graph_too_old
+file	1	0	0	0	0	1	graph_too_old
+file	1	0	0	0	1	0	graph_too_old
+file	1	0	0	0	1	1	graph_too_old
+file	1	0	0	1	0	0	graph_too_old
+file	1	0	0	1	0	1	graph_too_old
+file	1	0	0	1	1	0	graph_too_old
+file	1	0	0	1	1	1	graph_too_old
+file	1	0	1	0	0	0	graph_too_old
+file	1	0	1	0	0	1	graph_too_old
+file	1	0	1	0	1	0	graph_too_old
+file	1	0	1	0	1	1	graph_too_old
+file	1	0	1	1	0	0	graph_too_old
+file	1	0	1	1	0	1	graph_too_old
+file	1	0	1	1	1	0	graph_too_old
+file	1	0	1	1	1	1	graph_too_old
+file	1	1	0	0	0	0	file_unknown
+file	1	1	0	0	0	1	file_unknown
+file	1	1	0	0	1	0	file_unknown
+file	1	1	0	0	1	1	file_unknown
+file	1	1	0	1	0	0	file_unknown
+file	1	1	0	1	0	1	file_unknown
+file	1	1	0	1	1	0	file_unknown
+file	1	1	0	1	1	1	file_unknown
+file	1	1	1	0	0	0	target_not_run
+file	1	1	1	0	0	1	target_not_run
+file	1	1	1	0	1	0	target_not_run
+file	1	1	1	0	1	1	target_not_run
+file	1	1	1	1	0	0	source_unread
+file	1	1	1	1	0	1	counted
+file	1	1	1	1	1	0	file_gated
+file	1	1	1	1	1	1	file_gated
+function	at_line	nested	conditional	gated	compiled
+function	0	0	0	0	not_at_line
+function	0	0	0	1	not_at_line
+function	0	0	1	0	not_at_line
+function	0	0	1	1	not_at_line
+function	0	1	0	0	not_at_line
+function	0	1	0	1	not_at_line
+function	0	1	1	0	not_at_line
+function	0	1	1	1	not_at_line
+function	1	0	0	0	counted
+function	1	0	0	1	gated
+function	1	0	1	0	conditional
+function	1	0	1	1	conditional
+function	1	1	0	0	nested
+function	1	1	0	1	nested
+function	1	1	1	0	nested
+function	1	1	1	1	nested
+count	at_least	below_surely_run	above_surely_run	below_declared	above_declared	ruling
+count	0	0	0	0	0	supported
+count	0	0	0	0	1	more_may_exist
+count	0	0	0	1	0	build_dependent
+count	0	0	0	1	1	more_may_exist
+count	0	0	1	0	0	build_dependent
+count	0	0	1	0	1	more_may_exist
+count	0	0	1	1	0	build_dependent
+count	0	0	1	1	1	more_may_exist
+count	0	1	0	0	0	contradicted
+count	0	1	0	0	1	contradicted
+count	0	1	0	1	0	contradicted
+count	0	1	0	1	1	contradicted
+count	0	1	1	0	0	contradicted
+count	0	1	1	0	1	contradicted
+count	0	1	1	1	0	contradicted
+count	0	1	1	1	1	contradicted
+count	1	0	0	0	0	supported
+count	1	0	0	0	1	supported
+count	1	0	0	1	0	supported
+count	1	0	0	1	1	supported
+count	1	0	1	0	0	build_dependent
+count	1	0	1	0	1	more_may_exist
+count	1	0	1	1	0	build_dependent
+count	1	0	1	1	1	more_may_exist
+count	1	1	0	0	0	supported
+count	1	1	0	0	1	supported
+count	1	1	0	1	0	supported
+count	1	1	0	1	1	supported
+count	1	1	1	0	0	build_dependent
+count	1	1	1	0	1	more_may_exist
+count	1	1	1	1	0	build_dependent
+count	1	1	1	1	1	more_may_exist
+variants	language_read	source_agrees	at_least	below_in_every_build	above_in_every_build	below_declared	above_declared	ruling
+variants	0	0	0	0	0	0	0	supported
+variants	0	0	0	0	0	0	1	unestablished
+variants	0	0	0	0	0	1	0	unestablished
+variants	0	0	0	0	0	1	1	unestablished
+variants	0	0	0	0	1	0	0	supported
+variants	0	0	0	0	1	0	1	unestablished
+variants	0	0	0	0	1	1	0	unestablished
+variants	0	0	0	0	1	1	1	unestablished
+variants	0	0	0	1	0	0	0	supported
+variants	0	0	0	1	0	0	1	unestablished
+variants	0	0	0	1	0	1	0	unestablished
+variants	0	0	0	1	0	1	1	unestablished
+variants	0	0	0	1	1	0	0	supported
+variants	0	0	0	1	1	0	1	unestablished
+variants	0	0	0	1	1	1	0	unestablished
+variants	0	0	0	1	1	1	1	unestablished
+variants	0	0	1	0	0	0	0	supported
+variants	0	0	1	0	0	0	1	unestablished
+variants	0	0	1	0	0	1	0	supported
+variants	0	0	1	0	0	1	1	unestablished
+variants	0	0	1	0	1	0	0	supported
+variants	0	0	1	0	1	0	1	unestablished
+variants	0	0	1	0	1	1	0	supported
+variants	0	0	1	0	1	1	1	unestablished
+variants	0	0	1	1	0	0	0	supported
+variants	0	0	1	1	0	0	1	unestablished
+variants	0	0	1	1	0	1	0	supported
+variants	0	0	1	1	0	1	1	unestablished
+variants	0	0	1	1	1	0	0	supported
+variants	0	0	1	1	1	0	1	unestablished
+variants	0	0	1	1	1	1	0	supported
+variants	0	0	1	1	1	1	1	unestablished
+variants	0	1	0	0	0	0	0	supported
+variants	0	1	0	0	0	0	1	unestablished
+variants	0	1	0	0	0	1	0	unestablished
+variants	0	1	0	0	0	1	1	unestablished
+variants	0	1	0	0	1	0	0	supported
+variants	0	1	0	0	1	0	1	unestablished
+variants	0	1	0	0	1	1	0	unestablished
+variants	0	1	0	0	1	1	1	unestablished
+variants	0	1	0	1	0	0	0	supported
+variants	0	1	0	1	0	0	1	unestablished
+variants	0	1	0	1	0	1	0	unestablished
+variants	0	1	0	1	0	1	1	unestablished
+variants	0	1	0	1	1	0	0	supported
+variants	0	1	0	1	1	0	1	unestablished
+variants	0	1	0	1	1	1	0	unestablished
+variants	0	1	0	1	1	1	1	unestablished
+variants	0	1	1	0	0	0	0	supported
+variants	0	1	1	0	0	0	1	unestablished
+variants	0	1	1	0	0	1	0	supported
+variants	0	1	1	0	0	1	1	unestablished
+variants	0	1	1	0	1	0	0	supported
+variants	0	1	1	0	1	0	1	unestablished
+variants	0	1	1	0	1	1	0	supported
+variants	0	1	1	0	1	1	1	unestablished
+variants	0	1	1	1	0	0	0	supported
+variants	0	1	1	1	0	0	1	unestablished
+variants	0	1	1	1	0	1	0	supported
+variants	0	1	1	1	0	1	1	unestablished
+variants	0	1	1	1	1	0	0	supported
+variants	0	1	1	1	1	0	1	unestablished
+variants	0	1	1	1	1	1	0	supported
+variants	0	1	1	1	1	1	1	unestablished
+variants	1	0	0	0	0	0	0	source_disagrees
+variants	1	0	0	0	0	0	1	source_disagrees
+variants	1	0	0	0	0	1	0	source_disagrees
+variants	1	0	0	0	0	1	1	source_disagrees
+variants	1	0	0	0	1	0	0	source_disagrees
+variants	1	0	0	0	1	0	1	source_disagrees
+variants	1	0	0	0	1	1	0	source_disagrees
+variants	1	0	0	0	1	1	1	source_disagrees
+variants	1	0	0	1	0	0	0	source_disagrees
+variants	1	0	0	1	0	0	1	source_disagrees
+variants	1	0	0	1	0	1	0	source_disagrees
+variants	1	0	0	1	0	1	1	source_disagrees
+variants	1	0	0	1	1	0	0	source_disagrees
+variants	1	0	0	1	1	0	1	source_disagrees
+variants	1	0	0	1	1	1	0	source_disagrees
+variants	1	0	0	1	1	1	1	source_disagrees
+variants	1	0	1	0	0	0	0	source_disagrees
+variants	1	0	1	0	0	0	1	source_disagrees
+variants	1	0	1	0	0	1	0	source_disagrees
+variants	1	0	1	0	0	1	1	source_disagrees
+variants	1	0	1	0	1	0	0	source_disagrees
+variants	1	0	1	0	1	0	1	source_disagrees
+variants	1	0	1	0	1	1	0	source_disagrees
+variants	1	0	1	0	1	1	1	source_disagrees
+variants	1	0	1	1	0	0	0	source_disagrees
+variants	1	0	1	1	0	0	1	source_disagrees
+variants	1	0	1	1	0	1	0	source_disagrees
+variants	1	0	1	1	0	1	1	source_disagrees
+variants	1	0	1	1	1	0	0	source_disagrees
+variants	1	0	1	1	1	0	1	source_disagrees
+variants	1	0	1	1	1	1	0	source_disagrees
+variants	1	0	1	1	1	1	1	source_disagrees
+variants	1	1	0	0	0	0	0	supported
+variants	1	1	0	0	0	0	1	contradicted
+variants	1	1	0	0	0	1	0	build_dependent
+variants	1	1	0	0	0	1	1	contradicted
+variants	1	1	0	0	1	0	0	build_dependent
+variants	1	1	0	0	1	0	1	contradicted
+variants	1	1	0	0	1	1	0	build_dependent
+variants	1	1	0	0	1	1	1	contradicted
+variants	1	1	0	1	0	0	0	contradicted
+variants	1	1	0	1	0	0	1	contradicted
+variants	1	1	0	1	0	1	0	contradicted
+variants	1	1	0	1	0	1	1	contradicted
+variants	1	1	0	1	1	0	0	contradicted
+variants	1	1	0	1	1	0	1	contradicted
+variants	1	1	0	1	1	1	0	contradicted
+variants	1	1	0	1	1	1	1	contradicted
+variants	1	1	1	0	0	0	0	supported
+variants	1	1	1	0	0	0	1	contradicted
+variants	1	1	1	0	0	1	0	supported
+variants	1	1	1	0	0	1	1	contradicted
+variants	1	1	1	0	1	0	0	build_dependent
+variants	1	1	1	0	1	0	1	contradicted
+variants	1	1	1	0	1	1	0	build_dependent
+variants	1	1	1	0	1	1	1	contradicted
+variants	1	1	1	1	0	0	0	supported
+variants	1	1	1	1	0	0	1	contradicted
+variants	1	1	1	1	0	1	0	supported
+variants	1	1	1	1	0	1	1	contradicted
+variants	1	1	1	1	1	0	0	build_dependent
+variants	1	1	1	1	1	0	1	contradicted
+variants	1	1	1	1	1	1	0	build_dependent
+variants	1	1	1	1	1	1	1	contradicted

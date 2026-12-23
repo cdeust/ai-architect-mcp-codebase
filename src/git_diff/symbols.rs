@@ -23,8 +23,8 @@
 //   above `fn bar` reported `bar`. It now counts for a symbol only when that
 //   symbol spans the lines on both sides of it.
 //
-// Each label is read once per chunk of 64 paths (one `starts_with` query per
-// label and chunk), not once per file.
+// Each label is read once, whatever the number of files: the engine joins the
+// paths with the text that each id begins with.
 //
 // Lines that fall in no candidate, and queries that fail, are reported, so the
 // caller can refuse to call an incomplete answer `exact`.
@@ -32,7 +32,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::FileHunk;
-use crate::graph_store::{cypher_str, GraphStore};
+use crate::graph_store::{extended_names, first_segment, GraphStore};
 
 /// Symbol labels that carry a line range.
 const LABELS_WITH_LINES: &[&str] = &[
@@ -44,11 +44,6 @@ const LABELS_WITH_LINES: &[&str] = &[
     "Constant",
     "TypeAlias",
 ];
-
-/// Prefixes OR-ed into one `starts_with` query: one scan per label serves a
-/// whole chunk of files instead of one scan per file (the OR-of-prefixes
-/// shape of `indexer::incremental::edges`, chunked here to bound the query).
-const PREFIX_CHUNK: usize = 64;
 
 /// One symbol of a file with its line range.
 #[derive(Clone)]
@@ -63,14 +58,15 @@ pub(super) struct Candidate {
     pub(super) overlap: u64,
 }
 
-/// The symbols of every file a diff names, read once per chunk of paths.
+/// The symbols of every file a diff names, read once for all of them.
 pub(super) struct DiffSymbols {
     /// `File.id`s the graph holds among the diff's paths (`File.id` is the
     /// path: `indexer::persist::insert_file_node`).
     known_files: HashSet<String>,
-    /// Indexed Files whose path extends a diff path with `::` (`a.rs::b.rs`
-    /// next to `a.rs`): their symbols also match the `a.rs::` prefix and
-    /// must not be credited to `a.rs` (Codex security review of PR #482).
+    /// The other indexed Files whose path is the same up to its first `::`
+    /// (`a.rs::b.rs` next to `a.rs`): their symbols also match the `a.rs::`
+    /// prefix and must not be credited to `a.rs` (Codex security review of PR
+    /// #482).
     nested_files: HashSet<String>,
     by_file: HashMap<String, Vec<Candidate>>,
     /// Whether a graph query failed, so the candidates may be incomplete.
@@ -104,7 +100,7 @@ impl DiffSymbols {
     }
 
     /// Reads the Files at `paths` and every line-ranged symbol whose id starts
-    /// with `<File.id>::`, one query per label and chunk of paths.
+    /// with `<File.id>::`, one query per label.
     pub(super) fn load(store: &GraphStore, paths: &[&str]) -> Self {
         let mut loaded = DiffSymbols {
             known_files: HashSet::new(),
@@ -112,21 +108,11 @@ impl DiffSymbols {
             by_file: HashMap::new(),
             query_failed: false,
         };
-        let mut unique: Vec<&str> = paths.to_vec();
-        unique.sort_unstable();
-        unique.dedup();
-        for chunk in unique.chunks(PREFIX_CHUNK) {
-            loaded.load_files(store, chunk);
-            let known: Vec<&str> = chunk
-                .iter()
-                .copied()
-                .filter(|p| loaded.known_files.contains(*p))
-                .collect();
-            if !known.is_empty() {
-                for &label in LABELS_WITH_LINES {
-                    loaded.load_label(store, label, &known);
-                }
-            }
+        loaded.load_files(store, paths);
+        let known = loaded.known_files.iter();
+        let segments: BTreeSet<String> = known.map(|it| first_segment(it).to_string()).collect();
+        for &label in LABELS_WITH_LINES {
+            loaded.load_label(store, label, &segments);
         }
         // A scan has no order: without one here, the pages of `detect_changes` would repeat some symbols and miss
         // others (lbug hands the rows of a table over in a different order from one call to the next).
@@ -136,76 +122,61 @@ impl DiffSymbols {
         loaded
     }
 
-    fn load_files(&mut self, store: &GraphStore, chunk: &[&str]) {
-        let cond = or_of(chunk, |p| {
-            format!(
-                "f.id = {} OR starts_with(f.id, {})",
-                cypher_str(p),
-                cypher_str(&format!("{p}::"))
-            )
-        });
-        let Ok(qr) = store.execute_query(&format!("MATCH (f:File) WHERE {cond} RETURN f.id"))
-        else {
+    fn load_files(&mut self, store: &GraphStore, paths: &[&str]) {
+        let paths: HashSet<&str> = paths.iter().copied().collect();
+        let segments = paths.iter().map(|it| first_segment(it).to_string());
+        let reading = "(f:File) WHERE split_part(f.id, '::', 1) = name RETURN f.id";
+        let Ok(rows) = store.read_by_name(&segments.collect(), reading) else {
             self.query_failed = true;
             return;
         };
-        for id in qr.rows.into_iter().filter_map(|r| r.into_iter().next()) {
-            if chunk.contains(&id.as_str()) {
-                self.known_files.insert(id);
-            } else {
-                self.nested_files.insert(id);
-            }
-        }
+        let (known, nested) = rows
+            .into_iter()
+            .flatten()
+            .partition(|id| paths.contains(id.as_str()));
+        self.known_files = known;
+        self.nested_files = nested;
     }
 
-    fn load_label(&mut self, store: &GraphStore, label: &'static str, files: &[&str]) {
-        let cond = or_of(files, |f| {
-            format!("starts_with(n.id, {})", cypher_str(&format!("{f}::")))
-        });
-        let cypher = format!(
-            "MATCH (n:{label}) WHERE {cond} \
+    fn load_label(&mut self, store: &GraphStore, label: &'static str, segments: &BTreeSet<String>) {
+        let reading = format!(
+            "(n:{label}) WHERE split_part(n.id, '::', 1) = name \
              RETURN n.id, n.name, n.qualified_name, n.start_line, n.end_line"
         );
-        let Ok(qr) = store.execute_query(&cypher) else {
+        let Ok(rows) = store.read_by_name(segments, &reading) else {
             self.query_failed = true;
             return;
         };
-        for row in qr.rows {
+        for row in rows {
             let Ok([id, name, qualified_name, start, end]) = <[String; 5]>::try_from(row) else {
                 continue;
             };
-            let Some(file) = owning_file(files, &id) else {
+            let Some(file) = self.owning_file(&id).map(String::from) else {
                 continue;
             };
-            if self.owned_by_nested(file, &id) {
-                continue;
-            }
             let start: u64 = start.parse().unwrap_or(0);
             let end: u64 = end.parse().unwrap_or(0);
-            self.by_file
-                .entry(file.to_string())
-                .or_default()
-                .push(Candidate {
-                    id,
-                    name,
-                    qualified_name,
-                    label,
-                    start,
-                    end: end.max(start),
-                    overlap: 0,
-                });
+            self.by_file.entry(file).or_default().push(Candidate {
+                id,
+                name,
+                qualified_name,
+                label,
+                start,
+                end: end.max(start),
+                overlap: 0,
+            });
         }
     }
 
-    /// Whether a longer indexed File owns `id` (`a.rs::b.rs::f`, not
-    /// `a.rs`): each `::`-delimited prefix of the id longer than `file` is
-    /// looked up in a set, so the cost is linear in the id, not in the number
-    /// of nested Files (Codex security review of PR #482).
-    fn owned_by_nested(&self, file: &str, id: &str) -> bool {
-        !self.nested_files.is_empty()
-            && id
-                .match_indices("::")
-                .any(|(at, _)| at > file.len() && self.nested_files.contains(&id[..at]))
+    /// The File that owns `id`, if the diff names it: the longest indexed one
+    /// that `id` extends with `::` (`a.rs::b.rs` for `a.rs::b.rs::f`, not
+    /// `a.rs`). The cost is linear in the id, not in the number of Files
+    /// (Codex security review of PR #482).
+    fn owning_file<'a>(&self, id: &'a str) -> Option<&'a str> {
+        let is_indexed =
+            |it: &&str| self.known_files.contains(*it) || self.nested_files.contains(*it);
+        let owner = extended_names(id).rfind(is_indexed)?;
+        self.known_files.contains(owner).then_some(owner)
     }
 
     /// Attributes `hunk`'s added lines and pure removals to its file's
@@ -294,27 +265,6 @@ impl DiffSymbols {
             budget_exceeded,
         }
     }
-}
-
-/// `term(x)` for each of `items`, joined with ` OR `.
-fn or_of(items: &[&str], term: impl Fn(&str) -> String) -> String {
-    items
-        .iter()
-        .map(|i| term(i))
-        .collect::<Vec<_>>()
-        .join(" OR ")
-}
-
-/// The longest of `files` that `id` extends with `::`.
-fn owning_file<'f>(files: &[&'f str], id: &str) -> Option<&'f str> {
-    files
-        .iter()
-        .copied()
-        .filter(|f| {
-            id.strip_prefix(*f)
-                .is_some_and(|rest| rest.starts_with("::"))
-        })
-        .max_by_key(|f| f.len())
 }
 
 fn distinct(lines: &[u64]) -> Vec<u64> {

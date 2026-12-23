@@ -1,0 +1,122 @@
+-- Why it is enough to compare a span with one other, however many there are. Without this, the time to find copies
+-- would grow with the square of their number.
+
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Rattle.cloned.specs use Follows, InOrder, IsIn, Span, ends, inside, keep, keep_after, limits, overlap
+from Rattle.cloned.types use Apart, Inside, Meeting, Shared
+from native.Bool use eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- `second` begins no earlier than where `first` ends.
+abbrev pub IsAfter : (first second : Span) → Type 0
+IsAfter first second =
+    (first.file < second.file) ⊎ ((first.file ≡ second.file) × (first.end ≤ second.start))
+
+abbrev pub AllAfter : (first : Span) → List Span → Type 0
+AllAfter _ [] = Unit {0}
+AllAfter first (second ∷ later) = IsAfter first second × AllAfter first later
+
+abbrev pub EachAfter : List Span → Type 0
+EachAfter [] = Unit {0}
+EachAfter (first ∷ later) = AllAfter first later × EachAfter later
+
+pub after_has_nothing_in_common : (first second : Span) (file at : _)
+    → IsAfter first second
+    → IsIn first file at
+    → IsIn second file at
+    → ⊥
+after_has_nothing_in_common first second file at is_after in_first in_second = grind_qf
+
+apart_is_after : (first second : Span)
+    → Follows first second
+    → overlap (ends first second) ≡ Apart
+    → IsAfter first second
+apart_is_after first second follows apart =
+    grind_qf (eqb-eq-true_iff first.file second.file, ltb-eq-true_iff first.start second.end,
+      ltb-eq-true_iff second.start first.end)
+
+follows_then : (first second third : Span)
+    → Follows first second
+    → Follows second third
+    → Follows first third
+follows_then first second third before after = grind_qf
+
+after_then : (first second third : Span)
+    → IsAfter first second
+    → Follows second third
+    → IsAfter first third
+after_then first second third before after = grind_qf
+
+skip_one : (first second : Span) (later : List Span)
+    → InOrder first (second ∷ later)
+    → InOrder first later
+skip_one first second [] _ = tt
+skip_one first second (third ∷ later) (before, order) =
+    (follows_then first second third before order.0, order.1)
+
+-- What `keep_after` gives when the next one is `span`.
+abbrev kept : (last span : Span) → List Span → Meeting → List Span
+kept last span later meeting =
+    elim meeting [ Shared ↦ keep_after last later | Apart ↦ span ∷ keep_after span later ]
+
+-- Whatever is after the last one that is kept is after each of those that were kept before it.
+all_after : (first last : Span) (later : List Span)
+    → InOrder last later
+    → ((span : Span) → Follows last span → overlap (ends last span) ≡ Apart → IsAfter first span)
+    → AllAfter first (keep_after last later)
+all_after first last [] _ _ = tt
+all_after first last (span ∷ later) order is_after =
+    by_meeting (overlap (ends last span)) refl
+      (all_after first last later (skip_one last span later order) is_after)
+      (all_after first span later order.1) where
+  by_meeting : (meeting : Meeting)
+      → overlap (ends last span) ≡ meeting
+      → AllAfter first (keep_after last later)
+      → (((next : Span) → Follows span next → overlap (ends span next) ≡ Apart → IsAfter first next)
+        → AllAfter first (keep_after span later))
+      → AllAfter first (keep_after last (span ∷ later))
+  by_meeting Shared is same _ =
+      subst (λ it. AllAfter first (kept last span later it)) (sym is) same
+  by_meeting Apart is _ next =
+      let here = is_after span order.0 is in
+      subst (λ it. AllAfter first (kept last span later it)) (sym is)
+        (here, next (λ third follows _. after_then first span third here follows))
+
+each_after : (last : Span) (later : List Span)
+    → InOrder last later
+    → EachAfter (keep_after last later)
+each_after last [] _ = tt
+each_after last (span ∷ later) order =
+    by_meeting (overlap (ends last span)) refl
+      (each_after last later (skip_one last span later order))
+      (all_after span span later order.1 (apart_is_after span), each_after span later order.1) where
+  by_meeting : (meeting : Meeting)
+      → overlap (ends last span) ≡ meeting
+      → EachAfter (keep_after last later)
+      → EachAfter (span ∷ keep_after span later)
+      → EachAfter (keep_after last (span ∷ later))
+  by_meeting Shared is same _ = subst (λ it. EachAfter (kept last span later it)) (sym is) same
+  by_meeting Apart is _ next = subst (λ it. EachAfter (kept last span later it)) (sym is) next
+
+-- The copies that are kept have no code in common, though each is compared only with the one kept before it.
+pub kept_are_apart : (first : Span) (later : List Span)
+    → InOrder first later
+    → EachAfter (keep (first ∷ later))
+kept_are_apart first later order =
+    (all_after first first later order (apart_is_after first), each_after first later order)
+
+-- Of spans that have no code in common, only the last that begins no later than `span` can have all of it.
+pub only_the_nearest_can_have_it : (span nearest other : Span)
+    → span.start < span.end
+    → nearest.start < nearest.end
+    → nearest.file ≡ span.file
+    → nearest.start ≤ span.start
+    → other.start ≤ nearest.start
+    → inside (limits span other) ≡ Inside
+    → overlap (ends nearest other) ≡ Shared
+only_the_nearest_can_have_it span nearest other some has_code same begins before is =
+    grind_qf (eqb-eq-true_iff span.file other.file, ltb-eq-false_iff span.start other.start,
+      ltb-eq-false_iff other.end span.end, eqb-eq-true_iff nearest.file other.file,
+      ltb-eq-true_iff nearest.start other.end, ltb-eq-true_iff other.start nearest.end)

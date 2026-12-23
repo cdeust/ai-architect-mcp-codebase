@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub mod body_kind;
+mod by_name;
 pub mod callsite_reasons;
 mod cfg_active;
 mod cfg_twins;
@@ -43,6 +44,7 @@ mod schema;
 pub mod seal;
 mod serialize;
 mod writes;
+pub(crate) use by_name::{extended_names, first_segment};
 pub(crate) use cfg_active::cfg_gates_in;
 pub use cfg_active::{
     FileCfg, TwinRow, CFG_ACTIVE, CFG_INACTIVE, CFG_UNKNOWN, RESOLUTION_CFG_SELECTED,
@@ -172,6 +174,8 @@ pub struct GraphStore {
     // which regressed the bulk-insert loop this cache exists for from zero
     // allocations after the first chunk to one alloc/dealloc pair per chunk.
     stmt_cache: RefCell<HashMap<String, Option<PreparedStatement>>>,
+    #[cfg(test)]
+    query_count: by_name::QueryCount,
     conn: Connection<'static>,
     // Safety: `_db` is heap-allocated via lbug's C++ bridge (UniquePtr).
     // `Connection` borrows `Database` through a raw pointer on the C++ side,
@@ -264,6 +268,8 @@ impl GraphStore {
         };
         Ok(GraphStore {
             stmt_cache: RefCell::new(HashMap::new()),
+            #[cfg(test)]
+            query_count: Default::default(),
             conn,
             _db: db,
         })
@@ -315,6 +321,8 @@ impl GraphStore {
         // Take / use / return, so no borrow of the cache is alive across
         // `execute` + `drain_result`. See `take_cached_stmt` for why a scoped
         // block cannot achieve this.
+        #[cfg(test)]
+        self.query_count.add_one();
         let mut stmt = self.take_cached_stmt(cypher)?;
         let outcome = match self.conn.execute(&mut stmt, params) {
             Ok(mut result) => drain_result(&mut result),
@@ -350,6 +358,8 @@ impl GraphStore {
     }
 
     fn run(&self, cypher: &str) -> Result<lbug::QueryResult<'_>, String> {
+        #[cfg(test)]
+        self.query_count.add_one();
         self.conn
             .query(cypher)
             .map_err(|e| format!("query failed [{cypher}]: {e}"))

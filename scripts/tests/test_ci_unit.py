@@ -26,6 +26,7 @@ import os, sys
 tests = {tests!r}
 if "--list" in sys.argv:
     print("".join(name + ": test\\n" for name in tests)); sys.exit()
+print("configured", os.environ["FROM_CARGO"])
 ran = sys.argv[2:] if sys.argv[1:2] == ["--exact"] else tests
 assert set(ran) <= set(tests), ran
 failed = [name for name in ran if name == os.environ.get("BREAKS")]
@@ -100,6 +101,16 @@ class DivisionTests(unittest.TestCase):
             unit_shards.plan("", lambda program: "")
 
 
+class VariablesTests(unittest.TestCase):
+    def test_the_bound_on_the_addresses_of_a_test_graph_is_among_them(self):
+        found = unit_shards.cargo_variables(unit_shards.CONFIGURATION.read_text(encoding="utf-8"))
+        self.assertIn("AP_LBUG_TEST_MAX_DB_SIZE", found)
+
+    def test_a_form_that_is_not_read_is_refused_by_name(self):
+        with self.assertRaisesRegex(SystemExit, "unlike FORCED$"):
+            unit_shards.cargo_variables('[env]\nPLAIN = "1"\nFORCED = { value = "2", force = true }\n')
+
+
 class StageTests(unittest.TestCase):
     """The stage as the workflow runs it: one build, the shards on other machines, one report."""
 
@@ -147,6 +158,8 @@ class StageTests(unittest.TestCase):
         """A checkout on a machine of its own."""
         checkout = self.base / name
         (checkout / "scripts").mkdir(parents=True)
+        (checkout / ".cargo").mkdir()
+        (checkout / ".cargo" / "config.toml").write_text('[env]\nFROM_CARGO = "4096"\n')
         for script in ("ci_unit.sh", "unit_shards.py"):
             shutil.copy(ROOT / "scripts" / script, checkout / "scripts" / script)
         (checkout / "scripts" / "check_doc_claims.py").write_text("import sys\nprint('claims', *sys.argv[1:])\n")
@@ -210,6 +223,13 @@ class StageTests(unittest.TestCase):
         # The report compiles nothing: it had the programs.
         after = (self.base / "tools.log").read_text().rsplit("llvm-tools-preview", 1)[1]
         self.assertNotIn("cargo test", after)
+
+    def test_each_program_has_the_variables_of_cargos_configuration_unless_one_is_already_set(self):
+        parts, _ = self.on_shards()
+        checkout, _ = self.report(parts)
+        self.assertEqual((checkout / "test-output.log").read_text().count("configured 4096\n"), 6)
+        alone = self.stage(self.builder, FROM_CARGO="1")
+        self.assertEqual(alone.stdout.count("configured 1\n"), 2)
 
     def test_a_failing_test_fails_its_shard_and_its_result_is_kept(self):
         parts, codes = self.on_shards(BREAKS="integration::case_7")

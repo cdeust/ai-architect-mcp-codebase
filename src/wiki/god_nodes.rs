@@ -35,6 +35,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::decisions::god_node::{Page as Answer, Symbol as Measured};
 use crate::graph_store::{GraphStore, REL_TABLES};
 
 use super::communities::{
@@ -133,7 +134,7 @@ pub fn god_node_pages(store: &GraphStore) -> Result<GodNodePages, String> {
             unanchored_edges: 0,
         });
     };
-    let (mut pages, unanchored_members) = pages_beyond(&fence, &degree, &members);
+    let (mut pages, unanchored_members) = pages_beyond(&fence, &degree, &members)?;
     let unanchored_edges = attach_edges(&edges, &members, &mut pages);
     Ok(GodNodePages {
         pages: pages.into_values().collect(),
@@ -161,17 +162,24 @@ fn pages_beyond<'a>(
     fence: &Fence,
     degree: &BTreeMap<&'a str, u64>,
     members: &Members,
-) -> (BTreeMap<&'a str, Page>, Vec<String>) {
+) -> Result<(BTreeMap<&'a str, Page>, Vec<String>), String> {
     let mut pages = BTreeMap::new();
     let mut unanchored = Vec::new();
     for (&id, &d) in degree {
-        if !fence.exceeds(d) {
-            continue;
-        }
         let member = &members[id];
-        let Some(location) = member.location.clone() else {
-            unanchored.push(id.to_owned());
-            continue;
+        let measured = Measured {
+            beyond_fence: fence.exceeds(d),
+            located: member.location.is_some(),
+            // One graph is read here: `codebase_verify` compares two.
+            had_page: false,
+        };
+        let location = match (measured.decide()?, member.location.clone()) {
+            (Answer::Ordinary, _) => continue,
+            (Answer::New | Answer::Known, Some(location)) => location,
+            (Answer::New | Answer::Known | Answer::Unanchored, _) => {
+                unanchored.push(id.to_owned());
+                continue;
+            }
         };
         let mut page = Page::new(PageKind::GodNode, id, member.name.clone());
         page.members.push(Symbol {
@@ -182,7 +190,7 @@ fn pages_beyond<'a>(
         });
         pages.insert(id, page);
     }
-    (pages, unanchored)
+    Ok((pages, unanchored))
 }
 
 /// Put every edge incident to a god node on its page, anchored at the

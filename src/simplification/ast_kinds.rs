@@ -68,12 +68,41 @@ pub(super) fn is_flat_branch(kind: &str) -> bool {
             | "type_case"
             | "default_case"
             | "case_statement"
+            | "switch_label"
             | "case_clause"
             | "communication_case"
             | "when_entry"
             | "when"
             | "in_clause"
             | "rescue"
+    )
+}
+
+/// Whether a node is a word of the one above it, and no construct. Swift's
+/// `else` has a name, and is a word all the same. After an `if` it counts,
+/// but a `guard` has no other branch than its `else`.
+pub(super) fn is_word(node: Node, above: &str) -> bool {
+    !node.is_named() || (node.kind(), above) == ("else", "guard_statement")
+}
+
+/// Whether a keyword is a branch of its own. In a syntax tree the word `if` is
+/// a node below that of its statement, which counts already. These are the
+/// places where no node of the lists above stands for the branch.
+// source: the rules that hold these words in the `src/grammar.json` of each
+// tree-sitter grammar of Cargo.lock, read on 23 December 2026.
+pub(super) fn is_lone_branch(keyword: &str, above: &str) -> bool {
+    matches!(
+        (keyword, above),
+        ("else", "if_statement" | "if_expression" | "let_declaration")
+            | (
+                "if",
+                "if_clause" | "if_guard" | "match_pattern" | "token_tree"
+            )
+            | ("unless", "unless_guard")
+            | ("for", "for_in_clause" | "token_tree")
+            | ("while", "token_tree")
+            | ("when", "guard")
+            | ("rescue", "rescue_modifier")
     )
 }
 

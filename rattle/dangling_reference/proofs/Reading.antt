@@ -1,0 +1,26 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.dangling_reference.specs use
+    reference, reference_cells, reference_name, reference_of, reference_section, table
+from Rattle.dangling_reference.types use Dangling, Edge, Ignored, Reference, Whole
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+reference_name_fits : (it : Reference) → is_in_line (reference_name it) ≡ true
+reference_name_fits Ignored = refl
+reference_name_fits Whole = refl
+reference_name_fits Dangling = refl
+
+reference_fits : Fits reference_section
+reference_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reference_name_fits (reference (reference_of cells)))
+
+pub reads_reference : (it : Edge)
+    → read reference_section.name (reference_cells it) table ≡ some (reference_name (reference it))
+reads_reference it =
+    reads_back [] reference_section [] (reference_cells it) tt reference_fits refl

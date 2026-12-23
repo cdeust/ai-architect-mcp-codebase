@@ -132,11 +132,7 @@ fn claim_file_path(token: &str) -> Option<&str> {
 //      the file was pruned (dependency scope), excluded by a language
 //      filter, or simply never walked. Same observable effect: unverifiable.
 // Distinguished only in the message text; both return Some(reason).
-pub(crate) fn unverifiable_reason(store: &GraphStore, token: &str) -> Option<String> {
-    missing_file(token, &files_held(store, &[token]))
-}
-
-/// [`unverifiable_reason`] of each token, in one read of the graph.
+/// Why each token can't be verified, if it can't, in one read of the graph.
 pub(crate) fn unverifiable_reasons(store: &GraphStore, tokens: &[&str]) -> Vec<Option<String>> {
     let files = files_held(store, tokens);
     let reasons = tokens.iter().map(|token| missing_file(token, &files));

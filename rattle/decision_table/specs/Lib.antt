@@ -1,0 +1,135 @@
+-- The text of a decision table, how it is read back, and what printing it may do.
+
+pub mod Lemmas
+
+from Prim.Native.Char use code
+from Prim.Native.Nat use suc, zero, ℕ
+use Prim.Native.String as String
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange, bytes_out, count_of, is_transfer
+from RattleLanguage.Options use all
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- The bytes of a text in ASCII.
+abbrev pub ascii : String.String → List ℕ
+ascii String.[] = []
+ascii (letter String.∷ rest) = code letter ∷ ascii rest
+
+abbrev pub line_feed : ℕ
+line_feed = 10
+
+-- ---- The tables
+
+-- A decision, and what its table is called.
+pub record Section : Type 0 where
+  -- What each line begins with, a tab at its end. It is empty if the text has no other table.
+  pub name : List ℕ
+  -- The rest of the first line: the names of the cells, then the name of the answer.
+  pub title : List ℕ
+  -- How many cells it reads.
+  pub columns : ℕ
+  pub answer : List Bool → List ℕ
+
+-- `0` and a tab for no, `1` and a tab for yes.
+abbrev pub cells_text : List Bool → List ℕ
+cells_text [] = []
+cells_text (cell ∷ rest) = cond cell b'1' b'0' ∷ b'\t' ∷ cells_text rest
+
+-- The lines of every combination that begins with these cells: `left` more cells, with no before yes.
+abbrev pub rows :
+    (name : List ℕ) (answer : List Bool → List ℕ) (cells : List Bool) (left : ℕ) → List ℕ
+rows name answer cells zero = name ++ (cells_text cells ++ (answer cells ++ [ line_feed ]))
+rows name answer cells (suc left) =
+    rows name answer (cells ++ [ false ]) left ++ rows name answer (cells ++ [ true ]) left
+
+-- Shut, since it is long: a proof opens it only where it reads the rows.
+unfoldable pub table : Section → List ℕ
+table it = it.name ++ (it.title ++ (line_feed ∷ rows it.name it.answer [] it.columns))
+
+abbrev pub tables : List Section → List ℕ
+tables [] = []
+tables (first ∷ later) = table first ++ tables later
+
+-- ---- The reader
+
+-- A byte more at the front of the first line.
+abbrev pub onto_first : ℕ → List (List ℕ) → List (List ℕ)
+onto_first byte [] = [ [ byte ] ]
+onto_first byte (first ∷ later) = (byte ∷ first) ∷ later
+
+-- The lines of a text. A line feed at the end begins no line, as in Rust's `str::lines`.
+abbrev pub lines : List ℕ → List (List ℕ)
+lines [] = []
+lines (byte ∷ rest) = cond (eqb byte line_feed) ([] ∷ lines rest) (onto_first byte (lines rest))
+
+-- What follows this beginning, if the line has it: Rust's `str::strip_prefix`.
+abbrev pub after : (beginning line : List ℕ) → Option (List ℕ)
+after [] line = some line
+after (_ ∷ _) [] = none
+after (byte ∷ beginning) (first ∷ line) = cond (eqb byte first) (after beginning line) none
+
+abbrev pub or_else : Option (List ℕ) → Option (List ℕ) → Option (List ℕ)
+or_else (some found) _ = some found
+or_else none later = later
+
+abbrev pub first_after : (beginning : List ℕ) → List (List ℕ) → Option (List ℕ)
+first_after _ [] = none
+first_after beginning (line ∷ later) = or_else (after beginning line) (first_after beginning later)
+
+-- The rest of the first line that begins with this name and these cells: the rule of the server's reader.
+abbrev pub read : (name : List ℕ) (cells : List Bool) (text : List ℕ) → Option (List ℕ)
+read name cells text = first_after (name ++ cells_text cells) (lines text)
+
+-- What the reader needs of a decision: no line feed in its names, and a header that no combination begins.
+abbrev pub is_in_line : List ℕ → Bool
+is_in_line [] = true
+is_in_line (byte ∷ rest) = cond (eqb byte line_feed) false (is_in_line rest)
+
+abbrev pub is_title : List ℕ → Bool
+is_title [] = false
+is_title (first ∷ rest) =
+    cond (eqb b'0' first) false (cond (eqb b'1' first) false (is_in_line (first ∷ rest)))
+
+abbrev pub Fits : Section → Type 0
+Fits it =
+    (is_in_line it.name ≡ true) × (is_title it.title ≡ true) × (eqb it.columns 0 ≡ false)
+    × ((cells : List Bool) → is_in_line (it.answer cells) ≡ true)
+
+-- Neither text begins the other.
+abbrev pub differ : List ℕ → List ℕ → Bool
+differ [] _ = false
+differ (_ ∷ _) [] = false
+differ (x ∷ a) (y ∷ b) = cond (eqb x y) (differ a b) true
+
+abbrev pub Before : (name : List ℕ) → List Section → Type 0
+Before _ [] = Unit {0}
+Before name (first ∷ later) = ((differ name first.name ≡ true) × Fits first) × Before name later
+
+-- ---- Printing
+
+abbrev pub is_output : Exchange → Bool
+is_output call = is_transfer "write" 1 call
+
+-- Each call so far wrote to standard output, and what was written is the beginning of the table.
+abbrev pub Printing : (table : List ℕ) → List Exchange → Type 0
+Printing table calls =
+    (all is_output calls ≡ true) × (left : List ℕ) × (bytes_out 1 calls ++ left ≡ table)
+
+abbrev pub IsPrinted : (table : List ℕ) → List Exchange → Type 0
+IsPrinted table calls = (all is_output calls ≡ true) × (bytes_out 1 calls ≡ table)
+
+-- The last write took nothing.
+abbrev pub HasStopped : (table : List ℕ) → List Exchange → Type 0
+HasStopped table calls =
+    Printing table calls
+    × (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls)
+    × (count_of last ≡ 0)
+
+-- Status 0 says that the table was written whole, and status 1 that a write failed.
+abbrev pub Exits : (table : List ℕ) (status : ℕ) → List Exchange → Type 0
+Exits table status calls = ((status ≡ 0) × IsPrinted table calls) ⊎ ((status ≡ 1) × HasStopped table calls)

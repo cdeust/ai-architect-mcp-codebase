@@ -1,0 +1,49 @@
+-- What a symbol is among the god nodes of a graph.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.god_node.types use Known, New, Ordinary, Page, Symbol, Unanchored
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- A page needs a symbol beyond the fence and a place in the source. It is new if there was none
+-- before.
+abbrev pub god_node : Symbol → Page
+god_node it = cond it.beyond_fence (cond it.located (cond it.had_page Known New) Unanchored) Ordinary
+
+abbrev pub is_new : Symbol → Bool
+is_new it = elim (god_node it) [ New ↦ true | Known ↦ false | Unanchored ↦ false | Ordinary ↦ false ]
+
+-- ---- The table
+
+abbrev pub page_name : Page → List ℕ
+page_name Ordinary = ascii "ordinary"
+page_name Unanchored = ascii "unanchored"
+page_name Known = ascii "known"
+page_name New = ascii "new"
+
+abbrev pub god_node_cells : Symbol → List Bool
+god_node_cells it = [ it.beyond_fence, it.located, it.had_page ]
+
+abbrev pub god_node_of : (cells : List Bool) → Symbol
+god_node_of cells = record {
+  beyond_fence = get_or cells 0 false;
+  located = get_or cells 1 false;
+  had_page = get_or cells 2 false;
+}
+
+abbrev pub god_node_answer : (cells : List Bool) → List ℕ
+god_node_answer cells = page_name (god_node (god_node_of cells))
+
+abbrev pub god_node_section : Section
+god_node_section = record {
+  name = [];
+  title = ascii "beyond_fence\tlocated\thad_page\tpage";
+  columns = 3;
+  answer = god_node_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ god_node_section ]
