@@ -142,9 +142,9 @@ def images(git: Any, changes: list[Any]) -> set[Any]:
     }
 
 
-def displayed(git: Any, base: str, head: str, change: Any, image: bool) -> tuple[bytes | None, Unusual | None]:
-    """What is shown of a file git takes for binary: its lines, or None for what git shows; and what is said of it."""
-    text = b"" if image else git.text(base, head, change)
+def displayed(change: Any, image: bool, text: bytes) -> tuple[bytes | None, Unusual | None]:
+    """What is shown of a file git takes for binary: its lines (`text`, empty for an image), or None for what git
+    shows; and what is said of it."""
     facts = {"known_type": image, "readable": not controls(git_module.text_of(text)), "removed": change.status == "D"}
     says = decisions.display(**facts)
     if says == decisions.SHOWN:
@@ -160,7 +160,10 @@ def compared(git: Any, base: str, head: str) -> Compared:
     binaries = git.binaries(base, head)
     known_ones = images(git, [change for change, binary in zip(changes, binaries, strict=True) if binary])
     for change, section, binary in zip(changes, git.sections(base, head, changes), binaries, strict=True):
-        text, said = displayed(git, base, head, change, change in known_ones) if binary else (None, None)
+        text, said = None, None
+        if binary:
+            image = change in known_ones
+            text, said = displayed(change, image, b"" if image else git.text(base, head, change))
         section = section if text is None else text
         if said is None and NUL in section:
             said = Unusual(change.path, WITH_NUL, decisions.SHOWN)

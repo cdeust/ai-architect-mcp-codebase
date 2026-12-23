@@ -4,6 +4,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 mod Guarantee
 mod Properties
 mod Reading
+mod Tested
 mod Together
 
 from Rattle.core.specs.Lemmas.Auto use auto

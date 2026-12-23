@@ -5,6 +5,8 @@ Refused: dependency_update/src/main.rt
 Refused: documentation_only/src/main.rt
 Refused: merge_gate/src/main.rt
 Refused: proof_record/src/main.rt
+Refused: pull_review/src/main.rt
+Refused: review_hold/src/main.rt
 Refused: tested_run/src/main.rt
 Refused: verify_verdict/src/main.rt
 
@@ -17,7 +19,7 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -143,3 +143,2 @@ pub fn change(it: Change) -> Risk
+@@ -112,3 +112,2 @@ pub fn change(it: Change) -> Risk
          && it.some_file
 -        && !it.some_file_not_low
      {
@@ -30,11 +32,11 @@ Refused: verify_verdict/src/main.rt
          Kind::Documentation
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+@@ -112,3 +112,3 @@ pub fn together(it: Together) -> Step
+     if !it.of_main {
+-        return Step::OtherBase;
++        return Step::Pass;
      }
--    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
-+    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
- }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -85,3 +85,3 @@ pub fn export(it: Brought) -> Export
@@ -42,6 +44,20 @@ Refused: verify_verdict/src/main.rt
 -    if it.files && it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface {
 +    if it.files && it.builds && it.toolchain && it.modules && it.weakened && it.surface {
          Export::Exported
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -311,3 +311,3 @@ pub fn verdict(it: Answers) -> Verdict
+     }
+-    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
++    if it.all_approve { Verdict::Approve } else { Verdict::Block }
+ }
+--- a/review_hold/src/main.rt
++++ b/review_hold/src/main.rt
+@@ -100,3 +100,3 @@ pub fn review_hold(it: Reviews) -> Hold
+     if it.awaited {
+-        return Hold::Awaited;
++        return Hold::Free;
+     }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
 @@ -73,3 +73,3 @@ pub fn run(it: Run) -> Step

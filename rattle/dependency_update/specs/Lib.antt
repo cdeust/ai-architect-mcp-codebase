@@ -1,12 +1,10 @@
--- Which updates of Dependabot merge without a review, and what the review of the others comes to.
+-- Which updates of Dependabot merge without a review.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.dependency_update.types use
-    Admission, AlreadyMerged, Answer, Approve, Block, Change, Commit, Counts, Different, File, Held,
-    Low, LowRisk, NotDependabot, NotLow, OpenThread, PassedOver, Pin, Reference, Request, Review,
-    Risk, Same, Unknown, Update, Verdict, Weight
+    Change, Commit, Counts, File, Low, NotLow, PassedOver, Risk, Update, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -32,17 +30,6 @@ change it =
   of_commit : Risk
   of_commit =
       cond it.some_update_not_low NotLow (cond it.some_file (cond it.some_file_not_low NotLow Low) NotLow)
-
-abbrev pub admission : Request → Admission
-admission it = cond it.by_dependabot (cond it.already_merged AlreadyMerged to_merge) NotDependabot where
-  to_merge : Admission
-  to_merge = cond it.may_merge (cond it.low_risk LowRisk (cond it.settled Review OpenThread)) Held
-
-abbrev pub pin : Reference → Pin
-pin it = cond it.answered (cond it.same_commit Same Different) Unknown
-
-abbrev pub verdict : Answer → Verdict
-verdict it = cond it.some_blocker Block (cond it.approves Approve Block)
 
 -- ---- A whole pull request, with any number of updates and of files
 
@@ -82,10 +69,6 @@ said_of it = record {
 abbrev pub risk_of : Proposal → Risk
 risk_of it = change (said_of it)
 
--- What the publisher says of an answer with these blockers.
-abbrev pub published : (blockers : List Bool) (approves : Bool) → Verdict
-published blockers approves = verdict (record { some_blocker = is_over 0 blockers; approves = approves; })
-
 -- ---- The table
 
 abbrev pub weight_name : Weight → List ℕ
@@ -95,23 +78,6 @@ weight_name PassedOver = ascii "passed_over"
 abbrev pub risk_name : Risk → List ℕ
 risk_name Low = ascii "low"
 risk_name NotLow = ascii "not_low"
-
-abbrev pub admission_name : Admission → List ℕ
-admission_name NotDependabot = ascii "not_dependabot"
-admission_name AlreadyMerged = ascii "already_merged"
-admission_name Held = ascii "held"
-admission_name LowRisk = ascii "low_risk"
-admission_name OpenThread = ascii "open_thread"
-admission_name Review = ascii "review"
-
-abbrev pub pin_name : Pin → List ℕ
-pin_name Unknown = ascii "unknown"
-pin_name Same = ascii "same"
-pin_name Different = ascii "different"
-
-abbrev pub verdict_name : Verdict → List ℕ
-verdict_name Approve = ascii "approve"
-verdict_name Block = ascii "block"
 
 abbrev pub commit_cells : Commit → List Bool
 commit_cells it =
@@ -203,71 +169,6 @@ change_section = record {
   answer = change_answer;
 }
 
-abbrev pub admission_cells : Request → List Bool
-admission_cells it = [ it.by_dependabot, it.already_merged, it.may_merge, it.low_risk, it.settled ]
-
-abbrev pub admission_of : (cells : List Bool) → Request
-admission_of cells = record {
-  by_dependabot = get_or cells 0 false;
-  already_merged = get_or cells 1 false;
-  may_merge = get_or cells 2 false;
-  low_risk = get_or cells 3 false;
-  settled = get_or cells 4 false;
-}
-
-abbrev pub admission_answer : (cells : List Bool) → List ℕ
-admission_answer cells = admission_name (admission (admission_of cells))
-
-abbrev pub admission_section : Section
-admission_section = record {
-  name = ascii "admission\t";
-  title = ascii "by_dependabot\talready_merged\tmay_merge\tlow_risk\tsettled\tanswer";
-  columns = 5;
-  answer = admission_answer;
-}
-
-abbrev pub pin_cells : Reference → List Bool
-pin_cells it = [ it.answered, it.same_commit ]
-
-abbrev pub pin_of : (cells : List Bool) → Reference
-pin_of cells = record {
-  answered = get_or cells 0 false;
-  same_commit = get_or cells 1 false;
-}
-
-abbrev pub pin_answer : (cells : List Bool) → List ℕ
-pin_answer cells = pin_name (pin (pin_of cells))
-
-abbrev pub pin_section : Section
-pin_section = record {
-  name = ascii "pin\t";
-  title = ascii "answered\tsame_commit\tanswer";
-  columns = 2;
-  answer = pin_answer;
-}
-
-abbrev pub verdict_cells : Answer → List Bool
-verdict_cells it = [ it.some_blocker, it.approves ]
-
-abbrev pub verdict_of : (cells : List Bool) → Answer
-verdict_of cells = record {
-  some_blocker = get_or cells 0 false;
-  approves = get_or cells 1 false;
-}
-
-abbrev pub verdict_answer : (cells : List Bool) → List ℕ
-verdict_answer cells = verdict_name (verdict (verdict_of cells))
-
-abbrev pub verdict_section : Section
-verdict_section = record {
-  name = ascii "verdict\t";
-  title = ascii "some_blocker\tapproves\tanswer";
-  columns = 2;
-  answer = verdict_answer;
-}
-
 abbrev pub table : List ℕ
 table =
-    tables
-      [ commit_section, update_section, file_section, change_section, admission_section,
-        pin_section, verdict_section ]
+    tables [ commit_section, update_section, file_section, change_section ]

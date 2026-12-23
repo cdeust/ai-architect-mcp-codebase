@@ -20,7 +20,7 @@ OLD_HEAD = "b" * 40
 BRANCH = "feat/x"
 REPO = "cdeust/ai-architect-mcp-codebase"
 BASE = "c" * 40  # where the head leaves main
-PR = {"number": 7, "head": {"ref": BRANCH, "sha": HEAD}}
+PR = {"number": 7, "head": {"ref": BRANCH, "sha": HEAD}, "base": {"repo": {"full_name": REPO}}}
 
 
 def run(run_id=100, head=HEAD, branch=BRANCH, **changes):
@@ -104,19 +104,19 @@ class FakeApi:
 class ReviewDictatesMergeTests(unittest.TestCase):
     def check(self, runs, jobs, started=None):
         api = FakeApi(runs, jobs, started)
-        gate.review_approves(PR, HEAD, REPO, api, SimpleNamespace(start={HEAD: BASE}.get))
+        gate.review_approves(PR, HEAD, api, SimpleNamespace(start={HEAD: BASE}.get))
         return api
 
     def held(self, runs, jobs, fragment, start=BASE, started=None):
         git = SimpleNamespace(start={HEAD: start}.get)
         with self.assertRaises(Held) as caught:
-            gate.review_approves(PR, HEAD, REPO, FakeApi(runs, jobs, started), git)
+            gate.review_approves(PR, HEAD, FakeApi(runs, jobs, started), git)
         self.assertIn(fragment, str(caught.exception))
 
     def hold_of(self, api):
         """Why the review holds the merge, empty when it does not."""
         try:
-            gate.review_approves(PR, HEAD, REPO, api, SimpleNamespace(start={HEAD: BASE}.get))
+            gate.review_approves(PR, HEAD, api, SimpleNamespace(start={HEAD: BASE}.get))
         except Held as hold:
             return str(hold)
         return ""
@@ -283,7 +283,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
             run(one, head=(heads or {}).get(one, HEAD), run_attempt=n, run_started_at=started[one, n]) for one, n in newest.items()
         ]
         try:
-            gate.review_approves(PR, HEAD, REPO, FakeApi(rows, jobs, started), SimpleNamespace(start={HEAD: BASE}.get))
+            gate.review_approves(PR, HEAD, FakeApi(rows, jobs, started), SimpleNamespace(start={HEAD: BASE}.get))
         except Held:
             return False
         return True

@@ -108,8 +108,9 @@ apply. It never widens what a prompt allows.
    both reviews with every file they load, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and
    `.claude/` in any folder, the documents they name (this file, `CONTRIBUTING.md`,
    `SECURITY.md`, `docs/ASSURANCE-CASE.md`, `docs/security.md`, `benches/README.md`), the keys
-   `low_risk_files` and `docs_paths` of `ci.json`, and the two workflows of the merge
-   (`JUDGES` in `pipeline-post-merge.yml`; ADR-0065). No
+   `low_risk_files` and `docs_paths` of `ci.json`, and the merge chain: the workflows of the
+   Pipeline, the scripts they run, the tables these read and what proves those tables
+   (`JUDGES` in `scripts/ci_judges.py`; ADR-0065). No
    agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
    once for each pull request, it reads the diff and posts its findings as
    `github-actions[bot]`, which the resolver never reads. Treat a finding as a
@@ -139,8 +140,9 @@ apply. It never widens what a prompt allows.
    check that the merge did not change the meaning of either side, and push normally. And a
    merge that the resolver holds with a notice that asks for the main branch: the merge of the
    two would have decisions, or files that prove them, which nobody judged together
-   (ADR-0062, point 16). Merge the main branch into the branch with a merge commit and push
-   it: the run of that head judges them and starts the merge again.
+   (ADR-0062, point 16), or the pull request was tested while it went into another branch
+   (point 19). Merge the main branch into the branch with a merge commit and push it: the
+   run of that head judges them and starts the merge again.
 5. **One pull request in flight.** A pull request is in flight while a check runs on it, a
    review runs on it, or an approve waits for the merge. While one is in flight, open no
    other pull request (issue, relaunch or next slice) and push to no other branch. A pull

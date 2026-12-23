@@ -34,7 +34,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 def _beside(name: str) -> Any:
@@ -53,6 +53,16 @@ Record = dict[str, Any]
 REVIEWS = runs_module.REVIEWS
 
 
+class Asked(NamedTuple):
+    """One attempt of a run of a review, and the head it was started for."""
+
+    repo: str
+    file: str
+    head: str
+    run_id: int
+    attempt: int
+
+
 def reason(file: str, why: str) -> str:
     """Why no model is called, for the reader of the run."""
     cap, label = REVIEWS[file]["cap"], REVIEWS[file]["label"]
@@ -68,16 +78,16 @@ def reason(file: str, why: str) -> str:
     )
 
 
-def decide(file: str, pull: Record | None, reviews: list[Record], head: str, run_id: int) -> Record:
+def decide(this: Asked, pull: Record | None, reviews: list[Record]) -> Record:
     """What the workflow is told of this request, from the pull request and the runs that made a review of it."""
-    cap, label = REVIEWS[file]["cap"], REVIEWS[file]["label"]
-    made = [run for run in reviews if run["id"] != run_id]
+    cap, label = REVIEWS[this.file]["cap"], REVIEWS[this.file]["label"]
+    made = [run for run in reviews if run["id"] != this.run_id]
     asked = pull is not None and label is not None and label in pull["labels"]
     why = decisions.admission(
         pull_found=pull is not None,
         budget_left=len(made) < cap + asked,
         asked_again=asked,
-        head_reviewed=any(run["head"] == head for run in made),
+        head_reviewed=any(run["head"] == this.head for run in made),
     )
     return {
         "pr": pull["number"] if pull is not None else "",
@@ -91,28 +101,31 @@ def decide(file: str, pull: Record | None, reviews: list[Record], head: str, run
     }
 
 
-def budget(gh, repo: str, file: str, head: str, run_id: int, attempt: int) -> Record:
+def budget(gh, this: Asked) -> Record:
     """The decision for one attempt of one run, whose own jobs say nothing yet."""
-    pull = runs_module.pull_of(gh, repo, head)
+    repo, file = this.repo, this.file
+    pull = runs_module.pull_of(gh, repo, this.head)
     if pull is None:
-        return decide(file, None, [], head, run_id)
+        return decide(this, None, [])
     runs = [run for run in runs_module.review_runs(gh, repo, file, pull["number"]) if run["branch"] == pull["branch"]]
     found = [{**run, "made": runs_module.reviews_made(gh, repo, file, run)} for run in runs]
-    before = [{**run, "made": [n for n in run["made"] if run["id"] != run_id or n < attempt]} for run in found]
-    return decide(file, pull, [run for run in before if run["made"]], head, run_id)
+    before = [
+        {**run, "made": [n for n in run["made"] if run["id"] != this.run_id or n < this.attempt]} for run in found
+    ]
+    return decide(this, pull, [run for run in before if run["made"]])
 
 
-def leaves(gh, repo: str, file: str, result: Record, run_id: int, request: tuple[int, int]) -> dict[str, str]:
+def leaves(gh, this: Asked, result: Record, request: tuple[int, int]) -> dict[str, str]:
     """The names of the artifacts by which the next reader finds this run: `filed`, for the pull request it is to
     review, and `answers`, for the request that started it; each is empty when no artifact is to be left."""
 
     def named(name: str, looked_for: bool) -> str:
-        left = looked_for and run_id in runs_module.left_by(gh, repo, name)
+        left = looked_for and this.run_id in runs_module.left_by(gh, this.repo, name)
         return name if decisions.leaves(looked_for=looked_for, left_before=left) else ""
 
     return {
-        "filed": named(runs_module.filed(file, result["pr"]), result["skip"] == "false"),
-        "answers": named(runs_module.answers(file, *request), True),
+        "filed": named(runs_module.filed(this.file, result["pr"]), result["skip"] == "false"),
+        "answers": named(runs_module.answers(this.file, *request), True),
     }
 
 
@@ -121,10 +134,10 @@ def main() -> int:
     file = env["REVIEW_FILE"]
     if file not in REVIEWS:
         raise SystemExit("REVIEW_FILE names no review")
-    this = int(env["RUN_ID"]), int(env["RUN_ATTEMPT"])
+    this = Asked(env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]), int(env["RUN_ATTEMPT"]))
     request = int(env["REQUEST_ID"]), int(env["REQUEST_ATTEMPT"])
-    result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], *this)
-    result |= leaves(runs_module.gh_api, env["GH_REPO"], file, result, this[0], request)
+    result = budget(runs_module.gh_api, this)
+    result |= leaves(runs_module.gh_api, this, result, request)
     why = result.pop("why")
     with open(runs_module.output_file(env), "a", encoding="utf-8") as out:
         for key, value in result.items():

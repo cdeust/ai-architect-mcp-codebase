@@ -19,18 +19,22 @@ import re
 import sys
 import tempfile
 
-from ci_decisions import decide
-from ci_git import Git
-from ci_github import GitHub, PostMergeError, full_sha, require
-from ci_judges import judges_unchanged
-from ci_merge_policy import (
+# Python runs this file with -I, which leaves its folder off the import path. The folder comes last there: no file of it
+# takes the place of a module of the library.
+sys.path.append(str(Path(__file__).resolve().parent))
+
+from ci_decisions import decide  # noqa: E402
+from ci_git import Git  # noqa: E402
+from ci_github import GitHub, PostMergeError, full_sha, require  # noqa: E402
+from ci_judges import judges_unchanged  # noqa: E402
+from ci_merge_policy import (  # noqa: E402
     COUNTS,
     _documentation_only,
     _is_low_risk,
     proved_together,
 )
-from ci_review_gate import head_now, review_approves, reviewed
-from ci_steps import PASS, Held, step
+from ci_review_gate import head_now, review_approves, reviewed  # noqa: E402
+from ci_steps import PASS, Held, step  # noqa: E402
 
 
 def _validate_run(run, repository):
@@ -262,19 +266,13 @@ def _merge_open_pr(pr, run, api, repository):
     head, is_proved = run["head_sha"], proved_together(run, repository, api)
     _open_for_merge(pr)
     is_proved()
-    needs = decide(
-        "merge_gate",
-        "needs",
-        low_risk=lambda: _is_low_risk(pr, repository, api),
-        # No job of this run reviews: the verdict is the one of claude-review.yml.
-        reviewed_here=False,
-    )
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api))
     with tempfile.TemporaryDirectory() as folder:
         git = Git(folder, repository, api.token)
         if needs == "nothing":
             print("post-merge: low-risk dependency update, no review required")
         else:
-            review_approves(pr, head, repository, api, git)
+            review_approves(pr, head, api, git)
         # GitHub binds a merge to the head alone. The rest is read again after the checks above: its
         # base, its title and its labels, then main as it is now, and what the merge would change.
         pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")

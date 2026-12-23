@@ -5,8 +5,11 @@ Refused: after_merge/proofs/Properties.antt
 Refused: dependency_update/proofs/Properties.antt
 Refused: documentation_only/proofs/Properties.antt
 Refused: merge_gate/proofs/Properties.antt
+Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
 Refused: proof_record/proofs/Properties.antt
+Refused: pull_review/proofs/Properties.antt
+Refused: review_hold/proofs/Properties.antt
 Refused: tested_run/proofs/Properties.antt
 Refused: verify_verdict/proofs/Properties.antt
 
@@ -26,14 +29,14 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/dependency_update/specs/Lib.antt
 +++ b/dependency_update/specs/Lib.antt
-@@ -33,3 +33,3 @@ change it =
+@@ -31,3 +31,3 @@ change it =
    of_commit =
 -      cond it.some_update_not_low NotLow (cond it.some_file (cond it.some_file_not_low NotLow Low) NotLow)
 +      cond it.some_update_not_low NotLow (cond it.some_file Low NotLow)
  
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -143,3 +143,2 @@ pub fn change(it: Change) -> Risk
+@@ -112,3 +112,2 @@ pub fn change(it: Change) -> Risk
          && it.some_file
 -        && !it.some_file_not_low
      {
@@ -53,24 +56,27 @@ Refused: verify_verdict/proofs/Properties.antt
          Kind::Documentation
 --- a/merge_gate/specs/Lib.antt
 +++ b/merge_gate/specs/Lib.antt
-@@ -39,3 +39,3 @@ thread it =
-     cond it.resolved PassedOver
--      (cond it.by_owner Counts (cond it.by_member Counts (cond it.by_collaborator Counts PassedOver)))
-+      (cond it.by_owner Counts (cond it.by_member Counts PassedOver))
+@@ -13,3 +13,3 @@ from std.List use List, [], ◌∷◌
+ abbrev pub readiness : Readiness → Step
+-readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds (cond it.label_holds LabelHolds Pass)) NotOpen) NotOpen
++readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds Pass) NotOpen) NotOpen
  
-@@ -48,3 +48,3 @@ abbrev pub together : Together → Step
- together it =
--    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) Conflict) Unread
-+    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Conflict) Unread
- 
+@@ -24,3 +24,3 @@ together it =
+     cond it.read
+-      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherBase) Conflict)
++      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Pass) Conflict)
+       Unread
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -208,3 +208,3 @@ pub fn thread(it: Thread) -> Weight
- {
--    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
-+    if !it.resolved && (it.by_owner || it.by_member) {
-         Weight::Counts
-@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+@@ -65,3 +65,3 @@ pub fn readiness(it: Readiness) -> Step
+     }
+-    if it.label_holds { Step::LabelHolds } else { Step::Pass }
++    if it.label_holds { Step::Pass } else { Step::Pass }
+ }
+@@ -112,5 +112,5 @@ pub fn together(it: Together) -> Step
+     if !it.of_main {
+-        return Step::OtherBase;
++        return Step::Pass;
      }
 -    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 +    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
@@ -92,6 +98,34 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files {
 +    if it.this_kind && it.this_run && it.these_commits && it.same_files {
          Receipt::Kept
+--- a/pull_review/specs/Lib.antt
++++ b/pull_review/specs/Lib.antt
+@@ -53,3 +53,3 @@ verdict it =
+       (cond it.results_known
+-        (cond it.all_answered (cond it.all_approve (cond it.blocker_open Block Approve) Block) Silent)
++        (cond it.all_answered (cond it.all_approve Approve Block) Silent)
+         Block)
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -311,3 +311,3 @@ pub fn verdict(it: Answers) -> Verdict
+     }
+-    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
++    if it.all_approve { Verdict::Approve } else { Verdict::Block }
+ }
+--- a/review_hold/specs/Lib.antt
++++ b/review_hold/specs/Lib.antt
+@@ -19,3 +19,3 @@ abbrev pub review_hold : Reviews → Hold
+ review_hold it =
+-    cond it.awaited Awaited
++    cond it.awaited Free
+       (cond it.running Running
+--- a/review_hold/src/main.rt
++++ b/review_hold/src/main.rt
+@@ -100,3 +100,3 @@ pub fn review_hold(it: Reviews) -> Hold
+     if it.awaited {
+-        return Hold::Awaited;
++        return Hold::Free;
+     }
 --- a/tested_run/specs/Lib.antt
 +++ b/tested_run/specs/Lib.antt
 @@ -22,3 +22,3 @@ run it =

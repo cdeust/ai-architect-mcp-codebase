@@ -1,20 +1,5 @@
-//! Whether more rows count than a limit allows, whatever their number.
+//! What a rule says of a list of rows, whatever their number. `specs` has the words, and
+//! `specs/Lemmas` what they come to: the proofs of the programs name these. No program counts rows
+//! itself, so there is no code here.
 
 #![targets("x86_64-linux")]
-
-/// Whether more than `limit` of these rows count. It stops at the row that is one too many.
-#[total]
-pub fn over_limit(limit: usize, rows: &[bool]) -> bool
-    ensures { result ≡ specs.is_over limit rows.now }
-{
-    let mut left = limit;
-    for &counts in rows {
-        if counts {
-            if left == 0 {
-                return true;
-            }
-            left -= 1;
-        }
-    }
-    false
-}

@@ -174,7 +174,7 @@ def _reviews_left(runs, bound, prefix, api):
     return said[True], said[False]
 
 
-def review_approves(pr, head, repository, api, git):
+def review_approves(pr, head, api, git):
     """The Claude review of this exact head decides the merge (ADR-1121).
 
     Only a run of the default branch's review file, bound by its title to the
@@ -183,6 +183,7 @@ def review_approves(pr, head, repository, api, git):
     and no review was given what it found. The last review of the head decides: when it gave
     no verdict, an older one does not stand in for it.
     """
+    repository = pr["base"]["repo"]["full_name"]
     prefix = f"/repos/{repository}"
     bound = (pr["head"]["ref"], head)
     found, awaited = _reviews_of(pr, head, repository, api)

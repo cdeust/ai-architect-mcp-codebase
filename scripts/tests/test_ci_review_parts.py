@@ -1,6 +1,7 @@
 """A diff of any size is divided into parts, and nothing of it is left out (ADR-0065)."""
 
 from pathlib import Path
+from types import SimpleNamespace
 import importlib.util
 import json
 import re
@@ -97,8 +98,8 @@ class TakeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             files = [(name, section(name, b"@@ -0,0 +1 @@\n+x\n")) for name in ("a", "b")]
-            earlier = [{"id": 1, "file": "b"}]
-            self.assertEqual(ns.write(files, {"a": "a", "b": "b"}, out, "", earlier), 2)
+            last = SimpleNamespace(since="", before=SimpleNamespace(blockers=[{"id": 1, "file": "b"}]))
+            self.assertEqual(ns.write(files, {"a": "a", "b": "b"}, last, out), 2)
             for part in ("0", "3", "../1", ""):
                 with self.subTest(part=part), self.assertRaises(SystemExit):
                     ns.take(out, part)

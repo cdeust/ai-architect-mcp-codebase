@@ -3,15 +3,11 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.dependency_update.specs use
-    admission, admission_cells, admission_name, admission_of, admission_section, change,
-    change_cells, change_of, change_section, commit, commit_cells, commit_of, commit_section, file,
-    file_cells, file_of, file_section, pin, pin_cells, pin_name, pin_of, pin_section, risk_name,
-    table, update, update_cells, update_of, update_section, verdict, verdict_cells, verdict_name,
-    verdict_of, verdict_section, weight_name
+    change, change_cells, change_of, change_section, commit, commit_cells, commit_of,
+    commit_section, file, file_cells, file_of, file_section, risk_name, table, update, update_cells,
+    update_of, update_section, weight_name
 from Rattle.dependency_update.types use
-    Admission, AlreadyMerged, Answer, Approve, Block, Change, Commit, Counts, Different, File, Held,
-    Low, LowRisk, NotDependabot, NotLow, OpenThread, PassedOver, Pin, Reference, Request, Review,
-    Risk, Same, Unknown, Update, Verdict, Weight
+    Change, Commit, Counts, File, Low, NotLow, PassedOver, Risk, Update, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -24,23 +20,6 @@ weight_name_fits PassedOver = refl
 risk_name_fits : (it : Risk) → is_in_line (risk_name it) ≡ true
 risk_name_fits Low = refl
 risk_name_fits NotLow = refl
-
-admission_name_fits : (it : Admission) → is_in_line (admission_name it) ≡ true
-admission_name_fits NotDependabot = refl
-admission_name_fits AlreadyMerged = refl
-admission_name_fits Held = refl
-admission_name_fits LowRisk = refl
-admission_name_fits OpenThread = refl
-admission_name_fits Review = refl
-
-pin_name_fits : (it : Pin) → is_in_line (pin_name it) ≡ true
-pin_name_fits Unknown = refl
-pin_name_fits Same = refl
-pin_name_fits Different = refl
-
-verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
-verdict_name_fits Approve = refl
-verdict_name_fits Block = refl
 
 commit_fits : Fits commit_section
 commit_fits =
@@ -62,21 +41,6 @@ change_fits =
     (refl, refl, refl, λ (cells : List Bool).
       risk_name_fits (change (change_of cells)))
 
-admission_fits : Fits admission_section
-admission_fits =
-    (refl, refl, refl, λ (cells : List Bool).
-      admission_name_fits (admission (admission_of cells)))
-
-pin_fits : Fits pin_section
-pin_fits =
-    (refl, refl, refl, λ (cells : List Bool).
-      pin_name_fits (pin (pin_of cells)))
-
-verdict_fits : Fits verdict_section
-verdict_fits =
-    (refl, refl, refl, λ (cells : List Bool).
-      verdict_name_fits (verdict (verdict_of cells)))
-
 pub reads_commit : (it : Commit)
     → read commit_section.name (commit_cells it) table
       ≡ some (weight_name (commit it))
@@ -84,8 +48,7 @@ reads_commit it =
     reads_back
       []
       commit_section
-      [ update_section, file_section, change_section, admission_section, pin_section,
-        verdict_section ]
+      [ update_section, file_section, change_section ]
       (commit_cells it)
       tt
       commit_fits refl
@@ -97,7 +60,7 @@ reads_update it =
     reads_back
       [ commit_section ]
       update_section
-      [ file_section, change_section, admission_section, pin_section, verdict_section ]
+      [ file_section, change_section ]
       (update_cells it)
       ((refl, commit_fits), tt)
       update_fits refl
@@ -109,7 +72,7 @@ reads_file it =
     reads_back
       [ commit_section, update_section ]
       file_section
-      [ change_section, admission_section, pin_section, verdict_section ]
+      [ change_section ]
       (file_cells it)
       ((refl, commit_fits), ((refl, update_fits), tt))
       file_fits refl
@@ -121,46 +84,7 @@ reads_change it =
     reads_back
       [ commit_section, update_section, file_section ]
       change_section
-      [ admission_section, pin_section, verdict_section ]
+      []
       (change_cells it)
       ((refl, commit_fits), ((refl, update_fits), ((refl, file_fits), tt)))
       change_fits refl
-
-pub reads_admission : (it : Request)
-    → read admission_section.name (admission_cells it) table
-      ≡ some (admission_name (admission it))
-reads_admission it =
-    reads_back
-      [ commit_section, update_section, file_section, change_section ]
-      admission_section
-      [ pin_section, verdict_section ]
-      (admission_cells it)
-      ((refl, commit_fits), ((refl, update_fits), ((refl, file_fits), ((refl, change_fits), tt))))
-      admission_fits refl
-
-pub reads_pin : (it : Reference)
-    → read pin_section.name (pin_cells it) table
-      ≡ some (pin_name (pin it))
-reads_pin it =
-    reads_back
-      [ commit_section, update_section, file_section, change_section, admission_section ]
-      pin_section
-      [ verdict_section ]
-      (pin_cells it)
-      ((refl, commit_fits), ((refl, update_fits), ((refl, file_fits), ((refl, change_fits), ((refl,
-        admission_fits), tt)))))
-      pin_fits refl
-
-pub reads_verdict : (it : Answer)
-    → read verdict_section.name (verdict_cells it) table
-      ≡ some (verdict_name (verdict it))
-reads_verdict it =
-    reads_back
-      [ commit_section, update_section, file_section, change_section, admission_section, pin_section
-        ]
-      verdict_section
-      []
-      (verdict_cells it)
-      ((refl, commit_fits), ((refl, update_fits), ((refl, file_fits), ((refl, change_fits), ((refl,
-        admission_fits), ((refl, pin_fits), tt))))))
-      verdict_fits refl

@@ -34,8 +34,8 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
    `scripts/decisions/` for the CI. The reader finds the cells in its inputs and looks the answer up. A
    missing row is an error, never a default answer.
 3. **What a decision says of all rows is a theorem of any length.** `rattle/row_rules` proves
-   that a tally is over its limit exactly when more rows count than the limit. A program states
-   with it what holds for any number of jobs, comments, files or records.
+   what it comes to that some row of a list counts, and that none does. A program states with it
+   what holds for any number of jobs, comments, files or records.
 
    Points 4 to 6 are about the facts of the server: the loops that it compiles, the components of a
    graph, and the queries. They keep their numbers and come with their programs.
@@ -152,6 +152,16 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     The second parent of that commit has to be the tested head. Nothing that runs in the Pipeline
     can write this. If GitHub names no such commit, or two, or does not answer, the merge waits and
     the notice gives the cause.
+19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
+    branch, and GitHub starts no run when the base is changed. A pull request into another branch,
+    then given `main` as its base, kept the green run of the two together. Point 16 compares the files
+    that decide, and no other: the unit, end-to-end and install jobs had tested code that `main` does
+    not have. So the first parent of the commit that the run judged has to be in the history of `main`
+    as it is at the merge (`git merge-base --is-ancestor`). It can be any commit there, however old:
+    `main` that has moved holds no merge, as before. If it is no commit of `main`, the merge waits, and
+    the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
+    low-risk update of dependencies and a change of the documentation as well: the question is part of
+    `together`, before the one about the review. The commit of point 18 is now read for each merge.
 
 ### What was not chosen
 
@@ -197,6 +207,10 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
   comparison, and the merge gives `main` the two together. `main` moves a file into a folder that
   decides while the pull request edits it at its old path: the pull request changed no such file,
   and the merge does. Both are fixtures now.
+- **A run of the Pipeline when the base is changed** (the type `edited`). GitHub sends the same event
+  for a new title or description. Each would cancel the run in progress and start another, or give the
+  head a green run whose jobs were all skipped. And until that run ends, the green one of the old base
+  would merge all the same.
 - **The merge that GitHub makes to test a pull request** (`merge_commit_sha`, `mergeable`). It is made
   later than `main` moves, and stays the one with an older `main` until then: on 23 December 2026 a
   pull request of ai-architect-mcp-spec said `mergeable: true` with such a merge.
@@ -213,11 +227,12 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 - **The gate and every decision of the server in one pull request.** The gate would have judged for the
   first time in the change that it judges. One review would have read 670 files, and GitHub gives the diff of
   a pull request for 300 at most.
-- **Programs cut to the sections that this part reads.** Six sections have no reader yet
-  (`TO_COME` in `scripts/tests/test_ci_decisions.py`). Without them each program would be proved twice, once
-  cut and once whole, and the first text would be read by nobody after the second. They are proved
-  before what uses them is delivered, which is the rule. A test fails when one gets a reader and stays on that
-  list, or loses one and isn't on it.
+- **Sections that no script asks yet.** Six were written: the threads that a person leaves open, the
+  review that a run makes itself, and that of a Dependabot update. To deliver them here would have spared a
+  second proof of two programs. But a table that nobody reads is dead code, and says of the merge what the
+  merge doesn't do. A decision is proved before it is delivered, and delivered with what asks it. Two tests of
+  `scripts/tests/test_ci_decisions.py` hold that: a script asks each section of `scripts/decisions/`, and no
+  script gives a fact that is always the same.
 - **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
   resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
   `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.
@@ -231,8 +246,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 | The verdict, for its 512 combinations | Proved | `verify_verdict`: `passes_only_clean`, `clean_passes`, `blocking_blocks`, `blocks_only_on_blocking`, `is_monotone` |
 | The printing of every table | Proved | `decision_table`: `is_printing`, `is_printed`, `has_stopped` |
 | How a table is read back | Proved for the rule | `decision_table`: `reads_back`; each program's `reads_…` |
-| The tally | Proved, any number of rows | `row_rules`: the contract of `over_limit` |
+| What it says that some row counts, or none | Proved, any number of rows | `row_rules`: `found_is_some_row`, `some_row_is_found`, `none_counts` |
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
+| What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
@@ -258,12 +274,12 @@ Measured on 23 December 2026 in a Linux container with 4 CPUs that other work wa
 well, so the times are upper bounds.
 
 **The proof.** The inputs of this commit were proved with the functions of `scripts/ci_rattle.sh`,
-called one after another: the seven programs and their two libraries hold, the seven tables are
+called one after another: the nine programs and their two libraries hold, the nine tables are
 the committed files byte for byte, and each of the five weakened sets is refused in every file
 that it names. Most theorems came from the disk cache of earlier builds on this
 machine, so its times say nothing about a first proof. One program took 12 min 33 s on
 `ubuntu-latest`, a machine that did nothing else (run 51151197640), most of it for Rattle's own
-libraries. What seven take there is not known before the first run of this change.
+libraries. What nine take there is not known before the first run of this change.
 The proof found a fault that the tests of `scripts/tests/` did not: a file of the theorems of
 `verify_verdict` was missing from the first version of this change.
 
@@ -284,11 +300,13 @@ which are all named), `test_proof_record.py` (the record, the token, the outputs
 signed by a later one; one of a run after which a file of the proof changed, its workflow for example;
 one of the same files; and those that are refused: another run, another attempt, another job, another
 commit, another judge, another manifest, another signer, another kind, and each field left out.
-`test_ci_proved_together.py` runs the resolver from the event to the merge for points 16 to 18, on
+`test_ci_proved_together.py` runs the resolver from the event to the merge for points 16 to 19, on
 commits that a real git makes and serves: a change of a reader and a change of a table, judged apart, in
 either order; a change of documents; a change that `main` took and took back; a file moved into a folder
-that decides; a conflict; `main` that moves between the two readings; and each way in which the commit
-that was judged is not known.
+that decides; a conflict; `main` that moves between the two readings; each way in which the commit
+that was judged is not known; and a run with `main` as it was, with another branch, with one that
+`main` has taken since by a merge or by a squash, for a change that is reviewed, for one that needs
+no review and for the documentation.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow

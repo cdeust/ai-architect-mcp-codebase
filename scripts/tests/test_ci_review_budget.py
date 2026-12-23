@@ -92,7 +92,7 @@ class BudgetTests(unittest.TestCase):
         self.ns = load()
 
     def budget(self, github, file=FILE, run_id=99, attempt=1):
-        return self.ns.budget(github, "o/r", file, HEAD, run_id, attempt)
+        return self.ns.budget(github, self.ns.Asked("o/r", file, HEAD, run_id, attempt))
 
     def test_the_first_review_runs_with_nothing_before_it(self):
         out = self.budget(FakeGitHub([pull()]))
@@ -206,7 +206,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(read[0], [f"commits/{HEAD}/pulls", "actions/artifacts", "actions/runs/1", "actions/runs/1/jobs"])
 
     def leaves(self, github, skip="false", file=FILE):
-        return self.ns.leaves(github, "o/r", file, {"pr": 7, "skip": skip}, 99, (31, 2))
+        return self.ns.leaves(github, self.ns.Asked("o/r", file, HEAD, 99, 1), {"pr": 7, "skip": skip}, (31, 2))
 
     def test_a_run_leaves_its_name_for_its_request_and_for_the_pull_request_it_goes_on_to_review(self):
         for file, stem in ((FILE, "claude-review"), ("claude-security-review.yml", "claude-security-review")):

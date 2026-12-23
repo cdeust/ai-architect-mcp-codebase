@@ -133,13 +133,14 @@ def share(earlier: list[dict[str, Any]], parts: list[list[Piece]]) -> None:
         blocker["part"] = first.get(blocker["file"], 1)
 
 
-def write(files: list[Piece], names: dict[str, str], out: Path, since: str, earlier: list[dict[str, Any]]) -> int:
-    """Writes the diff of each part, the names of its files and the earlier Blockers it answers for; how many parts."""
-    parts = parts_of(files)
+def write(files: list[Piece], names: dict[str, str], last: Any, out: Path) -> int:
+    """Writes the diff of each part, the names of its files and the earlier Blockers it answers for, which the last
+    review left (ci_review_later.py, `Last`); how many parts."""
+    parts, earlier = parts_of(files), last.before.blockers
     share(earlier, parts)
     (out / "parts").mkdir()
     for number, held in enumerate(parts, start=1):
-        diff = said(number, len(parts), since) + b"".join(piece for _, piece in held)
+        diff = said(number, len(parts), last.since) + b"".join(piece for _, piece in held)
         listed = "".join(names[path] + "\n" for path in dict.fromkeys(path for path, _ in held))
         (out / "parts" / f"{number}.diff").write_bytes(diff)
         (out / "parts" / f"{number}.txt").write_text(listed, encoding="utf-8")

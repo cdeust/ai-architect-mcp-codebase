@@ -196,7 +196,8 @@ class StartedAgainTests(fixture.InputCase):
         """The titles of the Blockers given to a review of `head`, after runs that did these jobs and kept these."""
         runs = [github.run(number, self.reviewed, run_attempt=len(did)) for number, did in jobs.items()]
         pull = github.pull(head={"sha": head, "ref": github.BRANCH, "repo": {"full_name": "o/r"}})
-        out = github.load().budget(github.FakeGitHub([pull], runs, jobs), "o/r", github.FILE, head, 99, 1)
+        ns = github.load()
+        out = ns.budget(github.FakeGitHub([pull], runs, jobs), ns.Asked("o/r", github.FILE, head, 99, 1))
         gh = fixture.FakeGh(self.origin, self.start, head)
         gh.kept = kept
         self.write(gh, head, REVIEWS=out["reviews"])

@@ -78,14 +78,18 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    - the documents those texts name: `CONTRIBUTING.md`, `SECURITY.md`,
      `docs/ASSURANCE-CASE.md`, `docs/agent-guidance.md`, `docs/security.md`,
      `benches/README.md`;
-   - the two files of the merge chain, and the two keys of `ci.json` the resolver reads:
-     `low_risk_files` (what merges without a review) and `docs_paths`.
+   - the merge chain: its workflows, `pipeline.yml` with them since it calls the proof, the
+     scripts they run, the tables these read (`scripts/decisions/`), and what makes the proof
+     of these tables and asks for it (ADR-0062);
+   - the two keys of `ci.json` the resolver reads: `low_risk_files` (what merges without a
+     review) and `docs_paths`.
 
-   The list is in the resolver. A test finds the files again, from the workflows, from what
-   their programs load and from the documents their texts name, and fails when one is not held.
-   `pipeline.yml` and the commands of `ci.json` say what the tests are; a change of them stays
-   with the review. From 1 November to 23 December 2026, 11 of the 52 commits of `main`
-   touched a judge, 5 of them `CONTRIBUTING.md` and 4 `docs/ASSURANCE-CASE.md`.
+   The list is `JUDGES` in `scripts/ci_judges.py`. A test finds the files again, from the
+   workflows, from what their programs load and from the documents their texts name, and fails
+   when one is not held. The commands of `ci.json` say what the tests are; a change of them
+   stays with the review. From 1 November to 23 December 2026, 36 of the 154 commits of `main`
+   changed what this list names: 11 of them `claude-review.yml`, 9 `CONTRIBUTING.md`. Each of
+   the 4 that changed `pipeline.yml` changed another judge as well.
 11. **What a merge changes is read from the merge.** The resolver fetches `main` and the head
    without the content of their files, makes the merge with `git merge-tree`, and compares its
    tree with `main` as it is now. Nothing is checked out. The number of files changes nothing.
@@ -123,9 +127,10 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 
 ### Decisions, each a function of named facts
 
-`scripts/ci_review_decisions.py` holds all but the last three and asks nothing of anybody.
-Those are in the resolver, which runs without a checkout. The facts are booleans, so
-each function is a finite table that a proved program can print, as in ADR-0059.
+The facts are booleans, so each decision is a finite table. Two programs proved with Rattle
+print them (ADR-0064): `rattle/pull_review` all but the last three, which the scripts read
+through `scripts/ci_review_decisions.py`, and `rattle/review_hold` the last three, which the
+resolver reads. No script holds a second rule.
 
 | Decision | Facts | Says |
 | --- | --- | --- |
@@ -141,11 +146,13 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
 | `leaves`, for a name | `looked_for`, `left_before` | whether the run leaves an artifact of this name |
 | `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
-| `_passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
-| `_review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | empty, or why the merge waits |
-| `_judge_hold` | `merges`, `brings_judges` | empty, or who merges it, or what the branch needs |
+| `passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
+| `review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | `pass`, or why the merge waits |
+| `judge_hold` | `merges`, `brings_judges` | `pass`, or who merges it, or what the branch needs |
 
-What follows from them:
+What follows from them. The theorems of `proofs/Properties.antt` of the two programs say it for any
+number of parts, files and reviews, where it follows from the decisions alone; the tests named
+below say the rest, on real histories:
 
 - An input that is not whole gives `block`, whatever the sessions answer. So does an earlier
   review whose result cannot be read.
@@ -238,7 +245,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
   `main` moves a file the branch changes to a place that judges. In both, the old merge changes
   no judge and the one of today does.
 - **To hold a pull request when a judge moved on `main` since that merge.** It closes the gap,
-  but each such move makes every open pull request late: 11 of 52 commits. The owner's rule
+  but each such move makes every open pull request late: 36 of 154 commits. The owner's rule
   forbids it, and the merge itself gives the answer.
 - **`low_risk_files` in a file of its own.** The contract of `ci.json` requires the key there,
   in this repository and in zetetic-team-subagents. The value is held where it is.
@@ -325,12 +332,14 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   findings are all posted, each comment within GitHub's limit.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
-- `test_ci_review_decisions.py`: every row of the eleven tables of the scripts.
-  `test_ci_review_dictates_merge.py`: every row of `_passed_over` and `_review_hold`, forged
+- The theorems of `rattle/pull_review` and `rattle/review_hold`, proved again in the job `proof`. Three
+  weakened sets change a rule of each, and Rattle has to refuse them.
+- `test_ci_review_decisions.py`: every row of the twelve tables of the scripts, against the rules
+  written a second way. `test_ci_review_dictates_merge.py`: every row of `passed_over` and `review_hold`, forged
   runs, 40 runs after an approval, 40 attempts passed over after a block, every history of four
   attempts of a head and of three attempts of two heads, and
   a review found behind 2,500 others.
-- `test_ci_review_judges.py`: every row of `_judge_hold`, on real git repositories: eleven ways to
+- `test_ci_review_judges.py`: every row of `judge_hold`, on real git repositories: eleven ways to
   change a judge, nine files Claude Code reads by itself, one judge among 3,001 other files, a
   `main` that moves its judges three times, the two histories an old merge hides, and
   attributes of the pull request that would choose how git merges.
@@ -353,8 +362,6 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 
 - **No such review has run on GitHub in this repository yet.** The files take effect once
   they are on `main`. The first pull request after the merge shows it.
-- The fourteen decisions are tested on every row and not proved in Rattle. That proof comes
-  before the delivery of this change.
 - **An artifact is kept 90 days, the setting of this repository.** A review older than that is no
   longer found, nor is its result. The pull request is then read again whole, as a new one, and
   its budget starts again.

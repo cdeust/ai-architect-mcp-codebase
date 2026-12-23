@@ -4,12 +4,17 @@ from pathlib import Path
 import importlib.util
 import json
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
+# What reads the reviews for the resolver.
+GATE = ROOT / "scripts/ci_review_gate.py"
 REVIEWS = {
     # file: the job that runs the model, its step, the folder of its files, the prefix of its artifacts
     "claude-review.yml": ("review", "PR Review", "claude-review", "claude-review"),
@@ -135,14 +140,14 @@ class NamesTests(ReviewCase):
         self.assertEqual(list(asks[True]), ["pull_request"])
         for _, _, workflow, *_ in self.each():
             self.assertEqual(workflow[True]["workflow_run"]["workflows"], [asks["name"]])
-        self.assertIn("/workflows/claude-review-request.yml/runs?event=pull_request&", (WORKFLOWS / "pipeline-post-merge.yml").read_text())
+        self.assertIn("/workflows/claude-review-request.yml/runs?event=pull_request&", GATE.read_text())
 
     def test_every_python_leaves_the_directory_it_runs_in_off_its_import_path(self):
         # Without -I, a json.py beside the program, or where the step runs, takes the place of the library's.
         started = [one["run"] for _, _, workflow, *_ in self.each() for job in workflow["jobs"].values()
                    for one in job["steps"] if "python3" in one.get("run", "")]
         pipeline = yaml.safe_load((WORKFLOWS / "pipeline-post-merge.yml").read_text())
-        started.append(step(pipeline["jobs"]["resolve"], "Resolve protected merge")["run"].split("\n", 1)[0])
+        started.append(step(pipeline["jobs"]["resolve"], "Resolve protected merge")["run"])
         self.assertGreater(len(started), 8)
         for run in started:
             self.assertEqual(re.findall(r"python3(?! -I )", run), [], run)
@@ -155,9 +160,19 @@ class NamesTests(ReviewCase):
                 step(publish, f"Verdict {word}"),
                 {"name": f"Verdict {word}", "if": f"steps.publish.outputs.verdict == '{word}'", "run": "true"},
             )
-        resolver = (WORKFLOWS / "pipeline-post-merge.yml").read_text()
-        self.assertIn('"Claude review verdict"', resolver)
-        self.assertIn('f"Verdict {word}"', resolver)
+        self.assertIn('"Claude review verdict"', GATE.read_text())
+        self.assertIn('f"Verdict {word}"', GATE.read_text())
+
+    def test_no_file_beside_the_resolver_takes_the_place_of_the_library(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for script in (ROOT / "scripts").glob("*.py"):
+                (Path(folder) / script.name).write_bytes(script.read_bytes())
+            (Path(folder) / "json.py").write_text("raise SystemExit('json.py of the folder was read')\n")
+            done = subprocess.run(
+                [sys.executable, "-I", f"{folder}/ci_resolver.py"], capture_output=True, text=True, env={}
+            )
+        # It read its own modules and the library, and went on to the event, which this run does not have.
+        self.assertEqual(done.stderr, "post-merge: resolver requires workflow_run\n")
 
     def test_the_result_is_kept_under_the_name_the_next_review_reads(self):
         text = (ROOT / "scripts/ci_review_earlier.py").read_text()

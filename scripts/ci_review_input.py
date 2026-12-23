@@ -208,7 +208,7 @@ def write_diff(whole: Any, last: Any, out: Path) -> int:
     if last.left is not None:
         (out / "since.diff").write_bytes(b"".join(last.left.sections))
     files = [(change.path, section) for change, section in zip(given.changes, given.sections)]
-    return parts_module.write(files, names, out, last.since, last.before.blockers)
+    return parts_module.write(files, names, last, out)
 
 
 def refuse(out: Path, base: str, last: Any) -> Written:
@@ -226,18 +226,31 @@ def refuse(out: Path, base: str, last: Any) -> Written:
     return Written(base, 0, {"controls_found": ESCAPES}, last, [])
 
 
-def write_pull(gh: Gh, git: Any, env, tip: str, out: Path) -> Written:
-    """Writes the pull request into this commit of the default branch, in parts; nothing of it when it carries a
-    terminal control."""
-    repo, head, pr = env["GH_REPO"], env["HEAD_SHA"], int(env["PR"])
-    listed = listed_files(gh, repo, pr)
+class Read(NamedTuple):
+    """What was read of a pull request, before anything of it is written."""
+
+    git: Any
+    base: str
+    whole: Any
+    last: Any
+
+
+def read_pull(gh: Gh, git: Any, env, tip: str) -> Read:
+    """Reads the pull request into this commit of the default branch, and what the last review left of it."""
+    repo, head = env["GH_REPO"], env["HEAD_SHA"]
     base = merge_base(gh, repo, tip, head)
     git.fetch(env["GITHUB_SERVER_URL"], repo, env["GH_TOKEN"], [base, head])
     whole = shown_module.compared(git, base, head)
-    last = later_module.later(gh, git, env, whole)
+    return Read(git, base, whole, later_module.later(gh, git, env, whole))
+
+
+def write_pull(gh: Gh, env, read: Read, out: Path) -> Written:
+    """Writes the pull request that was read, in parts; nothing of it when it carries a terminal control."""
+    repo, pr = env["GH_REPO"], int(env["PR"])
+    git, base, whole, last = read
     if last.why:
         print(f"::notice title=Claude review input::{last.why}")
-    description = described(gh, repo, pr)
+    listed, description = listed_files(gh, repo, pr), described(gh, repo, pr)
     if not shown_module.clean(whole.changes, whole.sections) or controls(description):
         return refuse(out, base, last)
     (out / "pull.md").write_text(description, encoding="utf-8")
@@ -263,7 +276,7 @@ def write_input(gh: Gh, env, out: Path) -> Written:
     out.mkdir()
     tip = base_of(gh, repo, int(env["PR"]), head)
     with tempfile.TemporaryDirectory() as scratch:
-        written = write_pull(gh, Git(Path(scratch)), env, tip, out)
+        written = write_pull(gh, env, read_pull(gh, Git(Path(scratch)), env, tip), out)
     base_of(gh, repo, int(env["PR"]), head)
     return written
 
