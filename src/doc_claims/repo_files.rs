@@ -6,10 +6,13 @@
 // that could leave the root (absolute, `..`, or a symbolic link resolving
 // outside it) before touching the file, and caps its size.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
 
+use crate::decisions::doc_claims::Claim as Place;
+use crate::parser::rust_item_gates::{enum_shapes, function_gates, EnumShape, FunctionGate};
 use crate::parser::MAX_PARSE_BYTES;
 
 /// Why a file under the root could not be read. The string is what a claim row
@@ -17,10 +20,16 @@ use crate::parser::MAX_PARSE_BYTES;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ReadError(pub(super) String);
 
-/// The canonical repository root and the files read so far in one call.
+/// What a Rust source declares, or why it could not be parsed.
+type Parsed<T> = Result<Rc<[T]>, String>;
+
+/// The canonical repository root, and the files read and parsed so far in one
+/// call.
 pub(super) struct RepoFiles {
     root: PathBuf,
     cache: BTreeMap<String, Result<String, ReadError>>,
+    gates: HashMap<String, Parsed<FunctionGate>>,
+    shapes: HashMap<String, Parsed<EnumShape>>,
 }
 
 impl RepoFiles {
@@ -35,6 +44,8 @@ impl RepoFiles {
         Ok(Self {
             root,
             cache: BTreeMap::new(),
+            gates: HashMap::new(),
+            shapes: HashMap::new(),
         })
     }
 
@@ -51,6 +62,30 @@ impl RepoFiles {
             Ok(text) => Ok(text.as_str()),
             Err(e) => Err(e.clone()),
         }
+    }
+
+    /// The build conditions of the functions of a Rust source, sorted by line
+    /// and parsed at most once per call.
+    pub(super) fn function_gates(&mut self, rel: &str) -> Result<Parsed<FunctionGate>, ReadError> {
+        if let Some(parsed) = self.gates.get(rel) {
+            return Ok(parsed.clone());
+        }
+        let parsed = function_gates(self.read(rel)?).map(|mut gates| {
+            gates.sort_by_key(|it| it.line);
+            gates.into()
+        });
+        self.gates.insert(rel.to_string(), parsed.clone());
+        Ok(parsed)
+    }
+
+    /// The enums of a Rust source, parsed at most once per call.
+    pub(super) fn enum_shapes(&mut self, rel: &str) -> Result<Parsed<EnumShape>, ReadError> {
+        if let Some(parsed) = self.shapes.get(rel) {
+            return Ok(parsed.clone());
+        }
+        let parsed = enum_shapes(self.read(rel)?).map(Into::into);
+        self.shapes.insert(rel.to_string(), parsed.clone());
+        Ok(parsed)
     }
 
     /// Whether `rel` names a regular file inside the root.
@@ -103,27 +138,25 @@ impl RepoFiles {
     }
 }
 
-/// Whether `text` appears verbatim at 1-based `line` of `content`. A text of
-/// several lines must start on `line` and may span the lines that follow.
-pub(super) fn anchor_holds(content: &str, line: u64, text: &str) -> Result<(), String> {
-    if text.trim().is_empty() {
-        return Err("text_empty".into());
-    }
+/// What is at 1-based `line` of `content`, and how many lines there are. A text
+/// of several lines must start on `line` and may span the lines that follow.
+pub(super) fn look_at(content: &str, line: u64, text: &str) -> (Place, usize) {
     let lines: Vec<&str> = content.lines().collect();
-    let Some(start) = (line as usize).checked_sub(1).filter(|i| *i < lines.len()) else {
-        return Err(format!(
-            "line_out_of_range: the file has {} lines",
-            lines.len()
-        ));
+    let start = (line as usize)
+        .checked_sub(1)
+        .filter(|index| *index < lines.len());
+    let window = start.map(|start| {
+        let end = (start + text.split('\n').count()).min(lines.len());
+        lines[start..end].join("\n")
+    });
+    let place = Place {
+        file_read: true,
+        text_given: !text.trim().is_empty(),
+        line_in_file: window.is_some(),
+        text_at_line: window.is_some_and(|it| it.contains(text)),
+        ..Place::default()
     };
-    let span = text.split('\n').count();
-    let end = (start + span).min(lines.len());
-    let window = lines[start..end].join("\n");
-    if window.contains(text) {
-        Ok(())
-    } else {
-        Err("text_not_at_line".into())
-    }
+    (place, lines.len())
 }
 
 #[cfg(test)]

@@ -50,33 +50,21 @@ pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, Str
     let diff_text = opt_str(args, "diff")?;
     let base_ref = opt_str(args, "base_ref")?;
     let head_ref = opt_str(args, "head_ref")?;
-    if base_ref.is_some() != head_ref.is_some() {
-        return Err("provide both 'base_ref' and 'head_ref', or neither".to_string());
-    }
-    if diff_text.is_some_and(|d| !d.trim().is_empty()) && base_ref.is_some() {
-        return Err("provide either 'diff' or ('base_ref', 'head_ref'), not both".to_string());
-    }
-
-    let thresholds = parse_thresholds(args.get("thresholds"))?;
-    let doc_claims = parse_claims(args.get("doc_claims"))?;
+    let options = VerifyOptions {
+        before_graph_path: before_path,
+        after_graph_path: after_path,
+        codebase_path,
+        diff_text,
+        base_ref,
+        head_ref,
+        doc_claims: parse_claims(args.get("doc_claims"))?,
+        thresholds: parse_thresholds(args.get("thresholds"))?,
+    };
+    options.check()?;
 
     let before_store = graph_cache::open_cached(before_path)?;
     let after_store = graph_cache::open_cached(after_path)?;
-
-    let verified = simplification::verify(
-        &before_store,
-        &after_store,
-        &VerifyOptions {
-            before_graph_path: before_path,
-            after_graph_path: after_path,
-            codebase_path,
-            diff_text,
-            base_ref,
-            head_ref,
-            doc_claims,
-            thresholds,
-        },
-    )?;
+    let verified = simplification::verify(&before_store, &after_store, &options)?;
 
     let report_val: Value = serde_json::from_str(&verified.canonical_json)
         .map_err(|e| format!("codebase_verify: parse canonical json: {e}"))?;
@@ -110,13 +98,11 @@ fn opt_str<'a>(
 }
 
 fn parse_thresholds(raw: Option<&Value>) -> Result<SimplificationThresholds, String> {
-    let parsed = match raw {
-        None | Some(Value::Null) => SimplificationThresholds::default(),
+    match raw {
+        None | Some(Value::Null) => Ok(SimplificationThresholds::default()),
         Some(v) => serde_json::from_value::<SimplificationThresholds>(v.clone())
-            .map_err(|e| format!("invalid 'thresholds': {e}"))?,
-    };
-    parsed.validate()?;
-    Ok(parsed)
+            .map_err(|e| format!("invalid 'thresholds': {e}")),
+    }
 }
 
 fn parse_claims(raw: Option<&Value>) -> Result<Vec<Claim>, String> {

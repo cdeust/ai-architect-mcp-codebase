@@ -12,8 +12,10 @@
 // `language_coverage` block from the flags, so the statement and the flags
 // cannot disagree.
 
+use super::gates::flag;
 use super::SecurityFlag;
-use crate::graph_store::{cypher_str, GraphStore};
+use crate::decisions::security_gates::Input;
+use crate::graph_store::GraphStore;
 use crate::prd_validator::unverifiable_reasons;
 use crate::search::SymbolNotFound;
 use serde_json::{json, Value};
@@ -28,34 +30,26 @@ pub(super) const UNSAFE_CHECKED_LANGUAGES: &[&str] = &["rust"];
 /// none (an older graph, or a node kind the indexer does not tag).
 pub(super) const LANGUAGE_NOT_RECORDED: &str = "not_recorded";
 
-/// The `language` property of the symbol node `qualified_name` names, read
-/// label by label (lbug has no label alternation). `None` when no node of a
-/// symbol label carries a non-empty language for it.
-pub(super) fn symbol_language(store: &GraphStore, qualified_name: &str) -> Option<String> {
-    let escaped = cypher_str(qualified_name);
-    crate::clustering::SYMBOL_LABELS.iter().find_map(|label| {
-        let cypher = format!(
-            "MATCH (n:{label}) WHERE n.qualified_name = {escaped} RETURN n.language LIMIT 1"
-        );
-        let rows = store.execute_query(&cypher).ok()?;
-        let language = rows.rows.into_iter().next()?.into_iter().next()?;
-        let language = language.trim();
-        (!language.is_empty()).then(|| language.to_string())
-    })
-}
-
 /// The flag for each changed symbol that did not resolve in the graph. A
 /// `warning`, not an `info`: no check ran on it, so its absence of findings
 /// says nothing. When its file is outside the indexer's coverage (an
 /// extension no parser handles, or no File node), the flag says so.
-pub(super) fn unresolved_flags(store: &GraphStore, missed: &[SymbolNotFound]) -> Vec<SecurityFlag> {
+pub(super) fn unresolved_flags(
+    store: &GraphStore,
+    missed: &[SymbolNotFound],
+) -> Result<Vec<SecurityFlag>, String> {
     let inputs: Vec<&str> = missed.iter().map(|miss| miss.input.as_str()).collect();
-    let reasons = unverifiable_reasons(store, &inputs).into_iter();
-    let flags = missed.iter().zip(reasons).map(unresolved_flag);
-    flags.collect()
+    let mut flags = Vec::with_capacity(missed.len());
+    for (miss, reason) in missed.iter().zip(unverifiable_reasons(store, &inputs)) {
+        flags.extend(unresolved_flag(miss, reason)?);
+    }
+    Ok(flags)
 }
 
-fn unresolved_flag((miss, reason): (&SymbolNotFound, Option<String>)) -> SecurityFlag {
+fn unresolved_flag(
+    miss: &SymbolNotFound,
+    reason: Option<String>,
+) -> Result<Option<SecurityFlag>, String> {
     let input = &miss.input;
     let message = match &reason {
         Some(reason) => format!(
@@ -67,18 +61,17 @@ fn unresolved_flag((miss, reason): (&SymbolNotFound, Option<String>)) -> Securit
              ran on it"
         ),
     };
-    SecurityFlag {
-        gate: "input_unresolved".into(),
-        severity: "warning".into(),
-        symbol: input.into(),
+    Ok(flag(
+        ("input_unresolved", Input { found: false }.decide()?),
+        input,
         message,
-        details: json!({
+        json!({
             "did_you_mean": miss.did_you_mean,
             "did_you_mean_total": miss.candidates_total,
             "checks_run": 0,
             "unverifiable_reason": reason,
         }),
-    }
+    ))
 }
 
 /// The report's `language_coverage` block: per check that cannot decide every

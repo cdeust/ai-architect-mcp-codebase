@@ -14,8 +14,9 @@ docs/diagrams/** text eol=lf
 /scripts/fixtures/jhipster-http/*.json text eol=lf
 /scripts/fixtures/jhipster-http/*.jsonl text eol=lf
 
-# The proved tables are compared byte for byte with the output of their programs, and the
-# patches that weaken them are applied without fuzz.
-/src/simplification/verify_verdict.tsv text eol=lf
+# The proved tables are compared byte for byte with the output of their programs, the proved
+# loops with the server's copies, and the patches that weaken them are applied without fuzz.
 /src/decisions/*.tsv text eol=lf
+/src/decisions/**/*.rs text eol=lf
+/rattle/**/*.rt text eol=lf
 /rattle/weakened/*.patch text eol=lf

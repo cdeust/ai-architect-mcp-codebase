@@ -47,6 +47,7 @@ pub mod wiki;
 pub mod write_diagnostics;
 
 mod cli;
+mod decisions;
 mod graph_cache;
 mod graph_freshness;
 mod mcp_prompts;

@@ -9,11 +9,15 @@
 
 use serde_json::{json, Value};
 
+use super::graph::Graph;
 use super::repo_files::RepoFiles;
 use super::{graph_evidence, repo_evidence, Outcome, Verdict};
-use crate::graph_store::{cypher_str, strip_cfg_gates, GraphStore};
-use crate::prd_validator::unverifiable_reason;
-use crate::search::{resolve_qualified_name, SEARCHABLE_LABELS};
+use crate::decisions::doc_claims::{
+    Access, Declaration, Declarations, Existence, Name, Ruling, Subject, Trace,
+};
+use crate::decisions::over_limit;
+use crate::graph_store::cypher_str;
+use crate::search::SEARCHABLE_LABELS;
 
 /// Every label a symbol claim can name.
 pub(super) const ANY_SYMBOL: &[&str] = SEARCHABLE_LABELS;
@@ -57,100 +61,48 @@ pub(super) fn file_qualified(subject: &str) -> bool {
         .is_some_and(|i| subject[..i].contains('.'))
 }
 
-/// A column of `label` as a RETURN expression: coalesced when the graph has
-/// it, the neutral literal when a graph written before it lacks it.
-fn column(store: &GraphStore, label: &str, name: &str, neutral: &str) -> String {
-    if store.node_column_exists(label, name).unwrap_or(false) {
-        format!("coalesce(n.{name}, {neutral})")
-    } else {
-        neutral.to_string()
-    }
+/// What `subject` names, if `matches` things have its name.
+pub(super) fn name_of(subject: &str, matches: usize) -> Result<Subject, String> {
+    let name = Name {
+        given: !subject.trim().is_empty(),
+        some_match: matches > 0,
+        several_match: matches > 1,
+    };
+    name.decide()
 }
 
-/// One label's rows named `leaf`, with the columns a candidate needs.
-fn lookup_query(store: &GraphStore, label: &str, leaf: &str) -> String {
-    format!(
-        "MATCH (n:{label}) WHERE n.name = {} RETURN n.id, coalesce(n.qualified_name, n.id), \
-         {}, {}, {}, {} ORDER BY n.id",
-        cypher_str(leaf),
-        column(store, label, "visibility", "''"),
-        column(store, label, "language", "''"),
-        column(store, label, "trait_name", "''"),
-        column(store, label, "start_line", "0"),
-    )
+pub(super) fn unnamed() -> Outcome {
+    Outcome::not_verifiable("subject_empty", Vec::new())
 }
 
-/// A lookup row `[id, qualified_name, visibility, language, trait, start_line]`
-/// as a candidate, its qualified name stripped of `#cfg(..)` suffixes.
-fn candidate(row: Vec<String>, label: &'static str) -> Option<Candidate> {
-    let [id, qualified, visibility, language, trait_name, start_line]: [String; 6] =
-        row.try_into().ok()?;
-    Some(Candidate {
-        plain: strip_cfg_gates(&qualified),
-        id,
-        label,
-        visibility: visibility.trim().to_string(),
-        language,
-        trait_name,
-        start_line: start_line.parse().unwrap_or(0),
-    })
-}
-
-pub(super) fn lookup(
-    store: &GraphStore,
-    subject: &str,
-    labels: &[&'static str],
-) -> Result<Lookup, String> {
-    let leaf = subject.rsplit("::").next().unwrap_or(subject);
-    let exact = file_qualified(subject);
-    let suffix = format!("::{subject}");
-    let mut candidates = Vec::new();
-    let mut evidence = Vec::new();
-    for &label in labels {
-        let query = lookup_query(store, label, leaf);
-        let found: Vec<Candidate> = store
-            .execute_query(&query)?
-            .rows
-            .into_iter()
-            .filter_map(|row| candidate(row, label))
-            .filter(|c| {
-                c.plain == subject || c.id == subject || (!exact && c.plain.ends_with(&suffix))
-            })
-            .collect();
-        let matched: Vec<String> = found.iter().map(|c| c.id.clone()).collect();
-        candidates.extend(found);
-        if !matched.is_empty() {
-            let kept = "rows whose qualified name, #cfg(..) suffixes removed, equals the \
-                        subject or ends with ::subject";
-            evidence.push(graph_evidence(
-                &query,
-                json!({ "kept": kept, "matches": matched }),
-            ));
-        }
-    }
-    candidates.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(Lookup {
-        candidates,
-        evidence,
-    })
+pub(super) fn query_failed(error: &str, evidence: Vec<Value>) -> Outcome {
+    Outcome::not_verifiable(format!("graph_query_failed: {error}"), evidence)
 }
 
 /// The outcome for a subject no node matches: `not_verifiable` when its file
 /// is outside the indexed graph, else `not_found`, never `contradicted`.
-pub(super) fn absent(store: &GraphStore, subject: &str, mut evidence: Vec<Value>) -> Outcome {
-    if file_qualified(subject) {
-        if let Some(reason) = unverifiable_reason(store, subject) {
-            return Outcome::not_verifiable(reason, evidence);
-        }
+pub(super) fn absent(
+    graph: &Graph,
+    subject: &str,
+    mut evidence: Vec<Value>,
+) -> Result<Outcome, String> {
+    let absence = graph.absence(subject)?;
+    let trace = Trace {
+        undecidable: absence.uncovered.is_some(),
+        ..Trace::default()
+    };
+    if trace.decide()? == Existence::Undecided {
+        let uncovered = absence.uncovered.clone();
+        return Ok(Outcome::new(Verdict::NotVerifiable, uncovered, evidence));
     }
-    let (did_you_mean, total) = match resolve_qualified_name(store, subject) {
-        Ok(qn) => (vec![qn], 1),
-        Err(miss) => (miss.did_you_mean, miss.candidates_total),
+    let (did_you_mean, total) = match &absence.resolved {
+        Ok(qn) => (vec![qn.clone()], 1),
+        Err(miss) => (miss.did_you_mean.clone(), miss.candidates_total),
     };
     evidence.push(json!({
         "source": "graph", "did_you_mean": did_you_mean, "did_you_mean_total": total,
     }));
-    Outcome::new(
+    Ok(Outcome::new(
         Verdict::NotFound,
         Some(
             "absent_from_graph: no node has this name; absence from the graph is not proof of \
@@ -158,171 +110,187 @@ pub(super) fn absent(store: &GraphStore, subject: &str, mut evidence: Vec<Value>
                 .into(),
         ),
         evidence,
-    )
+    ))
 }
 
-pub(super) fn symbol_exists(store: &GraphStore, subject: &str, labels: &[&'static str]) -> Outcome {
-    if subject.trim().is_empty() {
-        return Outcome::not_verifiable("subject_empty", Vec::new());
+pub(super) fn symbol_exists(
+    graph: &Graph,
+    subject: &str,
+    labels: &[&'static str],
+) -> Result<Outcome, String> {
+    if name_of(subject, 0)? == Subject::Unnamed {
+        return Ok(unnamed());
     }
-    match lookup(store, subject, labels) {
-        Err(e) => Outcome::not_verifiable(format!("graph_query_failed: {e}"), Vec::new()),
-        Ok(found) if found.candidates.is_empty() => absent(store, subject, found.evidence),
-        Ok(found) => Outcome::new(Verdict::Supported, None, found.evidence),
+    let found = match graph.lookup(subject, labels) {
+        Ok(found) => found,
+        Err(e) => return Ok(query_failed(&e, Vec::new())),
+    };
+    let trace = Trace {
+        in_graph: !found.candidates.is_empty(),
+        ..Trace::default()
+    };
+    match trace.decide()? {
+        Existence::Exists => Ok(Outcome::new(Verdict::Supported, None, found.evidence)),
+        Existence::NotFound | Existence::Undecided => absent(graph, subject, found.evidence),
     }
 }
 
-pub(super) fn file_exists(store: &GraphStore, files: &RepoFiles, subject: &str) -> Outcome {
-    if subject.trim().is_empty() {
-        return Outcome::not_verifiable("subject_empty", Vec::new());
+pub(super) fn file_exists(
+    graph: &Graph,
+    files: &RepoFiles,
+    subject: &str,
+) -> Result<Outcome, String> {
+    if name_of(subject, 0)? == Subject::Unnamed {
+        return Ok(unnamed());
     }
     let s = cypher_str(subject);
     let query =
         format!("MATCH (f:File) WHERE f.id = {s} OR f.path = {s} RETURN f.id ORDER BY f.id");
-    let rows = match store.execute_query(&query) {
-        Ok(qr) => qr.rows,
-        Err(e) => return Outcome::not_verifiable(format!("graph_query_failed: {e}"), Vec::new()),
+    let ids = match graph.files_at(subject) {
+        Ok(ids) => ids,
+        Err(e) => return Ok(query_failed(&e, Vec::new())),
     };
-    if !rows.is_empty() {
-        let ids: Vec<&String> = rows.iter().map(|r| &r[0]).collect();
-        return Outcome::new(
-            Verdict::Supported,
-            None,
-            vec![graph_evidence(&query, json!({ "files": ids }))],
-        );
-    }
-    let graph = graph_evidence(&query, json!({ "files": [] }));
-    match files.exists(subject) {
-        Ok(true) => Outcome::new(
-            Verdict::Supported,
-            None,
-            vec![
-                graph,
-                repo_evidence(
-                    subject,
-                    json!(
-                        "a regular file under repo_root; not in the graph (a language it does \
-                           not parse, or excluded from indexing)"
-                    ),
-                ),
-            ],
-        ),
-        Ok(false) => Outcome::new(
-            Verdict::NotFound,
-            Some("absent: neither the graph nor repo_root holds this file".into()),
-            vec![graph],
-        ),
-        Err(e) => Outcome::not_verifiable(format!("subject_path_refused: {}", e.0), vec![graph]),
-    }
-}
-
-/// What one candidate's declaration says about `pub`.
-enum Declared {
-    Pub,
-    NotPub(String),
-    Unknown(String),
-}
-
-fn declared(c: &Candidate) -> Declared {
-    if !VISIBILITY_LABELS.contains(&c.label) {
-        return Declared::Unknown(format!(
-            "no_visibility_recorded: the graph records no visibility for a {}",
-            c.label
-        ));
-    }
-    if c.language != "rust" {
-        return Declared::Unknown(format!(
-            "visibility_not_checked_for_language: '{}'; this version reads Rust declarations only",
-            c.language
-        ));
-    }
-    match c.visibility.as_str() {
-        "pub" => Declared::Pub,
-        v if v.starts_with("pub(") => Declared::NotPub(format!("declared `{v}`")),
-        "" if c.label == "Method" && !c.trait_name.is_empty() => Declared::Unknown(format!(
-            "trait_method: a method of `impl {} for ..` has the trait's visibility",
-            c.trait_name
-        )),
-        "" if c.label == "Method" => Declared::Unknown(
-            "method_without_modifier: private in an inherent impl, public in a trait \
-             declaration; the graph does not tell the two apart"
-                .into(),
-        ),
-        "" => Declared::NotPub("declared without `pub`: private to its module".into()),
-        v => Declared::Unknown(format!("unrecognised_visibility: '{v}'")),
-    }
-}
-
-/// How many candidates are declared `pub`, why the others are not, and the
-/// first reason one cannot be decided; each candidate's visibility query is
-/// added to `evidence`.
-fn tally(
-    candidates: &[Candidate],
-    evidence: &mut Vec<Value>,
-) -> (usize, Vec<String>, Option<String>) {
-    let mut public = 0;
-    let mut not_public = Vec::new();
-    let mut unknown = None;
-    for c in candidates {
-        evidence.push(graph_evidence(
-            &format!(
-                "MATCH (n:{}) WHERE n.id = {} RETURN n.visibility",
-                c.label,
-                cypher_str(&c.id)
-            ),
-            json!({ "id": c.id, "visibility": c.visibility, "language": c.language }),
-        ));
-        match declared(c) {
-            Declared::Pub => public += 1,
-            Declared::NotPub(why) => not_public.push(why),
-            Declared::Unknown(why) => unknown = unknown.or(Some(why)),
+    let mut evidence = vec![graph_evidence(&query, json!({ "files": ids }))];
+    let mut trace = Trace {
+        in_graph: !ids.is_empty(),
+        ..Trace::default()
+    };
+    // The graph's word is enough, so the disk is asked only without it.
+    let mut refused = String::new();
+    if !trace.in_graph {
+        match files.exists(subject) {
+            Ok(is_there) => trace.in_repository = is_there,
+            Err(e) => {
+                trace.undecidable = true;
+                refused = format!("subject_path_refused: {}", e.0);
+            }
         }
     }
-    (public, not_public, unknown)
+    if trace.in_repository {
+        let note = "a regular file under repo_root; not in the graph (a language it does not \
+                    parse, or excluded from indexing)";
+        evidence.push(repo_evidence(subject, json!(note)));
+    }
+    Ok(match trace.decide()? {
+        Existence::Exists => Outcome::new(Verdict::Supported, None, evidence),
+        Existence::NotFound => Outcome::new(
+            Verdict::NotFound,
+            Some("absent: neither the graph nor repo_root holds this file".into()),
+            evidence,
+        ),
+        Existence::Undecided => Outcome::not_verifiable(refused, evidence),
+    })
+}
+
+/// What one candidate's declaration says about `pub`, and the reason if it isn't
+/// public.
+fn declared(c: &Candidate) -> Result<(Access, String), String> {
+    let word = c.visibility.as_str();
+    let declaration = Declaration {
+        kind_has_access: VISIBILITY_LABELS.contains(&c.label),
+        language_read: c.language == "rust",
+        bare_pub: word == "pub",
+        restricted_pub: word.starts_with("pub("),
+        no_word: word.is_empty(),
+        method: c.label == "Method",
+        of_trait: !c.trait_name.is_empty(),
+    };
+    let access = declaration.decide()?;
+    let reason = match access {
+        Access::Public => String::new(),
+        Access::Restricted => format!("declared `{word}`"),
+        Access::Private => "declared without `pub`: private to its module".into(),
+        Access::KindSilent => format!(
+            "no_visibility_recorded: the graph records no visibility for a {}",
+            c.label
+        ),
+        Access::LanguageUnread => format!(
+            "visibility_not_checked_for_language: '{}'; this version reads Rust declarations only",
+            c.language
+        ),
+        Access::OfTrait => format!(
+            "trait_method: a method of `impl {} for ..` has the trait's visibility",
+            c.trait_name
+        ),
+        Access::EitherWay => "method_without_modifier: private in an inherent impl, public in a \
+                              trait declaration; the graph does not tell the two apart"
+            .into(),
+        Access::WordUnknown => format!("unrecognised_visibility: '{word}'"),
+    };
+    Ok((access, reason))
+}
+
+fn visibility_evidence(c: &Candidate) -> Value {
+    graph_evidence(
+        &format!(
+            "MATCH (n:{}) WHERE n.id = {} RETURN n.visibility",
+            c.label,
+            cypher_str(&c.id)
+        ),
+        json!({ "id": c.id, "visibility": c.visibility, "language": c.language }),
+    )
+}
+
+/// What the declarations of one item say together, and why.
+fn rule_on_access(candidates: &[Candidate]) -> Result<(Ruling, Option<String>), String> {
+    let twins: Vec<(Access, String)> = candidates.iter().map(declared).collect::<Result<_, _>>()?;
+    let is_public = |it: Access| it == Access::Public;
+    let is_not_public = |it: Access| matches!(it, Access::Restricted | Access::Private);
+    let is_unknown = |it: Access| !is_public(it) && !is_not_public(it);
+    let some = |says: &dyn Fn(Access) -> bool| {
+        let said: Vec<bool> = twins.iter().map(|it| says(it.0)).collect();
+        over_limit(0, &said)
+    };
+    let declarations = Declarations {
+        some_public: some(&is_public),
+        some_not_public: some(&is_not_public),
+        some_unknown: some(&is_unknown),
+    };
+    let first = |says: &dyn Fn(Access) -> bool| {
+        let twin = twins.iter().find(|it| says(it.0));
+        twin.map(|(_, reason)| reason.clone())
+    };
+    let ruling = declarations.decide()?;
+    let reason = match ruling {
+        Ruling::Supported => None,
+        Ruling::Contradicted => first(&is_not_public),
+        Ruling::TwinsDisagree => {
+            Some("twins_disagree: the #[cfg] twins of this item differ in visibility".into())
+        }
+        _ => first(&is_unknown),
+    };
+    Ok((ruling, reason))
 }
 
 /// `is_public`: the item is declared with a bare `pub`. Whether the crate root
 /// re-exports it is not checked, and the evidence says so.
-pub(super) fn is_public(store: &GraphStore, subject: &str) -> Outcome {
-    if subject.trim().is_empty() {
-        return Outcome::not_verifiable("subject_empty", Vec::new());
+pub(super) fn is_public(graph: &Graph, subject: &str) -> Result<Outcome, String> {
+    if name_of(subject, 0)? == Subject::Unnamed {
+        return Ok(unnamed());
     }
-    let found = match lookup(store, subject, ANY_SYMBOL) {
+    let found = match graph.lookup(subject, ANY_SYMBOL) {
         Ok(found) => found,
-        Err(e) => return Outcome::not_verifiable(format!("graph_query_failed: {e}"), Vec::new()),
+        Err(e) => return Ok(query_failed(&e, Vec::new())),
     };
-    if found.candidates.is_empty() {
-        return absent(store, subject, found.evidence);
+    let items = found.distinct_items().len();
+    match name_of(subject, items)? {
+        Subject::Unnamed => return Ok(unnamed()),
+        Subject::Absent => return absent(graph, subject, found.evidence),
+        Subject::Ambiguous => {
+            let reason =
+                format!("ambiguous_subject: {items} items match; name one by its qualified name");
+            return Ok(Outcome::not_verifiable(reason, found.evidence));
+        }
+        Subject::One => {}
     }
-    let mut evidence = found.evidence.clone();
-    let items = found.distinct_items();
-    if items.len() > 1 {
-        return Outcome::not_verifiable(
-            format!(
-                "ambiguous_subject: {} items match; name one by its qualified name",
-                items.len()
-            ),
-            evidence,
-        );
-    }
-    let (public, not_public, unknown) = tally(&found.candidates, &mut evidence);
-    let total = found.candidates.len();
-    if public == total {
+    let mut evidence = found.evidence;
+    evidence.extend(found.candidates.iter().map(visibility_evidence));
+    let (ruling, reason) = rule_on_access(&found.candidates)?;
+    if ruling == Ruling::Supported {
         evidence.push(json!({ "source": "graph", "note":
             "declared `pub`; whether the crate root re-exports it is not checked" }));
-        Outcome::new(Verdict::Supported, None, evidence)
-    } else if not_public.len() == total {
-        Outcome::new(
-            Verdict::Contradicted,
-            not_public.into_iter().next(),
-            evidence,
-        )
-    } else {
-        let reason = unknown.unwrap_or_else(|| {
-            "twins_disagree: the #[cfg] twins of this item differ in visibility".into()
-        });
-        Outcome::not_verifiable(reason, evidence)
     }
+    Ok(Outcome::of(ruling, reason, evidence))
 }
 
 #[cfg(test)]

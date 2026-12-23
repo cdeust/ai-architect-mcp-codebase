@@ -21,9 +21,15 @@
 // unsupported languages), so "not there" is `not_found` and "fewer" is
 // `not_verifiable`.
 //
+// Which verdict a claim gets is read from `src/decisions/doc_claims.tsv`, whose
+// rules `rattle/doc_claims` proves: a contradicted count is true of no build, and
+// a supported one of every build. What is read here is the graph, the source and
+// the document, and an answer that the table lacks is an error.
+//
 // Deterministic: no clock, rows sorted by (file, line, id), evidence sorted.
 
 mod counts;
+mod graph;
 mod repo_files;
 mod symbols;
 
@@ -32,8 +38,11 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
+use crate::decisions::doc_claims::{Anchor, Claim as Place, Ruling};
+use crate::decisions::{select, Selection};
 use crate::graph_store::GraphStore;
-use repo_files::{anchor_holds, RepoFiles};
+use graph::{labels_of, Graph};
+use repo_files::{look_at, RepoFiles};
 
 /// The kinds this version checks. Any other kind is answered
 /// `not_verifiable` with reason `kind_not_supported_yet`.
@@ -113,6 +122,16 @@ impl Outcome {
         }
     }
 
+    /// The outcome of a ruling. All but two leave the claim open.
+    pub(crate) fn of(ruling: Ruling, reason: Option<String>, evidence: Vec<Value>) -> Self {
+        let verdict = match ruling {
+            Ruling::Supported => Verdict::Supported,
+            Ruling::Contradicted => Verdict::Contradicted,
+            _ => Verdict::NotVerifiable,
+        };
+        Self::new(verdict, reason, evidence)
+    }
+
     pub(crate) fn not_verifiable(reason: impl Into<String>, evidence: Vec<Value>) -> Self {
         Self::new(Verdict::NotVerifiable, Some(reason.into()), evidence)
     }
@@ -168,6 +187,13 @@ impl Report {
         }
         counts
     }
+
+    /// The claims that the code contradicts, and whether there is one.
+    pub(crate) fn contradicted(&self) -> Result<Selection<&Row>, String> {
+        select(0, &self.rows, |row| {
+            Ok(row.outcome.verdict == Verdict::Contradicted)
+        })
+    }
 }
 
 /// Checks every claim against `store`, reading anchors and source files under
@@ -178,51 +204,79 @@ pub fn check_claims(
     claims: Vec<Claim>,
 ) -> Result<Report, String> {
     let mut files = RepoFiles::new(repo_root)?;
-    let mut rows: Vec<Row> = claims
-        .into_iter()
-        .map(|claim| {
-            let outcome = check_one(store, &mut files, &claim);
-            Row { claim, outcome }
-        })
-        .collect();
+    let graph = Graph::load(store, &claims);
+    let mut rows = Vec::with_capacity(claims.len());
+    for claim in claims {
+        let outcome = check_one(&graph, &mut files, &claim)?;
+        rows.push(Row { claim, outcome });
+    }
     rows.sort_by(|a, b| {
         (&a.claim.file, a.claim.line, &a.claim.id).cmp(&(&b.claim.file, b.claim.line, &b.claim.id))
     });
     Ok(Report { rows })
 }
 
-fn check_one(store: &GraphStore, files: &mut RepoFiles, claim: &Claim) -> Outcome {
-    let location = format!("{}:{}", claim.file, claim.line);
-    let anchored = files
-        .read(&claim.file)
-        .map_err(|e| e.0)
-        .and_then(|content| anchor_holds(content, claim.line, &claim.text));
-    if let Err(reason) = anchored {
-        return Outcome::new(
-            Verdict::RejectedAnchor,
-            Some(reason),
-            vec![repo_evidence(&location, json!("anchor not found"))],
-        );
-    }
-    let anchor = repo_evidence(&location, json!("text found verbatim"));
-    let mut outcome = match claim.kind.as_str() {
-        "symbol_exists" => symbols::symbol_exists(store, &claim.subject, symbols::ANY_SYMBOL),
-        "module_exists" => symbols::symbol_exists(store, &claim.subject, &["Module"]),
-        "file_exists" => symbols::file_exists(store, files, &claim.subject),
-        "is_public" => symbols::is_public(store, &claim.subject),
-        "test_count" => counts::entry_count(store, files, claim, counts::TESTS),
-        "proof_count" => counts::entry_count(store, files, claim, counts::PROOFS),
-        "enum_variant_count" => counts::variant_count(store, files, claim),
-        other => Outcome::not_verifiable(
-            format!(
-                "kind_not_supported_yet: '{other}'; this version checks {}",
-                SUPPORTED_KINDS.join(", ")
-            ),
-            Vec::new(),
-        ),
+fn check_one(graph: &Graph, files: &mut RepoFiles, claim: &Claim) -> Result<Outcome, String> {
+    let (mut place, lines, unread) = match files.read(&claim.file) {
+        Ok(content) => {
+            let (place, lines) = look_at(content, claim.line, &claim.text);
+            (place, lines, String::new())
+        }
+        Err(error) => (Place::default(), 0, error.0),
     };
-    outcome.evidence.insert(0, anchor);
-    outcome
+    place.kind_known = SUPPORTED_KINDS.contains(&claim.kind.as_str());
+    let refused = match place.decide()? {
+        Anchor::Checked => {
+            return check_kind(graph, files, claim).map(|it| it.anchored_at(claim));
+        }
+        Anchor::KindUnknown => {
+            let reason = format!(
+                "kind_not_supported_yet: '{}'; this version checks {}",
+                claim.kind,
+                SUPPORTED_KINDS.join(", ")
+            );
+            return Ok(Outcome::not_verifiable(reason, Vec::new()).anchored_at(claim));
+        }
+        Anchor::FileUnread => unread,
+        Anchor::NoText => "text_empty".into(),
+        Anchor::NoLine => format!("line_out_of_range: the file has {lines} lines"),
+        Anchor::TextElsewhere => "text_not_at_line".into(),
+    };
+    let evidence = repo_evidence(&claim.location(), json!("anchor not found"));
+    Ok(Outcome::new(
+        Verdict::RejectedAnchor,
+        Some(refused),
+        vec![evidence],
+    ))
+}
+
+impl Claim {
+    fn location(&self) -> String {
+        format!("{}:{}", self.file, self.line)
+    }
+}
+
+impl Outcome {
+    /// Puts the place where the text was found before the other evidence.
+    fn anchored_at(mut self, claim: &Claim) -> Self {
+        let anchor = repo_evidence(&claim.location(), json!("text found verbatim"));
+        self.evidence.insert(0, anchor);
+        self
+    }
+}
+
+fn check_kind(graph: &Graph, files: &mut RepoFiles, claim: &Claim) -> Result<Outcome, String> {
+    let labels = labels_of(&claim.kind);
+    match claim.kind.as_str() {
+        "symbol_exists" => symbols::symbol_exists(graph, &claim.subject, labels),
+        "module_exists" => symbols::symbol_exists(graph, &claim.subject, labels),
+        "file_exists" => symbols::file_exists(graph, files, &claim.subject),
+        "is_public" => symbols::is_public(graph, &claim.subject),
+        "test_count" => counts::entry_count(graph, files, claim, counts::TESTS),
+        "proof_count" => counts::entry_count(graph, files, claim, counts::PROOFS),
+        "enum_variant_count" => counts::variant_count(graph, files, claim),
+        other => Err(format!("doc_claims: no check for the kind '{other}'")),
+    }
 }
 
 #[cfg(test)]
