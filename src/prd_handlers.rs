@@ -41,8 +41,24 @@ pub(crate) fn stage4_error_response(msg: &str) -> Value {
     })
 }
 
-pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
-    let args = arguments.as_object().ok_or("arguments must be an object")?;
+/// The absolute path that a required field names.
+fn required_path(args: &Map<String, Value>, field: &str) -> Result<PathBuf, String> {
+    let named = args.get(field).and_then(Value::as_str);
+    let named = named.ok_or_else(|| format!("missing required field '{field}'"))?;
+    require_absolute(named, field)
+}
+
+/// The graph that `graph_path` names, which must exist.
+fn required_graph(args: &Map<String, Value>) -> Result<PathBuf, String> {
+    let graph_path = required_path(args, "graph_path")?;
+    if !graph_path.exists() {
+        let shown = graph_path.display();
+        return Err(format!("graph_path does not exist: {shown}"));
+    }
+    Ok(graph_path)
+}
+
+fn prd_input_args(args: &Map<String, Value>) -> Result<prd_input::PrdInputArgs, String> {
     // run_id defaults to "adhoc" — required only as a path segment. In feature
     // mode the caller often has no pipeline run.
     let run_id = args
@@ -69,29 +85,20 @@ pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
              'feature_description' (feature mode)"
             .to_string());
     }
-    let output_dir_str = args
-        .get("output_dir")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'output_dir'")?;
-    let output_dir = require_absolute(output_dir_str, "output_dir")?;
-    let graph_path_str = args
-        .get("graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'graph_path'")?;
-    let graph_path = require_absolute(graph_path_str, "graph_path")?;
-    if !graph_path.exists() {
-        return Err(format!("graph_path does not exist: {graph_path_str}"));
-    }
+    Ok(prd_input::PrdInputArgs {
+        run_id,
+        finding_id,
+        feature_description,
+        output_dir: required_path(args, "output_dir")?,
+        graph_path: required_graph(args)?,
+    })
+}
 
+pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
+    let args = arguments.as_object().ok_or("arguments must be an object")?;
+    let input = prd_input_args(args)?;
     let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
     let prepared_at = format_iso8601_utc(now_unix_seconds_nanos().0);
-    let input = prd_input::PrdInputArgs {
-        run_id: run_id.clone(),
-        finding_id: finding_id.clone(),
-        feature_description,
-        output_dir,
-        graph_path,
-    };
     let outcome = match offset {
         0 => prd_input::prepare(&input, prepared_at)?,
         _ => prd_input::prepared(&input)?,
@@ -102,9 +109,9 @@ pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
         "stage": 4,
         "status": "ok",
         "tool": "prepare_prd_input",
-        "mode": if finding_id.is_some() { "finding" } else { "feature" },
-        "run_id": run_id,
-        "finding_id": finding_id,
+        "mode": if input.finding_id.is_some() { "finding" } else { "feature" },
+        "run_id": input.run_id,
+        "finding_id": input.finding_id,
         "artifact_path": outcome.artifact_path.to_string_lossy(),
         "prepared_at": outcome.prepared_at,
         // The counts are those of the whole bundle; the lists of
@@ -150,34 +157,42 @@ pub(crate) fn run_verify_semantic_diff(arguments: &Value) -> Value {
     }
 }
 
+/// The lists of a semantic diff, in the order that its pages follow.
+const SEMANTIC_DIFF_LISTS: [&str; 6] = [
+    "report.details.dangling_references",
+    "report.details.new_cycles",
+    "report.details.nodes_added",
+    "report.details.nodes_removed",
+    "report.details.edges_added",
+    "report.details.edges_removed",
+];
+
+fn semantic_summary(summary: &semantic_diff::DiffSummary) -> Value {
+    json!({
+        "nodes_added": summary.nodes_added,
+        "nodes_removed": summary.nodes_removed,
+        "edges_added": summary.edges_added,
+        "edges_removed": summary.edges_removed,
+        "dangling_references": summary.dangling_references,
+        "new_unresolved_delta": summary.new_unresolved_delta,
+        "new_cycles": summary.new_cycles,
+    })
+}
+
 pub(crate) fn do_verify_semantic_diff(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let before_str = args
-        .get("before_graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'before_graph_path'")?;
-    let after_str = args
-        .get("after_graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'after_graph_path'")?;
-    let before_graph_path = require_absolute(before_str, "before_graph_path")?;
-    let after_graph_path = require_absolute(after_str, "after_graph_path")?;
+    let before_graph_path = required_path(args, "before_graph_path")?;
+    let after_graph_path = required_path(args, "after_graph_path")?;
     let report_path = args
         .get("report_path")
         .and_then(|v| v.as_str())
         .map(|s| require_absolute(s, "report_path"))
         .transpose()?;
-    if !before_graph_path.exists() {
-        return Err(format!(
-            "before_graph_path_missing: {}",
-            before_graph_path.display()
-        ));
-    }
-    if !after_graph_path.exists() {
-        return Err(format!(
-            "after_graph_path_missing: {}",
-            after_graph_path.display()
-        ));
+    for (field, path) in [("before", &before_graph_path), ("after", &after_graph_path)] {
+        if !path.exists() {
+            let shown = path.display();
+            return Err(format!("{field}_graph_path_missing: {shown}"));
+        }
     }
 
     let verified_at = format_iso8601_utc(now_unix_seconds_nanos().0);
@@ -208,29 +223,13 @@ pub(crate) fn do_verify_semantic_diff(arguments: &Value) -> Result<Value, String
         "status": "ok",
         "tool": "verify_semantic_diff",
         "verified_at": verified_at,
-        "summary": {
-            "nodes_added": outcome.summary.nodes_added,
-            "nodes_removed": outcome.summary.nodes_removed,
-            "edges_added": outcome.summary.edges_added,
-            "edges_removed": outcome.summary.edges_removed,
-            "dangling_references": outcome.summary.dangling_references,
-            "new_unresolved_delta": outcome.summary.new_unresolved_delta,
-            "new_cycles": outcome.summary.new_cycles,
-        },
+        "summary": semantic_summary(&outcome.summary),
         "regression_score": outcome.regression_score,
         "verdict": outcome.verdict,
         "report": outcome.report,
         "report_path": written,
     });
-    let lists = [
-        "report.details.dangling_references",
-        "report.details.new_cycles",
-        "report.details.nodes_added",
-        "report.details.nodes_removed",
-        "report.details.edges_added",
-        "report.details.edges_removed",
-    ];
-    page_report(&mut answer, &lists, args);
+    page_report(&mut answer, &SEMANTIC_DIFF_LISTS, args);
     Ok(answer)
 }
 
@@ -259,19 +258,8 @@ pub(crate) fn run_validate_prd_against_graph(arguments: &Value) -> Value {
 
 pub(crate) fn do_validate_prd_against_graph(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let prd_path_str = args
-        .get("prd_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'prd_path'")?;
-    let prd_path = require_absolute(prd_path_str, "prd_path")?;
-    let graph_path_str = args
-        .get("graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'graph_path'")?;
-    let graph_path = require_absolute(graph_path_str, "graph_path")?;
-    if !graph_path.exists() {
-        return Err(format!("graph_path does not exist: {graph_path_str}"));
-    }
+    let prd_path = required_path(args, "prd_path")?;
+    let graph_path = required_graph(args)?;
     let affected_opt = args
         .get("affected_symbols_path")
         .and_then(|v| v.as_str())
@@ -395,14 +383,7 @@ pub(crate) fn run_check_security_gates(arguments: &Value) -> Value {
 
 pub(crate) fn do_check_security_gates(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let graph_path_str = args
-        .get("graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'graph_path'")?;
-    let graph_path = require_absolute(graph_path_str, "graph_path")?;
-    if !graph_path.exists() {
-        return Err(format!("graph_path does not exist: {graph_path_str}"));
-    }
+    let graph_path = required_graph(args)?;
     let changed_symbols: Vec<String> = args
         .get("changed_symbols")
         .and_then(|v| v.as_array())
@@ -450,7 +431,9 @@ pub(crate) fn do_check_security_gates(arguments: &Value) -> Result<Value, String
         "artifact_path": artifact_path.map(|p| p.to_string_lossy().to_string()),
         "report": json_report,
     });
-    page_report(&mut answer, &["report.flags"], args);
+    // The names the caller sent are the longest part of a report without a flag.
+    let lists = ["report.flags", "report.changed_symbols"];
+    page_report(&mut answer, &lists, args);
     Ok(answer)
 }
 

@@ -50,8 +50,11 @@ one ([ADR-0060](../adr/ADR-0060-every-cited-reference-is-answered.md)):
 | `no_declaration` | No declaration has this name, in the files cited for it when there are any. |
 | `several_declarations` | Several declarations, or several owners of the call, fit. |
 | `several_files` | The text does not say which of several files it means: those it cites, or those of that name. |
-| `over_limit` | It identifies a declaration after the first 32, the bound of the answer. |
-| `too_many_references` | The only entry, `*`: the text cites more than 256 distinct references, so none was looked up. A later path could have changed the scope of an earlier name. |
+
+Every reference is looked up, whatever their number. The lists go out in pages:
+`total_count` counts the entries of all of them, and the next page starts at
+`next_offset`, which the last page does not have. The artifact on disk holds
+them whole.
 
 A reason states what this graph holds at the commit it was built from. It is
 no proof that a name exists nowhere: a file the parser does not read, such as a

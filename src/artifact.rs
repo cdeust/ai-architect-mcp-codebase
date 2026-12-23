@@ -316,16 +316,13 @@ pub fn import_artifact(repo_path: &Path, graph_path: &Path) -> Result<ArtifactMe
         .map_err(|e| format!("artifact import: create {}: {e}", dest_parent.display()))?;
 
     let src = artifact_file(repo_path);
-    let src_meta = fs::symlink_metadata(&src)
-        .map_err(|e| format!("artifact import: stat {}: {e}", src.display()))?;
+    let shown = src.display();
+    let src_meta =
+        fs::symlink_metadata(&src).map_err(|e| format!("artifact import: stat {shown}: {e}"))?;
     if !src_meta.file_type().is_file() {
-        return Err(format!(
-            "artifact import: {} is not a regular file",
-            src.display()
-        ));
+        return Err(format!("artifact import: {shown} is not a regular file"));
     }
-    let file =
-        File::open(&src).map_err(|e| format!("artifact import: open {}: {e}", src.display()))?;
+    let file = File::open(&src).map_err(|e| format!("artifact import: open {shown}: {e}"))?;
     let decoder =
         zstd::Decoder::new(file).map_err(|e| format!("artifact import: zstd init: {e}"))?;
     crate::graph_store::release_open_handles(graph_path)?;

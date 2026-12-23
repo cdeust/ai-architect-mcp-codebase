@@ -48,15 +48,8 @@ fn skipped_accounts_for_every_site_that_got_no_answer() {
     // failed, so the identity counts it as skipped. Uses the sentinel
     // `lsp_client` actually raises rather than a hand-written string that
     // merely contains the word.
-    pass.record(
-        &store,
-        &site("s4"),
-        Err(format!(
-            "{} reading LSP header",
-            lsp_client::LSP_TIMEOUT_PREFIX
-        )),
-        &ctx,
-    );
+    let late = format!("{} reading LSP header", lsp_client::LSP_TIMEOUT_PREFIX);
+    pass.record(&store, &site("s4"), Err(late), &ctx);
 
     let out = pass.into_result(0, ServerHealth::not_probed());
     assert_eq!(out.resolved_count, 0);

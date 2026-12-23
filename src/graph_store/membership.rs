@@ -336,10 +336,8 @@ mod tests {
             .insert_edge("ParticipatesIn_Function_Process", qn, "p0", &[])
             .expect("ParticipatesIn");
 
-        assert!(
-            process_names(&store, "Function", SymbolMatch::IdOrQualifiedName(qn)).is_empty(),
-            "an empty Process.name names no process"
-        );
+        let names = process_names(&store, "Function", SymbolMatch::IdOrQualifiedName(qn));
+        assert!(names.is_empty(), "an empty Process.name names no process");
     }
 
     /// Inserts a Community and points `qn`'s MemberOf edge at it.

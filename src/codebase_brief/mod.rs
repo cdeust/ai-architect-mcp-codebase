@@ -240,19 +240,13 @@ fn focus_from_matches(
     let targets = targets.map(|s| (s.label.as_str(), s.qualified_name.as_str()));
     let lines = queries::lookup_symbol_start_lines(store, targets)?;
 
-    let mut matched_symbols: Vec<BriefSymbolHit> = outcome
-        .matched
-        .iter()
-        .map(|s| symbol_hit(s, &lines))
-        .collect();
-    let mut candidate_symbols: Vec<BriefSymbolHit> = outcome
-        .candidates
-        .iter()
-        .map(|s| symbol_hit(s, &lines))
-        .collect();
-    sort_hits(&mut matched_symbols);
-    sort_hits(&mut candidate_symbols);
-
+    let hits = |of: &[matching::MatchedSymbol]| {
+        let mut hits: Vec<_> = of.iter().map(|s| symbol_hit(s, &lines)).collect();
+        sort_hits(&mut hits);
+        hits
+    };
+    let matched_symbols = hits(&outcome.matched);
+    let candidate_symbols = hits(&outcome.candidates);
     let mut impacted_communities =
         matching::dedup_keys(&outcome.matched, |s| s.community_id.clone());
     impacted_communities.sort();

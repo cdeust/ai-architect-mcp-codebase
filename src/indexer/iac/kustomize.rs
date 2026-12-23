@@ -88,14 +88,9 @@ pub fn parse(source: &str) -> Kustomization {
                 let item = item.trim();
                 // Object item `- path: overlays/x.yaml` (patches form) or a bare
                 // scalar `- deployment.yaml` (resources form).
-                let path = if let Some((k, v)) = split_key(item) {
-                    if k.eq_ignore_ascii_case("path") {
-                        Some(unquote(v))
-                    } else {
-                        None
-                    }
-                } else {
-                    Some(unquote(item))
+                let path = match split_key(item) {
+                    Some((k, v)) => k.eq_ignore_ascii_case("path").then(|| unquote(v)),
+                    None => Some(unquote(item)),
                 };
                 if let Some(p) = path {
                     push_ref(&mut refs, p);

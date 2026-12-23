@@ -56,7 +56,7 @@ one. Method calls through a receiver are resolved statically only for the
 receiver shapes listed [below](#static-receiver-call-resolution); the rest need
 the language-server pass. Ruby gets a shallow extraction with no imports or
 visibility. Process flows are reachability in the graph from declared entry
-points, capped at depth 20, with no observation of execution. An empty answer
+points, with no observation of execution. An empty answer
 can mean "no such relationship" or "not indexed", and the coverage report
 exists to tell those apart.
 
@@ -172,11 +172,12 @@ code-discovery nudge the plugin itself registers in `hooks/hooks.json`; see
 ```bash
 git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
 cd ai-architect-mcp-codebase
-cargo build --release     # about five minutes the first time (LadybugDB's C++ core)
+cargo build --release
 ```
 
-Rust 1.95.0 is pinned by [`rust-toolchain.toml`](rust-toolchain.toml), and
-CMake is required.
+Rust 1.95.0 is pinned by [`rust-toolchain.toml`](rust-toolchain.toml). The build
+downloads the library that LadybugDB publishes for the system; where it publishes
+none, the build compiles LadybugDB's C++ core, which needs CMake.
 
 ### Tool profiles
 
@@ -456,6 +457,16 @@ the page, and `next_offset` reads the next one. When the row bound cut the
 result, `total_count` is a lower bound. Paging is stable only when the query
 declares `ORDER BY`, which `order_stable` reports. The tool's JSON Schema
 description has the full contract.
+
+### Pages of a long answer
+
+No list of an answer stops at a constant. A list that does not fit in a response
+(100,000 characters) goes out in pages: `total_count` counts its entries,
+`truncated` says that more follow, and `next_offset` is the `offset` of the next
+page, which the last page does not have. `paged_lists` names the lists that the
+offset runs through. The bounds that remain protect a resource, and the answer
+names what is past them
+([ADR-0061](docs/adr/ADR-0061-size-decides-the-work.md) lists them all).
 
 ### Freshness receipt
 

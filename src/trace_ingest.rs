@@ -101,6 +101,17 @@ impl TraceTally {
     }
 }
 
+/// What the counts of the answer mean.
+const NOTE: &str = "matched = a static Calls edge annotated with observed_count. \
+    unmatched_created = OBSERVED_CALLS edges where runtime saw a call \
+    static analysis did not — the valuable divergence signal. \
+    unresolved_names = trace endpoints that are not Function/Method \
+    nodes (wrong qualified name, or an uncovered/unindexed symbol). \
+    Both lists stop at the size of a response: every divergence is an \
+    OBSERVED_CALLS edge that query_graph reads, and a trace with an \
+    unresolved name wrote nothing, so those of the names not listed \
+    can be sent again.";
+
 pub(crate) fn do_ingest_traces(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
     let graph_str = args
@@ -148,15 +159,7 @@ pub(crate) fn do_ingest_traces(arguments: &Value) -> Result<Value, String> {
         "unresolved_names_sample": unresolved,
         "observed_divergences": divergences.items,
         "observed_divergences_truncated": divergences.truncated,
-        "note": "matched = a static Calls edge annotated with observed_count. \
-                 unmatched_created = OBSERVED_CALLS edges where runtime saw a call \
-                 static analysis did not — the valuable divergence signal. \
-                 unresolved_names = trace endpoints that are not Function/Method \
-                 nodes (wrong qualified name, or an uncovered/unindexed symbol). \
-                 Both lists stop at the size of a response: every divergence is an \
-                 OBSERVED_CALLS edge that query_graph reads, and a trace with an \
-                 unresolved name wrote nothing, so those of the names not listed \
-                 can be sent again.",
+        "note": NOTE,
     }))
 }
 

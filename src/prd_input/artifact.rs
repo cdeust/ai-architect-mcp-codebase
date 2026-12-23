@@ -61,18 +61,20 @@ fn artifact_mode_fields(
     (effective_finding_id, stage2_rel, mode)
 }
 
+fn summary_text(summary: &FindingSummary) -> String {
+    match summary.description.as_str() {
+        "" => summary.title.clone(),
+        description => format!("{} — {description}", summary.title),
+    }
+}
+
 /// Builds the `prd_context` grounding payload — everything the PRD generator
 /// actually consumes (summary text, matched/candidate symbols, impact
 /// fields, graph stats). Split out of `build_artifact` so the artifact
 /// envelope (mode metadata, run/finding ids) and the grounding payload are
 /// each independently reviewable (coding-standards §4.2).
 fn build_prd_context(inputs: &ArtifactInputs) -> Value {
-    let ArtifactInputs {
-        summary,
-        verified,
-        found,
-        ..
-    } = *inputs;
+    let (summary, verified, found) = (inputs.summary, inputs.verified, inputs.found);
     let symbols = |of: &[MatchedSymbol]| of.iter().map(matching::matched_to_json).collect();
     let matched_symbols: Vec<Value> = symbols(&found.matched);
     // Kept separate so a consumer can never mistake a substring coincidence
@@ -81,14 +83,9 @@ fn build_prd_context(inputs: &ArtifactInputs) -> Value {
     let unresolved = found.unresolved.iter();
     let unresolved_references: Vec<Value> = unresolved.map(matching::unresolved_to_json).collect();
     let terms: Vec<Value> = found.terms.iter().map(matching::term_to_json).collect();
-    let summary_text = if summary.description.is_empty() {
-        summary.title.clone()
-    } else {
-        format!("{} — {}", summary.title, summary.description)
-    };
 
     json!({
-        "finding_summary": summary_text,
+        "finding_summary": summary_text(summary),
         "finding_title": summary.title,
         "relevance_category": summary.relevance_category,
         "finalized_at": verified.finalized_at,

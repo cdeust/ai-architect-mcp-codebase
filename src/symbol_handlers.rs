@@ -31,6 +31,16 @@ pub(crate) fn run_get_symbol(arguments: &Value) -> Value {
     out
 }
 
+/// Issue #353: a symbol that is one of several twins under exclusive `#[cfg]` gates says so, and names the others
+/// with their gates and whether the default build compiles them.
+fn cfg_twins(store: &graph_store::GraphStore, qualified_name: &str) -> Option<Value> {
+    if !graph_store::has_cfg_gate(qualified_name) {
+        return None;
+    }
+    let twins = store.cfg_twin_rows(&graph_store::strip_cfg_gates(qualified_name));
+    (twins.len() > 1).then(|| twins.iter().map(graph_store::TwinRow::to_json).collect())
+}
+
 pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
     let graph_str = args
@@ -76,17 +86,8 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
             format!("trace blast radius before changing it: get_impact on '{resolved_qn}'"),
         ],
     });
-    // Issue #353: a symbol that is one of several twins under exclusive
-    // `#[cfg]` gates says so, and names the others with their gates and whether
-    // the default build compiles them.
-    if graph_store::has_cfg_gate(&resolved_qn) {
-        let twins = store.cfg_twin_rows(&graph_store::strip_cfg_gates(&resolved_qn));
-        if twins.len() > 1 {
-            out["cfg_twins"] = json!(twins
-                .iter()
-                .map(graph_store::TwinRow::to_json)
-                .collect::<Vec<_>>());
-        }
+    if let Some(twins) = cfg_twins(&store, &resolved_qn) {
+        out["cfg_twins"] = twins;
     }
     let room = MAX_RESPONSE_CHARS;
     page_answer(&mut out, &["edges_out", "edges_in"], offset, room);

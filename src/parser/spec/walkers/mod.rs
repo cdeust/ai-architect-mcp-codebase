@@ -222,15 +222,10 @@ fn parse_with_spec_mode(
     let track_gates = matches!(mode, ParseMode::Standard | ParseMode::Index)
         && spec.rust_family.is_some()
         && source.contains("cfg");
-    let mut ctx = WalkCtx::new(
-        source,
-        file_path,
-        track_gates.then(Vec::new),
-        HashMap::new(),
-    );
-    ctx.rust = spec
-        .rust_family
-        .map(|_| RustFile::of(source, tree.root_node()));
+    let gates = track_gates.then(Vec::new);
+    let mut ctx = WalkCtx::new(source, file_path, gates, HashMap::new());
+    let rust = |_| RustFile::of(source, tree.root_node());
+    ctx.rust = spec.rust_family.map(rust);
     walk_defs(spec, &mut ctx, tree.root_node(), file_path, None);
     // Issue #353: a second walk only when the first found twins, so a file
     // without twins produces exactly the output it always did.

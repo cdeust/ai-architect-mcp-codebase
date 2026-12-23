@@ -6,38 +6,45 @@ use std::collections::BTreeSet;
 
 const CALLERS: usize = 3_000;
 
+const TARGET: &str = "src/lib.rs::target";
+
+fn caller(i: usize) -> String {
+    format!("src/callers.rs::caller_number_{i}")
+}
+
+/// A graph where `CALLERS` functions call `TARGET`.
+fn index_callers(graph: &Path) {
+    let store = GraphStore::open_or_create(graph).unwrap();
+    store.create_schema().unwrap();
+    let row = |id: &str| {
+        let name = id.rsplit("::").next().unwrap();
+        let columns = [("id", id), ("name", name), ("qualified_name", id)];
+        columns
+            .map(|(column, value)| (column.to_string(), cypher_str(value)))
+            .to_vec()
+    };
+    let mut functions: Vec<_> = (0..CALLERS).map(|i| row(&caller(i))).collect();
+    functions.push(row(TARGET));
+    store.bulk_insert_nodes(NODE_FUNCTION, &functions).unwrap();
+    let calls = |i| (caller(i), TARGET.to_string(), Default::default());
+    let calls: Vec<_> = (0..CALLERS).map(calls).collect();
+    store
+        .bulk_insert_edges("Calls_Function_Function", &calls)
+        .unwrap();
+}
+
 #[test]
 fn a_symbol_with_thousands_of_callers_lists_each_of_them_once_over_its_pages() {
     let tmp = tempfile::tempdir().unwrap();
     let graph = tmp.path().join("graph");
-    let caller = |i: usize| format!("src/callers.rs::caller_number_{i}");
-    let target = "src/lib.rs::target";
-    {
-        let store = GraphStore::open_or_create(&graph).unwrap();
-        store.create_schema().unwrap();
-        let row = |id: &str| {
-            let name = id.rsplit("::").next().unwrap();
-            let columns = [("id", id), ("name", name), ("qualified_name", id)];
-            columns
-                .map(|(column, value)| (column.to_string(), cypher_str(value)))
-                .to_vec()
-        };
-        let mut functions: Vec<_> = (0..CALLERS).map(|i| row(&caller(i))).collect();
-        functions.push(row(target));
-        store.bulk_insert_nodes(NODE_FUNCTION, &functions).unwrap();
-        let calls = |i| (caller(i), target.to_string(), Default::default());
-        let calls: Vec<_> = (0..CALLERS).map(calls).collect();
-        store
-            .bulk_insert_edges("Calls_Function_Function", &calls)
-            .unwrap();
-    }
+    index_callers(&graph);
 
     let mut seen = Vec::new();
     let mut offset = 0;
     let mut pages = 0;
     loop {
         let page = do_get_symbol(&json!({
-            "graph_path": graph.to_str().unwrap(), "qualified_name": target, "offset": offset
+            "graph_path": graph.to_str().unwrap(), "qualified_name": TARGET, "offset": offset
         }))
         .unwrap();
         assert_eq!(page["total_count"], CALLERS, "{page}");

@@ -420,35 +420,7 @@ pub(crate) fn bootstrap_import_and_fill(
     let meta_err = write_graph_meta(output_dir, codebase).err().inspect(|e| {
         eprintln!("[ap] graph meta sidecar write failed (bootstrap succeeded): {e}");
     });
-    let fill_method = match fill.method {
-        indexer::FillMethod::GitDiff => "git_diff",
-        indexer::FillMethod::ContentHash => "content_hash",
-    };
-    let mut resp = json!({
-        "stage": 3,
-        "status": "ok",
-        "tool": "index_codebase",
-        "source": "artifact_bootstrap_fill",
-        "graph_state": "filled_to_working_tree",
-        "graph_path": graph_dir.to_string_lossy(),
-        "artifact_commit": meta.commit,
-        "artifact_tool_version": meta.tool_version,
-        "head_sha": info.head_sha,
-        "fill_method": fill_method,
-        "changed": fill.result.changed,
-        "added": fill.result.added,
-        "deleted": fill.result.deleted,
-        "renamed": fill.result.renamed,
-        "unchanged": fill.result.unchanged,
-        "files_reparsed": fill.result.files_reparsed,
-        "fill_elapsed_ms": fill.result.elapsed_ms,
-    });
-    merge_fields(&mut resp, count_fields(graph_dir));
-    if let Some(behind) = info.commits_behind {
-        resp["artifact_commits_behind"] = json!(behind);
-    }
-    // Coverage (issue #57): refreshed by the fill (carry-forward + reparsed gaps).
-    resp["coverage"] = coverage_summary_for_graph(graph_dir);
+    let mut resp = filled(graph_dir, meta, &info, &fill);
     if let Some(e) = meta_err {
         resp["meta_write_error"] = json!(e);
     }
@@ -492,6 +464,7 @@ pub(crate) fn run_cochange(
 
 #[path = "history_counts.rs"]
 mod counts;
+use counts::filled;
 pub(crate) use counts::{count_fields, merge_fields, try_graph_counts};
 
 #[cfg(test)]

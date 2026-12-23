@@ -5,7 +5,7 @@
 **Decision-makers:** cdeust
 **Related:** `src/prd_input/references.rs`; `src/prd_input/matching.rs`;
 `tests/intent_selection.rs`; `docs/verification/intent-references.md`; issues #14 and
-#646.
+#646; ADR-0061 (no list ends at a constant).
 
 ## Context
 
@@ -26,22 +26,25 @@
 
 1. **Each explicit reference ends in one named list.** `matched_symbols` for a
    declaration, `matched_paths` for a file or a directory that the graph holds,
-   `unresolved_references` for any other, with one reason out of seven.
-2. **The number of references looked up is no longer the bound of the lexical
-   search.** Up to 256 are looked up. At most 32 declarations are returned, the bound
-   of the consumers, and each one past it is named `over_limit`.
-3. **Past 256, nothing is looked up and the answer says so.** Resolving a part would
-   be wrong: a path further in the text can change which declaration a name means.
+   `unresolved_references` for any other, with one reason out of five.
+2. **Every reference is looked up, whatever their number.** Resolving a part would be
+   wrong: a path further in the text can change which declaration a name means. The
+   names of a text are looked up in one query, so their number costs little.
+3. **Every answer can be read.** The lists go out in pages (`offset`, `total_count`,
+   `truncated`, `next_offset`), the counts are those of all the pages, and the artifact
+   on disk is always whole.
 4. **Only a place narrows a search.** A file, a file name that one file has and a
    directory do. A member access (`process.execArgv`), a package (`@scope/name`) and
    an ending (`.test.ts`) read as files before, and hid the declaration beside them.
-5. **The fields are additive.** No field changes, so a reader of 1.2.0 keeps working.
-   `preparer_version` is 1.3.0.
+5. **A reader that takes one page must follow `next_offset`.** A text whose lists fit in
+   one response reads as before. `preparer_version` is 1.4.0.
 
 ### What was not chosen
 
-- **An error past the limit.** The rest of the answer, the statistics of the graph and
-  the candidates, stays true and useful.
+- **A limit, with a reason past it.** The first form of this decision looked up 256
+  references and returned 32 declarations, and named the others `over_limit`. A judge
+  then still could not decide a claim about the 33rd. The cost that the limit hid was one
+  search of the graph for each name; that search is now one for all.
 - **Returning the homonyms.** Which one the author meant is a question for the author.
   The reason says that there are several; `search_codebase` lists them.
 
@@ -57,8 +60,7 @@
 - On Intent #384 and the graph of Architect OS at `bce0db44`, the answer holds the two
   declarations of the independent oracle and no other. Every other reference of the
   text is named, with its reason.
-- 256 absent names, the worst case that is looked up, take 3.5 s; the Intent takes
-  1.7 s. The table is in `docs/verification/intent-references.md`, "Cost of a
-  reference".
-- `tests/intent_selection.rs` holds one case for each reason, for each bound, and for
-  each spelling that used to hide a declaration.
+- The cost for 1 to 4,000 references is in `docs/verification/intent-references.md`,
+  "Cost of a reference".
+- `tests/intent_selection.rs` holds one case for each reason, a text of 1,000
+  references, and each spelling that used to hide a declaration.

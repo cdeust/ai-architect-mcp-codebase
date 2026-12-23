@@ -149,8 +149,7 @@ fn extract_into_stage<R: Read>(
             }
             let is_sidecar = !clean_rel.starts_with(graph_name);
             let remaining = bounds.of_entry(is_sidecar).min(bounds.bytes - total_bytes);
-            let copied = copy_regular_capped(&mut entry, &dest, remaining)?;
-            total_bytes += copied;
+            total_bytes += copy_regular_capped(&mut entry, &dest, remaining)?;
         }
     }
     Ok(())

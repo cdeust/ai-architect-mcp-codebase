@@ -33,33 +33,22 @@ fn test_files_held_escapes_adversarial_path() {
     // payload. Under the old naive escape this closes the string early
     // and lets `DETACH DELETE n` execute as live Cypher.
     let evil_path = r"weird\'.rs' DETACH DELETE n //";
-    store
-        .insert_node(
-            NODE_FILE,
-            &[
-                ("id", &cypher_str(evil_path)),
-                ("path", &cypher_str(evil_path)),
-                ("name", &cypher_str("evil.rs")),
-                ("extension", &cypher_str("rs")),
-                ("size_bytes", "0"),
-            ],
-        )
-        .expect("insert adversarial file node");
-
+    let insert = |path: &str, name: &str| {
+        let columns = [
+            ("id", &*cypher_str(path)),
+            ("path", &cypher_str(path)),
+            ("name", &cypher_str(name)),
+            ("extension", &cypher_str("rs")),
+            ("size_bytes", "0"),
+        ];
+        store
+            .insert_node(NODE_FILE, &columns)
+            .expect("insert file node");
+    };
+    insert(evil_path, "evil.rs");
     // A second, benign node — if the adversarial path's DETACH DELETE
     // had executed, this node would vanish too.
-    store
-        .insert_node(
-            NODE_FILE,
-            &[
-                ("id", &cypher_str("safe.rs")),
-                ("path", &cypher_str("safe.rs")),
-                ("name", &cypher_str("safe.rs")),
-                ("extension", &cypher_str("rs")),
-                ("size_bytes", "0"),
-            ],
-        )
-        .expect("insert safe file node");
+    insert("safe.rs", "safe.rs");
 
     let held = files_held(&store, &[&format!("{evil_path}::f"), "safe.rs::g"]);
     assert!(

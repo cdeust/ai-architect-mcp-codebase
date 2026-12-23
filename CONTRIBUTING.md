@@ -10,7 +10,7 @@ change is held to that bar.
 
 A Rust stdio JSON-RPC server (no SDK — we own the wire). Indexes
 Rust / Python / TypeScript codebases via tree-sitter, persists to
-LadybugDB (a property-graph engine the project builds from C++ source),
+LadybugDB (an embedded property-graph engine),
 resolves cross-file imports + calls, detects functional communities via
 Louvain + C2 repair, traces execution flows, and exposes hybrid
 BM25 + sparse TF-IDF + RRF search. Read-only intelligence — never
@@ -21,15 +21,14 @@ architecture.
 
 ## Dev setup
 
-**Prerequisites:** Rust 1.95.0 — pinned by `rust-toolchain.toml`, so `rustup` installs and selects it for you — plus CMake (LadybugDB
-builds its C++ core from source — ~5 minutes first build, cached after).
+**Prerequisites:** Rust 1.95.0 — pinned by `rust-toolchain.toml`, so `rustup` installs and selects it for you The
+build links the library that LadybugDB publishes; CMake is needed only on a system
+for which it publishes none.
 
 ```bash
 git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
 cd ai-architect-mcp-codebase
 cargo build --release
-# First build: ~5 minutes (compiles LadybugDB C++ core)
-# Subsequent builds: <1 second incremental
 
 cargo test --release --workspace   # full test suite (4100+ tests, the README badge)
 cargo clippy --release -- -D warnings   # zero warnings policy
@@ -164,7 +163,7 @@ are answered against, so it has to be true rather than aspirational.
    (`ci.json`) runs the whole workspace once under `cargo llvm-cov`, holds its
    Cobertura line rate to a 90% floor, and checks the README coverage badge
    against that same run (ADR-0057). Run it locally before a large change:
-   `cargo llvm-cov clean --workspace && cargo llvm-cov --workspace --summary-only`.
+   `bash scripts/ci_unit.sh`.
 
 ---
 
