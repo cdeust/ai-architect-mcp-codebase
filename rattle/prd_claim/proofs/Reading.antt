@@ -1,0 +1,80 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.prd_claim.specs use
+    claim, claim_cells, claim_of, claim_section, cover_name, file, file_cells, file_of,
+    file_section, name, name_cells, name_of, name_section, route_name, sight_name, table
+from Rattle.prd_claim.types use
+    Absent, ByFile, ByName, Cited, Claim, Contradicted, Cover, Name, NoParser, NotIndexed, Resolved,
+    Route, Sight, Unscored, Unsettled
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+route_name_fits : (it : Route) → is_in_line (route_name it) ≡ true
+route_name_fits Resolved = refl
+route_name_fits ByName = refl
+route_name_fits ByFile = refl
+route_name_fits Unsettled = refl
+
+sight_name_fits : (it : Sight) → is_in_line (sight_name it) ≡ true
+sight_name_fits Absent = refl
+sight_name_fits Unscored = refl
+
+cover_name_fits : (it : Cover) → is_in_line (cover_name it) ≡ true
+cover_name_fits Contradicted = refl
+cover_name_fits NoParser = refl
+cover_name_fits NotIndexed = refl
+
+claim_fits : Fits claim_section
+claim_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      route_name_fits (claim (claim_of cells)))
+
+name_fits : Fits name_section
+name_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      sight_name_fits (name (name_of cells)))
+
+file_fits : Fits file_section
+file_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      cover_name_fits (file (file_of cells)))
+
+pub reads_claim : (it : Claim)
+    → read claim_section.name (claim_cells it) table
+      ≡ some (route_name (claim it))
+reads_claim it =
+    reads_back
+      []
+      claim_section
+      [ name_section, file_section ]
+      (claim_cells it)
+      tt
+      claim_fits refl
+
+pub reads_name : (it : Name)
+    → read name_section.name (name_cells it) table
+      ≡ some (sight_name (name it))
+reads_name it =
+    reads_back
+      [ claim_section ]
+      name_section
+      [ file_section ]
+      (name_cells it)
+      ((refl, claim_fits), tt)
+      name_fits refl
+
+pub reads_file : (it : Cited)
+    → read file_section.name (file_cells it) table
+      ≡ some (cover_name (file it))
+reads_file it =
+    reads_back
+      [ claim_section, name_section ]
+      file_section
+      []
+      (file_cells it)
+      ((refl, claim_fits), ((refl, name_fits), tt))
+      file_fits refl

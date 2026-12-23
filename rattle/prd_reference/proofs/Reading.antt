@@ -1,0 +1,183 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.prd_reference.specs use
+    bound_name, finding_name, held_name, mode, mode_cells, mode_name, mode_of, mode_section, owner,
+    owner_cells, owner_name, owner_of, owner_section, path, path_cells, path_of, path_section,
+    place, place_cells, place_name, place_of, place_section, reference, reference_cells,
+    reference_of, reference_section, scope, scope_cells, scope_of, scope_section, table, word,
+    word_cells, word_name, word_of, word_section
+from Rattle.prd_reference.types use
+    Absent, AllFiles, Ambiguous, Below, Bound, Calls, Citation, Cited, Constant, Declared,
+    Directory, Evidence, File, Finding, Held, Hit, InFile, InNothing, Located, Mode, Name,
+    NamedFile, NoDeclaration, NoPath, NotAName, OwnFiles, Owner, Path, Place, Plain, Qualified,
+    Raised, SeveralDeclarations, SeveralFiles, Skipped, Token, Unbound, Unchanged, Unique, Unplaced,
+    Unsaid, Word
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+word_name_fits : (it : Word) → is_in_line (word_name it) ≡ true
+word_name_fits Skipped = refl
+word_name_fits Plain = refl
+word_name_fits Path = refl
+word_name_fits Name = refl
+word_name_fits NotAName = refl
+
+held_name_fits : (it : Held) → is_in_line (held_name it) ≡ true
+held_name_fits File = refl
+held_name_fits NamedFile = refl
+held_name_fits Directory = refl
+held_name_fits SeveralFiles = refl
+held_name_fits NoPath = refl
+
+bound_name_fits : (it : Bound) → is_in_line (bound_name it) ≡ true
+bound_name_fits InFile = refl
+bound_name_fits Below = refl
+bound_name_fits InNothing = refl
+bound_name_fits Unbound = refl
+
+place_name_fits : (it : Place) → is_in_line (place_name it) ≡ true
+place_name_fits Qualified = refl
+place_name_fits OwnFiles = refl
+place_name_fits AllFiles = refl
+place_name_fits Unsaid = refl
+
+owner_name_fits : (it : Owner) → is_in_line (owner_name it) ≡ true
+owner_name_fits Absent = refl
+owner_name_fits Unique = refl
+owner_name_fits Ambiguous = refl
+
+finding_name_fits : (it : Finding) → is_in_line (finding_name it) ≡ true
+finding_name_fits Declared = refl
+finding_name_fits Constant = refl
+finding_name_fits NoDeclaration = refl
+finding_name_fits SeveralDeclarations = refl
+finding_name_fits Unplaced = refl
+
+mode_name_fits : (it : Mode) → is_in_line (mode_name it) ≡ true
+mode_name_fits Raised = refl
+mode_name_fits Unchanged = refl
+
+word_fits : Fits word_section
+word_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      word_name_fits (word (word_of cells)))
+
+path_fits : Fits path_section
+path_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      held_name_fits (path (path_of cells)))
+
+scope_fits : Fits scope_section
+scope_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      bound_name_fits (scope (scope_of cells)))
+
+place_fits : Fits place_section
+place_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      place_name_fits (place (place_of cells)))
+
+owner_fits : Fits owner_section
+owner_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      owner_name_fits (owner (owner_of cells)))
+
+reference_fits : Fits reference_section
+reference_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (reference (reference_of cells)))
+
+mode_fits : Fits mode_section
+mode_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      mode_name_fits (mode (mode_of cells)))
+
+pub reads_word : (it : Token)
+    → read word_section.name (word_cells it) table
+      ≡ some (word_name (word it))
+reads_word it =
+    reads_back
+      []
+      word_section
+      [ path_section, scope_section, place_section, owner_section, reference_section, mode_section ]
+      (word_cells it)
+      tt
+      word_fits refl
+
+pub reads_path : (it : Cited)
+    → read path_section.name (path_cells it) table
+      ≡ some (held_name (path it))
+reads_path it =
+    reads_back
+      [ word_section ]
+      path_section
+      [ scope_section, place_section, owner_section, reference_section, mode_section ]
+      (path_cells it)
+      ((refl, word_fits), tt)
+      path_fits refl
+
+pub reads_scope : (it : Located)
+    → read scope_section.name (scope_cells it) table
+      ≡ some (bound_name (scope it))
+reads_scope it =
+    reads_back
+      [ word_section, path_section ]
+      scope_section
+      [ place_section, owner_section, reference_section, mode_section ]
+      (scope_cells it)
+      ((refl, word_fits), ((refl, path_fits), tt))
+      scope_fits refl
+
+pub reads_place : (it : Citation)
+    → read place_section.name (place_cells it) table
+      ≡ some (place_name (place it))
+reads_place it =
+    reads_back
+      [ word_section, path_section, scope_section ]
+      place_section
+      [ owner_section, reference_section, mode_section ]
+      (place_cells it)
+      ((refl, word_fits), ((refl, path_fits), ((refl, scope_fits), tt)))
+      place_fits refl
+
+pub reads_owner : (it : Calls)
+    → read owner_section.name (owner_cells it) table
+      ≡ some (owner_name (owner it))
+reads_owner it =
+    reads_back
+      [ word_section, path_section, scope_section, place_section ]
+      owner_section
+      [ reference_section, mode_section ]
+      (owner_cells it)
+      ((refl, word_fits), ((refl, path_fits), ((refl, scope_fits), ((refl, place_fits), tt))))
+      owner_fits refl
+
+pub reads_reference : (it : Evidence)
+    → read reference_section.name (reference_cells it) table
+      ≡ some (finding_name (reference it))
+reads_reference it =
+    reads_back
+      [ word_section, path_section, scope_section, place_section, owner_section ]
+      reference_section
+      [ mode_section ]
+      (reference_cells it)
+      ((refl, word_fits), ((refl, path_fits), ((refl, scope_fits), ((refl, place_fits), ((refl,
+        owner_fits), tt)))))
+      reference_fits refl
+
+pub reads_mode : (it : Hit)
+    → read mode_section.name (mode_cells it) table
+      ≡ some (mode_name (mode it))
+reads_mode it =
+    reads_back
+      [ word_section, path_section, scope_section, place_section, owner_section, reference_section ]
+      mode_section
+      []
+      (mode_cells it)
+      ((refl, word_fits), ((refl, path_fits), ((refl, scope_fits), ((refl, place_fits), ((refl,
+        owner_fits), ((refl, reference_fits), tt))))))
+      mode_fits refl

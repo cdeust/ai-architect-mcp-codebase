@@ -10,12 +10,19 @@ Refused: dead_symbol/src/main.rt
 Refused: dependency_update/src/main.rt
 Refused: doc_claims/src/counts.rt
 Refused: documentation_only/src/main.rt
+Refused: git_history/src/main.rt
 Refused: god_node/src/main.rt
+Refused: graph_boundary/src/main.rt
 Refused: job_retry/src/main.rt
+Refused: language_server/src/main.rt
 Refused: main_evidence/src/main.rt
 Refused: merge_gate/src/main.rt
 Refused: new_cycle/src/main.rt
+Refused: paging/src/main.rt
+Refused: prd_claim/src/main.rt
+Refused: prd_reference/src/main.rt
 Refused: security_gates/src/main.rt
+Refused: source_file/src/main.rt
 Refused: test_shards/src/main.rt
 Refused: tested_run/src/main.rt
 Refused: verify_verdict/src/main.rt
@@ -89,6 +96,12 @@ Refused: verify_verdict/src/main.rt
 -    if it.in_the_documentation && !it.some_part_not_portable {
 +    if it.in_the_documentation {
          Kind::Documentation
+--- a/git_history/src/main.rt
++++ b/git_history/src/main.rt
+@@ -132,3 +132,2 @@ pub fn parent(it: Parent) -> Tie
+         && (it.parent_is_new || it.parent_was_held)
+-        && !(it.child_was_held && it.parent_was_held)
+     {
 --- a/god_node/src/main.rt
 +++ b/god_node/src/main.rt
 @@ -46,3 +46,3 @@ pub fn god_node(it: Symbol) -> Page
@@ -96,6 +109,13 @@ Refused: verify_verdict/src/main.rt
 -    if it.had_page { Page::Known } else { Page::New }
 +    if it.had_page { Page::Known } else { Page::Known }
  }
+--- a/graph_boundary/src/main.rt
++++ b/graph_boundary/src/main.rt
+@@ -49,3 +49,3 @@ pub fn symbol(it: Symbol) -> Boundary
+ {
+-    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
++    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
+     {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
 @@ -123,3 +123,3 @@ pub fn again(it: Evidence) -> Request
@@ -103,6 +123,14 @@ Refused: verify_verdict/src/main.rt
 -    if it.several_stopped && !it.some_broken {
 +    if it.several_stopped {
          Request::AllFailed
+--- a/language_server/src/main.rt
++++ b/language_server/src/main.rt
+@@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome
+     }
+-    if it.says_its_state {
+-        return Outcome::Expired;
+-    }
+     if !it.some_work {
 --- a/main_evidence/src/main.rt
 +++ b/main_evidence/src/main.rt
 @@ -73,3 +73,3 @@ pub fn proof(it: Proof) -> Weight
@@ -124,6 +152,27 @@ Refused: verify_verdict/src/main.rt
 -    if it.goes_down { Direction::Down } else { Direction::Wrong }
 +    if it.goes_down { Direction::Down } else { Direction::Down }
  }
+--- a/paging/src/main.rt
++++ b/paging/src/main.rt
+@@ -71,3 +71,3 @@ pub fn end(it: Rest) -> End
+ {
+-    if it.some_left || it.engine_stopped { End::More } else { End::Last }
++    if it.some_left { End::More } else { End::Last }
+ }
+--- a/prd_claim/src/main.rt
++++ b/prd_claim/src/main.rt
+@@ -80,3 +80,3 @@ pub fn name(it: Name) -> Sight
+ {
+-    if it.is_a_name && !it.has_a_near_name && it.was_looked_up && !it.is_known {
++    if it.is_a_name && !it.has_a_near_name && !it.is_known {
+         Sight::Absent
+--- a/prd_reference/src/main.rt
++++ b/prd_reference/src/main.rt
+@@ -225,3 +225,3 @@ pub fn owner(it: Calls) -> Owner
+     if it.several_owners {
+-        return Owner::Ambiguous;
++        return Owner::Unique;
+     }
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding
@@ -131,6 +180,13 @@ Refused: verify_verdict/src/main.rt
 -    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
 +    if it.marked_unsafe { Finding::Warning } else { Finding::Nothing }
  }
+--- a/source_file/src/main.rt
++++ b/source_file/src/main.rt
+@@ -115,3 +115,3 @@ pub fn typescript(it: Gap) -> Hidden
+ {
+-    if it.is_oversized || it.is_an_unlisted_directory {
++    if it.is_an_unlisted_directory {
+         return Hidden::ItsPath;
 --- a/test_shards/src/main.rt
 +++ b/test_shards/src/main.rt
 @@ -58,3 +58,3 @@ pub fn placed(it: Place) -> Standing

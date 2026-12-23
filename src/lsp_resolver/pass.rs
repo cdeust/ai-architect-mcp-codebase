@@ -6,6 +6,7 @@
 
 use super::edges::{lsp_edge, LspEdge, NotAdded, SiteContext};
 use super::sites::UnresolvedCallSite;
+use crate::decisions::language_server::{Next, Requests};
 use crate::graph_store::GraphStore;
 use crate::lsp_client::{self, LspResolutionResult, ServerHealth, UnlinkedFileCheck};
 use std::collections::BTreeMap;
@@ -49,8 +50,7 @@ pub(super) struct LspPass {
     failed_by_reason: BTreeMap<String, u64>,
     not_opened: u64,
     unanswered: u64,
-    /// Requests that expired since the last answer.
-    silent_requests: u64,
+    last_two: Requests,
 }
 
 impl LspPass {
@@ -71,14 +71,14 @@ impl LspPass {
             failed_by_reason: BTreeMap::new(),
             not_opened: 0,
             unanswered: 0,
-            silent_requests: 0,
+            last_two: Requests::default(),
         }
     }
 
     /// The server's last two requests expired with no answer between them. One may be a site that is too hard for it;
     /// after a second one, waiting as long for each site that is left would only bring the same.
-    pub(super) fn server_is_gone(&self) -> bool {
-        self.silent_requests > 1
+    pub(super) fn what_next(&self) -> Result<Next, String> {
+        self.last_two.decide()
     }
 
     /// The sites of a file that is missing or unreadable, or that the server refused.
@@ -128,7 +128,10 @@ impl LspPass {
         ctx: &SiteContext<'_>,
     ) {
         let expired = matches!(&definition, Err(e) if lsp_client::is_lsp_timeout(e));
-        self.silent_requests = if expired { self.silent_requests + 1 } else { 0 };
+        self.last_two = Requests {
+            last_expired: expired,
+            one_before_expired: self.last_two.last_expired,
+        };
         match definition {
             Ok(Some(def)) => match lsp_edge(store, site, &def, ctx) {
                 LspEdge::Added => {

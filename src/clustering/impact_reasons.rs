@@ -1,6 +1,7 @@
 // clustering::impact_reasons — epistemic-boundary reason building, plus the
 // attribution of the open call sites that name a target.
 
+use crate::decisions::graph_boundary::{Boundary, Symbol};
 use crate::epistemic;
 use crate::graph_store::{cypher_str, GraphStore, NODE_CALL_SITE};
 use crate::language_provider::extract_file_prefix_or_self;
@@ -89,61 +90,72 @@ pub fn outside_target_sites_query(qualified_name: &str) -> String {
     )
 }
 
-/// Assembles the epistemic-boundary reasons for a `get_impact` result:
-/// dynamic-dispatch surface, heuristically-resolved edges, unresolved call
-/// sites naming the target, and (issue #205) unindexed markdown/shell
-/// references. An empty result means `Boundary::Exact`.
-///
-/// Epistemic boundary: the dependent set is a LOWER BOUND on true impact when
-/// (a) the target is a dynamic-dispatch surface (calls through the
-/// interface/trait bind to an implementor at runtime and are not
-/// exhaustively static), (b) any contributing edge was resolved
-/// heuristically (confidence < 1.0), (c) the graph holds unresolved
-/// `CallSite` nodes that name the target by its bare identifier but were
-/// never resolved into a `Calls`/`Uses` edge (resolution failed — static or
-/// LSP — for any reason: dynamic dispatch, a resolver gap, a timeout, an
-/// unsupported language tier, or a file outside the compiled Cargo targets —
-/// issue #284), or (d) the target is a File with zero inbound references in a
-/// graph that predates reference-edge indexing. Otherwise it is exact.
+/// The causes to doubt that the dependents of a target are all there, each in prose, with its carriers. The set is a
+/// LOWER BOUND on true impact when one of them stands; `rattle/graph_boundary` proves that `Exact` has none.
 /// source: epistemic module contract.
-///
-/// `attribution` is the count/split `get_impact` already computed (via
-/// `unresolved_callsite_attribution`) for the structured `ImpactResult`
-/// fields — passed in rather than recomputed, so the prose reason and the
-/// structured counts can never drift apart.
-pub(super) fn build_epistemic_reasons(
-    facts: &ImpactFacts<'_>,
-    target: &str,
-    attribution: &UnresolvedCallsiteAttribution<'_>,
-    deps: &Dependents,
-) -> Vec<String> {
-    let mut reasons = Vec::new();
+pub(super) struct Doubts {
+    /// The target is a dynamic-dispatch surface: calls through the interface or trait bind to an implementor at
+    /// runtime, and are not exhaustively static.
+    dispatch: Option<String>,
+    /// An edge was resolved heuristically (confidence < 1.0).
+    guessed_edge: Option<String>,
+    /// Unresolved `CallSite` nodes name the target by its bare identifier, whatever kept them open: dynamic dispatch,
+    /// a resolver gap, a timeout, an unsupported language tier, or a file outside the compiled Cargo targets
+    /// (issue #284).
+    open_calls: Option<String>,
+    /// The target is a File, and the graph has Markdown or shell files but no reference edge at all: it may predate
+    /// their indexing, or nothing may refer to a file (issue #205). The graph cannot tell the two apart.
+    unread_file: Option<String>,
+    /// The target has a twin under another gate: the dependents are those of THIS twin, and a caller that names the
+    /// item without a gate is recorded on a twin only when the default build decides which one it reaches.
+    twin: Option<String>,
+}
 
-    if let Some(reason) = dynamic_dispatch_reason(facts, target, deps.implementors.len()) {
-        reasons.push(reason);
-    }
-    if let Some(reason) = heuristic_edge_reason(deps) {
-        reasons.push(reason);
-    }
-    if let Some(reason) = unresolved_callsite_reason(attribution) {
-        reasons.push(reason);
-    }
-    // File-level fan-in honesty (issue #205): when the target is itself a
-    // File and this graph contains markdown/shell files but zero
-    // References_File_File edges anywhere, code-only fan-in over it is a
-    // lower bound — either the graph predates reference-edge indexing, or
-    // (much less likely on a doc/script-heavy repo) these files are
-    // genuinely unreferenced. This graph cannot tell those two cases apart,
-    // so it is reported rather than silently assumed complete.
-    if deps.references.is_empty() && facts.is_file(target) {
-        reasons.extend(facts.reference_gap());
+impl Doubts {
+    /// `attribution` is the count that `get_impact` gives in its structured fields: read once, so that the prose and
+    /// the counts can never disagree.
+    pub(super) fn of(
+        facts: &ImpactFacts<'_>,
+        target: &str,
+        attribution: &UnresolvedCallsiteAttribution<'_>,
+        deps: &Dependents,
+        twins: &[crate::graph_store::TwinRow],
+    ) -> Self {
+        let is_unread = deps.references.is_empty() && facts.is_file(target);
+        Self {
+            dispatch: dynamic_dispatch_reason(facts, target, deps.implementors.len()),
+            guessed_edge: heuristic_edge_reason(deps),
+            open_calls: unresolved_callsite_reason(attribution),
+            unread_file: is_unread.then(|| facts.reference_gap()).flatten(),
+            twin: cfg_twin_reason(twins, attribution),
+        }
     }
 
-    reasons
+    pub(super) fn boundary(&self) -> Result<Boundary, String> {
+        Symbol {
+            is_dispatched: self.dispatch.is_some(),
+            has_a_guessed_edge: self.guessed_edge.is_some(),
+            is_called_openly: self.open_calls.is_some(),
+            is_an_unread_file: self.unread_file.is_some(),
+            has_a_twin: self.twin.is_some(),
+        }
+        .decide()
+    }
+
+    pub(super) fn into_reasons(self) -> Vec<String> {
+        let found = [
+            self.dispatch,
+            self.guessed_edge,
+            self.open_calls,
+            self.unread_file,
+            self.twin,
+        ];
+        found.into_iter().flatten().collect()
+    }
 }
 
 /// `Some(reason)` when the target resolves to a dynamic-dispatch surface
-/// (trait/interface) — see `build_epistemic_reasons` doc for the argument.
+/// (trait/interface) — see [`Doubts`] for the argument.
 fn dynamic_dispatch_reason(
     facts: &ImpactFacts<'_>,
     target: &str,
@@ -162,7 +174,7 @@ fn dynamic_dispatch_reason(
 }
 
 /// `Some(reason)` when any reverse-dependency edge was resolved below full
-/// confidence — see `build_epistemic_reasons` doc for the argument.
+/// confidence — see [`Doubts`] for the argument.
 fn heuristic_edge_reason(deps: &Dependents) -> Option<String> {
     let heuristic_count = deps
         .callers
@@ -183,7 +195,7 @@ fn heuristic_edge_reason(deps: &Dependents) -> Option<String> {
 }
 
 /// `Some(reason)` when the graph holds unresolved `CallSite` nodes naming the
-/// target — see `build_epistemic_reasons` doc for the argument. Takes the
+/// target — see [`Doubts`] for the argument. Takes the
 /// already-computed attribution (see that function's doc); does not query.
 ///
 /// Issue #284 (lot 5): when any of the unresolved sites are attributed
@@ -225,7 +237,7 @@ fn unresolved_callsite_reason(attribution: &UnresolvedCallsiteAttribution<'_>) -
 /// build, and how many call sites naming the item were left open because the
 /// build does not choose one. Takes the twins and the attribution `get_impact`
 /// already computed; does not query.
-pub(super) fn cfg_twin_reason(
+fn cfg_twin_reason(
     twins: &[crate::graph_store::TwinRow],
     attribution: &UnresolvedCallsiteAttribution<'_>,
 ) -> Option<String> {
@@ -253,7 +265,7 @@ pub(super) fn cfg_twin_reason(
     Some(reason)
 }
 
-/// See the call site in `build_epistemic_reasons` for the honesty argument.
+/// See [`Doubts::unread_file`] for the honesty argument.
 /// Returns `None` when there are no markdown/shell files in the graph at all
 /// (nothing to be blind to) or when at least one `References_File_File` edge
 /// exists anywhere (this graph WAS built with reference-edge indexing).

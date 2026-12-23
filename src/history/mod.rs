@@ -20,6 +20,8 @@
 mod git_log;
 mod persist;
 
+use crate::decisions::git_history::{Extent, Kind, Range};
+use crate::decisions::Answer;
 use crate::git_diff::parse_unified_diff;
 use crate::graph_store::GraphStore;
 use git_log::CommitMeta;
@@ -183,22 +185,18 @@ fn changed_entities(snapshot: &Snapshot, patch: &str) -> Result<Vec<ChangedEntit
         let Some(file_id) = file_id.filter(|id| snapshot.files.contains(*id)) else {
             continue;
         };
-        let change_type = match (hunk.is_new, hunk.is_deleted) {
-            (true, _) => "added",
-            (_, true) => "deleted",
-            _ => "modified",
-        };
+        let kind = hunk.kind()?;
         let mut lines = hunk.changed_lines.clone();
         lines.sort_unstable();
         entities.push(ChangedEntity {
             entity_id: file_id.to_string(),
             qualified_name: file_id.to_string(),
             label: "File",
-            change_type,
+            change_type: kind.name(),
             lines_changed: lines.len() as u64,
         });
         let ranges = snapshot.symbols.get(file_id).map_or(&[][..], Vec::as_slice);
-        entities.extend(overlapping(ranges, &lines, change_type));
+        entities.extend(overlapping(ranges, &lines, kind)?);
     }
     Ok(entities)
 }
@@ -211,28 +209,34 @@ fn strip_prefix<'a>(git_path: &'a str, prefix: &str) -> Option<&'a str> {
     git_path.strip_prefix(prefix)?.strip_prefix('/')
 }
 
-/// The symbols that hold a changed line, or all of them in a file that was added or deleted. `changed` is sorted.
-fn overlapping<'a>(
-    ranges: &'a [SymRange],
-    changed: &'a [u64],
-    change_type: &'static str,
-) -> impl Iterator<Item = ChangedEntity> + 'a {
-    ranges.iter().filter_map(move |range| {
+/// The symbols that the commit changed, each with how many of its lines. `changed` is sorted.
+fn overlapping(
+    ranges: &[SymRange],
+    changed: &[u64],
+    kind: Kind,
+) -> Result<Vec<ChangedEntity>, String> {
+    let mut entities = Vec::new();
+    for range in ranges {
         let before = changed.partition_point(|&line| line < range.start);
-        let within = changed[before..].partition_point(|&line| line <= range.end);
-        let lines_changed = match (change_type, within) {
-            ("modified", 0) => return None,
-            ("modified", _) => within as u64,
-            _ => range.end.saturating_sub(range.start) + 1,
+        let within = changed[before..].partition_point(|&line| line <= range.end) as u64;
+        let symbol = Range {
+            of_a_modified_file: kind == Kind::Modified,
+            has_a_changed_line: within > 0,
         };
-        Some(ChangedEntity {
+        let lines_changed = match symbol.decide()? {
+            Extent::Untouched => continue,
+            Extent::Lines => within,
+            Extent::Whole => range.end.saturating_sub(range.start) + 1,
+        };
+        entities.push(ChangedEntity {
             entity_id: range.id.clone(),
             qualified_name: range.qn.clone(),
             label: range.label,
-            change_type,
+            change_type: kind.name(),
             lines_changed,
-        })
-    })
+        });
+    }
+    Ok(entities)
 }
 
 /// Every symbol with a line range, by the file that defines it. Functions/Structs/Enums/Traits are File-defined
@@ -306,13 +310,12 @@ mod tests {
         };
         let ranges = [range("a", 1, 3), range("b", 5, 9), range("c", 10, 12)];
         let of = |changed: &[u64], change| -> Vec<(String, u64)> {
-            overlapping(&ranges, changed, change)
-                .map(|e| (e.entity_id, e.lines_changed))
-                .collect()
+            let changed = overlapping(&ranges, changed, change).unwrap().into_iter();
+            changed.map(|e| (e.entity_id, e.lines_changed)).collect()
         };
         let expected = [("a".to_string(), 1), ("b".to_string(), 2)];
-        assert_eq!(of(&[3, 4, 5, 9], "modified"), expected);
+        assert_eq!(of(&[3, 4, 5, 9], Kind::Modified), expected);
         let whole = [("a", 3), ("b", 5), ("c", 3)].map(|(id, n)| (id.to_string(), n));
-        assert_eq!(of(&[1, 2], "added"), whole);
+        assert_eq!(of(&[1, 2], Kind::Added), whole);
     }
 }

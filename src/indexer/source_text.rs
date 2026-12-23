@@ -5,6 +5,7 @@
 //! File node whatever its size, and the pass that leaves it out names it in the coverage report (ADR-0061).
 
 use super::{coverage::OVERSIZED, MAX_PARSE_BYTES};
+use crate::decisions::source_file::{Content, Reading};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -29,41 +30,57 @@ pub(crate) enum SourceText {
 
 /// The text of a source: bytes that are not UTF-8 are no text.
 pub(in crate::indexer) fn read(path: &Path) -> SourceText {
-    match read_bytes(path) {
-        Err(unread) => unread,
-        Ok(bytes) => String::from_utf8(bytes)
-            .map(SourceText::Text)
-            .unwrap_or_else(|e| SourceText::Unreadable(format!("read_error: {e}"))),
-    }
+    content_of(path, false)
 }
 
 /// The text of a prose file. An old encoding costs the words that hold a byte of it, not the document.
 pub(crate) fn read_prose(path: &Path) -> SourceText {
-    let text = |bytes| {
-        String::from_utf8(bytes)
-            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    content_of(path, true)
+}
+
+fn content_of(path: &Path, is_prose: bool) -> SourceText {
+    let unreadable = |why: &dyn std::fmt::Display| format!("read_error: {why}");
+    let mut found = Reading {
+        is_prose,
+        ..Reading::default()
     };
+    let (mut size, mut text, mut why) = (0, String::new(), String::new());
     match read_bytes(path) {
-        Err(unread) => unread,
-        Ok(bytes) => SourceText::Text(text(bytes)),
+        Err(e) => why = unreadable(&e),
+        Ok((length, bytes)) => {
+            size = length;
+            found.was_read = true;
+            found.is_too_large = size > MAX_PARSE_BYTES;
+            match String::from_utf8(bytes) {
+                Ok(whole) => {
+                    found.is_text = true;
+                    text = whole;
+                }
+                Err(e) => {
+                    why = unreadable(&e);
+                    text = String::from_utf8_lossy(e.as_bytes()).into_owned();
+                }
+            }
+        }
+    }
+    match found.decide() {
+        Ok(Content::Text | Content::Mended) => SourceText::Text(text),
+        Ok(Content::Oversized) => SourceText::Oversized(size),
+        Ok(Content::Unreadable) => SourceText::Unreadable(why),
+        Err(undecided) => SourceText::Unreadable(undecided),
     }
 }
 
+/// The size of a file and its bytes, of which none is read when the size is past `MAX_PARSE_BYTES`.
 /// postcondition: at most one byte past `MAX_PARSE_BYTES` is read, even when the file grows meanwhile.
-fn read_bytes(path: &Path) -> Result<Vec<u8>, SourceText> {
+fn read_bytes(path: &Path) -> std::io::Result<(u64, Vec<u8>)> {
     let mut bytes = Vec::new();
-    let read = File::open(path).and_then(|file| {
-        let size = file.metadata()?.len();
-        if size <= MAX_PARSE_BYTES {
-            file.take(MAX_PARSE_BYTES + 1).read_to_end(&mut bytes)?;
-        }
-        Ok(size.max(bytes.len() as u64))
-    });
-    match read {
-        Err(e) => Err(SourceText::Unreadable(format!("read_error: {e}"))),
-        Ok(size) if size > MAX_PARSE_BYTES => Err(SourceText::Oversized(size)),
-        Ok(_) => Ok(bytes),
+    let file = File::open(path)?;
+    let size = file.metadata()?.len();
+    if size <= MAX_PARSE_BYTES {
+        file.take(MAX_PARSE_BYTES + 1).read_to_end(&mut bytes)?;
     }
+    Ok((size.max(bytes.len() as u64), bytes))
 }
 
 /// The size of a file past `MAX_PARSE_BYTES`, without reading it.

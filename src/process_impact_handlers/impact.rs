@@ -6,6 +6,8 @@
 //! answers "what depends on this target". Nothing calls across the seam.
 
 use crate::clustering;
+use crate::decisions::graph_boundary::{Boundary, Callers};
+use crate::decisions::Answer;
 use crate::graph_cache;
 use crate::graph_store;
 use crate::response_budget::{self, ListsPage};
@@ -84,9 +86,7 @@ pub(crate) fn do_get_impact(arguments: &Value) -> Result<Value, String> {
         Ok(t) => t,
         Err(nf) => return Ok(target_not_found_response(nf)),
     };
-    Ok(impact_response(
-        &store, arguments, args, graph_path, &target, offset,
-    ))
+    impact_response(&store, arguments, args, graph_path, &target, offset)
 }
 
 /// The answer when neither a symbol nor a file in this graph matches the
@@ -120,13 +120,13 @@ fn impact_response(
     graph_path: &Path,
     target: &search::ImpactTarget,
     offset: u64,
-) -> Value {
+) -> Result<Value, String> {
     let mut impact = match clustering::get_impact(store, &target.key) {
         Ok(i) => i,
         Err(e) => {
-            return json!({
+            return Ok(json!({
                 "stage": 3, "status": "error", "reason": "query_failed", "message": e
-            })
+            }))
         }
     };
     sort_impact_lists(&mut impact);
@@ -134,20 +134,14 @@ fn impact_response(
     let foreign = impact_followups::foreign_callers(arguments, graph_path, &target.key);
     let partners = target.file.as_deref();
     let partners = partners.map(|f| impact_followups::cochange_partners(store, f));
-    let lists = vec![
-        ("callers", impact_handles(&impact.callers)),
-        ("importers", impact_handles(&impact.importers)),
-        ("users", impact_handles(&impact.users)),
-        ("implementors", impact_handles(&impact.implementors)),
-        ("references", impact_handles(&impact.references)),
-        ("unresolved_callsites", unresolved_rows(&impact, args)),
-        ("cochange_partners", partners.unwrap_or_default()),
-        ("foreign_callers", foreign.handles()),
-        ("communities", names(&impact.communities)),
-        ("processes", names(&impact.processes)),
-    ];
+    let lists = lists_of(
+        &impact,
+        args,
+        partners.unwrap_or_default(),
+        foreign.handles(),
+    );
     // Two sections' share: the rest of the response is for the envelope.
-    let page = ListsPage::of(lists, offset, 2 * response_budget::per_section_chars());
+    let page = ListsPage::of(lists, offset, 2 * response_budget::per_section_chars())?;
     let mut out = impact_envelope(&page, &impact, &target.key, args);
     impact_followups::attach_cochange_section(&mut out, &page, args);
 
@@ -158,20 +152,31 @@ fn impact_response(
     // `exact` is a completeness claim, and every other surface of this server
     // disclaims completeness. It must rest on a positive coverage signal rather
     // than on the absence of a negative one. source: ADR-9839.
-    super::coverage_evidence::require_coverage_evidence(&mut out, graph_path);
-    attach_callers_completeness(&mut out, &impact);
-    out
+    super::coverage_evidence::require_coverage_evidence(
+        &mut out,
+        graph_path,
+        foreign.found_some(),
+    )?;
+    attach_callers_completeness(&mut out, &impact)?;
+    Ok(out)
 }
 
-/// Issue #445: sets `callers_completeness` from the response as it stands, so
+/// Issue #445: `epistemic` alone says `lower-bound` both of an answer without a
+/// caller and of a partial one. Sets `callers_completeness` from the response as it stands, so
 /// it must run after every step that can lower `epistemic` (foreign callers,
 /// the coverage check). Cross-repo callers count as callers found (they lower
 /// `epistemic` too), so their presence is never reported as "none_found".
-pub(super) fn attach_callers_completeness(out: &mut Value, impact: &clustering::ImpactResult) {
-    let exact = out["epistemic"].as_str() == Some(crate::epistemic::Boundary::Exact.as_str());
+pub(super) fn attach_callers_completeness(
+    out: &mut Value,
+    impact: &clustering::ImpactResult,
+) -> Result<(), String> {
     let foreign = out["foreign_callers_total"].as_u64().unwrap_or(0);
-    let callers_empty = impact.callers.is_empty() && foreign == 0;
-    out["callers_completeness"] = json!(callers_completeness(exact, callers_empty));
+    let callers = Callers {
+        is_exact: out["epistemic"].as_str() == Some(Boundary::Exact.as_str()),
+        some_caller: !impact.callers.is_empty() || foreign > 0,
+    };
+    out["callers_completeness"] = json!(callers.decide()?.name());
+    Ok(())
 }
 
 /// Cursor stability: each reverse-dependency list is assembled in
@@ -194,6 +199,27 @@ fn sort_impact_lists(impact: &mut clustering::ImpactResult) {
     sort_nodes(&mut impact.users);
     sort_nodes(&mut impact.implementors);
     sort_nodes(&mut impact.references);
+}
+
+/// Every list of the response, in the order in which `offset` walks them.
+fn lists_of(
+    impact: &clustering::ImpactResult,
+    args: &serde_json::Map<String, Value>,
+    partners: Vec<Value>,
+    foreign: Vec<Value>,
+) -> Vec<(&'static str, Vec<Value>)> {
+    vec![
+        ("callers", impact_handles(&impact.callers)),
+        ("importers", impact_handles(&impact.importers)),
+        ("users", impact_handles(&impact.users)),
+        ("implementors", impact_handles(&impact.implementors)),
+        ("references", impact_handles(&impact.references)),
+        ("unresolved_callsites", unresolved_rows(impact, args)),
+        ("cochange_partners", partners),
+        ("foreign_callers", foreign),
+        ("communities", names(&impact.communities)),
+        ("processes", names(&impact.processes)),
+    ]
 }
 
 /// Serializes reverse-dependency endpoints as re-queryable handles so the
@@ -341,19 +367,6 @@ pub(super) fn unresolved_rows(
         SiteRows::Full => clustering::UnresolvedSite::to_json(s),
     });
     sites.collect()
-}
-
-/// Issue #445: `exact` when the final boundary (after the coverage downgrade)
-/// is exact, else `none_found` (no caller resolved) or `found_more_may_exist`
-/// (some resolved, more may exist) — `epistemic` alone says `lower-bound` for
-/// both. `callers_empty` is over the full caller list (cross-repo callers
-/// included), not the page.
-pub(super) fn callers_completeness(exact: bool, callers_empty: bool) -> &'static str {
-    match (exact, callers_empty) {
-        (true, _) => "exact",
-        (false, true) => "none_found",
-        (false, false) => "found_more_may_exist",
-    }
 }
 
 /// Issue #353: when the target is one of several twins of one item under

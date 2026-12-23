@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use crate::epistemic;
+use crate::decisions::graph_boundary::{Boundary, Impact};
 use crate::indexing_handlers;
 
 /// The six gap buckets `indexing_handlers::coverage_summary` reports. Any
@@ -20,27 +20,36 @@ const GAP_BUCKETS: [&str; 6] = [
     "feature_gated",
 ];
 
-/// Downgrades an `exact` blast radius to `lower-bound` unless the graph carries
-/// a coverage record showing no known gap.
+/// Settles the boundary of a `get_impact` response: `exact` needs a graph that says so of the symbol, no caller in
+/// another repository, and a coverage record showing no known gap.
 ///
-/// precondition: `out` is a `get_impact` response carrying `epistemic` and an
-/// `epistemic_reasons` array; `graph_path` is the graph directory.
+/// precondition: `out` carries `epistemic`, as the graph says of the symbol, and an `epistemic_reasons` array;
+/// `graph_path` is the graph directory.
 /// postcondition: `epistemic` is `exact` only when a coverage sidecar exists
 /// AND reports zero gaps AND its Cargo target map is not `unknown` (issue
-/// #316); every downgrade appends exactly one reason naming
-/// why. A response that is already `lower-bound` is untouched.
-pub(crate) fn require_coverage_evidence(out: &mut Value, graph_path: &Path) {
-    if out.get("epistemic").and_then(Value::as_str) != Some(epistemic::Boundary::Exact.as_str()) {
-        return;
-    }
-    let summary = indexing_handlers::coverage_summary_for_graph(graph_path);
-    let Some(reason) = missing_evidence_reason(&summary) else {
-        return;
+/// #316); a missing record appends exactly one reason naming
+/// why. The record is read only when nothing else makes the answer a lower bound, which has its own reasons.
+pub(crate) fn require_coverage_evidence(
+    out: &mut Value,
+    graph_path: &Path,
+    has_foreign_callers: bool,
+) -> Result<(), String> {
+    let mut impact = Impact {
+        is_lower: out["epistemic"].as_str() != Some(Boundary::Exact.as_str()),
+        has_foreign_callers,
+        is_covered: true,
     };
-    out["epistemic"] = json!(epistemic::Boundary::LowerBound.as_str());
-    if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
-        reasons.push(json!(reason));
+    if impact.decide()? == Boundary::Exact {
+        let summary = indexing_handlers::coverage_summary_for_graph(graph_path);
+        if let Some(reason) = missing_evidence_reason(&summary) {
+            impact.is_covered = false;
+            if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
+                reasons.push(json!(reason));
+            }
+        }
     }
+    out["epistemic"] = json!(impact.decide()?.as_str());
+    Ok(())
 }
 
 /// `None` when the summary is positive evidence of full coverage. `Some(reason)`
@@ -120,7 +129,7 @@ mod tests {
 
     fn exact_response() -> Value {
         json!({
-            "epistemic": epistemic::Boundary::Exact.as_str(),
+            "epistemic": Boundary::Exact.as_str(),
             "epistemic_reasons": [],
         })
     }
@@ -232,11 +241,11 @@ mod tests {
     #[test]
     fn an_existing_lower_bound_is_left_alone() {
         let mut out = json!({
-            "epistemic": epistemic::Boundary::LowerBound.as_str(),
+            "epistemic": Boundary::LowerBound.as_str(),
             "epistemic_reasons": ["an earlier reason"],
         });
-        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"));
-        assert_eq!(boundary_of(&out), epistemic::Boundary::LowerBound.as_str());
+        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), false).unwrap();
+        assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
         assert_eq!(
             out["epistemic_reasons"].as_array().expect("reasons").len(),
             1,
@@ -244,13 +253,22 @@ mod tests {
         );
     }
 
+    /// A caller in another repository is a cause of its own, with its own reason.
+    #[test]
+    fn a_foreign_caller_makes_a_lower_bound() {
+        let mut out = exact_response();
+        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), true).unwrap();
+        assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
+        assert_eq!(out["epistemic_reasons"], json!([]));
+    }
+
     /// End to end on a path with no sidecar: `exact` is downgraded and exactly
     /// one reason is appended.
     #[test]
     fn exact_is_downgraded_when_no_sidecar_exists() {
         let mut out = exact_response();
-        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"));
-        assert_eq!(boundary_of(&out), epistemic::Boundary::LowerBound.as_str());
+        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), false).unwrap();
+        assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
         assert_eq!(
             out["epistemic_reasons"].as_array().expect("reasons").len(),
             1

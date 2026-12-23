@@ -1,0 +1,158 @@
+-- Whether an answer about dependents is all of them, or a lower bound.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.graph_boundary.types use
+    Boundary, Callers, Change, Complete, Exact, Found, Impact, LowerBound, NoneFound, SomeFound,
+    Symbol
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub symbol : Symbol → Boundary
+symbol it =
+    cond it.is_dispatched LowerBound
+      (cond it.has_a_guessed_edge LowerBound
+        (cond it.is_called_openly LowerBound
+          (cond it.is_an_unread_file LowerBound (cond it.has_a_twin LowerBound Exact))))
+
+abbrev pub change : Change → Boundary
+change it = cond it.some_symbol_is_lower LowerBound (cond it.some_part_is_unread LowerBound (cond it.base_is_lower LowerBound Exact))
+
+abbrev pub impact : Impact → Boundary
+impact it = cond it.is_lower LowerBound (cond it.has_foreign_callers LowerBound (cond it.is_covered Exact LowerBound))
+
+abbrev pub callers : Callers → Found
+callers it = cond it.is_exact Complete (cond it.some_caller SomeFound NoneFound)
+
+-- ---- A diff, with any number of symbols and of files
+
+abbrev pub is_lower_bound : Boundary → Bool
+is_lower_bound it = elim it [ Exact ↦ false | LowerBound ↦ true ]
+
+abbrev pub is_a_lower_symbol : Symbol → Bool
+is_a_lower_symbol it = is_lower_bound (symbol it)
+
+-- One side of a change: its symbols, and for each part of the diff whether no symbol has it.
+pub record Side : Type 0 where
+  pub symbols : List Symbol
+  pub unread : List Bool
+
+abbrev pub change_with : (side : Side) (base_is_lower : Bool) → Change
+change_with side base_is_lower = record {
+  some_symbol_is_lower = is_over 0 (each is_a_lower_symbol side.symbols);
+  some_part_is_unread = is_over 0 side.unread;
+  base_is_lower = base_is_lower;
+}
+
+abbrev pub boundary_of : (side : Side) (base_is_lower : Bool) → Boundary
+boundary_of side base_is_lower = change (change_with side base_is_lower)
+
+-- With the graph of the version before.
+abbrev pub both_sides : (now before : Side) → Boundary
+both_sides now before = boundary_of now (is_lower_bound (boundary_of before false))
+
+-- ---- The table
+
+abbrev pub boundary_name : Boundary → List ℕ
+boundary_name Exact = ascii "exact"
+boundary_name LowerBound = ascii "lower-bound"
+
+abbrev pub found_name : Found → List ℕ
+found_name Complete = ascii "exact"
+found_name NoneFound = ascii "none_found"
+found_name SomeFound = ascii "found_more_may_exist"
+
+abbrev pub symbol_cells : Symbol → List Bool
+symbol_cells it =
+    [ it.is_dispatched, it.has_a_guessed_edge, it.is_called_openly, it.is_an_unread_file,
+      it.has_a_twin ]
+
+abbrev pub symbol_of : (cells : List Bool) → Symbol
+symbol_of cells = record {
+  is_dispatched = get_or cells 0 false;
+  has_a_guessed_edge = get_or cells 1 false;
+  is_called_openly = get_or cells 2 false;
+  is_an_unread_file = get_or cells 3 false;
+  has_a_twin = get_or cells 4 false;
+}
+
+abbrev pub symbol_answer : (cells : List Bool) → List ℕ
+symbol_answer cells = boundary_name (symbol (symbol_of cells))
+
+abbrev pub symbol_section : Section
+symbol_section = record {
+  name = ascii "symbol\t";
+  title = ascii "is_dispatched\thas_a_guessed_edge\tis_called_openly\tis_an_unread_file\thas_a_twin\tanswer";
+  columns = 5;
+  answer = symbol_answer;
+}
+
+abbrev pub change_cells : Change → List Bool
+change_cells it = [ it.some_symbol_is_lower, it.some_part_is_unread, it.base_is_lower ]
+
+abbrev pub change_of : (cells : List Bool) → Change
+change_of cells = record {
+  some_symbol_is_lower = get_or cells 0 false;
+  some_part_is_unread = get_or cells 1 false;
+  base_is_lower = get_or cells 2 false;
+}
+
+abbrev pub change_answer : (cells : List Bool) → List ℕ
+change_answer cells = boundary_name (change (change_of cells))
+
+abbrev pub change_section : Section
+change_section = record {
+  name = ascii "change\t";
+  title = ascii "some_symbol_is_lower\tsome_part_is_unread\tbase_is_lower\tanswer";
+  columns = 3;
+  answer = change_answer;
+}
+
+abbrev pub impact_cells : Impact → List Bool
+impact_cells it = [ it.is_lower, it.has_foreign_callers, it.is_covered ]
+
+abbrev pub impact_of : (cells : List Bool) → Impact
+impact_of cells = record {
+  is_lower = get_or cells 0 false;
+  has_foreign_callers = get_or cells 1 false;
+  is_covered = get_or cells 2 false;
+}
+
+abbrev pub impact_answer : (cells : List Bool) → List ℕ
+impact_answer cells = boundary_name (impact (impact_of cells))
+
+abbrev pub impact_section : Section
+impact_section = record {
+  name = ascii "impact\t";
+  title = ascii "is_lower\thas_foreign_callers\tis_covered\tanswer";
+  columns = 3;
+  answer = impact_answer;
+}
+
+abbrev pub callers_cells : Callers → List Bool
+callers_cells it = [ it.is_exact, it.some_caller ]
+
+abbrev pub callers_of : (cells : List Bool) → Callers
+callers_of cells = record {
+  is_exact = get_or cells 0 false;
+  some_caller = get_or cells 1 false;
+}
+
+abbrev pub callers_answer : (cells : List Bool) → List ℕ
+callers_answer cells = found_name (callers (callers_of cells))
+
+abbrev pub callers_section : Section
+callers_section = record {
+  name = ascii "callers\t";
+  title = ascii "is_exact\tsome_caller\tanswer";
+  columns = 2;
+  answer = callers_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ symbol_section, change_section, impact_section, callers_section ]

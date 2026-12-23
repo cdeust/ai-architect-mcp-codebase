@@ -23,7 +23,7 @@ fn no_progress_activity_returns_immediately_not_at_the_full_deadline() {
     // A deadline far longer than the onset budget: if this returns only
     // once the WHOLE deadline elapses, the onset budget did nothing.
     let silence = Duration::from_secs(30);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::NoProgressReported);
     assert!(
         start.elapsed() < Duration::from_secs(2),
@@ -53,7 +53,8 @@ fn create_is_acknowledged_and_begin_then_end_resolves_ready() {
             Ok(())
         },
         silence,
-    );
+    )
+    .unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::AllProgressEnded);
     assert_eq!(acked, vec![7], "the create request must be acknowledged");
 }
@@ -71,7 +72,7 @@ fn two_outstanding_tokens_both_must_end() {
     // Only "a" ended; "b" never does, so the wait must run to its
     // deadline rather than declaring victory early.
     let silence = Duration::from_millis(200);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::DeadlineExpired);
 }
 
@@ -113,7 +114,8 @@ fn a_second_tokens_pair_already_queued_is_not_skipped() {
             Ok(())
         },
         silence,
-    );
+    )
+    .unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::AllProgressEnded);
     assert_eq!(
         acked,
@@ -138,7 +140,7 @@ fn quiescent_status_short_circuits_before_progress_has_settled() {
     ]);
     let silence = Duration::from_secs(30);
     let start = Instant::now();
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::ServerReportedQuiescent);
     assert!(
         start.elapsed() < Duration::from_secs(2),
@@ -148,27 +150,39 @@ fn quiescent_status_short_circuits_before_progress_has_settled() {
     );
 }
 
-/// `quiescent: false` is activity, not readiness — it must not be
-/// mistaken for the `true` case. With nothing else ever arriving, the
-/// wait still gives up as `NoProgressReported` (there is nothing to be
-/// ready FOR), but only once the server was silent for the CALLER's timeout, not the
-/// short workDoneProgress onset window — see the next test for why that
-/// distinction is load-bearing.
+/// `quiescent: false` is the server's own word that it is not ready. With nothing else ever arriving the wait ends
+/// once the server stood still for the CALLER's timeout, not for the short onset window (see the next test for why that
+/// distinction is load-bearing), and it does not say that the server reports nothing.
 #[test]
-fn quiescent_false_falls_through_to_the_progress_fallback() {
+fn a_server_that_says_it_is_not_ready_and_stands_still_has_expired() {
     let rx = queue(
         &[json!({"jsonrpc":"2.0","method":"experimental/serverStatus",
                "params":{"health":"ok","quiescent":false}})],
     );
     let silence = Duration::from_millis(700);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
-    assert_eq!(outcome.readiness, ReadinessOutcome::NoProgressReported);
+    let start = Instant::now();
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
+    assert_eq!(outcome.readiness, ReadinessOutcome::DeadlineExpired);
+    assert!(start.elapsed() >= silence, "{:?}", start.elapsed());
+}
+
+/// The end of its last work does not make ready a server that says it is not.
+#[test]
+fn a_finished_work_does_not_speak_for_a_server_that_says_it_is_not_ready() {
+    let rx = queue(&[
+        json!({"jsonrpc":"2.0","method":"experimental/serverStatus",
+               "params":{"health":"ok","quiescent":false}}),
+        progress(json!({"kind": "begin", "title": "Loading"})),
+        progress(json!({"kind": "end"})),
+    ]);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), Duration::from_millis(100)).unwrap();
+    assert_eq!(outcome.readiness, ReadinessOutcome::DeadlineExpired);
 }
 
 /// Regression: a `quiescent: false` used to be a no-op in `apply` — it
 /// matched neither `server_workdone_progress_create` nor
 /// `progress_kind`, so `ever_began` stayed false and `checkpoint` kept
-/// returning the FIXED 500ms `onset_deadline` from construction. A
+/// returning the FIXED 500ms `onset` from construction. A
 /// `quiescent: true` arriving in the (event-driven) mocked channel
 /// AFTER that window — as it legitimately can under real load, where
 /// rust-analyzer's own indexing is what quiescence is waiting on — was
@@ -198,7 +212,7 @@ fn a_quiescent_false_extends_the_wait_past_the_onset_window() {
     // A deadline well past the 500ms onset window: the ONLY way this
     // resolves as quiescent is if the false->true pair both got read.
     let silence = Duration::from_secs(2);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::ServerReportedQuiescent);
 }
 
@@ -211,7 +225,7 @@ fn a_numeric_token_and_a_string_token_are_the_same_key_space() {
                "params":{"token":"42","value":{"kind":"end"}}}),
     ]);
     let silence = Duration::from_secs(5);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(
         outcome.readiness,
         ReadinessOutcome::AllProgressEnded,
@@ -233,7 +247,7 @@ fn error_health_with_quiescent_true_reports_error_and_the_server_message() {
                          "message":"Failed to load workspaces."}})],
     );
     let silence = Duration::from_secs(5);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(outcome.readiness, ReadinessOutcome::ServerReportedQuiescent);
     assert_eq!(outcome.level, ServerHealthLevel::Error);
     assert_eq!(
@@ -257,7 +271,7 @@ fn warning_then_error_reports_error_the_last_one_seen() {
                          "message":"Failed to load workspaces."}}),
     ]);
     let silence = Duration::from_secs(5);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).unwrap();
     assert_eq!(outcome.level, ServerHealthLevel::Error);
     assert_eq!(
         outcome.message.as_deref(),
@@ -286,7 +300,9 @@ fn wait_while_the_server_sends(
         }
     });
     let start = Instant::now();
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).readiness;
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence)
+        .unwrap()
+        .readiness;
     let waited = start.elapsed();
     drop(rx);
     sender.join().expect("the sender ends with the wait");

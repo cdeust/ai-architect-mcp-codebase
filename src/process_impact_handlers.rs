@@ -50,7 +50,7 @@ pub(crate) fn do_get_processes(arguments: &Value) -> Result<Value, String> {
     // of entry points cannot blow the host's MCP tool-result cap, and a client
     // can retrieve the full list in budget-sized pages via `next_offset`.
     let page =
-        response_budget::bound_values_paged(procs, offset, response_budget::per_section_chars());
+        response_budget::bound_values_paged(procs, offset, response_budget::per_section_chars())?;
 
     // Token-surface shaping (issue #56): ids → bare process names; tabular →
     // columns-once rows. See token_surface.

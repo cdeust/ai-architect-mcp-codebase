@@ -146,8 +146,8 @@ pub(crate) fn do_ingest_traces(arguments: &Value) -> Result<Value, String> {
     unresolved.dedup();
     let unresolved_total = unresolved.len();
     let unresolved = unresolved.into_iter().map(Value::String).collect();
-    let unresolved = bound_values(unresolved, per_section_chars()).items;
-    let divergences = bound_values(divergences, per_section_chars());
+    let unresolved = bound_values(unresolved, per_section_chars())?.items;
+    let divergences = bound_values(divergences, per_section_chars())?;
 
     Ok(json!({
         "stage": 3,

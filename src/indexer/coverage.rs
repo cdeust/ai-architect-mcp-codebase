@@ -120,6 +120,11 @@ impl FileCoverage {
         self.kind == CoverageKind::Skipped && self.detail.starts_with(CONTENT_UNREAD)
     }
 
+    /// A directory that the walk could not list: what is below it is unknown.
+    pub(super) fn unlisted_directory(&self) -> bool {
+        self.kind == CoverageKind::Skipped && self.detail == UNREADABLE_WALK_DETAIL
+    }
+
     /// The parser did not read the file because of its size alone: the gap is that file and nothing around it.
     pub(super) fn oversized(&self) -> bool {
         self.kind == CoverageKind::Skipped && self.detail.starts_with(OVERSIZED)

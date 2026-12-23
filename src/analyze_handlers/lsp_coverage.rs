@@ -3,6 +3,8 @@
 //! the LSP phase runs, so the merge happens here, in the composition root, not
 //! inside the pass. source: ADR-9845.
 
+use crate::decisions::language_server::{Links, Merge};
+use crate::decisions::Answer;
 use crate::indexer::coverage::{self, CoverageReport};
 use crate::indexing_handlers::COVERAGE_LIST_CAP;
 use crate::lsp_client::{UnlinkedFileCheck, UnlinkedFileFinding};
@@ -14,8 +16,10 @@ const LINKED_ANYWAY: &str = "; rust-analyzer does not report it as unlinked";
 
 /// Records every unlinked finding in `report` (existing gaps win), and every file that cargo puts outside the build
 /// targets and rust-analyzer does not, so that `query_graph(graph="missed")` lists what the answer only samples.
-/// Returns whether anything was offered for merging.
-pub(super) fn merge_unlinked(report: &mut CoverageReport, check: &UnlinkedFileCheck) -> bool {
+pub(super) fn merge_unlinked(
+    report: &mut CoverageReport,
+    check: &UnlinkedFileCheck,
+) -> Result<Merge, String> {
     for finding in &check.unlinked {
         report.record_unlinked_file(&finding.rel_path, coverage_detail(finding));
     }
@@ -25,30 +29,38 @@ pub(super) fn merge_unlinked(report: &mut CoverageReport, check: &UnlinkedFileCh
             gap.detail += LINKED_ANYWAY;
         }
     }
-    !nothing_to_merge(check)
+    merge_of(check)
 }
 
-fn nothing_to_merge(check: &UnlinkedFileCheck) -> bool {
-    check.unlinked.is_empty() && check.linked_despite_outside_targets.is_empty()
+fn merge_of(check: &UnlinkedFileCheck) -> Result<Merge, String> {
+    Links {
+        some_unlinked: !check.unlinked.is_empty(),
+        some_linked_anyway: !check.linked_despite_outside_targets.is_empty(),
+    }
+    .decide()
 }
 
 /// `lsp_resolve`'s merge: the graph's sidecar lives in its `output_dir` (the
 /// graph directory's parent). Never invents a report when none exists.
-pub(super) fn merge_into_sidecar(graph_path: &Path, check: &UnlinkedFileCheck) -> Value {
-    if nothing_to_merge(check) {
-        return json!("nothing_to_merge");
+pub(super) fn merge_into_sidecar(
+    graph_path: &Path,
+    check: &UnlinkedFileCheck,
+) -> Result<Value, String> {
+    let merge = merge_of(check)?;
+    if merge == Merge::Nothing {
+        return Ok(json!(merge.name()));
     }
     let Some(path) = graph_path.parent().map(coverage::coverage_path) else {
-        return json!("unavailable");
+        return Ok(json!("unavailable"));
     };
     let Some(mut report) = coverage::load(&path) else {
-        return json!("unavailable");
+        return Ok(json!("unavailable"));
     };
-    merge_unlinked(&mut report, check);
-    match coverage::save(&path, &report) {
-        Ok(()) => json!("merged"),
+    merge_unlinked(&mut report, check)?;
+    Ok(match coverage::save(&path, &report) {
+        Ok(()) => json!(merge.name()),
         Err(e) => json!(format!("failed: {e}")),
-    }
+    })
 }
 
 /// The `unlinked_file_check` block of `lsp_resolve` / `analyze_codebase`: exact counts, and a sample of each list.
@@ -129,8 +141,8 @@ mod tests {
                 error_ranges: vec![],
             },
         );
-        assert!(merge_unlinked(&mut report, &check()));
-        assert!(merge_unlinked(&mut report, &check()));
+        assert_eq!(merge_unlinked(&mut report, &check()), Ok(Merge::Merged));
+        assert_eq!(merge_unlinked(&mut report, &check()), Ok(Merge::Merged));
         assert_eq!(
             report.files["fuzz/f.rs"].detail,
             format!("cargo{LINKED_ANYWAY}")
@@ -167,14 +179,20 @@ mod tests {
     fn lsp_resolve_never_invents_a_sidecar() {
         let dir = tempfile::tempdir().expect("tempdir");
         let graph = dir.path().join("graph");
-        assert_eq!(merge_into_sidecar(&graph, &check()), json!("unavailable"));
+        assert_eq!(
+            merge_into_sidecar(&graph, &check()).unwrap(),
+            json!("unavailable")
+        );
         assert!(!coverage::coverage_path(dir.path()).exists());
         coverage::save(
             &coverage::coverage_path(dir.path()),
             &CoverageReport::new("full", 1),
         )
         .expect("seed sidecar");
-        assert_eq!(merge_into_sidecar(&graph, &check()), json!("merged"));
+        assert_eq!(
+            merge_into_sidecar(&graph, &check()).unwrap(),
+            json!("merged")
+        );
         let merged = coverage::load(&coverage::coverage_path(dir.path())).expect("load");
         assert_eq!(merged.counts().unlinked_file, 2);
     }

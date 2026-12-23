@@ -1,3 +1,4 @@
+use crate::decisions::source_file::{Directory, Listing};
 use crate::parser::{header_dialect, Language};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -267,18 +268,21 @@ fn walk_dir(
     collectors: &mut WalkCollectors,
     pending: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        // issue #249: a locked-down directory must not abort the whole walk.
-        // The walk root itself failing to read stays fatal — there is nothing
-        // to index at all, which is a different failure than "one subtree is
-        // unreadable".
-        Err(e) if dir != ctx.root && closed_to_us(&e) => {
-            collectors.unreadable_dirs.push(dir_rel(ctx.root, dir));
-            return Ok(());
-        }
-        Err(e) => return Err(format!("read_dir {}: {e}", dir.display())),
+    let listed = std::fs::read_dir(dir);
+    let directory = Directory {
+        was_listed: listed.is_ok(),
+        is_the_root: dir == ctx.root,
+        is_closed_to_us: listed.as_ref().is_err_and(closed_to_us),
     };
+    // issue #249: a locked-down directory must not abort the whole walk.
+    // The walk root itself failing to read stays fatal: there is nothing
+    // to index at all, which is a different failure than "one subtree is
+    // unreadable".
+    if directory.decide()? == Listing::PassedOver {
+        collectors.unreadable_dirs.push(dir_rel(ctx.root, dir));
+        return Ok(());
+    }
+    let entries = listed.map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
     for entry in entries {
         // Entry-level iteration errors stay fatal DELIBERATELY (narrower than
         // the read_dir degrade above): a directory that refuses to open is a

@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::clustering;
+use crate::decisions::language_server::Merge;
 use crate::git_diff;
 use crate::graph_cache;
 use crate::graph_store;
@@ -303,7 +304,7 @@ fn fold_lsp_coverage(
     let LspOutcome::Completed(result) = lsp_result else {
         return Ok(());
     };
-    if lsp_coverage::merge_unlinked(coverage, &result.unlinked_check) {
+    if lsp_coverage::merge_unlinked(coverage, &result.unlinked_check)? == Merge::Merged {
         indexer::coverage::save(&indexer::coverage::coverage_path(&req.output_dir), coverage)?;
     }
     Ok(())
@@ -381,7 +382,7 @@ pub(crate) fn do_detect_changes(arguments: &Value) -> Result<Value, String> {
 
     let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
     let base = base_side.as_ref().zip(base_graph);
-    Ok(detect_changes_page::response(&analysis, base, offset))
+    detect_changes_page::response(&analysis, base, offset)
 }
 
 // ---------------------------------------------------------------------------

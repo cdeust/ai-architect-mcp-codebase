@@ -99,11 +99,8 @@ pub(crate) fn do_prepare_prd_input(arguments: &Value) -> Result<Value, String> {
     let input = prd_input_args(args)?;
     let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
     let prepared_at = format_iso8601_utc(now_unix_seconds_nanos().0);
-    let outcome = match offset {
-        0 => prd_input::prepare(&input, prepared_at)?,
-        _ => prd_input::prepared(&input)?,
-    };
-    let page = prd_input::page(&outcome.prd_context, offset);
+    let outcome = prd_input::for_page(&input, offset, prepared_at)?;
+    let page = prd_input::page(&outcome.prd_context, offset)?;
 
     Ok(json!({
         "stage": 4,
@@ -229,15 +226,19 @@ pub(crate) fn do_verify_semantic_diff(arguments: &Value) -> Result<Value, String
         "report": outcome.report,
         "report_path": written,
     });
-    page_report(&mut answer, &SEMANTIC_DIFF_LISTS, args);
+    page_report(&mut answer, &SEMANTIC_DIFF_LISTS, args)?;
     Ok(answer)
 }
 
 /// The page of the lists of a report that `offset` asks for. The artifact, when one is written, holds them whole.
-fn page_report(answer: &mut Value, lists: &[&'static str], args: &Map<String, Value>) {
+fn page_report(
+    answer: &mut Value,
+    lists: &[&'static str],
+    args: &Map<String, Value>,
+) -> Result<(), String> {
     let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
     let budget = 2 * response_budget::per_section_chars();
-    response_budget::page_answer(answer, lists, offset, budget);
+    response_budget::page_answer(answer, lists, offset, budget)
 }
 
 // ---------------------------------------------------------------------------
@@ -310,7 +311,7 @@ pub(crate) fn do_validate_prd_against_graph(arguments: &Value) -> Result<Value, 
         "artifact_path": artifact_path.map(|p| p.to_string_lossy().to_string()),
         "report": json_report,
     });
-    page_report(&mut answer, &["report.findings"], args);
+    page_report(&mut answer, &["report.findings"], args)?;
     Ok(answer)
 }
 
@@ -433,7 +434,7 @@ pub(crate) fn do_check_security_gates(arguments: &Value) -> Result<Value, String
     });
     // The names the caller sent are the longest part of a report without a flag.
     let lists = ["report.flags", "report.changed_symbols"];
-    page_report(&mut answer, &lists, args);
+    page_report(&mut answer, &lists, args)?;
     Ok(answer)
 }
 

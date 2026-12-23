@@ -80,7 +80,7 @@ pub(crate) fn do_export_wiki_skeleton(arguments: &Value) -> Result<Value, String
     let artifact = output_dir.join(WIKI_SKELETON_FILE);
     atomic_write(&artifact, json.as_bytes())?;
     let report = output_dir.join(WIKI_REPORT_FILE);
-    let whole = report_view(&out.report, usize::MAX);
+    let whole = report_view(&out.report, usize::MAX)?;
     atomic_write(&report, whole.to_string().as_bytes())?;
 
     let counts = page_counts(&out.skeleton);
@@ -93,7 +93,7 @@ pub(crate) fn do_export_wiki_skeleton(arguments: &Value) -> Result<Value, String
         "artifact_sha256": hex_lower(&Sha256::digest(json.as_bytes())),
         "page_count": out.skeleton.pages().len(),
         "pages_by_kind": counts,
-        "not_in_skeleton": report_view(&out.report, response_budget::per_section_chars() / REPORT_LISTS),
+        "not_in_skeleton": report_view(&out.report, response_budget::per_section_chars() / REPORT_LISTS)?,
         "report_path": report.to_string_lossy(),
     });
     if counts["community"] == 0 {
@@ -146,15 +146,15 @@ fn page_counts(skeleton: &WikiSkeleton) -> Value {
 }
 
 /// `report` as JSON: every count as is, every list within `budget` characters, with its total.
-fn report_view(report: &ExportReport, budget: usize) -> Value {
-    let list = |items: &[String]| {
+fn report_view(report: &ExportReport, budget: usize) -> Result<Value, String> {
+    let list = |items: &[String]| -> Result<Value, String> {
         let bounded =
-            response_budget::bound_values(items.iter().map(|s| json!(s)).collect(), budget);
-        json!({
+            response_budget::bound_values(items.iter().map(|s| json!(s)).collect(), budget)?;
+        Ok(json!({
             "total_count": bounded.total_count,
             "truncated": bounded.truncated,
             "items": bounded.items,
-        })
+        }))
     };
     let fence = report.god_node_fence.map(|f| {
         json!({
@@ -163,18 +163,18 @@ fn report_view(report: &ExportReport, budget: usize) -> Value {
             "limit_quarters": f.limit_quarters(),
         })
     });
-    json!({
-        "community_unanchored_members": list(&report.community_unanchored_members),
+    Ok(json!({
+        "community_unanchored_members": list(&report.community_unanchored_members)?,
         "community_unanchored_edges": report.community_unanchored_edges,
-        "process_unanchored_members": list(&report.process_unanchored_members),
+        "process_unanchored_members": list(&report.process_unanchored_members)?,
         "process_unanchored_edges": report.process_unanchored_edges,
-        "god_node_unanchored_members": list(&report.god_node_unanchored_members),
+        "god_node_unanchored_members": list(&report.god_node_unanchored_members)?,
         "god_node_unanchored_edges": report.god_node_unanchored_edges,
         "god_node_fence": fence,
-        "parse_incomplete_unattributed": list(&report.parse_incomplete_unattributed),
-        "missed_unattributed": list(&report.missed_unattributed),
-        "missed_unanchored": list(&report.missed_unanchored),
-    })
+        "parse_incomplete_unattributed": list(&report.parse_incomplete_unattributed)?,
+        "missed_unattributed": list(&report.missed_unattributed)?,
+        "missed_unanchored": list(&report.missed_unanchored)?,
+    }))
 }
 
 #[cfg(test)]

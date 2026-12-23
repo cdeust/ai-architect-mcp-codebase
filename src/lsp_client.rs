@@ -239,9 +239,7 @@ impl LspClient {
         // timeout, whichever comes first) before returning control to the
         // caller's first request. Best-effort: a server that reports
         // neither signal is not delayed — see lsp_client::readiness.
-        readiness::client_wait_for_ready(self);
-
-        Ok(())
+        readiness::client_wait_for_ready(self)
     }
 
     fn read_initialize_response(

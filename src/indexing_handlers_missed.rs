@@ -13,10 +13,10 @@ const RANGES_PER_ENTRY: usize = crate::indexing_handlers::COVERAGE_LIST_CAP;
 
 /// A graph without a coverage record answers `coverage: null`, which is NOT a completeness claim: the
 /// index may predate coverage tracking.
-pub(crate) fn query_missed_response(graph_path: &Path, offset: u64) -> Value {
+pub(crate) fn query_missed_response(graph_path: &Path, offset: u64) -> Result<Value, String> {
     let report = graph_path.parent().map(coverage::coverage_path);
     let Some(report) = report.and_then(|path| coverage::load(&path)) else {
-        return json!({
+        return Ok(json!({
             "stage": 3,
             "status": "ok",
             "tool": "query_graph",
@@ -26,7 +26,7 @@ pub(crate) fn query_missed_response(graph_path: &Path, offset: u64) -> Value {
                      tracking, or the sidecar was not carried alongside the graph). \
                      Absence of coverage data is NOT a completeness guarantee — \
                      re-index to generate it.",
-        });
+        }));
     };
     let mut out = json!({
         "stage": 3,
@@ -43,8 +43,8 @@ pub(crate) fn query_missed_response(graph_path: &Path, offset: u64) -> Value {
         offset,
         room: MAX_RESPONSE_CHARS.saturating_sub(out.to_string().len()),
     };
-    page.fill(&mut out, "missed", entries(&report));
-    out
+    page.fill(&mut out, "missed", entries(&report))?;
+    Ok(out)
 }
 
 /// Every gap in one stable order: files by path, then extensions, then pruned directories.
@@ -109,7 +109,7 @@ mod tests {
 
         let (mut seen, mut offset) = (Vec::new(), Some(0));
         while let Some(at) = offset {
-            let page = query_missed_response(&dir.path().join("graph"), at);
+            let page = query_missed_response(&dir.path().join("graph"), at).unwrap();
             assert!(page.to_string().len() <= MAX_RESPONSE_CHARS);
             seen.extend(page["missed"].as_array().unwrap().clone());
             offset = page["next_offset"].as_u64();

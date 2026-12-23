@@ -90,7 +90,7 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
         out["cfg_twins"] = twins;
     }
     let room = MAX_RESPONSE_CHARS;
-    page_answer(&mut out, &["edges_out", "edges_in"], offset, room);
+    page_answer(&mut out, &["edges_out", "edges_in"], offset, room)?;
     Ok(out)
 }
 
@@ -291,7 +291,7 @@ pub(crate) fn do_resolve_graph(arguments: &Value) -> Result<Value, String> {
         "elapsed_ms": result.elapsed_ms,
     });
 
-    attach_cross_repo_resolvable(&mut out, arguments, graph_path, &result, offset);
+    attach_cross_repo_resolvable(&mut out, arguments, graph_path, &result, offset)?;
     Ok(out)
 }
 
@@ -305,10 +305,10 @@ fn attach_cross_repo_resolvable(
     graph_path: &Path,
     result: &resolver::ResolutionResult,
     offset: u64,
-) {
+) -> Result<(), String> {
     let siblings = bridge::SiblingGraphs::from_arg(arguments, graph_path);
     if siblings.is_empty() {
-        return;
+        return Ok(());
     }
     // Exclude refs already classified external (stdlib/framework/
     // third-party root, e.g. androidx.*, retrofit2.*) from the
@@ -326,10 +326,11 @@ fn attach_cross_repo_resolvable(
     let resolvable = bridge::cross_repo_resolvable(&siblings, &targets);
     out["cross_repo_resolvable"] = json!(resolvable.len());
     out["cross_repo_definitions"] = json!(resolvable);
-    page_answer(out, &["cross_repo_definitions"], offset, MAX_RESPONSE_CHARS);
+    page_answer(out, &["cross_repo_definitions"], offset, MAX_RESPONSE_CHARS)?;
     if !siblings.skipped.is_empty() {
         out["sibling_graphs_skipped"] = json!(siblings.skipped);
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -385,7 +386,7 @@ pub(crate) fn do_cluster_graph(arguments: &Value) -> Result<Value, String> {
     });
     body["clusters"] = clusters.collect();
     body["total_memberships"] = json!(memberships.len());
-    page_answer(&mut body, &["clusters"], offset, MAX_RESPONSE_CHARS);
+    page_answer(&mut body, &["clusters"], offset, MAX_RESPONSE_CHARS)?;
     Ok(body)
 }
 

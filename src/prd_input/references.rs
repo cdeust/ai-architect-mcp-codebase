@@ -3,6 +3,7 @@
 //! The scan reads each word once and each lookup is by hash, so its cost follows the length of the text.
 use super::matching::{MatchMode, MIN_TOKEN_LEN};
 use super::paths::is_path;
+use crate::decisions::prd_reference::{Token, Word};
 use std::collections::{HashMap, HashSet};
 
 pub(super) fn clean(raw: &str) -> String {
@@ -60,8 +61,8 @@ impl Distinct {
 
 #[derive(Default)]
 pub(super) struct References {
-    tokens: Distinct,
-    words: Distinct,
+    /// The words of the search, in lower case.
+    pub(super) words: Distinct,
     pub(super) requests: Vec<Request>,
     /// The position of each request, by its token.
     position: HashMap<String, usize>,
@@ -109,7 +110,7 @@ impl Request {
 
 impl References {
     /// Scan all clauses. Do not lose a later path to an earlier prose word.
-    pub fn scan(title: &str, description: &str) -> Self {
+    pub fn scan(title: &str, description: &str) -> Result<Self, String> {
         let mut refs = Self::default();
         for line in title.lines().chain(description.lines()) {
             let mut clause = Distinct::default();
@@ -117,62 +118,56 @@ impl References {
                 let quoted = raw.trim_matches(|c: char| c.is_ascii_punctuation() && c != '`');
                 let verbatim = quoted.starts_with('`') && quoted.ends_with('`');
                 // Whitespace before '(' also introduces prose asides.
-                refs.add(&clean(raw), verbatim, &mut clause);
+                refs.add(&clean(raw), verbatim, &mut clause)?;
                 if raw.ends_with(['.', '!', '?', ';', ',']) {
                     refs.scope(&std::mem::take(&mut clause));
                 }
             }
             refs.scope(&clause);
         }
-        refs
+        Ok(refs)
     }
 
-    /// Compatibility for Rust callers that already supply a single token group.
-    pub fn from_tokens(verbatim: &[String], natural: &[String]) -> Self {
-        let mut refs = Self::default();
-        let mut clause = Distinct::default();
-        let quoted: HashSet<&String> = verbatim.iter().collect();
-        for token in verbatim.iter().chain(natural) {
-            refs.add(token, quoted.contains(token), &mut clause);
-        }
-        refs.scope(&clause);
-        refs
-    }
-
-    fn add(&mut self, token: &str, verbatim: bool, clause: &mut Distinct) {
-        if !verbatim && !explicit(token) {
-            if token.len() >= MIN_TOKEN_LEN {
-                self.words.add(&token.to_ascii_lowercase());
-            }
-            return;
-        }
-        if token.is_empty() {
-            return;
-        }
-        self.tokens.add(token);
-        clause.add(token);
-        if is_path(token) {
-            self.paths.add(token);
-            return;
-        }
+    fn add(&mut self, token: &str, verbatim: bool, clause: &mut Distinct) -> Result<(), String> {
         let mode = if verbatim {
             MatchMode::Verbatim
         } else {
             MatchMode::ExactName
         };
-        if let Some(&at) = self.position.get(token) {
-            if verbatim {
-                self.requests[at].mode = mode;
-            }
-            return;
-        }
         let request = Request::new(token, mode);
-        if request.is_name() {
-            self.position.insert(token.into(), self.requests.len());
-            self.requests.push(request);
-        } else {
-            self.unread.add(token);
+        let read = Token {
+            verbatim,
+            explicit: explicit(token),
+            is_long_enough: token.len() >= MIN_TOKEN_LEN,
+            is_empty: token.is_empty(),
+            is_a_path: is_path(token),
+            is_a_name: request.is_name(),
+        };
+        match read.decide()? {
+            Word::Skipped => {}
+            Word::Plain => self.words.add(&token.to_ascii_lowercase()),
+            Word::Path => {
+                clause.add(token);
+                self.paths.add(token);
+            }
+            Word::Name => {
+                clause.add(token);
+                self.cite(request)?;
+            }
+            Word::NotAName => self.unread.add(token),
         }
+        Ok(())
+    }
+
+    /// Each name once, with the best evidence of all its mentions.
+    fn cite(&mut self, request: Request) -> Result<(), String> {
+        if let Some(&at) = self.position.get(&request.token) {
+            return self.requests[at].mode.raise(request.mode);
+        }
+        self.position
+            .insert(request.token.clone(), self.requests.len());
+        self.requests.push(request);
+        Ok(())
     }
 
     // Bind only paths in the same clause. Repeated mentions accumulate
@@ -191,12 +186,6 @@ impl References {
                 Some(_) => self.requests[at].ambiguous_scope = true,
             }
         }
-    }
-
-    pub fn tokens(self) -> Vec<String> {
-        let mut tokens = self.tokens.into_values();
-        tokens.extend(self.words.into_values());
-        tokens
     }
 
     /// The names the text cites, or its words when it cites none.

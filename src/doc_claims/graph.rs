@@ -74,7 +74,7 @@ fn leaf(subject: &str) -> &str {
 }
 
 impl Graph {
-    pub(super) fn load(store: &GraphStore, claims: &[Claim]) -> Self {
+    pub(super) fn load(store: &GraphStore, claims: &[Claim]) -> Result<Self, String> {
         let symbols = load_symbols(store, claims);
         let entries: HashMap<_, _> = COUNTED_ENTRIES
             .iter()
@@ -92,8 +92,8 @@ impl Graph {
         };
         graph.load_file_nodes(store);
         graph.load_variants(store);
-        graph.load_absences(store, claims);
-        graph
+        graph.load_absences(store, claims)?;
+        Ok(graph)
     }
 
     /// The nodes that `subject` names among `labels`, those of a claim's kind.
@@ -201,7 +201,7 @@ impl Graph {
     }
 
     /// Reads why the subjects that no lookup finds are absent.
-    fn load_absences(&mut self, store: &GraphStore, claims: &[Claim]) {
+    fn load_absences(&mut self, store: &GraphStore, claims: &[Claim]) -> Result<(), String> {
         let is_absent = |claim: &&Claim| {
             let labels = labels_of(&claim.kind);
             let found = self.lookup(&claim.subject, labels);
@@ -210,10 +210,10 @@ impl Graph {
         let subjects = claims.iter().filter(is_absent).map(|it| it.subject.clone());
         let subjects: Vec<String> = subjects.collect::<BTreeSet<_>>().into_iter().collect();
         if subjects.is_empty() {
-            return;
+            return Ok(());
         }
         let names: Vec<&str> = subjects.iter().map(String::as_str).collect();
-        let uncovered = unverifiable_reasons(store, &names).into_iter();
+        let uncovered = unverifiable_reasons(store, &names)?.into_iter();
         let resolved = resolve_qualified_names(store, &subjects).into_iter();
         let absences = uncovered
             .zip(resolved)
@@ -227,6 +227,7 @@ impl Graph {
             absence.uncovered.take_if(|_| !file_qualified(subject));
         }
         self.absences = absences;
+        Ok(())
     }
 }
 

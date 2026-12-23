@@ -1,0 +1,56 @@
+symbol	is_dispatched	has_a_guessed_edge	is_called_openly	is_an_unread_file	has_a_twin	answer
+symbol	0	0	0	0	0	exact
+symbol	0	0	0	0	1	lower-bound
+symbol	0	0	0	1	0	lower-bound
+symbol	0	0	0	1	1	lower-bound
+symbol	0	0	1	0	0	lower-bound
+symbol	0	0	1	0	1	lower-bound
+symbol	0	0	1	1	0	lower-bound
+symbol	0	0	1	1	1	lower-bound
+symbol	0	1	0	0	0	lower-bound
+symbol	0	1	0	0	1	lower-bound
+symbol	0	1	0	1	0	lower-bound
+symbol	0	1	0	1	1	lower-bound
+symbol	0	1	1	0	0	lower-bound
+symbol	0	1	1	0	1	lower-bound
+symbol	0	1	1	1	0	lower-bound
+symbol	0	1	1	1	1	lower-bound
+symbol	1	0	0	0	0	lower-bound
+symbol	1	0	0	0	1	lower-bound
+symbol	1	0	0	1	0	lower-bound
+symbol	1	0	0	1	1	lower-bound
+symbol	1	0	1	0	0	lower-bound
+symbol	1	0	1	0	1	lower-bound
+symbol	1	0	1	1	0	lower-bound
+symbol	1	0	1	1	1	lower-bound
+symbol	1	1	0	0	0	lower-bound
+symbol	1	1	0	0	1	lower-bound
+symbol	1	1	0	1	0	lower-bound
+symbol	1	1	0	1	1	lower-bound
+symbol	1	1	1	0	0	lower-bound
+symbol	1	1	1	0	1	lower-bound
+symbol	1	1	1	1	0	lower-bound
+symbol	1	1	1	1	1	lower-bound
+change	some_symbol_is_lower	some_part_is_unread	base_is_lower	answer
+change	0	0	0	exact
+change	0	0	1	lower-bound
+change	0	1	0	lower-bound
+change	0	1	1	lower-bound
+change	1	0	0	lower-bound
+change	1	0	1	lower-bound
+change	1	1	0	lower-bound
+change	1	1	1	lower-bound
+impact	is_lower	has_foreign_callers	is_covered	answer
+impact	0	0	0	lower-bound
+impact	0	0	1	exact
+impact	0	1	0	lower-bound
+impact	0	1	1	lower-bound
+impact	1	0	0	lower-bound
+impact	1	0	1	lower-bound
+impact	1	1	0	lower-bound
+impact	1	1	1	lower-bound
+callers	is_exact	some_caller	answer
+callers	0	0	none_found
+callers	0	1	found_more_may_exist
+callers	1	0	exact
+callers	1	1	exact

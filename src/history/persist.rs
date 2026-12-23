@@ -3,6 +3,7 @@
 
 use super::git_log::CommitMeta;
 use super::{HistoryResult, VersionRow};
+use crate::decisions::git_history::{Parent, Tie};
 use crate::graph_store::{GraphStore, PropEdge, PropEdgeList};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -36,7 +37,7 @@ pub(super) fn write_batch(
     let earlier = held_commits(store)?;
     let rows: Vec<_> = batch.iter().map(|c| commit_row(c)).collect();
     result.commits = store.bulk_insert_nodes("Commit", &rows)?;
-    let lineage = lineage(commits, &new, &earlier);
+    let lineage = lineage(commits, &new, &earlier)?;
     result.commit_edges = store.bulk_insert_edges("PreviousVersion_Commit_Commit", &lineage)?;
 
     let rows: Vec<_> = versions.iter().map(version_row).collect();
@@ -67,14 +68,28 @@ fn write_version_edges(store: &GraphStore, versions: &[VersionRow]) -> Result<u6
 }
 
 /// Links to the first parent only, the mainline ancestry, for each pair the graph now holds and did not before.
-fn lineage(commits: &[CommitMeta], new: &HashSet<&str>, earlier: &HashSet<String>) -> PropEdgeList {
-    let links = commits.iter().filter_map(|c| {
-        let (child, parent) = (c.sha.as_str(), c.parents.first()?.as_str());
-        let held = |sha: &str| new.contains(sha) || earlier.contains(sha);
-        let is_new = new.contains(child) || new.contains(parent);
-        (is_new && held(child) && held(parent)).then(|| edge(child, parent))
-    });
-    links.collect()
+fn lineage(
+    commits: &[CommitMeta],
+    new: &HashSet<&str>,
+    earlier: &HashSet<String>,
+) -> Result<PropEdgeList, String> {
+    let mut links = PropEdgeList::new();
+    for commit in commits {
+        let Some(parent) = commit.parents.first().map(String::as_str) else {
+            continue;
+        };
+        let child = commit.sha.as_str();
+        let pair = Parent {
+            child_is_new: new.contains(child),
+            parent_is_new: new.contains(parent),
+            child_was_held: earlier.contains(child),
+            parent_was_held: earlier.contains(parent),
+        };
+        if pair.decide()? == Tie::Tied {
+            links.push(edge(child, parent));
+        }
+    }
+    Ok(links)
 }
 
 /// An edge from each version of an entity to the one before it, in the order of the log.

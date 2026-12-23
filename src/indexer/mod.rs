@@ -379,10 +379,10 @@ pub fn index_codebase_with_language(
 
     store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
     store.set_python_import_coverage(
-        python_import_coverage::unavailable_paths(options, &coverage).as_ref(),
+        python_import_coverage::unavailable_paths(options, &coverage)?.as_ref(),
     )?;
     store.set_ts_import_coverage(
-        ts_import_coverage::unavailable_paths(options, &coverage).as_ref(),
+        ts_import_coverage::unavailable_paths(options, &coverage)?.as_ref(),
     )?;
     store.set_java_fact_form(true)?;
     path_identity::write_marker(&store)?;

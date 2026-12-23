@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 /// What a decision answers, with the names that its table uses.
 pub(crate) trait Answer: Copy + Send + Sync + 'static {
     const NAMES: &'static [(&'static str, Self)];
+
+    fn name(self) -> &'static str;
 }
 
 /// A section, read at its first use.
@@ -111,6 +113,12 @@ macro_rules! decision {
 
         impl $crate::decisions::Answer for $answer {
             const NAMES: &'static [(&'static str, Self)] = &[$(($name, Self::$variant)),+];
+
+            fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name),+
+                }
+            }
         }
     };
     ($(#[$doc:meta])* $visible:vis cells $cells:ident in $file:literal $($section:literal)? {

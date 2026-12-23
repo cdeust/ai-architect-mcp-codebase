@@ -6,6 +6,7 @@ use crate::token_surface;
 use serde_json::{json, Value};
 use std::path::Path;
 
+use crate::decisions::paging::{End, Rest};
 use crate::graph_cache;
 use crate::graph_store::{RowWindow, READ_QUERY_TIMEOUT_MS};
 use crate::response_budget;
@@ -87,9 +88,7 @@ pub(crate) fn do_query_graph(arguments: &Value) -> Result<Value, String> {
         if !graph_path.exists() {
             return Err(format!("graph_path does not exist: {graph_str}"));
         }
-        return Ok(crate::indexing_handlers_missed::query_missed_response(
-            graph_path, offset,
-        ));
+        return crate::indexing_handlers_missed::query_missed_response(graph_path, offset);
     }
 
     let (query, offset) = gated_cypher_request(args, graph_path, graph_str)?;
@@ -141,7 +140,7 @@ fn run_gated_cypher(graph_path: &Path, query: &str, offset: u64) -> Result<Value
         row_limit_reached,
         total,
     };
-    Ok(paged_query_response(&page.result, meta))
+    paged_query_response(&page.result, meta)
 }
 
 /// What one page asks the engine, and the rows of its answer that come before the page.
@@ -266,12 +265,19 @@ const PAGE_ROW_CHARS: usize = response_budget::MAX_RESPONSE_CHARS / 2;
 /// row window and `total_count` counts only the rows up to it, a lower bound.
 /// A caller-declared LIMIT is the caller's own bound: nothing past it is
 /// reported as truncated.
-fn paged_query_response(qr: &crate::graph_store::QueryResult, meta: QueryPageMeta) -> Value {
+fn paged_query_response(
+    qr: &crate::graph_store::QueryResult,
+    meta: QueryPageMeta,
+) -> Result<Value, String> {
     let rows = qr.rows.iter();
     let rows = rows.map(|row| Value::Array(row.iter().map(|c| json!(c)).collect()));
-    let rows = response_budget::bound_values(rows.collect(), PAGE_ROW_CHARS).items;
+    let rows = response_budget::bound_values(rows.collect(), PAGE_ROW_CHARS)?.items;
     let next = meta.offset.saturating_add(rows.len() as u64);
-    let more = next < meta.total || meta.row_limit_reached;
+    let rest = Rest {
+        some_left: next < meta.total,
+        engine_stopped: meta.row_limit_reached,
+    };
+    let more = rest.decide()? == End::More;
 
     let mut out = json!({
         "stage": 3,
@@ -294,7 +300,7 @@ fn paged_query_response(qr: &crate::graph_store::QueryResult, meta: QueryPageMet
     if more {
         out["next_offset"] = json!(next);
     }
-    out
+    Ok(out)
 }
 
 /// Token-surface shaping (issue #56). query_graph already emits `rows` as

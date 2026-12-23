@@ -1,0 +1,217 @@
+-- What the graph keeps of the history of a repository.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.git_history.types use
+    Added, Before, Commit, Coupling, Deleted, Entry, Extent, Full, Incremental, Kind, Lines,
+    Modified, Outside, Pair, Parent, Part, Range, Run, Sweep, Tie, Tied, Untied, Untouched, Whole
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub run : Before → Run
+run it = cond it.may_continue (cond it.is_there (cond it.is_an_ancestor Incremental Full) Full) Full
+
+abbrev pub commit : Commit → Part
+commit it = cond it.has_a_file (cond it.has_too_many Sweep Coupling) Outside
+
+abbrev pub pair : Pair → Tie
+pair it = cond it.is_frequent (cond it.is_strong (cond it.both_are_held Tied Untied) Untied) Untied
+
+abbrev pub parent : Parent → Tie
+parent it =
+    cond (cond it.child_is_new true it.child_was_held)
+      (cond (cond it.parent_is_new true it.parent_was_held)
+        (cond (cond it.child_was_held it.parent_was_held false) Untied Tied) Untied)
+      Untied
+
+abbrev pub file : Entry → Kind
+file it = cond it.is_new Added (cond it.is_deleted Deleted Modified)
+
+abbrev pub symbol : Range → Extent
+symbol it = cond it.of_a_modified_file (cond it.has_a_changed_line Lines Untouched) Whole
+
+-- ---- Any number of commits
+
+abbrev pub is_tied : Tie → Bool
+is_tied it = elim it [ Tied ↦ true | Untied ↦ false ]
+
+-- The links that a run writes, and those that the graph had.
+abbrev pub writes : Parent → Bool
+writes it = is_tied (parent it)
+
+abbrev pub had : Parent → Bool
+had it = cond it.child_was_held it.parent_was_held false
+
+-- How often the graph has a link after the run, for each commit of the history.
+abbrev pub written : List Parent → List Bool
+written [] = []
+written (it ∷ later) = cond (had it) true (writes it) ∷ written later
+
+-- What a run that reads all the commits at once writes: every commit is new, and none was held.
+abbrev pub at_once : Parent → Parent
+at_once it = record {
+  child_is_new = cond it.child_is_new true it.child_was_held;
+  parent_is_new = cond it.parent_is_new true it.parent_was_held;
+  child_was_held = false;
+  parent_was_held = false;
+}
+
+abbrev pub couples : Part → Bool
+couples it = elim it [ Outside ↦ false | Coupling ↦ true | Sweep ↦ false ]
+
+-- ---- The table
+
+abbrev pub run_name : Run → List ℕ
+run_name Incremental = ascii "incremental"
+run_name Full = ascii "full"
+
+abbrev pub part_name : Part → List ℕ
+part_name Outside = ascii "outside"
+part_name Coupling = ascii "coupling"
+part_name Sweep = ascii "sweep"
+
+abbrev pub tie_name : Tie → List ℕ
+tie_name Tied = ascii "tied"
+tie_name Untied = ascii "untied"
+
+abbrev pub kind_name : Kind → List ℕ
+kind_name Added = ascii "added"
+kind_name Deleted = ascii "deleted"
+kind_name Modified = ascii "modified"
+
+abbrev pub extent_name : Extent → List ℕ
+extent_name Whole = ascii "whole"
+extent_name Lines = ascii "lines"
+extent_name Untouched = ascii "untouched"
+
+abbrev pub run_cells : Before → List Bool
+run_cells it = [ it.may_continue, it.is_there, it.is_an_ancestor ]
+
+abbrev pub run_of : (cells : List Bool) → Before
+run_of cells = record {
+  may_continue = get_or cells 0 false;
+  is_there = get_or cells 1 false;
+  is_an_ancestor = get_or cells 2 false;
+}
+
+abbrev pub run_answer : (cells : List Bool) → List ℕ
+run_answer cells = run_name (run (run_of cells))
+
+abbrev pub run_section : Section
+run_section = record {
+  name = ascii "run\t";
+  title = ascii "may_continue\tis_there\tis_an_ancestor\tanswer";
+  columns = 3;
+  answer = run_answer;
+}
+
+abbrev pub commit_cells : Commit → List Bool
+commit_cells it = [ it.has_a_file, it.has_too_many ]
+
+abbrev pub commit_of : (cells : List Bool) → Commit
+commit_of cells = record {
+  has_a_file = get_or cells 0 false;
+  has_too_many = get_or cells 1 false;
+}
+
+abbrev pub commit_answer : (cells : List Bool) → List ℕ
+commit_answer cells = part_name (commit (commit_of cells))
+
+abbrev pub commit_section : Section
+commit_section = record {
+  name = ascii "commit\t";
+  title = ascii "has_a_file\thas_too_many\tanswer";
+  columns = 2;
+  answer = commit_answer;
+}
+
+abbrev pub pair_cells : Pair → List Bool
+pair_cells it = [ it.is_frequent, it.is_strong, it.both_are_held ]
+
+abbrev pub pair_of : (cells : List Bool) → Pair
+pair_of cells = record {
+  is_frequent = get_or cells 0 false;
+  is_strong = get_or cells 1 false;
+  both_are_held = get_or cells 2 false;
+}
+
+abbrev pub pair_answer : (cells : List Bool) → List ℕ
+pair_answer cells = tie_name (pair (pair_of cells))
+
+abbrev pub pair_section : Section
+pair_section = record {
+  name = ascii "pair\t";
+  title = ascii "is_frequent\tis_strong\tboth_are_held\tanswer";
+  columns = 3;
+  answer = pair_answer;
+}
+
+abbrev pub parent_cells : Parent → List Bool
+parent_cells it = [ it.child_is_new, it.parent_is_new, it.child_was_held, it.parent_was_held ]
+
+abbrev pub parent_of : (cells : List Bool) → Parent
+parent_of cells = record {
+  child_is_new = get_or cells 0 false;
+  parent_is_new = get_or cells 1 false;
+  child_was_held = get_or cells 2 false;
+  parent_was_held = get_or cells 3 false;
+}
+
+abbrev pub parent_answer : (cells : List Bool) → List ℕ
+parent_answer cells = tie_name (parent (parent_of cells))
+
+abbrev pub parent_section : Section
+parent_section = record {
+  name = ascii "parent\t";
+  title = ascii "child_is_new\tparent_is_new\tchild_was_held\tparent_was_held\tanswer";
+  columns = 4;
+  answer = parent_answer;
+}
+
+abbrev pub file_cells : Entry → List Bool
+file_cells it = [ it.is_new, it.is_deleted ]
+
+abbrev pub file_of : (cells : List Bool) → Entry
+file_of cells = record {
+  is_new = get_or cells 0 false;
+  is_deleted = get_or cells 1 false;
+}
+
+abbrev pub file_answer : (cells : List Bool) → List ℕ
+file_answer cells = kind_name (file (file_of cells))
+
+abbrev pub file_section : Section
+file_section = record {
+  name = ascii "file\t";
+  title = ascii "is_new\tis_deleted\tanswer";
+  columns = 2;
+  answer = file_answer;
+}
+
+abbrev pub symbol_cells : Range → List Bool
+symbol_cells it = [ it.of_a_modified_file, it.has_a_changed_line ]
+
+abbrev pub symbol_of : (cells : List Bool) → Range
+symbol_of cells = record {
+  of_a_modified_file = get_or cells 0 false;
+  has_a_changed_line = get_or cells 1 false;
+}
+
+abbrev pub symbol_answer : (cells : List Bool) → List ℕ
+symbol_answer cells = extent_name (symbol (symbol_of cells))
+
+abbrev pub symbol_section : Section
+symbol_section = record {
+  name = ascii "symbol\t";
+  title = ascii "of_a_modified_file\thas_a_changed_line\tanswer";
+  columns = 2;
+  answer = symbol_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ run_section, commit_section, pair_section, parent_section, file_section, symbol_section ]

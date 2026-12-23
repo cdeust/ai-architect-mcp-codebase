@@ -61,17 +61,23 @@ pub fn compare_snapshots(
             symbol.change_type = "deleted".to_string();
         }
     }
-    mark_one_sided(&mut head, base_store, "added", "the base");
-    mark_one_sided(&mut base, head_store, "deleted", "the head");
+    let unread = mark_one_sided(&mut head, base_store, "added", "the base");
+    head.add_unread(unread)?;
+    let unread = mark_one_sided(&mut base, head_store, "deleted", "the head");
+    base.add_unread(unread)?;
     Ok(SnapshotComparison { head, base })
 }
 
 /// A `modified` symbol of one side that the other graph does not hold (same
 /// label, same qualified name) was added (head side) or deleted (base side)
 /// inside a file both snapshots hold. When the lookup fails the symbol stays
-/// `modified`, which is still true of its lines, and the side is a lower
-/// bound.
-fn mark_one_sided(side: &mut DiffAnalysis, other: &GraphStore, one_sided: &str, other_name: &str) {
+/// `modified`, which is still true of its lines, and the answer says how many.
+fn mark_one_sided(
+    side: &mut DiffAnalysis,
+    other: &GraphStore,
+    one_sided: &str,
+    other_name: &str,
+) -> Option<String> {
     let mut by_label: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for s in side
         .symbols_affected
@@ -105,13 +111,12 @@ fn mark_one_sided(side: &mut DiffAnalysis, other: &GraphStore, one_sided: &str, 
             s.change_type = one_sided.to_string();
         }
     }
-    if unchecked > 0 {
-        side.epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        side.epistemic_reasons.push(format!(
+    (unchecked > 0).then(|| {
+        format!(
             "{unchecked} modified symbol(s) could not be looked up in {other_name} \
              graph (query failed); whether they exist on both sides is unknown"
-        ));
-    }
+        )
+    })
 }
 
 /// The names of `names` that `store` holds as a `label` node.
@@ -153,7 +158,7 @@ fn analyze_present_side(store: &GraphStore, diff_text: &str) -> Result<DiffAnaly
     for hunk in &mut present {
         hunk.nonblank_gaps.clear();
     }
-    let mut analysis = build_analysis(store, &merge_by_path(present))?;
+    let mut analysis = build_analysis(store, &merge_by_path(present), Vec::new())?;
     analysis.files_changed = files_changed;
     Ok(analysis)
 }

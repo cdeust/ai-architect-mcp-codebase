@@ -99,7 +99,7 @@ pub fn validate_prd(
         load_claims(&prd_text, affected_symbols_path)?;
     let resolved = resolve_claims(store, &claims);
     let mut findings: Vec<ValidationFinding> = Vec::new();
-    let verdicts = classify_unresolved(store, &resolved);
+    let verdicts = classify_unresolved(store, &resolved)?;
     emit_symbol_hallucination(&resolved, &verdicts, &mut findings);
     let communities = communities_for_resolved(store, &resolved);
     emit_community_consistency(&scope_claims, &communities, &mut findings);

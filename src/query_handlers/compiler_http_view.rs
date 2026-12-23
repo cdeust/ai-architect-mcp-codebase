@@ -203,7 +203,8 @@ fn correlate(path: &Path, request: Request<'_>, offset: u64) -> Result<Value, &'
         "authority":AUTHORITY, "approval_binding":"none", "correlation":result,
     });
     let budget = 2 * per_section_chars();
-    page_answer(&mut out, &["correlation.matches"], offset, budget);
+    page_answer(&mut out, &["correlation.matches"], offset, budget)
+        .map_err(|_| "page_undecided")?;
     Ok(out)
 }
 

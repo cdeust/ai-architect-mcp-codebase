@@ -6,6 +6,7 @@
 //
 // source: stages/stage-3b.md §7 — "method calls on inferred types" deferred to LSP
 
+use crate::decisions::language_server::Next;
 use crate::graph_store::GraphStore;
 use crate::indexer::cargo_targets::{self, TargetMap};
 use crate::lsp_client::{
@@ -220,7 +221,7 @@ fn resolve_with_client(
     if let Some(err) = health_gate_error(client.server_health()) {
         return Err(err);
     }
-    Ok(drive_pass(store, client, plan, unresolved))
+    drive_pass(store, client, plan, unresolved)
 }
 
 /// `Some(error)` when the server's last-observed health is `Error` — the
@@ -251,14 +252,14 @@ fn health_gate_error(health: &ServerHealth) -> Option<String> {
 
 /// Asks the server about every unresolved site, file by file. The pass ends
 /// before the last one only when the server stopped answering
-/// (`LspPass::server_is_gone`). With pull diagnostics, each opened file also
+/// (`LspPass::what_next`). With pull diagnostics, each opened file also
 /// gets rust-analyzer's `unlinked-file` verdict (issue #292, ADR-9845).
 fn drive_pass(
     store: &GraphStore,
     client: &mut LspClient,
     plan: &PassPlan<'_>,
     unresolved: &[UnresolvedCallSite],
-) -> LspPass {
+) -> Result<LspPass, String> {
     let mut pass = LspPass::new(unresolved.len(), client.supports_pull_diagnostics());
     // Grouped by file so one `didOpen` serves every site in it.
     'files: for (file_path, sites) in &group_by_file(unresolved) {
@@ -288,14 +289,14 @@ fn drive_pass(
             let (line, col) = site.lsp_position();
             let definition = client.get_definition(&file_uri, line, col);
             pass.record(store, site, definition, &plan.ctx);
-            if pass.server_is_gone() {
+            if pass.what_next()? == Next::Leave {
                 break 'files;
             }
         }
         // A refused notification shows at the next `didOpen`.
         let _ = client.did_close(&file_uri);
     }
-    pass
+    Ok(pass)
 }
 
 /// `didOpen`s `file_path` and returns its URI, or `None` when it cannot be

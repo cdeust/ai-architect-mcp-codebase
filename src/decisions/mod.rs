@@ -17,11 +17,18 @@ pub(crate) mod complexity;
 pub(crate) mod dangling_reference;
 pub(crate) mod dead_symbol;
 pub(crate) mod doc_claims;
+pub(crate) mod git_history;
 pub(crate) mod god_node;
+pub(crate) mod graph_boundary;
+pub(crate) mod language_server;
 pub(crate) mod new_cycle;
+pub(crate) mod paging;
+pub(crate) mod prd_claim;
+pub(crate) mod prd_reference;
 mod rows;
 pub(crate) mod security_gates;
 mod select;
+pub(crate) mod source_file;
 mod table;
 pub(crate) mod verify_verdict;
 

@@ -165,7 +165,8 @@ pub(super) fn reuse(
 
 fn python_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Option<String> {
     let witness =
-        crate::indexer::python_import_coverage::unavailable_paths(&req.options, &index.coverage);
+        crate::indexer::python_import_coverage::unavailable_paths(&req.options, &index.coverage)
+            .ok()?;
     // The witness is already sorted, and JSON keeps disabled (null) separate
     // from complete with no unavailable paths ([]).
     serde_json::to_vec(&witness)
@@ -175,7 +176,8 @@ fn python_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Op
 
 fn ts_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Option<String> {
     let witness =
-        crate::indexer::ts_import_coverage::unavailable_paths(&req.options, &index.coverage);
+        crate::indexer::ts_import_coverage::unavailable_paths(&req.options, &index.coverage)
+            .ok()?;
     serde_json::to_vec(&witness)
         .ok()
         .map(|bytes| hash_bytes(&bytes))

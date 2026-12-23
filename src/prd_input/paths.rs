@@ -1,6 +1,7 @@
 //! The files and directories of the graph that a text cites, and the scope they give to a name.
 use super::matching::{Reason, Unresolved};
 use super::references::Distinct;
+use crate::decisions::prd_reference::{self, Bound, Cited, Located};
 use crate::graph_store::GraphStore;
 use std::collections::{HashMap, HashSet};
 
@@ -31,6 +32,16 @@ enum Held {
     Nothing(Reason),
 }
 
+impl Held {
+    /// The file with its directory, which the text can leave out.
+    fn file_or<'a>(&'a self, cited: &'a str) -> &'a str {
+        match self {
+            Held::File(path) => path,
+            _ => cited,
+        }
+    }
+}
+
 /// Each cited path with what the graph holds there.
 pub(super) struct CitedPaths<'a> {
     cited: &'a [String],
@@ -49,7 +60,8 @@ impl<'a> CitedPaths<'a> {
     /// read once, and each cited path is then a lookup by hash.
     pub fn look_up(store: &GraphStore, cited: &'a [String]) -> Result<Self, String> {
         let files = Files::read(store, cited)?;
-        let held = cited.iter().map(|p| (p.as_str(), files.held(p))).collect();
+        let held = cited.iter().map(|p| Ok((p.as_str(), files.held(p)?)));
+        let held = held.collect::<Result<_, String>>()?;
         Ok(Self { cited, held })
     }
 
@@ -76,21 +88,24 @@ impl<'a> CitedPaths<'a> {
 
     /// A path the graph does not hold stays in the scope, where nothing matches it: it never widens the search.
     /// An ending of file names (`.test.ts`) is no place, so it says nothing of where a name is.
-    pub fn scope(&self, cited: &[String]) -> FileScope {
+    pub fn scope(&self, cited: &[String]) -> Result<FileScope, String> {
         let mut scope = FileScope::default();
         for path in cited {
-            match &self.held[path.as_str()] {
-                Held::File(file) => {
-                    scope.files.insert(file.clone());
+            let held = &self.held[path.as_str()];
+            let located = Located {
+                is_a_file: matches!(held, Held::File(_)),
+                is_a_directory: matches!(held, Held::Directory),
+                is_an_ending: is_ending(path),
+            };
+            match located.decide()? {
+                Bound::InFile | Bound::InNothing => {
+                    scope.files.insert(held.file_or(path).into());
                 }
-                Held::Directory => scope.directories.push(directory(path)),
-                Held::Nothing(_) if is_ending(path) => {}
-                Held::Nothing(_) => {
-                    scope.files.insert(path.clone());
-                }
+                Bound::Below => scope.directories.push(directory(path)),
+                Bound::Unbound => {}
             }
         }
-        scope
+        Ok(scope)
     }
 }
 
@@ -153,20 +168,24 @@ impl Files {
         Ok(out)
     }
 
-    fn held(&self, path: &str) -> Held {
-        if self.paths.contains(path) {
-            return Held::File(path.into());
-        }
-        if !path.contains('/') {
-            match self.names.get(path) {
-                Some(Some(file)) => return Held::File(file.clone()),
-                Some(None) => return Held::Nothing(Reason::SeveralFiles),
-                None => {}
+    fn held(&self, path: &str) -> Result<Held, String> {
+        let named = self.names.get(path);
+        let cited = Cited {
+            is_a_file: self.paths.contains(path),
+            has_a_slash: path.contains('/'),
+            one_file_has_the_name: matches!(named, Some(Some(_))),
+            several_files_have_the_name: matches!(named, Some(None)),
+            is_a_directory: self.directories.contains(&directory(path)),
+        };
+        Ok(match cited.decide()? {
+            prd_reference::Held::File => Held::File(path.into()),
+            prd_reference::Held::NamedFile => {
+                let file = named.cloned().flatten();
+                Held::File(file.ok_or_else(|| format!("no file of the graph is named {path}"))?)
             }
-        }
-        if self.directories.contains(&directory(path)) {
-            return Held::Directory;
-        }
-        Held::Nothing(Reason::NoPath)
+            prd_reference::Held::Directory => Held::Directory,
+            prd_reference::Held::SeveralFiles => Held::Nothing(Reason::SeveralFiles),
+            prd_reference::Held::NoPath => Held::Nothing(Reason::NoPath),
+        })
     }
 }

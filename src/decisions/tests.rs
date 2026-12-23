@@ -5,8 +5,9 @@ use std::path::Path;
 use super::table::{Answer, Table};
 use super::verify_verdict::Findings;
 use super::{
-    change_scope, cloned, complexity, dangling_reference, dead_symbol, doc_claims, god_node,
-    new_cycle, over_limit, security_gates, select,
+    change_scope, cloned, complexity, dangling_reference, dead_symbol, doc_claims, git_history,
+    god_node, graph_boundary, language_server, new_cycle, over_limit, paging, prd_claim,
+    prd_reference, security_gates, select, source_file,
 };
 use crate::simplification::VerifyVerdict;
 
@@ -42,7 +43,8 @@ fn read_whole<A: Answer + Debug + PartialEq>(table: &'static Table<A>) -> (Strin
     (table.file.to_string(), table.section.to_string())
 }
 
-fn sections_read() -> BTreeSet<(String, String)> {
+/// The verdict of `codebase_verify` and the facts behind it (ADR-0062).
+fn sections_of_the_verdict() -> BTreeSet<(String, String)> {
     BTreeSet::from([
         read_whole(Findings::table()),
         read_whole(change_scope::Selectors::table()),
@@ -78,6 +80,44 @@ fn sections_read() -> BTreeSet<(String, String)> {
     ])
 }
 
+/// What the other tools answer (ADR-0064).
+fn sections_of_the_answers() -> BTreeSet<(String, String)> {
+    BTreeSet::from([
+        read_whole(graph_boundary::Symbol::table()),
+        read_whole(graph_boundary::Change::table()),
+        read_whole(graph_boundary::Impact::table()),
+        read_whole(graph_boundary::Callers::table()),
+        read_whole(paging::Entry::table()),
+        read_whole(paging::Rest::table()),
+        read_whole(paging::Request::table()),
+        read_whole(language_server::Loading::table()),
+        read_whole(language_server::Ending::table()),
+        read_whole(language_server::Requests::table()),
+        read_whole(language_server::Links::table()),
+        read_whole(git_history::Before::table()),
+        read_whole(git_history::Commit::table()),
+        read_whole(git_history::Pair::table()),
+        read_whole(git_history::Parent::table()),
+        read_whole(git_history::Entry::table()),
+        read_whole(git_history::Range::table()),
+        read_whole(source_file::Reading::table()),
+        read_whole(source_file::Directory::table()),
+        read_whole(source_file::Gap::table()),
+        read_whole(source_file::PythonGap::table()),
+        read_whole(source_file::Scope::table()),
+        read_whole(prd_claim::Claim::table()),
+        read_whole(prd_claim::Name::table()),
+        read_whole(prd_claim::Cited::table()),
+        read_whole(prd_reference::Token::table()),
+        read_whole(prd_reference::Cited::table()),
+        read_whole(prd_reference::Located::table()),
+        read_whole(prd_reference::Citation::table()),
+        read_whole(prd_reference::Calls::table()),
+        read_whole(prd_reference::Evidence::table()),
+        read_whole(prd_reference::Hit::table()),
+    ])
+}
+
 /// A cell of a row is `0` or `1`, so any other line is a header.
 fn sections_of_the_files() -> BTreeSet<(String, String)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/decisions");
@@ -105,7 +145,8 @@ const HAVE_ONE_SECTION: [&str; 3] = ["change_scope.tsv", "dangling_reference.tsv
 
 #[test]
 fn every_row_of_every_table_is_read() {
-    assert_eq!(sections_read(), sections_of_the_files());
+    let read = &sections_of_the_verdict() | &sections_of_the_answers();
+    assert_eq!(read, sections_of_the_files());
 }
 
 #[test]

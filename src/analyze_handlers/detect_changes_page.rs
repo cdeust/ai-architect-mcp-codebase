@@ -1,6 +1,7 @@
 //! The `detect_changes` response: the changed symbols, communities, processes and reasons of one change, and with a
 //! base snapshot (issue #319) the symbols of its side, paged as one sequence.
 
+use crate::decisions::graph_boundary::Change;
 use crate::git_diff::{ChangedSymbol, DiffAnalysis};
 use crate::response_budget::{per_section_chars, ListsPage};
 use serde_json::{json, Value};
@@ -15,14 +16,15 @@ pub(super) fn response(
     analysis: &DiffAnalysis,
     base: Option<(&DiffAnalysis, &str)>,
     offset: u64,
-) -> Value {
+) -> Result<Value, String> {
     let base_side = base.map(|(side, _)| side);
     // Two sections' share: the rest of the response is for the envelope.
-    let page = ListsPage::of(lists(analysis, base_side), offset, 2 * per_section_chars());
-    let lower = crate::epistemic::Boundary::LowerBound.as_str();
-    let epistemic = match base_side {
-        Some(side) if side.epistemic == lower => lower,
-        _ => analysis.epistemic,
+    let page = ListsPage::of(lists(analysis, base_side), offset, 2 * per_section_chars())?;
+    // The analysis has said what it read of its own side.
+    let change = Change {
+        some_symbol_is_lower: analysis.is_lower_bound(),
+        some_part_is_unread: false,
+        base_is_lower: base_side.is_some_and(DiffAnalysis::is_lower_bound),
     };
     let mut out = json!({
         "stage": 3,
@@ -35,7 +37,7 @@ pub(super) fn response(
         // symbol's blast radius is a lower bound (true risk may exceed score).
         // source: git_diff::assess_dependency_confidence.
         "mean_dependency_confidence": format!("{:.2}", analysis.mean_dependency_confidence),
-        "epistemic": epistemic,
+        "epistemic": change.decide()?.as_str(),
         "next_steps": next_steps(analysis, base_side),
     });
     for list in [
@@ -52,7 +54,7 @@ pub(super) fn response(
         out["base_snapshot"] = section;
     }
     page.write_cursor(&mut out);
-    out
+    Ok(out)
 }
 
 /// The base snapshot's list, by its path in the response.

@@ -50,7 +50,7 @@ fn test_files_held_escapes_adversarial_path() {
     // had executed, this node would vanish too.
     insert("safe.rs", "safe.rs");
 
-    let held = files_held(&store, &[&format!("{evil_path}::f"), "safe.rs::g"]);
+    let held = files_held(&store, &[&format!("{evil_path}::f"), "safe.rs::g"]).unwrap();
     assert!(
         held.contains(evil_path),
         "the adversarial path must still round-trip as an ordinary string and match its own node"
@@ -78,6 +78,15 @@ fn test_names_held_probes_every_label_and_reports_failure() {
     assert_eq!(held(), Some(HashSet::new()));
 }
 
+/// A graph that does not answer has no gap to report: the question failed.
+#[test]
+fn a_failed_read_of_the_files_is_an_error() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let store = GraphStore::open_or_create(&dir.path().join("testdb")).expect("open_or_create");
+    assert!(unverifiable_reasons(&store, &["main.rs::f"]).is_err());
+    assert_eq!(unverifiable_reasons(&store, &["f"]), Ok(vec![None]));
+}
+
 // source: PR #487 review. `classify_one` must map a failed probe to
 // `Unscored`, never `Absent`: a store with no schema fails every probe.
 #[test]
@@ -97,7 +106,8 @@ fn test_classify_one_failed_probe_is_unscored_not_absent() {
         claim: &claim,
         resolved: Err(SymbolNotFound::default()),
     };
-    assert_eq!(classify_unresolved(&store, &[r]), [ClaimVerdict::Unscored]);
+    let verdicts = classify_unresolved(&store, &[r]);
+    assert_eq!(verdicts.unwrap(), [ClaimVerdict::Unscored]);
 }
 
 #[test]

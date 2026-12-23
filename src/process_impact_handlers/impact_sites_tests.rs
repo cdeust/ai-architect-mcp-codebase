@@ -7,17 +7,6 @@ use super::*;
 use crate::clustering::ImpactResult;
 use crate::epistemic;
 
-/// Issue #445: `lower-bound` alone does not tell an empty answer from a
-/// partial one; `callers_completeness` does.
-#[test]
-fn callers_completeness_tells_none_found_from_partial() {
-    use super::callers_completeness;
-    assert_eq!(callers_completeness(true, true), "exact");
-    assert_eq!(callers_completeness(true, false), "exact");
-    assert_eq!(callers_completeness(false, true), "none_found");
-    assert_eq!(callers_completeness(false, false), "found_more_may_exist");
-}
-
 fn base_impact() -> ImpactResult {
     ImpactResult {
         communities: Vec::new(),
@@ -57,7 +46,7 @@ fn attach_sites(impact: &ImpactResult, args: Value) -> Value {
         "unresolved_callsites",
         super::unresolved_rows(impact, &args),
     )];
-    let page = ListsPage::of(rows, 0, response_budget::per_section_chars());
+    let page = ListsPage::of(rows, 0, response_budget::per_section_chars()).unwrap();
     super::attach_unresolved_callsites(&mut out, impact, &page, &args);
     out
 }
@@ -104,12 +93,12 @@ fn callers_completeness_counts_foreign_callers_and_reads_the_final_boundary() {
     use super::attach_callers_completeness;
     let impact = base_impact(); // no local callers, clustering says exact
     let mut out = json!({"epistemic": "lower-bound", "foreign_callers_total": 3});
-    attach_callers_completeness(&mut out, &impact);
+    attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("found_more_may_exist"));
     let mut out = json!({"epistemic": "lower-bound"});
-    attach_callers_completeness(&mut out, &impact);
+    attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("none_found"));
     let mut out = json!({"epistemic": "exact"});
-    attach_callers_completeness(&mut out, &impact);
+    attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("exact"));
 }

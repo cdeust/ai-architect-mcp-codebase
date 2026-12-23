@@ -28,6 +28,8 @@
 // `mode = Full` reads the window from scratch, and so does a pass whose
 // last-mined sha is no longer in the history of HEAD (a rebase).
 
+use crate::decisions::git_history::{self, Before, Pair, Part, Run, Tie};
+use crate::decisions::Answer;
 use crate::graph_store::{GraphStore, PropEdgeList};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -152,15 +154,17 @@ pub fn mine(
     };
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let since = now.map_or(0, |now| now.as_secs() as i64) - WINDOW_SECS;
-    let resumable =
-        |prior: &CochangeState| mode == Mode::Incremental && is_ancestor(codebase, &prior.last_sha);
-    let (mode, mut commits, range) = match prior.filter(resumable) {
-        Some(prior) => (
-            "incremental",
-            prior.commits,
-            format!("{}..{head}", prior.last_sha),
-        ),
-        None => ("full", Vec::new(), head.clone()),
+    let resumed = prior.as_ref();
+    let run = Before {
+        may_continue: mode == Mode::Incremental,
+        is_there: resumed.is_some(),
+        is_an_ancestor: resumed.is_some_and(|prior| is_ancestor(codebase, &prior.last_sha)),
+    }
+    .decide()?;
+    let prior = prior.filter(|_| run == Run::Incremental);
+    let (mut commits, range) = match prior {
+        Some(prior) => (prior.commits, format!("{}..{head}", prior.last_sha)),
+        None => (Vec::new(), head.clone()),
     };
     let read = read_commits(codebase, &range, since)?;
     let commits_scanned = read.len();
@@ -176,7 +180,7 @@ pub fn mine(
     save_state(&state_path(output_dir), &state)?;
     let sweeps = state.commits.iter().filter(|c| c.files.is_empty());
     Ok(Some(MineResult {
-        mode,
+        mode: run.name(),
         commits_scanned,
         window_commits: state.commits.len(),
         sweeps_skipped: sweeps.count(),
@@ -212,8 +216,12 @@ fn rewrite_edges(store: &GraphStore, found: &Aggregates) -> Result<u64, String> 
         let (changes_a, changes_b) = (found.file_changes[a], found.file_changes[b]);
         let support = changes_a.min(changes_b);
         let coupling = count as f64 / support as f64;
-        let indexed = files.contains(a) && files.contains(b);
-        if count < MIN_COCHANGE || coupling < MIN_COUPLING || !indexed {
+        let pair = Pair {
+            is_frequent: count >= MIN_COCHANGE,
+            is_strong: coupling >= MIN_COUPLING,
+            both_are_held: files.contains(a) && files.contains(b),
+        };
+        if pair.decide()? == Tie::Untied {
             continue;
         }
         let jaccard = count as f64 / (changes_a + changes_b - count) as f64;
@@ -251,26 +259,37 @@ fn read_commits(codebase: &Path, range: &str, since: i64) -> Result<Vec<Commit>,
     ];
     let out = git_output(codebase, &args)?;
     let commits = out.split('\u{1e}').skip(1);
-    let commits = commits.filter_map(|record| read_commit(record, prefix.trim()));
-    Ok(commits.collect())
+    let commits = commits.map(|record| read_commit(record, prefix.trim()));
+    commits.filter_map(Result::transpose).collect()
 }
 
-fn read_commit(record: &str, prefix: &str) -> Option<Commit> {
+fn read_commit(record: &str, prefix: &str) -> Result<Option<Commit>, String> {
     let mut lines = record.lines();
-    let (committed, authored) = lines.next()?.split_once('\u{1f}')?;
+    let (committed, authored) = lines.next().and_then(read_dates).ok_or_else(|| {
+        let header = record.lines().next().unwrap_or_default();
+        format!("cochange: git log wrote no two dates in {header:?}")
+    })?;
     let paths = lines.filter(|line| !line.trim().is_empty());
-    let mut files: Vec<String> = paths.filter_map(|p| strip_prefix_path(p, prefix)).collect();
-    if files.is_empty() {
-        return None;
-    }
-    if files.len() > MAX_FILES_PER_COMMIT {
-        files.clear();
-    }
-    Some(Commit {
-        committed: committed.parse().ok()?,
-        authored: authored.trim().parse().ok()?,
+    let files: Vec<String> = paths.filter_map(|p| strip_prefix_path(p, prefix)).collect();
+    let part = git_history::Commit {
+        has_a_file: !files.is_empty(),
+        has_too_many: files.len() > MAX_FILES_PER_COMMIT,
+    };
+    let files = match part.decide()? {
+        Part::Outside => return Ok(None),
+        Part::Sweep => Vec::new(),
+        Part::Coupling => files,
+    };
+    Ok(Some(Commit {
+        committed,
+        authored,
         files,
-    })
+    }))
+}
+
+fn read_dates(header: &str) -> Option<(i64, i64)> {
+    let (committed, authored) = header.split_once('\u{1f}')?;
+    Some((committed.parse().ok()?, authored.trim().parse().ok()?))
 }
 
 fn strip_prefix_path(path: &str, prefix: &str) -> Option<String> {

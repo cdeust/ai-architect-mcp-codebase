@@ -17,8 +17,9 @@
 //
 // Only explicit references with a unique graph identity can establish
 // impact. Both scorers provide suggestions independently of this proof.
-use super::references::{self, Distinct, References};
+use super::references::{Distinct, References};
 use super::resolution;
+use crate::decisions::prd_reference::{Hit, Mode};
 use crate::graph_store::{GraphStore, NODE_FILE};
 use crate::search::{self, related, Direction, RelatedSymbol};
 use serde_json::{json, Value};
@@ -58,14 +59,19 @@ impl MatchMode {
         }
     }
 
-    /// Trust ordering: Verbatim > ExactName > Lexical. `best_of` keeps the best
-    /// evidence of a symbol that several tokens hit, whatever their order.
-    fn rank(self) -> u8 {
-        match self {
-            MatchMode::Lexical => 0,
-            MatchMode::ExactName => 1,
-            MatchMode::Verbatim => 2,
+    /// Verbatim outranks ExactName, which outranks Lexical: a symbol or a name keeps the best evidence of all its
+    /// hits, whatever their order.
+    pub(super) fn raise(&mut self, hit: MatchMode) -> Result<(), String> {
+        let further = Hit {
+            was_verbatim: *self == MatchMode::Verbatim,
+            was_exact: *self == MatchMode::ExactName,
+            is_verbatim: hit == MatchMode::Verbatim,
+            is_exact: hit == MatchMode::ExactName,
+        };
+        if further.decide()? == Mode::Raised {
+            *self = hit;
         }
+        Ok(())
     }
 }
 
@@ -154,62 +160,13 @@ pub struct MatchOutcome {
     pub terms: Vec<TermMatches>,
 }
 
-/// Extracts identifiers the description cited verbatim in backticks, e.g.
-/// "the `grad_rgb` helper" → ["grad_rgb"]. Order-preserving, deduplicated,
-/// complete. Punctuation adjacent to the identifier inside the
-/// backticks (trailing commas) is stripped by `clean_token`.
-pub fn extract_verbatim_identifiers(text: &str) -> Vec<String> {
-    let mut out = Distinct::default();
-    let mut rest = text;
-    while let Some(open) = rest.find('`') {
-        let after_open = &rest[open + 1..];
-        let Some(close) = after_open.find('`') else {
-            break;
-        };
-        let raw = &after_open[..close];
-        let cleaned = clean_token(raw);
-        if !cleaned.is_empty() {
-            out.add(&cleaned);
-        }
-        rest = &after_open[close + 1..];
-    }
-    out.into_values()
-}
-
-/// Keep source spelling and reserve space for references before prose.
-pub fn tokenize_natural(title: &str, description: &str) -> Vec<String> {
-    References::scan(title, description).tokens()
-}
-
-pub fn clean_token(raw: &str) -> String {
-    references::clean(raw)
-}
-
-/// Legacy single-group input. Prefer the full text for clause-local file scope.
-pub fn search_and_classify(
-    store: &GraphStore,
-    verbatim_tokens: &[String],
-    natural_tokens: &[String],
-    index_dir: Option<&Path>,
-) -> MatchOutcome {
-    classify(
-        store,
-        References::from_tokens(verbatim_tokens, natural_tokens),
-        index_dir,
-    )
-    .unwrap_or_else(|err| {
-        eprintln!("cannot verify source references: {err}");
-        MatchOutcome::default()
-    })
-}
-
 pub(crate) fn match_text(
     store: &GraphStore,
     title: &str,
     description: &str,
     index_dir: Option<&Path>,
 ) -> Result<MatchOutcome, String> {
-    classify(store, References::scan(title, description), index_dir)
+    classify(store, References::scan(title, description)?, index_dir)
 }
 
 /// The graph and the indexes are read once for the whole text. What grows with the number of references is the
@@ -222,7 +179,7 @@ fn classify(
     let resolution = resolution::resolve(&refs, store)?;
     let (hits, terms) = lexical_hits(store, &refs.lexical(), index_dir);
     let lexical = hits.into_iter().map(|hit| (hit, MatchMode::Lexical));
-    let best = best_of(resolution.hits.into_iter().chain(lexical));
+    let best = best_of(resolution.hits.into_iter().chain(lexical))?;
     let (matched, candidates) = enrich(store, best)
         .into_iter()
         .partition(|m| m.match_mode != MatchMode::Lexical);
@@ -235,11 +192,10 @@ fn classify(
     })
 }
 
-/// Each symbol once, at the place of its first hit, with the highest-ranked `MatchMode` of all its hits: a
-/// later weaker hit never downgrades it.
+/// Each symbol once, at the place of its first hit, with the best evidence of all its hits.
 fn best_of(
     hits: impl Iterator<Item = (search::SearchResult, MatchMode)>,
-) -> Vec<(search::SearchResult, MatchMode)> {
+) -> Result<Vec<(search::SearchResult, MatchMode)>, String> {
     let mut best: Vec<(search::SearchResult, MatchMode)> = Vec::new();
     let mut position: HashMap<String, usize> = HashMap::new();
     for (hit, mode) in hits {
@@ -248,15 +204,10 @@ fn best_of(
                 entry.insert(best.len());
                 best.push((hit, mode));
             }
-            Entry::Occupied(entry) => {
-                let held = &mut best[*entry.get()].1;
-                if mode.rank() > held.rank() {
-                    *held = mode;
-                }
-            }
+            Entry::Occupied(entry) => best[*entry.get()].1.raise(mode)?,
         }
     }
-    best
+    Ok(best)
 }
 
 /// The search hits of every term, restricted to CODE SYMBOLS, and what each term matches in all. A search that

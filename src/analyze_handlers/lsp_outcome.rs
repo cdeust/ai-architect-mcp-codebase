@@ -1,4 +1,5 @@
 //! Preserve optional LSP failure evidence while analysis continues.
+use crate::decisions::Answer;
 use crate::lsp_client::{LspResolutionResult, ServerHealth};
 use serde_json::{json, Value};
 
@@ -79,7 +80,7 @@ pub(super) fn server_health_json(health: &ServerHealth) -> Value {
     json!({
         "health": health.level.as_str(),
         "message": health.message,
-        "readiness": health.readiness.as_str(),
+        "readiness": health.readiness.name(),
     })
 }
 

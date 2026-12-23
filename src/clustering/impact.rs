@@ -117,7 +117,7 @@ pub struct ImpactResult {
 pub fn get_impact(store: &GraphStore, qualified_name: &str) -> Result<ImpactResult, String> {
     let mut facts = ImpactFacts::load(store, &[qualified_name.to_string()]);
     let dependents = facts.take_dependents(qualified_name);
-    let trust = epistemics(&facts, qualified_name, &dependents);
+    let trust = epistemics(&facts, qualified_name, &dependents)?;
     let attribution = trust.attribution;
     Ok(ImpactResult {
         communities: facts.communities(qualified_name),
@@ -153,7 +153,10 @@ pub struct ImpactDigest {
 
 /// The digest of every symbol of `names`, by name, from one read of the graph
 /// whatever their number: the same facts and rules as [`get_impact`].
-pub fn impact_digests(store: &GraphStore, names: &[String]) -> HashMap<String, ImpactDigest> {
+pub fn impact_digests(
+    store: &GraphStore,
+    names: &[String],
+) -> Result<HashMap<String, ImpactDigest>, String> {
     let mut facts = ImpactFacts::load(store, names);
     let mut digests = HashMap::with_capacity(names.len());
     for name in names {
@@ -161,7 +164,7 @@ pub fn impact_digests(store: &GraphStore, names: &[String]) -> HashMap<String, I
             continue;
         }
         let dependents = facts.take_dependents(name);
-        let trust = epistemics(&facts, name, &dependents);
+        let trust = epistemics(&facts, name, &dependents)?;
         let code = [
             &dependents.callers,
             &dependents.importers,
@@ -177,7 +180,7 @@ pub fn impact_digests(store: &GraphStore, names: &[String]) -> HashMap<String, I
         };
         digests.insert(name.clone(), digest);
     }
-    digests
+    Ok(digests)
 }
 
 /// What `get_impact` knows about how far its answer can be trusted, and the
@@ -189,35 +192,22 @@ struct Epistemics<'f> {
     twins: Vec<crate::graph_store::TwinRow>,
 }
 
-/// Resolves the epistemic boundary of a target: the attribution of the open call
-/// sites that name it, the prose reasons built from it (plus dynamic-dispatch,
-/// heuristic-edge and file-fan-in carriers) and the resulting `Boundary`. The
-/// attribution is computed once and read by every surface, so the prose and the
-/// structured counts can never disagree.
-///
-/// A target that has a twin under another gate is never `Exact`: the dependents
-/// are those of THIS twin, and a caller that names the item without a gate is
-/// recorded on a twin only when the default build decides which one it reaches.
+/// The attribution of the open call sites that name a target, the causes to doubt its dependents, and the
+/// resulting `Boundary`.
 fn epistemics<'f>(
     facts: &'f ImpactFacts<'_>,
     target: &str,
     dependents: &Dependents,
-) -> Epistemics<'f> {
+) -> Result<Epistemics<'f>, String> {
     let attribution = impact_reasons::unresolved_callsite_attribution(facts, target);
-    let mut reasons =
-        impact_reasons::build_epistemic_reasons(facts, target, &attribution, dependents);
     let twins = facts.twins(target);
-    reasons.extend(impact_reasons::cfg_twin_reason(&twins, &attribution));
-    let boundary = match reasons.is_empty() {
-        true => Boundary::Exact,
-        false => Boundary::LowerBound,
-    };
-    Epistemics {
+    let doubts = impact_reasons::Doubts::of(facts, target, &attribution, dependents, &twins);
+    Ok(Epistemics {
+        boundary: doubts.boundary()?,
+        reasons: doubts.into_reasons(),
         attribution,
-        reasons,
-        boundary,
         twins,
-    }
+    })
 }
 
 #[cfg(test)]

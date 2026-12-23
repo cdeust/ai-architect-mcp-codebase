@@ -204,7 +204,7 @@ pub fn check_claims(
     claims: Vec<Claim>,
 ) -> Result<Report, String> {
     let mut files = RepoFiles::new(repo_root)?;
-    let graph = Graph::load(store, &claims);
+    let graph = Graph::load(store, &claims)?;
     let mut rows = Vec::with_capacity(claims.len());
     for claim in claims {
         let outcome = check_one(&graph, &mut files, &claim)?;

@@ -14,6 +14,10 @@ impl Answer for VerifyVerdict {
         ),
         (Self::Block.as_str(), Self::Block),
     ];
+
+    fn name(self) -> &'static str {
+        self.as_str()
+    }
 }
 
 decision! {

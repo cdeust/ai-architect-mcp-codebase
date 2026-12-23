@@ -1,0 +1,192 @@
+-- What the index has of a file, and what a file that it could not read hides from the others.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.source_file.types use
+    AnyModule, Content, Directory, Entered, Fatal, Gap, Hidden, ItsPath, Known, Listing, Mended,
+    Nothing, Oversized, PassedOver, PythonGap, Reading, Scope, Text, Unknown, Unreadable, Witness
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub content : Reading → Content
+content it =
+    cond it.was_read
+      (cond it.is_too_large Oversized (cond it.is_text Text (cond it.is_prose Mended Unreadable)))
+      Unreadable
+
+abbrev pub directory : Directory → Listing
+directory it = cond it.was_listed Entered (cond it.is_closed_to_us (cond it.is_the_root Fatal PassedOver) Fatal)
+
+abbrev pub typescript : Gap → Hidden
+typescript it = cond it.is_oversized ItsPath (cond it.is_an_unlisted_directory ItsPath (cond it.is_known_by_name Nothing AnyModule))
+
+abbrev pub python : PythonGap → Hidden
+python it =
+    cond it.is_a_module (cond it.is_oversized ItsPath AnyModule)
+      (cond it.is_an_unlisted_directory ItsPath Nothing)
+
+abbrev pub witness : Scope → Witness
+witness it = cond it.is_partial Unknown (cond it.some_gap_hides_any Unknown Known)
+
+-- ---- A repository, with any number of gaps
+
+abbrev pub is_any : Hidden → Bool
+is_any it = elim it [ Nothing ↦ false | ItsPath ↦ false | AnyModule ↦ true ]
+
+abbrev pub is_a_path : Hidden → Bool
+is_a_path it = elim it [ Nothing ↦ false | ItsPath ↦ true | AnyModule ↦ false ]
+
+abbrev pub hides_any : Gap → Bool
+hides_any it = is_any (typescript it)
+
+abbrev pub module_hides_any : PythonGap → Bool
+module_hides_any it = is_any (python it)
+
+abbrev pub for_typescript : (is_partial : Bool) → List Gap → Witness
+for_typescript is_partial gaps =
+    witness (record {
+      is_partial = is_partial;
+      some_gap_hides_any = is_over 0 (each hides_any gaps);
+    })
+
+abbrev pub for_python : (is_partial : Bool) → List PythonGap → Witness
+for_python is_partial gaps =
+    witness (record {
+      is_partial = is_partial;
+      some_gap_hides_any = is_over 0 (each module_hides_any gaps);
+    })
+
+-- ---- The table
+
+abbrev pub content_name : Content → List ℕ
+content_name Text = ascii "text"
+content_name Mended = ascii "mended"
+content_name Oversized = ascii "oversized"
+content_name Unreadable = ascii "unreadable"
+
+abbrev pub listing_name : Listing → List ℕ
+listing_name Entered = ascii "entered"
+listing_name PassedOver = ascii "passed_over"
+listing_name Fatal = ascii "fatal"
+
+abbrev pub hidden_name : Hidden → List ℕ
+hidden_name Nothing = ascii "nothing"
+hidden_name ItsPath = ascii "its_path"
+hidden_name AnyModule = ascii "any_module"
+
+abbrev pub witness_name : Witness → List ℕ
+witness_name Known = ascii "known"
+witness_name Unknown = ascii "unknown"
+
+abbrev pub content_cells : Reading → List Bool
+content_cells it = [ it.was_read, it.is_too_large, it.is_text, it.is_prose ]
+
+abbrev pub content_of : (cells : List Bool) → Reading
+content_of cells = record {
+  was_read = get_or cells 0 false;
+  is_too_large = get_or cells 1 false;
+  is_text = get_or cells 2 false;
+  is_prose = get_or cells 3 false;
+}
+
+abbrev pub content_answer : (cells : List Bool) → List ℕ
+content_answer cells = content_name (content (content_of cells))
+
+abbrev pub content_section : Section
+content_section = record {
+  name = ascii "content\t";
+  title = ascii "was_read\tis_too_large\tis_text\tis_prose\tanswer";
+  columns = 4;
+  answer = content_answer;
+}
+
+abbrev pub directory_cells : Directory → List Bool
+directory_cells it = [ it.was_listed, it.is_the_root, it.is_closed_to_us ]
+
+abbrev pub directory_of : (cells : List Bool) → Directory
+directory_of cells = record {
+  was_listed = get_or cells 0 false;
+  is_the_root = get_or cells 1 false;
+  is_closed_to_us = get_or cells 2 false;
+}
+
+abbrev pub directory_answer : (cells : List Bool) → List ℕ
+directory_answer cells = listing_name (directory (directory_of cells))
+
+abbrev pub directory_section : Section
+directory_section = record {
+  name = ascii "directory\t";
+  title = ascii "was_listed\tis_the_root\tis_closed_to_us\tanswer";
+  columns = 3;
+  answer = directory_answer;
+}
+
+abbrev pub typescript_cells : Gap → List Bool
+typescript_cells it = [ it.is_oversized, it.is_an_unlisted_directory, it.is_known_by_name ]
+
+abbrev pub typescript_of : (cells : List Bool) → Gap
+typescript_of cells = record {
+  is_oversized = get_or cells 0 false;
+  is_an_unlisted_directory = get_or cells 1 false;
+  is_known_by_name = get_or cells 2 false;
+}
+
+abbrev pub typescript_answer : (cells : List Bool) → List ℕ
+typescript_answer cells = hidden_name (typescript (typescript_of cells))
+
+abbrev pub typescript_section : Section
+typescript_section = record {
+  name = ascii "typescript\t";
+  title = ascii "is_oversized\tis_an_unlisted_directory\tis_known_by_name\tanswer";
+  columns = 3;
+  answer = typescript_answer;
+}
+
+abbrev pub python_cells : PythonGap → List Bool
+python_cells it = [ it.is_a_module, it.is_oversized, it.is_an_unlisted_directory ]
+
+abbrev pub python_of : (cells : List Bool) → PythonGap
+python_of cells = record {
+  is_a_module = get_or cells 0 false;
+  is_oversized = get_or cells 1 false;
+  is_an_unlisted_directory = get_or cells 2 false;
+}
+
+abbrev pub python_answer : (cells : List Bool) → List ℕ
+python_answer cells = hidden_name (python (python_of cells))
+
+abbrev pub python_section : Section
+python_section = record {
+  name = ascii "python\t";
+  title = ascii "is_a_module\tis_oversized\tis_an_unlisted_directory\tanswer";
+  columns = 3;
+  answer = python_answer;
+}
+
+abbrev pub witness_cells : Scope → List Bool
+witness_cells it = [ it.is_partial, it.some_gap_hides_any ]
+
+abbrev pub witness_of : (cells : List Bool) → Scope
+witness_of cells = record {
+  is_partial = get_or cells 0 false;
+  some_gap_hides_any = get_or cells 1 false;
+}
+
+abbrev pub witness_answer : (cells : List Bool) → List ℕ
+witness_answer cells = witness_name (witness (witness_of cells))
+
+abbrev pub witness_section : Section
+witness_section = record {
+  name = ascii "witness\t";
+  title = ascii "is_partial\tsome_gap_hides_any\tanswer";
+  columns = 2;
+  answer = witness_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ content_section, directory_section, typescript_section, python_section, witness_section ]

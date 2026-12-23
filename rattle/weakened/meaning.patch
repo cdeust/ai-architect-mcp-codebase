@@ -11,13 +11,20 @@ Refused: dead_symbol/proofs/Properties.antt
 Refused: dependency_update/proofs/Properties.antt
 Refused: doc_claims/proofs/Counts.antt
 Refused: documentation_only/proofs/Properties.antt
+Refused: git_history/proofs/Properties.antt
 Refused: god_node/proofs/Properties.antt
+Refused: graph_boundary/proofs/Properties.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: language_server/proofs/Properties.antt
 Refused: main_evidence/proofs/Properties.antt
 Refused: merge_gate/proofs/Properties.antt
 Refused: new_cycle/proofs/Mutual.antt
 Refused: new_cycle/proofs/OneWay.antt
+Refused: paging/proofs/Properties.antt
+Refused: prd_claim/proofs/Properties.antt
+Refused: prd_reference/proofs/Properties.antt
 Refused: security_gates/proofs/Properties.antt
+Refused: source_file/proofs/Properties.antt
 Refused: test_shards/proofs/Certificate.antt
 Refused: tested_run/proofs/Properties.antt
 Refused: verify_verdict/proofs/Properties.antt
@@ -159,6 +166,19 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.in_the_documentation && !it.some_part_not_portable {
 +    if it.in_the_documentation {
          Kind::Documentation
+--- a/git_history/specs/Lib.antt
++++ b/git_history/specs/Lib.antt
+@@ -26,3 +26,3 @@ parent it =
+       (cond (cond it.parent_is_new true it.parent_was_held)
+-        (cond (cond it.child_was_held it.parent_was_held false) Untied Tied) Untied)
++        Tied Untied)
+       Untied
+--- a/git_history/src/main.rt
++++ b/git_history/src/main.rt
+@@ -132,3 +132,2 @@ pub fn parent(it: Parent) -> Tie
+         && (it.parent_is_new || it.parent_was_held)
+-        && !(it.child_was_held && it.parent_was_held)
+     {
 --- a/god_node/specs/Lib.antt
 +++ b/god_node/specs/Lib.antt
 @@ -13,3 +13,3 @@ from std.List use List, [], ◌∷◌
@@ -173,6 +193,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.had_page { Page::Known } else { Page::New }
 +    if it.had_page { Page::New } else { Page::New }
  }
+--- a/graph_boundary/specs/Lib.antt
++++ b/graph_boundary/specs/Lib.antt
+@@ -18,3 +18,3 @@ symbol it =
+         (cond it.is_called_openly LowerBound
+-          (cond it.is_an_unread_file LowerBound (cond it.has_a_twin LowerBound Exact))))
++          (cond it.is_an_unread_file LowerBound Exact)))
+ 
+--- a/graph_boundary/src/main.rt
++++ b/graph_boundary/src/main.rt
+@@ -49,3 +49,3 @@ pub fn symbol(it: Symbol) -> Boundary
+ {
+-    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
++    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
+     {
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
 @@ -31,3 +31,3 @@ again it = cond it.some_stopped (cond it.too_old Person (cond it.no_attempt_left
@@ -187,6 +221,22 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.several_stopped && !it.some_broken {
 +    if it.several_stopped {
          Request::AllFailed
+--- a/language_server/specs/Lib.antt
++++ b/language_server/specs/Lib.antt
+@@ -19,4 +19,3 @@ end it =
+     cond it.is_ready Ready
+-      (cond it.says_its_state Expired
+-        (cond it.some_work (cond it.some_work_is_open Expired Ended) Silent))
++      (cond it.some_work (cond it.some_work_is_open Expired Ended) Silent)
+ 
+--- a/language_server/src/main.rt
++++ b/language_server/src/main.rt
+@@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome
+     }
+-    if it.says_its_state {
+-        return Outcome::Expired;
+-    }
+     if !it.some_work {
 --- a/main_evidence/specs/Lib.antt
 +++ b/main_evidence/specs/Lib.antt
 @@ -17,3 +17,3 @@ proof it =
@@ -239,6 +289,48 @@ Refused: verify_verdict/proofs/Properties.antt
 -        && it.has_edge_out && it.same_component_out && it.nearer_out
 +        && it.has_edge_out && it.same_component_out
      {
+--- a/paging/specs/Lib.antt
++++ b/paging/specs/Lib.antt
+@@ -18,3 +18,3 @@ entry it = cond it.is_first Placed (cond it.fits Placed Later)
+ abbrev pub end : Rest → End
+-end it = cond it.some_left More (cond it.engine_stopped More Last)
++end it = cond it.some_left More Last
+ 
+--- a/paging/src/main.rt
++++ b/paging/src/main.rt
+@@ -71,3 +71,3 @@ pub fn end(it: Rest) -> End
+ {
+-    if it.some_left || it.engine_stopped { End::More } else { End::Last }
++    if it.some_left { End::More } else { End::Last }
+ }
+--- a/prd_claim/specs/Lib.antt
++++ b/prd_claim/specs/Lib.antt
+@@ -19,3 +19,3 @@ name it =
+     cond it.is_a_name
+-      (cond it.has_a_near_name Unscored (cond it.was_looked_up (cond it.is_known Unscored Absent) Unscored))
++      (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent))
+       Unscored
+--- a/prd_claim/src/main.rt
++++ b/prd_claim/src/main.rt
+@@ -80,3 +80,3 @@ pub fn name(it: Name) -> Sight
+ {
+-    if it.is_a_name && !it.has_a_near_name && it.was_looked_up && !it.is_known {
++    if it.is_a_name && !it.has_a_near_name && !it.is_known {
+         Sight::Absent
+--- a/prd_reference/specs/Lib.antt
++++ b/prd_reference/specs/Lib.antt
+@@ -43,3 +43,3 @@ owner it =
+     cond it.some_owner
+-      (cond it.several_owners Ambiguous
++      (cond it.several_owners Unique
+         (cond it.one_constant (cond it.ends_with_its_name Unique Ambiguous) Ambiguous))
+--- a/prd_reference/src/main.rt
++++ b/prd_reference/src/main.rt
+@@ -225,3 +225,3 @@ pub fn owner(it: Calls) -> Owner
+     if it.several_owners {
+-        return Owner::Ambiguous;
++        return Owner::Unique;
+     }
 --- a/security_gates/specs/Lib.antt
 +++ b/security_gates/specs/Lib.antt
 @@ -24,3 +24,3 @@ unsafe_symbol it =
@@ -253,6 +345,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
 +    if it.marked_unsafe { Finding::Warning } else { Finding::Nothing }
  }
+--- a/source_file/specs/Lib.antt
++++ b/source_file/specs/Lib.antt
+@@ -23,3 +23,3 @@ directory it = cond it.was_listed Entered (cond it.is_closed_to_us (cond it.is_t
+ abbrev pub typescript : Gap → Hidden
+-typescript it = cond it.is_oversized ItsPath (cond it.is_an_unlisted_directory ItsPath (cond it.is_known_by_name Nothing AnyModule))
++typescript it = cond it.is_an_unlisted_directory ItsPath (cond it.is_known_by_name Nothing AnyModule)
+ 
+--- a/source_file/src/main.rt
++++ b/source_file/src/main.rt
+@@ -115,3 +115,3 @@ pub fn typescript(it: Gap) -> Hidden
+ {
+-    if it.is_oversized || it.is_an_unlisted_directory {
++    if it.is_an_unlisted_directory {
+         return Hidden::ItsPath;
 --- a/test_shards/specs/Lib.antt
 +++ b/test_shards/specs/Lib.antt
 @@ -16,3 +16,3 @@ from std.List use List, [], ◌∷◌

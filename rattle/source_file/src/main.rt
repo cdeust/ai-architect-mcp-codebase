@@ -1,0 +1,389 @@
+//! What the index has of a file, and what a file that it could not read hides from the others.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of gaps: a file that is too large hides its own path and nothing else,
+//! whatever the number of such files. `main` is proved to write `specs.table` and nothing else.
+//! `src/decisions/source_file.tsv` is that output: `src/indexer/source_text.rs`,
+//! `src/indexer/walk.rs`, `src/indexer/ts_import_coverage.rs` and
+//! `src/indexer/python_import_coverage.rs` read each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What is taken of a file.
+#[derive(Clone, Copy)]
+pub enum Content {
+    Text,
+    /// The text, with a mark for each byte that is none.
+    Mended,
+    /// Its size.
+    Oversized,
+    /// The reason.
+    Unreadable,
+}
+
+/// What the walk does with a directory.
+#[derive(Clone, Copy)]
+pub enum Listing {
+    Entered,
+    /// It is a gap of the coverage record.
+    PassedOver,
+    /// The index fails.
+    Fatal,
+}
+
+/// What a gap hides from the resolution of the imports.
+#[derive(Clone, Copy)]
+pub enum Hidden {
+    Nothing,
+    /// Whether there is a module at this path.
+    ItsPath,
+    /// Whether there is one at any path.
+    AnyModule,
+}
+
+/// Whether the index can say that a module is not there.
+#[derive(Clone, Copy)]
+pub enum Witness {
+    /// It can, except for the hidden paths.
+    Known,
+    Unknown,
+}
+
+/// A file that is read.
+#[derive(Clone, Copy)]
+pub struct Reading {
+    was_read: bool,
+    is_too_large: bool,
+    /// Its bytes are UTF-8.
+    is_text: bool,
+    is_prose: bool,
+}
+
+#[total]
+pub fn content(it: Reading) -> Content
+    ensures { result ≡ specs.content it }
+{
+    if !it.was_read {
+        return Content::Unreadable;
+    }
+    if it.is_too_large {
+        return Content::Oversized;
+    }
+    if it.is_text {
+        return Content::Text;
+    }
+    if it.is_prose { Content::Mended } else { Content::Unreadable }
+}
+
+/// A directory that the walk comes to.
+#[derive(Clone, Copy)]
+pub struct Directory {
+    was_listed: bool,
+    is_the_root: bool,
+    /// The system says that this process may not, or cannot, open it.
+    is_closed_to_us: bool,
+}
+
+#[total]
+pub fn directory(it: Directory) -> Listing
+    ensures { result ≡ specs.directory it }
+{
+    if it.was_listed {
+        return Listing::Entered;
+    }
+    if it.is_closed_to_us && !it.is_the_root {
+        Listing::PassedOver
+    } else {
+        Listing::Fatal
+    }
+}
+
+/// A gap, for the imports of TypeScript: a module of another extension competes with one.
+#[derive(Clone, Copy)]
+pub struct Gap {
+    is_oversized: bool,
+    is_an_unlisted_directory: bool,
+    /// Only its text was not read, by a pass that is not the parser.
+    is_known_by_name: bool,
+}
+
+#[total]
+pub fn typescript(it: Gap) -> Hidden
+    ensures { result ≡ specs.typescript it }
+{
+    if it.is_oversized || it.is_an_unlisted_directory {
+        return Hidden::ItsPath;
+    }
+    if it.is_known_by_name { Hidden::Nothing } else { Hidden::AnyModule }
+}
+
+/// A gap, for the imports of Python.
+#[derive(Clone, Copy)]
+pub struct PythonGap {
+    /// Its extension is that of Python.
+    is_a_module: bool,
+    is_oversized: bool,
+    is_an_unlisted_directory: bool,
+}
+
+#[total]
+pub fn python(it: PythonGap) -> Hidden
+    ensures { result ≡ specs.python it }
+{
+    if it.is_a_module {
+        return if it.is_oversized { Hidden::ItsPath } else { Hidden::AnyModule };
+    }
+    if it.is_an_unlisted_directory { Hidden::ItsPath } else { Hidden::Nothing }
+}
+
+/// What was walked.
+#[derive(Clone, Copy)]
+pub struct Scope {
+    /// The caller left out files that can hold a module.
+    is_partial: bool,
+    /// A gap hides any module.
+    some_gap_hides_any: bool,
+}
+
+#[total]
+pub fn witness(it: Scope) -> Witness
+    ensures { result ≡ specs.witness it }
+{
+    if it.is_partial || it.some_gap_hides_any {
+        Witness::Unknown
+    } else {
+        Witness::Known
+    }
+}
+
+#[total]
+fn content_name(it: Content) -> &'static str
+    ensures { result.now ≡ specs.content_name it }
+{
+    match it {
+        Content::Text => "text",
+        Content::Mended => "mended",
+        Content::Oversized => "oversized",
+        Content::Unreadable => "unreadable",
+    }
+}
+
+#[total]
+fn listing_name(it: Listing) -> &'static str
+    ensures { result.now ≡ specs.listing_name it }
+{
+    match it {
+        Listing::Entered => "entered",
+        Listing::PassedOver => "passed_over",
+        Listing::Fatal => "fatal",
+    }
+}
+
+#[total]
+fn hidden_name(it: Hidden) -> &'static str
+    ensures { result.now ≡ specs.hidden_name it }
+{
+    match it {
+        Hidden::Nothing => "nothing",
+        Hidden::ItsPath => "its_path",
+        Hidden::AnyModule => "any_module",
+    }
+}
+
+#[total]
+fn witness_name(it: Witness) -> &'static str
+    ensures { result.now ≡ specs.witness_name it }
+{
+    match it {
+        Witness::Known => "known",
+        Witness::Unknown => "unknown",
+    }
+}
+
+struct ContentTable;
+
+impl Decision for ContentTable {
+    ghost name = { specs.content_section.name };
+    ghost title = { specs.content_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.content_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "content\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "was_read\tis_too_large\tis_text\tis_prose\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        content_name(content(Reading {
+            was_read: cells[0],
+            is_too_large: cells[1],
+            is_text: cells[2],
+            is_prose: cells[3],
+        }))
+    }
+}
+
+struct DirectoryTable;
+
+impl Decision for DirectoryTable {
+    ghost name = { specs.directory_section.name };
+    ghost title = { specs.directory_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.directory_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "directory\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "was_listed\tis_the_root\tis_closed_to_us\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        listing_name(directory(Directory {
+            was_listed: cells[0],
+            is_the_root: cells[1],
+            is_closed_to_us: cells[2],
+        }))
+    }
+}
+
+struct TypescriptTable;
+
+impl Decision for TypescriptTable {
+    ghost name = { specs.typescript_section.name };
+    ghost title = { specs.typescript_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.typescript_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "typescript\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_oversized\tis_an_unlisted_directory\tis_known_by_name\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        hidden_name(typescript(Gap {
+            is_oversized: cells[0],
+            is_an_unlisted_directory: cells[1],
+            is_known_by_name: cells[2],
+        }))
+    }
+}
+
+struct PythonTable;
+
+impl Decision for PythonTable {
+    ghost name = { specs.python_section.name };
+    ghost title = { specs.python_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.python_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "python\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_a_module\tis_oversized\tis_an_unlisted_directory\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        hidden_name(python(PythonGap {
+            is_a_module: cells[0],
+            is_oversized: cells[1],
+            is_an_unlisted_directory: cells[2],
+        }))
+    }
+}
+
+struct WitnessTable;
+
+impl Decision for WitnessTable {
+    ghost name = { specs.witness_section.name };
+    ghost title = { specs.witness_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.witness_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "witness\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_partial\tsome_gap_hides_any\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        witness_name(witness(Scope {
+            is_partial: cells[0],
+            some_gap_hides_any: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ContentTable>(&mut text);
+    push_table::<DirectoryTable>(&mut text);
+    push_table::<TypescriptTable>(&mut text);
+    push_table::<PythonTable>(&mut text);
+    push_table::<WitnessTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

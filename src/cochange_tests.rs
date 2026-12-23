@@ -24,13 +24,15 @@ fn the_aggregates_count_files_and_pairs() {
 
 #[test]
 fn a_commit_is_read_with_the_files_of_the_subtree() {
-    let read = |files: &str| read_commit(&format!("20\u{1f}10\n{files}\n"), "app/");
+    let read = |files: &str| read_commit(&format!("20\u{1f}10\n{files}\n"), "app/").unwrap();
     let found = read("app/a.py\napp/b.py\nother/c.py").unwrap();
     assert_eq!((found.committed, found.authored), (20, 10));
     assert_eq!(found.files, ["a.py", "b.py"]);
     assert_eq!(read("other/c.py"), None);
     let sweep: String = (0..25).map(|i| format!("app/f{i}\n")).collect();
     assert_eq!(read(&sweep).unwrap().files, [""; 0]);
+    let err = read_commit("20\u{1f}x\na.py\n", "").unwrap_err();
+    assert!(err.contains("no two dates"), "{err}");
 }
 
 #[test]

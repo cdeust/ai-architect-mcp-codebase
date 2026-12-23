@@ -1,0 +1,309 @@
+-- What the graph says of each reference that a text makes, and the reason when it says nothing.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.prd_reference.types use
+    Absent, AllFiles, Ambiguous, Below, Bound, Calls, Citation, Cited, Constant, Declared,
+    Directory, Evidence, File, Finding, Held, Hit, InFile, InNothing, Located, Mode, Name,
+    NamedFile, NoDeclaration, NoPath, NotAName, OwnFiles, Owner, Path, Place, Plain, Qualified,
+    Raised, SeveralDeclarations, SeveralFiles, Skipped, Token, Unbound, Unchanged, Unique, Unplaced,
+    Unsaid, Word
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub word : Token → Word
+word it =
+    cond (cond it.verbatim true it.explicit) (cond it.is_empty Skipped of_code)
+      (cond it.is_long_enough Plain Skipped) where
+  of_code : Word
+  of_code = cond it.is_a_path Path (cond it.is_a_name Name NotAName)
+
+abbrev pub path : Cited → Held
+path it =
+    cond it.is_a_file File
+      (cond it.has_a_slash of_directory
+        (cond it.several_files_have_the_name SeveralFiles
+          (cond it.one_file_has_the_name NamedFile of_directory))) where
+  of_directory : Held
+  of_directory = cond it.is_a_directory Directory NoPath
+
+abbrev pub scope : Located → Bound
+scope it = cond it.is_a_file InFile (cond it.is_a_directory Below (cond it.is_an_ending Unbound InNothing))
+
+abbrev pub place : Citation → Place
+place it = cond it.is_qualified Qualified (cond it.has_several_own_files Unsaid of_files) where
+  of_files : Place
+  of_files = cond it.has_an_own_file OwnFiles (cond it.text_has_several_files Unsaid AllFiles)
+
+abbrev pub owner : Calls → Owner
+owner it =
+    cond it.some_owner
+      (cond it.several_owners Ambiguous
+        (cond it.one_constant (cond it.ends_with_its_name Unique Ambiguous) Ambiguous))
+      Absent
+
+abbrev pub reference : Evidence → Finding
+reference it = cond it.unsaid Unplaced (cond it.several_fit SeveralDeclarations of_calls) where
+  of_declarations : Finding
+  of_declarations = cond it.some_fits Declared NoDeclaration
+  of_owner : Finding
+  of_owner =
+      cond it.some_fits SeveralDeclarations
+        (cond it.has_one_owner Constant SeveralDeclarations)
+  of_calls : Finding
+  of_calls = cond it.asks_for_owner (cond it.has_no_owner of_declarations of_owner) of_declarations
+
+abbrev pub mode : Hit → Mode
+mode it =
+    cond it.was_verbatim Unchanged
+      (cond it.is_verbatim Raised (cond it.is_exact (cond it.was_exact Unchanged Raised) Unchanged))
+
+-- ---- A text, with any number of paths and of declarations
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+-- The path gives the search a place, be it one where nothing is.
+abbrev pub is_a_place : Located → Bool
+is_a_place it =
+    elim (scope it) [ InFile ↦ true | Below ↦ true | InNothing ↦ true | Unbound ↦ false ]
+
+-- `fitting` says of each declaration of the name whether it is where the text says.
+abbrev pub evidence_of : (fitting : List Bool) (unsaid asks : Bool) → Owner → Evidence
+evidence_of fitting unsaid asks it = record {
+  unsaid = unsaid;
+  some_fits = is_over 0 fitting;
+  several_fit = is_over 1 fitting;
+  asks_for_owner = asks;
+  has_no_owner = elim it [ Absent ↦ true | Unique ↦ false | Ambiguous ↦ false ];
+  has_one_owner = elim it [ Absent ↦ false | Unique ↦ true | Ambiguous ↦ false ];
+}
+
+abbrev pub designated : (fitting : List Bool) (unsaid asks : Bool) → Owner → Finding
+designated fitting unsaid asks it = reference (evidence_of fitting unsaid asks it)
+
+abbrev pub is_unsaid : Citation → Bool
+is_unsaid it =
+    elim (place it) [ Qualified ↦ false | OwnFiles ↦ false | AllFiles ↦ false | Unsaid ↦ true ]
+
+abbrev pub is_cited : Token → Bool
+is_cited it =
+    elim (word it)
+      [ Skipped ↦ false | Plain ↦ false | Path ↦ true | Name ↦ true | NotAName ↦ true ]
+
+-- ---- The table
+
+abbrev pub word_name : Word → List ℕ
+word_name Skipped = ascii "skipped"
+word_name Plain = ascii "plain"
+word_name Path = ascii "path"
+word_name Name = ascii "name"
+word_name NotAName = ascii "not_a_name"
+
+abbrev pub held_name : Held → List ℕ
+held_name File = ascii "file"
+held_name NamedFile = ascii "named_file"
+held_name Directory = ascii "directory"
+held_name SeveralFiles = ascii "several_files"
+held_name NoPath = ascii "no_path"
+
+abbrev pub bound_name : Bound → List ℕ
+bound_name InFile = ascii "in_file"
+bound_name Below = ascii "below"
+bound_name InNothing = ascii "in_nothing"
+bound_name Unbound = ascii "unbound"
+
+abbrev pub place_name : Place → List ℕ
+place_name Qualified = ascii "qualified"
+place_name OwnFiles = ascii "own_files"
+place_name AllFiles = ascii "all_files"
+place_name Unsaid = ascii "unsaid"
+
+abbrev pub owner_name : Owner → List ℕ
+owner_name Absent = ascii "absent"
+owner_name Unique = ascii "unique"
+owner_name Ambiguous = ascii "ambiguous"
+
+abbrev pub finding_name : Finding → List ℕ
+finding_name Declared = ascii "declaration"
+finding_name Constant = ascii "constant"
+finding_name NoDeclaration = ascii "no_declaration"
+finding_name SeveralDeclarations = ascii "several_declarations"
+finding_name Unplaced = ascii "several_files"
+
+abbrev pub mode_name : Mode → List ℕ
+mode_name Raised = ascii "raised"
+mode_name Unchanged = ascii "unchanged"
+
+abbrev pub word_cells : Token → List Bool
+word_cells it =
+    [ it.verbatim, it.explicit, it.is_long_enough, it.is_empty, it.is_a_path, it.is_a_name ]
+
+abbrev pub word_of : (cells : List Bool) → Token
+word_of cells = record {
+  verbatim = get_or cells 0 false;
+  explicit = get_or cells 1 false;
+  is_long_enough = get_or cells 2 false;
+  is_empty = get_or cells 3 false;
+  is_a_path = get_or cells 4 false;
+  is_a_name = get_or cells 5 false;
+}
+
+abbrev pub word_answer : (cells : List Bool) → List ℕ
+word_answer cells = word_name (word (word_of cells))
+
+abbrev pub word_section : Section
+word_section = record {
+  name = ascii "word\t";
+  title = ascii "verbatim\texplicit\tis_long_enough\tis_empty\tis_a_path\tis_a_name\tanswer";
+  columns = 6;
+  answer = word_answer;
+}
+
+abbrev pub path_cells : Cited → List Bool
+path_cells it =
+    [ it.is_a_file, it.has_a_slash, it.one_file_has_the_name, it.several_files_have_the_name,
+      it.is_a_directory ]
+
+abbrev pub path_of : (cells : List Bool) → Cited
+path_of cells = record {
+  is_a_file = get_or cells 0 false;
+  has_a_slash = get_or cells 1 false;
+  one_file_has_the_name = get_or cells 2 false;
+  several_files_have_the_name = get_or cells 3 false;
+  is_a_directory = get_or cells 4 false;
+}
+
+abbrev pub path_answer : (cells : List Bool) → List ℕ
+path_answer cells = held_name (path (path_of cells))
+
+abbrev pub path_section : Section
+path_section = record {
+  name = ascii "path\t";
+  title = ascii "is_a_file\thas_a_slash\tone_file_has_the_name\tseveral_files_have_the_name\tis_a_directory\tanswer";
+  columns = 5;
+  answer = path_answer;
+}
+
+abbrev pub scope_cells : Located → List Bool
+scope_cells it = [ it.is_a_file, it.is_a_directory, it.is_an_ending ]
+
+abbrev pub scope_of : (cells : List Bool) → Located
+scope_of cells = record {
+  is_a_file = get_or cells 0 false;
+  is_a_directory = get_or cells 1 false;
+  is_an_ending = get_or cells 2 false;
+}
+
+abbrev pub scope_answer : (cells : List Bool) → List ℕ
+scope_answer cells = bound_name (scope (scope_of cells))
+
+abbrev pub scope_section : Section
+scope_section = record {
+  name = ascii "scope\t";
+  title = ascii "is_a_file\tis_a_directory\tis_an_ending\tanswer";
+  columns = 3;
+  answer = scope_answer;
+}
+
+abbrev pub place_cells : Citation → List Bool
+place_cells it =
+    [ it.is_qualified, it.has_several_own_files, it.has_an_own_file, it.text_has_several_files ]
+
+abbrev pub place_of : (cells : List Bool) → Citation
+place_of cells = record {
+  is_qualified = get_or cells 0 false;
+  has_several_own_files = get_or cells 1 false;
+  has_an_own_file = get_or cells 2 false;
+  text_has_several_files = get_or cells 3 false;
+}
+
+abbrev pub place_answer : (cells : List Bool) → List ℕ
+place_answer cells = place_name (place (place_of cells))
+
+abbrev pub place_section : Section
+place_section = record {
+  name = ascii "place\t";
+  title = ascii "is_qualified\thas_several_own_files\thas_an_own_file\ttext_has_several_files\tanswer";
+  columns = 4;
+  answer = place_answer;
+}
+
+abbrev pub owner_cells : Calls → List Bool
+owner_cells it = [ it.some_owner, it.several_owners, it.one_constant, it.ends_with_its_name ]
+
+abbrev pub owner_of : (cells : List Bool) → Calls
+owner_of cells = record {
+  some_owner = get_or cells 0 false;
+  several_owners = get_or cells 1 false;
+  one_constant = get_or cells 2 false;
+  ends_with_its_name = get_or cells 3 false;
+}
+
+abbrev pub owner_answer : (cells : List Bool) → List ℕ
+owner_answer cells = owner_name (owner (owner_of cells))
+
+abbrev pub owner_section : Section
+owner_section = record {
+  name = ascii "owner\t";
+  title = ascii "some_owner\tseveral_owners\tone_constant\tends_with_its_name\tanswer";
+  columns = 4;
+  answer = owner_answer;
+}
+
+abbrev pub reference_cells : Evidence → List Bool
+reference_cells it =
+    [ it.unsaid, it.some_fits, it.several_fit, it.asks_for_owner, it.has_no_owner, it.has_one_owner
+      ]
+
+abbrev pub reference_of : (cells : List Bool) → Evidence
+reference_of cells = record {
+  unsaid = get_or cells 0 false;
+  some_fits = get_or cells 1 false;
+  several_fit = get_or cells 2 false;
+  asks_for_owner = get_or cells 3 false;
+  has_no_owner = get_or cells 4 false;
+  has_one_owner = get_or cells 5 false;
+}
+
+abbrev pub reference_answer : (cells : List Bool) → List ℕ
+reference_answer cells = finding_name (reference (reference_of cells))
+
+abbrev pub reference_section : Section
+reference_section = record {
+  name = ascii "reference\t";
+  title = ascii "unsaid\tsome_fits\tseveral_fit\tasks_for_owner\thas_no_owner\thas_one_owner\tanswer";
+  columns = 6;
+  answer = reference_answer;
+}
+
+abbrev pub mode_cells : Hit → List Bool
+mode_cells it = [ it.was_verbatim, it.was_exact, it.is_verbatim, it.is_exact ]
+
+abbrev pub mode_of : (cells : List Bool) → Hit
+mode_of cells = record {
+  was_verbatim = get_or cells 0 false;
+  was_exact = get_or cells 1 false;
+  is_verbatim = get_or cells 2 false;
+  is_exact = get_or cells 3 false;
+}
+
+abbrev pub mode_answer : (cells : List Bool) → List ℕ
+mode_answer cells = mode_name (mode (mode_of cells))
+
+abbrev pub mode_section : Section
+mode_section = record {
+  name = ascii "mode\t";
+  title = ascii "was_verbatim\twas_exact\tis_verbatim\tis_exact\tanswer";
+  columns = 4;
+  answer = mode_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ word_section, path_section, scope_section, place_section, owner_section, reference_section,
+        mode_section ]

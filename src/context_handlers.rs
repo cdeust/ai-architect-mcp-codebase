@@ -51,7 +51,7 @@ pub(crate) fn do_get_context(arguments: &Value) -> Result<Value, String> {
     };
 
     let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
-    Ok(context_envelope(&ctx, offset))
+    context_envelope(&ctx, offset)
 }
 
 /// One JSON object per related symbol, in the shape every relationship list of
@@ -138,10 +138,10 @@ fn context_lists(ctx: &search::SymbolContext) -> Vec<(&'static str, Vec<Value>)>
 
 /// The `get_context` response envelope for a resolved symbol, with one page of
 /// its lists. `offset` walks them as one sequence, in the order of `paged_lists`.
-fn context_envelope(ctx: &search::SymbolContext, offset: u64) -> Value {
+fn context_envelope(ctx: &search::SymbolContext, offset: u64) -> Result<Value, String> {
     let (epistemic_status, epistemic_reasons) = context_epistemic(ctx);
     let budget = 2 * response_budget::per_section_chars();
-    let page = response_budget::ListsPage::of(context_lists(ctx), offset, budget);
+    let page = response_budget::ListsPage::of(context_lists(ctx), offset, budget)?;
     let of_page = |list: &str| (list.to_string(), json!(page.items(list)));
     let totals = |list: &str| (list.to_string(), json!(page.total(list)));
     let mut out = json!({
@@ -171,5 +171,5 @@ fn context_envelope(ctx: &search::SymbolContext, offset: u64) -> Value {
         "next_steps": context_next_steps(ctx),
     });
     page.write_cursor(&mut out);
-    out
+    Ok(out)
 }

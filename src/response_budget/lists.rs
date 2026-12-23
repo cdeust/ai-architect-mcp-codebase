@@ -23,7 +23,11 @@ struct PagedList {
 impl ListsPage {
     /// precondition: each list is in the same total order on every call (see `BoundedPage`).
     /// postcondition: the items on this page serialize to `char_budget` characters at most, or to one item.
-    pub fn of(lists: Vec<(&'static str, Vec<Value>)>, offset: u64, char_budget: usize) -> Self {
+    pub fn of(
+        lists: Vec<(&'static str, Vec<Value>)>,
+        offset: u64,
+        char_budget: usize,
+    ) -> Result<Self, String> {
         let mut paged = Vec::with_capacity(lists.len());
         let mut entries = Vec::new();
         for (name, items) in lists {
@@ -39,17 +43,17 @@ impl ListsPage {
             Some(*end)
         });
         let ends: Vec<usize> = ends.collect();
-        let page = bound_values_paged(entries, offset, char_budget);
+        let page = bound_values_paged(entries, offset, char_budget)?;
         for (at, item) in (offset as usize..).zip(page.items) {
             let list = ends.partition_point(|end| *end <= at);
             paged[list].items.push(item);
         }
-        ListsPage {
+        Ok(ListsPage {
             lists: paged,
             offset,
             total_count: page.total_count,
             next_offset: page.next_offset,
-        }
+        })
     }
 
     /// The entries of `name` on this page.
@@ -81,19 +85,25 @@ impl ListsPage {
 
 /// Leaves in `answer` the part of each list that falls on the page, and writes the cursor. A list is named by its
 /// path in the answer, `report.findings` for example. The lists are in the same order on every call.
-pub fn page_answer(answer: &mut Value, lists: &[&'static str], offset: u64, char_budget: usize) {
+pub fn page_answer(
+    answer: &mut Value,
+    lists: &[&'static str],
+    offset: u64,
+    char_budget: usize,
+) -> Result<(), String> {
     let mut whole = Vec::with_capacity(lists.len());
     for name in lists {
         let list = at_path(answer, name).and_then(Value::as_array_mut);
         whole.push((*name, list.map(std::mem::take).unwrap_or_default()));
     }
-    let page = ListsPage::of(whole, offset, char_budget);
+    let page = ListsPage::of(whole, offset, char_budget)?;
     for name in lists {
         if let Some(list) = at_path(answer, name) {
             *list = json!(page.items(name));
         }
     }
     page.write_cursor(answer);
+    Ok(())
 }
 
 fn at_path<'a>(answer: &'a mut Value, path: &str) -> Option<&'a mut Value> {
@@ -113,7 +123,7 @@ mod tests {
         let mut offset = Some(0);
         while let Some(at) = offset {
             let mut answer = whole.clone();
-            page_answer(&mut answer, &["report.flags", "report.notes"], at, 300);
+            page_answer(&mut answer, &["report.flags", "report.notes"], at, 300).unwrap();
             assert_eq!(answer["report"]["n"], 3);
             assert_eq!(answer["total_count"], 1_002);
             flags.extend(answer["report"]["flags"].as_array().unwrap().clone());
@@ -143,7 +153,7 @@ mod tests {
         ];
         let mut offset = Some(0);
         while let Some(at) = offset {
-            let page = ListsPage::of(lists(), at, 500);
+            let page = ListsPage::of(lists(), at, 500).unwrap();
             for (name, items) in &mut seen {
                 items.extend(page.items(name).to_vec());
             }
@@ -155,7 +165,7 @@ mod tests {
             offset = page.next_offset;
         }
         assert_eq!(seen.to_vec(), lists());
-        let past = ListsPage::of(lists(), 9_999, 500);
+        let past = ListsPage::of(lists(), 9_999, 500).unwrap();
         assert_eq!((past.items("c").len(), past.next_offset), (0, None));
         assert_eq!((past.total("unknown"), past.items("unknown").len()), (0, 0));
     }

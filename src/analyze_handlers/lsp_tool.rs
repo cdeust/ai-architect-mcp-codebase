@@ -166,7 +166,7 @@ pub(crate) fn do_lsp_resolve(arguments: &Value) -> Result<Value, String> {
         req.timeout,
     )?;
     let persisted = lsp_durability::verify_after_reopen(store, req.graph_path)?;
-    let coverage_merge = lsp_coverage::merge_into_sidecar(req.graph_path, &result.unlinked_check);
+    let coverage_merge = lsp_coverage::merge_into_sidecar(req.graph_path, &result.unlinked_check)?;
     let mut envelope = lsp_resolve_envelope(&result, coverage_merge);
     envelope["persisted"] = json!({ "lsp_rows": persisted });
     Ok(envelope)

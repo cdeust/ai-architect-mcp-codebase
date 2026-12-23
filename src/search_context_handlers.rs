@@ -174,7 +174,7 @@ fn search_hit_rows(results: &[search::SearchResult]) -> Vec<Value> {
 fn page_search_results(
     results: &[search::SearchResult],
     offset: u64,
-) -> response_budget::BoundedPage {
+) -> Result<response_budget::BoundedPage, String> {
     response_budget::bound_values_paged(
         search_hit_rows(results),
         offset,
@@ -245,21 +245,22 @@ fn attach_foreign_results(
     arguments: &Value,
     graph_path: &Path,
     req: &SearchRequest<'_>,
-) {
+) -> Result<(), String> {
     let siblings = bridge::SiblingGraphs::from_arg(arguments, graph_path);
     if siblings.is_empty() {
-        return;
+        return Ok(());
     }
     let hits = bridge::federated_search(&siblings, req.query, req.limit);
     let foreign_items: Vec<Value> = hits.iter().map(|h| h.to_json()).collect();
     let foreign_page =
-        response_budget::bound_values(foreign_items, response_budget::per_section_chars());
+        response_budget::bound_values(foreign_items, response_budget::per_section_chars())?;
     out["foreign_results"] = json!(foreign_page.items);
     out["foreign_results_total"] = json!(hits.len());
     out["foreign_results_paged"] = json!(false);
     if !siblings.skipped.is_empty() {
         out["sibling_graphs_skipped"] = json!(siblings.skipped);
     }
+    Ok(())
 }
 
 /// Suggest how to act on a hit: top-ranked results are the natural next
@@ -340,12 +341,12 @@ pub(crate) fn do_search_codebase(arguments: &Value) -> Result<Value, String> {
     let results = search::search_graph(&store, req.query, &options, search_index_dir.as_deref())?;
     let elapsed_ms = start.elapsed().as_millis() as u64;
 
-    let page = page_search_results(&results, req.offset);
+    let page = page_search_results(&results, req.offset)?;
     let by_process = search_process_groups(&page.items);
     let view = shape_search_page(&page.items, args);
 
     let mut out = search_envelope(&req, &page, &view, by_process, elapsed_ms);
-    attach_foreign_results(&mut out, arguments, graph_path, &req);
+    attach_foreign_results(&mut out, arguments, graph_path, &req)?;
     attach_search_next_steps(&mut out, &page.items);
     if page.total_count == 0 {
         // Issue #447: an empty answer says how many files had no extraction.

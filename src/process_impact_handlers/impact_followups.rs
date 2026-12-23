@@ -113,6 +113,11 @@ impl ForeignCallers {
             .map_or(Vec::new(), |(found, _)| found.clone())
     }
 
+    pub(super) fn found_some(&self) -> bool {
+        self.0.as_ref().is_some_and(|(found, _)| !found.is_empty())
+    }
+
+    /// `coverage_evidence` settles the boundary; the reason is written here.
     pub(super) fn attach(&self, out: &mut Value, page: &ListsPage) {
         let Some((foreign, skipped)) = &self.0 else {
             return;
@@ -123,7 +128,6 @@ impl ForeignCallers {
             out["sibling_graphs_skipped"] = skipped.clone();
         }
         if !foreign.is_empty() {
-            out["epistemic"] = json!(epistemic::Boundary::LowerBound.as_str());
             if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
                 reasons.push(json!(format!(
                     "{} cross-repo caller(s) were matched by symbol name across \

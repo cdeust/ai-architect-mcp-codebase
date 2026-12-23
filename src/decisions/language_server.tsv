@@ -1,0 +1,36 @@
+wait	says_its_state	some_work	some_work_is_open	answer
+wait	0	0	0	onset
+wait	0	0	1	onset
+wait	0	1	0	quiet
+wait	0	1	1	standstill
+wait	1	0	0	standstill
+wait	1	0	1	standstill
+wait	1	1	0	standstill
+wait	1	1	1	standstill
+end	is_ready	says_its_state	some_work	some_work_is_open	answer
+end	0	0	0	0	no_progress_reported
+end	0	0	0	1	no_progress_reported
+end	0	0	1	0	all_progress_ended
+end	0	0	1	1	deadline_expired
+end	0	1	0	0	deadline_expired
+end	0	1	0	1	deadline_expired
+end	0	1	1	0	deadline_expired
+end	0	1	1	1	deadline_expired
+end	1	0	0	0	server_reported_quiescent
+end	1	0	0	1	server_reported_quiescent
+end	1	0	1	0	server_reported_quiescent
+end	1	0	1	1	server_reported_quiescent
+end	1	1	0	0	server_reported_quiescent
+end	1	1	0	1	server_reported_quiescent
+end	1	1	1	0	server_reported_quiescent
+end	1	1	1	1	server_reported_quiescent
+next	last_expired	one_before_expired	answer
+next	0	0	ask
+next	0	1	ask
+next	1	0	ask
+next	1	1	leave
+report	some_unlinked	some_linked_anyway	answer
+report	0	0	nothing_to_merge
+report	0	1	merged
+report	1	0	merged
+report	1	1	merged

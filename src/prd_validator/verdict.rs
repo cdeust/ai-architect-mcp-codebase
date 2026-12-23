@@ -11,6 +11,7 @@
 // "hallucinated".
 
 use super::{ClaimOrigin, ResolvedClaim};
+use crate::decisions::prd_claim::{Cited, Claim, Cover, Name, Route, Sight};
 use crate::graph_store::{strings, GraphStore, CFG_GATE_LABELS};
 use crate::language_provider::ALL_EXTENSIONS;
 use crate::search::strip_leading_path_component;
@@ -53,11 +54,11 @@ pub(super) enum ClaimVerdict {
 pub(super) fn classify_unresolved(
     store: &GraphStore,
     resolved: &[ResolvedClaim],
-) -> Vec<ClaimVerdict> {
+) -> Result<Vec<ClaimVerdict>, String> {
     let open = resolved.iter().filter(|r| r.resolved.is_err());
     let tokens: Vec<&str> = open.map(|r| r.claim.token.as_str()).collect();
     let names = names_held(store, tokens.iter().map(|token| leaf(token)).collect());
-    let files = files_held(store, &tokens);
+    let files = files_held(store, &tokens)?;
     let verdict = |r| classify_one(r, names.as_ref(), &files);
     resolved.iter().map(verdict).collect()
 }
@@ -71,34 +72,41 @@ fn classify_one(
     r: &ResolvedClaim,
     names: Option<&HashSet<String>>,
     files: &HashSet<String>,
-) -> ClaimVerdict {
-    if r.resolved.is_ok() {
-        return ClaimVerdict::Resolved;
-    }
-    if r.claim.origin == ClaimOrigin::Backticked {
-        // A bare or `A::B` token carries no file path, so the file coverage
-        // check below cannot apply to it: the only question is whether any
-        // code symbol bears its leaf name. Only a definite "no" is `Absent`;
-        // a failed probe (`None`) says nothing and stays `Unscored`.
-        let leaf = leaf(&r.claim.token);
-        // The extractor accepts any `[A-Za-z0-9_:]` run, so `Tool::` (empty
-        // leaf) or `localhost:8080` (a single `:`) reach here. Neither is a
-        // symbol name, so neither can be judged absent (PR #487 review).
-        // A non-empty `did_you_mean` already proves the leaf names a symbol.
-        let known = names.is_none_or(|names| names.contains(leaf));
-        if !is_identifier(leaf) || !r.did_you_mean().is_empty() || known {
-            return ClaimVerdict::Unscored;
-        }
-        return ClaimVerdict::Absent;
-    }
-    let kind = r.claim.change_kind.as_str();
-    if !matches!(kind, "modify" | "remove" | "rename") {
-        return ClaimVerdict::Unscored;
-    }
-    match missing_file(&r.claim.token, files) {
-        Some(reason) => ClaimVerdict::Unverifiable(reason),
-        None => ClaimVerdict::Hallucinated,
-    }
+) -> Result<ClaimVerdict, String> {
+    let claim = Claim {
+        is_resolved: r.resolved.is_ok(),
+        backticked: r.claim.origin == ClaimOrigin::Backticked,
+        is_there_already: matches!(r.claim.change_kind.as_str(), "modify" | "remove" | "rename"),
+    };
+    Ok(match claim.decide()? {
+        Route::Resolved => ClaimVerdict::Resolved,
+        Route::ByName => classify_name(r, names)?,
+        Route::ByFile => match uncovered(&r.claim.token, files)? {
+            Some(reason) => ClaimVerdict::Unverifiable(reason),
+            None => ClaimVerdict::Hallucinated,
+        },
+        Route::Unsettled => ClaimVerdict::Unscored,
+    })
+}
+
+/// A bare or `A::B` token carries no file path, so the only question is whether any code symbol bears its leaf
+/// name. The extractor accepts any `[A-Za-z0-9_:]` run, so `Tool::` (an empty leaf) or `localhost:8080` reach
+/// here: neither is a symbol name (PR #487 review).
+fn classify_name(
+    r: &ResolvedClaim,
+    names: Option<&HashSet<String>>,
+) -> Result<ClaimVerdict, String> {
+    let leaf = leaf(&r.claim.token);
+    let name = Name {
+        is_a_name: is_identifier(leaf),
+        has_a_near_name: !r.did_you_mean().is_empty(),
+        was_looked_up: names.is_some(),
+        is_known: names.is_some_and(|names| names.contains(leaf)),
+    };
+    Ok(match name.decide()? {
+        Sight::Absent => ClaimVerdict::Absent,
+        Sight::Unscored => ClaimVerdict::Unscored,
+    })
 }
 
 // A claimed qualified_name follows `<file_path>::name[::name...]` — file_path
@@ -132,11 +140,17 @@ fn claim_file_path(token: &str) -> Option<&str> {
 //      the file was pruned (dependency scope), excluded by a language
 //      filter, or simply never walked. Same observable effect: unverifiable.
 // Distinguished only in the message text; both return Some(reason).
+
 /// Why each token can't be verified, if it can't, in one read of the graph.
-pub(crate) fn unverifiable_reasons(store: &GraphStore, tokens: &[&str]) -> Vec<Option<String>> {
-    let files = files_held(store, tokens);
-    let reasons = tokens.iter().map(|token| missing_file(token, &files));
-    reasons.collect()
+pub(crate) fn unverifiable_reasons(
+    store: &GraphStore,
+    tokens: &[&str],
+) -> Result<Vec<Option<String>>, String> {
+    let files = files_held(store, tokens)?;
+    tokens
+        .iter()
+        .map(|token| uncovered(token, &files))
+        .collect()
 }
 
 /// The files a claim may name: the path as claimed, and the parser's stripped-leading-path-component form (the
@@ -150,23 +164,25 @@ fn claimed_files(token: &str) -> impl Iterator<Item = String> {
     claimed.into_iter().chain(stripped)
 }
 
-fn missing_file(token: &str, files: &HashSet<String>) -> Option<String> {
-    let file_path = claim_file_path(token)?;
-    let ext = Path::new(file_path).extension().and_then(|e| e.to_str());
-    if let Some(ext) = ext {
-        if !ALL_EXTENSIONS.contains(&ext) {
-            return Some(format!(
-                "language not indexed: '.{ext}' has no parser (file '{file_path}')"
-            ));
-        }
-    }
-    if claimed_files(token).any(|path| files.contains(&path)) {
-        return None;
-    }
-    Some(format!(
-        "file not present in the indexed graph: '{file_path}' \
-         (outside indexed scope, or excluded by a language/dependency filter)"
-    ))
+fn uncovered(token: &str, files: &HashSet<String>) -> Result<Option<String>, String> {
+    let path = claim_file_path(token);
+    let ext = path.and_then(|path| Path::new(path).extension()?.to_str());
+    let cited = Cited {
+        names_a_file: path.is_some(),
+        has_no_parser: ext.is_some_and(|ext| !ALL_EXTENSIONS.contains(&ext)),
+        is_indexed: claimed_files(token).any(|path| files.contains(&path)),
+    };
+    let (path, ext) = (path.unwrap_or_default(), ext.unwrap_or_default());
+    Ok(match cited.decide()? {
+        Cover::Contradicted => None,
+        Cover::NoParser => Some(format!(
+            "language not indexed: '.{ext}' has no parser (file '{path}')"
+        )),
+        Cover::NotIndexed => Some(format!(
+            "file not present in the indexed graph: '{path}' \
+             (outside indexed scope, or excluded by a language/dependency filter)"
+        )),
+    })
 }
 
 // A symbol name as every indexed language spells one: a letter or `_`, then
@@ -199,15 +215,15 @@ fn names_held(store: &GraphStore, leaves: BTreeSet<&str>) -> Option<HashSet<Stri
 
 /// Those of the files the tokens may name that the graph holds. The paths come from PRD text, so they go to the
 /// engine as a parameter and never into the query (M1 fix precedent in git_diff.rs).
-fn files_held(store: &GraphStore, tokens: &[&str]) -> HashSet<String> {
+fn files_held(store: &GraphStore, tokens: &[&str]) -> Result<HashSet<String>, String> {
     let claimed: BTreeSet<String> = tokens.iter().flat_map(|t| claimed_files(t)).collect();
+    if claimed.is_empty() {
+        return Ok(HashSet::new());
+    }
     let paths: Vec<String> = claimed.into_iter().collect();
     let query = "MATCH (f:File) WHERE f.path IN $paths RETURN f.path";
-    let found = store.query_prepared_params(query, vec![("paths", strings(&paths))]);
-    found.map_or_else(
-        |_| HashSet::new(),
-        |found| found.rows.into_iter().flatten().collect(),
-    )
+    let found = store.query_prepared_params(query, vec![("paths", strings(&paths))])?;
+    Ok(found.rows.into_iter().flatten().collect())
 }
 
 // ---------------------------------------------------------------------------

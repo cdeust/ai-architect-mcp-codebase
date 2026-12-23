@@ -1,0 +1,223 @@
+word	verbatim	explicit	is_long_enough	is_empty	is_a_path	is_a_name	answer
+word	0	0	0	0	0	0	skipped
+word	0	0	0	0	0	1	skipped
+word	0	0	0	0	1	0	skipped
+word	0	0	0	0	1	1	skipped
+word	0	0	0	1	0	0	skipped
+word	0	0	0	1	0	1	skipped
+word	0	0	0	1	1	0	skipped
+word	0	0	0	1	1	1	skipped
+word	0	0	1	0	0	0	plain
+word	0	0	1	0	0	1	plain
+word	0	0	1	0	1	0	plain
+word	0	0	1	0	1	1	plain
+word	0	0	1	1	0	0	plain
+word	0	0	1	1	0	1	plain
+word	0	0	1	1	1	0	plain
+word	0	0	1	1	1	1	plain
+word	0	1	0	0	0	0	not_a_name
+word	0	1	0	0	0	1	name
+word	0	1	0	0	1	0	path
+word	0	1	0	0	1	1	path
+word	0	1	0	1	0	0	skipped
+word	0	1	0	1	0	1	skipped
+word	0	1	0	1	1	0	skipped
+word	0	1	0	1	1	1	skipped
+word	0	1	1	0	0	0	not_a_name
+word	0	1	1	0	0	1	name
+word	0	1	1	0	1	0	path
+word	0	1	1	0	1	1	path
+word	0	1	1	1	0	0	skipped
+word	0	1	1	1	0	1	skipped
+word	0	1	1	1	1	0	skipped
+word	0	1	1	1	1	1	skipped
+word	1	0	0	0	0	0	not_a_name
+word	1	0	0	0	0	1	name
+word	1	0	0	0	1	0	path
+word	1	0	0	0	1	1	path
+word	1	0	0	1	0	0	skipped
+word	1	0	0	1	0	1	skipped
+word	1	0	0	1	1	0	skipped
+word	1	0	0	1	1	1	skipped
+word	1	0	1	0	0	0	not_a_name
+word	1	0	1	0	0	1	name
+word	1	0	1	0	1	0	path
+word	1	0	1	0	1	1	path
+word	1	0	1	1	0	0	skipped
+word	1	0	1	1	0	1	skipped
+word	1	0	1	1	1	0	skipped
+word	1	0	1	1	1	1	skipped
+word	1	1	0	0	0	0	not_a_name
+word	1	1	0	0	0	1	name
+word	1	1	0	0	1	0	path
+word	1	1	0	0	1	1	path
+word	1	1	0	1	0	0	skipped
+word	1	1	0	1	0	1	skipped
+word	1	1	0	1	1	0	skipped
+word	1	1	0	1	1	1	skipped
+word	1	1	1	0	0	0	not_a_name
+word	1	1	1	0	0	1	name
+word	1	1	1	0	1	0	path
+word	1	1	1	0	1	1	path
+word	1	1	1	1	0	0	skipped
+word	1	1	1	1	0	1	skipped
+word	1	1	1	1	1	0	skipped
+word	1	1	1	1	1	1	skipped
+path	is_a_file	has_a_slash	one_file_has_the_name	several_files_have_the_name	is_a_directory	answer
+path	0	0	0	0	0	no_path
+path	0	0	0	0	1	directory
+path	0	0	0	1	0	several_files
+path	0	0	0	1	1	several_files
+path	0	0	1	0	0	named_file
+path	0	0	1	0	1	named_file
+path	0	0	1	1	0	several_files
+path	0	0	1	1	1	several_files
+path	0	1	0	0	0	no_path
+path	0	1	0	0	1	directory
+path	0	1	0	1	0	no_path
+path	0	1	0	1	1	directory
+path	0	1	1	0	0	no_path
+path	0	1	1	0	1	directory
+path	0	1	1	1	0	no_path
+path	0	1	1	1	1	directory
+path	1	0	0	0	0	file
+path	1	0	0	0	1	file
+path	1	0	0	1	0	file
+path	1	0	0	1	1	file
+path	1	0	1	0	0	file
+path	1	0	1	0	1	file
+path	1	0	1	1	0	file
+path	1	0	1	1	1	file
+path	1	1	0	0	0	file
+path	1	1	0	0	1	file
+path	1	1	0	1	0	file
+path	1	1	0	1	1	file
+path	1	1	1	0	0	file
+path	1	1	1	0	1	file
+path	1	1	1	1	0	file
+path	1	1	1	1	1	file
+scope	is_a_file	is_a_directory	is_an_ending	answer
+scope	0	0	0	in_nothing
+scope	0	0	1	unbound
+scope	0	1	0	below
+scope	0	1	1	below
+scope	1	0	0	in_file
+scope	1	0	1	in_file
+scope	1	1	0	in_file
+scope	1	1	1	in_file
+place	is_qualified	has_several_own_files	has_an_own_file	text_has_several_files	answer
+place	0	0	0	0	all_files
+place	0	0	0	1	unsaid
+place	0	0	1	0	own_files
+place	0	0	1	1	own_files
+place	0	1	0	0	unsaid
+place	0	1	0	1	unsaid
+place	0	1	1	0	unsaid
+place	0	1	1	1	unsaid
+place	1	0	0	0	qualified
+place	1	0	0	1	qualified
+place	1	0	1	0	qualified
+place	1	0	1	1	qualified
+place	1	1	0	0	qualified
+place	1	1	0	1	qualified
+place	1	1	1	0	qualified
+place	1	1	1	1	qualified
+owner	some_owner	several_owners	one_constant	ends_with_its_name	answer
+owner	0	0	0	0	absent
+owner	0	0	0	1	absent
+owner	0	0	1	0	absent
+owner	0	0	1	1	absent
+owner	0	1	0	0	absent
+owner	0	1	0	1	absent
+owner	0	1	1	0	absent
+owner	0	1	1	1	absent
+owner	1	0	0	0	ambiguous
+owner	1	0	0	1	ambiguous
+owner	1	0	1	0	ambiguous
+owner	1	0	1	1	unique
+owner	1	1	0	0	ambiguous
+owner	1	1	0	1	ambiguous
+owner	1	1	1	0	ambiguous
+owner	1	1	1	1	ambiguous
+reference	unsaid	some_fits	several_fit	asks_for_owner	has_no_owner	has_one_owner	answer
+reference	0	0	0	0	0	0	no_declaration
+reference	0	0	0	0	0	1	no_declaration
+reference	0	0	0	0	1	0	no_declaration
+reference	0	0	0	0	1	1	no_declaration
+reference	0	0	0	1	0	0	several_declarations
+reference	0	0	0	1	0	1	constant
+reference	0	0	0	1	1	0	no_declaration
+reference	0	0	0	1	1	1	no_declaration
+reference	0	0	1	0	0	0	several_declarations
+reference	0	0	1	0	0	1	several_declarations
+reference	0	0	1	0	1	0	several_declarations
+reference	0	0	1	0	1	1	several_declarations
+reference	0	0	1	1	0	0	several_declarations
+reference	0	0	1	1	0	1	several_declarations
+reference	0	0	1	1	1	0	several_declarations
+reference	0	0	1	1	1	1	several_declarations
+reference	0	1	0	0	0	0	declaration
+reference	0	1	0	0	0	1	declaration
+reference	0	1	0	0	1	0	declaration
+reference	0	1	0	0	1	1	declaration
+reference	0	1	0	1	0	0	several_declarations
+reference	0	1	0	1	0	1	several_declarations
+reference	0	1	0	1	1	0	declaration
+reference	0	1	0	1	1	1	declaration
+reference	0	1	1	0	0	0	several_declarations
+reference	0	1	1	0	0	1	several_declarations
+reference	0	1	1	0	1	0	several_declarations
+reference	0	1	1	0	1	1	several_declarations
+reference	0	1	1	1	0	0	several_declarations
+reference	0	1	1	1	0	1	several_declarations
+reference	0	1	1	1	1	0	several_declarations
+reference	0	1	1	1	1	1	several_declarations
+reference	1	0	0	0	0	0	several_files
+reference	1	0	0	0	0	1	several_files
+reference	1	0	0	0	1	0	several_files
+reference	1	0	0	0	1	1	several_files
+reference	1	0	0	1	0	0	several_files
+reference	1	0	0	1	0	1	several_files
+reference	1	0	0	1	1	0	several_files
+reference	1	0	0	1	1	1	several_files
+reference	1	0	1	0	0	0	several_files
+reference	1	0	1	0	0	1	several_files
+reference	1	0	1	0	1	0	several_files
+reference	1	0	1	0	1	1	several_files
+reference	1	0	1	1	0	0	several_files
+reference	1	0	1	1	0	1	several_files
+reference	1	0	1	1	1	0	several_files
+reference	1	0	1	1	1	1	several_files
+reference	1	1	0	0	0	0	several_files
+reference	1	1	0	0	0	1	several_files
+reference	1	1	0	0	1	0	several_files
+reference	1	1	0	0	1	1	several_files
+reference	1	1	0	1	0	0	several_files
+reference	1	1	0	1	0	1	several_files
+reference	1	1	0	1	1	0	several_files
+reference	1	1	0	1	1	1	several_files
+reference	1	1	1	0	0	0	several_files
+reference	1	1	1	0	0	1	several_files
+reference	1	1	1	0	1	0	several_files
+reference	1	1	1	0	1	1	several_files
+reference	1	1	1	1	0	0	several_files
+reference	1	1	1	1	0	1	several_files
+reference	1	1	1	1	1	0	several_files
+reference	1	1	1	1	1	1	several_files
+mode	was_verbatim	was_exact	is_verbatim	is_exact	answer
+mode	0	0	0	0	unchanged
+mode	0	0	0	1	raised
+mode	0	0	1	0	raised
+mode	0	0	1	1	raised
+mode	0	1	0	0	unchanged
+mode	0	1	0	1	unchanged
+mode	0	1	1	0	raised
+mode	0	1	1	1	raised
+mode	1	0	0	0	unchanged
+mode	1	0	0	1	unchanged
+mode	1	0	1	0	unchanged
+mode	1	0	1	1	unchanged
+mode	1	1	0	0	unchanged
+mode	1	1	0	1	unchanged
+mode	1	1	1	0	unchanged
+mode	1	1	1	1	unchanged

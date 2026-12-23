@@ -36,7 +36,7 @@ mod resolution;
 use crate::graph_store::GraphStore;
 use crate::search;
 use artifact::{build_artifact, ArtifactInputs};
-pub use page::{page, prepared, ContextPage};
+pub use page::{for_page, page, ContextPage};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs;

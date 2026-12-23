@@ -1,9 +1,7 @@
 //! Coverage witness shared by full and incremental Python import analysis.
 
-use super::{
-    coverage::{CoverageKind, CoverageReport, UNREADABLE_WALK_DETAIL},
-    IndexOptions,
-};
+use super::{coverage::CoverageReport, IndexOptions};
+use crate::decisions::source_file::{Hidden, PythonGap, Scope, Witness};
 use crate::parser::Language;
 use std::{collections::BTreeSet, path::Path};
 
@@ -16,30 +14,28 @@ use std::{collections::BTreeSet, path::Path};
 pub(crate) fn unavailable_paths<'a>(
     options: &IndexOptions,
     coverage: &'a CoverageReport,
-) -> Option<BTreeSet<&'a str>> {
-    if !matches!(options.language_filter, None | Some(Language::Python))
-        || !options.exclude_dirs.canonical_entries().is_empty()
-        || coverage
-            .files
-            .iter()
-            .any(|(path, gap)| is_python(path) && !gap.oversized())
-    {
-        return None;
+) -> Result<Option<BTreeSet<&'a str>>, String> {
+    let mut hidden: Vec<&str> = coverage.pruned_dirs.keys().map(String::as_str).collect();
+    let mut scope = Scope {
+        is_partial: !matches!(options.language_filter, None | Some(Language::Python))
+            || !options.exclude_dirs.canonical_entries().is_empty(),
+        some_gap_hides_any: false,
+    };
+    for (path, gap) in &coverage.files {
+        let gap = PythonGap {
+            is_a_module: is_python(path),
+            is_oversized: gap.oversized(),
+            is_an_unlisted_directory: gap.unlisted_directory(),
+        };
+        match gap.decide()? {
+            Hidden::Nothing => {}
+            Hidden::ItsPath => hidden.push(path),
+            Hidden::AnyModule => scope.some_gap_hides_any = true,
+        }
     }
-    let raw =
-        coverage
-            .pruned_dirs
-            .keys()
-            .map(String::as_str)
-            .chain(coverage.files.iter().filter_map(|(path, gap)| {
-                let unlisted =
-                    gap.kind == CoverageKind::Skipped && gap.detail == UNREADABLE_WALK_DETAIL;
-                (unlisted || is_python(path)).then_some(path.as_str())
-            }));
-    Some(
-        raw.flat_map(|path| [Some(path), binary_module_stem(path)].into_iter().flatten())
-            .collect(),
-    )
+    let modules = hidden.iter().filter_map(|path| binary_module_stem(path));
+    let hidden = modules.chain(hidden.iter().copied()).collect();
+    Ok((scope.decide()? == Witness::Known).then_some(hidden))
 }
 
 fn is_python(path: &str) -> bool {
@@ -73,7 +69,7 @@ pub(crate) fn binary_module_stem(path: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::indexer::coverage::FileCoverage;
+    use crate::indexer::coverage::{CoverageKind, FileCoverage, UNREADABLE_WALK_DETAIL};
 
     #[test]
     fn unavailable_python_paths_merge_typed_walk_gaps_with_prunes() {
@@ -101,7 +97,7 @@ mod tests {
                 gap(CoverageKind::Quarantined, UNREADABLE_WALK_DETAIL),
             );
             assert_eq!(
-                unavailable_paths(&options, &coverage),
+                unavailable_paths(&options, &coverage).unwrap(),
                 Some(BTreeSet::from(["app/vendor", "target"])),
             );
             coverage.files.insert(
@@ -112,7 +108,7 @@ mod tests {
                 ),
             );
             assert_eq!(
-                unavailable_paths(&options, &coverage),
+                unavailable_paths(&options, &coverage).unwrap(),
                 Some(BTreeSet::from(["app/generated.py", "app/vendor", "target"])),
                 "one large module hides its own path alone",
             );
@@ -120,7 +116,7 @@ mod tests {
                 "app/unknown.PY".into(),
                 gap(CoverageKind::ParsePartial, "missing syntax"),
             );
-            assert_eq!(unavailable_paths(&options, &coverage), None);
+            assert_eq!(unavailable_paths(&options, &coverage).unwrap(), None);
         }
     }
 }

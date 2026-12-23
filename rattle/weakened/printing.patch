@@ -9,12 +9,19 @@ Refused: dead_symbol/proofs/Lib.antt
 Refused: dependency_update/proofs/Lib.antt
 Refused: doc_claims/proofs/Lib.antt
 Refused: documentation_only/proofs/Lib.antt
+Refused: git_history/proofs/Lib.antt
 Refused: god_node/proofs/Lib.antt
+Refused: graph_boundary/proofs/Lib.antt
 Refused: job_retry/proofs/Lib.antt
+Refused: language_server/proofs/Lib.antt
 Refused: main_evidence/proofs/Lib.antt
 Refused: merge_gate/proofs/Lib.antt
 Refused: new_cycle/proofs/Lib.antt
+Refused: paging/proofs/Lib.antt
+Refused: prd_claim/proofs/Lib.antt
+Refused: prd_reference/proofs/Lib.antt
 Refused: security_gates/proofs/Lib.antt
+Refused: source_file/proofs/Lib.antt
 Refused: test_shards/proofs/Lib.antt
 Refused: tested_run/proofs/Lib.antt
 Refused: verify_verdict/proofs/Lib.antt
@@ -91,6 +98,14 @@ Refused: verify_verdict/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/git_history/src/main.rt
++++ b/git_history/src/main.rt
+@@ -442,3 +442,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/god_node/src/main.rt
 +++ b/god_node/src/main.rt
 @@ -108,3 +108,4 @@ fn main() -> u8
@@ -99,9 +114,25 @@ Refused: verify_verdict/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/graph_boundary/src/main.rt
++++ b/graph_boundary/src/main.rt
+@@ -289,3 +289,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
 @@ -286,3 +286,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/language_server/src/main.rt
++++ b/language_server/src/main.rt
+@@ -321,3 +321,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -131,9 +162,41 @@ Refused: verify_verdict/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/paging/src/main.rt
++++ b/paging/src/main.rt
+@@ -242,3 +242,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/prd_claim/src/main.rt
++++ b/prd_claim/src/main.rt
+@@ -258,3 +258,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/prd_reference/src/main.rt
++++ b/prd_reference/src/main.rt
+@@ -390,3 +390,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -365,3 +365,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/source_file/src/main.rt
++++ b/source_file/src/main.rt
+@@ -387,3 +387,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

@@ -279,13 +279,15 @@ fn refresh(
     plan.next_manifest.scope = scope_kept.then_some(scope);
     manifest::save(manifest_path, &plan.next_manifest)?;
     store.set_java_fact_coverage(scope_kept && super::java_facts_complete(options, &cov.report))?;
-    let python_coverage = scope_kept
-        .then(|| super::python_import_coverage::unavailable_paths(options, &cov.report))
-        .flatten();
+    let python_coverage = match scope_kept {
+        true => super::python_import_coverage::unavailable_paths(options, &cov.report)?,
+        false => None,
+    };
     store.set_python_import_coverage(python_coverage.as_ref())?;
-    let ts_coverage = scope_kept
-        .then(|| super::ts_import_coverage::unavailable_paths(options, &cov.report))
-        .flatten();
+    let ts_coverage = match scope_kept {
+        true => super::ts_import_coverage::unavailable_paths(options, &cov.report)?,
+        false => None,
+    };
     store.set_ts_import_coverage(ts_coverage.as_ref())?;
     // Every pass writes the facts again, even an unchanged one: the digest
     // records what was computed, not that each best-effort write landed, so a

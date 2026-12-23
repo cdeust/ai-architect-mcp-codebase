@@ -185,7 +185,7 @@ fn a_long_report_list_is_bounded_with_its_count() {
         ..ExportReport::default()
     };
     let share = response_budget::per_section_chars() / REPORT_LISTS;
-    let view = report_view(&report, share);
+    let view = report_view(&report, share).unwrap();
     let list = &view["missed_unattributed"];
     assert_eq!(list["total_count"], 20_000);
     assert_eq!(list["truncated"], true);
@@ -203,7 +203,7 @@ fn a_long_report_list_is_bounded_with_its_count() {
     assert_eq!(list["items"][0], "site_00000");
     assert_eq!(view["community_unanchored_members"]["truncated"], false);
     assert_eq!(view["god_node_fence"], Value::Null);
-    let whole = report_view(&report, usize::MAX);
+    let whole = report_view(&report, usize::MAX).unwrap();
     assert_eq!(
         whole["missed_unattributed"]["items"],
         json!(report.missed_unattributed)

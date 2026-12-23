@@ -1,0 +1,291 @@
+//! Whether an answer about dependents is all of them, or a lower bound.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of changed symbols and of changed files: `exact` is said only when nothing
+//! that the server read can hide a dependent. `main` is proved to write `specs.table` and nothing
+//! else. `src/decisions/graph_boundary.tsv` is that output: `src/clustering/impact.rs`,
+//! `src/git_diff.rs`, `src/analyze_handlers/detect_changes_page.rs` and
+//! `src/process_impact_handlers/` read each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+#[derive(Clone, Copy)]
+pub enum Boundary {
+    /// These are all the dependents.
+    Exact,
+    /// There may be more.
+    LowerBound,
+}
+
+/// What a list of callers is worth.
+#[derive(Clone, Copy)]
+pub enum Found {
+    Complete,
+    /// None was found, and there may be some.
+    NoneFound,
+    SomeFound,
+}
+
+/// What the graph has for a symbol.
+#[derive(Clone, Copy)]
+pub struct Symbol {
+    /// It is called through a trait, and the graph cannot list these calls.
+    is_dispatched: bool,
+    /// A dependent was found by a rule that can be wrong.
+    has_a_guessed_edge: bool,
+    /// A call names it, and the call was not resolved.
+    is_called_openly: bool,
+    /// It is a file, and the graph was built without the links between files.
+    is_an_unread_file: bool,
+    /// Another item has its name under another `cfg`.
+    has_a_twin: bool,
+}
+
+#[total]
+pub fn symbol(it: Symbol) -> Boundary
+    ensures { result ≡ specs.symbol it }
+{
+    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
+    {
+        Boundary::LowerBound
+    } else {
+        Boundary::Exact
+    }
+}
+
+/// What was read of a diff.
+#[derive(Clone, Copy)]
+pub struct Change {
+    /// A changed symbol may have more dependents.
+    some_symbol_is_lower: bool,
+    /// A part of the diff reaches no symbol of the graph.
+    some_part_is_unread: bool,
+    /// So it is for the graph of the version before.
+    base_is_lower: bool,
+}
+
+#[total]
+pub fn change(it: Change) -> Boundary
+    ensures { result ≡ specs.change it }
+{
+    if it.some_symbol_is_lower || it.some_part_is_unread || it.base_is_lower {
+        Boundary::LowerBound
+    } else {
+        Boundary::Exact
+    }
+}
+
+/// The answer for one symbol, before it is given.
+#[derive(Clone, Copy)]
+pub struct Impact {
+    /// The graph says so of the symbol.
+    is_lower: bool,
+    /// Another repository calls something of this name.
+    has_foreign_callers: bool,
+    /// The coverage record is there, and has no gap.
+    is_covered: bool,
+}
+
+#[total]
+pub fn impact(it: Impact) -> Boundary
+    ensures { result ≡ specs.impact it }
+{
+    if it.is_lower || it.has_foreign_callers || !it.is_covered {
+        Boundary::LowerBound
+    } else {
+        Boundary::Exact
+    }
+}
+
+/// The callers of the answer.
+#[derive(Clone, Copy)]
+pub struct Callers {
+    is_exact: bool,
+    some_caller: bool,
+}
+
+#[total]
+pub fn callers(it: Callers) -> Found
+    ensures { result ≡ specs.callers it }
+{
+    if it.is_exact {
+        return Found::Complete;
+    }
+    if it.some_caller { Found::SomeFound } else { Found::NoneFound }
+}
+
+#[total]
+fn boundary_name(it: Boundary) -> &'static str
+    ensures { result.now ≡ specs.boundary_name it }
+{
+    match it {
+        Boundary::Exact => "exact",
+        Boundary::LowerBound => "lower-bound",
+    }
+}
+
+#[total]
+fn found_name(it: Found) -> &'static str
+    ensures { result.now ≡ specs.found_name it }
+{
+    match it {
+        Found::Complete => "exact",
+        Found::NoneFound => "none_found",
+        Found::SomeFound => "found_more_may_exist",
+    }
+}
+
+struct SymbolTable;
+
+impl Decision for SymbolTable {
+    ghost name = { specs.symbol_section.name };
+    ghost title = { specs.symbol_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.symbol_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "symbol\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_dispatched\thas_a_guessed_edge\tis_called_openly\tis_an_unread_file\thas_a_twin\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        boundary_name(symbol(Symbol {
+            is_dispatched: cells[0],
+            has_a_guessed_edge: cells[1],
+            is_called_openly: cells[2],
+            is_an_unread_file: cells[3],
+            has_a_twin: cells[4],
+        }))
+    }
+}
+
+struct ChangeTable;
+
+impl Decision for ChangeTable {
+    ghost name = { specs.change_section.name };
+    ghost title = { specs.change_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.change_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "change\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_symbol_is_lower\tsome_part_is_unread\tbase_is_lower\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        boundary_name(change(Change {
+            some_symbol_is_lower: cells[0],
+            some_part_is_unread: cells[1],
+            base_is_lower: cells[2],
+        }))
+    }
+}
+
+struct ImpactTable;
+
+impl Decision for ImpactTable {
+    ghost name = { specs.impact_section.name };
+    ghost title = { specs.impact_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.impact_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "impact\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_lower\thas_foreign_callers\tis_covered\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        boundary_name(impact(Impact {
+            is_lower: cells[0],
+            has_foreign_callers: cells[1],
+            is_covered: cells[2],
+        }))
+    }
+}
+
+struct CallersTable;
+
+impl Decision for CallersTable {
+    ghost name = { specs.callers_section.name };
+    ghost title = { specs.callers_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.callers_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "callers\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_exact\tsome_caller\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        found_name(callers(Callers {
+            is_exact: cells[0],
+            some_caller: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<SymbolTable>(&mut text);
+    push_table::<ChangeTable>(&mut text);
+    push_table::<ImpactTable>(&mut text);
+    push_table::<CallersTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

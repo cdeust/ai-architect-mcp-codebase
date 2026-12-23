@@ -40,7 +40,7 @@ pub(super) fn unresolved_flags(
 ) -> Result<Vec<SecurityFlag>, String> {
     let inputs: Vec<&str> = missed.iter().map(|miss| miss.input.as_str()).collect();
     let mut flags = Vec::with_capacity(missed.len());
-    for (miss, reason) in missed.iter().zip(unverifiable_reasons(store, &inputs)) {
+    for (miss, reason) in missed.iter().zip(unverifiable_reasons(store, &inputs)?) {
         flags.extend(unresolved_flag(miss, reason)?);
     }
     Ok(flags)
