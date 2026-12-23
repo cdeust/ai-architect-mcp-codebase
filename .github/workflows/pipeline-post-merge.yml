@@ -657,7 +657,7 @@ jobs:
       attestations: read
     uses: ./.github/workflows/rattle-proof.yml
     with:
-      commit: ${{ needs.contract.outputs.tested_sha }}
+      merge: ${{ needs.contract.outputs.tested_sha }}
 
   e2e:
     needs: [contract, regression]

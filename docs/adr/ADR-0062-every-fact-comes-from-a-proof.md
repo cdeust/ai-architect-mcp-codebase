@@ -112,7 +112,7 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     `git apply` then makes the change, so the program that was asked is the one that acts.
 13. **One workflow proves, for every caller.** `pipeline.yml` and `pipeline-post-merge.yml` call
     `rattle-proof.yml` for the commit they judge, beside the tests. `rattle-record.yml` calls it for
-    `main`, and is the only one that signs.
+    `main`, and is the only one that signs. Point 21 says where the job takes the commit from.
 14. **A verdict asks for the proof of its own commit.** The job `merge`, and the job `tag` in both
     workflows, need the job `proof`, and are red when it answered for another commit or for none.
     The resolver asks for `proof / proof` among the jobs that succeeded.
@@ -177,6 +177,16 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     review now counts only if its run was created after the last event of the pull request whose name
     speaks of its base (`base_ref_changed`; GitHub has it for six pull requests of architect-os in
     December 2026). It is the fact `same_base` of the section `review_run`.
+21. **No caller chooses the commit that is judged.** The job took its name as an input, and checked out
+    what it was given. The callers gave the right one, and the job did not know it: a run in the context
+    of `main` writes the caches that its other runs read, and CodeQL said that this one would run any
+    commit there (`Cache Poisoning via execution of untrusted code`, check of 5c5a507 on #654). The job
+    now judges the commit of its run, which is the merge that GitHub made of a pull request, or a commit
+    of `main`. Only the run after a merge has another to judge, since GitHub gives it the one before. Its
+    caller names the merge, and the job takes the history of `main`, and no other branch, into its
+    checkout before it looks for that name there. Git does not know a commit that `main` does not have.
+    A test plays the step on a server that gives any commit by its name, as GitHub does, with a commit
+    of another branch (`test_rattle_workflows.py`).
 
 ### What was not chosen
 
@@ -248,6 +258,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
   merge doesn't do. A decision is proved before it is delivered, and delivered with what asks it. Two tests of
   `scripts/tests/test_ci_decisions.py` hold that: a script asks each section of `scripts/decisions/`, and no
   script gives a fact that is always the same.
+- **The alert of CodeQL dismissed, or the input given another name.** The three callers of the job gave it
+  commits that were safe, so the alert named no way in. But the rule was in the callers, where the next one
+  could break it. It is now in the job.
 - **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
   resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
   `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.

@@ -27,8 +27,6 @@ jobs:
       contents: read
       attestations: read
     uses: ./.github/workflows/rattle-proof.yml
-    with:
-      commit: ${{ github.sha }}
 
   # Apart from the proof, which runs the programs: this job alone can sign, and it runs none of them. It names the files
   # itself, and takes from the other job what that one said before it ran any.

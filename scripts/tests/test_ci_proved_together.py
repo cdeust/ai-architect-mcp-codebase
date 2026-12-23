@@ -347,7 +347,7 @@ class RecordTests(unittest.TestCase):
 
     def test_the_proof_is_called_from_the_commit_that_is_tested(self):
         self.assertEqual(self.pipeline["proof"]["uses"], f"./{WORKFLOW}")
-        self.assertEqual(self.pipeline["proof"]["with"], {"commit": "${{ needs.contract.outputs.tested_sha }}"})
+        self.assertNotIn("with", self.pipeline["proof"])
         tested = next(step for step in self.pipeline["contract"]["steps"] if "EXPECTED_SHA" in step.get("env", {}))
         self.assertEqual(tested["env"]["EXPECTED_SHA"], "${{ github.sha }}")
 
