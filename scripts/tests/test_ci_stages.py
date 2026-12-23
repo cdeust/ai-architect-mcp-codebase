@@ -65,6 +65,7 @@ REGRESSION = [
             "test_ci_resolver_closes_issues.py",
             "test_ci_held_merge_is_not_a_failure.py",
             "test_ci_proved_together.py",
+            "test_ci_merge_receipt.py",
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",
             "test_ci_docs_paths_contract.py",
