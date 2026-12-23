@@ -46,15 +46,15 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    They return JSON, which `.github/claude/answer.py` hands over as a file.
 5. **A job without a model publishes.** It sums the answers, posts as many comments as
    needed, and ends with the step `Verdict approve` or `Verdict block`.
-6. **The resolver reads that step, and no comment.** It takes only a run of the default
-   branch's file whose title names the branch and the head of the pull request. The last
-   review decides alone. A run started again is one more attempt of the same run, so what is
-   read is each attempt. One whose budget admits no review is passed over, and what the run
-   said before stands. One that ends without a verdict holds the merge, and no older approval
-   stands in for it. Each review that no other one was given must approve too, whatever head
-   it read (point 13). The verdict
-   also names the commit its diff starts at. The resolver refuses a verdict on another diff.
-   The input is written only for a pull request into `main`, checked before and after.
+6. **The resolver reads that step, and no comment.** It takes only a run of the default branch's
+   file whose title names the branch and the head of the pull request. The last review of a head
+   decides. A run started again is one more attempt of the same run, so what is read is each
+   attempt. One whose budget admits no review is passed over, and what the run said before
+   stands. One that ends without a verdict holds the merge, and no older approval stands in for
+   it. Each review that no other one was given must approve too, whatever head it read (point
+   13). The verdict also names the commit its diff starts at. The resolver refuses a verdict on
+   another diff. The input is written only for a pull request into `main`, checked before and
+   after.
 7. **What this repository had stays.** Three reviews for a pull request, one more with the
    label `claude-rereview`; a later review reads what the last one has not read, and
    answers for the Blockers still open; the same models, effort and false-positive rules.

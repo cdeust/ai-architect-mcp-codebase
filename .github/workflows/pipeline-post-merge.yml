@@ -620,7 +620,7 @@ jobs:
               Only a run of the default branch's review file, bound by its title to the
               branch and the head of this pull request, approves it. A review of an older head
               has another title, so it cannot approve a newer head; it holds it when it blocks
-              and no review was given what it found. The last review decides alone: when it gave
+              and no review was given what it found. The last review of the head decides: when it gave
               no verdict, an older one does not stand in for it.
               """
               prefix = f"/repos/{repository}"
