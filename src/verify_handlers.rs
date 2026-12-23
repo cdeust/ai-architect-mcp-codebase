@@ -7,6 +7,8 @@
 //! anchored doc-claim verification, returning one canonical verdict
 //! (`pass | simplify_recommended | block`) with its SHA-256 digest.
 
+use std::path::PathBuf;
+
 use serde_json::{json, Value};
 
 use crate::doc_claims::Claim;
@@ -27,33 +29,23 @@ pub(crate) fn run_verify_codebase_changes(arguments: &Value) -> Value {
 
 pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let before_str = req_str(args, "before_graph_path")?;
-    let after_str = req_str(args, "after_graph_path")?;
-    let codebase_str = req_str(args, "codebase_path")?;
-
-    let before_path_buf = require_absolute(before_str, "before_graph_path")?;
-    let after_path_buf = require_absolute(after_str, "after_graph_path")?;
-    let codebase_path_buf = require_absolute(codebase_str, "codebase_path")?;
-    let before_path = before_path_buf.as_path();
-    let after_path = after_path_buf.as_path();
-    let codebase_path = codebase_path_buf.as_path();
-    if !before_path.exists() {
-        return Err(format!("before_graph_path does not exist: {before_str}"));
-    }
-    if !after_path.exists() {
-        return Err(format!("after_graph_path does not exist: {after_str}"));
-    }
+    let before_path = graph_path(args, "before_graph_path")?;
+    let after_path = graph_path(args, "after_graph_path")?;
+    let codebase_path = absolute_path(args, "codebase_path")?;
     if !codebase_path.is_dir() {
-        return Err(format!("codebase_path is not a directory: {codebase_str}"));
+        return Err(format!(
+            "codebase_path is not a directory: {}",
+            codebase_path.display()
+        ));
     }
 
     let diff_text = opt_str(args, "diff")?;
     let base_ref = opt_str(args, "base_ref")?;
     let head_ref = opt_str(args, "head_ref")?;
     let options = VerifyOptions {
-        before_graph_path: before_path,
-        after_graph_path: after_path,
-        codebase_path,
+        before_graph_path: &before_path,
+        after_graph_path: &after_path,
+        codebase_path: &codebase_path,
         diff_text,
         base_ref,
         head_ref,
@@ -62,8 +54,8 @@ pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, Str
     };
     options.check()?;
 
-    let before_store = graph_cache::open_cached(before_path)?;
-    let after_store = graph_cache::open_cached(after_path)?;
+    let before_store = graph_cache::open_cached(&before_path)?;
+    let after_store = graph_cache::open_cached(&after_path)?;
     let verified = simplification::verify(&before_store, &after_store, &options)?;
 
     let report_val: Value = serde_json::from_str(&verified.canonical_json)
@@ -77,6 +69,18 @@ pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, Str
         "verify_sha256": verified.sha256,
         "report": report_val,
     }))
+}
+
+fn graph_path(args: &serde_json::Map<String, Value>, field: &str) -> Result<PathBuf, String> {
+    let path = absolute_path(args, field)?;
+    if !path.exists() {
+        return Err(format!("{field} does not exist: {}", path.display()));
+    }
+    Ok(path)
+}
+
+fn absolute_path(args: &serde_json::Map<String, Value>, field: &str) -> Result<PathBuf, String> {
+    require_absolute(req_str(args, field)?, field)
 }
 
 fn req_str<'a>(args: &'a serde_json::Map<String, Value>, field: &str) -> Result<&'a str, String> {
