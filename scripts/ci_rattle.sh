@@ -121,7 +121,7 @@ clean_up() {
 }
 
 main() {
-  local system record patch
+  local system manifest patch
   system="$(uname -s) $(uname -m)"
   if [[ "$system" != "Linux x86_64" ]]; then
     echo "Rattle proves programs for Linux x86_64 only, not $system" >&2
@@ -129,7 +129,8 @@ main() {
   fi
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/rattle.XXXXXX")"
   trap clean_up EXIT
-  record="$(python3 -I "$here/proof_inputs.py" "$(dirname "$here")" "$scratch")"
+  # The digest of what is proved. The record of a proof of main is about the same bytes (scripts/proof_record.py).
+  manifest="$(python3 -I "$here/proof_inputs.py" "$(dirname "$here")" "$scratch")"
   install_toolchain
   # The weakened sets rewrite this folder.
   cd "$scratch/rattle"
@@ -138,7 +139,8 @@ main() {
   for patch in weakened/*.patch; do
     time refuse "$patch"
   done
-  echo "rattle: every program proved, every table compared, every weakened set refused ($record)"
+  echo "rattle: every program proved, every table compared, every weakened set refused"
+  echo "rattle: the manifest of these files is sha256:$manifest"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

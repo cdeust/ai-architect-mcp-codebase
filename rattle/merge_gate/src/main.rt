@@ -36,8 +36,8 @@ pub enum Step {
     Blocked,
     OpenThread,
     Unread,
-    OtherBase,
-    ProvedApart,
+    Conflict,
+    Stale,
 }
 
 /// The review that the merge needs.
@@ -227,18 +227,18 @@ pub fn settlement(it: Settlement) -> Step
     if it.some_open_thread { Step::OpenThread } else { Step::Pass }
 }
 
-/// What the proof covers (`scripts/proof_inputs.py`) at three commits: the one that the run proved,
-/// the main that this commit was made with, and main now.
+/// What git makes of the head and of main as main is now, by what turns a fact into a decision there
+/// (`rattle/surface.json`).
 #[derive(Clone, Copy)]
 pub struct Together {
-    /// GitHub said what each of them has.
+    /// Git and GitHub said what the others are.
     read: bool,
-    /// The run was one of a merge into main, and not into another branch.
-    of_main: bool,
-    /// The commit that was proved has not what that main had.
-    brings: bool,
-    /// Neither has main now.
-    main_moved: bool,
+    /// It is a merge, and no conflict.
+    merges: bool,
+    /// It has what main has already.
+    is_mains: bool,
+    /// It has what the run judged and proved.
+    is_judged: bool,
 }
 
 /// Asked before the review is read, and again when nothing else is left to ask: GitHub pins the
@@ -250,10 +250,10 @@ pub fn together(it: Together) -> Step
     if !it.read {
         return Step::Unread;
     }
-    if !it.of_main {
-        return Step::OtherBase;
+    if !it.merges {
+        return Step::Conflict;
     }
-    if it.brings && it.main_moved { Step::ProvedApart } else { Step::Pass }
+    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 }
 
 #[total]
@@ -271,8 +271,8 @@ fn step_name(it: Step) -> &'static str
         Step::Blocked => "hold_blocked",
         Step::OpenThread => "hold_open_thread",
         Step::Unread => "hold_unread",
-        Step::OtherBase => "hold_other_base",
-        Step::ProvedApart => "hold_proved_apart",
+        Step::Conflict => "hold_conflict",
+        Step::Stale => "hold_stale",
     }
 }
 

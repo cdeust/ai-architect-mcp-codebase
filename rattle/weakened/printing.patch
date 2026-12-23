@@ -190,13 +190,12 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -237,3 +237,4 @@
+@@ -325,3 +325,4 @@ fn main() -> u8
  {
 -    print(&table())
--}
 +    print(&table());
 +    0
-+}
+ }
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -365,3 +365,4 @@ fn main() -> u8

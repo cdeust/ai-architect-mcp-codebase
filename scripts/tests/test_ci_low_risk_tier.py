@@ -10,9 +10,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_resolver  # noqa: E402
-from proved_commits import Commits  # noqa: E402
-REPO = "cdeust/ai-architect-mcp-codebase"
-HEAD = "a" * 40
+from proved_commits import HEAD, QUIET, REPOSITORY as REPO  # noqa: E402
+
 MINOR = "version-update:semver-minor"
 PATCH = "version-update:semver-patch"
 MAJOR = "version-update:semver-major"
@@ -50,10 +49,11 @@ def pull(login="dependabot[bot]", kind="Bot"):
 
 
 class FakeApi:
+    token = "the token of the resolver"
+
     def __init__(self, commits, files):
         self.commits, self.files, self.puts = commits, files, []
-        self.proved = Commits(REPO, HEAD)
-        self.run = {"head_sha": HEAD, "referenced_workflows": self.proved.kept}
+        self.run = {"head_sha": HEAD, "referenced_workflows": QUIET.kept}
 
     def records(self, path, key=None):
         if path.endswith("/commits"):
@@ -73,12 +73,15 @@ class FakeApi:
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
         if method == "GET":
-            return self.proved.request(method, path)
+            raise ci_resolver.PostMergeError(f"GitHub {method} {path}: HTTP 404")
         self.puts.append((method, path, body))
         return {"merged": True, "sha": "c" * 40}
 
 
 class LowRiskTierTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(QUIET.served())
+
     def low(self, commits=None, files=("Cargo.lock",), pr=None):
         api = FakeApi([commit()] if commits is None else commits, files)
         return resolver()["_is_low_risk"](pr or pull(), REPO, api)

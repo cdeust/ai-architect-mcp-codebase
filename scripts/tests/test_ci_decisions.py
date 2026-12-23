@@ -43,9 +43,9 @@ class AQuestion(unittest.TestCase):
         def never():
             raise AssertionError("asked for nothing")
 
-        # The record of another repository: what its run was, GitHub is not asked.
+        # A record of another kind: nothing else of it is read.
         rest = dict.fromkeys(section_of("proof_record", "receipt").facts[1:], never)
-        self.assertEqual(decide("proof_record", "receipt", same_repository=False, **rest), "passed_over")
+        self.assertEqual(decide("proof_record", "receipt", this_kind=False, **rest), "passed_over")
 
     def test_the_facts_are_asked_in_the_order_of_the_table(self):
         asked = []
@@ -60,7 +60,7 @@ class AQuestion(unittest.TestCase):
         self.assertEqual(asked, list(facts))
 
     def test_a_question_that_is_not_the_table_s_is_an_error(self):
-        entry = {"is_file": True, "is_program": False}
+        entry = {"has_a_place": True, "is_file": True, "is_program": False}
         self.assertEqual(decide("proof_record", "entry", **entry), "counted")
         for what, ask in {
             "another program": lambda: decide("unknown", "entry", **entry),

@@ -143,8 +143,8 @@ Refused: verify_verdict/src/main.rt
 +++ b/merge_gate/src/main.rt
 @@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
      }
--    if it.brings && it.main_moved { Step::ProvedApart } else { Step::Pass }
-+    if it.brings && it.main_moved { Step::Pass } else { Step::Pass }
+-    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
++    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
  }
 --- a/new_cycle/src/main.rt
 +++ b/new_cycle/src/main.rt
@@ -176,11 +176,11 @@ Refused: verify_verdict/src/main.rt
      }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -71,3 +71,3 @@
+@@ -85,3 +85,3 @@ pub fn export(it: Brought) -> Export
  {
--    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
-+    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
-         Receipt::Kept
+-    if it.files && it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface {
++    if it.files && it.builds && it.toolchain && it.modules && it.weakened && it.surface {
+         Export::Exported
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding

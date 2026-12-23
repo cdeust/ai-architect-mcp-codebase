@@ -1,13 +1,14 @@
--- The script gets each decision itself from the printed table.
+-- The scripts get each decision themselves from the printed table.
 
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.proof_record.specs use
-    entry, entry_cells, entry_name, entry_of, entry_section, proof, proof_cells, proof_name,
-    proof_of, proof_section, receipt, receipt_cells, receipt_name, receipt_of, receipt_section,
-    table
+    entry, entry_cells, entry_name, entry_of, entry_section, export, export_cells, export_name,
+    export_of, export_section, proof, proof_cells, proof_name, proof_of, proof_section, receipt,
+    receipt_cells, receipt_name, receipt_of, receipt_section, table
 from Rattle.proof_record.types use
-    Counted, Done, Entry, Evidence, Kept, Mode, Needed, PassedOver, Proof, Receipt, Refused, Run
+    Attestation, Brought, Counted, Done, Entry, Evidence, Export, Exported, Kept, Mode, Needed,
+    PassedOver, Proof, Receipt, Refused, Withheld
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -16,6 +17,10 @@ from std.Path use refl, ◌≡◌
 entry_name_fits : (it : Entry) → is_in_line (entry_name it) ≡ true
 entry_name_fits Counted = refl
 entry_name_fits Refused = refl
+
+export_name_fits : (it : Export) → is_in_line (export_name it) ≡ true
+export_name_fits Exported = refl
+export_name_fits Withheld = refl
 
 receipt_name_fits : (it : Receipt) → is_in_line (receipt_name it) ≡ true
 receipt_name_fits Kept = refl
@@ -29,6 +34,11 @@ entry_fits : Fits entry_section
 entry_fits =
     (refl, refl, refl, λ (cells : List Bool).
       entry_name_fits (entry (entry_of cells)))
+
+export_fits : Fits export_section
+export_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      export_name_fits (export (export_of cells)))
 
 receipt_fits : Fits receipt_section
 receipt_fits =
@@ -47,21 +57,33 @@ reads_entry it =
     reads_back
       []
       entry_section
-      [ receipt_section, proof_section ]
+      [ export_section, receipt_section, proof_section ]
       (entry_cells it)
       tt
       entry_fits refl
 
-pub reads_receipt : (it : Run)
+pub reads_export : (it : Brought)
+    → read export_section.name (export_cells it) table
+      ≡ some (export_name (export it))
+reads_export it =
+    reads_back
+      [ entry_section ]
+      export_section
+      [ receipt_section, proof_section ]
+      (export_cells it)
+      ((refl, entry_fits), tt)
+      export_fits refl
+
+pub reads_receipt : (it : Attestation)
     → read receipt_section.name (receipt_cells it) table
       ≡ some (receipt_name (receipt it))
 reads_receipt it =
     reads_back
-      [ entry_section ]
+      [ entry_section, export_section ]
       receipt_section
       [ proof_section ]
       (receipt_cells it)
-      ((refl, entry_fits), tt)
+      ((refl, entry_fits), ((refl, export_fits), tt))
       receipt_fits refl
 
 pub reads_proof : (it : Evidence)
@@ -69,9 +91,9 @@ pub reads_proof : (it : Evidence)
       ≡ some (proof_name (proof it))
 reads_proof it =
     reads_back
-      [ entry_section, receipt_section ]
+      [ entry_section, export_section, receipt_section ]
       proof_section
       []
       (proof_cells it)
-      ((refl, entry_fits), ((refl, receipt_fits), tt))
+      ((refl, entry_fits), ((refl, export_fits), ((refl, receipt_fits), tt)))
       proof_fits refl

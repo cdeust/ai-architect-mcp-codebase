@@ -14,10 +14,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_steps import Held  # noqa: E402
-from proved_commits import Commits  # noqa: E402
-
-REPO = "owner/any-repository"
-HEAD = "a" * 40
+from proved_commits import HEAD, QUIET, REPOSITORY as REPO  # noqa: E402
 
 
 def thread(association="OWNER", resolved=False, path="scripts/a.py", line=12):
@@ -29,12 +26,12 @@ def thread(association="OWNER", resolved=False, path="scripts/a.py", line=12):
 class FakeApi:
     """pages: one list of review threads for each page."""
 
+    token = "the token of the resolver"
+
     def __init__(self, *pages):
-        self.pages, self.puts, self.proved = pages or ([],), [], Commits(REPO, HEAD)
+        self.pages, self.puts = pages or ([],), []
 
     def request(self, method, path, body=None):
-        if method == "GET":
-            return self.proved.request(method, path)
         if (method, path) != ("POST", "/graphql"):
             self.puts.append((method, path, body))
             return {"merged": True, "sha": "c" * 40}
@@ -79,7 +76,8 @@ class ReviewThreadTests(unittest.TestCase):
 
     def test_the_merge_asks_whatever_let_it_through(self):
         pull = {"number": 7, "state": "open", "draft": False, "title": "x", "labels": []}
-        run = {"head_sha": HEAD, "referenced_workflows": Commits(REPO, HEAD).kept}
+        self.enterContext(QUIET.served())
+        run = {"head_sha": HEAD, "referenced_workflows": QUIET.kept}
         for low_risk in (True, False):
             reads = {"_is_low_risk": lambda *_, low=low_risk: low, "_review_approves": lambda *_: None}
             with self.subTest(low_risk=low_risk), mock.patch.multiple(ci_resolver, **reads):

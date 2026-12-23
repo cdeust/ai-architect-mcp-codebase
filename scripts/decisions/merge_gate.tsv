@@ -84,7 +84,7 @@ thread	1	1	1	1	passed_over
 settlement	some_open_thread	answer
 settlement	0	pass
 settlement	1	hold_open_thread
-together	read	of_main	brings	main_moved	answer
+together	read	merges	is_mains	is_judged	answer
 together	0	0	0	0	hold_unread
 together	0	0	0	1	hold_unread
 together	0	0	1	0	hold_unread
@@ -93,11 +93,11 @@ together	0	1	0	0	hold_unread
 together	0	1	0	1	hold_unread
 together	0	1	1	0	hold_unread
 together	0	1	1	1	hold_unread
-together	1	0	0	0	hold_other_base
-together	1	0	0	1	hold_other_base
-together	1	0	1	0	hold_other_base
-together	1	0	1	1	hold_other_base
-together	1	1	0	0	pass
+together	1	0	0	0	hold_conflict
+together	1	0	0	1	hold_conflict
+together	1	0	1	0	hold_conflict
+together	1	0	1	1	hold_conflict
+together	1	1	0	0	hold_stale
 together	1	1	0	1	pass
 together	1	1	1	0	pass
-together	1	1	1	1	hold_proved_apart
+together	1	1	1	1	pass

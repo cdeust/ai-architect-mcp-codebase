@@ -260,11 +260,11 @@ Refused: verify_verdict/proofs/Properties.antt
 -      (cond it.by_owner Counts (cond it.by_member Counts (cond it.by_collaborator Counts PassedOver)))
 +      (cond it.by_owner Counts (cond it.by_member Counts PassedOver))
  
-@@ -49,3 +49,3 @@ together it =
-     cond it.read
--      (cond it.of_main (cond it.brings (cond it.main_moved ProvedApart Pass) Pass) OtherBase)
-+      (cond it.of_main (cond it.brings (cond it.main_moved Pass Pass) Pass) OtherBase)
-       Unread
+@@ -48,3 +48,3 @@ abbrev pub together : Together → Step
+ together it =
+-    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) Conflict) Unread
++    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Conflict) Unread
+ 
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
 @@ -208,3 +208,3 @@ pub fn thread(it: Thread) -> Weight
@@ -274,8 +274,8 @@ Refused: verify_verdict/proofs/Properties.antt
          Weight::Counts
 @@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
      }
--    if it.brings && it.main_moved { Step::ProvedApart } else { Step::Pass }
-+    if it.brings && it.main_moved { Step::Pass } else { Step::Pass }
+-    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
++    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
  }
 --- a/new_cycle/specs/Lib.antt
 +++ b/new_cycle/specs/Lib.antt
@@ -345,17 +345,20 @@ Refused: verify_verdict/proofs/Properties.antt
      }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
-@@ -23,3 +23,3 @@
-           (cond it.known_workflow
--            (cond it.proved (cond it.same_files Kept PassedOver) PassedOver)
-+            (cond it.proved Kept PassedOver)
-             PassedOver)
+@@ -40,3 +40,2 @@ receipt it =
+     cond it.this_kind
+-      (cond it.this_signer
+         (cond it.this_run
+@@ -46,3 +45,2 @@ receipt it =
+           PassedOver)
+-        PassedOver)
+       PassedOver
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -71,3 +71,3 @@
+@@ -111,3 +111,3 @@ pub fn receipt(it: Attestation) -> Receipt
  {
--    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
-+    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
+-    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files {
++    if it.this_kind && it.this_run && it.these_commits && it.same_files {
          Receipt::Kept
 --- a/security_gates/specs/Lib.antt
 +++ b/security_gates/specs/Lib.antt

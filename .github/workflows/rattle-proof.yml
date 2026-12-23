@@ -1,19 +1,11 @@
 name: Rattle proof
 
-# Proves the decisions of rattle/ for a commit (ADR-0062): the one that a run of the Pipeline judges, which calls this
-# file, and that of main every two hours. The run of main leaves the record that spares the Pipeline the same proof.
+# Proves the decisions of rattle/ for a commit (ADR-0062). It is the one that a run of the Pipeline judges, or that of
+# main: rattle-record.yml has it proved every two hours, and signs a record that spares the Pipeline the same proof.
 #
-# The commit that GitHub gives for a scheduled run is the one that is checked out here. The run after a merge cannot say
-# so: it is a `workflow_run`, whose commit is the one before the merge, and a merge by the resolver starts no run for
-# the push.
-# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+# A caller names this file with `./`. GitHub keeps with its run the commit that the file came from, and the resolver
+# reads there what was judged (ADR-0062, points 16 and 18).
 on:
-  # Every two hours, at minute 17, off the hour, when the schedules of GitHub crowd. ADR-0062 derives the interval. A
-  # run that finds its record ends after a few requests.
-  schedule:
-    - cron: "17 */2 * * *"
-  # A caller names this file with `./`. GitHub keeps with its run the commit that the file came from, and the resolver
-  # reads there what was proved, and with which main (ADR-0062, points 16 and 17).
   workflow_call:
     inputs:
       commit:
@@ -24,27 +16,32 @@ on:
       commit:
         description: The commit whose decisions were judged, which the verdict compares with the one that it is about
         value: ${{ jobs.proof.outputs.commit }}
+      attempt:
+        description: The attempt of this run that judged them
+        value: ${{ jobs.proof.outputs.attempt }}
+      proved:
+        description: Whether they were proved here, `true` or `false`, and not found in a record of main
+        value: ${{ jobs.proof.outputs.proved }}
 
 permissions: {}
 
 jobs:
-  # scripts/proof_record.py knows this file, its schedule and this name, and has them in the digest of what is proved.
+  # scripts/proof_record.py names this job in what it signs, and this file is among those that a record is about.
   proof:
     name: proof
-    # A run of main that starts while another proves waits, finds the record of that one and ends.
-    concurrency:
-      group: rattle-proof-${{ github.event_name == 'schedule' && 'main' || github.run_id }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
+      attestations: read
     outputs:
       commit: ${{ steps.record.outputs.commit }}
+      attempt: ${{ steps.record.outputs.attempt }}
+      proved: ${{ steps.proof.outcome == 'success' }}
     steps:
       - name: Checkout the commit to judge
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ inputs.commit }}
           path: judged
           persist-credentials: false
 
@@ -64,7 +61,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "commit=$(git -C judged rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          python3 -I main/scripts/proof_record.py judged >> "$GITHUB_OUTPUT" ||
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
             echo "::notice::Main has no answer on this proof, so it is made."
 
       # It builds and runs programs of the commit to judge. On this runner Bazel's sandbox leaves the environment, the
@@ -74,14 +72,3 @@ jobs:
         id: proof
         if: steps.record.outputs.run == ''
         run: bash judged/scripts/ci_rattle.sh
-
-      # It says which run to look at, and nothing in it is believed (scripts/proof_record.py). That this step ran says
-      # that the proof was made here, and not found. Main has no name for it when it moved between the two checkouts and
-      # changed what judges: the next run has one.
-      - name: Keep the record
-        if: github.event_name == 'schedule' && steps.proof.outcome == 'success' && steps.record.outputs.record != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.record.outputs.record }}
-          path: judged/scripts/decisions/
-          if-no-files-found: error

@@ -5,6 +5,7 @@ here. So does one which runs a program that may do more than print, or takes a w
 sources. What spares a proof is in test_proof_record.py.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -15,11 +16,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from played_proof import CI_TABLE, COMMIT, PRINTING, TABLES, WEAKENING, Played, built  # noqa: E402
+from played_proof import CI_TABLE, COMMIT, LISTED, PRINTING, TABLES, WEAKENING, Played, built  # noqa: E402
 import proof_inputs  # noqa: E402
-import proof_record  # noqa: E402
 
-PINS = "scripts/rattle-tools.json"
+PINS = proof_inputs.PINS
 PATCH = "rattle/weakened/rule.patch"
 CLAIM, PROOFS = (f"rattle/complexity/proofs/{name}.antt" for name in ("Guarantee", "Lib"))
 
@@ -73,9 +73,13 @@ class ProofScriptTests(unittest.TestCase):
             "the machine is not x86-64": ({"MACHINE": "aarch64"}, "not Linux aarch64"),
             "a table is a link": (
                 {"files": {"kept.tsv": "the table", "src/decisions/complexity.tsv": ("->", "../../kept.tsv")}},
-                "src/decisions/complexity.tsv has the mode 120000",
+                "src/decisions/complexity.tsv, of the mode 120000, is no file that a proof reads",
             ),
-            "an input is another repository": ({"submodule": "rattle/gamma"}, "rattle/gamma has the mode 160000"),
+            "an input is another repository": ({"submodule": "rattle/gamma"}, "rattle/gamma, of the mode 160000"),
+            "a table is in a folder of the tables": (
+                {"files": {"src/decisions/more/gamma.tsv": ""}},
+                "src/decisions/more/gamma.tsv, of the mode 100644, is no file that a proof reads",
+            ),
             "a file is not in the commit": (
                 {"beside": {"rattle/complexity/N.antt": ""}},
                 "?? rattle/complexity/N.antt",
@@ -129,6 +133,8 @@ class ProofScriptTests(unittest.TestCase):
             "other modules": {"rattle/MODULE.bazel.lock": lock.replace("https://bcr.bazel.build", "https://a.test")},
             "a crate that is a program and a library": {"rattle/complexity/src/lib.rt": ""},
             "a crate that is neither": {"rattle/complexity/src/main.rt": None},
+            "another Bazel": {"rattle/.bazelversion": "9.3.0\n"},
+            "no word on the Bazel": {"rattle/.bazelversion": None},
         }
         for name, files in cases.items():
             with self.subTest(name):
@@ -205,13 +211,53 @@ class ProofScriptTests(unittest.TestCase):
             played = Played(files={PATCH: f"{header}--- a/{source}\n+++ b/{source}\n1c\nwrong\n.\nw\n"})
             self.assert_refused_before_anything_runs(played, f"rattle: {PATCH} ")
 
+    def test_the_tools_that_prove_are_pinned_whole(self):
+        pins = json.loads((ROOT / PINS).read_text())
+        elsewhere = pins["bazel"] | {"url": pins["bazel"]["url"].replace("github.com", "a.test")}
+        whole, releases = "doesn't say where Bazel and Rattle come from", "takes Bazel from elsewhere than its releases"
+        cases = {
+            "no Rattle": ({"bazel": pins["bazel"]}, whole),
+            "a digest that is empty": (pins | {"rattle": pins["rattle"] | {"sha256": ""}}, whole),
+            "a list": ([], whole),
+            "another place": (pins | {"bazel": elsewhere}, releases),
+        }
+        for name, (body, message) in cases.items():
+            with self.subTest(name):
+                played = Played(files={PINS: json.dumps(body)})
+                self.assert_refused_before_anything_runs(played, f"rattle: {PINS} {message}")
+
+    def test_the_list_of_what_decides_has_the_files_of_the_proof(self):
+        name = proof_inputs.LIST
+        cases = {
+            "it leaves out a file": (LISTED[1:], f"leaves out {LISTED[0]}, which the proof reads"),
+            "it leaves out the programs": ([it for it in LISTED if it != "rattle"], "leaves out rattle, which"),
+            "it names a file that is not there": ([*LISTED, "z"], "names z, which the commit doesn't have"),
+            "it has another order": (LISTED[::-1], "has to be in order, with each path once"),
+            "it is no list": ({}, "is not a list of paths"),
+        }
+        for case, (body, message) in cases.items():
+            with self.subTest(case):
+                self.assert_refused_before_anything_runs(Played(files={name: json.dumps(body)}), f"{name} {message}")
+        self.assert_refused_before_anything_runs(Played(files={name: None}), f"rattle: {name} is missing")
+
+    def test_a_refusal_names_every_file_at_fault(self):
+        lock, build = "rattle/MODULE.bazel.lock", "rattle/complexity/BUILD.bazel"
+        missing = dict.fromkeys((PINS, proof_inputs.WORKFLOW, CLAIM, lock))
+        files = {**missing, PATCH: None, build: "", PROOFS: "", "rattle/a.sh": ""}
+        played = Played(files=files, beside={"rattle/b.sh": ""})
+        named = (*missing, build, PROOFS, "rattle/a.sh,", "?? rattle/b.sh", "rattle/weakened/ has no set")
+        self.assert_refused_before_anything_runs(played, *(f"rattle: {name}" for name in named))
+
     def test_the_programs_of_this_repository_are_built_as_the_script_says(self):
         paths = [path for path in (ROOT / "rattle").rglob("*") if path.is_file()]
         names = {path.relative_to(ROOT).as_posix(): path for path in paths}
         # What a developer's Bazel left there.
         files = {name: path.read_bytes() for name, path in names.items() if not name.startswith("rattle/bazel-")}
         self.assertGreater(len(files), 100)
-        self.assertEqual(list(proof_inputs.faults(files)), [])
+        files |= {PINS: (ROOT / PINS).read_bytes()}
+        for fact in (proof_inputs.builds, proof_inputs.toolchain, proof_inputs.modules, proof_inputs.claims):
+            with self.subTest(fact.__name__):
+                self.assertEqual([*fact(files)], [])
 
     def test_a_file_that_the_proof_does_not_read_stops_nothing(self):
         for change in ({"files": {"kept.tsv": ("->", "elsewhere")}}, {"beside": {"src/lib.rs": "mod decisions;"}}):
@@ -241,8 +287,8 @@ class VerdictTests(unittest.TestCase):
                     "needs": "contract",
                     "if": condition,
                     # What the called job asks for: a caller that gives less stops the whole run.
-                    "permissions": {"contents": "read", "actions": "read"},
-                    "uses": f"./{proof_record.WORKFLOW}",
+                    "permissions": {"contents": "read", "attestations": "read"},
+                    "uses": f"./{proof_inputs.WORKFLOW}",
                     "with": {"commit": "${{ needs.contract.outputs.tested_sha }}"},
                 }
                 self.assertEqual(jobs["proof"], proof)

@@ -4,9 +4,9 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.merge_gate.types use
-    Blocked, Change, Comment, Counts, FromAComment, FromThisRun, LabelHolds, Needs, NoReview,
-    NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, OtherHead, OwnReview, Pass, PassedOver,
-    PostedReview, ProvedApart, Readiness, ReviewRun, Settlement, Step, Thread, TitleHolds, Together,
+    Blocked, Change, Comment, Conflict, Counts, FromAComment, FromThisRun, LabelHolds, Needs,
+    NoReview, NoVerdict, NotOpen, Nothing, OpenThread, OtherHead, OwnReview, Pass, PassedOver,
+    PostedReview, Readiness, ReviewRun, Settlement, Stale, Step, Thread, TitleHolds, Together,
     Unread, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
@@ -42,13 +42,11 @@ thread it =
 abbrev pub settlement : Settlement → Step
 settlement it = cond it.some_open_thread OpenThread Pass
 
--- When main has what the run was proved with, the merge gives main what the run proved. When the pull request changes
--- none of it, it leaves main what main has. Otherwise it gives a third set, which nobody proved.
+-- What a merge gives main is judged on the merge itself. Which side changed what since the run says less: main can take
+-- a change and give it back, and a file can move under the change of the other side.
 abbrev pub together : Together → Step
 together it =
-    cond it.read
-      (cond it.of_main (cond it.brings (cond it.main_moved ProvedApart Pass) Pass) OtherBase)
-      Unread
+    cond it.read (cond it.merges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) Conflict) Unread
 
 -- ---- What an answer amounts to
 
@@ -64,8 +62,8 @@ passes it = elim it [
   | Blocked ↦ false
   | OpenThread ↦ false
   | Unread ↦ false
-  | OtherBase ↦ false
-  | ProvedApart ↦ false
+  | Conflict ↦ false
+  | Stale ↦ false
   ]
 
 -- A part that is not there yet, and not something that is wrong.
@@ -81,8 +79,8 @@ waits it = elim it [
   | Blocked ↦ true
   | OpenThread ↦ true
   | Unread ↦ true
-  | OtherBase ↦ true
-  | ProvedApart ↦ true
+  | Conflict ↦ true
+  | Stale ↦ true
   ]
 
 abbrev pub counts : Weight → Bool
@@ -155,8 +153,8 @@ step_name NoVerdict = ascii "hold_no_verdict"
 step_name Blocked = ascii "hold_blocked"
 step_name OpenThread = ascii "hold_open_thread"
 step_name Unread = ascii "hold_unread"
-step_name OtherBase = ascii "hold_other_base"
-step_name ProvedApart = ascii "hold_proved_apart"
+step_name Conflict = ascii "hold_conflict"
+step_name Stale = ascii "hold_stale"
 
 abbrev pub needs_name : Needs → List ℕ
 needs_name Nothing = ascii "nothing"
@@ -336,14 +334,14 @@ settlement_section = record {
 }
 
 abbrev pub together_cells : Together → List Bool
-together_cells it = [ it.read, it.of_main, it.brings, it.main_moved ]
+together_cells it = [ it.read, it.merges, it.is_mains, it.is_judged ]
 
 abbrev pub together_of : (cells : List Bool) → Together
 together_of cells = record {
   read = get_or cells 0 false;
-  of_main = get_or cells 1 false;
-  brings = get_or cells 2 false;
-  main_moved = get_or cells 3 false;
+  merges = get_or cells 1 false;
+  is_mains = get_or cells 2 false;
+  is_judged = get_or cells 3 false;
 }
 
 abbrev pub together_answer : (cells : List Bool) → List ℕ
@@ -352,7 +350,7 @@ together_answer cells = step_name (together (together_of cells))
 abbrev pub together_section : Section
 together_section = record {
   name = ascii "together\t";
-  title = ascii "read\tof_main\tbrings\tmain_moved\tanswer";
+  title = ascii "read\tmerges\tis_mains\tis_judged\tanswer";
   columns = 4;
   answer = together_answer;
 }

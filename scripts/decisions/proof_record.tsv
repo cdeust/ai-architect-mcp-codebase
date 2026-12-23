@@ -1,73 +1,174 @@
-entry	is_file	is_program	answer
-entry	0	0	refused
-entry	0	1	counted
-entry	1	0	counted
-entry	1	1	counted
-receipt	same_repository	same_branch	known_event	known_workflow	proved	same_files	answer
-receipt	0	0	0	0	0	0	passed_over
-receipt	0	0	0	0	0	1	passed_over
-receipt	0	0	0	0	1	0	passed_over
-receipt	0	0	0	0	1	1	passed_over
-receipt	0	0	0	1	0	0	passed_over
-receipt	0	0	0	1	0	1	passed_over
-receipt	0	0	0	1	1	0	passed_over
-receipt	0	0	0	1	1	1	passed_over
-receipt	0	0	1	0	0	0	passed_over
-receipt	0	0	1	0	0	1	passed_over
-receipt	0	0	1	0	1	0	passed_over
-receipt	0	0	1	0	1	1	passed_over
-receipt	0	0	1	1	0	0	passed_over
-receipt	0	0	1	1	0	1	passed_over
-receipt	0	0	1	1	1	0	passed_over
-receipt	0	0	1	1	1	1	passed_over
-receipt	0	1	0	0	0	0	passed_over
-receipt	0	1	0	0	0	1	passed_over
-receipt	0	1	0	0	1	0	passed_over
-receipt	0	1	0	0	1	1	passed_over
-receipt	0	1	0	1	0	0	passed_over
-receipt	0	1	0	1	0	1	passed_over
-receipt	0	1	0	1	1	0	passed_over
-receipt	0	1	0	1	1	1	passed_over
-receipt	0	1	1	0	0	0	passed_over
-receipt	0	1	1	0	0	1	passed_over
-receipt	0	1	1	0	1	0	passed_over
-receipt	0	1	1	0	1	1	passed_over
-receipt	0	1	1	1	0	0	passed_over
-receipt	0	1	1	1	0	1	passed_over
-receipt	0	1	1	1	1	0	passed_over
-receipt	0	1	1	1	1	1	passed_over
-receipt	1	0	0	0	0	0	passed_over
-receipt	1	0	0	0	0	1	passed_over
-receipt	1	0	0	0	1	0	passed_over
-receipt	1	0	0	0	1	1	passed_over
-receipt	1	0	0	1	0	0	passed_over
-receipt	1	0	0	1	0	1	passed_over
-receipt	1	0	0	1	1	0	passed_over
-receipt	1	0	0	1	1	1	passed_over
-receipt	1	0	1	0	0	0	passed_over
-receipt	1	0	1	0	0	1	passed_over
-receipt	1	0	1	0	1	0	passed_over
-receipt	1	0	1	0	1	1	passed_over
-receipt	1	0	1	1	0	0	passed_over
-receipt	1	0	1	1	0	1	passed_over
-receipt	1	0	1	1	1	0	passed_over
-receipt	1	0	1	1	1	1	passed_over
-receipt	1	1	0	0	0	0	passed_over
-receipt	1	1	0	0	0	1	passed_over
-receipt	1	1	0	0	1	0	passed_over
-receipt	1	1	0	0	1	1	passed_over
-receipt	1	1	0	1	0	0	passed_over
-receipt	1	1	0	1	0	1	passed_over
-receipt	1	1	0	1	1	0	passed_over
-receipt	1	1	0	1	1	1	passed_over
-receipt	1	1	1	0	0	0	passed_over
-receipt	1	1	1	0	0	1	passed_over
-receipt	1	1	1	0	1	0	passed_over
-receipt	1	1	1	0	1	1	passed_over
-receipt	1	1	1	1	0	0	passed_over
-receipt	1	1	1	1	0	1	passed_over
-receipt	1	1	1	1	1	0	passed_over
-receipt	1	1	1	1	1	1	kept
+entry	has_a_place	is_file	is_program	answer
+entry	0	0	0	refused
+entry	0	0	1	refused
+entry	0	1	0	refused
+entry	0	1	1	refused
+entry	1	0	0	refused
+entry	1	0	1	counted
+entry	1	1	0	counted
+entry	1	1	1	counted
+export	files	builds	toolchain	modules	claims	weakened	surface	answer
+export	0	0	0	0	0	0	0	refused
+export	0	0	0	0	0	0	1	refused
+export	0	0	0	0	0	1	0	refused
+export	0	0	0	0	0	1	1	refused
+export	0	0	0	0	1	0	0	refused
+export	0	0	0	0	1	0	1	refused
+export	0	0	0	0	1	1	0	refused
+export	0	0	0	0	1	1	1	refused
+export	0	0	0	1	0	0	0	refused
+export	0	0	0	1	0	0	1	refused
+export	0	0	0	1	0	1	0	refused
+export	0	0	0	1	0	1	1	refused
+export	0	0	0	1	1	0	0	refused
+export	0	0	0	1	1	0	1	refused
+export	0	0	0	1	1	1	0	refused
+export	0	0	0	1	1	1	1	refused
+export	0	0	1	0	0	0	0	refused
+export	0	0	1	0	0	0	1	refused
+export	0	0	1	0	0	1	0	refused
+export	0	0	1	0	0	1	1	refused
+export	0	0	1	0	1	0	0	refused
+export	0	0	1	0	1	0	1	refused
+export	0	0	1	0	1	1	0	refused
+export	0	0	1	0	1	1	1	refused
+export	0	0	1	1	0	0	0	refused
+export	0	0	1	1	0	0	1	refused
+export	0	0	1	1	0	1	0	refused
+export	0	0	1	1	0	1	1	refused
+export	0	0	1	1	1	0	0	refused
+export	0	0	1	1	1	0	1	refused
+export	0	0	1	1	1	1	0	refused
+export	0	0	1	1	1	1	1	refused
+export	0	1	0	0	0	0	0	refused
+export	0	1	0	0	0	0	1	refused
+export	0	1	0	0	0	1	0	refused
+export	0	1	0	0	0	1	1	refused
+export	0	1	0	0	1	0	0	refused
+export	0	1	0	0	1	0	1	refused
+export	0	1	0	0	1	1	0	refused
+export	0	1	0	0	1	1	1	refused
+export	0	1	0	1	0	0	0	refused
+export	0	1	0	1	0	0	1	refused
+export	0	1	0	1	0	1	0	refused
+export	0	1	0	1	0	1	1	refused
+export	0	1	0	1	1	0	0	refused
+export	0	1	0	1	1	0	1	refused
+export	0	1	0	1	1	1	0	refused
+export	0	1	0	1	1	1	1	refused
+export	0	1	1	0	0	0	0	refused
+export	0	1	1	0	0	0	1	refused
+export	0	1	1	0	0	1	0	refused
+export	0	1	1	0	0	1	1	refused
+export	0	1	1	0	1	0	0	refused
+export	0	1	1	0	1	0	1	refused
+export	0	1	1	0	1	1	0	refused
+export	0	1	1	0	1	1	1	refused
+export	0	1	1	1	0	0	0	refused
+export	0	1	1	1	0	0	1	refused
+export	0	1	1	1	0	1	0	refused
+export	0	1	1	1	0	1	1	refused
+export	0	1	1	1	1	0	0	refused
+export	0	1	1	1	1	0	1	refused
+export	0	1	1	1	1	1	0	refused
+export	0	1	1	1	1	1	1	refused
+export	1	0	0	0	0	0	0	refused
+export	1	0	0	0	0	0	1	refused
+export	1	0	0	0	0	1	0	refused
+export	1	0	0	0	0	1	1	refused
+export	1	0	0	0	1	0	0	refused
+export	1	0	0	0	1	0	1	refused
+export	1	0	0	0	1	1	0	refused
+export	1	0	0	0	1	1	1	refused
+export	1	0	0	1	0	0	0	refused
+export	1	0	0	1	0	0	1	refused
+export	1	0	0	1	0	1	0	refused
+export	1	0	0	1	0	1	1	refused
+export	1	0	0	1	1	0	0	refused
+export	1	0	0	1	1	0	1	refused
+export	1	0	0	1	1	1	0	refused
+export	1	0	0	1	1	1	1	refused
+export	1	0	1	0	0	0	0	refused
+export	1	0	1	0	0	0	1	refused
+export	1	0	1	0	0	1	0	refused
+export	1	0	1	0	0	1	1	refused
+export	1	0	1	0	1	0	0	refused
+export	1	0	1	0	1	0	1	refused
+export	1	0	1	0	1	1	0	refused
+export	1	0	1	0	1	1	1	refused
+export	1	0	1	1	0	0	0	refused
+export	1	0	1	1	0	0	1	refused
+export	1	0	1	1	0	1	0	refused
+export	1	0	1	1	0	1	1	refused
+export	1	0	1	1	1	0	0	refused
+export	1	0	1	1	1	0	1	refused
+export	1	0	1	1	1	1	0	refused
+export	1	0	1	1	1	1	1	refused
+export	1	1	0	0	0	0	0	refused
+export	1	1	0	0	0	0	1	refused
+export	1	1	0	0	0	1	0	refused
+export	1	1	0	0	0	1	1	refused
+export	1	1	0	0	1	0	0	refused
+export	1	1	0	0	1	0	1	refused
+export	1	1	0	0	1	1	0	refused
+export	1	1	0	0	1	1	1	refused
+export	1	1	0	1	0	0	0	refused
+export	1	1	0	1	0	0	1	refused
+export	1	1	0	1	0	1	0	refused
+export	1	1	0	1	0	1	1	refused
+export	1	1	0	1	1	0	0	refused
+export	1	1	0	1	1	0	1	refused
+export	1	1	0	1	1	1	0	refused
+export	1	1	0	1	1	1	1	refused
+export	1	1	1	0	0	0	0	refused
+export	1	1	1	0	0	0	1	refused
+export	1	1	1	0	0	1	0	refused
+export	1	1	1	0	0	1	1	refused
+export	1	1	1	0	1	0	0	refused
+export	1	1	1	0	1	0	1	refused
+export	1	1	1	0	1	1	0	refused
+export	1	1	1	0	1	1	1	refused
+export	1	1	1	1	0	0	0	refused
+export	1	1	1	1	0	0	1	refused
+export	1	1	1	1	0	1	0	refused
+export	1	1	1	1	0	1	1	refused
+export	1	1	1	1	1	0	0	refused
+export	1	1	1	1	1	0	1	refused
+export	1	1	1	1	1	1	0	refused
+export	1	1	1	1	1	1	1	exported
+receipt	this_kind	this_signer	this_run	these_commits	same_files	answer
+receipt	0	0	0	0	0	passed_over
+receipt	0	0	0	0	1	passed_over
+receipt	0	0	0	1	0	passed_over
+receipt	0	0	0	1	1	passed_over
+receipt	0	0	1	0	0	passed_over
+receipt	0	0	1	0	1	passed_over
+receipt	0	0	1	1	0	passed_over
+receipt	0	0	1	1	1	passed_over
+receipt	0	1	0	0	0	passed_over
+receipt	0	1	0	0	1	passed_over
+receipt	0	1	0	1	0	passed_over
+receipt	0	1	0	1	1	passed_over
+receipt	0	1	1	0	0	passed_over
+receipt	0	1	1	0	1	passed_over
+receipt	0	1	1	1	0	passed_over
+receipt	0	1	1	1	1	passed_over
+receipt	1	0	0	0	0	passed_over
+receipt	1	0	0	0	1	passed_over
+receipt	1	0	0	1	0	passed_over
+receipt	1	0	0	1	1	passed_over
+receipt	1	0	1	0	0	passed_over
+receipt	1	0	1	0	1	passed_over
+receipt	1	0	1	1	0	passed_over
+receipt	1	0	1	1	1	passed_over
+receipt	1	1	0	0	0	passed_over
+receipt	1	1	0	0	1	passed_over
+receipt	1	1	0	1	0	passed_over
+receipt	1	1	0	1	1	passed_over
+receipt	1	1	1	0	0	passed_over
+receipt	1	1	1	0	1	passed_over
+receipt	1	1	1	1	0	passed_over
+receipt	1	1	1	1	1	kept
 proof	kept	answer
 proof	0	needed
 proof	1	done

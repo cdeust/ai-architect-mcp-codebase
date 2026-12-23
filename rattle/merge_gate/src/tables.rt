@@ -287,7 +287,7 @@ impl Decision for TogetherTable {
 
     #[total]
     fn title() -> &'static str {
-        "read\tof_main\tbrings\tmain_moved\tanswer"
+        "read\tmerges\tis_mains\tis_judged\tanswer"
     }
 
     #[total]
@@ -299,9 +299,9 @@ impl Decision for TogetherTable {
     fn answer(cells: &[bool]) -> &'static str {
         step_name(together(Together {
             read: cells[0],
-            of_main: cells[1],
-            brings: cells[2],
-            main_moved: cells[3],
+            merges: cells[1],
+            is_mains: cells[2],
+            is_judged: cells[3],
         }))
     }
 }

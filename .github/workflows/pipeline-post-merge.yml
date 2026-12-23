@@ -58,7 +58,8 @@ jobs:
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.conclusion == 'success'
     # One merge at a time: each reads the rules that the one before it gave main. Without `queue: max` GitHub cancels
-    # the merge that waits when another arrives; with it, a hundred wait.
+    # the merge that waits when another arrives; with it, a hundred wait. One that it cancels past those can be started
+    # again: the resolver takes the pull request, its reviews and main as they are then (ADR-0062, point 15).
     # source: https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues
     concurrency:
       group: merge-into-main
@@ -762,7 +763,7 @@ jobs:
           CI_COMMAND: ${{ needs.contract.outputs.regression }}
         run: bash -eo pipefail -c "$CI_COMMAND"
 
-  # The proof of the decision tables, or the run of main that has made it (ADR-0062). It takes no command of ci.json: it
+  # The proof of the decision tables, or the signed record of main's (ADR-0062). It takes no command of ci.json: it
   # builds and runs programs of the commit, in a step that has no token.
   proof:
     needs: contract
@@ -771,7 +772,7 @@ jobs:
       && needs.contract.result == 'success'
     permissions:
       contents: read
-      actions: read
+      attestations: read
     uses: ./.github/workflows/rattle-proof.yml
     with:
       commit: ${{ needs.contract.outputs.tested_sha }}

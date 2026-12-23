@@ -12,7 +12,7 @@ from ci_github import PostMergeError
 
 PASS = "pass"
 HOLD = "hold_"
-# `{about}` is what the caller names: a job, the threads that are open, a commit, or why GitHub gave no answer.
+# `{about}` is what the caller names: a job, the threads that are open, files, or why there was no answer.
 WORDS = {
     ("tested_run", "run"): {
         "refuse_other_event": "source event is not pull_request",
@@ -58,13 +58,13 @@ WORDS = {
         "hold_open_thread": "merge held: {about}",
     },
     ("merge_gate", "together"): {
-        "hold_unread": "merge held: GitHub did not say what this pull request was proved with ({about}). "
+        "hold_unread": "merge held: what this pull request would give main could not be read ({about}). "
         "Run this job again, or push to the branch: the run of its new head starts the merge again",
-        "hold_other_base": "merge held: the tests and the proof ran on a merge into {about}, which main does not have. "
+        "hold_conflict": "merge held: this pull request and main as it is now conflict. "
         "Merge main into the branch: the run of its new head starts the merge again",
-        "hold_proved_apart": "merge held: this pull request and main have both changed decisions or what proves them "
-        "since {about}, the main that this one was proved with, and nobody has proved the two together. "
-        "Merge main into the branch: the run of its new head proves them and starts the merge again",
+        "hold_stale": "merge held: merged into main as it is now, this pull request gives it decisions, or files that "
+        "read, ask or prove them, which are neither those of main nor those that its run judged ({about}). "
+        "Merge main into the branch: the run of its new head judges them together and starts the merge again",
     },
 }
 
@@ -73,14 +73,18 @@ class Held(PostMergeError):
     """The merge waits, and nothing is wrong with main.
 
     The review or the Pipeline of this head is not there yet, or a newer head has its own run, or a new head has to be
-    proved with main. The run that brings the missing part wakes the resolver again (ADR-1127), so this ends green with
+    judged with main. The run that brings the missing part wakes the resolver again (ADR-1127), so this ends green with
     a notice (ADR-1128).
     """
 
 
 def step(program, section, about="", **facts):
     """Go on, or raise what the table answers."""
-    answer = decide(program, section, **facts)
+    go_on(program, section, decide(program, section, **facts), about)
+
+
+def go_on(program, section, answer, about=""):
+    """Go on, or raise what the table answered."""
     if answer != PASS:
         kind = Held if answer.startswith(HOLD) else PostMergeError
         raise kind(WORDS[program, section][answer].replace("{about}", about))

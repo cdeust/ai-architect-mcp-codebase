@@ -20,10 +20,9 @@ import ci_resolver  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
 from ci_merge_policy import Reviewed  # noqa: E402
 from ci_steps import Held  # noqa: E402
-from proved_commits import RULE, Commits  # noqa: E402
+from proved_commits import HEAD, QUIET, REPOSITORY as REPO, RULE, TABLE, Commits, changed  # noqa: E402
 
-REPO = "owner/any-repository"
-HEAD, MERGED, OTHER = "a" * 40, "c" * 40, "d" * 40
+MERGED, OTHER = "c" * 40, "d" * 40
 CHECKOUT = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 WORKFLOW = {"filename": ".github/workflows/release.yml"}
 JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
@@ -53,17 +52,19 @@ def commit(kind="minor"):
 
 
 class FakeGitHub:
-    """One repository whose pull request 7 passed its Pipeline; `files` is what it touches, and `commits` has what was
-    proved."""
+    """One repository whose pull request 7 passed its Pipeline; `files` is what it touches, and `commits` has its head
+    and main, which moves once GitHub is asked for the threads."""
+
+    token = "the token of the resolver"
 
     def __init__(self, files=(WORKFLOW,), author="dependabot[bot]", threads=(), kind="minor", commits=None, **pull):
         self.files, self.threads, self.kind, self.puts = files, threads, kind, []
-        self.commits = commits or Commits(REPO, HEAD)
+        self.commits = commits or QUIET
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "ci: bump x", "labels": [], "merged": False,
             "user": {"login": author, "type": "Bot" if author.endswith("[bot]") else "User"},
-            "head": {**side, "sha": HEAD}, "base": {**side, "ref": "main"}, **pull,
+            "head": {**side, "sha": self.commits.head}, "base": {**side, "ref": "main"}, **pull,
         }  # fmt: skip
         self.tags = {"/repos/actions/checkout/commits/v7.0.1": CHECKOUT}
         self.text = ""
@@ -71,8 +72,8 @@ class FakeGitHub:
     def records(self, path, key=None):
         if "/jobs" in path:
             return [
-                {"id": n, "run_id": 5, "run_attempt": 1, "head_sha": HEAD, "name": name, "status": "completed",
-                 "conclusion": "success"}
+                {"id": n, "run_id": 5, "run_attempt": 1, "head_sha": self.commits.head, "name": name,
+                 "status": "completed", "conclusion": "success"}
                 for n, name in enumerate(JOBS, start=1)
             ]  # fmt: skip
         if path.endswith("/commits"):
@@ -81,31 +82,42 @@ class FakeGitHub:
 
     def request(self, method, path, body=None):
         if method == "PUT":
-            self.puts.append((path, body))
-            self.pull |= {"merged": True, "merge_commit_sha": MERGED}
-            return {"merged": True, "sha": MERGED}
+            return self.merge(path, body)
         if path == "/graphql":
+            self.commits.move()
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": list(self.threads)}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
         if path.endswith("/contents/ci.json"):
             listed = json.dumps({"low_risk_files": ["Cargo.lock", "Cargo.toml"]}).encode()
             return {"encoding": "base64", "content": base64.b64encode(listed).decode()}
         if "/actions/runs/" in path:
-            return pipeline(referenced_workflows=self.commits.kept)
+            return pipeline(head_sha=self.commits.head, referenced_workflows=self.commits.kept)
         if path.endswith("/pulls/7"):
             return self.pull
         if path in self.tags:
             return {"sha": self.tags[path]}
-        return self.commits.request(method, path)
+        raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
+
+    def merge(self, path, body):
+        self.puts.append((path, body))
+        self.pull |= {"merged": True, "merge_commit_sha": MERGED}
+        return {"merged": True, "sha": MERGED}
 
     def diff(self, path):
         return self.text
 
 
-EVENT = {"repository": {"full_name": REPO}, "workflow_run": pipeline()}
+def event_of(commits):
+    return {"repository": {"full_name": REPO}, "workflow_run": pipeline(head_sha=commits.head)}
+
+
+EVENT = event_of(QUIET)
 
 
 class AdmissionTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(QUIET.served())
+
     def head(self, api):
         return review.admit(EVENT, REPO, api).get("head")
 
@@ -129,10 +141,12 @@ class AdmissionTests(unittest.TestCase):
             FakeGitHub(labels=[{"name": "hold"}]),
             FakeGitHub(draft=True),
             FakeGitHub(head=moved),
-            FakeGitHub(commits=Commits(REPO, HEAD, brings=[RULE], main=[[RULE]])),
         ):
             with self.assertRaises(PostMergeError):
                 review.admit(EVENT, REPO, api)
+        apart = Commits(brings=changed(RULE, by="the pull request"), since=[changed(TABLE)])
+        with apart.served(), self.assertRaisesRegex(Held, "neither those of main"):
+            review.admit(event_of(apart), REPO, FakeGitHub(commits=apart))
 
     def test_a_pipeline_that_did_not_pass_admits_nothing(self):
         failed = {**EVENT, "workflow_run": pipeline(conclusion="failure")}
@@ -141,6 +155,9 @@ class AdmissionTests(unittest.TestCase):
 
 
 class VerdictTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(QUIET.served())
+
     def merge(self, reviewed, api=None):
         api = api or FakeGitHub()
         return ci_resolver.resolve(EVENT, REPO, api, reviewed), api

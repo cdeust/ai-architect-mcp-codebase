@@ -1,65 +1,104 @@
-"""What GitHub says of the commits that a merge is about, for the tests of the resolver (ADR-0062)."""
+"""The commits that a merge is about, in a repository of git that stands for GitHub, for the tests of the resolver.
 
-import hashlib
+The resolver fetches them and makes the merge as it does on GitHub (scripts/ci_git.py, ADR-0062). Only the server is
+another one: a folder that git reaches by `file://`.
+"""
+
+import contextlib
+import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
+from unittest import mock
+import weakref
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ci_github import PostMergeError  # noqa: E402
-from played_proof import lists_of  # noqa: E402
-from proof_inputs import WORKFLOW  # noqa: E402
+from proof_inputs import LIST, WORKFLOW  # noqa: E402
 
+REPOSITORY = "owner/any-repository"
 RULE, OTHER_RULE, TABLE = "rattle/first/src/main.rt", "rattle/second/src/main.rt", "scripts/decisions/first.tsv"
-SERVER_TABLE, PINS, CODE = "src/decisions/second.tsv", "scripts/rattle-tools.json", "src/lib.rs"
-FILES = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, CODE)
-BASE, TESTED = "0" * 39 + "b", "0" * 39 + "e"
+SERVER_TABLE, PINS, READER = "src/decisions/second.tsv", "scripts/rattle-tools.json", "scripts/ci_steps.py"
+CODE, PAGE = "src/lib.rs", "docs/page.md"
+HELD = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, CODE, PAGE)
+LISTED = sorted((WORKFLOW, "rattle", "scripts/decisions", "src/decisions", PINS, READER))
+# Each has lines enough for git to know it again when it is moved and changed.
+TEXT = "".join(f"line {number}\n" for number in range(10))
+FILES = {path: f"{path}\n{TEXT}" for path in HELD} | {LIST: json.dumps(LISTED)}
 
 
-def digest(text):
-    return hashlib.sha1(text.encode()).hexdigest()
+def git(folder, *arguments, given=None):
+    environment = {"PATH": os.environ["PATH"], "HOME": str(folder), "GIT_CONFIG_NOSYSTEM": "1"}
+    environment |= {f"GIT_{who}_{what}": "a" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+    # The same commits each time.
+    environment |= {f"GIT_{who}_DATE": "1700000000 +0000" for who in ("AUTHOR", "COMMITTER")}
+    command = ["git", *arguments]
+    done = subprocess.run(command, cwd=folder, env=environment, input=given, capture_output=True, check=True)
+    return done.stdout.decode().strip()
 
 
-def rows_of(files):
-    """The rows that GitHub gives for these files: their folders as well."""
-    rows = [{"path": path, "mode": "100644", "type": "blob", "sha": digest(text)} for path, text in files.items()]
-    for folder in sorted({str(it) for path in files for it in Path(path).parents if str(it) != "."}):
-        below = sorted((path, text) for path, text in files.items() if path.startswith(f"{folder}/"))
-        rows.append({"path": folder, "mode": "040000", "type": "tree", "sha": digest(repr(below))})
-    return rows
+def changed(*paths, by="main"):
+    """These files with one line of their own, by whoever changed them."""
+    return {path: f"changed by {by}\n{TEXT}" for path in paths}
 
 
 class Commits:
-    """The base of a proof, the commit that it proved, and main as each reading finds it.
+    """Main, a pull request into it, and the commit that the run of its head judged.
 
-    `brings` names the files that the pull request changes, and each of `main` those that main has changed since then.
-    The last of them is where main stays. `deep` and `wide` cut the lists as `lists_of` does. An answer in `instead`
-    takes the place of the one to a path that begins so: an error is raised.
+    The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, None for a
+    file that it removes. Main takes each of `before`, and then the run judges the merge. Main takes the first of
+    `since` before the resolver reads it, and the next ones each time that it moves.
     """
 
-    def __init__(self, repository, head, brings=(), main=((),), deep=(), wide=()):
-        self.prefix, self.asked, self.instead = f"/repos/{repository}/", [], {}
-        first = dict.fromkeys(FILES, "first")
-        self.moves = [f"{number:040x}" if changed else BASE for number, changed in enumerate(main, start=1)]
-        held = {BASE: first, TESTED: first | dict.fromkeys(brings, "of the pull request")}
-        held |= {tip: first | dict.fromkeys(changed, "of main") for tip, changed in zip(self.moves, main) if changed}
-        self.said = {f"git/commits/{TESTED}": {"parents": [{"sha": BASE}, {"sha": head}]}}
-        for tip in self.moves:
-            self.said[f"compare/{BASE}...{tip}?per_page=1&page=2"] = {"behind_by": 0}
-        for commit, files in held.items():
-            self.said |= lists_of(rows_of(files), commit, deep, wide)
-        self.kept = [{"path": f"{repository}/{WORKFLOW}@{TESTED}", "sha": TESTED, "ref": "refs/pull/7/merge"}]
+    def __init__(self, brings=(), before=(), since=()):
+        folder = tempfile.mkdtemp()
+        weakref.finalize(self, shutil.rmtree, folder, ignore_errors=True)
+        self.server, self.bare = f"file://{folder}", Path(folder) / REPOSITORY
+        self.bare.mkdir(parents=True)
+        git(self.bare, "init", "--quiet", "--bare", "--initial-branch=main")
+        for name in ("allowFilter", "allowAnySHA1InWant"):
+            git(self.bare, "config", f"uploadpack.{name}", "true")
+        self.commit("main", FILES)
+        self.head = self.commit("of-the-pull-request", brings)
+        for changes in before:
+            self.commit("main", changes)
+        self.judged, self.later = self.merge("main", self.head), list(since)
+        self.kept = [{"path": f"{REPOSITORY}/{WORKFLOW}@{self.judged}", "sha": self.judged}]
+        self.move()
 
-    def request(self, method, path):
-        """The answer of GitHub, or its refusal of what it does not have."""
-        asked = path.removeprefix(self.prefix)
-        self.asked.append(asked)
-        other = next((answer for start, answer in self.instead.items() if asked.startswith(start)), None)
-        if isinstance(other, Exception):
-            raise other
-        if other is not None:
-            return other
-        if asked == "git/ref/heads/main":
-            return {"object": {"sha": self.moves.pop(0) if len(self.moves) > 1 else self.moves[0]}}
-        if asked not in self.said:
-            raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
-        return self.said[asked]
+    def commit(self, branch, changes):
+        """One more commit of a branch, with these changes. A new branch leaves main where main is."""
+        # Its message tells it from one of the other branch with the same changes, which would be the same commit.
+        said = [f"commit refs/heads/{branch}\ncommitter a <a> 1700000000 +0000\ndata {len(branch)}\n{branch}\n"]
+        there = git(self.bare, "for-each-ref", "--format=%(refname)").split()
+        parent = f"refs/heads/{branch}" if f"refs/heads/{branch}" in there else "refs/heads/main"
+        said += [f"from {parent}^0\n"] if parent in there else []
+        for path, text in dict(changes).items():
+            size = len((text or "").encode())
+            said.append(f"D {path}\n" if text is None else f"M 100644 inline {path}\ndata {size}\n{text}\n")
+        git(self.bare, "fast-import", "--quiet", given="".join(said).encode())
+        return git(self.bare, "rev-parse", branch)
+
+    def merge(self, *parents):
+        """The merge of these commits, as GitHub makes it for a pull request, which no branch has."""
+        tree = git(self.bare, "merge-tree", "--write-tree", *parents)
+        named = [word for parent in parents for word in ("-p", git(self.bare, "rev-parse", parent))]
+        return git(self.bare, "commit-tree", tree, *named, "-m", "Merge")
+
+    def move(self):
+        """Main takes what comes next, if anything does."""
+        if self.later:
+            self.commit("main", self.later.pop(0))
+
+    @contextlib.contextmanager
+    def served(self):
+        """Where these commits are GitHub's."""
+        with mock.patch.dict(os.environ, {"GITHUB_SERVER_URL": self.server}):
+            yield self
+
+
+# A pull request that touches no decision, into a main that stays.
+QUIET = Commits(brings=changed(CODE, by="the pull request"))
+HEAD = QUIET.head

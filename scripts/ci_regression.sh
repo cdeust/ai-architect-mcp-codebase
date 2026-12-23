@@ -26,6 +26,8 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
   python3 -m unittest discover -s scripts/tests -p test_proof_record.py
+  python3 -m unittest discover -s scripts/tests -p test_rattle_workflows.py
+  python3 -m unittest discover -s scripts/tests -p test_decision_surface.py
   python3 -m unittest discover -s scripts/tests -p test_rattle_toolchain.py
   python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
   python3 -m unittest discover -s scripts/tests -p test_tested_binary.py
