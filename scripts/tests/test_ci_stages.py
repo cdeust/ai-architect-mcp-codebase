@@ -269,9 +269,10 @@ class E2eStageTests(unittest.TestCase):
 
     def test_the_benchmark_scores_the_binary_that_the_stage_built_on_every_corpus(self):
         # Without `--binary` the harness builds a server of its own first (benches/README.md).
-        runs = [call for call in E2E if call.startswith("cargo run ")]
-        self.assertEqual(runs, [f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]"])
-        self.assertLess(E2E.index("cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]"), E2E.index(runs[0]))
+        scores = f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]"
+        self.assertEqual([call for call in E2E if call.startswith("cargo run ")], [scores])
+        built = E2E.index("cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]")
+        self.assertLess(built, E2E.index(scores))
 
     def test_compile_makes_the_calls_of_the_stage_that_compile_and_no_other(self):
         # What the build cache of this job holds (test_ci_build_cache.py).

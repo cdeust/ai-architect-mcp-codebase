@@ -52,7 +52,8 @@ class ActionUpdatesTests(Resolved):
         both = workflow(UPDATE, pin("actions/cache/save", NEW, "v6.2.0"))
         self.merges(**self.of({REVIEW: both, GATE: both, "docs/adr/a.md": "Why.\n"}))
         said = self.printed.getvalue()
-        self.assertRegex(said, "was judged, by the judges of main's [0-9a-f]{40}, but for the actions that it updates\n")
+        but = "but for the actions that it updates"
+        self.assertRegex(said, f"was judged, by the judges of main's [0-9a-f]{{40}}, {but}\n")
         self.assertIn(f"{LATER}actions/checkout v7.0.2, {NEW}\n", said)
         self.assertIn(f"{LATER}actions/cache/save v6.2.0, {NEW}\n", said)
 

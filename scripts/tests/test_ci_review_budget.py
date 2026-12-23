@@ -214,7 +214,8 @@ class BudgetTests(unittest.TestCase):
                 rule = mock.patch.object(self.ns, "_is_low_risk", lambda *given: asked.append(given) or low)
                 with self.subTest(file=file, low=low), rule:
                     out = self.budget(FakeGitHub([updates()]), file)
-                    self.assertEqual((out["skip"], out["why"]), ("true", "merges unread") if low else ("false", "review"))
+                    expected = ("true", "merges unread") if low else ("false", "review")
+                    self.assertEqual((out["skip"], out["why"]), expected)
                     (facts, repo, _, _), = asked
                     user = {"login": "dependabot[bot]", "type": "Bot"}
                     self.assertEqual((facts, repo), ({"number": 7, "user": user}, "o/r"))

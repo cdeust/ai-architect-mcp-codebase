@@ -131,7 +131,8 @@ class TheScript(unittest.TestCase):
         return run_main("ci_cache.sh", *arguments, cwd=self.root, **variables)
 
     def test_each_job_of_the_matrix_is_filled_by_its_own_commands(self):
-        self.assertEqual(set(self.CALLS), set(document("build-cache.yml")["jobs"]["write"]["strategy"]["matrix"]["job"]))
+        matrix = document("build-cache.yml")["jobs"]["write"]["strategy"]["matrix"]
+        self.assertEqual(set(self.CALLS), set(matrix["job"]))
         stages = json.loads((ROOT / "ci.json").read_text(encoding="utf-8"))
         # The stages call these scripts: what is cached is what they compile.
         self.assertEqual((stages["unit"], stages["e2e"]), ("bash scripts/ci_unit.sh", "bash scripts/ci_e2e.sh"))

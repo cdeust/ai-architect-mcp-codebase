@@ -1,9 +1,9 @@
 # shellcheck shell=bash
-# The revisions of this repository that the corpora of benches/ are read at. Sourced by ci_unit.sh, whose tests check the
-# labels against them, and by ci_e2e.sh, which scores the server on them. Both start at the top of the checkout.
+# The revisions of this repository that the corpora of benches/ are read at. Sourced by ci_unit.sh, whose tests check
+# the labels against them, and by ci_e2e.sh, which scores the server on them. Both start at the top of the checkout.
 
-# A checkout holds the tested commit alone, so what a corpus names is fetched, by its commit. Without it the test and the
-# benchmark fail (ADR-0066).
+# A checkout holds the tested commit alone, so what a corpus names is fetched, by its commit. Without it the test and
+# the benchmark fail (ADR-0066).
 pinned_corpora() {
   local revision
   sed -n 's/^git_rev = "\([0-9a-f]\{40\}\)"$/\1/p' benches/corpora/*/corpus.toml | sort -u | while read -r revision; do

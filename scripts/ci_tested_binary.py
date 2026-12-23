@@ -15,8 +15,8 @@ its retention):
 
 Which file is taken is a proved decision (rattle/main_evidence, ADR-0064); its table is read here.
 
-It writes `found=true` or `found=false` to GITHUB_OUTPUT, and to the step summary the run that built the file or why there
-is none. release.yml goes on to start, package and attest the file, as it does one it has built.
+It writes `found=true` or `found=false` to GITHUB_OUTPUT, and to the step summary the run that built the file or why
+there is none. release.yml goes on to start, package and attest the file, as it does one it has built.
 
 Sources: https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/artifacts#download-an-artifact
@@ -128,7 +128,8 @@ def main(runner: str, place: str, gh: Gh = gh_api) -> int:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(content)
         destination.chmod(0o755)
-        line = f"{runner}: the binary that {origin} built and tested for {commit}, SHA-256 {hashlib.sha256(content).hexdigest()}."
+        digest = hashlib.sha256(content).hexdigest()
+        line = f"{runner}: the binary that {origin} built and tested for {commit}, SHA-256 {digest}."
     print(line)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"found={str(found).lower()}\n")

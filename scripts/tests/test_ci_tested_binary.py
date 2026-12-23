@@ -159,7 +159,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("actions: read", build)
         for step in build.split("      - name: ")[1:]:
             compiles = "cargo build" in step or "apt-get install" in step or "rust-toolchain@" in step
-            self.assertEqual("steps.tested.outputs.found == 'false'" in step.split("run:")[0], compiles or "SHIM" in step, step)
+            asks = "steps.tested.outputs.found == 'false'" in step.split("run:")[0]
+            self.assertEqual(asks, compiles or "SHIM" in step, step)
 
 
 if __name__ == "__main__":
