@@ -33,7 +33,9 @@ exploit is now rejected.
 | Git argument injection | `validate_git_ref` rejects `--`, newlines and NUL, and a `--` separator precedes refs |
 | Arbitrary binary execution through `lsp_command` | Allowlist of bare names: `rust-analyzer`, `pyright`, `pyright-langserver`, `typescript-language-server` |
 | Symlink traversal | `fs::symlink_metadata` plus a maximum walk depth |
-| Resource exhaustion | `MAX_FILES = 100_000`, `MAX_FILE_BYTES` = 10 MiB, `MAX_TOTAL_BYTES` = 2 GiB, `MAX_DEPTH = 64` |
+| Resource exhaustion | One file at a time: a file past `MAX_PARSE_BYTES` keeps its node and is named in the coverage report, not read; a directory deeper than `MAX_DEPTH = 64` is named, not entered. The number of files and their total size have no bound: the operator chose the repository, and the work follows its size (ADR-0061) |
+| Decompression bomb in a committed artifact | `AP_ARTIFACT_MAX_BYTES` (4 GiB unless the operator sets it) bounds what `graph.zst` may expand to; past it the import is refused by name and the index is built from the sources |
+| Forged file manifest in a committed artifact | An import whose manifest names a file that its own graph does not hold is refused (ADR-0061) |
 | Pathological parser input | A 5-second parse deadline per file (`PARSE_TIMEOUT_MICROS`) and `MAX_PARSE_BYTES` = 1 MiB |
 | Writes through `query_graph` | Two layers over disjoint statement families, described below |
 | Deleting outside a graph directory | `validate_graph_path_safe()` runs before any `remove_dir_all` |

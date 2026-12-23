@@ -35,17 +35,18 @@ pub(super) const MEMBEROF_LABELS: &[&str] = &[
 /// stable order, and a caller reads the mapping by pages.
 pub fn collect_cluster_memberships(store: &GraphStore) -> Result<Vec<ClusterMembership>, String> {
     let mut entries: Vec<ClusterMembership> = Vec::new();
+    let written = store.existing_rel_tables()?;
     for label in MEMBEROF_LABELS {
         let rel = format!("MemberOf_{label}_Community");
+        // A graph older than a label has no table for it. A table that cannot be read is an error, not no member.
+        if !written.contains(&rel) {
+            continue;
+        }
         let cypher = format!(
             "MATCH (n:{label})-[:{rel}]->(c:Community) \
              RETURN n.qualified_name, c.id"
         );
-        let qr = match store.execute_query(&cypher) {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-        for row in qr.rows {
+        for row in store.execute_query(&cypher)?.rows {
             if row.len() < 2 {
                 continue;
             }

@@ -84,7 +84,7 @@ and packages, and the word `JavaScript`.
 
 ## Reproduction
 
-Run `cargo test --locked --test intent_selection --test stage4_integration`.
+Run `cargo test --locked --test suite -- intent_selection:: stage4_integration::`.
 The fixtures establish expected source identities independently of retrieval,
 including a nested external call, more homonyms than the scorer returns,
 a missing file, an unresolved API, repeated mentions and a long prefix.

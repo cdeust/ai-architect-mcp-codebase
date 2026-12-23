@@ -56,6 +56,12 @@ A fill that fails (no git diff and no bundled manifest) falls back to a full
 index, and so does an import failure. Both are logged to stderr and reported
 in a `bootstrap_skipped` note; neither leaves a silent partial graph.
 
+`AP_ARTIFACT_MAX_BYTES` bounds what `graph.zst` may expand to, in bytes: a few
+kilobytes of zstd can fill a disk, and the file comes from the repository. The
+default is 4 GiB. A sidecar in the archive (the file manifest, the coverage
+report) may take 1/64 of it. An artifact past the bound is not imported; the
+message names the variable, and the index is built from the sources.
+
 ## Excluding directories from the walk
 
 Issue #249. `index_codebase` and `analyze_codebase` both accept
@@ -119,9 +125,9 @@ import: on a fresh clone, bootstrap runs before the full-index decision.
 
 Every LadybugDB `Database` this crate opens reserves virtual address space up
 front, sized by `max_db_size`. lbug's own default (`SystemConfig::default()`)
-is `1 << 43` bytes, 8 TiB per instance. With `graph_cache`'s
-`MAX_CACHED_GRAPHS = 8` entries live in the read-path cache at once, the worst
-case is 64 TiB of reservation (issue #25). `system_config()` in
+is `1 << 43` bytes, 8 TiB per instance, for each graph open at once (issue
+#25). The read-path cache keeps 8 graphs open and closes the oldest unused ones
+past that; when a request uses more, it opens more. `system_config()` in
 `src/graph_store/config.rs` is the single point every
 `GraphStore::open_or_create` call goes through, with this precedence:
 

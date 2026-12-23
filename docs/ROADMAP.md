@@ -28,12 +28,12 @@ fidelity work outranks new languages and new tools.
 
 ## 2. Structure: finish the size-cap split
 
-`src/main.rs` (~6500 lines) and `src/graph_store.rs` are far over this
-project's own 500-line file cap. The split is tracked as an epic
-([#151](https://github.com/cdeust/ai-architect-mcp-codebase/issues/151)) and is a
-prerequisite for most other work in this list, because a 6500-line composition
-root is where changes go to become risky. Behaviour-preserving, proven by the
-existing suite passing unchanged.
+The composition root and the graph store are split (`src/server.rs` and its
+handlers, `src/graph_store/`). Some files are still over this project's own
+500-line file cap, `src/parser/spec/ts_receiver.rs` and `src/git_diff.rs` first.
+The split is tracked as an epic
+([#151](https://github.com/cdeust/ai-architect-mcp-codebase/issues/151)).
+Behaviour-preserving, proven by the existing suite passing unchanged.
 
 ## 3. Supply chain: make the assurance real, not just wired
 

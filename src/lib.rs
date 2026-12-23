@@ -55,6 +55,7 @@ mod tool_profile;
 
 mod analyze_handlers;
 mod brief_handlers;
+mod context_handlers;
 mod doc_claims_handlers;
 mod finding_extract;
 mod finding_index;
@@ -77,6 +78,7 @@ mod wiki_handlers;
 
 pub(crate) use analyze_handlers::*;
 pub(crate) use brief_handlers::run_build_codebase_brief;
+pub(crate) use context_handlers::*;
 pub(crate) use doc_claims_handlers::*;
 pub(crate) use finding_extract::*;
 pub(crate) use finding_refine::*;

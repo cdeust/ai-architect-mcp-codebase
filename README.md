@@ -589,7 +589,7 @@ cargo clippy --all-targets -- -D warnings             # zero warnings, enforced 
 python3 scripts/check_doc_claims.py                   # README numbers against their sources
 ```
 
-CI also measures line coverage with `cargo llvm-cov` (80% floor) and checks the
+CI also measures line coverage with `cargo llvm-cov` (90% floor) and checks the
 coverage and test-count badges above against that run. Contributions need a
 DCO sign-off (`git commit -s`); [CONTRIBUTING.md](CONTRIBUTING.md) has the
 layer rules and coding standards, and

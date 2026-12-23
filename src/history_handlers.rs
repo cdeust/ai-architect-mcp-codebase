@@ -456,29 +456,24 @@ pub(crate) fn bootstrap_import_and_fill(
 }
 
 /// Mines git temporal coupling into the graph at `graph_dir` (issue #58) and
-/// returns a JSON summary, or `Value::Null` when there is nothing to report (not
-/// a git tree, or a best-effort failure — never fatal to the index). `Full`
-/// re-mines the window; `Incremental` extends the sidecar aggregates with new
-/// commits. `output_dir` holds the `cochange.json` sidecar.
+/// returns a JSON summary: `null` outside a git tree, `{mode, error}` when the
+/// mining failed, which never fails the index. `Full` re-mines the window;
+/// `Incremental` extends the sidecar aggregates with new commits. `output_dir`
+/// holds the `cochange.json` sidecar.
 pub(crate) fn run_cochange(
     graph_dir: &Path,
     codebase: &Path,
     output_dir: &Path,
     mode: cochange::Mode,
 ) -> Value {
-    let store = match graph_store::GraphStore::open_or_create(graph_dir) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("[ap] cochange: open graph failed: {e}");
-            return Value::Null;
-        }
-    };
     let prior = if mode == cochange::Mode::Incremental {
         cochange::load_state(&cochange::state_path(output_dir))
     } else {
         None
     };
-    match cochange::mine(&store, codebase, output_dir, mode, prior) {
+    let mined = graph_store::GraphStore::open_or_create(graph_dir)
+        .and_then(|store| cochange::mine(&store, codebase, output_dir, mode, prior));
+    match mined {
         Ok(Some(mr)) => json!({
             "mode": mr.mode,
             "commits_scanned": mr.commits_scanned,
@@ -490,7 +485,7 @@ pub(crate) fn run_cochange(
         Ok(None) => Value::Null, // not a git working tree
         Err(e) => {
             eprintln!("[ap] cochange mining failed (index succeeded): {e}");
-            Value::Null
+            json!({"mode": mode.name(), "error": e})
         }
     }
 }

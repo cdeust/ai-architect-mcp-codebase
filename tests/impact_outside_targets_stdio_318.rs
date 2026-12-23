@@ -7,7 +7,7 @@
 //!
 //! `#[ignore]`d because it needs rust-analyzer and cargo on PATH (the language
 //! server is what attributes a site outside the compiled targets); run with
-//! `cargo test --test impact_outside_targets_stdio_318 -- --ignored`.
+//! `cargo test --test suite impact_outside_targets_stdio_318:: -- --ignored`.
 use ai_architect_mcp::lsp_client::is_command_available;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};

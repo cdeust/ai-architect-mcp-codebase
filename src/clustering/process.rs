@@ -116,7 +116,7 @@ const ENTRY_RULES: &[EntryRule] = &[
     // classes and result wrappers match the same shape.
     // source: Jetpack Compose naming convention — Composables are nouns.
     EntryRule {
-        predicate: "f.name =~ '^[A-Z][a-zA-Z0-9]{1,40}$' AND f.visibility IN ['public', 'pub']",
+        predicate: "f.name =~ '^[A-Z][a-zA-Z0-9]+$' AND f.visibility IN ['public', 'pub']",
         kind: "composable_candidate",
         confidence: 0.5,
     },
@@ -246,17 +246,14 @@ fn detect_lib_entries(store: &GraphStore, entries: &mut Vec<EntryPoint>) -> Resu
         // Bug 7 fix — accept any of the 10 supported source extensions,
         // not just .rs.
         if segments.len() == 2 && ends_with_any(segments[0], LIB_ENTRY_FILE_EXTENSIONS) {
-            let already = entries.iter().any(|e| e.id == row[0]);
-            if !already {
-                entries.push(EntryPoint {
-                    id: row[0].clone(),
-                    label: "Function".into(),
-                    name: row[1].clone(),
-                    qualified_name: qn.clone(),
-                    kind: "lib_entry".into(),
-                    confidence: 0.6,
-                });
-            }
+            entries.push(EntryPoint {
+                id: row[0].clone(),
+                label: "Function".into(),
+                name: row[1].clone(),
+                qualified_name: qn.clone(),
+                kind: "lib_entry".into(),
+                confidence: 0.6,
+            });
         }
     }
     Ok(())
@@ -321,11 +318,7 @@ fn bfs_from_entry(
 fn build_call_target_labels(store: &GraphStore) -> Result<HashMap<String, String>, String> {
     let mut map = HashMap::new();
     for label in &["Function", "Method"] {
-        let cypher = format!("MATCH (n:{label}) RETURN n.id");
-        let qr = match store.execute_query(&cypher) {
-            Ok(q) => q,
-            Err(_) => continue,
-        };
+        let qr = store.execute_query(&format!("MATCH (n:{label}) RETURN n.id"))?;
         for row in &qr.rows {
             if !row.is_empty() {
                 map.insert(row[0].clone(), label.to_string());
@@ -345,10 +338,7 @@ fn collect_call_edges(store: &GraphStore) -> Result<HashMap<String, Vec<String>>
     ];
     for &(rel, from_label, to_label) in call_rels {
         let cypher = format!("MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) RETURN a.id, b.id");
-        let qr = match store.execute_query(&cypher) {
-            Ok(q) => q,
-            Err(_) => continue,
-        };
+        let qr = store.execute_query(&cypher)?;
         for row in &qr.rows {
             if row.len() >= 2 {
                 edges
@@ -414,3 +404,7 @@ pub fn get_processes(store: &GraphStore) -> Result<Vec<ProcessInfo>, String> {
     }
     Ok(result)
 }
+
+#[cfg(test)]
+#[path = "process_scale_tests.rs"]
+mod scale_tests;

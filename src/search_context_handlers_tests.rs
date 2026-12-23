@@ -11,6 +11,7 @@
 //! comes back for each projection, and that opt-in sections stay absent when
 //! nobody asked for them.
 use super::*;
+use crate::context_handlers::*;
 use crate::indexer;
 use std::fs;
 use std::path::PathBuf;
