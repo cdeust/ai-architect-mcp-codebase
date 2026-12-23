@@ -5,8 +5,9 @@ pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.merge_gate.types use
     Blocked, Change, Comment, Counts, FromAComment, FromThisRun, LabelHolds, Needs, NoReview,
-    NoVerdict, NotOpen, Nothing, OpenThread, OtherHead, OwnReview, Pass, PassedOver, PostedReview,
-    Readiness, ReviewRun, Settlement, Step, Thread, TitleHolds, Weight
+    NoVerdict, NotOpen, Nothing, OpenThread, OtherBase, OtherHead, OwnReview, Pass, PassedOver,
+    PostedReview, ProvedApart, Readiness, ReviewRun, Settlement, Step, Thread, TitleHolds, Together,
+    Unread, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -41,6 +42,14 @@ thread it =
 abbrev pub settlement : Settlement → Step
 settlement it = cond it.some_open_thread OpenThread Pass
 
+-- When main has what the run was proved with, the merge gives main what the run proved. When the pull request changes
+-- none of it, it leaves main what main has. Otherwise it gives a third set, which nobody proved.
+abbrev pub together : Together → Step
+together it =
+    cond it.read
+      (cond it.of_main (cond it.brings (cond it.main_moved ProvedApart Pass) Pass) OtherBase)
+      Unread
+
 -- ---- What an answer amounts to
 
 abbrev pub passes : Step → Bool
@@ -54,6 +63,9 @@ passes it = elim it [
   | NoVerdict ↦ false
   | Blocked ↦ false
   | OpenThread ↦ false
+  | Unread ↦ false
+  | OtherBase ↦ false
+  | ProvedApart ↦ false
   ]
 
 -- A part that is not there yet, and not something that is wrong.
@@ -68,6 +80,9 @@ waits it = elim it [
   | NoVerdict ↦ true
   | Blocked ↦ true
   | OpenThread ↦ true
+  | Unread ↦ true
+  | OtherBase ↦ true
+  | ProvedApart ↦ true
   ]
 
 abbrev pub counts : Weight → Bool
@@ -92,12 +107,14 @@ is_open_thread it = counts (thread it)
 
 pub record Candidate : Type 0 where
   pub readiness : Readiness
+  pub at_first : Together
   pub change : Change
   pub own : OwnReview
   pub reviews : List ReviewRun
   pub comments : List Comment
   pub latest_approves : Bool
   pub threads : List Thread
+  pub at_last : Together
 
 abbrev pub posted_of : Candidate → PostedReview
 posted_of it = record {
@@ -121,7 +138,9 @@ findings_of it =
 abbrev pub merges : Candidate → Bool
 merges it =
     both (passes (readiness it.readiness))
-      (both (passes (review_of it)) (passes (findings_of it)))
+      (both (passes (together it.at_first))
+        (both (passes (review_of it))
+          (both (passes (findings_of it)) (passes (together it.at_last)))))
 
 -- ---- The table
 
@@ -135,6 +154,9 @@ step_name NoReview = ascii "hold_no_review"
 step_name NoVerdict = ascii "hold_no_verdict"
 step_name Blocked = ascii "hold_blocked"
 step_name OpenThread = ascii "hold_open_thread"
+step_name Unread = ascii "hold_unread"
+step_name OtherBase = ascii "hold_other_base"
+step_name ProvedApart = ascii "hold_proved_apart"
 
 abbrev pub needs_name : Needs → List ℕ
 needs_name Nothing = ascii "nothing"
@@ -313,8 +335,30 @@ settlement_section = record {
   answer = settlement_answer;
 }
 
+abbrev pub together_cells : Together → List Bool
+together_cells it = [ it.read, it.of_main, it.brings, it.main_moved ]
+
+abbrev pub together_of : (cells : List Bool) → Together
+together_of cells = record {
+  read = get_or cells 0 false;
+  of_main = get_or cells 1 false;
+  brings = get_or cells 2 false;
+  main_moved = get_or cells 3 false;
+}
+
+abbrev pub together_answer : (cells : List Bool) → List ℕ
+together_answer cells = step_name (together (together_of cells))
+
+abbrev pub together_section : Section
+together_section = record {
+  name = ascii "together\t";
+  title = ascii "read\tof_main\tbrings\tmain_moved\tanswer";
+  columns = 4;
+  answer = together_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
       [ readiness_section, needs_section, own_review_section, review_run_section, comment_section,
-        posted_review_section, thread_section, settlement_section ]
+        posted_review_section, thread_section, settlement_section, together_section ]

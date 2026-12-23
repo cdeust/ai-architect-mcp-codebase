@@ -107,6 +107,24 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
     turn comes, and `queue: max` keeps those that wait: without it GitHub cancels all but the last
     ([changelog, 7 May 2026](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues)).
     A hundred can wait. That bound is GitHub's, and a run that it cancels can be started again.
+16. **Two changes that nobody proved together do not merge.** GitHub pins the head of a merge and
+    not its base. Two pull requests that each change an input of the proof could each be proved with
+    the `main` of before and both merge: `main` then had a set that nobody proved. The resolver now
+    compares the inputs, by the digests of point 8, of three commits: the one that the run proved,
+    the `main` that it was made with, and `main` now. If both sides changed an input, the merge
+    waits. If one side did, it goes on, however far `main` has moved: what it gives `main` is then
+    what the run proved, or what `main` has already. The question comes before the review is read,
+    so that a merge that waits costs none, and again just before the merge, when `main` can have
+    moved. The rule is the section `together` of `rattle/merge_gate` (ADR-0064). A merge that waits
+    ends green, and its notice says what starts it again: `main` merged into the branch, whose new
+    run proves the two together. It is the second exception to rule 4 of `docs/agent-guidance.md`.
+17. **What the run proved is GitHub's word, not the run's.** GitHub keeps with a run the commit that
+    it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
+    `./`, so from the commit that it tests: the merge that GitHub made of the head into the base. The
+    first parent of that commit is the base that was proved, and the second has to be the tested
+    head. Nothing that runs in the Pipeline can write this. If GitHub names no such commit, or two,
+    or does not answer, the merge waits and the notice gives the cause. A run that was made with
+    another branch than `main` waits too: its base is no commit of `main`.
 
 ### What was not chosen
 
@@ -142,6 +160,19 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
 - **A review of the claim in place of its digest.** A claim that is too wide looks like one that
   is right. The digest moves the question to one line of `scripts/proof_inputs.py`, which no new
   program touches.
+- **A branch that has to be up to date with `main` before it merges.** Each merge would make every
+  other pull request late, and start its tests again: with n of them open, some n²/2 runs, nearly
+  all for changes that have nothing to do with each other. Only two changes of the inputs wait here.
+- **The merge queue of GitHub.** It tests each merge with the ones before it. GitHub gives it to the
+  repositories of an organization
+  ([GitHub's documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)),
+  and this one belongs to a person.
+- **A proof in the job of the resolver, of `main` with the pull request.** It would take the time of
+  a whole proof in the one group where every merge waits its turn.
+- **The base from the event or from the pull request.** It is the base as it was when the event was
+  sent or as it is now, not the one that the run was made with.
+- **An artifact or an output that names the base.** Any step of the run can leave an artifact, and a
+  step that runs code of the pull request is one of them. An output of a job stays in its run.
 - **An `IN` list for the names.** On the graph of architect-os, with its 4,579 functions, a
   match with `IN` took 96 ms for 1,000 names and 1,463 ms for 20,000. Joined with `UNWIND`
   it took 67 ms and 804 ms, nearly all of it to parse the list.
@@ -168,6 +199,7 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
 | `dead_symbol` | Proved, any number of symbols | `dead_symbol`: `dead_has_no_use`, `no_use_is_dead`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
 | `god_node` | Proved, any number of symbols | `god_node`: `new_is_beyond_and_had_none`, `beyond_and_had_none_is_new`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
 | The tally and the sums | Proved | contracts of `over_limit`, `measure`, `compare` |
+| What a merge gives `main` was proved | Proved, from what GitHub says of three commits | `merge_gate`: `merged_is_proved_or_mains`, `both_is_apart`, `apart_is_both`, `one_side_goes_on`, `unread_waits`, `of_another_branch_waits` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 
 No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
@@ -186,6 +218,10 @@ not decisions, and are not proved:
   the nodes of tree-sitter and rows of the graph store, and Rattle proves only code whose
   types it has a specification for. To copy the items into a type of its own first takes one
   more loop of the same kind.
+- **The moment between the last reading of `main` and the merge.** GitHub takes the head as a
+  condition of a merge and nothing about the base. The merges of the resolver come one after the
+  other (point 15), so only a person who merges by hand in that second can cross it. A merge by hand
+  asks no table at all. The proof of `main` after the merge is then red, and nothing is tagged.
 - **One property of syntax trees.** The search for clones is linear because two nodes of a
   tree lie one in the other or apart. `only_the_nearest_can_have_it` assumes it.
 - **The trusted base.** The Rattle compiler at its pinned digest, with its proof checker.
@@ -235,6 +271,17 @@ conditions, and its stand-in for Bazel looks for the token in every process abov
 **The fixtures.** Each refusal of points 7 to 14 has a copy that breaks it, and a test that fails
 if the copy passes: `test_ci_rattle.py` (the files, the claims, the weakened sets, the verdicts)
 and `test_proof_record.py` (the record, the token, the outputs, each rule of the workflow).
+`test_ci_proved_together.py` runs the resolver from the event to the merge for points 16 and 17:
+both sides changed an input, `main` alone, the pull request alone, neither, `main` that moves
+between the two readings, a base of another branch, and each way in which the proved commit is not
+known.
+
+**The record of a run (point 17).** GitHub's documentation shows `referenced_workflows` and does not
+define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow
+calls another with `./`, names the commit cbe6ee19 for it, here in its second attempt. The parents
+of that commit are 71765c94, a commit of `main`, and 05dfcb76, the head of the run. The question of
+point 16 took five requests for that run, and one the second time. Where GitHub cuts the list of a
+tree (100,000 entries), the folders that can hold an input are read one by one.
 
 **The interval of the schedule.** The method is that of ADR-0061, "The interval of the cache".
 Between a change of an input on `main` and its record, each pull request proves again what
@@ -304,10 +351,13 @@ and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries
 - What proves a pull request runs in its own version, as every check does. One that rewrites it can
   make its own run green, so a change of one of these files has to wait for the owner:
   `rattle-proof.yml`, `pipeline.yml` and `pipeline-post-merge.yml` in `.github/workflows/`; the
-  files of `JUDGING` in `scripts/proof_record.py`; the resolver, which is `ci_resolver.py`,
-  `ci_merge_policy.py`, `ci_github.py` and `ci_steps.py` in `scripts/`; and `scripts/decisions/`. The
+  files of `JUDGING` in `scripts/proof_record.py`, of which the resolver reads `proof_inputs.py` as
+  well; the resolver, which is `ci_resolver.py`, `ci_merge_policy.py`, `ci_github.py` and
+  `ci_steps.py` in `scripts/`; and `scripts/decisions/`. The
   list that the resolver holds a merge for is that of ADR-0065. Where a file is not on it, only the
   review stands between such a change and `main`.
+- Two pull requests open at once that both change an input merge one after the other: the second needs
+  a run with the first in its branch, and a proof of its own. No other pull request waits.
 - A new program needs a `BUILD.bazel` with the text of `build_file` in `scripts/proof_inputs.py`.
   A new version of Rattle needs a new `MODULE.bazel.lock`, and its digest there.
 

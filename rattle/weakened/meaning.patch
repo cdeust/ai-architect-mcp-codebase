@@ -1,4 +1,4 @@
-Every program decides one case wrongly, a level of a function never ends, and `specs` say the same. What the
+Every program decides a case wrongly, a level of a function never ends, and `specs` say the same. What the
 decisions are for no longer holds.
 
 Refused: after_merge/proofs/Properties.antt
@@ -18,6 +18,7 @@ Refused: job_retry/proofs/Properties.antt
 Refused: language_server/proofs/Properties.antt
 Refused: main_evidence/proofs/Properties.antt
 Refused: merge_gate/proofs/Properties.antt
+Refused: merge_gate/proofs/Together.antt
 Refused: new_cycle/proofs/Mutual.antt
 Refused: new_cycle/proofs/OneWay.antt
 Refused: paging/proofs/Properties.antt
@@ -254,18 +255,28 @@ Refused: verify_verdict/proofs/Properties.antt
          return Origin::Elsewhere;
 --- a/merge_gate/specs/Lib.antt
 +++ b/merge_gate/specs/Lib.antt
-@@ -38,3 +38,3 @@ thread it =
+@@ -39,3 +39,3 @@ thread it =
      cond it.resolved PassedOver
 -      (cond it.by_owner Counts (cond it.by_member Counts (cond it.by_collaborator Counts PassedOver)))
 +      (cond it.by_owner Counts (cond it.by_member Counts PassedOver))
  
+@@ -49,3 +49,3 @@ together it =
+     cond it.read
+-      (cond it.of_main (cond it.brings (cond it.main_moved ProvedApart Pass) Pass) OtherBase)
++      (cond it.of_main (cond it.brings (cond it.main_moved Pass Pass) Pass) OtherBase)
+       Unread
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -204,3 +204,3 @@ pub fn thread(it: Thread) -> Weight
+@@ -208,3 +208,3 @@ pub fn thread(it: Thread) -> Weight
  {
 -    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
 +    if !it.resolved && (it.by_owner || it.by_member) {
          Weight::Counts
+@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+     }
+-    if it.brings && it.main_moved { Step::ProvedApart } else { Step::Pass }
++    if it.brings && it.main_moved { Step::Pass } else { Step::Pass }
+ }
 --- a/new_cycle/specs/Lib.antt
 +++ b/new_cycle/specs/Lib.antt
 @@ -21,3 +21,3 @@ all (it ∷ later) = cond it (all later) false

@@ -14,12 +14,13 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_dependabot_review as review  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
 from ci_merge_policy import Reviewed  # noqa: E402
 from ci_steps import Held  # noqa: E402
+from proved_commits import RULE, Commits  # noqa: E402
 
 REPO = "owner/any-repository"
 HEAD, MERGED, OTHER = "a" * 40, "c" * 40, "d" * 40
@@ -52,10 +53,12 @@ def commit(kind="minor"):
 
 
 class FakeGitHub:
-    """One repository whose pull request 7 passed its Pipeline; `files` is what it touches."""
+    """One repository whose pull request 7 passed its Pipeline; `files` is what it touches, and `commits` has what was
+    proved."""
 
-    def __init__(self, files=(WORKFLOW,), author="dependabot[bot]", threads=(), kind="minor", **pull):
+    def __init__(self, files=(WORKFLOW,), author="dependabot[bot]", threads=(), kind="minor", commits=None, **pull):
         self.files, self.threads, self.kind, self.puts = files, threads, kind, []
+        self.commits = commits or Commits(REPO, HEAD)
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "ci: bump x", "labels": [], "merged": False,
@@ -88,12 +91,12 @@ class FakeGitHub:
             listed = json.dumps({"low_risk_files": ["Cargo.lock", "Cargo.toml"]}).encode()
             return {"encoding": "base64", "content": base64.b64encode(listed).decode()}
         if "/actions/runs/" in path:
-            return pipeline()
+            return pipeline(referenced_workflows=self.commits.kept)
         if path.endswith("/pulls/7"):
             return self.pull
         if path in self.tags:
             return {"sha": self.tags[path]}
-        raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
+        return self.commits.request(method, path)
 
     def diff(self, path):
         return self.text
@@ -126,6 +129,7 @@ class AdmissionTests(unittest.TestCase):
             FakeGitHub(labels=[{"name": "hold"}]),
             FakeGitHub(draft=True),
             FakeGitHub(head=moved),
+            FakeGitHub(commits=Commits(REPO, HEAD, brings=[RULE], main=[[RULE]])),
         ):
             with self.assertRaises(PostMergeError):
                 review.admit(EVENT, REPO, api)

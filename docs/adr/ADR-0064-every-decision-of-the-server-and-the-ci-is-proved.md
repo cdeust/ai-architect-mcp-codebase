@@ -56,6 +56,7 @@ Facts are in the order of the columns. What a fact reads is an input: the proof 
 | `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
 | `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
 | `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
+| `together` | read, of_main, brings, main_moved | `pass`, `hold_unread`, `hold_other_base`, `hold_proved_apart` | `ci_merge_policy.py` | the commit that GitHub keeps with the run, its parents, and the trees of three commits |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
@@ -88,7 +89,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. Each thread that a person of the repository opened is resolved, and nobody else can hold
   a merge by opening one. What merges without a low risk was approved, by the review of this run or by a comment of Claude's
-  own account that links a review of this head. A missing part never merges.
+  own account that links a review of this head. A missing part never merges. What a merge gives `main` of the proof's
+  inputs is what the run proved, or what `main` has already: it waits when both sides changed them, and only then
+  (ADR-0062, point 16).
 - **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
   or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review is asked for exactly when it
   is all that the merge lacks. An approval has no blocker, whatever the reviewer says.
@@ -204,7 +207,7 @@ Putting a rule in a table asks for every combination. These had been left out, o
 Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
 
 **The proof.** `bazel build //...` proved the twenty-six programs, each table is what its program prints, byte for byte, and
-the checker refused the five weakened sets at each of the 85 places that they name. The theorem of each new program took 24
+the checker refused the five weakened sets at each of the 86 places that they name. The theorem of each new program took 24
 to 50 s in the slowest of its builds. The sixteen programs took 14 min of one processor in all, so about 4 min of the four
 of a runner. A weakened set of all the programs took 3 to 5 min.
 

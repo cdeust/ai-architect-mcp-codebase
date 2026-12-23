@@ -112,6 +112,15 @@ class RecordTests(unittest.TestCase):
         # Three pages of the list; the run, its jobs and its tree are asked for the one that may count.
         self.assert_spared(PlayedJob(runs=runs), requests=6, run=700)
 
+    def test_a_tree_that_is_too_long_for_one_answer_is_read_folder_by_folder(self):
+        # The whole and its first level; then .github, rattle, scripts and src, which can hold an input, and no other.
+        self.assert_spared(PlayedJob(runs=[left_by(7, deep=[""])]), requests=9)
+        # The same of rattle/, with the five folders below it.
+        self.assert_spared(PlayedJob(runs=[left_by(7, deep=["", "rattle/"])]), requests=15)
+        # A list that is whole at each level is that of a commit that proved something else.
+        another = left_by(7, deep=[""], tree=held("rattle/complexity/src/main.rt"))
+        self.assert_made(PlayedJob(runs=[another]), requests=9)
+
     def test_no_other_record_counts(self):
         # The requests: the list, then the run, then its jobs, then its tree. None is made once the answer is known.
         cases = {
@@ -135,7 +144,7 @@ class RecordTests(unittest.TestCase):
             "it had another workflow of the proof": (4, [left_by(7, tree=held(proof_record.WORKFLOW))]),
             "it had one file more": (4, [left_by(7, tree=held("rattle/gamma", mode="160000", type="commit"))]),
             "it had one file less": (4, [left_by(7, tree={SERVER_TABLE: None})]),
-            "GitHub gives a part of its tree": (4, [left_by(7, truncated=True)]),
+            "GitHub gives a part of its tree, and a part of one folder": (5, [left_by(7, deep=[""], wide=[""])]),
             "GitHub does not know the run": (2, [left_by(7, known=False)]),
             "GitHub does not answer": (1, None),
         }

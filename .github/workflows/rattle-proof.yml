@@ -12,6 +12,8 @@ on:
   # run that finds its record ends after a few requests.
   schedule:
     - cron: "17 */2 * * *"
+  # A caller names this file with `./`. GitHub keeps with its run the commit that the file came from, and the resolver
+  # reads there what was proved, and with which main (ADR-0062, points 16 and 17).
   workflow_call:
     inputs:
       commit:

@@ -12,7 +12,7 @@ from ci_github import PostMergeError
 
 PASS = "pass"
 HOLD = "hold_"
-# `{about}` is what the caller names: a job, or the threads that are open.
+# `{about}` is what the caller names: a job, the threads that are open, a commit, or why GitHub gave no answer.
 WORDS = {
     ("tested_run", "run"): {
         "refuse_other_event": "source event is not pull_request",
@@ -57,14 +57,24 @@ WORDS = {
     ("merge_gate", "settlement"): {
         "hold_open_thread": "merge held: {about}",
     },
+    ("merge_gate", "together"): {
+        "hold_unread": "merge held: GitHub did not say what this pull request was proved with ({about}). "
+        "Run this job again, or push to the branch: the run of its new head starts the merge again",
+        "hold_other_base": "merge held: the tests and the proof ran on a merge into {about}, which main does not have. "
+        "Merge main into the branch: the run of its new head starts the merge again",
+        "hold_proved_apart": "merge held: this pull request and main have both changed decisions or what proves them "
+        "since {about}, the main that this one was proved with, and nobody has proved the two together. "
+        "Merge main into the branch: the run of its new head proves them and starts the merge again",
+    },
 }
 
 
 class Held(PostMergeError):
     """The merge waits, and nothing is wrong with main.
 
-    The review or the Pipeline of this head is not there yet, or a newer head has its own run. The run that brings the
-    missing part wakes the resolver again (ADR-1127), so this ends green with a notice (ADR-1128).
+    The review or the Pipeline of this head is not there yet, or a newer head has its own run, or a new head has to be
+    proved with main. The run that brings the missing part wakes the resolver again (ADR-1127), so this ends green with
+    a notice (ADR-1128).
     """
 
 

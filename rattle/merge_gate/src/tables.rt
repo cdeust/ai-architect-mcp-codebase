@@ -3,9 +3,9 @@
 use decision_table::Decision;
 
 use super::{
-    Change, Comment, OwnReview, PostedReview, Readiness, ReviewRun, Settlement, Thread, comment,
-    needs, needs_name, own_review, posted_review, readiness, review_run, settlement, step_name,
-    thread, weight_name,
+    Change, Comment, OwnReview, PostedReview, Readiness, ReviewRun, Settlement, Thread, Together,
+    comment, needs, needs_name, own_review, posted_review, readiness, review_run, settlement,
+    step_name, thread, together, weight_name,
 };
 
 pub struct ReadinessTable;
@@ -268,6 +268,40 @@ impl Decision for SettlementTable {
     fn answer(cells: &[bool]) -> &'static str {
         step_name(settlement(Settlement {
             some_open_thread: cells[0],
+        }))
+    }
+}
+
+pub struct TogetherTable;
+
+impl Decision for TogetherTable {
+    ghost name = { specs.together_section.name };
+    ghost title = { specs.together_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.together_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "together\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tof_main\tbrings\tmain_moved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(together(Together {
+            read: cells[0],
+            of_main: cells[1],
+            brings: cells[2],
+            main_moved: cells[3],
         }))
     }
 }

@@ -141,11 +141,11 @@ Refused: verify_verdict/src/main.rt
          return Origin::Elsewhere;
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -204,3 +204,3 @@ pub fn thread(it: Thread) -> Weight
- {
--    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
-+    if !it.resolved && (it.by_owner || it.by_member) {
-         Weight::Counts
+@@ -255,3 +255,3 @@ pub fn together(it: Together) -> Step
+     }
+-    if it.brings && it.main_moved { Step::ProvedApart } else { Step::Pass }
++    if it.brings && it.main_moved { Step::Pass } else { Step::Pass }
+ }
 --- a/new_cycle/src/main.rt
 +++ b/new_cycle/src/main.rt
 @@ -65,3 +65,3 @@ pub fn edge(it: Ends) -> Direction

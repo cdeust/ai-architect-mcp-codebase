@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 from ci_decisions import decide
 from ci_github import PostMergeError, full_sha
-from ci_merge_policy import _is_low_risk, _no_open_thread, is_dependabot
+from ci_merge_policy import _is_low_risk, _no_open_thread, is_dependabot, proved_together
 from ci_resolver import _open_for_merge, _pr_identity, _pull_request, _source_run, run
 
 # Why nothing is reviewed, by what the table says; a merge that a step stops says why itself.
@@ -40,7 +40,7 @@ def admit(event, repository, api):
     """What to review, or why nothing is; a reason that holds the merge anyway costs no review."""
     source = _source_run(event, repository, api)
     number, pr = _pull_request(source, repository, api)
-    stops = {}
+    stops, is_proved = {}, proved_together(source, repository, api)
 
     def passes(name, step):
         """Whether the step of the merge passes; what stops it is kept, and said if the table answers so."""
@@ -55,7 +55,7 @@ def admit(event, repository, api):
         "admission",
         by_dependabot=is_dependabot(pr),
         already_merged=pr.get("merged") is True,
-        may_merge=lambda: passes("held", lambda: _open_for_merge(pr)),
+        may_merge=lambda: passes("held", lambda: _open_for_merge(pr)) and passes("held", is_proved),
         low_risk=lambda: _is_low_risk(pr, repository, api),
         settled=lambda: passes("open_thread", lambda: _no_open_thread(number, repository, api)),
     )

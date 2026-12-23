@@ -1,4 +1,5 @@
-"""What lets a pull request merge: the review of its head, or a low-risk dependency update; and what it touches.
+"""What lets a pull request merge: the review of its head, or a low-risk dependency update; what it touches; and
+whether the decisions that it would give main were proved.
 
 The resolver (ci_resolver.py) asks these questions with its own client, from the files of the default branch.
 """
@@ -12,8 +13,9 @@ import re
 from typing import NamedTuple
 
 from ci_decisions import decide
-from ci_github import PostMergeError, require
+from ci_github import PostMergeError, full_sha, require
 from ci_steps import step
+from proof_inputs import WORKFLOW as PROOF, name_of, on_github
 
 # What a table answers of a row that is evidence.
 COUNTS = "counts"
@@ -165,6 +167,67 @@ def _no_open_thread(number, repository, api):
     found = list(_open_threads(number, repository, api))
     about = f"{len(found)} open review thread(s): " + ", ".join(found)
     step("merge_gate", "settlement", about=about, some_open_thread=bool(found))
+
+
+def _proved(run, repository, api):
+    """The commit whose decisions this run proved, and the base that it was made with.
+
+    GitHub keeps with a run the commit that it took each called workflow from. The Pipeline calls the proof from its
+    own commit, the merge of the tested head into the base, and its job `merge` refuses the proof of another one. Any
+    step can leave an artifact, and none can write this. The event of the run names the base of today, not this one.
+    source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `referenced_workflows`
+    """
+    called = f"{repository}/{PROOF}@"
+    found = {row["sha"] for row in run.get("referenced_workflows") or () if row["path"].startswith(called)}
+    require(len(found) == 1, "GitHub names no commit for the proof of this run")
+    commit = full_sha(found.pop())
+    made = api.request("GET", f"/repos/{repository}/git/commits/{commit}")
+    parents = [full_sha(parent["sha"]) for parent in made["parents"]]
+    require(parents[1:] == [run["head_sha"]], f"{commit}, which this run proved, is not the merge of its head")
+    return commit, parents[0]
+
+
+def proved_together(run, repository, api):
+    """The step that asks whether what the merge gives main was proved (ADR-0062). It reads main each time it is asked.
+
+    What the proof covers is compared by the digests that git gives, so nothing that leaves it alone waits.
+    """
+    prefix = f"/repos/{repository}"
+    proved = cache(lambda: _proved(run, repository, api))
+
+    # A commit does not change: what is known of one is asked once.
+    @cache
+    def covered(commit):
+        return name_of(on_github(lambda tree: api.request("GET", f"{prefix}/git/trees/{tree}"), commit))
+
+    @cache
+    def is_part_of(commit, main):
+        # The first page also has the files that differ, and nobody reads them.
+        said = api.request("GET", f"{prefix}/compare/{commit}...{main}?per_page=1&page=2")
+        return said["behind_by"] == 0
+
+    def facts():
+        commit, base = proved()
+        main = full_sha(api.request("GET", f"{prefix}/git/ref/heads/main")["object"]["sha"])
+        before = covered(base)
+        return {
+            "of_main": is_part_of(base, main),
+            "brings": covered(commit) != before,
+            "main_moved": covered(main) != before,
+        }
+
+    def ask():
+        found, about = {}, ""
+        try:
+            found, about = facts(), proved()[1]
+        except PostMergeError as exc:
+            about = str(exc)
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
+            about = f"GitHub gave another answer than the one expected: {exc!r}"
+        later = {name: lambda name=name: found[name] for name in ("of_main", "brings", "main_moved")}
+        step("merge_gate", "together", about=about, read=bool(found), **later)
+
+    return ask
 
 
 # The ci.json key that names the files a low-risk dependency update may touch

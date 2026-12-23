@@ -8,8 +8,9 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_resolver  # noqa: E402
+from proved_commits import Commits  # noqa: E402
 REPO = "cdeust/ai-architect-mcp-codebase"
 HEAD = "a" * 40
 MINOR = "version-update:semver-minor"
@@ -51,6 +52,8 @@ def pull(login="dependabot[bot]", kind="Bot"):
 class FakeApi:
     def __init__(self, commits, files):
         self.commits, self.files, self.puts = commits, files, []
+        self.proved = Commits(REPO, HEAD)
+        self.run = {"head_sha": HEAD, "referenced_workflows": self.proved.kept}
 
     def records(self, path, key=None):
         if path.endswith("/commits"):
@@ -69,6 +72,8 @@ class FakeApi:
         if path == "/graphql":
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        if method == "GET":
+            return self.proved.request(method, path)
         self.puts.append((method, path, body))
         return {"merged": True, "sha": "c" * 40}
 
@@ -132,9 +137,9 @@ class LowRiskTierTests(unittest.TestCase):
     def test_a_low_risk_pr_merges_without_a_review(self):
         api = FakeApi([commit()], ("Cargo.lock",))
         merge = resolver()["_merge_open_pr"]
-        self.assertEqual(merge(pull(), "/merge", HEAD, api, REPO), "c" * 40)
+        self.assertEqual(merge(pull(), api.run, api, REPO), "c" * 40)
         self.assertEqual(
-            api.puts, [("PUT", "/merge", {"sha": HEAD, "merge_method": "squash"})]
+            api.puts, [("PUT", f"/repos/{REPO}/pulls/7/merge", {"sha": HEAD, "merge_method": "squash"})]
         )
 
     def test_any_other_pr_still_needs_the_review(self):
@@ -144,7 +149,7 @@ class LowRiskTierTests(unittest.TestCase):
             FakeApi([commit()], (".github/workflows/pipeline.yml",)),
         ):
             with self.assertRaises(ns["PostMergeError"]) as caught:
-                ns["_merge_open_pr"](pull(), "/merge", HEAD, api, REPO)
+                ns["_merge_open_pr"](pull(), api.run, api, REPO)
             self.assertIn("no Claude review ran", str(caught.exception))
             self.assertEqual(api.puts, [])
 
@@ -153,7 +158,7 @@ class LowRiskTierTests(unittest.TestCase):
         pr = {**pull(), "labels": [{"name": "hold"}]}
         api = FakeApi([commit()], ("Cargo.lock",))
         with self.assertRaises(ns["PostMergeError"]):
-            ns["_merge_open_pr"](pr, "/merge", HEAD, api, REPO)
+            ns["_merge_open_pr"](pr, api.run, api, REPO)
         self.assertEqual(api.puts, [])
 
 

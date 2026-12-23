@@ -25,15 +25,16 @@ import re
 import runpy
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 # By its path, which is an input: an import would first take a folder or a compiled file of the same name.
 decide = runpy.run_path(str(Path(__file__).resolve().parent / "ci_decisions.py"))["decide"]
 
+WORKFLOW = ".github/workflows/rattle-proof.yml"
 FILES = (
-    ".github/workflows/rattle-proof.yml",
+    WORKFLOW,
     "scripts/ci_decisions.py",
     "scripts/ci_rattle.sh",
     "scripts/gh_rest.py",
@@ -43,6 +44,8 @@ FILES = (
     "scripts/rattle-tools.json",
 )
 TABLES = ("src/decisions/", "scripts/decisions/")
+# Where an input can be.
+PLACES = (*FILES, "rattle/", *TABLES)
 
 CRATE = r"rattle/(?!weakened/)[a-z][a-z0-9_]*"
 SOURCE = re.compile(rf"{CRATE}/(src/[a-z][a-z0-9_]*\.rt|(specs|proofs)/([A-Z][A-Za-z0-9]*/)*[A-Z][A-Za-z0-9]*\.antt)")
@@ -103,6 +106,26 @@ def committed(repository: Path) -> list[Entry]:
     rows = os.fsdecode(git(repository, "ls-tree", "-r", "-z", "--full-tree", "HEAD")).split("\0")
     listed = (row.partition("\t") for row in rows if row)
     return [Entry(path, *said.split(" ")[::2]) for said, _, path in listed if is_input(path)]
+
+
+def on_github(tree: Callable[[str], dict[str, Any]], commit: str, above: str = "") -> Iterator[Entry]:
+    """The inputs of a commit as GitHub lists them. `tree` asks it for the tree of a commit, or of a folder.
+
+    A list that is too long for GitHub is cut, and says so. Each folder that can hold an input is then asked for alone.
+    source: https://docs.github.com/en/rest/git/trees#get-a-tree
+    """
+    said = tree(f"{commit}?recursive=1")
+    if is_cut := said["truncated"]:
+        said = tree(commit)
+        if said["truncated"]:
+            raise ValueError(f"GitHub gives only a part of the list of /{above}")
+    for row in said["tree"]:
+        path = above + row["path"]
+        if row["type"] != "tree":
+            if is_input(path):
+                yield Entry(path, row["mode"], row["sha"])
+        elif is_cut and any(place.startswith(f"{path}/") or f"{path}/".startswith(place) for place in PLACES):
+            yield from on_github(tree, row["sha"], f"{path}/")
 
 
 def name_of(entries: Iterable[Entry]) -> str:

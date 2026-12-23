@@ -28,6 +28,7 @@ from ci_merge_policy import (
     _no_open_thread,
     _own_review_approves,
     _review_approves,
+    proved_together,
 )
 from ci_steps import PASS, Held, step
 
@@ -262,8 +263,10 @@ def _open_for_merge(pr):
     step("merge_gate", "readiness", **_readiness(pr))
 
 
-def _merge_open_pr(pr, merge_path, head, api, repository, reviewed=Reviewed()):
+def _merge_open_pr(pr, run, api, repository, reviewed=Reviewed()):
+    head, is_proved = run["head_sha"], proved_together(run, repository, api)
     _open_for_merge(pr)
+    is_proved()
     needs = decide(
         "merge_gate",
         "needs",
@@ -277,9 +280,11 @@ def _merge_open_pr(pr, merge_path, head, api, repository, reviewed=Reviewed()):
     else:
         _review_approves(pr["number"], head, repository, api)
     _no_open_thread(pr["number"], repository, api)
+    # Main can have moved while GitHub answered the rest, and the merge pins the head alone.
+    is_proved()
     result = api.request(
         "PUT",
-        merge_path,
+        f"/repos/{repository}/pulls/{pr['number']}/merge",
         {"sha": head, "merge_method": "squash"},
     )
     require(result.get("merged") is True, "GitHub did not confirm a completed merge")
@@ -325,7 +330,7 @@ def resolve(event, repository: str, api: GitHub, reviewed=Reviewed()):
     if already_merged:
         sha = full_sha(pr.get("merge_commit_sha"))
     else:
-        sha = _merge_open_pr(pr, pr_path + "/merge", run["head_sha"], api, repository, reviewed)
+        sha = _merge_open_pr(pr, run, api, repository, reviewed)
     _confirm_pr_merge(pr_path, pr, sha, api)
     after = decide(
         "after_merge",

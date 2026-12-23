@@ -150,7 +150,7 @@ Refused: verify_verdict/proofs/Lib.antt
 +}
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -284,3 +284,4 @@ fn main() -> u8
+@@ -321,3 +321,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

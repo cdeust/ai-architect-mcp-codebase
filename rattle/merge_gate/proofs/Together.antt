@@ -1,0 +1,56 @@
+-- That what a merge gives main was proved. The build fails if an edit of `specs` breaks one.
+
+from Rattle.merge_gate.specs use Candidate, merges, passes, together
+from Rattle.merge_gate.types use OtherBase, Pass, ProvedApart, Together, Unread
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+known : (it : Together)
+    → passes (together it) ≡ true
+    → (it.read ≡ true) × (it.of_main ≡ true) × ((it.main_moved ≡ false) ⊎ (it.brings ≡ false))
+known it is = grind_qf
+
+last : (it : Candidate) → merges it ≡ true → passes (together it.at_last) ≡ true
+last it is = grind_qf
+
+-- As it was read last, what the merge gives main is what the run proved, or what main has already.
+pub merged_is_proved_or_mains : (it : Candidate)
+    → merges it ≡ true
+    → (it.at_last.read ≡ true) × (it.at_last.of_main ≡ true)
+      × ((it.at_last.main_moved ≡ false) ⊎ (it.at_last.brings ≡ false))
+merged_is_proved_or_mains it is = known it.at_last (last it is)
+
+-- Two changes that nobody proved together wait,
+pub both_is_apart : (it : Together)
+    → it.read ≡ true
+    → it.of_main ≡ true
+    → it.brings ≡ true
+    → it.main_moved ≡ true
+    → together it ≡ ProvedApart
+both_is_apart it read of_main brings moved = grind_qf
+
+-- and nothing else waits for that,
+pub apart_is_both : (it : Together)
+    → together it ≡ ProvedApart
+    → (it.brings ≡ true) × (it.main_moved ≡ true)
+apart_is_both it is = grind_qf
+
+-- so a merge goes on however far main has moved, when one side alone changed what is proved.
+pub one_side_goes_on : (it : Together)
+    → it.read ≡ true
+    → it.of_main ≡ true
+    → (it.brings ≡ false) ⊎ (it.main_moved ≡ false)
+    → together it ≡ Pass
+one_side_goes_on it read of_main one = grind_qf
+
+-- What GitHub did not say is no answer,
+pub unread_waits : (it : Together) → it.read ≡ false → together it ≡ Unread
+unread_waits it is = grind_qf
+
+-- and a run on a merge into another branch says nothing of main.
+pub of_another_branch_waits : (it : Together)
+    → it.read ≡ true
+    → it.of_main ≡ false
+    → together it ≡ OtherBase
+of_another_branch_waits it read other = grind_qf

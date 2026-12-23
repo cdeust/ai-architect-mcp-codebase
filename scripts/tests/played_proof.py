@@ -215,11 +215,28 @@ def left_by(number, **changes):
         "jobs": [("proof", "success", "success")],
         "expired": False,
         "known": True,
-        "truncated": False,
+        # The folders with too many files for one answer of GitHub (`lists_of`).
+        "deep": (),
+        "wide": (),
         # What its commit held beside or instead of the files of this one.
         "tree": {},
     }
     return {**run, **changes}
+
+
+def lists_of(held, commit, deep=(), wide=()):
+    """What GitHub says of the tree of a commit and of each folder: all that is below it, and its own rows alone.
+
+    `deep` has the folders, "" for the commit, with too much below them for one answer, and `wide` those with too many
+    rows of their own. GitHub then gives a part and says so.
+    """
+    said, folders = {}, {f"{row['path']}/": row["sha"] for row in held if row["type"] == "tree"}
+    for above, digest in {"": commit, **folders}.items():
+        below = [{**row, "path": row["path"].removeprefix(above)} for row in held if row["path"].startswith(above)]
+        rows = [row for row in below if "/" not in row["path"]]
+        for name, listed, cut in ((f"{digest}?recursive=1", below, above in deep), (digest, rows, above in wide)):
+            said[f"git/trees/{name}"] = {"truncated": cut, "tree": listed[:1] if cut else listed}
+    return said
 
 
 def answers_of(runs, tree):
@@ -240,7 +257,7 @@ def answers_of(runs, tree):
             said[f"{path}/jobs?filter=all&per_page=100&page=1"] = {"jobs": jobs}
         files = {row["path"]: row for row in tree} | run["tree"]
         held = [row for row in files.values() if row]
-        said[f"git/trees/{commit}?recursive=1"] = {"truncated": run["truncated"], "tree": held}
+        said |= lists_of(held, commit, run["deep"], run["wide"])
     for start in range(0, len(rows) + 1, 100):
         path = f"actions/artifacts?name=RECORD&per_page=100&page={start // 100 + 1}"
         said[path] = {"artifacts": rows[start : start + 100]}

@@ -34,8 +34,8 @@ HERE = Path(__file__).resolve().parent
 # By their paths: an import would first take a folder or a compiled file of the same name.
 decide = runpy.run_path(str(HERE / "ci_decisions.py"))["decide"]
 pages, gh_api = map(runpy.run_path(str(HERE / "gh_rest.py")).get, ("pages", "gh_api"))
-FILES, Entry, committed, is_input, name_of = map(
-    runpy.run_path(str(HERE / "proof_inputs.py")).get, ("FILES", "Entry", "committed", "is_input", "name_of")
+FILES, WORKFLOW, committed, name_of, on_github = map(
+    runpy.run_path(str(HERE / "proof_inputs.py")).get, ("FILES", "WORKFLOW", "committed", "name_of", "on_github")
 )
 # What proves, and what says that a proof need not be made.
 JUDGING = (*FILES, "scripts/decisions/proof_record.tsv")
@@ -43,7 +43,7 @@ JUDGING = (*FILES, "scripts/decisions/proof_record.tsv")
 # The one run that proves for main: the commit that GitHub gives for it is the one that it checks out. The Pipeline
 # calls the same workflow, and its run after a merge has no place here: it is a `workflow_run`, whose commit is the one
 # before the merge (ADR-0062). The job has another name in the runs of a caller.
-WORKFLOW, EVENT, JOB = ".github/workflows/rattle-proof.yml", "schedule", "proof"
+EVENT, JOB = "schedule", "proof"
 # It is skipped when that job found a record, and so proved nothing itself.
 KEEPS = "Keep the record"
 
@@ -59,11 +59,8 @@ def is_kept(gh: Gh, repository: str, name: str, origin: Record) -> bool:
     run = f"repos/{repository}/actions/runs/{origin['id']}"
     said = cache(lambda: json.loads(gh([run])))
 
-    def same_files() -> bool:
-        tree = json.loads(gh([f"repos/{repository}/git/trees/{origin['head_sha']}?recursive=1"]))
-        rows = (row for row in tree["tree"] if row["type"] != "tree" and is_input(row["path"]))
-        # GitHub cuts a list that is too long for it, and says so: a part is not the same files.
-        return not tree["truncated"] and name_of(Entry(row["path"], row["mode"], row["sha"]) for row in rows) == name
+    def tree(which: str) -> Record:
+        return json.loads(gh([f"repos/{repository}/git/trees/{which}"]))
 
     answer = decide(
         "proof_record",
@@ -75,7 +72,7 @@ def is_kept(gh: Gh, repository: str, name: str, origin: Record) -> bool:
         known_workflow=lambda: said()["path"] == WORKFLOW,
         # The jobs of every attempt: one that was started again and succeeded has proved.
         proved=lambda: any(map(made_the_proof, pages(gh, f"{run}/jobs?filter=all", "jobs"))),
-        same_files=same_files,
+        same_files=lambda: name_of(on_github(tree, origin["head_sha"])) == name,
     )
     return answer == "kept"
 
