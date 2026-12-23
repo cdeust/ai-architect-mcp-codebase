@@ -1,0 +1,26 @@
+tally	is_over	is_allowance_left	counts	tally
+tally	0	0	0	keep
+tally	0	0	1	over
+tally	0	1	0	keep
+tally	0	1	1	spend
+tally	1	0	0	keep
+tally	1	0	1	keep
+tally	1	1	0	keep
+tally	1	1	1	keep
+compare	is_greater	is_less	left	right	order
+compare	0	0	0	0	equal
+compare	0	0	0	1	less
+compare	0	0	1	0	greater
+compare	0	0	1	1	equal
+compare	0	1	0	0	less
+compare	0	1	0	1	less
+compare	0	1	1	0	less
+compare	0	1	1	1	less
+compare	1	0	0	0	greater
+compare	1	0	0	1	greater
+compare	1	0	1	0	greater
+compare	1	0	1	1	greater
+compare	1	1	0	0	greater
+compare	1	1	0	1	greater
+compare	1	1	1	0	greater
+compare	1	1	1	1	greater

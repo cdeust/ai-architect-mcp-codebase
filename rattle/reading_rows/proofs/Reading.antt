@@ -1,0 +1,54 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.reading_rows.specs use
+    compare_cells, compare_section, order_name, table, tally_cells, tally_name, tally_section
+from Rattle.reading_rows.types use Digit, Row
+from Rattle.row_rules.specs use compare, tally
+from Rattle.row_rules.types use Equal, Greater, Keep, Less, Order, Over, Spend, Tally
+from native.List use get_or
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+tally_name_fits : (it : Tally) → is_in_line (tally_name it) ≡ true
+tally_name_fits Keep = refl
+tally_name_fits Spend = refl
+tally_name_fits Over = refl
+
+order_name_fits : (it : Order) → is_in_line (order_name it) ≡ true
+order_name_fits Equal = refl
+order_name_fits Greater = refl
+order_name_fits Less = refl
+
+tally_fits : Fits tally_section
+tally_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      tally_name_fits (tally (get_or cells 0 false) (get_or cells 1 false) (get_or cells 2
+        false)))
+
+compare_fits : Fits compare_section
+compare_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      order_name_fits (compare (get_or cells 0 false) (get_or cells 1 false) (get_or cells 2
+        false) (get_or cells 3 false)))
+
+pub reads_tally : (it : Row)
+    → read tally_section.name (tally_cells it) table
+      ≡ some (tally_name (tally it.is_over it.is_allowance_left it.counts))
+reads_tally it =
+    reads_back [] tally_section [ compare_section ] (tally_cells it) tt tally_fits refl
+
+pub reads_compare : (it : Digit)
+    → read compare_section.name (compare_cells it) table
+      ≡ some (order_name (compare it.is_greater it.is_less it.left it.right))
+reads_compare it =
+    reads_back
+      [ tally_section ]
+      compare_section
+      []
+      (compare_cells it)
+      ((refl, tally_fits), tt)
+      compare_fits refl

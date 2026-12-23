@@ -1,0 +1,72 @@
+-- The tables of the two rules that read one row after another.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.reading_rows.types use Digit, Row
+from Rattle.row_rules.specs use compare, tally
+from Rattle.row_rules.types use Equal, Greater, Keep, Less, Order, Over, Spend, Tally
+from native.List use get_or
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
+
+-- ---- The table
+
+abbrev pub tally_name : Tally → List ℕ
+tally_name Keep = ascii "keep"
+tally_name Spend = ascii "spend"
+tally_name Over = ascii "over"
+
+abbrev pub order_name : Order → List ℕ
+order_name Equal = ascii "equal"
+order_name Greater = ascii "greater"
+order_name Less = ascii "less"
+
+abbrev pub tally_cells : Row → List Bool
+tally_cells it = [ it.is_over, it.is_allowance_left, it.counts ]
+
+abbrev pub tally_of : (cells : List Bool) → Row
+tally_of cells = record {
+  is_over = get_or cells 0 false;
+  is_allowance_left = get_or cells 1 false;
+  counts = get_or cells 2 false;
+}
+
+abbrev pub tally_answer : (cells : List Bool) → List ℕ
+tally_answer cells =
+    tally_name (tally (get_or cells 0 false) (get_or cells 1 false) (get_or cells 2 false))
+
+abbrev pub tally_section : Section
+tally_section = record {
+  name = ascii "tally\t";
+  title = ascii "is_over\tis_allowance_left\tcounts\ttally";
+  columns = 3;
+  answer = tally_answer;
+}
+
+abbrev pub compare_cells : Digit → List Bool
+compare_cells it = [ it.is_greater, it.is_less, it.left, it.right ]
+
+abbrev pub compare_of : (cells : List Bool) → Digit
+compare_of cells = record {
+  is_greater = get_or cells 0 false;
+  is_less = get_or cells 1 false;
+  left = get_or cells 2 false;
+  right = get_or cells 3 false;
+}
+
+abbrev pub compare_answer : (cells : List Bool) → List ℕ
+compare_answer cells =
+    order_name (compare (get_or cells 0 false) (get_or cells 1 false) (get_or cells 2 false)
+      (get_or cells 3 false))
+
+abbrev pub compare_section : Section
+compare_section = record {
+  name = ascii "compare\t";
+  title = ascii "is_greater\tis_less\tleft\tright\torder";
+  columns = 4;
+  answer = compare_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ tally_section, compare_section ]

@@ -1,0 +1,37 @@
+-- The comparison digit by digit is the comparison of the numbers.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌
+from Rattle.row_rules.specs use Compares, Digits, compare, compare_all, digit, is_greater, is_less, lefts, rights
+from Rattle.row_rules.types use Equal, Greater, Less, Order
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+at_most_one : (it : Bool) → digit it < 2
+at_most_one false = omega
+at_most_one true = omega
+
+one_digit : (so_far : Order) (a b : ℕ) (left right : Bool)
+    → Compares so_far a b
+    → Compares (compare (is_greater so_far) (is_less so_far) left right)
+        (2 * a + digit left) (2 * b + digit right)
+one_digit Greater a b left right is = grind_qf (at_most_one left, at_most_one right)
+one_digit Less a b left right is = grind_qf (at_most_one left, at_most_one right)
+one_digit Equal a b false false is = omega
+one_digit Equal a b false true is = omega
+one_digit Equal a b true false is = omega
+one_digit Equal a b true true is = omega
+
+-- Two numbers written with as many digits, whatever their number.
+pub compares_from : (so_far : Order) (a b : ℕ) (digits : List Digits)
+    → Compares so_far a b
+    → Compares (compare_all so_far digits) (lefts a digits) (rights b digits)
+compares_from so_far a b [] is = is
+compares_from so_far a b (first ∷ later) is =
+    compares_from (compare (is_greater so_far) (is_less so_far) first.left first.right)
+      (2 * a + digit first.left) (2 * b + digit first.right) later
+      (one_digit so_far a b first.left first.right is)
+
+pub compares : (digits : List Digits)
+    → Compares (compare_all Equal digits) (lefts 0 digits) (rights 0 digits)
+compares digits = compares_from Equal 0 0 digits refl
