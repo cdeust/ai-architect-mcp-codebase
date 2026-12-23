@@ -158,7 +158,6 @@ fn run_scripted_pass(root: &Path, store: &GraphStore, script: &Path, log: &Path)
     let plan = PassPlan {
         codebase_path: root,
         language: "rust",
-        deadline: Duration::from_secs(20),
         start: Instant::now(),
         ctx: edges::SiteContext {
             node_index: &node_index,

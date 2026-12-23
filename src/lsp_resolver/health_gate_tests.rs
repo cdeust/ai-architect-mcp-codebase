@@ -89,19 +89,16 @@ fn spawn_fake(script: &str, log_path: &Path, root: &Path) -> LspClient {
 static NO_TWINS: std::sync::LazyLock<crate::resolver::cfg_verdict::TwinView> =
     std::sync::LazyLock::new(crate::resolver::cfg_verdict::TwinView::default);
 
-/// A minimal `PassPlan` over `fixture`'s root and `node_index` — a bare
-/// deadline/budget is enough since these tests assert on the health gate,
-/// never on `drive_pass`'s per-site behavior.
+/// A minimal `PassPlan` over `fixture`'s root and `node_index`: these tests
+/// assert on the health gate, never on `drive_pass`'s per-site behavior.
 fn plan_for<'a>(
     fixture: &'a GateFixture,
     node_index: &'a std::collections::HashMap<(String, u64), sites::NodePosition>,
-    deadline: Duration,
     target_map: &'a TargetMap,
 ) -> PassPlan<'a> {
     PassPlan {
         codebase_path: &fixture.root,
         language: "rust",
-        deadline,
         start: Instant::now(),
         ctx: edges::SiteContext {
             node_index,
@@ -136,7 +133,7 @@ fn resolve_with_client_fails_before_issuing_a_definition_request() {
     let target_map = TargetMap::Unknown {
         detail: "test fixture".into(),
     };
-    let plan = plan_for(&fixture, &node_index, Duration::from_secs(5), &target_map);
+    let plan = plan_for(&fixture, &node_index, &target_map);
 
     // `LspPass` carries no `Debug` impl (nothing else needs one), so drop the
     // `Ok` payload before `expect_err` — its bound is on `T`, not on `E`.
@@ -188,7 +185,7 @@ fn a_healthy_server_is_not_gated() {
     let target_map = TargetMap::Unknown {
         detail: "test fixture".into(),
     };
-    let plan = plan_for(&fixture, &node_index, Duration::from_secs(2), &target_map);
+    let plan = plan_for(&fixture, &node_index, &target_map);
 
     resolve_with_client(&fixture.store, &mut client, &plan, &unresolved)
         .expect("a healthy server must not be gated");

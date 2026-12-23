@@ -6,7 +6,7 @@
 // give up". The framing below is pure over a byte stream; this half owns a
 // thread, a queue and a timeout.
 
-use super::protocol::{read_lsp_message, FrameError, LSP_TIMEOUT_PREFIX};
+use super::protocol::{read_lsp_message, write_lsp_message, FrameError, LSP_TIMEOUT_PREFIX};
 use serde_json::Value;
 use std::io::BufReader;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -64,6 +64,39 @@ pub(super) fn spawn_frame_reader(
     rx
 }
 
+/// What the client writes to the server, handed to a thread that does the blocking writes.
+///
+/// The caller never waits on the server's stdin, so it goes on reading what the server sends: with one thread for both,
+/// a server that waits for its own output to be read, while a whole file is being written to it, holds the two forever.
+pub(super) struct Outbox(mpsc::Sender<Vec<u8>>);
+
+impl Outbox {
+    /// The thread ends when the client is dropped, or at the first write that the server refuses.
+    pub(super) fn open(mut stdin: std::process::ChildStdin) -> Self {
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        std::thread::spawn(move || {
+            while rx
+                .recv()
+                .is_ok_and(|bytes| write_lsp_message(&mut stdin, &bytes).is_ok())
+            {}
+        });
+        Outbox(tx)
+    }
+
+    /// The outbox of a server that no longer reads.
+    #[cfg(test)]
+    pub(super) fn closed() -> Self {
+        Outbox(mpsc::channel().0)
+    }
+
+    /// Queues one message. An error says that an earlier one could not be written.
+    pub(super) fn send(&self, message: &Value) -> Result<(), String> {
+        let bytes = serde_json::to_vec(message).map_err(|e| format!("serialize request: {e}"))?;
+        let closed = |_| "broken pipe: the server no longer reads its stdin".to_string();
+        self.0.send(bytes).map_err(closed)
+    }
+}
+
 /// Waits up to `timeout` for the next frame.
 ///
 /// A `RecvTimeoutError::Timeout` becomes the module's timeout sentinel, so it
@@ -85,13 +118,7 @@ pub(super) fn next_frame(
     }
 }
 
-/// Drains every frame already queued, without waiting.
-///
-/// Called before writing a request. The reader thread blocks when the bounded
-/// queue is full; a blocked reader stops draining the server's stdout, the
-/// server's stdout pipe fills, the server stops reading OUR stdin, and our next
-/// blocking write deadlocks against it. Emptying the queue first breaks that
-/// cycle at the only point in it we control.
+/// Drains every frame already queued, without waiting, so that the traffic between two requests does not pile up.
 ///
 /// Discarding is safe here: every request is followed immediately by a read for
 /// its own id, so anything still queued when the NEXT request goes out is

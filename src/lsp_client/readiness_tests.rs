@@ -22,8 +22,8 @@ fn no_progress_activity_returns_immediately_not_at_the_full_deadline() {
     let start = Instant::now();
     // A deadline far longer than the onset budget: if this returns only
     // once the WHOLE deadline elapses, the onset budget did nothing.
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_secs(30);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.readiness, ReadinessOutcome::NoProgressReported);
     assert!(
         start.elapsed() < Duration::from_secs(2),
@@ -45,14 +45,14 @@ fn create_is_acknowledged_and_begin_then_end_resolves_ready() {
         json!({"jsonrpc":"2.0","method":"$/progress",
                "params":{"token":"rustAnalyzer/Indexing","value":{"kind":"end"}}}),
     ]);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let silence = Duration::from_secs(10);
     let outcome = wait_for_ready(
         &rx,
         |id| {
             acked.push(id);
             Ok(())
         },
-        deadline,
+        silence,
     );
     assert_eq!(outcome.readiness, ReadinessOutcome::AllProgressEnded);
     assert_eq!(acked, vec![7], "the create request must be acknowledged");
@@ -70,8 +70,8 @@ fn two_outstanding_tokens_both_must_end() {
     ]);
     // Only "a" ended; "b" never does, so the wait must run to its
     // deadline rather than declaring victory early.
-    let deadline = Instant::now() + Duration::from_millis(200);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_millis(200);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.readiness, ReadinessOutcome::DeadlineExpired);
 }
 
@@ -105,14 +105,14 @@ fn a_second_tokens_pair_already_queued_is_not_skipped() {
         json!({"jsonrpc":"2.0","method":"$/progress",
                "params":{"token":"Building CrateGraph","value":{"kind":"end"}}}),
     ]);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let silence = Duration::from_secs(5);
     let outcome = wait_for_ready(
         &rx,
         |id| {
             acked.push(id);
             Ok(())
         },
-        deadline,
+        silence,
     );
     assert_eq!(outcome.readiness, ReadinessOutcome::AllProgressEnded);
     assert_eq!(
@@ -136,9 +136,9 @@ fn quiescent_status_short_circuits_before_progress_has_settled() {
         json!({"jsonrpc":"2.0","method":"experimental/serverStatus",
                "params":{"health":"ok","quiescent":true}}),
     ]);
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let silence = Duration::from_secs(30);
     let start = Instant::now();
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.readiness, ReadinessOutcome::ServerReportedQuiescent);
     assert!(
         start.elapsed() < Duration::from_secs(2),
@@ -151,7 +151,7 @@ fn quiescent_status_short_circuits_before_progress_has_settled() {
 /// `quiescent: false` is activity, not readiness — it must not be
 /// mistaken for the `true` case. With nothing else ever arriving, the
 /// wait still gives up as `NoProgressReported` (there is nothing to be
-/// ready FOR), but only once the CALLER's deadline passes, not the
+/// ready FOR), but only once the server was silent for the CALLER's timeout, not the
 /// short workDoneProgress onset window — see the next test for why that
 /// distinction is load-bearing.
 #[test]
@@ -160,8 +160,8 @@ fn quiescent_false_falls_through_to_the_progress_fallback() {
         &[json!({"jsonrpc":"2.0","method":"experimental/serverStatus",
                "params":{"health":"ok","quiescent":false}})],
     );
-    let deadline = Instant::now() + Duration::from_millis(700);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_millis(700);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.readiness, ReadinessOutcome::NoProgressReported);
 }
 
@@ -197,8 +197,8 @@ fn a_quiescent_false_extends_the_wait_past_the_onset_window() {
     ]);
     // A deadline well past the 500ms onset window: the ONLY way this
     // resolves as quiescent is if the false->true pair both got read.
-    let deadline = Instant::now() + Duration::from_secs(2);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_secs(2);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.readiness, ReadinessOutcome::ServerReportedQuiescent);
 }
 
@@ -210,8 +210,8 @@ fn a_numeric_token_and_a_string_token_are_the_same_key_space() {
         json!({"jsonrpc":"2.0","method":"$/progress",
                "params":{"token":"42","value":{"kind":"end"}}}),
     ]);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_secs(5);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(
         outcome.readiness,
         ReadinessOutcome::AllProgressEnded,
@@ -232,8 +232,8 @@ fn error_health_with_quiescent_true_reports_error_and_the_server_message() {
                "params":{"health":"error","quiescent":true,
                          "message":"Failed to load workspaces."}})],
     );
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_secs(5);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.readiness, ReadinessOutcome::ServerReportedQuiescent);
     assert_eq!(outcome.level, ServerHealthLevel::Error);
     assert_eq!(
@@ -256,8 +256,8 @@ fn warning_then_error_reports_error_the_last_one_seen() {
                "params":{"health":"error","quiescent":true,
                          "message":"Failed to load workspaces."}}),
     ]);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let outcome = wait_for_ready(&rx, |_id| Ok(()), deadline);
+    let silence = Duration::from_secs(5);
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence);
     assert_eq!(outcome.level, ServerHealthLevel::Error);
     assert_eq!(
         outcome.message.as_deref(),

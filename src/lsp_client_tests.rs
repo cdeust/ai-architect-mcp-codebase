@@ -257,9 +257,11 @@ fn shutdown_returns_against_a_server_that_never_exits() {
         .spawn()
         .expect("spawn cat");
     let stdout = child.stdout.take().expect("stdout");
+    let stdin = child.stdin.take().expect("stdin");
     let client = LspClient {
         process: child,
         frames: spawn_frame_reader(stdout),
+        outbox: Outbox::open(stdin),
         request_id: AtomicI64::new(1),
         // Short, because the shutdown handshake will never be answered:
         // the assertion is that the call RETURNS, never on how long it took.
@@ -341,6 +343,7 @@ fn client_replaying(frames: &[Value]) -> LspClient {
     LspClient {
         process: child,
         frames: spawn_frame_reader(stdout),
+        outbox: Outbox::closed(),
         request_id: AtomicI64::new(2),
         timeout: Duration::from_secs(5),
         server_health: ServerHealth::not_probed(),

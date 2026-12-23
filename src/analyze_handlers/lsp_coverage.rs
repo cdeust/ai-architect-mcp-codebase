@@ -9,19 +9,33 @@ use crate::lsp_client::{UnlinkedFileCheck, UnlinkedFileFinding};
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// Records every unlinked finding in `report` (existing gaps win). Returns
-/// whether anything was offered for merging.
+/// What rust-analyzer said of a file that cargo puts outside the build targets, when it disagrees.
+const LINKED_ANYWAY: &str = "; rust-analyzer does not report it as unlinked";
+
+/// Records every unlinked finding in `report` (existing gaps win), and every file that cargo puts outside the build
+/// targets and rust-analyzer does not, so that `query_graph(graph="missed")` lists what the answer only samples.
+/// Returns whether anything was offered for merging.
 pub(super) fn merge_unlinked(report: &mut CoverageReport, check: &UnlinkedFileCheck) -> bool {
     for finding in &check.unlinked {
         report.record_unlinked_file(&finding.rel_path, coverage_detail(finding));
     }
-    !check.unlinked.is_empty()
+    for path in &check.linked_despite_outside_targets {
+        let gap = report.files.get_mut(path);
+        if let Some(gap) = gap.filter(|gap| !gap.detail.ends_with(LINKED_ANYWAY)) {
+            gap.detail += LINKED_ANYWAY;
+        }
+    }
+    !nothing_to_merge(check)
+}
+
+fn nothing_to_merge(check: &UnlinkedFileCheck) -> bool {
+    check.unlinked.is_empty() && check.linked_despite_outside_targets.is_empty()
 }
 
 /// `lsp_resolve`'s merge: the graph's sidecar lives in its `output_dir` (the
 /// graph directory's parent). Never invents a report when none exists.
 pub(super) fn merge_into_sidecar(graph_path: &Path, check: &UnlinkedFileCheck) -> Value {
-    if check.unlinked.is_empty() {
+    if nothing_to_merge(check) {
         return json!("nothing_to_merge");
     }
     let Some(path) = graph_path.parent().map(coverage::coverage_path) else {
@@ -37,7 +51,7 @@ pub(super) fn merge_into_sidecar(graph_path: &Path, check: &UnlinkedFileCheck) -
     }
 }
 
-/// The `unlinked_file_check` block of `lsp_resolve` / `analyze_codebase`.
+/// The `unlinked_file_check` block of `lsp_resolve` / `analyze_codebase`: exact counts, and a sample of each list.
 pub(super) fn unlinked_check_json(check: &UnlinkedFileCheck) -> Value {
     let unlinked: Vec<Value> = check
         .unlinked
@@ -107,7 +121,20 @@ mod tests {
                 error_ranges: vec![],
             },
         );
+        report.files.insert(
+            "fuzz/f.rs".into(),
+            FileCoverage {
+                kind: CoverageKind::OutsideBuildTargets,
+                detail: "cargo".into(),
+                error_ranges: vec![],
+            },
+        );
         assert!(merge_unlinked(&mut report, &check()));
+        assert!(merge_unlinked(&mut report, &check()));
+        assert_eq!(
+            report.files["fuzz/f.rs"].detail,
+            format!("cargo{LINKED_ANYWAY}")
+        );
         assert_eq!(
             report.files["kani/h.rs"].kind,
             CoverageKind::OutsideBuildTargets

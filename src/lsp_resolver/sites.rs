@@ -10,7 +10,7 @@ use crate::graph_store::{rust_macro_site_predicate, GraphStore};
 use crate::language_provider::extract_file_prefix_or_self;
 use crate::macro_expansion::rust::NO_CALL_MACROS;
 use lbug::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// One call site the static 3b resolver left unresolved, together with
 /// everything the LSP round trip needs to ask about it.
@@ -202,8 +202,8 @@ fn determine_caller_label(store: &GraphStore, caller_qn: &str) -> String {
 
 pub(super) fn group_by_file(
     sites: &[UnresolvedCallSite],
-) -> HashMap<String, Vec<&UnresolvedCallSite>> {
-    let mut map: HashMap<String, Vec<&UnresolvedCallSite>> = HashMap::new();
+) -> BTreeMap<String, Vec<&UnresolvedCallSite>> {
+    let mut map: BTreeMap<String, Vec<&UnresolvedCallSite>> = BTreeMap::new();
     for site in sites {
         map.entry(site.file_path.clone()).or_default().push(site);
     }

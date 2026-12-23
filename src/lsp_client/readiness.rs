@@ -61,7 +61,7 @@
 
 use super::frames::next_frame;
 use super::health::{parse_server_status, ServerHealth, ServerHealthLevel, ServerStatus};
-use super::protocol::{write_lsp_message, FrameError};
+use super::protocol::FrameError;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::mpsc::Receiver;
@@ -82,9 +82,9 @@ use std::time::{Duration, Instant};
 ///   but the gap between the FIRST settle and the SECOND `Fetching` round is
 ///   ~100ms and the widest observed inter-phase gap is well under this).
 ///
-/// Never applied while a token IS outstanding (unended) — that case simply
-/// waits for events up to the caller's own `deadline`, however long that
-/// takes; only the "is anything about to start" question is time-boxed.
+/// Never applied while a token IS outstanding (unended) — that case waits as
+/// long as the server sends something, whatever the size of the workspace;
+/// only the "is anything about to start" question is time-boxed.
 ///
 /// source: provisional heuristic, calibrated against the rust-analyzer
 /// transcript in this module's header comment (2026-09-03, dy-wcet-shaped
@@ -110,7 +110,7 @@ pub enum ReadinessOutcome {
     /// Every workDoneProgress token that began also ended before the
     /// deadline.
     AllProgressEnded,
-    /// `deadline` (the caller's own `timeout_ms`) passed while at least one
+    /// The server sent nothing for the caller's `timeout_ms` while at least one
     /// token was still outstanding. The caller proceeds anyway — this is a
     /// best-effort synchronisation, not a hard gate — but a definition query
     /// issued now may still race the server's own indexing.
@@ -145,7 +145,7 @@ struct ProgressState {
     // `quiescent: false`. Positive proof the server offers signal 1, so the
     // onset/quiet-window heuristics (built for a server that might report
     // NOTHING) no longer apply — the loop should simply wait for
-    // `quiescent: true` up to the caller's own `deadline`.
+    // `quiescent: true` as long as the server is heard.
     //
     // Regression: without this, a `quiescent: false` arriving right at the
     // start of the wait was a no-op in `apply` — `ever_began` stayed false,
@@ -179,7 +179,7 @@ impl ProgressState {
         if self.server_status_seen {
             // The server has already proven it sends serverStatus; only
             // `quiescent: true` (handled outside this state, in
-            // `wait_for_ready`) or the caller's own deadline end the wait.
+            // `wait_for_ready`) or its silence ends the wait.
             return deadline;
         }
         match (self.ever_began, self.idle_since) {
@@ -271,7 +271,9 @@ impl HealthTrack {
 
 /// Blocks until the server reports quiescence (signal 1, module header), or
 /// its workDoneProgress tokens have all ended (signal 2, fallback), or until
-/// `deadline`, whichever comes first. Acknowledges every
+/// it sent nothing for `silence`, whichever comes first: a workspace loads for
+/// as long as its size asks, and the server says that it is at work.
+/// Acknowledges every
 /// `window/workDoneProgress/create` request it observes (the server will not
 /// emit `$/progress` for a token it never got acknowledged — LSP 3.17
 /// §Progress) and swallows a failure to do so: an unanswered `create`
@@ -293,13 +295,14 @@ impl HealthTrack {
 pub(super) fn wait_for_ready(
     frames: &Receiver<Result<Value, FrameError>>,
     mut respond_to_create: impl FnMut(i64) -> Result<(), String>,
-    deadline: Instant,
+    silence: Duration,
 ) -> ServerHealth {
     let mut state = ProgressState::new();
     let mut health = HealthTrack::new();
+    let mut heard = Instant::now();
     loop {
         let now = Instant::now();
-        let checkpoint = state.checkpoint(deadline);
+        let checkpoint = state.checkpoint(heard + silence);
         if now >= checkpoint {
             return health.finish(state.give_up());
         }
@@ -317,10 +320,10 @@ pub(super) fn wait_for_ready(
             Err(FrameError::Timeout(_)) => continue,
             // Framing/IO failure (EOF, reader thread gone): `recv_timeout`
             // returns this WITHOUT waiting, so continuing here would busy-
-            // spin until `deadline` with nothing left to ever read. Give up
-            // now instead.
+            // spin with nothing left to ever read. Give up now instead.
             Err(_) => return health.finish(state.give_up()),
         };
+        heard = Instant::now();
 
         // Signal 1 wins outright, even over a still-outstanding progress
         // token — it is the server's own authoritative answer, not another
@@ -343,7 +346,7 @@ pub(super) fn wait_for_ready(
     }
 }
 
-/// The shared exit decision for both "deadline reached" and "channel will
+/// The shared exit decision for both "nothing heard" and "channel will
 /// never produce another frame": no activity ever seen is `NoProgressReported`
 /// (proceed — nothing to wait for); every begun token already ended is
 /// `AllProgressEnded` (proceed — genuinely ready); anything still outstanding
@@ -361,26 +364,16 @@ fn give_up(ever_began: bool, outstanding_empty: bool) -> ReadinessOutcome {
 /// Orchestration entry point for `LspClient::initialize_with_probe`. A free
 /// function, not an `LspClient` method — moved out of `impl LspClient`
 /// (coding-standards §4.3) because it needs only two of the client's
-/// fields, borrowed separately here so the ack closure's `&mut
-/// process.stdin` borrow and the loop's `&frames` borrow do not conflict.
+/// fields.
 /// Lives in this module (not `lsp_client.rs`) because it IS the readiness
 /// orchestration, not merely a caller of it — `LspClient`'s private fields
 /// are reachable here since this module is a child of `lsp_client`.
 pub(super) fn client_wait_for_ready(client: &mut super::LspClient) {
-    let deadline = Instant::now() + client.timeout;
-    let frames = &client.frames;
-    let process = &mut client.process;
-    let health = wait_for_ready(
-        frames,
-        |id| {
-            let ack = json!({ "jsonrpc": "2.0", "id": id, "result": Value::Null });
-            let bytes = serde_json::to_vec(&ack).map_err(|e| format!("serialize ack: {e}"))?;
-            let stdin = process.stdin.as_mut().ok_or("LSP stdin unavailable")?;
-            write_lsp_message(stdin, &bytes)
-        },
-        deadline,
-    );
-    client.server_health = health;
+    let ack = |id| {
+        let ack = json!({ "jsonrpc": "2.0", "id": id, "result": Value::Null });
+        client.outbox.send(&ack)
+    };
+    client.server_health = wait_for_ready(&client.frames, ack, client.timeout);
 }
 
 enum ProgressKind {

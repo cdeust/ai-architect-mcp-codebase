@@ -149,7 +149,6 @@ fn run_pass_and_capture_log(
     let plan = PassPlan {
         codebase_path: &fx.root,
         language: "rust",
-        deadline: Duration::from_secs(5),
         start: Instant::now(),
         ctx: edges::SiteContext {
             node_index: &node_index,

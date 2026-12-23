@@ -133,7 +133,7 @@ fn lsp_phase(req: &AnalyzeRequest, store: &graph_store::GraphStore) -> LspOutcom
         &req.codebase,
         &effective_lang,
         None,
-        std::time::Duration::from_secs(30),
+        lsp_tool::ANSWER_TIMEOUT,
     ) {
         Ok(result) => LspOutcome::Completed(result),
         Err(error) => LspOutcome::Failed(error),
@@ -401,6 +401,7 @@ mod confirm_lsp_rows_tests {
             resolved_count: 0,
             failed_count: 0,
             skipped_count: 0,
+            skipped_by_reason: Default::default(),
             outside_targets_count: 0,
             macro_sites_count: 0,
             elapsed_ms: 0,

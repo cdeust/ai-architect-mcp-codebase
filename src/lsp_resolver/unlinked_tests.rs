@@ -56,7 +56,6 @@ fn run_pass(root: &Path, store: &GraphStore, log: &Path) -> LspResolutionResult 
     let plan = PassPlan {
         codebase_path: root,
         language: "rust",
-        deadline: Duration::from_secs(5),
         start: Instant::now(),
         ctx: edges::SiteContext {
             node_index: &node_index,
