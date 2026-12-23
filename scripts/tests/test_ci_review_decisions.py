@@ -37,26 +37,53 @@ class DecisionTests(unittest.TestCase):
             {"review", "no pull request", "budget spent", "head reviewed"},
         )
 
-    def test_a_review_reads_what_was_pushed_only_when_every_fact_holds(self):
-        for facts, said in self.table("scope", 8):
+    def test_a_review_starts_from_the_last_one_only_when_every_fact_holds(self):
+        for facts, said in self.table("scope", 16):
             with self.subTest(**facts):
                 self.assertEqual(said, "since" if all(facts.values()) else "whole")
 
-    def test_the_input_is_whole_only_when_the_lists_agree_and_nothing_was_refused(self):
-        whole = [facts for facts, said in self.table("complete", 4) if said]
-        self.assertEqual(whole, [{"lists_agree": True, "controls_found": False}])
+    def test_only_a_change_that_was_read_is_left_out(self):
+        for facts, said in self.table("reading", 8):
+            with self.subTest(**facts):
+                self.assertEqual(said == "read", facts["same_change"])
+                # What was pushed says nothing of a side that moved under it.
+                self.assertEqual(said == "pushed", not facts["same_change"] and facts["same_base"] and facts["modified_since"])
+        self.assertEqual({said for _, said in self.table("reading", 8)}, {"read", "pushed", "whole"})
+
+    def test_a_file_nobody_can_read_is_a_cut(self):
+        for facts, said in self.table("display", 8):
+            with self.subTest(**facts):
+                self.assertEqual(said == "cut", not any(facts.values()))
+                self.assertEqual(said == "shown", facts["readable"] and not facts["known_type"])
+
+    def test_the_input_is_whole_only_when_nothing_is_missing_or_refused(self):
+        whole = [facts for facts, said in self.table("complete", 8) if said]
+        self.assertEqual(whole, [{"lists_agree": True, "files_shown": True, "controls_found": False}])
+
+    def test_a_block_without_a_reason_of_its_own_part_is_not_explained(self):
+        unexplained = [facts for facts, said in self.table("explained", 8) if not said]
+        self.assertEqual(unexplained, [{"approves": False, "names_blocker": False, "earlier_open": False}])
+
+    def test_the_next_review_starts_from_this_one_only_when_every_fact_holds(self):
+        for facts, said in self.table("resumable", 8):
+            with self.subTest(**facts):
+                self.assertIs(said, all(facts.values()))
 
     def test_one_row_alone_approves(self):
-        rows = self.table("verdict", 16)
+        rows = self.table("verdict", 32)
         approved = [facts for facts, said in rows if said == "approve"]
         self.assertEqual(
             approved,
-            [{"input_complete": True, "all_answered": True, "all_approve": True, "blocker_open": False}],
+            [{
+                "input_complete": True, "results_known": True, "all_answered": True, "all_approve": True,
+                "blocker_open": False,
+            }],
         )
         for facts, said in rows:
             with self.subTest(**facts):
-                # An input that is not whole blocks whatever was answered; a part without an answer gives no verdict.
-                if not facts["input_complete"]:
+                # An input that is not whole, or a result that is lost, blocks whatever was answered; a part without
+                # an answer gives no verdict.
+                if not facts["input_complete"] or not facts["results_known"]:
                     self.assertEqual(said, "block")
                 elif not facts["all_answered"]:
                     self.assertEqual(said, "none")

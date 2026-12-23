@@ -117,6 +117,19 @@ class PublishTests(unittest.TestCase):
             self.assertLessEqual(len(body), 65_536)
         self.assertEqual(re.findall(r"`kind (\d{4})`", "".join(posted)), [f"{number:04d}" for number in range(1000)])
 
+    def test_an_input_that_is_not_whole_is_said(self):
+        cut = "1 file of no known type not displayed"
+        for env, said in (
+            ({"INPUT_COMPLETE": "true"}, None),
+            ({"INPUT_COMPLETE": "false", "INPUT_CUT": cut}, cut),
+            ({"INPUT_COMPLETE": "false", "INPUT_CUT": "<img src=x>"}, self.ns["UNSAID"]),
+            ({}, self.ns["UNSAID"]),
+        ):
+            with self.subTest(**env):
+                body = self.ns["render"]([], cut=self.ns["incomplete"](env))
+                self.assertEqual("review input incomplete" in body, said is not None)
+                self.assertIn(f"review input incomplete: {said}\n" if said else "No security finding", body)
+
     def test_a_refused_pull_request_is_said_and_quotes_nothing(self):
         self.assertEqual(self.post(PARTS="[]", INPUT_REFUSED="true"), [self.ns["REFUSED_INPUT"]])
 

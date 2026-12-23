@@ -6,9 +6,13 @@ boolean, so each decision is a finite table: `rows` gives all of it, and a table
 the place of the function without a change to its callers (ADR-0059 did so for the verdict of `codebase_verify`).
 
   admission   whether a request for a review calls the model                          (ci_review_budget.py)
-  scope       whether a later review reads what was pushed since, or the whole again  (ci_review_input.py)
+  scope       whether a later review starts from the last one, or reads all again     (ci_review_later.py)
+  reading     what a later review reads of one file the pull request changes          (ci_review_later.py)
+  display     what the diff shows of a file git takes for binary                      (ci_review_shown.py)
   complete    whether the input is the whole pull request                             (ci_review_input.py)
   verdict     what the answers of the sessions say together                           (.github/claude-review/publish.py)
+  explained   whether the answer about one part names what it blocks on               (.github/claude-review/publish.py)
+  resumable   whether the next review may start from this one                         (.github/claude-review/publish.py)
 
 Only the standard library.
 """
@@ -26,6 +30,12 @@ REVIEWED = "head reviewed"
 
 SINCE = "since"
 WHOLE = "whole"
+READ = "read"
+PUSHED = "pushed"
+
+SHOWN = "shown"
+NAMED = "named"
+CUT = "cut"
 
 APPROVE = "approve"
 BLOCK = "block"
@@ -47,38 +57,96 @@ def admission(*, pull_found: bool, budget_left: bool, asked_again: bool, head_re
     return REVIEWED if head_reviewed and not asked_again else REVIEW
 
 
-def scope(*, result_whole: bool, pushed_known: bool, head_moved: bool) -> str:
-    """What a review reads: `since`, what was pushed after the last review, or `whole`, the pull request again.
+def scope(*, result_whole: bool, results_known: bool, pushed_known: bool, head_moved: bool) -> str:
+    """What a review reads: `since`, what the last review has not read (`reading`, for each file), or `whole`, the
+    pull request again.
 
-    result_whole  the last review gave its result, and it had read the whole pull request, itself or with those before
-    pushed_known  git gives the diff from the commit it reviewed to the head
-    head_moved    the head is another commit than the one it reviewed
+    result_whole   the last review that gave a result had read the whole pull request, itself or with those before it
+    results_known  no review made after that one lost its result
+    pushed_known   git gives what that review read, and the diff from the commit it read to the head
+    head_moved     the head is another commit than the one it read
     """
-    return SINCE if result_whole and pushed_known and head_moved else WHOLE
+    return SINCE if result_whole and results_known and pushed_known and head_moved else WHOLE
 
 
-def complete(*, lists_agree: bool, controls_found: bool) -> bool:
+def reading(*, same_change: bool, same_base: bool, modified_since: bool) -> str:
+    """What a review that starts from the last one reads of a file the pull request changes: nothing more when it was
+    `read`, what was `pushed` after that review, or its `whole` change.
+
+    Every line of the pull request is so read once. What was pushed adds to a change that was read; it says nothing
+    of a side that moved under it, by a merge of the base or by one that kept the files of the branch.
+
+    same_change     the last review read this very change: the same two versions, under the same two names
+    same_base       it read a change of this file that starts from the same version, under the same name
+    modified_since  the file is there at both heads, and what was pushed modified it
+    """
+    if same_change:
+        return READ
+    return PUSHED if same_base and modified_since else WHOLE
+
+
+def display(*, known_type: bool, readable: bool, removed: bool) -> str:
+    """What the diff shows of a file git takes for binary, which git itself shows nothing of: its lines are `shown`, or
+    it is `named` to the sessions, or it is a `cut`, a file nobody read, which blocks.
+
+    known_type  each of its versions is an image or a font, by its first bytes and by its name
+    readable    its lines, shown as text, hold no terminal control character
+    removed     the pull request removes it: the default branch, where the sessions work, has its content
+    """
+    if known_type:
+        return NAMED
+    if readable:
+        return SHOWN
+    return NAMED if removed else CUT
+
+
+def complete(*, lists_agree: bool, files_shown: bool, controls_found: bool) -> bool:
     """Whether the sessions are given the whole pull request.
 
     lists_agree     the diff and the list of files of GitHub name the same files
+    files_shown     no file is a `cut` (`display`)
     controls_found  the pull request holds terminal control characters, and nothing of it is given
     """
-    return lists_agree and not controls_found
+    return lists_agree and files_shown and not controls_found
 
 
-def verdict(*, input_complete: bool, all_answered: bool, all_approve: bool, blocker_open: bool) -> str:
+def verdict(
+    *, input_complete: bool, results_known: bool, all_answered: bool, all_approve: bool, blocker_open: bool
+) -> str:
     """The verdict of a review: `none` gives none, and the merge waits for one.
 
     input_complete  the sessions were given the whole pull request (`complete`)
+    results_known   no earlier review lost its result: the Blockers it left open are known
     all_answered    every part has an answer that satisfies the schema
     all_approve     every part was approved
     blocker_open    a Blocker was found, or one of an earlier review is not settled
     """
-    if not input_complete:
+    if not input_complete or not results_known:
         return BLOCK
     if not all_answered:
         return NONE
     return APPROVE if all_approve and not blocker_open else BLOCK
+
+
+def explained(*, approves: bool, names_blocker: bool, earlier_open: bool) -> bool:
+    """Whether the answer about one part says all that it holds against it. Asked of each part by itself: a Blocker of
+    another part explains nothing here.
+
+    approves       the session approves its part
+    names_blocker  it names a Blocker
+    earlier_open   it was given an earlier Blocker and did not settle it
+    """
+    return approves or names_blocker or earlier_open
+
+
+def resumable(*, input_complete: bool, all_answered: bool, all_explained: bool) -> bool:
+    """Whether the next review may start from this one: all was read, and all that was found is in its result.
+
+    input_complete  the sessions were given the whole pull request, themselves or with the reviews before (`complete`)
+    all_answered    every part has an answer that satisfies the schema
+    all_explained   every part says all that it holds against it (`explained`)
+    """
+    return input_complete and all_answered and all_explained
 
 
 def rows(decision: Callable[..., object]) -> Iterator[tuple[dict[str, bool], object]]:

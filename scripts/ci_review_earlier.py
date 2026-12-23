@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the result of the last review of a pull request, which its publisher kept as an artifact (ADR-0064).
+"""Read the result of a review of a pull request, which its publisher kept as an artifact (ADR-0064).
 
 The reviewer has no shell and sees no comment, so it cannot know the Blockers of the review before it. The job that
 publishes a review keeps its result, whole, as the artifact `claude-review-result` of its run
@@ -7,12 +7,13 @@ publishes a review keeps its result, whole, as the artifact `claude-review-resul
 default branch's file, bound to this pull request by its title, so no pull request writes what is read.
 
   {"head": <commit>,        the commit that review read
+   "base": <commit>,        the commit its diff started from
    "complete": <bool>,      whether the next review can start from it: the pull request was read whole, by this review
                             or by those before it, and the Blockers below are all that is open
    "blockers": [{"file", "line", "title", "description"}, …]}
 
-An artifact that is absent or past its retention, or that has another shape, is no result: the next review then reads
-the whole pull request, and says why. Only the standard library.
+An artifact that is absent or past its retention, or that has another shape, is no result. That is told as such, and
+is no result without a Blocker: ci_review_later.py says what the next review does then. Only the standard library.
 
 Sources: https://docs.github.com/en/rest/actions/artifacts#list-workflow-run-artifacts
 https://docs.github.com/en/rest/actions/artifacts#download-an-artifact
@@ -22,12 +23,14 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from collections.abc import Callable
 from typing import Any
 
 NAME = "claude-review-result"
 FILE = "result.json"
+SHA = re.compile(r"[0-9a-f]{40}")
 FIELDS = {"file": str, "line": int, "title": str, "description": str}
 
 Gh = Callable[[list[str]], bytes]
@@ -37,6 +40,8 @@ Result = dict[str, Any]
 def valid(result: Any, head: str) -> bool:
     """Whether this is the result of the review of this commit, in the shape its publisher writes."""
     if not isinstance(result, dict) or result.get("head") != head or type(result.get("complete")) is not bool:
+        return False
+    if not isinstance(result.get("base"), str) or not SHA.fullmatch(result["base"]):
         return False
     blockers = result.get("blockers")
     return isinstance(blockers, list) and all(

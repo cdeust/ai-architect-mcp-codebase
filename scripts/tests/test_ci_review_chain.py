@@ -39,17 +39,18 @@ class ChainTests(unittest.TestCase):
         (work / "output").unlink(missing_ok=True)
         return dict(line.split("=", 1) for line in text.splitlines())
 
-    def review(self, head, answer, last=None):
-        """One run of the workflow. `answer` is given the directory a session reads, and returns its review."""
+    def review(self, head, answer, *before):
+        """One run of the workflow, after those before it: each a result, or the head of a run that kept none. `answer`
+        is given the directory a session reads, and returns its review."""
         work = Path(tempfile.mkdtemp(dir=self.tmp))
         env = {
             "RUNNER_TEMP": str(work), "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"),
             "GH_REPO": fixture.REPO, "PR": str(fixture.PR), "HEAD_SHA": head, "HEAD_FILES": "1", "GH_TOKEN": "t",
-            "GITHUB_SERVER_URL": self.origin.server, "REVIEWED_SHA": last["head"] if last else "",
-            "REVIEWED_RUN": str(fixture.REVIEW_RUN) if last else "",
+            "GITHUB_SERVER_URL": self.origin.server,
+            "REVIEWS": fixture.reviews(*zip((one if isinstance(one, str) else one["head"] for one in before), range(41, 99))),
         }
         gh = fixture.FakeGh(self.origin, self.base, head)
-        gh.result = last
+        gh.kept = {run: one for run, one in enumerate(before, 41) if not isinstance(one, str)}
         os.chdir(work)
         with mock.patch.dict(os.environ, env), mock.patch.object(self.ns, "gh_api", gh), redirect_stdout(StringIO()):
             self.assertEqual(self.ns.main(), 0)
@@ -81,7 +82,8 @@ class ChainTests(unittest.TestCase):
         publisher["shared"].post = lambda *bodies: posted.extend(bodies) or 0
         env = {
             "PARTS": told["parts"], "INPUT_COMPLETE": told["complete"], "INPUT_CUT": told["cut"],
-            "INPUT_REFUSED": told["refused"], "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
+            "INPUT_REFUSED": told["refused"], "RESULTS_LOST": told["lost"], "BASE_SHA": told["base"],
+            "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
         with mock.patch.dict(os.environ, env):
@@ -116,16 +118,60 @@ class ChainTests(unittest.TestCase):
             settled = [{"id": one["id"], "why": "the call is gone"} for one in earlier]
             return {"verdict": "approve", "summary": "read", "settled": settled, "blockers": [], "notes": []}
 
-        verdict, text, result = self.review(second, settles, last=result)
-        self.assertEqual((verdict, result), ("approve", {"head": second, "complete": True, "blockers": []}))
+        verdict, text, result = self.review(second, settles, result)
+        self.assertEqual((verdict, result), ("approve", {"head": second, "base": self.base, "complete": True, "blockers": []}))
         self.assertIn("- `it panics`: `the call is gone`", text)
 
-        def silent(given):
-            return {"verdict": "approve", "summary": "read", "settled": [], "blockers": [], "notes": []}
-
-        verdict, _, _ = self.review(second, silent, last={**result, "head": first, "blockers": [
-            {"file": "src/lib.rs", "line": 1, "title": "it panics", "description": "traced"}]})
+        verdict, _, _ = self.review(second, self.silent, {**result, "head": first, "blockers": [self.PANICS]})
         self.assertEqual(verdict, "block", "a Blocker nobody answers for stays open")
+
+    PANICS = {"file": "src/lib.rs", "line": 1, "title": "it panics", "description": "traced"}
+
+    @staticmethod
+    def silent(given):
+        """The answer of a session that found nothing and settles nothing."""
+        return {"verdict": "approve", "summary": "read", "settled": [], "blockers": [], "notes": []}
+
+    def test_a_review_whose_answers_were_refused_hands_the_open_blockers_on(self):
+        first = self.origin.commit({"src/lib.rs": "pub fn a() { panic!() }\n"})
+        found = {"verdict": "block", "summary": "read", "settled": [], "blockers": [self.PANICS], "notes": []}
+        _, _, result = self.review(first, lambda given: found)
+        second = self.origin.commit({"src/other.rs": "pub fn b() {}\n"})
+        verdict, _, again = self.review(second, lambda given: {"verdict": "maybe"}, result)
+        self.assertEqual((verdict, again["complete"], again["blockers"]), (None, False, [self.PANICS]))
+        third = self.origin.commit({"src/other.rs": "pub fn b() { a() }\n"})
+        verdict, text, _ = self.review(third, self.silent, result, again)
+        self.assertEqual(verdict, "block")
+        self.assertIn("still open**\n\n1. `src/lib.rs:1` `it panics`", text)
+
+    def test_a_review_that_kept_no_result_blocks_the_next_one_and_not_the_one_after(self):
+        first = self.origin.commit({"src/lib.rs": "pub fn a() { 1 }\n"})
+        second = self.origin.commit({"src/lib.rs": "pub fn a() { 2 }\n"})
+        verdict, text, result = self.review(second, self.silent, first)
+        self.assertEqual((verdict, result["complete"]), ("block", True))
+        self.assertIn("actions/runs/41)", text)
+        third = self.origin.commit({"src/lib.rs": "pub fn a() { 3 }\n"})
+        verdict, _, _ = self.review(third, self.silent, first, result)
+        self.assertEqual(verdict, "approve")
+
+    def test_what_main_brought_and_the_branch_reverts_reaches_a_session(self):
+        first = self.origin.commit({"src/lib.rs": "pub fn a() { 1 }\n"})
+        verdict, _, result = self.review(first, self.silent)
+        self.assertEqual(verdict, "approve")
+        self.origin.git("branch", "feature")
+        self.origin.git("checkout", "--quiet", "--detach", self.base)
+        self.base = self.origin.commit({"src/check.rs": "deny();\n"})
+        self.origin.git("checkout", "--quiet", "feature")
+        self.origin.git("merge", "--quiet", "--no-edit", "--strategy=ours", self.base)
+        head = self.origin.publish()
+        seen = []
+
+        def reads(given):
+            seen.append((given / "part.diff").read_text())
+            return self.silent(given)
+
+        self.review(head, reads, result)
+        self.assertIn("-deny();\n", "".join(seen))
 
 
 if __name__ == "__main__":

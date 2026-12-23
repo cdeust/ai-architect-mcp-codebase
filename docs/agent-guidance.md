@@ -90,7 +90,10 @@ apply. It never widens what a prompt allows.
 2. **Three reviews per pull request.** The budget counts the review runs of the pull request
    whose every part ran the model, so a push to an open pull request spends one. The same
    head is not reviewed twice. The `claude-rereview` label grants one more review, of the
-   same head too; it is the owner's to set, and the next push or a re-run uses it. Push once
+   same head too; it is the owner's to set, and the next push or a re-run uses it. A later
+   review reads what the last one has not read of each file, and answers for the Blockers it
+   left open. When the result of an earlier review cannot be read, the review blocks, names
+   that run and says what to do. Push once
    per verdict, with every blocker of that verdict fixed, and never while a `PR Review`
    run is in progress on the pull request: the review would land on a commit that is no
    longer the head.

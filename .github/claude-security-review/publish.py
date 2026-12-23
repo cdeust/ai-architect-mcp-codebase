@@ -15,11 +15,11 @@ needs for the whole answer (ADR-0064).
 
   publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (.github/claude/answer.py), then PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the
-                       comments with gh. A part whose JSON is refused, or that has none, is named, and the findings of
-                       the others are posted; when every one is refused, or none was given, a fixed notice is. The
-                       reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3
-                       when gh fails
+                       (.github/claude/answer.py), then PR, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
+                       GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose JSON is refused, or that
+                       has none, is named, and the findings of the others are posted; when every one is refused, or
+                       none was given, a fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is
+                       not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -209,7 +209,9 @@ def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
     return found, unread
 
 
-def render(findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[str] = ()) -> str:
+def render(
+    findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[str] = (), cut: str | None = None
+) -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
@@ -225,6 +227,7 @@ def render(findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[s
             f"- Exploit scenario: {span(finding['exploit_scenario'])}\n"
             f"- Recommendation: {span(finding['recommendation'])}\n"
         )
+    parts.append(not_whole(cut))
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
     if CREDENTIAL.search(body):
@@ -285,6 +288,29 @@ def answers(env: Any) -> list[tuple[str, str]]:
     ]
 
 
+# What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
+# request. A value outside this alphabet is not the writer's, and is not published.
+CUT = re.compile(r"[a-z0-9 .;]+")
+UNSAID = "the writer of the input did not say that it is complete"
+
+
+def incomplete(env: Any) -> str | None:
+    """What was cut of the input of the review, in the writer's words; None for an input said to be whole."""
+    complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
+    if complete == "true" and cut == "":
+        return None
+    if complete == "false" and CUT.fullmatch(cut):
+        return cut
+    return UNSAID
+
+
+def not_whole(cut: str | None) -> str:
+    """The lines of a comment that say it, for the reader of the review."""
+    if cut is None:
+        return ""
+    return f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n"
+
+
 def summary(line: str) -> None:
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
@@ -342,7 +368,7 @@ def main(argv: list[str]) -> int:
         run_url = os.environ.get("RUN_URL", "")
         try:
             found, unread = findings_of(os.environ)
-            text = render(found, run_url, unread)
+            text = render(found, run_url, unread, incomplete(os.environ))
         except NoAnswer:
             summary("No answer of the review reached this job.")
             return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))

@@ -16,8 +16,8 @@ At the budget of ADR-1119 (three reviews) no fourth review runs: the accepted pa
 request for a refinement one with a new budget. The label `claude-rereview` allows one more review, however long it
 stays attached, and lets it be of a head already reviewed. Without it a head is reviewed once.
 
-Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; and, of the last
-review, `reviewed_sha` and `reviewed_run`, empty on the first. Any API or protocol error exits non-zero: no silent
+Writes to $GITHUB_OUTPUT: `pr`; `skip`, `false` only when the model is to be called; `round`, `cap`; and `reviews`, the
+head and the run of each review that counts, the newest first. Any API or protocol error exits non-zero: no silent
 fallback to "review".
 
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
@@ -27,6 +27,7 @@ https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-r
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
@@ -80,8 +81,7 @@ def decide(file: str, pull: Record | None, reviews: list[Record], head: str) -> 
         "skip": "false" if why == decisions.REVIEW else "true",
         "round": len(made) + 1,
         "cap": cap,
-        "reviewed_sha": made[-1]["head"] if made else "",
-        "reviewed_run": made[-1]["id"] if made else "",
+        "reviews": json.dumps([{"head": run["head"], "run": run["id"]} for run in reversed(made)]),
         "why": why,
     }
 

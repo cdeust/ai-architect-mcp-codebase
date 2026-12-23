@@ -17,7 +17,7 @@ The files of a part are in `review-input/parts/`, by its number, and there is al
                                    part.diff, part.txt and earlier.json. The other parts are removed.
 
 Taken from cdeust/architect-os scripts/ci_review_parts.py. What differs: a part always has its own files, beside the
-diff of the whole pull request, since a later review is divided over what was pushed (ADR-1119).
+diff of the whole pull request, since a later review is divided over what the last one has not read (ADR-1119).
 
 Only the standard library.
 """
@@ -50,7 +50,8 @@ Piece = tuple[str, bytes]
 def said(part: int, count: int, since: str) -> bytes:
     """The first line of the diff of a part: what a session holds, and where the rest is."""
     what = (
-        f"the diff of what was pushed after commit {since}, which the last review read"
+        f"what the last review, of commit {since}, has not read of the pull request (of each file, what was pushed "
+        "after that commit, or its whole change)"
         if since
         else "the diff of the pull request"
     )

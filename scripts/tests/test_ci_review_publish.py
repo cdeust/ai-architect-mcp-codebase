@@ -11,7 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLISH = ROOT / ".github/claude-review/publish.py"
-HEAD = "a" * 40
+HEAD, BASE = "a" * 40, "c" * 40
 RUN = "https://github.com/o/r/actions/runs/7"
 
 
@@ -40,8 +40,9 @@ class PublishCase(unittest.TestCase):
             (work / "earlier.json").write_text(json.dumps(list(earlier)))
         env = {
             "PARTS": json.dumps(list(range(1, len(reviews) + 1))) if parts is None else parts,
-            "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "RUN_URL": RUN, "RESULT": str(work / "result.json"),
-            "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": "false",
+            "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "BASE_SHA": BASE, "RUN_URL": RUN,
+            "RESULT": str(work / "result.json"), "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": "false",
+            "RESULTS_LOST": "[]",
             "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"), **more,
         }
         posted = []
@@ -50,6 +51,8 @@ class PublishCase(unittest.TestCase):
             self.assertEqual(self.ns["main"](["post"]), code)
         output = (work / "output").read_text() if (work / "output").exists() else ""
         self.said = dict(line.split("=", 1) for line in output.splitlines())
+        self.assertEqual("result" in self.said, (work / "result.json").exists())
+        self.said.pop("result", None)
         self.summary = (work / "summary").read_text() if (work / "summary").exists() else ""
         kept = work / "result.json"
         self.result = json.loads(kept.read_text()) if kept.exists() else None
@@ -96,7 +99,7 @@ class VerdictTests(PublishCase):
         for answer in (None, "", "not json", "{}", review(extra=1), review("maybe"), review(summary=""), '{"a": NaN}'):
             with self.subTest(answer=str(answer)[:30]):
                 text, _ = self.publish(review(), answer)
-                self.assertEqual((text, self.said, self.result), (self.ns["REFUSED"], {}, None))
+                self.assertEqual((text, self.said), (self.ns["REFUSED"], {}))
                 self.assertIn("part 2 of 2", self.summary)
 
     def test_a_part_without_a_valid_answer_does_not_hide_that_the_input_was_cut(self):
@@ -110,8 +113,26 @@ class VerdictTests(PublishCase):
                 self.assertEqual(self.said, {})
 
     def test_no_verdict_is_said_when_github_refuses_the_comment(self):
-        self.publish(review(), code=3)
-        self.assertEqual((self.said, self.result), ({}, None))
+        self.publish(review("block", blockers=[blocker()]), code=3)
+        self.assertEqual(self.said, {})
+        self.assertEqual(self.result["blockers"], [blocker()], "what was found is not lost")
+
+    def test_an_earlier_review_without_a_result_blocks_and_says_what_to_do(self):
+        text, _ = self.publish(review(), RESULTS_LOST="[41, 40]")
+        self.assertEqual(self.said["verdict"], "block")
+        self.assertIn("[run 41](https://github.com/o/r/actions/runs/41), [run 40](https://github.com/o/r/actions/runs/40)", text)
+        self.assertIn("claude-rereview", text)
+        self.assertNotIn("did not read the whole", text)
+        self.assertIs(self.result["complete"], True, "it read everything: the next review starts from it")
+        self.publish(review())
+        self.assertEqual(self.said["verdict"], "approve")
+
+    def test_only_the_writer_of_the_input_says_that_no_result_is_lost(self):
+        for lost in ("", "no", "{}", '["41"]', "[true]"):
+            with self.subTest(lost=lost):
+                text, _ = self.publish(review(), RESULTS_LOST=lost)
+                self.assertEqual(self.said["verdict"], "block")
+                self.assertIn("did not say which earlier reviews are known", text)
 
 
 class EarlierBlockerTests(PublishCase):
@@ -139,19 +160,44 @@ class EarlierBlockerTests(PublishCase):
         )
         self.assertEqual([one["title"] for one in self.result["blockers"]], ["second"])
 
-    def test_a_missing_list_of_them_gives_no_verdict(self):
+    def test_a_missing_list_of_them_gives_no_verdict_and_no_result(self):
         self.publish(review(), earlier=None)
+        self.assertEqual((self.said, self.result), ({}, None))
+
+    def test_they_stay_open_when_the_answers_are_refused(self):
+        self.publish(review(settled=[{"id": 1, "why": "x"}]), "not json", earlier=self.EARLIER)
         self.assertEqual(self.said, {})
+        self.assertEqual([one["title"] for one in self.result["blockers"]], ["first", "second"])
+        self.assertIs(self.result["complete"], False)
 
 
 class ResultTests(PublishCase):
     def test_the_next_review_is_given_what_is_open(self):
         self.publish(review("block", blockers=[blocker(title="new")]), earlier=[{"id": 1, "part": 1, **blocker()}])
-        self.assertEqual(self.result, {"head": HEAD, "complete": True, "blockers": [blocker(title="new"), blocker()]})
-        self.assertIn("result", self.said)
+        self.assertEqual(
+            self.result,
+            {"head": HEAD, "base": BASE, "complete": True, "blockers": [blocker(title="new"), blocker()]},
+        )
 
     def test_a_block_that_names_nothing_is_read_whole_again(self):
         self.publish(review("block"))
+        self.assertIs(self.result["complete"], False)
+
+    def test_the_blocker_of_another_part_explains_no_block(self):
+        self.publish(review("block"), review("block", blockers=[blocker()]))
+        self.assertIs(self.result["complete"], False)
+        # Nor does an earlier one another part was given.
+        given = [{"id": 1, "part": 2, **blocker()}]
+        self.publish(review("block"), review("block"), earlier=given)
+        self.assertIs(self.result["complete"], False)
+        self.publish(review(), review("block"), earlier=given)
+        self.assertIs(self.result["complete"], True)
+
+    def test_one_part_of_a_thousand_that_does_not_say_why_is_seen(self):
+        parts = [review("block", blockers=[blocker()]) for _ in range(1000)]
+        self.publish(*parts)
+        self.assertIs(self.result["complete"], True)
+        self.publish(*parts[:500], review("block"), *parts[500:])
         self.assertIs(self.result["complete"], False)
 
     def test_the_reader_of_the_next_review_takes_what_is_written(self):

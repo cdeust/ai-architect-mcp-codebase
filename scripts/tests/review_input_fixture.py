@@ -5,20 +5,24 @@ played by this file: it holds the documents of the REST API and applies the `--j
 so a filter that reads a field that is not there is seen.
 """
 
+from contextlib import redirect_stdout
 from pathlib import Path
 import importlib.util
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "o/r"
 PR = 7
-REVIEW_RUN = 41
+REVIEW_RUN = 41  # the run of the review before, where a test has one only
 
 
 def load(name="ci_review_input"):
@@ -73,13 +77,18 @@ class Origin:
         return self.git("rev-parse", "HEAD")
 
 
+def reviews(*made):
+    """What the budget hands over: the head and the run of each review that counts, given here in the order made."""
+    return json.dumps([{"head": head, "run": run} for head, run in reversed(made)])
+
+
 class FakeGh:
     """`gh api` for one pull request. `heads` are the heads it gives, one for each time it is asked, the last for good."""
 
     def __init__(self, origin, base, *heads, title="A title", body="A body"):
         self.origin, self.base, self.heads = origin, base, list(heads)
         self.title, self.body = title, body
-        self.only, self.calls, self.result = None, [], None
+        self.only, self.calls, self.kept = None, [], {}  # kept: the result of each run that kept one
 
     def files(self):
         """The list of files GitHub gives; `only` keeps some of them, for a list that differs from the diff."""
@@ -99,19 +108,57 @@ class FakeGh:
             return {"title": self.title, "body": self.body, "head": {"sha": head}, "base": {"sha": self.base}}
         if path.startswith(f"{prefix}/pulls/{PR}/files"):
             return self.files()
+        asked = re.fullmatch(rf"{prefix}/actions/runs/(\d+)/artifacts\?name=claude-review-result", path)
+        if asked:
+            run = int(asked[1])
+            return {"artifacts": [{"id": run, "name": "claude-review-result", "expired": False}] if run in self.kept else []}
         compared = re.fullmatch(rf"{prefix}/compare/(\w+)\.\.\.(\w+)\?per_page=1", path)
         if compared:
             return {"merge_base_commit": {"sha": self.origin.git("merge-base", *compared.groups())}}
-        if path.startswith(f"{prefix}/actions/runs/{REVIEW_RUN}/artifacts?name="):
-            kept = {"id": 5, "name": "claude-review-result", "expired": False}
-            return {"artifacts": [kept] if self.result is not None else []}
         raise AssertionError(f"an endpoint this input does not need: {path}")
 
     def __call__(self, args):
         self.calls.append(args)
-        if args[0] == f"repos/{REPO}/actions/artifacts/5/zip":
+        archived = re.fullmatch(rf"repos/{REPO}/actions/artifacts/(\d+)/zip", args[0])
+        if archived:
             archive = io.BytesIO()
             with zipfile.ZipFile(archive, "w") as made:
-                made.writestr("result.json", json.dumps(self.result))
+                made.writestr("result.json", json.dumps(self.kept[int(archived[1])]))
             return archive.getvalue()
         return jq(args[args.index("--jq") + 1], self.document(args[0]))
+
+
+class InputCase(unittest.TestCase):
+    def setUp(self):
+        if not shutil.which("jq"):
+            self.skipTest("jq is not installed")
+        self.ns = load()
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.tmp = Path(scratch.name)
+        self.origin = Origin(self.tmp)
+        self.out = self.tmp / "review-input"
+
+    def write(self, gh, head, **more):
+        env = {
+            "GH_REPO": REPO,
+            "PR": str(PR),
+            "HEAD_SHA": head,
+            "GH_TOKEN": "t",
+            "GITHUB_SERVER_URL": self.origin.server,
+            "HEAD_FILES": "1",
+            **more,
+        }
+        shutil.rmtree(self.out, ignore_errors=True)
+        self.printed = io.StringIO()
+        # What it prints are commands of a runner: they would mark the run of the tests.
+        with redirect_stdout(self.printed):
+            return self.ns.write_input(gh, env, self.out)
+
+    def text(self, name):
+        return (self.out / name).read_text(encoding="utf-8")
+
+    def parts(self):
+        """The diffs of the parts, without their first line."""
+        files = sorted((self.out / "parts").glob("*.diff"), key=lambda file: int(file.stem))
+        return [file.read_bytes().split(b"\n", 1)[1] for file in files]

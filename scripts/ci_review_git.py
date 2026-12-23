@@ -4,7 +4,7 @@
 GitHub presents no diff over 300 files or 20,000 lines, and gives the content of one file for each request of the
 thousand a job may make in an hour. So git reads the change: the commits compared are fetched without their history
 into a bare repository outside the checkout. No attribute of the pull request is read, so no `.gitattributes` hides a
-file from the diff.
+file from the diff. What git itself does not show, because it takes a file for binary, is ci_review_shown.py's.
 
 A failure of git keeps the program and its exit code, and no byte of its output. Taken from cdeust/architect-os
 scripts/ci_review_input.py, where this was one file with the writer of the input. Only the standard library.
@@ -22,8 +22,10 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
-# source: git's object model: the mode of a submodule in a tree, and the tree that holds nothing.
+# source: git's object model: the mode of a submodule in a tree, the one a diff gives to a side without the file, and
+# the tree that holds nothing.
 SUBMODULE_MODE = "160000"
+ABSENT_MODE = "000000"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
@@ -37,13 +39,16 @@ class Failed(Exception):
 
 
 class Change(NamedTuple):
-    """One file the pull request changes: its path, the one it had, its status, and its version at the head."""
+    """One file the pull request changes: its path, the one it had, its status, and its two versions, at the head and
+    where the diff starts. Two changes that are equal have the same diff."""
 
     path: str
     was: str
     status: str
     mode: str
     blob: str
+    old_mode: str
+    old_blob: str
 
 
 def text_of(data: bytes) -> str:
@@ -91,15 +96,38 @@ class Git:
         fields = self.run("diff", "--raw", "--no-abbrev", "-z", "-M", base, head).split(b"\0")[:-1]
         found = []
         while fields:
-            _, mode, _, blob, status = fields.pop(0).decode().split(" ")
+            old_mode, mode, old_blob, blob, status = fields.pop(0).decode().lstrip(":").split(" ")
             was = text_of(fields.pop(0))
             path = text_of(fields.pop(0)) if status[0] == "R" else was
-            found.append(Change(path, was, status[0], mode, blob))
+            found.append(Change(path, was, status[0], mode, blob, old_mode, old_blob))
         return found
 
-    def diff(self, base: str, head: str) -> bytes:
+    def binaries(self, base: str, head: str) -> list[bool]:
+        """Whether git takes each file that differs for binary, in the order of the diff, and so shows no line of it.
+        A NUL byte among the first 8,000 is enough."""
+        fields = self.run("diff", "--numstat", "-z", "-M", base, head).split(b"\0")[:-1]
+        found = []
+        while fields:
+            added, _, path = fields.pop(0).split(b"\t", 2)
+            if not path:  # a file that was renamed: its two names follow
+                del fields[:2]
+            found.append(added == b"-")
+        return found
+
+    def diff(self, base: str, head: str, *names: str, text: bool = False) -> bytes:
+        """The diff of the files of these names, or of all; with `text`, the lines of those git takes for binary too."""
         shown = ["-M", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
-        return self.run("-c", "core.quotePath=false", "diff", *shown, base, head)
+        shown += ["--text"] if text else []
+        only = [f":(literal){name}" for name in names]
+        return self.run("-c", "core.quotePath=false", "diff", *shown, base, head, "--", *only)
+
+    def sections(self, base: str, head: str, changes: list[Change]) -> list[bytes]:
+        """The diff of each file, as git shows it."""
+        return sections(self.diff(base, head), changes)
+
+    def text(self, base: str, head: str, change: Change) -> bytes:
+        """The diff of one file with its lines, whatever its bytes are."""
+        return sections(self.diff(base, head, *dict.fromkeys((change.was, change.path)), text=True), [change])[0]
 
     def blobs(self, names: list[str]) -> dict[str, bytes]:
         """The content of each blob."""

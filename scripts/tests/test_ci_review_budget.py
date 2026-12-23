@@ -100,12 +100,13 @@ class BudgetTests(unittest.TestCase):
         out = self.budget(FakeGitHub([pull()]))
         self.assertEqual(
             out,
-            {"pr": 7, "skip": "false", "round": 1, "cap": 3, "reviewed_sha": "", "reviewed_run": "", "why": "review"},
+            {"pr": 7, "skip": "false", "round": 1, "cap": 3, "reviews": "[]", "why": "review"},
         )
 
-    def test_the_third_review_runs_and_names_the_last_one(self):
+    def test_the_third_review_runs_and_names_those_before_it_the_newest_first(self):
         out = self.budget(FakeGitHub([pull()], [run(1, OLDER), run(2, OLD)]))
-        self.assertEqual((out["skip"], out["round"], out["reviewed_sha"], out["reviewed_run"]), ("false", 3, OLD, 2))
+        self.assertEqual((out["skip"], out["round"]), ("false", 3))
+        self.assertEqual(json.loads(out["reviews"]), [{"head": OLD, "run": 2}, {"head": OLDER, "run": 1}])
 
     def test_a_fourth_review_is_not_run_and_the_label_grants_one_more(self):
         spent = [run(1, "1" * 40), run(2, OLDER), run(3, OLD)]
@@ -119,7 +120,7 @@ class BudgetTests(unittest.TestCase):
         done = [run(1, HEAD)]
         self.assertEqual(self.budget(FakeGitHub([pull()], done))["why"], "head reviewed")
         asked = self.budget(FakeGitHub([pull(labels=[{"name": "claude-rereview"}])], done))
-        self.assertEqual((asked["skip"], asked["reviewed_sha"]), ("false", HEAD))
+        self.assertEqual((asked["skip"], json.loads(asked["reviews"])), ("false", [{"head": HEAD, "run": 1}]))
 
     def test_the_run_itself_is_not_counted(self):
         out = self.budget(FakeGitHub([pull()], [run(99, HEAD)]), run_id=99)
@@ -134,7 +135,7 @@ class BudgetTests(unittest.TestCase):
         }
         runs = [run(1, "1" * 40), run(2, "2" * 40), run(3, "3" * 40), run(4, "4" * 40)]
         out = self.budget(FakeGitHub([pull()], runs, jobs))
-        self.assertEqual((out["round"], out["reviewed_run"]), (2, 1))
+        self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
 
     def test_no_run_a_pull_request_can_make_counts(self):
         forged = [
@@ -166,7 +167,7 @@ class BudgetTests(unittest.TestCase):
             row["created_at"] = f"2026-12-03T{number // 3600:02d}:{number % 3600 // 60:02d}:{number % 60:02d}Z"
         github = FakeGitHub([pull()], [run(1, OLD), *others])
         out = self.budget(github)
-        self.assertEqual((out["round"], out["reviewed_run"]), (2, 1))
+        self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
         self.assertGreater(len(github.searches), 2)
 
     def test_a_search_that_brings_nothing_new_ends(self):
@@ -241,7 +242,7 @@ class CommandTests(unittest.TestCase):
     def test_the_outputs_are_plain_key_value_lines(self):
         lines, text = self.invoke(FakeGitHub([pull()], [run(1, OLD)]))
         self.assertEqual(
-            lines, ["pr=7", "skip=false", "round=2", "cap=3", f"reviewed_sha={OLD}", "reviewed_run=1"]
+            lines, ["pr=7", "skip=false", "round=2", "cap=3", 'reviews=[{"head": "%s", "run": 1}]' % OLD]
         )
         self.assertIn("review 2 of 3 of pull request 7", text)
 

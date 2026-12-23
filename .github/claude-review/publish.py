@@ -9,24 +9,26 @@ script
   - checks it against review.schema.json (beside this file), with the checker of the security review's publisher;
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
   - refuses an answer that holds the shape of a credential;
-  - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT and the
-    result of the review, for the next one, to RESULT (scripts/ci_review_earlier.py).
+  - writes the result of the review, for the next one, to RESULT (scripts/ci_review_earlier.py), whatever became of the
+    answers: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known;
+  - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT.
 
 The review of a pull request is the sum of those of its parts (scripts/ci_review_parts.py): every Blocker and every
 Note. The Blockers an earlier review left open are part of it: each is open until the session that was given it says
 why it is settled, so an earlier Blocker no session answers for stays open, with its first words. What the sum says
 is a decision of named facts (scripts/ci_review_decisions.py, `verdict`), and a verdict is `block` too whenever the
-sessions were not given the whole pull request. The writer of the input says it: INPUT_COMPLETE is `true` and
-INPUT_CUT empty for a whole input, and nothing else lets an `approve` through.
+sessions were not given the whole pull request, or the Blockers of an earlier review are not known. The writer of the
+input says both: INPUT_COMPLETE is `true` and INPUT_CUT empty for a whole input, RESULTS_LOST is `[]` when no review
+lost its result, and nothing else lets an `approve` through.
 
 The verdict the merge resolver reads is not this comment: it is the step of the workflow that GitHub marks in success
 for the value written here (`Verdict approve`, `Verdict block`).
 
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
                        (.github/claude/answer.py) and `earlier.json`, the Blockers left open by the review before; then
-                       PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY. An
-                       answer refused, or a part without one, posts a fixed notice and gives no verdict; exit 0, 2 when
-                       PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+                       PR, HEAD_SHA, BASE_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RESULTS_LOST, RUN_URL, RESULT,
+                       GITHUB_REPOSITORY. An answer refused, or a part without one, posts a fixed notice and gives no
+                       verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
 Adapted from cdeust/architect-os .github/claude-review/publish.py. Only the standard library.
 """
@@ -68,10 +70,7 @@ REFUSED_INPUT = (
     "review input refused: the pull request carries terminal control bytes; strip them; no review was made.\n"
 )
 SHA = re.compile(r"[0-9a-f]{40}")
-# What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
-# request. A value outside this alphabet is not the writer's, and is not published.
-CUT = re.compile(r"[a-z0-9 .;]+")
-UNSAID = "the writer of the input did not say that it is complete"
+incomplete = shared.incomplete
 
 
 def parse(raw: str) -> dict[str, Any]:
@@ -88,8 +87,18 @@ def merged(reviews: list[dict[str, Any]], earlier: list[dict[str, Any]]) -> dict
     # Only the session that was given a Blocker can settle it: what another says of its number says nothing.
     why = {(part, one["id"]): one["why"] for part, review in enumerate(reviews, 1) for one in review["settled"]}
     said = [why.get((blocker.get("part"), blocker["id"])) for blocker in earlier]
+    still = {blocker.get("part") for blocker, text in zip(earlier, said) if text is None}
+    explained = [
+        decisions.explained(
+            approves=review["verdict"] == decisions.APPROVE,
+            names_blocker=bool(review["blockers"]),
+            earlier_open=part in still,
+        )
+        for part, review in enumerate(reviews, 1)
+    ]
     return {
         "approve": all(review["verdict"] == decisions.APPROVE for review in reviews),
+        "explained": all(explained),
         "summaries": [review["summary"] for review in reviews],
         "settled": [{**blocker, "why": text} for blocker, text in zip(earlier, said) if text is not None],
         "open": [blocker for blocker, text in zip(earlier, said) if text is None],
@@ -120,23 +129,39 @@ def review_of(env) -> dict[str, Any]:
     return merged(reviews, earlier)
 
 
-def incomplete(env) -> str | None:
-    """What was cut of the input of the review, in the writer's words; None for an input said to be whole."""
-    complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
-    if complete == "true" and cut == "":
+def lost(env) -> list[int] | None:
+    """The runs of the earlier reviews whose result cannot be read; None when the writer of the input did not say."""
+    try:
+        runs = json.loads(env.get("RESULTS_LOST", ""))
+    except ValueError:
         return None
-    if complete == "false" and CUT.fullmatch(cut):
-        return cut
-    return UNSAID
+    return runs if isinstance(runs, list) and all(type(run) is int for run in runs) else None
 
 
 def verdict_of(review: dict[str, Any] | None, env) -> str:
     """The verdict of the review, or of a review whose answers were refused (None)."""
     return decisions.verdict(
         input_complete=incomplete(env) is None,
+        results_known=lost(env) == [],
         all_answered=review is not None,
         all_approve=review is not None and review["approve"],
         blocker_open=review is not None and bool(review["open"] or review["blockers"]),
+    )
+
+
+def unknown(env) -> str:
+    """Which earlier reviews lost their result, why that blocks, and what to do; nothing when there is none."""
+    runs = lost(env)
+    if runs == []:
+        return ""
+    if runs is None:
+        return "\nThe writer of the input did not say which earlier reviews are known, so this review blocks.\n"
+    links = ", ".join(f"[run {run}]({env['RUN_URL'].rpartition('/')[0]}/{run})" for run in runs)
+    return (
+        f"\nThe result of an earlier review cannot be read ({links}): the Blockers it left open are not known, so "
+        "this review read the whole pull request again, and blocks.\n\nTo go on, run the job `Claude review verdict` "
+        "of that run again, which gives its result, then all the jobs of this run. Or ask for one more review with "
+        "the label `claude-rereview`: it starts from this one.\n"
     )
 
 
@@ -174,9 +199,8 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     if review["notes"]:
         lines = [f"- {span(note)}\n" for note in review["notes"]]
         parts.append("\n**Notes, no action before merge**\n\n" + "".join(lines))
-    cut = incomplete(env)
-    if cut is not None:
-        parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")
+    parts.append(unknown(env))
+    parts.append(shared.not_whole(incomplete(env)))
     text = "".join(parts)
     # The whole text, so that no cut between two comments hides a credential.
     if shared.CREDENTIAL.search(text):
@@ -184,14 +208,19 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     return text, f"\n[View job run]({run_url})\nVerdict: {verdict_of(review, env)}\n"
 
 
-def result_of(review: dict[str, Any], env) -> dict[str, Any]:
-    """What the next review is given of this one: the commit it read, the Blockers still open, and whether it can start
-    from there. It cannot when the pull request was not read whole, nor when a session blocked it and named nothing."""
+def result_of(review: dict[str, Any] | None, env) -> dict[str, Any]:
+    """What the next review is given of this one: the two commits it compared, the Blockers still open, and whether it
+    can start from there. Of a review whose answers were refused (None), every Blocker it was given is still open."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
-    still = review["blockers"] + review["open"]
+    still = review["blockers"] + review["open"] if review else earlier_of(env)
     return {
         "head": env["HEAD_SHA"],
-        "complete": incomplete(env) is None and (review["approve"] or bool(still)),
+        "base": env["BASE_SHA"],
+        "complete": decisions.resumable(
+            input_complete=incomplete(env) is None,
+            all_answered=review is not None,
+            all_explained=review is not None and review["explained"],
+        ),
         "blockers": [{key: one[key] for key in fields} for one in still],
     }
 
@@ -202,23 +231,36 @@ def tell(env, **outputs: str) -> None:
         out.writelines(f"{name}={value}\n" for name, value in outputs.items())
 
 
-def publish(env) -> int:
+def answered(env) -> tuple[dict[str, Any] | None, str, str]:
+    """The review, its text and its last lines; no review, and the fixed notice, when an answer is refused."""
     try:
         review = review_of(env)
-        text, last = render(review, env)
+        return (review, *render(review, env))
     except Refused as error:
         shared.summary(f"The output of the review was refused: `{error}`.")
-        code, verdict = shared.post(REFUSED), verdict_of(None, env)
-        if code == 0 and verdict != decisions.NONE:
-            tell(env, verdict=verdict)
-        return code
-    cut = incomplete(env)
-    if cut is not None:
+        return None, REFUSED, ""
+
+
+def keep(review: dict[str, Any] | None, env) -> None:
+    """Writes the result for the next review and says where it is, before anything that can fail. There is none when
+    the writer of the input handed no earlier Blockers over: the next review finds none, and says so."""
+    try:
+        result = result_of(review, env)
+    except Refused:
+        return
+    Path(env["RESULT"]).write_text(json.dumps(result) + "\n", encoding="utf-8")
+    tell(env, result=env["RESULT"])
+
+
+def publish(env) -> int:
+    review, text, last = answered(env)
+    keep(review, env)
+    cut, verdict = incomplete(env), verdict_of(review, env)
+    if review is not None and cut is not None:
         shared.summary(f"review input incomplete: {cut}")
     code = shared.post(*shared.comments(text, last))
-    if code == 0:
-        Path(env["RESULT"]).write_text(json.dumps(result_of(review, env)) + "\n", encoding="utf-8")
-        tell(env, result=env["RESULT"], verdict=verdict_of(review, env))
+    if code == 0 and verdict != decisions.NONE:
+        tell(env, verdict=verdict)
     return code
 
 

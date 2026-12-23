@@ -25,6 +25,8 @@ class StepTests(unittest.TestCase):
         self.origin = fixture.Origin(self.tmp)
         self.base = self.origin.commit({"a.rs": "one\n"})
         self.head = self.origin.commit({"a.rs": "two\n", "b.rs": "new\n"})
+        self.last = {"head": self.base, "base": self.base, "complete": True}
+        self.reviews = fixture.reviews((self.base, fixture.REVIEW_RUN))
 
     def step(self, gh, **more):
         """Runs `main` as the job does, in a directory of its own; its exit code, its outputs and what it printed."""
@@ -53,10 +55,12 @@ class StepTests(unittest.TestCase):
     def test_a_whole_input_says_so_and_hands_the_earlier_blockers_over(self):
         gh = fixture.FakeGh(self.origin, self.base, self.head)
         blocker = {"file": "a.rs", "line": 1, "title": "t", "description": "d"}
-        gh.result = {"head": self.base, "complete": True, "blockers": [blocker]}
-        code, said, printed, work = self.step(gh, REVIEWED_SHA=self.base, REVIEWED_RUN=str(fixture.REVIEW_RUN))
+        gh.kept[fixture.REVIEW_RUN] = {**self.last, "blockers": [blocker]}
+        code, said, printed, work = self.step(gh, REVIEWS=self.reviews)
         self.assertEqual((code, printed), (0, ""))
-        self.assertEqual(said, {"complete": "true", "cut": "", "refused": "false", "parts": "[1]"})
+        self.assertEqual(said, {
+            "complete": "true", "cut": "", "refused": "false", "parts": "[1]", "base": self.base, "lost": "[]",
+        })
         kept = json.loads((work / "review-earlier/earlier.json").read_text())
         self.assertEqual(kept, [{"id": 1, **blocker, "part": 1}])
 
@@ -72,8 +76,8 @@ class StepTests(unittest.TestCase):
     def test_a_refused_pull_request_still_answers_for_the_earlier_blockers(self):
         self.head = self.origin.commit({"a.rs": "\x1b[2J\n"})
         gh = fixture.FakeGh(self.origin, self.base, self.head)
-        gh.result = {"head": self.base, "complete": True, "blockers": [{"file": "a.rs", "line": 1, "title": "t", "description": "d"}]}
-        code, said, _, work = self.step(gh, REVIEWED_SHA=self.base, REVIEWED_RUN=str(fixture.REVIEW_RUN))
+        gh.kept[fixture.REVIEW_RUN] = {**self.last, "blockers": [{"file": "a.rs", "line": 1, "title": "t", "description": "d"}]}
+        code, said, _, work = self.step(gh, REVIEWS=self.reviews)
         self.assertEqual((code, said["refused"], said["parts"]), (0, "true", "[]"))
         self.assertEqual(len(json.loads((work / "review-earlier/earlier.json").read_text())), 1)
 
@@ -117,10 +121,11 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_shape_is_the_one_the_publisher_writes(self):
         blocker = {"file": "a", "line": 1, "title": "t", "description": "d"}
-        whole = {"head": self.HEAD, "complete": True, "blockers": [blocker]}
+        whole = {"head": self.HEAD, "base": "c" * 40, "complete": True, "blockers": [blocker]}
         self.assertTrue(self.ns.valid(whole, self.HEAD))
         for wrong in (
-            [], {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
+            [], {**whole, "base": "main"}, {key: whole[key] for key in whole if key != "base"},
+            {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
             {**whole, "blockers": ["x"]}, {**whole, "blockers": [{**blocker, "line": "1"}]},
             {**whole, "blockers": [{**blocker, "line": True}]}, {**whole, "blockers": [{"file": "a"}]},
         ):
