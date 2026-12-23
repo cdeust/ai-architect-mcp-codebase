@@ -23,8 +23,8 @@
 //   above `fn bar` reported `bar`. It now counts for a symbol only when that
 //   symbol spans the lines on both sides of it.
 //
-// Each label is read once per chunk of 64 paths (one `starts_with` query per
-// label and chunk), not once per file.
+// Each label is read once, whatever the number of files: the engine joins the
+// paths with the text that each id begins with.
 //
 // Lines that fall in no candidate, and queries that fail, are reported, so the
 // caller can refuse to call an incomplete answer `exact`.
@@ -32,7 +32,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::FileHunk;
-use crate::graph_store::{cypher_str, GraphStore};
+use crate::graph_store::{extended_names, first_segment, GraphStore};
 
 /// Symbol labels that carry a line range.
 const LABELS_WITH_LINES: &[&str] = &[
@@ -44,11 +44,6 @@ const LABELS_WITH_LINES: &[&str] = &[
     "Constant",
     "TypeAlias",
 ];
-
-/// Prefixes OR-ed into one `starts_with` query: one scan per label serves a
-/// whole chunk of files instead of one scan per file (the OR-of-prefixes
-/// shape of `indexer::incremental::edges`, chunked here to bound the query).
-const PREFIX_CHUNK: usize = 64;
 
 /// One symbol of a file with its line range.
 #[derive(Clone)]
@@ -63,14 +58,15 @@ pub(super) struct Candidate {
     pub(super) overlap: u64,
 }
 
-/// The symbols of every file a diff names, read once per chunk of paths.
+/// The symbols of every file a diff names, read once for all of them.
 pub(super) struct DiffSymbols {
     /// `File.id`s the graph holds among the diff's paths (`File.id` is the
     /// path: `indexer::persist::insert_file_node`).
     known_files: HashSet<String>,
-    /// Indexed Files whose path extends a diff path with `::` (`a.rs::b.rs`
-    /// next to `a.rs`): their symbols also match the `a.rs::` prefix and
-    /// must not be credited to `a.rs` (Codex security review of PR #482).
+    /// The other indexed Files whose path is the same up to its first `::`
+    /// (`a.rs::b.rs` next to `a.rs`): their symbols also match the `a.rs::`
+    /// prefix and must not be credited to `a.rs` (Codex security review of PR
+    /// #482).
     nested_files: HashSet<String>,
     by_file: HashMap<String, Vec<Candidate>>,
     /// Whether a graph query failed, so the candidates may be incomplete.
@@ -104,7 +100,7 @@ impl DiffSymbols {
     }
 
     /// Reads the Files at `paths` and every line-ranged symbol whose id starts
-    /// with `<File.id>::`, one query per label and chunk of paths.
+    /// with `<File.id>::`, one query per label.
     pub(super) fn load(store: &GraphStore, paths: &[&str]) -> Self {
         let mut loaded = DiffSymbols {
             known_files: HashSet::new(),
@@ -112,21 +108,11 @@ impl DiffSymbols {
             by_file: HashMap::new(),
             query_failed: false,
         };
-        let mut unique: Vec<&str> = paths.to_vec();
-        unique.sort_unstable();
-        unique.dedup();
-        for chunk in unique.chunks(PREFIX_CHUNK) {
-            loaded.load_files(store, chunk);
-            let known: Vec<&str> = chunk
-                .iter()
-                .copied()
-                .filter(|p| loaded.known_files.contains(*p))
-                .collect();
-            if !known.is_empty() {
-                for &label in LABELS_WITH_LINES {
-                    loaded.load_label(store, label, &known);
-                }
-            }
+        loaded.load_files(store, paths);
+        let known = loaded.known_files.iter();
+        let segments: BTreeSet<String> = known.map(|it| first_segment(it).to_string()).collect();
+        for &label in LABELS_WITH_LINES {
+            loaded.load_label(store, label, &segments);
         }
         // A scan has no order: without one here, the pages of `detect_changes` would repeat some symbols and miss
         // others (lbug hands the rows of a table over in a different order from one call to the next).
@@ -136,76 +122,61 @@ impl DiffSymbols {
         loaded
     }
 
-    fn load_files(&mut self, store: &GraphStore, chunk: &[&str]) {
-        let cond = or_of(chunk, |p| {
-            format!(
-                "f.id = {} OR starts_with(f.id, {})",
-                cypher_str(p),
-                cypher_str(&format!("{p}::"))
-            )
-        });
-        let Ok(qr) = store.execute_query(&format!("MATCH (f:File) WHERE {cond} RETURN f.id"))
-        else {
+    fn load_files(&mut self, store: &GraphStore, paths: &[&str]) {
+        let paths: HashSet<&str> = paths.iter().copied().collect();
+        let segments = paths.iter().map(|it| first_segment(it).to_string());
+        let reading = "(f:File) WHERE split_part(f.id, '::', 1) = name RETURN f.id";
+        let Ok(rows) = store.read_by_name(&segments.collect(), reading) else {
             self.query_failed = true;
             return;
         };
-        for id in qr.rows.into_iter().filter_map(|r| r.into_iter().next()) {
-            if chunk.contains(&id.as_str()) {
-                self.known_files.insert(id);
-            } else {
-                self.nested_files.insert(id);
-            }
-        }
+        let (known, nested) = rows
+            .into_iter()
+            .flatten()
+            .partition(|id| paths.contains(id.as_str()));
+        self.known_files = known;
+        self.nested_files = nested;
     }
 
-    fn load_label(&mut self, store: &GraphStore, label: &'static str, files: &[&str]) {
-        let cond = or_of(files, |f| {
-            format!("starts_with(n.id, {})", cypher_str(&format!("{f}::")))
-        });
-        let cypher = format!(
-            "MATCH (n:{label}) WHERE {cond} \
+    fn load_label(&mut self, store: &GraphStore, label: &'static str, segments: &BTreeSet<String>) {
+        let reading = format!(
+            "(n:{label}) WHERE split_part(n.id, '::', 1) = name \
              RETURN n.id, n.name, n.qualified_name, n.start_line, n.end_line"
         );
-        let Ok(qr) = store.execute_query(&cypher) else {
+        let Ok(rows) = store.read_by_name(segments, &reading) else {
             self.query_failed = true;
             return;
         };
-        for row in qr.rows {
+        for row in rows {
             let Ok([id, name, qualified_name, start, end]) = <[String; 5]>::try_from(row) else {
                 continue;
             };
-            let Some(file) = owning_file(files, &id) else {
+            let Some(file) = self.owning_file(&id).map(String::from) else {
                 continue;
             };
-            if self.owned_by_nested(file, &id) {
-                continue;
-            }
             let start: u64 = start.parse().unwrap_or(0);
             let end: u64 = end.parse().unwrap_or(0);
-            self.by_file
-                .entry(file.to_string())
-                .or_default()
-                .push(Candidate {
-                    id,
-                    name,
-                    qualified_name,
-                    label,
-                    start,
-                    end: end.max(start),
-                    overlap: 0,
-                });
+            self.by_file.entry(file).or_default().push(Candidate {
+                id,
+                name,
+                qualified_name,
+                label,
+                start,
+                end: end.max(start),
+                overlap: 0,
+            });
         }
     }
 
-    /// Whether a longer indexed File owns `id` (`a.rs::b.rs::f`, not
-    /// `a.rs`): each `::`-delimited prefix of the id longer than `file` is
-    /// looked up in a set, so the cost is linear in the id, not in the number
-    /// of nested Files (Codex security review of PR #482).
-    fn owned_by_nested(&self, file: &str, id: &str) -> bool {
-        !self.nested_files.is_empty()
-            && id
-                .match_indices("::")
-                .any(|(at, _)| at > file.len() && self.nested_files.contains(&id[..at]))
+    /// The File that owns `id`, if the diff names it: the longest indexed one
+    /// that `id` extends with `::` (`a.rs::b.rs` for `a.rs::b.rs::f`, not
+    /// `a.rs`). The cost is linear in the id, not in the number of Files
+    /// (Codex security review of PR #482).
+    fn owning_file<'a>(&self, id: &'a str) -> Option<&'a str> {
+        let is_indexed =
+            |it: &&str| self.known_files.contains(*it) || self.nested_files.contains(*it);
+        let owner = extended_names(id).rfind(is_indexed)?;
+        self.known_files.contains(owner).then_some(owner)
     }
 
     /// Attributes `hunk`'s added lines and pure removals to its file's
@@ -296,27 +267,6 @@ impl DiffSymbols {
     }
 }
 
-/// `term(x)` for each of `items`, joined with ` OR `.
-fn or_of(items: &[&str], term: impl Fn(&str) -> String) -> String {
-    items
-        .iter()
-        .map(|i| term(i))
-        .collect::<Vec<_>>()
-        .join(" OR ")
-}
-
-/// The longest of `files` that `id` extends with `::`.
-fn owning_file<'f>(files: &[&'f str], id: &str) -> Option<&'f str> {
-    files
-        .iter()
-        .copied()
-        .filter(|f| {
-            id.strip_prefix(*f)
-                .is_some_and(|rest| rest.starts_with("::"))
-        })
-        .max_by_key(|f| f.len())
-}
-
 fn distinct(lines: &[u64]) -> Vec<u64> {
     let mut out = lines.to_vec();
     out.sort_unstable();
@@ -396,280 +346,9 @@ fn encloses(outer: &Candidate, inner: &Candidate) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn candidate(id: &str, start: u64, end: u64) -> Candidate {
-        let name = id.rsplit("::").next().unwrap_or(id);
-        Candidate {
-            id: id.to_string(),
-            name: name.to_string(),
-            qualified_name: name.to_string(),
-            label: "Function",
-            start,
-            end,
-            overlap: 0,
-        }
-    }
-
-    fn owners(candidates: &[Candidate], line: u64) -> Vec<&str> {
-        innermost(candidates, line, line)
-            .into_iter()
-            .map(|i| candidates[i].name.as_str())
-            .collect()
-    }
-
-    #[test]
-    fn a_nested_symbol_wins_over_its_container() {
-        let c = [
-            candidate("s.ts::Shape", 1, 8),
-            candidate("s.ts::Shape::area", 2, 4),
-        ];
-        assert_eq!(owners(&c, 3), vec!["area"]);
-        assert_eq!(owners(&c, 6), vec!["Shape"]);
-        assert!(owners(&c, 9).is_empty());
-    }
-
-    /// Codex review of PR #482: `fn a() {} fn b() {}` on one line.
-    #[test]
-    fn siblings_on_one_line_all_keep_it() {
-        let c = [candidate("m.rs::a", 5, 5), candidate("m.rs::b", 5, 5)];
-        assert_eq!(owners(&c, 5), vec!["a", "b"]);
-    }
-
-    /// Codex security review of PR #482: the sweep equals the pairwise
-    /// definition, and many siblings on one line stay fast.
-    #[test]
-    fn the_sweep_matches_the_pairwise_definition() {
-        let pairwise = |c: &[Candidate], from: u64, to: u64| -> Vec<usize> {
-            let holding: Vec<usize> = (0..c.len())
-                .filter(|&i| c[i].start <= from && to <= c[i].end)
-                .collect();
-            holding
-                .iter()
-                .copied()
-                .filter(|&i| !holding.iter().any(|&j| encloses(&c[i], &c[j])))
-                .collect()
-        };
-        // Overlapping, nested, equal and id-nested ranges around lines 1..12.
-        let mut c = Vec::new();
-        let mut seed: u64 = 7;
-        for n in 0..300 {
-            seed = seed
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let start = 1 + (seed >> 33) % 10;
-            let end = start + (seed >> 45) % 4;
-            let parent = (seed >> 20) % 6;
-            let id = if n % 3 == 0 {
-                format!("f.rs::s{parent}")
-            } else {
-                format!("f.rs::s{parent}::m{n}")
-            };
-            c.push(candidate(&id, start, end));
-        }
-        for line in 0..15 {
-            assert_eq!(
-                innermost(&c, line, line),
-                pairwise(&c, line, line),
-                "line {line}"
-            );
-            assert_eq!(innermost(&c, line, line + 1), pairwise(&c, line, line + 1));
-        }
-        let many: Vec<Candidate> = (0..50_000)
-            .map(|n| candidate(&format!("f.rs::C{n}"), 1, 1))
-            .collect();
-        let started = std::time::Instant::now();
-        assert_eq!(innermost(&many, 1, 1).len(), 50_000);
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
-    }
-
-    /// Claude review of PR #482: `class A { m() {} }` on one line.
-    #[test]
-    fn on_one_line_the_deeper_id_wins() {
-        let c = [candidate("s.ts::A", 3, 3), candidate("s.ts::A::m", 3, 3)];
-        assert_eq!(owners(&c, 3), vec!["m"]);
-        // `A::mx` is not inside `A::m`.
-        let c = [
-            candidate("s.ts::A::m", 3, 3),
-            candidate("s.ts::A::mx", 3, 3),
-        ];
-        assert_eq!(owners(&c, 3), vec!["m", "mx"]);
-    }
-}
+#[path = "symbols_tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod gap_tests {
-    use super::*;
-
-    fn loaded(candidates: Vec<Candidate>) -> DiffSymbols {
-        DiffSymbols {
-            known_files: HashSet::from(["m.rs".to_string()]),
-            nested_files: HashSet::new(),
-            by_file: HashMap::from([("m.rs".to_string(), candidates)]),
-            query_failed: false,
-        }
-    }
-
-    /// A hunk whose lines and gaps are all non-blank.
-    fn hunk(added: &[u64], gaps: &[u64]) -> FileHunk {
-        FileHunk {
-            file_path: "m.rs".to_string(),
-            changed_lines: Vec::new(),
-            added_lines: added.to_vec(),
-            removal_gaps: gaps.to_vec(),
-            nonblank_lines: added.to_vec(),
-            nonblank_gaps: gaps.to_vec(),
-            malformed: false,
-            binary: false,
-            renamed: false,
-            is_new: false,
-            is_deleted: false,
-        }
-    }
-
-    fn function(id: &str, start: u64, end: u64) -> Candidate {
-        Candidate {
-            id: id.to_string(),
-            name: id.to_string(),
-            qualified_name: id.to_string(),
-            label: "Function",
-            start,
-            end,
-            overlap: 0,
-        }
-    }
-
-    /// Claude review of PR #482: deleting `fn foo` just above `fn bar` (the
-    /// removal sits before line 5, where `bar` starts) is not a change of `bar`.
-    #[test]
-    fn a_removal_just_above_a_symbol_is_not_that_symbol() {
-        let d = loaded(vec![function("m.rs::bar", 5, 8)]);
-        let a = d.attribute(&hunk(&[], &[5]));
-        assert_eq!(a.candidates[0].overlap, 0);
-        assert_eq!(a.unattributed_lines, 1);
-    }
-
-    #[test]
-    fn a_removal_inside_a_symbol_is_that_symbol() {
-        let d = loaded(vec![function("m.rs::bar", 5, 8)]);
-        let a = d.attribute(&hunk(&[], &[7]));
-        assert_eq!(a.candidates[0].overlap, 1);
-        assert_eq!(a.unattributed_lines, 0);
-    }
-
-    /// Codex review of PR #482 (P2 on 205b1db): `@@ -2 +1,0 @@` removes the
-    /// first statement of a function on lines 1-3; the gap sits before line 2,
-    /// inside the function.
-    #[test]
-    fn a_removal_of_a_first_statement_is_its_function() {
-        let d = loaded(vec![function("m.rs::f", 1, 3)]);
-        let a = d.attribute(&hunk(&[], &[2]));
-        assert_eq!(a.candidates[0].overlap, 1);
-        // A gap before line 1 lies above every symbol.
-        let a = d.attribute(&hunk(&[], &[1]));
-        assert_eq!(a.candidates[0].overlap, 0);
-        assert_eq!(a.unattributed_lines, 1);
-    }
-
-    /// Codex review of PR #482: a blank line inside a function (a multiline
-    /// string) is that function's change; outside every symbol it is no gap.
-    #[test]
-    fn a_blank_change_counts_inside_a_symbol_only() {
-        let d = loaded(vec![function("m.rs::f", 1, 3)]);
-        let mut h = hunk(&[2, 9], &[9]);
-        h.nonblank_lines.clear();
-        h.nonblank_gaps.clear();
-        let a = d.attribute(&h);
-        assert_eq!(a.candidates[0].overlap, 1);
-        assert_eq!(a.unattributed_lines, 0, "blank line and blank gap at 9");
-    }
-
-    #[test]
-    fn rows_go_to_the_file_their_id_extends() {
-        assert_eq!(
-            owning_file(&["a.rs", "src/a.rs"], "src/a.rs::f"),
-            Some("src/a.rs")
-        );
-        assert_eq!(owning_file(&["a.rs"], "a.rsx::f"), None);
-        // Longest match, whatever the order: a directory literally named
-        // `d::e.rs` beside a file `d` (both legal on Unix).
-        assert_eq!(
-            owning_file(&["d", "d::e.rs"], "d::e.rs::f"),
-            Some("d::e.rs")
-        );
-        assert_eq!(
-            owning_file(&["d::e.rs", "d"], "d::e.rs::f"),
-            Some("d::e.rs")
-        );
-    }
-
-    /// Codex security review of PR #482: a whole-file edit of 60,000
-    /// one-line symbols is one sweep, not a scan of every symbol per line.
-    #[test]
-    fn many_changed_lines_over_many_symbols_stay_fast() {
-        let n = 60_000u64;
-        let c: Vec<Candidate> = (1..=n)
-            .map(|l| function(&format!("m.rs::T{l}"), l, l))
-            .collect();
-        let lines: Vec<u64> = (1..=n).collect();
-        let started = std::time::Instant::now();
-        let a = loaded(c).attribute(&hunk(&lines, &[]));
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
-        assert!(!a.budget_exceeded);
-        assert_eq!(a.unattributed_lines, 0);
-        assert!(a.candidates.iter().all(|c| c.overlap == 1));
-    }
-
-    /// Deep nesting over many changed lines is one recomputation, not one
-    /// per line; a holding set that changes on every line runs out of the
-    /// work budget and says so, instead of running unbounded.
-    #[test]
-    fn deep_nesting_is_cheap_and_churn_hits_the_work_budget() {
-        let depth = 3_000u64;
-        let lines = 4_000u64;
-        let nested: Vec<Candidate> = (0..depth)
-            .map(|d| function(&format!("m.rs::N{d}"), 1, lines + depth - d))
-            .collect();
-        let changed: Vec<u64> = (1..=lines).collect();
-        let a = loaded(nested.clone()).attribute(&hunk(&changed, &[]));
-        assert!(!a.budget_exceeded);
-        assert_eq!(a.unattributed_lines, 0);
-        // One extra symbol per line makes the holding set change each time.
-        let mut churn = nested;
-        churn.extend((1..=lines).map(|l| function(&format!("m.rs::N0::L{l}"), l, l)));
-        let a = loaded(churn).attribute(&hunk(&changed, &[]));
-        assert!(a.budget_exceeded);
-    }
-
-    /// Codex security review of PR #482: one huge identifier over many
-    /// changed lines costs its bytes once, not once per line.
-    #[test]
-    fn a_huge_identifier_over_many_lines_is_charged_once() {
-        let id = format!("m.rs::{}", "x".repeat(512 * 1024));
-        let lines = 500_000u64;
-        let c = vec![function(&id, 1, lines)];
-        let changed: Vec<u64> = (1..=lines).collect();
-        let started = std::time::Instant::now();
-        let a = loaded(c).attribute(&hunk(&changed, &[]));
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
-        assert!(!a.budget_exceeded);
-        assert_eq!(a.candidates[0].overlap, lines);
-    }
-
-    /// Codex security review of PR #482: tens of thousands of nested Files
-    /// (`a.rs::<n>.rs`) cost one set lookup per `::` of each symbol id.
-    #[test]
-    fn nested_owner_lookup_is_linear() {
-        let n = 50_000;
-        let mut d = loaded(Vec::new());
-        d.nested_files = (0..n).map(|k| format!("a.rs::{k}.rs")).collect();
-        let started = std::time::Instant::now();
-        let owned = (0..n)
-            .filter(|k| d.owned_by_nested("a.rs", &format!("a.rs::{k}.rs::f")))
-            .count();
-        assert_eq!(owned, n);
-        assert!(!d.owned_by_nested("a.rs", "a.rs::wide"));
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
-    }
-}
+#[path = "symbols_gap_tests.rs"]
+mod gap_tests;

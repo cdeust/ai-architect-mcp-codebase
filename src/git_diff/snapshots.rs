@@ -11,7 +11,7 @@
 use super::{
     build_analysis, git_diff_text, merge_by_path, parse_unified_diff, DiffAnalysis, FileHunk,
 };
-use crate::graph_store::{cypher_str, GraphStore};
+use crate::graph_store::GraphStore;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
@@ -31,6 +31,7 @@ pub struct SnapshotComparison {
 }
 
 /// Two refs of the repository at `codebase_path`.
+#[derive(Debug, Clone, Copy)]
 pub struct RefRange<'a> {
     pub codebase_path: &'a Path,
     pub base_ref: &'a str,
@@ -124,17 +125,9 @@ fn names_held(
     if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(format!("not a node label: {label:?}"));
     }
-    let list: Vec<String> = names.iter().map(|n| cypher_str(n)).collect();
-    let cypher = format!(
-        "MATCH (n:{label}) WHERE n.qualified_name IN [{}] RETURN DISTINCT n.qualified_name",
-        list.join(", ")
-    );
-    let qr = store.execute_query(&cypher)?;
-    Ok(qr
-        .rows
-        .into_iter()
-        .filter_map(|r| r.into_iter().next())
-        .collect())
+    let reading = format!("(n:{label}) WHERE n.qualified_name = name RETURN DISTINCT name");
+    let rows = store.read_by_name(names, &reading)?;
+    Ok(rows.into_iter().flatten().collect())
 }
 
 /// `diff_text` against the graph of its new side, without the sections that
