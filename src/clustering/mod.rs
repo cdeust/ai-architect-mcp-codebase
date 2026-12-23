@@ -42,7 +42,7 @@ pub(crate) const SYMBOL_LABELS: &[&str] = &[
 #[allow(unused_imports)]
 pub use community::{
     cluster_graph, cluster_id_from_community_id, collect_cluster_memberships, ClusterMembership,
-    ClusterMemberships, ClusteringResult,
+    ClusteringResult,
 };
 #[allow(unused_imports)]
 pub use impact::{get_impact, impact_digests, ImpactDigest, ImpactNode, ImpactResult};

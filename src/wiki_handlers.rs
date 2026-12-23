@@ -9,7 +9,8 @@
 //! directory, atomically. The response names the artifact, its schema
 //! version, its size and SHA-256, the page count per kind, and what the
 //! skeleton could not hold (`ExportReport`), each list bounded by the
-//! response budget with its full count.
+//! response budget with its full count; `wiki_skeleton_report.json`, beside
+//! the skeleton, holds them whole.
 //!
 //! The artifact goes to a file, not into the response: a skeleton of a large
 //! graph is larger than a host's tool-result cap, and the byte-identical
@@ -39,6 +40,9 @@ use crate::wiki::{self, ExportReport, PageKind, WikiSkeleton};
 
 /// The artifact's file name, beside the graph directory.
 pub(crate) const WIKI_SKELETON_FILE: &str = "wiki_skeleton.json";
+
+/// What the skeleton could not hold, whole: the response shows the beginning of each list.
+pub(crate) const WIKI_REPORT_FILE: &str = "wiki_skeleton_report.json";
 
 /// The lists of `ExportReport` (six), bounded together within one response
 /// section: each gets an equal share of it.
@@ -75,6 +79,9 @@ pub(crate) fn do_export_wiki_skeleton(arguments: &Value) -> Result<Value, String
         .map_err(|e| format!("wiki: serialise: {e}"))?;
     let artifact = output_dir.join(WIKI_SKELETON_FILE);
     atomic_write(&artifact, json.as_bytes())?;
+    let report = output_dir.join(WIKI_REPORT_FILE);
+    let whole = report_view(&out.report, usize::MAX);
+    atomic_write(&report, whole.to_string().as_bytes())?;
 
     let counts = page_counts(&out.skeleton);
     let mut response = json!({
@@ -86,7 +93,8 @@ pub(crate) fn do_export_wiki_skeleton(arguments: &Value) -> Result<Value, String
         "artifact_sha256": hex_lower(&Sha256::digest(json.as_bytes())),
         "page_count": out.skeleton.pages().len(),
         "pages_by_kind": counts,
-        "not_in_skeleton": report_view(&out.report),
+        "not_in_skeleton": report_view(&out.report, response_budget::per_section_chars() / REPORT_LISTS),
+        "report_path": report.to_string_lossy(),
     });
     if counts["community"] == 0 {
         response["warnings"] = json!([no_community_warning()]);
@@ -137,9 +145,8 @@ fn page_counts(skeleton: &WikiSkeleton) -> Value {
     })
 }
 
-/// `report` as JSON: every count as is, every list bounded with its total.
-fn report_view(report: &ExportReport) -> Value {
-    let budget = response_budget::per_section_chars() / REPORT_LISTS;
+/// `report` as JSON: every count as is, every list within `budget` characters, with its total.
+fn report_view(report: &ExportReport, budget: usize) -> Value {
     let list = |items: &[String]| {
         let bounded =
             response_budget::bound_values(items.iter().map(|s| json!(s)).collect(), budget);

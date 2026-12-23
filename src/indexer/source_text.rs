@@ -1,4 +1,5 @@
-//! One bounded read of a source file, shared by the parse and by the passes that scan its text (links, IaC).
+//! One bounded read of a source file, shared by the parse and by the passes that read its text (links, IaC,
+//! search index).
 //!
 //! A file past `MAX_PARSE_BYTES` is not read: its size is known before its bytes. The walk keeps it, so it has a
 //! File node whatever its size, and the pass that leaves it out names it in the coverage report (ADR-0061).
@@ -8,7 +9,17 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-pub(in crate::indexer) enum SourceText {
+/// Extensions of prose, which the search index holds whole and the parser turns into no symbol. Deliberately narrow:
+/// it lists well-known documentation formats, not whatever is text, since the bodies of the sources would repeat the
+/// index of their symbols at several times its size.
+const PROSE_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "txt", "rst", "adoc"];
+
+pub(crate) fn is_prose(extension: &str) -> bool {
+    let known = PROSE_EXTENSIONS.iter();
+    known.into_iter().any(|e| extension.eq_ignore_ascii_case(e))
+}
+
+pub(crate) enum SourceText {
     Text(String),
     /// Past `MAX_PARSE_BYTES`, with its size.
     Oversized(u64),
@@ -16,8 +27,30 @@ pub(in crate::indexer) enum SourceText {
     Unreadable(String),
 }
 
-/// postcondition: at most one byte past `MAX_PARSE_BYTES` is read, even when the file grows meanwhile.
+/// The text of a source: bytes that are not UTF-8 are no text.
 pub(in crate::indexer) fn read(path: &Path) -> SourceText {
+    match read_bytes(path) {
+        Err(unread) => unread,
+        Ok(bytes) => String::from_utf8(bytes)
+            .map(SourceText::Text)
+            .unwrap_or_else(|e| SourceText::Unreadable(format!("read_error: {e}"))),
+    }
+}
+
+/// The text of a prose file. An old encoding costs the words that hold a byte of it, not the document.
+pub(crate) fn read_prose(path: &Path) -> SourceText {
+    let text = |bytes| {
+        String::from_utf8(bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    };
+    match read_bytes(path) {
+        Err(unread) => unread,
+        Ok(bytes) => SourceText::Text(text(bytes)),
+    }
+}
+
+/// postcondition: at most one byte past `MAX_PARSE_BYTES` is read, even when the file grows meanwhile.
+fn read_bytes(path: &Path) -> Result<Vec<u8>, SourceText> {
     let mut bytes = Vec::new();
     let read = File::open(path).and_then(|file| {
         let size = file.metadata()?.len();
@@ -27,12 +60,16 @@ pub(in crate::indexer) fn read(path: &Path) -> SourceText {
         Ok(size.max(bytes.len() as u64))
     });
     match read {
-        Err(e) => SourceText::Unreadable(format!("read_error: {e}")),
-        Ok(size) if size > MAX_PARSE_BYTES => SourceText::Oversized(size),
-        Ok(_) => String::from_utf8(bytes)
-            .map(SourceText::Text)
-            .unwrap_or_else(|e| SourceText::Unreadable(format!("read_error: {e}"))),
+        Err(e) => Err(SourceText::Unreadable(format!("read_error: {e}"))),
+        Ok(size) if size > MAX_PARSE_BYTES => Err(SourceText::Oversized(size)),
+        Ok(_) => Ok(bytes),
     }
+}
+
+/// The size of a file past `MAX_PARSE_BYTES`, without reading it.
+pub(in crate::indexer) fn size_past_the_bound(path: &Path) -> Option<u64> {
+    let size = std::fs::metadata(path).ok()?.len();
+    (size > MAX_PARSE_BYTES).then_some(size)
 }
 
 /// How the coverage report says that a file is past the bound.
@@ -64,6 +101,7 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), [0xff, 0xfe]).unwrap();
         assert!(matches!(read(file.path()), SourceText::Unreadable(why) if why.contains("utf-8")));
+        assert!(matches!(read_prose(file.path()), SourceText::Text(_)));
         assert!(matches!(
             read(Path::new("/nonexistent/file")),
             SourceText::Unreadable(_)

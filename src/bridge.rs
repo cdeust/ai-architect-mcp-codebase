@@ -23,6 +23,7 @@
 
 use crate::graph_store::{self, GraphStore};
 use serde_json::{json, Value};
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// Symbol-definition labels a cross-repo reference can resolve to. Mirrors the
@@ -196,53 +197,82 @@ fn open_sibling(path: &Path) -> Option<GraphStore> {
 ///
 /// Result order is total and tie-free: (repo, qualified_name, id).
 pub fn resolve_definition(siblings: &SiblingGraphs, input: &str) -> Vec<ForeignSymbol> {
-    let mut out = Vec::new();
-    let short = last_segment(input);
+    resolve_definitions(siblings, &[input.to_string()]).remove(0)
+}
+
+/// [`resolve_definition`] of each input, in order. Each sibling is opened once and read a fixed number of times,
+/// whatever the number of inputs.
+fn resolve_definitions(siblings: &SiblingGraphs, inputs: &[String]) -> Vec<Vec<ForeignSymbol>> {
+    let mut found: Vec<Vec<ForeignSymbol>> = inputs.iter().map(|_| Vec::new()).collect();
     for path in siblings.paths() {
         let Some(store) = open_sibling(path) else {
             continue;
         };
         let repo = path.display().to_string();
-        match crate::search::resolve_qualified_name(&store, input) {
-            Ok(qn) => push_defs(&store, &repo, "qualified_name", &qn, &mut out),
-            Err(_) => push_defs(&store, &repo, "name", short, &mut out),
+        let names = crate::search::resolve_qualified_names(&store, inputs);
+        let keys = inputs.iter().zip(names).map(|(input, name)| match name {
+            Ok(qualified_name) => ("qualified_name", qualified_name),
+            Err(_) => ("name", last_segment(input).to_string()),
+        });
+        let keys: Vec<(&str, String)> = keys.collect();
+        let defined =
+            ["qualified_name", "name"].map(|field| (field, defs_by(&store, field, &keys)));
+        for ((field, value), out) in keys.iter().zip(&mut found) {
+            let by_field = defined.iter().find(|(known, _)| known == field);
+            let rows = by_field.and_then(|(_, defs)| defs.get(value));
+            out.extend(rows.into_iter().flatten().map(|def| ForeignSymbol {
+                repo: repo.clone(),
+                label: def.label.to_string(),
+                qualified_name: def.qualified_name.clone(),
+                id: def.id.clone(),
+            }));
         }
     }
-    out.sort_by(|a, b| {
-        a.repo
-            .cmp(&b.repo)
-            .then_with(|| a.qualified_name.cmp(&b.qualified_name))
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    out.dedup_by(|a, b| a.repo == b.repo && a.id == b.id);
-    out
+    for symbols in &mut found {
+        let order = |s: &ForeignSymbol| (s.repo.clone(), s.qualified_name.clone(), s.id.clone());
+        symbols.sort_by_cached_key(order);
+        symbols.dedup_by(|a, b| a.repo == b.repo && a.id == b.id);
+    }
+    found
 }
 
-/// Pushes every `DEF_LABELS` node in `store` whose `field` equals `value`.
-fn push_defs(
+struct Definition {
+    label: &'static str,
+    qualified_name: String,
+    id: String,
+}
+
+/// The `DEF_LABELS` nodes of `store` that one of `keys` names by `field`, by the value of that field.
+fn defs_by(
     store: &GraphStore,
-    repo: &str,
     field: &str,
-    value: &str,
-    out: &mut Vec<ForeignSymbol>,
-) {
-    let lit = graph_store::cypher_str(value);
+    keys: &[(&str, String)],
+) -> HashMap<String, Vec<Definition>> {
+    let values = keys.iter().filter(|(known, _)| *known == field);
+    let values: Vec<String> = values.map(|(_, value)| value.clone()).collect();
+    let mut defs: HashMap<String, Vec<Definition>> = HashMap::new();
+    if values.is_empty() {
+        return defs;
+    }
     for label in DEF_LABELS {
-        let cypher =
-            format!("MATCH (n:{label}) WHERE n.{field} = {lit} RETURN n.id, n.qualified_name");
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if row.len() >= 2 {
-                    out.push(ForeignSymbol {
-                        repo: repo.to_string(),
-                        label: (*label).to_string(),
-                        qualified_name: row[1].clone(),
-                        id: row[0].clone(),
-                    });
-                }
+        let query = format!(
+            "MATCH (n:{label}) WHERE n.{field} IN $values RETURN n.{field}, n.id, n.qualified_name"
+        );
+        let values = vec![("values", graph_store::strings(&values))];
+        let Ok(answer) = store.query_prepared_params(&query, values) else {
+            continue;
+        };
+        for row in answer.rows {
+            if let Ok([value, id, qualified_name]) = <[String; 3]>::try_from(row) {
+                defs.entry(value).or_default().push(Definition {
+                    label,
+                    qualified_name,
+                    id,
+                });
             }
         }
     }
+    defs
 }
 
 // ---------------------------------------------------------------------------
@@ -332,37 +362,25 @@ fn collect_external_callsites(
 // resolve_graph annotation — how many dangling refs a sibling can resolve
 // ---------------------------------------------------------------------------
 
-/// Counts how many of the given unresolved reference targets a sibling can
-/// define, returning `(resolvable_count, sample)` where `sample` lists up to
-/// `SAMPLE_CAP` concrete resolutions for the caller to spot-check. Targets are
-/// de-duplicated and visited in sorted order so the count and sample are
-/// deterministic.
-pub fn count_cross_repo_resolvable(
-    siblings: &SiblingGraphs,
-    targets: &[String],
-) -> (usize, Vec<Value>) {
-    const SAMPLE_CAP: usize = 10;
-    let mut unique: Vec<&String> = targets.iter().collect();
-    unique.sort();
-    unique.dedup();
-
-    let mut resolvable = 0usize;
-    let mut sample = Vec::new();
-    for target in unique {
-        let defs = resolve_definition(siblings, target);
-        if let Some(first) = defs.first() {
-            resolvable += 1;
-            if sample.len() < SAMPLE_CAP {
-                sample.push(json!({
-                    "target_text": target,
-                    "repo": first.repo,
-                    "qualified_name": first.qualified_name,
-                    "label": first.label,
-                }));
-            }
-        }
-    }
-    (resolvable, sample)
+/// The given unresolved reference targets that a sibling can define, each once
+/// and in sorted order, with its first definition.
+pub fn cross_repo_resolvable(siblings: &SiblingGraphs, targets: &[String]) -> Vec<Value> {
+    let unique: BTreeSet<&String> = targets.iter().collect();
+    let unique: Vec<String> = unique.into_iter().cloned().collect();
+    let definitions = resolve_definitions(siblings, &unique);
+    let resolvable = unique
+        .iter()
+        .zip(&definitions)
+        .filter_map(|(target, defs)| {
+            let first = defs.first()?;
+            Some(json!({
+                "target_text": target,
+                "repo": first.repo,
+                "qualified_name": first.qualified_name,
+                "label": first.label,
+            }))
+        });
+    resolvable.collect()
 }
 
 // ---------------------------------------------------------------------------

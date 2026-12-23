@@ -114,7 +114,7 @@ fn cargo_attribution_json(report: &indexer::coverage::CoverageReport) -> Value {
 /// node from them), as an exact total plus a per-extension count. The
 /// `COVERAGE_LIST_CAP` largest extensions are kept (ties by name) and
 /// `extensions_omitted` says how many were left out, so a capped list never
-/// reads as the whole set. A sidecar written before the tally existed, or by
+/// reads as the whole set; `query_graph(graph="missed")` lists them all. A sidecar written before the tally existed, or by
 /// a `language`-filtered index, renders `not_recorded`, never a count of zero.
 fn no_extraction_json(report: &indexer::coverage::CoverageReport) -> Value {
     let Some(tally) = &report.no_extraction else {

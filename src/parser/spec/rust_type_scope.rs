@@ -26,9 +26,6 @@ use crate::parser::node_text;
 const MODULE_BODY_KIND: &str = "declaration_list";
 const ROOT_KIND: &str = "source_file";
 
-/// Upper bound on how many `super::*` hops are followed; a file nests far less.
-const MAX_HOPS: usize = 16;
-
 /// What the file shows about the source of a type name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Shown {
@@ -50,7 +47,7 @@ pub(super) enum Shown {
 /// `function` comes from, as described in the module header.
 pub(super) fn type_source(source: &str, function: Node, ty: &str) -> Shown {
     match module_body_of(function) {
-        Some(body) => shown_in(source, body, ty, MAX_HOPS),
+        Some(body) => shown_in(source, body, ty),
         None => Shown::No,
     }
 }
@@ -69,7 +66,21 @@ fn module_body_of(node: Node) -> Option<Node> {
     None
 }
 
-fn shown_in(source: &str, body: Node, ty: &str, hops: usize) -> Shown {
+/// Each step goes to the body that encloses this one, so the root ends it.
+fn shown_in(source: &str, mut body: Node, ty: &str) -> Shown {
+    loop {
+        match shown_by(source, body, ty) {
+            Some(shown) => return shown,
+            None => match module_body_of(body) {
+                Some(parent) => body = parent,
+                None => return Shown::No,
+            },
+        }
+    }
+}
+
+/// What the module `body` alone shows, or `None` when only `use super::*;` can show it.
+fn shown_by(source: &str, body: Node, ty: &str) -> Option<Shown> {
     let mut globs_to_parent = false;
     let mut other_glob = false;
     let mut imports: Vec<(String, String)> = Vec::new();
@@ -77,7 +88,7 @@ fn shown_in(source: &str, body: Node, ty: &str, hops: usize) -> Shown {
     for item in body.named_children(&mut cursor) {
         match item.kind() {
             "struct_item" | "enum_item" | "union_item" if declares(source, item, ty) => {
-                return Shown::Local;
+                return Some(Shown::Local);
             }
             "use_declaration" => {
                 imports.extend(bound_roots(source, item, ty));
@@ -99,18 +110,15 @@ fn shown_in(source: &str, body: Node, ty: &str, hops: usize) -> Shown {
     match (roots.as_slice(), imports.as_slice()) {
         ([], _) => {}
         ([root], [(_, path)]) if ["crate", "self", "super"].contains(root) => {
-            return Shown::LocalImport(path.clone())
+            return Some(Shown::LocalImport(path.clone()))
         }
         // Two paths of the same crate for one name: in doubt.
-        ([root], _) if ["crate", "self", "super"].contains(root) => return Shown::No,
-        ([root], _) => return Shown::Import((*root).to_string()),
+        ([root], _) if ["crate", "self", "super"].contains(root) => return Some(Shown::No),
+        ([root], _) => return Some(Shown::Import((*root).to_string())),
         // Two explicit imports of the name from different roots: in doubt.
-        _ => return Shown::No,
+        _ => return Some(Shown::No),
     }
-    if other_glob || !globs_to_parent || hops == 0 {
-        return Shown::No;
-    }
-    module_body_of(body).map_or(Shown::No, |parent| shown_in(source, parent, ty, hops - 1))
+    (other_glob || !globs_to_parent).then_some(Shown::No)
 }
 
 fn declares(source: &str, node: Node, name: &str) -> bool {
@@ -341,6 +349,19 @@ mod tests {
                 })
                 .expect("a function");
             assert!(type_source(src, function, "Set") != Shown::No, "{src}");
+        }
+    }
+
+    /// The search went up 16 modules and then declined.
+    #[test]
+    fn a_definition_is_found_however_deep_the_modules_nest() {
+        let nested = |depth: usize| {
+            let inner = "use super::*; fn make() -> Set { todo!() }".to_string();
+            let wrap = |inside, i| format!("mod m{i} {{ use super::*; {inside} }}");
+            format!("struct Set; {}", (0..depth).fold(inner, wrap))
+        };
+        for depth in [1, 16, 17, 100] {
+            assert_eq!(shown(&nested(depth)), Shown::Local, "{depth}");
         }
     }
 

@@ -58,7 +58,7 @@ struct Specifier {
 }
 
 /// Emits `Imports_File_File`/`References_File_File` edges for relative
-/// imports and doc/script references. Returns the number of edges created.
+/// imports and doc/script references. Returns their number and what was not read.
 /// Never fails the index: a specifier with no target draws no edge, and a file
 /// too large to scan is named in the result.
 ///
@@ -75,7 +75,8 @@ pub(super) fn link_loose_file_imports(
 #[derive(Debug, Default)]
 pub(super) struct LinkPass {
     pub edges: u64,
-    /// Each source past `MAX_PARSE_BYTES`, with its size: its links are unknown.
+    /// Each source and each prose file past `MAX_PARSE_BYTES`, with its size:
+    /// its links are unknown, and its words are not in the search index.
     pub oversized: Vec<(String, u64)>,
 }
 
@@ -107,10 +108,15 @@ pub(super) fn link_file_imports_for(
     let mut edges_by_table: HashMap<&'static str, PropEdgeList> = HashMap::new();
 
     for file_path in sources {
+        let from_id = rel_id(root, file_path);
         if !is_link_source(file_path) {
+            // Its text goes to the search index, which reads it under the same bound.
+            if is_prose(file_path) {
+                let size = source_text::size_past_the_bound(file_path);
+                pass.oversized.extend(size.map(|size| (from_id, size)));
+            }
             continue;
         }
-        let from_id = rel_id(root, file_path);
         let text = match source_text::read(file_path) {
             SourceText::Text(text) => text,
             SourceText::Oversized(size) => {
@@ -134,6 +140,11 @@ pub(super) fn link_file_imports_for(
         pass.edges += store.bulk_insert_edges(rel_table, edges)?;
     }
     Ok(pass)
+}
+
+fn is_prose(path: &Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str());
+    extension.is_some_and(source_text::is_prose)
 }
 
 /// True for a file this pass scans for specifiers (JS family, Markdown,

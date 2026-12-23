@@ -395,7 +395,7 @@ fn resolve_graph_adds_no_cross_repo_fields_without_siblings() {
     let (_guard, graph) = build_fixture("nobridge");
     let out = run_resolve_graph(&json!({"graph_path": graph.to_str().unwrap()}));
     assert!(out.get("cross_repo_resolvable").is_none(), "{out}");
-    assert!(out.get("cross_repo_sample").is_none(), "{out}");
+    assert!(out.get("cross_repo_definitions").is_none(), "{out}");
     assert!(out.get("sibling_graphs_skipped").is_none(), "{out}");
 }
 
@@ -423,6 +423,46 @@ fn run_cluster_graph_wraps_failures_with_its_own_reason() {
     let out = run_cluster_graph(&json!(null));
     assert_eq!(out["status"], "error");
     assert_eq!(out["reason"], "cluster_failed");
+}
+
+/// The answer held the first 10,000 memberships and said to query the graph for the others.
+#[test]
+fn the_pages_of_cluster_graph_together_hold_every_membership() {
+    const FUNCTIONS: usize = 3_000;
+    let dir = tempfile::tempdir().unwrap();
+    let graph = dir.path().join("graph");
+    let store = graph_store::GraphStore::open_or_create(&graph).unwrap();
+    store.create_schema().unwrap();
+    let row = |i: usize| {
+        ["id", "name", "qualified_name"]
+            .map(|column| (column.to_string(), format!("m.rs::f{i:05}")))
+            .to_vec()
+    };
+    let rows: Vec<_> = (0..FUNCTIONS).map(row).collect();
+    store.bulk_insert_nodes("Function", &rows).unwrap();
+    let calls = |i: usize| (rows[i - 1][0].1.clone(), rows[i][0].1.clone(), vec![]);
+    let calls: Vec<_> = (1..FUNCTIONS).map(calls).collect();
+    store
+        .bulk_insert_edges("Calls_Function_Function", &calls)
+        .unwrap();
+    drop(store);
+
+    let (mut seen, mut offset, mut pages) = (Vec::new(), Some(0), 0);
+    while let Some(at) = offset {
+        let page = run_cluster_graph(&json!({ "graph_path": graph, "offset": at }));
+        assert_eq!(
+            (&page["status"], &page["total_memberships"]),
+            (&json!("ok"), &json!(FUNCTIONS))
+        );
+        assert_eq!(page.get("modularity").is_some(), at == 0, "clustered again");
+        let names = page["clusters"].as_array().unwrap().iter();
+        seen.extend(names.map(|c| c["qualified_name"].as_str().unwrap().to_string()));
+        offset = page["next_offset"].as_u64();
+        pages += 1;
+    }
+    let whole: Vec<String> = rows.iter().map(|row| row[0].1.clone()).collect();
+    assert!(pages > 1);
+    assert_eq!(seen, whole);
 }
 
 #[test]

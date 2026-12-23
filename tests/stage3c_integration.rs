@@ -212,20 +212,15 @@ fn assert_reverse_impact(store: &GraphStore) {
     );
 }
 
-fn assert_mapping_entries(memberships: &clustering::ClusterMemberships) {
+fn assert_mapping_entries(memberships: &[clustering::ClusterMembership]) {
     assert!(
-        !memberships.entries.is_empty(),
+        !memberships.is_empty(),
         "clusters mapping must be non-empty after cluster_graph persistence"
     );
-    assert_eq!(
-        memberships.truncated_at, None,
-        "fixture has <10k symbols, truncation flag must not trigger"
-    );
-    assert_eq!(memberships.entries.len(), memberships.total);
 
     // Every entry must carry a real qualified_name and a non-negative
     // cluster id extracted from the community_id suffix.
-    for m in &memberships.entries {
+    for m in memberships {
         assert!(
             !m.qualified_name.is_empty(),
             "empty qualified_name in membership"
@@ -315,7 +310,6 @@ fn test_cluster_graph_returns_mapping() {
 
     // Spot-check: the fixture's known function symbols show up.
     let qns: Vec<&str> = memberships
-        .entries
         .iter()
         .map(|m| m.qualified_name.as_str())
         .collect();
@@ -368,14 +362,14 @@ fn test_cluster_graph_is_idempotent() {
     assert_eq!(first.communities, second.communities);
     let memberships = clustering::collect_cluster_memberships(&store).expect("collect");
     let mut seen = std::collections::HashSet::new();
-    for m in &memberships.entries {
+    for m in &memberships {
         assert!(
             seen.insert(m.qualified_name.clone()),
             "symbol {} has more than one MemberOf edge after re-cluster",
             m.qualified_name
         );
     }
-    assert!(!memberships.entries.is_empty());
+    assert!(!memberships.is_empty());
 
     // Community node count must equal the reported partition size — no
     // stale communities from the first pass may survive the purge.

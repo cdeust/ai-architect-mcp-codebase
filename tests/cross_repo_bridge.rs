@@ -145,7 +145,7 @@ fn cross_repo_forward_reverse_and_homonym() {
 // refs already classified external, regardless of whether the classifying
 // provider's prefix list caught them (the two defenses must fail
 // independently). Mirrors the filter applied in main.rs's do_resolve_graph
-// before calling bridge::count_cross_repo_resolvable.
+// before calling bridge::cross_repo_resolvable.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -183,13 +183,28 @@ fn kotlin_external_unresolveds_produce_empty_cross_repo_candidates() {
 
     let args = json!({ "sibling_graphs": [provider.to_str().unwrap()] });
     let siblings = SiblingGraphs::from_arg(&args, &consumer_graph_dir);
-    let (resolvable, sample) = bridge::count_cross_repo_resolvable(&siblings, &targets);
-    assert_eq!(
-        resolvable, 0,
-        "cross-repo candidate count must be zero for an all-external unresolved set; got sample={:?}",
-        sample
-    );
-    assert!(sample.is_empty());
+    let resolvable = bridge::cross_repo_resolvable(&siblings, &targets);
+    assert!(resolvable.is_empty(), "{resolvable:?}");
 
     let _ = fs::remove_dir_all(&root);
+}
+
+/// The answer showed 10 of the definitions, and each target opened the sibling graph again.
+#[test]
+fn every_target_that_a_sibling_defines_is_named() {
+    const TARGETS: usize = 1_000;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let source: String = (0..TARGETS)
+        .map(|i| format!("pub fn shared_{i:04}() {{}}\n"))
+        .collect();
+    let provider = build_graph(tmp.path(), "provider", "lib.rs", &source);
+    let args = json!({ "sibling_graphs": [provider.to_str().unwrap()] });
+    let siblings = SiblingGraphs::from_arg(&args, &tmp.path().join("consumer"));
+    let defined = (0..TARGETS).map(|i| format!("shared_{i:04}"));
+    let targets: Vec<String> = defined.clone().chain(["absent".to_string()]).collect();
+    let resolvable = bridge::cross_repo_resolvable(&siblings, &targets);
+    let named = resolvable
+        .iter()
+        .map(|r| r["target_text"].as_str().unwrap());
+    assert!(named.eq(defined));
 }

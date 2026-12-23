@@ -11,6 +11,7 @@ use crate::clustering;
 use crate::graph_cache;
 use crate::graph_store;
 use crate::resolver;
+use crate::response_budget::{page_answer, MAX_RESPONSE_CHARS};
 
 // ---------------------------------------------------------------------------
 // Stage 3a — get_symbol
@@ -40,6 +41,8 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
         .get("qualified_name")
         .and_then(|v| v.as_str())
         .ok_or("missing required field 'qualified_name'")?;
+
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
 
     let graph_path = Path::new(graph_str);
     if !graph_path.exists() {
@@ -85,6 +88,8 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
                 .collect::<Vec<_>>());
         }
     }
+    let room = MAX_RESPONSE_CHARS;
+    page_answer(&mut out, &["edges_out", "edges_in"], offset, room);
     Ok(out)
 }
 
@@ -179,7 +184,7 @@ pub(crate) fn find_symbol_node(
     Ok(Value::Null)
 }
 
-/// Queries outgoing edges across all relationship tables.
+/// Queries outgoing edges across all relationship tables, in the order that the pages of `get_symbol` follow.
 pub(crate) fn find_symbol_edges_out(
     store: &graph_store::GraphStore,
     lit: &str,
@@ -193,6 +198,7 @@ pub(crate) fn find_symbol_edges_out(
         );
         collect_edge_rows(store, &cypher, &mut edges);
     }
+    edges.sort_by_cached_key(Value::to_string);
     Ok(edges)
 }
 
@@ -210,6 +216,7 @@ pub(crate) fn find_symbol_edges_in(
         );
         collect_edge_rows(store, &cypher, &mut edges);
     }
+    edges.sort_by_cached_key(Value::to_string);
     Ok(edges)
 }
 
@@ -251,6 +258,7 @@ pub(crate) fn do_resolve_graph(arguments: &Value) -> Result<Value, String> {
     if !graph_path.exists() {
         return Err(format!("graph_path does not exist: {graph_str}"));
     }
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
 
     let store = graph_store::GraphStore::open_or_create(graph_path)?;
     // Unlike analyze_codebase, a standalone resolve does not refresh the
@@ -282,7 +290,7 @@ pub(crate) fn do_resolve_graph(arguments: &Value) -> Result<Value, String> {
         "elapsed_ms": result.elapsed_ms,
     });
 
-    attach_cross_repo_resolvable(&mut out, arguments, graph_path, &result);
+    attach_cross_repo_resolvable(&mut out, arguments, graph_path, &result, offset);
     Ok(out)
 }
 
@@ -295,6 +303,7 @@ fn attach_cross_repo_resolvable(
     arguments: &Value,
     graph_path: &Path,
     result: &resolver::ResolutionResult,
+    offset: u64,
 ) {
     let siblings = bridge::SiblingGraphs::from_arg(arguments, graph_path);
     if siblings.is_empty() {
@@ -313,9 +322,10 @@ fn attach_cross_repo_resolvable(
         .filter(|u| u.reason != resolver::EXTERNAL_UNRESOLVED_REASON)
         .map(|u| u.target_text.clone())
         .collect();
-    let (resolvable, sample) = bridge::count_cross_repo_resolvable(&siblings, &targets);
-    out["cross_repo_resolvable"] = json!(resolvable);
-    out["cross_repo_sample"] = json!(sample);
+    let resolvable = bridge::cross_repo_resolvable(&siblings, &targets);
+    out["cross_repo_resolvable"] = json!(resolvable.len());
+    out["cross_repo_definitions"] = json!(resolvable);
+    page_answer(out, &["cross_repo_definitions"], offset, MAX_RESPONSE_CHARS);
     if !siblings.skipped.is_empty() {
         out["sibling_graphs_skipped"] = json!(siblings.skipped);
     }
@@ -350,37 +360,31 @@ pub(crate) fn do_cluster_graph(arguments: &Value) -> Result<Value, String> {
         return Err(format!("graph_path does not exist: {graph_str}"));
     }
 
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
+
     let store = graph_store::GraphStore::open_or_create(graph_path)?;
-    let result = clustering::cluster_graph(&store, gamma)?;
-    let memberships = clustering::collect_cluster_memberships(&store)?;
-
-    let clusters: Vec<Value> = memberships
-        .entries
-        .iter()
-        .map(|m| {
-            json!({
-                "qualified_name": m.qualified_name,
-                "community_id": m.community_id,
-                "qn": m.qualified_name,
-                "cluster_id": m.cluster_id,
-            })
-        })
-        .collect();
-
-    let mut body = json!({
-        "stage": 3,
-        "status": "ok",
-        "tool": "cluster_graph",
-        "community_count": result.communities,
-        "modularity": format!("{:.6}", result.modularity),
-        "process_count": result.processes,
-        "elapsed_ms": result.elapsed_ms,
-        "clusters": clusters,
-        "total_memberships": memberships.total,
-    });
-    if let Some(n) = memberships.truncated_at {
-        body["clusters_truncated_at"] = json!(n);
+    let mut body = json!({ "stage": 3, "status": "ok", "tool": "cluster_graph" });
+    // A later page reads what the first call persisted: clustering again would
+    // cost the whole pass for each page.
+    if offset == 0 {
+        let result = clustering::cluster_graph(&store, gamma)?;
+        body["community_count"] = json!(result.communities);
+        body["modularity"] = json!(format!("{:.6}", result.modularity));
+        body["process_count"] = json!(result.processes);
+        body["elapsed_ms"] = json!(result.elapsed_ms);
     }
+    let memberships = clustering::collect_cluster_memberships(&store)?;
+    let clusters = memberships.iter().map(|m| {
+        json!({
+            "qualified_name": m.qualified_name,
+            "community_id": m.community_id,
+            "qn": m.qualified_name,
+            "cluster_id": m.cluster_id,
+        })
+    });
+    body["clusters"] = clusters.collect();
+    body["total_memberships"] = json!(memberships.len());
+    page_answer(&mut body, &["clusters"], offset, MAX_RESPONSE_CHARS);
     Ok(body)
 }
 

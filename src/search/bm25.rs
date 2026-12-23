@@ -17,12 +17,12 @@
 // Source: Tantivy 0.26 (quickwit-oss, MIT). BM25 scoring is Tantivy's
 // default ranking model.
 
-use std::io::Read;
 use std::path::Path;
 use tantivy::{doc, Index, IndexWriter};
 
 use super::qualified_name::file_path_of;
 use crate::graph_store::{GraphStore, NODE_FILE};
+use crate::indexer::source_text::{self, SourceText};
 
 #[path = "bm25_schema.rs"]
 mod schema;
@@ -161,55 +161,9 @@ fn index_symbol_docs(
     Ok(doc_count)
 }
 
-/// File extensions treated as prose/doc content worth indexing whole, rather
-/// than parsed for symbols. Deliberately narrow and local to this module: it
-/// answers "does the parser turn this into symbols" in the negative for a
-/// handful of well-known doc formats, not "is this file text" in general —
-/// re-indexing every source file's raw bytes here would duplicate the
-/// symbol-name index at several times the size for little additional recall.
-///
-/// The three markdown spellings are kept in step with
-/// `indexer::light_link::MD_EXTS`, which decides whether a file gets doc-link
-/// edges at all: a `.markdown` file that earns a light-link edge but no BM25
-/// body is findable by its references and not by its own words.
-const DOC_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "txt", "rst", "adoc"];
-
-/// Ceiling on how much of one doc file's bytes are read into the index, 256 KiB.
-/// Enforced on the bytes actually read (see [`read_doc_body`]) — that is what
-/// keeps one pathological file (a generated CHANGELOG, a vendored spec dump)
-/// from dominating BM25 build time and index size.
-///
-/// source: provisional heuristic, measured 2026-08-25 against this repository's
-/// own doc corpus (`git ls-files` filtered to `DOC_EXTENSIONS`): 250 files,
-/// 3.86 MB total, mean 15.4 KiB, largest `.claude/agents/genius/INDEX.md` at
-/// 109.4 KiB. 256 KiB therefore admits 100% of that corpus with a 2.3x margin
-/// over its largest member.
-///
-/// Calibration plan — one corpus is a distribution, not a calibration, so this
-/// value moves only on one of two measurements:
-///   * RAISE it when a corpus is found whose doc files are dropped at a rate
-///     that costs recall. The measurement: run `analyze_codebase` on that repo
-///     and count the `File` rows this pass rejects on size alone against the
-///     `bm25_doc_count` the same run reports.
-///   * LOWER it when BM25 build time or on-disk index size becomes the
-///     bottleneck on a doc-heavy corpus. The measurement: `SearchIndexResult`
-///     already reports `elapsed_ms` and `bm25_doc_count`; pair them with the
-///     size of `search_index/bm25` across a sweep of cap values over one fixed
-///     repo, and take the knee.
-///
-/// Until one of those runs, 256 KiB rests on the distribution above and on
-/// nothing else.
-///
-/// Three caps bound this pipeline at three different scopes, and they are
-/// deliberately NOT unified: `indexer::MAX_FILE_BYTES` (10 MiB) decides which
-/// files the walk visits at all, `parser::MAX_PARSE_BYTES` (1 MiB) decides
-/// which are turned into symbols, and this one decides how much of a doc
-/// file's text reaches BM25.
-const MAX_DOC_BYTES: u64 = 262_144;
-
-/// Indexes the full text of every `File` node whose extension is in
-/// [`DOC_EXTENSIONS`] and whose on-disk size is within [`MAX_DOC_BYTES`].
-/// Returns how many were added.
+/// Indexes the full text of every `File` node of prose, read under the bound of
+/// one source file (`indexer::source_text`, 1 MiB): the coverage report names a
+/// file past it. Returns how many were added.
 ///
 /// Two failure modes, deliberately separated (they used to share one
 /// catch-all that reported a normal-looking zero):
@@ -219,10 +173,8 @@ const MAX_DOC_BYTES: u64 = 262_144;
 ///     number.
 ///   * One file being unreadable on disk (deleted, moved, permissions) does
 ///     not fail the whole build; it is skipped, and [`read_doc_body`] reports
-///     it on stderr. Nothing else in this tree surfaces that condition — the
-///     coverage sidecar tracks the Phase-1 parse pass, not this one — so an
-///     unreported skip would be indistinguishable from a doc that simply did
-///     not match the query.
+///     it on stderr: an unreported skip would be indistinguishable from a doc
+///     that simply did not match the query.
 ///
 /// Fields follow the SAME convention as a symbol document, not a different one:
 /// `qualified_name` stores the key verbatim — here the repo-relative path,
@@ -249,10 +201,7 @@ fn index_file_docs(
             continue;
         }
         let (path, name, extension) = (&row[0], &row[1], &row[2]);
-        if !DOC_EXTENSIONS
-            .iter()
-            .any(|ext| extension.eq_ignore_ascii_case(ext))
-        {
+        if !source_text::is_prose(extension) {
             continue;
         }
         let Some(body) = read_doc_body(&codebase_root.join(path), path) else {
@@ -276,36 +225,16 @@ fn index_file_docs(
     Ok(doc_count)
 }
 
-/// Reads `abs_path`, or `None` when it is unreadable or larger than
-/// [`MAX_DOC_BYTES`]. `rel_path` names the file in the skip report.
-///
-/// The cap is enforced on the bytes this function actually reads, never on the
-/// graph's recorded `File.size_bytes`. That column is a snapshot taken when the
-/// file was indexed: a doc that grew afterwards — an actively-written CHANGELOG,
-/// a regenerated spec dump — passes a stale check and is then read whole, so
-/// the cap bounds nothing in exactly the case it exists for. Reading through
-/// `Read::take` closes the gap with no `metadata()` pre-check, which would only
-/// move the race rather than remove it. The `+ 1` is what distinguishes "exactly
-/// at the cap" from "over it"; nothing past that byte enters memory.
+/// The text of `abs_path`, or `None` when it is past the bound of one file or cannot be read. The bytes on disk
+/// decide, never the `File.size_bytes` of the graph, which dates from the index: a document may have grown since.
 fn read_doc_body(abs_path: &Path, rel_path: &str) -> Option<String> {
-    let mut bytes = Vec::new();
-    let read = std::fs::File::open(abs_path)
-        .and_then(|f| f.take(MAX_DOC_BYTES + 1).read_to_end(&mut bytes));
-    if let Err(e) = read {
-        eprintln!("[ap] bm25: doc file not indexed ({rel_path}): {e}");
-        return None;
-    }
-    if bytes.len() as u64 > MAX_DOC_BYTES {
-        return None;
-    }
-    // `from_utf8` takes ownership of the buffer on success — the common case —
-    // where `from_utf8_lossy(..).into_owned()` copies it unconditionally. A
-    // file that is not valid UTF-8 still falls back to lossy replacement rather
-    // than being dropped from the index.
-    Some(
-        String::from_utf8(bytes)
-            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
-    )
+    let why = match source_text::read_prose(abs_path) {
+        SourceText::Text(text) => return Some(text),
+        SourceText::Oversized(size) => format!("{size} bytes"),
+        SourceText::Unreadable(why) => why,
+    };
+    eprintln!("[ap] bm25: doc file not indexed ({rel_path}): {why}");
+    None
 }
 
 // ---------------------------------------------------------------------------

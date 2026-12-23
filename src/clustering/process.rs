@@ -266,8 +266,6 @@ fn detect_lib_entries(store: &GraphStore, entries: &mut Vec<EntryPoint>) -> Resu
 // BFS process tracing — source: stages/stage-3c.md §3.2
 // ---------------------------------------------------------------------------
 
-const MAX_BFS_DEPTH: u64 = 20;
-
 fn trace_one_process(
     batch: &mut ProcessBatch,
     entry: &EntryPoint,
@@ -286,6 +284,8 @@ fn trace_one_process(
 /// node mapped to its BFS depth — the distance, in calls, from the entry
 /// point. BFS visits each node exactly once at its minimal distance, so the
 /// map is the shortest-path depth: the ordering of the process's call chain.
+/// The map only grows and holds nodes of the graph alone, so the walk ends by
+/// itself, however long the chain is.
 ///
 /// source: stages/stage-3c.md §3.2. Ordering fix — the per-node depth was
 /// previously collapsed into a `HashSet` plus a single `max_depth`, and the
@@ -303,9 +303,6 @@ fn bfs_from_entry(
     queue.push_back((start_id.to_string(), 0));
 
     while let Some((node_id, depth)) = queue.pop_front() {
-        if depth >= MAX_BFS_DEPTH {
-            continue;
-        }
         if let Some(targets) = call_edges.get(&node_id) {
             for target in targets {
                 if !depths.contains_key(target) {

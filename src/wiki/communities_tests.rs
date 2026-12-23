@@ -398,7 +398,7 @@ fn pages_of_an_indexed_and_clustered_repo_form_a_deterministic_skeleton() {
 
     let memberships = crate::clustering::collect_cluster_memberships(&store).unwrap();
     let mut listed = 0;
-    for m in &memberships.entries {
+    for m in &memberships {
         let on: Vec<&str> = built
             .pages
             .iter()
