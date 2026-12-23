@@ -1,5 +1,5 @@
 {
-  "unit": "export LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1 CARGO_INCREMENTAL=0 && sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake && rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked --version '^0.8' && cargo llvm-cov clean --workspace --locked && cargo llvm-cov --workspace --locked --no-report 2>&1 | tee test-output.log && cargo llvm-cov report --cobertura --output-path coverage.xml && cargo llvm-cov report --json --output-path coverage.json && python3 scripts/check_doc_claims.py --test-log test-output.log --coverage-json coverage.json",
+  "unit": "bash scripts/ci_unit.sh",
   "regression": "bash scripts/ci_regression.sh",
   "e2e": "bash scripts/ci_e2e.sh",
   "environment": "bash scripts/ci_environment.sh",

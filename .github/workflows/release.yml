@@ -135,8 +135,10 @@ jobs:
     # `continue-on-error: ${{ matrix.experimental == true }}` was dead config
     # that read as if some leg were still exempt.
 
-    # Uploads the platform tarball + sha256 and records signed provenance.
+    # Uploads the platform tarball + sha256 and records signed provenance;
+    # `actions: read` fetches the binary that the pipeline tested.
     permissions:
+      actions: read
       contents: write
       id-token: write
       attestations: write
@@ -151,12 +153,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Main's pipeline built this commit on a bare runner of the same image,
+      # started it and kept it: that file is released, not a second build of the
+      # same sources (ADR-0061). A leg that finds none builds, and says why in
+      # the summary; linux-aarch64 always does, the pipeline has no such runner.
+      - name: Take the binary that the pipeline tested
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/tested_binary.py ${{ matrix.runner }} \
+            "target/${{ matrix.rust_target }}/release/ai-architect-mcp-codebase${{ matrix.bin_suffix }}"
+
       - name: Install Linux build deps
-        if: startsWith(matrix.runner, 'ubuntu')
+        if: steps.tested.outputs.found == 'false' && startsWith(matrix.runner, 'ubuntu')
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libzstd-dev pkg-config cmake
+            libzstd-dev pkg-config
 
       # `@stable` was a BRANCH ref: the compiler that built a release was
       # whatever that branch pointed at on the day, so two runs of the same tag
@@ -164,6 +178,7 @@ jobs:
       # little. Action pinned to a SHA; version comes from rust-toolchain.toml,
       # which local builds read too (issue #66).
       - name: Install Rust toolchain (pinned)
+        if: steps.tested.outputs.found == 'false'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: "1.95.0"
@@ -187,7 +202,7 @@ jobs:
       # same step in windows-build.yml, which is what proves it works before
       # a tag exists.
       - name: Provide ssl.lib/crypto.lib and libssl.lib/libcrypto.lib to the MSVC linker (windows)
-        if: startsWith(matrix.runner, 'windows')
+        if: steps.tested.outputs.found == 'false' && startsWith(matrix.runner, 'windows')
         run: |
           set -euo pipefail
           SHIM="$RUNNER_TEMP/openssl-shim"
@@ -215,23 +230,19 @@ jobs:
           find "/c/Program Files/OpenSSL" -name '*.lib' 2>/dev/null | head -20 || true
           exit 1
 
-      # lbug is built from source on Linux: the crates.io prebuilt liblbug.a
-      # SIGSEGVs under the GCC 15 libstdc++ of ubuntu-latest 26.04 (see scripts/ci_e2e.sh),
-      # and a release binary carrying it would do the same on such hosts.
       # zstd-sys + lbug both carry a zstd; rust-lld refused the duplicate symbols
       # on Linux (macOS ld64 and MSVC dedupe silently). ZSTD_SYS_USE_PKG_CONFIG=1
       # makes zstd-sys link the system libzstd dynamically. Linux-only: with the
       # variable set zstd-sys REQUIRES pkg-config (build.rs panics without it)
       # and windows-latest ships none (v0.8.0 run 29975233898).
-      - name: Build (linux — lbug from source, dynamic system libzstd)
-        if: startsWith(matrix.runner, 'ubuntu')
+      - name: Build (linux — dynamic system libzstd)
+        if: steps.tested.outputs.found == 'false' && startsWith(matrix.runner, 'ubuntu')
         env:
-          LBUG_BUILD_FROM_SOURCE: "1"
           ZSTD_SYS_USE_PKG_CONFIG: "1"
         run: cargo build --locked --release --bin ai-architect-mcp-codebase --target ${{ matrix.rust_target }}
 
       - name: Build (macos/windows — vendored static zstd)
-        if: ${{ !startsWith(matrix.runner, 'ubuntu') }}
+        if: steps.tested.outputs.found == 'false' && !startsWith(matrix.runner, 'ubuntu')
         run: cargo build --locked --release --bin ai-architect-mcp-codebase --target ${{ matrix.rust_target }}
 
       - name: Strip binary (best-effort)
@@ -244,7 +255,7 @@ jobs:
           strip "$BIN" 2>/dev/null || true
           ls -la "$BIN"
 
-      # Issue #449: every leg builds on a runner of its own platform, so the
+      # Issue #449: every leg runs on a runner of its own platform, so the
       # artifact is started here before it is packaged: `initialize`,
       # `tools/list` (the exact catalog of this tree) and `health_check`. A
       # binary that does not start is not published.

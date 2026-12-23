@@ -20,11 +20,16 @@ See @CONTRIBUTING.md for the layer rules and coding standards.
 ```bash
 cargo test --lib                                    # unit tests
 cargo test --test graph_accuracy                    # accuracy gate
+cargo test --test suite iac_indexing::              # one integration file, by its name
 cargo run --release -p bench-end-result --bin bench_end_result -- --all   # note the -p
 ```
 
 The bench archives to `benches/runs/<ts>.md` (gitignored; force-add only a release manifest).
-Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuilds the server binary first and the `rust-self` corpus is pinned to a commit (`git_rev`), see `benches/README.md`.
+A new file in `tests/` is a module of `tests/suite.rs`, which refuses a file it does not
+declare: 130 programs that each linked the whole server took most of a build (ADR-0061).
+Only `graph_accuracy`, `artifact_bootstrap` and `repo_path_identity` stay programs of
+their own, because a command or a document names them.
+Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The runner rebuilds the server binary first and the `rust-self` corpus is pinned to a commit (`git_rev`), see `benches/README.md`.
 
 ## Gates that fail CI but not local runs
 
@@ -56,6 +61,14 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
     commit, binary built from source), and the download path is proved by
     `release.yml`'s `publish_verified_release` and by the next `install` run
     after the release.
+- **A run can be red because GitHub had no machine.** GitHub looks for a hosted macOS or
+  Windows machine for a quarter of an hour or more, then cancels the job, and the run
+  reads `failure` though nothing ran. `job-retry.yml` starts that job and the ones that
+  depend on it again, as soon as the run ends, on `main`, on a tag and on the head of an
+  open pull request. Do not start it by hand, and do not look for a cause in the change:
+  the annotation of the job says "The job was not acquired by Runner". The list of
+  workflows it listens to must hold each one that asks for such a machine; a test
+  compares the two.
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
 
 ## Etiquette
@@ -116,7 +129,8 @@ apply. It never widens what a prompt allows.
    `ci/budget-counts-contract-reviews`, anything labelled `hold` or `do-not-merge`, a draft.
 8. **The work is verified before the pull request exists** (Cortex ADR-1132). Before
    opening a pull request, and before each push to one, run the `unit` and `regression`
-   commands of `ci.json` on a clean copy of the commit, a worktree under
+   commands of `ci.json` (`bash scripts/ci_unit.sh` compiles once and runs every test on
+   this machine; the hosted Pipeline divides the same tests between runners) on a clean copy of the commit, a worktree under
    `.claude/worktrees/` (a `git archive` is not one here: tests of the `regression`
    command call git), plus what the change needs beyond them, and put each command with
    its passed, failed and skipped counts in the pull request body.

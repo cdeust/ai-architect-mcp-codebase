@@ -440,7 +440,6 @@ class ReadmePlatformTable(BootstrapHarness):
         sources = {
             "release.yml": ".github/workflows/release.yml",
             "windows-build.yml": ".github/workflows/windows-build.yml",
-            "ci.json": "ci.json",
         }
         # Every stage script ci.json runs, read from ci.json so a new stage
         # script is scanned without editing this list.
@@ -449,7 +448,7 @@ class ReadmePlatformTable(BootstrapHarness):
                 path = command.split(" ", 2)[1]
                 sources[Path(path).name] = path
         self.assertEqual(
-            {"ci_regression.sh", "ci_e2e.sh", "ci_environment.sh"} - set(sources), set()
+            {"ci_unit.sh", "ci_regression.sh", "ci_e2e.sh", "ci_environment.sh"} - set(sources), set()
         )
         found = []
         for name, path in sources.items():
@@ -465,9 +464,9 @@ class ReadmePlatformTable(BootstrapHarness):
         # `regression` compiles no crate; every other source does.
         self.assertEqual(sorted(set(found)), sorted(set(sources) - {"ci_regression.sh"}))
         # build, clippy and the doctests in e2e; in unit, the clean of the
-        # workspace's instrumented artifacts and the instrumented suite.
+        # workspace's instrumented artifacts and the build of the suite.
         self.assertEqual(found.count("ci_e2e.sh"), 3)
-        self.assertEqual(found.count("ci.json"), 2)
+        self.assertEqual(found.count("ci_unit.sh"), 2)
 
     def test_release_and_windows_build_start_what_they_build(self):
         """Issue #449: the row above says `release.yml` starts the binary it

@@ -460,15 +460,24 @@ jobs:
               sys.exit(main(sys.argv[1:]))
           PY
 
-  # The unit command must leave a Cobertura coverage.xml; the reader is
-  # tools/ci_coverage.py of zetetic-team-subagents, embedded byte for byte,
-  # and fails the step under 90 % of lines (design, Constraints).
-  unit:
+  # The suite is compiled once (`unit-build`), run in parts of one size on as many
+  # machines as it needs (`unit-suite`), and read as one (`unit`): the stage takes
+  # about as long whatever the suite becomes. ci.json's `unit` takes `build` and
+  # `run <part>`; with no argument it does everything on one machine (ADR-0061).
+  #
+  # Caches, here and in `regression` and `e2e`: only main saves, because a pull
+  # request reads main's entries and no other pull request's; saved by each, they
+  # filled the 10 GB of a repository and evicted main's. The workspace's own
+  # output changes with each commit and is left out.
+  # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+  unit-build:
     needs: contract
     if: >-
       !cancelled()
       && needs.contract.result == 'success'
     runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.build.outputs.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -488,15 +497,32 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-
 
-      - name: Run the unit command
+      - name: Compile the tests
+        id: build
         env:
           CI_COMMAND: ${{ needs.contract.outputs.unit }}
-        run: bash -eo pipefail -c "$CI_COMMAND"
+        run: bash -eo pipefail -c "$CI_COMMAND build"
 
-      # Save a successful build even when the independent coverage floor fails.
-      # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/save/README.md
+      - name: Hand the tests to the machines that run them
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-tests
+          path: target/ci-unit/tests.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          # As long as GitHub starts a run again.
+          # https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
+          retention-days: 30
+
+      - name: Leave only the dependencies to save
+        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
+        run: |
+          cargo clean --workspace
+          rm -rf target/ci-unit target/*.profraw
+
       - name: Save Cargo build cache
-        if: success() && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
@@ -505,6 +531,75 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
+
+  unit-suite:
+    needs: [contract, unit-build]
+    if: >-
+      !cancelled()
+      && needs.contract.result == 'success'
+      && needs.unit-build.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.unit-build.outputs.shards) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.contract.outputs.tested_sha }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-tests
+          path: target/ci-unit
+
+      - name: Run one part of the unit command
+        env:
+          CI_COMMAND: ${{ needs.contract.outputs.unit }}
+          SHARD: ${{ matrix.shard }}
+        run: bash -eo pipefail -c "$CI_COMMAND run $SHARD"
+
+      - name: Hand the result to `unit`
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-part-${{ matrix.shard }}
+          path: target/ci-unit/parts/${{ matrix.shard }}.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 30
+
+  # The unit command must leave a Cobertura coverage.xml; the reader is
+  # tools/ci_coverage.py of zetetic-team-subagents, embedded byte for byte,
+  # and fails the step under 90 % of lines (design, Constraints).
+  unit:
+    needs: [contract, unit-suite]
+    if: >-
+      !cancelled()
+      && needs.contract.result == 'success'
+      && needs.unit-suite.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.contract.outputs.tested_sha }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-tests
+          path: target/ci-unit
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-part-*
+          path: target/ci-unit/results
+          merge-multiple: true
+
+      - name: Read the parts of the unit command as one run
+        env:
+          CI_COMMAND: ${{ needs.contract.outputs.unit }}
+          CI_UNIT_PARTS: target/ci-unit/results
+        run: bash -eo pipefail -c "$CI_COMMAND"
 
       - name: Enforce the coverage floor
         run: |
@@ -591,21 +686,23 @@ jobs:
               sys.exit(main(sys.argv[1:]))
           PY
 
+  # The categories do not read each other's output, so they run side by side; `merge`
+  # and `tag` ask for them all.
   regression:
-    needs: [contract, unit]
+    needs: contract
     if: >-
       !cancelled()
       && needs.contract.result == 'success'
-      && needs.unit.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.contract.outputs.tested_sha }}
 
-      - name: Cache Cargo build
+      - name: Restore Cargo build cache
+        id: cargo_cache
         if: hashFiles('Cargo.lock') != ''
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             target
@@ -621,21 +718,32 @@ jobs:
           CI_COMMAND: ${{ needs.contract.outputs.regression }}
         run: bash -eo pipefail -c "$CI_COMMAND"
 
+      - name: Save Cargo build cache
+        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
+
   e2e:
-    needs: [contract, regression]
+    needs: contract
     if: >-
       !cancelled()
       && needs.contract.result == 'success'
-      && needs.regression.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.contract.outputs.tested_sha }}
 
-      - name: Cache Cargo build
+      - name: Restore Cargo build cache
+        id: cargo_cache
         if: hashFiles('Cargo.lock') != ''
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             target
@@ -651,15 +759,30 @@ jobs:
           CI_COMMAND: ${{ needs.contract.outputs.e2e }}
         run: bash -eo pipefail -c "$CI_COMMAND"
 
+      - name: Leave only the dependencies to save
+        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
+        run: |
+          cargo clean --workspace --release
+
+      - name: Save Cargo build cache
+        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
+
   # A bare runner (decision 6): the runner image plus the pinned CLI, nothing
   # else installed by the pipeline. CI_OS and CI_WORK are the contract's
   # two variables for the environment and install commands.
   environment:
-    needs: [contract, e2e]
+    needs: contract
     if: >-
       !cancelled()
       && needs.contract.result == 'success'
-      && needs.e2e.result == 'success'
     strategy:
       fail-fast: false
       matrix:
@@ -688,14 +811,24 @@ jobs:
           CI_COMMAND: ${{ needs.contract.outputs.environment }}
         run: bash -eo pipefail -c "$CI_COMMAND"
 
+      # A release ships what was built and tested here, instead of building the
+      # commit again (release.yml, scripts/tested_binary.py, ADR-0061).
+      - name: Keep the tested binary for a release of this commit
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-binary-${{ matrix.os }}-${{ needs.contract.outputs.tested_sha }}
+          path: target/release/ai-architect-mcp-codebase${{ runner.os == 'Windows' && '.exe' || '' }}
+          if-no-files-found: error
+          overwrite: true
+
   # Fresh HOME and CLAUDE_CONFIG_DIR under the scratch directory: the install
   # command sees a machine that has never run Claude Code.
   install:
-    needs: [contract, environment]
+    needs: contract
     if: >-
       !cancelled()
       && needs.contract.result == 'success'
-      && needs.environment.result == 'success'
     strategy:
       fail-fast: false
       matrix:

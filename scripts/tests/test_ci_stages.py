@@ -45,7 +45,7 @@ sudo() { record "sudo $*"; }
 shellcheck() { record "shellcheck $*"; }
 bash() { record "bash $*"; }
 cargo() {
-    record "cargo $* [L=${LBUG_BUILD_FROM_SOURCE:-} Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
+    record "cargo $* [Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
 }
 python3() {
     record "python3 $*" || return
@@ -72,6 +72,9 @@ REGRESSION = [
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_ci_rattle.py",
+            "test_ci_job_retry.py",
+            "test_tested_binary.py",
+            "test_ci_unit.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",
@@ -93,18 +96,18 @@ REGRESSION = [
     "bash scripts/run-supply-chain-audit.sh",
     "bash scripts/ci_rattle.sh",
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
-    "scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
+    "scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
     "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
     "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
     "scripts/admit_rattle_toolchain.sh",
-    "cargo fmt --all --check [L= Z=]",
+    "cargo fmt --all --check [Z=]",
 ]
 
 PLUGIN = "plugins/ai-architect-mcp-codebase"
 E2E = [
     "sudo apt-get update -qq",
-    "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake",
-    "cargo build --release --locked --bin ai-architect-mcp-codebase [L=1 Z=1]",
+    "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+    "cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]",
     f"python3 scripts/smoke_binary.py {BINARY}",
     "python3 scripts/smoke_portable_hosts.py [PATH=target/release]",
     "python3 scripts/smoke_claude_plugin.py [CLAUDE_PLUGIN_ROOT=.]",
@@ -113,8 +116,8 @@ E2E = [
     "python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
     f"bash scripts/run-codex-validators.sh {PLUGIN} {PLUGIN}/skills/understand-codebase "
     f"{PLUGIN}/skills/impact-analysis {PLUGIN}/skills/validate-change-plan",
-    "cargo clippy --release --locked --workspace --all-targets -- -D warnings [L=1 Z=1]",
-    "cargo test --release --locked --doc [L=1 Z=1]",
+    "cargo clippy --release --locked --workspace --all-targets -- -D warnings [Z=1]",
+    "cargo test --release --locked --doc [Z=1]",
 ]
 
 

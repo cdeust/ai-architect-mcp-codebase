@@ -5,8 +5,8 @@
 # and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
 # a red result stops the Pipeline. The proof of the verdict table (ADR-0059) has
 # run here from the start. The graph_accuracy gate is not here: it
-# runs inside `unit` (`cargo llvm-cov --workspace`), so a second run compiled
-# the whole dependency tree again for a 14 s test.
+# runs inside `unit`, so a second run compiled the whole dependency tree again
+# for a 14 s test. This stage runs beside `unit`, not after it (ADR-0061).
 set -euo pipefail
 
 unit_tests() {
@@ -22,6 +22,9 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
+  python3 -m unittest discover -s scripts/tests -p test_tested_binary.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_unit.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
   python3 -m unittest discover -s scripts/tests -p test_check_sbom_identity.py
@@ -30,8 +33,7 @@ unit_tests() {
   # The marketplace-pin gate's logic, offline (its live check stays in
   # marketplace-pins.yml, which needs a token).
   python3 -m unittest discover -s scripts/tests -p 'test_check_marketplace_pins*.py'
-  # The doc-claims gate's own logic. `unit` runs that gate first (this stage
-  # needs `unit`), so a red here means the gate's logic, not the README.
+  # The doc-claims gate's own logic: `unit` runs the gate itself, on the README.
   python3 -m unittest \
     scripts/tests/test_check_doc_claims.py \
     scripts/tests/test_doc_claim_sources.py \
@@ -77,7 +79,7 @@ main() {
   # again here and must print that table (ADR-0059).
   bash scripts/ci_rattle.sh
   shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
-    scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
+    scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
     scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \
     scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh \
     scripts/admit_rattle_toolchain.sh
