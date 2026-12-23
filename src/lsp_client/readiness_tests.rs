@@ -265,3 +265,87 @@ fn warning_then_error_reports_error_the_last_one_seen() {
         "the LAST health observed must win, not the first"
     );
 }
+
+/// What a wait of `silence` ends with, and after how long, when the server sends `frame(n)` every millisecond for n
+/// from 0 and stops after `frames` of them, or never.
+fn wait_while_the_server_sends(
+    frames: usize,
+    silence: Duration,
+    frame: impl Fn(usize) -> Value + Send + 'static,
+) -> (ReadinessOutcome, Duration) {
+    let (tx, rx) = mpsc::sync_channel(64);
+    let begin = json!({"token": "load", "value": {"kind": "begin", "title": "Loading"}});
+    let begin = json!({"jsonrpc": "2.0", "method": "$/progress", "params": begin});
+    tx.send(Ok(begin)).expect("queue the first frame");
+    let sender = std::thread::spawn(move || {
+        for n in 0..frames {
+            std::thread::sleep(Duration::from_millis(1));
+            if tx.send(Ok(frame(n))).is_err() {
+                return; // the wait is over
+            }
+        }
+    });
+    let start = Instant::now();
+    let outcome = wait_for_ready(&rx, |_id| Ok(()), silence).readiness;
+    let waited = start.elapsed();
+    drop(rx);
+    sender.join().expect("the sender ends with the wait");
+    (outcome, waited)
+}
+
+fn progress(value: Value) -> Value {
+    json!({"jsonrpc": "2.0", "method": "$/progress", "params": {"token": "load", "value": value}})
+}
+
+/// A server that talks about anything but its loading stands still.
+#[test]
+fn a_server_that_only_logs_is_declared_silent() {
+    let (outcome, _) = wait_while_the_server_sends(usize::MAX, Duration::from_millis(200), |n| {
+        json!({"jsonrpc": "2.0", "method": "window/logMessage",
+                   "params": {"type": 3, "message": format!("still here, {n}")}})
+    });
+    assert_eq!(outcome, ReadinessOutcome::DeadlineExpired);
+}
+
+/// The same progress again, two states in turn, a progress on a token that was never opened and one token opened and
+/// closed for ever: none of them goes forward.
+#[test]
+fn a_server_that_repeats_its_progress_is_declared_silent() {
+    type Frame = fn(usize) -> Value;
+    let stuck: [Frame; 4] = [
+        |_| progress(json!({"kind": "report", "message": "3/9", "percentage": 33})),
+        |n| progress(json!({"kind": "report", "percentage": n % 2})),
+        |n| {
+            json!({"jsonrpc": "2.0", "method": "$/progress",
+                   "params": {"token": "other", "value": {"kind": "report", "percentage": n}}})
+        },
+        |n| match n % 2 {
+            0 => progress(json!({"kind": "end"})),
+            _ => progress(json!({"kind": "begin", "title": "Loading"})),
+        },
+    ];
+    for (case, frame) in stuck.into_iter().enumerate() {
+        let (outcome, waited) =
+            wait_while_the_server_sends(usize::MAX, Duration::from_millis(200), frame);
+        assert_ne!(outcome, ReadinessOutcome::ServerReportedQuiescent);
+        assert!(waited < Duration::from_secs(20), "case {case}: {waited:?}");
+    }
+    // The same status again and again does not go forward either.
+    let (outcome, _) = wait_while_the_server_sends(usize::MAX, Duration::from_millis(200), |_| {
+        json!({"jsonrpc": "2.0", "method": "experimental/serverStatus",
+               "params": {"health": "ok", "quiescent": false}})
+    });
+    assert_eq!(outcome, ReadinessOutcome::DeadlineExpired);
+}
+
+/// 1,000 packages take longer than `silence`, which was once the time of the whole load, and are waited for.
+#[test]
+fn a_load_of_a_thousand_packages_is_waited_for() {
+    let silence = Duration::from_millis(400);
+    let (outcome, waited) = wait_while_the_server_sends(1_001, silence, |n| match n {
+        1_000 => progress(json!({"kind": "end"})),
+        n => progress(json!({"kind": "report", "message": format!("{n}/1000 packages")})),
+    });
+    assert_eq!(outcome, ReadinessOutcome::AllProgressEnded);
+    assert!(waited > silence, "{waited:?}");
+}

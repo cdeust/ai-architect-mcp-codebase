@@ -31,9 +31,10 @@ def load(steps):
     read_message()  # initialized
     if steps:
         write_message(method="$/progress", params={"token": 1, "value": {"kind": "begin", "title": "Indexing"}})
-    for _ in range(steps):
+    for step in range(steps):
         time.sleep(0.1)
-        write_message(method="$/progress", params={"token": 1, "value": {"kind": "report"}})
+        report = {"kind": "report", "message": f"{step}/{steps} packages"}
+        write_message(method="$/progress", params={"token": 1, "value": report})
     write_message(method="experimental/serverStatus", params={"health": "ok", "quiescent": True})
 
 
