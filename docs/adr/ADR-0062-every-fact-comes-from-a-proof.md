@@ -259,13 +259,13 @@ well, so the times are upper bounds.
 
 **The proof.** The inputs of this commit were proved with the functions of `scripts/ci_rattle.sh`,
 called one after another: the seven programs and their two libraries hold, the seven tables are
-the committed files byte for byte, and each of the five weakened sets is refused at the theorems
-that it names and nowhere else. Most theorems came from the disk cache of earlier builds on this
+the committed files byte for byte, and each of the five weakened sets is refused in every file
+that it names. Most theorems came from the disk cache of earlier builds on this
 machine, so its times say nothing about a first proof. One program took 12 min 33 s on
 `ubuntu-latest`, a machine that did nothing else (run 51151197640), most of it for Rattle's own
 libraries. What seven take there is not known before the first run of this change.
-The proof found a fault that the 530 tests of `scripts/tests/` did not: a file of the theorems of
-`verify_verdict` was missing from the first version of this commit.
+The proof found a fault that the tests of `scripts/tests/` did not: a file of the theorems of
+`verify_verdict` was missing from the first version of this change.
 
 When `main` has proved the same files, the job only looks for the record: two checkouts and one
 `gh attestation verify`. No run has signed a record yet, because the workflow starts once it is on
