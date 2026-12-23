@@ -18,15 +18,23 @@ readiness	1	1	1	1	refuse_title_holds
 needs	low_risk	answer
 needs	0	posted
 needs	1	nothing
-review_run	same_head	succeeded	reviewed	answer
-review_run	0	0	0	passed_over
-review_run	0	0	1	passed_over
-review_run	0	1	0	passed_over
-review_run	0	1	1	passed_over
-review_run	1	0	0	passed_over
-review_run	1	0	1	passed_over
-review_run	1	1	0	passed_over
-review_run	1	1	1	counts
+review_run	same_head	succeeded	same_base	reviewed	answer
+review_run	0	0	0	0	passed_over
+review_run	0	0	0	1	passed_over
+review_run	0	0	1	0	passed_over
+review_run	0	0	1	1	passed_over
+review_run	0	1	0	0	passed_over
+review_run	0	1	0	1	passed_over
+review_run	0	1	1	0	passed_over
+review_run	0	1	1	1	passed_over
+review_run	1	0	0	0	passed_over
+review_run	1	0	0	1	passed_over
+review_run	1	0	1	0	passed_over
+review_run	1	0	1	1	passed_over
+review_run	1	1	0	0	passed_over
+review_run	1	1	0	1	passed_over
+review_run	1	1	1	0	passed_over
+review_run	1	1	1	1	counts
 comment	by_claude	by_a_bot	of_a_review	has_a_verdict	answer
 comment	0	0	0	0	passed_over
 comment	0	0	0	1	passed_over

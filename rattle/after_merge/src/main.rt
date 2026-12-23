@@ -2,7 +2,7 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
-//! tests it, or the run that merged it. `main` is proved to write `specs.table` and nothing else.
+//! tests it, or another run merged it. `main` is proved to write `specs.table` and nothing else.
 //! `scripts/decisions/after_merge.tsv` is that output, and `scripts/ci_resolver.py` reads each
 //! decision from there.
 
@@ -30,7 +30,7 @@ pub enum After {
     Tests,
     /// A run of `main` tests it.
     Covered,
-    /// The run that merged it did.
+    /// Another run merged it, and tests it.
     TestedAtMerge,
 }
 
@@ -89,6 +89,8 @@ pub struct Merged {
     push_covers: bool,
     /// The end of the review woke the resolver.
     woken_by_review: bool,
+    /// This run was started again: an attempt before this one may have made the merge.
+    started_again: bool,
 }
 
 #[total]
@@ -98,7 +100,7 @@ pub fn after(it: Merged) -> After
     if it.merged_before && it.push_covers {
         return After::Covered;
     }
-    if it.merged_before && it.woken_by_review {
+    if it.merged_before && it.woken_by_review && !it.started_again {
         After::TestedAtMerge
     } else {
         After::Tests
@@ -210,7 +212,7 @@ struct AfterTable;
 impl Decision for AfterTable {
     ghost name = { specs.after_section.name };
     ghost title = { specs.after_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.after_answer };
 
     #[total]
@@ -220,12 +222,12 @@ impl Decision for AfterTable {
 
     #[total]
     fn title() -> &'static str {
-        "merged_before\tpush_covers\twoken_by_review\tanswer"
+        "merged_before\tpush_covers\twoken_by_review\tstarted_again\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
@@ -234,6 +236,7 @@ impl Decision for AfterTable {
             merged_before: cells[0],
             push_covers: cells[1],
             woken_by_review: cells[2],
+            started_again: cells[3],
         }))
     }
 }

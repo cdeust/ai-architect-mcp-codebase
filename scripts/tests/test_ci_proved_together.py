@@ -7,6 +7,7 @@ alone, and both reach main. The tests run the resolver from the event to the PUT
 import itertools
 import json
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import unittest
@@ -35,7 +36,7 @@ from proved_commits import (  # noqa: E402
 from proved_commits import REPOSITORY as REPO  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
 import ci_resolver  # noqa: E402
-from ci_git import Git  # noqa: E402
+from ci_git import Git, GitFailed  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
@@ -73,7 +74,7 @@ class FakeGitHub:
     token = "the token of the resolver"
 
     def __init__(self, commits, reviewed=True):
-        self.commits, self.reviewed, self.puts = commits, reviewed, []
+        self.commits, self.reviewed, self.puts, self.events = commits, reviewed, [], []
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
@@ -87,10 +88,13 @@ class FakeGitHub:
             body = f"https://github.com/{REPO}/actions/runs/{REVIEW}\n\nVerdict: approve\n"
             by_claude = {"login": "claude[bot]", "type": "Bot"}
             return [{"user": by_claude, "body": body, "updated_at": "2026-12-23T00:00:00Z"}]
+        if path.endswith("/issues/7/events"):
+            return self.events
         if f"/actions/runs/{REVIEW}/jobs" in path:
             return [{"name": "Claude review", "steps": [{"name": "PR Review", "conclusion": "success"}]}]
         if "/workflows/claude-review.yml/runs" in path:
-            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success"}
+            created = "2026-12-22T23:00:00Z"
+            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success", "created_at": created}
             return [run] if self.reviewed else []
         ended = {"status": "completed", "conclusion": "success"}
         of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
@@ -118,7 +122,7 @@ class Resolved(unittest.TestCase):
         api = FakeGitHub(commits, reviewed)
         event = {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
         with commits.served():
-            return api, ci_resolver.resolve(event, REPO, api)
+            return api, ci_resolver.resolve(event, REPO, api, False)
 
     def merges(self, **history):
         commits = Commits(**history)
@@ -252,7 +256,15 @@ class UnreadableTests(Resolved):
     def unread(self, reason, commits=None, **history):
         said = self.waits(reason, commits or Commits(**{"brings": brought(RULE), **history}))
         self.assertIn("what this pull request would give main could not be read", said)
-        self.assertIn("Run this job again", said)
+
+    def fails(self, reason, commits):
+        """Nothing is merged and the run is red, as when the REST API does not answer: no push would change that."""
+        with mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged")):
+            with self.assertRaises((PostMergeError, OSError)) as caught:
+                self.resolve(commits)
+        self.assertNotIsInstance(caught.exception, Held)
+        self.assertIn(reason, str(caught.exception))
+        self.assertEqual(run_main(caught.exception)[0], 1)
 
     def test_a_run_without_the_record_of_one_proof(self):
         commits = Commits(brings=brought(RULE))
@@ -283,7 +295,7 @@ class UnreadableTests(Resolved):
                 commits.kept = [{**commits.kept[0], "sha": sha}]
                 self.unread(f"{sha}, which this run judged, is not the merge of its head", commits)
         commits.kept = [{**commits.kept[0], "sha": "d" * 40}]
-        self.unread("git fetch exited 128", commits)
+        self.fails("git fetch exited 128", commits)
 
     def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_the_record_too(self):
         # It says what the head was tested with.
@@ -296,12 +308,20 @@ class UnreadableTests(Resolved):
         server = commits.server
         with tempfile.TemporaryDirectory() as empty:
             commits.server = f"file://{empty}"
-            self.unread("git fetch exited 128", commits)
-        # The notice says to run the job again, and that merges once git answers.
+            self.fails("git fetch exited 128", commits)
+        # The same run started again merges once git answers.
         commits.server = server
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
         with mock.patch("ci_merge_policy.Git", side_effect=OSError("no git")):
-            self.unread("no git", Commits(brings=brought(RULE)))
+            self.fails("no git", Commits(brings=brought(RULE)))
+
+    def test_a_git_that_goes_silent_ends_the_command(self):
+        with socket.create_server(("127.0.0.1", 0)) as silent, tempfile.TemporaryDirectory() as folder:
+            server = {"GITHUB_SERVER_URL": f"http://127.0.0.1:{silent.getsockname()[1]}"}
+            with mock.patch.dict("os.environ", server), mock.patch("ci_git.CALL_SECONDS", 1):
+                asked = Git(folder, REPO, "the token of the resolver")
+            with self.assertRaisesRegex(GitFailed, "git fetch exited 128"):
+                asked.fetch("d" * 40)
 
     def test_a_base_that_git_does_not_know_is_no_answer(self):
         commits = Commits(brings=brought(CODE))

@@ -23,7 +23,10 @@ push it =
   of_main = cond it.to_come Counts (cond it.completed (cond it.said Counts PassedOver) PassedOver)
 
 abbrev pub after : Merged → After
-after it = cond it.merged_before (cond it.push_covers Covered (cond it.woken_by_review TestedAtMerge Tests)) Tests
+after it =
+    cond it.merged_before
+      (cond it.push_covers Covered (cond it.woken_by_review (cond it.started_again Tests TestedAtMerge) Tests))
+      Tests
 
 -- ---- The runs of the merge commit, of any number
 
@@ -33,6 +36,7 @@ covers it = elim (push it) [ Counts ↦ true | PassedOver ↦ false ]
 pub record Resolved : Type 0 where
   pub merged_before : Bool
   pub woken_by_review : Bool
+  pub started_again : Bool
   pub pushes : List Push
 
 abbrev pub next_for : Resolved → After
@@ -40,6 +44,7 @@ next_for it = after (record {
   merged_before = it.merged_before;
   push_covers = is_over 0 (each covers it.pushes);
   woken_by_review = it.woken_by_review;
+  started_again = it.started_again;
 })
 
 -- ---- The table
@@ -104,13 +109,14 @@ push_section = record {
 }
 
 abbrev pub after_cells : Merged → List Bool
-after_cells it = [ it.merged_before, it.push_covers, it.woken_by_review ]
+after_cells it = [ it.merged_before, it.push_covers, it.woken_by_review, it.started_again ]
 
 abbrev pub after_of : (cells : List Bool) → Merged
 after_of cells = record {
   merged_before = get_or cells 0 false;
   push_covers = get_or cells 1 false;
   woken_by_review = get_or cells 2 false;
+  started_again = get_or cells 3 false;
 }
 
 abbrev pub after_answer : (cells : List Bool) → List ℕ
@@ -119,8 +125,8 @@ after_answer cells = after_name (after (after_of cells))
 abbrev pub after_section : Section
 after_section = record {
   name = ascii "after\t";
-  title = ascii "merged_before\tpush_covers\twoken_by_review\tanswer";
-  columns = 3;
+  title = ascii "merged_before\tpush_covers\twoken_by_review\tstarted_again\tanswer";
+  columns = 4;
   answer = after_answer;
 }
 

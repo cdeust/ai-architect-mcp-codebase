@@ -49,13 +49,13 @@ by the script that the table names, and a test fails when one is asked by none.
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
 | `needs` | low_risk | `nothing`, `posted` | `ci_resolver.py` | — |
-| `review_run` | same_head, succeeded, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head |
+| `review_run` | same_head, succeeded, same_base, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head, and the events of the pull request |
 | `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
 | `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
 | `together` | read, merges, of_main, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_stale` | `ci_merge_policy.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, and what `rattle/surface.json` lists of the three trees |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
-| `after` | merged_before, push_covers, woken_by_review | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
+| `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
@@ -72,8 +72,10 @@ What is proved of them, for any number of runs, jobs, comments, files and record
 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. What merges without a low risk was approved, by a comment of Claude's own account that
-  links a review of this head. A missing part never merges. What a merge gives `main` of the files that decide is what the
+  links a review of this head against the base that the pull request has. A missing part never merges. What a merge gives `main` of the files that decide is what the
   run judged, or what `main` has already. Each of the two is enough, and neither of them waits (ADR-0062, point 16).
+- **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
+  one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
 - **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
   or a patch, and each of its files is one that `ci.json` names, outside `.github/`.
 - **The systems.** Nothing is tested on Linux alone unless GitHub listed every path, each path is documentation, and Windows

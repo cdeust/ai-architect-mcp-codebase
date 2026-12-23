@@ -12,6 +12,12 @@ from ci_github import PostMergeError
 
 PASS = "pass"
 HOLD = "hold_"
+# What a new head needs that is not said by "the run of its new head": an approval is of one head.
+# source: docs/agent-guidance.md, "Review rounds", rules 2 and 3.
+NEW_HEAD = (
+    ". When the three reviews of this pull request are spent, its commits go to a new branch and a new pull request, "
+    "or the label claude-rereview asks for one more review"
+)
 # `{about}` is what the caller names: a job, files, or why there was no answer.
 WORDS = {
     ("tested_run", "run"): {
@@ -45,22 +51,23 @@ WORDS = {
         "refuse_label_holds": "PR label holds merge",
     },
     ("merge_gate", "posted_review"): {
-        "hold_no_review": "merge held: no Claude review ran on this head",
+        "hold_no_review": "merge held: no Claude review ran on this head since the pull request has its base",
         "hold_no_verdict": "merge held: Claude has not posted a verdict on this head",
         "hold_blocked": "merge held: Claude review verdict is block",
     },
     ("merge_gate", "together"): {
         "hold_unread": "merge held: what this pull request would give main could not be read ({about}). "
-        "Run this job again, or push to the branch: the run of its new head starts the merge again",
+        "Push to the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
         "hold_conflict": "merge held: this pull request and main as it is now conflict. "
-        "Merge main into the branch: the run of its new head starts the merge again",
+        "Merge main into the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
         "hold_other_base": "merge held: the run of this head tested it with {about}, which is no commit of main. "
         "The pull request went into another branch then, and a new base alone starts no run. "
-        "Merge main into the branch, or push to it: the run of its new head tests it with main and starts the merge "
-        "again",
+        "Merge main into the branch, or push to it: the run of its new head tests it with main, and with its review "
+        "it starts the merge again" + NEW_HEAD,
         "hold_stale": "merge held: merged into main as it is now, this pull request gives it decisions, or files that "
         "read, ask or prove them, which are neither those of main nor those that its run judged ({about}). "
-        "Merge main into the branch: the run of its new head judges them together and starts the merge again",
+        "Merge main into the branch: the run of its new head judges them together, and with its review it starts the "
+        "merge again" + NEW_HEAD,
     },
 }
 
@@ -70,7 +77,7 @@ class Held(PostMergeError):
 
     The review or the Pipeline of this head is not there yet, or a newer head has its own run, or a new head has to be
     judged with main. The run that brings the missing part wakes the resolver again (ADR-1127), so this ends green with
-    a notice (ADR-1128).
+    a notice (ADR-1128). What GitHub or git did not answer is no such wait: no run would bring it, and it ends red.
     """
 
 

@@ -6,6 +6,8 @@
 The inputs are all that can change the answer of ci_rattle.sh: the programs, the tables, the script with what it reads
 and fetches, and the workflows that start it. The manifest is what git says of each, its path, its mode and the digest
 of its bytes, and those bytes are what is proved: no attribute, filter or file beside the commit comes between the two.
+Of the other files that rattle/surface.json lists, the proof asks one thing, whether the commit has them, and the
+manifest says it.
 
 Whether they are proved at all is a decision of its own (`export` of decisions/proof_record.tsv). Bazel can be told to
 prove nothing (`proved = False`), to assume (`axioms`), or to patch Rattle, so the files that it reads as its own are
@@ -139,10 +141,15 @@ def held(ask: Git, tree: str, paths: Iterable[str], *options: str) -> dict[str, 
 
 
 def manifest_of(repository: Path) -> dict[str, dict[str, str]]:
-    """What the proof of HEAD is a proof of: the files that judge, and those that they judge."""
+    """What the proof of HEAD is a proof of: the files that judge, those that they judge, and which paths of its list
+    of what decides the commit has: the proof refuses a list that names another."""
     ask = partial(git, repository)
     tables = {path: said for path, said in held(ask, "HEAD", TABLES, "-r").items() if is_input(path)}
-    return {"judging": held(ask, "HEAD", FILES), "judged": held(ask, "HEAD", (PROGRAMS,)) | tables}
+    return {
+        "judging": held(ask, "HEAD", FILES),
+        "judged": held(ask, "HEAD", (PROGRAMS,)) | tables,
+        "listed": dict.fromkeys(sorted(surface_of(ask, "HEAD")), "there"),
+    }
 
 
 def canonical(value: object) -> str:

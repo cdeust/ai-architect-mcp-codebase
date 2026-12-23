@@ -13,7 +13,7 @@ import re
 import tempfile
 
 from ci_decisions import decide
-from ci_git import Git
+from ci_git import Git, GitFailed
 from ci_github import PostMergeError, full_sha, require
 from ci_steps import go_on, step
 from proof_inputs import LIST, WORKFLOW as PROOF, surface_of
@@ -35,15 +35,26 @@ def _ran_the_review(run, prefix, api):
     )
 
 
+def _based_since(number, prefix, api):
+    """When something last happened to the base of the pull request, empty when nothing did. GitHub has several events
+    for it, `base_ref_changed` among them, and the name of each has the word.
+    source: https://docs.github.com/en/rest/using-the-rest-api/issue-event-types"""
+    events = api.records(f"{prefix}/issues/{number}/events")
+    return max((event["created_at"] for event in events if "base" in event["event"]), default="")
+
+
 def _review_approves(number, head, repository, api):
     """The Claude review of this exact head decides the merge (ADR-1121).
 
     A verdict counts only when its comment links the run id of a claude-review.yml
     run of this head whose `PR Review` step succeeded. A review of an older head
     links another run, and a run that skipped the review (past the cap) has no
-    such step, so neither can approve a newer head. The latest verdict wins.
+    such step, so neither can approve a newer head. A review reads what the head
+    changes in the base, so one that started before the base was changed read
+    another difference and counts no more. The latest verdict wins.
     """
     prefix = f"/repos/{repository}"
+    based_since = cache(lambda: _based_since(number, prefix, api))
 
     def counts(run):
         weight = decide(
@@ -51,6 +62,7 @@ def _review_approves(number, head, repository, api):
             "review_run",
             same_head=run.get("head_sha") == head,
             succeeded=run.get("conclusion") == "success",
+            same_base=lambda: run["created_at"] > based_since(),
             reviewed=lambda: _ran_the_review(run, prefix, api),
         )
         return weight == COUNTS
@@ -152,7 +164,10 @@ def proved_together(run, repository, api):
                 facts, abouts = _given_main(run, repository, Git(folder, repository, api.token))
                 answer = decide("merge_gate", "together", **facts)
                 about = abouts[answer]() if answer in abouts else ""
-            except (PostMergeError, OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+            except (GitFailed, OSError):
+                # Nothing is known of the pull request, and no push to it would change that.
+                raise
+            except (PostMergeError, ValueError, TypeError, AttributeError, KeyError) as exc:
                 answer, about = None, str(exc) if isinstance(exc, PostMergeError) else repr(exc)
         if answer is None:
             answer = decide("merge_gate", "together", **NOTHING)

@@ -19,7 +19,10 @@ abbrev pub needs : Change → Needs
 needs it = cond it.low_risk Nothing FromAComment
 
 abbrev pub review_run : ReviewRun → Weight
-review_run it = cond it.same_head (cond it.succeeded (cond it.reviewed Counts PassedOver) PassedOver) PassedOver
+review_run it =
+    cond it.same_head
+      (cond it.succeeded (cond it.same_base (cond it.reviewed Counts PassedOver) PassedOver) PassedOver)
+      PassedOver
 
 abbrev pub comment : Comment → Weight
 comment it =
@@ -183,13 +186,14 @@ needs_section = record {
 }
 
 abbrev pub review_run_cells : ReviewRun → List Bool
-review_run_cells it = [ it.same_head, it.succeeded, it.reviewed ]
+review_run_cells it = [ it.same_head, it.succeeded, it.same_base, it.reviewed ]
 
 abbrev pub review_run_of : (cells : List Bool) → ReviewRun
 review_run_of cells = record {
   same_head = get_or cells 0 false;
   succeeded = get_or cells 1 false;
-  reviewed = get_or cells 2 false;
+  same_base = get_or cells 2 false;
+  reviewed = get_or cells 3 false;
 }
 
 abbrev pub review_run_answer : (cells : List Bool) → List ℕ
@@ -198,8 +202,8 @@ review_run_answer cells = weight_name (review_run (review_run_of cells))
 abbrev pub review_run_section : Section
 review_run_section = record {
   name = ascii "review_run\t";
-  title = ascii "same_head\tsucceeded\treviewed\tanswer";
-  columns = 3;
+  title = ascii "same_head\tsucceeded\tsame_base\treviewed\tanswer";
+  columns = 4;
   answer = review_run_answer;
 }
 

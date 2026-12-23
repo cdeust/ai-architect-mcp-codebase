@@ -46,7 +46,7 @@ merged_was_approved it is = approved it (parts it is).1
 
 counted_run : (it : ReviewRun)
     → is_reviewed it ≡ true
-    → (it.same_head ≡ true) × (it.succeeded ≡ true) × (it.reviewed ≡ true)
+    → (it.same_head ≡ true) × (it.succeeded ≡ true) × (it.same_base ≡ true) × (it.reviewed ≡ true)
 counted_run it is = grind_qf
 
 counted_comment : (it : Comment)
@@ -55,14 +55,15 @@ counted_comment : (it : Comment)
       × (it.has_a_verdict ≡ true)
 counted_comment it is = grind_qf
 
--- A posted approval has a review that ran on this head,
-pub approval_read_this_head : (it : Candidate)
+-- A posted approval has a review that read this head against the branch that the pull request goes into,
+pub approval_read_this_change : (it : Candidate)
     → passes (posted_review (posted_of it)) ≡ true
-    → (one : ReviewRun) × Among one it.reviews × (one.same_head ≡ true) × (one.reviewed ≡ true)
-approval_read_this_head it is =
+    → (one : ReviewRun) × Among one it.reviews × (one.same_head ≡ true) × (one.same_base ≡ true)
+      × (one.reviewed ≡ true)
+approval_read_this_change it is =
     let one = found_is_some_row is_reviewed it.reviews (posted_approval (posted_of it) is).0 in
-    let (same_head, _, reviewed) = counted_run one.0 one.2 in
-    (one.0, one.1, same_head, reviewed)
+    let (same_head, _, same_base, reviewed) = counted_run one.0 one.2 in
+    (one.0, one.1, same_head, same_base, reviewed)
 
 -- and a comment of Claude's own account that links such a run.
 pub approval_is_claudes : (it : Candidate)
