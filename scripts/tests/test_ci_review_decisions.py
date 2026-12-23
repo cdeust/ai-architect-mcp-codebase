@@ -38,17 +38,22 @@ class DecisionTests(unittest.TestCase):
         )
 
     def test_a_review_starts_from_the_last_one_only_when_every_fact_holds(self):
-        for facts, said in self.table("scope", 16):
+        for facts, said in self.table("scope", 32):
             with self.subTest(**facts):
                 self.assertEqual(said, "since" if all(facts.values()) else "whole")
 
     def test_only_a_change_that_was_read_is_left_out(self):
-        for facts, said in self.table("reading", 8):
+        for facts, said in self.table("reading", 16):
             with self.subTest(**facts):
                 self.assertEqual(said == "read", facts["same_change"])
-                # What was pushed says nothing of a side that moved under it.
-                self.assertEqual(said == "pushed", not facts["same_change"] and facts["same_base"] and facts["modified_since"])
-        self.assertEqual({said for _, said in self.table("reading", 8)}, {"read", "pushed", "whole"})
+                # What was pushed says nothing of a side that moved under it, nor of lines it does not show.
+                others = all(facts[name] for name in ("same_base", "modified_since", "pushed_shown"))
+                self.assertEqual(said == "pushed", not facts["same_change"] and others)
+        self.assertEqual({said for _, said in self.table("reading", 16)}, {"read", "pushed", "whole"})
+
+    def test_a_loss_is_carried_until_it_is_said(self):
+        carried = [facts for facts, said in self.table("loss_carried", 4) if said]
+        self.assertEqual(carried, [{"results_known": False, "loss_said": False}])
 
     def test_a_file_nobody_can_read_is_a_cut(self):
         for facts, said in self.table("display", 8):

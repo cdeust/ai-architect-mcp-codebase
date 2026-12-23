@@ -6,6 +6,8 @@ it left open. The reviews are those the budget counted, the newest first (REVIEW
 may have left Blockers nobody knows: it is `lost`, never taken for one that found nothing. Then the search goes on to
 the review before it, whose Blockers are carried on, the whole pull request is read again, and the publisher blocks
 and says why. The review that does so is a new start: it has read everything, so the next one does not look past it.
+As long as none has said it in a published comment, its result names the runs that are lost, and the next review takes
+them up: it reads their result again, since the way out is to run them again, and is told of those still lost.
 
 What is left to read is decided for each file (ci_review_decisions.py, `reading`) on the two versions its diff goes
 between, at that review and now. The diff between the two heads would not do: `git merge -s ours`, or a revert that
@@ -14,6 +16,7 @@ that review started is the one its result names. GitHub's answer of today is ano
 holds a commit of the pull request.
 
 A file the pull request changed then and no longer changes is read too, as what was pushed: a Blocker may rest on it.
+Where that cannot be shown, the whole pull request is read again.
 
 Only the standard library.
 """
@@ -51,15 +54,17 @@ WHOLE_AGAIN = {
     "result_whole": "no review before kept a result of the whole pull request",
     "results_known": "the result of a review before cannot be read",
     "pushed_known": "git does not give what was pushed since the last review",
+    "pushed_shown": "what was pushed since the last review cannot be shown",
     "head_moved": "this head is the one the last review read",
 }
 
 
 class Left(NamedTuple):
-    """The files a later review reads, and the diff of each."""
+    """The files a later review reads, the diff of each, and whether they can all be shown."""
 
     changes: list[Any]
     sections: list[bytes]
+    shown: bool
 
 
 class Later(NamedTuple):
@@ -89,14 +94,30 @@ def reviews_of(env: Any) -> list[tuple[str, int]]:
 
 
 def last_result(gh: Gh, repo: str, reviews: list[tuple[str, int]]) -> tuple[dict[str, Any] | None, list[int]]:
-    """The result of the last review that has one, and the runs after it whose result cannot be read."""
+    """The result of the last review that has one, and the runs whose result cannot be read: those after it, and those
+    it names, unless they give one now, whose Blockers are then open too."""
     lost = []
     for head, run in reviews:
         result = earlier_module.read(gh, repo, str(run), head)
         if result is not None:
-            return result, lost
+            return with_named(gh, repo, dict((run, head) for head, run in reviews), result, lost)
         lost.append(run)
     return None, lost
+
+
+def with_named(
+    gh: Gh, repo: str, heads: dict[int, str], result: dict[str, Any], lost: list[int]
+) -> tuple[dict[str, Any], list[int]]:
+    """This result and these losses, with what the runs it names as lost give now. A run may name others in turn."""
+    blockers, lost, named = list(result["blockers"]), list(lost), list(result["lost"])
+    for run in named:  # it grows as it is read
+        found = earlier_module.read(gh, repo, str(run), heads[run]) if run in heads else None
+        if found is None:
+            lost.append(run)
+            continue
+        blockers += [one for one in found["blockers"] if one not in blockers]
+        named += [one for one in found["lost"] if one not in named]
+    return {**result, "blockers": blockers}, lost
 
 
 def unread(whole: Any, then: list[Any], pushed: Any) -> Left:
@@ -104,6 +125,7 @@ def unread(whole: Any, then: list[Any], pushed: Any) -> Left:
     between its head and this one."""
     read = {change.path: change for change in then}
     since = {change.path: (change, section) for change, section in zip(pushed.changes, pushed.sections)}
+    hidden = pushed.showing(decisions.NAMED, decisions.CUT)
     left = []
     for change, section in zip(whole.changes, whole.sections):
         before, after = read.get(change.path), since.get(change.path)
@@ -112,29 +134,31 @@ def unread(whole: Any, then: list[Any], pushed: Any) -> Left:
             same_base=before is not None
             and (before.was, before.old_mode, before.old_blob) == (change.was, change.old_mode, change.old_blob),
             modified_since=after is not None and after[0].status == "M",
+            pushed_shown=change.path not in hidden,
         )
         if says != decisions.READ:
             left.append(after if says == decisions.PUSHED else (change, section))
     now, once = {change.path for change in whole.changes}, shown_module.paths(then)
-    left += [
-        (change, section)
-        for path, (change, section) in since.items()
+    gone = [
+        path
+        for path, (change, _) in since.items()
         if path not in now and not once.isdisjoint((change.path, change.was))
     ]
-    return Left([change for change, _ in left], [section for _, section in left])
+    left += [since[path] for path in gone]
+    changes, sections = [change for change, _ in left], [section for _, section in left]
+    shown = shown_module.clean(changes, sections) and pushed.showing(decisions.CUT).isdisjoint(gone)
+    return Left(changes, sections, shown)
 
 
 def left_since(git: Any, env: Any, whole: Any, result: dict[str, Any]) -> Left | None:
-    """What is left to read since the review of this result; None when git does not hold its commits any more, or when
-    it cannot be shown."""
+    """What is left to read since the review of this result; None when git does not hold its commits any more."""
     try:
         commits = [result["base"], result["head"]]
         git.fetch(env["GITHUB_SERVER_URL"], env["GH_REPO"], env["GH_TOKEN"], commits)
     except git_module.Failed:
         return None
     pushed = shown_module.compared(git, result["head"], env["HEAD_SHA"])
-    left = unread(whole, git.changes(*commits), pushed)
-    return left if shown_module.clean(*left) else None
+    return unread(whole, git.changes(*commits), pushed)
 
 
 def later(gh: Gh, git: Any, env: Any, whole: Any) -> Later:
@@ -150,6 +174,7 @@ def later(gh: Gh, git: Any, env: Any, whole: Any) -> Later:
         "result_whole": known and result["complete"],
         "results_known": not lost,
         "pushed_known": left is not None or not moved,  # nothing was pushed, and that is known
+        "pushed_shown": left is None or left.shown,
         "head_moved": moved or not known,  # no head was read, that this one could be
     }
     blockers = [{"id": rank, **blocker} for rank, blocker in enumerate(result["blockers"], 1)] if known else []

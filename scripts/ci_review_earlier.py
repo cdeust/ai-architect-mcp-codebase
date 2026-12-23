@@ -10,7 +10,8 @@ default branch's file, bound to this pull request by its title, so no pull reque
    "base": <commit>,        the commit its diff started from
    "complete": <bool>,      whether the next review can start from it: the pull request was read whole, by this review
                             or by those before it, and the Blockers below are all that is open
-   "blockers": [{"file", "line", "title", "description"}, …]}
+   "blockers": [{"file", "line", "title", "description"}, …],
+   "lost": [<run>, …]}      the earlier reviews whose result could not be read, as long as no published review said so
 
 An artifact that is absent or past its retention, or that has another shape, is no result. That is told as such, and
 is no result without a Blocker: ci_review_later.py says what the next review does then. Only the standard library.
@@ -43,7 +44,9 @@ def valid(result: Any, head: str) -> bool:
         return False
     if not isinstance(result.get("base"), str) or not SHA.fullmatch(result["base"]):
         return False
-    blockers = result.get("blockers")
+    blockers, lost = result.get("blockers"), result.get("lost")
+    if not isinstance(lost, list) or any(type(run) is not int for run in lost):
+        return False
     return isinstance(blockers, list) and all(
         isinstance(blocker, dict) and all(type(blocker.get(key)) is kind for key, kind in FIELDS.items())
         for blocker in blockers

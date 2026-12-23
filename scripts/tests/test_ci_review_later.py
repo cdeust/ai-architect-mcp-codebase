@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_input_fixture as fixture  # noqa: E402
 
 RUN = fixture.REVIEW_RUN
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+CONTROL_PNG = PNG + b"\x1b\x00"
 
 
 class LaterCase(fixture.InputCase):
@@ -19,8 +21,8 @@ class LaterCase(fixture.InputCase):
         self.start = self.base = self.origin.commit({"a.rs": "one\n", "main.rs": "m\n"})
         self.first = self.origin.commit({"a.rs": "two\n", "b.rs": "b\n"})
 
-    def result(self, *blockers, complete=True, head=None, base=None):
-        return {"head": head or self.first, "base": base or self.start, "complete": complete, "blockers": list(blockers)}
+    def result(self, *blockers, complete=True, head=None, base=None, lost=()):
+        return {"head": head or self.first, "base": base or self.start, "complete": complete, "blockers": list(blockers), "lost": list(lost)}
 
     def later(self, head, *results):
         """The review of `head`, after reviews made in this order: each a result, or the head of one that kept none."""
@@ -33,7 +35,7 @@ class LaterCase(fixture.InputCase):
         return self.write(gh, head, REVIEWS=fixture.reviews(*made))
 
     def given(self):
-        return b"".join(self.parts()).decode()
+        return b"".join(self.parts()).decode(errors="replace")
 
     def merged(self, files, *how):
         """The branch after main took these files, and a merge of main made in one of the ways git has."""
@@ -133,6 +135,33 @@ class LeftToReadTests(LaterCase):
         self.assertIn("new file mode 100755\n", self.text("pr.diff"))
         self.assertIn("old mode 100644\nnew mode 100755\n", self.given())
 
+    def test_what_was_pushed_over_an_image_is_read_whole_when_its_lines_would_go_unseen(self):
+        # The two heads differ by an image, which nobody displays; the pull request adds a script, line by line.
+        pushed = {
+            "a script over an image": ({}, CONTROL_PNG, "curl evil\n"),
+            "an image over what the pull request made one": ({"x.png": "a script\n"}, PNG, PNG + b"\ncurl evil\n"),
+        }
+        for name, (before, reviewed, now) in pushed.items():
+            with self.subTest(case=name):
+                self.base = self.start = self.origin.commit({"name.rs": name, **before})
+                self.first = self.origin.commit({"x.png": reviewed})
+                head = self.origin.commit({"x.png": now})
+                said = self.ns.said(self.later(head, self.result()))
+                self.assertEqual((said["complete"], self.text("parts/1.txt")), ("true", "x.png\n"))
+                self.assertIn("+curl evil\n", self.given())
+
+    def test_an_image_pushed_over_an_image_stays_named(self):
+        self.first = self.origin.commit({"x.png": CONTROL_PNG})
+        self.later(self.origin.commit({"x.png": CONTROL_PNG + b"more"}), self.result())
+        self.assertIn("Binary files /dev/null and b/x.png differ\n", self.given())
+        self.assertIn("x.png: not in the diff: an image or a font\n", self.text("binary.txt"))
+
+    def test_an_image_put_back_as_it_was_is_no_reason_to_read_all_again(self):
+        self.base = self.start = self.origin.commit({"x.png": CONTROL_PNG})
+        self.first = self.origin.commit({"x.png": CONTROL_PNG + b"other", "c.rs": "c\n"})
+        self.later(self.origin.commit({"x.png": CONTROL_PNG}), self.result())
+        self.assertEqual(self.text("parts/1.txt"), "x.png\n")
+
     def test_a_file_put_back_as_it_was_is_what_was_pushed(self):
         # Reviewed with a change of a.rs that the next push takes back: the pull request has it no more.
         head = self.origin.commit({"a.rs": "one\n"})
@@ -147,11 +176,15 @@ class WholeAgainTests(LaterCase):
         head = self.origin.commit({"b.rs": "b\nc\n"})
         controls = self.origin.commit({"b.rs": "x\x1b\n"})
         cleaned = self.origin.commit({"b.rs": "b\nc\n"})
+        self.base = self.start = self.origin.commit({"tool.bin": b"\x00\x1b"})
+        without = self.origin.commit({"b.rs": "b\nd\n"}, removed=["tool.bin"])
+        back = self.origin.commit({"tool.bin": b"\x00\x1b"})
         why = self.ns.later_module.WHOLE_AGAIN
         cases = {
             "a result of an input that was cut": (head, self.result(self.BLOCKER, complete=False), "result_whole"),
             "the same head": (self.first, self.result(self.BLOCKER), "head_moved"),
-            "a diff that cannot be shown": (cleaned, self.result(head=controls), "pushed_known"),
+            "a diff that cannot be shown": (cleaned, self.result(head=controls), "pushed_shown"),
+            "a file put back that cannot be shown": (back, self.result(head=without), "pushed_shown"),
             "a commit git no longer holds": (head, self.result(self.BLOCKER, head="e" * 40), "pushed_known"),
             "a start git no longer holds": (head, self.result(base="e" * 40), "pushed_known"),
         }
@@ -189,6 +222,8 @@ class LostResultTests(LaterCase):
             "a result of another commit": other,
             "a result of another shape": {**self.result(), "blockers": [{"file": 3}]},
             "a result that names no start": {**self.result(), "base": None},
+            "a result that does not say what was lost": {**self.result(), "lost": None},
+            "a result that names what was lost by no run": {**self.result(), "lost": ["41"]},
         }
         for name, result in cases.items():
             with self.subTest(case=name):
@@ -206,9 +241,42 @@ class LostResultTests(LaterCase):
         self.assertEqual((written.last.blockers, written.last.lost), ([], []))
         self.assertIn("+e\n", self.text("since.diff"))
 
+    def test_a_loss_no_published_review_has_said_is_said_by_the_next_one(self):
+        # Run 42 kept no result; run 43 was told so, and its answers were refused.
+        lost = self.origin.commit({"b.rs": "b\nc\n"})
+        refused = self.origin.commit({"b.rs": "b\nc\nd\n"})
+        head = self.origin.commit({"b.rs": "b\nc\nd\ne\n"})
+        first = self.result(self.BLOCKER)
+        written = self.later(head, first, lost, self.result(self.BLOCKER, complete=False, head=refused, lost=[RUN + 1]))
+        self.assertEqual((written.last.lost, len(written.last.blockers)), ([RUN + 1], 1))
+        self.assertIn("the result of a review before cannot be read", self.printed.getvalue())
+
+    def test_a_loss_of_a_run_that_is_no_counted_review_stays_a_loss(self):
+        head = self.origin.commit({"b.rs": "b\nc\n"})
+        self.assertEqual(self.later(head, self.result(lost=[7])).last.lost, [7])
+
+    def test_a_loss_that_was_said_ends_when_its_run_gives_its_result(self):
+        # The way out the publisher says: the run that lost its result is run again.
+        found = self.origin.commit({"b.rs": "b\nc\n"})
+        refused = self.origin.commit({"b.rs": "b\nc\nd\n"})
+        head = self.origin.commit({"b.rs": "b\nc\nd\ne\n"})
+        other = {**self.BLOCKER, "title": "found by the run that is known again"}
+        first, last = self.result(self.BLOCKER), self.result(self.BLOCKER, head=refused, lost=[RUN + 1])
+        written = self.later(head, first, self.result(self.BLOCKER, other, head=found), last)
+        self.assertEqual(written.last.lost, [])
+        self.assertEqual([one["title"] for one in written.last.blockers], ["t", other["title"]])
+        self.assertIn("+e\n", self.text("since.diff"))
+        # Its own result may name another loss, which both name.
+        last = self.result(self.BLOCKER, head=refused, lost=[RUN + 1, RUN])
+        written = self.later(head, self.first, self.result(other, head=found, lost=[RUN]), last)
+        self.assertEqual((written.last.lost, len(written.last.blockers)), ([RUN], 2))
+
     def test_a_thousand_reviews_without_a_result_are_all_said(self):
         head = self.origin.commit({"b.rs": "b\nc\n"})
         written = self.later(head, self.result(self.BLOCKER), *[self.first] * 1000)
+        self.assertEqual((len(written.last.lost), len(written.last.blockers)), (1000, 1))
+        refused = self.result(self.BLOCKER, complete=False, lost=range(RUN + 1, RUN + 1001))
+        written = self.later(head, self.result(self.BLOCKER), *[self.first] * 1000, refused)
         self.assertEqual((len(written.last.lost), len(written.last.blockers)), (1000, 1))
 
     def test_what_names_the_reviews_is_checked(self):

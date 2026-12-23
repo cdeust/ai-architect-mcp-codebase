@@ -37,7 +37,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    its merge base, and writes the diff, the files and the description as data. It reads no
    `.gitattributes` of the pull request, so none can hide a file. It compares the files of
    the diff with GitHub's list. A file git takes for binary is shown as text. An image or a
-   font is named instead. A file that can be neither shown nor recognised blocks the review.
+   font is named instead, unless its mode makes it a program or a link. A file that can be
+   neither shown nor recognised blocks the review.
 3. **The diff is divided, and one session answers for each part.** The sessions run side by
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part.
@@ -53,10 +54,12 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 8. **What a later review reads is decided file by file.** Each review keeps the two commits
    it compared. The next one compares the two versions of each file, then and now. A change
    it already read is left out. What was pushed on top of it is read. When the base side
-   moved too, the whole change of the file is read again.
+   moved too, or when the lines of what was pushed cannot be shown, the whole change of the
+   file is read again.
 9. **A result that cannot be read is unknown, never empty.** The next review takes the
    Blockers of the last result it can read, reads the whole pull request again, blocks, and
-   says which run lost its result and what to do. The review after it starts from there.
+   says which run lost its result and what to do. The review after it starts from there. A
+   review that could not be published hands the loss on, and the next one says it.
 
 ### Decisions, each a function of named facts
 
@@ -67,13 +70,14 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | Decision | Facts | Says |
 | --- | --- | --- |
 | `admission` | `pull_found`, `budget_left`, `asked_again`, `head_reviewed` | `review`, or why no model is called |
-| `scope` | `result_whole`, `results_known`, `pushed_known`, `head_moved` | `since` (start from the last review) or `whole` |
-| `reading`, for a file | `same_change`, `same_base`, `modified_since` | `read` (nothing more), `pushed` or `whole` |
+| `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
+| `reading`, for a file | `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
 | `display`, for a file git calls binary | `known_type`, `readable`, `removed` | `shown`, `named` or `cut` |
 | `complete` | `lists_agree`, `files_shown`, `controls_found` | whether the sessions have the whole pull request |
 | `verdict` | `input_complete`, `results_known`, `all_answered`, `all_approve`, `blocker_open` | `approve`, `block` or `none` |
 | `explained`, for a part | `approves`, `names_blocker`, `earlier_open` | whether its answer says what it blocks on |
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
+| `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
 | `_review_hold` | `running`, `given`, `approves` | empty, or why the merge waits |
 
 What follows from them:
@@ -83,6 +87,9 @@ What follows from them:
 - Each change the pull request makes was read by a review, in the form it has now. A merge
   that keeps the branch's files, a revert that comes through `main`, or a `main` that took
   a commit of the branch brings the file back to the reviewer.
+- A line the pull request adds is never left to a diff that does not show it: what was
+  pushed is given only when it shows its lines.
+- A result that is lost blocks until one published review has said so.
 - A part that blocks without naming why sends the next review back to the whole. The
   Blocker of another part does not hide it.
 - A part without an answer gives no verdict, and nothing merges.
@@ -156,6 +163,11 @@ reproduced on real commits before its fix.
 | A script hidden by one byte | A NUL byte in `run.sh`: git shows "Binary files differ", and the input is called whole | git chose what was shown. `display` does now |
 | A block hidden by a neighbour | Part 1 blocks and names nothing, part 2 names a Blocker: the next review starts from there | The question was asked of the sum. `explained` asks it of each part |
 
+| A script pushed over an image | A review reads `x.png`, an image; a push makes it a script. Git calls the file binary between the two heads, so the next session gets one line, while the whole diff shows the script and is called whole | The section was chosen without asking whether it shows its lines. `reading` has the fact `pushed_shown`; a file the pull request no longer changes and that cannot be shown sends the review back to the whole |
+| A program called an image | An executable or a link that starts as an image does is only named | `known_type` asks for the mode of a plain file too |
+| A loss nobody was told of | Run 1 loses its result; the answers of run 2 are refused; run 3 finds the result of run 2 and approves | The result of run 2 did not say what was lost. It names those runs now, and run 3 blocks, or takes their result when they give one again |
+
+- The last three were found in the fixes of the first four.
 - The same review suspected `.gitattributes` of the pull request (`-diff`, `binary`). That
   was already closed: git reads the attributes of the empty tree. A test holds it.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
@@ -168,7 +180,7 @@ reproduced on real commits before its fix.
 | **S** A run of a pull request passes for a review | Four facts it cannot write: the event, the default branch, the path of the file and the title that file gives |
 | **T** A file is hidden from the reviewer | No attribute of the pull request is read; GitHub's list must agree with the diff; a file that cannot be shown is named, and blocks unless it is an image or a font |
 | **T** A change is slipped under a review already made | Both versions of each file are compared with those that were read |
-| **R** An open Blocker is lost with its run | The result is kept before anything is posted; a result that cannot be read blocks |
+| **R** An open Blocker is lost with its run | The result is kept before anything is posted; a result that cannot be read blocks, until a published review says so |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
 | **I** The diff makes the model leak a credential | No shell, no web, no read outside the checkout; an answer with the shape of a credential is withheld |
@@ -180,15 +192,16 @@ reproduced on real commits before its fix.
 - `test_ci_review_input.py` runs the program on real git repositories: 1,000 files, a file
   of 60,000 lines, attributes that hide a file.
 - `test_ci_review_later.py`: a merge of `main` in both ways, a base that moved, a rename, a
-  change of mode, 2,000 files left to read, 1,000 reviews without a result.
-- `test_ci_review_shown.py`: scripts with a NUL byte, UTF-16, images, false images, 1,000
-  files git calls binary.
+  change of mode, a script pushed over an image, 2,000 files left to read, 1,000 reviews
+  without a result.
+- `test_ci_review_shown.py`: scripts with a NUL byte, UTF-16, images, false images, images
+  that are programs, 1,000 files git calls binary.
 - `test_ci_review_parts.py`: every line of a diff is in one part and in one only.
 - `test_ci_review_publish.py`, `test_ci_review_security.py`: 1,000 Blockers and 1,000
   findings are all posted, each comment within GitHub's limit.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
-- `test_ci_review_decisions.py`: every row of the eight tables of the scripts.
+- `test_ci_review_decisions.py`: every row of the nine tables of the scripts.
   `test_ci_review_dictates_merge.py`: every row of the resolver's, forged runs, and a
   review found behind 2,500 others.
 - `test_ci_review_workflow.py`: permissions, secrets, checkouts and names of both files.
@@ -202,11 +215,13 @@ reproduced on real commits before its fix.
 
 - **No such review has run on GitHub in this repository yet.** The files take effect once
   they are on `main`. The first pull request after the merge shows it.
-- The nine decisions are tested on every row and not proved in Rattle. That proof comes
+- The ten decisions are tested on every row and not proved in Rattle. That proof comes
   before the delivery of this change.
 - That the facts are true is tested on scenarios, not proved: the tables take them as given.
-- An image is known by its first bytes. What follows them is not read by anybody. The
-  sessions are told its name.
+- **An image is named, and its content is not read by anybody.** It is known by its name, its
+  first bytes and its mode. What follows the first bytes may be anything: a chunk of a PNG
+  or a colour profile carries what its author likes, so no check of the format would prove
+  more. The line that would run it is in the diff, and the sessions are told its name.
 - That a session reads its part to the end is asked of it, not proved.
 - A defect visible only across two parts depends on what a session reads in the whole diff.
 

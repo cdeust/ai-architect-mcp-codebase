@@ -22,8 +22,9 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
-# source: git's object model: the mode of a submodule in a tree, the one a diff gives to a side without the file, and
-# the tree that holds nothing.
+# source: git's object model: the mode of a file that is neither a program (100755) nor a link (120000), the one of a
+# submodule, the one a diff gives to a side without the file, and the tree that holds nothing.
+PLAIN_MODE = "100644"
 SUBMODULE_MODE = "160000"
 ABSENT_MODE = "000000"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"

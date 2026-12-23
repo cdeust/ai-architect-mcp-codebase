@@ -40,6 +40,12 @@ class ShownTests(fixture.InputCase):
         self.assertIn("+␀\n+needle\n", self.text("pr.diff"))
         self.assertIn("a.rs: in the diff, each NUL byte", self.text("binary.txt"))
 
+    def test_a_nul_byte_far_from_the_change_is_said_too(self):
+        lines = b"\0\n" + b"echo a\n" * 40
+        self.assertEqual(self.given({"run.sh": lines}, {"run.sh": lines + b"echo b\n"})["complete"], "true")
+        self.assertIn("+echo b\n", self.text("pr.diff"))
+        self.assertEqual(self.text("binary.txt"), "run.sh: in the diff, its bytes shown as text\n")
+
     def test_text_in_another_encoding_is_shown(self):
         said = self.given({"a.rs": "x\n"}, {"run.ps1": "\ufeffiex $evil\n".encode("utf-16-le")})
         self.assertEqual(said["complete"], "true")
@@ -70,6 +76,26 @@ class ShownTests(fixture.InputCase):
     def test_an_image_made_of_a_script_is_not_an_image(self):
         # One of the two versions is no image: the lines of the other one would go unseen.
         self.assertEqual(self.given({"icon.png": "echo a\n"}, {"icon.png": PNG})["complete"], "false")
+
+    def test_an_image_with_the_mode_of_a_program_or_of_a_link_is_no_image(self):
+        base = self.origin.commit({"icon.png": PNG})
+        (self.origin.tree / "new.png").write_bytes(PNG)
+        (self.origin.tree / "new.png").chmod(0o755)
+        (self.origin.tree / "to.png").symlink_to(PNG.split(b"\0")[0].decode("latin-1").encode("latin-1"))
+        head = self.origin.commit({})
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual((said["complete"], said["cut"]), ("false", "1 file of no known type not displayed"))
+        self.assertIn("new.png: not in the diff, and read by nobody", self.text("binary.txt"))
+        self.assertNotIn("to.png: not in the diff: an image", self.text("binary.txt"))
+
+    def test_an_image_the_pull_request_makes_a_program_is_said_with_its_mode(self):
+        base = self.origin.commit({"icon.png": PNG})
+        (self.origin.tree / "icon.png").chmod(0o755)
+        head = self.origin.commit({})
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual(said["complete"], "true")
+        self.assertIn("old mode 100644\nnew mode 100755\n", self.text("pr.diff"))
+        self.assertEqual(self.text("binary.txt"), f"icon.png: {self.ns.shown_module.SAME_BYTES}\n")
 
     def test_a_file_that_is_removed_is_named(self):
         said = self.given({"tool.bin": b"\x00\x1b\xff", "a.sh": b"\x00echo\n"}, {}, removed=["tool.bin", "a.sh"])
@@ -111,9 +137,11 @@ class ShownTests(fixture.InputCase):
             ("a.webp", b"RIFF1234WEBP"), ("a.woff2", b"wOF2"), ("a.woff", b"wOFF"), ("a.ttf", b"\0\1\0\0"), ("a.otf", b"OTTO"),
         ):
             with self.subTest(path=path):
-                self.assertTrue(known(path, content))
-                self.assertFalse(known(path + ".sh", content))
-                self.assertFalse(known(path, b"x" + content))
+                self.assertTrue(known(path, "100644", content))
+                self.assertFalse(known(path + ".sh", "100644", content))
+                self.assertFalse(known(path, "100644", b"x" + content))
+                self.assertFalse(known(path, "100755", content))
+                self.assertFalse(known(path, "120000", content))
 
 
 if __name__ == "__main__":

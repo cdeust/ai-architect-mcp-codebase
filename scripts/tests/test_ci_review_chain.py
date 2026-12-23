@@ -119,7 +119,7 @@ class ChainTests(unittest.TestCase):
             return {"verdict": "approve", "summary": "read", "settled": settled, "blockers": [], "notes": []}
 
         verdict, text, result = self.review(second, settles, result)
-        self.assertEqual((verdict, result), ("approve", {"head": second, "base": self.base, "complete": True, "blockers": []}))
+        self.assertEqual((verdict, result), ("approve", {"head": second, "base": self.base, "complete": True, "blockers": [], "lost": []}))
         self.assertIn("- `it panics`: `the call is gone`", text)
 
         verdict, _, _ = self.review(second, self.silent, {**result, "head": first, "blockers": [self.PANICS]})
@@ -152,6 +152,17 @@ class ChainTests(unittest.TestCase):
         self.assertIn("actions/runs/41)", text)
         third = self.origin.commit({"src/lib.rs": "pub fn a() { 3 }\n"})
         verdict, _, _ = self.review(third, self.silent, first, result)
+        self.assertEqual(verdict, "approve")
+
+    def test_a_loss_blocks_until_a_review_that_is_published_says_it(self):
+        heads = [self.origin.commit({"src/lib.rs": f"pub fn a() {{ {number} }}\n"}) for number in range(4)]
+        # The result of run 41 is lost. The answers of run 42, which was told so, are refused.
+        _, text, refused = self.review(heads[1], lambda given: {"verdict": "maybe"}, heads[0])
+        self.assertNotIn("actions/runs/41", text)
+        verdict, text, result = self.review(heads[2], self.silent, heads[0], refused)
+        self.assertEqual(verdict, "block")
+        self.assertIn("actions/runs/41)", text)
+        verdict, _, _ = self.review(heads[3], self.silent, heads[0], refused, result)
         self.assertEqual(verdict, "approve")
 
     def test_what_main_brought_and_the_branch_reverts_reaches_a_session(self):

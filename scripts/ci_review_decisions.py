@@ -5,14 +5,15 @@ The scripts that call them find the facts; nothing here reads a file, asks GitHu
 boolean, so each decision is a finite table: `rows` gives all of it, and a table that a proved program prints can take
 the place of the function without a change to its callers (ADR-0059 did so for the verdict of `codebase_verify`).
 
-  admission   whether a request for a review calls the model                          (ci_review_budget.py)
-  scope       whether a later review starts from the last one, or reads all again     (ci_review_later.py)
-  reading     what a later review reads of one file the pull request changes          (ci_review_later.py)
-  display     what the diff shows of a file git takes for binary                      (ci_review_shown.py)
-  complete    whether the input is the whole pull request                             (ci_review_input.py)
-  verdict     what the answers of the sessions say together                           (.github/claude-review/publish.py)
-  explained   whether the answer about one part names what it blocks on               (.github/claude-review/publish.py)
-  resumable   whether the next review may start from this one                         (.github/claude-review/publish.py)
+  admission     whether a request for a review calls the model             (ci_review_budget.py)
+  scope         whether a later review starts from the last one            (ci_review_later.py)
+  reading       what a later review reads of one file                      (ci_review_later.py)
+  display       what the diff shows of a file git takes for binary         (ci_review_shown.py)
+  complete      whether the input is the whole pull request                (ci_review_input.py)
+  verdict       what the answers of the sessions say together              (.github/claude-review/publish.py)
+  explained     whether the answer about one part names what it blocks on  (.github/claude-review/publish.py)
+  resumable     whether the next review may start from this one            (.github/claude-review/publish.py)
+  loss_carried  whether the next review is told of a result that is lost   (.github/claude-review/publish.py)
 
 Only the standard library.
 """
@@ -57,39 +58,57 @@ def admission(*, pull_found: bool, budget_left: bool, asked_again: bool, head_re
     return REVIEWED if head_reviewed and not asked_again else REVIEW
 
 
-def scope(*, result_whole: bool, results_known: bool, pushed_known: bool, head_moved: bool) -> str:
+def scope(
+    *, result_whole: bool, results_known: bool, pushed_known: bool, pushed_shown: bool, head_moved: bool
+) -> str:
     """What a review reads: `since`, what the last review has not read (`reading`, for each file), or `whole`, the
     pull request again.
 
     result_whole   the last review that gave a result had read the whole pull request, itself or with those before it
-    results_known  no review made after that one lost its result
+    results_known  no review lost its result, but those a published review has said
     pushed_known   git gives what that review read, and the diff from the commit it read to the head
+    pushed_shown   that diff can be shown: no terminal control, and no `cut` (`display`) of a file the pull request
+                   does not change any more, whose whole change nobody would be given instead
     head_moved     the head is another commit than the one it read
     """
-    return SINCE if result_whole and results_known and pushed_known and head_moved else WHOLE
+    whole = result_whole and results_known
+    return SINCE if whole and pushed_known and pushed_shown and head_moved else WHOLE
 
 
-def reading(*, same_change: bool, same_base: bool, modified_since: bool) -> str:
+def reading(*, same_change: bool, same_base: bool, modified_since: bool, pushed_shown: bool) -> str:
     """What a review that starts from the last one reads of a file the pull request changes: nothing more when it was
     `read`, what was `pushed` after that review, or its `whole` change.
 
     Every line of the pull request is so read once. What was pushed adds to a change that was read; it says nothing
-    of a side that moved under it, by a merge of the base or by one that kept the files of the branch.
+    of a side that moved under it, by a merge of the base or by one that kept the files of the branch. Nor does it
+    say anything when its lines are not shown: a script pushed over an image is a file git takes for binary between
+    the two heads, and lines between the base and the head.
 
     same_change     the last review read this very change: the same two versions, under the same two names
     same_base       it read a change of this file that starts from the same version, under the same name
     modified_since  the file is there at both heads, and what was pushed modified it
+    pushed_shown    the diff of what was pushed shows its lines: it is neither `named` nor a `cut` (`display`)
     """
     if same_change:
         return READ
-    return PUSHED if same_base and modified_since else WHOLE
+    return PUSHED if same_base and modified_since and pushed_shown else WHOLE
+
+
+def loss_carried(*, results_known: bool, loss_said: bool) -> bool:
+    """Whether the result of a review names the earlier ones whose result is lost, for the next review to block on.
+
+    results_known  no earlier review lost its result: the Blockers it left open are known
+    loss_said      this review was published, and so said which results are lost and what to do
+    """
+    return not results_known and not loss_said
 
 
 def display(*, known_type: bool, readable: bool, removed: bool) -> str:
     """What the diff shows of a file git takes for binary, which git itself shows nothing of: its lines are `shown`, or
     it is `named` to the sessions, or it is a `cut`, a file nobody read, which blocks.
 
-    known_type  each of its versions is an image or a font, by its first bytes and by its name
+    known_type  each of its versions is an image or a font, by its first bytes and by its name, in a plain file: what
+                the mode makes a program or a link is none, whatever it holds
     readable    its lines, shown as text, hold no terminal control character
     removed     the pull request removes it: the default branch, where the sessions work, has its content
     """

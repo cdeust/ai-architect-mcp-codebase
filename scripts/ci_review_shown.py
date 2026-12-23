@@ -5,8 +5,13 @@ Git shows no line of a file it takes for binary, and one NUL byte among the firs
 An author would so hide a change with one byte. Here, such a file is
 
   shown   with its lines, whatever its bytes are, unless they hold a terminal control character;
-  named   when each of its versions is an image or a font, by its first bytes and by its name, or when it is removed;
+  named   when each of its versions is an image or a font, by its first bytes and by its name, in a plain file, or when
+          it is removed;
   a cut   otherwise: nobody reads it, the input is not whole, and the publisher blocks.
+
+An image that is named is not read: its bytes may hold anything after the first ones, and no check of its format would
+prove otherwise, since a chunk of a PNG or a colour profile carries what one likes. What would run it is a line of
+another file, which is shown, or the mode of this one: a program or a link is no image here.
 
 `binary.txt` says it of each to every session, whichever part it answers for. An archive or a program is no image: a
 session sees bytes, or it is a cut, for a person to look at. A NUL byte is written ␀ (U+2400) in the diff, wherever it
@@ -67,14 +72,15 @@ REMOVED = "not in the diff: the pull request removes it, and the default branch 
 UNREAD = "not in the diff, and read by nobody: of no known type, with terminal control characters among its bytes"
 WITH_NUL = "in the diff, each NUL byte written ␀"
 AS_TEXT = "in the diff, its bytes shown as text"
+SAME_BYTES = "in the diff: its name or its mode changes, and not its bytes, which the default branch has"
 
 
 class Unusual(NamedTuple):
-    """A file with bytes that are no text: what is said of it, and whether it is a cut."""
+    """A file with bytes that are no text: what is said of it, and what the diff shows of it (`decisions.display`)."""
 
     path: str
     said: str
-    cut: bool
+    shows: str
 
 
 class Compared(NamedTuple):
@@ -83,6 +89,10 @@ class Compared(NamedTuple):
     changes: list[Any]
     sections: list[bytes]
     unusual: list[Unusual]
+
+    def showing(self, *words: str) -> set[str]:
+        """The files with bytes that are no text the diff shows this of."""
+        return {one.path for one in self.unusual if one.shows in words}
 
 
 def controls(text: str) -> bool:
@@ -105,25 +115,31 @@ def clean(changes: list[Any], sections: list[bytes]) -> bool:
     return not any(map(controls, paths(changes))) and not any(controls(git_module.text_of(one)) for one in sections)
 
 
-def known(path: str, content: bytes) -> bool:
-    """Whether this is an image or a font, by its first bytes and by its name."""
+def known(path: str, mode: str, content: bytes) -> bool:
+    """Whether this is an image or a font, by its first bytes and by its name, and neither a program nor a link."""
+    if mode != git_module.PLAIN_MODE:
+        return False
     name = path.lower()
     if name.endswith(".webp"):
         return content[:4] == b"RIFF" and content[8:12] == b"WEBP"
     return any(name.endswith(ends) and content.startswith(marks) for ends, marks in KNOWN.items())
 
 
-def versions(change: Any) -> list[tuple[str, str]]:
-    """The name and the blob of the file before and after; one only when it is added or removed."""
+def versions(change: Any) -> list[tuple[str, str, str]]:
+    """The name, the mode and the blob of the file before and after; one only when it is added or removed."""
     sides = [(change.was, change.old_mode, change.old_blob), (change.path, change.mode, change.blob)]
     none = (git_module.ABSENT_MODE, git_module.SUBMODULE_MODE)
-    return [(path, blob) for path, mode, blob in sides if mode not in none]
+    return [side for side in sides if side[1] not in none]
 
 
 def images(git: Any, changes: list[Any]) -> set[Any]:
     """Those of these files whose versions are all an image or a font."""
-    contents = git.blobs(list(dict.fromkeys(blob for change in changes for _, blob in versions(change))))
-    return {change for change in changes if all(known(path, contents[blob]) for path, blob in versions(change))}
+    contents = git.blobs(list(dict.fromkeys(blob for change in changes for _, _, blob in versions(change))))
+    return {
+        change
+        for change in changes
+        if all(known(path, mode, contents[blob]) for path, mode, blob in versions(change))
+    }
 
 
 def displayed(git: Any, base: str, head: str, change: Any, image: bool) -> tuple[bytes | None, Unusual | None]:
@@ -132,9 +148,10 @@ def displayed(git: Any, base: str, head: str, change: Any, image: bool) -> tuple
     facts = {"known_type": image, "readable": not controls(git_module.text_of(text)), "removed": change.status == "D"}
     says = decisions.display(**facts)
     if says == decisions.SHOWN:
-        return text, None if NUL in text else Unusual(change.path, AS_TEXT, False)
+        said = SAME_BYTES if change.old_blob == change.blob else AS_TEXT
+        return text, None if NUL in text else Unusual(change.path, said, says)
     said = UNREAD if says == decisions.CUT else IMAGE if image else REMOVED
-    return None, Unusual(change.path, said, says == decisions.CUT)
+    return None, Unusual(change.path, said, says)
 
 
 def compared(git: Any, base: str, head: str) -> Compared:
@@ -146,7 +163,7 @@ def compared(git: Any, base: str, head: str) -> Compared:
         text, said = displayed(git, base, head, change, change in known_ones) if binary else (None, None)
         section = section if text is None else text
         if said is None and NUL in section:
-            said = Unusual(change.path, WITH_NUL, False)
+            said = Unusual(change.path, WITH_NUL, decisions.SHOWN)
         found.append(section.replace(NUL, SEEN_NUL))
         unusual += [said] if said else []
     return Compared(changes, found, unusual)
@@ -154,7 +171,7 @@ def compared(git: Any, base: str, head: str) -> Compared:
 
 def unread(found: Compared) -> str:
     """What is cut of the files, in the publisher's alphabet; empty when every file is shown or is of a known type."""
-    count = sum(one.cut for one in found.unusual)
+    count = len(found.showing(decisions.CUT))
     return f"{count} file{'s' if count > 1 else ''} of no known type not displayed" if count else ""
 
 

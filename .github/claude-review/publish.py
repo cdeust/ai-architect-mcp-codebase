@@ -10,7 +10,8 @@ script
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
   - refuses an answer that holds the shape of a credential;
   - writes the result of the review, for the next one, to RESULT (scripts/ci_review_earlier.py), whatever became of the
-    answers: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known;
+    answers: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known, and so
+    do the earlier reviews whose result is lost, which nobody was told of;
   - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT.
 
 The review of a pull request is the sum of those of its parts (scripts/ci_review_parts.py): every Blocker and every
@@ -62,7 +63,7 @@ Refused = shared.Refused
 span = shared.span
 TITLE = "### Claude review\n\n"
 REFUSED = TITLE + (
-    "The review returned an output that failed validation; nothing of it is published and it gives no verdict. "
+    "The review returned an output that failed validation; nothing of it is published, and it approves nothing. "
     "The job summary says why.\n"
 )
 # No model ran, and nothing of the pull request is quoted.
@@ -208,10 +209,17 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     return text, f"\n[View job run]({run_url})\nVerdict: {verdict_of(review, env)}\n"
 
 
-def result_of(review: dict[str, Any] | None, env) -> dict[str, Any]:
-    """What the next review is given of this one: the two commits it compared, the Blockers still open, and whether it
-    can start from there. Of a review whose answers were refused (None), every Blocker it was given is still open."""
+def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any]:
+    """What the next review is given of this one: the two commits it compared, the Blockers still open, whether it can
+    start from there, and the earlier results that are lost, until a review that is `posted` says so.
+
+    Of a review whose answers were refused (None), every Blocker it was given is still open. Those of the parts that
+    did answer are left out: the result is not `complete`, so the next review reads these parts again."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
+    runs = lost(env)
+    if runs is None:
+        raise Refused("the writer of the input did not say which earlier reviews are known")
+    carried = decisions.loss_carried(results_known=not runs, loss_said=posted and review is not None)
     still = review["blockers"] + review["open"] if review else earlier_of(env)
     return {
         "head": env["HEAD_SHA"],
@@ -222,6 +230,7 @@ def result_of(review: dict[str, Any] | None, env) -> dict[str, Any]:
             all_explained=review is not None and review["explained"],
         ),
         "blockers": [{key: one[key] for key in fields} for one in still],
+        "lost": runs if carried else [],
     }
 
 
@@ -241,24 +250,27 @@ def answered(env) -> tuple[dict[str, Any] | None, str, str]:
         return None, REFUSED, ""
 
 
-def keep(review: dict[str, Any] | None, env) -> None:
-    """Writes the result for the next review and says where it is, before anything that can fail. There is none when
-    the writer of the input handed no earlier Blockers over: the next review finds none, and says so."""
+def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
+    """Writes the result for the next review; whether there is one. There is none when the writer of the input did not
+    hand the earlier Blockers over, or did not say which are known: the next review finds none, and says so."""
     try:
-        result = result_of(review, env)
+        result = result_of(review, env, posted)
     except Refused:
-        return
+        return False
     Path(env["RESULT"]).write_text(json.dumps(result) + "\n", encoding="utf-8")
-    tell(env, result=env["RESULT"])
+    return True
 
 
 def publish(env) -> int:
     review, text, last = answered(env)
-    keep(review, env)
+    if keep(review, env, posted=False):  # before anything that can fail
+        tell(env, result=env["RESULT"])
     cut, verdict = incomplete(env), verdict_of(review, env)
     if review is not None and cut is not None:
         shared.summary(f"review input incomplete: {cut}")
     code = shared.post(*shared.comments(text, last))
+    if code == 0:
+        keep(review, env, posted=True)
     if code == 0 and verdict != decisions.NONE:
         tell(env, verdict=verdict)
     return code

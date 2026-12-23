@@ -25,7 +25,7 @@ class StepTests(unittest.TestCase):
         self.origin = fixture.Origin(self.tmp)
         self.base = self.origin.commit({"a.rs": "one\n"})
         self.head = self.origin.commit({"a.rs": "two\n", "b.rs": "new\n"})
-        self.last = {"head": self.base, "base": self.base, "complete": True}
+        self.last = {"head": self.base, "base": self.base, "complete": True, "lost": []}
         self.reviews = fixture.reviews((self.base, fixture.REVIEW_RUN))
 
     def step(self, gh, **more):
@@ -121,13 +121,14 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_shape_is_the_one_the_publisher_writes(self):
         blocker = {"file": "a", "line": 1, "title": "t", "description": "d"}
-        whole = {"head": self.HEAD, "base": "c" * 40, "complete": True, "blockers": [blocker]}
+        whole = {"head": self.HEAD, "base": "c" * 40, "complete": True, "blockers": [blocker], "lost": [41]}
         self.assertTrue(self.ns.valid(whole, self.HEAD))
         for wrong in (
             [], {**whole, "base": "main"}, {key: whole[key] for key in whole if key != "base"},
             {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
             {**whole, "blockers": ["x"]}, {**whole, "blockers": [{**blocker, "line": "1"}]},
             {**whole, "blockers": [{**blocker, "line": True}]}, {**whole, "blockers": [{"file": "a"}]},
+            {**whole, "lost": None}, {**whole, "lost": [True]}, {key: whole[key] for key in whole if key != "lost"},
         ):
             with self.subTest(wrong=str(wrong)[:60]):
                 self.assertFalse(self.ns.valid(wrong, self.HEAD))

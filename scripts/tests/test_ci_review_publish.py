@@ -127,12 +127,22 @@ class VerdictTests(PublishCase):
         self.publish(review())
         self.assertEqual(self.said["verdict"], "approve")
 
+    def test_a_loss_is_handed_on_until_a_published_review_says_it(self):
+        lost = {"RESULTS_LOST": "[41, 40]"}
+        self.publish(review(), **lost)
+        self.assertEqual(self.result["lost"], [], "this review said it")
+        self.publish(review(), None, **lost)
+        self.assertEqual(self.result["lost"], [41, 40], "the notice of refused answers does not say it")
+        self.publish(review(), code=3, **lost)
+        self.assertEqual(self.result["lost"], [41, 40], "GitHub refused the comment that says it")
+
     def test_only_the_writer_of_the_input_says_that_no_result_is_lost(self):
         for lost in ("", "no", "{}", '["41"]', "[true]"):
             with self.subTest(lost=lost):
                 text, _ = self.publish(review(), RESULTS_LOST=lost)
                 self.assertEqual(self.said["verdict"], "block")
                 self.assertIn("did not say which earlier reviews are known", text)
+                self.assertIsNone(self.result, "a result would say that the next review knows them")
 
 
 class EarlierBlockerTests(PublishCase):
@@ -176,7 +186,7 @@ class ResultTests(PublishCase):
         self.publish(review("block", blockers=[blocker(title="new")]), earlier=[{"id": 1, "part": 1, **blocker()}])
         self.assertEqual(
             self.result,
-            {"head": HEAD, "base": BASE, "complete": True, "blockers": [blocker(title="new"), blocker()]},
+            {"head": HEAD, "base": BASE, "complete": True, "blockers": [blocker(title="new"), blocker()], "lost": []},
         )
 
     def test_a_block_that_names_nothing_is_read_whole_again(self):
