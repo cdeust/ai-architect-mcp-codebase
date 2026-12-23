@@ -1,5 +1,6 @@
 """A job GitHub had no machine for is run again, against a GitHub in memory (scripts/ci_job_retry.py, ADR-0061)."""
 
+import copy
 import importlib.util
 import json
 import re
@@ -40,13 +41,23 @@ def run_of(**changed):
 
 
 def job_of(**changed):
-    job = {"id": 410, "name": "environment", "conclusion": "cancelled", "runner_id": 0, "steps": 0}
-    return {**job, "completed_at": "2026-12-20T00:50:00Z", "failed": [], "note": NOTE, **changed}
+    job = {"id": 410, "workflow_name": "Pipeline", "name": "environment", "conclusion": "cancelled"}
+    job |= {"runner_id": 0, "steps": 0, "completed_at": "2026-12-20T00:50:00Z", "failed": [], "note": NOTE}
+    return {**job, **changed}
 
 
 def ran(identity, conclusion="success", *failed, **changed):
     """A job a machine ran, which failed at the steps of `failed`."""
-    return job_of(id=identity, name="unit", conclusion=conclusion, runner_id=7, steps=3, failed=list(failed), **changed)
+    job = {"id": identity, "name": "unit", "conclusion": conclusion, "runner_id": 7, "steps": 3, "failed": list(failed)}
+    return job_of(**{**job, **changed})
+
+
+ASKS = "Require the test jobs of this run"
+
+
+def merge_of(*failed, conclusion="failure", **changed):
+    """The job that waits for the test jobs, which failed at the steps of `failed`."""
+    return ran(412, conclusion, *failed, **{"name": "merge", **changed})
 
 
 class GitHub:
@@ -108,27 +119,48 @@ class Machines(GitHub):
         return answer
 
 
-def judges(path):
-    """The jobs of that file that run though a job they need did not succeed: their `if` holds a function of the state
-    and asks for the success of none of them (then such a job is skipped, and is no failure)."""
-    for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
-        condition = str(job.get("if"))
-        whatever = "needs" in job and re.search(r"always\(\)|cancelled\(\)|failure\(\)", condition)
-        asks = re.search(r"needs\.[\w-]+\.(result == 'success'|outputs\.\w+ == 'true')", condition)
-        if whatever and not asks:
-            yield f"{path.name}: {name}", job["steps"]
+def goes_on(job):
+    """True when the job runs though one it needs did not succeed: its `if` holds a function of the state, and does not
+    ask for the success of each (without that, GitHub skips the job, and it is no failure)."""
+    condition, needs = str(job.get("if")), job.get("needs", [])
+    needs = [needs] if isinstance(needs, str) else needs
+    asked = set(re.findall(r"needs\.([\w-]+)\.result == 'success'", condition))
+    return bool(re.search(r"always\(\)|cancelled\(\)|failure\(\)", condition)) and not set(needs) <= asked
 
 
-def refuses_first(steps):
-    """True when the first step refuses to go on without the jobs it needs, reads nothing else, and no other step has a
-    name of that kind."""
+def judges(name, documents, within=""):
+    """The jobs of that file, and of those it calls, that run whatever became of the jobs they need, by the name GitHub
+    gives them: the one of a called file comes after the name of the job that calls it."""
+    for identity, job in documents[name]["jobs"].items():
+        shown = within + job.get("name", identity)
+        if goes_on(job):
+            yield shown, job.get("steps", [])
+        called = re.fullmatch(r"\./\.github/workflows/([\w.-]+\.yml)", job.get("uses", ""))
+        if called:
+            yield from judges(called[1], documents, f"{shown} / ")
+
+
+def that_go_on(documents):
+    """The jobs of that kind in every run, by workflow and by name, each with its steps. YAML 1.1 reads the key `on` as
+    true; a file that is only called has no run of its own."""
+    return {
+        (document["name"], shown): steps
+        for name, document in documents.items()
+        if set(document[True]) != {"workflow_call"}
+        for shown, steps in judges(name, documents)
+    }
+
+
+def refuses_first(steps, name):
+    """True when the step of that name, and no other, comes first and refuses to go on without the jobs it needs: it
+    reads nothing else."""
     asks, *others = steps
     needed = re.compile(r"\$\{\{ needs\.[\w-]+\.result \}\}")
     return (
-        asks.get("name", "").startswith(RETRY.REQUIRES)
+        asks.get("name") == name
         and "env" in asks
         and all(needed.fullmatch(value) for value in asks["env"].values())
-        and not any(step.get("name", "").startswith(RETRY.REQUIRES) for step in others)
+        and not any(step.get("name") == name for step in others)
     )
 
 
@@ -154,10 +186,9 @@ class AJobNoMachineRan(unittest.TestCase):
         self.assertEqual(github.started, ["runs/41/rerun-failed-jobs"])
 
     def test_a_job_that_failed_for_want_of_them_does_not_keep_them_apart(self):
-        merge = ran(412, "failure", "Require the test jobs of this run")
         for jobs, started in (
-            ([job_of(), job_of(id=411), merge], ["runs/41/rerun-failed-jobs"]),
-            ([job_of(), merge], ["jobs/410/rerun"]),
+            ([job_of(), job_of(id=411), merge_of(ASKS)], ["runs/41/rerun-failed-jobs"]),
+            ([job_of(), merge_of(ASKS)], ["jobs/410/rerun"]),
         ):
             with self.subTest(started=started):
                 github = GitHub([run_of()], jobs)
@@ -168,7 +199,17 @@ class AJobNoMachineRan(unittest.TestCase):
         # The request that starts them together would start the other one too.
         others = {
             "a test that failed": ran(412, "failure", "Run the shard"),
-            "a test that failed before a step of that name": ran(412, "failure", "Run the shard", "Require the rest"),
+            "a judge that failed at a step of its own": merge_of("Judge the parts"),
+            "a judge that failed at a step of its own first": merge_of("Judge the parts", ASKS),
+            "a judge that failed at a step of its own too": merge_of(ASKS, "Keep the receipt"),
+            "a judge that asks for something else": merge_of("Require a signed contract"),
+            "a judge that says no step of its failure": merge_of(),
+            "a judge cancelled at that step": merge_of(ASKS, conclusion="cancelled"),
+            "a check whose step begins alike": ran(412, "failure", "Require a signed contract"),
+            "another job with a step of that name": ran(412, "failure", ASKS),
+            "another job that says no step of its failure": ran(412, "failure"),
+            "a job of that name in another workflow": merge_of(ASKS, workflow_name="Pipeline after merge"),
+            "a job of that name in a called workflow": merge_of(ASKS, name="pipeline / merge"),
             "one that ran past its time": ran(412, "timed_out"),
             "one cancelled on its machine": ran(412, "cancelled"),
             "one a person took out of the queue": job_of(id=412, note="The run was canceled by @someone."),
@@ -248,16 +289,17 @@ class AJobNoMachineRan(unittest.TestCase):
         asked = []
         RETRY.jobs_of(lambda arguments: asked.append(arguments) or "", REPO, run_of(), "all")
         answer = {"jobs": [{
-            "id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7, "completed_at": "2026-12-20T00:50:00Z",
-            "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": "Require it", "conclusion": "failure"}],
-            "labels": ["ubuntu-latest"],
+            "id": 410, "workflow_name": "Pipeline", "name": "merge", "conclusion": "failure", "runner_id": 7,
+            "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}],
+            "completed_at": "2026-12-20T00:50:00Z", "labels": ["ubuntu-latest"],
         }]}
         expression = asked[0][asked[0].index("--jq") + 1]
         command = ["jq", "-c", expression]
         read = subprocess.run(command, input=json.dumps(answer), text=True, capture_output=True, check=True)
-        want = {"id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7}
-        want |= {"completed_at": "2026-12-20T00:50:00Z", "steps": 2, "failed": ["Require it"]}
+        want = {"id": 410, "workflow_name": "Pipeline", "name": "merge", "conclusion": "failure", "runner_id": 7}
+        want |= {"completed_at": "2026-12-20T00:50:00Z", "steps": 2, "failed": [ASKS]}
         self.assertEqual(json.loads(read.stdout), want)
+        self.assertTrue(RETRY.failed_for_others(json.loads(read.stdout)))
 
 
 class ASweep(unittest.TestCase):
@@ -309,12 +351,25 @@ class ASweep(unittest.TestCase):
         )
 
 
-HOLDS = "pipeline-post-merge.yml: resolve"
+# The jobs that run though one they need did not succeed and go on with work of their own: a failure there is theirs.
+OWN_WORK = {
+    # Without the verdict of the review it holds the merge, and ends green.
+    ("Pipeline after merge", "pipeline / resolve"),
+    # Runs when the review left findings to post, whatever its end. Without a machine there is none: this is skipped.
+    ("Claude security review", "Publish the security review"),
+    # Started by a person it publishes the entry of a release that exists; the jobs that build one are skipped then.
+    ("Release binaries", "Publish server.json to the MCP Registry"),
+}
 
 
 class TheWorkflow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        files = WORKFLOWS.glob("*.yml")
+        cls.documents = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in files}
+
     def setUp(self):
-        self.workflow = yaml.safe_load((WORKFLOWS / "job-retry.yml").read_text(encoding="utf-8"))
+        self.workflow = self.documents["job-retry.yml"]
         # YAML 1.1 reads the key `on` as true.
         self.events = self.workflow[True]
 
@@ -331,31 +386,42 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(self.events["workflow_run"]["types"], ["completed"])
 
     def test_a_job_that_waits_for_others_whatever_became_of_them_asks_for_them_first(self):
-        found = {name: steps for path in sorted(WORKFLOWS.glob("*.yml")) for name, steps in judges(path)}
-        # The resolver does not judge the review it waits for: without its verdict the merge is held, and it ends green.
-        self.assertEqual(set(found), {"pipeline.yml: merge", HOLDS})
-        for name, steps in found.items():
-            if name == HOLDS:
-                continue
-            with self.subTest(name):
-                self.assertTrue(refuses_first(steps))
+        found = that_go_on(self.documents)
+        self.assertEqual(set(found), set(RETRY.AGGREGATES) | OWN_WORK)
+        for where, name in RETRY.AGGREGATES.items():
+            with self.subTest(where):
+                steps = found[where]
+                self.assertTrue(refuses_first(steps, name))
                 first, *others = steps
                 for copied in (
                     [{**first, "name": "Judge"}, *others],
                     [{"name": "Checkout"}, *steps],
                     [{**first, "env": {"HEAD": "${{ github.sha }}"}}, *others],
-                    [first, {"name": "Require the tests to pass", "run": "cargo test"}],
+                    [first, {"name": name, "run": "cargo test"}],
                 ):
-                    self.assertFalse(refuses_first(copied))
+                    self.assertFalse(refuses_first(copied, name))
 
-    def test_no_job_takes_the_name_of_that_step_for_its_own_work(self):
-        for path in sorted(WORKFLOWS.glob("*.yml")):
-            judged = {name for name, _ in judges(path)} - {HOLDS}
-            for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
-                with self.subTest(job=f"{path.name}: {name}"):
-                    names = [step.get("name", "") for step in job.get("steps", [])]
-                    asks = [step for step in names if step.startswith(RETRY.REQUIRES)]
-                    self.assertEqual(bool(asks), f"{path.name}: {name}" in judged)
+    def test_one_more_such_job_or_one_renamed_is_not_in_the_table(self):
+        late = {"needs": ["unit", "e2e"], "if": "always()", "steps": []}
+        half = {**late, "if": "!cancelled() && needs.unit.result == 'success'"}
+        whole = {**late, "if": f"{half['if']} && needs.e2e.result == 'success'"}
+        added = {("Pipeline", "late")}
+        for what, file, change, differs in (
+            ("one more", "pipeline.yml", {"late": late}, added),
+            ("one that asks for the success of one of two", "pipeline.yml", {"late": half}, added),
+            ("one that asks for the success of both", "pipeline.yml", {"late": whole}, set()),
+            ("one that runs when they succeed", "pipeline.yml", {"late": {"needs": "unit", "steps": []}}, set()),
+            ("one in a called file", "claude-dependabot-review.yml", {"late": late},
+             {("Pipeline after merge", "pipeline / dependabot-review / late")}),
+        ):
+            with self.subTest(what):
+                documents = copy.deepcopy(self.documents)
+                documents[file]["jobs"].update(change)
+                self.assertEqual(set(that_go_on(documents)) - set(that_go_on(self.documents)), differs)
+        documents = copy.deepcopy(self.documents)
+        documents["pipeline.yml"]["jobs"]["merge"]["name"] = "the judge"
+        changed = {("Pipeline", "merge"), ("Pipeline", "the judge")}
+        self.assertEqual(set(that_go_on(documents)) ^ set(that_go_on(self.documents)), changed)
 
     def test_it_runs_the_default_branch_alone_with_the_permissions_it_needs(self):
         self.assertEqual(set(self.events), {"workflow_run", "schedule"})

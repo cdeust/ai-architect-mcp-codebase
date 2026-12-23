@@ -70,9 +70,11 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   on its machine is not started again, unless it depends on one that is: beside such a
   failure the jobs without a machine start one at a time, since GitHub's one other request
   starts every failed job. A job that runs whatever became of those it needs asks for them
-  in its first step, named `Require …`: that failure is theirs, and keeps none of them
-  apart. No other step takes a name of that kind (a test holds both). The list of
-  workflows it listens to must hold each one that asks for such a machine; a test
+  in its first step: failed there and nowhere else, it failed for them, and keeps none of
+  them apart. `scripts/ci_job_retry.py` names these jobs and that step (`AGGREGATES`), and
+  a test derives the jobs from the workflows: a new one, or one with another name, goes in
+  that table, or in the test's list of the jobs that go on with work of their own. The
+  list of workflows it listens to must hold each one that asks for such a machine; a test
   compares the two.
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
 

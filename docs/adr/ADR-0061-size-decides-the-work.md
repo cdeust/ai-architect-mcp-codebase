@@ -158,16 +158,19 @@ So the cause is gone, and every build takes the published library again, whose v
    there is none, the release builds. Installed launchers check that `release.yml` attested the binary from the tag; that
    does not change. Linux on ARM is always built: the Pipeline has no such machine.
 7. **Fuzz builds without the C++** and its limit goes from 60 to 45 minutes.
-8. **A job that GitHub gave no machine is started again** (`job-retry.yml`). From 16 to 23 December, 16 runs were red for
-   this cause alone. GitHub cancels the job after 15 to 31 minutes in the queue and concludes `failure`. The program
-   reads the annotation of the job, and starts it and the jobs that depend on it as soon as the run ends: on `main`, on a
-   tag, on the head of an open pull request. Several start together when nothing else is wrong with the run; beside a job
-   that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's request
-   for more than one job starts every failed job, and a test that failed on its merits must stay failed. A job that
-   failed only because it asks for the others (its first step is named `Require …`) does not count. An attempt lists a
-   job it did not run as a copy without the annotation, so that is read on the original. It ends by GitHub's own limits,
-   30 days and 50 attempts. It is woken by the end of each workflow that asks for such a machine, and by the hour for an
-   event that got lost. What it reads does not grow: a run is looked into once for each attempt.
+8. **A job that GitHub gave no machine is started again** (`job-retry.yml`). From 16 to 23 December, 16 runs were red
+   for this cause alone. GitHub cancels the job after 15 to 31 minutes in the queue and concludes `failure`. The program
+   reads the annotation of the job, and starts it and the jobs that depend on it as soon as the run ends: on `main`, on
+   a tag, on the head of an open pull request. Several start together when nothing else is wrong with the run; beside a
+   job that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's
+   request for more than one job starts every failed job, and a test that failed on its merits must stay failed. A job
+   that failed only because it asks for the others does not count. It is known by its workflow, its name and the step
+   that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. The
+   beginning of a step's name does not tell it: any check may have a step named `Require …` (review of pull request 518
+   of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
+   the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of each workflow that
+   asks for such a machine, and by the hour for an event that got lost. What it reads does not grow: a run is looked
+   into once for each attempt.
 9. **No required check reads the output of a called workflow**, which GitHub drops when the called run ends cancelled. The
    one reusable workflow, called by `pipeline-after-merge.yml`, has no job after it.
 

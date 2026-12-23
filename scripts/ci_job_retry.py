@@ -12,10 +12,10 @@ too: nothing of its author decides here.
 
 A job that failed on its machine is not started again, unless it depends on one that is: GitHub starts those with it. It
 takes one request for a run that has ended, for one job or for every failed one. So when each bad job of the run is one
-no machine ran, or one that failed at the step that asks for the others (REQUIRES), they start together; beside any
-other, they start one at a time, the one that has waited longest first, and the end of each attempt wakes this program
-for the next. This program sets no end to it: GitHub does, after 30 days (REOPENED) or 50 attempts (RERUNS), then a
-person decides.
+no machine ran, or one of the jobs that wait for the others and refuse to go on without them (AGGREGATES), they start
+together; beside any other, they start one at a time, the one that has waited longest first, and the end of each attempt
+wakes this program for the next. This program sets no end to it: GitHub does, after 30 days (REOPENED) or 50 attempts
+(RERUNS), then a person decides.
 
 Who starts it (job-retry.yml): the completion of each run it may start again, and a schedule for an event that got lost.
 The schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median.
@@ -53,9 +53,10 @@ PULL_REQUEST = "pull_request"
 # How the annotation of a job that GitHub gave no machine begins, read on the runs 51252698831 of architect-os and
 # 51260595767 of this repository, 23 December 2026.
 NO_MACHINE = "The job was not acquired by Runner"
-# How the name of the step begins with which a job that waits for others, whatever became of them, refuses to go on
-# without one: such a job failed for the others and not for the commit. A test holds the workflows to this name.
-REQUIRES = "Require "
+# The jobs that wait for others, whatever became of them, by workflow and by name, and the step with which each refuses
+# to go on without one. Failed there and nowhere else, it failed for the others and not for the commit.
+# test_ci_job_retry.py holds this table to the workflows.
+AGGREGATES = {("Pipeline", "merge"): "Require the test jobs of this run"}
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
@@ -128,7 +129,7 @@ def last_sweep(gh: Gh, repo: str) -> datetime | None:
 
 def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     """The jobs of the run: of its last attempt ("latest"), or of every one ("all")."""
-    fields = "id, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
+    fields = "id, workflow_name, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
     fields += ', failed: [.steps[] | select(.conclusion == "failure") | .name]'
     endpoint = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter={attempts}&per_page={PER_PAGE}"
     found = rows(gh([endpoint, "--paginate", "--jq", f".jobs[] | {{{fields}}}"]))
@@ -138,8 +139,9 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
 
 
 def failed_for_others(job: Record) -> bool:
-    """True when the job failed because one it waits for did not succeed."""
-    return job["failed"][:1] != [] and job["failed"][0].startswith(REQUIRES)
+    """True when the job failed because one it waits for did not succeed, and for nothing else."""
+    asks = AGGREGATES.get((job["workflow_name"], job["name"]))
+    return job["conclusion"] == "failure" and job["failed"] == [asks]
 
 
 def found_none(gh: Gh, repo: str, job: Record) -> bool:
