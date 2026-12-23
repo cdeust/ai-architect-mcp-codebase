@@ -68,22 +68,26 @@ name, it does not narrow the search.
 
 `prepare_prd_input` of the release build, on the graph of Architect OS at
 `bce0db44` (68,809 nodes), one call each on a warm server, in a Linux
-container with four processors, 22 December 2026:
+container with four processors that other work shared, 23 December 2026:
 
 | Text | Time |
 | --- | --- |
-| 1 absent name | 772 ms |
-| 32 absent names | 2,741 ms |
-| 256 absent names | 3,481 ms |
-| 256 absent paths | 531 ms |
-| 257 absent names, none looked up | 349 ms |
-| Intent #384 of Architect OS, 15 references | 1,694 ms |
+| 1 absent name | 0.4 s |
+| 256 absent names | 0.7 s |
+| 4,000 absent names | 1.9 s |
+| 1 present name | 0.5 s |
+| 256 present names | 1.1 s |
+| 4,000 present names | 7.8 s |
+| 4,000 absent paths | 0.4 s |
 
-Most of the time goes to the lexical candidates, whose search stops at 32
-words. For Intent #384 the answer holds the two expected declarations and no
-other, four files, and nine references with a reason: two files to create, two
-paths that only the compiler writes, the ending `.test.ts`, three expressions
-and packages, and the word `JavaScript`.
+All the names of a text are looked up in one query, so a thousand names cost
+three times what one does. [ADR-0061](../adr/ADR-0061-size-decides-the-work.md)
+holds the times before.
+
+For Intent #384 of Architect OS, 15 references, the answer holds the two
+expected declarations and no other, four files, and nine references with a
+reason: two files to create, two paths that only the compiler writes, the ending
+`.test.ts`, three expressions and packages, and the word `JavaScript`.
 
 ## Reproduction
 

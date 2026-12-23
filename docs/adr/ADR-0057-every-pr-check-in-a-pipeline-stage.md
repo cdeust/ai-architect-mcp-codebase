@@ -119,6 +119,8 @@ Measured on PR #620 (head of 17 Dec 21:28Z) from the GitHub jobs API and the job
   re-render each repository; the plan is in the CI critical-path audit of 18 December,
   step 3. Any stage that runs `cargo llvm-cov --no-report` keeps the clean above once
   `main` writes the cache every pull request restores.
+  Solved on 23 December by ADR-0061: `lbug` is no longer compiled, and `main` writes the
+  cache that every pull request reads.
 - **Not in a stage, and outside this decision:** `supply-chain-audit.yml` (`cargo audit`
   and `cargo deny`, on pull requests that change `Cargo.toml` or `Cargo.lock`),
   `marketplace-pins.yml`'s live check, `dco.yml` and the Claude review still run beside
