@@ -65,7 +65,7 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci_resolver.py
+        run: python3 -I scripts/ci_resolver.py
 
   # GitHub does not close the issues a PR names with a closing keyword when the
   # merge is made with the workflow's GITHUB_TOKEN (the resolver's PUT): the 8 such
@@ -786,12 +786,17 @@ jobs:
       group: release-tag-${{ needs.contract.outputs.release_group }}
       cancel-in-progress: false
     steps:
-      # An output that the proof did not set is empty: it is no commit (ADR-0062).
-      - name: Refuse the proof of another commit
+      # The scripts are main's, and no file of the tested commit is checked out: this job holds a deploy key.
+      - name: Checkout the admission from the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Require the jobs of this run, and the proof of this commit
         env:
-          PROVED_SHA: ${{ needs.proof.outputs.commit }}
-          TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
-        run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -I scripts/ci_admission.py
 
       - name: Guard, skip cleanly when RELEASE_TAG_SSH_KEY is missing
         id: guard

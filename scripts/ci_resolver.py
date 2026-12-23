@@ -17,16 +17,20 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
+# `python3 -I` leaves this folder out. After the standard library, no file of it can stand for a module of Python.
+sys.path.append(str(Path(__file__).resolve().parent))
 from ci_decisions import decide
+from ci_git import Git
 from ci_github import GitHub, PostMergeError, full_sha, require
 from ci_merge_policy import (
     COUNTS,
     _documentation_only,
     _is_low_risk,
     _review_approves,
-    proved_together,
 )
+from ci_merge_result import MergeResult, is_proved
 from ci_steps import PASS, Held, step
 
 
@@ -260,17 +264,17 @@ def _open_for_merge(pr):
     step("merge_gate", "readiness", **_readiness(pr))
 
 
-def _merge_open_pr(pr, run, api, repository):
-    head, is_proved = run["head_sha"], proved_together(run, repository, api)
+def _merge_open_pr(pr, merge, api, repository):
+    head = merge.run["head_sha"]
     _open_for_merge(pr)
-    is_proved()
-    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api))
+    is_proved(merge)
+    needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api, merge.gives_main))
     if needs == "nothing":
         print("post-merge: low-risk dependency update, no review required")
     else:
         _review_approves(pr["number"], head, repository, api)
     # Main can have moved while GitHub answered the rest, and the merge pins the head alone.
-    is_proved()
+    is_proved(merge)
     result = api.request(
         "PUT",
         f"/repos/{repository}/pulls/{pr['number']}/merge",
@@ -310,19 +314,20 @@ AFTER = {
 def resolve(event, repository: str, api: GitHub, started_again: bool):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
-    step(
-        "tested_run",
-        "coverage",
-        all_systems=run["all_systems"],
-        documentation_only=lambda: _documentation_only(pr, repository, api),
-    )
-    pr_path = f"/repos/{repository}/pulls/{number}"
     already_merged = pr.get("merged") is True
-    if already_merged:
-        sha = full_sha(pr.get("merge_commit_sha"))
-    else:
-        sha = _merge_open_pr(pr, run, api, repository)
-    _confirm_pr_merge(pr_path, pr, sha, api)
+    with tempfile.TemporaryDirectory() as folder:
+        merge = MergeResult(run, repository, lambda: Git(folder, repository, api.token))
+        step(
+            "tested_run",
+            "coverage",
+            all_systems=run["all_systems"],
+            documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
+        )
+        if already_merged:
+            sha = full_sha(pr.get("merge_commit_sha"))
+        else:
+            sha = _merge_open_pr(pr, merge, api, repository)
+    _confirm_pr_merge(f"/repos/{repository}/pulls/{number}", pr, sha, api)
     after = decide(
         "after_merge",
         "after",

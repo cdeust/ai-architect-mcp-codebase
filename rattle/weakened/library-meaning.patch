@@ -13,7 +13,7 @@ Refused: row_rules/specs/Lemmas/Rows.antt
  rows name answer cells (suc left) =
 --- a/row_rules/specs/Lib.antt
 +++ b/row_rules/specs/Lib.antt
-@@ -18,3 +18,3 @@ count (counts ∷ later) = cond counts (suc (count later)) (count later)
+@@ -18,3 +18,3 @@ count (counts ∷ later) = cond counts (
  abbrev pub is_over : (limit : ℕ) → List Bool → Bool
 -is_over limit rows = ltb limit (count rows)
 +is_over limit rows = ltb 0 (count rows)

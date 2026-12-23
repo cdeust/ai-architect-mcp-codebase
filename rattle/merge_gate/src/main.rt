@@ -7,8 +7,9 @@
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs and of comments: what merges was approved at this head unless it is
 //! a low-risk update of dependencies, and nobody holds it. `proofs/Together.antt` says that the
-//! decisions which it gives main were proved, and `proofs/Tested.antt` that its run tested it with
-//! a commit of main. `main` is proved to write `specs.table` and nothing else.
+//! decisions which it gives main were proved, `proofs/Tested.antt` that its run tested it with
+//! a commit of main, and `proofs/Judged.antt` that the files which judged it are main's. `main` is
+//! proved to write `specs.table` and nothing else.
 //! `scripts/decisions/merge_gate.tsv` is that output, and `scripts/ci_merge_policy.py` reads each
 //! decision from there.
 
@@ -35,6 +36,8 @@ pub enum Step {
     Unread,
     Conflict,
     OtherBase,
+    OfTheOwner,
+    OtherJudges,
     Stale,
 }
 
@@ -173,6 +176,10 @@ pub struct Together {
     merges: bool,
     /// The run put the head on a commit that main has in its history.
     of_main: bool,
+    /// It changes no file that judges pull requests.
+    keeps_judges: bool,
+    /// The files that judged the run are those of that commit of main.
+    by_mains_judges: bool,
     /// It has what main has already.
     is_mains: bool,
     /// It has what the run judged and proved.
@@ -195,6 +202,14 @@ pub fn together(it: Together) -> Step
     if !it.of_main {
         return Step::OtherBase;
     }
+    // Every later pull request would be judged by what this one brings: a person reads it and merges it.
+    if !it.keeps_judges {
+        return Step::OfTheOwner;
+    }
+    // A run judges with its own copy of these files, so its word counts when the copy is main's.
+    if !it.by_mains_judges {
+        return Step::OtherJudges;
+    }
     if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 }
 
@@ -213,6 +228,8 @@ fn step_name(it: Step) -> &'static str
         Step::Unread => "hold_unread",
         Step::Conflict => "hold_conflict",
         Step::OtherBase => "hold_other_base",
+        Step::OfTheOwner => "hold_owner",
+        Step::OtherJudges => "hold_other_judges",
         Step::Stale => "hold_stale",
     }
 }

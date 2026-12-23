@@ -21,13 +21,22 @@ from proof_inputs import LIST, WORKFLOW  # noqa: E402
 REPOSITORY = "owner/any-repository"
 RULE, OTHER_RULE, TABLE = "rattle/first/src/main.rt", "rattle/second/src/main.rt", "scripts/decisions/first.tsv"
 SERVER_TABLE, PINS, READER = "src/decisions/second.tsv", "scripts/rattle-tools.json", "scripts/ci_steps.py"
+POLICY, REVIEW_WORKFLOW = "ci.json", ".github/workflows/claude-review.yml"
 CODE, PAGE = "src/lib.rs", "docs/page.md"
 BESIDE = "another-branch"
-HELD = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, CODE, PAGE)
-LISTED = sorted((WORKFLOW, "rattle", "scripts/decisions", "src/decisions", PINS, READER))
+HELD = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, POLICY, REVIEW_WORKFLOW, CODE, PAGE)
+LISTED = sorted((WORKFLOW, "rattle", "scripts/decisions", "src/decisions", PINS, READER, POLICY, REVIEW_WORKFLOW))
 # Each has lines enough for git to know it again when it is moved and changed.
 TEXT = "".join(f"line {number}\n" for number in range(10))
-FILES = {path: f"{path}\n{TEXT}" for path in HELD} | {LIST: json.dumps(LISTED)}
+# What ci.json tells the resolver, and one of the commands that it gives the tests.
+TOLD = {"low_risk_files": ["Cargo.lock", "Cargo.toml"], "docs_paths": ["docs/"], "unit": "cargo test"}
+
+
+def told(**changes):
+    return {POLICY: json.dumps({**TOLD, **changes}, indent=1)}
+
+
+FILES = {path: f"{path}\n{TEXT}" for path in HELD} | {LIST: json.dumps(LISTED)} | told()
 
 
 def git(folder, *arguments, given=None):
@@ -106,7 +115,3 @@ class Commits:
         with mock.patch.dict(os.environ, {"GITHUB_SERVER_URL": self.server}):
             yield self
 
-
-# A pull request that touches no decision, into a main that stays.
-QUIET = Commits(brings=changed(CODE, by="the pull request"))
-HEAD = QUIET.head

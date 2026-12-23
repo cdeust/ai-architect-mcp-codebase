@@ -5,8 +5,8 @@ pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.merge_gate.types use
     Blocked, Change, Comment, Conflict, Counts, FromAComment, LabelHolds, Needs, NoReview,
-    NoVerdict, NotOpen, Nothing, OtherBase, Pass, PassedOver, PostedReview, Readiness, ReviewRun,
-    Stale, Step, TitleHolds, Together, Unread, Weight
+    NoVerdict, NotOpen, Nothing, OfTheOwner, OtherBase, OtherJudges, Pass, PassedOver, PostedReview,
+    Readiness, ReviewRun, Stale, Step, TitleHolds, Together, Unread, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -35,12 +35,13 @@ posted_review it = cond it.some_review (cond it.some_verdict (cond it.latest_app
 
 -- What a merge gives main is judged on the merge itself. Which side changed what since the run says less: main can take
 -- a change and give it back, and a file can move under the change of the other side. The tests say less of it than the
--- proof: they ran on the head and one commit of main, which has to be in the history of main.
+-- proof: they ran on the head and one commit of main, which has to be in the history of main. And both are the word of
+-- the files that judge, in the copy that the run had: it has to be main's own, and to stay so.
 abbrev pub together : Together → Step
 together it =
-    cond it.read
-      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherBase) Conflict)
-      Unread
+    cond it.read (cond it.merges (cond it.of_main (cond it.keeps_judges of_main OfTheOwner) OtherBase) Conflict) Unread where
+  of_main : Step
+  of_main = cond it.by_mains_judges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherJudges
 
 -- ---- What an answer amounts to
 
@@ -56,6 +57,8 @@ passes it = elim it [
   | Unread ↦ false
   | Conflict ↦ false
   | OtherBase ↦ false
+  | OfTheOwner ↦ false
+  | OtherJudges ↦ false
   | Stale ↦ false
   ]
 
@@ -72,6 +75,8 @@ waits it = elim it [
   | Unread ↦ true
   | Conflict ↦ true
   | OtherBase ↦ true
+  | OfTheOwner ↦ true
+  | OtherJudges ↦ true
   | Stale ↦ true
   ]
 
@@ -134,6 +139,8 @@ step_name Blocked = ascii "hold_blocked"
 step_name Unread = ascii "hold_unread"
 step_name Conflict = ascii "hold_conflict"
 step_name OtherBase = ascii "hold_other_base"
+step_name OfTheOwner = ascii "hold_owner"
+step_name OtherJudges = ascii "hold_other_judges"
 step_name Stale = ascii "hold_stale"
 
 abbrev pub needs_name : Needs → List ℕ
@@ -251,15 +258,18 @@ posted_review_section = record {
 }
 
 abbrev pub together_cells : Together → List Bool
-together_cells it = [ it.read, it.merges, it.of_main, it.is_mains, it.is_judged ]
+together_cells it =
+    [ it.read, it.merges, it.of_main, it.keeps_judges, it.by_mains_judges, it.is_mains, it.is_judged ]
 
 abbrev pub together_of : (cells : List Bool) → Together
 together_of cells = record {
   read = get_or cells 0 false;
   merges = get_or cells 1 false;
   of_main = get_or cells 2 false;
-  is_mains = get_or cells 3 false;
-  is_judged = get_or cells 4 false;
+  keeps_judges = get_or cells 3 false;
+  by_mains_judges = get_or cells 4 false;
+  is_mains = get_or cells 5 false;
+  is_judged = get_or cells 6 false;
 }
 
 abbrev pub together_answer : (cells : List Bool) → List ℕ
@@ -268,8 +278,8 @@ together_answer cells = step_name (together (together_of cells))
 abbrev pub together_section : Section
 together_section = record {
   name = ascii "together\t";
-  title = ascii "read\tmerges\tof_main\tis_mains\tis_judged\tanswer";
-  columns = 5;
+  title = ascii "read\tmerges\tof_main\tkeeps_judges\tby_mains_judges\tis_mains\tis_judged\tanswer";
+  columns = 7;
   answer = together_answer;
 }
 

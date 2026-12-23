@@ -4,6 +4,7 @@ decisions are for no longer holds.
 Refused: after_merge/proofs/Properties.antt
 Refused: dependency_update/proofs/Properties.antt
 Refused: documentation_only/proofs/Properties.antt
+Refused: merge_gate/proofs/Judged.antt
 Refused: merge_gate/proofs/Properties.antt
 Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
@@ -20,7 +21,7 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) ->
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
@@ -40,7 +41,7 @@ Refused: verify_verdict/proofs/Properties.antt
      {
 --- a/documentation_only/specs/Lib.antt
 +++ b/documentation_only/specs/Lib.antt
-@@ -18,3 +18,3 @@ part it = cond it.ends_badly NotPortable (cond it.has_a_reserved_character NotPo
+@@ -18,3 +18,3 @@ part it = cond it.ends_badly NotPortable
  abbrev pub path : Path → Kind
 -path it = cond it.in_the_documentation (cond it.some_part_not_portable Code Documentation) Code
 +path it = cond it.in_the_documentation Documentation Code
@@ -59,21 +60,34 @@ Refused: verify_verdict/proofs/Properties.antt
 -readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds (cond it.label_holds LabelHolds Pass)) NotOpen) NotOpen
 +readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds Pass) NotOpen) NotOpen
  
-@@ -38,3 +38,3 @@ together it =
-     cond it.read
--      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherBase) Conflict)
-+      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Pass) Conflict)
-       Unread
+@@ -41,5 +41,5 @@ abbrev pub together : Together → Step
+ together it =
+-    cond it.read (cond it.merges (cond it.of_main (cond it.keeps_judges of_main OfTheOwner) OtherBase) Conflict) Unread where
++    cond it.read (cond it.merges (cond it.of_main (cond it.keeps_judges of_main Pass) Pass) Conflict) Unread where
+   of_main : Step
+-  of_main = cond it.by_mains_judges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherJudges
++  of_main = cond it.by_mains_judges (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Pass
+ 
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -77,3 +77,3 @@ pub fn readiness(it: Readiness) -> Step
+@@ -80,3 +80,3 @@ pub fn readiness(it: Readiness) -> Step
      }
 -    if it.label_holds { Step::LabelHolds } else { Step::Pass }
 +    if it.label_holds { Step::Pass } else { Step::Pass }
  }
-@@ -192,5 +192,5 @@ pub fn together(it: Together) -> Step
+@@ -202,3 +202,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
++        return Step::Pass;
+     }
+@@ -206,3 +206,3 @@ pub fn together(it: Together) -> Step
+     if !it.keeps_judges {
+-        return Step::OfTheOwner;
++        return Step::Pass;
+     }
+@@ -210,5 +210,5 @@ pub fn together(it: Together) -> Step
+     if !it.by_mains_judges {
+-        return Step::OtherJudges;
 +        return Step::Pass;
      }
 -    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
@@ -91,7 +105,7 @@ Refused: verify_verdict/proofs/Properties.antt
        PassedOver
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -111,3 +111,3 @@ pub fn receipt(it: Attestation) -> Receipt
+@@ -111,3 +111,3 @@ pub fn receipt(it: Attestation) -> Recei
  {
 -    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files {
 +    if it.this_kind && it.this_run && it.these_commits && it.same_files {
@@ -103,12 +117,22 @@ Refused: verify_verdict/proofs/Properties.antt
 -        (cond it.of_pipeline (cond it.outside_main Pass OtherBranch) OtherWorkflow)
 +        (cond it.of_pipeline (cond it.outside_main Pass Pass) OtherWorkflow)
          OtherRepository
+@@ -58,3 +58,3 @@ admission it =
+     cond it.some_job_not_green NotGreen
+-      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
++      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass Pass) NothingProved)
+         NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -73,3 +73,3 @@ pub fn run(it: Run) -> Step
+@@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
+ }
+@@ -229,3 +229,3 @@ pub fn admission(it: Admission) -> Step
+     }
+-    if it.same_commit { Step::Pass } else { Step::OtherCommit }
++    if it.same_commit { Step::Pass } else { Step::Pass }
  }
 --- a/verify_verdict/specs/Lib.antt
 +++ b/verify_verdict/specs/Lib.antt

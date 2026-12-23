@@ -61,36 +61,132 @@ posted_review	1	0	0	hold_no_verdict
 posted_review	1	0	1	hold_no_verdict
 posted_review	1	1	0	hold_blocked
 posted_review	1	1	1	pass
-together	read	merges	of_main	is_mains	is_judged	answer
-together	0	0	0	0	0	hold_unread
-together	0	0	0	0	1	hold_unread
-together	0	0	0	1	0	hold_unread
-together	0	0	0	1	1	hold_unread
-together	0	0	1	0	0	hold_unread
-together	0	0	1	0	1	hold_unread
-together	0	0	1	1	0	hold_unread
-together	0	0	1	1	1	hold_unread
-together	0	1	0	0	0	hold_unread
-together	0	1	0	0	1	hold_unread
-together	0	1	0	1	0	hold_unread
-together	0	1	0	1	1	hold_unread
-together	0	1	1	0	0	hold_unread
-together	0	1	1	0	1	hold_unread
-together	0	1	1	1	0	hold_unread
-together	0	1	1	1	1	hold_unread
-together	1	0	0	0	0	hold_conflict
-together	1	0	0	0	1	hold_conflict
-together	1	0	0	1	0	hold_conflict
-together	1	0	0	1	1	hold_conflict
-together	1	0	1	0	0	hold_conflict
-together	1	0	1	0	1	hold_conflict
-together	1	0	1	1	0	hold_conflict
-together	1	0	1	1	1	hold_conflict
-together	1	1	0	0	0	hold_other_base
-together	1	1	0	0	1	hold_other_base
-together	1	1	0	1	0	hold_other_base
-together	1	1	0	1	1	hold_other_base
-together	1	1	1	0	0	hold_stale
-together	1	1	1	0	1	pass
-together	1	1	1	1	0	pass
-together	1	1	1	1	1	pass
+together	read	merges	of_main	keeps_judges	by_mains_judges	is_mains	is_judged	answer
+together	0	0	0	0	0	0	0	hold_unread
+together	0	0	0	0	0	0	1	hold_unread
+together	0	0	0	0	0	1	0	hold_unread
+together	0	0	0	0	0	1	1	hold_unread
+together	0	0	0	0	1	0	0	hold_unread
+together	0	0	0	0	1	0	1	hold_unread
+together	0	0	0	0	1	1	0	hold_unread
+together	0	0	0	0	1	1	1	hold_unread
+together	0	0	0	1	0	0	0	hold_unread
+together	0	0	0	1	0	0	1	hold_unread
+together	0	0	0	1	0	1	0	hold_unread
+together	0	0	0	1	0	1	1	hold_unread
+together	0	0	0	1	1	0	0	hold_unread
+together	0	0	0	1	1	0	1	hold_unread
+together	0	0	0	1	1	1	0	hold_unread
+together	0	0	0	1	1	1	1	hold_unread
+together	0	0	1	0	0	0	0	hold_unread
+together	0	0	1	0	0	0	1	hold_unread
+together	0	0	1	0	0	1	0	hold_unread
+together	0	0	1	0	0	1	1	hold_unread
+together	0	0	1	0	1	0	0	hold_unread
+together	0	0	1	0	1	0	1	hold_unread
+together	0	0	1	0	1	1	0	hold_unread
+together	0	0	1	0	1	1	1	hold_unread
+together	0	0	1	1	0	0	0	hold_unread
+together	0	0	1	1	0	0	1	hold_unread
+together	0	0	1	1	0	1	0	hold_unread
+together	0	0	1	1	0	1	1	hold_unread
+together	0	0	1	1	1	0	0	hold_unread
+together	0	0	1	1	1	0	1	hold_unread
+together	0	0	1	1	1	1	0	hold_unread
+together	0	0	1	1	1	1	1	hold_unread
+together	0	1	0	0	0	0	0	hold_unread
+together	0	1	0	0	0	0	1	hold_unread
+together	0	1	0	0	0	1	0	hold_unread
+together	0	1	0	0	0	1	1	hold_unread
+together	0	1	0	0	1	0	0	hold_unread
+together	0	1	0	0	1	0	1	hold_unread
+together	0	1	0	0	1	1	0	hold_unread
+together	0	1	0	0	1	1	1	hold_unread
+together	0	1	0	1	0	0	0	hold_unread
+together	0	1	0	1	0	0	1	hold_unread
+together	0	1	0	1	0	1	0	hold_unread
+together	0	1	0	1	0	1	1	hold_unread
+together	0	1	0	1	1	0	0	hold_unread
+together	0	1	0	1	1	0	1	hold_unread
+together	0	1	0	1	1	1	0	hold_unread
+together	0	1	0	1	1	1	1	hold_unread
+together	0	1	1	0	0	0	0	hold_unread
+together	0	1	1	0	0	0	1	hold_unread
+together	0	1	1	0	0	1	0	hold_unread
+together	0	1	1	0	0	1	1	hold_unread
+together	0	1	1	0	1	0	0	hold_unread
+together	0	1	1	0	1	0	1	hold_unread
+together	0	1	1	0	1	1	0	hold_unread
+together	0	1	1	0	1	1	1	hold_unread
+together	0	1	1	1	0	0	0	hold_unread
+together	0	1	1	1	0	0	1	hold_unread
+together	0	1	1	1	0	1	0	hold_unread
+together	0	1	1	1	0	1	1	hold_unread
+together	0	1	1	1	1	0	0	hold_unread
+together	0	1	1	1	1	0	1	hold_unread
+together	0	1	1	1	1	1	0	hold_unread
+together	0	1	1	1	1	1	1	hold_unread
+together	1	0	0	0	0	0	0	hold_conflict
+together	1	0	0	0	0	0	1	hold_conflict
+together	1	0	0	0	0	1	0	hold_conflict
+together	1	0	0	0	0	1	1	hold_conflict
+together	1	0	0	0	1	0	0	hold_conflict
+together	1	0	0	0	1	0	1	hold_conflict
+together	1	0	0	0	1	1	0	hold_conflict
+together	1	0	0	0	1	1	1	hold_conflict
+together	1	0	0	1	0	0	0	hold_conflict
+together	1	0	0	1	0	0	1	hold_conflict
+together	1	0	0	1	0	1	0	hold_conflict
+together	1	0	0	1	0	1	1	hold_conflict
+together	1	0	0	1	1	0	0	hold_conflict
+together	1	0	0	1	1	0	1	hold_conflict
+together	1	0	0	1	1	1	0	hold_conflict
+together	1	0	0	1	1	1	1	hold_conflict
+together	1	0	1	0	0	0	0	hold_conflict
+together	1	0	1	0	0	0	1	hold_conflict
+together	1	0	1	0	0	1	0	hold_conflict
+together	1	0	1	0	0	1	1	hold_conflict
+together	1	0	1	0	1	0	0	hold_conflict
+together	1	0	1	0	1	0	1	hold_conflict
+together	1	0	1	0	1	1	0	hold_conflict
+together	1	0	1	0	1	1	1	hold_conflict
+together	1	0	1	1	0	0	0	hold_conflict
+together	1	0	1	1	0	0	1	hold_conflict
+together	1	0	1	1	0	1	0	hold_conflict
+together	1	0	1	1	0	1	1	hold_conflict
+together	1	0	1	1	1	0	0	hold_conflict
+together	1	0	1	1	1	0	1	hold_conflict
+together	1	0	1	1	1	1	0	hold_conflict
+together	1	0	1	1	1	1	1	hold_conflict
+together	1	1	0	0	0	0	0	hold_other_base
+together	1	1	0	0	0	0	1	hold_other_base
+together	1	1	0	0	0	1	0	hold_other_base
+together	1	1	0	0	0	1	1	hold_other_base
+together	1	1	0	0	1	0	0	hold_other_base
+together	1	1	0	0	1	0	1	hold_other_base
+together	1	1	0	0	1	1	0	hold_other_base
+together	1	1	0	0	1	1	1	hold_other_base
+together	1	1	0	1	0	0	0	hold_other_base
+together	1	1	0	1	0	0	1	hold_other_base
+together	1	1	0	1	0	1	0	hold_other_base
+together	1	1	0	1	0	1	1	hold_other_base
+together	1	1	0	1	1	0	0	hold_other_base
+together	1	1	0	1	1	0	1	hold_other_base
+together	1	1	0	1	1	1	0	hold_other_base
+together	1	1	0	1	1	1	1	hold_other_base
+together	1	1	1	0	0	0	0	hold_owner
+together	1	1	1	0	0	0	1	hold_owner
+together	1	1	1	0	0	1	0	hold_owner
+together	1	1	1	0	0	1	1	hold_owner
+together	1	1	1	0	1	0	0	hold_owner
+together	1	1	1	0	1	0	1	hold_owner
+together	1	1	1	0	1	1	0	hold_owner
+together	1	1	1	0	1	1	1	hold_owner
+together	1	1	1	1	0	0	0	hold_other_judges
+together	1	1	1	1	0	0	1	hold_other_judges
+together	1	1	1	1	0	1	0	hold_other_judges
+together	1	1	1	1	0	1	1	hold_other_judges
+together	1	1	1	1	1	0	0	hold_stale
+together	1	1	1	1	1	0	1	pass
+together	1	1	1	1	1	1	0	pass
+together	1	1	1	1	1	1	1	pass

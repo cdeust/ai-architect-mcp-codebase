@@ -178,7 +178,7 @@ pub struct TogetherTable;
 impl Decision for TogetherTable {
     ghost name = { specs.together_section.name };
     ghost title = { specs.together_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 7 };
     ghost answer = { specs.together_answer };
 
     #[total]
@@ -188,12 +188,12 @@ impl Decision for TogetherTable {
 
     #[total]
     fn title() -> &'static str {
-        "read\tmerges\tof_main\tis_mains\tis_judged\tanswer"
+        "read\tmerges\tof_main\tkeeps_judges\tby_mains_judges\tis_mains\tis_judged\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        7
     }
 
     #[total]
@@ -202,8 +202,10 @@ impl Decision for TogetherTable {
             read: cells[0],
             merges: cells[1],
             of_main: cells[2],
-            is_mains: cells[3],
-            is_judged: cells[4],
+            keeps_judges: cells[3],
+            by_mains_judges: cells[4],
+            is_mains: cells[5],
+            is_judged: cells[6],
         }))
     }
 }

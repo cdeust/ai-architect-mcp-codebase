@@ -5,6 +5,7 @@ under the decisions of another pull request, and nobody would have judged the tw
 read here, outside the documents and the tests, and one that has a place on the list and is not there is refused.
 """
 
+import ast
 from functools import cache
 import json
 from pathlib import Path, PurePosixPath
@@ -27,6 +28,7 @@ COMMENT = re.compile(r"\s*(?:#|//)")
 IMPORT = re.compile(r"^\s*(?:from|import) +(\w+)|run_path\(str\(HERE / \"(\w+)\.py\"\)\)", re.M)
 SOURCED = re.compile(r"^\s*(?:source|\.) +\"?\$\{?here\}?/([\w./-]+)", re.M)
 DATA = re.compile(r"\bscripts/[\w./-]+\.json\b")
+STARTED = re.compile(r"(?<![\w./-])scripts/[\w./-]+\.(?:py|sh)\b")
 USES = re.compile(r"\buses: +\./(\S+)")
 
 
@@ -55,8 +57,23 @@ def starts(path, code):
     return name in code and re.search(rf"(?<![\w/-]){re.escape(path)}(?![\w-]){module}", code, re.M) is not None
 
 
+# A name that a script of the list writes for a file of its own, and that a file of the repository has too.
+SAME_NAME = {"manifest.json": "the manifest of a proof, in the record that scripts/proof_record.py keeps of it"}
+
+
+def says(code):
+    """What a program in Python writes as a whole text: the path of a file that it reads, or whose word it takes."""
+    return {it.value for it in ast.walk(ast.parse(code)) if isinstance(it, ast.Constant) and isinstance(it.value, str)}
+
+
 def needs(path, code):
-    """What a script reads of the others: those that it imports or sources, and its data."""
+    """What a file of the list takes from others. A script: those that it imports or sources, its data, and each file
+    that it names, such as the policy that it reads or the workflow whose run it takes as evidence. A workflow: the
+    scripts that it starts."""
+    if path.startswith(".github/workflows/"):
+        yield from STARTED.findall(code)
+    if path.endswith(".py"):
+        yield from says(code) - {*SAME_NAME}
     if path.startswith("scripts/"):
         yield from (f"scripts/{one or other}.py" for one, other in IMPORT.findall(code))
         yield from (f"scripts/{name}" for name in SOURCED.findall(code))
@@ -67,7 +84,7 @@ def deciding(files):
     """What the list has to have, of these files with their texts.
 
     A file that names the programs, a table or a reader; one that starts a program or a script which does; a workflow
-    that calls a workflow or an action of the list; and what a script of the list reads.
+    that calls a workflow or an action of the list; and what a file of the list takes from others.
     """
     read = {path: text for path, text in files.items() if not is_aside(path)}
     code = {path: code_of(text) for path, text in read.items()}
@@ -120,7 +137,7 @@ class SurfaceTests(unittest.TestCase):
             "one that starts a program": {"scripts/new.sh": "cd rattle/merge_gate\n"},
             "one that reads the pins": {"Makefile": "jq .rattle scripts/rattle-tools.json\n"},
             "one that only names them in a comment": {"scripts/new.py": "# See rattle/README.md\n"},
-            "one that asks a reader": {"scripts/new.py": "    import ci_resolver\n"},
+            "one that asks a reader": {"scripts/new.py": "def f():\n    import ci_resolver\n"},
             "one that starts a reader": {"ci/new": "python3 -I scripts/ci_resolver.py\n"},
             "a workflow that starts one": {".github/workflows/new.yml": "  - run: python3 scripts/ci_resolver.py\n"},
             "a workflow that calls one that merges": {".github/workflows/new.yml": f"    uses: ./{workflow}\n"},
@@ -133,6 +150,15 @@ class SurfaceTests(unittest.TestCase):
                 "scripts/first.py": "from second import it\n",
                 "scripts/second.py": "it = 1\n",
             },
+            "a policy that a reader names": {
+                "scripts/ci_resolver.py": f'{self.files["scripts/ci_resolver.py"]}\nREAD = "policy.json"\n',
+                "policy.json": "{}\n",
+            },
+            "a workflow whose word a reader takes, and what that starts": {
+                "scripts/ci_resolver.py": f'{self.files["scripts/ci_resolver.py"]}\nWORD = ".github/workflows/new.yml"\n',
+                ".github/workflows/new.yml": "  - run: python3 -I scripts/new.py\n",
+                "scripts/new.py": "it = 1\n",
+            },
             "what a reader sources": {
                 "scripts/ci_rattle.sh": f'source "$here/lib/new.sh"\n{self.files["scripts/ci_rattle.sh"]}',
                 "scripts/lib/new.sh": "",
@@ -141,6 +167,14 @@ class SurfaceTests(unittest.TestCase):
         for name, files in cases.items():
             with self.subTest(name):
                 self.assertEqual({*deciding(self.files | files)} - {*self.listed}, {*files} - {*self.listed})
+
+    def test_the_policy_and_the_evidence_of_a_merge_are_on_the_list(self):
+        policy = ("ci.json", ".github/workflows/claude-review.yml", "scripts/ci_review_budget.py", "scripts/ci_judges.py")
+        self.assertLessEqual({*policy}, {*self.listed})
+
+    def test_a_name_that_is_left_out_is_still_the_name_of_two_files(self):
+        said = set().union(*(says(self.files[path]) for path in self.listed if path.endswith(".py")))
+        self.assertLessEqual({*SAME_NAME}, said & {*self.files})
 
     def test_a_document_a_test_and_a_file_that_asks_nothing_are_not(self):
         naming = "from ci_decisions import decide  # rattle/ scripts/decisions/merge_gate.tsv\n"

@@ -45,13 +45,20 @@ WORDS = {
         "refuse_other_branch": "PR base is not this main",
         "hold_head_advanced": "PR head advanced after testing",
     },
+    ("tested_run", "admission"): {
+        "refuse_not_green": "not green on this commit: {about}",
+        "refuse_nothing_tested": "the job `contract` names no commit that was tested",
+        "refuse_nothing_proved": "the job `proof` names no commit that it proved",
+        "refuse_other_commit": "the proof is of another commit than the one that was tested",
+    },
     ("merge_gate", "readiness"): {
         "refuse_not_open": "PR is closed or draft",
         "refuse_title_holds": "PR title holds merge",
         "refuse_label_holds": "PR label holds merge",
     },
     ("merge_gate", "posted_review"): {
-        "hold_no_review": "merge held: no Claude review ran on this head since the pull request has its base",
+        "hold_no_review": "merge held: no Claude review ran on this head since the pull request has its base. "
+        "A push to the branch starts one, and so does making the pull request a draft and then ready again",
         "hold_no_verdict": "merge held: Claude has not posted a verdict on this head",
         "hold_blocked": "merge held: Claude review verdict is block",
     },
@@ -64,6 +71,11 @@ WORDS = {
         "The pull request went into another branch then, and a new base alone starts no run. "
         "Merge main into the branch, or push to it: the run of its new head tests it with main, and with its review "
         "it starts the merge again" + NEW_HEAD,
+        "hold_owner": "merge held: merged into main as it is now, this pull request changes what judges pull requests "
+        "({about}). The owner reads it and merges it by hand",
+        "hold_other_judges": "merge held: the run of this head was judged by files that are not main's ({about}). "
+        "Merge main into the branch: the run of its new head is judged by main's, and with its review it starts the "
+        "merge again" + NEW_HEAD,
         "hold_stale": "merge held: merged into main as it is now, this pull request gives it decisions, or files that "
         "read, ask or prove them, which are neither those of main nor those that its run judged ({about}). "
         "Merge main into the branch: the run of its new head judges them together, and with its review it starts the "

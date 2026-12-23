@@ -270,16 +270,11 @@ class ProofScriptTests(unittest.TestCase):
 
 
 class VerdictTests(unittest.TestCase):
-    """The jobs that let a commit into main or publish it refuse the proof of another one, or none."""
+    """Each pipeline asks for the proof. What a merge and a tag do with it is in test_ci_admission.py."""
 
     @staticmethod
     def jobs(name):
         return yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text())["jobs"]
-
-    def answer(self, step, **variables):
-        command = ["bash", "-eo", "pipefail", "-c", step["run"]]
-        environment = {**os.environ, "GITHUB_STEP_SUMMARY": os.devnull, **variables}
-        return subprocess.run(command, capture_output=True, env=environment).returncode
 
     def test_each_pipeline_has_its_commit_proved_in_a_job_of_its_own(self):
         # The commit is that of the run. The run after a merge has the one before it, and names the merge.
@@ -300,33 +295,6 @@ class VerdictTests(unittest.TestCase):
                 # Nothing else of the run speaks of the proof, and no command of ci.json is given a token.
                 self.assertNotIn("outputs", jobs["regression"])
                 self.assertNotIn("github.token", str(jobs["regression"]))
-
-    def test_a_verdict_asks_for_the_proof_of_its_commit(self):
-        # `merge` first asks for the jobs that it needs, and the job that starts a run again knows it by that step.
-        verdicts = (("pipeline", "merge", 1), ("pipeline", "tag", 0), ("pipeline-post-merge", "tag", 0))
-        for workflow, name, place in verdicts:
-            with self.subTest(workflow=workflow, job=name):
-                job = self.jobs(workflow)[name]
-                self.assertLessEqual({"contract", "proof"}, set(job["needs"]))
-                step = job["steps"][place]
-                self.assertEqual(set(step), {"name", "env", "run"})
-                self.assertEqual(step["env"]["TESTED_SHA"], "${{ needs.contract.outputs.tested_sha }}")
-                self.assertEqual(step["env"]["PROVED_SHA"], "${{ needs.proof.outputs.commit }}")
-                self.assertEqual(self.answer(step, TESTED_SHA=COMMIT, PROVED_SHA=COMMIT), 0)
-                for tested, proved in ((COMMIT, "b" * 40), (COMMIT, ""), ("", "")):
-                    self.assertEqual(self.answer(step, TESTED_SHA=tested, PROVED_SHA=proved), 1, (tested, proved))
-
-    def test_a_proof_that_did_not_succeed_stops_the_merge_and_the_tag(self):
-        # The job names its commit before the proof: that name alone is no word on how the proof ended.
-        step = self.jobs("pipeline")["merge"]["steps"][0]
-        self.assertEqual(step["env"]["PROOF"], "${{ needs.proof.result }}")
-        for result in ("success", "failure", "cancelled", "skipped", ""):
-            with self.subTest(result):
-                results = {**dict.fromkeys(step["env"], "success"), "PROOF": result}
-                self.assertEqual(self.answer(step, **results), int(result != "success"))
-        for workflow in ("pipeline", "pipeline-post-merge"):
-            terms = " ".join(self.jobs(workflow)["tag"]["if"].split()).split(" && ")
-            self.assertIn("needs.proof.result == 'success'", terms)
 
 
 class WeakenedTests(unittest.TestCase):
