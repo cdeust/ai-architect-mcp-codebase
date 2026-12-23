@@ -10,6 +10,8 @@
 set -euo pipefail
 
 readonly BINARY=target/release/ai-architect-mcp-codebase
+# shellcheck source=scripts/lib/pinned-corpora.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pinned-corpora.sh"
 
 build() {
   # zstd-sys (tantivy) and lbug both carry a zstd and rust-lld refused the
@@ -23,6 +25,8 @@ build() {
   sudo apt-get update -qq
   sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config
   cargo build --release --locked --bin ai-architect-mcp-codebase
+  # Apart from the server, whose features stay those of its own build.
+  cargo build --release --locked -p bench-end-result --bin bench_end_result
 }
 
 # The shipped commands, started from the binary just built: the MCP handshake
@@ -33,6 +37,14 @@ smokes() {
   CLAUDE_PLUGIN_ROOT="$PWD" python3 scripts/smoke_claude_plugin.py
   python3 scripts/smoke_mcpb.py
   python3 scripts/check_index_cost.py "$BINARY"
+}
+
+# The answers of the binary just built, scored against the hand labels of
+# benches/corpora. Below 0.85 for the whole or 0.75 for a language, or with a
+# corpus that could not be measured, the stage fails (ADR-0066, point 8).
+accuracy() {
+  pinned_corpora
+  cargo run --release --locked -p bench-end-result --bin bench_end_result -- --all --binary "$BINARY"
 }
 
 # Validators fetched from immutable commits and held to their SHA-256; PyYAML
@@ -58,6 +70,7 @@ main() {
     '')
       build
       smokes
+      accuracy
       codex_validators
       lints_and_doctests
       ;;

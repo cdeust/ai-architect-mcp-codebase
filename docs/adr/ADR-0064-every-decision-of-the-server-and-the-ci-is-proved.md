@@ -222,6 +222,8 @@ Putting a rule in a table asks for every combination. These had been left out, o
   applies. Whether there is a cause is the decision, and it is in `graph_boundary`.
 - **Sums and counts,** such as `skipped_by_reason` or the time left before a deadline. What is done with them is decided by
   a table.
+- **A measure held to its bounds.** `check_index_cost.py` and the accuracy benchmark (ADR-0066) list each number that
+  misses its bound, and pass when the list is empty. The bounds are in the README and in `benches/README.md`.
 - **The manifest of an imported artifact.** Its check compares two lists of files for inclusion, and one name too many
   refuses the import.
 

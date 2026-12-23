@@ -463,9 +463,9 @@ class ReadmePlatformTable(BootstrapHarness):
                     self.assertIn("--locked", rest, f"{name}:{number}: {rest}")
         # `regression` compiles no crate; every other source does.
         self.assertEqual(sorted(set(found)), sorted(set(sources) - {"ci_regression.sh"}))
-        # build, clippy and the doctests in e2e; in unit, the clean of the
+        # the two builds, the benchmark, clippy and the doctests in e2e; in unit, the clean of the
         # workspace's instrumented artifacts and the build of the suite.
-        self.assertEqual(found.count("ci_e2e.sh"), 3)
+        self.assertEqual(found.count("ci_e2e.sh"), 5)
         self.assertEqual(found.count("ci_unit.sh"), 2)
 
     def test_release_and_windows_build_start_what_they_build(self):

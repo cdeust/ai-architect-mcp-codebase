@@ -47,6 +47,9 @@ bash() { record "bash $*"; }
 cargo() {
     record "cargo $* [Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
 }
+git() {
+    case "$1" in cat-file | fetch) record "git $*" ;; *) command git "$@" ;; esac
+}
 python3() {
     record "python3 $*" || return
     # The move proof's mutated copy differs from the original: exit 1, unless
@@ -110,21 +113,28 @@ REGRESSION = [
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
     "scripts/ci_cache.sh scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
-    "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
+    "scripts/lib/pinned-corpora.sh scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
     "scripts/admit_rattle_toolchain.sh",
     "cargo fmt --all --check [Z=]",
 ]
 
 PLUGIN = "plugins/ai-architect-mcp-codebase"
+CORPUS = (ROOT / "benches/corpora/rust-self/corpus.toml").read_text(encoding="utf-8")
+PINNED = re.search(r'^git_rev = "([0-9a-f]{40})"$', CORPUS, re.MULTILINE)[1]
+LOOK, FETCH = f"git cat-file -e {PINNED}^{{commit}}", f"git fetch --quiet --depth 1 origin {PINNED}"
+BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
 E2E = [
     "sudo apt-get update -qq",
     "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config",
     "cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]",
+    f"cargo build {BENCH} [Z=1]",
     f"python3 scripts/smoke_binary.py {BINARY}",
     "python3 scripts/smoke_portable_hosts.py [PATH=target/release]",
     "python3 scripts/smoke_claude_plugin.py [CLAUDE_PLUGIN_ROOT=.]",
     "python3 scripts/smoke_mcpb.py",
     f"python3 scripts/check_index_cost.py {BINARY}",
+    LOOK,
+    f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]",
     "python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
     f"bash scripts/run-codex-validators.sh {PLUGIN} {PLUGIN}/skills/understand-codebase "
     f"{PLUGIN}/skills/impact-analysis {PLUGIN}/skills/validate-change-plan",
@@ -244,16 +254,31 @@ class E2eStageTests(unittest.TestCase):
 
     def test_every_failing_call_stops_the_stage_where_it_fails(self):
         for index, call in enumerate(E2E):
+            if call == LOOK:
+                continue
             with self.subTest(call=call):
                 result, calls = run_main("ci_e2e.sh", FAIL_ON=call)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(calls, E2E[: index + 1])
 
+    def test_a_pinned_corpus_that_the_checkout_lacks_is_fetched_by_its_commit(self):
+        result, calls = run_main("ci_e2e.sh", FAIL_ON=LOOK)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        looked = E2E.index(LOOK) + 1
+        self.assertEqual(calls, [*E2E[:looked], FETCH, *E2E[looked:]])
+
+    def test_the_benchmark_scores_the_binary_that_the_stage_built_on_every_corpus(self):
+        # Without `--binary` the harness builds a server of its own first (benches/README.md).
+        runs = [call for call in E2E if call.startswith("cargo run ")]
+        self.assertEqual(runs, [f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]"])
+        self.assertLess(E2E.index("cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]"), E2E.index(runs[0]))
+
     def test_compile_makes_the_calls_of_the_stage_that_compile_and_no_other(self):
         # What the build cache of this job holds (test_ci_build_cache.py).
         result, calls = run_main("ci_e2e.sh", "compile")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls, [call for call in E2E if call.startswith(("cargo ", "sudo "))])
+        compiles = [call for call in E2E if call.startswith(("cargo ", "sudo ")) and not call.startswith("cargo run ")]
+        self.assertEqual(calls, compiles)
 
     def test_an_unknown_argument_runs_nothing(self):
         result, calls = run_main("ci_e2e.sh", "smoke")

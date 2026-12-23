@@ -185,8 +185,9 @@ class StageTests(unittest.TestCase):
         for corpus, manifest in (("live", 'path = "src"\n'), ("pinned", f'path = "src"\ngit_rev = "{PIN}"\n')):
             (checkout / "benches" / "corpora" / corpus).mkdir(parents=True)
             (checkout / "benches" / "corpora" / corpus / "corpus.toml").write_text(manifest)
-        (checkout / "scripts" / "decisions").mkdir()
-        for script in ("ci_unit.sh", "unit_shards.py", "ci_decisions.py", "decisions/test_shards.tsv"):
+        copied = ("ci_unit.sh", "lib/pinned-corpora.sh", "unit_shards.py", "ci_decisions.py", "decisions/test_shards.tsv")
+        for script in copied:
+            (checkout / "scripts" / script).parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / "scripts" / script, checkout / "scripts" / script)
         (checkout / "scripts" / "check_doc_claims.py").write_text("import sys\nprint('claims', *sys.argv[1:])\n")
         return checkout

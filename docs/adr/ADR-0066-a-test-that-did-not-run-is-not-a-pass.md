@@ -3,9 +3,10 @@
 **Status:** Accepted
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
-**Related:** `rust-toolchain.toml`; `scripts/ci_unit.sh`; `scripts/unit_shards.py`; `src/test_support/needs.rs`;
-`tests/every_test_has_a_result.rs`; `CONTRIBUTING.md`, "Testing policy"; ADR-0061 (the suite divided between runners);
-ADR-0064 (`test_shards`, the table that says whether the logs account for the suite).
+**Related:** `rust-toolchain.toml`; `scripts/ci_unit.sh`; `scripts/ci_e2e.sh`; `scripts/unit_shards.py`;
+`src/test_support/needs.rs`; `tests/every_test_has_a_result.rs`; `benches/README.md`; `CONTRIBUTING.md`, "Testing
+policy"; ADR-0061 (the suite divided between runners); ADR-0064 (`test_shards`, the table that says whether the logs
+account for the suite).
 
 ## Context
 
@@ -37,10 +38,15 @@ ADR-0064 (`test_shards`, the table that says whether the logs account for the su
    `short` when a log has fewer results than its shard has tests, and the report names the ignored ones.
 5. **A guard keeps both ways shut.** `tests/every_test_has_a_result.rs` reads each Rust source of the workspace with
    tree-sitter and refuses an `#[ignore]`, and a `return` of nothing in the body of a test.
-6. **A pinned corpus is fetched before the tests** (`pinned_corpora` in `ci_unit.sh`), by its commit alone. The harness no
+6. **A pinned corpus is fetched before the tests** (`scripts/lib/pinned-corpora.sh`), by its commit alone. The harness no
    longer passes over a corpus that a shallow clone lacks (issue #428): it fails and gives the `git fetch`.
 7. **A measure is a benchmark.** It stands under `benchmarks/` or behind a script that a stage runs, and has no place among the
    tests, where nothing reads its number.
+8. **The accuracy gate runs in the CI.** `bench_end_result --all` scores the server's answers against hand labels: 0.85 for the
+   whole, 0.75 for each language. `stages/stage-3b-v2.md`, `CLAUDE.md` and `benches/README.md` called it a gate, and no
+   workflow ran it: that is how the score once fell from 0.906 to 0.752 in some thirty merges, seen by nobody (issue #397).
+   The `e2e` stage runs it now, on the release binary that it has just built. A corpus that could not be measured whole
+   refuses the verdict: the mean left it out, so the ones that ran passed for all of them.
 
 ## The fifteen ignored tests
 
@@ -98,10 +104,15 @@ The times are those of each test alone, with a load of 14 on 4 CPUs.
 - The twelve take 107 s of processor time together, and 84 s when they alone share this loaded machine. The plan spreads
   them over the five shards, two or three in each.
 - rustup installed the component in 1.9 s here (43 MB on disk).
+- The accuracy gate, on the release binary of this change: 0.905 for the whole, 0.960 for Rust (99 labels) and 0.849 for
+  TypeScript (25). It took 25 s, and 23 s the second time, with a load of 10 on 4 CPUs; its program took 33 s to compile
+  without a cache. The `e2e` job took 200 s and 303 s in the last two green runs (51243996852, 51179396327), `unit`
+  1,640 s and 1,522 s. The jobs run side by side (ADR-0061), so the merge waits no longer than before.
 
 ## Consequences
 
 - A contributor whose rustup is older than the component list gets it at the first `cargo` in the repository.
 - A new language server in the tests has to come with the toolchain or be installed by `ci_unit.sh`: there is no way to leave
   its tests out.
+- Three corpora have no label (Python, Go, Kotlin), so no floor speaks of those languages. The run names them each time.
 - The guard reads Rust alone. The Python tests of the scripts skip by platform only (`posix`, `nt`, `/dev/full`).

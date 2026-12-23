@@ -4,8 +4,8 @@
 // `src/` of this very repository, while its ground truth lists exhaustive
 // per-file symbol sets and per-symbol caller sets. Every PR that added a
 // function, an import, or a test therefore made a label wrong, and nothing
-// failed: the bench is not a CI job, and the stale-path guard (#132) only
-// notices a deleted *file*. The score decayed from 0.906 to 0.752 over ~30
+// failed: the bench was no part of the CI then, and the stale-path guard (#132)
+// only notices a deleted *file*. The score decayed from 0.906 to 0.752 over ~30
 // merged PRs without a single regression in the tools it measures.
 // Pinning the corpus to a commit makes the labels describe an immutable tree,
 // so a score change now means the tools changed.

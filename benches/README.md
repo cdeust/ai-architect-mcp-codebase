@@ -16,8 +16,12 @@ The runner rebuilds the server (`cargo build --release -p ai-architect-mcp-codeb
 before measuring, and refuses to measure if that build fails: `cargo run -p
 bench-end-result` compiles only the bench crate, so without this a stale
 `target/release` binary would be scored silently (issue #397). `--binary <path>`
-skips the build and measures exactly that file. A full `--all` run takes about
-3 minutes and about 0.9 GB of RSS on top of the release build.
+skips the build and measures exactly that file. A full `--all` run took 25 s on
+4 shared processors on 23 December 2026, on top of the release build.
+
+The `e2e` stage of the CI (`scripts/ci_e2e.sh`) runs `--all` on the release
+binary that it has just built, for each pull request and each commit of `main`,
+and fails with the exit code below (ADR-0066, point 8).
 
 Output:
 
@@ -26,8 +30,10 @@ Output:
 - **`benches/runs/<unix_ts>.md`**: markdown archive.
 
 Exit code is 0 iff the aggregate clears the production-grade target
-(end_result_score ≥ 0.85 AND no language below the 0.75 floor). Non-zero
-otherwise.
+(end_result_score ≥ 0.85 AND no language below the 0.75 floor) and every corpus
+with labels was measured whole. A corpus that the server did not take, or that
+has a label of a query which the harness doesn't know, refuses the verdict: the
+mean is taken of the others and would hide it. Non-zero otherwise.
 
 ## Layout
 
@@ -120,11 +126,14 @@ and inspect call sites by hand. For Q6 (implementors), grep for
 
 | Corpus | Labels | Notes |
 |---|---|---|
-| `rust-self` | 44 | Self-referential — our own `src/`. |
-| `typescript-small` | 16 | Synthetic hand-authored TS. |
-| `python-fastapi` | 0 | Stub — labels and source TODO. |
-| `kotlin-coroutines` | 0 | Stub — Kotlin adapter not shipped. |
-| `go-kubectl` | 0 | Stub — Go adapter not shipped. |
+| `rust-self` | 99 | Self-referential — our own `src/`, at a pinned commit. |
+| `typescript-small` | 25 | Synthetic hand-authored TS. |
+| `python-fastapi` | 0 | Stub: no labels and no source, so no score. |
+| `kotlin-coroutines` | 0 | Stub: the adapter is shipped, the corpus has no labels. |
+| `go-kubectl` | 0 | Stub: the adapter is shipped, the corpus has no labels. |
+
+The two floors speak of the languages with labels: Rust and TypeScript. The run
+names the stubs that it leaves out.
 
 Target per §2.4 is ~200-300 labels per corpus across all 14 queries.
 The initial pass ships enough to produce an honest baseline, not the full

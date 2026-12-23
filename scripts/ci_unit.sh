@@ -11,6 +11,8 @@ set -euo pipefail
 
 readonly OUT=target/ci-unit PLAN=target/ci-unit/plan.json
 export PATH="$PWD/target/ci-tools/bin:$PATH"
+# shellcheck source=scripts/lib/pinned-corpora.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pinned-corpora.sh"
 # Neither debug information nor incremental state is read here; both are most of what a build writes.
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 
@@ -29,15 +31,6 @@ coverage() {
   local variables
   variables="$(cargo llvm-cov show-env --sh)"
   eval "$variables"
-}
-
-# A corpus can name a revision of this repository, and the checkout holds the tested commit alone. A test that lacks its
-# revision fails (ADR-0066).
-pinned_corpora() {
-  local revision
-  sed -n 's/^git_rev = "\([0-9a-f]\{40\}\)"$/\1/p' benches/corpora/*/corpus.toml | sort -u | while read -r revision; do
-    git cat-file -e "$revision^{commit}" 2> /dev/null || git fetch --quiet --depth 1 origin "$revision"
-  done
 }
 
 build() {

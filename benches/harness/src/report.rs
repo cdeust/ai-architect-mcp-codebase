@@ -3,7 +3,7 @@
 // Responsibilities:
 //   - aggregate per-corpus CorpusRun into per-language averages
 //   - apply the §2.3 production-grade verdict (mean >=0.85 AND per-lang floor
-//     >=0.75)
+//     >=0.75), which a corpus that was not measured whole refuses
 //   - emit stdout JSON (machine-consumable), stderr human summary (operator),
 //     and benches/runs/<timestamp>.md (historical archive)
 
@@ -39,7 +39,8 @@ pub struct Summary {
 
 /// Build the full summary from raw corpus runs.  Only corpora with at least
 /// one scored label contribute to the aggregate — stubs are reported as
-/// "pending" entries without affecting the mean.
+/// "pending" entries without affecting the mean.  One that could not be
+/// measured has no score to contribute, and refuses the verdict (ADR-0066).
 pub fn build_summary(runs: &[CorpusRun]) -> Summary {
     let corpora: Vec<Value> = runs.iter().map(render_corpus_value).collect();
 
@@ -67,8 +68,13 @@ pub fn build_summary(runs: &[CorpusRun]) -> Summary {
         .map(|(k, v)| (k.clone(), *v))
         .unwrap_or_else(|| ("<none>".to_string(), 0.0));
 
-    let (verdict_production_grade, verdict_reason) =
-        verdict(end_result_score, &per_language, scoring_runs.is_empty());
+    let refusals = refusals(runs, end_result_score, &per_language);
+    let verdict_production_grade = refusals.is_empty();
+    let verdict_reason = if verdict_production_grade {
+        "meets target + floor".to_string()
+    } else {
+        refusals.join("; ")
+    };
 
     Summary {
         target: TARGET_SCORE,
@@ -132,33 +138,38 @@ fn aggregate_per_query(runs: &[&CorpusRun]) -> HashMap<String, f64> {
         .collect()
 }
 
-fn verdict(
+/// Everything that refuses the verdict; it holds when there is nothing.
+fn refusals(
+    runs: &[CorpusRun],
     end_result_score: f64,
     per_language: &HashMap<String, f64>,
-    empty: bool,
-) -> (bool, String) {
-    if empty {
-        return (false, "no scoring runs".to_string());
+) -> Vec<String> {
+    if per_language.is_empty() && runs.iter().all(|run| why_unmeasured(run).is_none()) {
+        return vec!["no scoring runs".to_string()];
     }
+    let mut found: Vec<String> = runs.iter().filter_map(why_unmeasured).collect();
     if end_result_score < TARGET_SCORE {
-        return (
-            false,
-            format!(
-                "end_result_score {:.3} < target {:.2}",
-                end_result_score, TARGET_SCORE
-            ),
-        );
+        found.push(format!(
+            "end_result_score {end_result_score:.3} < target {TARGET_SCORE:.2}"
+        ));
     }
-    match scoring::check_language_floor(per_language, LANGUAGE_FLOOR) {
-        Ok(()) => (true, "meets target + floor".to_string()),
-        Err((lang, score)) => (
-            false,
-            format!(
-                "per-language floor breached by {} ({:.3} < {:.2})",
-                lang, score, LANGUAGE_FLOOR
-            ),
-        ),
+    if let Err((language, score)) = scoring::check_language_floor(per_language, LANGUAGE_FLOOR) {
+        found.push(format!(
+            "per-language floor breached by {language} ({score:.3} < {LANGUAGE_FLOOR:.2})"
+        ));
     }
+    found
+}
+
+/// Why a corpus has no whole result: the server did not take it, or a label names a query that the harness does not
+/// have. The mean leaves both out, so the others alone would pass for all of them.
+fn why_unmeasured(run: &CorpusRun) -> Option<String> {
+    let why = match (&run.setup_error, run.labels_skipped) {
+        (Some(error), _) => error.clone(),
+        (None, 0) => return None,
+        (None, skipped) => format!("{skipped} label(s) of no known query"),
+    };
+    Some(format!("{} not measured: {why}", run.name))
 }
 
 /// JSON form for stdout (machine consumers, CI dashboards).
@@ -304,4 +315,72 @@ fn markdown_body(summary: &Summary) -> String {
         summary.end_result_score, summary.min_language_name, summary.min_language_score
     ));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(name: &str, language: &str, score: f64) -> CorpusRun {
+        CorpusRun {
+            name: name.into(),
+            language: language.into(),
+            per_query_scores: HashMap::new(),
+            per_query_samples: HashMap::new(),
+            per_query_elapsed_ms: HashMap::new(),
+            end_result_score: score,
+            index_elapsed_ms: 0,
+            labels_run: 1,
+            labels_skipped: 0,
+            setup_error: None,
+            stale_ground_truth: Vec::new(),
+        }
+    }
+
+    fn verdict(runs: &[CorpusRun]) -> (bool, String) {
+        let summary = build_summary(runs);
+        (summary.verdict_production_grade, summary.verdict_reason)
+    }
+
+    #[test]
+    fn the_whole_needs_its_target_and_each_language_its_floor() {
+        let target = "end_result_score 0.845 < target 0.85";
+        let floor = "per-language floor breached by typescript (0.740 < 0.75)";
+        for (rust, typescript, refused) in [
+            (0.95, 0.75, None),
+            (0.95, 0.74, Some(format!("{target}; {floor}"))),
+            (0.97, 0.74, Some(floor.to_string())),
+            (0.86, 0.83, Some(target.to_string())),
+        ] {
+            let runs = [run("a", "rust", rust), run("b", "typescript", typescript)];
+            let expected = refused.clone().unwrap_or("meets target + floor".into());
+            assert_eq!(verdict(&runs), (refused.is_none(), expected));
+        }
+    }
+
+    /// The mean is taken of what was scored: without this the one corpus that ran would pass for both.
+    #[test]
+    fn a_corpus_that_was_not_measured_whole_refuses_the_verdict() {
+        let whole = run("a", "rust", 1.0);
+        let refused = CorpusRun {
+            setup_error: Some("index_codebase: no answer".into()),
+            ..run("b", "typescript", 0.0)
+        };
+        let skipped = CorpusRun {
+            labels_skipped: 2,
+            ..run("c", "typescript", 1.0)
+        };
+        assert!(verdict(&[whole.clone()]).0);
+        for (other, why) in [
+            (refused, "b not measured: index_codebase: no answer"),
+            (skipped, "c not measured: 2 label(s) of no known query"),
+        ] {
+            assert_eq!(verdict(&[whole.clone(), other]), (false, why.into()));
+        }
+    }
+
+    #[test]
+    fn nothing_scored_is_no_pass() {
+        assert_eq!(verdict(&[]), (false, "no scoring runs".into()));
+    }
 }

@@ -29,7 +29,7 @@ A new file in `tests/` is a module of `tests/suite.rs`, which refuses a file it 
 declare: 130 programs that each linked the whole server took most of a build (ADR-0061).
 Only `graph_accuracy`, `artifact_bootstrap` and `repo_path_identity` stay programs of
 their own, because a command or a document names them.
-Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The runner rebuilds the server binary first and the `rust-self` corpus is pinned to a commit (`git_rev`), see `benches/README.md`.
+Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.75, and every such corpus measured whole. The `e2e` job runs it on the binary it built (ADR-0066). The runner rebuilds the server binary first and the `rust-self` corpus is pinned to a commit (`git_rev`), see `benches/README.md`.
 
 ## Gates that fail CI but not local runs
 
