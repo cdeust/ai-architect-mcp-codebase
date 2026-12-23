@@ -212,7 +212,7 @@ Putting a rule in a table asks for every combination. These had been left out, o
 Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
 
 **The proof.** `bazel build //...` proved the twenty-six programs, each table is what its program prints, byte for byte, and
-the checker refused the five weakened sets at each of the 86 places that they name. The theorem of each new program took 24
+the checker refused the five weakened sets at each of the 87 places that they name. The theorem of each new program took 24
 to 50 s in the slowest of its builds. The sixteen programs took 14 min of one processor in all, so about 4 min of the four
 of a runner. A weakened set of all the programs took 3 to 5 min.
 
