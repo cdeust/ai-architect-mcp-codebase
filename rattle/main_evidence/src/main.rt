@@ -1,15 +1,12 @@
-//! Whether what a run left behind is evidence of `main`, decided for every combination of what
-//! GitHub says of it.
-//!
-//! Two stages save work with it: the proof of `rattle/` is not made again if a run of `main` made
-//! it of the same files, and a release takes the binary that `main` tested. A pull request can
-//! leave an artifact of the same name, so that the run counts and not the name.
+//! Whether the binary that a run kept is one that `main` tested, decided for every combination of
+//! what GitHub says of it. A release takes such a binary instead of building it again. A pull
+//! request can leave an artifact of the same name, so that the run counts and not the name.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to over any number of artifacts and of jobs: nothing of a pull request, of a fork or past its
 //! time is ever evidence, and work is spared exactly when some artifact is. `main` is proved to
 //! write `specs.table` and nothing else. `scripts/decisions/main_evidence.tsv` is that output, and
-//! `scripts/proof_record.py` and `scripts/tested_binary.py` read each decision from there.
+//! `scripts/tested_binary.py` reads each decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -52,30 +49,6 @@ pub enum Work {
     Spared,
     /// It does the work itself.
     Done,
-}
-
-/// What GitHub says of an artifact that has the name of a proof.
-#[derive(Clone, Copy)]
-pub struct Proof {
-    expired: bool,
-    /// The run's branch is `main`,
-    of_main: bool,
-    /// and not that of a fork.
-    of_this_repository: bool,
-    by_push: bool,
-    /// The run was started by the pipeline that merged a pull request.
-    after_merge: bool,
-}
-
-#[total]
-pub fn proof(it: Proof) -> Weight
-    ensures { result ≡ specs.proof it }
-{
-    if !it.expired && it.of_main && it.of_this_repository && (it.by_push || it.after_merge) {
-        Weight::Counts
-    } else {
-        Weight::PassedOver
-    }
 }
 
 /// What GitHub says of a job of the run.
@@ -147,9 +120,7 @@ pub fn archive(it: Archive) -> Content
 /// What came of the search.
 #[derive(Clone, Copy)]
 pub struct Search {
-    /// GitHub gave the list.
-    answered: bool,
-    /// Some artifact of it is evidence.
+    /// Some artifact is evidence.
     found: bool,
 }
 
@@ -157,7 +128,7 @@ pub struct Search {
 pub fn work(it: Search) -> Work
     ensures { result ≡ specs.work it }
 {
-    if it.answered && it.found { Work::Spared } else { Work::Done }
+    if it.found { Work::Spared } else { Work::Done }
 }
 
 #[total]
@@ -201,41 +172,6 @@ fn work_name(it: Work) -> &'static str
     match it {
         Work::Spared => "spared",
         Work::Done => "done",
-    }
-}
-
-struct ProofTable;
-
-impl Decision for ProofTable {
-    ghost name = { specs.proof_section.name };
-    ghost title = { specs.proof_section.title };
-    ghost columns = { 5 };
-    ghost answer = { specs.proof_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "proof\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "expired\tof_main\tof_this_repository\tby_push\tafter_merge\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        5
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        weight_name(proof(Proof {
-            expired: cells[0],
-            of_main: cells[1],
-            of_this_repository: cells[2],
-            by_push: cells[3],
-            after_merge: cells[4],
-        }))
     }
 }
 
@@ -346,7 +282,7 @@ struct WorkTable;
 impl Decision for WorkTable {
     ghost name = { specs.work_section.name };
     ghost title = { specs.work_section.title };
-    ghost columns = { 2 };
+    ghost columns = { 1 };
     ghost answer = { specs.work_answer };
 
     #[total]
@@ -356,19 +292,18 @@ impl Decision for WorkTable {
 
     #[total]
     fn title() -> &'static str {
-        "answered\tfound\tanswer"
+        "found\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        2
+        1
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         work_name(work(Search {
-            answered: cells[0],
-            found: cells[1],
+            found: cells[0],
         }))
     }
 }
@@ -378,7 +313,6 @@ fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
     let mut text = Vec::new();
-    push_table::<ProofTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<BinaryTable>(&mut text);
     push_table::<ArchiveTable>(&mut text);

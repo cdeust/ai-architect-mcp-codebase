@@ -21,6 +21,7 @@ Refused: new_cycle/src/main.rt
 Refused: paging/src/main.rt
 Refused: prd_claim/src/main.rt
 Refused: prd_reference/src/main.rt
+Refused: proof_record/src/main.rt
 Refused: security_gates/src/main.rt
 Refused: source_file/src/main.rt
 Refused: test_shards/src/main.rt
@@ -133,11 +134,11 @@ Refused: verify_verdict/src/main.rt
      if !it.some_work {
 --- a/main_evidence/src/main.rt
 +++ b/main_evidence/src/main.rt
-@@ -73,3 +73,3 @@ pub fn proof(it: Proof) -> Weight
- {
--    if !it.expired && it.of_main && it.of_this_repository && (it.by_push || it.after_merge) {
-+    if !it.expired && it.of_main && (it.by_push || it.after_merge) {
-         Weight::Counts
+@@ -94,3 +94,3 @@
+     }
+-    if !it.of_this_repository || !it.of_main {
++    if !it.of_this_repository {
+         return Origin::Elsewhere;
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
 @@ -204,3 +204,3 @@ pub fn thread(it: Thread) -> Weight
@@ -173,6 +174,13 @@ Refused: verify_verdict/src/main.rt
 -        return Owner::Ambiguous;
 +        return Owner::Unique;
      }
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -71,3 +71,3 @@
+ {
+-    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
++    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
+         Receipt::Kept
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding

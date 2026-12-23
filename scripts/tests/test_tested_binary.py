@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+import gh_rest  # noqa: E402
 import tested_binary  # noqa: E402
 
 REPOSITORY = "owner/repository"
@@ -54,12 +55,12 @@ class GitHub:
         path = arguments[0]
         self.calls.append(path)
         page = int(match.group(1)) if (match := re.search(r"[?&]page=(\d+)", path)) else 1
-        first = (page - 1) * tested_binary.PER_PAGE
+        first = (page - 1) * gh_rest.PER_PAGE
         if f"/artifacts?name=tested-binary-{RUNNER}-{COMMIT}&" in path:
-            return json.dumps({"artifacts": self.artifacts[first : first + tested_binary.PER_PAGE]}).encode()
+            return json.dumps({"artifacts": self.artifacts[first : first + gh_rest.PER_PAGE]}).encode()
         if match := re.search(r"/runs/(\d+)/jobs\?", path):
             rows = [{"name": name, "conclusion": end} for name, end in self.jobs[int(match.group(1))]]
-            return json.dumps({"jobs": rows[first : first + tested_binary.PER_PAGE]}).encode()
+            return json.dumps({"jobs": rows[first : first + gh_rest.PER_PAGE]}).encode()
         if match := re.search(r"/runs/(\d+)$", path):
             return json.dumps(self.runs[int(match.group(1))]).encode()
         if match := re.search(r"/artifacts/(\d+)/zip$", path):
@@ -118,9 +119,9 @@ class TestedBinaryTests(unittest.TestCase):
 
     def test_every_page_of_the_jobs_and_of_the_artifacts_is_read(self):
         github = GitHub()
-        for number in range(1, tested_binary.PER_PAGE + 1):
+        for number in range(1, gh_rest.PER_PAGE + 1):
             github.add(number, expired=True)
-        others = [(f"unit-suite ({number})", "success") for number in range(tested_binary.PER_PAGE)]
+        others = [(f"unit-suite ({number})", "success") for number in range(gh_rest.PER_PAGE)]
         github.add(1000, jobs=[*others, ("environment (ubuntu-latest)", "success")])
         self.assertEqual(take(github)[0], b"program")
 

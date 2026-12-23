@@ -43,9 +43,9 @@ class AQuestion(unittest.TestCase):
         def never():
             raise AssertionError("asked for nothing")
 
-        # An artifact past its retention: what the run was, GitHub is not asked.
-        rest = dict.fromkeys(section_of("main_evidence", "proof").facts[1:], never)
-        self.assertEqual(decide("main_evidence", "proof", expired=True, **rest), "passed_over")
+        # The record of another repository: what its run was, GitHub is not asked.
+        rest = dict.fromkeys(section_of("proof_record", "receipt").facts[1:], never)
+        self.assertEqual(decide("proof_record", "receipt", same_repository=False, **rest), "passed_over")
 
     def test_the_facts_are_asked_in_the_order_of_the_table(self):
         asked = []
@@ -54,20 +54,21 @@ class AQuestion(unittest.TestCase):
             asked.append(fact)
             return answer
 
-        facts = section_of("main_evidence", "proof").facts
-        truth = dict(zip(facts, (False, True, True, False, True)))
-        given = {fact: lambda fact=fact: said(fact, truth[fact]) for fact in reversed(facts)}
-        self.assertEqual(decide("main_evidence", "proof", **given), "counts")
+        facts = section_of("proof_record", "receipt").facts
+        given = {fact: lambda fact=fact: said(fact, True) for fact in reversed(facts)}
+        self.assertEqual(decide("proof_record", "receipt", **given), "kept")
         self.assertEqual(asked, list(facts))
 
     def test_a_question_that_is_not_the_table_s_is_an_error(self):
+        entry = {"is_file": True, "is_program": False}
+        self.assertEqual(decide("proof_record", "entry", **entry), "counted")
         for what, ask in {
-            "another program": lambda: decide("unknown", "work", answered=True, found=True),
-            "another section": lambda: decide("main_evidence", "unknown", answered=True, found=True),
-            "a fact is missing": lambda: decide("main_evidence", "work", answered=False),
-            "a fact too many": lambda: decide("main_evidence", "work", answered=True, found=True, more=True),
-            "no yes or no": lambda: decide("main_evidence", "work", answered=1, found=True),
-            "a function that says neither": lambda: decide("main_evidence", "work", answered=lambda: None, found=True),
+            "another program": lambda: decide("unknown", "entry", **entry),
+            "another section": lambda: decide("proof_record", "unknown", **entry),
+            "a fact is missing": lambda: decide("proof_record", "entry", is_file=False),
+            "a fact too many": lambda: decide("proof_record", "entry", **entry, more=True),
+            "no yes or no": lambda: decide("proof_record", "entry", **{**entry, "is_file": 0}),
+            "a function that says neither": lambda: decide("proof_record", "entry", **{**entry, "is_file": str}),
         }.items():
             with self.subTest(what), self.assertRaises((Undecided, FileNotFoundError)):
                 ask()

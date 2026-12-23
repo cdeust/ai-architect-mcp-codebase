@@ -23,6 +23,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
+  python3 -m unittest discover -s scripts/tests -p test_proof_record.py
   python3 -m unittest discover -s scripts/tests -p test_rattle_toolchain.py
   python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
   python3 -m unittest discover -s scripts/tests -p test_tested_binary.py
@@ -80,7 +81,7 @@ main() {
   # the only check between a vulnerable dependency and main.
   bash scripts/run-supply-chain-audit.sh
   # The decisions of codebase_verify come from tables: their programs are proved
-  # here, or were by a run on main, and must print those tables (ADR-0062).
+  # here, or were by a run of main, and must print those tables (ADR-0062).
   bash scripts/ci_rattle.sh
   shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
     scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \

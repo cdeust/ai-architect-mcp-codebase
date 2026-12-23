@@ -32,37 +32,13 @@ import os
 import subprocess
 import sys
 import zipfile
-from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
 
 from ci_decisions import decide
-
-Record = dict[str, Any]
-Gh = Callable[[list[str]], bytes]
+from gh_rest import Gh, Record, gh_api, pages
 
 # The workflows of main that keep a tested binary: on a push, and after a merge.
 PIPELINE, MERGED = ".github/workflows/pipeline.yml", ".github/workflows/pipeline-after-merge.yml"
-# source: GitHub REST per_page maximum.
-PER_PAGE = 100
-# source: an archive of 45 MB takes seconds from a hosted runner; this finds a call that hangs.
-CALL_SECONDS = 300
-
-
-def gh_api(arguments: list[str]) -> bytes:
-    return subprocess.run(["gh", "api", *arguments], capture_output=True, check=True, timeout=CALL_SECONDS).stdout
-
-
-def pages(gh: Gh, path: str, key: str) -> Iterator[Record]:
-    """Every record of a GitHub list, however many pages it has."""
-    joint = "&" if "?" in path else "?"
-    page = 1
-    while True:
-        rows = json.loads(gh([f"{path}{joint}per_page={PER_PAGE}&page={page}"]))[key]
-        yield from rows
-        if len(rows) < PER_PAGE:
-            return
-        page += 1
 
 
 def ran_well(gh: Gh, repository: str, run: Record, runner: str) -> bool:
@@ -145,7 +121,8 @@ def main(arguments: list[str], gh: Gh = gh_api) -> int:
     # HEAD, not GITHUB_SHA: the commit whose files this job packages.
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     content, origin = tested(gh, os.environ["GITHUB_REPOSITORY"], commit, runner, destination.name)
-    if content is None:
+    found = decide("main_evidence", "work", found=content is not None) == "spared"
+    if not found:
         line = f"{runner}: built here, because main's pipeline left no tested binary of {commit} ({origin})."
     else:
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -154,7 +131,7 @@ def main(arguments: list[str], gh: Gh = gh_api) -> int:
         line = f"{runner}: the binary that {origin} built and tested for {commit}, SHA-256 {hashlib.sha256(content).hexdigest()}."
     print(line)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        output.write(f"found={'false' if content is None else 'true'}\n")
+        output.write(f"found={str(found).lower()}\n")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
         summary.write(line + "\n")
     return 0

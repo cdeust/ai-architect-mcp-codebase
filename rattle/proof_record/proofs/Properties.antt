@@ -1,0 +1,51 @@
+-- What leaving out the proof rests on. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.proof_record.specs use entry, evidence_of, is_kept, proof, receipt
+from Rattle.proof_record.types use Counted, Done, Kept, Mode, Needed, PassedOver, Refused, Run
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List, []
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- Only a file is counted, whichever of its two modes it has, and any other path is refused.
+pub counted_is_a_file : (it : Mode) → entry it ≡ Counted → (it.is_file ≡ true) ⊎ (it.is_program ≡ true)
+counted_is_a_file it is = grind_qf
+
+pub other_is_refused : (it : Mode) → it.is_file ≡ false → it.is_program ≡ false → entry it ≡ Refused
+other_is_refused it file program = grind_qf
+
+-- A record is kept exactly when each of the six holds.
+pub kept_is_a_proof : (it : Run)
+    → receipt it ≡ Kept
+    → (it.same_repository ≡ true) × (it.same_branch ≡ true) × (it.known_event ≡ true)
+      × (it.known_workflow ≡ true) × (it.proved ≡ true) × (it.same_files ≡ true)
+kept_is_a_proof it is = grind_qf
+
+pub a_proof_is_kept : (it : Run)
+    → it.same_repository ≡ true
+    → it.same_branch ≡ true
+    → it.known_event ≡ true
+    → it.known_workflow ≡ true
+    → it.proved ≡ true
+    → it.same_files ≡ true
+    → receipt it ≡ Kept
+a_proof_is_kept it repository branch event workflow proved files = grind_qf
+
+-- One that fails, whichever it is, is enough: what the others are need not be asked.
+pub one_is_enough : (it : Run)
+    → (it.same_repository ≡ false) ⊎ (it.same_branch ≡ false) ⊎ (it.known_event ≡ false)
+      ⊎ (it.known_workflow ≡ false) ⊎ (it.proved ≡ false) ⊎ (it.same_files ≡ false)
+    → receipt it ≡ PassedOver
+one_is_enough it missing = grind_qf
+
+-- Over any number of runs: the proof is left out exactly when the record of one of them is kept.
+pub done_was_proved : (runs : List Run) → proof (evidence_of runs) ≡ Done → Somewhere is_kept runs
+done_was_proved runs is = found_somewhere is_kept runs grind_qf
+
+pub proved_is_done : (runs : List Run) → Somewhere is_kept runs → proof (evidence_of runs) ≡ Done
+proved_is_done runs somewhere = grind_qf (somewhere_is_found is_kept runs somewhere)
+
+pub without_a_run_is_needed : proof (evidence_of []) ≡ Needed
+without_a_run_is_needed = refl

@@ -559,10 +559,13 @@ jobs:
       !cancelled()
       && needs.contract.result == 'success'
     runs-on: ubuntu-latest
-    # actions: read lets the command look for a record that a run on main left.
+    # actions: read lets the command ask whether a run of main made the proof already.
     permissions:
       contents: read
       actions: read
+    outputs:
+      # The commit whose decisions scripts/ci_rattle.sh found proved, empty when it did not run (ADR-0062).
+      proved: ${{ steps.regression.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -588,19 +591,6 @@ jobs:
           CI_COMMAND: ${{ needs.contract.outputs.regression }}
           GH_TOKEN: ${{ github.token }}
         run: bash -eo pipefail -c "$CI_COMMAND"
-
-      # A long check whose answer depends on some files alone can name a record of
-      # them, so that later runs with the same files need not repeat it. Only a run on
-      # main leaves one: a pull request must not vouch for itself. An artifact, and not
-      # a cache: a run that follows a merge is a workflow_run, which cannot write one.
-      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
-      - name: Keep the record of a long check
-        if: github.ref == 'refs/heads/main' && steps.regression.outputs.record != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.regression.outputs.record }}
-          path: ${{ runner.temp }}/record.txt
-          if-no-files-found: error
 
   e2e:
     needs: contract
@@ -752,6 +742,13 @@ jobs:
           fi
           echo "## Merge: the test jobs are green on this commit" >> "$GITHUB_STEP_SUMMARY"
 
+      # An output that the proof did not set is empty: it is no commit (ADR-0062).
+      - name: Refuse the proof of another commit
+        env:
+          PROVED_SHA: ${{ needs.regression.outputs.proved }}
+          TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
+        run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
+
 
   # Decision 1: the release gate that Cortex ran in .github/workflows/ci.yml
   # (Cortex ADR-0802), with validated versions from ci.json. Missing tags are
@@ -776,6 +773,13 @@ jobs:
       group: release-tag-${{ needs.contract.outputs.release_group }}
       cancel-in-progress: false
     steps:
+      # An output that the proof did not set is empty: it is no commit (ADR-0062).
+      - name: Refuse the proof of another commit
+        env:
+          PROVED_SHA: ${{ needs.regression.outputs.proved }}
+          TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
+        run: test -n "$TESTED_SHA" && test "$PROVED_SHA" = "$TESTED_SHA"
+
       - name: Guard, skip cleanly when RELEASE_TAG_SSH_KEY is missing
         id: guard
         env:

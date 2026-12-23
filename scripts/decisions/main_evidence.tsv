@@ -1,36 +1,3 @@
-proof	expired	of_main	of_this_repository	by_push	after_merge	answer
-proof	0	0	0	0	0	passed_over
-proof	0	0	0	0	1	passed_over
-proof	0	0	0	1	0	passed_over
-proof	0	0	0	1	1	passed_over
-proof	0	0	1	0	0	passed_over
-proof	0	0	1	0	1	passed_over
-proof	0	0	1	1	0	passed_over
-proof	0	0	1	1	1	passed_over
-proof	0	1	0	0	0	passed_over
-proof	0	1	0	0	1	passed_over
-proof	0	1	0	1	0	passed_over
-proof	0	1	0	1	1	passed_over
-proof	0	1	1	0	0	passed_over
-proof	0	1	1	0	1	counts
-proof	0	1	1	1	0	counts
-proof	0	1	1	1	1	counts
-proof	1	0	0	0	0	passed_over
-proof	1	0	0	0	1	passed_over
-proof	1	0	0	1	0	passed_over
-proof	1	0	0	1	1	passed_over
-proof	1	0	1	0	0	passed_over
-proof	1	0	1	0	1	passed_over
-proof	1	0	1	1	0	passed_over
-proof	1	0	1	1	1	passed_over
-proof	1	1	0	0	0	passed_over
-proof	1	1	0	0	1	passed_over
-proof	1	1	0	1	0	passed_over
-proof	1	1	0	1	1	passed_over
-proof	1	1	1	0	0	passed_over
-proof	1	1	1	0	1	passed_over
-proof	1	1	1	1	0	passed_over
-proof	1	1	1	1	1	passed_over
 job	of_the_runner	succeeded	answer
 job	0	0	passed_over
 job	0	1	passed_over
@@ -298,8 +265,6 @@ archive	0	0	altered
 archive	0	1	altered
 archive	1	0	other_content
 archive	1	1	whole
-work	answered	found	answer
-work	0	0	done
-work	0	1	done
-work	1	0	done
-work	1	1	spared
+work	found	answer
+work	0	done
+work	1	spared

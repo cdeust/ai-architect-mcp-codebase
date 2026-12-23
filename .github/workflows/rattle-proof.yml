@@ -1,0 +1,47 @@
+name: Rattle proof
+
+# Proves the decisions of rattle/ on main and leaves the record that spares the Pipeline the same proof (ADR-0062).
+#
+# Its one job runs the proof and nothing else, so its success is that of the proof, and the commit that GitHub gives for
+# a scheduled run is the one that is checked out here. The run after a merge can say neither: it is a `workflow_run`,
+# whose commit is the one before the merge, and a merge by the resolver starts no run for the push.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+on:
+  # Every two hours, at minute 17, off the hour, when the schedules of GitHub crowd. ADR-0062 derives the interval. A run
+  # that finds its record ends after a few requests.
+  schedule:
+    - cron: "17 */2 * * *"
+
+permissions: {}
+
+jobs:
+  # scripts/proof_record.py knows this file, its event and this name, and has them in the digest of what is proved.
+  proof:
+    name: proof
+    # A run that starts while another proves waits, finds the record of that one and ends.
+    concurrency:
+      group: rattle-proof
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prove the decisions
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci_rattle.sh
+
+      # It says which run to look at, and nothing in it is believed (scripts/proof_record.py).
+      - name: Keep the record
+        if: steps.proof.outputs.record != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.proof.outputs.record }}
+          path: scripts/decisions/
+          if-no-files-found: error

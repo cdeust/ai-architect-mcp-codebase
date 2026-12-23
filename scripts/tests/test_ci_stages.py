@@ -73,6 +73,7 @@ REGRESSION = [
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_ci_rattle.py",
+            "test_proof_record.py",
             "test_rattle_toolchain.py",
             "test_ci_job_retry.py",
             "test_tested_binary.py",

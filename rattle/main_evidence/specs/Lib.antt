@@ -1,22 +1,15 @@
--- Whether what a run left behind is evidence of `main`.
+-- Whether the binary that a run kept is one that `main` tested.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.main_evidence.types use
     Altered, Archive, Content, Counts, Done, Elsewhere, Expired, Job, Kept, NotAKeeper, Origin,
-    OtherContent, PassedOver, Proof, Search, Spared, Tested, Untested, Weight, Whole, Work
+    OtherContent, PassedOver, Search, Spared, Tested, Untested, Weight, Whole, Work
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-
-abbrev pub proof : Proof → Weight
-proof it =
-    cond it.expired PassedOver
-      (cond it.of_main
-        (cond it.of_this_repository (cond it.by_push Counts (cond it.after_merge Counts PassedOver)) PassedOver)
-        PassedOver)
 
 abbrev pub job : Job → Weight
 job it = cond it.of_the_runner (cond it.succeeded Counts PassedOver) PassedOver
@@ -33,7 +26,7 @@ abbrev pub archive : Archive → Content
 archive it = cond it.as_recorded (cond it.holds_it_alone Whole OtherContent) Altered
 
 abbrev pub work : Search → Work
-work it = cond it.answered (cond it.found Spared Done) Done
+work it = cond it.found Spared Done
 
 -- ---- Over the whole list
 
@@ -42,13 +35,6 @@ counts it = elim it [ Counts ↦ true | PassedOver ↦ false ]
 
 abbrev pub is_tested : Origin → Bool
 is_tested it = elim it [ Tested ↦ true | Untested ↦ false | Elsewhere ↦ false | NotAKeeper ↦ false | Expired ↦ false ]
-
-abbrev pub is_a_proof : Proof → Bool
-is_a_proof it = counts (proof it)
-
--- What the stage of the proof does, once GitHub gave the artifacts of the name.
-abbrev pub proving : List Proof → Work
-proving artifacts = work (record { answered = true; found = is_over 0 (each is_a_proof artifacts); })
 
 abbrev pub is_the_test : Job → Bool
 is_the_test it = counts (job it)
@@ -75,7 +61,7 @@ is_a_tested_binary it = is_tested (binary (kept_by it))
 
 abbrev pub building : List Artifact → Work
 building artifacts =
-    work (record { answered = true; found = is_over 0 (each is_a_tested_binary artifacts); })
+    work (record { found = is_over 0 (each is_a_tested_binary artifacts); })
 
 -- ---- The table
 
@@ -98,29 +84,6 @@ content_name Whole = ascii "whole"
 abbrev pub work_name : Work → List ℕ
 work_name Spared = ascii "spared"
 work_name Done = ascii "done"
-
-abbrev pub proof_cells : Proof → List Bool
-proof_cells it = [ it.expired, it.of_main, it.of_this_repository, it.by_push, it.after_merge ]
-
-abbrev pub proof_of : (cells : List Bool) → Proof
-proof_of cells = record {
-  expired = get_or cells 0 false;
-  of_main = get_or cells 1 false;
-  of_this_repository = get_or cells 2 false;
-  by_push = get_or cells 3 false;
-  after_merge = get_or cells 4 false;
-}
-
-abbrev pub proof_answer : (cells : List Bool) → List ℕ
-proof_answer cells = weight_name (proof (proof_of cells))
-
-abbrev pub proof_section : Section
-proof_section = record {
-  name = ascii "proof\t";
-  title = ascii "expired\tof_main\tof_this_repository\tby_push\tafter_merge\tanswer";
-  columns = 5;
-  answer = proof_answer;
-}
 
 abbrev pub job_cells : Job → List Bool
 job_cells it = [ it.of_the_runner, it.succeeded ]
@@ -191,12 +154,11 @@ archive_section = record {
 }
 
 abbrev pub work_cells : Search → List Bool
-work_cells it = [ it.answered, it.found ]
+work_cells it = [ it.found ]
 
 abbrev pub work_of : (cells : List Bool) → Search
 work_of cells = record {
-  answered = get_or cells 0 false;
-  found = get_or cells 1 false;
+  found = get_or cells 0 false;
 }
 
 abbrev pub work_answer : (cells : List Bool) → List ℕ
@@ -205,12 +167,12 @@ work_answer cells = work_name (work (work_of cells))
 abbrev pub work_section : Section
 work_section = record {
   name = ascii "work\t";
-  title = ascii "answered\tfound\tanswer";
-  columns = 2;
+  title = ascii "found\tanswer";
+  columns = 1;
   answer = work_answer;
 }
 
 abbrev pub table : List ℕ
 table =
     tables
-      [ proof_section, job_section, binary_section, archive_section, work_section ]
+      [ job_section, binary_section, archive_section, work_section ]

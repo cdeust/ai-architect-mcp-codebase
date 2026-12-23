@@ -4,12 +4,11 @@ from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.main_evidence.specs use
     archive, archive_cells, archive_of, archive_section, binary, binary_cells, binary_of,
-    binary_section, content_name, job, job_cells, job_of, job_section, origin_name, proof,
-    proof_cells, proof_of, proof_section, table, weight_name, work, work_cells, work_name, work_of,
-    work_section
+    binary_section, content_name, job, job_cells, job_of, job_section, origin_name, table,
+    weight_name, work, work_cells, work_name, work_of, work_section
 from Rattle.main_evidence.types use
     Altered, Archive, Content, Counts, Done, Elsewhere, Expired, Job, Kept, NotAKeeper, Origin,
-    OtherContent, PassedOver, Proof, Search, Spared, Tested, Untested, Weight, Whole, Work
+    OtherContent, PassedOver, Search, Spared, Tested, Untested, Weight, Whole, Work
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -35,11 +34,6 @@ work_name_fits : (it : Work) → is_in_line (work_name it) ≡ true
 work_name_fits Spared = refl
 work_name_fits Done = refl
 
-proof_fits : Fits proof_section
-proof_fits =
-    (refl, refl, refl, λ (cells : List Bool).
-      weight_name_fits (proof (proof_of cells)))
-
 job_fits : Fits job_section
 job_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -60,28 +54,16 @@ work_fits =
     (refl, refl, refl, λ (cells : List Bool).
       work_name_fits (work (work_of cells)))
 
-pub reads_proof : (it : Proof)
-    → read proof_section.name (proof_cells it) table
-      ≡ some (weight_name (proof it))
-reads_proof it =
-    reads_back
-      []
-      proof_section
-      [ job_section, binary_section, archive_section, work_section ]
-      (proof_cells it)
-      tt
-      proof_fits refl
-
 pub reads_job : (it : Job)
     → read job_section.name (job_cells it) table
       ≡ some (weight_name (job it))
 reads_job it =
     reads_back
-      [ proof_section ]
+      []
       job_section
       [ binary_section, archive_section, work_section ]
       (job_cells it)
-      ((refl, proof_fits), tt)
+      tt
       job_fits refl
 
 pub reads_binary : (it : Kept)
@@ -89,11 +71,11 @@ pub reads_binary : (it : Kept)
       ≡ some (origin_name (binary it))
 reads_binary it =
     reads_back
-      [ proof_section, job_section ]
+      [ job_section ]
       binary_section
       [ archive_section, work_section ]
       (binary_cells it)
-      ((refl, proof_fits), ((refl, job_fits), tt))
+      ((refl, job_fits), tt)
       binary_fits refl
 
 pub reads_archive : (it : Archive)
@@ -101,11 +83,11 @@ pub reads_archive : (it : Archive)
       ≡ some (content_name (archive it))
 reads_archive it =
     reads_back
-      [ proof_section, job_section, binary_section ]
+      [ job_section, binary_section ]
       archive_section
       [ work_section ]
       (archive_cells it)
-      ((refl, proof_fits), ((refl, job_fits), ((refl, binary_fits), tt)))
+      ((refl, job_fits), ((refl, binary_fits), tt))
       archive_fits refl
 
 pub reads_work : (it : Search)
@@ -113,9 +95,9 @@ pub reads_work : (it : Search)
       ≡ some (work_name (work it))
 reads_work it =
     reads_back
-      [ proof_section, job_section, binary_section, archive_section ]
+      [ job_section, binary_section, archive_section ]
       work_section
       []
       (work_cells it)
-      ((refl, proof_fits), ((refl, job_fits), ((refl, binary_fits), ((refl, archive_fits), tt))))
+      ((refl, job_fits), ((refl, binary_fits), ((refl, archive_fits), tt)))
       work_fits refl

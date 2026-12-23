@@ -1,0 +1,239 @@
+//! When the programs beside this one are not proved again, decided for every combination of what git and GitHub say.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of runs: the proof is left out only after a run of the branch itself whose job of the proof succeeded on
+//! these very files. `main` is proved to write `specs.table` and nothing else. `scripts/decisions/proof_record.tsv` is
+//! that output, and `scripts/proof_record.py` reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What becomes of a path that the proof depends on.
+#[derive(Clone, Copy)]
+pub enum Entry {
+    /// Its mode and its bytes are part of the name of the record.
+    Counted,
+    /// Nothing is proved.
+    Refused,
+}
+
+/// What the record that a run left is worth.
+#[derive(Clone, Copy)]
+pub enum Receipt {
+    Kept,
+    PassedOver,
+}
+
+/// Whether the programs are proved.
+#[derive(Clone, Copy)]
+pub enum Proof {
+    /// A run has proved these very files.
+    Done,
+    Needed,
+}
+
+/// The mode of the path in the tree of git.
+#[derive(Clone, Copy)]
+pub struct Mode {
+    /// 100644.
+    is_file: bool,
+    /// 100755.
+    is_program: bool,
+}
+
+#[total]
+pub fn entry(it: Mode) -> Entry
+    ensures { result ≡ specs.entry it }
+{
+    if it.is_file || it.is_program { Entry::Counted } else { Entry::Refused }
+}
+
+/// What GitHub says of a run that left a record, the cheapest to ask first.
+#[derive(Clone, Copy)]
+pub struct Run {
+    /// And not a fork, which can have a branch of the same name.
+    same_repository: bool,
+    same_branch: bool,
+    /// A pull request runs a workflow file that it can change.
+    known_event: bool,
+    /// The one that runs the proof on that branch.
+    known_workflow: bool,
+    /// Its job of the proof succeeded.
+    proved: bool,
+    /// The paths, the modes and the bytes at its commit are those of this one.
+    same_files: bool,
+}
+
+#[total]
+pub fn receipt(it: Run) -> Receipt
+    ensures { result ≡ specs.receipt it }
+{
+    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
+        Receipt::Kept
+    } else {
+        Receipt::PassedOver
+    }
+}
+
+/// What the runs come to.
+#[derive(Clone, Copy)]
+pub struct Evidence {
+    /// The record of some run is kept.
+    kept: bool,
+}
+
+#[total]
+pub fn proof(it: Evidence) -> Proof
+    ensures { result ≡ specs.proof it }
+{
+    if it.kept { Proof::Done } else { Proof::Needed }
+}
+
+#[total]
+fn entry_name(it: Entry) -> &'static str
+    ensures { result.now ≡ specs.entry_name it }
+{
+    match it {
+        Entry::Counted => "counted",
+        Entry::Refused => "refused",
+    }
+}
+
+#[total]
+fn receipt_name(it: Receipt) -> &'static str
+    ensures { result.now ≡ specs.receipt_name it }
+{
+    match it {
+        Receipt::Kept => "kept",
+        Receipt::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn proof_name(it: Proof) -> &'static str
+    ensures { result.now ≡ specs.proof_name it }
+{
+    match it {
+        Proof::Done => "done",
+        Proof::Needed => "needed",
+    }
+}
+
+struct EntryTable;
+
+impl Decision for EntryTable {
+    ghost name = { specs.entry_section.name };
+    ghost title = { specs.entry_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.entry_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "entry\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_file\tis_program\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        entry_name(entry(Mode {
+            is_file: cells[0],
+            is_program: cells[1],
+        }))
+    }
+}
+
+struct ReceiptTable;
+
+impl Decision for ReceiptTable {
+    ghost name = { specs.receipt_section.name };
+    ghost title = { specs.receipt_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.receipt_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "receipt\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_repository\tsame_branch\tknown_event\tknown_workflow\tproved\tsame_files\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        receipt_name(receipt(Run {
+            same_repository: cells[0],
+            same_branch: cells[1],
+            known_event: cells[2],
+            known_workflow: cells[3],
+            proved: cells[4],
+            same_files: cells[5],
+        }))
+    }
+}
+
+struct ProofTable;
+
+impl Decision for ProofTable {
+    ghost name = { specs.proof_section.name };
+    ghost title = { specs.proof_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.proof_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "proof\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "kept\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        proof_name(proof(Evidence {
+            kept: cells[0],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<EntryTable>(&mut text);
+    push_table::<ReceiptTable>(&mut text);
+    push_table::<ProofTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}
