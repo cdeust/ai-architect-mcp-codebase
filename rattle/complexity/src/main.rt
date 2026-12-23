@@ -3,13 +3,16 @@
 //! `node` says what one node of the syntax tree adds to the counts, `child` whether a node below is counted at
 //! all, and `function` whether the function is over a threshold. All three are proved to be what `specs` says.
 //! `proofs/Properties.antt` says what they amount to over any number of functions: the fact `over_threshold`
-//! holds exactly when a measure of some function is greater than its threshold. `main` is proved to write
-//! `specs.table` and nothing else. `src/decisions/complexity.tsv` is that output, and the server reads each
+//! holds exactly when a measure of some function is greater than its threshold. `src/measures.rt` adds up what
+//! the nodes count, and `proofs/Trees.antt` proves what the sums are for a tree of any size. `main` is proved to
+//! write `specs.table` and nothing else. `src/decisions/complexity.tsv` is that output, and the server reads each
 //! decision from there.
 
 #![targets("x86_64-linux")]
 
 use decision_table::{Decision, print, push_table};
+
+pub mod measures;
 
 /// What a node adds to the counts, and how deep the nodes below it are.
 #[derive(Clone, Copy)]

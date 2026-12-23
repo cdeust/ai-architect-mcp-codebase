@@ -4,8 +4,9 @@ from Rattle.doc_claims.specs use
     Read, access, contradicts, declarations, existence, file, is_public, says_not_public,
     says_nothing, says_public, variants
 from Rattle.doc_claims.types use
-    Claim, Contradicted, Declaration, Exists, File, FileGated, FileUnknown, GraphTooOld, NotRust,
-    Private, Shape, Supported, TargetNotRun, Trace
+    Claim, Contradicted, Exists, FileGated, FileUnknown, GraphTooOld, NotRust,
+    Private, Supported, TargetNotRun, Trace, counts-File as File, counts-Shape as Shape,
+    visibility-Declaration as Declaration
 from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
 from Rattle.row_rules.specs.Lemmas.Rows use
     everywhere_leaves_none, found_somewhere, left_everywhere, somewhere_is_found

@@ -1,57 +1,23 @@
-//! The two rules that read one row after another, whatever the number of rows.
+//! Whether more rows count than a limit allows, whatever their number.
 //!
-//! `tally` says whether more rows count than a limit allows, and `compare` whether a number is greater than another.
-//! Each reads one row and a state of two yes/no cells, so that its table is finite. `specs/Lemmas.antt` proves what the
-//! rule amounts to over a list of any length.
+//! The server compiles this text less its contracts: `scripts/proved_sources.py` copies it from
+//! `rattle/row_rules/src/lib.rt` to `src/decisions/rows.rs` (ADR-0062).
 
 #![targets("x86_64-linux")]
 
-/// What one more row does to a tally.
-#[derive(Clone, Copy)]
-pub enum Tally {
-    /// Nothing changes.
-    Keep,
-    /// The allowance goes down by one.
-    Spend,
-    /// More rows count than the limit allows, and no later row changes that.
-    Over,
-}
-
-/// The allowance begins at the limit, and each row that counts takes one of it.
+/// Whether more than `limit` of these rows count. It stops at the row that is one too many.
 #[total]
-pub fn tally(is_over: bool, is_allowance_left: bool, counts: bool) -> Tally
-    ensures { result ≡ specs.tally is_over is_allowance_left counts }
+pub fn over_limit(limit: usize, rows: &[bool]) -> bool
+    ensures { result ≡ specs.is_over limit rows.now }
 {
-    if is_over || !counts {
-        return Tally::Keep;
+    let mut left = limit;
+    for &counts in rows {
+        if counts {
+            if left == 0 {
+                return true;
+            }
+            left -= 1;
+        }
     }
-    if is_allowance_left {
-        return Tally::Spend;
-    }
-    Tally::Over
-}
-
-/// How a number compares with another.
-#[derive(Clone, Copy)]
-pub enum Order {
-    Equal,
-    Greater,
-    Less,
-}
-
-/// One more binary digit of two numbers, from the highest. The first digits that differ decide.
-#[total]
-pub fn compare(is_greater: bool, is_less: bool, left: bool, right: bool) -> Order
-    ensures { result ≡ specs.compare is_greater is_less left right }
-{
-    if is_greater {
-        return Order::Greater;
-    }
-    if is_less {
-        return Order::Less;
-    }
-    if left == right {
-        return Order::Equal;
-    }
-    if left { Order::Greater } else { Order::Less }
+    false
 }

@@ -5,12 +5,13 @@ pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.doc_claims.types use
     Absent, Access, AccessUnknown, Ambiguous, Anchor, BuildDependent, Checked, Claim, Compiled,
-    Conditional, Contradicted, Counted, Declaration, Declarations, EitherWay, Existence, Exists,
-    File, FileGated, FileUnknown, FileUnread, Function, Gated, GraphTooOld, KindSilent,
-    KindUnknown, LanguageUnread, MoreMayExist, Name, Nested, NoLine, NotAtLine, NoText,
-    NotFound, NotRust, OfTrait, One, Private, Public, Restricted, Ruling, Shape,
-    SourceDisagrees, SourceUnread, Subject, Supported, TargetNotRun, TextElsewhere, Total,
-    Trace, TwinsDisagree, Undecided, Unestablished, Unnamed, WordUnknown
+    Conditional, Contradicted, Counted, counts-File as File, counts-Function as Function,
+    counts-Shape as Shape, counts-Total as Total, EitherWay, Existence, Exists, FileGated,
+    FileUnknown, FileUnread, Gated, GraphTooOld, KindSilent, KindUnknown, LanguageUnread,
+    MoreMayExist, Name, Nested, NoLine, NotAtLine, NoText, NotFound, NotRust, OfTrait, One,
+    Private, Public, Restricted, Ruling, SourceDisagrees, SourceUnread, Subject, Supported,
+    TargetNotRun, TextElsewhere, Trace, TwinsDisagree, Undecided, Unestablished, Unnamed,
+    visibility-Declaration as Declaration, visibility-Declarations as Declarations, WordUnknown
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use ltb
 from native.List use get_or

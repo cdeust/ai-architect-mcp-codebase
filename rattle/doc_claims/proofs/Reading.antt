@@ -12,12 +12,13 @@ from Rattle.doc_claims.specs use
     variants_cells, variants_of, variants_section
 from Rattle.doc_claims.types use
     Absent, Access, AccessUnknown, Ambiguous, Anchor, BuildDependent, Checked, Claim, Compiled,
-    Conditional, Contradicted, Counted, Declaration, Declarations, EitherWay, Existence, Exists,
-    File, FileGated, FileUnknown, FileUnread, Function, Gated, GraphTooOld, KindSilent,
-    KindUnknown, LanguageUnread, MoreMayExist, Name, Nested, NoLine, NotAtLine, NoText,
-    NotFound, NotRust, OfTrait, One, Private, Public, Restricted, Ruling, Shape,
-    SourceDisagrees, SourceUnread, Subject, Supported, TargetNotRun, TextElsewhere, Total,
-    Trace, TwinsDisagree, Undecided, Unestablished, Unnamed, WordUnknown
+    Conditional, Contradicted, Counted, counts-File as File, counts-Function as Function,
+    counts-Shape as Shape, counts-Total as Total, EitherWay, Existence, Exists, FileGated,
+    FileUnknown, FileUnread, Gated, GraphTooOld, KindSilent, KindUnknown, LanguageUnread,
+    MoreMayExist, Name, Nested, NoLine, NotAtLine, NoText, NotFound, NotRust, OfTrait, One,
+    Private, Public, Restricted, Ruling, SourceDisagrees, SourceUnread, Subject, Supported,
+    TargetNotRun, TextElsewhere, Trace, TwinsDisagree, Undecided, Unestablished, Unnamed,
+    visibility-Declaration as Declaration, visibility-Declarations as Declarations, WordUnknown
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some

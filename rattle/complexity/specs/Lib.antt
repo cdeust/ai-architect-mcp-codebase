@@ -1,11 +1,12 @@
 -- How the complexity of a function is counted, and when it is too high.
 
-from Prim.Native.Nat use ℕ, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.complexity.types use
-    Branch, Child, Deepen, Descent, Enter, Follow, Measures, Nest, Node, Over, Pass, Size, Skip,
-    Step, Within
+    Branch, Child, Close, Deepen, Descent, Enter, Follow, Measures, measures-Counts as Counts,
+    measures-Visit as Visit, Nest, Node, Open, Over, Pass, Size, Skip, Step, Within
+from RattleGenerated.Prelude use max, min
 from native.Bool use ltb
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -45,12 +46,53 @@ goes_deeper Branch = false
 goes_deeper Deepen = true
 goes_deeper Pass = false
 
--- What is measured of a function, and what is allowed.
-pub record Counts : Type 0 where
-  pub cyclomatic : ℕ
-  pub cognitive : ℕ
-  pub nesting : ℕ
-  pub lines : ℕ
+-- ---- What a walk through a tree adds up to
+
+-- The depth of the nodes below a node.
+abbrev pub below : Step → (depth : ℕ) → ℕ
+below step depth = cond (goes_deeper step) (suc depth) depth
+
+-- A path costs one, and one that opens a level costs as much as it is deep.
+abbrev pub cost : Step → (depth : ℕ) → ℕ
+cost step depth = cond (adds_a_path step) (cond (goes_deeper step) (suc depth) 1) 0
+
+abbrev pub less_one : ℕ → ℕ
+less_one zero = zero
+less_one (suc depth) = depth
+
+abbrev pub depth_after : Visit → (depth : ℕ) → ℕ
+depth_after (Open step) depth = below step depth
+depth_after (Close step) depth = cond (goes_deeper step) (less_one depth) depth
+
+abbrev pub paths : List Visit → ℕ
+paths [] = 0
+paths (Open step ∷ later) = cond (adds_a_path step) 1 0 + paths later
+paths (Close _ ∷ later) = paths later
+
+abbrev pub costs : (depth : ℕ) → List Visit → ℕ
+costs _ [] = 0
+costs depth (Open step ∷ later) = cost step depth + costs (depth_after (Open step) depth) later
+costs depth (Close step ∷ later) = costs (depth_after (Close step) depth) later
+
+abbrev pub deepest : (depth : ℕ) → List Visit → ℕ
+deepest _ [] = 0
+deepest depth (Open step ∷ later) =
+    max (cond (goes_deeper step) (suc depth) 0) (deepest (depth_after (Open step) depth) later)
+deepest depth (Close step ∷ later) = deepest (depth_after (Close step) depth) later
+
+-- A sum that doesn't fit in the server's number is the greatest that does.
+abbrev pub fitted : ℕ → ℕ
+fitted sum = min sum (2 ^ 64 - 1)
+
+abbrev pub measured : List Visit → (lines : ℕ) → Counts
+measured visits lines = record {
+  cyclomatic = fitted (suc (paths visits));
+  cognitive = fitted (costs 0 visits);
+  nesting = deepest 0 visits;
+  lines = lines;
+}
+
+-- ---- Thresholds
 
 abbrev pub over : (thresholds measured : Counts) → Measures
 over thresholds measured = record {

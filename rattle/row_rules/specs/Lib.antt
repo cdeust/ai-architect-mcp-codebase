@@ -1,53 +1,22 @@
--- What the rules do with one row, and with a list of rows.
+-- What a limit on a list of rows says.
 
 pub mod Lemmas
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌
-from Rattle.row_rules.types use Equal, Greater, Keep, Less, Order, Over, Spend, Tally
-from std.Bool use Bool, cond, false, true
+from Prim.Native.Nat use suc, ℕ
+from native.Bool use ltb
+from std.Bool use Bool, cond, true
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
--- ---- More rows than a limit
-
-abbrev pub tally : (is_over is_allowance_left counts : Bool) → Tally
-tally true _ _ = Keep
-tally false _ false = Keep
-tally false true true = Spend
-tally false false true = Over
-
--- What the reader keeps from one row to the next.
-pub record Allowance : Type 0 where
-  pub is_over : Bool
-  pub left : ℕ
-
-abbrev pub is_some : ℕ → Bool
-is_some zero = false
-is_some (suc _) = true
-
-abbrev pub less_one : ℕ → ℕ
-less_one zero = zero
-less_one (suc left) = left
-
-abbrev pub change : Tally → Allowance → Allowance
-change Keep now = now
-change Spend now = record { is_over = now.is_over; left = less_one now.left }
-change Over now = record { is_over = true; left = now.left }
-
-abbrev pub tally_all : Allowance → List Bool → Allowance
-tally_all now [] = now
-tally_all now (counts ∷ later) =
-    tally_all (change (tally now.is_over (is_some now.left) counts) now) later
-
--- The rule applied to every row, from the whole limit.
-abbrev pub is_over : (limit : ℕ) → List Bool → Bool
-is_over limit rows = (tally_all (record { is_over = false; left = limit }) rows).is_over
 
 -- How many rows count.
 abbrev pub count : List Bool → ℕ
 count [] = 0
 count (counts ∷ later) = cond counts (suc (count later)) (count later)
+
+-- More rows count than the limit.
+abbrev pub is_over : (limit : ℕ) → List Bool → Bool
+is_over limit rows = ltb limit (count rows)
 
 abbrev pub each : {A : Type 0} → (A → Bool) → List A → List Bool
 each _ [] = []
@@ -62,51 +31,3 @@ Somewhere rule (row ∷ later) = (rule row ≡ true) ⊎ Somewhere rule later
 abbrev pub Everywhere : {A : Type 0} → (A → Bool) → List A → Type 0
 Everywhere _ [] = Unit {0}
 Everywhere rule (row ∷ later) = (rule row ≡ true) × Everywhere rule later
-
--- ---- A number greater than another
-
-abbrev pub compare : (is_greater is_less left right : Bool) → Order
-compare true _ _ _ = Greater
-compare false true _ _ = Less
-compare false false true true = Equal
-compare false false true false = Greater
-compare false false false true = Less
-compare false false false false = Equal
-
-abbrev pub is_greater : Order → Bool
-is_greater Greater = true
-is_greater Equal = false
-is_greater Less = false
-
-abbrev pub is_less : Order → Bool
-is_less Less = true
-is_less Equal = false
-is_less Greater = false
-
--- The digits of the two numbers side by side, from the highest.
-pub record Digits : Type 0 where
-  pub left : Bool
-  pub right : Bool
-
-abbrev pub compare_all : Order → List Digits → Order
-compare_all so_far [] = so_far
-compare_all so_far (digits ∷ later) =
-    compare_all (compare (is_greater so_far) (is_less so_far) digits.left digits.right) later
-
--- The number that binary digits write after `so_far`.
-abbrev pub digit : Bool → ℕ
-digit false = 0
-digit true = 1
-
-abbrev pub lefts : (so_far : ℕ) → List Digits → ℕ
-lefts so_far [] = so_far
-lefts so_far (digits ∷ later) = lefts (2 * so_far + digit digits.left) later
-
-abbrev pub rights : (so_far : ℕ) → List Digits → ℕ
-rights so_far [] = so_far
-rights so_far (digits ∷ later) = rights (2 * so_far + digit digits.right) later
-
-abbrev pub Compares : Order → (left right : ℕ) → Type 0
-Compares Equal left right = left ≡ right
-Compares Greater left right = right < left
-Compares Less left right = left < right

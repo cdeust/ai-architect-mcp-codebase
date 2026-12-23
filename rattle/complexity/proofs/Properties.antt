@@ -1,8 +1,8 @@
 -- What the decisions guarantee. The build fails if an edit of `specs` breaks one of these.
 
 from Rattle.complexity.specs use
-    Counts, ExceedsOne, adds_a_path, child, goes_deeper, is_over_threshold, node, over
-from Rattle.complexity.types use Child, Node, Skip
+    ExceedsOne, adds_a_path, child, goes_deeper, is_over_threshold, node, over
+from Rattle.complexity.types use Child, Node, Skip, measures-Counts as Counts
 from Rattle.row_rules.specs use Somewhere, each, is_over
 from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
 from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
