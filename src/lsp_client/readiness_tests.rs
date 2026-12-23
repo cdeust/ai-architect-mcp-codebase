@@ -8,17 +8,25 @@ use super::*;
 use serde_json::json;
 use std::sync::mpsc;
 
-fn queue(frames: &[Value]) -> Receiver<Result<Value, FrameError>> {
+type Frames = Result<Value, FrameError>;
+
+/// What a server said that has ended since: its side of the channel is closed.
+fn queue(frames: &[Value]) -> Receiver<Frames> {
+    running(frames).1
+}
+
+/// What a server said that still runs, for as long as the first half is held.
+fn running(frames: &[Value]) -> (mpsc::SyncSender<Frames>, Receiver<Frames>) {
     let (tx, rx) = mpsc::sync_channel(64);
     for f in frames {
         tx.try_send(Ok(f.clone())).expect("queue frame");
     }
-    rx
+    (tx, rx)
 }
 
 #[test]
 fn no_progress_activity_returns_immediately_not_at_the_full_deadline() {
-    let rx = queue(&[]);
+    let (_server, rx) = running(&[]);
     let start = Instant::now();
     // A deadline far longer than the onset budget: if this returns only
     // once the WHOLE deadline elapses, the onset budget did nothing.
@@ -155,7 +163,7 @@ fn quiescent_status_short_circuits_before_progress_has_settled() {
 /// distinction is load-bearing), and it does not say that the server reports nothing.
 #[test]
 fn a_server_that_says_it_is_not_ready_and_stands_still_has_expired() {
-    let rx = queue(
+    let (_server, rx) = running(
         &[json!({"jsonrpc":"2.0","method":"experimental/serverStatus",
                "params":{"health":"ok","quiescent":false}})],
     );
@@ -169,7 +177,7 @@ fn a_server_that_says_it_is_not_ready_and_stands_still_has_expired() {
 /// The end of its last work does not make ready a server that says it is not.
 #[test]
 fn a_finished_work_does_not_speak_for_a_server_that_says_it_is_not_ready() {
-    let rx = queue(&[
+    let (_server, rx) = running(&[
         json!({"jsonrpc":"2.0","method":"experimental/serverStatus",
                "params":{"health":"ok","quiescent":false}}),
         progress(json!({"kind": "begin", "title": "Loading"})),
