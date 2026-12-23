@@ -257,7 +257,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     request at most, and the policy that merges a low-risk update without a review had lost what said
     that the list was cut. No table asks now whether a list is whole: `git diff-tree` compares two trees
     and gives every path, with a file that moves at both of its places. For the policy they are `main`
-    as it is and the merge, so what counts is what `main` would get. For the systems that a run may leave
+    as it is and the merge, so what counts is what `main` would get. It is asked again of the merge
+    made just before the request: `main` can have moved since the first answer, and a change of code that
+    it took back would then come with an update that nobody reviewed. For the systems that a run may leave
     out they are the commit that it tested and its base, in the run and again in the resolver.
 
 ### What was not chosen
