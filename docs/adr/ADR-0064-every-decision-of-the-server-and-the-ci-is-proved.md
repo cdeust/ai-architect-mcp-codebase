@@ -37,7 +37,8 @@ ADR-0063, whose decisions this record proves.
 
 ## The decisions
 
-Facts are in the order of the columns. What a fact reads is an input: the proof takes it as given.
+Facts are in the order of the columns. What a fact reads is an input: the proof takes it as given. Each section is asked
+by the script that the table names, and a test fails when one is asked by none.
 
 ### The CI (`scripts/decisions/`)
 
@@ -191,6 +192,8 @@ Putting a rule in a table asks for every combination. These had been left out, o
 - **A rule of one yes/no fact that has one use.** A table of two lines says no more than the condition: which entries of
   `graph_cache` are surplus, the sizes that `artifact_unpack.rs` admits, whether `build-cache.yml` finds the key, whether the
   epistemic of a context is a dispatch surface, the twins of a `cfg` in `name_lookup.rs`.
+  `settlement`, `proof` and `work` are such tables because a theorem joins each to the step before it: what holds a merge,
+  and what is left unproved or built again.
 - **An order of reasons.** `coverage_gap` in `git_diff.rs` and `missing_evidence_reason` give the first cause that
   applies. Whether there is a cause is the decision, and it is in `graph_boundary`.
 - **Sums and counts,** such as `skipped_by_reason` or the time left before a deadline. What is done with them is decided by

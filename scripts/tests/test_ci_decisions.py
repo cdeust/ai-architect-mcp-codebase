@@ -1,8 +1,8 @@
 """scripts/ci_decisions.py: the CI reads its decisions from the proved tables, and says none itself (ADR-0064)."""
 
+import ast
 import itertools
 from pathlib import Path
-import re
 import sys
 import unittest
 
@@ -12,12 +12,25 @@ sys.path.insert(0, str(SCRIPTS))
 from ci_decisions import TABLES, Undecided, decide, section_of  # noqa: E402
 
 PROGRAMS = sorted(path.stem for path in TABLES.glob("*.tsv"))
+# Whoever asks a table names its program and its section first.
 READERS = [*SCRIPTS.glob("*.py"), *ROOT.glob(".github/*/publish.py")]
+ASKS = {"decide", "step"}
 
 
 def sections(program):
     lines = (TABLES / f"{program}.tsv").read_text(encoding="utf-8").splitlines()
     return sorted({line.split("\t", 1)[0] for line in lines})
+
+
+def questions():
+    """Every question of a script, as its place, what it asks, and the facts that it gives."""
+    for path in READERS:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            # `decide(...)`, or `module.decide(...)`.
+            if isinstance(node, ast.Call) and ast.unparse(node.func).rpartition(".")[2] in ASKS:
+                asked = tuple(it.value for it in node.args[:2] if isinstance(it, ast.Constant))
+                if len(asked) == 2:
+                    yield f"{path.name}:{node.lineno}", asked, node.keywords
 
 
 class TheTables(unittest.TestCase):
@@ -32,10 +45,17 @@ class TheTables(unittest.TestCase):
                     for cells, answer in lines:
                         self.assertEqual(decide(program, name, **dict(zip(facts, cells))), answer)
 
-    def test_every_section_is_read_by_a_script(self):
-        code = "\n".join(path.read_text(encoding="utf-8") for path in READERS)
-        asked = set(re.findall(r'(?:decide|step)\(\s*"(\w+)",\s*"(\w+)"', code))
-        self.assertEqual(asked, {(program, name) for program in PROGRAMS for name in sections(program)})
+    def test_every_section_of_every_table_is_asked_by_a_script(self):
+        # What is proved and printed for nobody is dead: it comes with the script that asks it.
+        printed = {(program, name) for program in PROGRAMS for name in sections(program)}
+        self.assertEqual({asked for _, asked, _ in questions()}, printed)
+
+    def test_no_script_gives_a_fact_that_is_always_the_same(self):
+        # Half of the lines would be for nobody.
+        for place, asked, facts in questions():
+            for fact in facts:
+                with self.subTest(place=place, asked=asked, fact=fact.arg):
+                    self.assertNotIsInstance(fact.value, ast.Constant)
 
 
 class AQuestion(unittest.TestCase):

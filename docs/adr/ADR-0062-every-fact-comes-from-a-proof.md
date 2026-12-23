@@ -240,6 +240,18 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
   base as it was when the event was sent, or as it is now, and not the one that the run was made with.
   Any step of the run can leave an artifact, and a step that runs code of the pull request is one of
   them. An output of a job stays in its run.
+- **The gate and every decision of the server in one pull request.** The gate would have judged for the
+  first time in the change that it judges. One review would have read 670 files, and GitHub gives the diff of
+  a pull request for 300 at most.
+- **Sections that no script asks yet.** Six were written: the threads that a person leaves open, the
+  review that a run makes itself, and that of a Dependabot update. To deliver them here would have spared a
+  second proof of two programs. But a table that nobody reads is dead code, and says of the merge what the
+  merge doesn't do. A decision is proved before it is delivered, and delivered with what asks it. Two tests of
+  `scripts/tests/test_ci_decisions.py` hold that: a script asks each section of `scripts/decisions/`, and no
+  script gives a fact that is always the same.
+- **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
+  resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
+  `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.
 - **An `IN` list for the names.** On the graph of architect-os, with its 4,579 functions, a
   match with `IN` took 96 ms for 1,000 names and 1,463 ms for 20,000. Joined with `UNWIND`
   it took 67 ms and 804 ms, nearly all of it to parse the list.
@@ -265,6 +277,7 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
 | `cloned` | Proved, any number of spans | `cloned`: `shared_has_a_place`, `apart_has_no_place`, `kept_are_apart`, `only_the_nearest_can_have_it`, `reported_is_some_shape`, `some_shape_is_reported` |
 | `dead_symbol` | Proved, any number of symbols | `dead_symbol`: `dead_has_no_use`, `no_use_is_dead`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
 | `god_node` | Proved, any number of symbols | `god_node`: `new_is_beyond_and_had_none`, `beyond_and_had_none_is_new`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
+| What it says that some row counts, or none | Proved, any number of rows | `row_rules`: `found_is_some_row`, `some_row_is_found`, `none_counts` |
 | The tally and the sums | Proved | contracts of `over_limit`, `measure`, `compare` |
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
 | What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
