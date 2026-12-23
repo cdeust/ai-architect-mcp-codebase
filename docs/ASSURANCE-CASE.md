@@ -138,7 +138,7 @@ map to code.
   `require_absolute` rejects relative paths and any `..` component. Both reject
   by default and enumerate what is allowed, rather than filtering known-bad.
 - **Complete mediation.** Validation is at the boundary every tool call crosses
-  (the argument parse in `src/main.rs`), not at each call site, so a new tool
+  (the argument parse in `src/server.rs`), not at each call site, so a new tool
   cannot forget it.
 - **Economy of mechanism.** One escaping function, one size-config resolver,
   one response budget. Each is a single choke point with its own tests.

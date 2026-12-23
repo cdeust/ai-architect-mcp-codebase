@@ -1,4 +1,4 @@
-// AI Architect Codebase — graph-grounded code intelligence over MCP.
+// The MCP server: the tool registry, the dispatch and the stdio loop. The program (`src/main.rs`) calls `main`.
 //
 // Transport: stdio JSON-RPC 2.0, hand-rolled (no MCP SDK — we own the protocol
 // wire layer so the agents know exactly what's happening).
@@ -17,67 +17,13 @@
 //
 // Reference implementation (to read, not copy): /Users/cdeust/Developments/ai-architect
 
-mod ambiguity_policy;
-mod artifact;
-mod atomic_file;
-mod bridge;
-mod call_evidence;
-mod cli;
-mod clustering;
-mod cochange;
-#[allow(unused_imports)]
-mod codebase_brief;
-mod compiler_http;
-mod doc_claims;
-mod epistemic;
-mod git_diff;
-mod git_provenance;
-mod graph_cache;
-mod graph_freshness;
-mod graph_store;
-mod history;
-mod hook_augment;
-mod host_install;
-mod indexer;
-mod input_document;
-mod language_provider;
-mod lsp_client;
-mod lsp_resolver;
-mod macro_expansion;
-mod mcp_prompts;
-mod parser;
-// Keep the same public matching helpers as the library crate. The server
-// uses the text entry point to retain sentence-local file references.
-pub mod prd_input;
-mod prd_validator;
-mod resolver;
-mod resolver_layers;
-mod response_budget;
-mod runtime_policy;
-mod search;
-mod security_gates;
-mod semantic_diff;
-#[allow(unused_imports)]
-mod simplification;
-mod stdio_frame;
-mod stdlib_index;
-#[cfg(test)]
-mod test_support;
-mod token_surface;
-mod tool_profile;
-mod tool_schemas;
-// `wiki` is the library's API (re-exports, accessors, `from_json`); the binary
-// calls `wiki::export` alone (`export_wiki_skeleton`), so the rest is unused
-// here and used by the library's callers and tests.
-#[allow(unused_imports, dead_code)]
-mod wiki;
-mod write_diagnostics;
-
 use serde_json::{json, Map, Value};
 use std::io::{self, BufRead, Write};
 use std::process;
-use stdio_frame::{ParsedFrame, RpcRequest};
-use tool_profile::ToolProfile;
+
+use crate::stdio_frame::{ParsedFrame, RpcRequest};
+use crate::tool_profile::ToolProfile;
+use crate::*;
 
 // ---------------------------------------------------------------------------
 // Protocol / server identity
@@ -162,55 +108,15 @@ fn send_error(output: &mut impl Write, id: Value, code: i32, message: &str) {
 // Tool registry — one entry per pipeline stage.
 // ---------------------------------------------------------------------------
 
-fn tools_list(profile: ToolProfile) -> Value {
+pub(crate) fn tools_list(profile: ToolProfile) -> Value {
     profile.filter_tools_list(tool_schemas::tools_list())
 }
-
-mod analyze_handlers;
-mod brief_handlers;
-mod doc_claims_handlers;
-mod finding_extract;
-mod finding_index;
-mod finding_refine;
-mod handler_util;
-mod history_handlers;
-mod indexing_handlers;
-mod indexing_handlers_coverage;
-mod indexing_handlers_missed;
-mod prd_handlers;
-mod process_impact_handlers;
-mod query_handlers;
-mod search_context_handlers;
-mod symbol_handlers;
-mod trace_ingest;
-mod verification_core;
-mod verification_ops;
-mod verify_handlers;
-mod wiki_handlers;
-
-pub(crate) use analyze_handlers::*;
-pub(crate) use brief_handlers::run_build_codebase_brief;
-pub(crate) use doc_claims_handlers::*;
-pub(crate) use finding_extract::*;
-pub(crate) use finding_refine::*;
-#[cfg(test)]
-pub(crate) use history_handlers::*;
-pub(crate) use indexing_handlers::*;
-pub(crate) use prd_handlers::*;
-pub(crate) use process_impact_handlers::*;
-pub(crate) use query_handlers::*;
-pub(crate) use search_context_handlers::*;
-pub(crate) use symbol_handlers::*;
-use trace_ingest::*;
-pub(crate) use verification_ops::*;
-pub(crate) use verify_handlers::run_verify_codebase_changes;
-pub(crate) use wiki_handlers::run_export_wiki_skeleton;
 
 // ---------------------------------------------------------------------------
 // Tool dispatch
 // ---------------------------------------------------------------------------
 
-fn handle_tool_call(params: &Value, profile: ToolProfile) -> Value {
+pub(crate) fn handle_tool_call(params: &Value, profile: ToolProfile) -> Value {
     let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let arguments = params
         .get("arguments")
@@ -280,7 +186,7 @@ fn health_check_payload(profile: ToolProfile) -> Value {
 
 /// Name → handler. A pure dispatch table, one line per tool (§4.2's stated
 /// exception to the length cap); `None` means no such tool.
-fn dispatch_tool(name: &str, arguments: &Value, profile: ToolProfile) -> Option<Value> {
+pub(crate) fn dispatch_tool(name: &str, arguments: &Value, profile: ToolProfile) -> Option<Value> {
     let payload = match name {
         "health_check" => health_check_payload(profile),
         "extract_finding" => run_extract_finding(arguments),
@@ -368,7 +274,7 @@ fn handle_request(req: RpcRequest, profile: ToolProfile, output: &mut impl Write
 // stdio loop
 // ---------------------------------------------------------------------------
 
-fn main() {
+pub fn main() {
     // Read-once-at-startup configuration: `--profile` flag beats `AP_PROFILE`
     // env var; absent both, every tool is registered (see tool_profile.rs).
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -480,6 +386,7 @@ fn serve_stdio_with_max_frame(
 }
 
 #[cfg(test)]
+#[path = "stdio_lifecycle_tests.rs"]
 mod stdio_lifecycle_tests;
 
 #[cfg(test)]

@@ -602,7 +602,8 @@ design records. The evaluation programs are described in
 ```
 ai-architect-mcp-codebase/
 ├── src/
-│   ├── main.rs                    ← MCP server entry point and dispatch
+│   ├── main.rs                    ← the program: calls server::main
+│   ├── server.rs                  ← stdio loop, tool registry and dispatch
 │   ├── tool_schemas.rs            ← JSON Schemas, one file per tool group
 │   ├── tool_profile.rs            ← core and full profiles
 │   ├── graph_store/               ← LadybugDB port

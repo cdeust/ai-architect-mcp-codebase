@@ -1,8 +1,7 @@
-// lib.rs — library entry point for integration tests.
+// lib.rs — the whole server. `src/main.rs` calls `server::main` and holds nothing else.
 //
-// Re-exports the modules that integration tests need. The binary entry
-// point remains src/main.rs. Cargo discovers this automatically via
-// convention (src/lib.rs + src/main.rs coexist in the same crate).
+// The public modules are the library's API: the integration tests, the workspace's own tools and downstream users
+// import them. The others belong to the server.
 
 pub mod ambiguity_policy;
 pub mod artifact;
@@ -37,6 +36,7 @@ pub mod runtime_policy;
 pub mod search;
 pub mod security_gates;
 pub mod semantic_diff;
+pub mod server;
 pub mod simplification;
 pub mod stdlib_index;
 #[cfg(test)]
@@ -45,3 +45,52 @@ pub mod token_surface;
 pub mod tool_schemas;
 pub mod wiki;
 pub mod write_diagnostics;
+
+mod cli;
+mod graph_cache;
+mod graph_freshness;
+mod mcp_prompts;
+mod stdio_frame;
+mod tool_profile;
+
+mod analyze_handlers;
+mod brief_handlers;
+mod doc_claims_handlers;
+mod finding_extract;
+mod finding_index;
+mod finding_refine;
+mod handler_util;
+mod history_handlers;
+mod indexing_handlers;
+mod indexing_handlers_coverage;
+mod indexing_handlers_missed;
+mod prd_handlers;
+mod process_impact_handlers;
+mod query_handlers;
+mod search_context_handlers;
+mod symbol_handlers;
+mod trace_ingest;
+mod verification_core;
+mod verification_ops;
+mod verify_handlers;
+mod wiki_handlers;
+
+pub(crate) use analyze_handlers::*;
+pub(crate) use brief_handlers::run_build_codebase_brief;
+pub(crate) use doc_claims_handlers::*;
+pub(crate) use finding_extract::*;
+pub(crate) use finding_refine::*;
+#[cfg(test)]
+pub(crate) use history_handlers::*;
+pub(crate) use indexing_handlers::*;
+pub(crate) use prd_handlers::*;
+pub(crate) use process_impact_handlers::*;
+pub(crate) use query_handlers::*;
+pub(crate) use search_context_handlers::*;
+#[cfg(test)]
+pub(crate) use server::dispatch_tool;
+pub(crate) use symbol_handlers::*;
+pub(crate) use trace_ingest::*;
+pub(crate) use verification_ops::*;
+pub(crate) use verify_handlers::run_verify_codebase_changes;
+pub(crate) use wiki_handlers::run_export_wiki_skeleton;
