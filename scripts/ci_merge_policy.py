@@ -60,6 +60,57 @@ def _review_approves(number, head, repository, api):
     require(max(verdicts)[1] == "approve", "merge held: Claude review verdict is block")
 
 
+# source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
+REVIEWERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+# source: https://docs.github.com/en/graphql/reference/objects#pullrequestreviewthread;
+# 100 is the largest page GraphQL gives.
+REVIEW_THREADS = """
+query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved path line comments(first: 1) { nodes { authorAssociation } } }
+      }
+    }
+  }
+}
+"""
+
+
+def _open_threads(number, repository, api):
+    """Where a person with a role on the repository opened a thread that is not resolved."""
+    owner, name = repository.split("/")
+    after = None
+    while True:
+        variables = {"owner": owner, "name": name, "number": number, "after": after}
+        answer = api.request("POST", "/graphql", {"query": REVIEW_THREADS, "variables": variables})
+        try:
+            threads = answer["data"]["repository"]["pullRequest"]["reviewThreads"]
+            page, nodes = threads["pageInfo"], threads["nodes"]
+        except (KeyError, TypeError) as exc:
+            # GraphQL answers an error with HTTP 200, `errors` and no data.
+            raise PostMergeError("GitHub returned no review threads") from exc
+        for thread in nodes:
+            first = next(iter(thread["comments"]["nodes"]), {})
+            if not thread["isResolved"] and first.get("authorAssociation") in REVIEWERS:
+                yield f"{thread['path']}:{thread['line'] or 'outdated'}"
+        if not page["hasNextPage"]:
+            return
+        after = page["endCursor"]
+
+
+def _no_open_thread(number, repository, api):
+    """A finding that a person left on the pull request is settled before it merges.
+
+    The Claude review and the checks can all pass while it is open: pull request 513 of
+    ai-architect-mcp-spec merged that way, and its four findings became issues. Whoever
+    settles a finding resolves its thread.
+    """
+    found = list(_open_threads(number, repository, api))
+    require(not found, f"merge held: {len(found)} open review thread(s): " + ", ".join(found))
+
+
 # The ci.json key that names the files a low-risk dependency update may touch
 # (ADR-1126): the manifests and locks of the ecosystems the repository
 # declares in .github/dependabot.yml. The names differ per repository, so

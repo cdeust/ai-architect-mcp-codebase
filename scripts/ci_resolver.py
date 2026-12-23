@@ -19,7 +19,7 @@ import re
 import sys
 
 from ci_github import GitHub, PostMergeError, full_sha, require
-from ci_merge_policy import _documentation_only, _is_low_risk, _review_approves
+from ci_merge_policy import _documentation_only, _is_low_risk, _no_open_thread, _review_approves
 
 
 def _validate_run(run, repository):
@@ -252,7 +252,8 @@ def _has_push_pipeline(repository, sha, api):
     return any(_push_covers_commit(push, sha) for push in pushes)
 
 
-def _merge_open_pr(pr, merge_path, head, api, repository):
+def _open_for_merge(pr):
+    """Neither the state of the pull request nor a person's word on it holds the merge."""
     require(
         pr.get("state") == "open" and pr.get("draft") is False,
         "PR is closed or draft",
@@ -265,10 +266,15 @@ def _merge_open_pr(pr, merge_path, head, api, repository):
         ),
         "PR label holds merge",
     )
+
+
+def _merge_open_pr(pr, merge_path, head, api, repository):
+    _open_for_merge(pr)
     if _is_low_risk(pr, repository, api):
         print("post-merge: low-risk dependency update, no review required")
     else:
         _review_approves(pr["number"], head, repository, api)
+    _no_open_thread(pr["number"], repository, api)
     result = api.request(
         "PUT",
         merge_path,
@@ -337,6 +343,15 @@ def resolve(event, repository: str, api: GitHub):
 WAITING = ("merge held:", "PR head advanced after testing")
 
 
+def _notice(title, message):
+    """A workflow command on one line: a path in the message can hold a line break.
+
+    source: https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts (escapeData)
+    """
+    data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::notice title={title}::{data}")
+
+
 def main():
     try:
         require(
@@ -361,7 +376,7 @@ def main():
     except PostMergeError as exc:
         if str(exc).startswith(WAITING):
             # No output is written: no downstream job runs, the run is green.
-            print(f"::notice title=Merge not made::{exc}")
+            _notice("Merge not made", str(exc))
             return 0
         print(f"post-merge: {exc}", file=sys.stderr)
         return 1

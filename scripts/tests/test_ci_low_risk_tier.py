@@ -66,6 +66,9 @@ class FakeApi:
         if (method, path) == ("GET", f"/repos/{REPO}/contents/ci.json"):
             content = json.dumps({"low_risk_files": LISTED}).encode()
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
+        if path == "/graphql":
+            threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
         self.puts.append((method, path, body))
         return {"merged": True, "sha": "c" * 40}
 

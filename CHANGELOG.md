@@ -36,6 +36,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An open finding of a person holds the merge.** The resolver merged a pull request as soon as the Claude review and the checks passed, whatever a reviewer had left open. A review thread that the owner, a member or a collaborator opened and nobody resolved now holds it, and the notice says where each one is.
+- **A merge closes every issue that the pull request names.** Above 50 linked issues the job failed and closed none.
 - **An imported graph artifact is refused when its manifest names a file that its graph does not hold.** Such a manifest could present files as indexed that nobody had read. `bootstrap_skipped` gives the reason.
 - **`lsp_resolve` ends when the language server stops saying something new about its loading.** Any frame, a log line included, used to extend the wait, so a server that logs could hold it without an end.
 - **One file past what the parser reads no longer turns off the import resolution of the whole repository**, for Python and for TypeScript. The file alone is a gap.

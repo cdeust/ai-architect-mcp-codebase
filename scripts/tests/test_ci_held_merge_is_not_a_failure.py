@@ -70,7 +70,15 @@ class HeldMergeTests(unittest.TestCase):
         for reason in WAITS:
             self.assertIn(f'"{reason}"', source)
         held = set(re.findall(r'"(merge held: [^"]+)"', source))
-        self.assertEqual(held, {r for r in WAITS if r.startswith("merge held:")})
+        # The one reason that quotes what holds the merge: where the open threads are.
+        quoted = {"merge held: {len(found)} open review thread(s): "}
+        self.assertEqual(held - quoted, {r for r in WAITS if r.startswith("merge held:")})
+        self.assertLessEqual(quoted, held)
+
+    def test_a_path_in_the_reason_cannot_start_a_workflow_command(self):
+        code, out, _, _ = run_main("merge held: 1 open review thread(s): a%\n::add-mask::b:3")
+        self.assertEqual((code, out.count("\n")), (0, 1))
+        self.assertIn("a%25%0A::add-mask::b:3", out)
 
     def test_any_other_refusal_still_fails(self):
         for reason in (
