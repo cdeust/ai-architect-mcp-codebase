@@ -85,8 +85,8 @@ LOCK = "ab1270dbaae4da1f22824b4839c695249dbcfb6f3d77c4f28d18bc62d2ae35f2"
 # was read as this one was. No second file can stand for the one that is read here: Rattle refuses two for one module
 # ("two files define", compiler/antt-facade/src/project.rs), and a crate with the name of one of its own
 # (bazel/proofs.bzl).
-# source: sha256sum rattle/complexity/proofs/Guarantee.antt, once its ` Rattle.complexity.` is ` Rattle.<program>.`, the
-# name of no crate. The 26 programs have the same.
+# source: sha256sum rattle/verify_verdict/proofs/Guarantee.antt, once its ` Rattle.verify_verdict.` is
+# ` Rattle.<program>.`, the name of no crate. Every program has the same.
 CLAIMS = ("2533e9f1f0e0983c820826b876b1d909b0495b79053f2b3bcb55db7797212a9c",)
 # What that claim calls printing. source: sha256sum rattle/decision_table/specs/Lib.antt
 PRINTING = "2caaf4e65612b9a64a852f5d078e05462320321f5b941081841d1136f1ae776c"

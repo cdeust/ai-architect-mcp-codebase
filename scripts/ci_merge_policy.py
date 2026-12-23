@@ -238,7 +238,7 @@ def proved_together(run, repository, api):
 # (ADR-1126): the manifests and locks of the ecosystems the repository
 # declares in .github/dependabot.yml. The names differ per repository, so
 # they live in ci.json and not in this file (ADR-1131).
-# source: the contract step's validator below, LOW_RISK_KEY.
+# source: LOW_RISK_KEY of the contract step's validator in .github/workflows/pipeline.yml.
 LOW_RISK_KEY = "low_risk_files"
 DEPENDABOT = ("dependabot[bot]", "Bot")
 LOW = "low"
@@ -358,7 +358,7 @@ def _touched(rows):
 
 
 # The ci.json key that names the documentation paths (ADR-1133).
-# source: the contract step's validator below, DOCS_KEY.
+# source: DOCS_KEY of the contract step's validator in .github/workflows/pipeline.yml.
 DOCS_KEY = "docs_paths"
 # source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
 FILES_LISTED_AT_MOST = 3000

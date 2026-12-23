@@ -297,7 +297,9 @@ def _confirm_pr_merge(pr_path, original_pr, sha, api):
     # https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
     repository = original_pr["base"]["repo"]["full_name"]
     pr = api.request("GET", pr_path)
-    _pr_identity(pr, repository, original_pr["head"]["sha"])
+    # The merge is made: another head is no reason to wait for its run, as _pr_identity says of one that is open.
+    identity = decide("tested_run", "identity", **_identity(pr, repository, original_pr["head"]["sha"]))
+    require(identity == PASS, "PR after the merge is not the one that was tested")
     receipt = decide(
         "after_merge",
         "confirmation",

@@ -1,6 +1,7 @@
 # ADR-0062: every fact behind the verdict comes from a proof
 
-**Status:** Accepted
+**Status:** Accepted. The gate, points 1 to 3 and 7 to 18, came to `main` first and by itself, so that what it covers
+was proved before its delivery. Points 4 to 6 came with the programs of the server.
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `rattle/surface.json`; `src/decisions/`; `scripts/ci_rattle.sh`;

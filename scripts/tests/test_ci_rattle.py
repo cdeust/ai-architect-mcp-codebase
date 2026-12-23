@@ -254,7 +254,8 @@ class ProofScriptTests(unittest.TestCase):
         names = {path.relative_to(ROOT).as_posix(): path for path in paths}
         # What a developer's Bazel left there.
         files = {name: path.read_bytes() for name, path in names.items() if not name.startswith("rattle/bazel-")}
-        self.assertGreater(len(files), 100)
+        programs = {name.split("/")[1] for name in files if name.endswith("/src/main.rt")}
+        self.assertEqual(programs, {path.stem for path in ROOT.glob("s*/decisions/*.tsv")})
         files |= {PINS: (ROOT / PINS).read_bytes()}
         for fact in (proof_inputs.builds, proof_inputs.toolchain, proof_inputs.modules, proof_inputs.claims):
             with self.subTest(fact.__name__):

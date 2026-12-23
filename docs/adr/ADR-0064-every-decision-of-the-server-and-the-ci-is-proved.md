@@ -1,6 +1,7 @@
 # ADR-0064: every decision of the server and of the CI is proved before it is delivered
 
-**Status:** Accepted
+**Status:** Accepted. The decisions of the CI that the gate of ADR-0062 and the merge take came to `main` with that
+gate; the others came after it.
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_decisions.py`; `scripts/ci_steps.py`;

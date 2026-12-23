@@ -80,8 +80,8 @@ Exit 0 of the bench requires aggregate ≥0.85 and every language ≥0.75. The r
   `src/decisions/*.tsv`, the CI from `scripts/decisions/*.tsv`, and each file is what a program
   of `rattle/` prints. To change a rule, change its specification, its code and its theorems
   there, then commit the new output. Never edit a table, and never answer in a caller what a
-  table answers. A new decision needs its program, with a change in each of the first three
-  patches of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
+  table answers. A new decision needs its program, with a change in each of the patches `rule`, `meaning`
+  and `printing` of `rattle/weakened/`. ADR-0064 lists every decision, its facts and its answers.
 - `scripts/ci_rattle.sh` proves what is committed: commit first, and leave no other file under
   `rattle/` or in the two folders of tables. It is the job `proof` of the Pipeline
   (`rattle-proof.yml`), no part of `regression`. Only the schedule of `rattle-record.yml`, on
