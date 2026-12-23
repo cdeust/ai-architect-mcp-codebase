@@ -1,0 +1,85 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Printing
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Lists use before_pushed
+from Rattle.decision_table.crate.needs use
+    print-returns-goal, print-write_all-always-goal, push_rows-returns-clause-cells-goal,
+    push_rows-returns-clause-text-goal, push_table-returns-goal
+from Rattle.decision_table.crate.proofs.Printing use has_stopped, is_printed, is_printing
+from Rattle.decision_table.specs use rows, table
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
+from native.List use length, take
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.Bool use Bool, false, true
+from std.List use List, append-nil, append_assoc, ◌++◌, ◌∷◌, []
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- The lines of what is left to fill, once there is a cell left.
+rows_split : (name : List ℕ) (answer : List Bool → List ℕ) (cells : List Bool) (left : ℕ)
+    → (left ≡ 0 → ⊥)
+    → rows name answer cells left
+      ≡ rows name answer (cells ++ [ false ]) (left - 1)
+        ++ rows name answer (cells ++ [ true ]) (left - 1)
+rows_split _ _ _ zero nonzero = absurd (nonzero refl)
+rows_split name answer cells (suc left) _ =
+    let same : left ≡ suc left - 1 = omega in
+    λ i. rows name answer (cells ++ [ false ]) (same i)
+      ++ rows name answer (cells ++ [ true ]) (same i)
+
+length_pushed : (cells : List Bool) (cell : Bool) → length (cells ++ [ cell ]) ≡ length cells + 1
+length_pushed [] _ = refl
+length_pushed (_ ∷ rest) cell = omega (length_pushed rest cell)
+
+-- What a `pop` leaves of a list that a `push` had made.
+popped : {before pushed after : List Bool} {cell : Bool}
+    → pushed ≡ before ++ [ cell ]
+    → after ≡ take (length pushed - 1) pushed
+    → after ≡ before
+popped {before} {cell = cell} is_pushed is_after =
+    is_after ∙ ap (λ (it : List Bool). take (length it - 1) it) is_pushed
+    ∙ before_pushed before [ cell ] _ (omega (length_pushed before cell))
+
+pub push_rows-returns-clause-cells {𝓁} : push_rows-returns-clause-cells-goal {𝓁}
+push_rows-returns-clause-cells _ known =
+    let first = popped (known.push_rows.ensures.cells ∙ known.push-2.ensures.value) known.pop.ensures.rest in
+    popped (known.push_rows-2.ensures.cells ∙ known.push-3.ensures.value) known.pop-2.ensures.rest ∙ first
+
+pub push_rows-returns-clause-text {𝓁} : push_rows-returns-clause-text-goal {𝓁}
+push_rows-returns-clause-text generics known =
+    let name = generics.D-Decision.name in
+    let answer = generics.D-Decision.answer in
+    let left = known.args.left - 1 in
+    let before = known.args.cells.old in
+    let first = popped (known.push_rows.ensures.cells ∙ known.push-2.ensures.value) known.pop.ensures.rest in
+    let no = ap (λ it. rows name answer it left) known.push-2.ensures.value in
+    let is_yes = known.push-3.ensures.value ∙ ap (◌++ [ true ]) first in
+    let yes = ap (λ it. rows name answer it left) is_yes in
+    known.push_rows-2.ensures.text
+    ∙ (λ i. (known.push_rows.ensures.text ∙ ap (known.args.text.old ++◌) no) i ++ yes i)
+    ∙ append_assoc known.args.text.old _ _
+    ∙ ap (known.args.text.old ++◌) (sym (rows_split name answer before known.args.left known.if-left-eq0.is))
+
+pub print-write_all-always {𝓁} : print-write_all-always-goal {𝓁}
+print-write_all-always known = own_steps λ _ (_, writes). is_printing (rw known.requires.io at writes)
+
+pub print-returns {𝓁} : print-returns-goal {𝓁}
+print-returns known = elim known.match-write_all.branch [
+  | inl way ↦ record {
+    plain = tt;
+    io = inl (way.value-is, is_printed (rw (known.requires.io, way.in-Ok.is) at known.write_all.ensures.io));
+  }
+  | inr way ↦ record {
+    plain = tt;
+    io = inr (way.value-is, has_stopped (rw (known.requires.io, way.in-Err.is) at known.write_all.ensures.io));
+  }
+]
+
+pub push_table-returns {𝓁} : push_table-returns-goal {𝓁}
+unfolding table
+push_table-returns generics known = grind default_tactic
