@@ -8,26 +8,22 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ci_review_budget  # noqa: E402
+import ci_review_runs as runs  # noqa: E402
+
 FILE = "claude-review.yml"
 HEAD, OLD, OLDER = "a" * 40, "b" * 40, "c" * 40
 BRANCH = "feat/x"
-
-
-def load(name="ci_review_budget"):
-    spec = importlib.util.spec_from_file_location(name, ROOT / f"scripts/{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def pull(**changes):
@@ -89,7 +85,7 @@ class FakeGitHub:
 @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
 class BudgetTests(unittest.TestCase):
     def setUp(self):
-        self.ns = load()
+        self.ns = ci_review_budget
 
     def budget(self, github, file=FILE, run_id=99, attempt=1):
         return self.ns.budget(github, self.ns.Asked("o/r", file, HEAD, run_id, attempt))
@@ -256,7 +252,7 @@ class PullRequestTests(unittest.TestCase):
     """Which pull request a request speaks of: read from the API, by the head commit of the event alone."""
 
     def found(self, *pulls):
-        return load("ci_review_runs").pull_of(FakeGitHub(pulls), "o/r", HEAD)
+        return runs.pull_of(FakeGitHub(pulls), "o/r", HEAD)
 
     def test_the_one_open_pull_request_of_a_trusted_author(self):
         for association in ("OWNER", "MEMBER", "COLLABORATOR"):
@@ -281,7 +277,6 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(self.found(pull(number=8, author_association="NONE"), pull())["number"], 7)
 
     def test_a_head_that_is_no_commit_is_a_protocol_error(self):
-        runs = load("ci_review_runs")
         for head in ("", "main", HEAD + "\n", None):
             with self.subTest(head=head), self.assertRaises(runs.RunsError):
                 runs.pull_of(FakeGitHub(), "o/r", head)
@@ -290,7 +285,7 @@ class PullRequestTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
 class CommandTests(unittest.TestCase):
     def invoke(self, github):
-        ns = load()
+        ns = ci_review_budget
         with tempfile.TemporaryDirectory() as tmp:
             out_file = Path(tmp) / "out"
             env = {
@@ -331,7 +326,6 @@ class CommandTests(unittest.TestCase):
         self.assertIn("no open pull request", text)
 
     def test_the_output_file_must_sit_inside_the_runner_temp(self):
-        runs = load("ci_review_runs")
         with tempfile.TemporaryDirectory() as tmp:
             inside = {"RUNNER_TEMP": tmp, "GITHUB_OUTPUT": f"{tmp}/cmd/out"}
             self.assertEqual(runs.output_file(inside), os.path.realpath(inside["GITHUB_OUTPUT"]))

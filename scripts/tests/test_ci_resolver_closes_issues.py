@@ -21,7 +21,7 @@ REPO = "cdeust/ai-architect-mcp-codebase"
 def closer(responses):
     """The job's script, with `call` replaced by a recorder serving `responses`."""
     text = ENGINE.read_text(encoding="utf-8")
-    source = text.split("python3 - <<'CLOSE'\n", 1)[1].split("\n          CLOSE", 1)[0]
+    source = text.split("python3 -I - <<'CLOSE'\n", 1)[1].split("\n          CLOSE", 1)[0]
     namespace = {"__name__": "close_issues_test"}
     exec(compile(textwrap.dedent(source), "close_issues", "exec"), namespace)
     calls = []

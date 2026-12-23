@@ -27,31 +27,17 @@ Only the standard library.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
 import re
-import sys
 from collections.abc import Callable
 from functools import cache
-from pathlib import Path
 from typing import Any, NamedTuple
 
-
-def _beside(name: str) -> Any:
-    """A file beside this one, loaded by its path; the one that is loaded already, when it is, so that both speak of
-    the same exceptions."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-decisions = _beside("ci_review_decisions")
-git_module = _beside("ci_review_git")
-shown_module = _beside("ci_review_shown")
-earlier_module = _beside("ci_review_earlier")
+import ci_review_decisions as decisions
+import ci_review_earlier as earlier_module
+import ci_review_git as git_module
+import ci_review_shown as shown_module
 
 Gh = Callable[[list[str]], bytes]
 SHA = re.compile(r"[0-9a-f]{40}")

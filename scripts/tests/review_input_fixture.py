@@ -7,7 +7,7 @@ so a filter that reads a field that is not there is seen.
 
 from contextlib import redirect_stdout
 from pathlib import Path
-import importlib.util
+from importlib import import_module
 import io
 import json
 import os
@@ -20,17 +20,14 @@ import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 REPO = "o/r"
 PR = 7
 REVIEW_RUN = 41  # the run of the review before, where a test has one only
 
 
 def load(name="ci_review_input"):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    return import_module(name)
 
 
 def jq(expression, document):

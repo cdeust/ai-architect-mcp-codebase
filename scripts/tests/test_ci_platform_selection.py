@@ -119,7 +119,7 @@ class SelectionTests(unittest.TestCase):
             output = Path(root, "out")
             env = {"EVENT_NAME": "push", "GITHUB_OUTPUT": str(output)}
             with mock.patch.dict(os.environ, env):
-                self.assertEqual(ci_platforms.main([root]), 0)
+                self.assertEqual(ci_platforms.main(root), 0)
             self.assertEqual(output.read_text(), f"platforms={json.dumps(ALL)}\n")
 
 
@@ -220,7 +220,7 @@ class ResolverTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def test_the_selection_and_the_resolver_ask_one_rule(self):
         text = (WORKFLOWS / "pipeline.yml").read_text()
-        self.assertIn('run: python3 -I scripts/ci_platforms.py "$GITHUB_WORKSPACE"\n', text)
+        self.assertIn('run: python3 -I scripts/ci_start.py scripts/ci_platforms.py "$GITHUB_WORKSPACE"\n', text)
         self.assertIs(ci_platforms.linux_is_enough, ci_merge_policy.linux_is_enough)
 
     def test_the_checkout_that_the_selection_reads_has_the_parents_of_the_tested_commit(self):

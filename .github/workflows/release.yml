@@ -78,7 +78,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          VERSION=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
+          VERSION=$(python3 -I -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
             || { echo "plugin version $VERSION is not stable SemVer" >&2; exit 1; }
           if [ "$TAG" = "v$VERSION" ]; then
@@ -529,7 +529,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          MANIFEST_VERSION=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
+          MANIFEST_VERSION=$(python3 -I -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
           [[ "$MANIFEST_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
             || { echo "plugin version $MANIFEST_VERSION is not stable SemVer" >&2; exit 1; }
           if [ "$TAG" = "v$MANIFEST_VERSION" ]; then
@@ -604,7 +604,7 @@ jobs:
           ACTUAL=$(gh release view "$TAG" --repo "$REPOSITORY" --json assets \
             --jq '.assets[].name' | sort)
           test "$ACTUAL" = "$EXPECTED"
-          CHECKSUMS=$(python3 -c 'import glob,json; print(json.dumps({line.split()[1].lstrip("*"): line.split()[0] for path in glob.glob("*.sha256") for line in open(path)}))')
+          CHECKSUMS=$(python3 -I -c 'import glob,json; print(json.dumps({line.split()[1].lstrip("*"): line.split()[0] for path in glob.glob("*.sha256") for line in open(path)}))')
           echo "checksums=$CHECKSUMS" >> "$GITHUB_OUTPUT"
           INVENTORY_SHA=$(printf '%s\n' "$EXPECTED" | sha256sum | awk '{print $1}')
           echo "inventory_sha=$INVENTORY_SHA" >> "$GITHUB_OUTPUT"
@@ -640,7 +640,7 @@ jobs:
             curl --fail --location --silent --show-error \
               --connect-timeout 5 --max-time 120 --retry 5 --retry-all-errors \
               "$BASE/$ASSET" -o "$ASSET"
-            EXPECTED_SHA=$(python3 -c 'import json,os,sys; print(json.loads(os.environ["VERIFIED_CHECKSUMS"])[sys.argv[1]])' "$ASSET")
+            EXPECTED_SHA=$(python3 -I -c 'import json,os,sys; print(json.loads(os.environ["VERIFIED_CHECKSUMS"])[sys.argv[1]])' "$ASSET")
             ACTUAL_SHA=$(sha256sum "$ASSET" | awk '{print $1}')
             test "$ACTUAL_SHA" = "$EXPECTED_SHA"
             curl --fail --location --silent --show-error \
@@ -733,11 +733,11 @@ jobs:
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
           set -euo pipefail
-          VERSION=$(python3 -c "import json; print(json.load(open('server.json'))['version'])")
-          PKG_VERSION=$(python3 -c "import json; print(json.load(open('server.json'))['packages'][0]['version'])")
+          VERSION=$(python3 -I -c "import json; print(json.load(open('server.json'))['version'])")
+          PKG_VERSION=$(python3 -I -c "import json; print(json.load(open('server.json'))['packages'][0]['version'])")
           [ "$TAG" = "v$VERSION" ] || { echo "::error::server.json version $VERSION does not match tag $TAG" >&2; exit 1; }
           [ "$VERSION" = "$PKG_VERSION" ] || { echo "::error::server.json top-level version $VERSION != packages[0].version $PKG_VERSION" >&2; exit 1; }
-          IDENTIFIER=$(python3 -c "import json; print(json.load(open('server.json'))['packages'][0]['identifier'])")
+          IDENTIFIER=$(python3 -I -c "import json; print(json.load(open('server.json'))['packages'][0]['identifier'])")
           case "$IDENTIFIER" in
             *"/releases/download/$TAG/"*) : ;;
             *) echo "::error::server.json packages[0].identifier ($IDENTIFIER) does not reference tag $TAG" >&2; exit 1 ;;
@@ -795,7 +795,7 @@ jobs:
           DIGEST: ${{ steps.mcpb.outputs.digest }}
         run: |
           set -euo pipefail
-          python3 -c "import json, os; d = json.load(open('server.json')); d['packages'][0]['fileSha256'] = os.environ['DIGEST']; json.dump(d, open('server.runtime.json', 'w'), indent=2)"
+          python3 -I -c "import json, os; d = json.load(open('server.json')); d['packages'][0]['fileSha256'] = os.environ['DIGEST']; json.dump(d, open('server.runtime.json', 'w'), indent=2)"
           cat server.runtime.json
 
       # No secret: the OIDC pattern this job uses has no PyPI-Trusted-
@@ -830,7 +830,7 @@ jobs:
           # GitHub runs this with `bash -e`; -e stays on, and every command that
           # may fail below is handled (`||`, an `if`, or a python that catches).
           set -uo pipefail
-          VERSION=$(python3 -c "import json; print(json.load(open('server.runtime.json'))['version'])")
+          VERSION=$(python3 -I -c "import json; print(json.load(open('server.runtime.json'))['version'])")
           if [ -z "$VERSION" ]; then
             echo "::error::cannot read the published version from server.runtime.json, so nothing can be verified"
             exit 1
@@ -863,7 +863,7 @@ jobs:
             STATUS=$(curl -sL --max-time 20 -o "$BODY" -w '%{http_code}' "$URL") || STATUS="curl-failed"
             ACTUAL=""
             if [ "$STATUS" = "200" ]; then
-              ACTUAL=$(python3 -c "$LATEST_PY" "$BODY")
+              ACTUAL=$(python3 -I -c "$LATEST_PY" "$BODY")
             fi
             echo "attempt ${attempt}/${ATTEMPTS} at ${SECONDS}s: HTTP ${STATUS}, registry reports latest '${ACTUAL:-none}' (expected ${VERSION})"
             if [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$VERSION" ]; then

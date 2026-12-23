@@ -4,11 +4,14 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 import json
-import runpy
+import os
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ci_review_answer  # noqa: E402
 
 
 class AnswerTests(unittest.TestCase):
@@ -18,8 +21,8 @@ class AnswerTests(unittest.TestCase):
             session, output, printed = Path(tmp) / "session.json", Path(tmp) / "output", StringIO()
             session.write_text(json.dumps(list(messages)))
             env = {"EXECUTION_FILE": str(session), "RUNNER_TEMP": tmp, "GITHUB_OUTPUT": str(output), "PART": part}
-            with redirect_stdout(printed):
-                runpy.run_path(str(ROOT / ".github/claude/answer.py"), run_name="answer_test")["main"](env)
+            with mock.patch.dict(os.environ, env), redirect_stdout(printed):
+                ci_review_answer.main()
             said = output.read_text() if output.exists() else ""
             kept = {file.name: json.loads(file.read_text()) for file in Path(tmp).glob("model-answer/*")}
             self.assertEqual(said, f"file={tmp}/model-answer/{part}.json\n" if kept else "")

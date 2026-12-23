@@ -49,7 +49,6 @@ https://docs.github.com/en/rest/commits/commits#compare-two-commits
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -59,23 +58,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-
-def _beside(name: str) -> Any:
-    """Python runs this file with -I, which keeps its directory off the import path: a file beside it is loaded by
-    its path, once for all that ask for it."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-decisions = _beside("ci_review_decisions")
-runs_module = _beside("ci_review_runs")
-git_module = _beside("ci_review_git")
-shown_module = _beside("ci_review_shown")
-parts_module = _beside("ci_review_parts")
-later_module = _beside("ci_review_later")
+import ci_review_decisions as decisions
+import ci_review_git as git_module
+import ci_review_later as later_module
+import ci_review_parts as parts_module
+import ci_review_runs as runs_module
+import ci_review_shown as shown_module
 
 Failed, Git = git_module.Failed, git_module.Git
 controls, on_a_line = shown_module.controls, shown_module.on_a_line

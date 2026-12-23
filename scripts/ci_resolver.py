@@ -19,8 +19,6 @@ import re
 import sys
 import tempfile
 
-# `python3 -I` leaves this folder out. After the standard library, no file of it can stand for a module of Python.
-sys.path.append(str(Path(__file__).resolve().parent))
 from ci_decisions import decide
 from ci_git import Git
 from ci_github import GitHub, PostMergeError, full_sha, require

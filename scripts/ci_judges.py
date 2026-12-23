@@ -17,7 +17,6 @@ from ci_merge_policy import DOCS_KEY, LOW_RISK_KEY
 # folder of the same name, or a compiled file, before the script. scripts/tests/test_ci_judges.py finds the files in the
 # workflows and in the programs that they start, and fails when one is not held.
 JUDGES = (
-    ".github/claude/",
     ".github/claude-review/",
     ".github/claude-security-review/",
     ".github/workflows/claude-",
@@ -43,6 +42,7 @@ JUDGES = (
     "scripts/ci_rattle.sh",
     "scripts/ci_resolver",
     "scripts/ci_review_",
+    "scripts/ci_start",
     "scripts/ci_steps",
     "scripts/decisions/",
     "scripts/lib/pinned-fetch.sh",

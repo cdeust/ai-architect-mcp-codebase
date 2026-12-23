@@ -10,7 +10,6 @@ from pathlib import Path
 import copy
 import json
 import random
-import runpy
 import shutil
 import sys
 import tempfile
@@ -19,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_input_fixture as fixture  # noqa: E402
+import ci_review_publish as publisher  # noqa: E402
 import test_ci_review_budget as github  # noqa: E402
 
 HEAD = "a" * 40
@@ -72,7 +72,6 @@ class History:
 class HistoryCase(unittest.TestCase):
     def setUp(self):
         self.later = fixture.load("ci_review_later")
-        self.publisher = runpy.run_path(str(fixture.ROOT / ".github/claude-review/publish.py"), run_name="publish_history")
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.result = Path(scratch.name) / "result.json"
@@ -96,17 +95,18 @@ class HistoryCase(unittest.TestCase):
         handed = {
             "1": answer, "earlier": [{**one, "part": 1} for one in before.blockers], "reviews": before.named(), "files": [],
         }
-        self.publisher["shared"].handed = lambda file: json.dumps(handed[file.stem])
         env = {
             "ANSWERS": "answers", "PARTS": "[]" if answer == BARRED else "[1]", "HEAD_SHA": HEAD, "INPUT_COMPLETE": "true",
             "INPUT_CUT": "", "INPUT_REFUSED": json.dumps(answer == BARRED), "RESULT": str(self.result),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
-        try:
-            review = self.publisher["review_of"](env)
-        except self.publisher["Refused"]:
-            review = None
-        if self.publisher["keep"](review, env, posted=posted):
+        with mock.patch.object(publisher.shared, "handed", lambda file: json.dumps(handed[file.stem])):
+            try:
+                review = publisher.review_of(env)
+            except publisher.Refused:
+                review = None
+            kept = publisher.keep(review, env, posted=posted)
+        if kept:
             result = json.loads(self.result.read_text())
             self.assertTrue(self.later.earlier_module.valid(result, HEAD))
             history.results[run, history.attempts[run]] = result
@@ -196,7 +196,7 @@ class StartedAgainTests(fixture.InputCase):
         """The titles of the Blockers given to a review of `head`, after runs that did these jobs and kept these."""
         runs = [github.run(number, self.reviewed, run_attempt=len(did)) for number, did in jobs.items()]
         pull = github.pull(head={"sha": head, "ref": github.BRANCH, "repo": {"full_name": "o/r"}})
-        ns = github.load()
+        ns = fixture.load("ci_review_budget")
         out = ns.budget(github.FakeGitHub([pull], runs, jobs), ns.Asked("o/r", github.FILE, head, 99, 1))
         gh = fixture.FakeGh(self.origin, self.start, head)
         gh.kept = kept

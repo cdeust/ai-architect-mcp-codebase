@@ -6,12 +6,12 @@ and no secret but the job's token, from the files of the default branch's commit
 each session returns JSON (`--json-schema`), which is untrusted, since a prompt injected by the diff can shape it. This
 script
 
-  - checks it against review.schema.json (beside this file), with the checker of the security review's publisher;
+  - checks it against .github/claude-review/review.schema.json, with the checker of scripts/ci_review_security.py;
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
   - refuses an answer that holds the shape of a credential;
   - writes the result of the review, for the next one, to RESULT (scripts/ci_review_earlier.py), whatever became of the
-    answers, unless no session was asked: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known, and so
-    do the earlier reviews whose result is lost, which nobody was told of;
+    answers, unless no session was asked: when they are refused, or when GitHub refuses the comment, the Blockers that
+    are open stay known, and so do the earlier reviews whose result is lost, which nobody was told of;
   - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT.
 
 The review of a pull request is the sum of those of its parts (scripts/ci_review_parts.py): every Blocker and every
@@ -25,19 +25,20 @@ no review lost its result, and nothing else lets an `approve` through.
 The verdict the merge resolver reads is not this comment: it is the step of the workflow that GitHub marks in success
 for the value written here (`Verdict approve`, `Verdict block`).
 
-  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (.github/claude/answer.py), with two files of the writer of the input: `earlier.json`, the
+  ci_review_publish.py post
+                       reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (scripts/ci_review_answer.py), with two files of the writer of the input: `earlier.json`, the
                        Blockers left open by the reviews before, `reviews.json`, which of those this one answers for and
                        which are lost, and `files.json`, what the sessions were shown of each file; then PR, HEAD_SHA,
-                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY. An answer refused, or a part without one, posts a fixed notice and gives no
-                       verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY. An answer refused,
+                       or a part without one, posts a fixed notice and gives no verdict; exit 0, 2 when PR is not a
+                       number (nothing posted), or 3 when gh fails (no verdict)
 
 Adapted from cdeust/architect-os .github/claude-review/publish.py. Only the standard library.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -45,21 +46,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
+import ci_review_decisions as decisions
+import ci_review_security as shared
 
-
-def _load(name: str, path: Path) -> Any:
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = json.loads((ROOT / ".github/claude-review/review.schema.json").read_text(encoding="utf-8"))
 # One checker of a schema, one code span and one way to post for the two publishers.
-shared = _load("security_publish", HERE.parent / "claude-security-review" / "publish.py")
-decisions = _load("ci_review_decisions", HERE.parent.parent / "scripts" / "ci_review_decisions.py")
-
-SCHEMA = json.loads((HERE / "review.schema.json").read_text(encoding="utf-8"))
 Refused = shared.Refused
 span = shared.span
 TITLE = "### Claude review\n\n"
@@ -295,9 +287,9 @@ def publish(env) -> int:
     return code
 
 
-def main(argv: list[str]) -> int:
-    if argv != ["post"]:
-        sys.stderr.write("usage: publish.py post\n")
+def main(*arguments: str) -> int:
+    if arguments != ("post",):
+        sys.stderr.write("usage: ci_review_publish.py post\n")
         return 2
     if not os.environ.get("PR", "").isdigit():
         shared.summary("The review was not posted: PR is not a number.")
@@ -306,4 +298,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(*sys.argv[1:]))

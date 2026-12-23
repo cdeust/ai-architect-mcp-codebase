@@ -12,20 +12,19 @@ last one to `model-answer/<PART>.json` in RUNNER_TEMP, for the part of the pull 
 out, with a warning, since an artifact of a public repository is public: the next job then finds no answer, and says
 so. What is wrong with the answer is said in fixed text, never with a byte of it.
 
-Taken from cdeust/architect-os .github/claude/answer.py. What differs: the shapes of a credential are those of the
-security review's publisher, the one this repository has. Only the standard library: the job installs nothing.
+Taken from cdeust/architect-os .github/claude/answer.py. What differs: the shapes of a credential are those of
+scripts/ci_review_security.py. Only the standard library: the job installs nothing.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import runpy
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-shared = runpy.run_path(str(Path(__file__).resolve().parent.parent / "claude-security-review" / "publish.py"))
+from ci_review_security import CREDENTIAL, visible
 
 
 def strings(value: Any) -> Iterator[str]:
@@ -43,10 +42,11 @@ def strings(value: Any) -> Iterator[str]:
 
 
 def holds_a_credential(answer: Any) -> bool:
-    return any(shared["CREDENTIAL"].search(shared["visible"](text)) for text in strings(answer))
+    return any(CREDENTIAL.search(visible(text)) for text in strings(answer))
 
 
-def main(env: dict[str, str]) -> None:
+def main() -> None:
+    env = os.environ
     messages = json.loads(Path(env["EXECUTION_FILE"]).read_text(encoding="utf-8"))
     given = [message["structured_output"] for message in messages if "structured_output" in message]
     if not given:
@@ -63,4 +63,4 @@ def main(env: dict[str, str]) -> None:
 
 
 if __name__ == "__main__":
-    main(dict(os.environ))
+    main()

@@ -26,25 +26,11 @@ https://github.com/git/git/blob/v2.43.0/xdiff-interface.c, buffer_is_binary: a N
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
-from pathlib import Path
 from typing import Any, NamedTuple
 
-
-def _beside(name: str) -> Any:
-    """A file beside this one, loaded by its path; the one that is loaded already, when it is, so that both speak of
-    the same exceptions."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-decisions = _beside("ci_review_decisions")
-git_module = _beside("ci_review_git")
+import ci_review_decisions as decisions
+import ci_review_git as git_module
 
 # The characters that start a terminal control: ESC, and the C1 controls U+0080 to U+009F, the one-character forms
 # of ESC Fe (CSI U+009B, OSC U+009D, DCS U+0090, ...), which a terminal may act on too.

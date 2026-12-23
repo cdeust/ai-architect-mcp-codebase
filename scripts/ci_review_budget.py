@@ -29,25 +29,13 @@ https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-r
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import sys
-from pathlib import Path
 from typing import Any, NamedTuple
 
-
-def _beside(name: str) -> Any:
-    """Python runs this file with -I, which keeps its directory off the import path: a file beside it is loaded by
-    its path."""
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-runs_module = _beside("ci_review_runs")
-decisions = _beside("ci_review_decisions")
+import ci_review_decisions as decisions
+import ci_review_runs as runs_module
 
 Record = dict[str, Any]
 REVIEWS = runs_module.REVIEWS

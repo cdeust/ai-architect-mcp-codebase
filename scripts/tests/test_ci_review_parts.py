@@ -2,21 +2,17 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-import importlib.util
 import json
 import re
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ci_review_parts  # noqa: E402
+
 HUNK = re.compile(rb"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-
-
-def load():
-    spec = importlib.util.spec_from_file_location("parts", ROOT / "scripts/ci_review_parts.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def section(path, *hunks):
@@ -41,7 +37,7 @@ def numbered(piece):
 
 class PartsTests(unittest.TestCase):
     def setUp(self):
-        self.ns = load()
+        self.ns = ci_review_parts
 
     def test_twelve_hundred_files_are_each_in_one_part(self):
         body = b"@@ -0,0 +1,40 @@\n" + b"+0123456789012345678901234567890123456789\n" * 40
@@ -74,7 +70,7 @@ class PartsTests(unittest.TestCase):
         self.assertEqual([line for piece in pieces for line in numbered(piece)], numbered(whole))
 
     def test_past_the_jobs_of_a_matrix_a_part_holds_more_and_the_diff_stays_whole(self):
-        self.ns.PART_BYTES = 200
+        self.enterContext(mock.patch.object(self.ns, "PART_BYTES", 200))
         files = [(f"f{number}", section(f"f{number}", b"@@ -0,0 +1 @@\n+x\n")) for number in range(1000)]
         parts = self.ns.parts_of(files)
         # source: https://docs.github.com/en/actions/reference/limits, 256 jobs for a matrix.
@@ -93,8 +89,8 @@ class PartsTests(unittest.TestCase):
 
 class TakeTests(unittest.TestCase):
     def test_a_session_is_given_its_part_and_no_other(self):
-        ns = load()
-        ns.PART_BYTES = 60
+        ns = ci_review_parts
+        self.enterContext(mock.patch.object(ns, "PART_BYTES", 60))
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             files = [(name, section(name, b"@@ -0,0 +1 @@\n+x\n")) for name in ("a", "b")]

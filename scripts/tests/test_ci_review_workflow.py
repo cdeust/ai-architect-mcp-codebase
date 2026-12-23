@@ -1,17 +1,17 @@
 """How the two Claude reviews are wired: run from the default branch, of a pull request of any size (ADR-0065)."""
 
 from pathlib import Path
-import importlib.util
 import json
 import re
-import subprocess
 import sys
-import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_review_runs  # noqa: E402
+
 WORKFLOWS = ROOT / ".github/workflows"
 # What reads the reviews for the resolver.
 GATE = ROOT / "scripts/ci_review_gate.py"
@@ -25,13 +25,6 @@ BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews", "filed", "answers"}
 INPUT_SAYS = {"base", "complete", "cut", "refused", "parts"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
-
-
-def runs_module():
-    spec = importlib.util.spec_from_file_location("runs", ROOT / "scripts/ci_review_runs.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def step(job, name):
@@ -99,7 +92,7 @@ class NamesTests(ReviewCase):
     """The names the scripts look for are those the workflows write."""
 
     def test_the_title_the_job_and_the_step_of_each_review(self):
-        runs = runs_module()
+        runs = ci_review_runs
         for file, _, workflow, model, name, *_ in self.each():
             said = runs.REVIEWS[file]
             title = workflow["run-name"].replace("${{ github.event.workflow_run.head_branch }}", "feat/x").replace(HEAD, "a" * 40)
@@ -113,7 +106,7 @@ class NamesTests(ReviewCase):
             budget = workflow["jobs"]["budget"]
             self.assertEqual(budget["permissions"], {"contents": "read", "actions": "read", "pull-requests": "read"})
             count = next(one for one in budget["steps"] if one.get("id") == "count")
-            self.assertEqual(count["run"], "python3 -I scripts/ci_review_budget.py")
+            self.assertEqual(count["run"], "python3 -I scripts/ci_start.py scripts/ci_review_budget.py")
             env = count["env"]
             self.assertEqual((env["REVIEW_FILE"], env["HEAD_SHA"]), (file, HEAD))
             asked = env["REQUEST_ID"], env["REQUEST_ATTEMPT"]
@@ -162,17 +155,6 @@ class NamesTests(ReviewCase):
             )
         self.assertIn('"Claude review verdict"', GATE.read_text())
         self.assertIn('f"Verdict {word}"', GATE.read_text())
-
-    def test_no_file_beside_the_resolver_takes_the_place_of_the_library(self):
-        with tempfile.TemporaryDirectory() as folder:
-            for script in (ROOT / "scripts").glob("*.py"):
-                (Path(folder) / script.name).write_bytes(script.read_bytes())
-            (Path(folder) / "json.py").write_text("raise SystemExit('json.py of the folder was read')\n")
-            done = subprocess.run(
-                [sys.executable, "-I", f"{folder}/ci_resolver.py"], capture_output=True, text=True, env={}
-            )
-        # It read its own modules and the library, and went on to the event, which this run does not have.
-        self.assertEqual(done.stderr, "post-merge: resolver requires workflow_run\n")
 
     def test_the_result_is_kept_under_the_name_the_next_review_reads(self):
         text = (ROOT / "scripts/ci_review_earlier.py").read_text()
@@ -267,7 +249,7 @@ class HandOverTests(ReviewCase):
         said = {"INPUT_COMPLETE": "complete", "INPUT_CUT": "cut", "INPUT_REFUSED": "refused", "PARTS": "parts"}
         for file, _, workflow, *_ in self.each():
             steps = workflow["jobs"]["publish"]["steps"]
-            env = next(one["env"] for one in steps if "publish.py post" in one.get("run", ""))
+            env = next(one["env"] for one in steps if "post" in one.get("run", ""))
             for name, output in said.items():
                 self.assertEqual(env[name], "${{ needs.input.outputs.%s }}" % output, (file, name))
 
@@ -287,7 +269,7 @@ class HandOverTests(ReviewCase):
             job = workflow["jobs"][model]
             self.assertNotIn("structured_output", text)
             keep = step(job, "Keep the answer of the session")
-            self.assertEqual(keep["run"], "python3 -I .github/claude/answer.py")
+            self.assertEqual(keep["run"], "python3 -I scripts/ci_start.py scripts/ci_review_answer.py")
             self.assertEqual(keep["env"]["EXECUTION_FILE"], "${{ steps.%s.outputs.execution_file }}" % step(job, name)["id"])
             given = step(job, "Hand the answer over")["with"]
             self.assertEqual(given["name"], prefix + "-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}")

@@ -13,7 +13,6 @@ from ci_decisions import TABLES, Undecided, decide, section_of  # noqa: E402
 
 PROGRAMS = sorted(path.stem for path in TABLES.glob("*.tsv"))
 # Whoever asks a table names its program and its section first.
-READERS = [*SCRIPTS.glob("*.py"), *ROOT.glob(".github/*/publish.py")]
 ASKS = {"decide", "step"}
 # The sections of this one are functions of ci_review_decisions.py, by the same names: a script asks by a call of one.
 FUNCTIONS = "pull_review"
@@ -27,7 +26,7 @@ def sections(program):
 def questions():
     """Every question of a script, as its place, what it asks, and the facts that it gives."""
     named = sections(FUNCTIONS)
-    for path in sorted(READERS):
+    for path in sorted(SCRIPTS.glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call):
                 continue

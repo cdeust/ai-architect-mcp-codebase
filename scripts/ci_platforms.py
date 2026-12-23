@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The systems the environment and install jobs of a run of the Pipeline are for (ADR-1133).
 
-    ci_platforms.py ROOT   write `platforms`, a JSON list of runners, to GITHUB_OUTPUT
+    ci_start.py ci_platforms.py ROOT   write `platforms`, a JSON list of runners, to GITHUB_OUTPUT
 
 A pull request whose every changed path lies under an entry of ci.json's `docs_paths` runs those two jobs on Linux
 alone. Any other event and any other change keeps the three systems, and so does a checkout of which git cannot say
@@ -22,8 +22,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-# `python3 -I` leaves this folder out. After the standard library, no file of it can stand for a module of Python.
-sys.path.append(str(Path(__file__).resolve().parent))
 from ci_git import CHANGED, paths_in
 from ci_merge_policy import linux_is_enough
 from ci_resolver import RUNNERS
@@ -50,10 +48,10 @@ def select(event, docs, changed):
     return RUNNERS, reason
 
 
-def main(argv):
-    document = json.loads((Path(argv[0]) / "ci.json").read_text(encoding="utf-8"))
+def main(root):
+    document = json.loads((Path(root) / "ci.json").read_text(encoding="utf-8"))
     docs = document.get("docs_paths", [])
-    systems, reason = select(os.environ["EVENT_NAME"], docs, lambda: changed_in(argv[0]))
+    systems, reason = select(os.environ["EVENT_NAME"], docs, lambda: changed_in(root))
     print(f"platforms: {', '.join(systems)} ({reason})")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write(f"platforms={json.dumps(systems)}\n")
@@ -61,4 +59,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(*sys.argv[1:]))

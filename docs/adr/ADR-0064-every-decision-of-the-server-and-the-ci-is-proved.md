@@ -58,10 +58,10 @@ by the script that the table names, and a test fails when one is asked by none.
 | `seen` | given_whole, lines_shown | `yes`, `no` | `ci_review_later.py` | — |
 | `display` | known_type, readable, removed | `shown`, `named`, `cut` | `ci_review_shown.py` | the first bytes, the name and the mode of a file |
 | `complete` | lists_agree, files_shown, controls_found | `yes`, `no` | `ci_review_input.py` | the files that git and GitHub list |
-| `verdict` | input_complete, results_known, all_answered, all_approve, blocker_open | `approve`, `block`, `none` | `.github/claude-review/publish.py` | what the sessions answered |
-| `explained` | approves, names_blocker, earlier_open | `yes`, `no` | `.github/claude-review/publish.py` | the answer about one part |
-| `resumable` | input_complete, all_answered, all_explained | `yes`, `no` | `.github/claude-review/publish.py` | — |
-| `loss_carried` | results_known, loss_said | `yes`, `no` | `.github/claude-review/publish.py` | — |
+| `verdict` | input_complete, results_known, all_answered, all_approve, blocker_open | `approve`, `block`, `none` | `scripts/ci_review_publish.py` | what the sessions answered |
+| `explained` | approves, names_blocker, earlier_open | `yes`, `no` | `scripts/ci_review_publish.py` | the answer about one part |
+| `resumable` | input_complete, all_answered, all_explained | `yes`, `no` | `scripts/ci_review_publish.py` | — |
+| `loss_carried` | results_known, loss_said | `yes`, `no` | `scripts/ci_review_publish.py` | — |
 | `leaves` | looked_for, left_before | `yes`, `no` | `ci_review_budget.py` | the artifacts of the attempts before |
 | `review_hold` `passed_over` | budget_skipped, budget_ended_well, input_skipped | `yes`, `no` | `ci_review_gate.py` | the jobs of an attempt |
 | `review_hold` | awaited, running, made, answered, same_base, approves, others_approve | `pass`, `hold_awaited`, `hold_running`, `hold_unmade`, `hold_unanswered`, `hold_moved`, `hold_blocked`, `hold_others` | `ci_review_gate.py` | the runs of the reviews, and the steps that GitHub writes of them |

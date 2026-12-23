@@ -3,7 +3,7 @@
 
 The reviewer has no shell and sees no comment, so it cannot know the Blockers of the review before it. The job that
 publishes a review keeps its result, whole, as the artifact `claude-review-result-<attempt>` of its run
-(.github/claude-review/publish.py); the next review reads it here. The run is one the budget found: a run of the
+(scripts/ci_review_publish.py); the next review reads it here. The run is one the budget found: a run of the
 default branch's file, bound to this pull request by its title, so no pull request writes what is read. Each attempt of
 a run has its own, and none is written over: what a later review was given stays what it was given.
 

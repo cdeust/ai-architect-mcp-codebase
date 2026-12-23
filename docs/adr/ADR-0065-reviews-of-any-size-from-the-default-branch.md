@@ -5,7 +5,7 @@
 **Decision-makers:** cdeust
 **Related:** `.github/workflows/claude-review-request.yml`, `claude-review.yml`,
 `claude-security-review.yml`, `pipeline-post-merge.yml`; `scripts/ci_review_*.py`;
-`.github/claude/answer.py`; `.github/claude-review/`; `.github/claude-security-review/`;
+`.github/claude-review/`; `.github/claude-security-review/`;
 ADR-0059 (a verdict read from a proved table); Cortex ADR-1119, ADR-1121, ADR-1127;
 architect-os `docs/design/journal/429.md`, where this design comes from.
 
@@ -43,9 +43,11 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part.
 4. **The sessions only read.** They have no shell, no web access and no token that writes.
-   They return JSON, which `.github/claude/answer.py` hands over as a file.
+   They return JSON, which `scripts/ci_review_answer.py` hands over as a file.
 5. **A job without a model publishes.** It sums the answers, posts as many comments as
-   needed, and ends with the step `Verdict approve` or `Verdict block`.
+   needed, and ends with the step `Verdict approve` or `Verdict block`. The programs of the reviews
+   are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
+   no new file answers for a module that they load (ADR-0062, point 22).
 6. **The resolver reads that step, and no comment.** It takes only a run of the default branch's
    file whose title names the branch and the head of the pull request. The last review of a head
    decides. A run started again is one more attempt of the same run, so what is read is each
@@ -263,14 +265,14 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | A loss nobody was told of | Run 1 loses its result; the answers of run 2 are refused; run 3 finds the result of run 2 and approves | The result of run 2 did not say what was lost. It names those runs now, and run 3 blocks, or takes their result when they give one again |
 | An image made a script | The last review saw `x.png` as an image, by its name. A push makes it a program, or changes one line and with it its type. What was pushed shows that one line, so the others count as read | What was pushed was asked whether it shows its lines, the review before it was not. `reading` has the fact `before_shown` too |
 | A file that counts as shown because it would be today | The scripts learn to show a kind of file between two reviews. The diff of the last review, made again, shows it, so what no session was given counts as read | The fact was worked out again instead of recorded. The result holds it now, for each file, with the versions compared |
-| A change of the judge merged by the resolver | `publish.py` loads `scripts/ci_review_decisions.py`. A pull request changes that table, the review approves, and the resolver merges it: every later verdict comes from the new table | Nothing said which files judge. `JUDGES` does, and a test finds them in the workflows |
+| A change of the judge merged by the resolver | The publisher loads `scripts/ci_review_decisions.py`. A pull request changes that table, the review approves, and the resolver merges it: every later verdict comes from the new table | Nothing said which files judge. `JUDGES` does, and a test finds them in the workflows |
 | The list of what merges without a review, widened | `ci.json` was not a judge. A pull request adds `main.rs` to `low_risk_files`, and the resolver merges it | The two keys the resolver reads are held by value |
 | Instructions in a folder | A new `src/CLAUDE.md` says to approve. Claude Code reads it when it reads that folder | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` are held in every folder |
 | A rule the judge is sent to | `CLAUDE.md` and the prompts send a session to `CONTRIBUTING.md` or `docs/ASSURANCE-CASE.md`, which nothing held | The test follows the documents the texts name |
 | An older approval | Run 1 approves; run 2, asked with the label, fails before its verdict; the resolver falls back to run 1 | The last run that was not passed over decides. Without a verdict, it holds |
 | An older approval, again | The first form of point 14 found only the runs that had filed themselves. Run 1 approves; run 2, asked with the label, gets no machine, or its budget fails: no artifact names it, and run 1 decided | The request of the head is what is waited for. A run that failed after it answered gives no verdict, and holds |
 | A verdict on another diff | The pull request goes to a branch that holds most of it after its budget was counted, is reviewed on what is left, then goes back to `main` | The writer of the input refuses another base, before and after. The verdict names the start of its diff |
-| A command in the name of a file | `.github/claude/a⏎::set-output …` is held, and its name is printed as two lines | Names are written as JSON, and no line end is left in a reason |
+| A command in the name of a file | `.github/claude-review/a⏎::set-output …` is held, and its name is printed as two lines | Names are written as JSON, and no line end is left in a reason |
 | A judge changed behind an old merge | The two histories above: the merge GitHub made shows no judge, the one it would make does | The merge is made at the tip of `main`, right before it is asked for |
 | A block passed over | Run 1 approves; run 2, asked with the label, blocks; the label is taken off and run 2 is started again: its budget finds a head already reviewed, and the resolver, which kept the last attempt of each job, passed over the whole run and fell back to run 1 | Each attempt is read. The one before still stands |
 | A review ordered by the birth of its run | Runs 1 and 2 approve a head; run 1 is started again and finds a Blocker; the next review started from run 2, the last created, and never heard of it | Ordered by when the model ran, then by no order at all: see the next one |

@@ -2,20 +2,22 @@
 """Publish the findings of the Claude security review on its pull request.
 
 Taken from cdeust/architect-os .github/claude-security-review/publish.py; only the document the header names and the
-notice of a review without any answer differ. The publisher of the other review (.github/claude-review/publish.py)
-loads this file for what the two share: the check of a schema, the code span, the comments and how they are posted.
+notice of a review without any answer differ. The publisher of the other review (scripts/ci_review_publish.py) loads
+this file for what the two share: the check of a schema, the code span, the comments and how they are posted.
 
 Runs in the job `publish` of .github/workflows/claude-security-review.yml, after the review, with no model and no
 secret but the job's token. The reviewer posts nothing itself: it returns JSON (`--json-schema`), which is untrusted,
-since a prompt injected by the diff can shape it. This script checks it against findings.schema.json (beside this
-file), neutralises what a reader could act on (an @mention, which an app such as Codex obeys whoever writes it; a
-line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each field is one code span on one line
-after a prefix), refuses an answer that holds the shape of a credential, and writes one comment, or as many as GitHub
-needs for the whole answer (ADR-0065).
+since a prompt injected by the diff can shape it. This script checks it against findings.schema.json (in
+.github/claude-security-review), neutralises what a reader could act on (an @mention, which an app such as Codex obeys
+whoever writes it; a line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each field is one code span
+on one line after a prefix), refuses an answer that holds the shape of a credential, and writes one comment, or as many
+as GitHub needs for the whole answer (ADR-0065).
 
-  publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
-  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (.github/claude/answer.py), then PR, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
+  ci_review_security.py render
+                       reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
+  ci_review_security.py post
+                       reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (scripts/ci_review_answer.py), then PR, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
                        GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose JSON is refused, or that
                        has none, is named, and the findings of the others are posted; when every one is refused, or
                        none was given, a fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is
@@ -36,7 +38,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-SCHEMA = Path(__file__).with_name("findings.schema.json")
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = ROOT / ".github/claude-security-review/findings.schema.json"
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
 COMMENT_MAX = 65_536
 HEADER = (
@@ -349,15 +352,15 @@ def post_one(body: str) -> int:
     return 0
 
 
-def main(argv: list[str]) -> int:
-    if argv == ["render"]:
+def main(*arguments: str) -> int:
+    if arguments == ("render",):
         try:
             sys.stdout.write(render(parse(sys.stdin.read())))
         except Refused as error:
             sys.stderr.write(f"refused: {error}\n")
             return 2
         return 0
-    if argv == ["post"]:
+    if arguments == ("post",):
         if not os.environ.get("PR", "").isdigit():
             summary("The findings were not posted: PR is not a number.")
             return 2
@@ -376,9 +379,9 @@ def main(argv: list[str]) -> int:
             summary(f"The review was not published: `{error}`.")
             return post(REFUSED)
         return post(*comments(text))
-    sys.stderr.write("usage: publish.py render | post\n")
+    sys.stderr.write("usage: ci_review_security.py render | post\n")
     return 2
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(*sys.argv[1:]))

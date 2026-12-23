@@ -159,7 +159,11 @@ def take(out: Path, part: str) -> None:
     shutil.rmtree(parts)
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "take":
+def main(*arguments: str) -> None:
+    if len(arguments) != 2 or arguments[0] != "take":
         raise SystemExit("usage: ci_review_parts.py take <part>")
-    take(Path("review-input"), sys.argv[2])
+    take(Path("review-input"), arguments[1])
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

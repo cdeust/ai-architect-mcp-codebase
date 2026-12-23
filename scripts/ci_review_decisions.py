@@ -13,10 +13,10 @@ said by the table alone.
   seen          whether the lines of one file are recorded as shown        (ci_review_later.py)
   display       what the diff shows of a file git takes for binary         (ci_review_shown.py)
   complete      whether the input is the whole pull request                (ci_review_input.py)
-  verdict       what the answers of the sessions say together              (.github/claude-review/publish.py)
-  explained     whether the answer about one part names what it blocks on  (.github/claude-review/publish.py)
-  resumable     whether the next review may start from this one            (.github/claude-review/publish.py)
-  loss_carried  whether the next review is told of a result that is lost   (.github/claude-review/publish.py)
+  verdict       what the answers of the sessions say together              (ci_review_publish.py)
+  explained     whether the answer about one part names what it blocks on  (ci_review_publish.py)
+  resumable     whether the next review may start from this one            (ci_review_publish.py)
+  loss_carried  whether the next review is told of a result that is lost   (ci_review_publish.py)
   leaves        whether a run leaves an artifact by which it is found      (ci_review_budget.py)
 
 Only the standard library.
@@ -24,13 +24,11 @@ Only the standard library.
 
 from __future__ import annotations
 
-import importlib.util
 import inspect
-import sys
 from collections.abc import Callable, Iterator
 from itertools import product
-from pathlib import Path
-from typing import Any
+
+from ci_decisions import decide
 
 REVIEW = "review"
 NO_PULL = "no pull request"
@@ -55,21 +53,8 @@ BLOCK = "block"
 NONE = "none"
 
 
-def _beside(name: str) -> Any:
-    """Python runs the callers of this file with -I, which keeps its directory off the import path: a file beside it is
-    loaded by its path, once for all that ask for it."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-_table = _beside("ci_decisions")
-
-
 def _says(name: str, **facts: bool) -> str:
-    return _table.decide("pull_review", name, **facts)
+    return decide("pull_review", name, **facts)
 
 
 def admission(*, pull_found: bool, budget_left: bool, asked_again: bool, head_reviewed: bool) -> str:

@@ -65,7 +65,7 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
           REQUEST_ID: ${{ github.event.workflow_run.id }}
           REQUEST_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: python3 -I scripts/ci_review_budget.py
+        run: python3 -I scripts/ci_start.py scripts/ci_review_budget.py
       # The next reader finds this run by the names of the artifacts it leaves, whatever the number of reviews of the
       # repository (scripts/ci_review_runs.py). Nothing reads what they hold.
       - name: File this run under the pull request it reviews
@@ -109,7 +109,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ needs.budget.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: python3 -I scripts/ci_review_input.py
+        run: python3 -I scripts/ci_start.py scripts/ci_review_input.py
       - name: Hand the input to the sessions
         id: input
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -184,7 +184,7 @@ jobs:
         id: part
         env:
           PART: ${{ matrix.part }}
-        run: python3 -I scripts/ci_review_parts.py take "$PART"
+        run: python3 -I scripts/ci_start.py scripts/ci_review_parts.py take "$PART"
       # The shape of the reviewer's answer, on one line.
       - name: Read the shape of the findings
         id: schema
@@ -237,14 +237,14 @@ jobs:
             --model "claude-opus-5-6"
             --effort medium
             --json-schema '${{ steps.schema.outputs.json }}'
-      # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py).
+      # The answer goes to the job that publishes it as a file, whole whatever its size (scripts/ci_review_answer.py).
       - name: Keep the answer of the session
         id: kept
         if: steps.engine.outcome == 'success'
         env:
           EXECUTION_FILE: ${{ steps.engine.outputs.execution_file }}
           PART: ${{ matrix.part }}
-        run: python3 -I .github/claude/answer.py
+        run: python3 -I scripts/ci_start.py scripts/ci_review_answer.py
       # Named by the input it answers for: a part run again gives its answer in the place of the one before, and the
       # answers of another input are never taken.
       - name: Hand the answer over
@@ -308,4 +308,4 @@ jobs:
           INPUT_CUT: ${{ needs.input.outputs.cut }}
           INPUT_REFUSED: ${{ needs.input.outputs.refused }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 -I .github/claude-security-review/publish.py post
+        run: python3 -I scripts/ci_start.py scripts/ci_review_security.py post

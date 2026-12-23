@@ -46,7 +46,7 @@ class ChangedJudgeTests(Resolved):
     def test_every_way_to_change_a_judge_is_the_owners(self):
         package = "scripts/ci_decisions/__init__.py"
         cached = "scripts/__pycache__/ci_git.cpython-312.pyc"
-        deep, publisher = ".github/claude/a/b.txt", "scripts/ci_review_new.py"
+        deep, publisher = ".github/claude-review/a/b.txt", "scripts/ci_review_new.py"
         ways = {
             "a changed script": (brought(READER), [READER]),
             "a removed one": ({READER: None}, [READER]),
@@ -171,7 +171,6 @@ class TheListIsWholeTests(unittest.TestCase):
             ".github/claude-review/managed-settings.json",
             ".github/claude-security-review/findings.schema.json",
             ".github/claude-security-review/scan-instructions.txt",
-            ".github/claude/answer.py",
             ".github/workflows/claude-review-request.yml",
             ".github/workflows/claude-review.yml",
             ".github/workflows/claude-security-review.yml",
@@ -180,6 +179,7 @@ class TheListIsWholeTests(unittest.TestCase):
             "docs/agent-guidance.md",
             "scripts/ci_admission.py",
             "scripts/ci_rattle.sh",
+            "scripts/ci_review_answer.py",
             "scripts/ci_review_budget.py",
             "scripts/ci_review_git.py",
             "scripts/decisions/merge_gate.tsv",

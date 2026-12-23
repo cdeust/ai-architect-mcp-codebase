@@ -4,13 +4,15 @@ from pathlib import Path
 import json
 import os
 import re
-import runpy
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
-PUBLISH = ROOT / ".github/claude-review/publish.py"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ci_review_earlier  # noqa: E402
+import ci_review_publish as publisher  # noqa: E402
+
 HEAD = "a" * 40
 RUN = "https://github.com/o/r/actions/runs/7"
 
@@ -37,7 +39,6 @@ def review(verdict="approve", **changes):
 
 class PublishCase(unittest.TestCase):
     def setUp(self):
-        self.ns = runpy.run_path(str(PUBLISH), run_name="publish_test")
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.tmp = Path(scratch.name)
@@ -58,9 +59,9 @@ class PublishCase(unittest.TestCase):
             "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"), **more,
         }
         posted = []
-        self.ns["shared"].post = lambda *bodies: posted.extend(bodies) or code
-        with mock.patch.dict(os.environ, env):
-            self.assertEqual(self.ns["main"](["post"]), code)
+        post = mock.patch.object(publisher.shared, "post", lambda *bodies: posted.extend(bodies) or code)
+        with mock.patch.dict(os.environ, env), post:
+            self.assertEqual(publisher.main("post"), code)
         output = (work / "output").read_text() if (work / "output").exists() else ""
         self.said = dict(line.split("=", 1) for line in output.splitlines())
         self.assertEqual("result" in self.said, (work / "result.json").exists())
@@ -112,12 +113,12 @@ class VerdictTests(PublishCase):
         for answer in (None, "", "not json", "{}", review(extra=1), review("maybe"), review(summary=""), '{"a": NaN}'):
             with self.subTest(answer=str(answer)[:30]):
                 text, _ = self.publish(review(), answer)
-                self.assertEqual((text, self.said), (self.ns["REFUSED"], {}))
+                self.assertEqual((text, self.said), (publisher.REFUSED, {}))
                 self.assertIn("part 2 of 2", self.summary)
 
     def test_a_part_without_a_valid_answer_does_not_hide_that_the_input_was_cut(self):
         text, _ = self.publish(review(), None, INPUT_COMPLETE="false", INPUT_CUT="GitHub lists 1 file more")
-        self.assertEqual((text, self.said), (self.ns["REFUSED"], {"verdict": "block"}))
+        self.assertEqual((text, self.said), (publisher.REFUSED, {"verdict": "block"}))
 
     def test_parts_nobody_said_give_no_verdict(self):
         for parts in ("", "[]", "[2]", "{}", "[1, 1]"):
@@ -238,9 +239,8 @@ class ResultTests(PublishCase):
         self.assertIs(self.result["complete"], False)
 
     def test_the_reader_of_the_next_review_takes_what_is_written(self):
-        earlier = runpy.run_path(str(ROOT / "scripts/ci_review_earlier.py"), run_name="earlier_test")
         self.publish(review("block", blockers=[blocker()]), files=[FILE])
-        self.assertTrue(earlier["valid"](self.result, HEAD))
+        self.assertTrue(ci_review_earlier.valid(self.result, HEAD))
 
 
 class CommentTests(PublishCase):
@@ -276,7 +276,7 @@ class CommentTests(PublishCase):
     def test_an_answer_with_a_credential_is_not_published(self):
         token = "sk-ant-" + "a" * 20
         text, _ = self.publish(review(notes=[token[:9] + "\u200b" + token[9:]]))
-        self.assertEqual((text, self.said), (self.ns["REFUSED"], {}))
+        self.assertEqual((text, self.said), (publisher.REFUSED, {}))
 
 
 if __name__ == "__main__":

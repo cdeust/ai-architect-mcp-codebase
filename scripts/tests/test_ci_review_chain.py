@@ -10,7 +10,6 @@ from io import StringIO
 from pathlib import Path
 import json
 import os
-import runpy
 import shutil
 import sys
 import tempfile
@@ -19,6 +18,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_input_fixture as fixture  # noqa: E402
+import ci_review_answer  # noqa: E402
+import ci_review_publish  # noqa: E402
 
 ROOT = fixture.ROOT
 
@@ -72,22 +73,22 @@ class ChainTests(unittest.TestCase):
             "EXECUTION_FILE": str(runner / "session.json"), "RUNNER_TEMP": str(runner), "PART": str(part),
             "GITHUB_OUTPUT": str(runner / "output"),
         }
-        runpy.run_path(str(ROOT / ".github/claude/answer.py"), run_name="answer_chain")["main"](env)
+        with mock.patch.dict(os.environ, env):
+            ci_review_answer.main()
         (work / "model-answer").mkdir(exist_ok=True)
         shutil.copy(runner / f"model-answer/{part}.json", work / "model-answer")
 
     def publish(self, work, told, answers):
-        publisher = runpy.run_path(str(ROOT / ".github/claude-review/publish.py"), run_name="publish_chain")
         posted = []
-        publisher["shared"].post = lambda *bodies: posted.extend(bodies) or 0
+        post = mock.patch.object(ci_review_publish.shared, "post", lambda *bodies: posted.extend(bodies) or 0)
         env = {
             "PARTS": told["parts"], "INPUT_COMPLETE": told["complete"], "INPUT_CUT": told["cut"],
             "INPUT_REFUSED": told["refused"],
             "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
-        with mock.patch.dict(os.environ, env):
-            self.assertEqual(publisher["main"](["post"]), 0)
+        with mock.patch.dict(os.environ, env), post:
+            self.assertEqual(ci_review_publish.main("post"), 0)
         return self.outputs(work).get("verdict"), "".join(posted), json.loads((work / "result.json").read_text())
 
     def test_a_blocker_of_the_first_review_is_answered_for_by_the_second(self):

@@ -5,22 +5,16 @@ rows. The decision of the resolver, `_review_hold`, is in test_ci_review_dictate
 """
 
 from pathlib import Path
-import importlib.util
+import sys
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def load():
-    spec = importlib.util.spec_from_file_location("decisions", ROOT / "scripts/ci_review_decisions.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ci_review_decisions  # noqa: E402
 
 
 class DecisionTests(unittest.TestCase):
     def setUp(self):
-        self.ns = load()
+        self.ns = ci_review_decisions
 
     def table(self, name, count):
         rows = list(self.ns.rows(getattr(self.ns, name)))
