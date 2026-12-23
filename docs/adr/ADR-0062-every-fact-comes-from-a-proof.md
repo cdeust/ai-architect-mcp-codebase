@@ -161,6 +161,16 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
     The second parent of that commit has to be the tested head. Nothing that runs in the Pipeline
     can write this. If GitHub names no such commit, or two, or does not answer, the merge waits and
     the notice gives the cause.
+19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
+    branch, and GitHub starts no run when the base is changed. A pull request into another branch,
+    then given `main` as its base, kept the green run of the two together. Point 16 compares the files
+    that decide, and no other: the unit, end-to-end and install jobs had tested code that `main` does
+    not have. So the first parent of the commit that the run judged has to be in the history of `main`
+    as it is at the merge (`git merge-base --is-ancestor`). It can be any commit there, however old:
+    `main` that has moved holds no merge, as before. If it is no commit of `main`, the merge waits, and
+    the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
+    low-risk update of dependencies and a change of the documentation as well: the question is part of
+    `together`, before the one about the review. The commit of point 18 is now read for each merge.
 
 ### What was not chosen
 
@@ -213,6 +223,10 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
   comparison, and the merge gives `main` the two together. `main` moves a file into a folder that
   decides while the pull request edits it at its old path: the pull request changed no such file,
   and the merge does. Both are fixtures now.
+- **A run of the Pipeline when the base is changed** (the type `edited`). GitHub sends the same event
+  for a new title or description. Each would cancel the run in progress and start another, or give the
+  head a green run whose jobs were all skipped. And until that run ends, the green one of the old base
+  would merge all the same.
 - **The merge that GitHub makes to test a pull request** (`merge_commit_sha`, `mergeable`). It is made
   later than `main` moves, and stays the one with an older `main` until then: on 23 December 2026 a
   pull request of ai-architect-mcp-spec said `mergeable: true` with such a merge.
@@ -253,6 +267,7 @@ ADR-0064 (the other decisions of the server and those of the CI, proved the same
 | `god_node` | Proved, any number of symbols | `god_node`: `new_is_beyond_and_had_none`, `beyond_and_had_none_is_new`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
 | The tally and the sums | Proved | contracts of `over_limit`, `measure`, `compare` |
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
+| What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
@@ -338,11 +353,13 @@ which are all named), `test_proof_record.py` (the record, the token, the outputs
 signed by a later one; one of a run after which a file of the proof changed, its workflow for example;
 one of the same files; and those that are refused: another run, another attempt, another job, another
 commit, another judge, another manifest, another signer, another kind, and each field left out.
-`test_ci_proved_together.py` runs the resolver from the event to the merge for points 16 to 18, on
+`test_ci_proved_together.py` runs the resolver from the event to the merge for points 16 to 19, on
 commits that a real git makes and serves: a change of a reader and a change of a table, judged apart, in
 either order; a change of documents; a change that `main` took and took back; a file moved into a folder
-that decides; a conflict; `main` that moves between the two readings; and each way in which the commit
-that was judged is not known.
+that decides; a conflict; `main` that moves between the two readings; each way in which the commit
+that was judged is not known; and a run with `main` as it was, with another branch, with one that
+`main` has taken since by a merge or by a squash, for a change that is reviewed, for one that needs
+no review and for the documentation.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow

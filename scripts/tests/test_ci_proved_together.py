@@ -17,6 +17,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from proved_commits import (  # noqa: E402
+    BESIDE,
     CODE,
     FILES,
     LISTED,
@@ -29,10 +30,13 @@ from proved_commits import (  # noqa: E402
     TABLE,
     Commits,
     changed,
+    git,
 )
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
 from test_ci_review_dependabot import MERGED, REPO, FakeGitHub, event_of  # noqa: E402
 import ci_resolver  # noqa: E402
+from ci_git import Git  # noqa: E402
+from ci_github import PostMergeError  # noqa: E402
 from ci_merge_policy import Reviewed  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
@@ -40,6 +44,7 @@ from proof_inputs import LIST, WORKFLOW  # noqa: E402
 DECIDES = (RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, WORKFLOW)
 STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
+ELSEWHERE = "which is no commit of main"
 
 
 def brought(*paths):
@@ -140,6 +145,46 @@ class JudgedTogetherTests(Resolved):
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
 
 
+class TestedWithMainTests(Resolved):
+    """A pull request that is given another base starts no run: the green one that it has is of the base before."""
+
+    def test_a_run_with_main_as_it_was_merges(self):
+        self.merges(brings=brought(CODE), before=[changed(PAGE)], since=[changed(OTHER_RULE), changed(READER)])
+
+    def test_a_run_with_another_branch_waits(self):
+        # The new file gives main no decision that is new there: point 16 alone would let it go.
+        for beside in ({CODE: None}, changed(PAGE), {}):
+            for path in ("src/new.rs", RULE):
+                with self.subTest(beside=beside, brings=path):
+                    commits = Commits(brings=brought(path), beside=beside)
+                    said = self.waits(ELSEWHERE, commits)
+                    self.assertIn(git(commits.bare, "rev-parse", BESIDE), said)
+
+    def test_a_run_with_another_branch_that_main_has_taken_since(self):
+        commits = Commits(brings=brought(PAGE), beside=changed(CODE))
+        self.waits(ELSEWHERE, commits)
+        # A squash gives main the same files and a commit of its own.
+        commits.commit("main", changed(CODE))
+        self.waits(ELSEWHERE, commits)
+        commits.take(BESIDE)
+        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+    def test_a_merge_that_needs_no_review_waits_as_well(self):
+        with mock.patch.object(ci_resolver, "_is_low_risk", return_value=True):
+            commits = Commits(brings=brought(CODE))
+            self.assertEqual(self.resolve(commits, reviewed=Reviewed())[1]["tested_sha"], MERGED)
+            self.waits(ELSEWHERE, brings=brought(CODE), beside=changed(PAGE), reviewed=Reviewed())
+
+    def test_a_new_head_is_tested_with_main(self):
+        # What the notice asks for: main merged into the branch, whose run is then of main.
+        commits = Commits(brings=brought(PAGE), beside=changed(CODE), since=[changed(READER)])
+        self.waits(ELSEWHERE, commits)
+        commits.head = commits.merge(commits.head, "main")
+        commits.judged = commits.merge("main", commits.head)
+        commits.kept = [{**commits.kept[0], "sha": commits.judged}]
+        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+
 class UnreadableTests(Resolved):
     """What the pull request would give main is not known. The merge waits, and the notice names the cause."""
 
@@ -179,10 +224,11 @@ class UnreadableTests(Resolved):
         commits.kept = [{**commits.kept[0], "sha": "d" * 40}]
         self.unread("git fetch exited 128", commits)
 
-    def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_no_record(self):
+    def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_the_record_too(self):
+        # It says what the head was tested with.
         commits = Commits(brings=brought(CODE))
         commits.kept = []
-        self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+        self.unread("GitHub names no commit for the proof of this run", commits)
 
     def test_a_git_that_does_not_answer(self):
         commits = Commits(brings=brought(RULE))
@@ -195,6 +241,15 @@ class UnreadableTests(Resolved):
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
         with mock.patch("ci_merge_policy.Git", side_effect=OSError("no git")):
             self.unread("no git", Commits(brings=brought(RULE)))
+
+    def test_a_base_that_git_does_not_know_is_no_answer(self):
+        commits = Commits(brings=brought(CODE))
+        with commits.served(), tempfile.TemporaryDirectory() as folder:
+            asked = Git(folder, REPO, "the token of the resolver")
+            asked.fetch(commits.head)
+            self.assertFalse(asked.in_main(commits.head))
+            with self.assertRaisesRegex(PostMergeError, "git merge-base exited 128"):
+                asked.in_main("d" * 40)
 
     def test_a_list_that_says_nothing(self):
         self.unread(f"the merge has no {LIST}", since=[{LIST: None}])

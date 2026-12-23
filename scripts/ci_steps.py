@@ -62,6 +62,10 @@ WORDS = {
         "Run this job again, or push to the branch: the run of its new head starts the merge again",
         "hold_conflict": "merge held: this pull request and main as it is now conflict. "
         "Merge main into the branch: the run of its new head starts the merge again",
+        "hold_other_base": "merge held: the run of this head tested it with {about}, which is no commit of main. "
+        "The pull request went into another branch then, and a new base alone starts no run. "
+        "Merge main into the branch, or push to it: the run of its new head tests it with main and starts the merge "
+        "again",
         "hold_stale": "merge held: merged into main as it is now, this pull request gives it decisions, or files that "
         "read, ask or prove them, which are neither those of main nor those that its run judged ({about}). "
         "Merge main into the branch: the run of its new head judges them together and starts the merge again",

@@ -22,6 +22,7 @@ REPOSITORY = "owner/any-repository"
 RULE, OTHER_RULE, TABLE = "rattle/first/src/main.rt", "rattle/second/src/main.rt", "scripts/decisions/first.tsv"
 SERVER_TABLE, PINS, READER = "src/decisions/second.tsv", "scripts/rattle-tools.json", "scripts/ci_steps.py"
 CODE, PAGE = "src/lib.rs", "docs/page.md"
+BESIDE = "another-branch"
 HELD = (WORKFLOW, RULE, OTHER_RULE, TABLE, SERVER_TABLE, PINS, READER, CODE, PAGE)
 LISTED = sorted((WORKFLOW, "rattle", "scripts/decisions", "src/decisions", PINS, READER))
 # Each has lines enough for git to know it again when it is moved and changed.
@@ -49,10 +50,11 @@ class Commits:
 
     The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, None for a
     file that it removes. Main takes each of `before`, and then the run judges the merge. Main takes the first of
-    `since` before the resolver reads it, and the next ones each time that it moves.
+    `since` before the resolver reads it, and the next ones each time that it moves. With `beside`, the run was of a
+    pull request into another branch: one that left main with these changes.
     """
 
-    def __init__(self, brings=(), before=(), since=()):
+    def __init__(self, brings=(), before=(), since=(), beside=None):
         folder = tempfile.mkdtemp()
         weakref.finalize(self, shutil.rmtree, folder, ignore_errors=True)
         self.server, self.bare = f"file://{folder}", Path(folder) / REPOSITORY
@@ -64,7 +66,9 @@ class Commits:
         self.head = self.commit("of-the-pull-request", brings)
         for changes in before:
             self.commit("main", changes)
-        self.judged, self.later = self.merge("main", self.head), list(since)
+        if beside is not None:
+            self.commit(BESIDE, beside)
+        self.judged, self.later = self.merge("main" if beside is None else BESIDE, self.head), list(since)
         self.kept = [{"path": f"{REPOSITORY}/{WORKFLOW}@{self.judged}", "sha": self.judged}]
         self.move()
 
@@ -86,6 +90,10 @@ class Commits:
         tree = git(self.bare, "merge-tree", "--write-tree", *parents)
         named = [word for parent in parents for word in ("-p", git(self.bare, "rev-parse", parent))]
         return git(self.bare, "commit-tree", tree, *named, "-m", "Merge")
+
+    def take(self, branch):
+        """Main takes another branch by a merge, which keeps its commits."""
+        git(self.bare, "update-ref", "refs/heads/main", self.merge("main", branch))
 
     def move(self):
         """Main takes what comes next, if anything does."""
