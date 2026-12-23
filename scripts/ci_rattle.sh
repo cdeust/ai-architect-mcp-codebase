@@ -43,9 +43,10 @@ install_toolchain() {
   chmod +x "$upstream/rattle/build/rattle"
 }
 
+# `prove <targets>`: with the modules of rattle/MODULE.bazel.lock and no others.
 prove() {
   "$scratch/bazel" --output_user_root="$scratch/bazel-root" build \
-    --noshow_progress --sandbox_default_allow_network=false "$@"
+    --noshow_progress --sandbox_default_allow_network=false --lockfile_mode=error "$@"
 }
 
 # `compare_table`: what the proved program prints is the committed table.
@@ -61,8 +62,8 @@ compare_table() {
 # else.
 refuse_the_weakened_program() {
   local source="$PROGRAM/src/main.rt" output status=0
-  sed -i "s/$RULE/$WEAKENED/" "$source"
-  if cmp --quiet "$source" "$root/rattle/$source"; then
+  sed "s/$RULE/$WEAKENED/" "$root/rattle/$source" >"$source"
+  if cmp -s "$source" "$root/rattle/$source"; then
     echo "$source has no '$RULE' to weaken" >&2
     return 1
   fi

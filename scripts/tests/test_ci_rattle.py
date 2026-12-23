@@ -55,6 +55,17 @@ while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done
 cp "$BODIES/${last##*/}" "$out"
 """
 
+UNAME = """#!/usr/bin/env bash
+case "$1" in -s) echo "${SYSTEM:-Linux}" ;; -m) echo "${MACHINE:-x86_64}" ;; esac
+"""
+
+# The sed of macOS takes the word after -i for a suffix: the script edits
+# nothing in place, so that a developer can run this file there.
+SED = """#!/usr/bin/env bash
+case " $* " in *" -i"*) echo "sed: edits in place" >&2; exit 1 ;; esac
+exec "$REAL_SED" "$@"
+"""
+
 ZSTD = """#!/usr/bin/env bash
 while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 echo compiler > "$out"
@@ -94,7 +105,8 @@ class ProofScriptTests(unittest.TestCase):
                 folder.mkdir()
             (bodies / "bazel").write_text(BAZEL)
             (bodies / "rattle.zst").write_text(compiler)
-            for name, body in (("git", GIT), ("curl", CURL), ("zstd", ZSTD)):
+            stand_ins = {"git": GIT, "curl": CURL, "sed": SED, "zstd": ZSTD, "uname": UNAME}
+            for name, body in stand_ins.items():
                 (tools / name).write_text(body)
                 (tools / name).chmod(0o755)
             log = Path(directory) / "tools.log"
@@ -108,6 +120,7 @@ class ProofScriptTests(unittest.TestCase):
                     "TMPDIR": str(scratch),
                     "BODIES": str(bodies),
                     "TOOL_LOG": str(log),
+                    "REAL_SED": shutil.which("sed"),
                     **environment,
                 },
             )
@@ -125,6 +138,8 @@ class ProofScriptTests(unittest.TestCase):
             [call.split()[2] for call in result.calls if call.startswith("bazel")],
             ["build", "build", "shutdown"],
         )
+        builds = [call for call in result.calls if " build " in call]
+        self.assertTrue(all("--lockfile_mode=error" in call for call in builds))
         self.assertEqual(result.left, [])
         self.assertEqual(result.program, "return Verdict::Block;")
 
@@ -136,6 +151,8 @@ class ProofScriptTests(unittest.TestCase):
             "the weakened build fails elsewhere": ({"WEAKENED": "crashes"}, "did not refuse"),
             "nothing is left to weaken": ({"program": "Verdict::Pass"}, "to weaken"),
             "the compiler is not the pinned one": ({"compiler": "other"}, "pinned body changed"),
+            "the system is not Linux": ({"SYSTEM": "Darwin"}, "not Darwin x86_64"),
+            "the machine is not x86-64": ({"MACHINE": "aarch64"}, "not Linux aarch64"),
         }
         for name, (change, message) in cases.items():
             with self.subTest(name):
@@ -198,6 +215,7 @@ class AdmissionTests(unittest.TestCase):
             "a branch": ({"commit": "main"}, "a full commit"),
             "a short commit": ({"commit": COMMIT[:8]}, "a full commit"),
             "a commit of a fork": ({"state": "diverged"}, "not on the main branch"),
+            "a commit ahead of the main branch": ({"state": "behind"}, "not on the main branch"),
             "a commit GitHub does not know": ({"state": "unknown"}, ""),
             "a tag that exists": ({"tags": "1"}, "exists already"),
         }
@@ -216,6 +234,22 @@ class AdmissionTests(unittest.TestCase):
         self.assertNotIn("rattle commit", leg)
 
 
+class BootstrapTests(unittest.TestCase):
+    def test_another_bootstrap_than_the_copied_one_stops_at_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "rattle"
+            source.mkdir()
+            (source / "bootstrap.sh").write_text("another\n")
+            result = subprocess.run(
+                ["bash", str(SCRIPTS / "rattle_bootstrap.sh"), directory],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("not the one copied here", result.stderr)
+            self.assertEqual([path.name for path in source.iterdir()], ["bootstrap.sh"])
+
+
 class PinTests(unittest.TestCase):
     def test_the_release_is_the_one_of_the_pinned_commit(self):
         pins = json.loads((SCRIPTS / "rattle-tools.json").read_text())
@@ -230,6 +264,9 @@ class PinTests(unittest.TestCase):
         version = (ROOT / "rattle" / ".bazelversion").read_text().strip()
         url = json.loads((SCRIPTS / "rattle-tools.json").read_text())["bazel"]["url"]
         self.assertTrue(re.search(rf"/{re.escape(version)}/bazel-{re.escape(version)}-", url))
+
+    def test_a_release_restores_no_cache(self):
+        self.assertNotIn("actions/cache", (ROOT / ".github/workflows/release.yml").read_text())
 
 
 if __name__ == "__main__":

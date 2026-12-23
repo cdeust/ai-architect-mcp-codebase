@@ -10,6 +10,17 @@
 # source: bootstrap.sh at the commit of rattle-tools.json.
 set -euo pipefail
 cd "$1/rattle"
+
+# The stages below are those of this bootstrap.sh. Another one may build
+# otherwise: stop here, not after hours of it.
+# source: sha256sum rattle/bootstrap.sh at 3237c1496bb7566637d2bacf51c67d8c984d4e56.
+COPIED=82bbbe8df00de2a233756fd8ff82f5ec02373d0a414b0c2dbfbabb9efe449046
+found="$(sha256sum bootstrap.sh | cut -d' ' -f1)"
+if [[ "$found" != "$COPIED" ]]; then
+  echo "bootstrap.sh of this commit is $found, not the one copied here: bring its stages into rattle_bootstrap.sh, then its digest" >&2
+  exit 1
+fi
+
 mkdir -p build/stamps
 export ANTT_CACHE_DIR=$PWD/build/stage1/antt-cache
 
