@@ -91,12 +91,14 @@ def reviews(*made):
 
 
 class FakeGh:
-    """`gh api` for one pull request. `heads` are the heads it gives, one for each time it is asked, the last for good."""
+    """`gh api` for one pull request. `heads` are the heads it gives, one for each time it is asked, the last for good;
+    `branches`, in the same way, the branches it goes to, each with its commit."""
 
     def __init__(self, origin, base, *heads, title="A title", body="A body"):
         self.origin, self.base, self.heads = origin, base, list(heads)
         self.title, self.body = title, body
         self.only, self.calls, self.kept = None, [], {}  # kept: the result of each run that kept one
+        self.branches = [("main", base)]
 
     def files(self):
         """The list of files GitHub gives; `only` keeps some of them, for a list that differs from the diff."""
@@ -112,8 +114,8 @@ class FakeGh:
     def document(self, path):
         prefix = f"repos/{REPO}"
         if path == f"{prefix}/pulls/{PR}":
-            head = self.heads.pop(0) if len(self.heads) > 1 else self.heads[0]
-            return {"title": self.title, "body": self.body, "head": {"sha": head}, "base": {"sha": self.base}}
+            head, (branch, tip) = (said.pop(0) if len(said) > 1 else said[0] for said in (self.heads, self.branches))
+            return {"title": self.title, "body": self.body, "head": {"sha": head}, "base": {"ref": branch, "sha": tip}}
         if path.startswith(f"{prefix}/pulls/{PR}/files"):
             return self.files()
         asked = re.fullmatch(rf"{prefix}/actions/runs/(\d+)/artifacts\?name=claude-review-result", path)

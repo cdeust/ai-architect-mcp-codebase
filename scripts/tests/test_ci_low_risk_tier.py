@@ -5,11 +5,13 @@ import base64
 import json
 from pathlib import Path
 import textwrap
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "cdeust/ai-architect-mcp-codebase"
 HEAD = "a" * 40
+MERGE = f"/repos/{REPO}/pulls/7/merge"
 MINOR = "version-update:semver-minor"
 PATCH = "version-update:semver-patch"
 MAJOR = "version-update:semver-major"
@@ -50,12 +52,22 @@ def pull(login="dependabot[bot]", kind="Bot"):
         "labels": [],
         "user": {"login": login, "type": kind},
         "created_at": "2026-12-01T00:00:00Z",
-        "head": {"ref": "dependabot/cargo/x-1.2.3", "sha": HEAD},
-        "merge_commit_sha": "d" * 40,
+        "head": {"ref": "dependabot/cargo/x-1.2.3", "sha": HEAD, "repo": {"full_name": REPO}},
+        "base": {"ref": "main", "repo": {"full_name": REPO}},
     }
 
 
+def merging(*changed):
+    """The resolver, where the merge of the head into main changes these files."""
+    git = SimpleNamespace(merged=lambda head: "a tree", changed=lambda tree: list(changed))
+    namespace = resolver()
+    namespace["Git"] = lambda folder, repository, token: git
+    return namespace
+
+
 class FakeApi:
+    token = "a token"
+
     def __init__(self, commits, files):
         self.commits, self.files, self.puts = commits, files, []
 
@@ -73,10 +85,8 @@ class FakeApi:
         if (method, path) == ("GET", f"/repos/{REPO}/contents/ci.json"):
             content = json.dumps({"low_risk_files": LISTED}).encode()
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
-        if path == f"/repos/{REPO}/git/commits/{'d' * 40}":
-            return {"parents": [{"sha": "e" * 40}, {"sha": HEAD}]}
-        if path.startswith(f"/repos/{REPO}/git/trees/"):
-            return {"tree": []}  # nothing that judges pull requests, on either side
+        if path == f"/repos/{REPO}/pulls/7":
+            return pull()
         self.puts.append((method, path, body))
         return {"merged": True, "sha": "c" * 40}
 
@@ -139,11 +149,19 @@ class LowRiskTierTests(unittest.TestCase):
 
     def test_a_low_risk_pr_merges_without_a_review(self):
         api = FakeApi([commit()], ("Cargo.lock",))
-        merge = resolver()["_merge_open_pr"]
-        self.assertEqual(merge(pull(), "/merge", HEAD, api, REPO), "c" * 40)
+        merge = merging("Cargo.lock")["_merge_open_pr"]
+        self.assertEqual(merge(pull(), MERGE, HEAD, api, REPO), "c" * 40)
         self.assertEqual(
-            api.puts, [("PUT", "/merge", {"sha": HEAD, "merge_method": "squash"})]
+            api.puts, [("PUT", MERGE, {"sha": HEAD, "merge_method": "squash"})]
         )
+
+    def test_a_low_risk_pr_whose_merge_changes_a_judge_is_held(self):
+        # A manifest that main moved, for one: the merge writes where main has it now.
+        ns, api = merging("Cargo.lock", "scripts/ci_review_x.py"), FakeApi([commit()], ("Cargo.lock",))
+        with self.assertRaises(ns["PostMergeError"]) as caught:
+            ns["_merge_open_pr"](pull(), MERGE, HEAD, api, REPO)
+        self.assertIn('by hand: "scripts/ci_review_x.py"', str(caught.exception))
+        self.assertEqual(api.puts, [])
 
     def test_any_other_pr_still_needs_the_review(self):
         ns = resolver()
@@ -152,7 +170,7 @@ class LowRiskTierTests(unittest.TestCase):
             FakeApi([commit()], (".github/workflows/pipeline.yml",)),
         ):
             with self.assertRaises(ns["PostMergeError"]) as caught:
-                ns["_merge_open_pr"](pull(), "/merge", HEAD, api, REPO)
+                ns["_merge_open_pr"](pull(), MERGE, HEAD, api, REPO)
             self.assertIn("no Claude review ran", str(caught.exception))
             self.assertEqual(api.puts, [])
 
@@ -161,7 +179,7 @@ class LowRiskTierTests(unittest.TestCase):
         pr = {**pull(), "labels": [{"name": "hold"}]}
         api = FakeApi([commit()], ("Cargo.lock",))
         with self.assertRaises(ns["PostMergeError"]):
-            ns["_merge_open_pr"](pr, "/merge", HEAD, api, REPO)
+            ns["_merge_open_pr"](pr, MERGE, HEAD, api, REPO)
         self.assertEqual(api.puts, [])
 
 

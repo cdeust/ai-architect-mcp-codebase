@@ -18,7 +18,7 @@ class FirstReviewTests(fixture.InputCase):
         head = self.origin.commit(files)
         written = self.write(fixture.FakeGh(self.origin, base, head), head)
         self.assertEqual(self.ns.said(written), {
-            "complete": "true", "cut": "", "refused": "false", "lost": "[]",
+            "base": base, "complete": "true", "cut": "", "refused": "false", "lost": "[]",
             "parts": json.dumps(list(range(1, written.parts + 1))),
         })
         self.assertGreater(written.parts, 1)
@@ -45,8 +45,9 @@ class FirstReviewTests(fixture.InputCase):
         head = self.origin.commit({"b.rs": "mine\n"})
         self.origin.git("checkout", "--quiet", "--detach", start)
         moved = self.origin.commit({"c.rs": "theirs\n"})
-        self.write(fixture.FakeGh(self.origin, moved, head), head)
+        written = self.write(fixture.FakeGh(self.origin, moved, head), head)
         self.assertEqual(self.text("files.txt"), "b.rs\n")
+        self.assertEqual(self.ns.said(written)["base"], start)
 
     def test_no_file_of_the_head_has_its_own_name(self):
         base = self.origin.commit({"a.rs": "one\n"})
@@ -91,9 +92,28 @@ class FirstReviewTests(fixture.InputCase):
         base = self.origin.commit({"a.rs": "one\n"})
         head = self.origin.commit({"a.rs": "two\n"})
         other = self.origin.commit({"a.rs": "three\n"})
-        for heads in ((other,), (head, head, head, other)):
+        # It is read three times: before, for its description, and after.
+        for heads in ((other,), (head, head, other)):
             with self.subTest(heads=len(heads)), self.assertRaisesRegex(SystemExit, "head of the pull request"):
                 self.write(fixture.FakeGh(self.origin, base, *heads), head)
+
+    def test_a_pull_request_that_goes_elsewhere_ends_the_step(self):
+        # Its head, but for one line, is already in the branch it was sent to for the time of the review.
+        base = self.origin.commit({"a.rs": "one\n"})
+        most = self.origin.commit({"a.rs": "a defect\n", "b.rs": "new\n"})
+        head = self.origin.commit({"c.rs": "fine\n"})
+        away, main = ("other", most), ("main", base)
+        for branches in ([away], [away, main], [main, main, away]):
+            gh = fixture.FakeGh(self.origin, base, head)
+            gh.branches = list(branches)
+            with self.subTest(branches=branches), self.assertRaisesRegex(SystemExit, "to the default branch"):
+                self.write(gh, head)
+        # Sent there and back between two readings, while its files were listed: the diff is the one into main, and the
+        # list of GitHub differs from it.
+        gh = fixture.FakeGh(self.origin, base, head)
+        gh.only = {"c.rs"}
+        said = self.ns.said(self.write(gh, head))
+        self.assertEqual((said["base"], said["complete"]), (base, "false"))
 
 
 class ControlTests(fixture.InputCase):
@@ -102,7 +122,7 @@ class ControlTests(fixture.InputCase):
         head = self.origin.commit(files)
         written = self.write(fixture.FakeGh(self.origin, base, head, **pull), head)
         self.assertEqual(self.ns.said(written), {
-            "complete": "false", "cut": self.ns.ESCAPES, "refused": "true", "parts": "[]", "lost": "[]",
+            "base": base, "complete": "false", "cut": self.ns.ESCAPES, "refused": "true", "parts": "[]", "lost": "[]",
         })
         self.assertEqual({file.name for file in self.out.rglob("*") if file.is_file()}, {"pr.diff", "files.txt"})
         self.assertEqual((self.out / "pr.diff").read_bytes(), self.ns.REFUSED_DIFF)

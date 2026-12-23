@@ -17,7 +17,7 @@ REVIEWS = {
 }
 # What scripts/ci_review_budget.py and scripts/ci_review_input.py write to their outputs, as their own tests hold them.
 BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews"}
-INPUT_SAYS = {"complete", "cut", "refused", "parts", "lost"}
+INPUT_SAYS = {"base", "complete", "cut", "refused", "parts", "lost"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
 
@@ -120,7 +120,7 @@ class NamesTests(ReviewCase):
 
     def test_the_verdict_is_a_step_of_the_job_the_resolver_reads(self):
         publish = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
-        self.assertEqual(publish["name"], "Claude review verdict")
+        self.assertEqual(publish["name"], "Claude review verdict of the diff from ${{ needs.input.outputs.base }}")
         for word in ("approve", "block"):
             self.assertEqual(
                 step(publish, f"Verdict {word}"),

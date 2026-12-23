@@ -59,7 +59,7 @@ class StepTests(unittest.TestCase):
         code, said, printed, work = self.step(gh, REVIEWS=self.reviews)
         self.assertEqual((code, printed), (0, ""))
         self.assertEqual(said, {
-            "complete": "true", "cut": "", "refused": "false", "parts": "[1]", "lost": "[]",
+            "base": self.base, "complete": "true", "cut": "", "refused": "false", "parts": "[1]", "lost": "[]",
         })
         kept = json.loads((work / "review-earlier/earlier.json").read_text())
         self.assertEqual(kept, [{"id": 1, **blocker, "part": 1}])

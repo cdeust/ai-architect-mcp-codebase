@@ -73,7 +73,8 @@ jobs:
   # scripts/ci_review_later.py). The outputs `complete` and `cut` say whether that input is the whole pull request: a
   # file that is in GitHub's list and not in the diff is a cut, and so is one no reviewer can be shown
   # (scripts/ci_review_shown.py). `lost` names the earlier reviews whose result cannot be read. The job `publish`
-  # renders `block` for either, whatever the reviewers answer.
+  # renders `block` for either, whatever the reviewers answer. `base` is the commit the diff starts at, where the head
+  # leaves the default branch.
   input:
     name: Claude review input
     needs: budget
@@ -87,6 +88,7 @@ jobs:
       actions: read # the results the reviews before kept
     outputs:
       artifact: ${{ steps.input.outputs.artifact-id }}
+      base: ${{ steps.diff.outputs.base }}
       parts: ${{ steps.diff.outputs.parts }}
       complete: ${{ steps.diff.outputs.complete }}
       cut: ${{ steps.diff.outputs.cut }}
@@ -247,10 +249,10 @@ jobs:
 
   # The only job that writes to the pull request, and the one whose steps are the verdict: no model, no secret but its
   # own token, and a script from the default branch's commit that trusts nothing of the reviewer's JSON. The resolver
-  # of pipeline-post-merge.yml reads which of the two verdict steps GitHub marked in success; the comment is for
-  # readers.
+  # of pipeline-post-merge.yml reads which of the two verdict steps GitHub marked in success, and in the name of the job
+  # the commit the diff starts at: a verdict on another diff of the same head does not count. The comment is for readers.
   publish:
-    name: Claude review verdict
+    name: Claude review verdict of the diff from ${{ needs.input.outputs.base }}
     needs: [budget, input, review]
     # Every part has its session, or the writer of the input refused the pull request and there is nothing to read.
     if: >-

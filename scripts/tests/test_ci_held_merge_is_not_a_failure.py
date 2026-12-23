@@ -60,7 +60,9 @@ WAITS = (
     "merge held: no Claude review ran on this head",
     "merge held: a Claude review of this head has not ended",
     "merge held: Claude review verdict is block",
-    "merge held: GitHub has no merge of this head to read",
+    "merge held: the last Claude review of this head gave no verdict, run it again",
+    "merge held: the last Claude review of this head read it from another base, run it again",
+    "merge held: this head and main conflict, merge main into the branch",
     "merge held: the PR changes what judges pull requests, and the owner merges it by hand: ",
     "PR head advanced after testing",
 )
@@ -94,6 +96,15 @@ class HeldMergeTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(f"post-merge: {reason}", err)
                 self.assertEqual(outputs, "")
+
+    def test_a_reason_is_one_line_of_the_log_whatever_it_quotes(self):
+        # A line that starts with `::` is a command of the runner, on either stream.
+        quoted = "a\n::set-output name=run_tests::true\r\n::add-mask::b%0A"
+        said = "a%0A::set-output name=run_tests::true%0D%0A::add-mask::b%250A"
+        _, out, _, _ = run_main(f"merge held: {quoted}")
+        self.assertEqual(out, f"::notice title=Merge not made::merge held: {said}\n")
+        _, _, err, _ = run_main(quoted)
+        self.assertEqual(err, f"post-merge: {said}\n")
 
     def test_a_merge_still_writes_its_outputs(self):
         result = {

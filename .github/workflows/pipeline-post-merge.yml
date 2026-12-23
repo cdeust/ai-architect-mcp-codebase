@@ -67,7 +67,9 @@ jobs:
           import os
           from pathlib import Path
           import re
+          import subprocess
           import sys
+          import tempfile
           from urllib.error import HTTPError, URLError
           from urllib.request import Request, urlopen
 
@@ -120,6 +122,68 @@ jobs:
                       page += 1
 
 
+          class Git:
+              """The commits of the repository, in a folder of this run: their trees, and the content of a
+              file once it is asked for. Nothing is checked out, so nothing that a pull request holds runs,
+              or sets anything. A failure says the command and its exit code, and nothing git printed.
+              source: https://git-scm.com/docs/partial-clone"""
+
+              TIP = "refs/heads/tip"
+
+              def __init__(self, folder, repository, token):
+                  server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+                  basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+                  self.folder = folder
+                  self.env = {
+                      "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                      "HOME": folder,
+                      "GIT_CONFIG_NOSYSTEM": "1",
+                      "GIT_CONFIG_GLOBAL": os.devnull,
+                      "GIT_TERMINAL_PROMPT": "0",
+                      # The token goes by the environment, as a header, the way actions/checkout sends it.
+                      "GIT_CONFIG_COUNT": "1",
+                      "GIT_CONFIG_KEY_0": f"http.{server}/.extraheader",
+                      "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+                  }
+                  self.run("init", "--quiet", "--bare")
+                  self.run("remote", "add", "origin", f"{server}/{repository}")
+
+              def run(self, *args, ends=(0,)):
+                  done = subprocess.run(["git", *args], cwd=self.folder, env=self.env, capture_output=True)
+                  require(done.returncode in ends, f"git {args[0]} exited {done.returncode}")
+                  return done
+
+              def fetch(self, head):
+                  self.run(
+                      "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{self.TIP}", head
+                  )
+
+              def start(self, head):
+                  """Where the diff of a pull request into main starts: the commit its head left main at."""
+                  self.fetch(head)
+                  return self.run("merge-base", self.TIP, head).stdout.decode().strip()
+
+              def merged(self, head):
+                  """The tree of the merge of a head into main as it is now, None when they conflict: the one
+                  the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed
+                  for each of the 370 squash merges of this repository's main, and for each of the 367 of
+                  cdeust/ai-architect-mcp-spec.
+                  source: https://git-scm.com/docs/git-merge-tree#_exit_status"""
+                  self.fetch(head)
+                  done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
+                  return None if done.returncode else done.stdout.decode().split("\n", 1)[0]
+
+              def changed(self, tree):
+                  """The path of each file that differs between main and a tree, by its content or its mode; a
+                  file that moves differs at both places."""
+                  names = self.run("diff-tree", "-r", "-z", "--name-only", "--no-renames", self.TIP, tree).stdout
+                  return [name.decode("utf-8", errors="surrogateescape") for name in names.split(b"\0")[:-1]]
+
+              def content(self, tree, path):
+                  """What a file holds in a tree, None when it is not there."""
+                  done = self.run("ls-tree", "-z", "--object-only", tree, "--", path)
+                  blob = done.stdout.decode().rstrip("\0")
+                  return self.run("cat-file", "blob", blob).stdout if blob else None
           def require(condition, message):
               if not condition:
                   raise PostMergeError(message)
@@ -400,51 +464,101 @@ jobs:
                   until = min(run["created_at"] for run in answer)
 
 
-          def _verdict_of(run, prefix, api):
-              """What the last attempt of a review's verdict job said: `approve`, `block`, or
-              None. The verdict is the step GitHub marks in success, which only the workflow
-              file of the default branch names; no comment is read."""
-              jobs = [
-                  job
-                  for job in api.records(
-                      f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"
-                  )
-                  if job.get("name") == "Claude review verdict"
-              ]
-              if not jobs:
+          # The jobs of claude-review.yml read here. The last one says in its name the commit the diff it judged starts at,
+          # which the writer of the input found, with no model.
+          # source: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability,
+          # `jobs.<job_id>.name` reads `needs`; runs 50871197048 and 50840033500 of cdeust/architect-os: GitHub gives the
+          # name filled in for a job that ran, and as it is written for one that was skipped.
+          BUDGET_JOB = "Claude review budget"
+          INPUT_JOB = "Claude review input"
+          VERDICT_JOB = "Claude review verdict"
+          VERDICT_BASE = re.compile(VERDICT_JOB + " of the diff from ([0-9a-f]{40})")
+
+
+          def _passed_over(budget_skipped, budget_ended_well, input_skipped):
+              """Whether a run of the review made none on purpose, and so says nothing of the head: a
+              function of three facts and of nothing else, so a proved table can take its place (ADR-0065).
+
+              budget_skipped     GitHub skipped the job of the budget: a fork asked, or no pull request
+              budget_ended_well  that job ended in success
+              input_skipped      the job after it was skipped, which the budget decides
+              """
+              return budget_skipped or (budget_ended_well and input_skipped)
+
+
+          def _answer_of(run, prefix, api):
+              """What the last attempt of a review says of its head: None when it made no review on
+              purpose, else its verdict (`approve`, `block`, or None when it gave none) and the commit
+              its diff starts at. The verdict is the step GitHub marks in success, which only the
+              workflow file of the default branch names; no comment is read."""
+              last = {}
+              for job in api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"):
+                  name = VERDICT_JOB if job["name"].startswith(VERDICT_JOB) else job["name"]
+                  if name not in last or job["run_attempt"] > last[name]["run_attempt"]:
+                      last[name] = job
+              ended = {name: job.get("conclusion") for name, job in last.items()}
+              if _passed_over(
+                  budget_skipped=ended.get(BUDGET_JOB) == "skipped",
+                  budget_ended_well=ended.get(BUDGET_JOB) == "success",
+                  input_skipped=ended.get(INPUT_JOB) == "skipped",
+              ):
                   return None
-              last = max(jobs, key=lambda job: job["run_attempt"])
-              said = {
-                  step.get("name")
-                  for step in last.get("steps") or []
-                  if step.get("conclusion") == "success"
-              }
+              # The job of the verdict needs every other one, so each attempt that gives a verdict runs it.
+              job = last.get(VERDICT_JOB, {})
+              if job.get("run_attempt") != run["run_attempt"]:
+                  return None, None
+              said = {step.get("name") for step in job.get("steps") or [] if step.get("conclusion") == "success"}
               found = [word for word in ("approve", "block") if f"Verdict {word}" in said]
-              return found[0] if len(found) == 1 else None
+              base = VERDICT_BASE.fullmatch(job["name"])
+              return (found[0] if len(found) == 1 else None), (base[1] if base else None)
 
 
-          def _review_hold(running, given, approves):
-              """Why the review holds the merge, empty when it allows it: a function of three
-              facts and of nothing else, so a proved table can take its place (ADR-0065).
+          def _review_hold(running, made, answered, same_base, approves):
+              """Why the review holds the merge, empty when it allows it: a function of five facts and
+              of nothing else, so a proved table can take its place (ADR-0065).
 
-              running   a review of this head has not ended
-              given     a review of this head gave a verdict
-              approves  the last verdict given is `approve`
+              running    a review of this head has not ended
+              made       a run of this head was not passed over
+              answered   the last of those gave a verdict
+              same_base  it read the change from the commit where the head leaves main now
+              approves   its verdict is `approve`
               """
               if running:
                   return "merge held: a Claude review of this head has not ended"
-              if not given:
+              if not made:
                   return "merge held: no Claude review ran on this head"
+              if not answered:
+                  return "merge held: the last Claude review of this head gave no verdict, run it again"
+              if not same_base:
+                  return "merge held: the last Claude review of this head read it from another base, run it again"
               return "" if approves else "merge held: Claude review verdict is block"
 
 
-          def _review_approves(pr, head, repository, api):
+          def _last_answers(runs, prefix, api):
+              """What the last review of a head says: of the last run created that was not passed over,
+              and of the last one started, which is another one when an older run was started again."""
+              known = {}
+
+              def answer(run):
+                  if run["id"] not in known:
+                      known[run["id"]] = _answer_of(run, prefix, api)
+                  return known[run["id"]]
+
+              orders = (lambda run: run["id"], lambda run: (run["run_started_at"], run["id"]))
+              lasts = [
+                  next((run["id"] for run in sorted(runs, key=order, reverse=True) if answer(run)), None)
+                  for order in orders
+              ]
+              return [known[run] for run in dict.fromkeys(lasts) if run is not None]
+
+
+          def _review_approves(pr, head, repository, api, git):
               """The Claude review of this exact head decides the merge (ADR-1121).
 
               Only a run of the default branch's review file, bound by its title to the
               branch and the head of this pull request, counts. A review of an older head has
-              another title, and a run that made no review (past the cap) has no verdict, so
-              neither can approve a newer head. The last run that gave a verdict decides.
+              another title, so it cannot approve a newer head. The last review decides alone:
+              when it gave no verdict, an older one does not stand in for it.
               """
               prefix = f"/repos/{repository}"
               bound = (pr["head"]["ref"], head)
@@ -453,15 +567,15 @@ jobs:
                   for run in _reviews_since(pr["created_at"], repository, api)
                   if _reviewed(run) == bound
               ]
-              verdict = None
-              for run in sorted(runs, key=lambda run: run["id"], reverse=True):
-                  verdict = _verdict_of(run, prefix, api)
-                  if verdict is not None:
-                      break
+              running = any(run.get("status") != "completed" for run in runs)
+              answers = [] if running else _last_answers(runs, prefix, api)
+              start = git.start(head) if answers else None
               hold = _review_hold(
-                  running=any(run.get("status") != "completed" for run in runs),
-                  given=verdict is not None,
-                  approves=verdict == "approve",
+                  running=running,
+                  made=bool(answers),
+                  answered=all(verdict is not None for verdict, _ in answers),
+                  same_base=all(base == start for _, base in answers),
+                  approves=all(verdict == "approve" for verdict, _ in answers),
               )
               require(not hold, hold)
 
@@ -469,71 +583,86 @@ jobs:
           # What judges a pull request: the two reviews with every file they load or name, what
           # Claude Code reads in its working directory, and this merge chain. A name that ends in
           # "/" is a folder; each other one is the start of a name. ADR-0065 says why each is here,
-          # and scripts/tests/test_ci_review_judges.py finds the files in the workflows and fails
+          # and scripts/tests/test_ci_review_judge_list.py finds the files in the workflows and fails
           # when one is not held.
           JUDGES = (
-              ".claude/",
               ".github/claude/",
               ".github/claude-review/",
               ".github/claude-security-review/",
               ".github/workflows/claude-",
               ".github/workflows/pipeline-after-merge.yml",
               ".github/workflows/pipeline-post-merge.yml",
-              "CLAUDE.md",
+              "CONTRIBUTING.md",
+              "SECURITY.md",
+              "benches/README.md",
+              "docs/ASSURANCE-CASE.md",
               "docs/agent-guidance.md",
+              "docs/security.md",
               "scripts/ci_review_",
           )
+          # Claude Code reads the files of these names, and the folder of this one, in its working
+          # directory and in the folders below it.
+          # source: https://code.claude.com/docs/en/memory and .../settings; the texts of its version
+          # 2.1.357: "CLAUDE.md, CLAUDE.local.md and AGENTS.md in the project root and its ancestor and
+          # nested directories".
+          MEMORY = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
+          SETTINGS = ".claude"
 
 
-          def _judges(tree, repository, api, folder=""):
-              """Each file or folder of a tree that judges pull requests, with its mode and the
-              hash of its content. Only the folders that lead to one are opened."""
-              found = {}
-              for entry in api.request("GET", f"/repos/{repository}/git/trees/{tree}")["tree"]:
-                  path = folder + entry["path"] + ("/" if entry["type"] == "tree" else "")
-                  if path.startswith(JUDGES):
-                      found[path] = (entry["mode"], entry["sha"])
-                  elif path.endswith("/") and any(judge.startswith(path) for judge in JUDGES):
-                      found |= _judges(entry["sha"], repository, api, path)
-              return found
+          def _judging(path):
+              """Whether a file judges pull requests, by its path in the repository."""
+              parts = path.split("/")
+              return path.startswith(JUDGES) or parts[-1] in MEMORY or SETTINGS in parts
 
 
-          def _judge_hold(merge_known, judge_changed):
-              """Why a change of the judge holds the merge, empty when nothing does: a function of
-              two facts and of nothing else, so a proved table can take its place (ADR-0065).
+          def _told(content):
+              """What a ci.json says, by key; nothing when it is not there, or is no JSON object."""
+              try:
+                  told = json.loads(content or "")
+              except ValueError:
+                  return {}
+              return told if isinstance(told, dict) else {}
 
-              merge_known    GitHub has a merge of this head to read
-              judge_changed  that merge changes a file that judges pull requests
+
+          def _judges_changed(git, tree):
+              """The name of each thing that judges pull requests and differs between main and a tree: the
+              files, and what ci.json tells this program. The rest of ci.json is what the tests run, which a
+              pull request may change for itself."""
+              paths = git.changed(tree)
+              names = [path for path in paths if _judging(path)]
+              if "ci.json" in paths:
+                  before, after = (_told(git.content(side, "ci.json")) for side in (git.TIP, tree))
+                  names += [f"ci.json, {key}" for key in (LOW_RISK_KEY, DOCS_KEY) if before.get(key) != after.get(key)]
+              return sorted(names)
+
+
+          def _judge_hold(merges, brings_judges):
+              """Why what judges pull requests holds the merge, empty when it does not: a function of two
+              facts and of nothing else, so a proved table can take its place (ADR-0065).
+
+              merges         the head merges into main as it is now, without a conflict
+              brings_judges  that merge changes what judges pull requests
               """
-              if not merge_known:
-                  return "merge held: GitHub has no merge of this head to read"
-              if judge_changed:
+              if not merges:
+                  return "merge held: this head and main conflict, merge main into the branch"
+              if brings_judges:
                   return "merge held: the PR changes what judges pull requests, and the owner merges it by hand: "
               return ""
 
 
-          def _judges_changed(pr, head, repository, api):
-              """What the merge of this head would change of what judges pull requests, by name;
-              None when GitHub has no merge of this head.
+          def _judges_unchanged(git, head):
+              """Hold the merge when it would change what judges pull requests.
 
-              Read from the merge GitHub made of the head to test it: its tree beside the one of
-              its first parent, the default branch. A list of the files of the pull request stops
-              at 3000, and one side alone does not show what a merge takes back.
-              source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
-              `merge_commit_sha` of an open pull request; read on twelve of them on 23 December
-              2026: its parents are the base and the head, and a conflict leaves it empty.
+              What a merge changes is read from the merge itself, made here with main as it is now. The list
+              of the files of the pull request stops at 3000, and does not show what a merge takes back or
+              moves. The merge GitHub makes to test a head stays when main moves, so it may show another
+              change. Nothing asks the branch to follow main: a late pull request merges.
               """
-              test = pr.get("merge_commit_sha")
-              parents = []
-              if test:
-                  commit = api.request("GET", f"/repos/{repository}/git/commits/{full_sha(test)}")
-                  parents = [parent["sha"] for parent in commit["parents"]]
-              if parents[1:] != [head]:
-                  return None
-              before, after = (_judges(tree, repository, api) for tree in (parents[0], test))
-              return sorted(path for path in before | after if before.get(path) != after.get(path))
-
-
+              tree = git.merged(head)
+              names = _judges_changed(git, tree) if tree else []
+              hold = _judge_hold(merges=tree is not None, brings_judges=bool(names))
+              # A name is a text of the pull request: written as JSON, no byte of it ends the line.
+              require(not hold, hold + ", ".join(json.dumps(name) for name in names))
           # The ci.json key that names the files a low-risk dependency update may touch
           # (ADR-1126): the manifests and locks of the ecosystems the repository
           # declares in .github/dependabot.yml. The names differ per repository, so
@@ -704,7 +833,7 @@ jobs:
               )
 
 
-          def _merge_open_pr(pr, merge_path, head, api, repository):
+          def _open_for_merge(pr):
               require(
                   pr.get("state") == "open" and pr.get("draft") is False,
                   "PR is closed or draft",
@@ -717,13 +846,22 @@ jobs:
                   ),
                   "PR label holds merge",
               )
-              judging = _judges_changed(pr, head, repository, api)
-              hold = _judge_hold(merge_known=judging is not None, judge_changed=bool(judging))
-              require(not hold, hold + ", ".join(judging or ()))
-              if _is_low_risk(pr, repository, api):
-                  print("post-merge: low-risk dependency update, no review required")
-              else:
-                  _review_approves(pr, head, repository, api)
+
+
+          def _merge_open_pr(pr, merge_path, head, api, repository):
+              _open_for_merge(pr)
+              with tempfile.TemporaryDirectory() as folder:
+                  git = Git(folder, repository, api.token)
+                  if _is_low_risk(pr, repository, api):
+                      print("post-merge: low-risk dependency update, no review required")
+                  else:
+                      _review_approves(pr, head, repository, api, git)
+                  # GitHub binds a merge to the head alone. The rest is read again after the checks above: its
+                  # base, its title and its labels, then main as it is now, and what the merge would change.
+                  pr = api.request("GET", merge_path.removesuffix("/merge"))
+                  _pr_identity(pr, repository, head)
+                  _open_for_merge(pr)
+                  _judges_unchanged(git, head)
               result = api.request(
                   "PUT",
                   merge_path,
@@ -792,6 +930,14 @@ jobs:
           WAITING = ("merge held:", "PR head advanced after testing")
 
 
+          def _on_its_line(text):
+              """A text as a line of the log. The runner takes a line that starts with `::` for a
+              command, so no line end of a text that GitHub or a pull request wrote is left in it.
+              source: https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts,
+              `escapeData`"""
+              return str(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
           def main():
               try:
                   require(
@@ -816,9 +962,9 @@ jobs:
               except PostMergeError as exc:
                   if str(exc).startswith(WAITING):
                       # No output is written: no downstream job runs, the run is green.
-                      print(f"::notice title=Merge not made::{exc}")
+                      print(f"::notice title=Merge not made::{_on_its_line(exc)}")
                       return 0
-                  print(f"post-merge: {exc}", file=sys.stderr)
+                  print(f"post-merge: {_on_its_line(exc)}", file=sys.stderr)
                   return 1
               except (
                   OSError,
@@ -827,7 +973,7 @@ jobs:
                   TypeError,
                   AttributeError,
               ) as exc:
-                  print(f"post-merge: {exc}", file=sys.stderr)
+                  print(f"post-merge: {_on_its_line(exc)}", file=sys.stderr)
                   return 1
 
 

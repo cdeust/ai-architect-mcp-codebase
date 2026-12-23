@@ -39,15 +39,19 @@ jobs:
           for sha in $shas; do
             name=$(git show -s --format='%an' "$sha")
             email=$(git show -s --format='%ae' "$sha")
+            # The runner takes a line that starts with `::` for a command, and ends a line at a carriage
+            # return too, which git keeps in a name.
+            # source: https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts, `escapeData`
+            by="$name <$email>" by=${by//'%'/%25} by=${by//$'\r'/%0D}
             if [ "$pr_exempt" -eq 1 ] && [ "$name" = "$PR_AUTHOR" ]; then
-              echo "exempt  $sha  $name (PR opened by $PR_AUTHOR)"
+              echo "exempt  $sha  $by (PR opened by $PR_AUTHOR)"
               continue
             fi
             if git show -s --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" \
                 | grep -Fxq -- "$name <$email>"; then
-              echo "ok      $sha  $name <$email>"
+              echo "ok      $sha  $by"
             else
-              echo "::error::commit $sha by $name <$email> has no matching Signed-off-by trailer"
+              echo "::error::commit $sha by $by has no matching Signed-off-by trailer"
               fail=1
             fi
           done

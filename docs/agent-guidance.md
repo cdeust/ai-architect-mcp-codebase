@@ -76,15 +76,19 @@ apply. It never widens what a prompt allows.
 1. **The review verdict decides the merge.** The `PR Review` workflow runs from the files of
    the default branch (ADR-0065) and ends with the step `Verdict approve` or `Verdict block`.
    The resolver reads that step, and never a comment: the comments of the review, posted by
-   `github-actions[bot]`, are for readers. It merges a pull request whose last verdict covers
-   its head, is approve, and whose required checks are green. The review has no size limit: a
+   `github-actions[bot]`, are for readers. It merges a pull request whose last review covers
+   its head and approves, and whose required checks are green; a last review without a verdict
+   holds it. The review has no size limit: a
    large diff is reviewed in parts, and each part must be approved. Two cases differ: a
    Dependabot update the resolver classes as low risk (one commit signed by GitHub, minor or
    patch only, dependency manifests and lock files only, nothing under `.github/`) merges on
    green required checks without a review, and a title that contains "do not merge" is never
    merged. The owner merges by hand a pull request that changes what judges pull requests:
-   both reviews with every file they load, `CLAUDE.md`, this file, `.claude/`, and the two
-   workflows of the merge (`JUDGES` in `pipeline-post-merge.yml`; ADR-0065). No
+   both reviews with every file they load, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and
+   `.claude/` in any folder, the documents they name (this file, `CONTRIBUTING.md`,
+   `SECURITY.md`, `docs/ASSURANCE-CASE.md`, `docs/security.md`, `benches/README.md`), the keys
+   `low_risk_files` and `docs_paths` of `ci.json`, and the two workflows of the merge
+   (`JUDGES` in `pipeline-post-merge.yml`; ADR-0065). No
    agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
    once for each pull request, it reads the diff and posts its findings as
    `github-actions[bot]`, which the resolver never reads. Treat a finding as a

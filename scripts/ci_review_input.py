@@ -102,9 +102,11 @@ class Refused(Exception):
 
 
 class Written(NamedTuple):
-    """The input that was written: how many parts it has, what was cut, nothing when it is the whole pull request, what
-    the reviews before left, and what the sessions are shown of each file, for the next review."""
+    """The input that was written: the commit its diff starts at, how many parts it has, what was cut, nothing when it
+    is the whole pull request, what the reviews before left, and what the sessions are shown of each file, for the
+    next review."""
 
+    base: str
     parts: int
     cuts: dict[str, str]
     last: Any
@@ -129,9 +131,15 @@ def gh_api(args: list[str]) -> bytes:
     return done.stdout
 
 
-def pull_of(gh: Gh, repo: str, pr: int) -> tuple[str, str]:
-    """The head of the pull request, and the commit of its base GitHub compares it with."""
-    return tuple(gh([f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha, .base.sha"]).decode().split())
+def base_of(gh: Gh, repo: str, pr: int, head: str) -> str:
+    """The commit of the default branch GitHub compares the pull request with. Its head and the branch it goes to can
+    change at any time, and a review of another change would be read as one of this: then nothing is written."""
+    now, branch, base = gh([f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha, .base.ref, .base.sha"]).decode().split()
+    if now != head:
+        raise SystemExit("the head of the pull request is not, or no longer, the commit this review was asked for")
+    if branch != runs_module.MAIN:
+        raise SystemExit("the pull request does not go, or no longer goes, to the default branch")
+    return base
 
 
 def described(gh: Gh, repo: str, pr: int) -> str:
@@ -203,7 +211,7 @@ def write_diff(whole: Any, last: Any, out: Path) -> int:
     return parts_module.write(files, names, out, last.since, last.blockers)
 
 
-def refuse(out: Path, last: Any) -> Written:
+def refuse(out: Path, base: str, last: Any) -> Written:
     """Nothing of the pull request stays in the input: the fixed line, no file of the head; the cut that says why."""
     for name in ("head", "parts"):
         for file in (out / name).glob("*"):
@@ -215,14 +223,15 @@ def refuse(out: Path, last: Any) -> Written:
     (out / "pr.diff").write_bytes(REFUSED_DIFF)
     (out / "files.txt").write_text("", encoding="utf-8")
     print(f"::error title=Claude review input::CI_REVIEW_DIFF_HAS_TERMINAL_ESCAPES: {ESCAPES}")
-    return Written(0, {"controls_found": ESCAPES}, last, [])
+    return Written(base, 0, {"controls_found": ESCAPES}, last, [])
 
 
-def write_pull(gh: Gh, git: Any, env, out: Path) -> Written:
-    """Writes the pull request, in parts; nothing of it when it carries a terminal control."""
+def write_pull(gh: Gh, git: Any, env, tip: str, out: Path) -> Written:
+    """Writes the pull request into this commit of the default branch, in parts; nothing of it when it carries a
+    terminal control."""
     repo, head, pr = env["GH_REPO"], env["HEAD_SHA"], int(env["PR"])
     listed = listed_files(gh, repo, pr)
-    base = merge_base(gh, repo, pull_of(gh, repo, pr)[1], head)
+    base = merge_base(gh, repo, tip, head)
     git.fetch(env["GITHUB_SERVER_URL"], repo, env["GH_TOKEN"], [base, head])
     whole = shown_module.compared(git, base, head)
     last = later_module.later(gh, git, env, whole)
@@ -230,20 +239,20 @@ def write_pull(gh: Gh, git: Any, env, out: Path) -> Written:
         print(f"::notice title=Claude review input::{last.why}")
     description = described(gh, repo, pr)
     if not shown_module.clean(whole.changes, whole.sections) or controls(description):
-        return refuse(out, last)
+        return refuse(out, base, last)
     (out / "pull.md").write_text(description, encoding="utf-8")
     parts = write_diff(whole, last, out)
     if env.get("HEAD_FILES") == "1":
         try:
             write_head(git, whole.changes, out / "head")
         except Refused:
-            return refuse(out, last)
+            return refuse(out, base, last)
     cuts = {"files_shown": shown_module.unread(whole)}
     count = differing(listed, whole.changes)
     if count:
         cuts["lists_agree"] = f"the diff and the list of github differ in {count} file{'s' if count > 1 else ''}"
     said_cuts = {fact: cut for fact, cut in cuts.items() if cut}
-    return Written(parts, said_cuts, last, later_module.recorded(whole, last.left))
+    return Written(base, parts, said_cuts, last, later_module.recorded(whole, last.left))
 
 
 def write_input(gh: Gh, env, out: Path) -> Written:
@@ -252,18 +261,16 @@ def write_input(gh: Gh, env, out: Path) -> Written:
     if not env["PR"].isdigit() or not SHA.fullmatch(head):
         raise SystemExit("PR is not a number or HEAD_SHA is not a commit")
     out.mkdir()
-    if pull_of(gh, repo, int(env["PR"]))[0] != head:
-        raise SystemExit("the head of the pull request is no longer the commit this review was asked for")
+    tip = base_of(gh, repo, int(env["PR"]), head)
     with tempfile.TemporaryDirectory() as scratch:
-        written = write_pull(gh, Git(Path(scratch)), env, out)
-    if pull_of(gh, repo, int(env["PR"]))[0] != head:
-        raise SystemExit("the head of the pull request moved while its diff was written")
+        written = write_pull(gh, Git(Path(scratch)), env, tip, out)
+    base_of(gh, repo, int(env["PR"]), head)
     return written
 
 
 def said(written: Written) -> dict[str, str]:
-    """What the job is told of the input: whether it is whole, what was cut, its parts, and the runs of the reviews
-    before whose result cannot be read."""
+    """What the job is told of the input: the commit its diff starts at, whether it is whole, what was cut, its parts,
+    and the runs of the reviews before whose result cannot be read."""
     refused = "controls_found" in written.cuts
     whole = decisions.complete(
         lists_agree="lists_agree" not in written.cuts,
@@ -271,6 +278,7 @@ def said(written: Written) -> dict[str, str]:
         controls_found=refused,
     )
     return {
+        "base": written.base,
         "complete": "true" if whole else "false",
         "cut": "; ".join(written.cuts.values()),
         "refused": "true" if refused else "false",
