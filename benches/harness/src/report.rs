@@ -370,7 +370,7 @@ mod tests {
             labels_skipped: 2,
             ..run("c", "typescript", 1.0)
         };
-        assert!(verdict(&[whole.clone()]).0);
+        assert!(verdict(std::slice::from_ref(&whole)).0);
         for (other, why) in [
             (refused, "b not measured: index_codebase: no answer"),
             (skipped, "c not measured: 2 label(s) of no known query"),
