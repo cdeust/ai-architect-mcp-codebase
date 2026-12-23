@@ -10,6 +10,8 @@ import tempfile
 import unittest
 import unittest.mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / ".github/workflows/pipeline-post-merge.yml"
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -122,6 +124,16 @@ class HeldMergeTests(unittest.TestCase):
         self.assertIn("needs.resolve.outputs.pr_number != ''", closer)
         contract = text.split("\n  contract:\n", 1)[1].split("\n    runs-on:", 1)[0]
         self.assertIn("needs.resolve.outputs.run_tests == 'true'", contract)
+
+    def test_one_merge_at_a_time_and_none_is_dropped(self):
+        # Each completion starts a run of its own, so two can be ready to merge at once. A group without `queue: max`
+        # keeps one that waits and cancels it when another comes.
+        jobs = yaml.safe_load(ENGINE.read_text())["jobs"]
+        self.assertEqual(jobs["resolve"]["concurrency"], {"group": "merge-into-main", "queue": "max"})
+        merging = [name for name, job in jobs.items() if "ci_resolver" in json.dumps(job)]
+        self.assertEqual(merging, ["resolve"])
+        # A merge that waited reads the rules that the others gave main, not those of the event that started its run.
+        self.assertEqual(jobs["resolve"]["steps"][0]["with"]["ref"], "refs/heads/main")
 
 
 if __name__ == "__main__":

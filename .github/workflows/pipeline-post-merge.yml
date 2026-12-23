@@ -57,6 +57,12 @@ jobs:
       !cancelled() && github.event_name == 'workflow_run'
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.conclusion == 'success'
+    # One merge at a time: each reads the rules that the one before it gave main. Without `queue: max` GitHub cancels
+    # the merge that waits when another arrives; with it, a hundred wait.
+    # source: https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues
+    concurrency:
+      group: merge-into-main
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,13 +73,14 @@ jobs:
       run_tests: ${{ steps.resolve.outputs.run_tests }}
       pr_number: ${{ steps.resolve.outputs.pr_number }}
     steps:
-      # The resolver and its rules are files of the default branch: `github.sha` of a
-      # workflow_run is its last commit, the one this workflow is read from. Nothing
-      # of the pull request is checked out here.
+      # The resolver and its rules are files of the default branch, as it is when this
+      # job starts: `github.sha` of a workflow_run is the last commit when the event
+      # fired, and the merges that this one waited for came later. Nothing of the pull
+      # request is checked out here.
       - name: Checkout the resolver from the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           sparse-checkout: scripts
           persist-credentials: false
       - name: Resolve protected merge
