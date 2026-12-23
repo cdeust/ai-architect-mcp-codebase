@@ -222,6 +222,11 @@ time as this change, and that change reads the facts of all the symbols at once.
 Each correction has a test with an input past the old bound, which failed before. The ones that measure time compare the
 same work at two sizes: four times the input takes less than eight times the time.
 
+The `unit` stage ran as the workflow runs it, on the same container: compiled once, then each of the five parts and the
+report in a target directory that held the package of programs only. The build took 4 min without a cache, the package is
+211 MB, a part took 4 to 7 min on processors shared with other work, 2,870 tests passed, 15 are ignored, none failed, and
+the report read the five parts as one run with 94 % of the lines covered.
+
 ## What only a hosted run can prove
 
 - The published library of LadybugDB on `ubuntu-24.04-arm`: the experiment ran on x86-64.
