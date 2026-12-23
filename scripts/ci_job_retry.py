@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -72,6 +73,7 @@ RERUNS = 50
 SEARCH = 1000
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
+SHA = re.compile(r"[0-9a-f]{40}")
 # source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
 CALL_SECONDS = 60
 
@@ -129,8 +131,10 @@ def last_sweep(gh: Gh, repo: str) -> datetime | None:
 
 def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     """The jobs of the run: of its last attempt ("latest"), or of every one ("all")."""
+    # `steps` is optional in the answer of GitHub: a job without them has none that failed.
+    # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, response schema
     fields = "id, workflow_name, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
-    fields += ', failed: [.steps[] | select(.conclusion == "failure") | .name]'
+    fields += ', failed: [.steps[]? | select(.conclusion == "failure") | .name]'
     endpoint = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter={attempts}&per_page={PER_PAGE}"
     found = rows(gh([endpoint, "--paginate", "--jq", f".jobs[] | {{{fields}}}"]))
     if any(type(job.get("id")) is not int for job in found):
@@ -184,7 +188,7 @@ def awaited(gh: Gh, repo: str, run: Record) -> bool:
     if run.get("event") != PULL_REQUEST:
         return run.get("head_repository") == repo
     head = run.get("head_sha")
-    if not isinstance(head, str) or not head:
+    if not isinstance(head, str) or not SHA.fullmatch(head):
         raise ProtocolError("a run without its commit")
     jq = ".[] | {state, head: .head.sha}"
     pulls = rows(gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq]))

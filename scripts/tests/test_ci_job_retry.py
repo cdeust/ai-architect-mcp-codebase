@@ -285,21 +285,34 @@ class AJobNoMachineRan(unittest.TestCase):
                 self.assertEqual(github.started, [])
 
 
-    def test_a_job_of_the_api_is_read_with_the_fields_it_has_there(self):
-        asked = []
-        RETRY.jobs_of(lambda arguments: asked.append(arguments) or "", REPO, run_of(), "all")
-        answer = {"jobs": [{
-            "id": 410, "workflow_name": "Pipeline", "name": "merge", "conclusion": "failure", "runner_id": 7,
-            "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}],
-            "completed_at": "2026-12-20T00:50:00Z", "labels": ["ubuntu-latest"],
-        }]}
-        expression = asked[0][asked[0].index("--jq") + 1]
-        command = ["jq", "-c", expression]
-        read = subprocess.run(command, input=json.dumps(answer), text=True, capture_output=True, check=True)
+class AJobAsTheApiGivesIt(unittest.TestCase):
+    """What `--jq` makes of an answer of GitHub, in jq itself."""
+
+    @staticmethod
+    def read(job):
+        def answers(arguments):
+            command = ["jq", "-c", arguments[arguments.index("--jq") + 1]]
+            text = json.dumps({"jobs": [job]})
+            return subprocess.run(command, input=text, text=True, capture_output=True, check=True).stdout
+
+        return RETRY.jobs_of(answers, REPO, run_of(), "all")
+
+    def test_it_has_the_fields_the_program_reads(self):
         want = {"id": 410, "workflow_name": "Pipeline", "name": "merge", "conclusion": "failure", "runner_id": 7}
-        want |= {"completed_at": "2026-12-20T00:50:00Z", "steps": 2, "failed": [ASKS]}
-        self.assertEqual(json.loads(read.stdout), want)
-        self.assertTrue(RETRY.failed_for_others(json.loads(read.stdout)))
+        want["completed_at"] = "2026-12-20T00:50:00Z"
+        steps = [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}]
+        found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"]})
+        self.assertEqual(found, [{**want, "steps": 2, "failed": [ASKS]}])
+        self.assertTrue(RETRY.failed_for_others(found[0]))
+
+    def test_one_that_no_machine_ran_may_have_no_list_of_steps(self):
+        # `steps` is optional in the schema of a job.
+        job = {"id": 410, "name": "environment", "conclusion": "cancelled", "runner_id": 0, "completed_at": None}
+        for answer in (job, {**job, "steps": None}, {**job, "steps": []}):
+            with self.subTest(answer):
+                found = self.read(answer)
+                self.assertEqual([(one["steps"], one["failed"]) for one in found], [(0, [])])
+                self.assertLessEqual(RETRY.QUEUED.items(), found[0].items())
 
 
 class ASweep(unittest.TestCase):
@@ -349,6 +362,22 @@ class ASweep(unittest.TestCase):
         self.assertEqual(
             [line for done, line in told if not done], ["::error title=Job retry::run 1: CalledProcessError"]
         )
+
+    def test_a_shape_github_does_not_document_is_an_error_of_that_run(self):
+        whole = run_of(id=42, event="pull_request")
+        for what, broken in (
+            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}),
+            ("a head cut short", {**whole, "head_sha": SHA[:39]}),
+            ("no head", {**whole, "head_sha": None}),
+            ("no date", {**whole, "updated_at": None}),
+        ):
+            with self.subTest(what):
+                jobs = [job_of(id=420, run=42), job_of()]
+                github = GitHub([broken, run_of()], jobs, [{"state": "open", "head": broken["head_sha"]}])
+                told = swept(github)
+                self.assertEqual(github.started, ["jobs/410/rerun"])
+                error = (False, "::error title=Job retry::run 42: ProtocolError")
+                self.assertEqual([one for one in told if not one[0]], [error])
 
 
 # The jobs that run though one they need did not succeed and go on with work of their own: a failure there is theirs.
