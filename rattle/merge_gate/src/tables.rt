@@ -112,7 +112,7 @@ pub struct ReviewRunTable;
 impl Decision for ReviewRunTable {
     ghost name = { specs.review_run_section.name };
     ghost title = { specs.review_run_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.review_run_answer };
 
     #[total]
@@ -122,12 +122,12 @@ impl Decision for ReviewRunTable {
 
     #[total]
     fn title() -> &'static str {
-        "same_head\tsucceeded\treviewed\tanswer"
+        "same_head\tsucceeded\tsame_base\treviewed\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
@@ -135,7 +135,8 @@ impl Decision for ReviewRunTable {
         weight_name(review_run(ReviewRun {
             same_head: cells[0],
             succeeded: cells[1],
-            reviewed: cells[2],
+            same_base: cells[2],
+            reviewed: cells[3],
         }))
     }
 }

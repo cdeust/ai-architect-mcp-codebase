@@ -112,15 +112,22 @@ class AfterTheMergeTests(unittest.TestCase):
         lists.start()
         self.addCleanup(lists.stop)
 
-    def is_tested(self, run):
+    def is_tested(self, run, started_again=False):
         event = {"repository": {"full_name": played.REPO}, "workflow_run": run}
         with self.commits.served():
-            answer = played.ci_resolver.resolve(event, played.REPO, self.api, self.reviewed)
+            answer = played.ci_resolver.resolve(event, played.REPO, self.api, started_again, self.reviewed)
         return answer["run_tests"] == "true"
 
     def test_a_review_that_ends_after_the_merge_tests_nothing_again(self):
         review = {**self.pipeline, "name": "PR Review", "path": ".github/workflows/claude-review.yml"}
         self.assertEqual([self.is_tested(run) for run in (self.pipeline, review, self.pipeline)], [True, False, True])
+        self.assertEqual(len(self.api.puts), 1)
+
+    def test_a_review_that_merged_and_is_started_again_tests_its_merge(self):
+        # Its first attempt can have ended in red once GitHub had made the merge, before any test ran.
+        review = {**self.pipeline, "name": "PR Review", "path": ".github/workflows/claude-review.yml"}
+        self.assertTrue(self.is_tested(review))
+        self.assertTrue(self.is_tested(review, started_again=True))
         self.assertEqual(len(self.api.puts), 1)
 
     def test_only_a_push_run_that_tells_of_this_commit_spares_the_tests(self):

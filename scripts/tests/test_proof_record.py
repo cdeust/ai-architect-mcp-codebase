@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from played_proof import (  # noqa: E402
     CI_TABLE,
+    LISTED,
     REPOSITORY,
     RUN,
     SERVER_TABLE,
@@ -97,6 +98,7 @@ class JobTests(unittest.TestCase):
         )
         self.assertEqual(set(said["manifest"]["judging"]), set(proof_inputs.FILES))
         self.assertEqual(set(said["manifest"]["judged"]), {"rattle", *TABLES})
+        self.assertEqual([*said["manifest"]["listed"]], LISTED)
         # What it is about has the digest that the proof said.
         about = played.record["verificationResult"]["statement"]["subject"]
         self.assertIn(f"the manifest of these files is sha256:{about}", played.stdout)
@@ -123,6 +125,17 @@ class JobTests(unittest.TestCase):
         with self.subTest("another record of the same files came first"):
             other = changed((*PREDICATE, "run"), 8)
             self.assert_spared(PlayedJob(records=[other, of_main()]))
+
+    def test_a_commit_without_a_file_of_the_list_is_proved_again(self):
+        # The proof refuses a list that names a file that is not there. What the file says is not its concern.
+        asks = "scripts/ci_asks.py"
+        main = {proof_inputs.LIST: json.dumps(sorted([*LISTED, asks])), asks: "asks"}
+        record = PlayedJob(main=main).record
+        self.assert_spared(PlayedJob(main=main, files={asks: "asks more"}, records=[record], of_main=False))
+        played = PlayedJob(main=main, files={asks: None}, records=[record], of_main=False)
+        self.assertIn("Prove the decisions", played.done)
+        self.assertIn(f"{proof_inputs.LIST} names {asks}, which the commit doesn't have", played.stderr)
+        self.assertFalse(played.succeeded)
 
     def test_a_proof_that_a_later_attempt_signed_counts(self):
         # The job that signs failed and was started again alone: the proof is that of the first attempt.

@@ -11,7 +11,12 @@ import base64
 import os
 import subprocess
 
-from ci_github import require
+from ci_github import CALL_SECONDS, PostMergeError
+
+
+class GitFailed(PostMergeError):
+    """Git did not answer. It says nothing of the pull request, so the run ends in red, as it does when a call of the
+    REST API fails, and somebody runs it again."""
 
 
 class Git:
@@ -33,16 +38,24 @@ class Git:
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_TERMINAL_PROMPT": "0",
             # The token goes by the environment, as a header, the way actions/checkout sends it.
-            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_COUNT": "3",
             "GIT_CONFIG_KEY_0": f"http.{server}/.extraheader",
             "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+            # A server that goes silent ends the command: every merge waits for the one that asks. No time is set for
+            # an answer that comes, however long it is.
+            # source: https://git-scm.com/docs/git-config, `http.lowSpeedLimit` (bytes a second), `http.lowSpeedTime`
+            "GIT_CONFIG_KEY_1": "http.lowSpeedLimit",
+            "GIT_CONFIG_VALUE_1": "1",
+            "GIT_CONFIG_KEY_2": "http.lowSpeedTime",
+            "GIT_CONFIG_VALUE_2": str(CALL_SECONDS),
         }
         self.run("init", "--quiet", "--bare")
         self.run("remote", "add", "origin", f"{server}/{repository}")
 
     def run(self, *args, ends=(0,)):
         done = subprocess.run(["git", *args], cwd=self.folder, env=self.env, capture_output=True)
-        require(done.returncode in ends, f"git {args[0]} exited {done.returncode}")
+        if done.returncode not in ends:
+            raise GitFailed(f"git {args[0]} exited {done.returncode}")
         return done
 
     def fetch(self, head):

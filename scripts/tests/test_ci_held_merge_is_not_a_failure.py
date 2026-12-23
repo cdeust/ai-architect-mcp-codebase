@@ -37,6 +37,7 @@ def run_main(outcome):
             "GITHUB_EVENT_NAME": "workflow_run",
             "GITHUB_EVENT_PATH": str(event),
             "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_RUN_ATTEMPT": "1",
             "GH_TOKEN": "t",
             "GITHUB_OUTPUT": str(output),
         }

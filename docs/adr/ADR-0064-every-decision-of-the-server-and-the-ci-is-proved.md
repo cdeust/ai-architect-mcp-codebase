@@ -53,7 +53,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
 | `needs` | low_risk, reviewed_here | `nothing`, `own`, `posted` | `ci_resolver.py` | — |
 | `own_review` | same_head, given, approves | `pass`, `refuse_other_head`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | the output of the review |
-| `review_run` | same_head, succeeded, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head |
+| `review_run` | same_head, succeeded, same_base, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head, and the events of the pull request |
 | `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
 | `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
 | `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
@@ -61,7 +61,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `together` | read, merges, of_main, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_stale` | `ci_merge_policy.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, and what `rattle/surface.json` lists of the three trees |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
-| `after` | merged_before, push_covers, woken_by_review | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
+| `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
@@ -92,9 +92,11 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. Each thread that a person of the repository opened is resolved, and nobody else can hold
   a merge by opening one. What merges without a low risk was approved, by the review of this run or by a comment of Claude's
-  own account that links a review of this head. A missing part never merges. What a merge gives `main` of the files
-  that decide is what the run judged, or what `main` has already. Each of the two is enough, and neither of them waits
+  own account that links a review of this head against the base that the pull request has. A missing part never
+  merges. What a merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is enough, and neither of them waits
   (ADR-0062, point 16).
+- **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
+  one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
 - **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
   or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review is asked for exactly when it
   is all that the merge lacks. An approval has no blocker, whatever the reviewer says.

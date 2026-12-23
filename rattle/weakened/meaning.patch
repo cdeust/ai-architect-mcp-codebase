@@ -242,38 +242,38 @@ Refused: verify_verdict/proofs/Properties.antt
      if !it.some_work {
 --- a/main_evidence/specs/Lib.antt
 +++ b/main_evidence/specs/Lib.antt
-@@ -22,3 +22,3 @@
+@@ -22,3 +22,3 @@ binary it =
    of_a_keeper : Origin
 -  of_a_keeper = cond it.of_this_repository (cond it.of_main (cond it.tested Tested Untested) Elsewhere) Elsewhere
 +  of_a_keeper = cond it.of_this_repository (cond it.tested Tested Untested) Elsewhere
  
 --- a/main_evidence/src/main.rt
 +++ b/main_evidence/src/main.rt
-@@ -94,3 +94,3 @@
+@@ -94,3 +94,3 @@ pub fn binary(it: Kept) -> Origin
      }
 -    if !it.of_this_repository || !it.of_main {
 +    if !it.of_this_repository {
          return Origin::Elsewhere;
 --- a/merge_gate/specs/Lib.antt
 +++ b/merge_gate/specs/Lib.antt
-@@ -39,3 +39,3 @@ thread it =
+@@ -42,3 +42,3 @@ thread it =
      cond it.resolved PassedOver
 -      (cond it.by_owner Counts (cond it.by_member Counts (cond it.by_collaborator Counts PassedOver)))
 +      (cond it.by_owner Counts (cond it.by_member Counts PassedOver))
  
-@@ -50,3 +50,3 @@ together it =
+@@ -53,3 +53,3 @@ together it =
      cond it.read
 -      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherBase) Conflict)
 +      (cond it.merges (cond it.of_main (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Pass) Conflict)
        Unread
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -209,3 +209,3 @@ pub fn thread(it: Thread) -> Weight
+@@ -212,3 +212,3 @@ pub fn thread(it: Thread) -> Weight
  {
 -    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
 +    if !it.resolved && (it.by_owner || it.by_member) {
          Weight::Counts
-@@ -260,5 +260,5 @@ pub fn together(it: Together) -> Step
+@@ -263,5 +263,5 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;

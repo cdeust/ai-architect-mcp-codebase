@@ -130,6 +130,9 @@ pub struct ReviewRun {
     /// It is of the commit that was tested.
     same_head: bool,
     succeeded: bool,
+    /// The pull request went into the branch that it goes into now. A review reads the difference with
+    /// its base, and a new base starts no review.
+    same_base: bool,
     /// The step that reviews ran and succeeded: past the cap it is skipped.
     reviewed: bool,
 }
@@ -138,7 +141,7 @@ pub struct ReviewRun {
 pub fn review_run(it: ReviewRun) -> Weight
     ensures { result ≡ specs.review_run it }
 {
-    if it.same_head && it.succeeded && it.reviewed {
+    if it.same_head && it.succeeded && it.same_base && it.reviewed {
         Weight::Counts
     } else {
         Weight::PassedOver

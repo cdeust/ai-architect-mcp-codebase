@@ -29,15 +29,23 @@ own_review	1	0	0	hold_no_verdict
 own_review	1	0	1	hold_no_verdict
 own_review	1	1	0	hold_blocked
 own_review	1	1	1	pass
-review_run	same_head	succeeded	reviewed	answer
-review_run	0	0	0	passed_over
-review_run	0	0	1	passed_over
-review_run	0	1	0	passed_over
-review_run	0	1	1	passed_over
-review_run	1	0	0	passed_over
-review_run	1	0	1	passed_over
-review_run	1	1	0	passed_over
-review_run	1	1	1	counts
+review_run	same_head	succeeded	same_base	reviewed	answer
+review_run	0	0	0	0	passed_over
+review_run	0	0	0	1	passed_over
+review_run	0	0	1	0	passed_over
+review_run	0	0	1	1	passed_over
+review_run	0	1	0	0	passed_over
+review_run	0	1	0	1	passed_over
+review_run	0	1	1	0	passed_over
+review_run	0	1	1	1	passed_over
+review_run	1	0	0	0	passed_over
+review_run	1	0	0	1	passed_over
+review_run	1	0	1	0	passed_over
+review_run	1	0	1	1	passed_over
+review_run	1	1	0	0	passed_over
+review_run	1	1	0	1	passed_over
+review_run	1	1	1	0	passed_over
+review_run	1	1	1	1	counts
 comment	by_claude	by_a_bot	of_a_review	has_a_verdict	answer
 comment	0	0	0	0	passed_over
 comment	0	0	0	1	passed_over

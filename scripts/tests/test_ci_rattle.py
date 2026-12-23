@@ -281,7 +281,9 @@ class VerdictTests(unittest.TestCase):
         return subprocess.run(command, capture_output=True, env=environment).returncode
 
     def test_each_pipeline_has_its_commit_proved_in_a_job_of_its_own(self):
-        for workflow in ("pipeline", "pipeline-post-merge"):
+        # The commit is that of the run. The run after a merge has the one before it, and names the merge.
+        merge = {"with": {"merge": "${{ needs.contract.outputs.tested_sha }}"}}
+        for workflow, named in {"pipeline": {}, "pipeline-post-merge": merge}.items():
             with self.subTest(workflow):
                 jobs = self.jobs(workflow)
                 condition = "!cancelled() && needs.contract.result == 'success'"
@@ -291,7 +293,7 @@ class VerdictTests(unittest.TestCase):
                     # What the called job asks for: a caller that gives less stops the whole run.
                     "permissions": {"contents": "read", "attestations": "read"},
                     "uses": f"./{proof_inputs.WORKFLOW}",
-                    "with": {"commit": "${{ needs.contract.outputs.tested_sha }}"},
+                    **named,
                 }
                 self.assertEqual(jobs["proof"], proof)
                 # Nothing else of the run speaks of the proof, and no command of ci.json is given a token.

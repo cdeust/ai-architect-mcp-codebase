@@ -160,7 +160,7 @@ class VerdictTests(unittest.TestCase):
 
     def merge(self, reviewed, api=None):
         api = api or FakeGitHub()
-        return ci_resolver.resolve(EVENT, REPO, api, reviewed), api
+        return ci_resolver.resolve(EVENT, REPO, api, False, reviewed), api
 
     def held(self, reviewed, reason):
         api = FakeGitHub()
@@ -184,16 +184,18 @@ class VerdictTests(unittest.TestCase):
         self.held(Reviewed(), "no Claude review ran on this head")
         self.held(Reviewed("", "approve"), "no Claude review ran on this head")
 
-    def test_the_resolver_takes_the_two_outputs_from_its_environment(self):
-        seen = []
-        env = {"REVIEWED_HEAD": HEAD, "REVIEW_VERDICT": "approve"}
-        with (
-            mock.patch.dict("os.environ", env),
-            mock.patch.object(ci_resolver, "resolve", lambda *asked: seen.append(asked[3])),
-            mock.patch.object(ci_resolver, "run", lambda decide: decide({}, REPO, None)),
-        ):
-            ci_resolver.main()
-        self.assertEqual(seen, [Reviewed(HEAD, "approve")])
+    def test_the_resolver_takes_the_review_and_its_attempt_from_the_environment(self):
+        for attempt, started_again in (("1", False), ("2", True)):
+            seen = []
+            env = {"REVIEWED_HEAD": HEAD, "REVIEW_VERDICT": "approve", "GITHUB_RUN_ATTEMPT": attempt}
+            with (
+                self.subTest(attempt),
+                mock.patch.dict("os.environ", env),
+                mock.patch.object(ci_resolver, "resolve", lambda *asked: seen.append(asked[3:])),
+                mock.patch.object(ci_resolver, "run", lambda decide: decide({}, REPO, None)),
+            ):
+                ci_resolver.main()
+                self.assertEqual(seen, [(started_again, Reviewed(HEAD, "approve"))])
 
 
 class InputTests(unittest.TestCase):

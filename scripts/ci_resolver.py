@@ -313,12 +313,12 @@ def _confirm_pr_merge(pr_path, original_pr, sha, api):
 AFTER = {
     "tests": ("true", "Test the confirmed protected merge commit"),
     "covered": ("false", "An exact-SHA main push Pipeline already exists"),
-    # The Pipeline's completion merged this PR and tests the merge commit.
+    # Another run merged this PR, woken by the Pipeline or by an earlier review, and tests the merge commit.
     "tested_at_merge": ("false", "Already merged when the review completed"),
 }
 
 
-def resolve(event, repository: str, api: GitHub, reviewed=Reviewed()):
+def resolve(event, repository: str, api: GitHub, started_again: bool, reviewed=Reviewed()):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
     step(
@@ -340,6 +340,7 @@ def resolve(event, repository: str, api: GitHub, reviewed=Reviewed()):
         merged_before=already_merged,
         push_covers=lambda: _has_push_pipeline(repository, sha, api),
         woken_by_review=run["woken_by_review"],
+        started_again=started_again,
     )
     run_tests, reason = AFTER[after]
     return {"tested_sha": sha, "run_tests": run_tests, "pr_number": str(number), "reason": reason}
@@ -392,7 +393,11 @@ def run(decide):
 
 def main():
     reviewed = Reviewed(os.environ.get("REVIEWED_HEAD", ""), os.environ.get("REVIEW_VERDICT", ""))
-    return run(lambda event, repository, api: resolve(event, repository, api, reviewed))
+    return run(
+        lambda event, repository, api: resolve(
+            event, repository, api, os.environ["GITHUB_RUN_ATTEMPT"] != "1", reviewed
+        )
+    )
 
 
 if __name__ == "__main__":

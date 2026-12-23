@@ -7,6 +7,7 @@ alone, and both reach main. The tests run the resolver from the event to the PUT
 import itertools
 import json
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import unittest
@@ -35,7 +36,7 @@ from proved_commits import (  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
 from test_ci_review_dependabot import MERGED, REPO, FakeGitHub, event_of  # noqa: E402
 import ci_resolver  # noqa: E402
-from ci_git import Git  # noqa: E402
+from ci_git import Git, GitFailed  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
 from ci_merge_policy import Reviewed  # noqa: E402
 from ci_steps import Held  # noqa: E402
@@ -57,7 +58,8 @@ class Resolved(unittest.TestCase):
     def resolve(self, commits, reviewed=None):
         api = FakeGitHub(commits=commits)
         with commits.served():
-            return api, ci_resolver.resolve(event_of(commits), REPO, api, reviewed or Reviewed(commits.head, "approve"))
+            reviewed = reviewed or Reviewed(commits.head, "approve")
+            return api, ci_resolver.resolve(event_of(commits), REPO, api, False, reviewed)
 
     def merges(self, **history):
         commits = Commits(**history)
@@ -191,7 +193,15 @@ class UnreadableTests(Resolved):
     def unread(self, reason, commits=None, **history):
         said = self.waits(reason, commits or Commits(**{"brings": brought(RULE), **history}))
         self.assertIn("what this pull request would give main could not be read", said)
-        self.assertIn("Run this job again", said)
+
+    def fails(self, reason, commits):
+        """Nothing is merged and the run is red, as when the REST API does not answer: no push would change that."""
+        with mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged")):
+            with self.assertRaises((PostMergeError, OSError)) as caught:
+                self.resolve(commits)
+        self.assertNotIsInstance(caught.exception, Held)
+        self.assertIn(reason, str(caught.exception))
+        self.assertEqual(run_main(caught.exception)[0], 1)
 
     def test_a_run_without_the_record_of_one_proof(self):
         commits = Commits(brings=brought(RULE))
@@ -222,7 +232,7 @@ class UnreadableTests(Resolved):
                 commits.kept = [{**commits.kept[0], "sha": sha}]
                 self.unread(f"{sha}, which this run judged, is not the merge of its head", commits)
         commits.kept = [{**commits.kept[0], "sha": "d" * 40}]
-        self.unread("git fetch exited 128", commits)
+        self.fails("git fetch exited 128", commits)
 
     def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_the_record_too(self):
         # It says what the head was tested with.
@@ -235,12 +245,20 @@ class UnreadableTests(Resolved):
         server = commits.server
         with tempfile.TemporaryDirectory() as empty:
             commits.server = f"file://{empty}"
-            self.unread("git fetch exited 128", commits)
-        # The notice says to run the job again, and that merges once git answers.
+            self.fails("git fetch exited 128", commits)
+        # The same run started again merges once git answers.
         commits.server = server
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
         with mock.patch("ci_merge_policy.Git", side_effect=OSError("no git")):
-            self.unread("no git", Commits(brings=brought(RULE)))
+            self.fails("no git", Commits(brings=brought(RULE)))
+
+    def test_a_git_that_goes_silent_ends_the_command(self):
+        with socket.create_server(("127.0.0.1", 0)) as silent, tempfile.TemporaryDirectory() as folder:
+            server = {"GITHUB_SERVER_URL": f"http://127.0.0.1:{silent.getsockname()[1]}"}
+            with mock.patch.dict("os.environ", server), mock.patch("ci_git.CALL_SECONDS", 1):
+                asked = Git(folder, REPO, "the token of the resolver")
+            with self.assertRaisesRegex(GitFailed, "git fetch exited 128"):
+                asked.fetch("d" * 40)
 
     def test_a_base_that_git_does_not_know_is_no_answer(self):
         commits = Commits(brings=brought(CODE))
@@ -266,7 +284,7 @@ class RecordTests(unittest.TestCase):
 
     def test_the_proof_is_called_from_the_commit_that_is_tested(self):
         self.assertEqual(self.pipeline["proof"]["uses"], f"./{WORKFLOW}")
-        self.assertEqual(self.pipeline["proof"]["with"], {"commit": "${{ needs.contract.outputs.tested_sha }}"})
+        self.assertNotIn("with", self.pipeline["proof"])
         tested = next(step for step in self.pipeline["contract"]["steps"] if "EXPECTED_SHA" in step.get("env", {}))
         self.assertEqual(tested["env"]["EXPECTED_SHA"], "${{ github.sha }}")
 

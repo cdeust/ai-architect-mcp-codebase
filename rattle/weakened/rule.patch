@@ -134,14 +134,14 @@ Refused: verify_verdict/src/main.rt
      if !it.some_work {
 --- a/main_evidence/src/main.rt
 +++ b/main_evidence/src/main.rt
-@@ -94,3 +94,3 @@
+@@ -94,3 +94,3 @@ pub fn binary(it: Kept) -> Origin
      }
 -    if !it.of_this_repository || !it.of_main {
 +    if !it.of_this_repository {
          return Origin::Elsewhere;
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -260,3 +260,3 @@ pub fn together(it: Together) -> Step
+@@ -263,3 +263,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;
