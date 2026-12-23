@@ -102,13 +102,13 @@ class Refused(Exception):
 
 
 class Written(NamedTuple):
-    """The input that was written: how many parts it has, the commit the diff starts from, whether the list of GitHub
-    agrees with it, what was cut, nothing when it is the whole pull request, and what the reviews before left."""
+    """The input that was written: how many parts it has, what was cut, nothing when it is the whole pull request, what
+    the reviews before left, and what the sessions are shown of each file, for the next review."""
 
     parts: int
-    base: str
     cuts: dict[str, str]
     last: Any
+    files: list[dict[str, Any]]
 
 
 def binary(data: bytes) -> bool:
@@ -203,7 +203,7 @@ def write_diff(whole: Any, last: Any, out: Path) -> int:
     return parts_module.write(files, names, out, last.since, last.blockers)
 
 
-def refuse(out: Path, base: str, last: Any) -> Written:
+def refuse(out: Path, last: Any) -> Written:
     """Nothing of the pull request stays in the input: the fixed line, no file of the head; the cut that says why."""
     for name in ("head", "parts"):
         for file in (out / name).glob("*"):
@@ -215,7 +215,7 @@ def refuse(out: Path, base: str, last: Any) -> Written:
     (out / "pr.diff").write_bytes(REFUSED_DIFF)
     (out / "files.txt").write_text("", encoding="utf-8")
     print(f"::error title=Claude review input::CI_REVIEW_DIFF_HAS_TERMINAL_ESCAPES: {ESCAPES}")
-    return Written(0, base, {"controls_found": ESCAPES}, last)
+    return Written(0, {"controls_found": ESCAPES}, last, [])
 
 
 def write_pull(gh: Gh, git: Any, env, out: Path) -> Written:
@@ -230,19 +230,20 @@ def write_pull(gh: Gh, git: Any, env, out: Path) -> Written:
         print(f"::notice title=Claude review input::{last.why}")
     description = described(gh, repo, pr)
     if not shown_module.clean(whole.changes, whole.sections) or controls(description):
-        return refuse(out, base, last)
+        return refuse(out, last)
     (out / "pull.md").write_text(description, encoding="utf-8")
     parts = write_diff(whole, last, out)
     if env.get("HEAD_FILES") == "1":
         try:
             write_head(git, whole.changes, out / "head")
         except Refused:
-            return refuse(out, base, last)
+            return refuse(out, last)
     cuts = {"files_shown": shown_module.unread(whole)}
     count = differing(listed, whole.changes)
     if count:
         cuts["lists_agree"] = f"the diff and the list of github differ in {count} file{'s' if count > 1 else ''}"
-    return Written(parts, base, {fact: cut for fact, cut in cuts.items() if cut}, last)
+    said_cuts = {fact: cut for fact, cut in cuts.items() if cut}
+    return Written(parts, said_cuts, last, later_module.recorded(whole, last.left))
 
 
 def write_input(gh: Gh, env, out: Path) -> Written:
@@ -261,8 +262,8 @@ def write_input(gh: Gh, env, out: Path) -> Written:
 
 
 def said(written: Written) -> dict[str, str]:
-    """What the job is told of the input: whether it is whole, what was cut, its parts, the commit its diff starts
-    from, and the runs of the reviews before whose result cannot be read."""
+    """What the job is told of the input: whether it is whole, what was cut, its parts, and the runs of the reviews
+    before whose result cannot be read."""
     refused = "controls_found" in written.cuts
     whole = decisions.complete(
         lists_agree="lists_agree" not in written.cuts,
@@ -274,7 +275,6 @@ def said(written: Written) -> dict[str, str]:
         "cut": "; ".join(written.cuts.values()),
         "refused": "true" if refused else "false",
         "parts": json.dumps(list(range(1, written.parts + 1))),
-        "base": written.base,
         "lost": json.dumps(written.last.lost),
     }
 
@@ -288,9 +288,11 @@ def main() -> int:
         name = f"CI_REVIEW_{failed.program.upper()}_FAILED"
         print(f"::error title=Claude review input::{name}: {failed.program} exited {failed.code}")
         return 1
-    # The publisher answers for every earlier Blocker: it is given all of them, apart from what the sessions read.
+    # The publisher answers for every earlier Blocker, and hands on what the sessions are shown of each file. It is
+    # given all of it, apart from what they read.
     Path("review-earlier").mkdir()
-    Path("review-earlier/earlier.json").write_text(json.dumps(written.last.blockers) + "\n", encoding="utf-8")
+    for name, value in (("earlier", written.last.blockers), ("files", written.files)):
+        Path(f"review-earlier/{name}.json").write_text(json.dumps(value) + "\n", encoding="utf-8")
     told = said(written)
     with open(output, "a", encoding="utf-8") as handle:
         handle.writelines(f"{key}={value}\n" for key, value in told.items())

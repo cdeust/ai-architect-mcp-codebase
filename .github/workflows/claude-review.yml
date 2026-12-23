@@ -91,7 +91,6 @@ jobs:
       complete: ${{ steps.diff.outputs.complete }}
       cut: ${{ steps.diff.outputs.cut }}
       refused: ${{ steps.diff.outputs.refused }}
-      base: ${{ steps.diff.outputs.base }}
       lost: ${{ steps.diff.outputs.lost }}
     steps:
       - name: Checkout the default branch's commit of this run
@@ -118,12 +117,13 @@ jobs:
           path: review-input/
           if-no-files-found: error
           retention-days: 30 # as long as GitHub lets a session of this run be started again
-      # Beside the answers, for the job that publishes them.
-      - name: Hand the earlier Blockers over
+      # Beside the answers, for the job that publishes them: earlier.json, and files.json, what the sessions are shown
+      # of each file, which the result of this review records for the next one.
+      - name: Hand the earlier Blockers and the record of what is shown over
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: claude-review-answer-${{ steps.input.outputs.artifact-id }}-earlier
-          path: review-earlier/earlier.json
+          path: review-earlier/
           if-no-files-found: error
           retention-days: 30
 
@@ -291,7 +291,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          BASE_SHA: ${{ needs.input.outputs.base }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 -I .github/claude-review/publish.py post
       # For the next review of this pull request (scripts/ci_review_earlier.py), as long as GitHub keeps an artifact of

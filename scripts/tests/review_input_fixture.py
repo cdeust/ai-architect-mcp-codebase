@@ -77,6 +77,14 @@ class Origin:
         return self.git("rev-parse", "HEAD")
 
 
+def kept(ns, origin, base, head, *blockers, complete=True, lost=()):
+    """The result of a first review of this head: its writer records what the sessions are shown of each file."""
+    start = origin.git("merge-base", base, head)
+    shown = ns.shown_module.compared(ns.Git(origin.bare), start, head)
+    files = ns.later_module.recorded(shown, None)
+    return {"head": head, "complete": complete, "blockers": list(blockers), "lost": list(lost), "files": files}
+
+
 def reviews(*made):
     """What the budget hands over: the head and the run of each review that counts, given here in the order made."""
     return json.dumps([{"head": head, "run": run} for head, run in reversed(made)])

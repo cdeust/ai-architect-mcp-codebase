@@ -58,7 +58,7 @@ class ChainTests(unittest.TestCase):
             answers = work / "model-answer"
             for part in json.loads(told["parts"]):
                 self.session(work, part, answer)
-            shutil.copy(work / "review-earlier/earlier.json", answers)
+            shutil.copytree(work / "review-earlier", answers, dirs_exist_ok=True)
             return self.publish(work, told, answers)
 
     def session(self, work, part, answer):
@@ -82,7 +82,7 @@ class ChainTests(unittest.TestCase):
         publisher["shared"].post = lambda *bodies: posted.extend(bodies) or 0
         env = {
             "PARTS": told["parts"], "INPUT_COMPLETE": told["complete"], "INPUT_CUT": told["cut"],
-            "INPUT_REFUSED": told["refused"], "RESULTS_LOST": told["lost"], "BASE_SHA": told["base"],
+            "INPUT_REFUSED": told["refused"], "RESULTS_LOST": told["lost"],
             "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
@@ -119,7 +119,9 @@ class ChainTests(unittest.TestCase):
             return {"verdict": "approve", "summary": "read", "settled": settled, "blockers": [], "notes": []}
 
         verdict, text, result = self.review(second, settles, result)
-        self.assertEqual((verdict, result), ("approve", {"head": second, "base": self.base, "complete": True, "blockers": [], "lost": []}))
+        self.assertEqual({one["path"]: one["shown"] for one in result["files"]}, {"data.sql": True})
+        left = {**result, "files": []}
+        self.assertEqual((verdict, left), ("approve", {"head": second, "complete": True, "blockers": [], "lost": [], "files": []}))
         self.assertIn("- `it panics`: `the call is gone`", text)
 
         verdict, _, _ = self.review(second, self.silent, {**result, "head": first, "blockers": [self.PANICS]})

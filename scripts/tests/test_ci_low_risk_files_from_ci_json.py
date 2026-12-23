@@ -13,7 +13,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
 # source: the heredoc openers of the resolver and of the ci.json validator in
 # .github/workflows/pipeline-post-merge.yml and pipeline.yml.
-RESOLVER = "          python3 - <<'PY'\n"
+RESOLVER = "          python3 -I - <<'PY'\n"
 VALIDATOR = "          python3 - \"$GITHUB_WORKSPACE\" --github-output <<'PY'\n"
 # source: .github/dependabot.yml of the fleet's repositories (uv, npm, cargo): the
 # names Cortex's resolver held before ADR-1131 must no longer be in its source.

@@ -8,6 +8,7 @@ the place of the function without a change to its callers (ADR-0059 did so for t
   admission     whether a request for a review calls the model             (ci_review_budget.py)
   scope         whether a later review starts from the last one            (ci_review_later.py)
   reading       what a later review reads of one file                      (ci_review_later.py)
+  seen          whether the lines of one file are recorded as shown        (ci_review_later.py)
   display       what the diff shows of a file git takes for binary         (ci_review_shown.py)
   complete      whether the input is the whole pull request                (ci_review_input.py)
   verdict       what the answers of the sessions say together              (.github/claude-review/publish.py)
@@ -66,7 +67,7 @@ def scope(
 
     result_whole   the last review that gave a result had read the whole pull request, itself or with those before it
     results_known  no review lost its result, but those a published review has said
-    pushed_known   git gives what that review read, and the diff from the commit it read to the head
+    pushed_known   git gives the diff from the commit it read to the head
     pushed_shown   that diff can be shown: no terminal control, and no `cut` (`display`) of a file the pull request
                    does not change any more, whose whole change nobody would be given instead
     head_moved     the head is another commit than the one it read
@@ -76,26 +77,38 @@ def scope(
 
 
 def reading(
-    *, same_change: bool, same_base: bool, modified_since: bool, before_shown: bool, pushed_shown: bool
+    *, before_shown: bool, same_change: bool, same_base: bool, modified_since: bool, pushed_shown: bool
 ) -> str:
     """What a review that starts from the last one reads of a file the pull request changes: nothing more when it was
     `read`, what was `pushed` after that review, or its `whole` change.
 
-    Every line of the pull request is so read once. What was pushed adds to a change that was read; it says nothing
-    of a side that moved under it, by a merge of the base or by one that kept the files of the branch. Nor does it
-    say anything when its lines are not shown, as when a script is pushed over an image: git takes the file for binary
-    between the two heads. And it is not enough when the change it adds to was not shown: an image is named, so when
-    one line of it changes, or its mode, and makes it a script, nobody has read the others.
+    Every line of the pull request is so read once. Nothing counts as read that no reader was shown: of an image, a
+    session is given the name, so when one line of it changes, or its mode, and makes it a script, nobody has read the
+    others. What was pushed adds to a change that was read; it says nothing of a side that moved under it, by a merge
+    of the base or by one that kept the files of the branch. Nor does it say anything when its lines are not shown, as
+    when a script is pushed over an image: git takes the file for binary between the two heads.
 
-    same_change     the last review read this very change: the same two versions, under the same two names
-    same_base       it read a change of this file that starts from the same version, under the same name
+    before_shown    the result of the last review records that the lines of its change of this file were shown (`seen`)
+    same_change     that change is this very one: the same two versions, under the same two names
+    same_base       that change starts from the same version, under the same name
     modified_since  the file is there at both heads, and what was pushed modified it
-    before_shown    the diff of the last review showed the lines of this file: it was neither `named` nor a `cut`
     pushed_shown    the diff of what was pushed shows its lines: it is neither `named` nor a `cut` (`display`)
     """
+    if not before_shown:
+        return WHOLE
     if same_change:
         return READ
-    return PUSHED if same_base and modified_since and before_shown and pushed_shown else WHOLE
+    return PUSHED if same_base and modified_since and pushed_shown else WHOLE
+
+
+def seen(*, given_whole: bool, lines_shown: bool) -> bool:
+    """Whether the result of a review records that the lines of a file were shown, by it or by those it started from.
+
+    given_whole  its sessions were given the whole change of the file; a file they were given less of, or nothing, is
+                 one whose lines the last review recorded as shown (`reading`)
+    lines_shown  the diff of the whole change shows its lines: it is neither `named` nor a `cut` (`display`)
+    """
+    return lines_shown or not given_whole
 
 
 def loss_carried(*, results_known: bool, loss_said: bool) -> bool:

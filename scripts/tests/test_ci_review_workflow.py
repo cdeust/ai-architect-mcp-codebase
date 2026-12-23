@@ -17,7 +17,7 @@ REVIEWS = {
 }
 # What scripts/ci_review_budget.py and scripts/ci_review_input.py write to their outputs, as their own tests hold them.
 BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews"}
-INPUT_SAYS = {"complete", "cut", "refused", "parts", "base", "lost"}
+INPUT_SAYS = {"complete", "cut", "refused", "parts", "lost"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
 
@@ -107,6 +107,16 @@ class NamesTests(ReviewCase):
             self.assertEqual(budget["steps"][-1]["run"], "python3 -I scripts/ci_review_budget.py")
             env = budget["steps"][-1]["env"]
             self.assertEqual((env["REVIEW_FILE"], env["HEAD_SHA"]), (file, HEAD))
+
+    def test_every_python_leaves_the_directory_it_runs_in_off_its_import_path(self):
+        # Without -I, a json.py beside the program, or where the step runs, takes the place of the library's.
+        started = [one["run"] for _, _, workflow, *_ in self.each() for job in workflow["jobs"].values()
+                   for one in job["steps"] if "python3" in one.get("run", "")]
+        pipeline = yaml.safe_load((WORKFLOWS / "pipeline-post-merge.yml").read_text())
+        started.append(step(pipeline["jobs"]["resolve"], "Resolve protected merge")["run"].split("\n", 1)[0])
+        self.assertGreater(len(started), 8)
+        for run in started:
+            self.assertEqual(re.findall(r"python3(?! -I )", run), [], run)
 
     def test_the_verdict_is_a_step_of_the_job_the_resolver_reads(self):
         publish = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
@@ -212,7 +222,7 @@ class HandOverTests(ReviewCase):
         for file, _, workflow, *_ in self.each():
             steps = workflow["jobs"]["publish"]["steps"]
             env = next(one["env"] for one in steps if "publish.py post" in one.get("run", ""))
-            more = {} if "security" in file else {"RESULTS_LOST": "lost", "BASE_SHA": "base"}
+            more = {} if "security" in file else {"RESULTS_LOST": "lost"}
             for name, output in {**said, **more}.items():
                 self.assertEqual(env[name], "${{ needs.input.outputs.%s }}" % output, (file, name))
 
@@ -248,11 +258,11 @@ class HandOverTests(ReviewCase):
             taken = step(workflow["jobs"][model], "Take the input of the review")["with"]
             self.assertEqual((taken["artifact-ids"], taken["path"]), ("${{ needs.input.outputs.artifact }}", "review-input"))
 
-    def test_the_earlier_blockers_are_named_as_no_part_is(self):
+    def test_what_the_publisher_is_handed_is_named_as_no_part_is(self):
         job = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["input"]
-        handed = step(job, "Hand the earlier Blockers over")["with"]
+        handed = step(job, "Hand the earlier Blockers and the record of what is shown over")["with"]
         self.assertEqual(handed["name"], "claude-review-answer-${{ steps.input.outputs.artifact-id }}-earlier")
-        self.assertEqual(handed["path"], "review-earlier/earlier.json")
+        self.assertEqual(handed["path"], "review-earlier/")
         self.assertEqual(job["permissions"]["actions"], "read")
 
     def test_a_refused_pull_request_is_published_without_a_session(self):

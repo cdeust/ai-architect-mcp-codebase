@@ -64,14 +64,16 @@ class EveryLineTests(fixture.InputCase):
         given = {}
         gh = fixture.FakeGh(self.origin, start, first)
         for review in (1, 2):
-            said = self.ns.said(self.write(gh, first, REVIEWS="[]") if review == 1 else self.write(
+            written = self.write(gh, first, REVIEWS="[]") if review == 1 else self.write(
                 gh, head, REVIEWS=fixture.reviews((first, fixture.REVIEW_RUN))
-            ))
-            self.assertEqual((said["complete"], said["base"]), ("true", start if review == 1 else base))
+            )
+            self.assertEqual(self.ns.said(written)["complete"], "true")
             for path, lines in self.lines(b"\n".join(self.parts())).items():
                 given.setdefault(path, set()).update(lines)
             gh = fixture.FakeGh(self.origin, base, head)
-            gh.kept[fixture.REVIEW_RUN] = {"head": first, "base": start, "complete": True, "blockers": [], "lost": []}
+            gh.kept[fixture.REVIEW_RUN] = {
+                "head": first, "complete": True, "blockers": [], "lost": [], "files": written.files,
+            }
         self.assertTrue((self.out / "since.diff").exists(), "the second review starts from the first")
 
         told = self.text("binary.txt").splitlines()

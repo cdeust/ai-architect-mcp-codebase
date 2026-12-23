@@ -21,8 +21,8 @@ class LaterCase(fixture.InputCase):
         self.start = self.base = self.origin.commit({"a.rs": "one\n", "main.rs": "m\n"})
         self.first = self.origin.commit({"a.rs": "two\n", "b.rs": "b\n"})
 
-    def result(self, *blockers, complete=True, head=None, base=None, lost=()):
-        return {"head": head or self.first, "base": base or self.start, "complete": complete, "blockers": list(blockers), "lost": list(lost)}
+    def result(self, *blockers, head=None, **more):
+        return fixture.kept(self.ns, self.origin, self.start, head or self.first, *blockers, **more)
 
     def later(self, head, *results):
         """The review of `head`, after reviews made in this order: each a result, or the head of one that kept none."""
@@ -182,6 +182,48 @@ class LeftToReadTests(LaterCase):
         self.assertIn("Binary files /dev/null and b/x.png differ\n", self.given())
         self.assertIn("x.png: not in the diff: an image or a font\n", self.text("binary.txt"))
 
+    def test_what_the_last_review_was_shown_is_what_its_result_says(self):
+        # Another version of these scripts wrote its input: what this one would have shown of a file says nothing.
+        self.base = self.start = self.origin.commit({"gone.rs": "g\n"})
+        self.first = self.origin.commit({"b.rs": "b\nseen by nobody\n", "c.rs": "c\n", "x.png": CONTROL_PNG})
+        head = self.origin.commit({"b.rs": "b\nseen by nobody\npushed\n"})
+        result = self.result()
+        said = {"b.rs": True, "c.rs": True, "x.png": False}
+        self.assertEqual({one["path"]: one["shown"] for one in result["files"]}, said)
+        cases = {
+            "as this one would": ({}, "b.rs\nx.png\n", False),
+            "a file it changes, not shown then": ({"b.rs": False}, "b.rs\nx.png\n", True),
+            "a file it leaves as it was, not shown then": ({"c.rs": False}, "b.rs\nc.rs\nx.png\n", False),
+            "an image, shown then": ({"x.png": True}, "b.rs\n", False),
+        }
+        for case, (other, given, whole) in cases.items():
+            with self.subTest(case=case):
+                files = [{**one, "shown": {**said, **other}[one["path"]]} for one in result["files"]]
+                written = self.later(head, {**result, "files": files})
+                self.assertEqual(self.text("parts/1.txt"), given)
+                self.assertEqual("+seen by nobody\n" in self.given(), whole)
+                self.assertEqual({one["path"]: one["shown"] for one in written.files}, {**said, "x.png": "x.png" in other})
+        # A file the result does not name was shown to nobody.
+        self.later(head, {**result, "files": [one for one in result["files"] if one["path"] != "c.rs"]})
+        self.assertEqual(self.text("parts/1.txt"), "b.rs\nc.rs\nx.png\n")
+
+    def test_what_was_shown_goes_from_one_result_to_the_next(self):
+        lines = b"".join(b"nobody read %d\n" % number for number in range(40))
+        self.base = self.start = self.origin.commit({"gone.rs": "g\n"})
+        self.first = self.origin.commit({"b.rs": "first\n" + "b\n" * 40, "x.png": PNG + b"\n" + lines})
+        second = self.origin.commit({"b.rs": "first\n" + "b\n" * 40 + "second\n"})
+        written = self.later(second, self.result())
+        self.assertNotIn("+first\n", self.given())
+        result = {**self.result(head=second), "files": written.files}
+        self.assertEqual({one["path"]: one["shown"] for one in result["files"]}, {"b.rs": True, "x.png": False})
+        third = self.origin.commit({"b.rs": "first\n" + "b\n" * 40 + "second\nthird\n"})
+        (self.origin.tree / "x.png").chmod(0o755)
+        self.later(self.origin.commit({}), self.result(), result)
+        self.assertNotEqual(third, self.first)
+        self.assertIn("+third\n", self.given())
+        self.assertNotIn("+first\n", self.given())
+        self.assertIn("+nobody read 7\n", self.given())
+
     def test_an_image_put_back_as_it_was_is_no_reason_to_read_all_again(self):
         self.base = self.start = self.origin.commit({"x.png": CONTROL_PNG})
         self.first = self.origin.commit({"x.png": CONTROL_PNG + b"other", "c.rs": "c\n"})
@@ -199,10 +241,11 @@ class LeftToReadTests(LaterCase):
 
 class WholeAgainTests(LaterCase):
     def test_the_whole_is_read_again_when_the_last_review_cannot_be_continued(self):
+        self.base = self.start = self.origin.commit({"tool.bin": b"\x00\x1b"})
+        self.first = self.origin.commit({"b.rs": "b\nb\n"})
         head = self.origin.commit({"b.rs": "b\nc\n"})
         controls = self.origin.commit({"b.rs": "x\x1b\n"})
         cleaned = self.origin.commit({"b.rs": "b\nc\n"})
-        self.base = self.start = self.origin.commit({"tool.bin": b"\x00\x1b"})
         without = self.origin.commit({"b.rs": "b\nd\n"}, removed=["tool.bin"])
         back = self.origin.commit({"tool.bin": b"\x00\x1b"})
         why = self.ns.later_module.WHOLE_AGAIN
@@ -211,8 +254,7 @@ class WholeAgainTests(LaterCase):
             "the same head": (self.first, self.result(self.BLOCKER), "head_moved"),
             "a diff that cannot be shown": (cleaned, self.result(head=controls), "pushed_shown"),
             "a file put back that cannot be shown": (back, self.result(head=without), "pushed_shown"),
-            "a commit git no longer holds": (head, self.result(self.BLOCKER, head="e" * 40), "pushed_known"),
-            "a start git no longer holds": (head, self.result(base="e" * 40), "pushed_known"),
+            "a commit git no longer holds": (head, {**self.result(self.BLOCKER), "head": "e" * 40}, "pushed_known"),
         }
         for name, (to, result, fact) in cases.items():
             with self.subTest(case=name):
@@ -247,7 +289,7 @@ class LostResultTests(LaterCase):
             "no artifact": self.first,
             "a result of another commit": other,
             "a result of another shape": {**self.result(), "blockers": [{"file": 3}]},
-            "a result that names no start": {**self.result(), "base": None},
+            "a result that does not say what was shown": {**self.result(), "files": None},
             "a result that does not say what was lost": {**self.result(), "lost": None},
             "a result that names what was lost by no run": {**self.result(), "lost": ["41"]},
         }

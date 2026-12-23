@@ -11,8 +11,14 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLISH = ROOT / ".github/claude-review/publish.py"
-HEAD, BASE = "a" * 40, "c" * 40
+HEAD = "a" * 40
 RUN = "https://github.com/o/r/actions/runs/7"
+
+
+FILE = {
+    "path": "a.rs", "was": "a.rs", "status": "M", "mode": "100644", "blob": "b" * 40, "old_mode": "100644",
+    "old_blob": "c" * 40, "shown": True,
+}
 
 
 def blocker(**changes):
@@ -30,17 +36,18 @@ class PublishCase(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.tmp = Path(scratch.name)
 
-    def publish(self, *reviews, earlier=(), code=0, parts=None, **more):
+    def publish(self, *reviews, earlier=(), files=(), code=0, parts=None, **more):
         """Publishes the answers of the parts; what was posted, the outputs, and the result kept for the next one."""
         work = Path(tempfile.mkdtemp(dir=self.tmp))
         for part, answer in enumerate(reviews, 1):
             if answer is not None:
                 (work / f"{part}.json").write_text(answer if isinstance(answer, str) else json.dumps(answer))
-        if earlier is not None:
-            (work / "earlier.json").write_text(json.dumps(list(earlier)))
+        for name, value in (("earlier", earlier), ("files", files)):
+            if value is not None:
+                (work / f"{name}.json").write_text(json.dumps(list(value)))
         env = {
             "PARTS": json.dumps(list(range(1, len(reviews) + 1))) if parts is None else parts,
-            "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "BASE_SHA": BASE, "RUN_URL": RUN,
+            "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "RUN_URL": RUN,
             "RESULT": str(work / "result.json"), "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": "false",
             "RESULTS_LOST": "[]",
             "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"), **more,
@@ -186,8 +193,17 @@ class ResultTests(PublishCase):
         self.publish(review("block", blockers=[blocker(title="new")]), earlier=[{"id": 1, "part": 1, **blocker()}])
         self.assertEqual(
             self.result,
-            {"head": HEAD, "base": BASE, "complete": True, "blockers": [blocker(title="new"), blocker()], "lost": []},
+            {"head": HEAD, "complete": True, "blockers": [blocker(title="new"), blocker()], "lost": [], "files": []},
         )
+
+    def test_the_next_review_is_given_what_the_writer_of_the_input_says_was_shown(self):
+        self.publish(review(), files=[FILE])
+        self.assertEqual(self.result["files"], [FILE])
+        self.publish("not json", files=[FILE])
+        self.assertEqual((self.result["complete"], self.result["files"]), (False, [FILE]))
+        # Without it there is no result, which the next review says and which blocks it: never one that shows nothing.
+        self.publish(review(), files=None)
+        self.assertEqual((self.said, self.result), ({"verdict": "approve"}, None))
 
     def test_a_block_that_names_nothing_is_read_whole_again(self):
         self.publish(review("block"))
@@ -212,7 +228,7 @@ class ResultTests(PublishCase):
 
     def test_the_reader_of_the_next_review_takes_what_is_written(self):
         earlier = runpy.run_path(str(ROOT / "scripts/ci_review_earlier.py"), run_name="earlier_test")
-        self.publish(review("block", blockers=[blocker()]))
+        self.publish(review("block", blockers=[blocker()]), files=[FILE])
         self.assertTrue(earlier["valid"](self.result, HEAD))
 
 

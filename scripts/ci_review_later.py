@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Find what a later review of a pull request starts from, and what is left for it to read (ADR-0064, ADR-1119).
 
-A review starts from the last one that gave a result (ci_review_earlier.py): the commits it compared, and the Blockers
-it left open. The reviews are those the budget counted, the newest first (REVIEWS). One whose result cannot be read
-may have left Blockers nobody knows: it is `lost`, never taken for one that found nothing. Then the search goes on to
-the review before it, whose Blockers are carried on, the whole pull request is read again, and the publisher blocks
-and says why. The review that does so is a new start: it has read everything, so the next one does not look past it.
-As long as none has said it in a published comment, its result names the runs that are lost, and the next review takes
-them up: it reads their result again, since the way out is to run them again, and is told of those still lost.
+A review starts from the last one that gave a result (ci_review_earlier.py): the commit it read, what it was shown of
+each file, and the Blockers it left open. The reviews are those the budget counted, the newest first (REVIEWS). One
+whose result cannot be read may have left Blockers nobody knows: it is `lost`, never taken for one that found nothing.
+Then the search goes on to the review before it, whose Blockers are carried on, the whole pull request is read again,
+and the publisher blocks and says why. The review that does so is a new start: it has read everything, so the next one
+does not look past it. As long as none has said it in a published comment, its result names the runs that are lost, and
+the next review takes them up: it reads their result again, since the way out is to run them again, and is told of those
+still lost.
 
 What is left to read is decided for each file (ci_review_decisions.py, `reading`) on the two versions its diff goes
 between, at that review and now. The diff between the two heads would not do: `git merge -s ours`, or a revert that
-comes by the base branch, changes what the pull request does and no byte of its head. The commit where the diff of
-that review started is the one its result names. GitHub's answer of today is another one as soon as the base branch
-holds a commit of the pull request. Both diffs are made as the sessions are given them (ci_review_shown.py), since a
-file they were only told the name of was read by nobody.
+comes by the base branch, changes what the pull request does and no byte of its head. The versions then, and whether
+their lines were shown to a session, are what the last result records (`recorded`). They are not worked out again: git
+would give the change, and this program what it would show of it today, which is not what that review was shown.
 
 A file the pull request changed then and no longer changes is read too, as what was pushed: a Blocker may rest on it.
 Where that cannot be shown, the whole pull request is read again.
@@ -61,10 +61,12 @@ WHOLE_AGAIN = {
 
 
 class Left(NamedTuple):
-    """The files a later review reads, the diff of each, and whether they can all be shown."""
+    """The files a later review reads, the diff of each, the paths of those whose whole change is given, and whether
+    they can all be shown."""
 
     changes: list[Any]
     sections: list[bytes]
+    whole: set[str]
     shown: bool
 
 
@@ -121,26 +123,48 @@ def with_named(
     return {**result, "blockers": blockers}, lost
 
 
-def unread(whole: Any, then: Any, pushed: Any) -> Left:
-    """What the last review has not read of the pull request. `then` is the diff it read, `pushed` what differs between
-    its head and this one."""
-    read = {change.path: change for change in then.changes}
+def recorded(whole: Any, left: Left | None) -> list[dict[str, Any]]:
+    """What this review was shown of the pull request, for its result: each change, and whether its lines were shown,
+    here or before; `left` is None when the whole was given."""
+    hidden = whole.showing(decisions.NAMED, decisions.CUT)
+    return [
+        {
+            **change._asdict(),
+            "shown": decisions.seen(
+                given_whole=left is None or change.path in left.whole, lines_shown=change.path not in hidden
+            ),
+        }
+        for change in whole.changes
+    ]
+
+
+def record_of(result: dict[str, Any]) -> dict[str, tuple[Any, bool]]:
+    """What the last review was shown, by path: the change of the file, and whether its lines were shown."""
+    fields = git_module.Change._fields
+    return {one["path"]: (git_module.Change(*(one[name] for name in fields)), one["shown"]) for one in result["files"]}
+
+
+def unread(whole: Any, record: dict[str, tuple[Any, bool]], pushed: Any) -> Left:
+    """What the last review has not read of the pull request. `record` is what it was shown, `pushed` what differs
+    between its head and this one."""
     since = {change.path: (change, section) for change, section in zip(pushed.changes, pushed.sections)}
-    unseen, hidden = (found.showing(decisions.NAMED, decisions.CUT) for found in (then, pushed))
-    left = []
+    hidden = pushed.showing(decisions.NAMED, decisions.CUT)
+    left, given = [], set()
     for change, section in zip(whole.changes, whole.sections):
-        before, after = read.get(change.path), since.get(change.path)
+        (before, before_shown), after = record.get(change.path, (None, False)), since.get(change.path)
         says = decisions.reading(
+            before_shown=before_shown,
             same_change=before == change,
             same_base=before is not None
             and (before.was, before.old_mode, before.old_blob) == (change.was, change.old_mode, change.old_blob),
             modified_since=after is not None and after[0].status == "M",
-            before_shown=change.path not in unseen,
             pushed_shown=change.path not in hidden,
         )
+        if says == decisions.WHOLE:
+            given.add(change.path)
         if says != decisions.READ:
             left.append(after if says == decisions.PUSHED else (change, section))
-    now, once = {change.path for change in whole.changes}, shown_module.paths(then.changes)
+    now, once = {change.path for change in whole.changes}, shown_module.paths([change for change, _ in record.values()])
     gone = [
         path
         for path, (change, _) in since.items()
@@ -149,18 +173,16 @@ def unread(whole: Any, then: Any, pushed: Any) -> Left:
     left += [since[path] for path in gone]
     changes, sections = [change for change, _ in left], [section for _, section in left]
     shown = shown_module.clean(changes, sections) and pushed.showing(decisions.CUT).isdisjoint(gone)
-    return Left(changes, sections, shown)
+    return Left(changes, sections, given, shown)
 
 
 def left_since(git: Any, env: Any, whole: Any, result: dict[str, Any]) -> Left | None:
-    """What is left to read since the review of this result; None when git does not hold its commits any more."""
+    """What is left to read since the review of this result; None when git does not hold its commit any more."""
     try:
-        commits = [result["base"], result["head"]]
-        git.fetch(env["GITHUB_SERVER_URL"], env["GH_REPO"], env["GH_TOKEN"], commits)
+        git.fetch(env["GITHUB_SERVER_URL"], env["GH_REPO"], env["GH_TOKEN"], [result["head"]])
     except git_module.Failed:
         return None
-    then, pushed = (shown_module.compared(git, *two) for two in (commits, (result["head"], env["HEAD_SHA"])))
-    return unread(whole, then, pushed)
+    return unread(whole, record_of(result), shown_module.compared(git, result["head"], env["HEAD_SHA"]))
 
 
 def later(gh: Gh, git: Any, env: Any, whole: Any) -> Later:

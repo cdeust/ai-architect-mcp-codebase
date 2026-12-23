@@ -25,7 +25,7 @@ class StepTests(unittest.TestCase):
         self.origin = fixture.Origin(self.tmp)
         self.base = self.origin.commit({"a.rs": "one\n"})
         self.head = self.origin.commit({"a.rs": "two\n", "b.rs": "new\n"})
-        self.last = {"head": self.base, "base": self.base, "complete": True, "lost": []}
+        self.last = {"head": self.base, "complete": True, "lost": [], "files": []}
         self.reviews = fixture.reviews((self.base, fixture.REVIEW_RUN))
 
     def step(self, gh, **more):
@@ -59,10 +59,12 @@ class StepTests(unittest.TestCase):
         code, said, printed, work = self.step(gh, REVIEWS=self.reviews)
         self.assertEqual((code, printed), (0, ""))
         self.assertEqual(said, {
-            "complete": "true", "cut": "", "refused": "false", "parts": "[1]", "base": self.base, "lost": "[]",
+            "complete": "true", "cut": "", "refused": "false", "parts": "[1]", "lost": "[]",
         })
         kept = json.loads((work / "review-earlier/earlier.json").read_text())
         self.assertEqual(kept, [{"id": 1, **blocker, "part": 1}])
+        shown = json.loads((work / "review-earlier/files.json").read_text())
+        self.assertEqual([(one["path"], one["status"], one["shown"]) for one in shown], [("a.rs", "M", True), ("b.rs", "A", True)])
 
     def test_a_cut_is_said_and_fails_nothing(self):
         gh = fixture.FakeGh(self.origin, self.base, self.head)
@@ -80,6 +82,7 @@ class StepTests(unittest.TestCase):
         code, said, _, work = self.step(gh, REVIEWS=self.reviews)
         self.assertEqual((code, said["refused"], said["parts"]), (0, "true", "[]"))
         self.assertEqual(len(json.loads((work / "review-earlier/earlier.json").read_text())), 1)
+        self.assertEqual(json.loads((work / "review-earlier/files.json").read_text()), [], "nothing was shown")
 
     def test_a_failure_names_its_program_and_shows_nothing_else(self):
         def gone(args):
@@ -121,10 +124,13 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_shape_is_the_one_the_publisher_writes(self):
         blocker = {"file": "a", "line": 1, "title": "t", "description": "d"}
-        whole = {"head": self.HEAD, "base": "c" * 40, "complete": True, "blockers": [blocker], "lost": [41]}
+        names = ("path", "was", "status", "mode", "blob", "old_mode", "old_blob")
+        file = {**dict.fromkeys(names, "a"), "shown": True}
+        whole = {"head": self.HEAD, "complete": True, "blockers": [blocker], "lost": [41], "files": [file]}
         self.assertTrue(self.ns.valid(whole, self.HEAD))
         for wrong in (
-            [], {**whole, "base": "main"}, {key: whole[key] for key in whole if key != "base"},
+            [], {**whole, "files": None}, {key: whole[key] for key in whole if key != "files"},
+            *({**whole, "files": [file, {**file, name: None}]} for name in file), {**whole, "files": [{**file, "shown": 1}]},
             {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
             {**whole, "blockers": ["x"]}, {**whole, "blockers": [{**blocker, "line": "1"}]},
             {**whole, "blockers": [{**blocker, "line": True}]}, {**whole, "blockers": [{"file": "a"}]},

@@ -17,7 +17,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
 # source: the heredoc openers of the embedded scripts in pipeline.yml and
 # pipeline-post-merge.yml.
-RESOLVER = "          python3 - <<'PY'\n"
+RESOLVER = "          python3 -I - <<'PY'\n"
 SELECTOR = "          python3 - \"$GITHUB_WORKSPACE\" --platforms <<'PY'\n"
 # source: the matrix of the environment and install jobs before ADR-1133.
 ALL = ["ubuntu-latest", "macos-latest", "windows-latest"]

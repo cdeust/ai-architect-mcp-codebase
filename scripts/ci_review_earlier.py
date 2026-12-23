@@ -7,11 +7,16 @@ publishes a review keeps its result, whole, as the artifact `claude-review-resul
 default branch's file, bound to this pull request by its title, so no pull request writes what is read.
 
   {"head": <commit>,        the commit that review read
-   "base": <commit>,        the commit its diff started from
    "complete": <bool>,      whether the next review can start from it: the pull request was read whole, by this review
                             or by those before it, and the Blockers below are all that is open
    "blockers": [{"file", "line", "title", "description"}, …],
-   "lost": [<run>, …]}      the earlier reviews whose result could not be read, as long as no published review said so
+   "lost": [<run>, …],      the earlier reviews whose result could not be read, as long as no published review said so
+   "files": [{"path", "was", "status", "mode", "blob", "old_mode", "old_blob", "shown"}, …]}
+                            each file the pull request changed (ci_review_git.py, `Change`), and whether its lines were
+                            shown to a session, of that review or of those it started from
+
+The files are what the writer of its input recorded when it wrote it. Nothing works them out again afterwards: the
+program may have changed since, and would then say what that review should have been shown, not what it was.
 
 An artifact that is absent or past its retention, or that has another shape, is no result. That is told as such, and
 is no result without a Blocker: ci_review_later.py says what the next review does then. Only the standard library.
@@ -24,33 +29,34 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import zipfile
 from collections.abc import Callable
 from typing import Any
 
 NAME = "claude-review-result"
 FILE = "result.json"
-SHA = re.compile(r"[0-9a-f]{40}")
-FIELDS = {"file": str, "line": int, "title": str, "description": str}
+BLOCKER = {"file": str, "line": int, "title": str, "description": str}
+CHANGE = {name: str for name in ("path", "was", "status", "mode", "blob", "old_mode", "old_blob")} | {"shown": bool}
 
 Gh = Callable[[list[str]], bytes]
 Result = dict[str, Any]
+
+
+def rows(value: Any, fields: dict[str, type]) -> bool:
+    """Whether this is a list of objects that each have these fields, of these types."""
+    return isinstance(value, list) and all(
+        isinstance(one, dict) and all(type(one.get(key)) is kind for key, kind in fields.items()) for one in value
+    )
 
 
 def valid(result: Any, head: str) -> bool:
     """Whether this is the result of the review of this commit, in the shape its publisher writes."""
     if not isinstance(result, dict) or result.get("head") != head or type(result.get("complete")) is not bool:
         return False
-    if not isinstance(result.get("base"), str) or not SHA.fullmatch(result["base"]):
-        return False
-    blockers, lost = result.get("blockers"), result.get("lost")
+    lost = result.get("lost")
     if not isinstance(lost, list) or any(type(run) is not int for run in lost):
         return False
-    return isinstance(blockers, list) and all(
-        isinstance(blocker, dict) and all(type(blocker.get(key)) is kind for key, kind in FIELDS.items())
-        for blocker in blockers
-    )
+    return rows(result.get("blockers"), BLOCKER) and rows(result.get("files"), CHANGE)
 
 
 def newest(gh: Gh, repo: str, run: str) -> int | None:

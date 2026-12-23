@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def resolver():
     text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
+    source = text.split("          python3 -I - <<'PY'\n", 1)[1].split(
         "\n          PY", 1
     )[0]
     namespace = {"__name__": "resolver_test"}
@@ -67,7 +67,7 @@ class ReviewIsNotRequiredTests(unittest.TestCase):
 
     def test_the_resolver_source_names_no_review_job(self):
         text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-        source = text.split("          python3 - <<'PY'\n", 1)[1].split(
+        source = text.split("          python3 -I - <<'PY'\n", 1)[1].split(
             "\n          PY", 1
         )[0]
         for forbidden in ('"review"', "merge pending review", "review_pending"):

@@ -19,7 +19,7 @@ PR = {"number": 7, "created_at": CREATED, "head": {"ref": BRANCH, "sha": HEAD}}
 
 def resolver():
     text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+    source = text.split("          python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
     namespace = {"__name__": "resolver_test"}
     exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
     return namespace
@@ -146,7 +146,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
 
     def test_no_comment_is_read(self):
         text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-        source = text.split("          python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+        source = text.split("          python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
         self.assertNotIn("/comments", source)
         self.assertNotIn("claude[bot]", source)
 

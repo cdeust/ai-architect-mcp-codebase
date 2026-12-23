@@ -26,8 +26,9 @@ The verdict the merge resolver reads is not this comment: it is the step of the 
 for the value written here (`Verdict approve`, `Verdict block`).
 
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (.github/claude/answer.py) and `earlier.json`, the Blockers left open by the review before; then
-                       PR, HEAD_SHA, BASE_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RESULTS_LOST, RUN_URL, RESULT,
+                       (.github/claude/answer.py), with two files of the writer of the input: `earlier.json`, the
+                       Blockers left open by the review before, and `files.json`, what the sessions were shown of each
+                       file; then PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RESULTS_LOST, RUN_URL, RESULT,
                        GITHUB_REPOSITORY. An answer refused, or a part without one, posts a fixed notice and gives no
                        verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
@@ -108,12 +109,17 @@ def merged(reviews: list[dict[str, Any]], earlier: list[dict[str, Any]]) -> dict
     }
 
 
-def earlier_of(env) -> list[dict[str, Any]]:
-    """The Blockers the last review left open, as the writer of the input handed them over; it always does."""
+def written(env, name: str, what: str) -> list[dict[str, Any]]:
+    """A list the writer of the input handed over; it always does."""
     try:
-        return json.loads(shared.handed(Path(env.get("ANSWERS", "")) / "earlier.json"))
+        return json.loads(shared.handed(Path(env.get("ANSWERS", "")) / name))
     except ValueError:
-        raise Refused("the writer of the input did not hand the earlier blockers over") from None
+        raise Refused(f"the writer of the input did not hand {what} over") from None
+
+
+def earlier_of(env) -> list[dict[str, Any]]:
+    """The Blockers the last review left open."""
+    return written(env, "earlier.json", "the earlier blockers")
 
 
 def review_of(env) -> dict[str, Any]:
@@ -210,8 +216,9 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
 
 
 def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any]:
-    """What the next review is given of this one: the two commits it compared, the Blockers still open, whether it can
-    start from there, and the earlier results that are lost, until a review that is `posted` says so.
+    """What the next review is given of this one: the commit it read, what the sessions were shown of each file, the
+    Blockers still open, whether it can start from there, and the earlier results that are lost, until a review that
+    is `posted` says so.
 
     Of a review whose answers were refused (None), every Blocker it was given is still open. Those of the parts that
     did answer are left out: the result is not `complete`, so the next review reads these parts again."""
@@ -223,7 +230,6 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     still = review["blockers"] + review["open"] if review else earlier_of(env)
     return {
         "head": env["HEAD_SHA"],
-        "base": env["BASE_SHA"],
         "complete": decisions.resumable(
             input_complete=incomplete(env) is None,
             all_answered=review is not None,
@@ -231,6 +237,7 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
         ),
         "blockers": [{key: one[key] for key in fields} for one in still],
         "lost": runs if carried else [],
+        "files": written(env, "files.json", "what the sessions were shown"),
     }
 
 
@@ -252,7 +259,7 @@ def answered(env) -> tuple[dict[str, Any] | None, str, str]:
 
 def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
     """Writes the result for the next review; whether there is one. There is none when the writer of the input did not
-    hand the earlier Blockers over, or did not say which are known: the next review finds none, and says so."""
+    hand its lists over, or did not say which results are known: the next review finds none, and says so."""
     try:
         result = result_of(review, env, posted)
     except Refused:
