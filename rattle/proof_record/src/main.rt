@@ -59,7 +59,7 @@ pub struct Run {
     known_event: bool,
     /// The one that runs the proof on that branch.
     known_workflow: bool,
-    /// Its job of the proof succeeded.
+    /// Its job of the proof succeeded, and made the proof itself: it found no record of another run.
     proved: bool,
     /// The paths, the modes and the bytes at its commit are those of this one.
     same_files: bool,

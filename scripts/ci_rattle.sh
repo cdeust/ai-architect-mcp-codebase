@@ -11,9 +11,11 @@
 # one would prove nothing here.
 #
 # What is proved is what git holds of these files at the commit, never a file
-# beside it. proof_record.py writes it to a folder of its own, names it, and asks
-# GitHub whether main has proved the very same: then it isn't proved again. The
-# step gives the commit in its output `commit`, for the job of the verdict.
+# beside it. proof_inputs.py writes it to a folder of its own, refuses what could
+# turn a proof off, and names it. The proof is left out only when the files that
+# main holds already say that a run of main has made it (`take_judge`), and any
+# failure on the way proves everything. The step gives the commit in its output
+# `commit`, for the job of the verdict.
 #
 # Each Python here is started with -I: without it the working directory, or the
 # folder of the program, comes before the standard library, and a file named
@@ -21,6 +23,16 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(dirname "$here")"
+# What says that a proof need not be made again: the question, what it runs, and
+# the table that it reads.
+judge=(
+  scripts/proof_record.py
+  scripts/proof_inputs.py
+  scripts/ci_decisions.py
+  scripts/gh_rest.py
+  scripts/decisions/proof_record.tsv
+)
 # shellcheck source=scripts/lib/pinned-fetch.sh
 source "$here/lib/pinned-fetch.sh"
 
@@ -54,9 +66,14 @@ install_toolchain() {
   chmod +x "$upstream/rattle/build/rattle"
 }
 
+# `bazel <arguments>`: with the options written here, and those of no other file.
+bazel() {
+  "$scratch/bazel" --nosystem_rc --nohome_rc --noworkspace_rc --output_user_root="$scratch/bazel-root" "$@"
+}
+
 # `prove <arguments>`: with the modules of rattle/MODULE.bazel.lock and no others.
 prove() {
-  "$scratch/bazel" --output_user_root="$scratch/bazel-root" build \
+  bazel build \
     --noshow_progress --sandbox_default_allow_network=false --lockfile_mode=error "$@"
 }
 
@@ -108,13 +125,34 @@ refuse() {
 clean_up() {
   cd /
   if [[ -x "$scratch/bazel" ]]; then
-    (cd "$scratch/rattle" && "$scratch/bazel" --output_user_root="$scratch/bazel-root" shutdown) || true
+    (cd "$scratch/rattle" && bazel shutdown) || true
   fi
   chmod -R u+w "$scratch"
   rm -rf "$scratch"
 }
 
-# `prove_all`: in the folder that proof_record.py wrote, since the weakened sets
+# `take_judge <folder>`: the files of `judge` as main holds them. They come from
+# the first parent of the commit, which is of main in two cases: the merge that
+# GitHub tries for a pull request into main, and a commit of main itself. Fails
+# when it is neither, when main lacks one of them, and when the commit has another
+# one: a change of what judges is judged by a proof. So the name of a record, a
+# digest of the files of the commit, is that of the files that judge as well.
+take_judge() {
+  local folder="$1" file head
+  head="$(git -C "$root" rev-parse HEAD)" || return 1
+  if [[ "${GITHUB_BASE_REF:-}" == main ]]; then
+    [[ "${GITHUB_SHA:-}" == "$head" ]] || return 1
+  else
+    [[ "${GITHUB_REF:-}" == refs/heads/main ]] || return 1
+  fi
+  for file in "${judge[@]}"; do
+    mkdir -p "$(dirname "$folder/$file")" || return 1
+    git -C "$root" cat-file blob "HEAD^1:$file" >"$folder/$file" || return 1
+    cmp "$folder/$file" "$scratch/$file" || return 1
+  done
+}
+
+# `prove_all`: in the folder that proof_inputs.py wrote, since the weakened sets
 # rewrite it.
 prove_all() {
   local patch
@@ -133,9 +171,11 @@ main() {
   python3 -I "$here/proved_sources.py" --check
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/rattle.XXXXXX")"
   trap clean_up EXIT
-  record="$(python3 -I "$here/proof_record.py" export "$scratch")"
-  if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
-    said="$(python3 -I "$here/proof_record.py" ask "$record")"
+  record="$(python3 -I "$here/proof_inputs.py" "$root" "$scratch")"
+  if take_judge "$scratch/judge"; then
+    said="$(python3 -I "$scratch/judge/scripts/proof_record.py" "$root")" || said=needed
+  else
+    echo "rattle: main doesn't hold what would say that this proof was made, so it is made"
   fi
   if [[ "$said" == "done" ]]; then
     echo "rattle: a run of main has proved these very files ($record)"
@@ -149,7 +189,7 @@ main() {
     output record "$record"
     echo "rattle: every program proved, every table compared, every weakened set refused"
   fi
-  commit="$(git -C "$here" rev-parse HEAD)"
+  commit="$(git -C "$root" rev-parse HEAD)"
   output commit "$commit"
 }
 

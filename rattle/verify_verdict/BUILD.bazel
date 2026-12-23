@@ -4,6 +4,7 @@ rattle_binary(
     name = "verify_verdict",
     deps = [
         "//decision_table",
+        "//row_rules",
         "@rattle//library/std",
     ],
 )

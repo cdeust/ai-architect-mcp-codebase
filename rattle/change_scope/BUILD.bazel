@@ -4,6 +4,7 @@ rattle_binary(
     name = "change_scope",
     deps = [
         "//decision_table",
+        "//row_rules",
         "@rattle//library/std",
     ],
 )

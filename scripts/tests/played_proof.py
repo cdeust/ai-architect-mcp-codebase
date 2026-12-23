@@ -18,17 +18,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-import proof_record  # noqa: E402
+import proof_inputs  # noqa: E402
 
 COMMIT = "a" * 40
 # Two programs: the server reads the table of one, and the script that of the other, when it looks for an earlier proof.
-PROGRAMS = ("alpha", "proof_record")
-SERVER_TABLE, CI_TABLE = "src/decisions/alpha.tsv", "scripts/decisions/proof_record.tsv"
+PROGRAMS = ("complexity", "proof_record")
+SERVER_TABLE, CI_TABLE = "src/decisions/complexity.tsv", "scripts/decisions/proof_record.tsv"
 TABLES = {SERVER_TABLE: "the table", CI_TABLE: (SCRIPTS / "decisions/proof_record.tsv").read_text()}
 # The files of scripts/proved_sources.py: what is proved, and the copy that the server compiles.
 LOOP, LOOP_COPY = "rattle/row_rules/src/lib.rt", "src/decisions/rows.rs"
 SUMS, SUMS_COPY = "rattle/complexity/src/measures.rt", "src/decisions/complexity/measures.rs"
-ON_GITHUB = {"GITHUB_REPOSITORY": "owner/server"}
+MAIN = {"GITHUB_REPOSITORY": "owner/server", "GITHUB_REF": "refs/heads/main"}
+# The merge that GitHub tries for a pull request. HEAD stands for the commit of the repository.
+PULL = {**MAIN, "GITHUB_REF": "refs/pull/7/merge", "GITHUB_BASE_REF": "main", "GITHUB_SHA": "HEAD"}
+LIBRARIES = ("row_rules",)
 
 # Bazel's three answers: the build of the workspace, the build of the weakened
 # one, and the shutdown. PROOF and WEAKENED choose how each build ends.
@@ -45,17 +48,17 @@ refuse() {
 }
 if grep -q wrong */src/main.rt; then
   case "${WEAKENED:-refused}" in
-    refused) refuse alpha proof_record ;;
-    partly) refuse alpha ;;
+    refused) refuse complexity proof_record ;;
+    partly) refuse complexity ;;
     accepted) exit 0 ;;
     crashes) echo "error: no space left on device" >&2; exit 1 ;;
   esac
 fi
-if [ "${PROOF:-holds}" = fails ]; then refuse alpha; fi
-for name in alpha proof_record; do
+if [ "${PROOF:-holds}" = fails ]; then refuse complexity; fi
+for name in complexity proof_record; do
   mkdir -p "bazel-bin/$name"
   cp "$BODIES/$name.tsv" "bazel-bin/$name.tsv"
-  if [ "$name" = alpha ] && [ -n "${PRINTS:-}" ]; then echo "$PRINTS" > "bazel-bin/$name.tsv"; fi
+  if [ "$name" = complexity ] && [ -n "${PRINTS:-}" ]; then echo "$PRINTS" > "bazel-bin/$name.tsv"; fi
   printf '#!/bin/sh\\ncat bazel-bin/%s.tsv\\n' "$name" > "bazel-bin/$name/$name"
   chmod +x "bazel-bin/$name/$name"
 done
@@ -63,11 +66,11 @@ done
 
 WEAKENING = """Every program is wrong.
 
-Refused: alpha/src/main.rt
+Refused: complexity/src/main.rt
 Refused: proof_record/src/main.rt
 
---- a/alpha/src/main.rt
-+++ b/alpha/src/main.rt
+--- a/complexity/src/main.rt
++++ b/complexity/src/main.rt
 @@ -1 +1 @@
 -right
 +wrong
@@ -118,6 +121,11 @@ def git(root, *arguments):
     return subprocess.run(["git", *identity, *arguments], cwd=root, capture_output=True, text=True, check=True).stdout
 
 
+def commit(root, message):
+    git(root, "add", "--all")
+    git(root, "commit", "--quiet", "--allow-empty", "--message", message)
+
+
 def write(root, files):
     """Writes these files below root; a None removes one, and a pair is a link to its second half."""
     for name, body in files.items():
@@ -127,8 +135,14 @@ def write(root, files):
             (root / name).symlink_to(body[1]) if isinstance(body, tuple) else (root / name).write_text(body)
 
 
-def write_repository(root, files):
-    """A commit with the files that the script reads, two programs, and these changes."""
+def built(name, line=None):
+    """The build file of a crate, with one line more among its arguments."""
+    text = proof_inputs.build_file(name, LIBRARIES)
+    return text if line is None else text.replace(f'    name = "{name}",\n', f'    name = "{name}",\n    {line},\n')
+
+
+def write_main(root):
+    """The files that the script reads, with two programs and a library."""
     pins = {
         "bazel": {"url": "https://example.test/bazel", "sha256": sha(BAZEL)},
         "rattle": {
@@ -138,20 +152,30 @@ def write_repository(root, files):
             "sha256": sha("packed"),
         },
     }
-    given = (*proof_record.FILES, "scripts/proved_sources.py", ".gitignore")
+    given = (*proof_inputs.FILES, "scripts/proved_sources.py", ".gitignore", "rattle/MODULE.bazel.lock")
     write(root, {name: (ROOT / name).read_text() for name in given if name != "scripts/rattle-tools.json"})
+    write(root, {f"rattle/{name}/BUILD.bazel": built(name) for name in (*PROGRAMS, *LIBRARIES)})
     write(root, {"scripts/rattle-tools.json": json.dumps(pins), "rattle/weakened/rule.patch": WEAKENING})
+    write(root, {"rattle/MODULE.bazel": proof_inputs.MODULE})
     write(root, dict.fromkeys((LOOP, LOOP_COPY, SUMS, SUMS_COPY), "a loop\n"))
-    write(root, {f"rattle/{name}/src/main.rt": "right\n" for name in PROGRAMS} | TABLES | files)
+    write(root, {f"rattle/{name}/src/main.rt": "right\n" for name in PROGRAMS} | TABLES)
+
+
+def write_repository(root, files, main=(), has_parent=True):
+    """A commit of main with those files and the changes `main`, then the commit under judgement with `files`."""
     git(root, "init", "--quiet")
-    git(root, "add", "--all")
-    git(root, "commit", "--quiet", "--message", "All")
+    write_main(root)
+    write(root, dict(main))
+    if has_parent:
+        commit(root, "Main")
+    write(root, files)
+    commit(root, "The one to judge")
 
 
 def record_of(root):
     """The name that the script gives to what the commit holds."""
     with tempfile.TemporaryDirectory() as folder:
-        command = [sys.executable, "-I", "scripts/proof_record.py", "export", folder]
+        command = [sys.executable, "-I", "scripts/proof_inputs.py", ".", folder]
         return subprocess.run(command, cwd=root, capture_output=True, text=True, check=True).stdout.strip()
 
 
@@ -169,7 +193,8 @@ def left_by(number, **changes):
         "repository": 1,
         "event": "schedule",
         "path": ".github/workflows/rattle-proof.yml",
-        "jobs": [("proof", "success")],
+        # The name of a job, what became of it, and of its step that keeps the record.
+        "jobs": [("proof", "success", "success")],
         "expired": False,
         "known": True,
         "truncated": False,
@@ -190,7 +215,10 @@ def answers_of(runs, tree):
         if run["known"]:
             path = f"actions/runs/{run['id']}"
             said[path] = {"event": run["event"], "path": run["path"]}
-            jobs = [{"name": name, "conclusion": conclusion} for name, conclusion in run["jobs"]]
+            jobs = [
+                {"name": name, "conclusion": conclusion, "steps": [{"name": "Keep the record", "conclusion": kept}]}
+                for name, conclusion, kept in run["jobs"]
+            ]
             said[f"{path}/jobs?filter=all&per_page=100&page=1"] = {"jobs": jobs}
         files = {row["path"]: row for row in tree} | run["tree"]
         held = [row for row in files.values() if row]
@@ -204,19 +232,21 @@ def answers_of(runs, tree):
 class Played:
     """What one run of the script did."""
 
-    def __init__(self, files=None, beside=None, submodule=None, runs=None, **environment):
-        """`files` changes the commit, `beside` what lies beside it; without `runs` GitHub says nothing."""
+    def __init__(self, files=None, beside=None, submodule=None, runs=None, main=(), has_parent=True, **environment):
+        """`files` changes the commit, `main` the one before it, `beside` what lies beside them; without `runs` GitHub
+        says nothing."""
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             root = folder / "repository"
             root.mkdir()
-            write_repository(root, files or {})
+            write_repository(root, files or {}, main, has_parent)
             if submodule:
                 git(root, "update-index", "--add", "--cacheinfo", f"160000,{COMMIT},{submodule}")
                 git(root, "commit", "--quiet", "--message", "Another repository")
             write(root, beside or {})
             before = git(root, "status", "--porcelain", "--untracked-files=all")
             self.head = git(root, "rev-parse", "HEAD").strip()
+            environment = {key: self.head if value == "HEAD" else value for key, value in environment.items()}
             for name in ("bin", "bodies", "scratch"):
                 (folder / name).mkdir()
             self.write_answers(folder / "bodies", runs, root)

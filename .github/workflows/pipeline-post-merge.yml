@@ -742,6 +742,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.contract.outputs.tested_sha }}
+          # Its first parent, the commit of main, holds what may say that the proof was made (ADR-0062).
+          fetch-depth: 2
 
       - name: Restore Cargo build cache
         id: cargo_cache
