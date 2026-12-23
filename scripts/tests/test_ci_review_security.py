@@ -140,6 +140,8 @@ class PublishTests(unittest.TestCase):
 class PlaceTests(unittest.TestCase):
     def test_nothing_that_decides_a_merge_reads_it(self):
         resolver = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
+        # Named once, among the files whose change the owner merges: what the review says is not read.
+        resolver = resolver.replace('".github/claude-security-review/",', "", 1)
         caller = (ROOT / ".github/workflows/pipeline-after-merge.yml").read_text()
         for text in (resolver, caller):
             self.assertNotIn("security review", text.lower())

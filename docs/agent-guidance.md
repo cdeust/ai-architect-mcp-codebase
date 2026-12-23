@@ -82,7 +82,9 @@ apply. It never widens what a prompt allows.
    Dependabot update the resolver classes as low risk (one commit signed by GitHub, minor or
    patch only, dependency manifests and lock files only, nothing under `.github/`) merges on
    green required checks without a review, and a title that contains "do not merge" is never
-   merged. No
+   merged. The owner merges by hand a pull request that changes what judges pull requests:
+   both reviews with every file they load, `CLAUDE.md`, this file, `.claude/`, and the two
+   workflows of the merge (`JUDGES` in `pipeline-post-merge.yml`; ADR-0065). No
    agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
    once for each pull request, it reads the diff and posts its findings as
    `github-actions[bot]`, which the resolver never reads. Treat a finding as a

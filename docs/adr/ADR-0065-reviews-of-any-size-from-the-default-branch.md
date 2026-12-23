@@ -62,11 +62,24 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    Blockers of the last result it can read, reads the whole pull request again, blocks, and
    says which run lost its result and what to do. The review after it starts from there. A
    review that could not be published hands the loss on, and the next one says it.
+10. **The owner merges by hand what changes the judge.** A pull request cannot change its own
+   verdict, but the resolver could have merged a change of the scripts that every later
+   verdict comes from. It now holds a pull request that changes one of these, and names it:
+   both reviews (their workflows, programs, prompts, shapes and settings), what they tell a
+   session to read (`CLAUDE.md`, `docs/agent-guidance.md`, `.claude/`, where Claude Code also
+   finds its settings), and the two files of the merge chain. The list is `JUDGES`, in the
+   resolver. A test finds the files again, from the workflows and from what their programs
+   load, and fails when one is not in the list.
+   The resolver compares the two sides of the merge GitHub made of the head to test it. It
+   opens the few folders that lead to a judge, so the number of files changes nothing. GitHub
+   runs the tests of a pull request on that merge, so it is there once they are green.
+   `pipeline.yml` and `ci.json` say what the tests are; a change of them stays with the
+   review. From 1 November to 23 December 2026, 5 of the 52 commits of `main` touched a judge.
 
 ### Decisions, each a function of named facts
 
-`scripts/ci_review_decisions.py` holds all but the last and asks nothing of anybody.
-The last is in the resolver, which runs without a checkout. The facts are booleans, so
+`scripts/ci_review_decisions.py` holds all but the last two and asks nothing of anybody.
+Those are in the resolver, which runs without a checkout. The facts are booleans, so
 each function is a finite table that a proved program can print, as in ADR-0059.
 
 | Decision | Facts | Says |
@@ -82,6 +95,7 @@ each function is a finite table that a proved program can print, as in ADR-0059.
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
 | `_review_hold` | `running`, `given`, `approves` | empty, or why the merge waits |
+| `_judge_hold` | `merge_known`, `judge_changed` | empty, or why the owner merges it |
 
 What follows from them:
 
@@ -111,7 +125,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 | Bound | Class | What becomes of it |
 | --- | --- | --- |
 | 300 files, 20,000 lines (diff GitHub presents) | B | No longer met: git gives the diff |
-| 3,000 files (list of a pull request) | B | Past it, every listed file must be in the diff; the list no longer confirms the rest |
+| 3,000 files (list of a pull request) | B | Past it, every listed file must be in the diff; the list no longer confirms the rest. The hold of a judge reads git's trees, not that list |
 | 256 jobs for a matrix | B | Past it, a part holds twice as much, and again |
 | 65,536 characters for a comment | B | The text goes on in another comment, cut between two lines |
 | 128 KiB for one environment variable | B | An answer goes by a file |
@@ -153,6 +167,9 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 - **The diff of the last review, made again.** The versions before did that. It says what
   the scripts of today would show of the two commits. When they change between two reviews,
   a file the last one was only told the name of would count as read.
+- **The list of files of a pull request to find a changed judge.** It stops at 3,000 files, so
+  a larger pull request would always wait for the owner. It can also miss what a merge takes
+  back when the branch and `main` each took commits of the other.
 - **An extension to recognise an image.** The author chooses the name. The first bytes must
   agree with it ([MIME Sniffing](https://mimesniff.spec.whatwg.org/#matching-an-image-type-pattern)).
 - **Every file as text, images too.** An image holds terminal control bytes, which refuse
@@ -174,9 +191,10 @@ reproduced on real commits before its fix.
 | A loss nobody was told of | Run 1 loses its result; the answers of run 2 are refused; run 3 finds the result of run 2 and approves | The result of run 2 did not say what was lost. It names those runs now, and run 3 blocks, or takes their result when they give one again |
 | An image made a script | The last review saw `x.png` as an image, by its name. A push makes it a program, or changes one line and with it its type. What was pushed shows that one line, so the others count as read | What was pushed was asked whether it shows its lines, the review before it was not. `reading` has the fact `before_shown` too |
 | A file that counts as shown because it would be today | The scripts learn to show a kind of file between two reviews. The diff of the last review, made again, shows it, so what no session was given counts as read | The fact was worked out again instead of recorded. The result holds it now, for each file, with the versions compared |
+| A change of the judge merged by the resolver | `publish.py` loads `scripts/ci_review_decisions.py`. A pull request changes that table, the review approves, and the resolver merges it: every later verdict comes from the new table | Nothing said which files judge. `JUDGES` does, and a test finds them in the workflows |
 
-- The last five were found in the fixes of those before them, the last one by the rule that
-  a decision takes what the reader was shown and never what it should have been. A file with
+- The fifth to the ninth were found in the fixes of those before them, the ninth by the rule
+  that a decision takes what the reader was shown and never what it should have been. A file with
   another name was read whole already, since a change is known by its name. So was one the
   last review could not show: its input was not whole, and nothing starts from it.
 - The same review suspected `.gitattributes` of the pull request (`-diff`, `binary`). That
@@ -192,6 +210,7 @@ reproduced on real commits before its fix.
 | **T** A file is hidden from the reviewer | No attribute of the pull request is read; GitHub's list must agree with the diff; a file that cannot be shown is named, and blocks unless it is an image or a font |
 | **T** A change is slipped under a review already made | Both versions of each file are compared with those the last review records as shown |
 | **R** An open Blocker is lost with its run | The result is kept before anything is posted; a result that cannot be read blocks, until a published review says so |
+| **T** The resolver merges a change of the judge | It compares what judges on both sides of the merge, and leaves a change of it to the owner |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
 | **I** The diff makes the model leak a credential | No shell, no web, no read outside the checkout; an answer with the shape of a credential is withheld |
@@ -218,8 +237,11 @@ reproduced on real commits before its fix.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
 - `test_ci_review_decisions.py`: every row of the ten tables of the scripts.
-  `test_ci_review_dictates_merge.py`: every row of the resolver's, forged runs, and a
+  `test_ci_review_dictates_merge.py`: every row of `_review_hold`, forged runs, and a
   review found behind 2,500 others.
+- `test_ci_review_judges.py`: every row of `_judge_hold`; ten ways to change a judge, on real git repositories; one
+  among 3,001 other files, with as many requests as for one file; a branch that takes back a
+  change of `main`; and the search for the files that judge.
 - `test_ci_review_workflow.py`: permissions, secrets, checkouts and names of both files.
 - Measured on 23 December 2026 on a loaded 4-core machine: the input of pull request 652
   (26 files, 74 kB of diff) takes 3 seconds, with the API. A change of 5,000 files and
@@ -231,7 +253,7 @@ reproduced on real commits before its fix.
 
 - **No such review has run on GitHub in this repository yet.** The files take effect once
   they are on `main`. The first pull request after the merge shows it.
-- The eleven decisions are tested on every row and not proved in Rattle. That proof comes
+- The twelve decisions are tested on every row and not proved in Rattle. That proof comes
   before the delivery of this change.
 - That the facts are true is tested on scenarios, not proved: the tables take them as given.
 - **An image is named, and its content is not read by anybody.** It is known by its name, its
@@ -240,6 +262,13 @@ reproduced on real commits before its fix.
   more. The line that would run it is in the diff, and the sessions are told its name.
 - That a session reads its part to the end is asked of it, not proved. A file is recorded as
   shown when a session was given its lines and every session answered.
+- **A branch and `main` that each took commits of the other have two merge bases.** GitHub gives
+  one, and the review reads the change from there. What only the other shows is not read, except
+  a change of a judge, which the resolver finds. It takes a merge commit on `main`: the resolver
+  squashes, and `main` has none. Allowing squash merges only, in the settings, rules it out.
+- The merge that GitHub made of a head may be older than `main`. If `main` took a part of the
+  branch since, by hand, and that part changed a judge that the branch then put back, the
+  resolver does not see it.
 - A defect visible only across two parts depends on what a session reads in the whole diff.
 
 ## Consequences
@@ -249,6 +278,8 @@ reproduced on real commits before its fix.
   owner merges it by hand.
 - A pull request open at the merge gets a review of the new kind at its next push. Reviews
   of the old kind do not count in its budget.
+- A pull request that changes a judge waits for the owner, approved or not. So does one in
+  conflict with `main`, of which GitHub makes no merge: its merge was refused before too.
 - `scripts/ci_review_actions.py`, its tests and its note are removed. It was the first part of
   a review of Dependabot's pull requests (#642), called by nothing, and it read the runs of
   the old review. Such a pull request still gets no review here, as before; the low-risk

@@ -466,6 +466,74 @@ jobs:
               require(not hold, hold)
 
 
+          # What judges a pull request: the two reviews with every file they load or name, what
+          # Claude Code reads in its working directory, and this merge chain. A name that ends in
+          # "/" is a folder; each other one is the start of a name. ADR-0065 says why each is here,
+          # and scripts/tests/test_ci_review_judges.py finds the files in the workflows and fails
+          # when one is not held.
+          JUDGES = (
+              ".claude/",
+              ".github/claude/",
+              ".github/claude-review/",
+              ".github/claude-security-review/",
+              ".github/workflows/claude-",
+              ".github/workflows/pipeline-after-merge.yml",
+              ".github/workflows/pipeline-post-merge.yml",
+              "CLAUDE.md",
+              "docs/agent-guidance.md",
+              "scripts/ci_review_",
+          )
+
+
+          def _judges(tree, repository, api, folder=""):
+              """Each file or folder of a tree that judges pull requests, with its mode and the
+              hash of its content. Only the folders that lead to one are opened."""
+              found = {}
+              for entry in api.request("GET", f"/repos/{repository}/git/trees/{tree}")["tree"]:
+                  path = folder + entry["path"] + ("/" if entry["type"] == "tree" else "")
+                  if path.startswith(JUDGES):
+                      found[path] = (entry["mode"], entry["sha"])
+                  elif path.endswith("/") and any(judge.startswith(path) for judge in JUDGES):
+                      found |= _judges(entry["sha"], repository, api, path)
+              return found
+
+
+          def _judge_hold(merge_known, judge_changed):
+              """Why a change of the judge holds the merge, empty when nothing does: a function of
+              two facts and of nothing else, so a proved table can take its place (ADR-0065).
+
+              merge_known    GitHub has a merge of this head to read
+              judge_changed  that merge changes a file that judges pull requests
+              """
+              if not merge_known:
+                  return "merge held: GitHub has no merge of this head to read"
+              if judge_changed:
+                  return "merge held: the PR changes what judges pull requests, and the owner merges it by hand: "
+              return ""
+
+
+          def _judges_changed(pr, head, repository, api):
+              """What the merge of this head would change of what judges pull requests, by name;
+              None when GitHub has no merge of this head.
+
+              Read from the merge GitHub made of the head to test it: its tree beside the one of
+              its first parent, the default branch. A list of the files of the pull request stops
+              at 3000, and one side alone does not show what a merge takes back.
+              source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
+              `merge_commit_sha` of an open pull request; read on twelve of them on 23 December
+              2026: its parents are the base and the head, and a conflict leaves it empty.
+              """
+              test = pr.get("merge_commit_sha")
+              parents = []
+              if test:
+                  commit = api.request("GET", f"/repos/{repository}/git/commits/{full_sha(test)}")
+                  parents = [parent["sha"] for parent in commit["parents"]]
+              if parents[1:] != [head]:
+                  return None
+              before, after = (_judges(tree, repository, api) for tree in (parents[0], test))
+              return sorted(path for path in before | after if before.get(path) != after.get(path))
+
+
           # The ci.json key that names the files a low-risk dependency update may touch
           # (ADR-1126): the manifests and locks of the ecosystems the repository
           # declares in .github/dependabot.yml. The names differ per repository, so
@@ -649,6 +717,9 @@ jobs:
                   ),
                   "PR label holds merge",
               )
+              judging = _judges_changed(pr, head, repository, api)
+              hold = _judge_hold(merge_known=judging is not None, judge_changed=bool(judging))
+              require(not hold, hold + ", ".join(judging or ()))
               if _is_low_risk(pr, repository, api):
                   print("post-merge: low-risk dependency update, no review required")
               else:

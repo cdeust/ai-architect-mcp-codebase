@@ -51,6 +51,7 @@ def pull(login="dependabot[bot]", kind="Bot"):
         "user": {"login": login, "type": kind},
         "created_at": "2026-12-01T00:00:00Z",
         "head": {"ref": "dependabot/cargo/x-1.2.3", "sha": HEAD},
+        "merge_commit_sha": "d" * 40,
     }
 
 
@@ -72,6 +73,10 @@ class FakeApi:
         if (method, path) == ("GET", f"/repos/{REPO}/contents/ci.json"):
             content = json.dumps({"low_risk_files": LISTED}).encode()
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
+        if path == f"/repos/{REPO}/git/commits/{'d' * 40}":
+            return {"parents": [{"sha": "e" * 40}, {"sha": HEAD}]}
+        if path.startswith(f"/repos/{REPO}/git/trees/"):
+            return {"tree": []}  # nothing that judges pull requests, on either side
         self.puts.append((method, path, body))
         return {"merged": True, "sha": "c" * 40}
 

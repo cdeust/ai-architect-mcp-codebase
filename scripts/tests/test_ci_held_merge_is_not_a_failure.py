@@ -60,6 +60,8 @@ WAITS = (
     "merge held: no Claude review ran on this head",
     "merge held: a Claude review of this head has not ended",
     "merge held: Claude review verdict is block",
+    "merge held: GitHub has no merge of this head to read",
+    "merge held: the PR changes what judges pull requests, and the owner merges it by hand: ",
     "PR head advanced after testing",
 )
 
