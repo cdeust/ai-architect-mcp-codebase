@@ -114,7 +114,8 @@ class RecordTests(unittest.TestCase):
 
     def test_a_tree_that_is_too_long_for_one_answer_is_read_folder_by_folder(self):
         # The whole and its first level; then .github, rattle, scripts and src, which can hold an input, and no other.
-        self.assert_spared(PlayedJob(runs=[left_by(7, deep=[""])]), requests=9)
+        beside = {"docs/page.md": "text", "benches/run/scores.tsv": "text"}
+        self.assert_spared(PlayedJob(files=beside, runs=[left_by(7, deep=[""])]), requests=9)
         # The same of rattle/, with the five folders below it.
         self.assert_spared(PlayedJob(runs=[left_by(7, deep=["", "rattle/"])]), requests=15)
         # A list that is whole at each level is that of a commit that proved something else.
