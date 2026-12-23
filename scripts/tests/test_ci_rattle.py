@@ -1,272 +1,356 @@
-"""scripts/ci_rattle.sh with Bazel, Rattle, git and curl replaced (ADR-0059).
+"""What scripts/ci_rattle.sh answers to a proof, a table, a weakened set and a toolchain (ADR-0059, ADR-0062).
 
-The real proof takes minutes and runs in the `regression` stage. Here a stand-in
-for Bazel plays each answer the script must act on, so that a script which
-ignores a failed proof, a table that differs or a checker that accepts the
-weakened program fails a test. Nothing is fetched.
+A script which ignores a failed proof, a table that differs, or a checker that accepts a weakened program fails a test
+here. So does one which runs a program that may do more than print, or takes a weakened set that changes more than
+sources. What spares a proof is in test_proof_record.py.
 """
 
-import hashlib
 import json
 import os
-from pathlib import Path
-import re
-import shutil
 import subprocess
-import tempfile
+import sys
 import unittest
+from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / "scripts"
-TABLE = "src/simplification/verify_verdict.tsv"
-COMMIT = "a" * 40
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from played_proof import CI_TABLE, COMMIT, LISTED, PRINTING, TABLES, WEAKENING, Played, built  # noqa: E402
+import proof_inputs  # noqa: E402
 
-# Bazel's three answers: the build of the workspace, the build of the weakened
-# program, and the shutdown. PROOF and WEAKENED choose how each build ends.
-BAZEL = """#!/usr/bin/env bash
-printf 'bazel %s\\n' "$*" >> "$TOOL_LOG"
-case " $* " in *" shutdown "*) exit 0 ;; esac
-if [ ! -x ../build/rattle-upstream/rattle/build/rattle ]; then echo "no compiler" >&2; exit 7; fi
-theorem="Checking the theorem of //verify_verdict:verify_verdict failed: (Exit 1)"
-case " $* " in
-  *" //... "*)
-    if [ "${PROOF:-holds}" = fails ]; then echo "$theorem" >&2; exit 1; fi
-    mkdir -p bazel-bin/verify_verdict
-    printf '#!/bin/sh\\nprintf "%s"\\n' "${PRINTS:-the table}" > bazel-bin/verify_verdict/verify_verdict
-    chmod +x bazel-bin/verify_verdict/verify_verdict ;;
-  *" //verify_verdict "*)
-    grep -q 'return Verdict::Block;' verify_verdict/src/main.rt && exit 8
-    case "${WEAKENED:-refused}" in
-      refused) echo "$theorem" >&2; exit 1 ;;
-      accepted) exit 0 ;;
-      crashes) echo "error: no space left on device" >&2; exit 1 ;;
-    esac ;;
-esac
-"""
-
-GIT = """#!/usr/bin/env bash
-printf 'git %s\\n' "$*" >> "$TOOL_LOG"
-if [ "$1" = init ]; then mkdir -p "${@: -1}"; fi
-"""
-
-CURL = """#!/usr/bin/env bash
-for last; do :; done
-while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done
-cp "$BODIES/${last##*/}" "$out"
-"""
-
-UNAME = """#!/usr/bin/env bash
-case "$1" in -s) echo "${SYSTEM:-Linux}" ;; -m) echo "${MACHINE:-x86_64}" ;; esac
-"""
-
-# The sed of macOS takes the word after -i for a suffix: the script edits
-# nothing in place, so that a developer can run this file there.
-SED = """#!/usr/bin/env bash
-case " $* " in *" -i"*) echo "sed: edits in place" >&2; exit 1 ;; esac
-exec "$REAL_SED" "$@"
-"""
-
-ZSTD = """#!/usr/bin/env bash
-while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
-echo compiler > "$out"
-"""
+PINS = proof_inputs.PINS
+PATCH = "rattle/weakened/rule.patch"
+CLAIM, PROOFS = (f"rattle/verify_verdict/proofs/{name}.antt" for name in ("Guarantee", "Lib"))
 
 
-def sha(body):
-    return hashlib.sha256(body.encode()).hexdigest()
+def patched(path, before="right", after="wrong"):
+    """The weakened set of a file of one line, whose first line says what is to be refused."""
+    return f"Refused: verify_verdict/src/main.rt\n\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{before}\n+{after}\n"
 
 
 class ProofScriptTests(unittest.TestCase):
-    def play(self, program="return Verdict::Block;", compiler="packed", **environment):
-        """The script in a copy of the repository that holds only what it reads."""
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "repository"
-            (root / "scripts" / "lib").mkdir(parents=True)
-            shutil.copy(SCRIPTS / "ci_rattle.sh", root / "scripts")
-            shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", root / "scripts" / "lib")
-            pins = {
-                "bazel": {"url": "https://example.test/bazel", "sha256": sha(BAZEL)},
-                "rattle": {
-                    "source": "https://example.test/rattle.git",
-                    "commit": COMMIT,
-                    "url": "https://example.test/rattle.zst",
-                    "sha256": sha("packed"),
-                },
-            }
-            (root / "scripts" / "rattle-tools.json").write_text(json.dumps(pins))
-            source = root / "rattle" / "verify_verdict" / "src" / "main.rt"
-            source.parent.mkdir(parents=True)
-            source.write_text(program)
-            (root / TABLE).parent.mkdir(parents=True)
-            (root / TABLE).write_text("the table")
-            tools, bodies = Path(directory) / "bin", Path(directory) / "bodies"
-            scratch = Path(directory) / "scratch"
-            for folder in (tools, bodies, scratch):
-                folder.mkdir()
-            (bodies / "bazel").write_text(BAZEL)
-            (bodies / "rattle.zst").write_text(compiler)
-            stand_ins = {"git": GIT, "curl": CURL, "sed": SED, "zstd": ZSTD, "uname": UNAME}
-            for name, body in stand_ins.items():
-                (tools / name).write_text(body)
-                (tools / name).chmod(0o755)
-            log = Path(directory) / "tools.log"
-            result = subprocess.run(
-                ["bash", str(root / "scripts" / "ci_rattle.sh")],
-                capture_output=True,
-                text=True,
-                env={
-                    **os.environ,
-                    "PATH": f"{tools}:{os.environ['PATH']}",
-                    "TMPDIR": str(scratch),
-                    "BODIES": str(bodies),
-                    "TOOL_LOG": str(log),
-                    "REAL_SED": shutil.which("sed"),
-                    **environment,
-                },
-            )
-            result.calls = log.read_text().splitlines() if log.exists() else []
-            result.left = list(scratch.iterdir())
-            result.program = source.read_text()
-            return result
-
-    def test_a_proved_program_that_prints_the_table_passes(self):
-        result = self.play()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("verify_verdict proved, its table compared", result.stdout)
-        self.assertTrue(any(COMMIT in call and "fetch" in call for call in result.calls))
+    def test_proved_programs_that_print_their_tables_pass(self):
+        played = Played()
+        self.assertEqual(played.result.returncode, 0, played.result.stderr)
+        self.assertIn("every table compared, every weakened set refused", played.result.stdout)
+        self.assertTrue(any(COMMIT in call and "fetch" in call for call in played.calls))
         self.assertEqual(
-            [call.split()[2] for call in result.calls if call.startswith("bazel")],
+            [call.split()[5] for call in played.calls if call.startswith("bazel")],
             ["build", "build", "shutdown"],
         )
-        builds = [call for call in result.calls if " build " in call]
+        # No file of the machine or of the commit adds an option to those of the script.
+        alone = "bazel --nosystem_rc --nohome_rc --noworkspace_rc --output_user_root="
+        self.assertTrue(all(call.startswith(alone) for call in played.calls if call.startswith("bazel")))
+        builds = [call for call in played.calls if " build " in call]
         self.assertTrue(all("--lockfile_mode=error" in call for call in builds))
-        self.assertEqual(result.left, [])
-        self.assertEqual(result.program, "return Verdict::Block;")
+        # GitHub is asked nothing here.
+        self.assertFalse([call for call in played.calls if call.startswith("gh")])
+        self.assertEqual(played.left, [])
+        self.assertTrue(played.is_unchanged)
 
-    def test_every_other_answer_stops_the_stage(self):
+    def test_every_other_answer_stops_the_proof(self):
+        source = "rattle/proof_record/src/main.rt"
+        unnamed = WEAKENING.replace("Refused", "Changed")
         cases = {
-            "the proof fails": ({"PROOF": "fails"}, "Checking the theorem"),
-            "the table differs": ({"PRINTS": "another table"}, "commit its output"),
-            "the weakened program is accepted": ({"WEAKENED": "accepted"}, "did not refuse"),
-            "the weakened build fails elsewhere": ({"WEAKENED": "crashes"}, "did not refuse"),
-            "nothing is left to weaken": ({"program": "Verdict::Pass"}, "to weaken"),
-            "the compiler is not the pinned one": ({"compiler": "other"}, "pinned body changed"),
+            "a proof fails": ({"PROOF": "fails"}, "Checking the theorem"),
+            "a table differs": ({"PRINTS": "another table"}, "commit its output"),
+            "a table has no program": ({"files": {"src/decisions/gamma.tsv": ""}}, "gamma"),
+            "a program has no table": (
+                {"files": {f"rattle/gamma/{name}": body for name, body in self.program("gamma").items()}},
+                "gamma",
+            ),
+            "a program has two": ({"files": {"src/decisions/proof_record.tsv": TABLES[CI_TABLE]}}, "proof_record"),
+            "a table of the CI differs": ({"files": {CI_TABLE: TABLES[CI_TABLE] + "more"}}, f"{CI_TABLE} is not what"),
+            "a weakened set is accepted": ({"WEAKENED": "accepted"}, "did not refuse"),
+            "one of its programs is accepted": ({"WEAKENED": "partly"}, "did not refuse proof_record"),
+            "it is refused at another place": ({"AT": "BUILD.bazel"}, "did not refuse verify_verdict"),
+            "its build fails elsewhere": ({"WEAKENED": "crashes"}, "did not refuse"),
+            "a patch no longer applies": ({"files": {source: "other\n"}}, ""),
+            "a patch names no file": ({"files": {PATCH: unnamed}}, "are to be refused"),
+            "the compiler is not the pinned one": ({"BODY": "other"}, "pinned body changed"),
             "the system is not Linux": ({"SYSTEM": "Darwin"}, "not Darwin x86_64"),
             "the machine is not x86-64": ({"MACHINE": "aarch64"}, "not Linux aarch64"),
+            "a table is a link": (
+                {"files": {"kept.tsv": "the table", "src/decisions/verify_verdict.tsv": ("->", "../../kept.tsv")}},
+                "src/decisions/verify_verdict.tsv, of the mode 120000, is no file that a proof reads",
+            ),
+            "an input is another repository": ({"submodule": "rattle/gamma"}, "rattle/gamma, of the mode 160000"),
+            "a table is in a folder of the tables": (
+                {"files": {"src/decisions/more/gamma.tsv": ""}},
+                "src/decisions/more/gamma.tsv, of the mode 100644, is no file that a proof reads",
+            ),
+            "a file is not in the commit": (
+                {"beside": {"rattle/verify_verdict/N.antt": ""}},
+                "?? rattle/verify_verdict/N.antt",
+            ),
+            "a file is not that of the commit": ({"beside": {PINS: "{}"}}, f" M {PINS}"),
+            "a file of the commit is gone": ({"beside": {PATCH: None}}, f" D {PATCH}"),
         }
         for name, (change, message) in cases.items():
             with self.subTest(name):
-                result = self.play(**change)
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn(message, result.stderr)
-                self.assertNotIn("proved, its table compared", result.stdout)
-                self.assertEqual(result.left, [])
+                played = Played(**change)
+                self.assertEqual(played.result.returncode, 1, played.result.stderr)
+                self.assertIn(message, played.result.stderr)
+                self.assertNotIn("every table compared", played.result.stdout)
+                self.assertEqual(played.left, [])
 
+    @staticmethod
+    def program(name):
+        """The files of a program, as another one has them."""
+        claim = (ROOT / CLAIM).read_text().replace(" Rattle.verify_verdict.", f" Rattle.{name}.")
+        return {
+            "src/main.rt": "right\n",
+            "BUILD.bazel": built(name),
+            "proofs/Lib.antt": proof_inputs.PROOFS,
+            "proofs/Guarantee.antt": claim,
+        }
 
-GH = """#!/usr/bin/env bash
-printf 'gh %s\\n' "$*" >> "$TOOL_LOG"
-case "$2" in
-  */compare/*) [ "$STATE" = unknown ] && exit 1; echo "$STATE" ;;
-  */git/matching-refs/tags/*) echo "$TAGS" ;;
-esac
-"""
+    def assert_refused_before_anything_runs(self, played, *said):
+        self.assertEqual(played.result.returncode, 1, played.result.stderr)
+        for message in said:
+            self.assertIn(message, played.result.stderr)
+        self.assertEqual((played.calls, played.left), ([], []))
 
-
-class AdmissionTests(unittest.TestCase):
-    """Which commit rattle-toolchain.yml builds, with GitHub replaced."""
-
-    def admit(self, commit=COMMIT, state="ahead", tags="0"):
-        with tempfile.TemporaryDirectory() as directory:
-            tool = Path(directory) / "gh"
-            tool.write_text(GH)
-            tool.chmod(0o755)
-            log = Path(directory) / "tools.log"
-            result = subprocess.run(
-                ["bash", str(SCRIPTS / "admit_rattle_toolchain.sh"), commit],
-                capture_output=True,
-                text=True,
-                env={
-                    **os.environ,
-                    "PATH": f"{directory}:{os.environ['PATH']}",
-                    "GITHUB_REPOSITORY": "owner/server",
-                    "TOOL_LOG": str(log),
-                    "STATE": state,
-                    "TAGS": tags,
-                },
-            )
-            result.calls = log.read_text().splitlines() if log.exists() else []
-            return result
-
-    def test_a_commit_of_rattle_that_is_not_pinned_yet_is_admitted(self):
-        for state in ("ahead", "identical"):
-            result = self.admit(state=state)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "tag=rattle-toolchain-aaaaaaaa\n")
-            self.assertEqual(
-                [call.split()[2] for call in result.calls],
-                [
-                    f"repos/anthropics/rattle/compare/{COMMIT}...main",
-                    "repos/owner/server/git/matching-refs/tags/rattle-toolchain-aaaaaaaa",
-                ],
-            )
-
-    def test_anything_else_stops_before_the_build(self):
+    def test_nothing_that_could_turn_a_proof_off_is_built(self):
+        build, module = "rattle/verify_verdict/BUILD.bazel", "rattle/MODULE.bazel"
+        lock = (ROOT / "rattle/MODULE.bazel.lock").read_text()
+        patched = proof_inputs.MODULE.replace("path =", 'patches = ["//:a.patch"],\n    path =')
         cases = {
-            "a branch": ({"commit": "main"}, "a full commit"),
-            "a short commit": ({"commit": COMMIT[:8]}, "a full commit"),
-            "a commit of a fork": ({"state": "diverged"}, "not on the main branch"),
-            "a commit ahead of the main branch": ({"state": "behind"}, "not on the main branch"),
-            "a commit GitHub does not know": ({"state": "unknown"}, ""),
-            "a tag that exists": ({"tags": "1"}, "exists already"),
+            "a program that is not proved": {build: built("verify_verdict", "proved = False")},
+            "a program that assumes": {build: built("verify_verdict", 'axioms = ["Prim.Axiom.lem"]')},
+            "a library that is not proved": {"rattle/row_rules/BUILD.bazel": built("row_rules", "proved = False")},
+            "a crate without a build file": {build: None},
+            "a program with the build file of another": {build: built("proof_record")},
+            "options for Bazel": {"rattle/.bazelrc": "build --keep_going\n"},
+            "folders that Bazel leaves out": {"rattle/REPO.bazel": 'ignore_directories(["verify_verdict"])\n'},
+            "a package around the crates": {"rattle/BUILD.bazel": ""},
+            "a package in a crate": {"rattle/verify_verdict/specs/BUILD.bazel": ""},
+            "a rule of its own": {"rattle/verify_verdict/rules.bzl": ""},
+            "a source in Rust": {"rattle/verify_verdict/src/other.rs": ""},
+            "a module that is patched": {module: patched},
+            "no module": {module: None},
+            "other modules": {"rattle/MODULE.bazel.lock": lock.replace("https://bcr.bazel.build", "https://a.test")},
+            "a crate that is a program and a library": {"rattle/verify_verdict/src/lib.rt": ""},
+            "a crate that is neither": {"rattle/verify_verdict/src/main.rt": None},
+            "another Bazel": {"rattle/.bazelversion": "9.3.0\n"},
+            "no word on the Bazel": {"rattle/.bazelversion": None},
         }
-        for name, (change, message) in cases.items():
+        for name, files in cases.items():
             with self.subTest(name):
-                result = self.admit(**change)
-                self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.stdout, "")
-                self.assertIn(message, result.stderr)
+                played = Played(files=files)
+                said = f"rattle: {'/'.join(next(iter(files)).split('/')[:2])}"
+                self.assert_refused_before_anything_runs(played, said)
 
-    def test_the_workflow_builds_the_commit_it_admitted(self):
-        workflow = (ROOT / ".github/workflows/rattle-toolchain.yml").read_text()
-        self.assertEqual(workflow.count("COMMIT: ${{ inputs.commit }}"), 1)
-        self.assertEqual(workflow.count("          commit: ${{ inputs.commit }}"), 2)
-        leg = (ROOT / ".github/actions/rattle-leg/action.yml").read_text()
-        self.assertNotIn("rattle commit", leg)
+    def test_no_program_runs_that_claims_more_than_to_print_its_table(self):
+        claim, proofs = (ROOT / CLAIM).read_text(), proof_inputs.PROOFS
+        unnamed = "is not a claim that scripts/proof_inputs.py names"
+        unchecked = "so nothing checks the claim"
+        cases = {
+            "it may do more than print": (CLAIM, claim.replace("AlwaysOfCalls (Printing table)", "λ _. ⊤"), unnamed),
+            "it may stop with a panic": (CLAIM, claim.replace("may_panic = false", "may_panic = true"), unnamed),
+            "its last line is a comment": (
+                CLAIM,
+                claim.replace("\nits_claim = refl", "\n-- its_claim = refl"),
+                unnamed,
+            ),
+            "it has the claim of another program": (
+                CLAIM,
+                claim.replace(" Rattle.verify_verdict.", " Rattle.proof_record."),
+                unnamed,
+            ),
+            "it claims nothing": (CLAIM, None, unnamed),
+            "its proofs don't name its claim": (PROOFS, proofs.replace("mod Guarantee\n", ""), unchecked),
+            "they name it in a comment": (PROOFS, proofs.replace("mod Guarantee", "-- mod Guarantee"), unchecked),
+            "they name it after a comment is opened": (PROOFS, "{-\n" + proofs, unchecked),
+            "it has no proofs": (PROOFS, None, unchecked),
+            "printing is another thing": (PRINTING, (ROOT / PRINTING).read_text() + "\n", "is not the one that"),
+            "printing is nothing": (PRINTING, None, "is not the one that"),
+        }
+        for name, (path, body, message) in cases.items():
+            with self.subTest(name):
+                self.assertNotEqual(body, (ROOT / path).read_text())
+                self.assert_refused_before_anything_runs(Played(files={path: body}), f"rattle: {path} ", message)
+
+    def test_a_weakened_set_changes_sources_and_nothing_else(self):
+        source, build = "verify_verdict/src/main.rt", "verify_verdict/BUILD.bazel"
+        tables = "scripts/decisions/verify_verdict.tsv"
+        header = "Refused: verify_verdict/src/main.rt\n\n"
+        moved = f"diff --git a/{source} b/verify_verdict/src/other.rt\nsimilarity index 100%\n"
+        cases = {
+            "a build file": (patched(build), build),
+            "Bazel's options": (f"{header}--- /dev/null\n+++ b/.bazelrc\n@@ -0,0 +1 @@\n+build\n", ".bazelrc"),
+            "a program beside a source": (patched(source) + patched(build).partition("\n\n")[2], build),
+            "it adds a source": (
+                f"{header}--- /dev/null\n+++ b/verify_verdict/src/other.rt\n@@ -0,0 +1 @@\n+right\n",
+                "verify_verdict/src/other.rt",
+            ),
+            "it changes one that is not there": (patched("verify_verdict/src/other.rt"), "verify_verdict/src/other.rt"),
+            "it removes a source": (f"{header}--- a/{source}\n+++ /dev/null\n@@ -1 +0,0 @@\n-right\n", source),
+            "it renames a source": (
+                f"{header}{moved}rename from {source}\nrename to verify_verdict/src/other.rt\n",
+                "verify_verdict/src/other.rt",
+            ),
+            "it lets a source be started": (
+                f"{header}diff --git a/{source} b/{source}\nold mode 100644\nnew mode 100755\n",
+                source,
+            ),
+            "a table above the folder": (patched(f"../{tables}"), tables),
+            "a file of the machine": (patched("/etc/passwd"), "etc/passwd"),
+            "itself": (patched("weakened/rule.patch"), PATCH),
+        }
+        for name, (body, path) in cases.items():
+            with self.subTest(name):
+                played = Played(files={PATCH: body})
+                said = f"rattle: {PATCH} has to change sources of the commit and nothing else"
+                self.assert_refused_before_anything_runs(played, said, path)
+        for name, body in {"a script": "Refused: a\n#!/bin/sh\ntouch a\n", "nothing": ""}.items():
+            with self.subTest(name):
+                played = Played(files={PATCH: body})
+                self.assert_refused_before_anything_runs(played, f"rattle: {PATCH} is no patch that git reads")
+        with self.subTest("a set for ed, which `patch` would hand to it"):
+            played = Played(files={PATCH: f"{header}--- a/{source}\n+++ b/{source}\n1c\nwrong\n.\nw\n"})
+            self.assert_refused_before_anything_runs(played, f"rattle: {PATCH} ")
+
+    def test_the_tools_that_prove_are_pinned_whole(self):
+        pins = json.loads((ROOT / PINS).read_text())
+        elsewhere = pins["bazel"] | {"url": pins["bazel"]["url"].replace("github.com", "a.test")}
+        whole, releases = "doesn't say where Bazel and Rattle come from", "takes Bazel from elsewhere than its releases"
+        cases = {
+            "no Rattle": ({"bazel": pins["bazel"]}, whole),
+            "a digest that is empty": (pins | {"rattle": pins["rattle"] | {"sha256": ""}}, whole),
+            "a list": ([], whole),
+            "another place": (pins | {"bazel": elsewhere}, releases),
+        }
+        for name, (body, message) in cases.items():
+            with self.subTest(name):
+                played = Played(files={PINS: json.dumps(body)})
+                self.assert_refused_before_anything_runs(played, f"rattle: {PINS} {message}")
+
+    def test_the_list_of_what_decides_has_the_files_of_the_proof(self):
+        name = proof_inputs.LIST
+        cases = {
+            "it leaves out a file": (LISTED[1:], f"leaves out {LISTED[0]}, which the proof reads"),
+            "it leaves out the programs": ([it for it in LISTED if it != "rattle"], "leaves out rattle, which"),
+            "it names a file that is not there": ([*LISTED, "z"], "names z, which the commit doesn't have"),
+            "it has another order": (LISTED[::-1], "has to be in order, with each path once"),
+            "it is no list": ({}, "is not a list of paths"),
+            "it has nothing": ([], "is not a list of paths"),
+        }
+        for case, (body, message) in cases.items():
+            with self.subTest(case):
+                self.assert_refused_before_anything_runs(Played(files={name: json.dumps(body)}), f"{name} {message}")
+        self.assert_refused_before_anything_runs(Played(files={name: None}), f"rattle: {name} is missing")
+
+    def test_a_refusal_names_every_file_at_fault(self):
+        lock, build = "rattle/MODULE.bazel.lock", "rattle/verify_verdict/BUILD.bazel"
+        missing = dict.fromkeys((PINS, proof_inputs.WORKFLOW, CLAIM, lock))
+        files = {**missing, PATCH: None, build: "", PROOFS: "", "rattle/a.sh": ""}
+        played = Played(files=files, beside={"rattle/b.sh": ""})
+        named = (*missing, build, PROOFS, "rattle/a.sh,", "?? rattle/b.sh", "rattle/weakened/ has no set")
+        self.assert_refused_before_anything_runs(played, *(f"rattle: {name}" for name in named))
+
+    def test_the_programs_of_this_repository_are_built_as_the_script_says(self):
+        paths = [path for path in (ROOT / "rattle").rglob("*") if path.is_file()]
+        names = {path.relative_to(ROOT).as_posix(): path for path in paths}
+        # What a developer's Bazel left there.
+        files = {name: path.read_bytes() for name, path in names.items() if not name.startswith("rattle/bazel-")}
+        programs = {name.split("/")[1] for name in files if name.endswith("/src/main.rt")}
+        self.assertEqual(programs, {path.stem for path in ROOT.glob("s*/decisions/*.tsv")})
+        files |= {PINS: (ROOT / PINS).read_bytes()}
+        for fact in (proof_inputs.builds, proof_inputs.toolchain, proof_inputs.modules, proof_inputs.claims):
+            with self.subTest(fact.__name__):
+                self.assertEqual([*fact(files)], [])
+
+    def test_a_file_that_the_proof_does_not_read_stops_nothing(self):
+        for change in ({"files": {"kept.tsv": ("->", "elsewhere")}}, {"beside": {"src/lib.rs": "mod decisions;"}}):
+            with self.subTest(change):
+                played = Played(**change)
+                self.assertEqual(played.result.returncode, 0, played.result.stderr)
 
 
-class BootstrapTests(unittest.TestCase):
-    def test_another_bootstrap_than_the_copied_one_stops_at_once(self):
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "rattle"
-            source.mkdir()
-            (source / "bootstrap.sh").write_text("another\n")
-            result = subprocess.run(
-                ["bash", str(SCRIPTS / "rattle_bootstrap.sh"), directory],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("not the one copied here", result.stderr)
-            self.assertEqual([path.name for path in source.iterdir()], ["bootstrap.sh"])
+class VerdictTests(unittest.TestCase):
+    """The jobs that let a commit into main or publish it refuse the proof of another one, or none."""
+
+    @staticmethod
+    def jobs(name):
+        return yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text())["jobs"]
+
+    def answer(self, step, **variables):
+        command = ["bash", "-eo", "pipefail", "-c", step["run"]]
+        environment = {**os.environ, "GITHUB_STEP_SUMMARY": os.devnull, **variables}
+        return subprocess.run(command, capture_output=True, env=environment).returncode
+
+    def test_each_pipeline_has_its_commit_proved_in_a_job_of_its_own(self):
+        for workflow in ("pipeline", "pipeline-post-merge"):
+            with self.subTest(workflow):
+                jobs = self.jobs(workflow)
+                condition = "!cancelled() && needs.contract.result == 'success'"
+                proof = {
+                    "needs": "contract",
+                    "if": condition,
+                    # What the called job asks for: a caller that gives less stops the whole run.
+                    "permissions": {"contents": "read", "attestations": "read"},
+                    "uses": f"./{proof_inputs.WORKFLOW}",
+                    "with": {"commit": "${{ needs.contract.outputs.tested_sha }}"},
+                }
+                self.assertEqual(jobs["proof"], proof)
+                # Nothing else of the run speaks of the proof, and no command of ci.json is given a token.
+                self.assertNotIn("outputs", jobs["regression"])
+                self.assertNotIn("github.token", str(jobs["regression"]))
+
+    def test_a_verdict_asks_for_the_proof_of_its_commit(self):
+        # `merge` first asks for the jobs that it needs, and the job that starts a run again knows it by that step.
+        verdicts = (("pipeline", "merge", 1), ("pipeline", "tag", 0), ("pipeline-post-merge", "tag", 0))
+        for workflow, name, place in verdicts:
+            with self.subTest(workflow=workflow, job=name):
+                job = self.jobs(workflow)[name]
+                self.assertLessEqual({"contract", "proof"}, set(job["needs"]))
+                step = job["steps"][place]
+                self.assertEqual(set(step), {"name", "env", "run"})
+                self.assertEqual(step["env"]["TESTED_SHA"], "${{ needs.contract.outputs.tested_sha }}")
+                self.assertEqual(step["env"]["PROVED_SHA"], "${{ needs.proof.outputs.commit }}")
+                self.assertEqual(self.answer(step, TESTED_SHA=COMMIT, PROVED_SHA=COMMIT), 0)
+                for tested, proved in ((COMMIT, "b" * 40), (COMMIT, ""), ("", "")):
+                    self.assertEqual(self.answer(step, TESTED_SHA=tested, PROVED_SHA=proved), 1, (tested, proved))
+
+    def test_a_proof_that_did_not_succeed_stops_the_merge_and_the_tag(self):
+        # The job names its commit before the proof: that name alone is no word on how the proof ended.
+        step = self.jobs("pipeline")["merge"]["steps"][0]
+        self.assertEqual(step["env"]["PROOF"], "${{ needs.proof.result }}")
+        for result in ("success", "failure", "cancelled", "skipped", ""):
+            with self.subTest(result):
+                results = {**dict.fromkeys(step["env"], "success"), "PROOF": result}
+                self.assertEqual(self.answer(step, **results), int(result != "success"))
+        for workflow in ("pipeline", "pipeline-post-merge"):
+            terms = " ".join(self.jobs(workflow)["tag"]["if"].split()).split(" && ")
+            self.assertIn("needs.proof.result == 'success'", terms)
 
 
-class PinTests(unittest.TestCase):
-    def test_the_release_is_the_one_of_the_pinned_commit(self):
-        pins = json.loads((SCRIPTS / "rattle-tools.json").read_text())
-        rattle = pins["rattle"]
-        self.assertRegex(rattle["commit"], r"^[0-9a-f]{40}$")
-        self.assertEqual(rattle["source"], "https://github.com/anthropics/rattle.git")
-        self.assertIn(f"/rattle-toolchain-{rattle['commit'][:8]}/", rattle["url"])
-        for pin in pins.values():
-            self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+class WeakenedTests(unittest.TestCase):
+    """The weakened sets of this repository."""
 
-    def test_bazel_is_the_version_the_workspace_names(self):
-        version = (ROOT / "rattle" / ".bazelversion").read_text().strip()
-        url = json.loads((SCRIPTS / "rattle-tools.json").read_text())["bazel"]["url"]
-        self.assertTrue(re.search(rf"/{re.escape(version)}/bazel-{re.escape(version)}-", url))
+    RATTLE = ROOT / "rattle"
 
-    def test_a_release_restores_no_cache(self):
-        self.assertNotIn("actions/cache", (ROOT / ".github/workflows/release.yml").read_text())
+    def refused(self, name):
+        lines = (self.RATTLE / "weakened" / f"{name}.patch").read_text().splitlines()
+        return [line.removeprefix("Refused: ") for line in lines if line.startswith("Refused: ")]
+
+    def test_each_program_is_weakened_in_its_rule_its_printing_and_its_meaning(self):
+        programs = {path.parts[-3] for path in self.RATTLE.glob("*/src/main.rt")}
+        self.assertEqual({it.split("/")[0] for it in self.refused("rule")}, programs)
+        self.assertEqual({it.split("/")[1] for it in self.refused("rule")}, {"src"})
+        printing = [f"{it}/proofs/Lib.antt" for it in sorted(programs)]
+        self.assertEqual(self.refused("printing"), printing)
+        meaning = {file.split("/")[0] for file in self.refused("meaning")}
+        self.assertEqual(meaning, programs)
+
+    def test_each_library_and_each_loop_is_weakened_in_its_code_and_in_its_meaning(self):
+        libraries = {path.parts[-3] for path in self.RATTLE.glob("*/src/lib.rt")}
+        code = [f"{it}/src/lib.rt" for it in sorted(libraries)]
+        self.assertEqual(self.refused("library-code"), code)
+        meaning = {file.split("/")[0] for file in self.refused("library-meaning")}
+        self.assertEqual(meaning, libraries)
 
 
 if __name__ == "__main__":

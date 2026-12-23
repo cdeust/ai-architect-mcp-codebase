@@ -1,23 +1,19 @@
 """The Claude review verdict of the exact head decides the merge (ADR-1121)."""
 
 from pathlib import Path
-import textwrap
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_resolver  # noqa: E402
 HEAD = "a" * 40
 OLD_HEAD = "b" * 40
 REPO = "cdeust/ai-architect-mcp-codebase"
 
 
 def resolver():
-    text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+    return vars(ci_resolver)
 
 
 class FakeApi:
@@ -120,7 +116,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         )
 
     def test_merge_calls_the_review_gate_before_the_put(self):
-        text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
+        text = (ROOT / "scripts/ci_resolver.py").read_text()
         body = text.split("def _merge_open_pr", 1)[1].split("def _confirm_pr_merge", 1)[
             0
         ]

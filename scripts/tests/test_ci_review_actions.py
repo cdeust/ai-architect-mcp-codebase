@@ -98,7 +98,7 @@ class ActionsReviewTests(TestCase):
     def test_wrong_pipeline_and_ambiguous_association_are_held(self):
         for delta in ({"head_repository": {"full_name": "fork/repo"}}, {"event": "push"},
                       {"path": "other"}, {"run_attempt": True}, {"head_branch": "main"},
-                      {"reduced_matrix": True}, {"conclusion": "failure"}, {"pull_requests": []},
+                      {"all_systems": False}, {"conclusion": "failure"}, {"pull_requests": []},
                       {"pull_requests": SOURCE["pull_requests"] * 2}, {"head_sha": MAIN}):
             with self.subTest(delta=delta), self.assertRaises(actions.Refused):
                 actions.admit(REPO, {**self.source, **delta}, self.api)
