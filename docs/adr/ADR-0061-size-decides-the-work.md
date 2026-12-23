@@ -13,24 +13,25 @@ ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here
   and not for a thousand is bad code. This covers the code already written. The same day: scalability is also a CI that
   does not take days, a release that does not take hours, and a system that lasts.
 - This server held about sixty bounds. Some protect a resource. Many were numbers somebody chose, and past them the
-  server answered `ok` with a part of the truth, or refused: a repository of more than 100,000 files was not indexed, the
-  257th reference of a text was not looked up, the impact of a change stopped at its 256th symbol, and
-  the history of a project at 200 commits.
-- Two defects had the same cause, a bound that hides what it dropped: an imported graph could name files that it does not
-  hold, and a language server that reports progress about anything kept `lsp_resolve` waiting without an end.
+  server answered `ok` with a part of the truth, or refused: a repository of more than 100,000 files was not indexed,
+  the 257th reference of a text was not looked up, the impact of a change stopped at its 256th symbol, and the history
+  of a project at 200 commits.
+- Two defects had the same cause, a bound that hides what it dropped: an imported graph could name files that it does
+  not hold, and a language server that reports progress about anything kept `lsp_resolve` waiting without an end.
 - A pull request took 60 minutes at worst and a release 25, because the stages ran one after the other, one job ran
   every test in sequence, and the server was compiled once for each test program.
 
 ## Decision
 
-1. **Each bound is one of four things.** A: a format or a meaning. B: the limit of a platform; the work past it goes on, by
-   pages or batches. C: the guard of a resource against hostile or broken input; its source is written, and the answer
-   names what is past it. D: a number somebody chose. No D is left. The table below lists every bound.
+1. **Each bound is one of four things.** A: a format or a meaning. B: the limit of a platform; the work past it goes on,
+   by pages or batches. C: the guard of a resource against hostile or broken input; its source is written, and the
+   answer names what is past it. D: a number somebody chose. No D is left. The table below lists every bound.
 2. **Every list is complete, by pages.** An answer holds as many entries as fit in a response, with `total_count`,
-   `truncated`, `paged_lists` and `next_offset`. A page starts where the one before it ended; the lists are sorted, since a
-   scan of the graph has no order. The last page has no `next_offset`.
-3. **The cost follows the size.** Where a cap hid a quadratic cost, the cost is corrected: names are looked up in one query
-   for all, the text of a Rust file is read once for all its call sites, edges are read by table and not by symbol.
+   `truncated`, `paged_lists` and `next_offset`. A page starts where the one before it ended; the lists are sorted,
+   since a scan of the graph has no order. The last page has no `next_offset`.
+3. **The cost follows the size.** Where a cap hid a quadratic cost, the cost is corrected: names are looked up in one
+   query for all, the text of a Rust file is read once for all its call sites, edges are read by table and not by
+   symbol.
 4. **A gap is as large as its cause.** A file past what the parser reads is a gap of that file. It used to turn off the
    resolution of the imports of the whole repository, for Python and for TypeScript.
 5. **A run of the CI divides its work.** See "Time".
@@ -118,8 +119,8 @@ first commits of the same branch had brought (ADR-0060).
 - Samples with their total and a way to the rest: 5 suggestions, 8 names of a brief's page, 25 pruned directories and
   examples of `cfg` twins, 50 unlinked files and extensions, 3 candidates for a word. `search_codebase` gives `limit`
   answers and says `limit_reached`: the caller raises `limit`.
-- Weights of the ranking: a community of fewer than 20 members and up to 3 processes raise the score of a result; none is
-  removed by them. 700 tests for a runner is how the CI divides its work, not how much it takes.
+- Weights of the ranking: a community of fewer than 20 members and up to 3 processes raise the score of a result; none
+  is removed by them. 700 tests for a runner is how the CI divides its work, not how much it takes.
 - `LIMIT 1` where one row answers the question.
 
 ## Time
@@ -133,41 +134,42 @@ first commits of the same branch had brought (ADR-0060).
 | Release v0.16.0 | 25 min | the two Linux builds, 22 and 19 min; 3 min for v0.14.0 |
 | Fuzz, each night | 36 to 49 min | 20 min of LadybugDB's C++; the cache was never found, its key changed with the compiler each night |
 
-**The Linux builds.** Pull request 473 set `LBUG_BUILD_FROM_SOURCE=1`: the library that LadybugDB 0.21.2 publishes crashed
-on Ubuntu 26.04 (GCC 15). The dependency is 0.24.0 since. In an Ubuntu 26.04 root on x86-64, the commit of that pull
-request with the published library crashes three times out of three, and this commit with the published library 0.24.0
-runs the 1,415 tests of the library without one crash (one failed: it indexes this repository, which was being edited).
-So the cause is gone, and every build takes the published library again, whose version `.cargo/config.toml` pins to that of `Cargo.lock`.
+**The Linux builds.** Pull request 473 set `LBUG_BUILD_FROM_SOURCE=1`: the library that LadybugDB 0.21.2 publishes
+crashed on Ubuntu 26.04 (GCC 15). The dependency is 0.24.0 since. In an Ubuntu 26.04 root on x86-64, the commit of that
+pull request with the published library crashes three times out of three, and this commit with the published library
+0.24.0 runs the 1,415 tests of the library without one crash (one failed: it indexes this repository, which was being
+edited). So the cause is gone, and every build takes the published library again, whose version `.cargo/config.toml`
+pins to that of `Cargo.lock`.
 
 ### What changed
 
-1. **The server is compiled once, in the library.** `main.rs` calls it. The binary held a second copy of every module and
-   of every test.
+1. **The server is compiled once, in the library.** `main.rs` calls it. The binary held a second copy of every module
+   and of every test.
 2. **The integration tests are one program.** `tests/suite.rs` declares each file and refuses one that is not declared.
 3. **`unit` is divided by the size of the suite.** One job compiles; `scripts/unit_shards.py` counts the tests and gives
-   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,904 tests, five
-   runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the
-   parts as one run, refuses a missing or doubled test, and holds the coverage to its floor.
-   Cargo does not start these programs, so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a
-   test graph reserved 8 TiB of addresses in place of 4 GiB, and two tests of the cache, side by side, used up the 128 TiB
-   of a process.
-4. **The jobs that do not depend on each other start together.** `regression`, `proof` (ADR-0062), `e2e`, `environment` and
-   `install` wait for `contract` only. `merge` waits for all of them, as before.
-5. **One workflow writes the build caches, on a schedule of `main`** (`build-cache.yml`), and the Pipeline only reads them.
-   GitHub lets a pull request read the caches of `main` and of itself only; before, each wrote its own and no other could
-   read it. The run that follows a merge by the resolver is a `workflow_run`, to which GitHub gives no write access to
-   the caches (the source is in ADR-0062), and such a merge starts no push run: with the resolver at work, nothing wrote
-   the cache of `main`. A schedule may write it. The run looks for the key of each job and ends when it is there. When it
-   is not, it starts from nothing, compiles what the job compiles (`scripts/ci_cache.sh`, the commands of the stage
-   itself), takes the output of this repository out and saves. So an entry holds the crates of one `Cargo.lock`. One that
-   grew from the entry before it, as those of the push runs did, kept every version it ever held. A test compares the
-   key, the paths, the system and the version of the action with those of the jobs that read. See "The interval of the
-   cache". The workflow has no `workflow_dispatch`: from another branch it would write entries that nobody reads.
-6. **A release takes the binary that `main` tested.** `scripts/ci_tested_binary.py` takes the artifact of the Pipeline run of
-   the tagged commit, when that run is of this repository, on `main`, and its `environment` job for this system
+   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,904 tests,
+   five runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the parts as
+   one run, refuses a missing or doubled test, and holds the coverage to its floor. Cargo does not start these programs,
+   so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a test graph reserved 8 TiB of
+   addresses in place of 4 GiB, and two tests of the cache, side by side, used up the 128 TiB of a process.
+4. **The jobs that do not depend on each other start together.** `regression`, `proof` (ADR-0062), `e2e`, `environment`
+   and `install` wait for `contract` only. `merge` waits for all of them, as before.
+5. **One workflow writes the build caches, on a schedule of `main`** (`build-cache.yml`), and the Pipeline only reads
+   them. GitHub lets a pull request read the caches of `main` and of itself only; before, each wrote its own and no
+   other could read it. The run that follows a merge by the resolver is a `workflow_run`, to which GitHub gives no write
+   access to the caches (the source is in ADR-0062), and such a merge starts no push run: with the resolver at work,
+   nothing wrote the cache of `main`. A schedule may write it. The run looks for the key of each job and ends when it is
+   there. When it is not, it starts from nothing, compiles what the job compiles (`scripts/ci_cache.sh`, the commands of
+   the stage itself), takes the output of this repository out and saves. So an entry holds the crates of one
+   `Cargo.lock`. One that grew from the entry before it, as those of the push runs did, kept every version it ever held.
+   A test compares the key, the paths, the system and the version of the action with those of the jobs that read. See
+   "The interval of the cache". The workflow has no `workflow_dispatch`: from another branch it would write entries that
+   nobody reads.
+6. **A release takes the binary that `main` tested.** `scripts/ci_tested_binary.py` takes the artifact of the Pipeline
+   run of the tagged commit, when that run is of this repository, on `main`, and its `environment` job for this system
    succeeded. It compares the archive with the digest GitHub gives. The run is named in the summary of the release. When
-   there is none, the release builds. Installed launchers check that `release.yml` attested the binary from the tag; that
-   does not change. Linux on ARM is always built: the Pipeline has no such machine.
+   there is none, the release builds. Installed launchers check that `release.yml` attested the binary from the tag;
+   that does not change. Linux on ARM is always built: the Pipeline has no such machine.
 7. **Fuzz builds without the C++** and its limit goes from 60 to 45 minutes.
 8. **A job that GitHub gave no machine is started again** (`job-retry.yml`). From 16 to 23 December, 16 runs were red
    for this cause alone. GitHub cancels the job after 15 to 31 minutes in the queue and concludes `failure`. The program
@@ -182,11 +184,12 @@ So the cause is gone, and every build takes the published library again, whose v
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of each workflow that
    asks for such a machine, and by the hour for an event that got lost. What it reads does not grow: a run is looked
    into once for each attempt.
-9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends cancelled.
-   `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point 14).
-10. **A merge makes no other pull request late.** One waits for `main` only when the merge of the two would have decisions
-   that neither `main` nor the run of the pull request has (ADR-0062, point 16). A rule that asks every branch to be up
-   to date would start the tests of all the open pull requests again at each merge.
+9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
+   cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
+   14).
+10. **A merge makes no other pull request late.** One waits for `main` only when the merge of the two would have
+    decisions that neither `main` nor the run of the pull request has (ADR-0062, point 16). A rule that asks every
+    branch to be up to date would start the tests of all the open pull requests again at each merge.
 
 ### The interval of the cache
 
@@ -210,24 +213,23 @@ No check is dropped or weakened, and no limit was raised.
 
 ### What stays outside this repository's reach
 
-The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now differ
-from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (points 13 to 15), until the template holds
-them.
-`build-cache.yml`, `rattle-proof.yml` and `rattle-record.yml` are files of this repository.
+The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now
+differ from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (points 13 to 15), until the
+template holds them. `build-cache.yml`, `rattle-proof.yml` and `rattle-record.yml` are files of this repository.
 
 ## What was not chosen
 
 - **Larger caps.** A thousand in place of 256 moves the failure to the next repository.
 - **A cursor that the server keeps.** An offset over a sorted list needs no state, and survives a restart of the server.
-- **Splitting the crate** so that less is compiled for a change. The tests of the library are most of the suite, and they
-  compile with the crate that holds them.
-- **Giving `e2e` the binary of `environment`.** Its lints and its documentation tests need the compiled library, which the
-  binary alone does not give; the two jobs run side by side, so it would save machine time and no waiting.
+- **Splitting the crate** so that less is compiled for a change. The tests of the library are most of the suite, and
+  they compile with the crate that holds them.
+- **Giving `e2e` the binary of `environment`.** Its lints and its documentation tests need the compiled library, which
+  the binary alone does not give; the two jobs run side by side, so it would save machine time and no waiting.
 
 ## Results
 
-Release builds of the commit before this change and of this one, on the graph of architect-os at `bce0db44` (68,809 nodes)
-and on generated Rust files. Linux container, four processors shared with other work, so only the ratios count.
+Release builds of the commit before this change and of this one, on the graph of architect-os at `bce0db44` (68,809
+nodes) and on generated Rust files. Linux container, four processors shared with other work, so only the ratios count.
 
 `prepare_prd_input`, a text that cites so many references:
 
@@ -264,9 +266,9 @@ Each correction has a test with an input past the old bound, which failed before
 same work at two sizes: four times the input takes less than eight times the time.
 
 The `unit` stage ran as the workflow runs it, on the same container: compiled once, then each of the five parts and the
-report in a target directory that held the package of programs only. The build took 4 min without a cache, the package is
-211 MB, a part took 4 to 7 min on processors shared with other work, 2,870 tests passed, 15 are ignored, none failed, and
-the report read the five parts as one run with 94 % of the lines covered.
+report in a target directory that held the package of programs only. The build took 4 min without a cache, the package
+is 211 MB, a part took 4 to 7 min on processors shared with other work, 2,870 tests passed, 15 are ignored, none failed,
+and the report read the five parts as one run with 94 % of the lines covered.
 
 ## What only a hosted run can prove
 

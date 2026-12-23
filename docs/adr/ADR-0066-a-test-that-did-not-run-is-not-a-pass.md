@@ -12,10 +12,11 @@ account for the suite).
 
 - The owner, 23 December 2026: no known error is admitted. A test that is ignored everywhere is an unknown result, not a
   success.
-- Fifteen Rust tests were `#[ignore]`d and no workflow or script ran them. Twelve needed rust-analyzer: they are the only
-  ones that drive the language-server pass against a real server. Two were measures, one a witness whose files nobody had.
-- Fifty-three more ended before their first assertion when `cargo`, `python3` or a directory of one developer's machine was
-  missing, when they ran as root, or in a shallow clone. Rust counts such a test among those that passed. The CI's
+- Fifteen Rust tests were `#[ignore]`d and no workflow or script ran them. Twelve needed rust-analyzer: they are the
+  only ones that drive the language-server pass against a real server. Two were measures, one a witness whose files
+  nobody had.
+- Fifty-three more ended before their first assertion when `cargo`, `python3` or a directory of one developer's machine
+  was missing, when they ran as root, or in a shallow clone. Rust counts such a test among those that passed. The CI's
   checkout is shallow and has no such directory, so four of them never ran there.
 - One of the twelve failed as soon as it ran, on an expectation that a later improvement had overtaken (below).
 - The programs of rustup choose their toolchain by the directory they start in. `scripts/unit_shards.py` starts the test
@@ -28,25 +29,25 @@ account for the suite).
    installs it with the compiler, in the compiler's version, on a contributor's machine as on a runner. rust-lang
    publishes it for each host that has `cargo` (the manifest of 1.95.0 lists 32). `rust-src` is not needed: the twelve
    pass without it.
-2. **`unit_shards.py` names the toolchain** (`RUSTUP_TOOLCHAIN`, the channel of `rust-toolchain.toml`), as rustup's `cargo`
-   does for the programs it starts.
-3. **A test states what it needs, and fails without it.** `needs("rust-analyzer")` starts the program where the fixtures are;
-   if it does not start, the test fails with what the program said and the command that installs it.
+2. **`unit_shards.py` names the toolchain** (`RUSTUP_TOOLCHAIN`, the channel of `rust-toolchain.toml`), as rustup's
+   `cargo` does for the programs it starts.
+3. **A test states what it needs, and fails without it.** `needs("rust-analyzer")` starts the program where the fixtures
+   are; if it does not start, the test fails with what the program said and the command that installs it.
    `without_roots_access` runs a test of directory modes once more through `setpriv` when root would read the directory
    anyway.
-4. **An ignored test has no result.** `unit_shards.py check` counts what passed and what failed. The proved table answers
-   `short` when a log has fewer results than its shard has tests, and the report names the ignored ones.
+4. **An ignored test has no result.** `unit_shards.py check` counts what passed and what failed. The proved table
+   answers `short` when a log has fewer results than its shard has tests, and the report names the ignored ones.
 5. **A guard keeps both ways shut.** `tests/every_test_has_a_result.rs` reads each Rust source of the workspace with
    tree-sitter and refuses an `#[ignore]`, and a `return` of nothing in the body of a test.
-6. **A pinned corpus is fetched before the tests** (`scripts/lib/pinned-corpora.sh`), by its commit alone. The harness no
-   longer passes over a corpus that a shallow clone lacks (issue #428): it fails and gives the `git fetch`.
-7. **A measure is a benchmark.** It stands under `benchmarks/` or behind a script that a stage runs, and has no place among the
-   tests, where nothing reads its number.
-8. **The accuracy gate runs in the CI.** `bench_end_result --all` scores the server's answers against hand labels: 0.85 for the
-   whole, 0.75 for each language. `stages/stage-3b-v2.md`, `CLAUDE.md` and `benches/README.md` called it a gate, and no
-   workflow ran it: that is how the score once fell from 0.906 to 0.752 in some thirty merges, seen by nobody (issue #397).
-   The `e2e` stage runs it now, on the release binary that it has just built. A corpus that could not be measured whole
-   refuses the verdict: the mean left it out, so the ones that ran passed for all of them.
+6. **A pinned corpus is fetched before the tests** (`scripts/lib/pinned-corpora.sh`), by its commit alone. The harness
+   no longer passes over a corpus that a shallow clone lacks (issue #428): it fails and gives the `git fetch`.
+7. **A measure is a benchmark.** It stands under `benchmarks/` or behind a script that a stage runs, and has no place
+   among the tests, where nothing reads its number.
+8. **The accuracy gate runs in the CI.** `bench_end_result --all` scores the server's answers against hand labels: 0.85
+   for the whole, 0.75 for each language. `stages/stage-3b-v2.md`, `CLAUDE.md` and `benches/README.md` called it a gate,
+   and no workflow ran it: that is how the score once fell from 0.906 to 0.752 in some thirty merges, seen by nobody
+   (issue #397). The `e2e` stage runs it now, on the release binary that it has just built. A corpus that could not be
+   measured whole refuses the verdict: the mean left it out, so the ones that ran passed for all of them.
 
 ## The fifteen ignored tests
 
@@ -70,33 +71,33 @@ The times are those of each test alone, with a load of 14 on 4 CPUs.
 | `indexer::tests::measure_full_ast_cost_on_own_src` | removed |
 | `compiler_http::jhipster_replay::public_jhipster_graph` | removed |
 
-- **The one that failed.** Its fixture was a chain on `Task::new(..)`, with the premise that the static resolver leaves it
-  to rust-analyzer. Since issue #370 the static resolver reads what `Task::new` returns and binds the call, correctly. The
-  code is right and the premise was out of date. The fixture has both chains now: the one on `Task::new` must be bound
-  before the pass, which guards that gain, and one on an indexed element is left to rust-analyzer.
+- **The one that failed.** Its fixture was a chain on `Task::new(..)`, with the premise that the static resolver leaves
+  it to rust-analyzer. Since issue #370 the static resolver reads what `Task::new` returns and binds the call,
+  correctly. The code is right and the premise was out of date. The fixture has both chains now: the one on `Task::new`
+  must be bound before the pass, which guards that gain, and one on an indexed element is left to rust-analyzer.
 - **The glob import.** On 4 July 2026 each glob import read every symbol of the graph. The measure printed a time that
-  nothing read. The new test has no clock: the members are only in the map of their module, so a version that reads the maps of
-  the whole graph finds none and fails.
-- **The cost of the full syntax tree.** The published figures come from django (`docs/evaluation.md`), and the `e2e` stage
-  checks the cost of an index with `scripts/check_index_cost.py`. A second measure on this repository's own source, read
-  by nobody, says nothing more.
-- **The JHipster witness.** It needed a graph and compiler outputs that one person had made. `scripts/smoke_jhipster_http.py`
-  makes the graph from the pinned public checkout, compares the same six fields of the same two pairs, and refuses stale
-  facts; the `environment` stage runs it on Windows.
+  nothing read. The new test has no clock: the members are only in the map of their module, so a version that reads the
+  maps of the whole graph finds none and fails.
+- **The cost of the full syntax tree.** The published figures come from django (`docs/evaluation.md`), and the `e2e`
+  stage checks the cost of an index with `scripts/check_index_cost.py`. A second measure on this repository's own
+  source, read by nobody, says nothing more.
+- **The JHipster witness.** It needed a graph and compiler outputs that one person had made.
+  `scripts/smoke_jhipster_http.py` makes the graph from the pinned public checkout, compares the same six fields of the
+  same two pairs, and refuses stale facts; the `environment` stage runs it on Windows.
 
 ## The tests that returned early
 
 - **A missing `cargo` or `python3`** (44 tests in 14 files): `needs`.
 - **As root** (`permission_denied_directory_is_skipped_and_reported_not_fatal`,
   `locked_directory_no_longer_aborts_the_index_issue_249`): `without_roots_access`.
-- **Files of another repository, on one Mac** (`corpus_full`, `zera_hello`, behind `CORTEX_FULL_CORPUS=1`): they read this
-  repository's Python scripts now. `python_ast_parity` makes its expected counts during the test with Python's own `ast`:
-  101 files, 445 functions, 158 classes, 815 methods, 957 imports and 417 constants, all equal. `zera_hello` compares two runs
-  of the indexer, as its text claimed and its code did not.
+- **Files of another repository, on one Mac** (`corpus_full`, `zera_hello`, behind `CORTEX_FULL_CORPUS=1`): they read
+  this repository's Python scripts now. `python_ast_parity` makes its expected counts during the test with Python's own
+  `ast`: 101 files, 445 functions, 158 classes, 815 methods, 957 imports and 417 constants, all equal. `zera_hello`
+  compares two runs of the indexer, as its text claimed and its code did not.
 - **A pinned revision that a shallow clone lacks** (`every_label_of_every_corpus_references_existing_paths`,
   `the_rust_self_corpus_is_read_from_its_pinned_revision`): fetched, or an error.
-- **No `/etc/hosts`, or `/etc` that is no symlink** (two tests of `graph_freshness`): compiled for Unix alone, and the symlink
-  is made by the test.
+- **No `/etc/hosts`, or `/etc` that is no symlink** (two tests of `graph_freshness`): compiled for Unix alone, and the
+  symlink is made by the test.
 
 ## Result
 
@@ -112,7 +113,7 @@ The times are those of each test alone, with a load of 14 on 4 CPUs.
 ## Consequences
 
 - A contributor whose rustup is older than the component list gets it at the first `cargo` in the repository.
-- A new language server in the tests has to come with the toolchain or be installed by `ci_unit.sh`: there is no way to leave
-  its tests out.
+- A new language server in the tests has to come with the toolchain or be installed by `ci_unit.sh`: there is no way to
+  leave its tests out.
 - Three corpora have no label (Python, Go, Kotlin), so no floor speaks of those languages. The run names them each time.
 - The guard reads Rust alone. The Python tests of the scripts skip by platform only (`posix`, `nt`, `/dev/full`).
