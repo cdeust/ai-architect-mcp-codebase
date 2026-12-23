@@ -21,15 +21,18 @@ pub(crate) fn unavailable_paths<'a>(
         || coverage
             .files
             .values()
-            .any(|gap| !unreadable_directory(gap))
+            .any(|gap| !unreadable_directory(gap) && !gap.content_unread())
     {
         return None;
     }
+    let gaps = coverage.files.iter();
+    let unreadable = gaps.filter(|(_, gap)| unreadable_directory(gap));
+    let unreadable = unreadable.map(|(path, _)| path);
     Some(
         coverage
             .pruned_dirs
             .keys()
-            .chain(coverage.files.keys())
+            .chain(unreadable)
             .map(String::as_str)
             .collect(),
     )
@@ -38,6 +41,7 @@ pub(crate) fn unavailable_paths<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::indexer::coverage::CoverageCollector;
 
     #[test]
     fn ts_coverage_keeps_typed_unreadable_directories_and_prunes() {
@@ -55,6 +59,14 @@ mod tests {
                     error_ranges: Vec::new(),
                 },
             );
+            assert_eq!(
+                unavailable_paths(&options, &coverage),
+                Some(BTreeSet::from(["app/worker", "nested"]))
+            );
+            // The links of a file too large to scan are unknown; the file itself is not.
+            let mut collector = CoverageCollector::default();
+            collector.record_content_skipped("notes.md", "oversized");
+            coverage.files.extend(collector.into_files());
             assert_eq!(
                 unavailable_paths(&options, &coverage),
                 Some(BTreeSet::from(["app/worker", "nested"]))

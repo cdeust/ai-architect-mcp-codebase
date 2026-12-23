@@ -17,13 +17,11 @@
 // directly (design constraint 2: no new heavyweight dependency without
 // justification, and the justification bar is not met here).
 
-/// Upper bounds per document (issue #63 criterion 6: bounded extraction).
-const MAX_IMAGES: usize = 32;
-const MAX_REFS: usize = 64;
+use super::first_seen::FirstSeen;
 
 /// A referenced ConfigMap/Secret/Service, by kind and name. Namespace is the
 /// owning document's namespace (k8s name references are namespace-scoped).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ConfigRef {
     /// "ConfigMap" | "Secret" | "Service".
     pub kind: String,
@@ -158,8 +156,8 @@ fn scan_document(chunk: &str, start_line: u32, templated: bool) -> Option<K8sDoc
     let mut api_version = String::new();
     let mut name = String::new();
     let mut namespace = String::new();
-    let mut images: Vec<String> = Vec::new();
-    let mut config_refs: Vec<ConfigRef> = Vec::new();
+    let mut images = FirstSeen::default();
+    let mut config_refs = FirstSeen::default();
 
     // Indent of the top-level `metadata:` block, so `name`/`namespace` are read
     // ONLY from metadata (not from a `name:` deep in the pod template).
@@ -235,8 +233,8 @@ fn scan_document(chunk: &str, start_line: u32, templated: bool) -> Option<K8sDoc
         name,
         namespace,
         start_line,
-        images,
-        config_refs,
+        images: images.into_values(),
+        config_refs: config_refs.into_values(),
         templated,
     })
 }
@@ -278,19 +276,15 @@ fn unquote(s: &str) -> String {
     }
 }
 
-fn push_image(images: &mut Vec<String>, img: String) {
-    if !img.is_empty() && images.len() < MAX_IMAGES && !images.contains(&img) {
-        images.push(img);
+fn push_image(images: &mut FirstSeen<String>, img: String) {
+    if !img.is_empty() {
+        images.add(img);
     }
 }
 
-fn push_ref(refs: &mut Vec<ConfigRef>, kind: String, name: String) {
-    if name.is_empty() || refs.len() >= MAX_REFS {
-        return;
-    }
-    let r = ConfigRef { kind, name };
-    if !refs.contains(&r) {
-        refs.push(r);
+fn push_ref(refs: &mut FirstSeen<ConfigRef>, kind: String, name: String) {
+    if !name.is_empty() {
+        refs.add(ConfigRef { kind, name });
     }
 }
 
@@ -482,5 +476,18 @@ mod tests {
             "the Ingress backend service must be a Service ref, got {:?}",
             d.config_refs
         );
+    }
+
+    #[test]
+    fn a_thousand_images_and_references_are_all_kept_once() {
+        let container = |i: usize| {
+            format!("        - name: c{i}\n          image: app:{i}\n          envFrom:\n            - configMapRef:\n                name: conf{i}\n")
+        };
+        let containers: String = (0..1_000).chain(0..1_000).map(container).collect();
+        let m = format!("apiVersion: v1\nkind: Deployment\nmetadata:\n  name: x\nspec:\n  template:\n    spec:\n      containers:\n{containers}");
+        let doc = &scan(&m).docs[0];
+        assert_eq!(doc.images.len(), 1_000);
+        assert_eq!(doc.config_refs.len(), 1_000);
+        assert_eq!(doc.images[999], "app:999");
     }
 }

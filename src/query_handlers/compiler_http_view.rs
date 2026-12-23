@@ -1,10 +1,11 @@
 //! Read-only transport for query_graph(graph="compiler-http"). Supplied facts
+//! come inline, so the frame that carries them bounds their size. They
 //! are never read from paths. Only three fixed index sidecars are opened.
 use crate::{
     compiler_http::{self, Expected, IndexEvidence, Refusal},
     graph_store::{seal::seal_path, GraphStore},
-    indexer::manifest::{manifest_path, MAX_MANIFEST_BYTES},
-    response_budget::MAX_RESPONSE_CHARS,
+    indexer::manifest::manifest_path,
+    response_budget::{page_answer, per_section_chars},
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -15,14 +16,11 @@ use std::{
     time::SystemTime,
 };
 
-// source: provisional heuristic, 256 KiB for each metadata or seal file;
-// the manifest has its own existing bound. Calibrate by recording each
-// sidecar's size on pinned cold, warm and imported fixture indexes.
+// source: a metadata or seal file holds a root path, a commit, digests and
+// counts, a few kilobytes: 256 KiB is a guard on a planted file.
 const SMALL_SIDECAR: u64 = 256 * 1024;
-// source: provisional heuristic, documented 2 MiB combined decoded inline
-// fact fields in docs/angular-spring-http-contract.md. Calibrate using nominal
-// 128- and 512-pair runs, recording combined fact bytes and parse times.
-const MAX_INPUT: usize = 2 * 1024 * 1024;
+/// The manifest has one entry per file of the repository, so no size of its own to exceed (ADR-0061).
+const ANY_SIZE: u64 = u64::MAX;
 const AUTHORITY: &str = "compiler_facts_supplied_routing_not_attested";
 
 #[derive(Deserialize)]
@@ -94,7 +92,7 @@ fn bounded_read(path: &Path, max: u64) -> Option<Vec<u8>> {
         return None;
     }
     let mut bytes = Vec::new();
-    file.take(max + 1).read_to_end(&mut bytes).ok()?;
+    file.take(before.bytes + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 != before.bytes || Stamp::at(path)? != before {
         return None;
     }
@@ -136,7 +134,7 @@ impl Sidecars {
     fn read(path: &Path) -> Option<Self> {
         let parent = path.parent()?;
         Some(Self {
-            manifest: bounded_read(&manifest_path(parent), MAX_MANIFEST_BYTES)?,
+            manifest: bounded_read(&manifest_path(parent), ANY_SIZE)?,
             metadata: bounded_read(&parent.join("meta.json"), SMALL_SIDECAR)?,
             seal: bounded_read(&seal_path(path), SMALL_SIDECAR)?,
         })
@@ -166,22 +164,12 @@ fn reason(failure: Refusal) -> &'static str {
         Refusal::WrongInput => "producer_input_mismatch",
         Refusal::OutsideScope => "scope_mismatch",
         Refusal::MissingNode => "index_node_missing",
-        Refusal::AmbiguousNode | Refusal::AmbiguousRoute | Refusal::CandidateLimitExceeded => {
-            "ambiguous_facts"
-        }
+        Refusal::AmbiguousNode | Refusal::AmbiguousRoute => "ambiguous_facts",
         Refusal::GraphRead => "graph_unavailable",
     }
 }
 
-fn correlate(path: &Path, request: Request<'_>) -> Result<Value, &'static str> {
-    if request
-        .angular_facts_json
-        .len()
-        .saturating_add(request.spring_facts_jsonl.len())
-        > MAX_INPUT
-    {
-        return Err("facts_size_exceeded");
-    }
+fn correlate(path: &Path, request: Request<'_>, offset: u64) -> Result<Value, &'static str> {
     super::validate_graph_path_safe(path).map_err(|_| "index_unavailable")?;
     crate::runtime_policy::check_write_allowed(path).map_err(|_| "index_unavailable")?;
     let parent = path
@@ -210,22 +198,21 @@ fn correlate(path: &Path, request: Request<'_>) -> Result<Value, &'static str> {
     if Stamp::at(&graph).as_ref() != Some(&fingerprint) || !prior.unchanged(&graph) {
         return Err("index_changed_during_read");
     }
-    let out = json!({
+    let mut out = json!({
         "stage":3, "tool":"query_graph", "graph":"compiler-http", "status":"ok",
         "authority":AUTHORITY, "approval_binding":"none", "correlation":result,
     });
-    if out.to_string().len() > MAX_RESPONSE_CHARS {
-        return Err("result_size_exceeded");
-    }
+    let budget = 2 * per_section_chars();
+    page_answer(&mut out, &["correlation.matches"], offset, budget);
     Ok(out)
 }
 
-pub(super) fn query(path: &Path, payload: Option<&Value>) -> Value {
+pub(super) fn query(path: &Path, payload: Option<&Value>, offset: u64) -> Value {
     // Strings are borrowed from the request and never interpreted as filenames.
     let result = payload
         .ok_or("invalid_request")
         .and_then(|v| Request::deserialize(v).map_err(|_| "invalid_request"))
-        .and_then(|request| correlate(path, request));
+        .and_then(|request| correlate(path, request, offset));
     result.unwrap_or_else(|reason| {
         json!({
             "stage":3, "tool":"query_graph", "graph":"compiler-http", "status":"unknown",

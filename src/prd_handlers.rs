@@ -9,6 +9,7 @@ use crate::graph_cache;
 use crate::handler_util::*;
 use crate::prd_input;
 use crate::prd_validator;
+use crate::response_budget;
 use crate::security_gates;
 use crate::semantic_diff;
 
@@ -202,7 +203,7 @@ pub(crate) fn do_verify_semantic_diff(arguments: &Value) -> Result<Value, String
         None => None,
     };
 
-    Ok(json!({
+    let mut answer = json!({
         "stage": 9,
         "status": "ok",
         "tool": "verify_semantic_diff",
@@ -220,7 +221,24 @@ pub(crate) fn do_verify_semantic_diff(arguments: &Value) -> Result<Value, String
         "verdict": outcome.verdict,
         "report": outcome.report,
         "report_path": written,
-    }))
+    });
+    let lists = [
+        "report.details.dangling_references",
+        "report.details.new_cycles",
+        "report.details.nodes_added",
+        "report.details.nodes_removed",
+        "report.details.edges_added",
+        "report.details.edges_removed",
+    ];
+    page_report(&mut answer, &lists, args);
+    Ok(answer)
+}
+
+/// The page of the lists of a report that `offset` asks for. The artifact, when one is written, holds them whole.
+fn page_report(answer: &mut Value, lists: &[&'static str], args: &Map<String, Value>) {
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
+    let budget = 2 * response_budget::per_section_chars();
+    response_budget::page_answer(answer, lists, offset, budget);
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +302,7 @@ pub(crate) fn do_validate_prd_against_graph(arguments: &Value) -> Result<Value, 
         &graph_path,
         &validated_at,
     );
-    Ok(json!({
+    let mut answer = json!({
         "stage": 6,
         "status": "ok",
         "tool": "validate_prd_against_graph",
@@ -303,7 +321,9 @@ pub(crate) fn do_validate_prd_against_graph(arguments: &Value) -> Result<Value, 
         },
         "artifact_path": artifact_path.map(|p| p.to_string_lossy().to_string()),
         "report": json_report,
-    }))
+    });
+    page_report(&mut answer, &["report.findings"], args);
+    Ok(answer)
 }
 
 /// (run_id, feature_id, graph_path), all optional/independently-present.
@@ -415,7 +435,7 @@ pub(crate) fn do_check_security_gates(arguments: &Value) -> Result<Value, String
         &changed_symbols,
         &checked_at,
     );
-    Ok(json!({
+    let mut answer = json!({
         "stage": 8,
         "status": "ok",
         "tool": "check_security_gates",
@@ -429,7 +449,9 @@ pub(crate) fn do_check_security_gates(arguments: &Value) -> Result<Value, String
         },
         "artifact_path": artifact_path.map(|p| p.to_string_lossy().to_string()),
         "report": json_report,
-    }))
+    });
+    page_report(&mut answer, &["report.flags"], args);
+    Ok(answer)
 }
 
 pub(crate) fn maybe_write_security(

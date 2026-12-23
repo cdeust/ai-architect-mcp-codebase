@@ -14,7 +14,8 @@
 
 use super::SecurityFlag;
 use crate::graph_store::{cypher_str, GraphStore};
-use crate::prd_validator::unverifiable_reason;
+use crate::prd_validator::unverifiable_reasons;
+use crate::search::SymbolNotFound;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -43,16 +44,19 @@ pub(super) fn symbol_language(store: &GraphStore, qualified_name: &str) -> Optio
     })
 }
 
-/// The flag for a changed symbol that did not resolve in the graph. A
+/// The flag for each changed symbol that did not resolve in the graph. A
 /// `warning`, not an `info`: no check ran on it, so its absence of findings
 /// says nothing. When its file is outside the indexer's coverage (an
 /// extension no parser handles, or no File node), the flag says so.
-pub(super) fn unresolved_flag(
-    store: &GraphStore,
-    input: &str,
-    did_you_mean: &[String],
-) -> SecurityFlag {
-    let reason = unverifiable_reason(store, input);
+pub(super) fn unresolved_flags(store: &GraphStore, missed: &[SymbolNotFound]) -> Vec<SecurityFlag> {
+    let inputs: Vec<&str> = missed.iter().map(|miss| miss.input.as_str()).collect();
+    let reasons = unverifiable_reasons(store, &inputs).into_iter();
+    let flags = missed.iter().zip(reasons).map(unresolved_flag);
+    flags.collect()
+}
+
+fn unresolved_flag((miss, reason): (&SymbolNotFound, Option<String>)) -> SecurityFlag {
+    let input = &miss.input;
     let message = match &reason {
         Some(reason) => format!(
             "changed symbol '{input}' is outside the graph ({reason}): none of the \
@@ -69,7 +73,8 @@ pub(super) fn unresolved_flag(
         symbol: input.into(),
         message,
         details: json!({
-            "did_you_mean": did_you_mean,
+            "did_you_mean": miss.did_you_mean,
+            "did_you_mean_total": miss.candidates_total,
             "checks_run": 0,
             "unverifiable_reason": reason,
         }),

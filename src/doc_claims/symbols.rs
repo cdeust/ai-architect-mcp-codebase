@@ -143,11 +143,13 @@ pub(super) fn absent(store: &GraphStore, subject: &str, mut evidence: Vec<Value>
             return Outcome::not_verifiable(reason, evidence);
         }
     }
-    let did_you_mean = match resolve_qualified_name(store, subject) {
-        Ok(qn) => vec![qn],
-        Err(miss) => miss.did_you_mean,
+    let (did_you_mean, total) = match resolve_qualified_name(store, subject) {
+        Ok(qn) => (vec![qn], 1),
+        Err(miss) => (miss.did_you_mean, miss.candidates_total),
     };
-    evidence.push(json!({ "source": "graph", "did_you_mean": did_you_mean }));
+    evidence.push(json!({
+        "source": "graph", "did_you_mean": did_you_mean, "did_you_mean_total": total,
+    }));
     Outcome::new(
         Verdict::NotFound,
         Some(

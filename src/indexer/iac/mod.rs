@@ -34,9 +34,11 @@
 // issue #63 criterion 3).
 
 mod dockerfile;
+mod first_seen;
 mod k8s;
 mod kustomize;
 
+use super::source_text::{self, SourceText};
 use crate::graph_store::{cypher_str, GraphStore, PropEdgeList};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -198,18 +200,9 @@ struct ParsedIac {
     kustomizations: Vec<(String, kustomize::Kustomization)>,
 }
 
-/// The detail of an IaC file the IaC pass could not read. Its File node was
-/// written by the main pass, so it counts as indexed: `merge_coverage` must not
-/// subtract it from `files_indexed` (Codex review of #478).
-pub(crate) const IAC_SKIP_DETAIL: &str = "unreadable/oversized";
-
 fn parse_dockerfile(path: &Path, rel: &str, parsed: &mut ParsedIac, gaps: &mut IacGaps) {
-    let src = match read_text(path) {
-        Some(s) => s,
-        None => {
-            gaps.skipped.push((rel.to_string(), IAC_SKIP_DETAIL.into()));
-            return;
-        }
+    let Some(src) = read_text(path, rel, gaps) else {
+        return;
     };
     match dockerfile::parse(&src) {
         Some(info) => parsed.dockerfiles.push((rel.to_string(), info)),
@@ -223,12 +216,8 @@ fn parse_dockerfile(path: &Path, rel: &str, parsed: &mut ParsedIac, gaps: &mut I
 }
 
 fn parse_kustomization(path: &Path, rel: &str, parsed: &mut ParsedIac, gaps: &mut IacGaps) {
-    let src = match read_text(path) {
-        Some(s) => s,
-        None => {
-            gaps.skipped.push((rel.to_string(), IAC_SKIP_DETAIL.into()));
-            return;
-        }
+    let Some(src) = read_text(path, rel, gaps) else {
+        return;
     };
     parsed
         .kustomizations
@@ -236,9 +225,16 @@ fn parse_kustomization(path: &Path, rel: &str, parsed: &mut ParsedIac, gaps: &mu
 }
 
 fn parse_manifest(path: &Path, rel: &str, parsed: &mut ParsedIac, gaps: &mut IacGaps) {
-    let src = match read_text(path) {
-        Some(s) => s,
-        None => return, // unreadable .yaml that is not known IaC — ignore silently
+    let src = match source_text::read(path) {
+        SourceText::Text(text) => text,
+        // Whether it is a manifest is unknown, so the file is named.
+        SourceText::Oversized(size) => {
+            let gap = (rel.to_string(), source_text::oversized(size));
+            gaps.skipped.push(gap);
+            return;
+        }
+        // A .yaml that is no text is no manifest.
+        SourceText::Unreadable(_) => return,
     };
     // Only treat a .yaml/.yml as IaC if it declares apiVersion + kind. Arbitrary
     // config YAML is not IaC and must not pollute the coverage gap signal.
@@ -254,13 +250,15 @@ fn parse_manifest(path: &Path, rel: &str, parsed: &mut ParsedIac, gaps: &mut Iac
     }
 }
 
-/// Reads a file as UTF-8 within the parse cap; None on binary / oversize / error.
-fn read_text(path: &Path) -> Option<String> {
-    let s = std::fs::read_to_string(path).ok()?;
-    if s.len() as u64 > super::MAX_PARSE_BYTES {
-        return None;
-    }
-    Some(s)
+/// The text of `path`, or `None` with the gap that names why it was not read.
+fn read_text(path: &Path, rel: &str, gaps: &mut IacGaps) -> Option<String> {
+    let why = match source_text::read(path) {
+        SourceText::Text(text) => return Some(text),
+        SourceText::Oversized(size) => source_text::oversized(size),
+        SourceText::Unreadable(why) => why,
+    };
+    gaps.skipped.push((rel.to_string(), why));
+    None
 }
 
 // ---------------------------------------------------------------------------
@@ -815,37 +813,5 @@ mod tests {
         // Non-IaC files are ignored.
         assert_eq!(c("src/main.rs"), IacKind::Other);
         assert_eq!(c("README.md"), IacKind::Other);
-    }
-
-    #[test]
-    fn read_text_enforces_the_parse_byte_cap_at_the_boundary() {
-        use std::io::Write;
-        let dir = tempfile::Builder::new()
-            .prefix("iac_read_cap_")
-            .tempdir()
-            .unwrap();
-        let cap = super::super::MAX_PARSE_BYTES as usize;
-
-        // Exactly at the cap → accepted (the boundary is inclusive).
-        let at = dir.path().join("at.yaml");
-        std::fs::File::create(&at)
-            .unwrap()
-            .write_all(&vec![b'a'; cap])
-            .unwrap();
-        assert!(
-            read_text(&at).is_some(),
-            "a file of exactly MAX_PARSE_BYTES must be read"
-        );
-
-        // One byte over the cap → rejected (None).
-        let over = dir.path().join("over.yaml");
-        std::fs::File::create(&over)
-            .unwrap()
-            .write_all(&vec![b'a'; cap + 1])
-            .unwrap();
-        assert!(
-            read_text(&over).is_none(),
-            "a file one byte over MAX_PARSE_BYTES must be skipped"
-        );
     }
 }

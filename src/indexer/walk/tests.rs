@@ -425,3 +425,43 @@ fn every_built_in_prune_is_recorded_with_its_reason() {
         .collect();
     assert!(rels.iter().any(|r| r == "lib.rs"), "got {rels:?}");
 }
+
+/// A directory below 64 levels failed the whole index.
+#[test]
+fn a_file_at_any_depth_is_collected() {
+    const DEPTH: usize = 1_000;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let deep = (0..DEPTH).fold(tmp.path().to_path_buf(), |dir, _| dir.join("d"));
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(deep.join("deep.rs"), "fn deep() {}\n").unwrap();
+    assert_eq!(names(tmp.path(), WalkOptions::default()), ["deep.rs"]);
+}
+
+/// A file over 10 MiB was left out of the graph, and only a log line said so.
+#[test]
+fn a_file_of_any_size_is_collected() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let size = 11 * 1024 * 1024;
+    let file = std::fs::File::create(tmp.path().join("data.csv")).unwrap();
+    file.set_len(size).unwrap();
+    assert_eq!(names(tmp.path(), WalkOptions::default()), ["data.csv"]);
+}
+
+/// A path longer than the platform opens is named, and the rest of the tree is collected.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_directory_whose_path_is_too_long_to_open_is_named() {
+    // source: limits.h, PATH_MAX 4096 and NAME_MAX 255.
+    let long = "d".repeat(255);
+    let tmp = tempfile::tempdir().expect("tempdir");
+    std::fs::write(tmp.path().join("app.rs"), "fn main() {}\n").unwrap();
+    // Two halves that open, put one below the other.
+    let half = |name: &str| (0..10).fold(tmp.path().join(name), |dir, _| dir.join(&long));
+    std::fs::create_dir_all(half("a")).unwrap();
+    std::fs::create_dir_all(half("b")).unwrap();
+    std::fs::rename(tmp.path().join("b"), half("a").join("b")).unwrap();
+    let outcome = collect_source_files(tmp.path(), WalkOptions::default()).unwrap();
+    assert_eq!(outcome.files, [tmp.path().join("app.rs")]);
+    assert_eq!(outcome.unreadable_dirs.len(), 1);
+    assert!(outcome.unreadable_dirs[0].ends_with(&long));
+}

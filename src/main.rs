@@ -39,6 +39,7 @@ mod history;
 mod hook_augment;
 mod host_install;
 mod indexer;
+mod input_document;
 mod language_provider;
 mod lsp_client;
 mod lsp_resolver;

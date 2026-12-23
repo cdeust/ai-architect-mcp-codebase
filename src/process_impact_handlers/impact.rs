@@ -102,6 +102,7 @@ fn target_not_found_response(nf: search::SymbolNotFound) -> Value {
         "reason": "symbol_not_found",
         "message": format!("not found: {}", nf.input),
         "did_you_mean": nf.did_you_mean,
+        "did_you_mean_total": nf.candidates_total,
     })
 }
 

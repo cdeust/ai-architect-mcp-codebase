@@ -155,6 +155,7 @@ fn render(
             javac_error_count: java.javac_error_count,
         });
     }
-    matches.sort_by(|a, b| a.client_id.cmp(&b.client_id));
+    // A total order: the answer goes out in pages.
+    matches.sort_by(|a, b| (&a.client_id, &a.handler_id).cmp(&(&b.client_id, &b.handler_id)));
     Ok(matches)
 }

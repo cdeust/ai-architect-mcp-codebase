@@ -18,7 +18,7 @@ mod axis_symbol;
 mod verdict;
 
 use crate::graph_store::GraphStore;
-use crate::search;
+use crate::search::{self, SymbolNotFound};
 use axis_community::{communities_for_resolved, distinct_count, emit_community_consistency};
 use axis_process::{emit_process_impact, processes_for_resolved};
 use axis_symbol::{emit_symbol_hallucination, emit_unresolved_info};
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use verdict::{classify_unresolved, ClaimVerdict};
 // Shared with `doc_claims`: a claim about an absent symbol is unverifiable, not
 // absent, when its file is outside the indexed graph (issue #13).
-pub(crate) use verdict::unverifiable_reason;
+pub(crate) use verdict::{unverifiable_reason, unverifiable_reasons};
 
 // source: stages/stage-6.md §4.2 — structured affected-symbols contract filename.
 #[allow(dead_code)] // referenced by docs and tests; exported for downstream consumers.
@@ -40,10 +40,6 @@ pub const VALIDATION_FILE: &str = "stage-6.validation.json";
 // source: stages/stage-6.md §4.3 — regex fallback token minimum length.
 // Matches prd_input.rs MIN_TOKEN_LEN rationale (Lucene StandardAnalyzer).
 const FALLBACK_MIN_TOKEN_LEN: usize = 3;
-
-// source: stages/stage-6.md §4.3 — cap extracted tokens so a pathological PRD
-// can't explode the graph lookup budget. Mirrors prd_input.rs MAX_TOKENS.
-const FALLBACK_MAX_TOKENS: usize = 64;
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -100,7 +96,7 @@ pub fn validate_prd(
 ) -> Result<ValidationReport, String> {
     let prd_text = read_prd_text(prd_path)?;
     let (claims, scope_claims, mode, contract_missing) =
-        load_claims(&prd_text, affected_symbols_path);
+        load_claims(&prd_text, affected_symbols_path)?;
     let resolved = resolve_claims(store, &claims);
     let mut findings: Vec<ValidationFinding> = Vec::new();
     let verdicts = classify_unresolved(store, &resolved);
@@ -125,7 +121,7 @@ pub fn validate_prd(
         validation_status: status,
         summary: ValidationSummary {
             claimed_symbols: claims.len() as u64,
-            resolved_symbols: resolved.iter().filter(|r| r.resolved_qn.is_some()).count() as u64,
+            resolved_symbols: resolved.iter().filter(|r| r.resolved.is_ok()).count() as u64,
             hallucinated_symbols,
             unverifiable_symbols,
             absent_symbols,
@@ -147,15 +143,8 @@ fn read_prd_text(prd_path: &Path) -> Result<String, String> {
         // fallback path yields zero tokens rather than panicking on missing.
         return Ok(String::new());
     }
-    const MAX_PRD_BYTES: u64 = 16 * 1024 * 1024;
-    let (bytes, _) = crate::indexer::manifest::read_regular_capped(prd_path, MAX_PRD_BYTES)
-        .ok_or_else(|| {
-            format!(
-                "prd_read_failed: {}: not a regular file or exceeds {} bytes",
-                prd_path.display(),
-                MAX_PRD_BYTES
-            )
-        })?;
+    let bytes = crate::input_document::read(prd_path)
+        .map_err(|refused| format!("prd_read_failed: {refused}"))?;
     String::from_utf8(bytes).map_err(|e| {
         format!(
             "prd_read_failed: {}: invalid UTF-8: {}",
@@ -203,26 +192,20 @@ enum ScopeClaim {
     },
 }
 
-fn load_claims(
-    prd_text: &str,
-    affected_symbols_path: Option<&Path>,
-) -> (Vec<SymbolClaim>, Vec<ScopeClaim>, String, bool) {
-    if let Some(path) = affected_symbols_path {
-        if path.exists() {
-            const MAX_SIDECAR_BYTES: u64 = 16 * 1024 * 1024;
-            if let Some((bytes, _)) =
-                crate::indexer::manifest::read_regular_capped(path, MAX_SIDECAR_BYTES)
-            {
-                if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
-                    let (claims, scopes) = parse_structured_claims(&v);
-                    return (claims, scopes, "structured".into(), false);
-                }
-            }
+type Claims = (Vec<SymbolClaim>, Vec<ScopeClaim>, String, bool);
+
+fn load_claims(prd_text: &str, affected_symbols_path: Option<&Path>) -> Result<Claims, String> {
+    if let Some(path) = affected_symbols_path.filter(|path| path.exists()) {
+        let bytes = crate::input_document::read(path)
+            .map_err(|refused| format!("affected_symbols_read_failed: {refused}"))?;
+        if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+            let (claims, scopes) = parse_structured_claims(&v);
+            return Ok((claims, scopes, "structured".into(), false));
         }
     }
     // Fallback — regex-only extraction, high recall, low precision.
     let claims = regex_extract_symbols(prd_text);
-    (claims, Vec::new(), "regex_fallback".into(), true)
+    Ok((claims, Vec::new(), "regex_fallback".into(), true))
 }
 
 fn parse_structured_claims(v: &Value) -> (Vec<SymbolClaim>, Vec<ScopeClaim>) {
@@ -294,15 +277,9 @@ fn regex_extract_symbols(text: &str) -> Vec<SymbolClaim> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for raw in extract_backticked(text) {
         push_token(&mut out, &mut seen, raw, ClaimOrigin::Backticked);
-        if out.len() >= FALLBACK_MAX_TOKENS {
-            return out;
-        }
     }
     for raw in extract_file_paths(text) {
         push_token(&mut out, &mut seen, raw, ClaimOrigin::FilePath);
-        if out.len() >= FALLBACK_MAX_TOKENS {
-            return out;
-        }
     }
     out
 }
@@ -383,36 +360,45 @@ fn looks_like_file_path(s: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Claim resolution — use search::resolve_qualified_name (exact, strip-prefix,
+// Claim resolution — use search::resolve_qualified_names (exact, strip-prefix,
 // cfg twins, then exact-leaf suggestions)
 // ---------------------------------------------------------------------------
 
 struct ResolvedClaim<'a> {
     claim: &'a SymbolClaim,
-    resolved_qn: Option<String>,
-    did_you_mean: Vec<String>,
+    resolved: Result<String, SymbolNotFound>,
+}
+
+impl ResolvedClaim<'_> {
+    fn resolved_qn(&self) -> Option<&String> {
+        self.resolved.as_ref().ok()
+    }
+
+    /// The near misses of an unresolved claim.
+    fn did_you_mean(&self) -> &[String] {
+        self.resolved
+            .as_ref()
+            .err()
+            .map_or(&[], |miss| &miss.did_you_mean)
+    }
+
+    /// How many symbols `did_you_mean` was taken from.
+    fn did_you_mean_total(&self) -> usize {
+        self.resolved
+            .as_ref()
+            .err()
+            .map_or(0, |miss| miss.candidates_total)
+    }
 }
 
 fn resolve_claims<'a>(store: &GraphStore, claims: &'a [SymbolClaim]) -> Vec<ResolvedClaim<'a>> {
+    let tokens: Vec<String> = claims.iter().map(|claim| claim.token.clone()).collect();
+    let resolved = search::resolve_qualified_names(store, &tokens).into_iter();
     claims
         .iter()
-        .map(|claim| resolve_one(store, claim))
+        .zip(resolved)
+        .map(|(claim, resolved)| ResolvedClaim { claim, resolved })
         .collect()
-}
-
-fn resolve_one<'a>(store: &GraphStore, claim: &'a SymbolClaim) -> ResolvedClaim<'a> {
-    match search::resolve_qualified_name(store, &claim.token) {
-        Ok(qn) => ResolvedClaim {
-            claim,
-            resolved_qn: Some(qn),
-            did_you_mean: Vec::new(),
-        },
-        Err(nf) => ResolvedClaim {
-            claim,
-            resolved_qn: None,
-            did_you_mean: nf.did_you_mean,
-        },
-    }
 }
 
 // ---------------------------------------------------------------------------

@@ -478,6 +478,8 @@ pub(crate) fn run_cochange(
         Ok(Some(mr)) => json!({
             "mode": mr.mode,
             "commits_scanned": mr.commits_scanned,
+            "window_commits": mr.window_commits,
+            "sweeps_skipped": mr.sweeps_skipped,
             "edges_written": mr.edges_written,
             "mined_to_sha": mr.mined_to_sha,
         }),

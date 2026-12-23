@@ -17,8 +17,6 @@ use crate::graph_freshness;
 use crate::handler_util::require_absolute;
 use crate::indexer::coverage;
 
-const MAX_INTENT_BYTES: usize = 64 * 1024;
-
 pub(crate) fn run_build_codebase_brief(arguments: &Value) -> Value {
     let mut response = match do_build_codebase_brief(arguments) {
         Ok(v) => v,
@@ -46,14 +44,7 @@ pub(crate) fn do_build_codebase_brief(arguments: &Value) -> Result<Value, String
 
     let intent = match args.get("intent") {
         None | Some(Value::Null) => None,
-        Some(Value::String(s)) => {
-            if s.len() > MAX_INTENT_BYTES {
-                return Err(format!(
-                    "field 'intent' exceeds maximum length of {MAX_INTENT_BYTES} bytes"
-                ));
-            }
-            Some(s.as_str())
-        }
+        Some(Value::String(s)) => Some(s.as_str()),
         Some(_) => return Err("field 'intent' must be a string".to_string()),
     };
 

@@ -26,9 +26,7 @@ pub(crate) use graph_paths::{
 // Both full paths now go through `prepare_full_rebuild` (#478); only tests
 // reference these directly.
 #[cfg(test)]
-pub(crate) use graph_paths::{
-    prepare_full_rebuild_within, remove_stale_graph_artifact, FORBIDDEN_GRAPH_PATH_PREFIXES,
-};
+pub(crate) use graph_paths::{remove_stale_graph_artifact, FORBIDDEN_GRAPH_PATH_PREFIXES};
 use read_only_gate::{
     forbidden_cypher_keyword, is_multi_statement, is_separator, keyword_token_positions,
     mask_non_executable, IdentifierExemption,
@@ -80,17 +78,15 @@ pub(crate) fn do_query_graph(arguments: &Value) -> Result<Value, String> {
         .get("graph")
         .and_then(|v| v.as_str())
         .unwrap_or("default");
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
     if graph_mode == "compiler-http" {
-        return Ok(compiler_http_view::query(
-            graph_path,
-            args.get("compiler_http"),
-        ));
+        let facts = args.get("compiler_http");
+        return Ok(compiler_http_view::query(graph_path, facts, offset));
     }
     if graph_mode == "missed" {
         if !graph_path.exists() {
             return Err(format!("graph_path does not exist: {graph_str}"));
         }
-        let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
         return Ok(crate::indexing_handlers_missed::query_missed_response(
             graph_path, offset,
         ));

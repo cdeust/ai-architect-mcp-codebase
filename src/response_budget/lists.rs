@@ -79,9 +79,50 @@ impl ListsPage {
     }
 }
 
+/// Leaves in `answer` the part of each list that falls on the page, and writes the cursor. A list is named by its
+/// path in the answer, `report.findings` for example. The lists are in the same order on every call.
+pub fn page_answer(answer: &mut Value, lists: &[&'static str], offset: u64, char_budget: usize) {
+    let mut whole = Vec::with_capacity(lists.len());
+    for name in lists {
+        let list = at_path(answer, name).and_then(Value::as_array_mut);
+        whole.push((*name, list.map(std::mem::take).unwrap_or_default()));
+    }
+    let page = ListsPage::of(whole, offset, char_budget);
+    for name in lists {
+        if let Some(list) = at_path(answer, name) {
+            *list = json!(page.items(name));
+        }
+    }
+    page.write_cursor(answer);
+}
+
+fn at_path<'a>(answer: &'a mut Value, path: &str) -> Option<&'a mut Value> {
+    path.split('.').try_fold(answer, |at, key| at.get_mut(key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pages_of_an_answer_together_hold_its_lists() {
+        let whole = json!({ "ok": true, "report": {
+            "flags": (0..1_000).collect::<Vec<_>>(), "notes": ["a", "b"], "n": 3,
+        }});
+        let (mut flags, mut notes) = (Vec::new(), Vec::new());
+        let mut offset = Some(0);
+        while let Some(at) = offset {
+            let mut answer = whole.clone();
+            page_answer(&mut answer, &["report.flags", "report.notes"], at, 300);
+            assert_eq!(answer["report"]["n"], 3);
+            assert_eq!(answer["total_count"], 1_002);
+            flags.extend(answer["report"]["flags"].as_array().unwrap().clone());
+            notes.extend(answer["report"]["notes"].as_array().unwrap().clone());
+            offset = answer["next_offset"].as_u64();
+        }
+        assert_eq!(json!(flags), whole["report"]["flags"]);
+        assert_eq!(json!(notes), whole["report"]["notes"]);
+    }
 
     #[test]
     fn the_pages_together_hold_every_entry_of_every_list() {

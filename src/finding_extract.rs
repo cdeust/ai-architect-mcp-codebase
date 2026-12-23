@@ -110,15 +110,8 @@ pub(crate) fn resolve_finding(finding_arg: &Value) -> Result<ResolvedFinding, St
                     path_str
                 ));
             }
-            const MAX_FINDING_BYTES: u64 = 16 * 1024 * 1024;
-            let (bytes, _) =
-                crate::indexer::manifest::read_regular_capped(&path, MAX_FINDING_BYTES)
-                    .ok_or_else(|| {
-                        format!(
-                            "read finding file {:?}: not a regular file or exceeds {} bytes",
-                            path, MAX_FINDING_BYTES
-                        )
-                    })?;
+            let bytes = crate::input_document::read(&path)
+                .map_err(|refused| format!("read finding file {refused}"))?;
             let parsed: Value = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("parse finding file {:?}: {}", path, e))?;
 

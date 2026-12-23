@@ -58,7 +58,7 @@
 //! `SAFETY_FACTOR`.
 
 mod lists;
-pub use lists::ListsPage;
+pub use lists::{page_answer, ListsPage};
 
 use serde_json::Value;
 

@@ -12,11 +12,63 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
-/// Hard ceiling on total decompressed bytes extracted from an artifact (4 GiB).
-pub(super) const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// The operator's bound on what one committed artifact may expand to, in bytes.
+/// An artifact comes from the repository, so from whoever wrote it, and a few
+/// kilobytes of zstd can expand to a full disk.
+pub(super) const MAX_BYTES_ENV: &str = "AP_ARTIFACT_MAX_BYTES";
 
-/// Hard ceiling on tar entry count inside a single graph artifact.
-pub(super) const MAX_ARCHIVE_ENTRIES: usize = 4_096;
+/// The bound when the operator sets none (4 GiB). source: 50 times the largest
+/// graph measured for `docs/configuration.md` without its dependencies; past
+/// it the import is refused by name and the index is built from the sources.
+const DEFAULT_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+/// What an archive may hold.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bounds {
+    /// Bytes of all its files, once expanded.
+    pub(super) bytes: u64,
+    /// Entries. source: a graph is one file or a few, with two sidecars, however large the repository.
+    pub(super) entries: usize,
+}
+
+impl Bounds {
+    /// `raw` is the value of `MAX_BYTES_ENV`, when it is set.
+    pub(super) fn new(raw: Option<&str>) -> Result<Self, String> {
+        let bytes = match raw {
+            None => DEFAULT_MAX_BYTES,
+            Some(raw) => raw.parse().map_err(|e| {
+                format!("artifact import: {MAX_BYTES_ENV}={raw:?} is not a byte count: {e}")
+            })?,
+        };
+        Ok(Self {
+            bytes,
+            entries: 4_096,
+        })
+    }
+
+    pub(super) fn of_operator() -> Result<Self, String> {
+        Self::new(std::env::var(MAX_BYTES_ENV).ok().as_deref())
+    }
+
+    /// The tar stream of such an archive: a header block and a padding block for each entry. It bounds what the
+    /// tar reader itself keeps in memory, a long entry name for example.
+    pub(super) fn stream(&self) -> u64 {
+        // source: POSIX.1-1988 ustar, blocks of 512 bytes.
+        const BLOCKS_OF_AN_ENTRY: u64 = 2 * 512;
+        self.bytes
+            .saturating_add(self.entries as u64 * BLOCKS_OF_AN_ENTRY)
+    }
+
+    /// A sidecar is read whole into memory when the graph is used, and the graph
+    /// itself is not: it has a quarter of the archive's bytes.
+    fn of_entry(&self, is_sidecar: bool) -> u64 {
+        if is_sidecar {
+            self.bytes / 4
+        } else {
+            self.bytes
+        }
+    }
+}
 
 /// Extracts only allowlisted regular files and directories (`<graph_name>`,
 /// `<graph_name>/...`, `file_manifest.json`, `index_coverage.json`) into a
@@ -26,24 +78,7 @@ pub(super) fn extract_allowlisted<R: Read>(
     dest_parent: &Path,
     graph_name: &str,
     allowed_sidecars: &[&str],
-) -> Result<(), String> {
-    extract_allowlisted_with_caps(
-        archive,
-        dest_parent,
-        graph_name,
-        allowed_sidecars,
-        MAX_ARCHIVE_BYTES,
-        MAX_ARCHIVE_ENTRIES,
-    )
-}
-
-pub(super) fn extract_allowlisted_with_caps<R: Read>(
-    archive: &mut tar::Archive<R>,
-    dest_parent: &Path,
-    graph_name: &str,
-    allowed_sidecars: &[&str],
-    max_bytes: u64,
-    max_entries: usize,
+    bounds: Bounds,
 ) -> Result<(), String> {
     let stage = dest_parent.join(format!(
         ".artifact-import.tmp.{}.{}",
@@ -53,15 +88,8 @@ pub(super) fn extract_allowlisted_with_caps<R: Read>(
     crate::runtime_policy::check_write_allowed(&stage)?;
     fs::create_dir(&stage).map_err(|e| format!("artifact import: create staging dir: {e}"))?;
 
-    let result = extract_into_stage(
-        archive,
-        &stage,
-        graph_name,
-        allowed_sidecars,
-        max_bytes,
-        max_entries,
-    )
-    .and_then(|()| commit_stage(&stage, dest_parent, graph_name, allowed_sidecars));
+    let result = extract_into_stage(archive, &stage, graph_name, allowed_sidecars, bounds)
+        .and_then(|()| commit_stage(&stage, dest_parent, graph_name, allowed_sidecars));
 
     let _ = fs::remove_dir_all(&stage);
     result
@@ -72,8 +100,7 @@ fn extract_into_stage<R: Read>(
     stage: &Path,
     graph_name: &str,
     allowed_sidecars: &[&str],
-    max_bytes: u64,
-    max_entries: usize,
+    bounds: Bounds,
 ) -> Result<(), String> {
     let entries = archive
         .entries()
@@ -83,9 +110,10 @@ fn extract_into_stage<R: Read>(
 
     for entry_res in entries {
         count += 1;
-        if count > max_entries {
+        if count > bounds.entries {
             return Err(format!(
-                "artifact import: archive exceeds maximum entry count ({max_entries})"
+                "artifact import: more than {} entries, where a graph has a few files",
+                bounds.entries
             ));
         }
         let mut entry = entry_res.map_err(|e| format!("artifact import: corrupt entry: {e}"))?;
@@ -115,9 +143,10 @@ fn extract_into_stage<R: Read>(
                     )
                 })?;
             }
-            let remaining = max_bytes.saturating_sub(total_bytes);
+            let is_sidecar = !clean_rel.starts_with(graph_name);
+            let remaining = bounds.of_entry(is_sidecar).min(bounds.bytes - total_bytes);
             let copied = copy_regular_capped(&mut entry, &dest, remaining)?;
-            total_bytes = total_bytes.saturating_add(copied);
+            total_bytes += copied;
         }
     }
     Ok(())
@@ -179,7 +208,10 @@ fn copy_regular_capped<R: Read>(
     let copied = io::copy(&mut limited, &mut file)
         .map_err(|e| format!("artifact import: extract {}: {e}", dest.display()))?;
     if copied > remaining {
-        return Err("artifact import: archive exceeded decompressed byte ceiling".to_string());
+        return Err(format!(
+            "artifact import: {} expands past the byte bound ({remaining} left); {MAX_BYTES_ENV} sets it",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
     }
     Ok(copied)
 }
@@ -243,4 +275,53 @@ fn remove_existing_path(path: &Path, label: &str) -> Result<(), String> {
         fs::remove_file(path)
     };
     res.map_err(|e| format!("artifact import: replace existing {label}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIDECAR: &str = "file_manifest.json";
+
+    /// Imports an archive holding a graph and a manifest of these sizes.
+    fn import(graph: usize, sidecar: usize, max_bytes: u64) -> Result<(), String> {
+        let mut tar = tar::Builder::new(Vec::new());
+        for (name, size) in [("graph", graph), (SIDECAR, sidecar)] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(size as u64);
+            header.set_mode(0o600);
+            let bytes = vec![b'x'; size];
+            tar.append_data(&mut header, name, &bytes[..]).unwrap();
+        }
+        let bytes = tar.into_inner().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let bounds = Bounds::new(Some(&max_bytes.to_string())).unwrap();
+        let mut archive = tar::Archive::new(&bytes[..]);
+        extract_allowlisted(&mut archive, dir.path(), "graph", &[SIDECAR], bounds)?;
+        assert_eq!(fs::read(dir.path().join("graph")).unwrap().len(), graph);
+        Ok(())
+    }
+
+    #[test]
+    fn an_archive_past_the_bound_is_refused_by_name_and_the_operator_can_raise_it() {
+        assert_eq!(import(75, 25, 100), Ok(()));
+        for (graph, sidecar, file) in [(101, 0, "graph"), (76, 25, SIDECAR), (10, 26, SIDECAR)] {
+            let refused = import(graph, sidecar, 100).unwrap_err();
+            assert!(
+                refused.contains(&format!("{file} expands past")),
+                "{refused}"
+            );
+            assert!(refused.contains(MAX_BYTES_ENV), "{refused}");
+            assert_eq!(import(graph, sidecar, 1_000), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_bound_that_is_no_number_is_refused_rather_than_replaced() {
+        let refused = Bounds::new(Some("4GiB")).unwrap_err();
+        assert!(
+            refused.contains("AP_ARTIFACT_MAX_BYTES=\"4GiB\""),
+            "{refused}"
+        );
+    }
 }

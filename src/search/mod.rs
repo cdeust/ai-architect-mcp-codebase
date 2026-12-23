@@ -43,7 +43,7 @@ mod vector_format;
 pub use context::{get_context, GetContextError, SymbolContext};
 pub use grouping::group_hits_by_process;
 pub use impact_target::{resolve_impact_target, ImpactTarget};
-pub use name_lookup::{resolve_qualified_name, SymbolNotFound};
+pub use name_lookup::{resolve_qualified_name, resolve_qualified_names, SymbolNotFound};
 pub use related::{related, Direction, RelatedSymbol};
 pub use searcher::Searcher;
 
@@ -121,7 +121,7 @@ impl Default for SearchOptions {
 /// The node labels a query can match, in probe order.
 ///
 /// The order is behaviour, not presentation: the lookups that stop at the
-/// first hit (`name_lookup::exact_match_qn`, `context::find_community`) return
+/// first hit (`name_lookup::exact_matches`, `context::find_community`) return
 /// whichever label appears first here when a key exists under more than one.
 /// It is deliberately NOT shared with `clustering::SYMBOL_LABELS`, which holds
 /// the same eight labels in a different order.

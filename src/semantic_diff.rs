@@ -33,9 +33,6 @@ pub const REGRESSION_SCORE_CAP: f64 = 10.0;
 pub const VERDICT_CLEAN_MAX: f64 = 1.0;
 pub const VERDICT_CONCERNING_MAX: f64 = 5.0;
 
-// source: stage-9 brief — details list truncation to keep the report compact.
-pub const DETAILS_TRUNCATION: usize = 100;
-
 // source: stage-9 brief — labels whose qualified_name identity defines
 // "the same symbol" across two indexing runs. File/Directory/Import are
 // content-addressed and noisy; we restrict diffing to semantic symbols.
@@ -302,8 +299,8 @@ struct EdgeDiff {
 fn diff_edges(before: &EdgeSet, after: &EdgeSet) -> EdgeDiff {
     let mut added: Vec<EdgeTriple> = after.difference(before).cloned().collect();
     let mut removed: Vec<EdgeTriple> = before.difference(after).cloned().collect();
-    // Audit F03: canonicalize before report truncation, so both ordering and
-    // the selected evidence subset depend only on graph identities.
+    // Audit F03: canonicalize, so that the order of the report depends only on
+    // graph identities.
     added.sort_unstable();
     removed.sort_unstable();
     EdgeDiff { added, removed }
@@ -595,37 +592,27 @@ fn build_report(input: &DiffReportInput) -> Value {
         "regression_score": score,
         "verdict": verdict,
         "details": {
-            "nodes_added": truncate_labeled(&node_diff.added),
-            "nodes_removed": truncate_labeled(&node_diff.removed),
-            "edges_added": truncate_triples(&edge_diff.added),
-            "edges_removed": truncate_triples(&edge_diff.removed),
-            "dangling_references": truncate_triples(dangling),
-            "new_cycles": truncate_strings(new_cycles),
+            "nodes_added": labeled(&node_diff.added),
+            "nodes_removed": labeled(&node_diff.removed),
+            "edges_added": triples(&edge_diff.added),
+            "edges_removed": triples(&edge_diff.removed),
+            "dangling_references": triples(dangling),
+            "new_cycles": new_cycles,
         }
     })
 }
 
-fn truncate_labeled(items: &[(String, String)]) -> Vec<Value> {
+fn labeled(items: &[(String, String)]) -> Vec<Value> {
     items
         .iter()
-        .take(DETAILS_TRUNCATION)
         .map(|(l, q)| json!({"label": l, "qualified_name": q}))
         .collect()
 }
 
-fn truncate_triples(items: &[EdgeTriple]) -> Vec<Value> {
+fn triples(items: &[EdgeTriple]) -> Vec<Value> {
     items
         .iter()
-        .take(DETAILS_TRUNCATION)
         .map(|(f, k, t)| json!({"from": f, "kind": k, "to": t}))
-        .collect()
-}
-
-fn truncate_strings(items: &[String]) -> Vec<Value> {
-    items
-        .iter()
-        .take(DETAILS_TRUNCATION)
-        .map(|s| Value::String(s.clone()))
         .collect()
 }
 

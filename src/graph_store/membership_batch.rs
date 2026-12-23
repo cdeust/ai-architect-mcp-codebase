@@ -27,16 +27,25 @@ pub(crate) struct Memberships {
 impl Memberships {
     /// `ids` restricts the answer; `None` reads the whole label.
     pub(crate) fn load(store: &GraphStore, label: &str, ids: Option<&[String]>) -> Self {
-        if ids.is_some_and(<[String]>::is_empty) {
+        Self::load_by("n.id", store, label, ids)
+    }
+
+    /// The memberships of the symbols of these qualified names, by qualified name.
+    pub(crate) fn of_qualified_names(store: &GraphStore, label: &str, names: &[String]) -> Self {
+        Self::load_by("n.qualified_name", store, label, Some(names))
+    }
+
+    fn load_by(key: &str, store: &GraphStore, label: &str, keys: Option<&[String]>) -> Self {
+        if keys.is_some_and(<[String]>::is_empty) {
             return Self::default();
         }
+        let only = keys.map_or(String::new(), |_| format!("AND {key} IN $keys"));
         let mut out = Self::default();
         let query = format!(
             "MATCH (n:{label})-[:MemberOf_{label}_Community]->(c:Community) \
-             WHERE c.id <> '' {} RETURN n.id, c.id, c.name, c.member_count ORDER BY c.id",
-            restriction(ids)
+             WHERE c.id <> '' {only} RETURN {key}, c.id, c.name, c.member_count ORDER BY c.id"
         );
-        for row in rows(store, &query, ids) {
+        for row in rows(store, &query, keys) {
             let [id, community, name, members] = row.as_slice() else {
                 continue;
             };
@@ -50,10 +59,9 @@ impl Memberships {
         if matches!(label, "Function" | "Method") {
             let query = format!(
                 "MATCH (n:{label})-[:ParticipatesIn_{label}_Process]->(p:Process) \
-                 WHERE p.name <> '' {} RETURN n.id, p.name ORDER BY p.name",
-                restriction(ids)
+                 WHERE p.name <> '' {only} RETURN {key}, p.name ORDER BY p.name"
             );
-            for row in rows(store, &query, ids) {
+            for row in rows(store, &query, keys) {
                 if let [id, process] = row.as_slice() {
                     let names = out.processes.entry(id.clone()).or_default();
                     names.push(process.clone());
@@ -78,12 +86,9 @@ impl Memberships {
     }
 }
 
-fn restriction(ids: Option<&[String]>) -> &'static str {
-    ids.map_or("", |_| "AND n.id IN $ids")
-}
-
-fn rows(store: &GraphStore, query: &str, ids: Option<&[String]>) -> Vec<Vec<String>> {
-    let params = ids.map(|ids| ("ids", strings(ids))).into_iter().collect();
+fn rows(store: &GraphStore, query: &str, keys: Option<&[String]>) -> Vec<Vec<String>> {
+    let params = keys.map(|keys| ("keys", strings(keys)));
+    let params = params.into_iter().collect();
     store
         .query_prepared_params(query, params)
         .map(|answer| answer.rows)

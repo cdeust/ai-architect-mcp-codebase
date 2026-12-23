@@ -333,12 +333,14 @@ pub fn import_artifact(repo_path: &Path, graph_path: &Path) -> Result<ArtifactMe
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| "artifact import: invalid graph file name".to_string())?;
-    let mut archive = tar::Archive::new(decoder.take(unpack::MAX_ARCHIVE_BYTES.saturating_add(1)));
+    let bounds = unpack::Bounds::of_operator()?;
+    let mut archive = tar::Archive::new(decoder.take(bounds.stream()));
     unpack::extract_allowlisted(
         &mut archive,
         dest_parent,
         graph_name,
         &[ARTIFACT_MANIFEST_ENTRY, ARTIFACT_COVERAGE_ENTRY],
+        bounds,
     )?;
 
     if !graph_path.exists() {

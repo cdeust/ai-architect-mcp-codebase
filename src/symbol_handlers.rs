@@ -118,6 +118,7 @@ fn unresolved_symbol_response(
             "reason": "symbol_not_found",
             "message": format!("not found: {}", nf.input),
             "did_you_mean": nf.did_you_mean,
+            "did_you_mean_total": nf.candidates_total,
         })
     } else {
         json!({
@@ -130,6 +131,7 @@ fn unresolved_symbol_response(
                  {} sibling location(s)", foreign.len()),
             "foreign_definitions": foreign.iter().map(|f| f.to_json()).collect::<Vec<_>>(),
             "did_you_mean": nf.did_you_mean,
+            "did_you_mean_total": nf.candidates_total,
             "next_steps": [
                 "re-query the owning repo: get_symbol with graph_path set \
                  to the `repo` of a foreign definition".to_string(),

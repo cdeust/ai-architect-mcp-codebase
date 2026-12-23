@@ -6,7 +6,7 @@
 // verdict.rs's header for the full split rationale).
 
 use super::{ResolvedClaim, ScopeClaim, ValidationFinding};
-use crate::graph_store::{community_of as graph_community_of, GraphStore, SymbolMatch};
+use crate::graph_store::{GraphStore, Memberships};
 use serde_json::json;
 use std::collections::BTreeSet;
 
@@ -15,27 +15,22 @@ use std::collections::BTreeSet;
 pub(super) const COMMUNITY_SPAN_WARNING_THRESHOLD: u64 = 2;
 pub(super) const COMMUNITY_SPAN_CRITICAL_THRESHOLD: u64 = 3;
 
+/// The community of each resolved claim. A symbol that several labels hold has the community of the first of
+/// `clustering::SYMBOL_LABELS` that knows one.
 pub(super) fn communities_for_resolved(
     store: &GraphStore,
     resolved: &[ResolvedClaim],
 ) -> Vec<Option<String>> {
-    resolved
+    let names: Vec<String> = resolved
         .iter()
-        .filter_map(|r| r.resolved_qn.as_ref())
-        .map(|qn| community_of(store, qn))
-        .collect()
-}
-
-/// The community `qualified_name` belongs to, through the shared membership
-/// traversal. Per-label iteration is an lbug dialect constraint (no rel-type
-/// alternation); the order is `clustering::SYMBOL_LABELS` and it is behaviour,
-/// because this returns the first hit.
-fn community_of(store: &GraphStore, qualified_name: &str) -> Option<String> {
-    crate::clustering::SYMBOL_LABELS.iter().find_map(|label| {
-        // `community_of` reports an empty id as no community, so a degenerate
-        // row does not stop the scan — the next label still gets its turn.
-        graph_community_of(store, label, SymbolMatch::QualifiedName(qualified_name)).map(|c| c.id)
-    })
+        .filter_map(|r| r.resolved_qn().cloned())
+        .collect();
+    let labels = crate::clustering::SYMBOL_LABELS.iter();
+    let held: Vec<_> = labels
+        .map(|label| Memberships::of_qualified_names(store, label, &names))
+        .collect();
+    let community = |qn: &String| held.iter().find_map(|label| label.community(qn));
+    names.iter().map(community).collect()
 }
 
 pub(super) fn emit_community_consistency(

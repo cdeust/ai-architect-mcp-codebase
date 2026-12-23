@@ -70,6 +70,10 @@ pub const COVERAGE_SCHEMA_VERSION: u32 = 1;
 /// The coverage sidecar filename, written beside the graph in `output_dir`.
 pub const COVERAGE_FILE: &str = "index_coverage.json";
 
+/// Opens the detail of a file that is in the graph, and whose references or
+/// deployment facts are unknown because its text was not read.
+const CONTENT_UNREAD: &str = "content_unread";
+
 // Shared by the walk and the Python import coverage witness.
 pub(super) const UNREADABLE_WALK_DETAIL: &str = "unreadable";
 
@@ -105,6 +109,13 @@ pub struct FileCoverage {
     /// 1-based inclusive (start, end) line ranges of the gaps (ParsePartial).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub error_ranges: Vec<(u32, u32)>,
+}
+
+impl FileCoverage {
+    /// The file is in the graph; what its text refers to is unknown (`record_content_skipped`).
+    pub(super) fn content_unread(&self) -> bool {
+        self.kind == CoverageKind::Skipped && self.detail.starts_with(CONTENT_UNREAD)
+    }
 }
 
 /// The whole coverage sidecar for one graph.
@@ -236,12 +247,6 @@ pub struct CoverageCounts {
     pub feature_gated: u64,
 }
 
-/// A bound on the coverage sidecar, fail-safe rather than tight: a report is
-/// one entry per gap (at most `MAX_FILES` files and the pruned directories),
-/// each a path, a detail and its error ranges. An over-cap report reads as
-/// absent, so analyze rebuilds and rewrites it; it is never read whole.
-pub const MAX_COVERAGE_BYTES: u64 = 1 << 30;
-
 /// The coverage sidecar path for a given tool `output_dir` (sibling of `graph/`).
 pub fn coverage_path(output_dir: &Path) -> PathBuf {
     output_dir.join(COVERAGE_FILE)
@@ -251,10 +256,10 @@ pub fn coverage_path(output_dir: &Path) -> PathBuf {
 /// unparseable, or a newer schema — every "no usable coverage" case, so a caller
 /// treats it as "coverage unavailable" (which is itself honest: absence of
 /// coverage data is not a completeness claim). A sidecar that is not a regular
-/// file, or is over `MAX_COVERAGE_BYTES`, is `None` without being read whole
-/// (Codex review of #478: analyze reads it before reusing a graph).
+/// file is `None` without being opened (Codex review of #478: analyze reads it
+/// before reusing a graph).
 pub fn load(path: &Path) -> Option<CoverageReport> {
-    let (bytes, _) = super::manifest::read_regular_capped(path, MAX_COVERAGE_BYTES)?;
+    let (bytes, _) = super::manifest::read_regular(path)?;
     let report: CoverageReport = serde_json::from_slice(&bytes).ok()?;
     if report.schema_version > COVERAGE_SCHEMA_VERSION {
         return None;
@@ -330,14 +335,14 @@ impl CoverageCollector {
         );
     }
 
-    /// Records an IaC file the IaC pass could not read (`iac::IAC_SKIP_DETAIL`).
-    /// `or_insert`: a gap the main pass recorded (a skip or a quarantine that
-    /// kept the file out of the graph) wins, so the report keeps saying the
-    /// file was not indexed (Codex review of #478).
-    pub fn record_iac_skipped(&mut self, rel: &str, reason: String) {
+    /// Records a file that has its File node and whose text a later pass (IaC,
+    /// links) did not read. `or_insert`: a gap the main pass recorded (a skip or
+    /// a quarantine that kept the file out of the graph) wins, so the report
+    /// keeps saying the file was not indexed (Codex review of #478).
+    pub fn record_content_skipped(&mut self, rel: &str, reason: &str) {
         self.files.entry(rel.to_string()).or_insert(FileCoverage {
             kind: CoverageKind::Skipped,
-            detail: reason,
+            detail: format!("{CONTENT_UNREAD}: {reason}"),
             error_ranges: Vec::new(),
         });
     }

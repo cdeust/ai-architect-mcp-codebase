@@ -101,10 +101,9 @@ pub(crate) fn forget_graph_sidecars(output_dir: &Path) -> Result<(), String> {
 /// failure harmless (reviews of #478), shared by `analyze_codebase` and
 /// `index_codebase`:
 /// 1. snapshot the manifest (`indexer::full_manifest`) — any failure is
-///    refused here, before anything is removed: a tree over the byte cap
-///    (refused before anything is hashed), too many files, too deep, or an
-///    unreadable root. The index walks the tree the same way and would fail on
-///    each of them, after the old graph was gone (Claude review of #478);
+///    refused here, before anything is removed: the index walks the tree the
+///    same way, so an unreadable root would fail it too, after the old graph
+///    was gone (Claude review of #478);
 /// 2. release cached handles on the graph — a busy graph fails here, while its
 ///    manifest, `meta.json` and coverage sidecar still describe it;
 /// 3. forget the old sidecars, then remove the old graph.
@@ -116,22 +115,7 @@ pub(crate) fn prepare_full_rebuild(
     graph_dir: &Path,
     options: &crate::indexer::IndexOptions,
 ) -> Result<crate::indexer::manifest::FileManifest, String> {
-    prepare_full_rebuild_within(codebase, output_dir, graph_dir, options, None)
-}
-
-/// `prepare_full_rebuild` under an explicit byte cap (`None`: the indexer's),
-/// so a test can reach the refusal without a 2 GiB tree.
-pub(crate) fn prepare_full_rebuild_within(
-    codebase: &Path,
-    output_dir: &Path,
-    graph_dir: &Path,
-    options: &crate::indexer::IndexOptions,
-    cap: Option<u64>,
-) -> Result<crate::indexer::manifest::FileManifest, String> {
-    let snapshot = match cap {
-        Some(cap) => crate::indexer::full_manifest_within(codebase, options, cap),
-        None => crate::indexer::full_manifest(codebase, options),
-    }?;
+    let snapshot = crate::indexer::full_manifest(codebase, options)?;
     discard_graph(output_dir, graph_dir)?;
     Ok(snapshot)
 }

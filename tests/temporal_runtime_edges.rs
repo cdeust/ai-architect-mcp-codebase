@@ -43,6 +43,20 @@ fn commit(repo: &Path, msg: &str) {
     git(repo, &["commit", "-q", "-m", msg]);
 }
 
+/// A commit of the working tree `days` days ago.
+fn commit_dated(repo: &Path, msg: &str, days: u64) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let date = format!("@{} +0000", now.unwrap().as_secs() - days * 24 * 3600);
+    git(repo, &["add", "-A"]);
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["commit", "-q", "-m", msg])
+        .envs([("GIT_AUTHOR_DATE", &date), ("GIT_COMMITTER_DATE", &date)])
+        .status();
+    assert!(out.expect("run git").success());
+}
+
 /// cochange_count on the FILE_CHANGES_WITH edge between two files (stored a<b),
 /// or None if no edge.
 fn cochange_count(store: &GraphStore, a: &str, b: &str) -> Option<i64> {
@@ -202,4 +216,116 @@ fn incremental_mining_extends_the_aggregates() {
         Some(5),
         "aggregates must EXTEND (3 + 2) not recompute from a partial walk"
     );
+}
+
+/// The aggregates only ever grew: a pair that stopped changing a year ago stayed coupled until a full pass. The
+/// window now moves with each pass, and the sidecar holds the commits of the window alone.
+#[test]
+fn an_incremental_pass_moves_the_window_and_answers_as_a_full_one() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let (repo, out) = (tmp.path().join("repo"), tmp.path().join("out"));
+    std::fs::create_dir_all(&repo).expect("mk repo");
+    std::fs::create_dir_all(&out).expect("mk out");
+    init_git(&repo);
+    let change = |files: [&str; 2], i: usize, days: u64| {
+        for file in files {
+            write(&repo, file, &format!("X = {i}\n"));
+        }
+        commit_dated(&repo, &format!("{files:?} {i}"), days);
+    };
+    for i in 0..4 {
+        change(["a.py", "b.py"], i, 364);
+    }
+    let mine = |mode, prior| {
+        let graph = index(&repo, &out);
+        let store = GraphStore::open_or_create(&graph).expect("open");
+        let mined = cochange::mine(&store, &repo, &out, mode, prior)
+            .unwrap()
+            .unwrap();
+        let ab = cochange_count(&store, "a.py", "b.py");
+        (mined, ab, cochange_count(&store, "c.py", "d.py"))
+    };
+    let (mined, ab, _) = mine(Mode::Full, None);
+    assert_eq!((mined.window_commits, ab), (4, Some(4)));
+
+    // Two days later: the sidecar says so, since the clock cannot.
+    let path = cochange::state_path(&out);
+    let state = std::fs::read_to_string(&path).unwrap();
+    let mut state: serde_json::Value = serde_json::from_str(&state).unwrap();
+    for commit in state["commits"].as_array_mut().unwrap() {
+        commit["committed"] = (commit["committed"].as_i64().unwrap() - 2 * 24 * 3600).into();
+    }
+    std::fs::write(&path, state.to_string()).unwrap();
+    for i in 0..3 {
+        change(["c.py", "d.py"], i, 0);
+    }
+    let (moved, ab, cd) = mine(Mode::Incremental, cochange::load_state(&path));
+    assert_eq!((moved.mode, moved.commits_scanned), ("incremental", 3));
+    assert_eq!((moved.window_commits, moved.edges_written), (3, 1));
+    assert_eq!((ab, cd), (None, Some(3)));
+}
+
+/// `<last sha>..HEAD` of a rewritten branch leaves the dropped commits in the count.
+#[test]
+fn a_rewritten_history_is_mined_from_scratch() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let (repo, out) = (tmp.path().join("repo"), tmp.path().join("out"));
+    std::fs::create_dir_all(&repo).expect("mk repo");
+    std::fs::create_dir_all(&out).expect("mk out");
+    init_git(&repo);
+    build_cochange_history(&repo);
+    let graph = index(&repo, &out);
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    cochange::mine(&store, &repo, &out, Mode::Full, None).unwrap();
+    git(&repo, &["reset", "-q", "--hard", "HEAD~3"]);
+    let prior = cochange::load_state(&cochange::state_path(&out));
+    let mined = cochange::mine(&store, &repo, &out, Mode::Incremental, prior);
+    assert_eq!(mined.unwrap().unwrap().mode, "full");
+    assert_eq!(cochange_count(&store, "a.py", "b.py"), Some(3));
+}
+
+/// The log was read up to its 10,000th commit; the count of a large repository missed the others.
+#[test]
+fn every_commit_of_the_window_counts() {
+    const COMMITS: usize = 10_050;
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let (repo, out) = (tmp.path().join("repo"), tmp.path().join("out"));
+    std::fs::create_dir_all(&repo).expect("mk repo");
+    std::fs::create_dir_all(&out).expect("mk out");
+    init_git(&repo);
+    fast_import(&repo, COMMITS);
+    let graph = index(&repo, &out);
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    let mined = cochange::mine(&store, &repo, &out, Mode::Full, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(mined.window_commits, COMMITS);
+    assert_eq!(cochange_count(&store, "a.py", "b.py"), Some(COMMITS as i64));
+}
+
+/// `commits` commits that each change a.py and b.py.
+fn fast_import(repo: &Path, commits: usize) {
+    use std::io::Write;
+    let mut stream = String::new();
+    for i in 0..commits {
+        stream += "commit refs/heads/main\ncommitter T <t@ap.dev> now\ndata 1\nc\n";
+        for file in ["a.py", "b.py"] {
+            let body = format!("X = {i}\n");
+            stream += &format!("M 644 inline {file}\ndata {}\n{body}\n", body.len());
+        }
+    }
+    let mut command = Command::new("git");
+    command.arg("-C").arg(repo);
+    command.args(["fast-import", "--quiet", "--date-format=now"]);
+    let mut run = command
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("run git");
+    run.stdin
+        .take()
+        .unwrap()
+        .write_all(stream.as_bytes())
+        .unwrap();
+    assert!(run.wait().unwrap().success());
+    git(repo, &["checkout", "-q", "-f", "main"]);
 }

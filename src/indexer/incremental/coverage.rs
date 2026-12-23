@@ -73,18 +73,16 @@ fn merge_coverage(
     // entries for discovered files are subtracted: a pruned directory (e.g.
     // `user_excluded`) is a `skipped` entry too, but it was never part of
     // `files_indexed` (Codex review of #478: one file plus one excluded
-    // directory read 1 on the full run and 0 on reuse). Nor is an IaC file the
-    // IaC pass could not read: the main pass wrote its File node, and the full
-    // index counts it (`record_iac_skipped`).
+    // directory read 1 on the full run and 0 on reuse). Nor is a file whose
+    // text a later pass did not read: the main pass wrote its File node, and
+    // the full index counts it (`record_content_skipped`).
     let not_indexed = report
         .files
         .iter()
         .filter(|(rel, c)| {
             current_rels.contains(*rel)
                 && match c.kind {
-                    coverage::CoverageKind::Skipped => {
-                        c.detail != super::super::iac::IAC_SKIP_DETAIL
-                    }
+                    coverage::CoverageKind::Skipped => !c.content_unread(),
                     coverage::CoverageKind::Quarantined => true,
                     _ => false,
                 }

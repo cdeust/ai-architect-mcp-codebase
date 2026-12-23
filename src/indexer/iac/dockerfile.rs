@@ -10,15 +10,9 @@
 // unhandled forms degrade to "field absent", never to a crash, and the file is
 // still a File node with an IacResource attached.
 //
-// source: issue #63 criterion 1; field set and per-list caps mirror
-// pass_infrascan.c (IS_MAX_STAGES=16, IS_MAX_PORTS=16, IS_MAX_SOURCES=16).
-
-/// Upper bound on each extracted list. A real Dockerfile has a handful of
-/// stages/ports/sources; the cap bounds work on adversarial input (issue #63
-/// criterion 6: extraction is bounded, not assumed-small). source: pass_infrascan.c.
-const MAX_STAGES: usize = 16;
-const MAX_PORTS: usize = 16;
-const MAX_SOURCES: usize = 16;
+// source: issue #63 criterion 1; the field set mirrors pass_infrascan.c, not its
+// per-list caps (16 each), which lost the 17th stage in silence. The work is
+// bounded by the text, which the caller bounds (issue #63 criterion 6, ADR-0061).
 
 /// The deployment-surface facts extracted from one Dockerfile.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -42,7 +36,7 @@ pub struct DockerfileInfo {
 /// Precondition: `source` is the full UTF-8 text of a Dockerfile.
 /// Postcondition: returns `Some(info)` iff at least one `FROM` instruction was
 /// found (the minimum for a buildable image); `info.base_image` is the last
-/// stage's image and every list is capped at its `MAX_*` bound. Returns `None`
+/// stage's image and every list holds all that the text names. Returns `None`
 /// for a file with no `FROM` — the caller records that as a parse gap, never a
 /// crash (issue #63 criterion 4).
 pub fn parse(source: &str) -> Option<DockerfileInfo> {
@@ -93,9 +87,6 @@ fn split_keyword(line: &str) -> (&str, &str) {
 /// that references an earlier `AS` name is still recorded verbatim; the image
 /// node dedup layer treats it as a reference like any other.
 fn parse_from(rest: &str, info: &mut DockerfileInfo) {
-    if info.stage_images.len() >= MAX_STAGES {
-        return;
-    }
     if let Some(image) = rest.split_whitespace().next() {
         info.stage_images.push(image.to_string());
     }
@@ -105,9 +96,6 @@ fn parse_from(rest: &str, info: &mut DockerfileInfo) {
 /// suffix stripped (mirrors pass_infrascan.c df_parse_expose).
 fn parse_expose(rest: &str, info: &mut DockerfileInfo) {
     for tok in rest.split_whitespace() {
-        if info.exposed_ports.len() >= MAX_PORTS {
-            return;
-        }
         let port = tok.split('/').next().unwrap_or(tok);
         if !port.is_empty() {
             info.exposed_ports.push(port.to_string());
@@ -136,9 +124,6 @@ fn parse_copy(rest: &str, info: &mut DockerfileInfo) {
         return;
     }
     for src in &sources[..sources.len() - 1] {
-        if info.copy_sources.len() >= MAX_SOURCES {
-            return;
-        }
         if src.starts_with("http://") || src.starts_with("https://") {
             continue;
         }
@@ -246,5 +231,17 @@ mod tests {
         // `&&` in clean_exec's bracket test).
         let df = "FROM x\nENTRYPOINT [unclosed\n";
         assert_eq!(parse(df).unwrap().entrypoint, "[unclosed");
+    }
+
+    #[test]
+    fn a_thousand_stages_ports_and_sources_are_all_kept() {
+        let df: String = (0..1_000)
+            .map(|i| format!("FROM img:{i}\nEXPOSE {}\nCOPY src{i} /dest/\n", 1_000 + i))
+            .collect();
+        let info = parse(&df).unwrap();
+        assert_eq!(info.stage_images.len(), 1_000);
+        assert_eq!(info.exposed_ports.len(), 1_000);
+        assert_eq!(info.copy_sources.len(), 1_000);
+        assert_eq!(info.stage_images[999], "img:999");
     }
 }

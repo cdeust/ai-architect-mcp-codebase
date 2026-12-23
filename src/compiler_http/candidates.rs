@@ -1,4 +1,4 @@
-//! Two bounded scans with exact key matching in Rust, never a scan per fact.
+//! Two scans with exact key matching in Rust, never a scan per fact.
 use super::{relative, Refusal};
 use crate::graph_store::{GraphStore, READ_QUERY_TIMEOUT_MS};
 use lbug::{LogicalType, Value};
@@ -93,11 +93,8 @@ impl CandidateKey for HandlerKey {
     }
 }
 
-// Rows selected by file and line can include innocent calls/symbols that do
-// not match the precise fact. Keep a fixed overscan cap; if we cannot read the
-// complete candidate set we cannot decide uniqueness, so refuse the view.
-const CANDIDATE_CAP: usize = super::MAX_ROWS * 4;
-
+/// Rows selected by file and line can include innocent calls and symbols that do not match the precise fact, as many
+/// as the file has on that line. The complete candidate set is read: it decides uniqueness.
 fn load<K: CandidateKey>(
     graph: &GraphStore,
     keys: BTreeSet<K>,
@@ -113,7 +110,6 @@ fn load<K: CandidateKey>(
         let line = i64::try_from(key.line()).map_err(|_| Refusal::InvalidDocument)?;
         coordinates.insert(format!("{}:{line}", key.file()));
     }
-    let query = format!("{} LIMIT {}", K::QUERY, CANDIDATE_CAP + 1);
     let params = vec![(
         "coordinates",
         Value::List(
@@ -123,13 +119,10 @@ fn load<K: CandidateKey>(
     )];
     metrics.queries += 1;
     let rows = graph
-        .execute_read_only_query_params(&query, params, READ_QUERY_TIMEOUT_MS)
+        .execute_read_only_query_params(K::QUERY, params, READ_QUERY_TIMEOUT_MS)
         .map_err(|_| Refusal::GraphRead)?
         .rows;
     metrics.candidate_rows += rows.len();
-    if rows.len() > CANDIDATE_CAP {
-        return Err(Refusal::CandidateLimitExceeded);
-    }
     let mut matched = BTreeMap::new();
     for row in rows {
         if let Some(key) = K::from_row(&row) {

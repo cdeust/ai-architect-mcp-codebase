@@ -2,80 +2,62 @@ use super::*;
 
 #[test]
 fn two_candidate_queries_for_128_pairs_with_distractors() {
-    const PAIRS: u64 = 128;
+    let work = match_pairs(128);
+    assert_eq!((work.queries, work.candidate_rows), (2, 384));
+}
+
+/// Correlates `pairs` clients with their handlers among as many distractors.
+fn match_pairs(pairs: u64) -> CandidateReads {
     let tmp = tempfile::tempdir().unwrap();
     let g = GraphStore::open_or_create(&tmp.path().join("graph")).unwrap();
     g.create_schema().unwrap();
     let mut manifest: FileManifest = serde_json::from_slice(&manifest()).unwrap();
     for file in [TS, JAVA] {
-        manifest.files.get_mut(file).unwrap().size = 100_000;
+        manifest.files.get_mut(file).unwrap().size = 200_000;
     }
     let m = serde_json::to_vec(&manifest).unwrap();
     let profile = hash(b"production");
     let mut doc = angular(&profile, "/api/labels", &hash(TS.as_bytes()));
     let mut js = Vec::new();
     let mut cs = Vec::new();
-    for i in 0..PAIRS {
+    for i in 0..pairs {
         let (a, j) = add_pair(&g, &profile, i);
         cs.push(a);
         js.push(j);
     }
     doc["rows"] = json!(cs);
     let (result, work) = measured(&g, &m, &doc, &js, &profile).unwrap();
-    assert_eq!(result["matches"].as_array().unwrap().len(), PAIRS as usize);
-    assert_eq!(
-        work,
-        CandidateReads {
-            queries: 2,
-            candidate_rows: (3 * PAIRS) as usize
-        }
-    );
-    println!("pairs={PAIRS}, tables=2, parameterized_global_passes={}, candidate_rows={}, irrelevant_graph_rows={}",
-        work.queries,work.candidate_rows,2*PAIRS);
+    assert_eq!(result["matches"].as_array().unwrap().len(), pairs as usize);
+    work
 }
 
+/// A site with 2,049 other calls on its line was refused as ambiguous.
 #[test]
-fn candidate_limit_applies_to_requested_coordinates_not_cross_product() {
-    const CAP: usize = 2048;
+fn a_site_is_found_among_any_number_of_calls_on_its_line() {
+    const OTHERS: usize = 5_000;
     let tmp = tempfile::tempdir().unwrap();
-    let Boundary {
-        g,
-        encoded,
-        a,
-        js,
-        profile,
-    } = boundary_fixture(&tmp.path().join("graph"));
-    // line 9 is requested for TS2, not for TS. These rows used to consume
-    // all output budget before the in-memory file + span validation.
-    insert_overscan(&g, TS, 9, CAP + 1);
-    let (result, work) = measured(&g, &encoded, &a, &js, &profile).unwrap();
+    let fixture = boundary_fixture(&tmp.path().join("graph"));
+    let (g, a, js) = (&fixture.g, &fixture.a, &fixture.js);
+    let answer = || measured(g, &fixture.encoded, a, js, &fixture.profile).unwrap();
+    // line 9 is requested for TS2, not for TS: no candidate.
+    insert_overscan(g, TS, 9, OTHERS);
+    let (result, work) = answer();
     assert_eq!(result["matches"].as_array().unwrap().len(), 2);
-    assert_eq!(
-        work,
-        CandidateReads {
-            queries: 2,
-            candidate_rows: 4
-        }
-    );
+    assert_eq!((work.queries, work.candidate_rows), (2, 4));
 
-    // At the actual cap the two client rows still resolve unambiguously,
-    // alongside the changed-span decoys on a requested coordinate.
-    insert_overscan(&g, TS, 7, CAP - 2);
-    let (result, work) = measured(&g, &encoded, &a, &js, &profile).unwrap();
+    insert_overscan(g, TS, 7, OTHERS);
+    let (result, work) = answer();
     assert_eq!(result["matches"].as_array().unwrap().len(), 2);
-    assert_eq!(
-        work,
-        CandidateReads {
-            queries: 2,
-            candidate_rows: CAP + 2
-        }
-    );
-    insert_site(&g, "web/label.ts::Api::get::call@7:42#9000-9001", 7);
-    assert_eq!(
-        checked(&g, &encoded, &a, &js, &profile),
-        Err(Refusal::CandidateLimitExceeded)
-    );
+    assert_eq!((work.queries, work.candidate_rows), (2, 4 + OTHERS));
 }
+
+/// More than 512 facts on one side were refused.
+#[test]
+fn a_thousand_pairs_are_all_matched() {
+    let work = match_pairs(1_000);
+    assert_eq!((work.queries, work.candidate_rows), (2, 3_000));
+}
+
 fn add_pair(g: &GraphStore, profile: &str, i: u64) -> (Value, Value) {
     let path = format!("/api/r{i}");
     let mut a = angular(profile, &path, &hash(TS.as_bytes()))["rows"][0].clone();

@@ -22,6 +22,7 @@ pub mod history;
 pub mod hook_augment;
 pub mod host_install;
 pub mod indexer;
+pub mod input_document;
 pub mod language_provider;
 pub mod lsp_client;
 pub mod lsp_resolver;

@@ -14,12 +14,6 @@ use crate::graph_cache;
 use crate::handler_util::require_absolute;
 use crate::simplification::{self, SimplificationThresholds, VerifyOptions};
 
-/// Upper bound on an inline unified diff payload (10 MiB) to prevent OOM on
-/// untrusted stdio inputs.
-const MAX_DIFF_BYTES: usize = 10 * 1024 * 1024;
-/// Upper bound on anchored doc claims checked in a single verify call.
-const MAX_DOC_CLAIMS: usize = 500;
-
 pub(crate) fn run_verify_codebase_changes(arguments: &Value) -> Value {
     match do_verify_codebase_changes(arguments) {
         Ok(v) => v,
@@ -54,13 +48,6 @@ pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, Str
     }
 
     let diff_text = opt_str(args, "diff")?;
-    if let Some(d) = diff_text {
-        if d.len() > MAX_DIFF_BYTES {
-            return Err(format!(
-                "field 'diff' exceeds maximum length of {MAX_DIFF_BYTES} bytes"
-            ));
-        }
-    }
     let base_ref = opt_str(args, "base_ref")?;
     let head_ref = opt_str(args, "head_ref")?;
     if base_ref.is_some() != head_ref.is_some() {
@@ -139,11 +126,6 @@ fn parse_claims(raw: Option<&Value>) -> Result<Vec<Claim>, String> {
     let arr = val
         .as_array()
         .ok_or("field 'doc_claims' must be an array")?;
-    if arr.len() > MAX_DOC_CLAIMS {
-        return Err(format!(
-            "field 'doc_claims' exceeds maximum of {MAX_DOC_CLAIMS} claims"
-        ));
-    }
     const ALLOWED_KEYS: &[&str] = &["id", "text", "file", "line", "kind", "subject", "expected"];
     let mut out = Vec::with_capacity(arr.len());
     for (idx, item) in arr.iter().enumerate() {

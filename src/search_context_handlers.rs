@@ -397,6 +397,7 @@ pub(crate) fn do_get_context(arguments: &Value) -> Result<Value, String> {
                 "reason": "symbol_not_found",
                 "message": format!("not found: {}", nf.input),
                 "did_you_mean": nf.did_you_mean,
+                "did_you_mean_total": nf.candidates_total,
             }));
         }
         Err(search::GetContextError::Other(m)) => return Err(m),

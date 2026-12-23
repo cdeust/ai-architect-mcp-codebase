@@ -68,7 +68,6 @@ use std::collections::BTreeMap;
 
 mod bootstrap;
 mod bounded;
-mod change_check;
 mod classify;
 mod coverage;
 mod cross_links;
@@ -79,13 +78,12 @@ mod stale_sites;
 
 pub use bootstrap::{fill_after_bootstrap, FillMethod, FillResult};
 pub use bounded::{index_incremental_bounded, Refresh};
-use change_check::check_total_bytes;
 use classify::{classify, discover};
 pub(super) use coverage::apply_cargo_facts;
 use coverage::save_incremental_coverage;
 use edges::{relink_inbound_edges, snapshot_inbound_edges};
 #[allow(unused_imports)] // `write_full_manifest`: see the re-export in `indexer/mod.rs`
-pub use full_manifest::{full_manifest, full_manifest_within, write_full_manifest};
+pub use full_manifest::{full_manifest, write_full_manifest};
 use mutate::{
     existing_directory_ids, prune_orphan_directories, purge_file_content, purge_file_node,
     purge_file_symbols, purge_outbound_light_links, reparse_modified_file, reparse_new_file,
@@ -217,9 +215,6 @@ fn refresh(
         exclude_dirs: options.exclude_dirs.clone(),
     };
     let (current, walk_gaps, walk_pruned) = discover(codebase, walk_opts)?;
-    // The full index refuses a tree over the cap; so does this pass, before it
-    // hashes anything (review of #478).
-    check_total_bytes(&current, super::MAX_TOTAL_BYTES)?;
     let mut plan = classify(prior, &current);
     let cs = &plan.change_set;
     let touched = (cs.changed.len() + cs.added.len() + cs.deleted.len() + cs.renamed.len()) as u64;
@@ -441,7 +436,7 @@ pub(super) fn apply_changes(
         .collect();
     if !reparsed_files.is_empty() {
         match light_link::link_file_imports_for(store, codebase, &reparsed_files, &all_files) {
-            Ok(_) => {}
+            Ok(pass) => super::record_unlinked(&mut collector, pass),
             Err(e) => eprintln!("incremental: light-link pass skipped: {e}"),
         }
     }

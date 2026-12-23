@@ -27,6 +27,7 @@ mod js;
 mod markdown;
 mod shell;
 
+use super::source_text::{self, SourceText};
 use crate::graph_store::{GraphStore, PropEdgeList};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -58,16 +59,24 @@ struct Specifier {
 
 /// Emits `Imports_File_File`/`References_File_File` edges for relative
 /// imports and doc/script references. Returns the number of edges created.
-/// Never fails the index — resolution misses and per-file read errors are
-/// silently skipped.
+/// Never fails the index: a specifier with no target draws no edge, and a file
+/// too large to scan is named in the result.
 ///
 /// Full-index convenience: scan every file and resolve against that same set.
 pub(super) fn link_loose_file_imports(
     store: &GraphStore,
     root: &Path,
     files: &[PathBuf],
-) -> Result<u64, String> {
+) -> Result<LinkPass, String> {
     link_file_imports_for(store, root, files, files)
+}
+
+/// What one light-link pass drew, and what it left out.
+#[derive(Debug, Default)]
+pub(super) struct LinkPass {
+    pub edges: u64,
+    /// Each source past `MAX_PARSE_BYTES`, with its size: its links are unknown.
+    pub oversized: Vec<(String, u64)>,
 }
 
 /// Incremental-friendly core: scan only `sources` for import/reference
@@ -79,15 +88,17 @@ pub(super) fn link_loose_file_imports(
 ///
 /// Preconditions: every File node for `all_files` already exists in `store`
 /// (this runs as a post-pass, like the full-index caller). Postconditions on
-/// `Ok(n)`: `n` `Imports_File_File`/`References_File_File` edges whose source is
-/// in `sources` and whose resolved target is in `all_files` have been inserted;
-/// per-file read errors and unresolved specifiers are skipped, never fatal.
+/// `Ok(pass)`: `pass.edges` `Imports_File_File`/`References_File_File` edges whose
+/// source is in `sources` and whose resolved target is in `all_files` have been
+/// inserted; `pass.oversized` names each source not scanned for its size; a file
+/// that is no UTF-8 text has no links.
 pub(super) fn link_file_imports_for(
     store: &GraphStore,
     root: &Path,
     sources: &[PathBuf],
     all_files: &[PathBuf],
-) -> Result<u64, String> {
+) -> Result<LinkPass, String> {
+    let mut pass = LinkPass::default();
     let file_ids: HashSet<String> = all_files.iter().map(|f| rel_id(root, f)).collect();
     let mut seen: HashSet<(String, String)> = HashSet::new();
     // Staged per rel_table and bulk-inserted once at the end instead of one
@@ -96,10 +107,19 @@ pub(super) fn link_file_imports_for(
     let mut edges_by_table: HashMap<&'static str, PropEdgeList> = HashMap::new();
 
     for file_path in sources {
-        let Some((rel_table, specs)) = specs_for_file(file_path) else {
+        if !is_link_source(file_path) {
             continue;
-        };
+        }
         let from_id = rel_id(root, file_path);
+        let text = match source_text::read(file_path) {
+            SourceText::Text(text) => text,
+            SourceText::Oversized(size) => {
+                pass.oversized.push((from_id, size));
+                continue;
+            }
+            SourceText::Unreadable(_) => continue,
+        };
+        let (rel_table, specs) = specs_of(file_path, &text);
         stage_edges(
             &from_id,
             &specs,
@@ -110,11 +130,10 @@ pub(super) fn link_file_imports_for(
         );
     }
 
-    let mut edge_count: u64 = 0;
     for (rel_table, edges) in &edges_by_table {
-        edge_count += store.bulk_insert_edges(rel_table, edges)?;
+        pass.edges += store.bulk_insert_edges(rel_table, edges)?;
     }
-    Ok(edge_count)
+    Ok(pass)
 }
 
 /// True for a file this pass scans for specifiers (JS family, Markdown,
@@ -122,53 +141,45 @@ pub(super) fn link_file_imports_for(
 /// targets' content, so an added, deleted or renamed file can change the links
 /// of an unchanged source (`incremental::cross_links`).
 pub(super) fn is_link_source(file_path: &Path) -> bool {
-    let ext = file_path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
+    let ext = lower_extension(file_path);
     [JS_EXTS, MD_EXTS, SH_EXTS]
         .iter()
         .any(|exts| exts.contains(&ext.as_str()))
 }
 
-/// Reads `file_path` and extracts its reference/import specifiers, tagged with
-/// the target relation table for its language:
+fn lower_extension(file_path: &Path) -> String {
+    let ext = file_path.extension().and_then(|e| e.to_str());
+    ext.unwrap_or("").to_ascii_lowercase()
+}
+
+/// The reference/import specifiers of `text`, tagged with the target relation
+/// table for the language of `file_path`:
 ///   JS family   → import/require              → Imports_File_File   (code dep)
 ///   Markdown    → link / backtick / bare path  → References_File_File (doc link)
 ///   Shell       → source / invoke / $VAR path  → References_File_File (script link)
-/// Returns `None` for unsupported extensions or unreadable/oversize files —
-/// never an error, this is a best-effort post-pass.
-fn specs_for_file(file_path: &Path) -> Option<(&'static str, Vec<Specifier>)> {
-    let ext = file_path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
+///
+/// precondition: `is_link_source(file_path)`.
+fn specs_of(file_path: &Path, text: &str) -> (&'static str, Vec<Specifier>) {
+    let ext = lower_extension(file_path);
     if JS_EXTS.contains(&ext.as_str()) {
-        let src = read_text(file_path)?;
-        let specs = js::extract_relative_specifiers(&src)
+        let specs = js::extract_relative_specifiers(text)
             .into_iter()
             .map(|text| Specifier {
                 text,
                 method: "js-regex",
             })
             .collect();
-        Some(("Imports_File_File", specs))
+        ("Imports_File_File", specs)
     } else if MD_EXTS.contains(&ext.as_str()) {
-        let src = read_text(file_path)?;
-        Some((
+        (
             "References_File_File",
-            markdown::extract_markdown_specifiers(&src),
-        ))
-    } else if SH_EXTS.contains(&ext.as_str()) {
-        let src = read_text(file_path)?;
-        Some((
-            "References_File_File",
-            shell::extract_shell_specifiers(&src),
-        ))
+            markdown::extract_markdown_specifiers(text),
+        )
     } else {
-        None
+        (
+            "References_File_File",
+            shell::extract_shell_specifiers(text),
+        )
     }
 }
 
@@ -222,15 +233,6 @@ fn stage_edges(
             .or_default()
             .push((from_id.to_string(), target, props));
     }
-}
-
-/// Reads a file as UTF-8 text within the parse cap; None on binary / oversize.
-fn read_text(path: &Path) -> Option<String> {
-    let s = std::fs::read_to_string(path).ok()?;
-    if s.len() as u64 > super::MAX_PARSE_BYTES {
-        return None;
-    }
-    Some(s)
 }
 
 /// Repo-relative, forward-slash File id for a path under `root`.

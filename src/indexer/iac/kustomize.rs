@@ -14,6 +14,8 @@
 // could not interpret. source: issue #63 criterion 3; NO new heavyweight YAML
 // dependency (design constraint 2) — pass_k8s.c uses the same hand scan.
 
+use super::first_seen::FirstSeen;
+
 /// Top-level keys whose list items are path references to other manifests or
 /// overlays. source: kustomize.io reference — the composition keys.
 const REF_LIST_KEYS: &[&str] = &[
@@ -24,10 +26,6 @@ const REF_LIST_KEYS: &[&str] = &[
     "patchesjson6902",
     "patches",
 ];
-
-/// Upper bound on collected references — a kustomization composing thousands of
-/// resources is adversarial; the cap bounds work (issue #63 criterion 6).
-const MAX_REFS: usize = 512;
 
 /// The path references declared by a kustomization overlay.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -41,10 +39,10 @@ pub struct Kustomization {
 /// Precondition: `source` is the UTF-8 text of a kustomization file.
 /// Postcondition: `refs` holds every path scalar found under a recognized
 /// composition key (`resources`/`bases`/`components`/`patches*`), in file
-/// order, deduplicated, capped at `MAX_REFS`. Non-path constructs (inline
+/// order, deduplicated. Non-path constructs (inline
 /// generators, literal values) are ignored — never an error.
 pub fn parse(source: &str) -> Kustomization {
-    let mut out = Kustomization::default();
+    let mut refs = FirstSeen::default();
     // The indentation of the currently-active composition list key, if we are
     // inside one. `None` once a shallower-or-equal key of a different kind
     // begins. A recognized key with an inline value (`resources: []`) does not
@@ -100,18 +98,20 @@ pub fn parse(source: &str) -> Kustomization {
                     Some(unquote(item))
                 };
                 if let Some(p) = path {
-                    push_ref(&mut out.refs, p);
+                    push_ref(&mut refs, p);
                 }
             } else if let Some((k, v)) = split_key(line) {
                 // Continuation line of an object item, e.g. a bare `path: x`.
                 if k.eq_ignore_ascii_case("path") {
-                    push_ref(&mut out.refs, unquote(v));
+                    push_ref(&mut refs, unquote(v));
                 }
             }
         }
     }
 
-    out
+    Kustomization {
+        refs: refs.into_values(),
+    }
 }
 
 /// Number of leading spaces (YAML forbids tabs for indentation).
@@ -146,12 +146,11 @@ fn unquote(s: &str) -> String {
     }
 }
 
-/// Appends `p` if non-empty, not already present, and under the cap.
-fn push_ref(refs: &mut Vec<String>, p: String) {
-    if p.is_empty() || refs.len() >= MAX_REFS || refs.contains(&p) {
-        return;
+/// Appends `p` if non-empty and not already present.
+fn push_ref(refs: &mut FirstSeen<String>, p: String) {
+    if !p.is_empty() {
+        refs.add(p);
     }
-    refs.push(p);
 }
 
 #[cfg(test)]
@@ -223,5 +222,15 @@ mod tests {
         let k = "resources:\n  - \"\"\n  - a.yaml\n";
         let out = parse(k);
         assert_eq!(out.refs, vec!["a.yaml"]);
+    }
+
+    #[test]
+    fn a_thousand_resources_are_all_kept_once_in_order() {
+        let items: String = (0..1_000)
+            .chain(0..1_000)
+            .map(|i| format!("  - r{i}.yaml\n"))
+            .collect();
+        let expected: Vec<String> = (0..1_000).map(|i| format!("r{i}.yaml")).collect();
+        assert_eq!(parse(&format!("resources:\n{items}")).refs, expected);
     }
 }

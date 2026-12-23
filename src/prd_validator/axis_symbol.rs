@@ -22,7 +22,8 @@ pub(super) fn emit_symbol_hallucination(
         };
         let mut details = json!({
             "change_kind": r.claim.change_kind,
-            "did_you_mean": r.did_you_mean,
+            "did_you_mean": r.did_you_mean(),
+            "did_you_mean_total": r.did_you_mean_total(),
         });
         if let (Some(obj), Value::Object(extra)) = (details.as_object_mut(), extra) {
             obj.extend(extra);
@@ -80,7 +81,7 @@ pub(super) fn emit_unresolved_info(
         // An `Absent` token already has its warning from
         // `emit_symbol_hallucination`; a second, info-level finding for the
         // same token would contradict it.
-        if r.resolved_qn.is_some() || matches!(verdict, ClaimVerdict::Absent) {
+        if r.resolved.is_ok() || matches!(verdict, ClaimVerdict::Absent) {
             continue;
         }
         findings.push(ValidationFinding {
@@ -91,7 +92,11 @@ pub(super) fn emit_unresolved_info(
                 r.claim.token
             ),
             symbol: Some(r.claim.token.clone()),
-            details: json!({ "did_you_mean": r.did_you_mean, "extraction_mode": "regex_fallback" }),
+            details: json!({
+                "did_you_mean": r.did_you_mean(),
+                "did_you_mean_total": r.did_you_mean_total(),
+                "extraction_mode": "regex_fallback",
+            }),
         });
     }
 }

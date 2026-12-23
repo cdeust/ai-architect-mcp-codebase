@@ -94,25 +94,18 @@ pub fn check_gates(
     store: &GraphStore,
     changed_symbols: &[String],
 ) -> Result<SecurityReport, String> {
-    let resolved = resolve_all(store, changed_symbols);
+    let resolved = search::resolve_qualified_names(store, changed_symbols);
     let mut flags: Vec<SecurityFlag> = Vec::new();
     let auth_communities = find_auth_communities(store);
-    for r in &resolved {
-        let qn = match &r.resolved_qn {
-            Some(q) => q,
-            None => continue,
-        };
+    for qn in resolved.iter().flatten() {
         run_s1(store, qn, &auth_communities, &mut flags);
         run_s2(store, qn, &mut flags)?;
         run_s3(store, qn, &mut flags);
         run_s4(store, qn, &mut flags)?;
         run_s5(store, qn, &mut flags);
     }
-    for r in &resolved {
-        if r.resolved_qn.is_none() {
-            flags.push(coverage::unresolved_flag(store, &r.input, &r.did_you_mean));
-        }
-    }
+    let missed: Vec<_> = resolved.into_iter().filter_map(Result::err).collect();
+    flags.extend(coverage::unresolved_flags(store, &missed));
     let summary = tally(&flags, changed_symbols.len() as u64);
     Ok(SecurityReport {
         gates_passed: summary.critical_count == 0,
@@ -138,34 +131,6 @@ fn tally(flags: &[SecurityFlag], changed_symbols: u64) -> SecuritySummary {
         warning_count: warning,
         info_count: info,
     }
-}
-
-// ---------------------------------------------------------------------------
-// Input resolution
-// ---------------------------------------------------------------------------
-
-struct Resolved {
-    input: String,
-    resolved_qn: Option<String>,
-    did_you_mean: Vec<String>,
-}
-
-fn resolve_all(store: &GraphStore, inputs: &[String]) -> Vec<Resolved> {
-    inputs
-        .iter()
-        .map(|input| match search::resolve_qualified_name(store, input) {
-            Ok(qn) => Resolved {
-                input: input.clone(),
-                resolved_qn: Some(qn),
-                did_you_mean: Vec::new(),
-            },
-            Err(nf) => Resolved {
-                input: input.clone(),
-                resolved_qn: None,
-                did_you_mean: nf.did_you_mean,
-            },
-        })
-        .collect()
 }
 
 // ---------------------------------------------------------------------------

@@ -157,10 +157,10 @@ pub struct ParsePolicy {
 
 /// Options controlling a directory walk.
 ///
-/// Bundled into one value so the recursive walker stays within the 4-parameter
+/// Bundled into one value so the walker stays within the 4-parameter
 /// limit (coding-standards §4.4) as new traversal knobs are added. Not `Copy`
 /// (issue #249's `ExcludeSet` owns growable collections) — callers pass it by
-/// value once per walk; the recursive walker itself borrows it (`&WalkOptions`).
+/// value once per walk; the walker itself borrows it (`&WalkOptions`).
 #[derive(Clone, Default)]
 pub(super) struct WalkOptions {
     /// When `Some(L)`, only collect files of language `L`; `None` collects all.
@@ -197,7 +197,7 @@ pub(super) struct WalkOutcome {
     pub pruned_dirs: Vec<(String, String)>,
 }
 
-/// Recursively collects source files, skipping hidden dirs, target/, node_modules/.
+/// Collects the source files of a tree of any size and depth, skipping hidden dirs, target/, node_modules/.
 /// When `opts.language_filter` is Some, only collects files for that language.
 /// When None, collects all files with recognized extensions.
 /// When `opts.dependency_scope` descends into dependencies (`PublicApi` or
@@ -209,9 +209,14 @@ pub(super) struct WalkOutcome {
 /// This prevents a symlink inside the codebase from causing `read_dir` to
 /// silently traverse outside the tree (e.g. to `/etc/passwd` or `~/.ssh`).
 ///
-/// A `PermissionDenied` directory (other than the walk root itself) is
-/// recorded and skipped rather than aborting the whole walk (issue #249); the
-/// walk root failing to read is still fatal — there is nothing to index.
+/// A `PermissionDenied` directory (other than the walk root itself), or one
+/// whose path is longer than the platform opens, is recorded and skipped rather
+/// than aborting the whole walk (issue #249); the walk root failing to read is
+/// still fatal — there is nothing to index.
+///
+/// The directories still to read wait in a list rather than on the call stack,
+/// so their depth is no limit. The walk ends: links are not followed, so each
+/// directory is read once, and there are finitely many (ADR-0061).
 pub(super) fn collect_source_files(root: &Path, opts: WalkOptions) -> Result<WalkOutcome, String> {
     let mut files = Vec::new();
     let mut excluded_dirs = Vec::new();
@@ -224,13 +229,9 @@ pub(super) fn collect_source_files(root: &Path, opts: WalkOptions) -> Result<Wal
         unreadable_dirs: &mut unreadable_dirs,
         pruned_dirs: &mut pruned_dirs,
     };
-    walk_dir_recursive(root, &ctx, &mut collectors, 0)?;
-    if files.len() > super::MAX_FILES {
-        return Err(format!(
-            "too_many_files: codebase contains {} files, MAX_FILES is {}",
-            files.len(),
-            super::MAX_FILES
-        ));
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        walk_dir(&dir, &ctx, &mut collectors, &mut pending)?;
     }
     files.sort();
     pruned_dirs.sort();
@@ -249,10 +250,9 @@ struct WalkContext<'a> {
     opts: &'a WalkOptions,
 }
 
-/// Mutable accumulators threaded through the recursive walk. Bundled so
-/// `walk_dir_recursive` stays within the 4-parameter limit (coding-standards
-/// §4.4) despite tracking three distinct outputs (files, excluded dirs,
-/// unreadable dirs).
+/// Mutable accumulators threaded through the walk. Bundled so `walk_dir` stays
+/// within the 4-parameter limit (coding-standards §4.4) despite tracking three
+/// distinct outputs (files, excluded dirs, unreadable dirs).
 struct WalkCollectors<'a> {
     files: &'a mut Vec<PathBuf>,
     excluded_dirs: &'a mut Vec<String>,
@@ -260,26 +260,20 @@ struct WalkCollectors<'a> {
     pruned_dirs: &'a mut Vec<(String, String)>,
 }
 
-fn walk_dir_recursive(
+/// Reads one directory: collects its files, and adds its directories to `pending`.
+fn walk_dir(
     dir: &Path,
     ctx: &WalkContext,
     collectors: &mut WalkCollectors,
-    depth: usize,
+    pending: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    if depth > super::MAX_DEPTH {
-        return Err(format!(
-            "walk_too_deep: exceeded MAX_DEPTH ({}) at {}",
-            super::MAX_DEPTH,
-            dir.display()
-        ));
-    }
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
         // issue #249: a locked-down directory must not abort the whole walk.
-        // The walk root itself (depth 0) failing to read stays fatal — there
-        // is nothing to index at all, which is a different failure than "one
-        // subtree is unreadable".
-        Err(e) if depth > 0 && e.kind() == std::io::ErrorKind::PermissionDenied => {
+        // The walk root itself failing to read stays fatal — there is nothing
+        // to index at all, which is a different failure than "one subtree is
+        // unreadable".
+        Err(e) if dir != ctx.root && closed_to_us(&e) => {
             collectors.unreadable_dirs.push(dir_rel(ctx.root, dir));
             return Ok(());
         }
@@ -293,21 +287,26 @@ fn walk_dir_recursive(
         // state (racing mutation, I/O fault) — degrading silently there
         // would hide real corruption. PR #250 review, scope decision.
         let entry = entry.map_err(|e| format!("dir entry: {e}"))?;
-        visit_entry(entry, ctx, collectors, depth)?;
+        pending.extend(visit_entry(entry, ctx, collectors));
     }
     Ok(())
 }
 
+/// The process may not open this directory, or its path is longer than the platform takes (`ENAMETOOLONG`).
+fn closed_to_us(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{InvalidFilename, PermissionDenied};
+    matches!(e.kind(), PermissionDenied | InvalidFilename)
+}
+
 /// Classifies and dispatches one directory entry: skip (built-in list or
 /// symlink), or hand off to the directory/file visitor. Split out of
-/// `walk_dir_recursive` (coding-standards §4.2) so each step stays a short,
-/// independently-reasoned unit.
+/// `walk_dir` (coding-standards §4.2) so each step stays a short,
+/// independently-reasoned unit. Returns the directory to read next, if it is one.
 fn visit_entry(
     entry: std::fs::DirEntry,
     ctx: &WalkContext,
     collectors: &mut WalkCollectors,
-    depth: usize,
-) -> Result<(), String> {
+) -> Option<PathBuf> {
     let path = entry.path();
     let name = entry.file_name();
     let name_str = name.to_string_lossy();
@@ -322,7 +321,7 @@ fn visit_entry(
         collectors
             .pruned_dirs
             .push((dir_rel(ctx.root, &path), "nested_repository".to_string()));
-        return Ok(());
+        return None;
     }
     if should_skip(&name_str, ctx.opts.dependency_scope) {
         // Files are pruned by the same rule as directories (a dot-prefixed
@@ -332,67 +331,48 @@ fn visit_entry(
         collectors
             .pruned_dirs
             .push((dir_rel(ctx.root, &path), prune_reason(&name_str, is_dir)));
-        return Ok(());
+        return None;
     }
     // Use symlink_metadata (lstat) instead of metadata (stat) so symlinks are
     // detected and skipped rather than silently followed.
     // source: C4 fix — POSIX lstat(2), does not follow the final symlink.
     let meta = match std::fs::symlink_metadata(&path) {
         Ok(m) => m,
-        Err(_) => return Ok(()),
+        Err(e) => {
+            // Gone since the listing: nothing to index. Any other entry is there, and is named.
+            if e.kind() != std::io::ErrorKind::NotFound {
+                collectors.unreadable_dirs.push(dir_rel(ctx.root, &path));
+            }
+            return None;
+        }
     };
     if meta.file_type().is_symlink() {
         // Keep only the entry name; never inspect its target. A language
         // resolver cannot prove a competing package absent at this path.
         note_python_import_gap(ctx, collectors, &path, "symlink");
-        return Ok(());
+        return None;
     }
     if meta.is_dir() {
-        let candidate = DirCandidate {
-            path,
-            name: name_str.into_owned(),
-        };
-        visit_dir_entry(candidate, ctx, collectors, depth)
-    } else if meta.is_file() {
-        visit_file_entry(path, &meta, ctx, collectors);
-        Ok(())
-    } else {
-        Ok(())
+        return (!excluded(&path, &name_str, ctx, collectors)).then_some(path);
     }
+    if meta.is_file() {
+        visit_file_entry(path, ctx, collectors);
+    }
+    None
 }
 
-/// A directory entry pending the exclude-check + recurse step. Bundles
-/// `path` and its bare `name` so `visit_dir_entry` stays within the
-/// 4-parameter limit (coding-standards §4.4).
-struct DirCandidate {
-    path: PathBuf,
-    name: String,
-}
-
-/// Applies `exclude_dirs` (issue #249, wins over every `dependency_scope`
-/// tier) then recurses, bounding the collected-file count as it returns.
-fn visit_dir_entry(
-    candidate: DirCandidate,
-    ctx: &WalkContext,
-    collectors: &mut WalkCollectors,
-    depth: usize,
-) -> Result<(), String> {
-    let DirCandidate { path, name } = candidate;
-    if !ctx.opts.exclude_dirs.is_empty() {
-        let rel = dir_rel(ctx.root, &path);
-        if ctx.opts.exclude_dirs.matches(&name, &rel) {
-            collectors.excluded_dirs.push(rel);
-            return Ok(());
-        }
+/// Whether `exclude_dirs` (issue #249, wins over every `dependency_scope` tier) prunes this directory, which is
+/// then recorded.
+fn excluded(path: &Path, name: &str, ctx: &WalkContext, collectors: &mut WalkCollectors) -> bool {
+    if ctx.opts.exclude_dirs.is_empty() {
+        return false;
     }
-    walk_dir_recursive(&path, ctx, collectors, depth + 1)?;
-    if collectors.files.len() > super::MAX_FILES {
-        return Err(format!(
-            "too_many_files: exceeded MAX_FILES ({}) during walk",
-            super::MAX_FILES
-        ));
+    let rel = dir_rel(ctx.root, path);
+    let excluded = ctx.opts.exclude_dirs.matches(name, &rel);
+    if excluded {
+        collectors.excluded_dirs.push(rel);
     }
-    Ok(())
+    excluded
 }
 
 /// File collection policy:
@@ -402,27 +382,13 @@ fn visit_dir_entry(
 ///     regardless of extension. Code files in a supported language are
 ///     parsed; every other file still becomes a File node
 ///     (path/name/extension/size), and .js-family files are light-linked
-///     (import/require → Imports_File_File) in a post-pass. Oversized files
-///     are skipped here; build/dependency dirs are pruned by `should_skip`
-///     before this function is ever reached.
+///     (import/require → Imports_File_File) in a post-pass. A file of any
+///     size is collected: one past `MAX_PARSE_BYTES` has its File node, and the
+///     coverage report names it as not parsed; build/dependency dirs are pruned
+///     by `should_skip` before this function is ever reached.
 ///     source: "the pipeline should index any kind of files" — so every
 ///     file a session touches is navigable in the graph.
-fn visit_file_entry(
-    path: PathBuf,
-    meta: &std::fs::Metadata,
-    ctx: &WalkContext,
-    collectors: &mut WalkCollectors,
-) {
-    if meta.len() > super::MAX_FILE_BYTES {
-        eprintln!(
-            "indexer: skipping oversized file ({} bytes > MAX_FILE_BYTES {}): {}",
-            meta.len(),
-            super::MAX_FILE_BYTES,
-            path.display()
-        );
-        note_python_import_gap(ctx, collectors, &path, "oversized_file");
-        return;
-    }
+fn visit_file_entry(path: PathBuf, ctx: &WalkContext, collectors: &mut WalkCollectors) {
     let keep = match ctx.opts.language_filter {
         Some(filter) => path
             .extension()

@@ -6,36 +6,30 @@
 // verdict.rs's header for the full split rationale).
 
 use super::{ResolvedClaim, ScopeClaim, ValidationFinding};
-use crate::graph_store::{process_names, GraphStore, SymbolMatch};
+use crate::graph_store::{GraphStore, Memberships};
 use serde_json::json;
 
+/// The processes each resolved claim takes part in, each once, those of its function before those of its method.
 pub(super) fn processes_for_resolved(
     store: &GraphStore,
     resolved: &[ResolvedClaim],
 ) -> Vec<(String, Vec<String>)> {
-    resolved
+    let names: Vec<String> = resolved
         .iter()
-        .filter_map(|r| {
-            r.resolved_qn
-                .as_ref()
-                .map(|qn| (qn.clone(), processes_of(store, qn)))
-        })
-        .collect()
-}
-
-/// Processes `qualified_name` participates in, through the shared membership
-/// traversal, de-duplicated in first-seen order across the two callable labels.
-fn processes_of(store: &GraphStore, qualified_name: &str) -> Vec<String> {
-    let symbol = SymbolMatch::QualifiedName(qualified_name);
-    let mut out: Vec<String> = Vec::new();
-    for label in ["Function", "Method"] {
-        for name in process_names(store, label, symbol) {
-            if !name.is_empty() && !out.contains(&name) {
+        .filter_map(|r| r.resolved_qn().cloned())
+        .collect();
+    let held =
+        ["Function", "Method"].map(|label| Memberships::of_qualified_names(store, label, &names));
+    let processes = |qn: String| {
+        let mut out: Vec<String> = Vec::new();
+        for name in held.iter().flat_map(|label| label.processes(&qn)) {
+            if !out.contains(&name) {
                 out.push(name);
             }
         }
-    }
-    out
+        (qn, out)
+    };
+    names.into_iter().map(processes).collect()
 }
 
 pub(super) fn emit_process_impact(
