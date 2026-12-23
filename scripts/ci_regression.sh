@@ -25,6 +25,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
   python3 -m unittest discover -s scripts/tests -p test_tested_binary.py
   python3 -m unittest discover -s scripts/tests -p test_ci_unit.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_build_cache.py
   python3 -m unittest discover -s scripts/tests -p test_proved_sources.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
@@ -81,6 +82,7 @@ main() {
   bash scripts/ci_rattle.sh
   shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
     scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
+    scripts/ci_cache.sh \
     scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \
     scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh \
     scripts/admit_rattle_toolchain.sh

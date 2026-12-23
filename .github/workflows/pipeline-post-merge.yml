@@ -519,10 +519,10 @@ jobs:
   # about as long whatever the suite becomes. ci.json's `unit` takes `build` and
   # `run <part>`; with no argument it does everything on one machine (ADR-0061).
   #
-  # Caches, here and in `regression` and `e2e`: only main saves, because a pull
-  # request reads main's entries and no other pull request's; saved by each, they
-  # filled the 10 GB of a repository and evicted main's. The workspace's own
-  # output changes with each commit and is left out.
+  # Caches, here and in `regression` and `e2e`: read only. build-cache.yml writes
+  # them on main, because a pull request reads main's entries and no other pull
+  # request's; saved by each, they filled the 10 GB of a repository and evicted
+  # main's. The run after a merge may not write one.
   # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
   unit-build:
     needs: contract
@@ -568,23 +568,6 @@ jobs:
           # As long as GitHub starts a run again.
           # https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
           retention-days: 30
-
-      - name: Leave only the dependencies to save
-        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
-        run: |
-          cargo clean --workspace
-          rm -rf target/ci-unit target/*.profraw
-
-      - name: Save Cargo build cache
-        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
 
   unit-suite:
     needs: [contract, unit-build]
@@ -791,17 +774,6 @@ jobs:
           path: ${{ runner.temp }}/record.txt
           if-no-files-found: error
 
-      - name: Save Cargo build cache
-        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
-
   e2e:
     needs: contract
     if: >-
@@ -831,22 +803,6 @@ jobs:
         env:
           CI_COMMAND: ${{ needs.contract.outputs.e2e }}
         run: bash -eo pipefail -c "$CI_COMMAND"
-
-      - name: Leave only the dependencies to save
-        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
-        run: |
-          cargo clean --workspace --release
-
-      - name: Save Cargo build cache
-        if: github.event_name != 'pull_request' && hashFiles('Cargo.lock') != '' && steps.cargo_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
 
   # A bare runner (decision 6): the runner image plus the pinned CLI, nothing
   # else installed by the pipeline. CI_OS and CI_WORK are the contract's

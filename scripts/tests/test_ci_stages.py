@@ -75,6 +75,7 @@ REGRESSION = [
             "test_ci_job_retry.py",
             "test_tested_binary.py",
             "test_ci_unit.py",
+            "test_ci_build_cache.py",
             "test_proved_sources.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
@@ -98,7 +99,7 @@ REGRESSION = [
     "bash scripts/ci_rattle.sh",
     "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
     "scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
-    "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
+    "scripts/ci_cache.sh scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
     "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
     "scripts/admit_rattle_toolchain.sh",
     "cargo fmt --all --check [Z=]",
@@ -122,12 +123,12 @@ E2E = [
 ]
 
 
-def run_main(script, cwd=ROOT, **variables):
+def run_main(script, *arguments, cwd=ROOT, **variables):
     """`main` of a stage script, every tool recorded; returns the result and
     its list of calls."""
     environment = {**os.environ, **variables}
     result = subprocess.run(
-        ["bash", "-c", f'source "$1"; {RECORDER}\nmain', "probe", str(SCRIPTS / script)],
+        ["bash", "-c", f'source "$1"; {RECORDER}\nshift; main "$@"', "probe", str(SCRIPTS / script), *arguments],
         capture_output=True,
         text=True,
         cwd=cwd,
@@ -237,6 +238,16 @@ class E2eStageTests(unittest.TestCase):
                 result, calls = run_main("ci_e2e.sh", FAIL_ON=call)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(calls, E2E[: index + 1])
+
+    def test_compile_makes_the_calls_of_the_stage_that_compile_and_no_other(self):
+        # What the build cache of this job holds (test_ci_build_cache.py).
+        result, calls = run_main("ci_e2e.sh", "compile")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, [call for call in E2E if call.startswith(("cargo ", "sudo "))])
+
+    def test_an_unknown_argument_runs_nothing(self):
+        result, calls = run_main("ci_e2e.sh", "smoke")
+        self.assertEqual((result.returncode, calls), (2, []))
 
 
 class CodexValidatorFetchTests(unittest.TestCase):

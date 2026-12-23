@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # The `e2e` stage of ci.json: one release build, then everything that reads it.
+#
+#   ci_e2e.sh            the stage
+#   ci_e2e.sh compile    only what the stage compiles, for the build cache (ci_cache.sh)
+#
 # Clippy and the doctests run on the release profile after the build, so they
 # reuse what it compiled. The smokes and the Codex validators ran before only in
 # ci.yml, which did not gate the merge (ADR-0057).
@@ -42,14 +46,27 @@ codex_validators() {
     plugins/ai-architect-mcp-codebase/skills/validate-change-plan
 }
 
-main() {
-  build
-  smokes
-  codex_validators
+lints_and_doctests() {
   cargo clippy --release --locked --workspace --all-targets -- -D warnings
   # Doctests link the release library built above; none exist today, and one
   # added later runs here (llvm-cov in `unit` does not run doctests).
   cargo test --release --locked --doc
+}
+
+main() {
+  case "${1:-}" in
+    '')
+      build
+      smokes
+      codex_validators
+      lints_and_doctests
+      ;;
+    compile)
+      build
+      lints_and_doctests
+      ;;
+    *) echo "usage: ci_e2e.sh [compile]" >&2; return 2 ;;
+  esac
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

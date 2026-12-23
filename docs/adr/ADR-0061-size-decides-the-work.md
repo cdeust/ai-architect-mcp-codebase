@@ -153,10 +153,16 @@ So the cause is gone, and every build takes the published library again, whose v
    of a process.
 4. **The jobs that do not depend on each other start together.** `regression`, `e2e`, `environment` and `install` wait for
    `contract` only. `merge` waits for all of them, as before.
-5. **A cache is written by `main` and read by the pull requests.** GitHub lets a pull request read the caches of `main` and
-   of itself only; before, each wrote its own and no other could read it. A push to `main` writes it. The run that follows
-   a merge by the resolver is a `workflow_run`, which GitHub may let read the cache only (the source is in ADR-0062). Its
-   save is then a warning, and the jobs go on with the last cache a push wrote, or compile the dependencies again.
+5. **One workflow writes the build caches, on a schedule of `main`** (`build-cache.yml`), and the Pipeline only reads them.
+   GitHub lets a pull request read the caches of `main` and of itself only; before, each wrote its own and no other could
+   read it. The run that follows a merge by the resolver is a `workflow_run`, to which GitHub gives no write access to
+   the caches (the source is in ADR-0062), and such a merge starts no push run: with the resolver at work, nothing wrote
+   the cache of `main`. A schedule may write it. The run looks for the key of each job and ends when it is there. When it
+   is not, it starts from nothing, compiles what the job compiles (`scripts/ci_cache.sh`, the commands of the stage
+   itself), takes the output of this repository out and saves. So an entry holds the crates of one `Cargo.lock`. One that
+   grew from the entry before it, as those of the push runs did, kept every version it ever held. A test compares the
+   key, the paths, the system and the version of the action with those of the jobs that read. See "The interval of the
+   cache". The workflow has no `workflow_dispatch`: from another branch it would write entries that nobody reads.
 6. **A release takes the binary that `main` tested.** `scripts/tested_binary.py` takes the artifact of the Pipeline run of
    the tagged commit, when that run is of this repository, on `main`, and its `environment` job for this system
    succeeded. It compares the archive with the digest GitHub gives. The run is named in the summary of the release. When
@@ -179,12 +185,31 @@ So the cause is gone, and every build takes the published library again, whose v
 9. **No required check reads the output of a called workflow**, which GitHub drops when the called run ends cancelled. The
    one reusable workflow, called by `pipeline-after-merge.yml`, has no job after it.
 
+### The interval of the cache
+
+A key changes with `Cargo.lock` and with the files that configure the compiler (`rust-toolchain.toml`,
+`.cargo/config.toml`, `ci.json`). Between the change and the next run, each pull request compiles what the last entry of
+the same compiler lacks, or everything when the compiler changed.
+
+| Quantity | Value | Source |
+| --- | --- | --- |
+| Changes of a key, λ | 7 in 16 days, 3 of them of the compiler: 0.018 an hour | `git log origin/main` on those files, 8 to 23 December 2026 |
+| Runs of the Pipeline for pull requests, ρ | 123 in the same days: 0.32 an hour | GitHub's list of runs |
+| Compiled again by one such run, t | 7 min at most: `unit-build` 4, `e2e` 3 | "Results"; the Linux build of release v0.14.0 |
+| A run that finds the three keys, b | three machines for 20 s: 1 min | the checkout and one lookup |
+
+A run every T hours costs b/T, and the wait for an entry λρtT/2 on average. The sum is least at T = √(2b/λρt) = 7 hours.
+The schedule asks for 6, the nearest that divides a day. GitHub starts fewer runs than are asked for: every two hours
+asked for, it gave one every 7.7 hours in the median, which stays at that optimum. GitHub evicts an entry that nobody
+read for 7 days, 28 times the interval; the next run finds it missing and writes it.
+
 No check is dropped or weakened, and no limit was raised.
 
 ### What stays outside this repository's reach
 
 The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now differ
-from it, and a new rendering would undo points 3 to 6 until the template holds them.
+from it, and a new rendering would undo points 3 to 6 until the template holds them. `build-cache.yml` is a file of this
+repository.
 
 ## What was not chosen
 
@@ -242,8 +267,8 @@ the report read the five parts as one run with 94 % of the lines covered.
 ## What only a hosted run can prove
 
 - The published library of LadybugDB on `ubuntu-24.04-arm`: the experiment ran on x86-64.
-- The durations below, the reading of `main`'s cache by a pull request, whether the run after a merge may write it, the
-  promotion of a binary, and the new start of a job that had no machine.
+- The durations below, the reading by a pull request of a cache that the schedule wrote, the promotion of a binary, and
+  the new start of a job that had no machine.
 
 | Run | Measured before | Expected now | From which measured parts |
 | --- | --- | --- | --- |
