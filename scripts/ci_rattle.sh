@@ -13,6 +13,10 @@
 # Nothing but the files that `digest_inputs` reads can change that answer. A
 # green run on main leaves a record under their digest, and a run that finds one
 # doesn't prove them again.
+#
+# Each Python here is started with -I: without it the working directory, or the
+# folder of the program, comes before the standard library, and a file named
+# hashlib.py in a pull request would write the digest.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,7 +27,7 @@ source "$here/lib/pinned-fetch.sh"
 # `digest_inputs`: one SHA-256 of all that the answer of this script depends on,
 # with the name and the size of each file.
 digest_inputs() {
-  python3 - "$root" <<'PY'
+  python3 -I - "$root" <<'PY'
 import hashlib
 import pathlib
 import sys
@@ -145,9 +149,9 @@ main() {
   local system record
   root="$(dirname "$here")"
   # No record speaks for the server's copies, so this comes first.
-  python3 "$here/proved_sources.py" --check
+  python3 -I "$here/proved_sources.py" --check
   record="rattle-proof-$(digest_inputs)"
-  if python3 "$here/proof_record.py" "$record"; then
+  if python3 -I "$here/proof_record.py" "$record"; then
     echo "rattle: a run on main has proved these very files ($record)"
     return 0
   fi

@@ -17,9 +17,13 @@ import os
 import subprocess
 import sys
 from functools import cache
+from pathlib import Path
 
-from ci_decisions import decide
-from tested_binary import Gh, Record, gh_api, pages
+# ci_rattle.sh starts this with `python3 -I`, which looks for modules in no folder of the repository. This folder comes
+# last, so that none of its files stands for a module of Python.
+sys.path.append(str(Path(__file__).resolve().parent))
+from ci_decisions import decide  # noqa: E402
+from tested_binary import Gh, Record, gh_api, pages  # noqa: E402
 
 
 def counts(gh: Gh, actions: str, row: Record) -> bool:

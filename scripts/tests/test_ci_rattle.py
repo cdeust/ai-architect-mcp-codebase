@@ -185,6 +185,8 @@ class Played:
             ["bash", str(folder / "repository/scripts/ci_rattle.sh")],
             capture_output=True,
             text=True,
+            # As the stage starts it.
+            cwd=folder / "repository",
             env={
                 **inherited,
                 "PATH": f"{folder / 'bin'}:{os.environ['PATH']}",
@@ -339,6 +341,21 @@ class RecordTests(unittest.TestCase):
             records[name] = digest_of(files)
         self.assertEqual(records.pop("a file of the server"), records["nothing"])
         self.assertEqual(len(set(records.values())), len(changes) - 1)
+
+    def test_no_file_of_the_repository_stands_for_a_module_of_python(self):
+        # Beside `python3 -` and `python3 -c` the working directory comes first, beside a program its own folder.
+        names = ("hashlib", "json", "pathlib", "re", "subprocess", "zipfile")
+        planted = {f"{folder}{name}.py": "raise SystemExit('planted')" for folder in ("", "scripts/") for name in names}
+        self.assertEqual(digest_of(planted), digest_of({}))
+        for name, answers, said in (
+            ("everything is proved", {"artifacts": []}, "every program proved"),
+            ("main proved it", {"artifacts": [artifact(7)], "runs": {7: "push"}}, "has proved these very files"),
+        ):
+            with self.subTest(name):
+                played = Played(files=planted, **answers, **self.ON_GITHUB)
+                self.assertEqual(played.result.returncode, 0, played.result.stderr)
+                self.assertIn(said, played.result.stdout)
+                self.assertNotIn("planted", played.result.stderr)
 
     def test_only_a_run_on_main_uploads_the_record(self):
         for name in ("pipeline", "pipeline-post-merge"):

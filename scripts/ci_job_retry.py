@@ -50,8 +50,9 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-# job-retry.yml starts this with `python3 -I`, which looks for modules in no folder of the repository.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# job-retry.yml starts this with `python3 -I`, which looks for modules in no folder of the repository. This folder comes
+# last, so that none of its files stands for a module of Python.
+sys.path.append(str(Path(__file__).resolve().parent))
 from ci_decisions import decide  # noqa: E402
 
 Record = dict[str, Any]
