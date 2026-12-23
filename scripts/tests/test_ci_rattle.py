@@ -234,6 +234,7 @@ class ProofScriptTests(unittest.TestCase):
             "it names a file that is not there": ([*LISTED, "z"], "names z, which the commit doesn't have"),
             "it has another order": (LISTED[::-1], "has to be in order, with each path once"),
             "it is no list": ({}, "is not a list of paths"),
+            "it has nothing": ([], "is not a list of paths"),
         }
         for case, (body, message) in cases.items():
             with self.subTest(case):

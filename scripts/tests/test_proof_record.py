@@ -34,6 +34,7 @@ from played_proof import (  # noqa: E402
     write_repository,
 )
 import proof_inputs  # noqa: E402
+import proof_record  # noqa: E402
 
 SPARED = f"the run {RUN} of main has proved these very files"
 HOME = f"https://github.com/{REPOSITORY}"
@@ -274,7 +275,7 @@ class QuestionTests(unittest.TestCase):
                 "one that says other files": changed((*PREDICATE, "manifest"), files),
                 "another run": changed((*PREDICATE, "run"), RUN + 1),
                 "an attempt after the one that signed": changed((*PREDICATE, "attempt"), 2),
-                "no attempt": changed((*PREDICATE, "attempt"), 0),
+                "an attempt before the first": changed((*PREDICATE, "attempt"), 0),
                 "an attempt that is no number": changed((*PREDICATE, "attempt"), True),
                 "another job": changed((*PREDICATE, "job"), "unit"),
                 "another commit": changed((*PREDICATE, "commit"), "f" * 40),
@@ -289,7 +290,8 @@ class QuestionTests(unittest.TestCase):
         )
 
     def test_an_answer_that_is_none_spares_nothing(self):
-        self.assertEqual((self.ask([], ""), self.ask([], "lenient"), self.ask([of_main()], "text")), ("", "", ""))
+        self.assertEqual((self.ask([], ""), self.ask([], "lenient")), ("", ""))
+        self.assertEqual((self.ask([of_main()], "text"), self.ask([of_main()], "failed")), ("", ""))
         for records in (of_main(), [None], ["text"], [[]], [{"verificationResult": "text"}]):
             with self.subTest(records):
                 self.assertEqual(self.ask(records, "lenient"), "")
@@ -344,6 +346,11 @@ class ManifestTests(unittest.TestCase):
             found = re.findall(r'"((?:ci|gh|proof)_\w+\.py)"', (ROOT / "scripts" / name).read_text())
             self.assertTrue(found)
             self.assertLessEqual({f"scripts/{it}" for it in (*found, name)}, set(proof_inputs.FILES))
+        # The workflow that signs, the ones that it calls, and the table and the pins that the scripts read.
+        signer = proof_record.SIGNER.partition("@")[0]
+        called = set(re.findall(r"uses: \./(\S+)", (ROOT / signer).read_text()))
+        self.assertEqual(called, {proof_inputs.WORKFLOW})
+        self.assertLessEqual({signer, *called, CI_TABLE, proof_inputs.PINS}, set(proof_inputs.FILES))
 
 
 if __name__ == "__main__":

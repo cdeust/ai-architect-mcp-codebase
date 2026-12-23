@@ -123,7 +123,8 @@ case "$1" in -s) echo "${SYSTEM:-Linux}" ;; -m) echo "${MACHINE:-x86_64}" ;; esa
 """
 
 # What gh does with the records about a file, once their signatures are verified: it gives those of this kind, signed by
-# this identity on a runner of GitHub, and fails when it has none. GH=lenient gives them all.
+# this identity on a runner of GitHub, and fails when it has none. GH=lenient gives them all, and GH=failed says what it
+# has and fails.
 GH = f"""#!{sys.executable} -I
 import hashlib, json, os, sys
 said = sys.argv[1:]
@@ -152,6 +153,7 @@ for record in known:
 if not found:
     sys.exit("no attestation that matches")
 print(json.dumps(found))
+sys.exit(os.environ.get("GH") == "failed")
 """
 
 ZSTD = """#!/usr/bin/env bash
@@ -335,6 +337,8 @@ class PlayedJob:
         self.context |= {f"needs.proof.outputs.{name}": value for name, value in self.outputs.items()}
         if not self.holds(job["if"]):
             return
+        attempt = self.environment.get("SIGNING_ATTEMPT", "1")
+        self.environment = {**self.environment, "GITHUB_RUN_ATTEMPT": attempt}
         git(self.folder, "clone", "--quiet", "judged", "signing")
         for step in job["steps"]:
             self.play(step, self.folder / "signing")
@@ -346,7 +350,7 @@ class PlayedJob:
                 json.loads(predicate),
                 kind=given["predicate-type"],
                 commit=self.head,
-                attempt=int(self.environment.get("SIGNING_ATTEMPT", 1)),
+                attempt=int(attempt),
             )
 
     def filled(self, text):

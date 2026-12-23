@@ -160,9 +160,9 @@ class UnreadableTests(Resolved):
         for name, commits.kept in others.items():
             with self.subTest(name):
                 self.unread("GitHub names no commit for the proof of this run", commits)
-        for name, wrong in {"no path": {"path": None}, "a branch": {"sha": "main"}, "nothing": {"sha": None}}.items():
-            with self.subTest(name):
-                commits.kept = [{**row, **wrong}]
+        for wrong in ({**row, "path": None}, {**row, "sha": "main"}, {**row, "sha": None}, {"path": row["path"]}, None):
+            with self.subTest(wrong):
+                commits.kept = [wrong]
                 self.unread("", commits)
 
     def test_a_judged_commit_that_is_not_the_merge_of_the_tested_head(self):
