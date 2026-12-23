@@ -277,7 +277,7 @@ the report read the five parts as one run with 94 % of the lines covered.
 | Run | Measured before | Expected now | From which measured parts |
 | --- | --- | --- | --- |
 | Pipeline of a pull request | 15 to 60 min | 13 min | the longest of `unit` (build 5.7, a shard 4, report 1.5) and Windows (8.6 to 11.8), after `contract` |
-| The same, when an input of the proof changed (ADR-0062, ADR-0064) | the proof of one program, 12.5 min in each run | not known: about 45 min, estimated in ADR-0064 for a container that did other work too | the proof of twenty-six programs, which runs beside `unit` |
+| The same, when an input of the proof changed (ADR-0062, ADR-0064) | the proof of one program, 12.5 min in each run | not known: about 45 min, estimated in ADR-0064 for a container that did other work too | the proof of twenty-nine programs, which runs beside `unit` |
 | Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
 | Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
 | Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |

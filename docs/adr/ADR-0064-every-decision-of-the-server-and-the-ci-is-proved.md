@@ -21,7 +21,8 @@ ADR-0063, whose decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. There are nineteen new programs, two of them for ADR-0065 and one for ADR-0063, so twenty-nine in all.
+   method is that of ADR-0062. There are nineteen new programs, two of them for ADR-0065 and one for ADR-0063, so
+   twenty-nine in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
@@ -240,14 +241,14 @@ Putting a rule in a table asks for every combination. These had been left out, o
 
 Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
 
-**The proof.** `bazel build //...` proved the twenty-six programs, each table is what its program prints, byte for byte, and
-the checker refused the five weakened sets at each of the 87 places that they name. The theorem of each new program took 24
-to 50 s in the slowest of its builds. The sixteen programs took 14 min of one processor in all, so about 4 min of the four
-of a runner. A weakened set of all the programs took 3 to 5 min.
+**The proof.** `bazel build //...` proved the twenty-nine programs, each table is what its program prints, byte for byte,
+and the checker refused the five weakened sets at each of the 97 places that they name. The theorem of each new program took
+24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so about 4 min of
+the four of a runner. A weakened set of all the programs took 3 to 5 min.
 
-`scripts/ci_rattle.sh` did not run whole on the twenty-six: it proves Rattle's own libraries again, 29 min of the 32 that
+`scripts/ci_rattle.sh` did not run here with nothing kept: it proves Rattle's own libraries again, 29 min of the 32 that
 ADR-0062 measured, and this container has no disk left for a second build of them. From these parts the whole should take
-about 45 min here when nothing is kept. That is an estimate. The first run on `ubuntu-latest` will give the number.
+about 45 min here. That is an estimate. The first run on `ubuntu-latest` will give the number.
 
 **The answers.** The tests that say which merge is made, held or refused, which job starts again and which test runs on which
 machine expect what they expected before, except for the rules listed above. Some of them read the source of the resolver, or
