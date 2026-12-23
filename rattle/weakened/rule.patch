@@ -1,17 +1,32 @@
 Every program decides one case wrongly, and a level of a function never ends. The code is no longer what `specs` say.
 
+Refused: after_merge/src/main.rt
 Refused: change_scope/src/main.rt
 Refused: cloned/src/main.rt
 Refused: complexity/src/main.rt
 Refused: complexity/src/measures.rt
 Refused: dangling_reference/src/main.rt
 Refused: dead_symbol/src/main.rt
+Refused: dependency_update/src/main.rt
 Refused: doc_claims/src/counts.rt
+Refused: documentation_only/src/main.rt
 Refused: god_node/src/main.rt
+Refused: job_retry/src/main.rt
+Refused: main_evidence/src/main.rt
+Refused: merge_gate/src/main.rt
 Refused: new_cycle/src/main.rt
 Refused: security_gates/src/main.rt
+Refused: test_shards/src/main.rt
+Refused: tested_run/src/main.rt
 Refused: verify_verdict/src/main.rt
 
+--- a/after_merge/src/main.rt
++++ b/after_merge/src/main.rt
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+ {
+-    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
++    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
+ }
 --- a/change_scope/src/main.rt
 +++ b/change_scope/src/main.rt
 @@ -45,3 +45,3 @@ pub fn scope(it: Selectors) -> Scope
@@ -54,6 +69,12 @@ Refused: verify_verdict/src/main.rt
 -    if it.reachable || it.referenced {
 +    if it.reachable {
          return Life::Alive;
+--- a/dependency_update/src/main.rt
++++ b/dependency_update/src/main.rt
+@@ -143,3 +143,2 @@ pub fn change(it: Change) -> Risk
+         && it.some_file
+-        && !it.some_file_not_low
+     {
 --- a/doc_claims/src/counts.rt
 +++ b/doc_claims/src/counts.rt
 @@ -92,3 +92,3 @@ pub fn count(it: Total) -> Ruling
@@ -61,6 +82,13 @@ Refused: verify_verdict/src/main.rt
 -            return Ruling::Contradicted;
 +            return Ruling::BuildDependent;
          }
+--- a/documentation_only/src/main.rt
++++ b/documentation_only/src/main.rt
+@@ -67,3 +67,3 @@ pub fn path(it: Path) -> Kind
+ {
+-    if it.in_the_documentation && !it.some_part_not_portable {
++    if it.in_the_documentation {
+         Kind::Documentation
 --- a/god_node/src/main.rt
 +++ b/god_node/src/main.rt
 @@ -46,3 +46,3 @@ pub fn god_node(it: Symbol) -> Page
@@ -68,6 +96,27 @@ Refused: verify_verdict/src/main.rt
 -    if it.had_page { Page::Known } else { Page::New }
 +    if it.had_page { Page::Known } else { Page::Known }
  }
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -123,3 +123,3 @@ pub fn again(it: Evidence) -> Request
+     }
+-    if it.several_stopped && !it.some_broken {
++    if it.several_stopped {
+         Request::AllFailed
+--- a/main_evidence/src/main.rt
++++ b/main_evidence/src/main.rt
+@@ -73,3 +73,3 @@ pub fn proof(it: Proof) -> Weight
+ {
+-    if !it.expired && it.of_main && it.of_this_repository && (it.by_push || it.after_merge) {
++    if !it.expired && it.of_main && (it.by_push || it.after_merge) {
+         Weight::Counts
+--- a/merge_gate/src/main.rt
++++ b/merge_gate/src/main.rt
+@@ -204,3 +204,3 @@ pub fn thread(it: Thread) -> Weight
+ {
+-    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
++    if !it.resolved && (it.by_owner || it.by_member) {
+         Weight::Counts
 --- a/new_cycle/src/main.rt
 +++ b/new_cycle/src/main.rt
 @@ -65,3 +65,3 @@ pub fn edge(it: Ends) -> Direction
@@ -81,6 +130,20 @@ Refused: verify_verdict/src/main.rt
      }
 -    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
 +    if it.marked_unsafe { Finding::Warning } else { Finding::Nothing }
+ }
+--- a/test_shards/src/main.rt
++++ b/test_shards/src/main.rt
+@@ -58,3 +58,3 @@ pub fn placed(it: Place) -> Standing
+ {
+-    if it.listed && !it.placed_before { Standing::InPlace } else { Standing::Misplaced }
++    if it.listed { Standing::InPlace } else { Standing::Misplaced }
+ }
+--- a/tested_run/src/main.rt
++++ b/tested_run/src/main.rt
+@@ -73,3 +73,3 @@ pub fn run(it: Run) -> Step
+     }
+-    if it.outside_main { Step::Pass } else { Step::OtherBranch }
++    if it.outside_main { Step::Pass } else { Step::Pass }
  }
 --- a/verify_verdict/src/main.rt
 +++ b/verify_verdict/src/main.rt

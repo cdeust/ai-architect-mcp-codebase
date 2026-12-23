@@ -19,11 +19,17 @@ import re
 import sys
 from urllib.parse import quote
 
+from ci_decisions import decide
 from ci_github import PostMergeError, full_sha
-from ci_merge_policy import _is_low_risk, _no_open_thread
+from ci_merge_policy import _is_low_risk, _no_open_thread, is_dependabot
 from ci_resolver import _open_for_merge, _pr_identity, _pull_request, _source_run, run
 
-DEPENDABOT = ("dependabot[bot]", "Bot")
+# Why nothing is reviewed, by what the table says; a merge that a step stops says why itself.
+NO_REVIEW = {
+    "not_dependabot": "not a pull request of Dependabot",
+    "already_merged": "already merged",
+    "low_risk": "a low-risk dependency update needs no review",
+}
 # A line that the diff adds and that pins an action to a commit, with the version that its comment names.
 PIN = re.compile(
     r"^\+\s*(?:-\s+)?uses:\s*[\"']?([\w.-]+/[\w.-]+)(?:/[\w./-]+)?@([0-9a-f]{40})[\"']?\s*#\s*(\S+)", re.M
@@ -34,28 +40,42 @@ def admit(event, repository, api):
     """What to review, or why nothing is; a reason that holds the merge anyway costs no review."""
     source = _source_run(event, repository, api)
     number, pr = _pull_request(source, repository, api)
-    user = pr.get("user") or {}
-    if (user.get("login"), user.get("type")) != DEPENDABOT:
-        return {"reason": "not a pull request of Dependabot"}
-    if pr.get("merged") is True:
-        return {"reason": "already merged"}
-    _open_for_merge(pr)
-    if _is_low_risk(pr, repository, api):
-        return {"reason": "a low-risk dependency update needs no review"}
-    _no_open_thread(number, repository, api)
-    return {"head": source["head_sha"], "pr_number": number, "reason": "the merge lacks its review"}
+    stops = {}
+
+    def passes(name, step):
+        """Whether the step of the merge passes; what stops it is kept, and said if the table answers so."""
+        try:
+            step()
+        except PostMergeError as exc:
+            stops[name] = exc
+        return name not in stops
+
+    answer = decide(
+        "dependency_update",
+        "admission",
+        by_dependabot=is_dependabot(pr),
+        already_merged=pr.get("merged") is True,
+        may_merge=lambda: passes("held", lambda: _open_for_merge(pr)),
+        low_risk=lambda: _is_low_risk(pr, repository, api),
+        settled=lambda: passes("open_thread", lambda: _no_open_thread(number, repository, api)),
+    )
+    if answer in stops:
+        raise stops[answer]
+    if answer == "review":
+        return {"head": source["head_sha"], "pr_number": number, "reason": "the merge lacks its review"}
+    return {"reason": NO_REVIEW[answer]}
 
 
 def pins(diff, api):
     """One line for each action that the diff pins: whether the version it names is the commit it runs."""
     for action, commit, version in sorted(set(PIN.findall(diff))):
+        named, why = None, ""
         try:
             named = full_sha(api.request("GET", f"/repos/{action}/commits/{quote(version, safe='')}").get("sha"))
         except PostMergeError as exc:
-            yield f"UNKNOWN  {action}@{commit} # {version}: {exc}"
-            continue
-        verdict = "SAME     " if named == commit else "DIFFERENT"
-        yield f"{verdict} {action}@{commit} # {version}: {version} is commit {named}"
+            why = str(exc)
+        answer = decide("dependency_update", "pin", answered=named is not None, same_commit=named == commit)
+        yield f"{answer.upper():9} {action}@{commit} # {version}: {why or f'{version} is commit {named}'}"
 
 
 def write_input(repository, api, directory):

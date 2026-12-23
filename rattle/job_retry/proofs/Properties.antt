@@ -1,0 +1,163 @@
+-- What is asked of GitHub, for a run of any number of jobs. The build fails if an edit breaks one.
+
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌<◌
+from Rattle.job_retry.specs use
+    Ended, Ends, again, evidence_of, finds, is_awaited, is_broken, is_stopped, named, request
+from Rattle.job_retry.types use
+    AllFailed, Evidence, Job, Nothing, OneJob, Person, Request, Run
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts, some_row_is_found
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- What a request says
+
+abbrev pub starts : Request → Bool
+starts Nothing = false
+starts Person = false
+starts AllFailed = true
+starts OneJob = true
+
+-- Something is started only if somebody waits for the run, a job of it is stopped, and GitHub
+-- still runs it.
+starts_only_if : (waits : Bool) (it : Evidence)
+    → starts (cond waits (again it) Nothing) ≡ true
+    → (waits ≡ true) × (it.some_stopped ≡ true) × (it.too_old ≡ false)
+      × (it.no_attempt_left ≡ false)
+starts_only_if waits it is = grind_qf
+
+all_only_if : (waits : Bool) (it : Evidence)
+    → cond waits (again it) Nothing ≡ AllFailed
+    → it.some_broken ≡ false
+all_only_if waits it is = grind_qf
+
+nothing_only_if : (it : Evidence) → again it ≡ Nothing → it.some_stopped ≡ false
+nothing_only_if it is = grind_qf
+
+person_only_if : (waits : Bool) (it : Evidence)
+    → cond waits (again it) Nothing ≡ Person
+    → (it.some_stopped ≡ true) × (cond it.too_old true it.no_attempt_left ≡ true)
+person_only_if waits it is = grind_qf
+
+within : (ends : Ends) (it : Ended)
+    → (evidence_of ends it).too_old ≡ false
+    → (evidence_of ends it).no_attempt_left ≡ false
+    → (it.age < ends.age) × (it.attempts ≤ ends.reruns)
+within ends it young left = grind_qf
+
+-- ---- What one job is
+
+pub a_stopped_job_ran_nowhere : (it : Job)
+    → is_stopped it ≡ true
+    → (it.cancelled ≡ true) × (it.has_no_runner ≡ true) × (it.has_no_step ≡ true)
+      × (it.no_machine ≡ true) × (it.succeeded ≡ false) × (it.failed ≡ false)
+a_stopped_job_ran_nowhere it is = grind_qf
+
+-- What is neither broken, stopped nor done failed for the jobs it waits for.
+pub any_other_job_waited : (it : Job)
+    → is_broken it ≡ false
+    → is_stopped it ≡ false
+    → it.succeeded ≡ false
+    → (it.failed ≡ true) × (it.only_waited ≡ true)
+any_other_job_waited it whole ran is = grind_qf
+
+-- ---- The run
+
+-- A request starts something only for a run that somebody waits for, that GitHub still runs, and
+-- that has a job which no machine ran.
+pub started_run_is_open : (ends : Ends) (it : Ended)
+    → starts (request ends it) ≡ true
+    → (is_awaited it.run ≡ true) × (it.age < ends.age) × (it.attempts ≤ ends.reruns)
+      × (one : Job) × Among one it.jobs × (is_stopped one ≡ true)
+started_run_is_open ends it is =
+    let (waits, stopped, young, left) =
+      starts_only_if (is_awaited it.run) (evidence_of ends it) is in
+    let (in_time, in_number) = within ends it young left in
+    let one = found_is_some_row is_stopped it.jobs stopped in
+    (waits, in_time, in_number, one.0, one.1, one.2)
+
+-- The request for every failed job starts none that failed by itself: each is stopped, or waited
+-- for those that are.
+pub all_failed_are_stopped_or_waited : (ends : Ends) (it : Ended) (one : Job)
+    → request ends it ≡ AllFailed
+    → Among one it.jobs
+    → is_broken one ≡ false
+all_failed_are_stopped_or_waited ends it one is among =
+    none_counts is_broken it.jobs one
+      (all_only_if (is_awaited it.run) (evidence_of ends it) is) among
+
+others_hold_it : (first : Job) (later : List Job)
+    → is_stopped first ≡ false
+    → finds is_stopped (first ∷ later) ≡ true
+    → finds is_stopped later ≡ true
+others_hold_it first later quiet found =
+    let one = found_is_some_row is_stopped (first ∷ later) found in
+    by_place one.0 one.1 one.2 where
+  by_place : (one : Job)
+      → Among one (first ∷ later)
+      → is_stopped one ≡ true
+      → finds is_stopped later ≡ true
+  by_place one (inl is) counts =
+      absurd (false≢true (sym quiet ∙ sym (ap is_stopped is) ∙ counts))
+  by_place one (inr among) counts = some_row_is_found is_stopped later one among counts
+
+-- A request for one job names one, and no machine ran that one.
+named_if_found : (jobs : List Job)
+    → finds is_stopped jobs ≡ true
+    → (one : Job) × (named jobs ≡ some one) × Among one jobs × (is_stopped one ≡ true)
+named_if_found [] is = absurd grind_qf
+named_if_found (first ∷ later) is =
+    by_first (is_stopped first) refl is (named_if_found later) where
+  by_first : (this : Bool)
+      → is_stopped first ≡ this
+      → finds is_stopped (first ∷ later) ≡ true
+      → (finds is_stopped later ≡ true
+        → (one : Job) × (named later ≡ some one) × Among one later × (is_stopped one ≡ true))
+      → (one : Job) × (named (first ∷ later) ≡ some one) × Among one (first ∷ later)
+        × (is_stopped one ≡ true)
+  by_first true counts _ _ =
+      (first, ap (λ this. cond this (some first) (named later)) counts, inl refl, counts)
+  by_first false counts found rest =
+      let one = rest (others_hold_it first later counts found) in
+      (one.0, ap (λ this. cond this (some first) (named later)) counts ∙ one.1, inr one.2, one.3)
+
+pub one_job_had_no_machine : (ends : Ends) (it : Ended)
+    → request ends it ≡ OneJob
+    → (one : Job) × (named it.jobs ≡ some one) × Among one it.jobs × (is_stopped one ≡ true)
+one_job_had_no_machine ends it is =
+    named_if_found it.jobs
+      (starts_only_if (is_awaited it.run) (evidence_of ends it) (ap starts is)).1
+
+-- No stopped job is forgotten: if nothing is asked for a run that somebody waits for, there is none.
+pub nothing_is_forgotten : (ends : Ends) (it : Ended) (one : Job)
+    → is_awaited it.run ≡ true
+    → request ends it ≡ Nothing
+    → Among one it.jobs
+    → is_stopped one ≡ false
+nothing_is_forgotten ends it one waits is among =
+    none_counts is_stopped it.jobs one
+      (nothing_only_if (evidence_of ends it)
+        (sym (ap (λ this. cond this (again (evidence_of ends it)) Nothing) waits) ∙ is)) among
+
+-- A person is asked only for a run that has a stopped job and that GitHub runs no more.
+pub a_person_is_asked_at_the_end : (ends : Ends) (it : Ended)
+    → request ends it ≡ Person
+    → ((one : Job) × Among one it.jobs × (is_stopped one ≡ true))
+      × (cond (evidence_of ends it).too_old true (evidence_of ends it).no_attempt_left ≡ true)
+a_person_is_asked_at_the_end ends it is =
+    let (stopped, ended) = person_only_if (is_awaited it.run) (evidence_of ends it) is in
+    (found_is_some_row is_stopped it.jobs stopped, ended)
+
+-- ---- Whether somebody waits
+
+pub nobody_waits_twice : (it : Run) → it.swept_before ≡ true → is_awaited it ≡ false
+nobody_waits_twice it swept = grind_qf
+
+pub nobody_waits_for_a_closed_pull : (it : Run)
+    → it.of_pull_request ≡ true
+    → it.on_open_pull ≡ false
+    → is_awaited it ≡ false
+nobody_waits_for_a_closed_pull it is closed = grind_qf

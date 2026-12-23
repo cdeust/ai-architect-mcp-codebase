@@ -1,0 +1,270 @@
+//! Whether the shares of the machines are the tests of the workspace, each exactly once, and
+//! whether all of them ran.
+//!
+//! `scripts/unit_shards.py` shares the tests out, by a rule that nothing here proves. It then
+//! checks the shares it got: `placed` for each test of each share, and `shares` for all of them.
+//! That is a certificate (McConnell, Mehlhorn, Näher, Schweitzer, "Certifying algorithms", Computer
+//! Science Review 5(2), 2011, doi:10.1016/j.cosrev.2010.09.009): whatever the rule did, shares that
+//! pass are right. `logs` then asks each machine for the results of its share.
+//!
+//! `proofs/Certificate.antt` says what a check that passes means, for any number of tests and of
+//! machines. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/test_shards.tsv` is that output, and the script reads each decision from
+//! there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether a test of a share is where it belongs.
+#[derive(Clone, Copy)]
+pub enum Standing {
+    InPlace,
+    Misplaced,
+}
+
+/// What the shares are: the first thing that is wrong, or the whole suite.
+#[derive(Clone, Copy)]
+pub enum Outcome {
+    NoShard,
+    TooManyShards,
+    SomeMisplaced,
+    LeftOut,
+    Overfull,
+    Whole,
+}
+
+/// What the logs of the machines are.
+#[derive(Clone, Copy)]
+pub enum Results {
+    LogMissing,
+    /// A log has not one result for each test of its share.
+    Short,
+    Complete,
+}
+
+/// One test of one share, the shares being read one after the other.
+#[derive(Clone, Copy)]
+pub struct Place {
+    /// It is a test of the workspace.
+    listed: bool,
+    /// It was read before, in this share or in another.
+    placed_before: bool,
+}
+
+#[total]
+pub fn placed(it: Place) -> Standing
+    ensures { result ≡ specs.placed it }
+{
+    if it.listed && !it.placed_before { Standing::InPlace } else { Standing::Misplaced }
+}
+
+/// What the check of all the shares found.
+#[derive(Clone, Copy)]
+pub struct Evidence {
+    no_shard: bool,
+    /// There are more shares than jobs that one matrix starts.
+    too_many_shards: bool,
+    some_misplaced: bool,
+    /// Some test of the workspace is in no share.
+    left_out: bool,
+    /// One matrix starts more jobs than there are shares.
+    room_for_another: bool,
+    /// Some share has more tests than a machine is to run.
+    some_overfull: bool,
+}
+
+#[total]
+pub fn shares(it: Evidence) -> Outcome
+    ensures { result ≡ specs.shares it }
+{
+    if it.no_shard {
+        return Outcome::NoShard;
+    }
+    if it.too_many_shards {
+        return Outcome::TooManyShards;
+    }
+    if it.some_misplaced {
+        return Outcome::SomeMisplaced;
+    }
+    if it.left_out {
+        return Outcome::LeftOut;
+    }
+    if it.room_for_another && it.some_overfull {
+        Outcome::Overfull
+    } else {
+        Outcome::Whole
+    }
+}
+
+/// What the machines left.
+#[derive(Clone, Copy)]
+pub struct Logs {
+    /// There are as many logs as shares.
+    one_each: bool,
+    some_short: bool,
+}
+
+#[total]
+pub fn logs(it: Logs) -> Results
+    ensures { result ≡ specs.logs it }
+{
+    if !it.one_each {
+        return Results::LogMissing;
+    }
+    if it.some_short { Results::Short } else { Results::Complete }
+}
+
+#[total]
+fn standing_name(it: Standing) -> &'static str
+    ensures { result.now ≡ specs.standing_name it }
+{
+    match it {
+        Standing::InPlace => "in_place",
+        Standing::Misplaced => "misplaced",
+    }
+}
+
+#[total]
+fn outcome_name(it: Outcome) -> &'static str
+    ensures { result.now ≡ specs.outcome_name it }
+{
+    match it {
+        Outcome::NoShard => "no_shard",
+        Outcome::TooManyShards => "too_many_shards",
+        Outcome::SomeMisplaced => "some_misplaced",
+        Outcome::LeftOut => "left_out",
+        Outcome::Overfull => "overfull",
+        Outcome::Whole => "whole",
+    }
+}
+
+#[total]
+fn results_name(it: Results) -> &'static str
+    ensures { result.now ≡ specs.results_name it }
+{
+    match it {
+        Results::LogMissing => "log_missing",
+        Results::Short => "short",
+        Results::Complete => "complete",
+    }
+}
+
+struct PlacedTable;
+
+impl Decision for PlacedTable {
+    ghost name = { specs.placed_section.name };
+    ghost title = { specs.placed_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.placed_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "placed\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "listed\tplaced_before\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        standing_name(placed(Place {
+            listed: cells[0],
+            placed_before: cells[1],
+        }))
+    }
+}
+
+struct SharesTable;
+
+impl Decision for SharesTable {
+    ghost name = { specs.shares_section.name };
+    ghost title = { specs.shares_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.shares_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "shares\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "no_shard\ttoo_many_shards\tsome_misplaced\tleft_out\troom_for_another\tsome_overfull\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        outcome_name(shares(Evidence {
+            no_shard: cells[0],
+            too_many_shards: cells[1],
+            some_misplaced: cells[2],
+            left_out: cells[3],
+            room_for_another: cells[4],
+            some_overfull: cells[5],
+        }))
+    }
+}
+
+struct LogsTable;
+
+impl Decision for LogsTable {
+    ghost name = { specs.logs_section.name };
+    ghost title = { specs.logs_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.logs_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "logs\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "one_each\tsome_short\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        results_name(logs(Logs {
+            one_each: cells[0],
+            some_short: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<PlacedTable>(&mut text);
+    push_table::<SharesTable>(&mut text);
+    push_table::<LogsTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

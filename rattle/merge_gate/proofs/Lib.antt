@@ -1,0 +1,23 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Guarantee
+mod Properties
+mod Reading
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.merge_gate.crate.needs use main-returns-goal
+from Rattle.merge_gate.specs use Exits, table
+from std.List use append-nil, append_assoc
+from std.Path use subst, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known _ ends =
+    let is : known.deref.result.now ≡ table = known.deref.ensures.value ∙ known.table.ensures.value in
+    rw (only_own ends) (record {
+      plain = tt;
+      io = subst (λ it. Exits it known.print.result known.print.io) is known.print.ensures.io;
+    })

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Proves the programs of rattle/ again and compares what they print with the
-# tables the server reads, src/decisions/*.tsv (ADR-0059, ADR-0062). The
-# `regression` stage runs this.
+# tables that the server reads, src/decisions/*.tsv, and with those that the
+# scripts of the CI read, scripts/decisions/*.tsv (ADR-0059, ADR-0062,
+# ADR-0064). The `regression` stage runs this.
 #
 # A table is accepted only when the theorems are proved in this run and the
 # program of its name prints the committed file byte for byte. The loops that the
@@ -28,7 +29,9 @@ import pathlib
 import sys
 
 root = pathlib.Path(sys.argv[1])
-found = [*(root / "rattle").rglob("*"), *(root / "src/decisions").glob("*.tsv")]
+found = [*(root / "rattle").rglob("*")]
+for tables in ("src/decisions", "scripts/decisions"):
+    found += (root / tables).glob("*.tsv")
 found += [root / "scripts" / name for name in ("ci_rattle.sh", "lib/pinned-fetch.sh", "rattle-tools.json")]
 digest = hashlib.sha256()
 for name, path in sorted((path.relative_to(root).as_posix(), path) for path in found):
@@ -38,27 +41,6 @@ for name, path in sorted((path.relative_to(root).as_posix(), path) for path in f
         digest.update(f"{name}\0{len(body)}\0".encode() + body)
 print(digest.hexdigest())
 PY
-}
-
-# `is_recorded <record>`: whether a run on main has left it. A pull request can
-# leave an artifact of the same name, so that the run counts and not the name. It
-# is one of this repository's main, and not of a fork that has a main as well; and
-# not one of a pull request from main, which runs what the other branch holds.
-is_recorded() {
-  local record="$1" api run runs event
-  [[ -n "${GITHUB_REPOSITORY:-}" ]] || return 1
-  api="repos/$GITHUB_REPOSITORY/actions"
-  if ! runs="$(gh api "$api/artifacts?name=$record" --jq '.artifacts[]
-      | select(.expired == false) | .workflow_run
-      | select(.head_branch == "main" and .head_repository_id == .repository_id) | .id')"; then
-    echo "rattle: GitHub doesn't say whether $record is there, so everything is proved" >&2
-    return 1
-  fi
-  for run in $runs; do
-    event="$(gh api "$api/runs/$run" --jq .event)" || continue
-    case "$event" in push | workflow_run) return 0 ;; esac
-  done
-  return 1
 }
 
 # `leave_record <record>`: what the workflow uploads if this run is on main.
@@ -98,21 +80,22 @@ prove() {
     --noshow_progress --sandbox_default_allow_network=false --lockfile_mode=error "$@"
 }
 
-# `compare_tables`: what each proved program prints is the committed table of its
-# name, and there is no table that no program prints.
+# `compare_tables`: what each proved program prints is the one committed table of
+# its name, and there is no table that no program prints.
 compare_tables() {
   local source table name programs tables
   programs="$(for source in */src/main.rt; do echo "${source%%/*}"; done | sort)"
-  tables="$(for table in "$root"/src/decisions/*.tsv; do basename "$table" .tsv; done | sort)"
+  tables="$(for table in "$root"/{src,scripts}/decisions/*.tsv; do basename "$table" .tsv; done | sort)"
   if [[ "$programs" != "$tables" ]]; then
-    printf 'The programs of rattle/ are\n%s\nand the tables of src/decisions/ are\n%s\n' \
+    printf 'The programs of rattle/ are\n%s\nand the tables of src/decisions/ and scripts/decisions/ are\n%s\n' \
       "$programs" "$tables" >&2
     return 1
   fi
-  for name in $programs; do
+  for table in "$root"/{src,scripts}/decisions/*.tsv; do
+    name="$(basename "$table" .tsv)"
     "bazel-bin/$name/$name" >"$scratch/printed"
-    if ! cmp "$scratch/printed" "$root/src/decisions/$name.tsv"; then
-      echo "src/decisions/$name.tsv is not what rattle/$name prints: commit its output" >&2
+    if ! cmp "$scratch/printed" "$table"; then
+      echo "${table#"$root"/} is not what rattle/$name prints: commit its output" >&2
       return 1
     fi
   done
@@ -164,7 +147,7 @@ main() {
   # No record speaks for the server's copies, so this comes first.
   python3 "$here/proved_sources.py" --check
   record="rattle-proof-$(digest_inputs)"
-  if is_recorded "$record"; then
+  if python3 "$here/proof_record.py" "$record"; then
     echo "rattle: a run on main has proved these very files ($record)"
     return 0
   fi

@@ -1,0 +1,119 @@
+-- What merges, whatever the number of runs, of comments and of threads. The build fails if an edit of `specs`
+-- breaks one.
+
+from Rattle.merge_gate.specs use
+    Candidate, comment, finds, is_a_verdict, is_open_thread, is_reviewed, merges, needs,
+    own_review, passes, posted_of, posted_review, readiness, review_of, review_run,
+    findings_of, thread, waits
+from Rattle.merge_gate.types use
+    Comment, Counts, OwnReview, PostedReview, Readiness, ReviewRun, Thread
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+parts : (it : Candidate)
+    → merges it ≡ true
+    → (passes (readiness it.readiness) ≡ true) × (passes (review_of it) ≡ true)
+      × (finds is_open_thread it.threads ≡ false)
+parts it is = grind_qf
+
+free : (it : Readiness)
+    → passes (readiness it) ≡ true
+    → (it.is_open ≡ true) × (it.ready ≡ true) × (it.title_holds ≡ false) × (it.label_holds ≡ false)
+free it is = grind_qf
+
+pub nobody_holds_it : (it : Candidate)
+    → merges it ≡ true
+    → (it.readiness.is_open ≡ true) × (it.readiness.ready ≡ true)
+      × (it.readiness.title_holds ≡ false) × (it.readiness.label_holds ≡ false)
+nobody_holds_it it is = free it.readiness (parts it is).0
+
+of_the_people : (it : Thread)
+    → is_open_thread it ≡ false
+    → (it.by_owner ≡ true) ⊎ (it.by_member ≡ true) ⊎ (it.by_collaborator ≡ true)
+    → it.resolved ≡ true
+of_the_people it is by = grind_qf
+
+-- Each thread that one of the people of the repository opened is resolved.
+pub every_finding_is_settled : (it : Candidate) (one : Thread)
+    → merges it ≡ true
+    → Among one it.threads
+    → (one.by_owner ≡ true) ⊎ (one.by_member ≡ true) ⊎ (one.by_collaborator ≡ true)
+    → one.resolved ≡ true
+every_finding_is_settled it one is among =
+    of_the_people one (none_counts is_open_thread it.threads one (parts it is).2 among)
+
+of_a_stranger : (it : Thread)
+    → is_open_thread it ≡ true
+    → (it.by_owner ≡ true) ⊎ (it.by_member ≡ true) ⊎ (it.by_collaborator ≡ true)
+of_a_stranger it is = grind_qf
+
+-- Nobody else can hold a merge by opening one.
+pub stranger_holds_nothing : (it : Candidate)
+    → finds is_open_thread it.threads ≡ true
+    → (one : Thread) × Among one it.threads
+      × ((one.by_owner ≡ true) ⊎ (one.by_member ≡ true) ⊎ (one.by_collaborator ≡ true))
+stranger_holds_nothing it is =
+    let one = found_is_some_row is_open_thread it.threads is in
+    (one.0, one.1, of_a_stranger one.0 one.2)
+
+-- ---- What was reviewed
+
+pub own_approval : (it : OwnReview)
+    → passes (own_review it) ≡ true
+    → (it.same_head ≡ true) × (it.given ≡ true) × (it.approves ≡ true)
+own_approval it is = grind_qf
+
+pub posted_approval : (it : PostedReview)
+    → passes (posted_review it) ≡ true
+    → (it.some_review ≡ true) × (it.some_verdict ≡ true) × (it.latest_approves ≡ true)
+posted_approval it is = grind_qf
+
+approved : (it : Candidate)
+    → passes (review_of it) ≡ true
+    → (it.change.low_risk ≡ true) ⊎ (passes (own_review it.own) ≡ true)
+      ⊎ (passes (posted_review (posted_of it)) ≡ true)
+approved it is = grind_qf
+
+-- What merges without a low risk was approved, by the review of this run or by one that a comment gives.
+pub merged_was_approved : (it : Candidate)
+    → merges it ≡ true
+    → (it.change.low_risk ≡ true) ⊎ (passes (own_review it.own) ≡ true)
+      ⊎ (passes (posted_review (posted_of it)) ≡ true)
+merged_was_approved it is = approved it (parts it is).1
+
+counted_run : (it : ReviewRun)
+    → is_reviewed it ≡ true
+    → (it.same_head ≡ true) × (it.succeeded ≡ true) × (it.reviewed ≡ true)
+counted_run it is = grind_qf
+
+counted_comment : (it : Comment)
+    → is_a_verdict it ≡ true
+    → (it.by_claude ≡ true) × (it.by_a_bot ≡ true) × (it.of_a_review ≡ true)
+      × (it.has_a_verdict ≡ true)
+counted_comment it is = grind_qf
+
+-- A posted approval has a review that ran on this head,
+pub approval_read_this_head : (it : Candidate)
+    → passes (posted_review (posted_of it)) ≡ true
+    → (one : ReviewRun) × Among one it.reviews × (one.same_head ≡ true) × (one.reviewed ≡ true)
+approval_read_this_head it is =
+    let one = found_is_some_row is_reviewed it.reviews (posted_approval (posted_of it) is).0 in
+    let (same_head, _, reviewed) = counted_run one.0 one.2 in
+    (one.0, one.1, same_head, reviewed)
+
+-- and a comment of Claude's own account that links such a run.
+pub approval_is_claudes : (it : Candidate)
+    → passes (posted_review (posted_of it)) ≡ true
+    → (one : Comment) × Among one it.comments × (one.by_claude ≡ true) × (one.by_a_bot ≡ true)
+      × (one.of_a_review ≡ true)
+approval_is_claudes it is =
+    let one = found_is_some_row is_a_verdict it.comments (posted_approval (posted_of it) is).1 in
+    let (claude, bot, linked, _) = counted_comment one.0 one.2 in
+    (one.0, one.1, claude, bot, linked)
+
+-- A part that is missing never merges.
+pub waiting_does_not_merge : (it : Candidate) → waits (review_of it) ≡ true → merges it ≡ false
+waiting_does_not_merge it is = grind_qf

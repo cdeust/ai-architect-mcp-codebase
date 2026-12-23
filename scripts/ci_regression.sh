@@ -15,6 +15,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_resolver_closes_issues.py
   python3 -m unittest discover -s scripts/tests -p test_ci_held_merge_is_not_a_failure.py
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
   python3 -m unittest discover -s scripts/tests -p test_no_main_comparison_guard.py
   python3 -m unittest discover -s scripts/tests -p test_check_index_cost.py
@@ -22,6 +23,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
+  python3 -m unittest discover -s scripts/tests -p test_rattle_toolchain.py
   python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
   python3 -m unittest discover -s scripts/tests -p test_tested_binary.py
   python3 -m unittest discover -s scripts/tests -p test_ci_unit.py

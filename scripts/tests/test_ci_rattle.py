@@ -21,7 +21,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 COMMIT = "a" * 40
-PROGRAMS = ("alpha", "beta")
+# Two programs: the server reads the table of one, and the script that of the other, when it looks for an earlier proof.
+PROGRAMS = ("alpha", "main_evidence")
+SERVER_TABLE, CI_TABLE = "src/decisions/alpha.tsv", "scripts/decisions/main_evidence.tsv"
+TABLES = {SERVER_TABLE: "the table", CI_TABLE: (SCRIPTS / "decisions/main_evidence.tsv").read_text()}
 # The files of scripts/proved_sources.py: what is proved, and the copy that the server compiles.
 LOOP, LOOP_COPY = "rattle/row_rules/src/lib.rt", "src/decisions/rows.rs"
 SUMS, SUMS_COPY = "rattle/complexity/src/measures.rt", "src/decisions/complexity/measures.rs"
@@ -41,16 +44,18 @@ refuse() {
 }
 if grep -q wrong */src/main.rt; then
   case "${WEAKENED:-refused}" in
-    refused) refuse alpha beta ;;
+    refused) refuse alpha main_evidence ;;
     partly) refuse alpha ;;
     accepted) exit 0 ;;
     crashes) echo "error: no space left on device" >&2; exit 1 ;;
   esac
 fi
 if [ "${PROOF:-holds}" = fails ]; then refuse alpha; fi
-for name in alpha beta; do
+for name in alpha main_evidence; do
   mkdir -p "bazel-bin/$name"
-  printf '#!/bin/sh\\nprintf "%s"\\n' "${PRINTS:-the table}" > "bazel-bin/$name/$name"
+  cp "$BODIES/$name.tsv" "bazel-bin/$name.tsv"
+  if [ "$name" = alpha ] && [ -n "${PRINTS:-}" ]; then echo "$PRINTS" > "bazel-bin/$name.tsv"; fi
+  printf '#!/bin/sh\\ncat bazel-bin/%s.tsv\\n' "$name" > "bazel-bin/$name/$name"
   chmod +x "bazel-bin/$name/$name"
 done
 """
@@ -58,15 +63,15 @@ done
 WEAKENING = """Every program is wrong.
 
 Refused: alpha/src/main.rt
-Refused: beta/src/main.rt
+Refused: main_evidence/src/main.rt
 
 --- a/alpha/src/main.rt
 +++ b/alpha/src/main.rt
 @@ -1 +1 @@
 -right
 +wrong
---- a/beta/src/main.rt
-+++ b/beta/src/main.rt
+--- a/main_evidence/src/main.rt
++++ b/main_evidence/src/main.rt
 @@ -1 +1 @@
 -right
 +wrong
@@ -87,15 +92,15 @@ UNAME = """#!/usr/bin/env bash
 case "$1" in -s) echo "${SYSTEM:-Linux}" ;; -m) echo "${MACHINE:-x86_64}" ;; esac
 """
 
-# GitHub's answers are files, so that the script's own filter reads them.
+# GitHub's answers are files, a page of the list for each.
 GH = """#!/usr/bin/env bash
-printf 'gh %s %s\\n' "$1" "$2" >> "$TOOL_LOG"
-[ "$1 $3" = "api --jq" ] || exit 9
+printf 'gh %s\\n' "$*" >> "$TOOL_LOG"
+[ "$1 $#" = "api 2" ] || exit 9
 case "$2" in
-  repos/owner/server/actions/artifacts\\?name=*) body=artifacts ;;
+  repos/owner/server/actions/artifacts\\?name=*) body="artifacts-${2##*=}" ;;
   repos/owner/server/actions/runs/*) body="run-${2##*/}" ;;
 esac
-exec jq -r "$4" "$BODIES/$body.json"
+exec cat "$BODIES/$body.json"
 """
 
 ZSTD = """#!/usr/bin/env bash
@@ -110,7 +115,8 @@ def sha(body):
 
 def write_repository(root):
     """The files of the repository that the script reads, with two programs."""
-    for script in ("ci_rattle.sh", "lib/pinned-fetch.sh", "proved_sources.py"):
+    reads = ("proof_record.py", "tested_binary.py", "ci_decisions.py")
+    for script in (*reads, "ci_rattle.sh", "lib/pinned-fetch.sh", "proved_sources.py"):
         (root / "scripts" / script).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(SCRIPTS / script, root / "scripts" / script)
     pins = {
@@ -124,9 +130,9 @@ def write_repository(root):
     }
     files = {"scripts/rattle-tools.json": json.dumps(pins), "rattle/weakened/rule.patch": WEAKENING}
     files |= dict.fromkeys((LOOP, LOOP_COPY, SUMS, SUMS_COPY), "a loop\n")
+    files |= TABLES
     for name in PROGRAMS:
         files[f"rattle/{name}/src/main.rt"] = "right\n"
-        files[f"src/decisions/{name}.tsv"] = "the table"
     for name, body in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(body)
@@ -162,8 +168,12 @@ class Played:
     def write_answers(bodies, artifacts, runs):
         (bodies / "bazel").write_text(BAZEL)
         (bodies / "rattle.zst").write_text("packed")
-        if artifacts is not None:
-            (bodies / "artifacts.json").write_text(json.dumps({"artifacts": artifacts}))
+        for name, printed in TABLES.items():
+            (bodies / Path(name).name).write_text(printed)
+        # As GitHub gives them, a page of a hundred at a time.
+        for start in range(0, len(artifacts or ()) + 1, 100) if artifacts is not None else ():
+            page = json.dumps({"artifacts": artifacts[start : start + 100]})
+            (bodies / f"artifacts-{start // 100 + 1}.json").write_text(page)
         for number, event in runs.items():
             (bodies / f"run-{number}.json").write_text(json.dumps({"event": event}))
 
@@ -191,6 +201,18 @@ class Played:
         self.kept = {path.name: path.read_text() for path in (folder / "runner").iterdir()}
 
 
+def digest_of(files):
+    """What `digest_inputs` says of the repository with these files."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        write_repository(root)
+        for name, body in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(body)
+        command = 'source scripts/ci_rattle.sh; root="$PWD"; digest_inputs'
+        return subprocess.run(["bash", "-c", command], cwd=root, capture_output=True, text=True, check=True).stdout
+
+
 class ProofScriptTests(unittest.TestCase):
     def test_proved_programs_that_print_their_tables_pass(self):
         played = Played()
@@ -207,16 +229,18 @@ class ProofScriptTests(unittest.TestCase):
         self.assertTrue(played.is_unchanged)
 
     def test_every_other_answer_stops_the_stage(self):
-        patch, source = "rattle/weakened/rule.patch", "rattle/beta/src/main.rt"
+        patch, source = "rattle/weakened/rule.patch", "rattle/main_evidence/src/main.rt"
         unnamed = WEAKENING.replace("Refused", "Changed")
         cases = {
             "a proof fails": ({"PROOF": "fails"}, "Checking the theorem"),
             "a table differs": ({"PRINTS": "another table"}, "commit its output"),
             "a table has no program": ({"files": {"src/decisions/gamma.tsv": ""}}, "gamma"),
-            "a program has no table": ({"files": {"src/decisions/beta.tsv": None}}, "beta"),
+            "a program has no table": ({"files": {CI_TABLE: None}}, "main_evidence"),
+            "a program has two": ({"files": {"src/decisions/main_evidence.tsv": TABLES[CI_TABLE]}}, "main_evidence"),
+            "a table of the CI differs": ({"files": {CI_TABLE: TABLES[CI_TABLE] + "more"}}, f"{CI_TABLE} is not what"),
             "a loop differs": ({"files": {LOOP_COPY: "another"}}, f"is not the text of {LOOP}"),
             "a weakened set is accepted": ({"WEAKENED": "accepted"}, "did not refuse"),
-            "one of its programs is accepted": ({"WEAKENED": "partly"}, "did not refuse beta"),
+            "one of its programs is accepted": ({"WEAKENED": "partly"}, "did not refuse main_evidence"),
             "it is refused at another place": ({"AT": "BUILD.bazel"}, "did not refuse alpha"),
             "its build fails elsewhere": ({"WEAKENED": "crashes"}, "did not refuse"),
             "a patch no longer applies": ({"files": {source: "other\n"}}, ""),
@@ -252,7 +276,7 @@ class RecordTests(unittest.TestCase):
         record = played.output.strip().removeprefix("record=")
         self.assertEqual(played.kept, {"record.txt": f"{record}: proved at {COMMIT}\n"})
         asked = [call for call in played.calls if call.startswith("gh")]
-        self.assertEqual(asked, [f"gh api repos/owner/server/actions/artifacts?name={record}"])
+        self.assertEqual(asked, [f"gh api repos/owner/server/actions/artifacts?name={record}&per_page=100&page=1"])
 
     def test_what_a_run_on_main_proved_is_not_proved_again(self):
         for event in ("push", "workflow_run"):
@@ -263,6 +287,13 @@ class RecordTests(unittest.TestCase):
                 self.assertIn("a run on main has proved these very files", played.result.stdout)
                 self.assertTrue(all(call.startswith("gh") for call in played.calls))
                 self.assertEqual(played.output, "")
+
+    def test_the_record_of_main_is_found_behind_those_of_any_number_of_branches(self):
+        found = [*(artifact(number, branch="a-branch") for number in range(250)), artifact(700)]
+        played = Played(artifacts=found, runs={700: "push"}, **self.ON_GITHUB)
+        self.assertIn("a run on main has proved these very files", played.result.stdout)
+        # Three pages of the list, and the one run that may count.
+        self.assertEqual(len(played.calls), 4)
 
     def test_no_other_record_counts(self):
         cases = {
@@ -297,17 +328,15 @@ class RecordTests(unittest.TestCase):
             "a file of the server": {"src/lib.rs": "mod decisions;"},
             "a source": {"rattle/alpha/proofs/Lib.antt": "-- another"},
             "a name": {"rattle/alpha/proofs/Other.antt": "-- another"},
+            "a table of the CI": {CI_TABLE: TABLES[CI_TABLE] + "more"},
             "a weakened set": {"rattle/weakened/rule.patch": f"Also {WEAKENING}"},
-            "a table": {"src/decisions/alpha.tsv": "another", "src/decisions/beta.tsv": "another"},
+            "a table": {SERVER_TABLE: "another"},
             "the script": {"scripts/ci_rattle.sh": script},
             "what it fetches with": {"scripts/lib/pinned-fetch.sh": fetch},
         }
         records = {}
         for name, files in changes.items():
-            prints = {"PRINTS": "another"} if name == "a table" else {}
-            played = Played(files=files, **prints)
-            self.assertEqual(played.result.returncode, 0, played.result.stderr)
-            records[name] = played.output
+            records[name] = digest_of(files)
         self.assertEqual(records.pop("a file of the server"), records["nothing"])
         self.assertEqual(len(set(records.values())), len(changes) - 1)
 
@@ -361,112 +390,6 @@ class WeakenedTests(unittest.TestCase):
             if path.suffix in (".antt", ".rt"):
                 text = path.read_text()
                 self.assertIsNone(re.search(r"\b(unproved|axiom|postulate)\b|\?\w", text), path)
-
-
-COMPARE = """#!/usr/bin/env bash
-printf 'gh %s\\n' "$*" >> "$TOOL_LOG"
-case "$2" in
-  */compare/*) [ "$STATE" = unknown ] && exit 1; echo "$STATE" ;;
-  */git/matching-refs/tags/*) echo "$TAGS" ;;
-esac
-"""
-
-
-class AdmissionTests(unittest.TestCase):
-    """Which commit rattle-toolchain.yml builds, with GitHub replaced."""
-
-    def admit(self, commit=COMMIT, state="ahead", tags="0"):
-        with tempfile.TemporaryDirectory() as directory:
-            tool = Path(directory) / "gh"
-            tool.write_text(COMPARE)
-            tool.chmod(0o755)
-            log = Path(directory) / "tools.log"
-            result = subprocess.run(
-                ["bash", str(SCRIPTS / "admit_rattle_toolchain.sh"), commit],
-                capture_output=True,
-                text=True,
-                env={
-                    **os.environ,
-                    "PATH": f"{directory}:{os.environ['PATH']}",
-                    "GITHUB_REPOSITORY": "owner/server",
-                    "TOOL_LOG": str(log),
-                    "STATE": state,
-                    "TAGS": tags,
-                },
-            )
-            result.calls = log.read_text().splitlines() if log.exists() else []
-            return result
-
-    def test_a_commit_of_rattle_that_is_not_pinned_yet_is_admitted(self):
-        for state in ("ahead", "identical"):
-            result = self.admit(state=state)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "tag=rattle-toolchain-aaaaaaaa\n")
-            self.assertEqual(
-                [call.split()[2] for call in result.calls],
-                [
-                    f"repos/anthropics/rattle/compare/{COMMIT}...main",
-                    "repos/owner/server/git/matching-refs/tags/rattle-toolchain-aaaaaaaa",
-                ],
-            )
-
-    def test_anything_else_stops_before_the_build(self):
-        cases = {
-            "a branch": ({"commit": "main"}, "a full commit"),
-            "a short commit": ({"commit": COMMIT[:8]}, "a full commit"),
-            "a commit of a fork": ({"state": "diverged"}, "not on the main branch"),
-            "a commit ahead of the main branch": ({"state": "behind"}, "not on the main branch"),
-            "a commit GitHub does not know": ({"state": "unknown"}, ""),
-            "a tag that exists": ({"tags": "1"}, "exists already"),
-        }
-        for name, (change, message) in cases.items():
-            with self.subTest(name):
-                result = self.admit(**change)
-                self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.stdout, "")
-                self.assertIn(message, result.stderr)
-
-    def test_the_workflow_builds_the_commit_it_admitted(self):
-        workflow = (ROOT / ".github/workflows/rattle-toolchain.yml").read_text()
-        self.assertEqual(workflow.count("COMMIT: ${{ inputs.commit }}"), 1)
-        self.assertEqual(workflow.count("          commit: ${{ inputs.commit }}"), 2)
-        leg = (ROOT / ".github/actions/rattle-leg/action.yml").read_text()
-        self.assertNotIn("rattle commit", leg)
-
-
-class BootstrapTests(unittest.TestCase):
-    def test_another_bootstrap_than_the_copied_one_stops_at_once(self):
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "rattle"
-            source.mkdir()
-            (source / "bootstrap.sh").write_text("another\n")
-            result = subprocess.run(
-                ["bash", str(SCRIPTS / "rattle_bootstrap.sh"), directory],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("not the one copied here", result.stderr)
-            self.assertEqual([path.name for path in source.iterdir()], ["bootstrap.sh"])
-
-
-class PinTests(unittest.TestCase):
-    def test_the_release_is_the_one_of_the_pinned_commit(self):
-        pins = json.loads((SCRIPTS / "rattle-tools.json").read_text())
-        rattle = pins["rattle"]
-        self.assertRegex(rattle["commit"], r"^[0-9a-f]{40}$")
-        self.assertEqual(rattle["source"], "https://github.com/anthropics/rattle.git")
-        self.assertIn(f"/rattle-toolchain-{rattle['commit'][:8]}/", rattle["url"])
-        for pin in pins.values():
-            self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
-
-    def test_bazel_is_the_version_the_workspace_names(self):
-        version = (ROOT / "rattle" / ".bazelversion").read_text().strip()
-        url = json.loads((SCRIPTS / "rattle-tools.json").read_text())["bazel"]["url"]
-        self.assertTrue(re.search(rf"/{re.escape(version)}/bazel-{re.escape(version)}-", url))
-
-    def test_a_release_restores_no_cache(self):
-        self.assertNotIn("actions/cache", (ROOT / ".github/workflows/release.yml").read_text())
 
 
 if __name__ == "__main__":

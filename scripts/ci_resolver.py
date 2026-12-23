@@ -18,8 +18,10 @@ from pathlib import Path
 import re
 import sys
 
+from ci_decisions import decide
 from ci_github import GitHub, PostMergeError, full_sha, require
 from ci_merge_policy import (
+    COUNTS,
     Reviewed,
     _documentation_only,
     _is_low_risk,
@@ -27,27 +29,20 @@ from ci_merge_policy import (
     _own_review_approves,
     _review_approves,
 )
+from ci_steps import PASS, Held, step
 
 
 def _validate_run(run, repository):
     require(isinstance(run, dict), "missing workflow_run")
-    require(run.get("event") == "pull_request", "source event is not pull_request")
-    require(
-        run.get("status") == "completed" and run.get("conclusion") == "success",
-        "source Pipeline did not complete successfully",
-    )
-    require(
-        run.get("head_repository", {}).get("full_name") == repository,
-        "source head repository differs",
-    )
-    require(
-        run.get("path") == ".github/workflows/pipeline.yml"
-        and run.get("name") == "Pipeline",
-        "source workflow differs",
-    )
-    require(
-        run.get("head_branch") not in (None, "", "main"),
-        "source must be a PR branch outside main",
+    step(
+        "tested_run",
+        "run",
+        by_pull_request=run.get("event") == "pull_request",
+        completed=run.get("status") == "completed",
+        succeeded=run.get("conclusion") == "success",
+        of_this_repository=run.get("head_repository", {}).get("full_name") == repository,
+        of_pipeline=run.get("path") == ".github/workflows/pipeline.yml" and run.get("name") == "Pipeline",
+        outside_main=run.get("head_branch") not in (None, "", "main"),
     )
     require(type(run.get("id")) is int and run["id"] > 0, "invalid source run ID")
     require(
@@ -59,6 +54,13 @@ def _validate_run(run, repository):
 
 # source: the matrix of the environment and install jobs of pipeline.yml.
 RUNNERS = ("ubuntu-latest", "macos-latest", "windows-latest")
+# Whether the run tested the three systems, by what the table says of its two matrices.
+SYSTEMS = {"all": True, "linux_alone": False}
+INEXACT = {
+    "environment_inexact": "source merge gate requires the exact environment matrix",
+    "install_inexact": "source merge gate requires the exact install matrix",
+    "unlike": "source merge gate requires the same environment and install matrices",
+}
 
 
 def _validate_jobs(jobs):
@@ -66,53 +68,44 @@ def _validate_jobs(jobs):
     # aggregate `merge`; the Claude verdict is read by
     # _review_approves. Overall success alone accepts skipped jobs.
     # ADR-1133: environment and install ran on the three systems, or both on
-    # Linux alone. True is returned for Linux alone: resolve() then requires a
+    # Linux alone. False is returned for Linux alone: resolve() then requires a
     # documentation-only pull request.
     required = ["contract", "unit", "regression", "e2e", "merge"]
-    shapes = set()
+    facts = {}
     for category in ("environment", "install"):
-        full = {f"{category} ({runner})" for runner in RUNNERS}
-        linux = {f"{category} ({RUNNERS[0]})"}
-        actual = [
-            job.get("name", "")
-            for job in jobs
-            if job.get("name", "").startswith(category + " (")
-        ]
-        require(
-            len(actual) == len(set(actual)) and set(actual) in (full, linux),
-            f"source merge gate requires the exact {category} matrix",
-        )
-        shapes.add(len(actual))
-        required.extend(sorted(actual))
-    require(
-        len(shapes) == 1,
-        "source merge gate requires the same environment and install matrices",
-    )
+        actual = sorted(job.get("name", "") for job in jobs if job.get("name", "").startswith(category + " ("))
+        full = sorted(f"{category} ({runner})" for runner in RUNNERS)
+        facts[f"{category}_full"] = actual == full
+        facts[f"{category}_linux"] = actual == [f"{category} ({RUNNERS[0]})"]
+        required.extend(actual)
+    systems = decide("tested_run", "matrices", **facts)
+    require(systems in SYSTEMS, INEXACT.get(systems))
     for name in required:
         matching = [job for job in jobs if job.get("name") == name]
-        require(
-            len(matching) == 1, f"source merge gate requires exactly one {name} job"
+        step(
+            "tested_run",
+            "job",
+            about=name,
+            once=len(matching) == 1,
+            completed=lambda: matching[0].get("status") == "completed",
+            succeeded=lambda: matching[0].get("conclusion") == "success",
         )
-        job = matching[0]
-        allowed = job.get("conclusion") == "success"
-        require(
-            job.get("status") == "completed" and allowed,
-            f"source merge gate requires completed {name}",
-        )
-    return shapes == {1}
+    return SYSTEMS[systems]
+
+
+def _identity(pr, repository, head):
+    """The facts of the pull request that a tested commit is to be the head of."""
+    base = pr.get("base", {})
+    return {
+        "from_here": pr.get("head", {}).get("repo", {}).get("full_name") == repository,
+        "to_here": base.get("repo", {}).get("full_name") == repository,
+        "to_main": base.get("ref") == "main",
+        "same_head": pr.get("head", {}).get("sha") == head,
+    }
 
 
 def _pr_identity(pr, repository, head):
-    require(
-        pr.get("head", {}).get("repo", {}).get("full_name") == repository,
-        "PR head repository differs",
-    )
-    require(
-        pr.get("base", {}).get("repo", {}).get("full_name") == repository
-        and pr.get("base", {}).get("ref") == "main",
-        "PR base is not this main",
-    )
-    require(pr.get("head", {}).get("sha") == head, "PR head advanced after testing")
+    step("tested_run", "identity", **_identity(pr, repository, head))
 
 
 def _effective_jobs(rows, run):
@@ -149,29 +142,27 @@ def _pipeline_of_review(review, repository, api):
     Pipeline run of the same head: the newest one that succeeded. Without one
     the merge is held, and the Pipeline's own completion will wake the resolver.
     """
-    require(
-        review.get("path") == ".github/workflows/claude-review.yml"
-        and review.get("event") == "pull_request"
-        and review.get("status") == "completed"
-        and review.get("conclusion") == "success",
-        "source review did not complete successfully",
+    found = []
+
+    def pipeline_succeeded():
+        head = full_sha(review.get("head_sha"))
+        path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
+        listed = api.records(f"{path}?head_sha={head}&event=pull_request&status=success", "workflow_runs")
+        # Read again: a filter the API dropped would let the run of another head in.
+        found.extend(run for run in listed if run.get("head_sha") == head and type(run.get("id")) is int)
+        return bool(found)
+
+    step(
+        "tested_run",
+        "wake",
+        of_the_review=review.get("path") == ".github/workflows/claude-review.yml",
+        by_pull_request=review.get("event") == "pull_request",
+        completed=review.get("status") == "completed",
+        succeeded=review.get("conclusion") == "success",
+        of_this_repository=review.get("head_repository", {}).get("full_name") == repository,
+        pipeline_succeeded=pipeline_succeeded,
     )
-    require(
-        review.get("head_repository", {}).get("full_name") == repository,
-        "source head repository differs",
-    )
-    head = full_sha(review.get("head_sha"))
-    path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
-    runs = [
-        run
-        for run in api.records(
-            f"{path}?head_sha={head}&event=pull_request&status=success",
-            "workflow_runs",
-        )
-        if run.get("head_sha") == head and type(run.get("id")) is int
-    ]
-    require(runs, "merge held: Pipeline has not succeeded on this head")
-    return max(runs, key=lambda run: run["id"])
+    return max(found, key=lambda run: run["id"])
 
 
 def _source_run(event, repository, api):
@@ -204,7 +195,7 @@ def _source_run(event, repository, api):
     jobs = _effective_jobs(
         api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"), run
     )
-    run["reduced_matrix"] = _validate_jobs(jobs)
+    run["all_systems"] = _validate_jobs(jobs)
     return run
 
 
@@ -216,10 +207,7 @@ def _pull_request(run, repository, api):
         associations = [
             pr
             for pr in api.records(f"{prefix}/commits/{run['head_sha']}/pulls")
-            if pr.get("head", {}).get("sha") == run["head_sha"]
-            and pr.get("head", {}).get("repo", {}).get("full_name") == repository
-            and pr.get("base", {}).get("ref") == "main"
-            and pr.get("base", {}).get("repo", {}).get("full_name") == repository
+            if decide("tested_run", "identity", **_identity(pr, repository, run["head_sha"])) == PASS
         ]
     require(len(associations) == 1, "source run must identify exactly one PR")
     number = associations[0].get("number")
@@ -229,24 +217,23 @@ def _pull_request(run, repository, api):
     return number, pr
 
 
+# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
+TO_COME = ("queued", "in_progress", "waiting", "pending", "requested")
+
+
 def _push_covers_commit(push, sha):
-    if not (
-        push.get("event") == "push"
-        and push.get("head_sha") == sha
-        and push.get("path") == ".github/workflows/pipeline.yml"
-        and push.get("head_branch") == "main"
-    ):
-        return False
-    return push.get("status") in (
-        "queued",
-        "in_progress",
-        "waiting",
-        "pending",
-        "requested",
-    ) or (
-        push.get("status") == "completed"
-        and push.get("conclusion") in ("success", "failure")
+    weight = decide(
+        "after_merge",
+        "push",
+        by_push=push.get("event") == "push",
+        this_commit=push.get("head_sha") == sha,
+        of_pipeline=push.get("path") == ".github/workflows/pipeline.yml",
+        on_main=push.get("head_branch") == "main",
+        to_come=push.get("status") in TO_COME,
+        completed=push.get("status") == "completed",
+        said=push.get("conclusion") in ("success", "failure"),
     )
+    return weight == COUNTS
 
 
 def _has_push_pipeline(repository, sha, api):
@@ -259,27 +246,32 @@ def _has_push_pipeline(repository, sha, api):
     return any(_push_covers_commit(push, sha) for push in pushes)
 
 
+def _readiness(pr):
+    """Whether the state of the pull request, or a person's word on it, holds the merge."""
+    labels = {label.get("name", "").lower() for label in pr.get("labels", [])}
+    return {
+        "is_open": pr.get("state") == "open",
+        "ready": pr.get("draft") is False,
+        "title_holds": "do not merge" in pr.get("title", "").lower(),
+        "label_holds": not labels.isdisjoint(("hold", "do-not-merge")),
+    }
+
+
 def _open_for_merge(pr):
-    """Neither the state of the pull request nor a person's word on it holds the merge."""
-    require(
-        pr.get("state") == "open" and pr.get("draft") is False,
-        "PR is closed or draft",
-    )
-    require("do not merge" not in pr.get("title", "").lower(), "PR title holds merge")
-    require(
-        not any(
-            label.get("name", "").lower() in ("hold", "do-not-merge")
-            for label in pr.get("labels", [])
-        ),
-        "PR label holds merge",
-    )
+    step("merge_gate", "readiness", **_readiness(pr))
 
 
 def _merge_open_pr(pr, merge_path, head, api, repository, reviewed=Reviewed()):
     _open_for_merge(pr)
-    if _is_low_risk(pr, repository, api):
+    needs = decide(
+        "merge_gate",
+        "needs",
+        low_risk=lambda: _is_low_risk(pr, repository, api),
+        reviewed_here=bool(reviewed.head),
+    )
+    if needs == "nothing":
         print("post-merge: low-risk dependency update, no review required")
-    elif reviewed.head:
+    elif needs == "own":
         _own_review_approves(reviewed, head)
     else:
         _review_approves(pr["number"], head, repository, api)
@@ -300,21 +292,33 @@ def _confirm_pr_merge(pr_path, original_pr, sha, api):
     repository = original_pr["base"]["repo"]["full_name"]
     pr = api.request("GET", pr_path)
     _pr_identity(pr, repository, original_pr["head"]["sha"])
-    require(
-        pr.get("merged") is True and pr.get("merge_commit_sha") == sha,
-        "PR does not confirm the returned merge commit",
+    receipt = decide(
+        "after_merge",
+        "confirmation",
+        merged=pr.get("merged") is True,
+        this_commit=pr.get("merge_commit_sha") == sha,
     )
+    require(receipt == "confirmed", "PR does not confirm the returned merge commit")
+
+
+# What the run tests once the merge is confirmed, by what the table says: whether, and why.
+AFTER = {
+    "tests": ("true", "Test the confirmed protected merge commit"),
+    "covered": ("false", "An exact-SHA main push Pipeline already exists"),
+    # The Pipeline's completion merged this PR and tests the merge commit.
+    "tested_at_merge": ("false", "Already merged when the review completed"),
+}
 
 
 def resolve(event, repository: str, api: GitHub, reviewed=Reviewed()):
     run = _source_run(event, repository, api)
     number, pr = _pull_request(run, repository, api)
-    if run.get("reduced_matrix"):
-        require(
-            _documentation_only(pr, repository, api),
-            "source merge gate requires the three systems: "
-            "the pull request is not documentation only",
-        )
+    step(
+        "tested_run",
+        "coverage",
+        all_systems=run["all_systems"],
+        documentation_only=lambda: _documentation_only(pr, repository, api),
+    )
     pr_path = f"/repos/{repository}/pulls/{number}"
     already_merged = pr.get("merged") is True
     if already_merged:
@@ -322,34 +326,15 @@ def resolve(event, repository: str, api: GitHub, reviewed=Reviewed()):
     else:
         sha = _merge_open_pr(pr, pr_path + "/merge", run["head_sha"], api, repository, reviewed)
     _confirm_pr_merge(pr_path, pr, sha, api)
-    if already_merged and _has_push_pipeline(repository, sha, api):
-        return {
-            "tested_sha": sha,
-            "run_tests": "false",
-            "pr_number": str(number),
-            "reason": "An exact-SHA main push Pipeline already exists",
-        }
-    if already_merged and run.get("woken_by_review"):
-        # The Pipeline's completion merged this PR and tests the merge commit.
-        return {
-            "tested_sha": sha,
-            "run_tests": "false",
-            "pr_number": str(number),
-            "reason": "Already merged when the review completed",
-        }
-    return {
-        "tested_sha": sha,
-        "run_tests": "true",
-        "pr_number": str(number),
-        "reason": "Test the confirmed protected merge commit",
-    }
-
-
-# A merge that waits is not a failure of main: the review or the Pipeline of
-# this head is not there yet, or a newer head has its own run. The run that
-# brings the missing part wakes the resolver again (ADR-1127), so these end
-# green with a notice instead of a red run on the default branch (ADR-1128).
-WAITING = ("merge held:", "PR head advanced after testing")
+    after = decide(
+        "after_merge",
+        "after",
+        merged_before=already_merged,
+        push_covers=lambda: _has_push_pipeline(repository, sha, api),
+        woken_by_review=run["woken_by_review"],
+    )
+    run_tests, reason = AFTER[after]
+    return {"tested_sha": sha, "run_tests": run_tests, "pr_number": str(number), "reason": reason}
 
 
 def _notice(title, message):
@@ -381,17 +366,15 @@ def run(decide):
                 output.write(f"{key}={value}\n")
                 print(f"{key}: {value}")
         return 0
-    except PostMergeError as exc:
-        if str(exc).startswith(WAITING):
-            # No output is written: no downstream job runs, the run is green.
-            _notice("Merge not made", str(exc))
-            return 0
-        print(f"post-merge: {exc}", file=sys.stderr)
-        return 1
+    except Held as exc:
+        # No output is written: no downstream job runs, the run is green.
+        _notice("Merge not made", str(exc))
+        return 0
     except (
+        PostMergeError,
         OSError,
         ValueError,
-        KeyError,
+        LookupError,
         TypeError,
         AttributeError,
     ) as exc:

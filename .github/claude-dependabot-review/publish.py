@@ -23,16 +23,17 @@ import sys
 HERE = Path(__file__).resolve().parent
 
 
-def _security_publisher():
-    """One checker of a schema, one code span and one way to post for the two publishers."""
-    path = HERE.parent / "claude-security-review" / "publish.py"
-    spec = importlib.util.spec_from_file_location("security_publish", path)
+def _module(name, path):
+    """A file of the default branch, by its path: `python3 -I` looks for modules in no folder of the repository."""
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-shared = _security_publisher()
+# One checker of a schema, one code span and one way to post for the two publishers.
+shared = _module("security_publish", HERE.parent / "claude-security-review" / "publish.py")
+decisions = _module("ci_decisions", HERE.parents[1] / "scripts" / "ci_decisions.py")
 Refused = shared.Refused
 TITLE = "### Claude review of a Dependabot pull request\n\n"
 REFUSED = TITLE + (
@@ -51,7 +52,12 @@ def parse(raw):
 
 
 def verdict_of(review):
-    return "block" if review["blockers"] else review["verdict"]
+    return decisions.decide(
+        "dependency_update",
+        "verdict",
+        some_blocker=bool(review["blockers"]),
+        approves=review["verdict"] == "approve",
+    )
 
 
 def entries(review):

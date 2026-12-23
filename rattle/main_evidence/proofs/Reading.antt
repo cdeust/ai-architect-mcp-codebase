@@ -1,0 +1,121 @@
+-- The scripts get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.main_evidence.specs use
+    archive, archive_cells, archive_of, archive_section, binary, binary_cells, binary_of,
+    binary_section, content_name, job, job_cells, job_of, job_section, origin_name, proof,
+    proof_cells, proof_of, proof_section, table, weight_name, work, work_cells, work_name, work_of,
+    work_section
+from Rattle.main_evidence.types use
+    Altered, Archive, Content, Counts, Done, Elsewhere, Expired, Job, Kept, NotAKeeper, Origin,
+    OtherContent, PassedOver, Proof, Search, Spared, Tested, Untested, Weight, Whole, Work
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
+weight_name_fits Counts = refl
+weight_name_fits PassedOver = refl
+
+origin_name_fits : (it : Origin) → is_in_line (origin_name it) ≡ true
+origin_name_fits Expired = refl
+origin_name_fits NotAKeeper = refl
+origin_name_fits Elsewhere = refl
+origin_name_fits Untested = refl
+origin_name_fits Tested = refl
+
+content_name_fits : (it : Content) → is_in_line (content_name it) ≡ true
+content_name_fits Altered = refl
+content_name_fits OtherContent = refl
+content_name_fits Whole = refl
+
+work_name_fits : (it : Work) → is_in_line (work_name it) ≡ true
+work_name_fits Spared = refl
+work_name_fits Done = refl
+
+proof_fits : Fits proof_section
+proof_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      weight_name_fits (proof (proof_of cells)))
+
+job_fits : Fits job_section
+job_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      weight_name_fits (job (job_of cells)))
+
+binary_fits : Fits binary_section
+binary_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      origin_name_fits (binary (binary_of cells)))
+
+archive_fits : Fits archive_section
+archive_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      content_name_fits (archive (archive_of cells)))
+
+work_fits : Fits work_section
+work_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      work_name_fits (work (work_of cells)))
+
+pub reads_proof : (it : Proof)
+    → read proof_section.name (proof_cells it) table
+      ≡ some (weight_name (proof it))
+reads_proof it =
+    reads_back
+      []
+      proof_section
+      [ job_section, binary_section, archive_section, work_section ]
+      (proof_cells it)
+      tt
+      proof_fits refl
+
+pub reads_job : (it : Job)
+    → read job_section.name (job_cells it) table
+      ≡ some (weight_name (job it))
+reads_job it =
+    reads_back
+      [ proof_section ]
+      job_section
+      [ binary_section, archive_section, work_section ]
+      (job_cells it)
+      ((refl, proof_fits), tt)
+      job_fits refl
+
+pub reads_binary : (it : Kept)
+    → read binary_section.name (binary_cells it) table
+      ≡ some (origin_name (binary it))
+reads_binary it =
+    reads_back
+      [ proof_section, job_section ]
+      binary_section
+      [ archive_section, work_section ]
+      (binary_cells it)
+      ((refl, proof_fits), ((refl, job_fits), tt))
+      binary_fits refl
+
+pub reads_archive : (it : Archive)
+    → read archive_section.name (archive_cells it) table
+      ≡ some (content_name (archive it))
+reads_archive it =
+    reads_back
+      [ proof_section, job_section, binary_section ]
+      archive_section
+      [ work_section ]
+      (archive_cells it)
+      ((refl, proof_fits), ((refl, job_fits), ((refl, binary_fits), tt)))
+      archive_fits refl
+
+pub reads_work : (it : Search)
+    → read work_section.name (work_cells it) table
+      ≡ some (work_name (work it))
+reads_work it =
+    reads_back
+      [ proof_section, job_section, binary_section, archive_section ]
+      work_section
+      []
+      (work_cells it)
+      ((refl, proof_fits), ((refl, job_fits), ((refl, binary_fits), ((refl, archive_fits), tt))))
+      work_fits refl

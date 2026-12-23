@@ -13,6 +13,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
+# source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
+CALL_SECONDS = 60
+
+
 class PostMergeError(Exception):
     """The event cannot authorize a protected merge or a tested commit."""
 
@@ -35,7 +39,7 @@ class GitHub:
             },
         )
         try:
-            with urlopen(request) as response:
+            with urlopen(request, timeout=CALL_SECONDS) as response:
                 return response.read()
         except HTTPError as exc:
             # Never print headers or the untrusted response body.

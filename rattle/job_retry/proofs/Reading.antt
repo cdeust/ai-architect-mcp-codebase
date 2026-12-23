@@ -1,0 +1,81 @@
+-- `scripts/ci_job_retry.py` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.job_retry.specs use
+    again, again_cells, again_of, again_section, interest_name, job, job_cells, job_of, job_section,
+    kind_name, request_name, run, run_cells, run_of, run_section, table
+from Rattle.job_retry.types use
+    AllFailed, Awaited, Broken, Done, Evidence, Interest, Job, Kind, Nothing, OneJob, Person,
+    Request, Run, Stopped, Unwanted, Waited
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+kind_name_fits : (it : Kind) → is_in_line (kind_name it) ≡ true
+kind_name_fits Done = refl
+kind_name_fits Waited = refl
+kind_name_fits Stopped = refl
+kind_name_fits Broken = refl
+
+interest_name_fits : (it : Interest) → is_in_line (interest_name it) ≡ true
+interest_name_fits Awaited = refl
+interest_name_fits Unwanted = refl
+
+request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true
+request_name_fits Nothing = refl
+request_name_fits Person = refl
+request_name_fits AllFailed = refl
+request_name_fits OneJob = refl
+
+job_fits : Fits job_section
+job_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      kind_name_fits (job (job_of cells)))
+
+run_fits : Fits run_section
+run_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      interest_name_fits (run (run_of cells)))
+
+again_fits : Fits again_section
+again_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      request_name_fits (again (again_of cells)))
+
+pub reads_job : (it : Job)
+    → read job_section.name (job_cells it) table
+      ≡ some (kind_name (job it))
+reads_job it =
+    reads_back
+      []
+      job_section
+      [ run_section, again_section ]
+      (job_cells it)
+      tt
+      job_fits refl
+
+pub reads_run : (it : Run)
+    → read run_section.name (run_cells it) table
+      ≡ some (interest_name (run it))
+reads_run it =
+    reads_back
+      [ job_section ]
+      run_section
+      [ again_section ]
+      (run_cells it)
+      ((refl, job_fits), tt)
+      run_fits refl
+
+pub reads_again : (it : Evidence)
+    → read again_section.name (again_cells it) table
+      ≡ some (request_name (again it))
+reads_again it =
+    reads_back
+      [ job_section, run_section ]
+      again_section
+      []
+      (again_cells it)
+      ((refl, job_fits), ((refl, run_fits), tt))
+      again_fits refl

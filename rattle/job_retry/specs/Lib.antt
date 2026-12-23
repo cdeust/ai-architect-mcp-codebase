@@ -1,0 +1,173 @@
+-- What is started again after a run that failed.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.job_retry.types use
+    AllFailed, Awaited, Broken, Done, Evidence, Interest, Job, Kind, Nothing, OneJob, Person,
+    Request, Run, Stopped, Unwanted, Waited
+from Rattle.row_rules.specs use each, is_over
+from native.Bool use leb, ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+
+abbrev pub job : Job → Kind
+job it =
+    cond it.succeeded Done
+      (cond it.failed (cond it.only_waited Waited Broken)
+        (cond ran_nowhere (cond it.no_machine Stopped Broken) Broken)) where
+  ran_nowhere : Bool
+  ran_nowhere = cond it.cancelled (cond it.has_no_runner it.has_no_step false) false
+
+abbrev pub run : Run → Interest
+run it = cond it.swept_before Unwanted (cond waits Awaited Unwanted) where
+  waits : Bool
+  waits = cond it.of_pull_request it.on_open_pull it.of_this_repository
+
+abbrev pub again : Evidence → Request
+again it = cond it.some_stopped (cond it.too_old Person (cond it.no_attempt_left Person which)) Nothing where
+  which : Request
+  which = cond it.several_stopped (cond it.some_broken OneJob AllFailed) OneJob
+
+-- ---- The whole run, of any number of jobs
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub is_stopped : Job → Bool
+is_stopped it = elim (job it) [ Done ↦ false | Waited ↦ false | Stopped ↦ true | Broken ↦ false ]
+
+abbrev pub is_broken : Job → Bool
+is_broken it = elim (job it) [ Done ↦ false | Waited ↦ false | Stopped ↦ false | Broken ↦ true ]
+
+abbrev pub is_awaited : Run → Bool
+is_awaited it = elim (run it) [ Awaited ↦ true | Unwanted ↦ false ]
+
+pub record Ended : Type 0 where
+  pub run : Run
+  -- The jobs of its last attempt, the one that ended first before the others.
+  pub jobs : List Job
+  -- The seconds since it was created, and how many times it ran.
+  pub age : ℕ
+  pub attempts : ℕ
+
+-- GitHub's own ends: how old a run may be, and how many times it runs again.
+pub record Ends : Type 0 where
+  pub age : ℕ
+  pub reruns : ℕ
+
+abbrev pub evidence_of : Ends → Ended → Evidence
+evidence_of ends it = record {
+  some_stopped = finds is_stopped it.jobs;
+  several_stopped = is_over 1 (each is_stopped it.jobs);
+  some_broken = finds is_broken it.jobs;
+  too_old = leb ends.age it.age;
+  no_attempt_left = ltb ends.reruns it.attempts;
+}
+
+-- What is asked for the run. Of one that nobody waits for, nothing.
+abbrev pub request : Ends → Ended → Request
+request ends it = cond (is_awaited it.run) (again (evidence_of ends it)) Nothing
+
+-- The job that a request for one names: the first that is stopped.
+abbrev pub named : List Job → Option Job
+named [] = none
+named (it ∷ later) = cond (is_stopped it) (some it) (named later)
+
+-- ---- The table
+
+abbrev pub kind_name : Kind → List ℕ
+kind_name Done = ascii "done"
+kind_name Waited = ascii "waited"
+kind_name Stopped = ascii "stopped"
+kind_name Broken = ascii "broken"
+
+abbrev pub interest_name : Interest → List ℕ
+interest_name Awaited = ascii "awaited"
+interest_name Unwanted = ascii "unwanted"
+
+abbrev pub request_name : Request → List ℕ
+request_name Nothing = ascii "nothing"
+request_name Person = ascii "person"
+request_name AllFailed = ascii "all_failed"
+request_name OneJob = ascii "one_job"
+
+abbrev pub job_cells : Job → List Bool
+job_cells it =
+    [ it.succeeded, it.failed, it.only_waited, it.cancelled, it.has_no_runner, it.has_no_step,
+      it.no_machine ]
+
+abbrev pub job_of : (cells : List Bool) → Job
+job_of cells = record {
+  succeeded = get_or cells 0 false;
+  failed = get_or cells 1 false;
+  only_waited = get_or cells 2 false;
+  cancelled = get_or cells 3 false;
+  has_no_runner = get_or cells 4 false;
+  has_no_step = get_or cells 5 false;
+  no_machine = get_or cells 6 false;
+}
+
+abbrev pub job_answer : (cells : List Bool) → List ℕ
+job_answer cells = kind_name (job (job_of cells))
+
+abbrev pub job_section : Section
+job_section = record {
+  name = ascii "job\t";
+  title = ascii "succeeded\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\tanswer";
+  columns = 7;
+  answer = job_answer;
+}
+
+abbrev pub run_cells : Run → List Bool
+run_cells it = [ it.swept_before, it.of_pull_request, it.on_open_pull, it.of_this_repository ]
+
+abbrev pub run_of : (cells : List Bool) → Run
+run_of cells = record {
+  swept_before = get_or cells 0 false;
+  of_pull_request = get_or cells 1 false;
+  on_open_pull = get_or cells 2 false;
+  of_this_repository = get_or cells 3 false;
+}
+
+abbrev pub run_answer : (cells : List Bool) → List ℕ
+run_answer cells = interest_name (run (run_of cells))
+
+abbrev pub run_section : Section
+run_section = record {
+  name = ascii "run\t";
+  title = ascii "swept_before\tof_pull_request\ton_open_pull\tof_this_repository\tanswer";
+  columns = 4;
+  answer = run_answer;
+}
+
+abbrev pub again_cells : Evidence → List Bool
+again_cells it =
+    [ it.some_stopped, it.several_stopped, it.some_broken, it.too_old, it.no_attempt_left ]
+
+abbrev pub again_of : (cells : List Bool) → Evidence
+again_of cells = record {
+  some_stopped = get_or cells 0 false;
+  several_stopped = get_or cells 1 false;
+  some_broken = get_or cells 2 false;
+  too_old = get_or cells 3 false;
+  no_attempt_left = get_or cells 4 false;
+}
+
+abbrev pub again_answer : (cells : List Bool) → List ℕ
+again_answer cells = request_name (again (again_of cells))
+
+abbrev pub again_section : Section
+again_section = record {
+  name = ascii "again\t";
+  title = ascii "some_stopped\tseveral_stopped\tsome_broken\ttoo_old\tno_attempt_left\tanswer";
+  columns = 5;
+  answer = again_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ job_section, run_section, again_section ]

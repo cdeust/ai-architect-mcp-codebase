@@ -1,0 +1,178 @@
+run	by_pull_request	completed	succeeded	of_this_repository	of_pipeline	outside_main	answer
+run	0	0	0	0	0	0	refuse_other_event
+run	0	0	0	0	0	1	refuse_other_event
+run	0	0	0	0	1	0	refuse_other_event
+run	0	0	0	0	1	1	refuse_other_event
+run	0	0	0	1	0	0	refuse_other_event
+run	0	0	0	1	0	1	refuse_other_event
+run	0	0	0	1	1	0	refuse_other_event
+run	0	0	0	1	1	1	refuse_other_event
+run	0	0	1	0	0	0	refuse_other_event
+run	0	0	1	0	0	1	refuse_other_event
+run	0	0	1	0	1	0	refuse_other_event
+run	0	0	1	0	1	1	refuse_other_event
+run	0	0	1	1	0	0	refuse_other_event
+run	0	0	1	1	0	1	refuse_other_event
+run	0	0	1	1	1	0	refuse_other_event
+run	0	0	1	1	1	1	refuse_other_event
+run	0	1	0	0	0	0	refuse_other_event
+run	0	1	0	0	0	1	refuse_other_event
+run	0	1	0	0	1	0	refuse_other_event
+run	0	1	0	0	1	1	refuse_other_event
+run	0	1	0	1	0	0	refuse_other_event
+run	0	1	0	1	0	1	refuse_other_event
+run	0	1	0	1	1	0	refuse_other_event
+run	0	1	0	1	1	1	refuse_other_event
+run	0	1	1	0	0	0	refuse_other_event
+run	0	1	1	0	0	1	refuse_other_event
+run	0	1	1	0	1	0	refuse_other_event
+run	0	1	1	0	1	1	refuse_other_event
+run	0	1	1	1	0	0	refuse_other_event
+run	0	1	1	1	0	1	refuse_other_event
+run	0	1	1	1	1	0	refuse_other_event
+run	0	1	1	1	1	1	refuse_other_event
+run	1	0	0	0	0	0	refuse_not_successful
+run	1	0	0	0	0	1	refuse_not_successful
+run	1	0	0	0	1	0	refuse_not_successful
+run	1	0	0	0	1	1	refuse_not_successful
+run	1	0	0	1	0	0	refuse_not_successful
+run	1	0	0	1	0	1	refuse_not_successful
+run	1	0	0	1	1	0	refuse_not_successful
+run	1	0	0	1	1	1	refuse_not_successful
+run	1	0	1	0	0	0	refuse_not_successful
+run	1	0	1	0	0	1	refuse_not_successful
+run	1	0	1	0	1	0	refuse_not_successful
+run	1	0	1	0	1	1	refuse_not_successful
+run	1	0	1	1	0	0	refuse_not_successful
+run	1	0	1	1	0	1	refuse_not_successful
+run	1	0	1	1	1	0	refuse_not_successful
+run	1	0	1	1	1	1	refuse_not_successful
+run	1	1	0	0	0	0	refuse_not_successful
+run	1	1	0	0	0	1	refuse_not_successful
+run	1	1	0	0	1	0	refuse_not_successful
+run	1	1	0	0	1	1	refuse_not_successful
+run	1	1	0	1	0	0	refuse_not_successful
+run	1	1	0	1	0	1	refuse_not_successful
+run	1	1	0	1	1	0	refuse_not_successful
+run	1	1	0	1	1	1	refuse_not_successful
+run	1	1	1	0	0	0	refuse_other_repository
+run	1	1	1	0	0	1	refuse_other_repository
+run	1	1	1	0	1	0	refuse_other_repository
+run	1	1	1	0	1	1	refuse_other_repository
+run	1	1	1	1	0	0	refuse_other_workflow
+run	1	1	1	1	0	1	refuse_other_workflow
+run	1	1	1	1	1	0	refuse_other_branch
+run	1	1	1	1	1	1	pass
+wake	of_the_review	by_pull_request	completed	succeeded	of_this_repository	pipeline_succeeded	answer
+wake	0	0	0	0	0	0	refuse_not_successful
+wake	0	0	0	0	0	1	refuse_not_successful
+wake	0	0	0	0	1	0	refuse_not_successful
+wake	0	0	0	0	1	1	refuse_not_successful
+wake	0	0	0	1	0	0	refuse_not_successful
+wake	0	0	0	1	0	1	refuse_not_successful
+wake	0	0	0	1	1	0	refuse_not_successful
+wake	0	0	0	1	1	1	refuse_not_successful
+wake	0	0	1	0	0	0	refuse_not_successful
+wake	0	0	1	0	0	1	refuse_not_successful
+wake	0	0	1	0	1	0	refuse_not_successful
+wake	0	0	1	0	1	1	refuse_not_successful
+wake	0	0	1	1	0	0	refuse_not_successful
+wake	0	0	1	1	0	1	refuse_not_successful
+wake	0	0	1	1	1	0	refuse_not_successful
+wake	0	0	1	1	1	1	refuse_not_successful
+wake	0	1	0	0	0	0	refuse_not_successful
+wake	0	1	0	0	0	1	refuse_not_successful
+wake	0	1	0	0	1	0	refuse_not_successful
+wake	0	1	0	0	1	1	refuse_not_successful
+wake	0	1	0	1	0	0	refuse_not_successful
+wake	0	1	0	1	0	1	refuse_not_successful
+wake	0	1	0	1	1	0	refuse_not_successful
+wake	0	1	0	1	1	1	refuse_not_successful
+wake	0	1	1	0	0	0	refuse_not_successful
+wake	0	1	1	0	0	1	refuse_not_successful
+wake	0	1	1	0	1	0	refuse_not_successful
+wake	0	1	1	0	1	1	refuse_not_successful
+wake	0	1	1	1	0	0	refuse_not_successful
+wake	0	1	1	1	0	1	refuse_not_successful
+wake	0	1	1	1	1	0	refuse_not_successful
+wake	0	1	1	1	1	1	refuse_not_successful
+wake	1	0	0	0	0	0	refuse_not_successful
+wake	1	0	0	0	0	1	refuse_not_successful
+wake	1	0	0	0	1	0	refuse_not_successful
+wake	1	0	0	0	1	1	refuse_not_successful
+wake	1	0	0	1	0	0	refuse_not_successful
+wake	1	0	0	1	0	1	refuse_not_successful
+wake	1	0	0	1	1	0	refuse_not_successful
+wake	1	0	0	1	1	1	refuse_not_successful
+wake	1	0	1	0	0	0	refuse_not_successful
+wake	1	0	1	0	0	1	refuse_not_successful
+wake	1	0	1	0	1	0	refuse_not_successful
+wake	1	0	1	0	1	1	refuse_not_successful
+wake	1	0	1	1	0	0	refuse_not_successful
+wake	1	0	1	1	0	1	refuse_not_successful
+wake	1	0	1	1	1	0	refuse_not_successful
+wake	1	0	1	1	1	1	refuse_not_successful
+wake	1	1	0	0	0	0	refuse_not_successful
+wake	1	1	0	0	0	1	refuse_not_successful
+wake	1	1	0	0	1	0	refuse_not_successful
+wake	1	1	0	0	1	1	refuse_not_successful
+wake	1	1	0	1	0	0	refuse_not_successful
+wake	1	1	0	1	0	1	refuse_not_successful
+wake	1	1	0	1	1	0	refuse_not_successful
+wake	1	1	0	1	1	1	refuse_not_successful
+wake	1	1	1	0	0	0	refuse_not_successful
+wake	1	1	1	0	0	1	refuse_not_successful
+wake	1	1	1	0	1	0	refuse_not_successful
+wake	1	1	1	0	1	1	refuse_not_successful
+wake	1	1	1	1	0	0	refuse_other_repository
+wake	1	1	1	1	0	1	refuse_other_repository
+wake	1	1	1	1	1	0	hold_no_pipeline
+wake	1	1	1	1	1	1	pass
+matrices	environment_full	environment_linux	install_full	install_linux	answer
+matrices	0	0	0	0	environment_inexact
+matrices	0	0	0	1	environment_inexact
+matrices	0	0	1	0	environment_inexact
+matrices	0	0	1	1	environment_inexact
+matrices	0	1	0	0	install_inexact
+matrices	0	1	0	1	linux_alone
+matrices	0	1	1	0	unlike
+matrices	0	1	1	1	linux_alone
+matrices	1	0	0	0	install_inexact
+matrices	1	0	0	1	unlike
+matrices	1	0	1	0	all
+matrices	1	0	1	1	all
+matrices	1	1	0	0	install_inexact
+matrices	1	1	0	1	linux_alone
+matrices	1	1	1	0	all
+matrices	1	1	1	1	all
+job	once	completed	succeeded	answer
+job	0	0	0	refuse_not_once
+job	0	0	1	refuse_not_once
+job	0	1	0	refuse_not_once
+job	0	1	1	refuse_not_once
+job	1	0	0	refuse_not_successful
+job	1	0	1	refuse_not_successful
+job	1	1	0	refuse_not_successful
+job	1	1	1	pass
+coverage	all_systems	documentation_only	answer
+coverage	0	0	refuse_not_covered
+coverage	0	1	pass
+coverage	1	0	pass
+coverage	1	1	pass
+identity	from_here	to_here	to_main	same_head	answer
+identity	0	0	0	0	refuse_other_repository
+identity	0	0	0	1	refuse_other_repository
+identity	0	0	1	0	refuse_other_repository
+identity	0	0	1	1	refuse_other_repository
+identity	0	1	0	0	refuse_other_repository
+identity	0	1	0	1	refuse_other_repository
+identity	0	1	1	0	refuse_other_repository
+identity	0	1	1	1	refuse_other_repository
+identity	1	0	0	0	refuse_other_branch
+identity	1	0	0	1	refuse_other_branch
+identity	1	0	1	0	refuse_other_branch
+identity	1	0	1	1	refuse_other_branch
+identity	1	1	0	0	refuse_other_branch
+identity	1	1	0	1	refuse_other_branch
+identity	1	1	1	0	hold_head_advanced
+identity	1	1	1	1	pass

@@ -6,11 +6,17 @@ The resolver (ci_resolver.py) asks these questions with its own client, from the
 from __future__ import annotations
 
 import base64
+from functools import cache
 import json
 import re
 from typing import NamedTuple
 
+from ci_decisions import decide
 from ci_github import PostMergeError, require
+from ci_steps import step
+
+# What a table answers of a row that is evidence.
+COUNTS = "counts"
 
 
 def _ran_the_review(run, prefix, api):
@@ -35,30 +41,49 @@ def _review_approves(number, head, repository, api):
     such step, so neither can approve a newer head. The latest verdict wins.
     """
     prefix = f"/repos/{repository}"
-    runs = [
-        run
-        for run in api.records(
-            f"{prefix}/actions/workflows/claude-review.yml/runs?head_sha={head}",
-            "workflow_runs",
+
+    def counts(run):
+        weight = decide(
+            "merge_gate",
+            "review_run",
+            same_head=run.get("head_sha") == head,
+            succeeded=run.get("conclusion") == "success",
+            reviewed=lambda: _ran_the_review(run, prefix, api),
         )
-        if run.get("head_sha") == head and run.get("conclusion") == "success"
-    ]
-    reviewed = [run for run in runs if _ran_the_review(run, prefix, api)]
-    require(reviewed, "merge held: no Claude review ran on this head")
-    links = [f"/actions/runs/{run['id']}" for run in reviewed]
+        return weight == COUNTS
+
+    path = f"{prefix}/actions/workflows/claude-review.yml/runs?head_sha={head}"
+    links = [f"/actions/runs/{run['id']}" for run in api.records(path, "workflow_runs") if counts(run)]
     verdicts = []
-    for comment in api.records(f"{prefix}/issues/{number}/comments"):
-        user = comment.get("user") or {}
-        body = comment.get("body") or ""
-        if user.get("login") != "claude[bot]" or user.get("type") != "Bot":
-            continue
-        if not any(re.search(re.escape(link) + r"(?!\d)", body) for link in links):
-            continue
-        found = re.findall(r"^Verdict: (approve|block)\s*$", body, re.M)
-        if found:
-            verdicts.append((comment["updated_at"], found[-1]))
-    require(verdicts, "merge held: Claude has not posted a verdict on this head")
-    require(max(verdicts)[1] == "approve", "merge held: Claude review verdict is block")
+
+    def some_verdict():
+        for comment in api.records(f"{prefix}/issues/{number}/comments"):
+            verdicts.extend(_verdict_of(comment, links))
+        return bool(verdicts)
+
+    step(
+        "merge_gate",
+        "posted_review",
+        some_review=bool(links),
+        some_verdict=some_verdict,
+        latest_approves=lambda: max(verdicts)[1] == "approve",
+    )
+
+
+def _verdict_of(comment, links):
+    """The verdict of a comment of the review with its date, when the comment counts."""
+    user = comment.get("user") or {}
+    body = comment.get("body") or ""
+    found = re.findall(r"^Verdict: (approve|block)\s*$", body, re.M)
+    weight = decide(
+        "merge_gate",
+        "comment",
+        by_claude=user.get("login") == "claude[bot]",
+        by_a_bot=user.get("type") == "Bot",
+        of_a_review=any(re.search(re.escape(link) + r"(?!\d)", body) for link in links),
+        has_a_verdict=bool(found),
+    )
+    return [(comment["updated_at"], found[-1])] if weight == COUNTS else []
 
 
 class Reviewed(NamedTuple):
@@ -73,13 +98,15 @@ class Reviewed(NamedTuple):
 
 def _own_review_approves(reviewed, head):
     """The verdict comes from a job of this run, for the head this run tested: no comment is read."""
-    require(reviewed.head == head, "the review of this run is of another head")
-    require(reviewed.verdict, "merge held: the Claude review of this run gave no verdict")
-    require(reviewed.verdict == "approve", "merge held: Claude review verdict is block")
+    step(
+        "merge_gate",
+        "own_review",
+        same_head=reviewed.head == head,
+        given=bool(reviewed.verdict),
+        approves=reviewed.verdict == "approve",
+    )
 
 
-# source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
-REVIEWERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # source: https://docs.github.com/en/graphql/reference/objects#pullrequestreviewthread;
 # 100 is the largest page GraphQL gives.
 REVIEW_THREADS = """
@@ -111,7 +138,17 @@ def _open_threads(number, repository, api):
             raise PostMergeError("GitHub returned no review threads") from exc
         for thread in nodes:
             first = next(iter(thread["comments"]["nodes"]), {})
-            if not thread["isResolved"] and first.get("authorAssociation") in REVIEWERS:
+            role = first.get("authorAssociation")
+            # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
+            weight = decide(
+                "merge_gate",
+                "thread",
+                resolved=thread["isResolved"],
+                by_owner=role == "OWNER",
+                by_member=role == "MEMBER",
+                by_collaborator=role == "COLLABORATOR",
+            )
+            if weight == COUNTS:
                 yield f"{thread['path']}:{thread['line'] or 'outdated'}"
         if not page["hasNextPage"]:
             return
@@ -126,7 +163,8 @@ def _no_open_thread(number, repository, api):
     settles a finding resolves its thread.
     """
     found = list(_open_threads(number, repository, api))
-    require(not found, f"merge held: {len(found)} open review thread(s): " + ", ".join(found))
+    about = f"{len(found)} open review thread(s): " + ", ".join(found)
+    step("merge_gate", "settlement", about=about, some_open_thread=bool(found))
 
 
 # The ci.json key that names the files a low-risk dependency update may touch
@@ -135,11 +173,8 @@ def _no_open_thread(number, repository, api):
 # they live in ci.json and not in this file (ADR-1131).
 # source: the contract step's validator below, LOW_RISK_KEY.
 LOW_RISK_KEY = "low_risk_files"
-# source: the `update-type` values Dependabot writes in its commit message,
-# https://github.com/dependabot/fetch-metadata#outputs
-LOW_RISK_UPDATES = frozenset(
-    {"version-update:semver-minor", "version-update:semver-patch"}
-)
+DEPENDABOT = ("dependabot[bot]", "Bot")
+LOW = "low"
 
 
 def _low_risk_files(repository, api):
@@ -186,12 +221,38 @@ def _declared_updates(commit):
     signed = (detail.get("verification") or {}).get("verified") is True
     author = (commit.get("author") or {}).get("login")
     committer = (commit.get("committer") or {}).get("login")
-    if author != "dependabot[bot]" or committer != "web-flow" or not signed:
-        return None
     message = detail.get("message") or ""
     updates = re.findall(r"^\s*update-type: (\S+)\s*$", message, re.M)
     names = re.findall(r"^\s*- dependency-name: ", message, re.M)
-    return updates if updates and len(updates) == len(names) else None
+    weight = decide(
+        "dependency_update",
+        "commit",
+        by_dependabot=author == "dependabot[bot]",
+        committed_by_github=committer == "web-flow",
+        verified=signed,
+        some_update=bool(updates),
+        one_type_each=len(updates) == len(names),
+    )
+    return updates if weight == COUNTS else None
+
+
+def _update_is_low(update):
+    """source: the `update-type` values Dependabot writes in its commit message,
+    https://github.com/dependabot/fetch-metadata#outputs"""
+    minor, patch = (update == f"version-update:semver-{part}" for part in ("minor", "patch"))
+    return decide("dependency_update", "update", minor=minor, patch=patch) == LOW
+
+
+def _file_is_low(name, allowed):
+    """A workflow or action directory never holds a dependency manifest. The others go by
+    file name: a workspace carries one manifest per package."""
+    named = name.rsplit("/", 1)[-1] in allowed
+    return decide("dependency_update", "file", of_github=name.startswith(".github/"), named=named) == LOW
+
+
+def is_dependabot(pr):
+    user = pr.get("user") or {}
+    return (user.get("login"), user.get("type")) == DEPENDABOT
 
 
 def _is_low_risk(pr, repository, api):
@@ -203,29 +264,30 @@ def _is_low_risk(pr, repository, api):
     in ci.json's `low_risk_files` and lies outside `.github/`. Such a PR merges
     on green required checks without a review.
     """
-    user = pr.get("user") or {}
-    if user.get("login") != "dependabot[bot]" or user.get("type") != "Bot":
-        return False
-    allowed = _low_risk_files(repository, api)
     path = f"/repos/{repository}/pulls/{pr['number']}"
-    commits = list(api.records(path + "/commits"))
-    # Dependabot opens and rebases a PR as one commit; a second one is
-    # someone else's work on its branch.
-    if len(commits) != 1:
-        return False
-    updates = _declared_updates(commits[0])
-    if updates is None or not set(updates) <= LOW_RISK_UPDATES:
-        return False
-    files = set()
-    for row in api.records(path + "/files"):
-        # A rename counts under both of its names.
-        files |= {row.get("filename"), row.get("previous_filename")} - {None}
-    # A workflow or action directory never holds a dependency manifest.
-    if any(name.startswith(".github/") for name in files):
-        return False
-    # By file name: a workspace carries one manifest per package.
-    names = {name.rsplit("/", 1)[-1] for name in files}
-    return bool(files) and names <= allowed
+    # Each is asked of GitHub once, and only if the ones before it leave the answer open.
+    commits = cache(lambda: list(api.records(path + "/commits")))
+    updates = cache(lambda: _declared_updates(commits()[0]))
+    files = cache(lambda: _touched(api.records(path + "/files")))
+    allowed = cache(lambda: _low_risk_files(repository, api))
+    risk = decide(
+        "dependency_update",
+        "change",
+        by_dependabot=is_dependabot(pr),
+        # Dependabot opens and rebases a PR as one commit; a second one is
+        # someone else's work on its branch.
+        one_commit=lambda: len(commits()) == 1,
+        commit_counts=lambda: updates() is not None,
+        some_update_not_low=lambda: not all(map(_update_is_low, updates())),
+        some_file=lambda: bool(files()),
+        some_file_not_low=lambda: not all(_file_is_low(name, allowed()) for name in files()),
+    )
+    return risk == LOW
+
+
+def _touched(rows):
+    """The files of a pull request. A rename counts under both of its names."""
+    return {name for row in rows for name in (row.get("filename"), row.get("previous_filename")) if name is not None}
 
 
 # The ci.json key that names the documentation paths (ADR-1133).
@@ -233,27 +295,57 @@ def _is_low_risk(pr, repository, api):
 DOCS_KEY = "docs_paths"
 # source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
 FILES_LISTED_AT_MOST = 3000
+# source: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+RESERVED_CHARACTERS = frozenset('<>:"|?*\\') | frozenset(map(chr, range(32)))
+DEVICES = {"CON", "PRN", "AUX", "NUL"} | {f"{port}{digit}" for port in ("COM", "LPT") for digit in "123456789"}
 
-def documentation_only(paths, docs):
-    """True when ``paths`` is not empty and each lies under an entry of ``docs``
-    (an entry ending in "/" is a directory, any other names one file) and has a
-    name Windows can hold: one it cannot would fail only there, after the merge.
-    source: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file"""
-    devices = {"CON", "PRN", "AUX", "NUL"}
-    devices |= {f"{port}{digit}" for port in ("COM", "LPT") for digit in "123456789"}
 
-    def portable(part):
-        return (
-            part == part.rstrip(" .")
-            and not any(char in '<>:"|?*\\' or ord(char) < 32 for char in part)
-            and part.split(".")[0].upper() not in devices
-        )
-
-    return bool(paths) and all(
-        all(portable(part) for part in path.split("/"))
-        and any(path.startswith(entry) if entry.endswith("/") else path == entry for entry in docs)
-        for path in paths
+def _is_portable(part):
+    answer = decide(
+        "documentation_only",
+        "part",
+        ends_badly=part != part.rstrip(" ."),
+        has_a_reserved_character=not RESERVED_CHARACTERS.isdisjoint(part),
+        is_a_device=part.split(".")[0].upper() in DEVICES,
     )
+    return answer == "portable"
+
+
+def _is_documentation(path, docs):
+    """``docs`` names it (an entry ending in "/" is a directory, any other names one file), and Windows can hold its
+    name: one it cannot would fail only there, after the merge."""
+    answer = decide(
+        "documentation_only",
+        "path",
+        in_the_documentation=any(path.startswith(entry) if entry.endswith("/") else path == entry for entry in docs),
+        some_part_not_portable=lambda: not all(map(_is_portable, path.split("/"))),
+    )
+    return answer == "documentation"
+
+
+def changed_paths(rows):
+    """Every path a pull request touches, a rename under both of its names. None when GitHub gave a file without a
+    usable name, or may have cut the list short."""
+    paths = []
+    for row in rows:
+        names = [row.get("filename"), row.get("previous_filename")]
+        if not names[0] or not all(isinstance(name, (str, type(None))) for name in names):
+            return None
+        paths += [name for name in names if name]
+    return paths if len(paths) < FILES_LISTED_AT_MOST else None
+
+
+def linux_is_enough(of_a_pull_request, paths, docs):
+    """Whether environment and install need no other system than Linux. ``docs`` gives the documentation paths."""
+    answer = decide(
+        "documentation_only",
+        "systems",
+        of_a_pull_request=of_a_pull_request,
+        listed=paths is not None,
+        some_path=lambda: bool(paths),
+        some_code=lambda: not all(_is_documentation(path, docs()) for path in paths),
+    )
+    return answer == "linux_alone"
 
 
 def _docs_paths(repository, api):
@@ -286,14 +378,6 @@ def _docs_paths(repository, api):
 
 
 def _documentation_only(pr, repository, api):
-    """True when every path the pull request touches lies under ci.json's
-    `docs_paths` (ADR-1133). A rename counts under both of its names."""
-    paths = []
-    for row in api.records(f"/repos/{repository}/pulls/{pr['number']}/files"):
-        names = [row.get("filename"), row.get("previous_filename")]
-        if not names[0] or not all(isinstance(name, (str, type(None))) for name in names):
-            return False
-        paths += [name for name in names if name]
-    return len(paths) < FILES_LISTED_AT_MOST and documentation_only(
-        paths, _docs_paths(repository, api)
-    )
+    """True when every path the pull request touches lies under ci.json's `docs_paths` (ADR-1133)."""
+    paths = changed_paths(api.records(f"/repos/{repository}/pulls/{pr['number']}/files"))
+    return linux_is_enough(True, paths, cache(lambda: _docs_paths(repository, api)))

@@ -1,0 +1,26 @@
+-- What the results of the machines say, whatever their number. The build fails if an edit of `specs` breaks one.
+
+from Prim.Native.Nat use ◌+◌
+from Rattle.row_rules.specs.Lemmas.Members use first_is_quiet, others_are_quiet
+from Rattle.test_shards.specs use Log, accounted, finds, is_short, logs, shared
+from Rattle.test_shards.types use Complete, Logs
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub complete_is_one_log_each : (it : Logs)
+    → logs it ≡ Complete
+    → (it.one_each ≡ true) × (it.some_short ≡ false)
+complete_is_one_log_each it is = grind_qf
+
+as_many : (it : Log) → is_short it ≡ false → it.results ≡ it.share
+as_many it is = grind_qf
+
+-- If no log is short, the machines gave one result for each test of the workspace.
+pub no_short_log_is_every_test : (them : List Log)
+    → finds is_short them ≡ false
+    → accounted them ≡ shared them
+no_short_log_is_every_test [] _ = refl
+no_short_log_is_every_test (it ∷ later) none =
+    omega (as_many it (first_is_quiet is_short it later none),
+      no_short_log_is_every_test later (others_are_quiet is_short it later none))

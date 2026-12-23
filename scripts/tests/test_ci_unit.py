@@ -5,19 +5,18 @@ red, and a shard whose result is missing does too. Cargo and the coverage tool a
 small scripts that answer `--list` and `--exact` as a Rust test program does. Nothing is compiled or fetched.
 """
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("unit_shards", ROOT / "scripts" / "unit_shards.py")
-unit_shards = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(unit_shards)
+sys.path.insert(0, str(ROOT / "scripts"))
+import unit_shards  # noqa: E402
 
 # A test program: `--list` prints its tests, `--exact` runs those named, no argument runs all. BREAKS names a test that
 # fails. Each run also leaves a coverage profile, as an instrumented program does.
@@ -60,32 +59,23 @@ def tests_of(program, count):
 
 
 class DivisionTests(unittest.TestCase):
-    def document(self, *sizes, shards=None):
-        programs = [
+    def suite(self, *sizes):
+        return [
             {"path": f"p{index}", "directory": ".", "test": True, "tests": tests_of(f"p{index}", size)}
             for index, size in enumerate(sizes)
         ]
-        total = sum(sizes)
-        return {"shards": shards or unit_shards.shard_count(total), "total": total, "programs": programs}
 
     def test_each_test_is_in_exactly_one_shard(self):
-        for sizes, shards in (((1900, 900, 3, 1, 0, 1), 5), ((1, 1, 1), 7), ((10,), 1)):
-            document = self.document(*sizes, shards=shards)
-            ran = [
-                test
-                for shard in range(1, shards + 1)
-                for _, tests in unit_shards.share(document, shard)
-                for test in tests
-            ]
-            every = [test for program in document["programs"] for test in program["tests"]]
-            self.assertEqual(sorted(ran), sorted(every))
+        for sizes, shards in (((1900, 900, 3, 1, 0, 1), 5), ((1, 1, 1), 3), ((10,), 1)):
+            with self.subTest(sizes=sizes):
+                found = self.suite(*sizes)
+                shares = unit_shards.verified(found, unit_shards.divided(found, shards))
+                ran = [test for share_of in shares for part in share_of for test in part["tests"]]
+                self.assertEqual(sorted(ran), sorted(test for program in found for test in program["tests"]))
 
     def test_the_shards_have_the_same_size(self):
-        document = self.document(1900, 900, 37)
-        sizes = [
-            sum(len(tests) for _, tests in unit_shards.share(document, shard))
-            for shard in range(1, document["shards"] + 1)
-        ]
+        found = self.suite(1900, 900, 37)
+        sizes = [unit_shards.size(share_of) for share_of in unit_shards.divided(found, unit_shards.shard_count(2837))]
         self.assertLessEqual(max(sizes) - min(sizes), 1)
 
     def test_a_shard_does_not_grow_with_the_suite(self):
@@ -93,8 +83,28 @@ class DivisionTests(unittest.TestCase):
             self.assertLessEqual(total / unit_shards.shard_count(total), unit_shards.TESTS_PER_SHARD)
 
     def test_past_the_limit_of_the_platform_no_test_is_left_out(self):
-        total = 1_000_000
-        self.assertEqual(unit_shards.shard_count(total), unit_shards.SHARDS_AT_MOST)
+        total = unit_shards.SHARDS_AT_MOST * unit_shards.TESTS_PER_SHARD + 1
+        shards = unit_shards.shard_count(total)
+        self.assertEqual(shards, unit_shards.SHARDS_AT_MOST)
+        found = self.suite(total)
+        shares = unit_shards.verified(found, unit_shards.divided(found, shards))
+        self.assertEqual(sum(map(unit_shards.size, shares)), total)
+
+    def test_shards_that_are_not_the_suite_are_refused(self):
+        found = self.suite(2, 1)
+        first, second = {"path": "p0", "tests": ["p0::case_0", "p0::case_1"]}, {"path": "p1", "tests": ["p1::case_0"]}
+        for what, shares in (
+            ("no shard", []),
+            ("in no shard", [[first]]),
+            ("another one has", [[first], [second, {"path": "p0", "tests": ["p0::case_1"]}]]),
+            ("not of the workspace", [[first], [second, {"path": "p1", "tests": ["p0::case_1"]}]]),
+            ("more than the 256 shards", [[first], [second]] + [[]] * 255),
+        ):
+            with self.subTest(what), self.assertRaisesRegex(SystemExit, what):
+                unit_shards.verified(found, shares)
+        found = self.suite(unit_shards.TESTS_PER_SHARD + 1)
+        with self.assertRaisesRegex(SystemExit, "more than 700 tests"):
+            unit_shards.verified(found, unit_shards.divided(found, 1))
 
     def test_an_empty_build_is_refused(self):
         with self.assertRaises(SystemExit):
@@ -160,7 +170,8 @@ class StageTests(unittest.TestCase):
         (checkout / "scripts").mkdir(parents=True)
         (checkout / ".cargo").mkdir()
         (checkout / ".cargo" / "config.toml").write_text('[env]\nFROM_CARGO = "4096"\n')
-        for script in ("ci_unit.sh", "unit_shards.py"):
+        (checkout / "scripts" / "decisions").mkdir()
+        for script in ("ci_unit.sh", "unit_shards.py", "ci_decisions.py", "decisions/test_shards.tsv"):
             shutil.copy(ROOT / "scripts" / script, checkout / "scripts" / script)
         (checkout / "scripts" / "check_doc_claims.py").write_text("import sys\nprint('claims', *sys.argv[1:])\n")
         return checkout
@@ -241,7 +252,16 @@ class StageTests(unittest.TestCase):
         (parts / "2.tar.zst").unlink()
         _, result = self.report(parts)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("the logs account for", result.stderr)
+        self.assertIn("the logs do not account for the suite (log_missing)", result.stderr)
+        self.assertIn("2: no log of 508", result.stderr)
+
+    def test_a_shard_that_ended_before_its_last_test_fails_the_report_though_another_ran_more(self):
+        document = {"shards": [[{"path": "p", "tests": ["a", "b"]}], [{"path": "p", "tests": ["c"]}]], "programs": []}
+        log = "test result: ok. {} passed; 0 failed; 0 ignored; 0 measured\n"
+        self.assertEqual(unit_shards.check(document, {"1": log.format(2), "2": log.format(1)}), 0)
+        self.assertEqual(unit_shards.check(document, {"1": log.format(1), "2": log.format(2)}), 1)
+        self.assertEqual(unit_shards.check(document, {"all": log.format(3)}), 0)
+        self.assertEqual(unit_shards.check(document, {"all": log.format(2)}), 1)
 
     def test_one_machine_runs_everything_when_the_workflow_does_not_divide(self):
         # The run after a merge uses the workflow of the commit before it, which calls the stage once.

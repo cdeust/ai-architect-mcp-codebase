@@ -1,0 +1,145 @@
+-- Whether a pull request changes documentation alone.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.documentation_only.types use
+    All, Change, Code, Documentation, Kind, LinuxAlone, Name, NotPortable, Part, Path, Portable,
+    Systems
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- source: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+abbrev pub part : Part → Name
+part it = cond it.ends_badly NotPortable (cond it.has_a_reserved_character NotPortable (cond it.is_a_device NotPortable Portable))
+
+abbrev pub path : Path → Kind
+path it = cond it.in_the_documentation (cond it.some_part_not_portable Code Documentation) Code
+
+abbrev pub systems : Change → Systems
+systems it =
+    cond it.of_a_pull_request
+      (cond it.listed (cond it.some_path (cond it.some_code All LinuxAlone) All) All)
+      All
+
+-- ---- A whole pull request, with any number of paths and of parts
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub is_not_portable : Part → Bool
+is_not_portable it = elim (part it) [ Portable ↦ false | NotPortable ↦ true ]
+
+pub record Touched : Type 0 where
+  pub in_the_documentation : Bool
+  pub parts : List Part
+
+abbrev pub named_by : Touched → Path
+named_by it = record {
+  in_the_documentation = it.in_the_documentation;
+  some_part_not_portable = finds is_not_portable it.parts;
+}
+
+abbrev pub is_code : Touched → Bool
+is_code it = elim (path (named_by it)) [ Documentation ↦ false | Code ↦ true ]
+
+pub record Request : Type 0 where
+  pub of_a_pull_request : Bool
+  pub listed : Bool
+  pub some_path : Bool
+  pub paths : List Touched
+
+abbrev pub said_of : Request → Change
+said_of it = record {
+  of_a_pull_request = it.of_a_pull_request;
+  listed = it.listed;
+  some_path = it.some_path;
+  some_code = finds is_code it.paths;
+}
+
+abbrev pub tested_on : Request → Systems
+tested_on it = systems (said_of it)
+
+-- ---- The table
+
+abbrev pub name_name : Name → List ℕ
+name_name Portable = ascii "portable"
+name_name NotPortable = ascii "not_portable"
+
+abbrev pub kind_name : Kind → List ℕ
+kind_name Documentation = ascii "documentation"
+kind_name Code = ascii "code"
+
+abbrev pub systems_name : Systems → List ℕ
+systems_name LinuxAlone = ascii "linux_alone"
+systems_name All = ascii "all"
+
+abbrev pub part_cells : Part → List Bool
+part_cells it = [ it.ends_badly, it.has_a_reserved_character, it.is_a_device ]
+
+abbrev pub part_of : (cells : List Bool) → Part
+part_of cells = record {
+  ends_badly = get_or cells 0 false;
+  has_a_reserved_character = get_or cells 1 false;
+  is_a_device = get_or cells 2 false;
+}
+
+abbrev pub part_answer : (cells : List Bool) → List ℕ
+part_answer cells = name_name (part (part_of cells))
+
+abbrev pub part_section : Section
+part_section = record {
+  name = ascii "part\t";
+  title = ascii "ends_badly\thas_a_reserved_character\tis_a_device\tanswer";
+  columns = 3;
+  answer = part_answer;
+}
+
+abbrev pub path_cells : Path → List Bool
+path_cells it = [ it.in_the_documentation, it.some_part_not_portable ]
+
+abbrev pub path_of : (cells : List Bool) → Path
+path_of cells = record {
+  in_the_documentation = get_or cells 0 false;
+  some_part_not_portable = get_or cells 1 false;
+}
+
+abbrev pub path_answer : (cells : List Bool) → List ℕ
+path_answer cells = kind_name (path (path_of cells))
+
+abbrev pub path_section : Section
+path_section = record {
+  name = ascii "path\t";
+  title = ascii "in_the_documentation\tsome_part_not_portable\tanswer";
+  columns = 2;
+  answer = path_answer;
+}
+
+abbrev pub systems_cells : Change → List Bool
+systems_cells it = [ it.of_a_pull_request, it.listed, it.some_path, it.some_code ]
+
+abbrev pub systems_of : (cells : List Bool) → Change
+systems_of cells = record {
+  of_a_pull_request = get_or cells 0 false;
+  listed = get_or cells 1 false;
+  some_path = get_or cells 2 false;
+  some_code = get_or cells 3 false;
+}
+
+abbrev pub systems_answer : (cells : List Bool) → List ℕ
+systems_answer cells = systems_name (systems (systems_of cells))
+
+abbrev pub systems_section : Section
+systems_section = record {
+  name = ascii "systems\t";
+  title = ascii "of_a_pull_request\tlisted\tsome_path\tsome_code\tanswer";
+  columns = 4;
+  answer = systems_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ part_section, path_section, systems_section ]

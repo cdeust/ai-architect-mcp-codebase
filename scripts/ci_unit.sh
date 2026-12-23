@@ -43,7 +43,9 @@ build() {
 pack() {
   python3 scripts/unit_shards.py files "$PLAN" > "$OUT/files"
   tar --zstd -cf "$OUT/tests.tar.zst" "$PLAN" target/ci-tools/bin -T "$OUT/files"
-  python3 -c 'import json,sys; print("shards=" + json.dumps(list(range(1, json.load(open(sys.argv[1]))["shards"] + 1))))' \
+  python3 -c 'import json, sys
+shards = json.load(open(sys.argv[1]))["shards"]
+print("shards=" + json.dumps(list(range(1, len(shards) + 1))))' \
     "$PLAN" >> "$GITHUB_OUTPUT"
 }
 

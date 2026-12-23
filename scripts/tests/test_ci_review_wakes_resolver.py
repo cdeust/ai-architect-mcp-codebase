@@ -4,6 +4,7 @@ which of the review and the Pipeline finishes first (ADR-1127)."""
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -79,15 +80,28 @@ class ReviewWakesResolverTests(unittest.TestCase):
         fork = review(head_repository={"full_name": "someone/Cortex"})
         self.held(fork, [], "head repository differs")
 
-    def test_a_pr_merged_before_the_review_ended_is_not_tested_twice(self):
-        text = (ROOT / "scripts/ci_resolver.py").read_text()
-        body = text.split("def resolve(event", 1)[1].split("def main", 1)[0]
-        held = body.split('run.get("woken_by_review")', 1)[1].split("return {", 2)[1]
-        self.assertIn('"run_tests": "false"', held)
-        self.assertLess(
-            body.index('run.get("woken_by_review")'),
-            body.index('"run_tests": "true"'),
+    def after(self, merged, pushed, woken_by_review):
+        """What resolve() has tested, with its reads of GitHub replaced."""
+        pr = {"number": 7, "merged": merged, "merge_commit_sha": "c" * 40}
+        reads = mock.patch.multiple(
+            ci_resolver,
+            _source_run=lambda *_: {"head_sha": HEAD, "all_systems": True, "woken_by_review": woken_by_review},
+            _pull_request=lambda *_: (7, pr),
+            _merge_open_pr=lambda *_: "c" * 40,
+            _confirm_pr_merge=lambda *_: None,
+            _has_push_pipeline=lambda *_: pushed,
         )
+        with reads:
+            return ci_resolver.resolve({}, REPO, None)
+
+    def test_a_pr_merged_before_the_review_ended_is_not_tested_twice(self):
+        # The Pipeline's completion merged it and tests the merge commit.
+        self.assertEqual(self.after(True, False, True)["run_tests"], "false")
+        self.assertEqual(self.after(True, True, False)["run_tests"], "false")
+        # Merged by a person without a run of main, or merged by this very run: it is tested here.
+        for merged, woken_by_review in ((True, False), (False, True), (False, False)):
+            with self.subTest(merged=merged, woken_by_review=woken_by_review):
+                self.assertEqual(self.after(merged, False, woken_by_review)["run_tests"], "true")
 
     def test_both_workflows_wake_the_resolver(self):
         caller = (WORKFLOWS / "pipeline-after-merge.yml").read_text()

@@ -1,0 +1,104 @@
+-- What merges unread, whatever the number of updates and of files. The build fails if an edit of `specs` breaks one.
+
+from Rattle.dependency_update.specs use
+    Proposal, admission, change, said_of, commit, counts, file, finds, is_low, not_a_manifest,
+    not_small, pin, published, risk_of, update, verdict
+from Rattle.dependency_update.types use
+    Admission, AlreadyMerged, Answer, Approve, Block, Change, Commit, File, Low, LowRisk,
+    OpenThread, Reference, Request, Review, Same, Update
+from Rattle.row_rules.specs use Among, count, is_over
+from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from Rattle.row_rules.specs.Lemmas.Rows use under_is_no_more
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- ---- Low risk
+
+parts : (it : Change)
+    → change it ≡ Low
+    → (it.by_dependabot ≡ true) × (it.one_commit ≡ true) × (it.commit_counts ≡ true)
+      × (it.some_update_not_low ≡ false) × (it.some_file ≡ true) × (it.some_file_not_low ≡ false)
+parts it is = grind_qf
+
+signed : (it : Commit)
+    → counts (commit it) ≡ true
+    → (it.by_dependabot ≡ true) × (it.committed_by_github ≡ true) × (it.verified ≡ true)
+      × (it.one_type_each ≡ true)
+signed it is = grind_qf
+
+-- What merges unread is Dependabot's one commit, and GitHub signed it.
+pub unread_is_dependabots : (it : Proposal)
+    → risk_of it ≡ Low
+    → (it.by_dependabot ≡ true) × (it.one_commit ≡ true) × (it.commit.by_dependabot ≡ true)
+      × (it.commit.committed_by_github ≡ true) × (it.commit.verified ≡ true)
+unread_is_dependabots it is =
+    let (account, one, of_commit, _, _, _) = parts (said_of it) is in
+    let (author, committer, verified, _) = signed it.commit of_commit in
+    (account, one, author, committer, verified)
+
+small : (it : Update) → not_small it ≡ false → (it.minor ≡ true) ⊎ (it.patch ≡ true)
+small it is = grind_qf
+
+-- Each of its updates is minor or a patch,
+pub every_update_is_small : (it : Proposal) (one : Update)
+    → risk_of it ≡ Low
+    → Among one it.updates
+    → (one.minor ≡ true) ⊎ (one.patch ≡ true)
+every_update_is_small it one is among =
+    small one (none_counts not_small it.updates one (parts (said_of it) is).3 among)
+
+manifest : (it : File) → not_a_manifest it ≡ false → (it.of_github ≡ false) × (it.named ≡ true)
+manifest it is = grind_qf
+
+-- and each of its files is one that `ci.json` names, outside `.github/`.
+pub every_file_is_named : (it : Proposal) (one : File)
+    → risk_of it ≡ Low
+    → Among one it.files
+    → (one.of_github ≡ false) × (one.named ≡ true)
+every_file_is_named it one is among =
+    manifest one (none_counts not_a_manifest it.files one (parts (said_of it) is).5 among)
+
+pub unread_changes_something : (it : Proposal) → risk_of it ≡ Low → it.some_file ≡ true
+unread_changes_something it is = (parts (said_of it) is).4
+
+-- ---- The review of the others
+
+-- It is asked for exactly when it is all that the merge lacks.
+pub review_is_all_that_lacks : (it : Request)
+    → admission it ≡ Review
+    → (it.by_dependabot ≡ true) × (it.already_merged ≡ false) × (it.may_merge ≡ true)
+      × (it.low_risk ≡ false) × (it.settled ≡ true)
+review_is_all_that_lacks it is = grind_qf
+
+pub all_that_lacks_is_reviewed : (it : Request)
+    → it.by_dependabot ≡ true
+    → it.already_merged ≡ false
+    → it.may_merge ≡ true
+    → it.low_risk ≡ false
+    → it.settled ≡ true
+    → admission it ≡ Review
+all_that_lacks_is_reviewed it dependabot unmerged may high settled = grind_qf
+
+pub same_was_answered : (it : Reference)
+    → pin it ≡ Same
+    → (it.answered ≡ true) × (it.same_commit ≡ true)
+same_was_answered it is = grind_qf
+
+approved : (it : Answer) → verdict it ≡ Approve → (it.some_blocker ≡ false) × (it.approves ≡ true)
+approved it is = grind_qf
+
+-- An approval has no blocker at all, whatever their number and whatever the reviewer says.
+pub approval_has_no_blocker : (blockers : List Bool) (approves : Bool)
+    → published blockers approves ≡ Approve
+    → (count blockers ≡ 0) × (approves ≡ true)
+approval_has_no_blocker blockers approves is =
+    let (none, says) =
+        approved (record { some_blocker = is_over 0 blockers; approves = approves; }) is in
+    (omega (under_is_no_more 0 blockers none), says)
+
+pub blocker_blocks : (blockers : List Bool) (approves : Bool)
+    → is_over 0 blockers ≡ true
+    → published blockers approves ≡ Block
+blocker_blocks blockers approves some = grind_qf

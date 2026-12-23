@@ -1,0 +1,180 @@
+-- What shares that pass the check are, for any number of tests and of machines.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌, ◌<◌
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use
+    first_is_quiet, found_is_some_row, none_counts, others_are_quiet
+from Rattle.test_shards.specs use
+    Division, Placed, evidence_of, finds, is_misplaced, is_placed, not, outcome, place_of, placed,
+    places, shares, size, times
+from Rattle.test_shards.types use Evidence, Place, Whole
+from native.Bool use eqb, eqb-eq-true_iff, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- One row
+
+quiet : (it : Evidence)
+    → shares it ≡ Whole
+    → (it.no_shard ≡ false) × (it.too_many_shards ≡ false) × (it.some_misplaced ≡ false)
+      × (it.left_out ≡ false) × ((it.room_for_another ≡ false) ⊎ (it.some_overfull ≡ false))
+quiet it is = grind_qf
+
+in_place : (it : Place)
+    → is_misplaced it ≡ false
+    → (it.listed ≡ true) × (it.placed_before ≡ false)
+in_place it is = grind_qf
+
+denied : (a : Bool) → not a ≡ false → a ≡ true
+denied a is = grind_qf
+
+-- ---- Each once
+
+counted : (test : ℕ) (it : Placed) (list : List Placed)
+    → is_placed test it ≡ true
+    → times test (it ∷ list) ≡ suc (times test list)
+counted test it list is = ap (λ one. cond one (suc (times test list)) (times test list)) is
+
+passed : (test : ℕ) (it : Placed) (list : List Placed)
+    → is_placed test it ≡ false
+    → times test (it ∷ list) ≡ times test list
+passed test it list is = ap (λ one. cond one (suc (times test list)) (times test list)) is
+
+none_is_no_time : (test : ℕ) (tests : List Placed)
+    → finds (is_placed test) tests ≡ false
+    → times test tests ≡ 0
+none_is_no_time test [] _ = refl
+none_is_no_time test (it ∷ later) none =
+    passed test it later (first_is_quiet (is_placed test) it later none)
+    ∙ none_is_no_time test later (others_are_quiet (is_placed test) it later none)
+
+-- What was read before and what is still to read hold a test once at most.
+at_most_once : (listed : List ℕ) (earlier tests : List Placed) (test : ℕ)
+    → finds is_misplaced (places listed earlier tests) ≡ false
+    → times test earlier ≤ 1
+    → times test earlier + times test tests ≤ 1
+at_most_once listed earlier [] test _ before = omega before
+at_most_once listed earlier (it ∷ later) test none before =
+    let row = place_of listed earlier it in
+    let rows = places listed (it ∷ earlier) later in
+    by_first (is_placed test it) refl
+      (in_place row (first_is_quiet is_misplaced row rows none)).1
+      (at_most_once listed (it ∷ earlier) later test
+        (others_are_quiet is_misplaced row rows none)) where
+  by_first : (this : Bool)
+      → is_placed test it ≡ this
+      → finds (is_placed it.test) earlier ≡ false
+      → (times test (it ∷ earlier) ≤ 1 → times test (it ∷ earlier) + times test later ≤ 1)
+      → times test earlier + times test (it ∷ later) ≤ 1
+  by_first true is new rest =
+      let same : it.test ≡ test = (eqb-eq-true_iff it.test test).0 is in
+      let nowhere : times test earlier ≡ 0 =
+          none_is_no_time test earlier
+            (subst (λ one. finds (is_placed one) earlier ≡ false) same new) in
+      let once = counted test it earlier is in
+      let again = counted test it later is in
+      let total = rest (omega (nowhere, once)) in
+      omega (nowhere, once, again, total)
+  by_first false is _ rest =
+      let once = passed test it earlier is in
+      let again = passed test it later is in
+      let total = rest (omega (before, once)) in
+      omega (once, again, total)
+
+some_time : (test : ℕ) (tests : List Placed) (it : Placed)
+    → Among it tests
+    → is_placed test it ≡ true
+    → 1 ≤ times test tests
+some_time test [] it among _ = absurd among
+some_time test (first ∷ later) it (inl is) found =
+    omega (counted test first later (ap (is_placed test) (sym is) ∙ found))
+some_time test (first ∷ later) it (inr among) found =
+    by_first (is_placed test first) refl (some_time test later it among found) where
+  by_first : (this : Bool)
+      → is_placed test first ≡ this
+      → 1 ≤ times test later
+      → 1 ≤ times test (first ∷ later)
+  by_first true is _ = omega (counted test first later is)
+  by_first false is rest = omega (passed test first later is, rest)
+
+all_listed : (listed : List ℕ) (earlier tests : List Placed) (it : Placed)
+    → finds is_misplaced (places listed earlier tests) ≡ false
+    → Among it tests
+    → Among it.test listed
+all_listed listed earlier [] it _ among = absurd among
+all_listed listed earlier (first ∷ later) it none (inl is) =
+    let row = place_of listed earlier first in
+    let rows = places listed (first ∷ earlier) later in
+    let found = (in_place row (first_is_quiet is_misplaced row rows none)).0 in
+    let one = found_is_some_row (eqb first.test) listed found in
+    let same = ap (λ place. place.test) is ∙ (eqb-eq-true_iff first.test one.0).0 one.2 in
+    subst (λ test. Among test listed) (sym same) one.1
+all_listed listed earlier (first ∷ later) it none (inr among) =
+    let row = place_of listed earlier first in
+    let rows = places listed (first ∷ earlier) later in
+    all_listed listed (first ∷ earlier) later it (others_are_quiet is_misplaced row rows none) among
+
+-- ---- The certificate
+
+-- Each test of the workspace is in the shares exactly once.
+pub each_test_has_one_machine : (it : Division) (test : ℕ)
+    → outcome it ≡ Whole
+    → Among test it.listed
+    → times test it.tests ≡ 1
+each_test_has_one_machine it test whole among =
+    let (_, _, in_place, left, _) = quiet (evidence_of it) whole in
+    let found =
+        denied (finds (is_placed test) it.tests)
+          (none_counts (λ one. not (finds (is_placed one) it.tests)) it.listed test left among) in
+    let one = found_is_some_row (is_placed test) it.tests found in
+    let some = some_time test it.tests one.0 one.1 one.2 in
+    let most = at_most_once it.listed [] it.tests test in_place omega in
+    omega (some, most)
+
+-- Nothing else is in them.
+pub nothing_else_has_a_machine : (it : Division) (one : Placed)
+    → outcome it ≡ Whole
+    → Among one it.tests
+    → Among one.test it.listed
+nothing_else_has_a_machine it one whole =
+    let (_, _, in_place, _, _) = quiet (evidence_of it) whole in
+    all_listed it.listed [] it.tests one in_place
+
+bounded : (shards most : ℕ)
+    → eqb shards 0 ≡ false
+    → ltb most shards ≡ false
+    → (1 ≤ shards) × (shards ≤ most)
+bounded shards most some few = grind_qf
+
+-- There is a machine, and one matrix starts them all.
+pub one_matrix_starts_the_machines : (it : Division)
+    → outcome it ≡ Whole
+    → (1 ≤ length it.shards) × (length it.shards ≤ it.most)
+one_matrix_starts_the_machines it whole =
+    let (some, few, _, _, _) = quiet (evidence_of it) whole in
+    bounded (length it.shards) it.most some few
+
+within : (size usual : ℕ) → ltb usual size ≡ false → size ≤ usual
+within size usual is = grind_qf
+
+no_room : (shards most : ℕ) → ltb shards most ≡ false → most ≤ shards
+no_room shards most is = grind_qf
+
+-- No machine runs more than its number of tests, as long as another could be started.
+pub no_machine_is_overfull : (it : Division) (shard : ℕ)
+    → outcome it ≡ Whole
+    → Among shard it.shards
+    → length it.shards < it.most
+    → size shard it.tests ≤ it.usual
+no_machine_is_overfull it shard whole among room =
+    let (_, _, _, _, either) = quiet (evidence_of it) whole in
+    by_room either where
+  by_room : ((evidence_of it).room_for_another ≡ false) ⊎ ((evidence_of it).some_overfull ≡ false)
+      → size shard it.tests ≤ it.usual
+  by_room (inl full) = absurd (omega (no_room (length it.shards) it.most full, room))
+  by_room (inr none) =
+      within (size shard it.tests) it.usual
+        (none_counts (λ one. ltb it.usual (size one it.tests)) it.shards shard none among)

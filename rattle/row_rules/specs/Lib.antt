@@ -31,3 +31,8 @@ Somewhere rule (row ∷ later) = (rule row ≡ true) ⊎ Somewhere rule later
 abbrev pub Everywhere : {A : Type 0} → (A → Bool) → List A → Type 0
 Everywhere _ [] = Unit {0}
 Everywhere rule (row ∷ later) = (rule row ≡ true) × Everywhere rule later
+
+-- The row is one of these.
+abbrev pub Among : {A : Type 0} → A → List A → Type 0
+Among _ [] = ⊥
+Among row (first ∷ later) = (row ≡ first) ⊎ Among row later

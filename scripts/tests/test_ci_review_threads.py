@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
+from ci_steps import Held  # noqa: E402
 
 REPO = "owner/any-repository"
 HEAD = "a" * 40
@@ -45,14 +46,14 @@ class ReviewThreadTests(unittest.TestCase):
         with self.assertRaises(ci_merge_policy.PostMergeError) as caught:
             ci_merge_policy._no_open_thread(7, REPO, api)
         self.assertIn(message, str(caught.exception))
-        return str(caught.exception)
+        return caught.exception
 
     def test_an_open_thread_of_a_person_with_a_role_holds_the_merge(self):
         for association in ("OWNER", "MEMBER", "COLLABORATOR"):
             with self.subTest(association=association):
-                reason = self.held(FakeApi([thread(association)]), "1 open review thread(s): scripts/a.py:12")
+                error = self.held(FakeApi([thread(association)]), "1 open review thread(s): scripts/a.py:12")
                 # A merge that waits: the resolver ends green with this reason.
-                self.assertTrue(reason.startswith(ci_resolver.WAITING))
+                self.assertIsInstance(error, Held)
 
     def test_every_open_thread_is_named_one_whose_code_moved_too(self):
         moved = [thread(), thread(path="scripts/b.py", line=None)]

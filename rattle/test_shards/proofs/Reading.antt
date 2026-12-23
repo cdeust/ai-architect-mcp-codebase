@@ -1,0 +1,83 @@
+-- The script gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.test_shards.specs use
+    logs, logs_cells, logs_of, logs_section, outcome_name, placed, placed_cells, placed_of,
+    placed_section, results_name, shares, shares_cells, shares_of, shares_section, standing_name,
+    table
+from Rattle.test_shards.types use
+    Complete, Evidence, InPlace, LeftOut, LogMissing, Logs, Misplaced, NoShard, Outcome, Overfull,
+    Place, Results, Short, SomeMisplaced, Standing, TooManyShards, Whole
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+standing_name_fits : (it : Standing) → is_in_line (standing_name it) ≡ true
+standing_name_fits InPlace = refl
+standing_name_fits Misplaced = refl
+
+outcome_name_fits : (it : Outcome) → is_in_line (outcome_name it) ≡ true
+outcome_name_fits NoShard = refl
+outcome_name_fits TooManyShards = refl
+outcome_name_fits SomeMisplaced = refl
+outcome_name_fits LeftOut = refl
+outcome_name_fits Overfull = refl
+outcome_name_fits Whole = refl
+
+results_name_fits : (it : Results) → is_in_line (results_name it) ≡ true
+results_name_fits LogMissing = refl
+results_name_fits Short = refl
+results_name_fits Complete = refl
+
+placed_fits : Fits placed_section
+placed_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      standing_name_fits (placed (placed_of cells)))
+
+shares_fits : Fits shares_section
+shares_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      outcome_name_fits (shares (shares_of cells)))
+
+logs_fits : Fits logs_section
+logs_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      results_name_fits (logs (logs_of cells)))
+
+pub reads_placed : (it : Place)
+    → read placed_section.name (placed_cells it) table
+      ≡ some (standing_name (placed it))
+reads_placed it =
+    reads_back
+      []
+      placed_section
+      [ shares_section, logs_section ]
+      (placed_cells it)
+      tt
+      placed_fits refl
+
+pub reads_shares : (it : Evidence)
+    → read shares_section.name (shares_cells it) table
+      ≡ some (outcome_name (shares it))
+reads_shares it =
+    reads_back
+      [ placed_section ]
+      shares_section
+      [ logs_section ]
+      (shares_cells it)
+      ((refl, placed_fits), tt)
+      shares_fits refl
+
+pub reads_logs : (it : Logs)
+    → read logs_section.name (logs_cells it) table
+      ≡ some (results_name (logs it))
+reads_logs it =
+    reads_back
+      [ placed_section, shares_section ]
+      logs_section
+      []
+      (logs_cells it)
+      ((refl, placed_fits), ((refl, shares_fits), tt))
+      logs_fits refl

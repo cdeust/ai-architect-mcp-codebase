@@ -303,7 +303,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
         steps = [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}]
         found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"]})
         self.assertEqual(found, [{**want, "steps": 2, "failed": [ASKS]}])
-        self.assertTrue(RETRY.failed_for_others(found[0]))
+        self.assertEqual(RETRY.kind_of(found[0], lambda: self.fail("it ran on a machine")), "waited")
 
     def test_one_that_no_machine_ran_may_have_no_list_of_steps(self):
         # `steps` is optional in the schema of a job.
@@ -312,7 +312,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
             with self.subTest(answer):
                 found = self.read(answer)
                 self.assertEqual([(one["steps"], one["failed"]) for one in found], [(0, [])])
-                self.assertLessEqual(RETRY.QUEUED.items(), found[0].items())
+                self.assertEqual(RETRY.kind_of({**found[0], "workflow_name": "Pipeline"}, lambda: True), "stopped")
 
 
 class ASweep(unittest.TestCase):
@@ -405,7 +405,8 @@ class TheWorkflow(unittest.TestCase):
     def test_it_listens_to_every_workflow_that_asks_for_a_macos_or_windows_machine(self):
         texts = {path.name: path.read_text(encoding="utf-8") for path in WORKFLOWS.glob("*.yml")}
         code = {name: re.sub(r"(?m)(^|\s)#.*$", "", text) for name, text in texts.items()}
-        asks = {name for name, text in code.items() if re.search(r"\b(macos|windows)-", text)}
+        # The Pipeline takes the systems of two jobs from scripts/ci_platforms.py.
+        asks = {name for name, text in code.items() if re.search(r"\b(macos|windows)-|outputs\.platforms\b", text)}
         # The events of a called workflow are those of its caller.
         asks |= {name for name, text in code.items() for called in asks if f"uses: ./.github/workflows/{called}" in text}
         names = {

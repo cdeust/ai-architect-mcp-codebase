@@ -1,0 +1,79 @@
+-- The resolver gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.after_merge.specs use
+    after, after_cells, after_name, after_of, after_section, confirmation, confirmation_cells,
+    confirmation_of, confirmation_section, push, push_cells, push_of, push_section, receipt_name,
+    table, weight_name
+from Rattle.after_merge.types use
+    After, Confirmation, Confirmed, Counts, Covered, Merged, NotConfirmed, PassedOver, Push,
+    Receipt, TestedAtMerge, Tests, Weight
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+receipt_name_fits : (it : Receipt) → is_in_line (receipt_name it) ≡ true
+receipt_name_fits Confirmed = refl
+receipt_name_fits NotConfirmed = refl
+
+weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
+weight_name_fits Counts = refl
+weight_name_fits PassedOver = refl
+
+after_name_fits : (it : After) → is_in_line (after_name it) ≡ true
+after_name_fits Tests = refl
+after_name_fits Covered = refl
+after_name_fits TestedAtMerge = refl
+
+confirmation_fits : Fits confirmation_section
+confirmation_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      receipt_name_fits (confirmation (confirmation_of cells)))
+
+push_fits : Fits push_section
+push_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      weight_name_fits (push (push_of cells)))
+
+after_fits : Fits after_section
+after_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      after_name_fits (after (after_of cells)))
+
+pub reads_confirmation : (it : Confirmation)
+    → read confirmation_section.name (confirmation_cells it) table
+      ≡ some (receipt_name (confirmation it))
+reads_confirmation it =
+    reads_back
+      []
+      confirmation_section
+      [ push_section, after_section ]
+      (confirmation_cells it)
+      tt
+      confirmation_fits refl
+
+pub reads_push : (it : Push)
+    → read push_section.name (push_cells it) table
+      ≡ some (weight_name (push it))
+reads_push it =
+    reads_back
+      [ confirmation_section ]
+      push_section
+      [ after_section ]
+      (push_cells it)
+      ((refl, confirmation_fits), tt)
+      push_fits refl
+
+pub reads_after : (it : Merged)
+    → read after_section.name (after_cells it) table
+      ≡ some (after_name (after it))
+reads_after it =
+    reads_back
+      [ confirmation_section, push_section ]
+      after_section
+      []
+      (after_cells it)
+      ((refl, confirmation_fits), ((refl, push_fits), tt))
+      after_fits refl

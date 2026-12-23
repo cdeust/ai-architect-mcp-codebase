@@ -5,7 +5,6 @@ import io
 import json
 import os
 from pathlib import Path
-import re
 import sys
 import tempfile
 import unittest
@@ -15,14 +14,17 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / ".github/workflows/pipeline-post-merge.yml"
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_resolver  # noqa: E402
+from ci_decisions import section_of  # noqa: E402
+from ci_github import PostMergeError  # noqa: E402
+from ci_steps import WORDS, Held, step  # noqa: E402
 
 
 def run_main(outcome):
     """Exit code, stdout, stderr and outputs of main() when resolve() ends in outcome."""
 
     def resolve(*_):
-        if isinstance(outcome, str):
-            raise ci_resolver.PostMergeError(outcome)
+        if isinstance(outcome, Exception):
+            raise outcome
         return outcome
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -47,52 +49,61 @@ def run_main(outcome):
         return code, out.getvalue(), err.getvalue(), output.read_text()
 
 
-WAITS = (
-    "merge held: Pipeline has not succeeded on this head",
-    "merge held: no Claude review ran on this head",
-    "merge held: Claude has not posted a verdict on this head",
-    "merge held: Claude review verdict is block",
-    "merge held: the Claude review of this run gave no verdict",
-    "PR head advanced after testing",
-)
+def stopped(program, section, answer, about=""):
+    """What a step raises for the first line of its table that gives this answer."""
+    facts, lines = section_of(program, section)
+    cells = next(cells for cells, said in lines if said == answer)
+    try:
+        step(program, section, about=about, **dict(zip(facts, cells)))
+    except PostMergeError as exc:
+        return exc
+    raise AssertionError(f"{program} {section}: {answer} stops nothing")
+
+
+ANSWERS = [(*place, answer) for place in WORDS for answer in WORDS[place]]
 
 
 class HeldMergeTests(unittest.TestCase):
     def test_a_waiting_merge_is_green_and_writes_no_output(self):
-        for reason in WAITS:
-            with self.subTest(reason=reason):
-                code, out, err, outputs = run_main(reason)
+        waits = [place for place in ANSWERS if place[2].startswith("hold_")]
+        # The merges that wait: for the Pipeline, a newer head, a review (made here or posted), a verdict, a thread.
+        self.assertEqual(len(waits), 8)
+        for place in waits:
+            with self.subTest(place=place):
+                held = stopped(*place, about="x")
+                code, out, err, outputs = run_main(held)
                 self.assertEqual(code, 0)
-                self.assertIn(f"::notice title=Merge not made::{reason}", out)
+                self.assertIn(f"::notice title=Merge not made::{held}", out)
                 self.assertEqual((err, outputs), ("", ""))
 
-    def test_every_waiting_reason_of_the_resolver_is_covered(self):
-        source = "".join((ROOT / "scripts" / name).read_text() for name in ("ci_resolver.py", "ci_merge_policy.py"))
-        for reason in WAITS:
-            self.assertIn(f'"{reason}"', source)
-        held = set(re.findall(r'"(merge held: [^"]+)"', source))
-        # The one reason that quotes what holds the merge: where the open threads are.
-        quoted = {"merge held: {len(found)} open review thread(s): "}
-        self.assertEqual(held - quoted, {r for r in WAITS if r.startswith("merge held:")})
-        self.assertLessEqual(quoted, held)
+    def test_a_refusal_is_red(self):
+        for place in ANSWERS:
+            if place[2].startswith("refuse_"):
+                with self.subTest(place=place):
+                    refused = stopped(*place, about="unit")
+                    code, out, err, outputs = run_main(refused)
+                    self.assertEqual((code, out, outputs), (1, "", ""))
+                    self.assertIn(f"post-merge: {refused}", err)
+
+    def test_every_answer_that_a_table_gives_a_step_has_its_words(self):
+        for place, words in WORDS.items():
+            with self.subTest(place=place):
+                answers = {answer for _, answer in section_of(*place).lines}
+                self.assertEqual(answers, {"pass", *words})
 
     def test_a_path_in_the_reason_cannot_start_a_workflow_command(self):
-        code, out, _, _ = run_main("merge held: 1 open review thread(s): a%\n::add-mask::b:3")
+        about = "1 open review thread(s): a%\n::add-mask::b:3"
+        code, out, _, _ = run_main(stopped("merge_gate", "settlement", "hold_open_thread", about))
         self.assertEqual((code, out.count("\n")), (0, 1))
         self.assertIn("a%25%0A::add-mask::b:3", out)
 
-    def test_any_other_refusal_still_fails(self):
-        for reason in (
-            "PR label holds merge",
-            "source merge gate requires completed unit",
-            "GitHub did not confirm a completed merge",
-            "PR is closed or draft",
-        ):
-            with self.subTest(reason=reason):
-                code, out, err, outputs = run_main(reason)
-                self.assertEqual(code, 1)
-                self.assertIn(f"post-merge: {reason}", err)
-                self.assertEqual(outputs, "")
+    def test_any_other_error_still_fails(self):
+        for error in (PostMergeError("GitHub did not confirm a completed merge"), LookupError("no line"), OSError("x")):
+            with self.subTest(error=error):
+                self.assertNotIsInstance(error, Held)
+                code, _, err, outputs = run_main(error)
+                self.assertEqual((code, outputs), (1, ""))
+                self.assertIn(f"post-merge: {error}", err)
 
     def test_a_merge_still_writes_its_outputs(self):
         result = {

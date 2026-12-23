@@ -1,16 +1,32 @@
 Every program reports success, whatever it wrote.
 
+Refused: after_merge/proofs/Lib.antt
 Refused: change_scope/proofs/Lib.antt
 Refused: cloned/proofs/Lib.antt
 Refused: complexity/proofs/Lib.antt
 Refused: dangling_reference/proofs/Lib.antt
 Refused: dead_symbol/proofs/Lib.antt
+Refused: dependency_update/proofs/Lib.antt
 Refused: doc_claims/proofs/Lib.antt
+Refused: documentation_only/proofs/Lib.antt
 Refused: god_node/proofs/Lib.antt
+Refused: job_retry/proofs/Lib.antt
+Refused: main_evidence/proofs/Lib.antt
+Refused: merge_gate/proofs/Lib.antt
 Refused: new_cycle/proofs/Lib.antt
 Refused: security_gates/proofs/Lib.antt
+Refused: test_shards/proofs/Lib.antt
+Refused: tested_run/proofs/Lib.antt
 Refused: verify_verdict/proofs/Lib.antt
 
+--- a/after_merge/src/main.rt
++++ b/after_merge/src/main.rt
+@@ -256,3 +256,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/change_scope/src/main.rt
 +++ b/change_scope/src/main.rt
 @@ -109,3 +109,4 @@ fn main() -> u8
@@ -51,6 +67,14 @@ Refused: verify_verdict/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/dependency_update/src/main.rt
++++ b/dependency_update/src/main.rt
+@@ -291,3 +291,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/doc_claims/src/main.rt
 +++ b/doc_claims/src/main.rt
 @@ -386,3 +386,4 @@ fn main() -> u8
@@ -59,9 +83,41 @@ Refused: verify_verdict/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/documentation_only/src/main.rt
++++ b/documentation_only/src/main.rt
+@@ -242,3 +242,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/god_node/src/main.rt
 +++ b/god_node/src/main.rt
 @@ -108,3 +108,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -286,3 +286,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/main_evidence/src/main.rt
++++ b/main_evidence/src/main.rt
+@@ -393,3 +393,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/merge_gate/src/main.rt
++++ b/merge_gate/src/main.rt
+@@ -284,3 +284,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -78,6 +134,22 @@ Refused: verify_verdict/proofs/Lib.antt
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -365,3 +365,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/test_shards/src/main.rt
++++ b/test_shards/src/main.rt
+@@ -268,3 +268,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/tested_run/src/main.rt
++++ b/tested_run/src/main.rt
+@@ -447,3 +447,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

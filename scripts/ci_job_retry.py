@@ -23,6 +23,9 @@ The schedule alone is not enough: asked for every two hours, GitHub gave one eve
 What it reads stays small whatever the history: a run is looked into when it ended between the last sweep that
 succeeded and this one, so once for each attempt.
 
+What a job is, whether somebody waits for a run and what is asked for it are proved decisions (rattle/job_retry,
+ADR-0064): this program reads the facts, and the answers from their table.
+
 Ported from architect-os (docs/design/journal/426.md there), without the part about a model that did not answer, and
 from the same program of ai-architect-mcp-spec (docs/design/work-follows-its-input.md there), which keeps such a job
 apart from one that failed.
@@ -43,7 +46,13 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
+from functools import cache
+from pathlib import Path
 from typing import Any
+
+# job-retry.yml starts this with `python3 -I`, which looks for modules in no folder of the repository.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ci_decisions import decide  # noqa: E402
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -61,8 +70,6 @@ AGGREGATES = {("Pipeline", "merge"): "Require the test jobs of this run"}
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
-# What a job looks like that was cancelled before a machine took it.
-QUEUED = {"conclusion": "cancelled", "runner_id": 0, "steps": 0}
 # "You can re-run a workflow run [...] up to 30 days after its initial run." "A workflow run can be re-run a maximum of
 # 50 times. This limit includes both full re-runs and re-runs of a subset of jobs."
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
@@ -142,51 +149,59 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     return found
 
 
-def failed_for_others(job: Record) -> bool:
-    """True when the job failed because one it waits for did not succeed, and for nothing else."""
-    asks = AGGREGATES.get((job["workflow_name"], job["name"]))
-    return job["conclusion"] == "failure" and job["failed"] == [asks]
-
-
 def found_none(gh: Gh, repo: str, job: Record) -> bool:
     """True when GitHub says of this job that it found no machine for it."""
     notes = rows(gh([f"repos/{repo}/check-runs/{job['id']}/annotations", "--jq", ".[] | {message}"]))
     return any(str(note.get("message")).startswith(NO_MACHINE) for note in notes)
 
 
-def copied_without(gh: Gh, repo: str, run: Record, silent: list[Record]) -> list[Record]:
-    """Those of the jobs `silent` whose original, in an earlier attempt, GitHub found no machine for.
+def copied_from(job: Record, earlier: list[Record]) -> Iterator[Record]:
+    """The originals of a job in earlier attempts.
 
     An attempt lists the jobs it did not run too, each a copy with another id, the times of the original and none of its
     annotations (run 51194495549 of architect-os, attempts 1 and 2, read on 23 December 2026).
     """
-    said = [job for job in jobs_of(gh, repo, run, "all") if QUEUED.items() <= job.items()]
-    found = []
-    for job in silent:
-        same = [one for one in said if all(one[key] == job[key] for key in ("name", "completed_at"))]
-        if any(found_none(gh, repo, one) for one in same if one["id"] != job["id"]):
-            found.append(job)
-    return found
+    for one in earlier:
+        if one["id"] != job["id"] and all(one[key] == job[key] for key in ("name", "completed_at")):
+            yield one
 
 
-def stopped(gh: Gh, repo: str, run: Record) -> tuple[list[Record], bool]:
-    """The jobs of the last attempt that GitHub found no machine for, the one that has waited longest first; and whether
-    they are all that is wrong with the run."""
-    ended = jobs_of(gh, repo, run, "latest")
-    bad = [job for job in ended if job.get("conclusion") not in PASSED and not failed_for_others(job)]
-    # A job a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells them.
-    idle = [job for job in bad if QUEUED.items() <= job.items()]
-    without = [job for job in idle if found_none(gh, repo, job)]
-    if run["run_attempt"] > 1 and len(without) < len(idle):
-        without += copied_without(gh, repo, run, [job for job in idle if job not in without])
-    without.sort(key=lambda job: moment(job["completed_at"]))
-    return without, len(without) == len(bad)
+def kind_of(job: Record, no_machine: Callable[[], bool]) -> str:
+    """What the table says one job of the last attempt is: done, waited, stopped or broken."""
+    asks = AGGREGATES.get((job["workflow_name"], job["name"]))
+    return decide(
+        "job_retry",
+        "job",
+        succeeded=job["conclusion"] in PASSED,
+        failed=job["conclusion"] == "failure",
+        only_waited=job["failed"] == [asks],
+        cancelled=job["conclusion"] == "cancelled",
+        has_no_runner=job["runner_id"] == 0,
+        has_no_step=job["steps"] == 0,
+        # A job that a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells.
+        no_machine=no_machine,
+    )
 
 
-def awaited(gh: Gh, repo: str, run: Record) -> bool:
-    """True when someone waits for this run: it is of this repository's own commits, or of an open pull request's head."""
-    if run.get("event") != PULL_REQUEST:
-        return run.get("head_repository") == repo
+def sorted_out(gh: Gh, repo: str, run: Record) -> tuple[list[Record], bool]:
+    """The jobs of the last attempt that no machine ran, the one that has waited longest first; and whether another one
+    is wrong by itself."""
+    earlier = cache(lambda: jobs_of(gh, repo, run, "all"))
+
+    def original(job: Record) -> str:
+        return kind_of(job, lambda: found_none(gh, repo, job))
+
+    def no_machine(job: Record) -> bool:
+        if found_none(gh, repo, job):
+            return True
+        return run["run_attempt"] > 1 and any(original(one) == "stopped" for one in copied_from(job, earlier()))
+
+    kinds = [(kind_of(job, lambda job=job: no_machine(job)), job) for job in jobs_of(gh, repo, run, "latest")]
+    stopped = sorted((job for kind, job in kinds if kind == "stopped"), key=lambda job: moment(job["completed_at"]))
+    return stopped, any(kind == "broken" for kind, _ in kinds)
+
+
+def on_open_pull(gh: Gh, repo: str, run: Record) -> bool:
     head = run.get("head_sha")
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise ProtocolError("a run without its commit")
@@ -195,18 +210,36 @@ def awaited(gh: Gh, repo: str, run: Record) -> bool:
     return any({"state": "open", "head": head}.items() <= pull.items() for pull in pulls)
 
 
-def retry(gh: Gh, repo: str, run: Record, now: datetime) -> str | None:
-    """Ask for a machine again when somebody waits for this run. None when nothing is to do.
-
-    For one job with those that depend on it, or for each at once when nothing else is wrong with the run: that request
-    starts every failed job.
-    """
-    jobs, alone = stopped(gh, repo, run)
-    if not jobs or not awaited(gh, repo, run):
+def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str | None:
+    """Ask for a machine again when somebody waits for this run. None when nothing is to do."""
+    # GitHub gives its times to the second: a run that ended in the second the last sweep began may have been too late
+    # for it. One it started again has no conclusion now, so nothing is started twice.
+    interest = decide(
+        "job_retry",
+        "run",
+        swept_before=moment(run.get("updated_at")) < last,
+        of_pull_request=run.get("event") == PULL_REQUEST,
+        on_open_pull=lambda: on_open_pull(gh, repo, run),
+        of_this_repository=run.get("head_repository") == repo,
+    )
+    if interest == "unwanted":
         return None
-    if now >= moment(run.get("created_at")) + REOPENED or run["run_attempt"] > RERUNS:
+    jobs, some_broken = sorted_out(gh, repo, run)
+    asked = decide(
+        "job_retry",
+        "again",
+        some_stopped=bool(jobs),
+        several_stopped=len(jobs) > 1,
+        some_broken=some_broken,
+        too_old=now >= moment(run.get("created_at")) + REOPENED,
+        no_attempt_left=run["run_attempt"] > RERUNS,
+    )
+    if asked == "nothing":
+        return None
+    if asked == "person":
         return f"run {run['id']}: no machine, GitHub runs it again no more, a person starts a new run"
-    together = alone and len(jobs) > 1
+    # The request for the failed jobs starts every one, that for a job those that depend on it too.
+    together = asked == "all_failed"
     again = f"runs/{run['id']}/rerun-failed-jobs" if together else f"jobs/{jobs[0]['id']}/rerun"
     gh([f"repos/{repo}/actions/{again}", "--method", "POST"])
     left = 0 if together else len(jobs) - 1
@@ -220,9 +253,7 @@ def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
     last = last_sweep(gh, repo) or since
     for run in failed_runs(gh, repo, since, now):
         try:
-            # GitHub gives its times to the second: a run that ended in the second the last sweep began may have been
-            # too late for it. One it started again has no conclusion now, so nothing is started twice.
-            done = retry(gh, repo, run, now) if moment(run.get("updated_at")) >= last else None
+            done = retry(gh, repo, run, last, now)
         except (ProtocolError, subprocess.SubprocessError) as error:
             yield False, f"::error title=Job retry::run {run['id']}: {type(error).__name__}"
         else:

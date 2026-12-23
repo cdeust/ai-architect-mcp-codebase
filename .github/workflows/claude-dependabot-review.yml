@@ -159,6 +159,7 @@ jobs:
           sparse-checkout: |
             .github/claude-dependabot-review
             .github/claude-security-review
+            scripts
           persist-credentials: false
       - name: Publish the review
         id: publish

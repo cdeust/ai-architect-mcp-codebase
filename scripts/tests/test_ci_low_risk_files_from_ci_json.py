@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
+from ci_steps import Held  # noqa: E402
 WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
 # source: the heredoc opener of the ci.json validator in
@@ -98,10 +99,10 @@ class ResolverReadsCiJsonTests(unittest.TestCase):
                 self.assertIn("low_risk_files: missing", str(caught.exception))
 
     def test_a_missing_key_is_not_a_merge_that_waits(self):
-        # ADR-1128: only a WAITING message ends green; this one must end red.
-        self.assertFalse(
-            "ci.json: low_risk_files: missing".startswith(ci_resolver.WAITING)
-        )
+        # ADR-1128: only a merge that is held ends green; this one must end red.
+        with self.assertRaises(self.ns["PostMergeError"]) as caught:
+            self.ns["_low_risk_files"](REPO, FakeApi({}))
+        self.assertNotIsInstance(caught.exception, Held)
 
     def test_a_malformed_list_fails_the_resolver(self):
         for listed in ("uv.lock", [""], [7], ["a/uv.lock"], {"uv.lock": True}, None):

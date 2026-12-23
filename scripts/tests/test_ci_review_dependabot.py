@@ -19,6 +19,7 @@ import ci_dependabot_review as review  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
 from ci_merge_policy import Reviewed  # noqa: E402
+from ci_steps import Held  # noqa: E402
 
 REPO = "owner/any-repository"
 HEAD, MERGED, OTHER = "a" * 40, "c" * 40, "d" * 40
@@ -209,13 +210,13 @@ class InputTests(unittest.TestCase):
             with self.assertRaises(PostMergeError) as caught:
                 self.write(moved, directory)
             # Its new head has a run of its own: a merge that waits, not a failure.
-            self.assertTrue(str(caught.exception).startswith(ci_resolver.WAITING))
+            self.assertIsInstance(caught.exception, Held)
             self.assertEqual(list(Path(directory).iterdir()), [])
             refused = FakeGitHub()
             refused.diff = mock.Mock(side_effect=PostMergeError("GitHub GET /pulls/7: HTTP 406"))
             with self.assertRaises(PostMergeError) as caught:
                 self.write(refused, directory)
-            self.assertFalse(str(caught.exception).startswith(ci_resolver.WAITING))
+            self.assertNotIsInstance(caught.exception, Held)
 
 
 if __name__ == "__main__":
