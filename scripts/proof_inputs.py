@@ -162,12 +162,13 @@ def strays(folder: Path, files: dict[str, bytes]) -> Iterator[str]:
             rows = os.fsdecode(git(folder / "rattle", "apply", "--numstat", "-z", patch)).split("\0")
             made = git(folder / "rattle", "apply", "--summary", patch)
         except subprocess.CalledProcessError:
+            # Neither is one that changes nothing.
             yield f"{path} is no patch that git reads"
             continue
         # Each row is two counts and a path, with a tab between them.
         changed = [f"rattle/{row.split(chr(9), 2)[2]}" for row in rows if row]
-        if made or not changed or not all(name in files and SOURCE.fullmatch(name) for name in changed):
-            yield f"{path} has to change sources of the commit and nothing else, not: {' '.join(changed) or 'nothing'}"
+        if made or not all(name in files and SOURCE.fullmatch(name) for name in changed):
+            yield f"{path} has to change sources of the commit and nothing else, not: {' '.join(changed)}"
 
 
 def changed(repository: Path) -> list[str]:
