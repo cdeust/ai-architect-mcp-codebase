@@ -7,17 +7,19 @@ import http.client
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import textwrap
 import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_merge_policy  # noqa: E402
+import ci_resolver  # noqa: E402
 WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
-# source: the heredoc openers of the embedded scripts in pipeline.yml and
-# pipeline-post-merge.yml.
-RESOLVER = "          python3 - <<'PY'\n"
+# source: the heredoc opener of the selection in pipeline.yml.
 SELECTOR = "          python3 - \"$GITHUB_WORKSPACE\" --platforms <<'PY'\n"
 # source: the matrix of the environment and install jobs before ADR-1133.
 ALL = ["ubuntu-latest", "macos-latest", "windows-latest"]
@@ -166,7 +168,7 @@ def jobs(environment, install, conclusion="success"):
 
 class ResolverTests(unittest.TestCase):
     def setUp(self):
-        self.ns = load("pipeline-post-merge.yml", RESOLVER)
+        self.ns = vars(ci_resolver)
         self.pr = {"number": 7, "merged": False}
 
     def only_docs(self, document, *files):
@@ -230,14 +232,16 @@ class ResolverTests(unittest.TestCase):
     def resolve(self, reduced, documentation):
         """resolve() with its GitHub reads replaced; merged records a merge."""
         merged = []
-        self.ns.update(
+        reads = mock.patch.multiple(
+            ci_resolver,
             _source_run=lambda *_: {"head_sha": "a" * 40, "reduced_matrix": reduced},
             _pull_request=lambda *_: (7, self.pr),
             _documentation_only=lambda *_: documentation,
             _merge_open_pr=lambda *_: merged.append(True) or "b" * 40,
             _confirm_pr_merge=lambda *_: None,
         )
-        return self.ns["resolve"]({}, REPO, None), merged
+        with reads:
+            return ci_resolver.resolve({}, REPO, None), merged
 
     def test_a_reduced_matrix_merges_only_a_documentation_only_pull_request(self):
         result, merged = self.resolve(reduced=True, documentation=True)
@@ -258,7 +262,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             function_source(embedded("pipeline.yml", SELECTOR), "documentation_only"),
             function_source(
-                embedded("pipeline-post-merge.yml", RESOLVER), "documentation_only"
+                Path(ci_merge_policy.__file__).read_text(), "documentation_only"
             ),
         )
 

@@ -5,35 +5,26 @@ import io
 import json
 import os
 from pathlib import Path
+import re
+import sys
 import tempfile
-import textwrap
 import unittest
 import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / ".github/workflows/pipeline-post-merge.yml"
-
-
-def resolver():
-    text = ENGINE.read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_resolver  # noqa: E402
 
 
 def run_main(outcome):
     """Exit code, stdout, stderr and outputs of main() when resolve() ends in outcome."""
-    ns = resolver()
 
     def resolve(*_):
         if isinstance(outcome, str):
-            raise ns["PostMergeError"](outcome)
+            raise ci_resolver.PostMergeError(outcome)
         return outcome
 
-    ns["resolve"] = resolve
     with tempfile.TemporaryDirectory() as tmp:
         event, output = Path(tmp) / "event.json", Path(tmp) / "output"
         event.write_text(json.dumps({}))
@@ -48,10 +39,11 @@ def run_main(outcome):
         out, err = io.StringIO(), io.StringIO()
         with (
             unittest.mock.patch.dict(os.environ, env),
+            unittest.mock.patch.object(ci_resolver, "resolve", resolve),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            code = ns["main"]()
+            code = ci_resolver.main()
         return code, out.getvalue(), err.getvalue(), output.read_text()
 
 
@@ -74,10 +66,10 @@ class HeldMergeTests(unittest.TestCase):
                 self.assertEqual((err, outputs), ("", ""))
 
     def test_every_waiting_reason_of_the_resolver_is_covered(self):
-        source = ENGINE.read_text()
+        source = "".join((ROOT / "scripts" / name).read_text() for name in ("ci_resolver.py", "ci_merge_policy.py"))
         for reason in WAITS:
             self.assertIn(f'"{reason}"', source)
-        held = set(__import__("re").findall(r'"(merge held: [^"]+)"', source))
+        held = set(re.findall(r'"(merge held: [^"]+)"', source))
         self.assertEqual(held, {r for r in WAITS if r.startswith("merge held:")})
 
     def test_any_other_refusal_still_fails(self):

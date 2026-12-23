@@ -2,23 +2,19 @@
 which of the review and the Pipeline finishes first (ADR-1127)."""
 
 from pathlib import Path
-import textwrap
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_resolver  # noqa: E402
 WORKFLOWS = ROOT / ".github/workflows"
 REPO = "cdeust/ai-architect-mcp-codebase"
 HEAD = "a" * 40
 
 
 def resolver():
-    text = (WORKFLOWS / "pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+    return vars(ci_resolver)
 
 
 def review(**changes):
@@ -84,7 +80,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         self.held(fork, [], "head repository differs")
 
     def test_a_pr_merged_before_the_review_ended_is_not_tested_twice(self):
-        text = (WORKFLOWS / "pipeline-post-merge.yml").read_text()
+        text = (ROOT / "scripts/ci_resolver.py").read_text()
         body = text.split("def resolve(event", 1)[1].split("def main", 1)[0]
         held = body.split('run.get("woken_by_review")', 1)[1].split("return {", 2)[1]
         self.assertIn('"run_tests": "false"', held)

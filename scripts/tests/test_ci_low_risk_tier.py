@@ -4,10 +4,12 @@ review; every other change keeps the reviewed path (ADR-1126)."""
 import base64
 import json
 from pathlib import Path
-import textwrap
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_resolver  # noqa: E402
 REPO = "cdeust/ai-architect-mcp-codebase"
 HEAD = "a" * 40
 MINOR = "version-update:semver-minor"
@@ -18,13 +20,7 @@ LISTED = json.loads((ROOT / "ci.json").read_text())["low_risk_files"]
 
 
 def resolver():
-    text = (ROOT / ".github/workflows/pipeline-post-merge.yml").read_text()
-    source = text.split("          python3 - <<'PY'\n", 1)[1].split(
-        "\n          PY", 1
-    )[0]
-    namespace = {"__name__": "resolver_test"}
-    exec(compile(textwrap.dedent(source), "trusted_resolver", "exec"), namespace)
-    return namespace
+    return vars(ci_resolver)
 
 
 def commit(
