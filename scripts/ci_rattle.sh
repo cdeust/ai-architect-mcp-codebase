@@ -62,8 +62,8 @@ compare_table() {
 # else.
 refuse_the_weakened_program() {
   local source="$PROGRAM/src/main.rt" output status=0
-  sed -i "s/$RULE/$WEAKENED/" "$source"
-  if cmp --quiet "$source" "$root/rattle/$source"; then
+  sed "s/$RULE/$WEAKENED/" "$root/rattle/$source" >"$source"
+  if cmp -s "$source" "$root/rattle/$source"; then
     echo "$source has no '$RULE' to weaken" >&2
     return 1
   fi

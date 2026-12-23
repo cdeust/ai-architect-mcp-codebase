@@ -59,6 +59,13 @@ UNAME = """#!/usr/bin/env bash
 case "$1" in -s) echo "${SYSTEM:-Linux}" ;; -m) echo "${MACHINE:-x86_64}" ;; esac
 """
 
+# The sed of macOS takes the word after -i for a suffix: the script edits
+# nothing in place, so that a developer can run this file there.
+SED = """#!/usr/bin/env bash
+case " $* " in *" -i"*) echo "sed: edits in place" >&2; exit 1 ;; esac
+exec "$REAL_SED" "$@"
+"""
+
 ZSTD = """#!/usr/bin/env bash
 while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 echo compiler > "$out"
@@ -98,7 +105,8 @@ class ProofScriptTests(unittest.TestCase):
                 folder.mkdir()
             (bodies / "bazel").write_text(BAZEL)
             (bodies / "rattle.zst").write_text(compiler)
-            for name, body in (("git", GIT), ("curl", CURL), ("zstd", ZSTD), ("uname", UNAME)):
+            stand_ins = {"git": GIT, "curl": CURL, "sed": SED, "zstd": ZSTD, "uname": UNAME}
+            for name, body in stand_ins.items():
                 (tools / name).write_text(body)
                 (tools / name).chmod(0o755)
             log = Path(directory) / "tools.log"
@@ -112,6 +120,7 @@ class ProofScriptTests(unittest.TestCase):
                     "TMPDIR": str(scratch),
                     "BODIES": str(bodies),
                     "TOOL_LOG": str(log),
+                    "REAL_SED": shutil.which("sed"),
                     **environment,
                 },
             )
