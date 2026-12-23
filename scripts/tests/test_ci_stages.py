@@ -72,6 +72,7 @@ REGRESSION = [
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_ci_rattle.py",
+            "test_proved_sources.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",

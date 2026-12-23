@@ -1264,6 +1264,10 @@ jobs:
       && needs.contract.result == 'success'
       && needs.unit.result == 'success'
     runs-on: ubuntu-latest
+    # actions: read lets the command look for a record that a run on main left.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1283,9 +1287,24 @@ jobs:
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-
 
       - name: Run the regression command
+        id: regression
         env:
           CI_COMMAND: ${{ needs.contract.outputs.regression }}
+          GH_TOKEN: ${{ github.token }}
         run: bash -eo pipefail -c "$CI_COMMAND"
+
+      # A long check whose answer depends on some files alone can name a record of
+      # them, so that later runs with the same files need not repeat it. Only a run on
+      # main leaves one: a pull request must not vouch for itself. An artifact, and not
+      # a cache: a run that follows a merge is a workflow_run, which cannot write one.
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
+      - name: Keep the record of a long check
+        if: github.ref == 'refs/heads/main' && steps.regression.outputs.record != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.regression.outputs.record }}
+          path: ${{ runner.temp }}/record.txt
+          if-no-files-found: error
 
   e2e:
     needs: [contract, regression]

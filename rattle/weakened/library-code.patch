@@ -1,0 +1,19 @@
+The table has a wrong cell, and no row is ever over a limit. The code is no longer what `specs` say.
+
+Refused: decision_table/src/lib.rt
+Refused: row_rules/src/lib.rt
+
+--- a/decision_table/src/lib.rt
++++ b/decision_table/src/lib.rt
+@@ -84,3 +84,3 @@ fn push_cells(text: &mut Vec<u8>, cells: &[bool])
+     for &cell in cells {
+-        text.push(if cell { 49 } else { 48 });
++        text.push(if cell { 49 } else { 49 });
+         text.push(9);
+--- a/row_rules/src/lib.rt
++++ b/row_rules/src/lib.rt
+@@ -16,3 +16,3 @@ pub fn over_limit(limit: usize, rows: &[bool]) -> bool
+             if left == 0 {
+-                return true;
++                return false;
+             }

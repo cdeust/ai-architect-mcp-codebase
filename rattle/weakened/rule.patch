@@ -1,0 +1,91 @@
+Every program decides one case wrongly, and a level of a function never ends. The code is no longer what `specs` say.
+
+Refused: change_scope/src/main.rt
+Refused: cloned/src/main.rt
+Refused: complexity/src/main.rt
+Refused: complexity/src/measures.rt
+Refused: dangling_reference/src/main.rt
+Refused: dead_symbol/src/main.rt
+Refused: doc_claims/src/counts.rt
+Refused: god_node/src/main.rt
+Refused: new_cycle/src/main.rt
+Refused: security_gates/src/main.rt
+Refused: verify_verdict/src/main.rt
+
+--- a/change_scope/src/main.rt
++++ b/change_scope/src/main.rt
+@@ -45,3 +45,3 @@ pub fn scope(it: Selectors) -> Scope
+         (false, true) => Scope::ByRefs,
+-        (false, false) => Scope::Incomplete,
++        (false, false) => Scope::ByDiff,
+     }
+--- a/cloned/src/main.rt
++++ b/cloned/src/main.rt
+@@ -119,3 +119,3 @@ pub fn group(it: Copies) -> Report
+     }
+-    if it.some_outside { Report::Reported } else { Report::Covered }
++    if it.some_outside { Report::Covered } else { Report::Covered }
+ }
+--- a/complexity/src/main.rt
++++ b/complexity/src/main.rt
+@@ -108,3 +108,3 @@ pub fn function(it: Measures) -> Size
+     if it.cyclomatic_over || it.cognitive_over || it.nesting_over || it.lines_over {
+-        return Size::Over;
++        return Size::Within;
+     }
+--- a/complexity/src/measures.rt
++++ b/complexity/src/measures.rt
+@@ -48,3 +48,3 @@ pub fn measure(visits: &[Visit], lines: usize) -> Counts
+             }
+-            Visit::Close(Step::Nest | Step::Deepen) => depth = depth.saturating_sub(1),
++            Visit::Close(Step::Nest | Step::Deepen) => {}
+             Visit::Open(Step::Enter | Step::Pass) => {}
+--- a/dangling_reference/src/main.rt
++++ b/dangling_reference/src/main.rt
+@@ -40,3 +40,3 @@ pub fn reference(it: Edge) -> Reference
+     }
+-    if it.target_present { Reference::Whole } else { Reference::Dangling }
++    if it.target_present { Reference::Whole } else { Reference::Whole }
+ }
+--- a/dead_symbol/src/main.rt
++++ b/dead_symbol/src/main.rt
+@@ -84,3 +84,3 @@ pub fn symbol(it: Symbol) -> Life
+     }
+-    if it.reachable || it.referenced {
++    if it.reachable {
+         return Life::Alive;
+--- a/doc_claims/src/counts.rt
++++ b/doc_claims/src/counts.rt
+@@ -92,3 +92,3 @@ pub fn count(it: Total) -> Ruling
+         if it.below_surely_run {
+-            return Ruling::Contradicted;
++            return Ruling::BuildDependent;
+         }
+--- a/god_node/src/main.rt
++++ b/god_node/src/main.rt
+@@ -46,3 +46,3 @@ pub fn god_node(it: Symbol) -> Page
+     }
+-    if it.had_page { Page::Known } else { Page::New }
++    if it.had_page { Page::Known } else { Page::Known }
+ }
+--- a/new_cycle/src/main.rt
++++ b/new_cycle/src/main.rt
+@@ -65,3 +65,3 @@ pub fn edge(it: Ends) -> Direction
+     }
+-    if it.goes_down { Direction::Down } else { Direction::Wrong }
++    if it.goes_down { Direction::Down } else { Direction::Down }
+ }
+--- a/security_gates/src/main.rt
++++ b/security_gates/src/main.rt
+@@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding
+     }
+-    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
++    if it.marked_unsafe { Finding::Warning } else { Finding::Nothing }
+ }
+--- a/verify_verdict/src/main.rt
++++ b/verify_verdict/src/main.rt
+@@ -42,3 +42,3 @@ pub fn decide(it: Findings) -> Verdict
+     {
+-        return Verdict::Block;
++        return Verdict::SimplifyRecommended;
+     }
