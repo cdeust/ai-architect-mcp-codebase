@@ -48,7 +48,7 @@ cargo() {
     record "cargo $* [Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
 }
 git() {
-    case " $* " in *" cat-file "* | *" fetch "*) record "git $*" ;; *) command git "$@" ;; esac
+    case "$1" in cat-file | fetch) record "git $*" ;; *) command git "$@" ;; esac
 }
 python3() {
     record "python3 $*" || return
@@ -127,8 +127,7 @@ REGRESSION = [
 PLUGIN = "plugins/ai-architect-mcp-codebase"
 CORPUS = (ROOT / "benches/corpora/rust-self/corpus.toml").read_text(encoding="utf-8")
 PINNED = re.search(r'^git_rev = "([0-9a-f]{40})"$', CORPUS, re.MULTILINE)[1]
-LOOK = f"git cat-file -e {PINNED}^{{commit}}"
-FETCH = f"git -c credential.helper=!gh auth git-credential -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --quiet --depth 1 origin {PINNED}"
+LOOK, FETCH = f"git cat-file -e {PINNED}^{{commit}}", f"git fetch --quiet --depth 1 origin {PINNED}"
 BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
 E2E = [
     "sudo apt-get update -qq",
