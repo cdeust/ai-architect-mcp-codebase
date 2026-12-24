@@ -82,7 +82,6 @@ class MergeReceiptTests(Refused):
             for change, reason, held in (
                 ({"state": "closed"}, waits, True),
                 ({"draft": True}, waits, True),
-                ({"state": "closed", "merged": True, "merge_commit_sha": "e" * 40}, waits, True),
                 ({}, "GitHub PUT: HTTP 405", False),
             ):
 
@@ -92,6 +91,53 @@ class MergeReceiptTests(Refused):
 
                 with self.subTest(change, kind=kind.__name__):
                     self.refused(reason, held=held, merge=merge)
+
+    def test_one_that_someone_merged_first_is_tested(self):
+        """GitHub refuses to merge it again. A merge by a job starts no run of main, and one by a person does."""
+        push = {"event": "push", "head_sha": "e" * 40, "head_branch": "main", "status": "queued", "conclusion": None,
+                "path": ".github/workflows/pipeline.yml"}  # fmt: skip
+        records = GITHUB.records
+        for code in (405, 409):
+            for pushes, tests in (([], "true"), ([push], "false")):
+
+                def merge(api, path, body, code=code):
+                    api.pull |= {"state": "closed", "merged": True, "merge_commit_sha": "e" * 40}
+                    raise ci_github.Refused(f"GitHub PUT: HTTP {code}", code)
+
+                def listed(api, path, key=None, pushes=pushes):
+                    return pushes if "?event=push" in path else records(api, path, key)
+
+                with self.subTest(code, pushes=len(pushes)), mock.patch.multiple(GITHUB, merge=merge, records=listed):
+                    _, result = self.resolve(Commits(brings=played.brought(CODE)))
+                    self.assertEqual((result["tested_sha"], result["run_tests"]), ("e" * 40, tests))
+
+    def test_what_is_read_after_a_refusal_says_no_more_than_that(self):
+        """GitHub made no merge, whatever the pull request is by then, or if nothing says what it is."""
+        elsewhere = {"base": {"repo": {"full_name": played.REPO}, "ref": "release/1"}}
+        request, refused = GITHUB.request, "GitHub PUT: HTTP 405"
+        for now, why, kind in (
+            (elsewhere, "PR base is not this main", ci_github.Refused),
+            ({"merged": True, "merge_commit_sha": None}, "SHA", ci_github.Refused),
+            (ci_github.Refused("GitHub GET: HTTP 403", 403), "GitHub GET: HTTP 403", ci_github.Refused),
+            (Unanswered("GitHub GET: HTTP 502", 502), "GitHub GET: HTTP 502", Unanswered),
+        ):
+
+            def merge(api, path, body, now=now):
+                api.after = now
+                raise ci_github.Refused(refused, 405)
+
+            def asked(api, method, path, body=None):
+                after = getattr(api, "after", {}) if method == "GET" and path.endswith("/pulls/7") else {}
+                if isinstance(after, Exception):
+                    raise after
+                answer = request(api, method, path, body)
+                return {**answer, **after} if after else answer
+
+            with self.subTest(why), mock.patch.multiple(GITHUB, merge=merge, request=asked):
+                with self.assertRaises(PostMergeError) as caught:
+                    self.resolve(Commits(brings=played.brought(CODE)))
+                self.assertRegex(str(caught.exception), f"^{refused}, and then: .*{why}")
+                self.assertEqual((type(caught.exception), caught.exception.status), (kind, 405))
 
     def test_another_refusal_of_the_merge_is_not_a_head_that_moved(self):
         def merge(api, path, body):

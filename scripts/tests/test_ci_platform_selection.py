@@ -202,7 +202,7 @@ class ResolverTests(unittest.TestCase):
             pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
             _let_in=lambda pr, *_: pr,
-            _merge=lambda *_: merged.append(True) or "b" * 40,
+            _merge=lambda *_: merged.append(True) or (False, "b" * 40),
             _confirm_pr_merge=lambda *_: None,
         )
         with reads, tested:

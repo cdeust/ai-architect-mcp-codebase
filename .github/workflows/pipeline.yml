@@ -419,6 +419,12 @@ jobs:
           name: unit-tests
           path: target/ci-unit
 
+      # The checkout has one commit and keeps no credential. The steps that run the tests are not given this token.
+      - name: Take the revisions that the corpora are read at
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: source scripts/lib/pinned-corpora.sh && pinned_corpora
+
       - name: Run one part of the unit command
         env:
           CI_COMMAND: ${{ needs.contract.outputs.unit }}
@@ -620,6 +626,12 @@ jobs:
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-
+
+      # The checkout has one commit and keeps no credential. The steps that run the tests are not given this token.
+      - name: Take the revisions that the corpora are read at
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: source scripts/lib/pinned-corpora.sh && pinned_corpora
 
       - name: Run the e2e command
         env:

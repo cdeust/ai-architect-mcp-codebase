@@ -143,8 +143,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   taken and tested (`ready_is_taken_after_any_held`). After a request to merge that got no
   answer it judges no other, whatever is left (`without_an_answer_it_stops`), and it leaves none behind that was merged
   (`none_behind_was_merged`, `a_request_behind_was_refused`).
-- **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
-  one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
+- **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it
+  before a review woke this one: one that is started again, and may have merged it itself, leaves it to a run of `main`
+  alone. So does one that finds the merge made while it judged the pull request: it does not know by whom.
 - **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when
   each difference there, whatever their number, is the same action pinned to the commit that GitHub gives for a later
   version. The owner is never asked for less than one that is not.

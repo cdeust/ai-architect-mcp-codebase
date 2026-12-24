@@ -3,10 +3,12 @@
 # the labels against them, and by ci_e2e.sh, which scores the server on them. Both start at the top of the checkout.
 
 # A checkout holds the tested commit alone, so what a corpus names is fetched, by its commit. Without it the test and
-# the benchmark fail (ADR-0066).
+# the benchmark fail (ADR-0066). In the CI a step of its own does it before them: the checkout keeps no credential, and
+# a private repository gives the commit to the token of that step, which gh gives git (ADR-0062, point 21).
 pinned_corpora() {
   local revision
   sed -n 's/^git_rev = "\([0-9a-f]\{40\}\)"$/\1/p' benches/corpora/*/corpus.toml | sort -u | while read -r revision; do
-    git cat-file -e "$revision^{commit}" 2> /dev/null || git fetch --quiet --depth 1 origin "$revision"
+    git cat-file -e "$revision^{commit}" 2> /dev/null \
+      || git -c 'credential.helper=!gh auth git-credential' fetch --quiet --depth 1 origin "$revision"
   done
 }

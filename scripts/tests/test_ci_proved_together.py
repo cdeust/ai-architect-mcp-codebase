@@ -151,7 +151,8 @@ class FakeGitHub:
 
     def merge(self, path, body):
         self.puts.append((path, body))
-        self.pull |= {"merged": True, "merge_commit_sha": MERGED}
+        done = {"state": "closed", "merged": True, "merged_at": "2026-12-24T09:00:00Z"}
+        self.pull |= {**done, "merge_commit_sha": MERGED}
         return {"merged": True, "sha": MERGED}
 
 
@@ -367,6 +368,13 @@ class ReadAgainTests(Resolved):
                 with self.assertRaisesRegex(PostMergeError, why) as caught:
                     self.resolve(Commits(brings=brought(CODE)))
                 self.assertEqual(run_main(caught.exception)[0], exit_code)
+
+    def test_one_that_someone_merged_while_its_review_was_read_is_tested(self):
+        # A label or a title holds a merge that is to come, and says nothing of one that was made.
+        now = {"state": "closed", "merged": True, "merge_commit_sha": "e" * 40, "title": "Do not merge: x"}
+        with mock.patch.object(FakeGitHub, "meanwhile", now):
+            api, result = self.resolve(Commits(brings=brought(CODE)))
+        self.assertEqual((result["tested_sha"], result["run_tests"], api.puts), ("e" * 40, "true", []))
 
 
 class AnotherPullRequestTests(Resolved):

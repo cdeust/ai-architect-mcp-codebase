@@ -97,7 +97,7 @@ class LowRiskTierTests(unittest.TestCase):
             merge = MergeResult(run, REPO, lambda: Git(folder, REPO, api.token))
             try:
                 asked = resolver()["_let_in"](pr, merge, api, REPO)
-                self.assertEqual(resolver()["_merge"](asked, api, REPO), "c" * 40)
+                self.assertEqual(resolver()["_merge"](asked, api, REPO), (False, "c" * 40))
             except resolver()["PostMergeError"]:
                 self.assertEqual(api.puts, [])
                 raise

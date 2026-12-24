@@ -155,7 +155,11 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     closed, so a run that is started again looks at that pull request alone, whichever woke it
     (`turn` of `rattle/after_merge`: `what_it_merged_comes_alone`, `none_that_is_open_is_left_out`). It
     tests the merge commit unless a run of `main` does: a commit can be tested twice, and
-    none goes untested because the run that merged it stopped before the tests. In architect-os a
+    none goes untested because the run that merged it stopped before the tests. A pull request that someone
+    merged while the run judged it is tested by the same rule. GitHub refuses to merge it again (405, or 409), so
+    the run reads it once more after such a refusal. What it reads there can turn the refusal into a wait, for
+    the run of a new head or of a pull request that is opened again, or into that merge. Nothing else that it
+    reads takes the refusal back: GitHub made no merge, so the next pull request of the commit is judged. In architect-os a
     merge job that is started again merges nothing, by design, and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
     its base. Two pull requests that each change a decision could each be proved with the `main` of
@@ -237,8 +241,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     the token of the job in a file, and each later program of the job could read it there until the job ended.
     In a pull request those programs are the author's, and in a release they include the build scripts of the
     dependencies, beside a token that writes the release. That script then reads the history of a private
-    repository with the token of its own step, which `gh` gives git when the server asks for one. No other step
-    has it, and the same test holds both.
+    repository with the token of its own step, which `gh` gives git when the server asks for one. In the run of a
+    pull request, which has one commit, `unit-suite` and `e2e` take the revisions of the corpora so, in a step of
+    their own (`scripts/lib/pinned-corpora.sh`). No step that runs a test has a token, and the same test holds
+    all this.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of

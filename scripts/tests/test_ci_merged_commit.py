@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from private_server import TOKEN, gh, private  # noqa: E402
 
 SCRIPT = ROOT / "scripts/ci_merged_commit.sh"
+CORPORA = "source scripts/lib/pinned-corpora.sh && pinned_corpora"
 WORKFLOWS = ROOT / ".github/workflows"
 
 
@@ -87,6 +88,68 @@ class MergedCommitTests(unittest.TestCase):
             with self.subTest(named):
                 done, head = self.take(named)
                 self.assertEqual((done.returncode, head), (1, self.before))
+
+
+class PinnedCorporaTests(unittest.TestCase):
+    """The run of a pull request has one commit, and its tests read another one of this repository."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        origin, self.checkout = self.folder / "origin", self.folder / "checkout"
+        git(folder.name, "init", "--quiet", "--initial-branch=main", str(origin))
+        self.pinned = self.commit(origin, "pinned")
+        self.commit(origin, f'git_rev = "{self.pinned}"')
+        git(folder.name, "clone", "--quiet", "--depth=1", origin.as_uri(), str(self.checkout))
+
+    def commit(self, origin, text):
+        corpus = origin / "benches/corpora/one/corpus.toml"
+        corpus.parent.mkdir(parents=True, exist_ok=True)
+        corpus.write_text(text + "\n")
+        (origin / "scripts/lib").mkdir(parents=True, exist_ok=True)
+        (origin / "scripts/lib/pinned-corpora.sh").write_text((ROOT / "scripts/lib/pinned-corpora.sh").read_text())
+        git(origin, "add", ".")
+        git(origin, "commit", "--quiet", "--message", text)
+        return git(origin, "rev-parse", "HEAD")
+
+    def take(self, **more):
+        environment = {"PATH": f"{self.folder}/bin:/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0", **more}
+        command = ["bash", "-e", "-c", CORPORA]
+        return subprocess.run(command, cwd=self.checkout, env=environment, capture_output=True, text=True)
+
+    def test_a_private_repository_gives_them_to_the_token_of_the_step_alone(self):
+        gh(self.folder / "bin")
+        with private(self.folder) as (address, told):
+            git(self.checkout, "remote", "set-url", "origin", f"{address}/origin/.git")
+            self.assertNotEqual(self.take().returncode, 0)
+            before = (self.checkout / ".git/config").read_text()
+            done = self.take(GH_TOKEN=TOKEN)
+            self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+            asked = len(told)
+            # The tests, which come next, have no token and need none.
+            self.assertEqual((self.take().returncode, len(told)), (0, asked))
+        self.assertEqual(git(self.checkout, "show", f"{self.pinned}:benches/corpora/one/corpus.toml"), "pinned")
+        self.assertEqual((self.checkout / ".git/config").read_text(), before)
+
+    def test_each_job_that_reads_them_takes_them_first(self):
+        """The run after a merge has the whole history of main, where they are."""
+        reads = ("$CI_COMMAND run $SHARD", "$CI_COMMAND")
+        found = {}
+        jobs = yaml.safe_load((WORKFLOWS / "pipeline.yml").read_text(encoding="utf-8"))["jobs"]
+        for name, job in jobs.items():
+            steps = job.get("steps", [])
+            taking = [place for place, step in enumerate(steps) if "pinned" in step.get("run", "")]
+            if taking:
+                [place] = taking
+                self.assertEqual(steps[place]["run"], CORPORA)
+                self.assertEqual(steps[place]["env"], {"GH_TOKEN": "${{ github.token }}"})
+                found[name] = steps[place + 1]
+        self.assertEqual(sorted(found), ["e2e", "unit-suite"])
+        for name, step in found.items():
+            with self.subTest(name):
+                self.assertIn(step["run"], [f'bash -eo pipefail -c "{command}"' for command in reads])
+                self.assertNotIn("GH_TOKEN", step["env"])
 
 
 class NoJobIsToldWhatToTestTests(unittest.TestCase):
