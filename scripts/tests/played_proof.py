@@ -46,7 +46,8 @@ CLAIMS = {f"rattle/{name}/proofs/Guarantee.antt" for name in PROGRAMS}
 
 # Bazel's four answers: the modules, the build of the workspace, the build of the
 # weakened one, and the shutdown. PROOF and WEAKENED choose how each build ends, and
-# REGISTRY_SAYS what the first writes when it fails. A line of the log says that the token of the job is in the environment of a program above.
+# REGISTRY_SAYS what the first writes when it fails. A line of the log says that
+# the token of the job is in the environment of a program above.
 BAZEL = (
     f"""#!/usr/bin/env bash
 printf 'bazel %s\\n' "$*" >> "$TOOL_LOG"
