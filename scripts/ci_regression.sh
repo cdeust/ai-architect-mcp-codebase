@@ -26,6 +26,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
   python3 -m unittest discover -s scripts/tests -p test_no_main_comparison_guard.py
   python3 -m unittest discover -s scripts/tests -p test_check_index_cost.py
+  python3 -m unittest discover -s scripts/tests -p test_check_file_lengths.py
   python3 -m unittest discover -s scripts/tests -p test_codebase_diagrams.py
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
@@ -94,6 +95,8 @@ main() {
   # The loops that the server compiles are the proved text (ADR-0062). No record
   # of a proof speaks for these copies, so this runs each time.
   python3 -I scripts/proved_sources.py --check
+  # A code file has 500 lines at most, an older one as well (CONTRIBUTING.md §4.1).
+  python3 -I scripts/check_file_lengths.py
   # Every script of these folders: a list of names leaves out the next one.
   shellcheck -S warning -x bin/*.sh launch.sh scripts/*.sh scripts/lib/*.sh
   cargo fmt --all --check

@@ -82,6 +82,7 @@ REGRESSION = [
             "test_ci_docs_paths_contract.py",
             "test_no_main_comparison_guard.py",
             "test_check_index_cost.py",
+            "test_check_file_lengths.py",
             "test_codebase_diagrams.py",
             "test_ci_environment.py",
             "test_ci_stages.py",
@@ -117,6 +118,7 @@ REGRESSION = [
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
     "python3 -I scripts/proved_sources.py --check",
+    "python3 -I scripts/check_file_lengths.py",
     f"shellcheck -S warning -x {SHELL_SCRIPTS}",
     "cargo fmt --all --check [Z=]",
 ]

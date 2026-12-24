@@ -80,7 +80,23 @@ from [zetetic coding standards](https://github.com/cdeust/zetetic-team-subagents
   needs a `// source:` annotation (citation, benchmark path, measured
   data with date, or "provisional heuristic" with a calibration plan).
 - **§4.1 File ≤500 lines, §4.2 function ≤50 lines.** Split along concern
-  boundaries, not arbitrary line counts.
+  boundaries, not arbitrary line counts. `scripts/check_file_lengths.py`
+  holds the first rule in the `regression` stage, and lets no older file
+  through:
+  - **Code is covered, in whatever folder:** every file that git tracks whose
+    extension is that of a language, and every script that begins with `#!`.
+    An extension that the check does not know is refused until someone writes
+    there whether it is code.
+  - **A test is exempt:** what is under a folder named `tests` or `fixtures`,
+    `*_tests.rs` and `tests.rs`. A test file is as long as its cases, and a
+    fixture as the file that it stands for.
+  - **What has no modules is not covered:** documents, images, data, tables,
+    lock files, patches and settings. The workflows of `.github/workflows/`
+    are settings here: GitHub reads a workflow from one file, and its jobs
+    name each other in it. The code that they run belongs in `scripts/`,
+    which is covered.
+
+  No stage of the CI measures a function: the review holds that limit.
 - **No `Box<dyn Trait>`** when an enum dispatch table works. Reflection
   for control flow is refused per §7.
 - **`Result<T, E>` over panics** at every public API boundary.
