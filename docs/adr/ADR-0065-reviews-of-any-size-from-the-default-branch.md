@@ -175,6 +175,8 @@ below say the rest, on real histories:
   Blocker of another part does not hide it.
 - A part without an answer gives no verdict, and nothing merges. A session started again that ends
   without one is such a part, whatever its first attempt answered.
+  What the other parts found is not lost: the next review reads everything again, and is given
+  each Blocker that a valid answer named.
 - A Blocker of an earlier review stays open until the session that was given it says, with
   its reason, that it is settled. Silence keeps it open.
 - A head is reviewed once, unless the label asks again.
@@ -294,6 +296,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | An approval nobody gave | A session approves, is started again, and ends without a structured output. It handed nothing over, so the job that publishes took the first answer and approved | The last file counted, and a missing answer was no file. It is an empty file of its own attempt now, which no schema takes (review of pull request 655) |
 | A Blocker lost by starting its session again | A session names a Blocker, is started again alone and approves. Its second answer took the place of the first, and the verdict was `approve` | Two answers had one name. Each attempt keeps its own now, and what one found stays open (review of pull request 655) |
 | A line nobody could read | A change stands behind 200 KB of text on the same line. Read refuses a line past 25,000 tokens, whatever part of the file it is asked for, and the input was called whole | The size of a part was bounded, and that of a line was not (security review of pull request 655) |
+| Blockers lost with a part that did not answer | Part 1 names a Blocker, part 2 ends without an answer. There is no verdict, and the next review reads everything again without being told of it | The result of a refused review kept the Blockers it was given, and none that it had found. It keeps those of every valid answer now (review of pull request 655) |
 
 - The fifth to the ninth were found in the fixes of those before them, the ninth by the rule
   that a decision takes what the reader was shown and never what it should have been. A file with
