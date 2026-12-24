@@ -2,11 +2,17 @@
 
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from private_server import TOKEN, gh, private  # noqa: E402
+
 SCRIPT = ROOT / "scripts/ci_merged_commit.sh"
 WORKFLOWS = ROOT / ".github/workflows"
 
@@ -43,9 +49,9 @@ class MergedCommitTests(unittest.TestCase):
         git(self.origin, "commit", "--quiet", "--message", text)
         return git(self.origin, "rev-parse", "HEAD")
 
-    def take(self, merge):
+    def take(self, merge, **more):
         script = self.checkout / "scripts" / SCRIPT.name
-        environment = {"PATH": "/usr/bin:/bin", "MERGE": merge}
+        environment = {"PATH": "/usr/bin:/bin", "MERGE": merge, **more}
         done = subprocess.run(["bash", script], cwd=self.checkout, env=environment, capture_output=True, text=True)
         return done, git(self.checkout, "rev-parse", "HEAD")
 
@@ -57,6 +63,20 @@ class MergedCommitTests(unittest.TestCase):
     def test_an_older_commit_of_main_is_taken_too(self):
         done, head = self.take(self.first)
         self.assertEqual((done.returncode, head), (0, self.first), done.stderr)
+
+    def test_a_private_repository_gives_it_to_the_token_of_the_step(self):
+        helper = gh(self.origin.parent / "bin")
+        with private(self.origin.parent) as (address, told):
+            git(self.checkout, "remote", "set-url", "origin", f"{address}/origin/.git")
+            given = {"PATH": f"{helper}:/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0"}
+            refused, head = self.take(self.merged, **given, GH_TOKEN="another")
+            self.assertEqual((refused.returncode != 0, head), (True, self.before))
+            before = (self.checkout / ".git/config").read_text()
+            done, head = self.take(self.merged, **given, GH_TOKEN=TOKEN)
+            self.assertEqual((done.returncode, done.stdout, head), (0, "", self.merged), done.stderr)
+        # The server asks for it first. Nothing that a later step could read has it.
+        self.assertIsNone(told[0])
+        self.assertEqual((self.checkout / ".git/config").read_text(), before)
 
     def test_a_commit_of_another_branch_is_not(self):
         done, head = self.take(self.other)
@@ -83,6 +103,19 @@ class NoJobIsToldWhatToTestTests(unittest.TestCase):
             others = [ref for ref in named if ref not in self.ALLOWED]
             with self.subTest(workflow.name):
                 self.assertEqual(len(others), self.TAGGED.get(workflow.name, 0), others)
+
+    def test_each_job_that_takes_a_merge_has_the_token_in_that_step_alone(self):
+        jobs = yaml.safe_load((WORKFLOWS / "pipeline-post-merge.yml").read_text(encoding="utf-8"))["jobs"]
+        taking = "bash scripts/ci_merged_commit.sh"
+        steps_of = {name: job.get("steps", []) for name, job in jobs.items()}
+        takes = {name: [step for step in steps if step.get("run") == taking] for name, steps in steps_of.items()}
+        self.assertGreater(len([name for name, steps in takes.items() if steps]), 5)
+        for name, steps in takes.items():
+            for step in steps:
+                with self.subTest(name):
+                    self.assertEqual(step["env"]["GH_TOKEN"], "${{ github.token }}")
+                    self.assertEqual(set(step["env"]), {"MERGE", "GH_TOKEN"})
+                    self.assertNotIn("GH_TOKEN", jobs[name].get("env", {}))
 
 
 if __name__ == "__main__":

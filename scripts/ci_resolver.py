@@ -26,7 +26,7 @@ from typing import NamedTuple
 
 from ci_decisions import decide
 from ci_git import Git
-from ci_github import BLAMES, SILENCE, GitHub, PostMergeError, Refused, Unanswered, full_sha, require
+from ci_github import BLAMES, SILENCE, GitHub, PostMergeError, Unanswered, full_sha, require
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
 from ci_merge_result import MergeResult, is_proved, ran_on
 from ci_pipeline_run import PIPELINE, pipeline_of
@@ -263,6 +263,35 @@ AFTER = {
 }
 
 
+class Tried(NamedTuple):
+    """What became of a pull request that was judged: the facts of the section `tried`, then what they are of."""
+
+    was_merged: bool
+    let_in: bool = False
+    answered: bool = False
+    merged: bool = False
+    pr: dict | None = None
+    sha: str = ""
+    error: Exception | None = None
+
+
+def _try(listed, head, repository, api):
+    """Judges a pull request, and asks for its merge once everything lets it in."""
+    was_merged = listed["merged_at"] is not None
+    try:
+        pr = _judge(listed["number"], head, repository, api)
+        was_merged = pr.get("merged") is True
+        if was_merged:
+            return Tried(was_merged, let_in=True, pr=pr, sha=full_sha(pr.get("merge_commit_sha")))
+    except FAILURES as exc:
+        return Tried(was_merged, error=exc)
+    try:
+        return Tried(was_merged, let_in=True, answered=True, merged=True, pr=pr, sha=_merge(pr, api, repository))
+    except FAILURES as exc:
+        # An answer that blames the request says that no merge was made. Any other failure says nothing of it.
+        return Tried(was_merged, let_in=True, answered=getattr(exc, "status", None) in BLAMES, error=exc)
+
+
 def resolve(event, repository: str, api: GitHub, attempt: Attempt):
     """Merges a pull request that the run which woke this one can let in, unless something holds each of them, and says
     who tests it. One merge: they have one commit, so main lacks nothing of the others after it.
@@ -271,26 +300,23 @@ def resolve(event, repository: str, api: GitHub, attempt: Attempt):
     that may have been made has to be tested, so what fails there ends the run."""
     woken, refused = _woken_by(event, repository, api), []
     for listed in _pull_requests(woken, attempt, repository, api):
-        number = listed["number"]
-        try:
-            pr = _judge(number, woken.head, repository, api)
-        except FAILURES as exc:
-            if listed["merged_at"] is not None:
-                raise
-            refused.append((number, exc))
-            continue
-        merged_before = pr.get("merged") is True
-        try:
-            sha = full_sha(pr.get("merge_commit_sha")) if merged_before else _merge(pr, api, repository)
-        except (Refused, Unanswered) as exc:
-            # An answer that blames the request: GitHub made no merge.
-            if exc.status not in BLAMES:
-                raise
-            refused.append((number, exc))
+        one = _try(listed, woken.head, repository, api)
+        comes = decide(
+            "after_merge",
+            "tried",
+            was_merged=one.was_merged,
+            let_in=one.let_in,
+            answered=one.answered,
+            merged=one.merged,
+        )
+        if comes == "stop":
+            raise one.error
+        if comes == "go_on":
+            refused.append((listed["number"], one.error))
             continue
         if refused:
             print(f"::notice title=Not merged::{_one_line(_together(refused))}")
-        return _next(pr, sha, Wake(merged_before, woken.by_review, attempt.number > 1), repository, api)
+        return _next(one.pr, one.sha, Wake(one.was_merged, woken.by_review, attempt.number > 1), repository, api)
     raise _together(refused)
 
 

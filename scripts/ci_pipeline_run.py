@@ -108,11 +108,19 @@ def pipeline_of(pr, repository, api):
     succeeded stands in for none that failed or still runs. Without one the merge is held, and its own completion wakes
     the resolver. Another pull request can have the same commit: that of another branch, of a stranger, or of this
     branch into another base. Its Pipeline tested another merge."""
-    path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
-    listed = list(api.records(f"{path}?head_sha={pr['head']['sha']}&event=pull_request", "workflow_runs"))
+    runs = f"/repos/{repository}/actions"
+    listed = api.records(
+        f"{runs}/workflows/pipeline.yml/runs?head_sha={pr['head']['sha']}&event=pull_request", "workflow_runs"
+    )
     newest_first = sorted(listed, key=lambda run: run["id"], reverse=True)
-    told = ((run, _whose(run, pr, repository)) for run in newest_first)
-    run, whose = next((one for one in told if one[1] != "another"), ({}, None))
+    last = next((run["id"] for run in newest_first if _whose(run, pr, repository) != "another"), None)
+    run, whose, jobs = {}, None, []
+    if last is not None:
+        jobs = list(api.records(f"{runs}/runs/{last}/jobs?filter=all", "jobs"))
+        # The run is read after its jobs: when it was started again meanwhile it says so here, and the list and the
+        # jobs can still be those of the attempt before.
+        run = api.request("GET", f"{runs}/runs/{last}")
+        whose = _whose(run, pr, repository)
     step(
         "tested_run",
         "pipeline",
@@ -122,5 +130,5 @@ def pipeline_of(pr, repository, api):
         succeeded=run.get("conclusion") == "success",
     )
     require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "invalid source run attempt")
-    jobs = api.records(f"/repos/{repository}/actions/runs/{run['id']}/jobs?filter=all", "jobs")
+    require(run["id"] == last, "source run identity changed")
     return run, validate_jobs(effective_jobs(jobs, run))

@@ -1,13 +1,16 @@
 -- When a merge commit is tested, whatever the number of runs. The build fails if an edit of `specs` breaks one.
 
-from Rattle.after_merge.specs use Resolved, after, confirmation, covers, next_for, push, turn
+from Rattle.after_merge.specs use
+    Resolved, after, comes_to, confirmation, covers, next_for, or_later, push, tried, turn
 from Rattle.after_merge.types use
-    Alone, Candidate, Confirmation, Confirmed, Covered, LeftOut, Merged, Push, TestedAtMerge, Tests
+    Alone, Candidate, Confirmation, Confirmed, Covered, GoesOn, LeftOut, Merged, Push, Stops, Takes, TestedAtMerge,
+    Tests, Tried
 from Rattle.row_rules.specs use Among, each, is_over
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
 from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Path use refl, ◌≡◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
 -- What an attempt before this one merged is all that the run looks at, whatever else is open: its tests are still owed.
 pub what_it_merged_comes_alone : (it : Candidate) → it.merged_here ≡ true → turn it ≡ Alone
@@ -21,6 +24,81 @@ pub none_that_is_open_is_left_out : (it : Candidate)
     → turn it ≡ LeftOut
     → (it.merged_here ≡ false) × (it.is_own ≡ false) × (it.is_open ≡ false)
 none_that_is_open_is_left_out it is = grind_qf
+
+-- One that was not merged before goes on to the next when it is held,
+pub held_goes_on : (it : Tried) → it.was_merged ≡ false → it.let_in ≡ false → tried it ≡ GoesOn
+held_goes_on it was held = grind_qf
+
+-- or when GitHub said that it made no merge.
+pub refused_goes_on : (it : Tried)
+    → it.was_merged ≡ false
+    → it.answered ≡ true
+    → it.merged ≡ false
+    → tried it ≡ GoesOn
+refused_goes_on it was answered merged = grind_qf
+
+ready_is_taken : (it : Tried)
+    → it.let_in ≡ true
+    → it.answered ≡ true
+    → it.merged ≡ true
+    → tried it ≡ Takes
+ready_is_taken it let_in answered merged = grind_qf
+
+unanswered_stops : (it : Tried)
+    → it.was_merged ≡ false
+    → it.let_in ≡ true
+    → it.answered ≡ false
+    → tried it ≡ Stops
+unanswered_stops it was let_in answered = grind_qf
+
+abbrev pub NoneEnds : List Tried → Type 0
+NoneEnds [] = Unit {0}
+NoneEnds (one ∷ later) = (tried one ≡ GoesOn) × NoneEnds later
+
+goes_past : (before rows : List Tried) → NoneEnds before → comes_to (before ++ rows) ≡ comes_to rows
+goes_past [] rows _ = refl
+goes_past (one ∷ before) rows (is, later) =
+    ap (λ its. or_later its (comes_to (before ++ rows))) is ∙ goes_past before rows later
+
+ends_with : (before : List Tried) (one : Tried) (later : List Tried)
+    → NoneEnds before
+    → comes_to (before ++ (one ∷ later)) ≡ or_later (tried one) (comes_to later)
+ends_with before one later none = goes_past before (one ∷ later) none
+
+-- So however many are held before it, one that is ready is merged,
+pub ready_is_taken_after_any_held : (before : List Tried) (one : Tried) (later : List Tried)
+    → NoneEnds before
+    → one.let_in ≡ true
+    → one.answered ≡ true
+    → one.merged ≡ true
+    → comes_to (before ++ (one ∷ later)) ≡ Takes
+ready_is_taken_after_any_held before one later none let_in answered merged =
+    ends_with before one later none
+      ∙ ap (λ its. or_later its (comes_to later)) (ready_is_taken one let_in answered merged)
+
+-- and after a request without an answer the run ends, whatever is left to judge.
+pub without_an_answer_it_stops : (before : List Tried) (one : Tried) (later : List Tried)
+    → NoneEnds before
+    → one.was_merged ≡ false
+    → one.let_in ≡ true
+    → one.answered ≡ false
+    → comes_to (before ++ (one ∷ later)) ≡ Stops
+without_an_answer_it_stops before one later none was let_in answered =
+    ends_with before one later none
+      ∙ ap (λ its. or_later its (comes_to later)) (unanswered_stops one was let_in answered)
+
+-- It leaves none behind that was merged: neither before, nor by its own request.
+pub none_behind_was_merged : (it : Tried) → tried it ≡ GoesOn → it.was_merged ≡ false
+none_behind_was_merged it is = grind_qf
+
+pub a_request_behind_was_refused : (it : Tried)
+    → tried it ≡ GoesOn
+    → it.let_in ≡ true
+    → (it.answered ≡ true) × (it.merged ≡ false)
+a_request_behind_was_refused it is let_in = grind_qf
+
+pub what_it_takes_was_let_in : (it : Tried) → tried it ≡ Takes → it.let_in ≡ true
+what_it_takes_was_let_in it is = grind_qf
 
 pub confirmed_is_this_commit : (it : Confirmation)
     → confirmation it ≡ Confirmed

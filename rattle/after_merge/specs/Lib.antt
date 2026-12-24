@@ -1,11 +1,11 @@
--- Which pull request is looked at, and what is tested once one is merged.
+-- Which pull request is looked at, when the next one is, and what is tested once one is merged.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.after_merge.types use
-    After, Alone, Candidate, Confirmation, Confirmed, Counts, Covered, First, Later, LeftOut, Merged,
-    NotConfirmed, PassedOver, Push, Receipt, TestedAtMerge, Tests, Turn, Weight
+    After, Alone, Candidate, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Later, LeftOut,
+    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -13,6 +13,21 @@ from std.List use List, [], ◌∷◌
 
 abbrev pub turn : Candidate → Turn
 turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open Later LeftOut))
+
+abbrev pub tried : Tried → Comes
+tried it =
+    cond it.was_merged (cond it.let_in Takes Stops)
+      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) Stops) GoesOn)
+
+-- What a run comes to, given what becomes of each pull request in its turn: the first that ends it.
+abbrev pub or_later : Comes → Comes → Comes
+or_later GoesOn later = later
+or_later Takes _ = Takes
+or_later Stops _ = Stops
+
+abbrev pub comes_to : List Tried → Comes
+comes_to [] = GoesOn
+comes_to (one ∷ later) = or_later (tried one) (comes_to later)
 
 abbrev pub confirmation : Confirmation → Receipt
 confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
@@ -58,6 +73,11 @@ turn_name First = ascii "first"
 turn_name Later = ascii "later"
 turn_name LeftOut = ascii "left_out"
 
+abbrev pub comes_name : Comes → List ℕ
+comes_name GoesOn = ascii "go_on"
+comes_name Takes = ascii "take"
+comes_name Stops = ascii "stop"
+
 abbrev pub receipt_name : Receipt → List ℕ
 receipt_name Confirmed = ascii "confirmed"
 receipt_name NotConfirmed = ascii "not_confirmed"
@@ -90,6 +110,28 @@ turn_section = record {
   title = ascii "merged_here\tis_own\tis_open\tanswer";
   columns = 3;
   answer = turn_answer;
+}
+
+abbrev pub tried_cells : Tried → List Bool
+tried_cells it = [ it.was_merged, it.let_in, it.answered, it.merged ]
+
+abbrev pub tried_of : (cells : List Bool) → Tried
+tried_of cells = record {
+  was_merged = get_or cells 0 false;
+  let_in = get_or cells 1 false;
+  answered = get_or cells 2 false;
+  merged = get_or cells 3 false;
+}
+
+abbrev pub tried_answer : (cells : List Bool) → List ℕ
+tried_answer cells = comes_name (tried (tried_of cells))
+
+abbrev pub tried_section : Section
+tried_section = record {
+  name = ascii "tried\t";
+  title = ascii "was_merged\tlet_in\tanswered\tmerged\tanswer";
+  columns = 4;
+  answer = tried_answer;
 }
 
 abbrev pub confirmation_cells : Confirmation → List Bool
@@ -163,4 +205,4 @@ after_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ turn_section, confirmation_section, push_section, after_section ]
+      [ turn_section, tried_section, confirmation_section, push_section, after_section ]

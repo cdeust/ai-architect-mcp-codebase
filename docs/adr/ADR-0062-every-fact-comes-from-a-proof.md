@@ -230,6 +230,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     `contract` named to them, and CodeQL said the same of each. In `pipeline.yml` they now take the commit
     of the run; in `pipeline-post-merge.yml` they take the merge from the history of `main`, with
     `scripts/ci_merged_commit.sh`. `test_ci_merged_commit.py` refuses a checkout that is given another ref.
+    A checkout keeps no credential, so in a private repository that script could not read the history
+    (found by the review of pull request 522 of ai-architect-mcp-spec). `gh` now gives git the token of that
+    step when the server asks for one, and no step that runs the tests has it.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of
@@ -401,7 +404,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 | What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
-| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main`, from the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `own_merge_is_tested`, `again_is_tested_or_covered` |
+| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main`, from the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `without_an_answer_it_stops`, `own_merge_is_tested`, `again_is_tested_or_covered` |
 
 No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
 not decisions, and are not proved:

@@ -172,13 +172,14 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      that one, and the merge of another is another commit. A pull request can have several Pipelines on
      one head, since one that is closed and opened again has a new one, on the `main` of then. The last one
      decides: while it runs, and after it failed, an older one that succeeded merges nothing. The rule is
-     proved: `whose` and `pipeline` of `rattle/tested_run` (ADR-0064).
+     proved: `whose` and `pipeline` of `rattle/tested_run` (ADR-0064). The list only says which run that is.
+     The run itself is read after its jobs, so one that was started again meanwhile counts as it is now.
    - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
      there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
      first, then each other one that is open on the commit, each by its own Pipeline and its own
      reviews. What is wrong with one keeps no other from its merge: its reason is said, and the next one is
      judged. From the request to merge on nothing else is judged, for a merge that may have been made has to
-     be tested. One that is merged already is looked at for its own runs, and for the run that merged it when
+     be tested. That is proved too, for any number of them: `tried` of `rattle/after_merge`. One that is merged already is looked at for its own runs, and for the run that merged it when
      that one is started again (ADR-0062, point 15).
 
 ### Decisions, each a function of named facts

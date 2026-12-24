@@ -1,5 +1,5 @@
-//! Which pull request a run of the resolver looks at, and what is tested once one is merged, decided
-//! for every combination of what GitHub says.
+//! Which pull request a run of the resolver looks at, whether it goes on to the next one, and what is
+//! tested once one is merged, decided for every combination of what GitHub says.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
@@ -143,6 +143,46 @@ pub fn after(it: Merged) -> After
     }
 }
 
+/// What became of a pull request, once the run judged it.
+#[derive(Clone, Copy)]
+pub struct Tried {
+    /// It was merged before.
+    was_merged: bool,
+    /// Everything lets it in. Of one that was merged: GitHub says by which commit.
+    let_in: bool,
+    /// GitHub said what came of the request to merge it.
+    answered: bool,
+    /// It made the merge.
+    merged: bool,
+}
+
+/// What the run does then.
+#[derive(Clone, Copy)]
+pub enum Comes {
+    /// No merge was made, so it judges the next one.
+    GoesOn,
+    /// It has the commit to test, and judges no other.
+    Takes,
+    /// A merge was made, or may have been, and its commit is not known: it ends, to be started again.
+    Stops,
+}
+
+#[total]
+pub fn tried(it: Tried) -> Comes
+    ensures { result ≡ specs.tried it }
+{
+    if it.was_merged {
+        return if it.let_in { Comes::Takes } else { Comes::Stops };
+    }
+    if !it.let_in {
+        return Comes::GoesOn;
+    }
+    if !it.answered {
+        return Comes::Stops;
+    }
+    if it.merged { Comes::Takes } else { Comes::GoesOn }
+}
+
 #[total]
 fn turn_name(it: Turn) -> &'static str
     ensures { result.now ≡ specs.turn_name it }
@@ -152,6 +192,17 @@ fn turn_name(it: Turn) -> &'static str
         Turn::First => "first",
         Turn::Later => "later",
         Turn::LeftOut => "left_out",
+    }
+}
+
+#[total]
+fn comes_name(it: Comes) -> &'static str
+    ensures { result.now ≡ specs.comes_name it }
+{
+    match it {
+        Comes::GoesOn => "go_on",
+        Comes::Takes => "take",
+        Comes::Stops => "stop",
     }
 }
 
@@ -183,6 +234,40 @@ fn after_name(it: After) -> &'static str
         After::Tests => "tests",
         After::Covered => "covered",
         After::TestedAtMerge => "tested_at_merge",
+    }
+}
+
+struct TriedTable;
+
+impl Decision for TriedTable {
+    ghost name = { specs.tried_section.name };
+    ghost title = { specs.tried_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.tried_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "tried\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "was_merged\tlet_in\tanswered\tmerged\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        comes_name(tried(Tried {
+            was_merged: cells[0],
+            let_in: cells[1],
+            answered: cells[2],
+            merged: cells[3],
+        }))
     }
 }
 
@@ -328,6 +413,7 @@ fn table() -> Vec<u8>
 {
     let mut text = Vec::new();
     push_table::<TurnTable>(&mut text);
+    push_table::<TriedTable>(&mut text);
     push_table::<ConfirmationTable>(&mut text);
     push_table::<PushTable>(&mut text);
     push_table::<AfterTable>(&mut text);

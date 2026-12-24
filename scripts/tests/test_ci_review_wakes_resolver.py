@@ -209,6 +209,29 @@ class ReviewWakesResolverTests(unittest.TestCase):
                     api = Github([{**run, "id": 14 - run["id"]} for run in runs])
                     self.assertEqual((self.resolved(review(), api), api.merges), ("7", [(7, 9)]))
 
+    def test_the_run_that_decides_is_read_after_its_jobs(self):
+        """GitHub lists a run, and gives its jobs, for a while as its last attempt left them."""
+        listed = pipeline(5)
+        for change, said in (
+            ({"run_attempt": 2, "status": "queued", "conclusion": None}, STILL_RUNS),
+            ({"run_attempt": 2, "conclusion": "failure"}, LAST_FAILED),
+            ({"id": 6}, "source run identity changed"),
+        ):
+            with self.subTest(change):
+                api = Github([listed])
+                runs = f"/repos/{REPO}/actions/runs/5"
+                request = api.request
+
+                def now(method, path, body=None, change=change, api=api, request=request):
+                    if path != runs:
+                        return request(method, path, body)
+                    api.asked.append(path)
+                    return {**listed, **change}
+
+                api.request = now
+                self.held(review(), api, said, waits=change.get("id") is None)
+                self.assertLess(api.asked.index(f"{runs}/jobs?filter=all"), api.asked.index(runs))
+
     def test_the_pipeline_of_another_pull_request_on_the_same_commit_is_not_the_one(self):
         """It can be the newest, and it tested another merge: that of a branch put on the commit, of a stranger, or of
         this very branch into another base, which can be an older main."""

@@ -81,6 +81,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `difference` | pins, same_action, later, of_the_version | `update`, `rewrite` | `ci_action_pins.py` | a line of a workflow, before and after the merge |
 | `differences` | some_rewrite | `updates_alone`, `rewritten` | `ci_action_pins.py` | — |
 | `after_merge` `turn` | merged_here, is_own, is_open | `alone`, `first`, `later`, `left_out` | `ci_resolver.py` | when GitHub says that the pull request was merged, and when the job that merges ran in the attempts before |
+| `tried` | was_merged, let_in, answered, merged | `go_on`, `take`, `stop` | `ci_resolver.py` | what GitHub answered to the request to merge |
 | `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
@@ -136,6 +137,10 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   merges now, and approves it, as each other one does that no review was given since.
 - **An admission.** A commit is said to be ready, or tagged, only when every job before that step succeeded and the proof
   is of the very commit that they tested. A commit that nobody named is never enough (point 14).
+- **The pull requests of one commit.** A run judges them one after the other. However many are held before it, or were
+  refused by GitHub, one that is ready is merged (`ready_is_taken_after_any_held`). After a request to merge that got no
+  answer it judges no other, whatever is left (`without_an_answer_it_stops`), and it leaves none behind that was merged
+  (`none_behind_was_merged`, `a_request_behind_was_refused`).
 - **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
   one that is started again, and may have merged it itself, leaves it to a run of `main` alone.
 - **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when

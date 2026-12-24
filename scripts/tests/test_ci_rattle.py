@@ -289,9 +289,12 @@ class VerdictTests(unittest.TestCase):
                     **named,
                 }
                 self.assertEqual(jobs["proof"], proof)
-                # Nothing else of the run speaks of the proof, and no command of ci.json is given a token.
+                # Nothing else of the run speaks of the proof, and no command of ci.json is given a token: the merge is
+                # taken in a step of its own.
                 self.assertNotIn("outputs", jobs["regression"])
-                self.assertNotIn("github.token", str(jobs["regression"]))
+                steps = [step for step in jobs["regression"]["steps"] if "github.token" in str(step)]
+                self.assertEqual([step["run"] for step in steps], ["bash scripts/ci_merged_commit.sh"] if named else [])
+                self.assertNotIn("github.token", str({**jobs["regression"], "steps": []}))
 
 
 class WeakenedTests(unittest.TestCase):

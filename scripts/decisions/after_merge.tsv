@@ -7,6 +7,23 @@ turn	1	0	0	alone
 turn	1	0	1	alone
 turn	1	1	0	alone
 turn	1	1	1	alone
+tried	was_merged	let_in	answered	merged	answer
+tried	0	0	0	0	go_on
+tried	0	0	0	1	go_on
+tried	0	0	1	0	go_on
+tried	0	0	1	1	go_on
+tried	0	1	0	0	stop
+tried	0	1	0	1	stop
+tried	0	1	1	0	go_on
+tried	0	1	1	1	take
+tried	1	0	0	0	stop
+tried	1	0	0	1	stop
+tried	1	0	1	0	stop
+tried	1	0	1	1	stop
+tried	1	1	0	0	take
+tried	1	1	0	1	take
+tried	1	1	1	0	take
+tried	1	1	1	1	take
 confirmation	merged	this_commit	answer
 confirmation	0	0	not_confirmed
 confirmation	0	1	not_confirmed

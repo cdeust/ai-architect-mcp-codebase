@@ -68,11 +68,17 @@ Refused: verify_verdict/proofs/Properties.antt
          Change::Update
 --- a/after_merge/specs/Lib.antt
 +++ b/after_merge/specs/Lib.antt
-@@ -14,6 +14,6 @@
+@@ -14,3 +14,3 @@
  abbrev pub turn : Candidate → Turn
 -turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open Later LeftOut))
 +turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open LeftOut LeftOut))
  
+@@ -19,3 +19,3 @@
+     cond it.was_merged (cond it.let_in Takes Stops)
+-      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) Stops) GoesOn)
++      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) GoesOn) GoesOn)
+ 
+@@ -32,3 +32,3 @@
  abbrev pub confirmation : Confirmation → Receipt
 -confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
 +confirmation it = cond it.merged Confirmed NotConfirmed
@@ -89,6 +95,11 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
+@@ -180,3 +180,3 @@
+     if !it.answered {
+-        return Comes::Stops;
++        return Comes::GoesOn;
+     }
 --- a/change_scope/specs/Lib.antt
 +++ b/change_scope/specs/Lib.antt
 @@ -16,3 +16,3 @@ scope it =

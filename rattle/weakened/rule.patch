@@ -59,6 +59,11 @@ Refused: verify_verdict/src/main.rt
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
+@@ -180,3 +180,3 @@
+     if !it.answered {
+-        return Comes::Stops;
++        return Comes::GoesOn;
+     }
 --- a/change_scope/src/main.rt
 +++ b/change_scope/src/main.rt
 @@ -45,3 +45,3 @@ pub fn scope(it: Selectors) -> Scope

@@ -3,12 +3,12 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.after_merge.specs use
-    after, after_cells, after_name, after_of, after_section, confirmation, confirmation_cells,
-    confirmation_of, confirmation_section, push, push_cells, push_of, push_section, receipt_name,
-    table, turn, turn_cells, turn_name, turn_of, turn_section, weight_name
+    after, after_cells, after_name, after_of, after_section, comes_name, confirmation, confirmation_cells,
+    confirmation_of, confirmation_section, push, push_cells, push_of, push_section, receipt_name, table, tried,
+    tried_cells, tried_of, tried_section, turn, turn_cells, turn_name, turn_of, turn_section, weight_name
 from Rattle.after_merge.types use
-    After, Alone, Candidate, Confirmation, Confirmed, Counts, Covered, First, Later, LeftOut, Merged,
-    NotConfirmed, PassedOver, Push, Receipt, TestedAtMerge, Tests, Turn, Weight
+    After, Alone, Candidate, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Later, LeftOut,
+    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -19,6 +19,11 @@ turn_name_fits Alone = refl
 turn_name_fits First = refl
 turn_name_fits Later = refl
 turn_name_fits LeftOut = refl
+
+comes_name_fits : (it : Comes) → is_in_line (comes_name it) ≡ true
+comes_name_fits GoesOn = refl
+comes_name_fits Takes = refl
+comes_name_fits Stops = refl
 
 receipt_name_fits : (it : Receipt) → is_in_line (receipt_name it) ≡ true
 receipt_name_fits Confirmed = refl
@@ -37,6 +42,11 @@ turn_fits : Fits turn_section
 turn_fits =
     (refl, refl, refl, λ (cells : List Bool).
       turn_name_fits (turn (turn_of cells)))
+
+tried_fits : Fits tried_section
+tried_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      comes_name_fits (tried (tried_of cells)))
 
 confirmation_fits : Fits confirmation_section
 confirmation_fits =
@@ -60,21 +70,33 @@ reads_turn it =
     reads_back
       []
       turn_section
-      [ confirmation_section, push_section, after_section ]
+      [ tried_section, confirmation_section, push_section, after_section ]
       (turn_cells it)
       tt
       turn_fits refl
+
+pub reads_tried : (it : Tried)
+    → read tried_section.name (tried_cells it) table
+      ≡ some (comes_name (tried it))
+reads_tried it =
+    reads_back
+      [ turn_section ]
+      tried_section
+      [ confirmation_section, push_section, after_section ]
+      (tried_cells it)
+      ((refl, turn_fits), tt)
+      tried_fits refl
 
 pub reads_confirmation : (it : Confirmation)
     → read confirmation_section.name (confirmation_cells it) table
       ≡ some (receipt_name (confirmation it))
 reads_confirmation it =
     reads_back
-      [ turn_section ]
+      [ turn_section, tried_section ]
       confirmation_section
       [ push_section, after_section ]
       (confirmation_cells it)
-      ((refl, turn_fits), tt)
+      ((refl, turn_fits), ((refl, tried_fits), tt))
       confirmation_fits refl
 
 pub reads_push : (it : Push)
@@ -82,11 +104,11 @@ pub reads_push : (it : Push)
       ≡ some (weight_name (push it))
 reads_push it =
     reads_back
-      [ turn_section, confirmation_section ]
+      [ turn_section, tried_section, confirmation_section ]
       push_section
       [ after_section ]
       (push_cells it)
-      ((refl, turn_fits), ((refl, confirmation_fits), tt))
+      ((refl, turn_fits), ((refl, tried_fits), ((refl, confirmation_fits), tt)))
       push_fits refl
 
 pub reads_after : (it : Merged)
@@ -94,9 +116,9 @@ pub reads_after : (it : Merged)
       ≡ some (after_name (after it))
 reads_after it =
     reads_back
-      [ turn_section, confirmation_section, push_section ]
+      [ turn_section, tried_section, confirmation_section, push_section ]
       after_section
       []
       (after_cells it)
-      ((refl, turn_fits), ((refl, confirmation_fits), ((refl, push_fits), tt)))
+      ((refl, turn_fits), ((refl, tried_fits), ((refl, confirmation_fits), ((refl, push_fits), tt))))
       after_fits refl
