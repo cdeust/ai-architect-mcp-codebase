@@ -15,6 +15,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_git import Git  # noqa: E402
+from ci_github import Unanswered  # noqa: E402
 from ci_merge_result import MergeResult  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proved_commits import CODE, Commits, REPOSITORY as REPO, changed  # noqa: E402
@@ -78,7 +79,8 @@ class ReviewThreadTests(unittest.TestCase):
             with self.subTest(answer=answer):
                 api = FakeApi()
                 api.request = lambda *_, answer=answer: answer
-                self.held(api, "GitHub returned no review threads")
+                # The resolver says that GitHub was silent, and asks again later.
+                self.assertIsInstance(self.held(api, "GitHub returned no review threads"), Unanswered)
 
     def test_an_answer_that_lacks_a_part_of_the_threads_does_not_merge(self):
         api = FakeApi([thread(resolved=True)])
@@ -87,7 +89,8 @@ class ReviewThreadTests(unittest.TestCase):
             with self.subTest(errors=errors):
                 api.request = lambda *_, errors=errors: {**whole, "errors": errors}
                 if holds:
-                    self.held(api, "GitHub returned a part of the review threads")
+                    error = self.held(api, "GitHub returned a part of the review threads")
+                    self.assertIsInstance(error, Unanswered)
                 else:
                     ci_merge_policy._no_open_thread(7, REPO, api)
 

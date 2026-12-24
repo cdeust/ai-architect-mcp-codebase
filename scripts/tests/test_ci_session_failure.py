@@ -81,6 +81,11 @@ class AFailedSession(unittest.TestCase):
             ([said(), retried("rate_limit"), result()], "RATE_LIMIT", None),
             ([said("rate_limit"), retried("overloaded"), result()], "RATE_LIMIT", None),
             ([None, "x", 7, retried("rate_limit"), "y"], "RATE_LIMIT", None),
+            # Only a result has a status, only an api_retry has the error of one, and each is a word that is known.
+            ([result(429), {"type": "system", "subtype": "end", "api_error_status": 500}], "RATE_LIMIT", 429),
+            ([{"type": "system", "subtype": "init", "error": "rate_limit"}, result()], "UNCLASSIFIED", None),
+            ([retried(["rate_limit"]), result()], "UNCLASSIFIED", None),
+            ([retried("a word nobody knows"), result()], "UNCLASSIFIED", None),
             ([], "UNCLASSIFIED", None),
         ):
             with self.subTest(messages=messages):
