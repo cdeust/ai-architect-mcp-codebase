@@ -236,7 +236,7 @@ pins to that of `Cargo.lock`.
      (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or an error
      of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
-     too long, a merge under which `main` moved, and one whose required check has not ended. So does an error of GraphQL
+     too long, a merge under which `main` or the head moved, and one whose required check has not ended. So does an error of GraphQL
      that says that GitHub itself failed. A failure of git is a silence when git writes that no service answered it, by
      the same words as a step, and when the server sent nothing for a minute, the limit that `scripts/ci_git.py` sets.
      The word counts on `main` alone, since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
@@ -259,10 +259,12 @@ pins to that of `Cargo.lock`.
 
    Somebody waits for a run in these cases (`scripts/ci_run_awaited.py`, section `run` of `rattle/job_retry`). One of a
    pull request, a fork's too, or a review of one: while that pull request is open, on that head. It is looked for
-   by its branch: another branch can be put on the same commit, and says nothing of this one. A request to Claude: while
+   by the number that GitHub writes in a Pipeline, for a branch can have a closed one and an open one on the same head.
+   In a run without a number, and for a review, it is looked for by its branch and its head: another branch can be put
+   on the same commit, and says nothing of this one. A request to Claude: while
    its issue, or its pull request, is open. Any other run of this repository, on `main` or on a tag: always. Never when a
    newer run stands for it (section `newer`): `pipeline.yml` lets the last run of a pull request cancel the one before,
-   others that of a branch, and an older one that is started again would be the last. A branch can have a pull request
+   others that of a ref, and an older one that is started again would be the last. A branch can have a pull request
    into each base, and none cancels the run of another: the number that GitHub writes in each Pipeline tells them apart.
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point

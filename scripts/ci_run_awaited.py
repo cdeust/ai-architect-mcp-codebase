@@ -5,15 +5,16 @@ the branch and the head it reads: it is waited for while the pull request of tha
 to Claude names its issue, or its pull request, and is waited for while that one is open. Any other run is waited for
 when it is of this repository's own commits: main, a release tag.
 
-Of a run, GitHub gives the branch and the head, and not always the number of the pull request. So a pull request is
-looked for by both: another branch can be put on the same commit, and what becomes of its pull request says nothing of
-this one.
+A pull request is known by its number, where GitHub writes it in the run. A branch can have one that was closed and one
+that is open now, on the same head, and what becomes of one says nothing of the run of the other. Where GitHub gives no
+number, the pull request is looked for by the branch and the head: another branch can be put on the same commit.
 
 Where a workflow lets a newer run cancel the older one, the older one is waited for no more. Started again, it would
 cancel the newer one, which stands for both. A branch can have a pull request into each base, and the runs of one never
 cancel those of another: where GitHub gives the numbers, they tell the two apart.
 
 Sources: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
+https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 https://docs.github.com/en/rest/issues/issues#get-an-issue
 https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency
@@ -56,6 +57,12 @@ def open_pull(gh: Gh, repo: str, owner: str, branch: str, head: str) -> bool:
     return {"head": head} in rows(gh(asked))
 
 
+def is_open_at(gh: Gh, repo: str, number: int, head: str) -> bool:
+    """True when this pull request is open on this head."""
+    asked = [f"repos/{repo}/pulls/{number}", "--jq", "{state, head: .head.sha}"]
+    return rows(gh(asked)) == [{"state": "open", "head": head}]
+
+
 def open_issue(gh: Gh, repo: str, number: str) -> bool:
     return rows(gh([f"repos/{repo}/issues/{number}", "--jq", "{state}"])) == [{"state": "open"}]
 
@@ -64,6 +71,9 @@ def subject_of(gh: Gh, repo: str, run: Record) -> Callable[[], bool] | None:
     """How to ask whether the pull request or the issue that the run is for is open; None for a run that is for none."""
     file, title = str(run.get("path")).rpartition("/")[2], str(run.get("display_title"))
     if run.get("event") == PULL_REQUEST:
+        told = ran_on(run, repo)
+        if told is not None:
+            return lambda: is_open_at(gh, repo, told[0], str(run.get("head_sha")))
         # GitHub names no repository for a fork that is gone, and its pull request cannot be tested again.
         owner = str(run.get("head_repository")).partition("/")[0]
         return lambda: open_pull(gh, repo, owner, str(run.get("head_branch")), str(run.get("head_sha")))

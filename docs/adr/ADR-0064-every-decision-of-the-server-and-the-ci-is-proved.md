@@ -80,7 +80,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `action_update` `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_action_pins.py` | the commit that GitHub gives for a tag |
 | `difference` | pins, same_action, later, of_the_version | `update`, `rewrite` | `ci_action_pins.py` | a line of a workflow, before and after the merge |
 | `differences` | some_rewrite | `updates_alone`, `rewritten` | `ci_action_pins.py` | — |
-| `after_merge` `turn` | merged_here, is_own, is_open | `alone`, `first`, `later`, `left_out` | `ci_resolver.py` | when GitHub says that the pull request was merged, and when the job that merges ran in the attempts before |
+| `after_merge` `turn` | merged_here, is_own, is_open | `alone`, `first`, `later`, `left_out` | `ci_resolver.py` | the commits that `main` got while a machine ran the job that merges, in the attempts before; their pull requests, and who merged each, when and by which commit |
 | `tried` | was_merged, let_in, answered, merged | `go_on`, `take`, `stop` | `ci_resolver.py` | what GitHub answered to the request to merge |
 | `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |

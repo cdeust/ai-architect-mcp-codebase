@@ -50,7 +50,7 @@ pub enum After {
 /// made for one can let another in.
 #[derive(Clone, Copy)]
 pub struct Candidate {
-    /// It was merged while this very job ran, in an attempt before this one.
+    /// This run merged it, in an attempt before this one.
     merged_here: bool,
     /// The run that woke the resolver was made for it.
     is_own: bool,

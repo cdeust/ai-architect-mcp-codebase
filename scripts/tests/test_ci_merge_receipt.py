@@ -75,6 +75,24 @@ class MergeReceiptTests(Refused):
         self.refused("PR head advanced after testing", held=True, merge=merge)
         self.refused("GitHub PUT: HTTP 409", merge=lambda *args: merge(*args, moves=False))
 
+    def test_a_pull_request_that_is_not_ready_any_more_waits(self):
+        """What a person did in the last second is no failure of main."""
+        waits = "merge held: this pull request is closed, or a draft"
+        for kind in (Unanswered, ci_github.Refused):
+            for change, reason, held in (
+                ({"state": "closed"}, waits, True),
+                ({"draft": True}, waits, True),
+                ({"state": "closed", "merged": True, "merge_commit_sha": "e" * 40}, waits, True),
+                ({}, "GitHub PUT: HTTP 405", False),
+            ):
+
+                def merge(api, path, body, kind=kind, change=change):
+                    api.pull = {**api.pull, **change}
+                    raise kind("GitHub PUT: HTTP 405", 405)
+
+                with self.subTest(change, kind=kind.__name__):
+                    self.refused(reason, held=held, merge=merge)
+
     def test_another_refusal_of_the_merge_is_not_a_head_that_moved(self):
         def merge(api, path, body):
             api.pull = {**api.pull, "head": {**api.pull["head"], "sha": "d" * 40}}

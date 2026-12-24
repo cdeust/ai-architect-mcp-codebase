@@ -147,8 +147,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
     Pipeline, its reviews, its threads and `main` as they are then. It asks one thing of itself: when
-    the job that merges ran in its earlier attempts. That job is alone in its group, so what `main` got
-    meanwhile by the merge of a job (`merged_by`), it merged itself. It looks in `main`, and not at the head of
+    a machine ran the job that merges in its earlier attempts. That job is alone in its group from then on, so what
+    `main` got meanwhile by the merge of a job (`merged_by`), it merged itself. An attempt whose job no machine
+    took merged nothing: GitHub gives such a job the time of its wait, in which another run can merge. It looks in `main`, and not at the head of
     the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
     still has to be tested and tagged, and its issues
     closed, so a run that is started again looks at that pull request alone, whichever woke it
@@ -232,10 +233,12 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     `contract` named to them, and CodeQL said the same of each. In `pipeline.yml` they now take the commit
     of the run; in `pipeline-post-merge.yml` they take the merge from the history of `main`, with
     `scripts/ci_merged_commit.sh`. `test_ci_merged_commit.py` refuses a checkout that is given another ref.
-    The checkouts of these jobs keep no credential (`persist-credentials: false`): by default the action writes
-    the token of the job in a file, and each program of the tested commit could read it there until the job
-    ended. The script then reads the history of a private repository with the token of its own step, which `gh`
-    gives git when the server asks for one. No other step has it, and the same test holds both.
+    No checkout of a workflow keeps a credential (`persist-credentials: false`): by default the action writes
+    the token of the job in a file, and each later program of the job could read it there until the job ended.
+    In a pull request those programs are the author's, and in a release they include the build scripts of the
+    dependencies, beside a token that writes the release. That script then reads the history of a private
+    repository with the token of its own step, which `gh` gives git when the server asks for one. No other step
+    has it, and the same test holds both.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of

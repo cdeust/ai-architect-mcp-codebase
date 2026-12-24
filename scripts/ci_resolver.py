@@ -40,9 +40,10 @@ from ci_steps import PASS, Held, step
 JOB = "pipeline / resolve"
 # Who merges with the token of a job, as GitHub names it. source: `merged_by` of pull request 648, merged by that run.
 MERGER = "github-actions[bot]"
-# The status that GitHub gives a merge whose head is not the one that was sent.
+# The statuses that GitHub gives a merge that cannot be made as the pull request is, and one of a head that is not the
+# one that was sent.
 # source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
-HEAD_MOVED = 409
+NOT_AS_IT_IS = (405, 409)
 # What ends the judgement of a pull request without an answer of the tables.
 FAILURES = (PostMergeError, OSError, ValueError, LookupError, TypeError, AttributeError)
 
@@ -112,14 +113,17 @@ def _merged_before(attempt, repository, api):
     """The pull requests that this run merged in an attempt before this one, by what main got while its job that merges
     ran. The run that woke it does not say which: its branch moves on, and a new pull request is opened from it.
 
-    That job is alone in its group, so what a job merged meanwhile it merged itself. What a person merged meanwhile
-    has that person's name. The commit of a merge has the time of the merge, or the second before it.
+    That job is alone in its group from the moment when a machine takes it, so what a job merged since then it merged
+    itself. One that no machine took merged nothing, and GitHub gives it the time of its wait, in which another run can
+    have merged. What a person merged meanwhile has that person's name. The commit of a merge has the time of the merge,
+    or the second before it.
     source: https://docs.github.com/en/rest/commits/commits#list-commits, `since`; the 92 last merges of this
-    repository and the 87 last ones of ai-architect-mcp-spec, read on 24 December 2026"""
+    repository and the 87 last ones of ai-architect-mcp-spec; the job 159279558118 (`runner_id` 0, `started_at` the time
+    at which it was created), read on 24 December 2026"""
     if attempt.number == 1:
         return []
     jobs = api.records(f"/repos/{repository}/actions/runs/{attempt.run}/jobs?filter=all", "jobs")
-    earlier = [job for job in jobs if job["name"] == JOB and job["run_attempt"] < attempt.number]
+    earlier = [job for job in jobs if job["name"] == JOB and job["runner_id"] and job["run_attempt"] < attempt.number]
     spans, found = sorted((job["started_at"], job["completed_at"]) for job in earlier), []
 
     def meanwhile(time):
@@ -253,9 +257,12 @@ def _merge(pr, api, repository):
     try:
         result = api.request("PUT", f"{path}/merge", {"sha": head, "merge_method": "squash"})
     except PostMergeError as exc:
-        if getattr(exc, "status", None) == HEAD_MOVED:
-            # The branch moved since the head was read: the new one waits for its own Pipeline.
-            _pr_identity(api.request("GET", path), repository, head)
+        if getattr(exc, "status", None) in NOT_AS_IT_IS:
+            # What changed since the pull request was read is no failure: a new head waits for its own Pipeline, one that
+            # is closed or a draft for the one of its return, and what a person merged has a run of main.
+            now = api.request("GET", path)
+            _pr_identity(now, repository, head)
+            _open_for_merge(now)
         raise
     require(result.get("merged") is True, "GitHub did not confirm a completed merge")
     return full_sha(result.get("sha"))

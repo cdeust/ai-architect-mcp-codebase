@@ -91,9 +91,9 @@ def review_of(head="b" * 40, **changed):
     return run_of(**{**named, **changed})
 
 
-def pull(head="b" * 40, branch="claude/x", owner="o", state="open"):
+def pull(head="b" * 40, branch="claude/x", owner="o", state="open", number=7):
     """A pull request, as the fake keeps it."""
-    return {"head": head, "branch": branch, "owner": owner, "state": state}
+    return {"head": head, "branch": branch, "owner": owner, "state": state, "number": number}
 
 
 def of_a_pull(**changed):
@@ -156,9 +156,9 @@ class GitHub:
                 raise subprocess.CalledProcessError(1, "gh")
             self.started.append(path.removeprefix("actions/"))
             return ""
-        return "\n".join(json.dumps(row) for row in self.answer(path))
+        return "\n".join(json.dumps(row) for row in self.answer(path, arguments[-1]))
 
-    def answer(self, path):
+    def answer(self, path, jq):
         if path.startswith("actions/workflows/job-retry.yml/runs"):
             return [{"created_at": self.last}] if self.last else []
         if path.startswith("actions/runs?"):
@@ -171,8 +171,12 @@ class GitHub:
             return [{"head": pull["head"]} for pull in self.pulls if asked.items() <= pull.items()]
         if path.startswith("issues/"):
             return [{"state": self.issues[path.removeprefix("issues/")]}]
+        if path.startswith("pulls/"):
+            assert jq == "{state, head: .head.sha}", jq
+            [pull] = [pull for pull in self.pulls if str(pull["number"]) == path.removeprefix("pulls/")]
+            return [{"state": pull["state"], "head": pull["head"]}]
         if path.startswith("actions/workflows/"):
-            return self.newer(path)
+            return self.newer(path, jq)
         if path.startswith("check-runs/"):
             job = next(job for job in [*self.before, *self.jobs] if str(job["id"]) == path.split("/")[1])
             notes = [(job["title"], job["note"])] if job["note"] else []
@@ -181,13 +185,13 @@ class GitHub:
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
         return [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
 
-    def newer(self, path):
-        """The runs of a workflow on a branch since a moment, the last one first."""
+    def newer(self, path, jq):
+        """The runs of a workflow on a branch since a moment, the last one first, each with the fields asked for."""
         asked = r"actions/workflows/([\w.-]+)/runs\?branch=([^&]+)&created=%3E%3D([^&]+)&per_page=100"
         file, branch, since = re.fullmatch(asked, path).groups()
         wanted = {"path": f".github/workflows/{file}", "head_branch": unquote(branch)}
         found = [run for run in self.runs if wanted.items() <= run.items() and run["created_at"] >= since]
-        given = ("id", "event", "head_repository", "referenced_workflows")
+        given = [field.partition(":")[0].strip() for field in re.search(r"{(.+)}", jq)[1].split(",")]
         return [{key: run.get(key) for key in given} for run in reversed(found)]
 
 
@@ -630,7 +634,8 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
     """The workflow lets the newer one cancel the older: started again, the older would cancel the newer."""
 
     def started(self, older, *others):
-        github = GitHub([older, *others], [job_of()], [pull(SHA), pull(SHA, owner="fork"), pull(SHA, "main", "fork")])
+        pulls = [pull(SHA), pull(SHA, owner="fork", number=8), pull(SHA, "main", "fork", number=9)]
+        github = GitHub([older, *others], [job_of()], pulls)
         self.assertEqual({done for done, _ in swept(github)} - {True}, set())
         return github.started
 
@@ -666,17 +671,32 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
                 path = {"path": f".github/workflows/{file}"}
                 self.assertEqual(self.started(of_a_pull(**path), of_a_pull(**{**path, **later, **newer})), started)
 
+    @staticmethod
+    def of(number, identity, merge=SHA):
+        """A Pipeline of this pull request, on this merge of it, or one in which GitHub names none."""
+        calls = [
+            {"path": f"{REPO}/.github/workflows/rattle-proof.yml@{merge}", "sha": merge, "ref": f"refs/pull/{number}/merge"}
+        ]
+        path = {"path": ".github/workflows/pipeline.yml", "referenced_workflows": calls if number else []}
+        return of_a_pull(**path, id=identity, conclusion="failure" if identity == 41 else "success")
+
+    def test_one_that_was_closed_has_no_run_that_is_waited_for(self):
+        """The branch has a new pull request at the same head: what becomes of that one says nothing of the run of the
+        first. Started again, it would hold the merge of the second, whose commit has its check."""
+        for first, second, started in (("closed", "open", []), ("open", "closed", ["jobs/410/rerun"])):
+            with self.subTest(first=first):
+                pulls = [pull(SHA, state=first), pull(SHA, state=second, number=8)]
+                github = GitHub([self.of(7, 41), self.of(8, 42)], [job_of()], pulls)
+                swept(github)
+                self.assertEqual(github.started, started)
+        moved = GitHub([self.of(7, 41)], [job_of()], [pull("5" * 40)])
+        swept(moved)
+        self.assertEqual(moved.started, [])
+
     def test_that_of_another_pull_request_of_the_branch_stands_for_none(self):
         """A branch can have one into main and one into a release: the group of pipeline.yml is the number."""
 
-        def of(number, identity):
-            calls = [
-                {"path": f"{REPO}/.github/workflows/rattle-proof.yml@{SHA}", "sha": SHA, "ref": f"refs/pull/{number}/merge"}
-            ]
-            path = {"path": ".github/workflows/pipeline.yml", "referenced_workflows": calls if number else []}
-            return of_a_pull(**path, id=identity, conclusion="failure" if identity == 41 else "success")
-
-        again = ["jobs/410/rerun"]
+        of, again = self.of, ["jobs/410/rerun"]
         for what, ours, theirs, started in (
             ("the same one", 7, 7, []),
             ("another one", 7, 8, again),
@@ -686,6 +706,8 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
         ):
             with self.subTest(what):
                 self.assertEqual(self.started(of(ours, 41), of(theirs, 42)), started)
+        # One that is opened again after main moved has another merge, and is the same one.
+        self.assertEqual(self.started(of(7, 41), of(7, 42, "5" * 40)), [])
         # Of any number of them, one of its own is enough.
         self.assertEqual(self.started(of(7, 41), of(8, 42), of(7, 43), of(8, 44)), [])
         self.assertEqual(self.started(of(7, 41), of(8, 42), of(9, 43), of(7, 40)), again)
