@@ -27,7 +27,8 @@ ENGINE = ROOT / ".github/workflows/pipeline-post-merge.yml"
 REPO = "cdeust/ai-architect-mcp-codebase"
 BOT = {"login": "github-actions[bot]"}
 BEFORE, MERGED, CLOSED = "2026-12-24T09:59:59Z", "2026-12-24T10:00:00Z", "2026-12-24T10:01:00Z"
-LEFT_OPEN = "#801 was opened again since the merge of #908: left open\n"
+SOMEONE = {"login": "someone"}
+CHANGED = "#801 was closed or opened again since the merge of #908: left as it is\n"
 
 
 QUERY = (
@@ -168,26 +169,28 @@ class CloseIssuesTests(unittest.TestCase):
             for comments in ([], [comment()]):
                 for at in (MERGED, CLOSED):
                     with self.subTest(before=len(before), comments=len(comments), at=at):
-                        events = [*before, event(at=at), event("reopened", {"login": "someone"})]
+                        events = [*before, event(at=at), event("reopened", SOMEONE)]
                         github = Github((801, "OPEN", {"events": events, "comments": comments}))
-                        self.assertEqual((github.run(), github.writes), (LEFT_OPEN, []))
+                        self.assertEqual((github.run(), github.writes), (CHANGED, []))
 
-    def test_one_that_this_job_closed_stays_open_though_its_opening_is_not_listed_yet(self):
-        """It is open, and this job closed it since the merge: somebody opened it again, whatever the list has."""
-        github = Github((801, "OPEN", {"events": [event("labeled", at=BEFORE), event()]}))
-        self.assertEqual((github.run(), github.writes), (LEFT_OPEN, []))
+    def test_one_that_was_closed_since_stays_as_it_is_though_its_opening_is_not_listed_yet(self):
+        """It was closed since the merge and is open: somebody opened it again, or its state is of before."""
+        for by in (BOT, SOMEONE, None):
+            for at in (MERGED, CLOSED):
+                with self.subTest(by=by, at=at):
+                    github = Github((801, "OPEN", {"events": [event("labeled", at=BEFORE), event(by=by, at=at)]}))
+                    self.assertEqual((github.run(), github.writes), (CHANGED, []))
 
     def test_an_issue_that_was_opened_again_since_the_merge_stays_open_whoever_did_it(self):
         """And whoever had closed it, before the merge or since. Who opens it again wants it open."""
-        someone = {"login": "someone"}
         many = [event("labeled") for _ in range(250)]
-        for closed in (event(by=someone, at=BEFORE), event(by=BOT, at=BEFORE), event(by=someone), event(by=None)):
-            for by in (someone, {"login": "cdeust"}, BOT, None):
+        for closed in (event(by=SOMEONE, at=BEFORE), event(by=BOT, at=BEFORE), event(by=SOMEONE), event(by=None)):
+            for by in (SOMEONE, {"login": "cdeust"}, BOT, None):
                 for at in (MERGED, CLOSED):
                     for since in ([], many):
                         with self.subTest(closed=closed, by=by, at=at, since=len(since)):
                             github = Github((801, "OPEN", {"events": [closed, event("reopened", by, at), *since]}))
-                            self.assertEqual((github.run(), github.writes), (LEFT_OPEN, []))
+                            self.assertEqual((github.run(), github.writes), (CHANGED, []))
 
     def test_what_happened_to_it_is_asked_in_one_listing(self):
         """One request, as before, for an issue of few events, and none of its comments."""
@@ -202,8 +205,8 @@ class CloseIssuesTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             github.run()
         github.issues[801].update(state="OPEN", closed_by=None, closed_at=None)
-        github.issues[801]["events"].append(event("reopened", {"login": "someone"}))
-        self.assertEqual(github.run(), LEFT_OPEN)
+        github.issues[801]["events"].append(event("reopened", SOMEONE))
+        self.assertEqual(github.run(), CHANGED)
         self.assertEqual(github.writes, [("PATCH", 801)])
 
     def test_an_issue_that_was_open_at_the_merge_and_is_since_is_closed(self):
@@ -211,7 +214,7 @@ class CloseIssuesTests(unittest.TestCase):
         for name, there in {
             "never closed": [],
             "a label": [event("labeled")],
-            "closed by an earlier merge and opened again": [event(at=BEFORE), event("reopened", {"login": "someone"}, BEFORE)],
+            "closed by an earlier merge and opened again": [event(at=BEFORE), event("reopened", SOMEONE, BEFORE)],
             "closed and opened again by an account that is gone": [event(by=None, at=BEFORE), event("reopened", None, BEFORE)],
         }.items():
             with self.subTest(name):
@@ -222,7 +225,7 @@ class CloseIssuesTests(unittest.TestCase):
         """And none on an issue that an earlier merge closed: this one did not."""
         body = comment()["body"]
         for at, written in ((MERGED, True), (CLOSED, True), ("2026-12-24T09:59:59Z", False)):
-            for there in ([], [comment(user={"login": "someone"})], [comment(user=None)], [comment("See: " + body)]):
+            for there in ([], [comment(user=SOMEONE)], [comment(user=None)], [comment("See: " + body)]):
                 with self.subTest(at=at, there=there):
                     github = Github((801, "CLOSED", {"closed_by": BOT, "closed_at": at, "comments": there}))
                     self.assertEqual(github.run(), "#801 closed by #908\n" if written else "#801 already closed\n")
