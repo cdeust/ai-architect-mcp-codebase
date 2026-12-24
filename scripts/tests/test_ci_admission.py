@@ -39,12 +39,14 @@ def needs(tested=COMMIT, proved=COMMIT, names=TESTED, **results):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_every_place_that_admits_a_commit_asks_and_does_nothing_else(self):
+    def test_every_place_that_admits_a_commit_asks_before_anything_else(self):
         for (workflow, name), ref in PLACES.items():
             with self.subTest(workflow=workflow, job=name):
                 job = jobs(workflow)[name]
                 self.assertEqual(job["needs"], TESTED)
-                checkout, ask = job["steps"]
+                checkout, ask, *hands_over = job["steps"]
+                # The job that tags has no checkout: this one gives it a program (test_ci_no_answer_of_a_step.py).
+                self.assertEqual([step["id"] for step in hands_over], ["silence"] if name == "admission" else [])
                 self.assertEqual(job["permissions"], {"contents": "read"})
                 # A job that did not succeed would leave it out, and a job that is left out counts as passed.
                 self.assertIn("always() && !cancelled()", " ".join(job["if"].split()))

@@ -659,7 +659,7 @@ jobs:
       - name: Install the Claude Code CLI
         # source: https://docs.npmjs.com/cli/v11/commands/npm-ci
         run: |
-          npm ci --prefix "$GITHUB_WORKSPACE/.github/claude-cli"
+          python3 -I scripts/ci_start.py scripts/ci_silence.py npm ci --prefix "$GITHUB_WORKSPACE/.github/claude-cli"
           echo "$GITHUB_WORKSPACE/.github/claude-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Scratch directory and OS name
@@ -705,7 +705,7 @@ jobs:
       - name: Install the Claude Code CLI
         # source: https://docs.npmjs.com/cli/v11/commands/npm-ci
         run: |
-          npm ci --prefix "$GITHUB_WORKSPACE/.github/claude-cli"
+          python3 -I scripts/ci_start.py scripts/ci_silence.py npm ci --prefix "$GITHUB_WORKSPACE/.github/claude-cli"
           echo "$GITHUB_WORKSPACE/.github/claude-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Scratch directory and OS name
@@ -757,6 +757,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      silence: ${{ steps.silence.outputs.program }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -767,6 +769,14 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -I scripts/ci_start.py scripts/ci_admission.py
+      # The next job checks out no script, and has main's own program from here, by value.
+      - name: Hand over what tells a refusal from a silence
+        id: silence
+        run: |
+          set -euo pipefail
+          files=(ci_start.py ci_silence.py ci_github.py ci_decisions.py decisions/job_retry.tsv)
+          program="$(tar -cz -C scripts "${files[@]}" | base64 --wrap=0)"
+          echo "program=$program" >> "$GITHUB_OUTPUT"
 
   # Decision 1: the release gate that Cortex ran in .github/workflows/ci.yml
   # (Cortex ADR-0802), with validated versions from ci.json. Missing tags are
@@ -809,12 +819,15 @@ jobs:
       # GitHub's SSH host keys are read from api.github.com/meta over TLS at run
       # time (source: docs.github.com, "GitHub's SSH key fingerprints"), the
       # same keys actions/checkout installs, without a hard-coded copy to age.
+      # The one program that runs here besides is main's, handed over by the job
+      # before: after a silence of GitHub this job starts again (ADR-0061).
       - name: Fetch the tested commit into a bare repository
         if: steps.guard.outputs.has_deploy_key == 'true'
         env:
           SSH_KEY: ${{ secrets.RELEASE_TAG_SSH_KEY }}
           TESTED_SHA: ${{ needs.contract.outputs.tested_sha }}
           GH_TOKEN: ${{ github.token }}
+          PROGRAM: ${{ needs.admission.outputs.silence }}
         run: |
           set -euo pipefail
           case "$TESTED_SHA" in
@@ -823,7 +836,11 @@ jobs:
           [ "${#TESTED_SHA}" -eq 40 ] || { echo "::error::tested_sha is not 40 hex chars"; exit 1; }
           key_dir="$RUNNER_TEMP/release-key"
           (umask 077 && mkdir -p "$key_dir" && printf '%s\n' "$SSH_KEY" > "$key_dir/id")
-          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$key_dir/known_hosts"
+          silence="$RUNNER_TEMP/silence"
+          mkdir "$silence"
+          base64 --decode <<< "$PROGRAM" | tar -xz -C "$silence"
+          asks=(python3 -I "$silence/ci_start.py" "$silence/ci_silence.py")
+          "${asks[@]}" gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$key_dir/known_hosts"
           [ -s "$key_dir/known_hosts" ] || { echo "::error::api.github.com/meta returned no SSH host keys"; exit 1; }
           ssh_command="ssh -i $key_dir/id -o IdentitiesOnly=yes -o UserKnownHostsFile=$key_dir/known_hosts -o StrictHostKeyChecking=yes"
           echo "GIT_SSH_COMMAND=$ssh_command" >> "$GITHUB_ENV"
@@ -831,7 +848,7 @@ jobs:
           repo="$RUNNER_TEMP/release-repo"
           git init --quiet --bare "$repo"
           git -C "$repo" remote add origin "git@github.com:${GITHUB_REPOSITORY}.git"
-          git -C "$repo" fetch --quiet --depth=1 origin "$TESTED_SHA"
+          "${asks[@]}" git -C "$repo" fetch --quiet --depth=1 origin "$TESTED_SHA"
           [ "$(git -C "$repo" cat-file -t "$TESTED_SHA")" = commit ] || { echo "::error::fetched object is not a commit"; exit 1; }
 
       - name: Set up Python
@@ -854,6 +871,8 @@ jobs:
 
           Source: tasks/package-release-tags.md; git-scm.com/docs/git-push (--atomic).
           Concurrent overlap is retried only after the pending set strictly shrinks.
+          What a command of git writes of its errors is printed when it stopped the job, and the line of a silence with
+          it: the next attempt finds the tags that this one pushed.
           """
 
           import json
@@ -864,8 +883,13 @@ jobs:
           from pathlib import Path
 
 
-          def git(*args, check=True):
-              return subprocess.run(["git", *args], text=True, capture_output=True, check=check)
+          # How a command that asks GitHub is started (scripts/ci_silence.py).
+          SILENCE = Path(os.environ["RUNNER_TEMP"]) / "silence"
+          ASKS = (sys.executable, "-I", str(SILENCE / "ci_start.py"), str(SILENCE / "ci_silence.py"))
+
+
+          def git(*args, check=True, start=()):
+              return subprocess.run([*start, "git", *args], text=True, capture_output=True, check=check)
 
 
           def validate(tags, sha):
@@ -889,7 +913,7 @@ jobs:
 
           def remote_existing(tags):
               refs = {"refs/tags/" + tag: tag for tag in tags}
-              output = git("ls-remote", "--refs", "origin", *refs).stdout
+              output = git("ls-remote", "--refs", "origin", *refs, start=ASKS).stdout
               return {
                   refs[line.split()[1]]
                   for line in output.splitlines()
@@ -930,7 +954,7 @@ jobs:
               while pending:
                   prepare_local(sorted(pending), sha)
                   refs = [f"refs/tags/{tag}:refs/tags/{tag}" for tag in sorted(pending)]
-                  result = git("push", "--atomic", "origin", *refs, check=False)
+                  result = git("push", "--atomic", "origin", *refs, check=False, start=ASKS)
                   if result.returncode == 0:
                       return sorted(pending), sorted(existing)
                   remaining = pending - remote_existing(sorted(pending))

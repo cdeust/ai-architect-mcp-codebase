@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from private_server import TOKEN, gh, private  # noqa: E402
+from silence_played import put_beside  # noqa: E402
 
 SCRIPT = ROOT / "scripts/ci_merged_commit.sh"
 CORPORA = "source scripts/lib/pinned-corpora.sh && pinned_corpora"
@@ -46,6 +47,7 @@ class MergedCommitTests(unittest.TestCase):
         (self.origin / "file").write_text(text)
         (self.origin / "scripts").mkdir(exist_ok=True)
         (self.origin / "scripts" / SCRIPT.name).write_text(script)
+        put_beside(self.origin / "scripts")
         git(self.origin, "add", ".")
         git(self.origin, "commit", "--quiet", "--message", text)
         return git(self.origin, "rev-parse", "HEAD")
@@ -109,6 +111,7 @@ class PinnedCorporaTests(unittest.TestCase):
         corpus.write_text(text + "\n")
         (origin / "scripts/lib").mkdir(parents=True, exist_ok=True)
         (origin / "scripts/lib/pinned-corpora.sh").write_text((ROOT / "scripts/lib/pinned-corpora.sh").read_text())
+        put_beside(origin / "scripts")
         git(origin, "add", ".")
         git(origin, "commit", "--quiet", "--message", text)
         return git(origin, "rev-parse", "HEAD")
