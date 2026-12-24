@@ -57,9 +57,9 @@ def validate_jobs(jobs):
     # Linux alone. False is returned for Linux alone: resolve() then requires a
     # documentation-only pull request.
     required = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"]
-    facts = {}
+    facts, names = {}, sorted(job["name"] for job in jobs)
     for category in ("environment", "install"):
-        actual = sorted(job.get("name", "") for job in jobs if job.get("name", "").startswith(category + " ("))
+        actual = [name for name in names if name.startswith(f"{category} (")]
         full = sorted(f"{category} ({runner})" for runner in RUNNERS)
         facts[f"{category}_full"] = actual == full
         facts[f"{category}_linux"] = actual == [f"{category} ({RUNNERS[0]})"]

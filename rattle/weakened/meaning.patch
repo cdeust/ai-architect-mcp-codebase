@@ -95,7 +95,7 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
-@@ -180,3 +180,3 @@
+@@ -182,3 +182,3 @@
      if !it.answered {
 -        return Comes::Stops;
 +        return Comes::GoesOn;

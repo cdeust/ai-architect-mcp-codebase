@@ -29,6 +29,7 @@ jobs:
       pull-requests: write
       actions: read
       attestations: read
+      checks: read
       issues: write
     uses: ./.github/workflows/pipeline-post-merge.yml
     secrets:

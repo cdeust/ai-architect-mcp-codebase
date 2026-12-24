@@ -58,6 +58,7 @@ SILENT = (
     "gh: Repository rule violations found\n\n2 of 3 required status checks are expected.\n\n (HTTP 405)",
     "gh: 11 of 12 required status checks have not succeeded: 10 expected and 1 pending. (HTTP 405)",
     "gh: Head branch was modified. Review and try the merge again. (HTTP 409)",
+    "gh: Merge already in progress (HTTP 405)",
     "HTTP 429: too many requests, asked for HTTP 404 (https://api.github.com/graphql)\nHTTP 504",
     "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
     "",
@@ -97,8 +98,8 @@ class WhatTheApiSays(unittest.TestCase):
         with mock.patch.object(github, "urlopen", side_effect=answer), self.assertRaises(github.PostMergeError) as it:
             github.GitHub("t").request("GET", "/x")
         self.assertEqual(str(it.exception), f"GitHub GET /x: HTTP {status}")
-        if type(it.exception) is github.Refused:
-            self.assertEqual(it.exception.status, status)
+        # A merge that GitHub still works on has no answer yet, whatever the status of this one.
+        self.assertEqual(it.exception.status, None if b"in progress" in body else status)
         return type(it.exception)
 
     def test_a_refusal_is_an_answer_and_a_limit_is_none(self):
@@ -111,6 +112,7 @@ class WhatTheApiSays(unittest.TestCase):
             (405, b"Pull Request is not mergeable", github.Refused),
             (403, limit, github.Unanswered),
             (405, moved, github.Unanswered),
+            (405, b"Merge already in progress", github.Unanswered),
             (405, b"Required status check 'merge' is expected.", github.Unanswered),
             (403, b"You have exceeded a secondary rate limit.", github.Unanswered),
             (403, b"was submitted too quickly", github.Unanswered),

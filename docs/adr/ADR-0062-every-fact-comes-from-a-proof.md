@@ -146,8 +146,11 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    Pipeline, its reviews, its threads and `main` as they are then. It asks one thing of itself: when
-    a machine ran the job that merges in its earlier attempts. That job is alone in its group from then on, so what
+    Pipeline, its reviews, its threads and `main` as they are then. It asks two things of its earlier attempts:
+    which pull request each named, and when a machine ran the job that merges. An attempt names one when nothing
+    said what came of its request to merge. GitHub may still make that merge, after the job has ended, and it is
+    known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). A job whose machine was
+    lost names none, hence the times. That job is alone in its group from then on, so what
     `main` got meanwhile by the merge of a job (`merged_by`), it merged itself. An attempt whose job no machine
     took merged nothing: GitHub gives such a job the time of its wait, in which another run can merge. It looks in `main`, and not at the head of
     the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
@@ -157,11 +160,16 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     tests the merge commit unless a run of `main` does: a commit can be tested twice, and
     none goes untested because the run that merged it stopped before the tests. A pull request that
     the run finds merged when it reads it, before it judges it, right before the merge or after a refusal, is
-    tested by the same rule. GitHub refuses to merge it again (405, or 409), so the run reads it once more after
+    tested by the same rule, with one exception: a run that a review woke leaves what another run of the
+    resolver had merged when it listed them to that run, which tests it. The merge of a person is no such one. Its push starts a run of `main`, which
+    can be cancelled, or which the message of the commit can turn off
+    (`after`: `by_a_person_is_tested_or_covered`). GitHub refuses to merge it again (405, or 409), so the run reads it once more after
     such a refusal. A new head, or a pull request that is closed or a draft by then, waits for the run that is
     to come. When nothing says whether someone merged it, or by which commit, the run ends red and judges no
-    other. One that something else holds is not read again: the merge of a person has a run of `main`, and no
-    other job of this repository merges (`test_ci_merged_commit.py` holds it). In architect-os a
+    other. A review whose branch moved on since wakes the merge of the new head, and of what else has the head that it
+    read: one that a stopped run left there would have no other run to come. A run merges once, so when both are
+    ready, the second waits for a new run of its Pipeline or of its review. One that something else holds is not
+    read again: the push of a person's merge starts a run of `main`, and no other job of this repository merges (`test_ci_merged_commit.py` holds it). In architect-os a
     merge job that is started again merges nothing, by design, and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
     its base. Two pull requests that each change a decision could each be proved with the `main` of
@@ -418,7 +426,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 | What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
-| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main`, from the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `without_an_answer_it_stops`, `own_merge_is_tested`, `again_is_tested_or_covered` |
+| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main`, from the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `without_an_answer_it_stops`, `own_merge_is_tested`, `again_is_tested_or_covered`, `by_a_person_is_tested_or_covered` |
 
 No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
 not decisions, and are not proved:

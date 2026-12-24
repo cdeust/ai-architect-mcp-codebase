@@ -47,7 +47,9 @@ def _open_threads(number, repository, api):
         try:
             threads = data_of(answer, "review threads")["repository"]["pullRequest"]["reviewThreads"]
             page, nodes = threads["pageInfo"], threads["nodes"]
-        except (KeyError, TypeError) as exc:
+            if any(thread is None or None in thread["comments"]["nodes"] for thread in nodes):
+                raise LookupError("GraphQL left one out of a list, without an error")
+        except (LookupError, TypeError) as exc:
             raise Unanswered("GitHub returned no review threads") from exc
         for thread in nodes:
             first = next(iter(thread["comments"]["nodes"]), {})

@@ -80,11 +80,11 @@ by the script that the table names, and a test fails when one is asked by none.
 | `action_update` `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_action_pins.py` | the commit that GitHub gives for a tag |
 | `difference` | pins, same_action, later, of_the_version | `update`, `rewrite` | `ci_action_pins.py` | a line of a workflow, before and after the merge |
 | `differences` | some_rewrite | `updates_alone`, `rewritten` | `ci_action_pins.py` | — |
-| `after_merge` `turn` | merged_here, is_own, is_open | `alone`, `first`, `later`, `left_out` | `ci_resolver.py` | the commits that `main` got while a machine ran the job that merges, in the attempts before; their pull requests, and who merged each, when and by which commit |
+| `after_merge` `turn` | merged_here, is_own, is_open | `alone`, `first`, `later`, `left_out` | `ci_resolver.py`, `ci_earlier_attempts.py` | the pull request that an attempt before named, when nothing said what came of its request to merge; the commits that `main` got while a machine ran the job that merges, in those attempts, their pull requests, and who merged each, when and by which commit |
 | `tried` | was_merged, let_in, answered, merged | `go_on`, `take`, `stop` | `ci_resolver.py` | what GitHub answered to the request to merge |
 | `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
-| `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
+| `after` | merged_before, push_covers, woken_by_review, by_a_job, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | who merged the pull request |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
@@ -138,14 +138,17 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   merges now, and approves it, as each other one does that no review was given since.
 - **An admission.** A commit is said to be ready, or tagged, only when every job before that step succeeded and the proof
   is of the very commit that they tested. A commit that nobody named is never enough (point 14).
-- **The pull requests of one commit.** A run judges them one after the other. One that is held, or that GitHub refused,
-  ends nothing, and however many of these come before it, the merge that GitHub made of a ready one is the one that is
-  taken and tested (`ready_is_taken_after_any_held`). After a request to merge that got no
-  answer it judges no other, whatever is left (`without_an_answer_it_stops`), and it leaves none behind that was merged
+- **The pull requests of one commit.** A run judges them one after the other. One that is held, or that GitHub refused
+  and that nobody merged meanwhile, ends nothing, and however many of these come before it, the merge that GitHub made of
+  a ready one is the one that is taken and tested (`ready_is_taken_after_any_held`). After a request to merge that got no
+  answer, or a refusal after which GitHub does not say whether someone merged it,
+  it judges no other, whatever is left (`without_an_answer_it_stops`), and it leaves none behind that was merged
   (`none_behind_was_merged`, `a_request_behind_was_refused`).
 - **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if a review woke it
-  and another run had merged the pull request when it listed them. One that is started again, and may have merged it
-  itself, leaves it to a run of `main` alone. So does one that finds the merge once it judges that pull request.
+  and a job had merged the pull request when it listed them, which is another run of the resolver
+  (`tested_when_it_merged`). One that is started
+  again, and may have merged it itself, leaves it to a run of `main` alone (`again_is_tested_or_covered`). So does one
+  that finds the merge of a person: its run of `main` can have been cancelled (`by_a_person_is_tested_or_covered`).
 - **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when
   each difference there, whatever their number, is the same action pinned to the commit that GitHub gives for a later
   version. The owner is never asked for less than one that is not.

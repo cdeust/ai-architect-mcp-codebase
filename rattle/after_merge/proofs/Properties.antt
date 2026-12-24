@@ -132,6 +132,7 @@ covered_has_a_run_of_main it is =
             merged_before = it.merged_before;
             push_covers = is_over 0 (each covers it.pushes);
             woken_by_review = it.woken_by_review;
+            by_a_job = it.by_a_job;
             started_again = it.started_again;
           }) is).1 in
     let one = found_is_some_row covers it.pushes found in
@@ -140,8 +141,15 @@ covered_has_a_run_of_main it is =
 
 pub tested_when_it_merged : (it : Resolved)
     → next_for it ≡ TestedAtMerge
-    → (it.merged_before ≡ true) × (it.woken_by_review ≡ true) × (it.started_again ≡ false)
+    → (it.merged_before ≡ true) × (it.woken_by_review ≡ true) × (it.by_a_job ≡ true)
+      × (it.started_again ≡ false)
 tested_when_it_merged it is = grind_qf
+
+-- Whoever else merged it, a person for one, no run of the resolver tests the commit but this one.
+pub by_a_person_is_tested_or_covered : (it : Resolved)
+    → it.by_a_job ≡ false
+    → (next_for it ≡ Tests) ⊎ (next_for it ≡ Covered)
+by_a_person_is_tested_or_covered it person = grind_qf
 
 -- A run that is started again cannot tell whether it made the merge, so it leaves the tests to a run of `main` alone.
 pub again_is_tested_or_covered : (it : Resolved)

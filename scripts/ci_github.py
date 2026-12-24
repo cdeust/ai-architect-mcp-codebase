@@ -53,14 +53,17 @@ LATER = (408, 429)
 # What GitHub writes when it refuses for now: past a limit it answers 403 as well as 429, or says that comments come too
 # quickly. To a merge it answers 405 when main moved under it, or while checks that main requires have not ended, one by
 # its name and several by their number; if one of them failed it says that too, and no wait changes it. It answers 409
-# when the head is not the one that was sent, and also for a while after a push of that very head.
+# when the head is not the one that was sent, and also for a while after a push of that very head. While it works on a
+# request that got no answer, it says to the next one that a merge is in progress (405).
 # source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit;
 # https://docs.trunk.io/merge-queue/reference/github-api-failures; https://github.com/renovatebot/renovate,
 # lib/modules/platform/github/index.ts, `Required status check ".+" is expected`; the messages of GitHub quoted in
 # nextcloud/circles#3241, spacedentist/spr#154, BernydotJar/LUMA#104 ("5 expected and 1 failing"),
-# mpaulosky/Auth0-Management#233 and elastic/oblt-aw#2367 (409)
+# mpaulosky/Auth0-Management#233 and elastic/oblt-aw#2367 (409), Ovis-Gestao-de-Ovinos/ovis-site#51 (502, then 405)
+IN_PROGRESS = "Merge already in progress"
 FOR_NOW = re.compile(
     r"rate limit|rate_limit|submitted too quickly|(?:Base|Head) branch was modified"
+    rf"|{IN_PROGRESS}"
     r"|Required status checks? (?!(?s:.)*\bfailing\b).*\b(?:expected|pending)\b",
     re.IGNORECASE,
 )
@@ -168,8 +171,10 @@ class GitHub:
                 return json.load(response)
         except HTTPError as exc:
             # Never print headers or the untrusted response body.
-            said = f"GitHub {method} {path}: HTTP {exc.code}"
-            raise (Unanswered if is_silent(exc.code, told(exc)) else Refused)(said, exc.code) from exc
+            said, why = f"GitHub {method} {path}: HTTP {exc.code}", told(exc)
+            # A status says that GitHub answered, and what it still works on it did not.
+            status = None if IN_PROGRESS in why else exc.code
+            raise (Unanswered if is_silent(exc.code, why) else Refused)(said, status) from exc
         except (OSError, HTTPException, ValueError) as exc:
             raise Unanswered(f"GitHub {method} {path}: unreadable response") from exc
 

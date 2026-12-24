@@ -158,20 +158,36 @@ push	1	1	1	1	1	0	0	counts
 push	1	1	1	1	1	0	1	counts
 push	1	1	1	1	1	1	0	counts
 push	1	1	1	1	1	1	1	counts
-after	merged_before	push_covers	woken_by_review	started_again	answer
-after	0	0	0	0	tests
-after	0	0	0	1	tests
-after	0	0	1	0	tests
-after	0	0	1	1	tests
-after	0	1	0	0	tests
-after	0	1	0	1	tests
-after	0	1	1	0	tests
-after	0	1	1	1	tests
-after	1	0	0	0	tests
-after	1	0	0	1	tests
-after	1	0	1	0	tested_at_merge
-after	1	0	1	1	tests
-after	1	1	0	0	covered
-after	1	1	0	1	covered
-after	1	1	1	0	covered
-after	1	1	1	1	covered
+after	merged_before	push_covers	woken_by_review	by_a_job	started_again	answer
+after	0	0	0	0	0	tests
+after	0	0	0	0	1	tests
+after	0	0	0	1	0	tests
+after	0	0	0	1	1	tests
+after	0	0	1	0	0	tests
+after	0	0	1	0	1	tests
+after	0	0	1	1	0	tests
+after	0	0	1	1	1	tests
+after	0	1	0	0	0	tests
+after	0	1	0	0	1	tests
+after	0	1	0	1	0	tests
+after	0	1	0	1	1	tests
+after	0	1	1	0	0	tests
+after	0	1	1	0	1	tests
+after	0	1	1	1	0	tests
+after	0	1	1	1	1	tests
+after	1	0	0	0	0	tests
+after	1	0	0	0	1	tests
+after	1	0	0	1	0	tests
+after	1	0	0	1	1	tests
+after	1	0	1	0	0	tests
+after	1	0	1	0	1	tests
+after	1	0	1	1	0	tested_at_merge
+after	1	0	1	1	1	tests
+after	1	1	0	0	0	covered
+after	1	1	0	0	1	covered
+after	1	1	0	1	0	covered
+after	1	1	0	1	1	covered
+after	1	1	1	0	0	covered
+after	1	1	1	0	1	covered
+after	1	1	1	1	0	covered
+after	1	1	1	1	1	covered

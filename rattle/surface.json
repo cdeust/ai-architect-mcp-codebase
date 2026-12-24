@@ -26,6 +26,7 @@
   "scripts/ci_action_pins.py",
   "scripts/ci_admission.py",
   "scripts/ci_decisions.py",
+  "scripts/ci_earlier_attempts.py",
   "scripts/ci_gh_rest.py",
   "scripts/ci_git.py",
   "scripts/ci_github.py",

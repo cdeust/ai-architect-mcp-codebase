@@ -104,6 +104,24 @@ class ReviewThreadTests(unittest.TestCase):
                 else:
                     ci_merge_policy._no_open_thread(7, REPO, api)
 
+    def test_a_thread_or_a_comment_that_github_left_out_is_no_answer(self):
+        """GraphQL can give null for one of a list, without an error."""
+        bare = {**thread(resolved=True), "comments": {"nodes": [None]}}
+        for left_out in (None, bare, {**bare, "comments": {"nodes": None}}, {**bare, "comments": None}):
+            for threads in ([left_out, thread(resolved=True)], [thread(resolved=True), left_out]):
+                with self.subTest(left_out=left_out, first=threads[0]):
+                    self.assertIsInstance(self.held(FakeApi(threads), "GitHub returned no review threads"), Unanswered)
+
+    def test_what_it_reads_of_the_threads_is_what_it_asks_for(self):
+        """GitHub gives what the query names, and nothing else."""
+        asked = " ".join(ci_merge_policy.REVIEW_THREADS.split())
+        self.assertEqual(asked, (
+            "query($owner: String!, $name: String!, $number: Int!, $after: String) { "
+            "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
+            "reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } "
+            "nodes { isResolved path line comments(first: 1) { nodes { authorAssociation } } } } } } }"
+        ))  # fmt: skip
+
     def test_the_merge_asks_whatever_let_it_through(self):
         commits = Commits(brings=changed(CODE, by="the pull request"))
         self.enterContext(commits.served())

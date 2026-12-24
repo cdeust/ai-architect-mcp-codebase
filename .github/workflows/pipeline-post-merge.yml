@@ -50,6 +50,8 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
+      # What an earlier attempt of this job wrote of its request to merge (scripts/ci_earlier_attempts.py).
+      checks: read
     outputs:
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
@@ -103,6 +105,7 @@ jobs:
           https://docs.github.com/en/rest/issues/issues#get-an-issue (closed_at, closed_by)
           https://docs.github.com/en/rest/issues/comments#create-an-issue-comment
           https://docs.github.com/en/rest/issues/comments#list-issue-comments (since)
+          https://docs.github.com/en/rest/issues/events#list-issue-events
           """
 
           import json
@@ -162,9 +165,12 @@ jobs:
               while True:
                   variables = {"owner": owner, "name": name, "number": number, "after": after}
                   answer = call("POST", f"{API}/graphql", {"query": QUERY, "variables": variables})
+                  pull = ((answer.get("data") or {}).get("repository") or {}).get("pullRequest") or {}
+                  if pull.get("merged") is False:
+                      # GitHub gives neither its time nor its merger then, so the answer would not be whole.
+                      raise SystemExit(f"close-issues: PR #{number} is not merged")
                   if answer.get("errors") or not is_whole(answer.get("data")):
                       raise SystemExit(f"close-issues: GitHub gave no whole answer, errors: {answer.get('errors')}")
-                  pull = answer["data"]["repository"]["pullRequest"]
                   yield pull
                   page = pull["closingIssuesReferences"]["pageInfo"]
                   if not page["hasNextPage"]:
@@ -172,22 +178,33 @@ jobs:
                   after = page["endCursor"]
 
 
-          def said(path, start, since):
-              """Whether a comment of this job that starts so was written since that time."""
+          def listed(path):
+              """Every row of a list, page by page. source: 100 is the most that GitHub gives a page."""
               page, found = 1, [None]
               while found:
-                  found = call("GET", f"{path}/comments?since={since}&per_page=100&page={page}")
-                  # The account of an author can be gone.
-                  if any((one["user"] or {}).get("login") == BOT and one["body"].startswith(start) for one in found):
-                      return True
+                  found = call("GET", f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
+                  yield from found
                   page += 1
-              return False
 
 
-          def unsaid(path):
-              """Whether this job closed the issue in an attempt that was cut before its comment."""
+          def closed_since(path, merged_at):
+              """Whether this job closed the issue since the merge: when it is open, somebody opened it again."""
+              return any(
+                  # The account of the one who did it can be gone.
+                  one["event"] == "closed" and (one["actor"] or {}).get("login") == BOT and one["created_at"] >= merged_at
+                  for one in listed(f"{path}/events")
+              )
+
+
+          def unsaid(path, merged_at):
+              """Whether this job closed the issue since the merge, in an attempt that was cut before its comment."""
               issue = call("GET", path)
-              return (issue["closed_by"] or {}).get("login") == BOT and not said(path, SAYS, issue["closed_at"])
+              if (issue["closed_by"] or {}).get("login") != BOT or issue["closed_at"] < merged_at:
+                  return False
+              comments = listed(f"{path}/comments?since={issue['closed_at']}")
+              return not any(
+                  (one["user"] or {}).get("login") == BOT and one["body"].startswith(SAYS) for one in comments
+              )
 
 
           def close(issue, number, repository, merged_at):
@@ -197,13 +214,12 @@ jobs:
                   return
               path = f"{API}/repos/{repository}/issues/{issue['number']}"
               if issue["state"] == "OPEN":
-                  if said(path, f"{SAYS}{number},", merged_at):
-                      # This job runs again after it did its work, and somebody has opened the issue since.
-                      print(f"#{issue['number']} was closed by #{number} and opened again: left open")
+                  if closed_since(path, merged_at):
+                      print(f"#{issue['number']} was closed since the merge of #{number} and opened again: left open")
                       return
                   # Close first: a failed close must not leave a "Closed by" comment.
                   call("PATCH", path, {"state": "closed", "state_reason": "completed"})
-              elif not unsaid(path):
+              elif not unsaid(path, merged_at):
                   print(f"#{issue['number']} already {issue['state'].lower()}")
                   return
               body = f"{SAYS}{number}, merged by the resolver (its GITHUB_TOKEN merge does not trigger GitHub's closing keywords)."
@@ -217,8 +233,6 @@ jobs:
               number = int(os.environ["PR_NUMBER"])
               issues = []
               for pull in pages(owner, name, number):
-                  if pull["merged"] is not True:
-                      raise SystemExit(f"close-issues: PR #{number} is not merged")
                   merger = pull["mergedBy"]["login"]
                   if merger != RESOLVER:
                       # GitHub closes the issues itself when a person merges.

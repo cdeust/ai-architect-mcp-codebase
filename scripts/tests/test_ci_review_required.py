@@ -61,6 +61,16 @@ class ReviewIsNotRequiredTests(unittest.TestCase):
                 )
                 validate_jobs(jobs)
 
+    def test_a_test_job_that_goes_on_blocks_whatever_conclusion_is_given_with_it(self):
+        jobs = completed_jobs()
+        next(job for job in jobs if job["name"] == "unit")["status"] = "in_progress"
+        with self.assertRaises(ci_resolver.PostMergeError) as refused:
+            validate_jobs(jobs)
+        self.assertEqual(str(refused.exception), "source merge gate requires completed unit")
+
+    def test_a_job_that_is_named_like_a_matrix_is_not_of_it(self):
+        self.assertIs(validate_jobs(completed_jobs("environment", "environment-of-the-docs", "install notes")), True)
+
     def test_the_resolver_source_names_no_review_job(self):
         source = (ROOT / "scripts/ci_resolver.py").read_text()
         for forbidden in ('"review"', "merge pending review", "review_pending"):

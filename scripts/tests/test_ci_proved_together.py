@@ -108,6 +108,8 @@ class FakeGitHub:
         }  # fmt: skip
 
     def records(self, path, key=None):
+        kept = {"artifacts": "artifacts", "runs": "workflow_runs", "jobs": "jobs"}
+        assert key == kept.get(path.partition("?")[0].rpartition("/")[2]), (path, key)
         if path.endswith("/actions/artifacts?name=claude-review-of-7"):
             self.commits.move()
             self.pull = self.pull | self.meanwhile
@@ -358,6 +360,9 @@ class ReadAgainTests(Resolved):
         side = {"repo": {"full_name": REPO}}
         for now, exit_code, why in (
             ({"base": {**side, "ref": "other"}}, 1, "PR base is not this main"),
+            # Merged there: that commit is none of main.
+            ({"base": {**side, "ref": "other"}, "state": "closed", "merged": True, "merge_commit_sha": "e" * 40}, 1,
+             "PR base is not this main"),
             ({"head": {**side, "sha": "e" * 40}}, 0, "PR head advanced after testing"),
             ({"labels": [{"name": "hold"}]}, 0, "a label of this pull request says so"),
             ({"title": "Do not merge: x"}, 0, "the title of this pull request says so"),

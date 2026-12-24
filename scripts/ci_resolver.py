@@ -25,6 +25,7 @@ import tempfile
 from typing import NamedTuple
 
 from ci_decisions import decide
+from ci_earlier_attempts import MERGER, Attempt, merged_before, nothing_says
 from ci_git import Git
 from ci_github import BLAMES, SILENCE, GitHub, PostMergeError, Unanswered, full_sha, require
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
@@ -34,12 +35,6 @@ from ci_review_gate import head_now, review_approves, reviewed
 from ci_steps import PASS, Held, step
 
 
-# The job that runs this file, as GitHub names it: that of pipeline-after-merge.yml which calls, and that of
-# pipeline-post-merge.yml. No other one merges beside it.
-# source: runs 50939088719 and 50288336701 of this repository. The first merged pull request 648 while it ran.
-JOB = "pipeline / resolve"
-# Who merges with the token of a job, as GitHub names it. source: `merged_by` of pull request 648, merged by that run.
-MERGER = "github-actions[bot]"
 # The statuses that GitHub gives a merge that cannot be made as the pull request is, and one of a head that is not the
 # one that was sent.
 # source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
@@ -48,19 +43,11 @@ NOT_AS_IT_IS = (405, 409)
 FAILURES = (PostMergeError, OSError, ValueError, LookupError, TypeError, AttributeError)
 
 
-class Attempt(NamedTuple):
-    """This run, and how many times it was started: 1, then one more each time that it is started again.
-
-    source: https://docs.github.com/en/actions/reference/workflows-and-actions/variables, `GITHUB_RUN_ATTEMPT`"""
-
-    run: str
-    number: int
-
-
 class Woken(NamedTuple):
-    """What the run that completed asks for: the pull requests of its commit, its own first."""
+    """What the run that completed asks for: the pull requests that have one of these heads, its own first. A review has
+    two of them once its branch moved on: the one of now, and the one that it read."""
 
-    head: str
+    heads: tuple[str, ...]
     is_own: Callable[[dict], bool]
     by_review: bool
 
@@ -100,43 +87,13 @@ def _woken_by(event, repository, api):
         succeeded=source.get("conclusion") == "success",
     )
     if bound is not None:
-        head = full_sha(head_now(bound, repository, api))
-        return Woken(head, lambda pr: pr["head"]["ref"] == bound[0], by_review=True)
+        heads = tuple(dict.fromkeys(map(full_sha, (head_now(bound, repository, api), bound[1]))))
+        return Woken(heads, lambda pr: pr["head"]["ref"] == bound[0], by_review=True)
     require(type(source.get("id")) is int and source["id"] > 0, "invalid source run ID")
     # Nothing says that an event holds the workflows that its run called.
     told = ran_on(api.request("GET", f"/repos/{repository}/actions/runs/{source['id']}"), repository)
     head = full_sha(source.get("head_sha"))
-    return Woken(head, lambda pr: told is not None and pr["number"] == told[0], by_review=False)
-
-
-def _merged_before(attempt, repository, api):
-    """The pull requests that this run merged in an attempt before this one, by what main got while its job that merges
-    ran. The run that woke it does not say which: its branch moves on, and a new pull request is opened from it.
-
-    That job is alone in its group from the moment when a machine takes it, so what a job merged since then it merged
-    itself. One that no machine took merged nothing, and GitHub gives it the time of its wait, in which another run can
-    have merged. What a person merged meanwhile has that person's name. The commit of a merge has the time of the merge,
-    or the second before it.
-    source: https://docs.github.com/en/rest/commits/commits#list-commits, `since`; the 92 last merges of this
-    repository and the 87 last ones of ai-architect-mcp-spec; the job 159279558118 (`runner_id` 0, `started_at` the time
-    at which it was created), read on 24 December 2026"""
-    if attempt.number == 1:
-        return []
-    jobs = api.records(f"/repos/{repository}/actions/runs/{attempt.run}/jobs?filter=all", "jobs")
-    earlier = [job for job in jobs if job["name"] == JOB and job["runner_id"] and job["run_attempt"] < attempt.number]
-    spans, found = sorted((job["started_at"], job["completed_at"]) for job in earlier), []
-
-    def meanwhile(time):
-        return any(start <= time <= end for start, end in spans)
-
-    for commit in api.records(f"/repos/{repository}/commits?sha=main&since={spans[0][0]}") if spans else ():
-        if meanwhile(commit["commit"]["committer"]["date"]):
-            for listed in api.records(f"/repos/{repository}/commits/{commit['sha']}/pulls"):
-                pr = api.request("GET", f"/repos/{repository}/pulls/{listed['number']}")
-                by = (pr["merged_by"] or {}).get("login")
-                if by == MERGER and pr["merge_commit_sha"] == commit["sha"] and meanwhile(pr["merged_at"]):
-                    found.append(pr)
-    return found
+    return Woken((head,), lambda pr: told is not None and pr["number"] == told[0], by_review=False)
 
 
 def _pull_requests(woken, attempt, repository, api):
@@ -149,14 +106,15 @@ def _pull_requests(woken, attempt, repository, api):
     open and those that were merged, one whose branch is deleted too."""
     ours = [
         pr
-        for pr in api.records(f"/repos/{repository}/commits/{woken.head}/pulls")
-        if pr["head"]["sha"] == woken.head
+        for head in woken.heads
+        for pr in api.records(f"/repos/{repository}/commits/{head}/pulls")
+        if pr["head"]["sha"] == head
         and (pr["head"].get("repo") or {}).get("full_name") == repository
         and pr["base"]["ref"] == "main"
     ]
     # A branch can have one that was merged and one that is open now. sorted() keeps the order of equals.
     own = [pr["number"] for pr in sorted(filter(woken.is_own, ours), key=lambda pr: pr["state"] != "open")][:1]
-    made = {pr["number"]: pr for pr in _merged_before(attempt, repository, api)}
+    made = merged_before(attempt, repository, api)
     turns = {"alone": [], "first": [], "later": [], "left_out": []}
     for number, pr in {**{pr["number"]: pr for pr in ours}, **made}.items():
         turn = decide(
@@ -313,8 +271,7 @@ def _confirm_pr_merge(pr_path, original_pr, sha, api):
 AFTER = {
     "tests": ("true", "Test the confirmed protected merge commit"),
     "covered": ("false", "An exact-SHA main push Pipeline already exists"),
-    # Another run merged this PR, woken by the Pipeline or by an earlier review, and tests the merge commit.
-    "tested_at_merge": ("false", "Already merged when this run began"),
+    "tested_at_merge": ("false", "Another run merged it, and tests the merge commit"),
 }
 
 
@@ -351,7 +308,7 @@ def _try(listed, repository, api):
 
 def resolve(event, repository: str, api: GitHub, attempt: Attempt):
     """Merges a pull request that the run which woke this one can let in, unless something holds each of them, and says
-    who tests it. One merge: they have one commit, so main lacks nothing of the others after it.
+    who tests it. One merge: main lacks nothing of another one with the same commit after it.
 
     What is wrong with one says nothing of the others, so they are judged too. From the merge on nothing else is: one
     that may have been made has to be tested, so what fails there ends the run."""
@@ -367,15 +324,17 @@ def resolve(event, repository: str, api: GitHub, attempt: Attempt):
             merged=one.merged,
         )
         if comes == "stop":
+            print(nothing_says(listed["number"]))
             raise one.error
         if comes == "go_on":
             refused.append((listed["number"], one.error))
             continue
         if refused:
             print(f"::notice title=Not merged::{_one_line(_together(refused))}")
-        # What this run finds merged after it listed the pull requests is not known to be tested by who merged it.
-        by_review = woken.by_review and listed["merged_at"] is not None
-        return _next(one.pr, one.sha, Wake(one.was_merged, by_review, attempt.number > 1), repository, api)
+        # One that somebody merged while GitHub was asked for its merge is here as it was before, merged by nobody.
+        by_a_job = listed["merged_at"] is not None and (one.pr.get("merged_by") or {}).get("login") == MERGER
+        wake = Wake(one.was_merged, woken.by_review, by_a_job, attempt.number > 1)
+        return _next(one.pr, one.sha, wake, repository, api)
     raise _together(refused)
 
 
@@ -416,9 +375,11 @@ class Wake(NamedTuple):
     """How this run found the merge that it confirms."""
 
     merged_before: bool
-    # The end of a review woke it, and the pull request was merged when it listed them: by a run of this job before it,
-    # which tests the commit, or by a person, whose push does.
+    # The end of a review woke it, which starts beside the one that a Pipeline woke.
     by_review: bool
+    # A job had merged it when this run listed it: another run of this one, which tests the commit. The push of a
+    # person's merge can have been cancelled, or its message can turn the run off: that one is not taken for tested.
+    by_a_job: bool
     started_again: bool
 
 
@@ -431,6 +392,7 @@ def _next(pr, sha, wake, repository, api):
         merged_before=wake.merged_before,
         push_covers=lambda: _has_push_pipeline(repository, sha, api),
         woken_by_review=wake.by_review,
+        by_a_job=wake.by_a_job,
         started_again=wake.started_again,
     )
     run_tests, reason = AFTER[after]

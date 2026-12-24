@@ -181,25 +181,37 @@ class NoJobIsToldWhatToTestTests(unittest.TestCase):
                     self.assertNotIn("GH_TOKEN", jobs[name].get("env", {}))
 
     def test_no_command_of_the_repository_is_given_a_token(self):
-        """Neither by its step, nor by its job or the whole workflow, under any name."""
-        held = re.compile(r"github\.token|secrets\.")
-        for name in ("pipeline.yml", "pipeline-post-merge.yml"):
-            flow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
-            commands = [
-                (job_name, job, step)
-                for job_name, job in flow["jobs"].items()
-                for step in job.get("steps", ())
-                if "CI_COMMAND" in step.get("env", {})
-            ]
-            self.assertGreater(len(commands), 5)
-            for job_name, job, step in commands:
-                with self.subTest(name, job=job_name):
-                    self.assertNotRegex(str([flow.get("env"), job.get("env"), step]), held)
+        """Neither by its step, nor by its job or the whole workflow, in any workflow that runs one. What they may be
+        given is listed: a token has more spellings than a list of the refused ones would know."""
+        may_be_given = re.compile(r"needs\.[\w-]+\.outputs\.[\w-]+|matrix\.[\w-]+|env\.CI_WORK")
+        running = set()
+        for path in WORKFLOWS.glob("*.yml"):
+            flow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for name, job in flow["jobs"].items():
+                for step in job.get("steps", ()):
+                    if "CI_COMMAND" not in step.get("env", {}):
+                        continue
+                    running.add(path.name)
+                    asked = re.findall(r"\$\{\{\s*(.*?)\s*\}\}", str([flow.get("env"), job.get("env"), step]))
+                    with self.subTest(path.name, job=name):
+                        self.assertEqual([one for one in asked if not may_be_given.fullmatch(one)], [])
+        self.assertGreaterEqual(running, {"pipeline.yml", "pipeline-post-merge.yml"})
 
     def test_no_other_program_merges_a_pull_request(self):
         """The merge of a job starts no run of main. The resolver tests what it merges, and takes for its own the merge
         that a job made while it ran (ADR-0062, point 15)."""
-        asks = re.compile(r"\}/merge\b|\bpr merge\b|auto-?merge|mergePullRequest|merge_method", re.IGNORECASE)
+        asks = re.compile(
+            r"pulls/.*/merge\b|\bgh pr\b.*\bmerge\b|\bpulls\.merge\b|auto-?merge|(merge|enqueue)PullRequest|merge_method"
+            r"|/merges\b",
+            re.IGNORECASE,
+        )
+        for spelling in (
+            'gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge"', "gh api -X PUT repos/a/b/pulls/7/merge",
+            'f"/repos/{repository}/pulls/{number}/merge"', "gh pr merge 7 --squash", "gh pr -R a/b merge 7", "merge_method",
+            "github.rest.pulls.merge({", "mutation { mergePullRequest(", "enablePullRequestAutoMerge", "enqueuePullRequest",
+            "gh api -X POST repos/a/b/merges",
+        ):  # fmt: skip
+            self.assertRegex(spelling, asks)
         files = [*(ROOT / ".github").rglob("*"), *(ROOT / "scripts").glob("*"), *(ROOT / "scripts/lib").glob("*")]
         merging = [
             path.relative_to(ROOT).as_posix() for path in files

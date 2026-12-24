@@ -123,8 +123,10 @@ pub struct Merged {
     merged_before: bool,
     /// Some run of a push counts.
     push_covers: bool,
-    /// The end of the review woke the resolver, and the merge was made when it listed the pull requests.
+    /// The end of the review woke the resolver.
     woken_by_review: bool,
+    /// A job had merged it when this run listed it: another run of the resolver, since no other job merges.
+    by_a_job: bool,
     /// This run was started again: an attempt before this one may have made the merge.
     started_again: bool,
 }
@@ -136,7 +138,7 @@ pub fn after(it: Merged) -> After
     if it.merged_before && it.push_covers {
         return After::Covered;
     }
-    if it.merged_before && it.woken_by_review && !it.started_again {
+    if it.merged_before && it.woken_by_review && it.by_a_job && !it.started_again {
         After::TestedAtMerge
     } else {
         After::Tests
@@ -150,7 +152,7 @@ pub struct Tried {
     was_merged: bool,
     /// Everything lets it in. Of one that was merged: GitHub says by which commit.
     let_in: bool,
-    /// GitHub said what came of the request to merge it.
+    /// GitHub said what came of the request to merge it. A refusal says it once nobody else merged it meanwhile.
     answered: bool,
     /// It made the merge.
     merged: bool,
@@ -378,7 +380,7 @@ struct AfterTable;
 impl Decision for AfterTable {
     ghost name = { specs.after_section.name };
     ghost title = { specs.after_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.after_answer };
 
     #[total]
@@ -388,12 +390,12 @@ impl Decision for AfterTable {
 
     #[total]
     fn title() -> &'static str {
-        "merged_before\tpush_covers\twoken_by_review\tstarted_again\tanswer"
+        "merged_before\tpush_covers\twoken_by_review\tby_a_job\tstarted_again\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -402,7 +404,8 @@ impl Decision for AfterTable {
             merged_before: cells[0],
             push_covers: cells[1],
             woken_by_review: cells[2],
-            started_again: cells[3],
+            by_a_job: cells[3],
+            started_again: cells[4],
         }))
     }
 }

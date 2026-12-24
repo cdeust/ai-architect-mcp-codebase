@@ -236,7 +236,8 @@ pins to that of `Cargo.lock`.
      (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or an error
      of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
-     too long, a merge under which `main` or the head moved, and one whose required check has not ended. So does an error of GraphQL
+     too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required check has not
+     ended. So does an error of GraphQL
      that says that GitHub itself failed. A failure of git is a silence when git writes that no service answered it, by
      the same words as a step, and when the server sent nothing for a minute, the limit that `scripts/ci_git.py` sets.
      The word counts on `main` alone, since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
