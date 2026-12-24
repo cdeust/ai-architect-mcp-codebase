@@ -105,6 +105,18 @@ class StepTests(unittest.TestCase):
                 failed = "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited 128\n"
                 self.assertEqual(printed, failed + silence)
 
+    def test_a_machine_without_git_is_no_silence(self):
+        """No wait brings the program, so the job does not start again by itself."""
+        gh = fixture.FakeGh(self.origin, self.base, self.head)
+        with mock.patch.object(self.ns.Git, "__init__", self.nowhere):
+            code, said, printed, _ = self.step(gh)
+        self.assertEqual((code, said), (1, {}))
+        self.assertEqual(printed, "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited -1\n")
+
+    @staticmethod
+    def nowhere(git, directory):
+        git.directory, git.env = directory, {"PATH": str(directory)}
+
     def test_the_output_file_must_sit_inside_the_runner_temp(self):
         with self.assertRaisesRegex(SystemExit, "outside RUNNER_TEMP"):
             self.step(fixture.FakeGh(self.origin, self.base, self.head), GITHUB_OUTPUT=str(self.tmp / "elsewhere"))
