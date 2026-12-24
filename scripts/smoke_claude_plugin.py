@@ -46,6 +46,8 @@ BINARY = "ai-architect-mcp-codebase"
 RELEASE_TARGETS = "macos-aarch64|linux-x86_64|linux-aarch64|windows-x86_64"
 # source: bin/ensure-binary.sh, the calls of `download` that end in `fatal`.
 NOT_DOWNLOADED = re.compile(rf"^{BINARY}: FATAL: release .*\bunavailable\b", re.MULTILINE)
+# source: the same function, when the downloads before this one took the time that all of them have
+OUT_OF_TIME = re.compile(rf"^{BINARY}: FATAL: release download exceeded the ", re.MULTILINE)
 
 
 def require(condition: bool, message: str) -> None:
@@ -281,6 +283,12 @@ def smoke_requests() -> list[dict]:
     ]
 
 
+def not_answered(errors: str) -> bool:
+    """Whether the launcher ended because github.com did not give it a file of the release, or not in time. A file
+    that it got and refused is for a person to look at."""
+    return bool(OUT_OF_TIME.search(errors) or (NOT_DOWNLOADED.search(errors) and no_service(errors)))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -312,7 +320,7 @@ def main() -> None:
         capture_output=True,
         check=False,
     )
-    if run.returncode and NOT_DOWNLOADED.search(run.stderr) and no_service(run.stderr):
+    if run.returncode and not_answered(run.stderr):
         print(SILENCE, flush=True)
     if not released:
         check_unreleased(ROOT, version, run)

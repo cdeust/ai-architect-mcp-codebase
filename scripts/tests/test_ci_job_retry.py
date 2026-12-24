@@ -500,6 +500,24 @@ class AJobThatGitHubLost(unittest.TestCase):
                 swept(github)
                 self.assertEqual(github.started, started)
 
+    def test_the_lines_of_a_step_that_asked_more_than_once_are_read_together(self):
+        """As actions/checkout writes them, and GitHub gives them: the last one first."""
+        other = "server certificate verification failed. CAfile: none CRLfile: none"
+        gone, ended = "The requested URL returned error: 404", "The process '/usr/bin/git' failed with exit code 128"
+        for what, messages, started in (
+            ("nobody answered, twice", (ended, DOWN, ended, DOWN), ["jobs/410/rerun"]),
+            ("nobody answered in the end", (ended, DOWN, ended, gone), ["jobs/410/rerun"]),
+            ("refused in the end", (ended, gone, ended, DOWN), []),
+            ("another answered first", (ended, DOWN, ended, other), []),
+            ("another answered in the end", (ended, other, ended, DOWN), []),
+        ):
+            with self.subTest(what):
+                note, *more = messages
+                job = unserved(410, "Set up job", note=note, more=[(None, message) for message in more])
+                github = GitHub([run_of()], [job])
+                swept(github)
+                self.assertEqual(github.started, started)
+
     def test_each_word_of_a_service_that_did_not_answer_counts_by_itself(self):
         for message in (
             *("Failed to connect to x", "Couldn't connect to x", "Could not resolve host: github.com"),

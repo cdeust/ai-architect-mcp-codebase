@@ -15,6 +15,19 @@ import ci_silence  # noqa: E402
 from silence_played import SILENCE, put_beside  # noqa: E402
 
 REACHED = "https://crates.io/a"
+CUT = (
+    "warning: spurious network error (3 tries remaining): [56] Failure when receiving data from the peer (Recv failure:"
+    " Connection reset by peer)"
+)
+# Of a module that Bazel looks for, and of its archive.
+REGISTRY = (
+    "ERROR: Error computing the main repository mapping: Error accessing registry http://127.0.0.1:8300: Failed to"
+    " fetch registry file http://127.0.0.1:8300/modules/thing/1.0/MODULE.bazel"
+)
+ARCHIVE = (
+    "ERROR: no such package '@@thing+//': java.io.IOException: Error downloading [http://127.0.0.1:8325/a.tar.gz] to"
+    " /w/external/thing+/temp1/a.tar.gz"
+)
 
 # source: for the texts with a port of 127.0.0.1, the tool itself against a server there on 24 December 2026; for the
 # others, the file or the report that scripts/ci_github.py names beside NO_SERVICE
@@ -31,6 +44,7 @@ SILENT = {
         "curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to 127.0.0.1:7443",
         "curl: (35) TLS connect error: error:0A000126:SSL routines::unexpected eof while reading",
         "curl: (28) Operation too slow. Less than 1 bytes/sec transferred the last 60 seconds",
+        "curl: (55) getpeername() failed with errno 107: Transport endpoint is not connected",
     ),
     "git": (
         "fatal: unable to access 'http://127.0.0.1:7001/x/': The requested URL returned error: 503",
@@ -46,6 +60,24 @@ SILENT = {
         "client_loop: send disconnect: Broken pipe\nfatal: the remote end hung up unexpectedly",
         "remote: Internal Server Error\n ! [remote rejected] v1.2.3 -> v1.2.3 (Internal Server Error)",
         "remote: fatal error in commit_refs\n ! [remote rejected] v1.2.3 -> v1.2.3 (failure)",
+        "fatal: unable to access 'https://a/x/': Could not resolve proxy: nowhere.invalid",
+        "fatal: unable to access 'https://a/x/': Operation too slow. Less than 1 bytes/sec transferred",
+        "fatal: unable to access 'http://127.0.0.1:8400/x/': transfer closed with 997 bytes remaining to read",
+        "fatal: unable to access 'https://127.0.0.1:7613/x/': Error in the HTTP2 framing layer",
+        "fatal: unable to access 'https://127.0.0.1:7605/x/': HTTP/2 stream 1 was not closed cleanly: CANCEL (err 8)",
+        # Once the login was done.
+        "Connection to 127.0.0.1 closed by remote host.\nfatal: Could not read from remote repository.",
+        "fatal: the remote end hung up upon initial contact",
+        "Received disconnect from 127.0.0.1 port 7808:7: by the test\nDisconnected from 127.0.0.1 port 7808",
+        "Received disconnect from 127.0.0.1 port 7805:10: by the test\nDisconnected from 127.0.0.1 port 7805",
+        "Received disconnect from 127.0.0.1 port 7804:11: by the test\nDisconnected from 127.0.0.1 port 7804",
+        "Received disconnect from 127.0.0.1 port 7807:12: by the test\nDisconnected from 127.0.0.1 port 7807",
+        # The answer had not said its length, and ended early.
+        "fatal: expected flush after capabilities",
+        "fatal: expected flush after ref listing",
+        "fatal: expected 'packfile'",
+        "error: 85 bytes of body are still expected\nfatal: protocol error: bad pack header",
+        "error: 2 bytes of length header were received\nfatal: expected response end packet after ref listing",
     ),
     "cargo": (
         "  [7] Could not connect to server (Failed to connect to 127.0.0.1 port 1 after 0 ms)",
@@ -55,6 +87,13 @@ SILENT = {
         "  transfer too slow: failed to transfer more than 10 bytes in 30s",
         "  failed to get successful HTTP response from `http://127.0.0.1:7001/config.json` (127.0.0.1), got 503",
         "  failed to get successful HTTP response from `http://127.0.0.1:7005/config.json` (127.0.0.1), got 429",
+        "  [16] Error in the HTTP2 framing layer (Send failure: Broken pipe)",
+        "  [55] Failed sending data to the peer (OpenSSL SSL_read: errno 0)",
+        "  [92] Stream error in the HTTP/2 framing layer (HTTP/2 stream 1 reset by server (error 0x2 INTERNAL_ERROR))",
+        # The attempts before it say as much, and are not read.
+        "warning: spurious network error (1 try remaining): failed to get successful HTTP response from"
+        f" `{REACHED}`, got 503\nbody:\nmaintenance\nerror: failed to get successful HTTP response from `{REACHED}`,"
+        " got 503\nbody:\nmaintenance",
     ),
     "rustup": (
         "client error (Connect): tcp connect error: Connection refused (os error 111)",
@@ -62,6 +101,11 @@ SILENT = {
         "client error (SendRequest): connection closed before message completed",
         "error reading a body from connection: end of file before message length reached",
         "http request returned an unsuccessful status code: 503",
+        "client error (SendRequest): connection error: peer closed connection without sending TLS close_notify",
+        "client error (SendRequest): channel closed",
+        "http2 error: stream error received: unexpected internal error encountered",
+        "http2 error: connection error received: not a result of an error",
+        "error reading a body from connection: stream error received: unexpected internal error encountered",
     ),
     "npm": (
         "npm error code ECONNREFUSED\nnpm error FetchError: request to http://127.0.0.1:1/left-pad failed",
@@ -71,13 +115,24 @@ SILENT = {
         "npm error network request to http://127.0.0.1:7002/left-pad failed, reason: socket hang up",
         "npm error code E503\nnpm error 503 Service Unavailable - GET http://127.0.0.1:7001/left-pad",
         "npm error network timeout at: http://127.0.0.1:7009/left-pad",
+        "npm error code EIDLETIMEOUT\nnpm error Idle timeout reached for host `127.0.0.1:8059`",
+        "npm error code ECONNECTIONTIMEOUT",
+        "npm error code ERESPONSETIMEOUT",
+        "npm error code ETRANSFERTIMEOUT",
     ),
+    # The first four are of the log of pip: on the screen it says only that no version matches (scripts/ci_e2e.sh).
     "pip": (
-        "WARNING: Retrying (Retry(total=0)) after connection broken by 'NewConnectionError('Failed to establish a new"
-        " connection: [Errno 111] Connection refused')': /pyyaml/\nERROR: Could not find a version that satisfies the"
-        " requirement pyyaml",
-        "WARNING: Retrying (Retry(total=0)) after connection broken by 'ReadTimeoutError(\"HTTPConnectionPool("
-        "host='127.0.0.1', port=7009): Read timed out.\")': /pyyaml/",
+        "Could not fetch URL http://127.0.0.1:8060/simple/a/: HTTPConnectionPool(host='127.0.0.1', port=8060): Max"
+        " retries exceeded with url: /simple/a/ (Caused by ResponseError('too many 503 error responses')) - skipping",
+        "Could not fetch URL http://127.0.0.1:8062/simple/a/: 429 Client Error: Said for url: /simple/a/ - skipping",
+        "Could not fetch URL http://127.0.0.1:8065/simple/a/: connection error: (Caused by ProtocolError('Connection"
+        " aborted.', RemoteDisconnected('Remote end closed connection without response'))) - skipping",
+        "Could not fetch URL http://127.0.0.1:8071/simple/a/: connection error: HTTPConnectionPool(host='127.0.0.1',"
+        " port=8071): Read timed out. - skipping",
+        "ERROR: Could not install packages due to an OSError: ('Connection broken: IncompleteRead(83 bytes read, 84"
+        " more expected)', IncompleteRead(83 bytes read, 84 more expected))",
+        "ERROR: HTTP error 429 while getting http://127.0.0.1:8074/a.whl",
+        "\u00d7 Unable to fetch http://127.0.0.1:8082/a.whl\n\u2570\u2500> 127.0.0.1 didn't respond within 3.0 seconds",
     ),
     "apt": (
         "W: Failed to fetch http://127.0.0.1:1/ubuntu/dists/noble/InRelease  Could not connect to 127.0.0.1:1"
@@ -89,6 +144,9 @@ SILENT = {
         "E: Failed to fetch http://a/b.deb  Temporary failure resolving 'a'",
         "E: Failed to fetch http://a/b.deb  Unable to connect to a:http:",
         "E: Failed to fetch http://a/b.deb  Connection timeout",
+        "W: Failed to fetch http://127.0.0.1:9110/ubuntu/dists/noble/InRelease  Error reading from server. Remote end"
+        " closed connection [IP: 127.0.0.1 9110]\nE: Unable to locate package libzstd-dev",
+        "E: Failed to fetch http://127.0.0.1:8115/ubuntu/pool/thing.deb  Undetermined Error [IP: 127.0.0.1 8115]",
         "E: Failed to fetch http://a/b.deb  Cannot initiate the connection to a:80 (::1). - connect (101: Network is"
         " unreachable)",
     ),
@@ -99,6 +157,33 @@ SILENT = {
         'Get "https://api.github.com/meta": dial tcp 127.0.0.1:443: i/o timeout',
         "error connecting to nowhere.invalid\ncheck your internet connection or https://githubstatus.com",
         "HTTP 502: Bad Gateway (https://api.github.com/repos/o/r/releases)",
+        'Head "https://api.github.com/repos/o/r": stream error: stream ID 1; CANCEL; received from peer',
+        'Post "https://api.github.com/repos/o/r/releases": http2: server sent GOAWAY and closed the connection;'
+        " LastStreamID=3, ErrCode=INTERNAL_ERROR",
+        'Head "https://api.github.com/repos/o/r/releases/tags/t": connection error: PROTOCOL_ERROR',
+        "unexpected EOF",
+        # The text that a proxy gave with its status, which Go does not write.
+        'Post "https://api.github.com/repos/o/r/releases": Service Unavailable',
+        'Post "https://api.github.com/repos/o/r/releases": Bad Gateway',
+        'Post "https://api.github.com/repos/o/r/releases": Gateway Timeout',
+        'Post "https://api.github.com/repos/o/r/releases": Internal Server Error',
+        'Post "https://api.github.com/repos/o/r/releases": Too Many Requests',
+    ),
+    "Bazel": (
+        f"{REGISTRY}: GET returned 503 Said",
+        f"{REGISTRY}: GET returned 429 Said",
+        f"{REGISTRY}: Unexpected end of file from server",
+        f"{REGISTRY}: Connection reset",
+        f"{REGISTRY}: Premature EOF",
+        f"{REGISTRY}: java.net.SocketTimeoutException: Read timed out",
+        f"{ARCHIVE}: Unknown host: nowhere.invalid",
+        f"{ARCHIVE}: GET returned 503 Said\nERROR: Build did NOT complete successfully",
+    ),
+    # source: the messages of bin/ensure-binary.sh, after what curl wrote before them
+    "the launcher": (
+        "curl: (22) The requested URL returned error: 503\nai-architect-mcp-codebase: FATAL: release checksum"
+        " unavailable",
+        "curl: (52) Empty reply from server\nai-architect-mcp-codebase: FATAL: release checksum unavailable",
     ),
     # A tool can write one of these without the words that it wrote beside it above.
     "a word by itself": (
@@ -133,6 +218,37 @@ REFUSED = {
         "HTTP 403: Resource not accessible by integration (https://api.github.com/repos/o/r/releases)",
         "a release with the same tag name already exists: rattle-aaa",
         "fatal: unable to access 'https://nothing/': CONNECT tunnel failed, response 403",
+        'Post "https://api.github.com/repos/o/r/releases": Forbidden',
+        "Could not fetch URL http://127.0.0.1:8064/simple/a/: 404 Client Error: Said for url: /simple/a/ - skipping",
+        "curl: (22) The requested URL returned error: 404\nai-architect-mcp-codebase: FATAL: release checksum"
+        " unavailable",
+    ),
+    "a module that is not there, or no right to it": (
+        f"{REGISTRY}: GET returned 403 Said",
+        f"{ARCHIVE}: GET returned 404 Said",
+        "ERROR: Error computing the main repository mapping: Unable to get module repo spec for thing@1.0 from"
+        " registry: Module thing@1.0's source.json not found in registry http://127.0.0.1:8318",
+    ),
+    # A rule of the repository says it in the words by which a merge says that it is too early.
+    "a push that a rule refuses": (
+        "remote: error: GH013: Repository rule violations found for refs/tags/v1.2.3.\nremote: - Required status check"
+        ' "gate" is expected.\n ! [remote rejected] v1.2.3 -> v1.2.3 (push declined due to repository rule violations)',
+        'remote: - Required status check "gate" is expected.',
+        "remote: - Cannot create ref due to creations being restricted.",
+        "Connection reset by peer\nremote: error: GH006: Protected branch update failed for refs/heads/main.",
+        "Connection reset by peer\n ! [remote rejected] main -> main (protected branch hook declined)",
+        "Connection reset by peer\n ! [remote rejected] main -> main (push declined due to email privacy restrictions)",
+    ),
+    # And closed the connection, as it does after every answer.
+    "what the server said before it closed the connection": (
+        "ERROR: Repository not found.\nConnection to 127.0.0.1 closed by remote host.\nfatal: Could not read from"
+        " remote repository.",
+        "fatal: remote error: access denied or repository not exported\nConnection to 127.0.0.1 closed by remote host.",
+        "git@127.0.0.1: Permission denied (publickey).\nConnection closed by 127.0.0.1 port 7814",
+        "Received disconnect from 127.0.0.1 port 7809:2: Too many authentication failures\nDisconnected from 127.0.0.1",
+        "Received disconnect from 127.0.0.1 port 7809:11: Too many authentication failures",
+        "Received disconnect from 127.0.0.1 port 7806:2: by the test\nDisconnected from 127.0.0.1 port 7806",
+        "Received disconnect from 127.0.0.1 port 7806:14: by the test\nDisconnected from 127.0.0.1 port 7806",
     ),
     # The last status decides, and not a word of an attempt before it.
     "after an attempt that nobody answered": (
@@ -144,6 +260,27 @@ REFUSED = {
         "Connection reset by peer\nhttp request returned an unsuccessful status code: 404",
         "Connection reset by peer\nCONNECT tunnel failed, response 407",
         "HTTP 502: Bad Gateway\nHTTP 422: Validation Failed",
+        "Could not fetch URL http://a/: (Caused by ResponseError('too many 503 error responses')) - skipping\nCould not"
+        " fetch URL http://b/: 404 Client Error: Not Found for url: http://b/ - skipping",
+    ),
+    # The network failed, the tool asked again and was answered: what ended the command is another thing.
+    "after an attempt that the tool made again": (
+        f"{CUT}\nerror: cannot update the lock file /w/Cargo.lock because --locked was passed to prevent this",
+        f"{CUT}\nerror[E0308]: mismatched types\nerror: could not compile `cargo-tool` (bin) due to 1 previous error",
+        f"warning: spurious network error (3 tries remaining): failed to get successful HTTP response from `{REACHED}`,"
+        " got 503\nbody:\nupstream connect error, reset reason: connection timeout\n\n"
+        'error: failed to select a version for the requirement `good = "^9"`',
+        f"{CUT}\n{CUT}\nthread 'main' panicked",
+        "  WARNING: Retrying (Retry(total=4, connect=None)) after connection broken by 'ConnectionResetError(104,"
+        " 'Connection reset by peer')': /simple/pyyaml/\nERROR: No matching distribution found for PyYAML==6.0.3",
+        "WARNING: Download from http://127.0.0.1:8325/a.tar.gz failed: class java.io.IOException GET returned 503"
+        " Said\nERROR: no such package '@@thing+//': BUILD file not found",
+    ),
+    # It came, and it does not work here. What a compiler or a script writes can hold any text.
+    "for what came and was built or installed": (
+        "error: connection reset by peer\nerror: could not compile `cargo-tool` (bin) due to 1 previous error",
+        "curl: (7) Failed to connect\nerror: failed to run custom build command for `cargo-tool v1.0.0`",
+        "Connection refused\nE: Sub-process /usr/bin/dpkg returned an error code (1)",
     ),
     # Who answered is not the one that was asked, or the thing is another one. A person has to see it.
     "for what came, whatever was said of the network beside it": (
@@ -158,6 +295,16 @@ REFUSED = {
         "npm error network read ECONNRESET\nnpm error code EINTEGRITY",
         "E: Failed to fetch http://a/b.deb  Hash Sum mismatch  Connection reset by peer",
         "W: Connection refused\nE: The repository 'http://127.0.0.1:7010/ubuntu noble Release' is not signed.",
+        "W: Connection refused\nW: GPG error: http://a noble InRelease: At least one invalid signature was found.",
+        "curl: (60) SSL: no alternative certificate subject name matches target host name 'a'\ncurl: (28) timed out",
+        "npm error network read ECONNRESET\nnpm error code ERR_TLS_CERT_ALTNAME_INVALID\nnpm error Hostname/IP does not"
+        " match certificate's altnames",
+        "WARNING: Retrying (Retry(total=4)) after connection broken by 'SSLError(CERTIFICATE_VERIFY_FAILED)'\n"
+        "WARNING: Retrying (Retry(total=3)) after connection broken by 'x'\nConnection reset by peer",
+        "Connection reset by peer\nERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE.",
+        "curl: (52) Empty reply from server\nai-architect-mcp-codebase: FATAL: release checksum verification failed",
+        "curl: (52) Empty reply from server\nsha256sum: WARNING: 1 computed checksum did NOT match",
+        f"Connection reset\n{ARCHIVE}: Checksum was 5a but wanted 5b",
     ),
 }
 
@@ -169,6 +316,14 @@ class WhatAToolSays(unittest.TestCase):
                 for text in texts:
                     with self.subTest(tool, says=text):
                         self.assertIs(github.no_service(text), silent)
+
+    def test_curl_says_it_by_its_number_whatever_the_words_beside_it(self):
+        # source: https://curl.se/libcurl/c/libcurl-errors.html. 3 is an address that is none, 22 a status, 23 a file
+        # that could not be written, 35 a handshake that failed for any reason, 60 a certificate.
+        for number in range(1, 100):
+            with self.subTest(number):
+                silent = number in (5, 6, 7, 16, 18, 28, 52, 55, 56, 92)
+                self.assertIs(github.no_service(f"curl: ({number}) any words"), silent)
 
     def test_a_certificate_of_another_is_no_silence_of_the_api_either(self):
         """The programs of the merge ask it by themselves, and `gh api` says so too."""
@@ -235,10 +390,23 @@ class TheProgram(unittest.TestCase):
         code, _, errors = self.run_it()
         self.assertEqual((code, errors), (2, "usage: ci_silence.py COMMAND [ARGUMENT...]\n"))
 
-    def test_a_command_that_is_not_there_is_no_silence(self):
-        code, _, errors = self.run_it("no-such-command")
-        self.assertEqual((code, SILENCE in errors), (1, False))
-        self.assertIn("no-such-command", errors)
+    def test_a_command_that_does_not_start_is_no_silence(self):
+        (self.folder / "bin").mkdir()
+        (self.folder / "bin/no-program").write_text("")
+        for command, code, says in (
+            ("no-such-command", 127, "no-such-command: No such file or directory\n"),
+            (str(self.folder / "bin/no-program"), 126, f"{self.folder}/bin/no-program: Permission denied\n"),
+        ):
+            with self.subTest(command):
+                self.assertEqual(self.run_it(command), (code, "", says))
+
+    def test_a_command_that_a_signal_ended_has_the_code_that_a_shell_gives(self):
+        """What the system had no memory for says 137, and not a number that nobody knows."""
+        for signal, code in (("KILL", 137), ("TERM", 143)):
+            with self.subTest(signal):
+                self.assertEqual(self.run_it("sh", "-c", f"kill -{signal} $$"), (code, "", ""))
+                ended = self.run_it("sh", "-c", f'echo "{SILENT["curl"][0]}" >&2; kill -{signal} $$')
+                self.assertEqual(ended, (code, "", f"{SILENT['curl'][0]}\n{SILENCE}\n"))
 
 
 if __name__ == "__main__":

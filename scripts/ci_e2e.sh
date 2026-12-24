@@ -56,7 +56,9 @@ accuracy() {
 # Validators fetched from immutable commits and held to their SHA-256; PyYAML
 # is the validator's only external import and is exact-version pinned.
 codex_validators() {
-  "${ASKS[@]}" python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
+  # When the index does not answer, pip says so in its log alone, and here that no version matches.
+  "${ASKS[@]}" sh -c 'log="$(mktemp)"; python3 -m pip install --disable-pip-version-check --log "$log" PyYAML==6.0.3'\
+' || { grep "Could not fetch URL" "$log" >&2; exit 1; }'
   bash scripts/run-codex-validators.sh \
     plugins/ai-architect-mcp-codebase \
     plugins/ai-architect-mcp-codebase/skills/understand-codebase \

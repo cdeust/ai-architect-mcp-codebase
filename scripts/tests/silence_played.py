@@ -25,6 +25,13 @@ SAID = {
         " - connect (111: Connection refused)",
         "E: Unable to locate package libzstd-dev",
     ),
+    "bazel": (
+        "ERROR: Error computing the main repository mapping: Error accessing registry https://bcr.bazel.build: Failed"
+        " to fetch registry file https://bcr.bazel.build/modules/a/1.0/MODULE.bazel: GET returned 503 Service"
+        " Unavailable",
+        "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> a@1.0: module a@1.0"
+        " not found in registries:\n* https://bcr.bazel.build/modules/a/1.0/MODULE.bazel: not found",
+    ),
     "cargo": (
         "error: failed to download from `https://static.crates.io/crates/a/1.0.0/download`\n\nCaused by:\n"
         "  [6] Could not resolve hostname (Could not resolve host: static.crates.io)",
@@ -46,9 +53,11 @@ SAID = {
         "npm error code ECONNRESET\nnpm error network read ECONNRESET",
         "npm error code EINTEGRITY\nnpm error sha512-a integrity checksum failed when using sha512",
     ),
-    "python3": (
+    "pip": (
+        "ERROR: No matching distribution found for PyYAML==6.0.3\n2026-12-24T18:38:05,445 Could not fetch URL"
+        " https://pypi.org/simple/pyyaml/: connection error: Max retries exceeded (Caused by ProtocolError('Connection"
+        " aborted.', RemoteDisconnected('Remote end closed connection without response'))) - skipping",
         "WARNING: Retrying (Retry(total=0)) after connection broken by 'NewConnectionError(\"Connection refused\")'\n"
-        "ERROR: No matching distribution found for PyYAML==6.0.3",
         "ERROR: No matching distribution found for PyYAML==6.0.3",
     ),
     "rustup": (
@@ -56,8 +65,9 @@ SAID = {
         "error: toolchain '1.95.0' does not contain component 'llvm-tools-preview'",
     ),
 }
-# apt is started by sudo. What another command writes is no silence, whatever it says.
+# apt is started by sudo, and pip by sh. What another command writes is no silence, whatever it says.
 SAID["sudo"] = SAID["apt"]
+SAID["sh"] = SAID["pip"]
 
 
 def put_beside(scripts):

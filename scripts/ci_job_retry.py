@@ -255,8 +255,11 @@ class Notes:
         return any(str(note.get("message")).startswith(start) for note in self.all())
 
     def no_service(self) -> bool:
-        """True when it is written on the job that a service did not answer one of its steps."""
-        return any(no_service(str(note.get("message"))) for note in self.all())
+        """True when it is written on the job that a service did not answer one of its steps. All the lines are one text:
+        an action asks again and writes how each time ended, and one that was refused is no silence for the others.
+        GitHub gives the last line first (job 155583601185 of cdeust/ai-architect-mcp-spec, read on 24 December 2026).
+        """
+        return no_service("\n".join(str(note.get("message")) for note in reversed(self.all())))
 
     def says(self, *words: tuple[str, str]) -> bool:
         """True when the job wrote one of these words, under its title."""

@@ -286,6 +286,12 @@ class InstalledRun(unittest.TestCase):
         limited = HTTPError(RAW, 503, "Service Unavailable", Message(), None)
         current, below = latest_is(f"v{VERSION}"), latest_is(BELOW)
         good = healthy_answers(VERSION, ["health_check", "released_tool"])
+        says = "ai-architect-mcp-codebase: FATAL: release"
+        error = CURL_404.replace("404", "503")
+        empty = (error, "curl: (52) Empty reply from server")
+        sums = f"{error}\n" * 3 + f"{says} checksum unavailable\n"
+        another = f"{error}\n{says} checksum verification failed\n"
+        late = f"{says} download exceeded the 180-second global budget\n"
         for name, network, launcher, silent in (
             ("the state, 500", Network(redirect(None, 500)), None, True),
             ("the state, 429", Network(redirect(None, 429)), None, True),
@@ -303,6 +309,11 @@ class InstalledRun(unittest.TestCase):
             ("the asset, nobody", Network(below), launcher_result(1, "", unheard), True),
             ("the asset, 503", Network(current, CATALOG), launcher_result(1, "", REFUSAL.replace("404", "503")), True),
             ("the asset, 404", Network(current, CATALOG), launcher_result(1, "", REFUSAL), False),
+            ("the checksum, 503", Network(current, CATALOG), launcher_result(1, "", sums), True),
+            ("the checksum, nobody", Network(current, CATALOG), launcher_result(1, "", sums.replace(*empty)), True),
+            ("the checksum, 404", Network(current, CATALOG), launcher_result(1, "", sums.replace("503", "404")), False),
+            ("the checksum, another", Network(current, CATALOG), launcher_result(1, "", another), False),
+            ("the time of the downloads", Network(current, CATALOG), launcher_result(1, "", late), True),
             ("no asset is asked for", Network(current, CATALOG), launcher_result(1, "", curl), False),
             ("the launcher ended well", Network(current, CATALOG), launcher_result(0, good, unheard), None),
         ):  # fmt: skip
@@ -396,7 +407,8 @@ class RealLauncherRefusal(unittest.TestCase):
     answers what github.com answers for an asset that does not exist. Binds the
     asserted line and exit code to bin/ensure-binary.sh itself."""
 
-    def launch(self, curl_exit, curl_message):
+    def launch(self, curl_exit, curl_message, answered=0, digest=""):
+        """`answered`: how many files of the release `curl` gives before it fails."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         base = Path(directory.name)
@@ -416,7 +428,16 @@ class RealLauncherRefusal(unittest.TestCase):
             '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo x86_64;; esac\n'
         )
         (tools / "curl").write_text(
-            f"#!/bin/sh\necho '{curl_message}' >&2\nexit {curl_exit}\n"
+            f"""#!/bin/sh
+            echo asked >> {base}/asked
+            for file; do :; done
+            if [ "$(grep -c asked {base}/asked)" -le {answered} ]; then
+              echo {digest} > "$file"
+            else
+              echo '{curl_message}' >&2
+              exit {curl_exit}
+            fi
+            """
         )
         (tools / "gh").write_text("#!/bin/sh\necho --source-ref\n")
         (tools / "cargo").write_text("#!/bin/sh\necho cargo-was-run >&2\nexit 0\n")
@@ -450,6 +471,21 @@ class RealLauncherRefusal(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             smoke.check_unreleased(plugin, VERSION, run)
         self.assertIn(f"INSTALL: v{VERSION} is not released yet;", out.getvalue())
+
+    def test_each_file_that_nobody_gives_is_a_silence_and_one_that_is_refused_is_none(self):
+        limited, line = CURL_404.replace("404", "503"), "ai-architect-mcp-codebase: FATAL: release"
+        # The stand-in gives the same text for each file, so the digest is never that of the asset.
+        for answered, message, told, silent in (
+            (0, limited, f"asset unavailable: {ASSET}", True),
+            (1, limited, "checksum unavailable", True),
+            (1, "curl: (52) Empty reply from server", "checksum unavailable", True),
+            (1, CURL_404, "checksum unavailable", False),
+            (2, limited, "checksum verification failed", False),
+        ):
+            with self.subTest(answered=answered, says=message):
+                _, run = self.launch(22, message, answered, "0" * 64)
+                self.assertEqual(run.stderr.splitlines()[-1], f"{line} {told}")
+                self.assertIs(smoke.not_answered(run.stderr), silent)
 
     def test_unreachable_host_is_not_read_as_a_missing_release(self):
         plugin, run = self.launch(7, "curl: (7) Failed to connect to github.com")
