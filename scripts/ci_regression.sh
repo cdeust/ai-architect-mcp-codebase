@@ -20,6 +20,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_start.py
   python3 -m unittest discover -s scripts/tests -p test_ci_admission.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merge_receipt.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_earlier_attempts.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merged_commit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
   python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py

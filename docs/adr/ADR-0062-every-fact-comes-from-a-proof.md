@@ -538,7 +538,8 @@ shows that the same files do run when the folder is on the path. `test_ci_low_ri
 `test_ci_platform_selection.py` have pull requests of 3001 and 3002 files for point 23.
 `test_ci_admission.py` runs the step of the three jobs of point 14, with a proof that is absent, of
 another commit, and of the right one. `test_ci_review_dictates_merge.py` has the reviews of before and
-after a change of the base, and `test_ci_merge_receipt.py` a run that merged and is started again.
+after a change of the base, `test_ci_merge_receipt.py` a run that merged and is started again, and
+`test_ci_earlier_attempts.py` one that was cut as it merged.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow
