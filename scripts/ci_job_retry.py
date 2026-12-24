@@ -140,6 +140,9 @@ RERUNS = 50
 # "This endpoint will return up to 1,000 results for each search": a longer period is read in halves.
 # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
 SEARCH = 1000
+# What `gh` writes when GitHub has a log no more.
+# source: job 105359430004 of this repository, read on 24 December 2026: "gh: Server Error (HTTP 410)"
+GONE = re.compile(rb"HTTP 4(?:04|10)\b")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
 # source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
@@ -226,11 +229,12 @@ def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
 
 
 def log_of(gh: Gh, repo: str, job: Record) -> str | None:
-    """The log of the job, None when GitHub has it no more (job 149208933733 of architect-os, HTTP 404)."""
+    """The log of the job, None when GitHub has it no more: it answers 410 for one that is past its time (job
+    105359430004 of this repository, of September 2026), and 404 for one that it lost (149208933733 of architect-os)."""
     try:
         return gh([f"repos/{repo}/actions/jobs/{job['id']}/logs"])
     except subprocess.CalledProcessError as error:
-        if b"HTTP 404" in error.stderr:
+        if GONE.search(error.stderr):
             return None
         raise
 

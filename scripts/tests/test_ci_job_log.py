@@ -119,10 +119,11 @@ RECORDED = {
 
 class GitHub:
     """One run of the default branch that failed, with this job alone, each answer read with the filter of the program
-    by jq itself. `listed` are its attempts as GitHub lists them: `original` ran it, and the others hold a copy."""
+    by jq itself. `listed` are its attempts as GitHub lists them: `original` ran it, and the others hold a copy. `log`
+    is what `gh` says when GitHub does not give the log."""
 
-    def __init__(self, job, log=True, listed=(410,), original=410):
-        self.jobs, self.has_log, self.asked, self.started = dict.fromkeys(listed, job), log, [], []
+    def __init__(self, job, log=None, listed=(410,), original=410):
+        self.jobs, self.log, self.asked, self.started = dict.fromkeys(listed, job), log, [], []
         self.original = original
         self.run = {
             "id": 41, "path": ".github/workflows/pipeline-after-merge.yml", "event": "workflow_run",
@@ -141,8 +142,8 @@ class GitHub:
             return ""
         if found := re.fullmatch(r"actions/jobs/(\d+)/logs", path):
             assert not options, options
-            if not self.has_log:
-                raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: HTTP 404\n")
+            if self.log:
+                raise subprocess.CalledProcessError(1, "gh", stderr=self.log)
             return self.jobs[int(found[1])].log
         command = ["jq", "-c", options[options.index("--jq") + 1]]
         text = json.dumps(self.answer(path))
@@ -240,13 +241,19 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
         lost = Played(SET_UP, silent, (f"Post {CHECKOUT}", None))
         lost.steps[2]["completed_at"] = None
         self.assertFalse(self.started(lost))
-        # GitHub keeps a log for a time.
-        self.assertFalse(self.started(Played(SET_UP, (*silent[:2], 9, silent[2])), log=False))
         moved = Played(SET_UP, (*silent[:2], 9, silent[2]))
         for change in ({"start_line": 1}, {"path": "src/lib.rs"}, {"message": LATE + "."}, {"start_line": 99}):
             with self.subTest(change):
                 moved.annotations[0] = {**Played(SET_UP, (*silent[:2], 9, silent[2])).annotations[0], **change}
                 self.assertFalse(self.started(moved))
+
+    def test_a_log_that_github_has_no_more_starts_nothing_and_stops_no_sweep(self):
+        silent = Played(SET_UP, ("Hand the answer over", "failure", 9, note(LATE)))
+        # One that it lost, and one that is past its time (the jobs 149208933733 and 105359430004).
+        for says in (b"gh: HTTP 404\n", b"gh: Server Error (HTTP 410)\n"):
+            with self.subTest(says):
+                self.assertFalse(self.started(silent, log=says))
+                self.assertEqual(reads_the_log(self.github), ["actions/jobs/410/logs"])
 
     def test_an_attempt_whose_own_lines_are_not_found_still_ends_the_one_before(self):
         """It had an answer, and nobody can read which: what one before it wrote does not say how the step did."""

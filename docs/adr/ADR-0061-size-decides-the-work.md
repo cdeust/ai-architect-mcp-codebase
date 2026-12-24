@@ -236,7 +236,8 @@ pins to that of `Cargo.lock`.
      the steps. Only what the step wrote after it asked for the last time counts: a silence at first and a refusal in the
      end is a refusal, and when the lines of that last attempt are not found, nothing starts. Nor does it when nobody can
      say which step wrote it: the log is gone, the line is not where its number says, or two steps ran in that one
-     second. The
+     second. GitHub has a log no more when it answers 410, for one past its time (the job 105359430004 of this
+     repository, of September), and when it answers 404 (the job 149208933733 of `architect-os`, two weeks old). The
      words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
      while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
      seven jobs too. A text that nobody has seen leaves the job to a person, and so does an annotation without a text. The
