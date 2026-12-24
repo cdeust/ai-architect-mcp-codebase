@@ -119,12 +119,11 @@ RECORDED = {
 
 class GitHub:
     """One run of the default branch that failed, with this job alone, each answer read with the filter of the program
-    by jq itself. `earlier` is the job that this one is the copy of."""
+    by jq itself. `listed` are its attempts as GitHub lists them: `original` ran it, and the others hold a copy."""
 
-    def __init__(self, job, log=True, earlier=None):
-        self.jobs, self.has_log, self.asked, self.started = {410: job}, log, [], []
-        if earlier is not None:
-            self.jobs[409] = earlier
+    def __init__(self, job, log=True, listed=(410,), original=410):
+        self.jobs, self.has_log, self.asked, self.started = dict.fromkeys(listed, job), log, [], []
+        self.original = original
         self.run = {
             "id": 41, "path": ".github/workflows/pipeline-after-merge.yml", "event": "workflow_run",
             "head_sha": "a" * 40, "conclusion": "failure", "run_attempt": len(self.jobs),
@@ -155,7 +154,7 @@ class GitHub:
         if path.startswith("actions/runs?status=failure&"):
             return {"total_count": 1, "workflow_runs": [self.run]}
         if found := re.fullmatch(r"check-runs/(\d+)/annotations", path):
-            return self.jobs[int(found[1])].annotations if int(found[1]) in (409, 410 * (len(self.jobs) == 1)) else []
+            return self.jobs[int(found[1])].annotations if int(found[1]) == self.original else []
         [which] = re.fullmatch(r"actions/runs/41/jobs\?filter=(latest|all)&per_page=100", path).groups()
         same = {"name": "unit", "workflow_name": "Pipeline after merge", "conclusion": "failure", "runner_id": 7}
         same["completed_at"] = "2026-12-20T00:50:00Z"
@@ -255,11 +254,12 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
     def test_a_job_that_was_only_copied_has_the_log_of_its_original(self):
         job = RECORDED["155416347138 of cdeust/architect-os"]
         # A run that was started again already waits first, and says so.
-        github = GitHub(job, earlier=job)
-        now = datetime.fromisoformat("2026-12-20T01:00:09+00:00")
-        [(done, told)] = RETRY.sweep(github, REPO, now)
-        self.assertEqual((done, told), (True, "run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z"))
-        self.assertEqual(reads_the_log(github), ["actions/jobs/409/logs"])
+        said = (True, "run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z")
+        for listed in ((410, 408), (408, 409, 410), (410, 409, 408)):
+            with self.subTest(listed):
+                github = GitHub(job, listed=listed, original=408)
+                [told] = RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00"))
+                self.assertEqual((told, reads_the_log(github)), (said, ["actions/jobs/408/logs"]))
 
     def test_a_log_that_github_does_not_give_for_now_is_no_answer(self):
         """The run is named, and the next sweep reads it again."""

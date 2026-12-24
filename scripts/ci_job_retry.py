@@ -70,7 +70,7 @@ from typing import Any, NamedTuple
 
 import ci_review_runs as reviews
 from ci_decisions import decide
-from ci_github import STATUS, no_service
+from ci_github import no_service
 from ci_job_log import last_words
 from ci_review_runs import Gh, Record, rows
 from ci_run_awaited import PULL_REQUEST, awaited, file_of, of_this
@@ -214,7 +214,7 @@ def log_of(gh: Gh, repo: str, job: Record) -> str | None:
     try:
         return gh([f"repos/{repo}/actions/jobs/{job['id']}/logs"])
     except subprocess.CalledProcessError as error:
-        if STATUS.findall((error.stderr or b"").decode("utf-8", errors="replace"))[-1:] == ["404"]:
+        if b"HTTP 404" in error.stderr:
             return None
         raise
 

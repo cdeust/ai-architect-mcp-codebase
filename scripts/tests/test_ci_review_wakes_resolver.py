@@ -313,6 +313,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ({"run_attempt": 2, "status": "queued", "conclusion": None}, STILL_RUNS),
             ({"run_attempt": 2, "conclusion": "failure"}, LAST_FAILED),
             ({"id": 6}, "source run identity changed"),
+            ({"referenced_workflows": called(8)}, NO_PIPELINE),
+            ({"referenced_workflows": []}, SAYS_NONE),
         ):
             with self.subTest(change):
                 api, runs = Github([listed]), f"/repos/{REPO}/actions/runs/5"
