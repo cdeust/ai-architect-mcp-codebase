@@ -266,9 +266,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     In a pull request those programs are the author's, and in a release they include the build scripts of the
     dependencies, beside a token that writes the release. That script then reads the history of a private
     repository with the token of its own step, which `gh` gives git when the server asks for one. In the run of a
-    pull request, which has one commit, `unit-suite` and `e2e` take the revisions of the corpora so, in a step of
-    their own (`scripts/lib/pinned-corpora.sh`). No step that runs a command of `ci.json` is given a token, and
-    the same test holds all this.
+    pull request, `unit-suite` and `e2e` read the corpora at commits of `main`, so their checkout takes the whole
+    history. It asks again by itself, and a silence of GitHub there starts the job again (ADR-0061, point 8). What a
+    command of ours writes in the run of a pull request does not. No step that runs a command of `ci.json` is given a
+    token, and the same test holds all this.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of

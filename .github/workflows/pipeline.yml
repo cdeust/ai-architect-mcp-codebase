@@ -410,20 +410,16 @@ jobs:
         shard: ${{ fromJSON(needs.unit-build.outputs.shards) }}
     runs-on: ubuntu-latest
     steps:
+      # The whole history: this command reads the corpora at commits of `main` (scripts/lib/pinned-corpora.sh).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unit-tests
           path: target/ci-unit
-
-      # The checkout has one commit and keeps no credential. The steps that run the tests are not given this token.
-      - name: Take the revisions that the corpora are read at
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: source scripts/lib/pinned-corpora.sh && pinned_corpora
 
       - name: Run one part of the unit command
         env:
@@ -609,8 +605,10 @@ jobs:
       && needs.contract.result == 'success'
     runs-on: ubuntu-latest
     steps:
+      # The whole history: this command reads the corpora at commits of `main` (scripts/lib/pinned-corpora.sh).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Restore Cargo build cache
@@ -626,12 +624,6 @@ jobs:
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-
-
-      # The checkout has one commit and keeps no credential. The steps that run the tests are not given this token.
-      - name: Take the revisions that the corpora are read at
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: source scripts/lib/pinned-corpora.sh && pinned_corpora
 
       - name: Run the e2e command
         env:

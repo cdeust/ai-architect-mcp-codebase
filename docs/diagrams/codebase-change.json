@@ -413,7 +413,7 @@
           "claim": "So the tests and the proof run again, on the commit that the merge made.",
           "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" },
           "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_the_merge_is_taken_from_main" },
-          "also": [{ "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" }, "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_each_job_that_reads_them_takes_them_first" } }]
+          "also": [{ "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" }, "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_each_job_that_takes_a_merge_has_the_token_in_that_step_alone" } }]
         },
         { "claim": "Stops if a job fails.", "code": { "path": "scripts/ci_admission.py", "symbol": "def admit" }, "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_a_job_that_is_not_green_is_named" } },
         { "claim": "main then gets no tag.", "code": { "path": "scripts/ci_admission.py", "symbol": "def admit" }, "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_nothing_is_tagged_that_was_not_admitted" } },

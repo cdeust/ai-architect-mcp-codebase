@@ -1,5 +1,7 @@
 """The run after a merge tests the merge, which it takes from the history of main (scripts/ci_merged_commit.sh)."""
 
+import itertools
+import json
 import re
 import subprocess
 import sys
@@ -91,65 +93,62 @@ class MergedCommitTests(unittest.TestCase):
 
 
 class PinnedCorporaTests(unittest.TestCase):
-    """The run of a pull request has one commit, and its tests read another one of this repository."""
+    """The tests of a commit read another one of `main`."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
-        origin, self.checkout = self.folder / "origin", self.folder / "checkout"
-        git(folder.name, "init", "--quiet", "--initial-branch=main", str(origin))
-        self.pinned = self.commit(origin, "pinned")
-        self.commit(origin, f'git_rev = "{self.pinned}"')
-        git(folder.name, "clone", "--quiet", "--depth=1", origin.as_uri(), str(self.checkout))
+        self.folder, self.origin = Path(folder.name), Path(folder.name) / "origin"
+        git(folder.name, "init", "--quiet", "--initial-branch=main", str(self.origin))
+        self.pinned = self.commit("pinned")
+        self.commit(f'git_rev = "{self.pinned}"')
 
-    def commit(self, origin, text):
-        corpus = origin / "benches/corpora/one/corpus.toml"
+    def commit(self, text):
+        corpus = self.origin / "benches/corpora/one/corpus.toml"
         corpus.parent.mkdir(parents=True, exist_ok=True)
         corpus.write_text(text + "\n")
-        (origin / "scripts/lib").mkdir(parents=True, exist_ok=True)
-        (origin / "scripts/lib/pinned-corpora.sh").write_text((ROOT / "scripts/lib/pinned-corpora.sh").read_text())
-        git(origin, "add", ".")
-        git(origin, "commit", "--quiet", "--message", text)
-        return git(origin, "rev-parse", "HEAD")
+        (self.origin / "scripts/lib").mkdir(parents=True, exist_ok=True)
+        (self.origin / "scripts/lib/pinned-corpora.sh").write_text((ROOT / "scripts/lib/pinned-corpora.sh").read_text())
+        git(self.origin, "add", ".")
+        git(self.origin, "commit", "--quiet", "--message", text)
+        return git(self.origin, "rev-parse", "HEAD")
 
-    def take(self, **more):
-        environment = {"PATH": f"{self.folder}/bin:/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0", **more}
-        command = ["bash", "-e", "-c", CORPORA]
-        return subprocess.run(command, cwd=self.checkout, env=environment, capture_output=True, text=True)
+    def take(self, *depth):
+        checkout = Path(tempfile.mkdtemp(dir=self.folder))
+        git(self.folder, "clone", "--quiet", *depth, self.origin.as_uri(), str(checkout))
+        given = {"PATH": f"{self.folder}/bin:/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0"}
+        done = subprocess.run(["bash", "-e", "-c", CORPORA], cwd=checkout, env=given, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+        self.assertEqual(git(checkout, "show", f"{self.pinned}:benches/corpora/one/corpus.toml"), "pinned")
 
-    def test_a_private_repository_gives_them_to_the_token_of_the_step_alone(self):
-        gh(self.folder / "bin")
-        with private(self.folder) as (address, told):
-            git(self.checkout, "remote", "set-url", "origin", f"{address}/origin/.git")
-            self.assertNotEqual(self.take().returncode, 0)
-            before = (self.checkout / ".git/config").read_text()
-            done = self.take(GH_TOKEN=TOKEN)
-            self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
-            asked = len(told)
-            # The tests, which come next, have no token and need none.
-            self.assertEqual((self.take().returncode, len(told)), (0, asked))
-        self.assertEqual(git(self.checkout, "show", f"{self.pinned}:benches/corpora/one/corpus.toml"), "pinned")
-        self.assertEqual((self.checkout / ".git/config").read_text(), before)
+    def test_a_checkout_of_one_commit_fetches_them_by_their_commit(self):
+        self.take("--depth=1")
 
-    def test_each_job_that_reads_them_takes_them_first(self):
-        """The run after a merge has the whole history of main, where they are."""
-        reads = ("$CI_COMMAND run $SHARD", "$CI_COMMAND")
-        found = {}
+    def test_the_whole_history_has_them_and_nobody_is_asked(self):
+        git_alone = self.folder / "bin/git"
+        git_alone.parent.mkdir()
+        git_alone.write_text('#!/bin/sh\ncase "$*" in *fetch*) exit 97 ;; esac\nexec /usr/bin/git "$@"\n')
+        git_alone.chmod(0o755)
+        self.take()
+        with self.assertRaises(AssertionError):
+            self.take("--depth=1")
+
+    def test_each_job_that_reads_them_has_the_whole_history(self):
+        """Taken by a step that only asks, so a silence of GitHub starts the job again. The run after a merge has the
+        whole history of main, where they are."""
+        unit, e2e = ("${{ needs.contract.outputs.%s }}" % name for name in ("unit", "e2e"))
+        reads, found = ((unit, '"$CI_COMMAND run'), (e2e, '"$CI_COMMAND"')), []
         jobs = yaml.safe_load((WORKFLOWS / "pipeline.yml").read_text(encoding="utf-8"))["jobs"]
         for name, job in jobs.items():
             steps = job.get("steps", [])
-            taking = [place for place, step in enumerate(steps) if "pinned" in step.get("run", "")]
-            if taking:
-                [place] = taking
-                self.assertEqual(steps[place]["run"], CORPORA)
-                self.assertEqual(steps[place]["env"], {"GH_TOKEN": "${{ github.token }}"})
-                found[name] = steps[place + 1]
+            ran = [(step.get("env", {}).get("CI_COMMAND"), step.get("run", "")) for step in steps]
+            if any(given == command and text in run for given, run in ran for command, text in reads):
+                found.append(name)
+                self.assertTrue(steps[0]["uses"].startswith("actions/checkout@"))
+                self.assertEqual(steps[0]["with"], {"fetch-depth": 0, "persist-credentials": False})
         self.assertEqual(sorted(found), ["e2e", "unit-suite"])
-        for name, step in found.items():
-            with self.subTest(name):
-                self.assertIn(step["run"], [f'bash -eo pipefail -c "{command}"' for command in reads])
-                self.assertNotIn("GH_TOKEN", step["env"])
+        for script in ("ci_unit.sh", "ci_e2e.sh"):
+            self.assertIn("\n  pinned_corpora\n", (ROOT / "scripts" / script).read_text(encoding="utf-8"))
 
 
 class NoJobIsToldWhatToTestTests(unittest.TestCase):
@@ -183,19 +182,35 @@ class NoJobIsToldWhatToTestTests(unittest.TestCase):
     def test_no_command_of_the_repository_is_given_a_token(self):
         """Neither by its step, nor by its job or the whole workflow, in any workflow that runs one. What they may be
         given is listed: a token has more spellings than a list of the refused ones would know."""
-        may_be_given = re.compile(r"needs\.[\w-]+\.outputs\.[\w-]+|matrix\.[\w-]+|env\.CI_WORK")
-        running = set()
+        running = {}
         for path in WORKFLOWS.glob("*.yml"):
-            flow = yaml.safe_load(path.read_text(encoding="utf-8"))
-            for name, job in flow["jobs"].items():
-                for step in job.get("steps", ()):
-                    if "CI_COMMAND" not in step.get("env", {}):
-                        continue
-                    running.add(path.name)
-                    asked = re.findall(r"\$\{\{\s*(.*?)\s*\}\}", str([flow.get("env"), job.get("env"), step]))
-                    with self.subTest(path.name, job=name):
-                        self.assertEqual([one for one in asked if not may_be_given.fullmatch(one)], [])
-        self.assertGreaterEqual(running, {"pipeline.yml", "pipeline-post-merge.yml"})
+            for job, refused in self.runs_a_command(yaml.safe_load(path.read_text(encoding="utf-8"))):
+                running.setdefault(path.name, set()).add(job)
+                with self.subTest(path.name, job=job):
+                    self.assertEqual(refused, [])
+        jobs = {"unit-build", "unit-suite", "unit", "regression", "e2e", "environment", "install"}
+        self.assertEqual(running, {"pipeline.yml": jobs, "pipeline-post-merge.yml": jobs})
+
+    @staticmethod
+    def runs_a_command(flow):
+        """The job of each step that has a command of ci.json, whichever environment names it, and what such a step may
+        not be given."""
+        contract = json.loads((ROOT / "ci.json").read_text(encoding="utf-8"))
+        commands = "|".join(name for name, value in contract.items() if isinstance(value, str))
+        command = re.compile(rf"needs\.contract\.outputs\.({commands})")
+        may_be_given = re.compile(r"needs\.[\w-]+\.outputs\.[\w-]+|matrix\.[\w-]+|env\.CI_WORK")
+        for name, job in flow["jobs"].items():
+            for step in job.get("steps", ()):
+                asked = re.findall(r"\$\{\{\s*(.*?)\s*\}\}", str([flow.get("env"), job.get("env"), step]))
+                if any(map(command.search, asked)):
+                    yield name, [one for one in asked if not may_be_given.fullmatch(one)]
+
+    def test_a_command_that_the_job_or_the_workflow_names_is_found(self):
+        names, token = {"CI_COMMAND": "${{ needs.contract.outputs.unit }}"}, {"GH_TOKEN": "${{ github.token }}"}
+        for flow, job, step in itertools.permutations((names, token, {})):
+            with self.subTest(flow=flow, job=job, step=step):
+                played = {"env": flow, "jobs": {"unit": {"env": job, "steps": [{"env": step, "run": "$CI_COMMAND"}]}}}
+                self.assertEqual(list(self.runs_a_command(played)), [("unit", ["github.token"])])
 
     def test_no_other_program_merges_a_pull_request(self):
         """The merge of a job starts no run of main. The resolver tests what it merges, and takes for its own the merge
