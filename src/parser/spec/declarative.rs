@@ -342,7 +342,7 @@ fn statement_strip_entry(
 /// `ImportRule::ContainerTable` interpreter: stack DFS over the import
 /// statement's subtree; each node matching `leaf_kinds` yields one
 /// `ImportEntry` from its `path_field` text. Reproduces
-/// `GoConventions::imports_of` / `go_import_entry` exactly (`go.rs:31-151`)
+/// `GoConventions::imports_of` / `go_import_entry` (go.rs) exactly
 /// when `leaf_kinds = spec.import_spec_kinds` and `path_field = "path"`.
 fn container_table_entries(
     source: &str,

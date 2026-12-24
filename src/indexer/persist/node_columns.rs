@@ -1,11 +1,11 @@
 // indexer::persist::node_columns — the row of a parsed node: its fields and the parser's extra properties, mapped to
-// the columns that graph_store.rs node_table_ddl() gives its label.
+// the columns that `node_table_ddl` of src/graph_store/ddl.rs gives its label.
 
 use crate::graph_store::cypher_str;
 use crate::parser;
 
 /// Builds the full property list for a node, mapping ExtractedNode fields
-/// to the schema columns defined in graph_store.rs node_table_ddl().
+/// to the schema columns that `node_table_ddl` of src/graph_store/ddl.rs defines.
 ///
 /// source: Spike B' BUG #5 fix — `language` is appended for every
 /// symbol-bearing label (anything that isn't File / Directory) so consumers
@@ -241,7 +241,7 @@ fn append_callsite_properties(props: &mut Vec<(String, String)>, node: &parser::
     }
 }
 
-// Schema awareness — source: graph_store.rs node_table_ddl().
+// Schema awareness — source: `node_table_ddl` of src/graph_store/ddl.rs.
 // Each function returns true iff the label's CREATE NODE TABLE includes that column.
 
 fn has_name_col(label: &str) -> bool {
