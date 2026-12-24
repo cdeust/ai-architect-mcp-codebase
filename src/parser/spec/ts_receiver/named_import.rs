@@ -7,6 +7,9 @@ use tree_sitter::Node;
 use super::member_write::identifier_key;
 use super::syntax::text;
 
+/// The local name of each import, with the offset that binds it and `<module>::<name>`, the class it stands for.
+pub(super) type NamedImports = HashMap<String, (usize, String)>;
+
 pub(super) fn plain_word(s: &str) -> bool {
     let mut bytes = s.bytes();
     bytes
@@ -17,11 +20,7 @@ pub(super) fn plain_word(s: &str) -> bool {
 
 /// Source: tree-sitter-typescript 0.23.2 node-types.json, import_statement,
 /// source, import_clause, named_imports, and import_specifier.name/alias.
-pub(super) fn record_named_import(
-    source: &str,
-    node: Node,
-    imports: &mut HashMap<String, (usize, String)>,
-) {
+pub(super) fn record_named_import(source: &str, node: Node, imports: &mut NamedImports) {
     if node
         .children(&mut node.walk())
         .any(|n| matches!(n.kind(), "type" | "import_attribute"))

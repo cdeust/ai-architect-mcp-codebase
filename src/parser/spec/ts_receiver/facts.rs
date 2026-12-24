@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::class_facts::{Base, ClassFacts};
 use super::member_write::MemberWrites;
+use super::named_import::NamedImports;
 use super::syntax::Span;
 
 #[derive(Default)]
@@ -21,7 +22,7 @@ pub(super) struct FileFacts {
     pub(super) member_writes: MemberWrites,
     /// Explicit operations on prototypes invalidate the additional inheritance proof.
     pub(super) prototype_observed: bool,
-    pub(super) imports: HashMap<String, (usize, String)>,
+    pub(super) imports: NamedImports,
     pub(super) exported_classes: HashSet<String>,
 }
 

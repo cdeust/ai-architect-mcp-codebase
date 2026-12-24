@@ -6,7 +6,7 @@ use std::path::Path;
 /// `Config`; a dozen module files call `core_process` and reference `Config`, so
 /// resolution yields caller edges and search has 'process'/'config' hits. Kept
 /// small so the whole benchmark runs in a couple of seconds.
-pub(crate) fn write_fixture(repo: &Path) {
+pub fn write_fixture(repo: &Path) {
     std::fs::create_dir_all(repo).expect("mk repo");
     std::fs::write(
         repo.join("core.py"),

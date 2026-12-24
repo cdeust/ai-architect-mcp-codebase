@@ -2,7 +2,7 @@
 // the diff leaves out of its hunks (issue #446).
 
 use super::parse::{has_diff_structure, one_sided_entries, FileHunk};
-use super::symbols;
+use super::symbols::FileAttribution;
 
 /// Why `hunk`'s changes are not fully represented by symbols (issue #446), in
 /// this order: part of its diff could not be read; it is binary; the graph has
@@ -10,10 +10,7 @@ use super::symbols;
 /// root, a deleted file); it is added or deleted and holds no symbol; or some
 /// changed lines or pure removals of a modified or added file lie in no symbol
 /// (blank-only ones excepted; a deleted file's lines are exempt).
-pub(super) fn coverage_gap(
-    hunk: &FileHunk,
-    attribution: &symbols::FileAttribution,
-) -> Option<String> {
+pub(super) fn coverage_gap(hunk: &FileHunk, attribution: &FileAttribution) -> Option<String> {
     let path = &hunk.file_path;
     if hunk.malformed {
         return Some(format!(

@@ -6,7 +6,7 @@ use std::path::Path;
 
 /// Comparison (a) aggregates: ids/tabular vs current JSON. Tabular is the
 /// apples-to-apples "same information" comparison; ids is the cheapest sweep.
-pub(crate) struct Totals {
+pub struct Totals {
     json: usize,
     tabular: usize,
     ids: usize,
@@ -15,7 +15,7 @@ pub(crate) struct Totals {
 }
 
 impl Totals {
-    pub(crate) fn of(measured: &[Measured]) -> Totals {
+    pub fn of(measured: &[Measured]) -> Totals {
         let json: usize = measured.iter().map(|m| m.json_chars).sum();
         let tabular: usize = measured.iter().map(|m| m.tabular_chars).sum();
         let ids: usize = measured.iter().map(|m| m.ids_chars).sum();
@@ -31,7 +31,7 @@ impl Totals {
 
 /// Assembles the results.json document from the per-query measurements and
 /// the comparison aggregates.
-pub(crate) fn build_results(measured: &[Measured], t: &Totals, files_chars: usize) -> Value {
+pub fn build_results(measured: &[Measured], t: &Totals, files_chars: usize) -> Value {
     let per_query: Vec<Value> = measured
         .iter()
         .map(|m| {
@@ -71,7 +71,7 @@ pub(crate) fn build_results(measured: &[Measured], t: &Totals, files_chars: usiz
 
 /// Writes results.json next to this crate's Cargo.toml and prints the
 /// human-readable summary.
-pub(crate) fn write_and_print(results: &Value, t: &Totals, files_chars: usize) {
+pub fn write_and_print(results: &Value, t: &Totals, files_chars: usize) {
     let out_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("results.json");
     let pretty = serde_json::to_string_pretty(results).expect("encode results");
     std::fs::write(&out_path, &pretty).expect("write results.json");

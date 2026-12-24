@@ -8,16 +8,16 @@ use serde_json::{json, Map, Value};
 use std::path::Path;
 
 /// One query's three measured encodings.
-pub(crate) struct Measured {
-    pub(crate) label: String,
-    pub(crate) question: String,
-    pub(crate) json_chars: usize,
-    pub(crate) tabular_chars: usize,
-    pub(crate) ids_chars: usize,
-    pub(crate) row_count: usize,
+pub struct Measured {
+    pub label: String,
+    pub question: String,
+    pub json_chars: usize,
+    pub tabular_chars: usize,
+    pub ids_chars: usize,
+    pub row_count: usize,
     /// Fixture files a grep/read agent would open to answer this question.
-    pub(crate) grep_files: Vec<String>,
-    pub(crate) grep_keyword: String,
+    pub grep_files: Vec<String>,
+    pub grep_keyword: String,
 }
 
 /// Inputs to `measure` — bundled into a struct to keep the argument count sane.
@@ -98,12 +98,7 @@ fn measure(input: MeasureInput) -> Measured {
     }
 }
 
-pub(crate) fn measure_search(
-    store: &GraphStore,
-    graph: &Path,
-    query: &str,
-    question: &str,
-) -> Measured {
+pub fn measure_search(store: &GraphStore, graph: &Path, query: &str, question: &str) -> Measured {
     let index_dir = search::resolve_search_index_dir(graph);
     let opts = search::SearchOptions {
         limit: 50,
@@ -155,7 +150,7 @@ pub(crate) fn measure_search(
     })
 }
 
-pub(crate) fn measure_query_functions(store: &GraphStore, question: &str) -> Measured {
+pub fn measure_query_functions(store: &GraphStore, question: &str) -> Measured {
     // Mirrors query_graph: RETURN rows as arrays + a human-readable `result`.
     let qr = store
         .execute_query("MATCH (f:Function) RETURN f.qualified_name, f.name")
@@ -188,7 +183,7 @@ pub(crate) fn measure_query_functions(store: &GraphStore, question: &str) -> Mea
     })
 }
 
-pub(crate) fn measure_processes(store: &GraphStore, question: &str) -> Measured {
+pub fn measure_processes(store: &GraphStore, question: &str) -> Measured {
     let procs = clustering::get_processes(store).unwrap_or_default();
     let items: Vec<Value> = procs
         .iter()
@@ -216,7 +211,7 @@ pub(crate) fn measure_processes(store: &GraphStore, question: &str) -> Measured 
     })
 }
 
-pub(crate) fn measure_impact(store: &GraphStore, qn: &str, question: &str) -> Measured {
+pub fn measure_impact(store: &GraphStore, qn: &str, question: &str) -> Measured {
     let impact = clustering::get_impact(store, qn).unwrap_or_else(|_| panic!("impact {qn}"));
     let items: Vec<Value> = impact
         .callers

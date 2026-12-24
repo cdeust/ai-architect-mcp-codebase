@@ -8,7 +8,7 @@ use std::path::Path;
 /// `path:lineno:line` lines) AND open the files that contain the answer (full
 /// contents). We sum both across the 5 questions. This is a SIMULATION of the
 /// consumed context, not a live agent — stated honestly in the MANIFEST.
-pub(crate) fn simulate_grep_read(repo: &Path, measured: &[Measured]) -> usize {
+pub fn simulate_grep_read(repo: &Path, measured: &[Measured]) -> usize {
     let mut total = 0usize;
     let mut read_files: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for m in measured {
