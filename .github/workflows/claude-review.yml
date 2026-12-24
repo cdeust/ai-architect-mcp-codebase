@@ -267,7 +267,8 @@ jobs:
           name: claude-review-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}-${{ github.run_attempt }}
           path: ${{ steps.kept.outputs.file }}
           if-no-files-found: error
-          retention-days: 30
+          # As long as the result: when the job failed, only this name says that the answer was heard.
+          retention-days: 90
 
   # The only job that writes to the pull request, and the one whose steps are the verdict: no model, no secret but its
   # own token, and a script from the default branch's commit that trusts nothing of the reviewer's JSON. The resolver

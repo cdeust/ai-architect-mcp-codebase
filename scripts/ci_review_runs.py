@@ -233,7 +233,7 @@ def sessions(gh: Gh, repo: str, file: str, run: Record) -> dict[int, list[Record
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run; run 51194495549 of
     cdeust/architect-os, whose three attempts list twenty jobs each.
     """
-    success = f'any(.steps[]?; .name == "{HANDS_OVER}" and .conclusion == "success")'
+    success = f'(.conclusion == "success" and any(.steps[]?; .name == "{HANDS_OVER}" and .conclusion == "success"))'
     jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, answered: {success}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
     listed: dict[int, list[Record]] = {}

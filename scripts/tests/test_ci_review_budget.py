@@ -51,9 +51,14 @@ def run(run_id, head, branch=BRANCH, title="PR Review", file=FILE, **changes):
     return {**row, **changes}
 
 
-def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="Hand the answer over", at="2026-12-02T00:00:00Z"):
+def session(
+    part=1, count=1, outcome="success", attempt=1, name="Claude review", step="Hand the answer over",
+    at="2026-12-02T00:00:00Z", ended=None,
+):
+    """One whose step `step` ended with `outcome`, and so did the job when `ended` does not say otherwise."""
     steps = [{"name": "PR Review", "conclusion": "success"}, {"name": step, "conclusion": outcome}]
-    return {"name": f"{name} ({part} of {count})", "run_attempt": attempt, "started_at": at, "steps": steps}
+    said = {"name": f"{name} ({part} of {count})", "run_attempt": attempt, "started_at": at, "steps": steps}
+    return {**said, "conclusion": ended or outcome}
 
 
 class FakeGitHub:
@@ -72,6 +77,8 @@ class FakeGitHub:
     def document(self, args):
         url = urlsplit(args[0])
         self.asked.append(url.path.partition("/o/r/")[2])
+        # A list is asked by the largest pages, and all of them.
+        assert "per_page" not in url.query or ("--paginate" in args and parse_qs(url.query)["per_page"] == ["100"])
         if url.path.endswith("/pulls"):
             return self.pulls
         if url.path.endswith("/jobs"):
@@ -79,10 +86,8 @@ class FakeGitHub:
             jobs = self.jobs.get(int(url.path.split("/")[-2]), [session()])
             return {"jobs": [{"name": "Claude review budget", "run_attempt": 1, "steps": []}, *jobs]}
         if url.path.endswith("/artifacts") and "/actions/runs/" in url.path:
-            assert "--paginate" in args and parse_qs(url.query)["per_page"] == ["100"]
             return {"artifacts": [{"name": name} for name in self.answers.get(int(url.path.split("/")[-2]), ())]}
         if url.path.endswith("/actions/artifacts"):
-            assert "--paginate" in args and parse_qs(url.query)["per_page"] == ["100"]
             return self.artifacts(*parse_qs(url.query)["name"])
         assert url.path.rpartition("/")[0].endswith("/actions/runs"), url.path
         return self.runs[int(url.path.rpartition("/")[2])]
@@ -201,6 +206,16 @@ class BudgetTests(unittest.TestCase):
         ):
             with self.subTest(left=left):
                 self.assertEqual(self.reviews([cut, other], answers=left), (1, []))
+
+    def test_a_session_that_fails_once_its_answer_is_handed_over_is_no_review(self):
+        """GitHub fails a job whose clean-up step fails. The last job then gives no verdict: this head has no review, and
+        can be given one. What the session found was published, so the next review is given it."""
+        failed, name = session(ended="failure"), "claude-review-answer-5001-1-1"
+        self.assertEqual(self.reviews([failed], answers=[name]), (1, [(1, 1)]))
+        out = self.budget(FakeGitHub([pull()], [run(1, HEAD)], {1: [failed]}, answers={1: [name]}))
+        self.assertEqual((out["why"], out["round"]), ("review", 1))
+        out = self.budget(FakeGitHub([pull()], [run(1, HEAD)], {1: [session()]}))
+        self.assertEqual((out["why"], out["round"]), ("head reviewed", 2))
 
     def test_the_answers_are_asked_for_only_when_a_session_did_not_end_well(self):
         for outcome, asked in (("success", False), ("failure", True)):
