@@ -1094,6 +1094,23 @@ cause	1	1	1	0	0	machine
 cause	1	1	1	0	1	machine
 cause	1	1	1	1	0	machine
 cause	1	1	1	1	1	machine
+newer	began_later	same_repository	same_event	of_another	answer
+newer	0	0	0	0	apart
+newer	0	0	0	1	apart
+newer	0	0	1	0	apart
+newer	0	0	1	1	apart
+newer	0	1	0	0	apart
+newer	0	1	0	1	apart
+newer	0	1	1	0	apart
+newer	0	1	1	1	apart
+newer	1	0	0	0	apart
+newer	1	0	0	1	apart
+newer	1	0	1	0	apart
+newer	1	0	1	1	apart
+newer	1	1	0	0	apart
+newer	1	1	0	1	apart
+newer	1	1	1	0	stands_in
+newer	1	1	1	1	apart
 run	has_subject	of_this_repository	replaced	subject_open	answer
 run	0	0	0	0	unwanted
 run	0	0	0	1	unwanted

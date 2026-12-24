@@ -14,7 +14,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_ci_proved_together as played  # noqa: E402
 from proved_commits import CODE, PAGE, Commits  # noqa: E402
-from ci_github import PostMergeError  # noqa: E402
+import ci_github  # noqa: E402
+from ci_github import PostMergeError, Unanswered  # noqa: E402
 from ci_steps import Held  # noqa: E402
 
 GITHUB = played.FakeGitHub
@@ -61,6 +62,25 @@ class MergeReceiptTests(Refused):
             return {"merged": True, "sha": played.MERGED}
 
         self.refused("PR after the merge is not the one that was tested", merge=merge)
+
+    def test_a_head_that_moved_while_the_rest_was_read_waits_for_its_own_pipeline(self):
+        """GitHub answers 409 to the merge of a head that is no longer that of the branch, and for a while after a push
+        to that of the branch too: this one is asked for again."""
+
+        def merge(api, path, body, moves=True):
+            if moves:
+                api.pull = {**api.pull, "head": {**api.pull["head"], "sha": "d" * 40}}
+            raise Unanswered("GitHub PUT: HTTP 409", 409)
+
+        self.refused("PR head advanced after testing", held=True, merge=merge)
+        self.refused("GitHub PUT: HTTP 409", merge=lambda *args: merge(*args, moves=False))
+
+    def test_another_refusal_of_the_merge_is_not_a_head_that_moved(self):
+        def merge(api, path, body):
+            api.pull = {**api.pull, "head": {**api.pull["head"], "sha": "d" * 40}}
+            raise ci_github.Refused("GitHub PUT: HTTP 422", 422)
+
+        self.refused("GitHub PUT: HTTP 422", merge=merge)
 
 
 def answering(part, change):

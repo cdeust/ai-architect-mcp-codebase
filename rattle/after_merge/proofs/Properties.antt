@@ -65,7 +65,7 @@ ends_with : (before : List Tried) (one : Tried) (later : List Tried)
     → comes_to (before ++ (one ∷ later)) ≡ or_later (tried one) (comes_to later)
 ends_with before one later none = goes_past before (one ∷ later) none
 
--- So however many are held before it, one that is ready is merged,
+-- So however many are held or refused before it, the merge that GitHub made of one is taken,
 pub ready_is_taken_after_any_held : (before : List Tried) (one : Tried) (later : List Tried)
     → NoneEnds before
     → one.let_in ≡ true

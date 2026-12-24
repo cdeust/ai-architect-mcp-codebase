@@ -105,6 +105,8 @@ class NoJobIsToldWhatToTestTests(unittest.TestCase):
                 self.assertEqual(len(others), self.TAGGED.get(workflow.name, 0), others)
 
     def test_each_job_that_takes_a_merge_has_the_token_in_that_step_alone(self):
+        """A checkout writes the token in a file that git reads, and leaves it there for every later step.
+        source: the log of job 159283975870, `persist-credentials: true`"""
         jobs = yaml.safe_load((WORKFLOWS / "pipeline-post-merge.yml").read_text(encoding="utf-8"))["jobs"]
         taking = "bash scripts/ci_merged_commit.sh"
         steps_of = {name: job.get("steps", []) for name, job in jobs.items()}
@@ -116,6 +118,8 @@ class NoJobIsToldWhatToTestTests(unittest.TestCase):
                     self.assertEqual(step["env"]["GH_TOKEN"], "${{ github.token }}")
                     self.assertEqual(set(step["env"]), {"MERGE", "GH_TOKEN"})
                     self.assertNotIn("GH_TOKEN", jobs[name].get("env", {}))
+                    checkouts = [one for one in steps_of[name] if one.get("uses", "").startswith("actions/checkout@")]
+                    self.assertEqual([one["with"] for one in checkouts], [{"persist-credentials": False}])
 
 
 if __name__ == "__main__":

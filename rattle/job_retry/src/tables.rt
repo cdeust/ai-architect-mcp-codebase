@@ -3,9 +3,9 @@
 use decision_table::Decision;
 
 use super::{
-    Failed, Job, Moment, Reply, Run, Session, Stop, Stopped, cause, cause_name, fault, fault_name,
-    interest_name, job, kind_name, reply, request, request_name, run, turn, turn_name, word_name,
-    work, work_name,
+    Failed, Job, Moment, Newer, Reply, Run, Session, Stop, Stopped, cause, cause_name, fault,
+    fault_name, interest_name, job, kind_name, newer, place_name, reply, request, request_name, run,
+    turn, turn_name, word_name, work, work_name,
 };
 
 pub struct FaultTable;
@@ -146,6 +146,40 @@ impl Decision for CauseTable {
             some_queued: cells[2],
             some_lost: cells[3],
             some_unanswered: cells[4],
+        }))
+    }
+}
+
+pub struct NewerTable;
+
+impl Decision for NewerTable {
+    ghost name = { specs.newer_section.name };
+    ghost title = { specs.newer_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.newer_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "newer\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "began_later\tsame_repository\tsame_event\tof_another\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        place_name(newer(Newer {
+            began_later: cells[0],
+            same_repository: cells[1],
+            same_event: cells[2],
+            of_another: cells[3],
         }))
     }
 }

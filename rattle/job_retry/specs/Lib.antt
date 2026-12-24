@@ -4,10 +4,10 @@ from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.job_retry.types use
-    AllFailed, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Interest, Job, Kind, Leave, Loss,
-    Lost, Machine, Silence, Moment, NoCause, OfJob, OneJob, Outage, Person, Queued, Reply, Request,
-    Run, Said, Session, Silent, Start, Stop, Stopped, Theirs, Turn, Unanswered, Untouched, Unwanted,
-    Wait, Waited, Word, Work
+    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Interest, Job, Kind, Leave,
+    Loss, Lost, Machine, Silence, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
+    Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Start, Stop, Stopped, Theirs, Turn,
+    Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -57,6 +57,12 @@ turn it =
 
 abbrev pub request : Failed → Request
 request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
+
+abbrev pub newer : Newer → Place
+newer it =
+    cond it.began_later
+      (cond it.same_repository (cond it.same_event (cond it.of_another Apart StandsIn) Apart) Apart)
+      Apart
 
 abbrev pub run : Run → Interest
 run it = cond it.replaced Unwanted (cond waits Awaited Unwanted) where
@@ -116,6 +122,9 @@ pub record Ended : Type 0 where
 pub record Ends : Type 0 where
   pub age : ℕ
   pub reruns : ℕ
+
+abbrev pub stands_in : Newer → Bool
+stands_in it = elim (newer it) [ StandsIn ↦ true | Apart ↦ false ]
 
 abbrev pub is_awaited : Run → Bool
 is_awaited it = elim (run it) [ Awaited ↦ true | Unwanted ↦ false ]
@@ -218,6 +227,10 @@ abbrev pub interest_name : Interest → List ℕ
 interest_name Awaited = ascii "awaited"
 interest_name Unwanted = ascii "unwanted"
 
+abbrev pub place_name : Place → List ℕ
+place_name StandsIn = ascii "stands_in"
+place_name Apart = ascii "apart"
+
 abbrev pub fault_cells : Stop → List Bool
 fault_cells it =
     [ it.has_failed_step, it.of_this_repository, it.first_asked, it.service_silent, it.machine_lost ]
@@ -316,6 +329,28 @@ cause_section = record {
   answer = cause_answer;
 }
 
+abbrev pub newer_cells : Newer → List Bool
+newer_cells it = [ it.began_later, it.same_repository, it.same_event, it.of_another ]
+
+abbrev pub newer_of : (cells : List Bool) → Newer
+newer_of cells = record {
+  began_later = get_or cells 0 false;
+  same_repository = get_or cells 1 false;
+  same_event = get_or cells 2 false;
+  of_another = get_or cells 3 false;
+}
+
+abbrev pub newer_answer : (cells : List Bool) → List ℕ
+newer_answer cells = place_name (newer (newer_of cells))
+
+abbrev pub newer_section : Section
+newer_section = record {
+  name = ascii "newer\t";
+  title = ascii "began_later\tsame_repository\tsame_event\tof_another\tanswer";
+  columns = 4;
+  answer = newer_answer;
+}
+
 abbrev pub run_cells : Run → List Bool
 run_cells it = [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open ]
 
@@ -408,5 +443,5 @@ reply_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ fault_section, work_section, job_section, cause_section, run_section, turn_section,
-        request_section, reply_section ]
+      [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
+        turn_section, request_section, reply_section ]

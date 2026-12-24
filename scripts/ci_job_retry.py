@@ -169,7 +169,7 @@ def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Rec
         found = [run for half in halves for run in failed_runs(gh, repo, *half)]
         return list({run["id"]: run for run in found}.values())
     fields = "id, path, event, conclusion, run_attempt, created_at, updated_at, display_title, head_branch, head_sha"
-    fields += ", head_repository: .head_repository.full_name"
+    fields += ", head_repository: .head_repository.full_name, referenced_workflows"
     found = rows(gh([f"{query}&per_page={PER_PAGE}", "--paginate", "--jq", f".workflow_runs[] | {{{fields}}}"]))
     if any(type(run.get("id")) is not int or type(run.get("run_attempt")) is not int for run in found):
         raise reviews.RunsError("a run without its number")

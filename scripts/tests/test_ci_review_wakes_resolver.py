@@ -80,7 +80,8 @@ def pull(number=7, base="main", **changes):
 
 
 def merged(**changes):
-    done = {"state": "closed", "merged": True, "merged_at": "2026-12-24T10:00:05Z", "merge_commit_sha": MERGED}
+    done = {"state": "closed", "merged": True, "merged_at": "2026-12-24T10:00:05Z", "merge_commit_sha": MERGED,
+            "merged_by": {"login": "github-actions[bot]"}}  # fmt: skip
     return pull(**{**done, **changes})
 
 
@@ -93,7 +94,8 @@ def pipeline_jobs(run):
 
 class Github:
     """The pull requests and the runs of the Pipeline, filtered as GitHub filters them. `merges` are those merged, and
-    `spans` when each earlier attempt of the resolver's run began and ended. `fails` is what a request ends with."""
+    `spans` when the job that merges ran in each earlier attempt of the resolver's run, None if it did not. `fails` is what a request ends with. The
+    commit of a merge is made a second before GitHub writes when the pull request was merged."""
 
     def __init__(self, runs, pulls=None, filters=True):
         self.runs, self.pulls, self.filters = list(runs), [pull()] if pulls is None else list(pulls), filters
@@ -110,9 +112,22 @@ class Github:
                 row for row in self.pulls
                 if row["state"] == "open" and wanted == (row["base"]["ref"], self.named(row["head"]))
             ]  # fmt: skip
+        if url.path == "commits":
+            assert asked.keys() == {"sha", "since"} and asked["sha"] == "main", asked
+            made = {row["merge_commit_sha"]: self.made(row) for row in self.pulls if row["merged_at"]}
+            return [
+                {"sha": sha, "commit": {"committer": {"date": at}, "author": {"date": "2026-12-01T00:00:00Z"}}}
+                for sha, at in sorted(made.items(), key=lambda one: one[1], reverse=True)
+                if at >= asked["since"]
+            ]
         if found := re.fullmatch(r"commits/([0-9a-f]{40})/pulls", url.path):
-            # Those that have the commit, their head or under it, but none that was closed without a merge.
-            having = [row for row in self.pulls if found[1] in (row["head"]["sha"], *row.get("under", ()))]
+            # Those that have the commit, their head or under it, but none that was closed without a merge. A list does
+            # not say who merged.
+            having = [
+                {name: value for name, value in row.items() if name not in ("merged", "merged_by")}
+                for row in self.pulls
+                if found[1] in (row["head"]["sha"], row["merge_commit_sha"], *row.get("under", ()))
+            ]
             return [row for row in having if row["state"] == "open" or row["merged_at"]]
         if url.path == "actions/workflows/pipeline.yml/runs":
             assert asked == {**asked, "event": "pull_request"} and len(asked) == 2, asked
@@ -124,12 +139,16 @@ class Github:
             # Those that need the job that merges began since.
             rows = [
                 {"name": name, "run_attempt": rank, "started_at": start, "completed_at": end}
-                for rank, span in enumerate(self.spans, 1)
+                for rank, span in enumerate(self.spans, 1) if span
                 for name, (start, end) in (("pipeline / resolve", span), ("pipeline / unit", (span[1], "2026-12-25T00:00:00Z")))
             ]
             return [*rows, {"name": "pipeline / resolve", "run_attempt": len(self.spans) + 1, "started_at": "2026-12-24T09:00:00Z",
                             "completed_at": "2026-12-25T00:00:00Z"}]  # fmt: skip
         return pipeline_jobs(self.run(int(found[1])))
+
+    @staticmethod
+    def made(row):
+        return f"{row['merged_at'][:-3]}{int(row['merged_at'][-3:-1]) - 1:02}Z"
 
     @staticmethod
     def named(head):
@@ -220,17 +239,32 @@ class ReviewWakesResolverTests(unittest.TestCase):
             with self.subTest(change):
                 api = Github([listed])
                 runs = f"/repos/{REPO}/actions/runs/5"
-                request = api.request
-
-                def now(method, path, body=None, change=change, api=api, request=request):
-                    if path != runs:
-                        return request(method, path, body)
-                    api.asked.append(path)
-                    return {**listed, **change}
-
-                api.request = now
+                self.reads(api, runs, [listed, {**listed, **change}])
                 self.held(review(), api, said, waits=change.get("id") is None)
-                self.assertLess(api.asked.index(f"{runs}/jobs?filter=all"), api.asked.index(runs))
+                asked = [path for path in api.asked if path.startswith(runs)]
+                # The jobs of an attempt that ended too are read again, with the run after them.
+                again = [f"{runs}/jobs?filter=all", runs] if change.get("conclusion") else []
+                self.assertEqual(asked, [runs, f"{runs}/jobs?filter=all", runs, *again])
+
+    def test_the_jobs_of_a_run_that_goes_on_are_not_read(self):
+        """They are those of the moment: one that has not ended says nothing of a run that ends a second later."""
+        listed, runs = pipeline(5), f"/repos/{REPO}/actions/runs/5"
+        api = Github([listed])
+        self.reads(api, runs, [{**listed, "status": "in_progress", "conclusion": None}, listed])
+        self.held(review(), api, STILL_RUNS)
+        self.assertEqual([path for path in api.asked if path.startswith(runs)], [runs])
+
+    def reads(self, api, path, answers):
+        """GitHub gives these answers in turn for that path, and the last one from then on."""
+        request, left = api.request, list(answers)
+
+        def now(method, asked, body=None):
+            if asked != path:
+                return request(method, asked, body)
+            api.asked.append(asked)
+            return left.pop(0) if len(left) > 1 else left[0]
+
+        api.request = now
 
     def test_the_pipeline_of_another_pull_request_on_the_same_commit_is_not_the_one(self):
         """It can be the newest, and it tested another merge: that of a branch put on the commit, of a stranger, or of
@@ -330,6 +364,57 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 api.spans = [span]
                 self.assertEqual((self.resolved(theirs, api, number=2), api.merges), ("8", [(8, 9)]))
 
+    def test_what_it_merged_is_found_whatever_became_of_the_branch(self):
+        """The run that woke it names a branch and a head. Both have moved on since the merge, which nothing else tests:
+        the merge of a job starts no run of main."""
+        old, theirs = "1" * 40, head_of("decoy", sha=NOW)
+        for name, pulls, waker in (
+            ("a review of an older head", [merged()], review(head=old)),
+            ("a new one of the branch", [merged(), pull(12, head=head_of(sha=NOW))], review()),
+            ("a new one of it, at an older head", [merged(), pull(12, head=head_of(sha=NOW))], review(head=old)),
+            ("another branch of the commit, which moved", [merged(), pull(8, head=theirs)], review("decoy")),
+            ("the same, by an older head", [merged(), pull(8, head=theirs)], review("decoy", old)),
+        ):
+            for given in (pulls, pulls[::-1]):
+                with self.subTest(name, first=given[0]["number"]):
+                    api = Github([pipeline(5), pipeline(9, 12, head_sha=NOW), pipeline(10, 8, **{"head_branch": "decoy", "head_sha": NOW})],
+                                 given)  # fmt: skip
+                    api.spans = [("2026-12-24T10:00:00Z", "2026-12-24T10:00:05Z")]
+                    self.assertEqual((self.resolved(waker, api, number=2), api.merges), ("7", []))
+                    self.assertEqual((self.given["tested_sha"], self.given["run_tests"]), (MERGED, "true"))
+
+    def test_what_a_person_merged_meanwhile_is_not_its_own(self):
+        """It has a run of main, and it would hide the one that this run was started for."""
+        by_hand = {"merged_by": {"login": "cdeust"}, "merge_commit_sha": "e" * 40, "head": head_of("feat/y", "1" * 40)}
+        span = [("2026-12-24T10:00:00Z", "2026-12-24T10:00:09Z")]
+        for gone in ({"login": "cdeust"}, None):
+            with self.subTest(gone):
+                api = Github([pipeline(5)], [merged(number=3, **{**by_hand, "merged_by": gone}), pull()])
+                api.spans = span
+                self.assertEqual((self.resolved(review(), api, number=2), api.merges), ("7", [(7, 5)]))
+                # Beside one that it merged itself, whichever was the last.
+                for at in ("2026-12-24T10:00:03Z", "2026-12-24T10:00:08Z"):
+                    api = Github([pipeline(5)], [merged(number=3, merged_at=at, **{**by_hand, "merged_by": gone}), merged()])
+                    api.spans = span
+                    self.assertEqual((self.resolved(review(), api, number=2), api.merges), ("7", []))
+
+    def test_what_has_the_commit_of_the_merge_without_being_it_is_left_out(self):
+        api = Github([pipeline(5)], [merged(number=3, merge_commit_sha="e" * 40, under=[MERGED], merged_at="2026-12-24T11:00:00Z"), merged()])
+        api.spans = [("2026-12-24T10:00:00Z", "2026-12-24T10:00:05Z")]
+        self.assertEqual((self.resolved(review("gone"), api, number=2), api.merges), ("7", []))
+
+    def test_it_looks_at_main_since_the_first_of_its_attempts(self):
+        api = Github([pipeline(5)], [merged()])
+        api.spans = [("2026-12-24T10:00:00Z", "2026-12-24T10:00:05Z"), ("2026-12-24T10:10:00Z", "2026-12-24T10:10:09Z")]
+        self.assertEqual(self.resolved(review("gone"), api, number=3), "7")
+        self.assertIn(f"/repos/{REPO}/commits?sha=main&since=2026-12-24T10:00:00Z", api.asked)
+
+    def test_an_attempt_whose_job_that_merges_never_began_merged_nothing(self):
+        api = Github([pipeline(5)])
+        api.spans = [None]
+        self.assertEqual((self.resolved(review(), api, number=2), api.merges), ("7", [(7, 5)]))
+        self.assertFalse([path for path in api.asked if "/commits?" in path])
+
     def test_a_first_attempt_asks_for_no_earlier_one(self):
         api = Github([pipeline(5)])
         self.resolved(review(), api)
@@ -345,6 +430,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             "without what it asks for": {read: KeyError("head")},
             "not mergeable": {("PUT", 8): Refused("HTTP 405", 405)},
             "not mergeable for now": {("PUT", 8): Unanswered("HTTP 405", 405)},
+            "at another head since": {("PUT", 8): Held("PR head advanced after testing")},
         }.items():
             with self.subTest(name), contextlib.redirect_stdout(io.StringIO()) as out:
                 api = Github([pipeline(5), theirs], [pull(8, head=head_of("decoy")), pull()])
@@ -531,7 +617,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         reads = mock.patch.multiple(
             ci_resolver,
             _woken_by=lambda *_: ci_resolver.Woken(HEAD, lambda _: True, woken_by_review),
-            _pull_requests=lambda *_: [{"number": 7, "merged_at": None}],
+            _pull_requests=lambda *_: [{"number": 7, "merged_at": None, "head": head_of()}],
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (pipeline(), True),
             _let_in=lambda pr, *_: pr,

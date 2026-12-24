@@ -147,8 +147,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
     Pipeline, its reviews, its threads and `main` as they are then. It asks one thing of itself: when
-    the job that merges ran in its earlier attempts. That job is alone in its group, so what was merged
-    meanwhile it merged itself. The commit of that merge still has to be tested and tagged, and its issues
+    the job that merges ran in its earlier attempts. That job is alone in its group, so what `main` got
+    meanwhile by the merge of a job (`merged_by`), it merged itself. It looks in `main`, and not at the head of
+    the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
+    still has to be tested and tagged, and its issues
     closed, so a run that is started again looks at that pull request alone, whichever woke it
     (`turn` of `rattle/after_merge`: `what_it_merged_comes_alone`, `none_that_is_open_is_left_out`). It
     tests the merge commit unless a run of `main` does: a commit can be tested twice, and
@@ -230,9 +232,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     `contract` named to them, and CodeQL said the same of each. In `pipeline.yml` they now take the commit
     of the run; in `pipeline-post-merge.yml` they take the merge from the history of `main`, with
     `scripts/ci_merged_commit.sh`. `test_ci_merged_commit.py` refuses a checkout that is given another ref.
-    A checkout keeps no credential, so in a private repository that script could not read the history
-    (found by the review of pull request 522 of ai-architect-mcp-spec). `gh` now gives git the token of that
-    step when the server asks for one, and no step that runs the tests has it.
+    The checkouts of these jobs keep no credential (`persist-credentials: false`): by default the action writes
+    the token of the job in a file, and each program of the tested commit could read it there until the job
+    ended. The script then reads the history of a private repository with the token of its own step, which `gh`
+    gives git when the server asks for one. No other step has it, and the same test holds both.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of

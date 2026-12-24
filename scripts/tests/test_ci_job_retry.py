@@ -80,6 +80,7 @@ def run_of(**changed):
         "head_branch": "main",
         "head_sha": SHA,
         "head_repository": REPO,
+        "referenced_workflows": [],
     }
     return {**run, **changed}
 
@@ -186,7 +187,8 @@ class GitHub:
         file, branch, since = re.fullmatch(asked, path).groups()
         wanted = {"path": f".github/workflows/{file}", "head_branch": unquote(branch)}
         found = [run for run in self.runs if wanted.items() <= run.items() and run["created_at"] >= since]
-        return [{key: run[key] for key in ("id", "event", "head_repository")} for run in reversed(found)]
+        given = ("id", "event", "head_repository", "referenced_workflows")
+        return [{key: run.get(key) for key in given} for run in reversed(found)]
 
 
 class Machines(GitHub):
@@ -664,6 +666,30 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
                 path = {"path": f".github/workflows/{file}"}
                 self.assertEqual(self.started(of_a_pull(**path), of_a_pull(**{**path, **later, **newer})), started)
 
+    def test_that_of_another_pull_request_of_the_branch_stands_for_none(self):
+        """A branch can have one into main and one into a release: the group of pipeline.yml is the number."""
+
+        def of(number, identity):
+            calls = [
+                {"path": f"{REPO}/.github/workflows/rattle-proof.yml@{SHA}", "sha": SHA, "ref": f"refs/pull/{number}/merge"}
+            ]
+            path = {"path": ".github/workflows/pipeline.yml", "referenced_workflows": calls if number else []}
+            return of_a_pull(**path, id=identity, conclusion="failure" if identity == 41 else "success")
+
+        again = ["jobs/410/rerun"]
+        for what, ours, theirs, started in (
+            ("the same one", 7, 7, []),
+            ("another one", 7, 8, again),
+            # GitHub gives no number: the branch and the head are all that is known.
+            ("one without its number", 7, None, []),
+            ("this one without its number", None, 7, []),
+        ):
+            with self.subTest(what):
+                self.assertEqual(self.started(of(ours, 41), of(theirs, 42)), started)
+        # Of any number of them, one of its own is enough.
+        self.assertEqual(self.started(of(7, 41), of(8, 42), of(7, 43), of(8, 44)), [])
+        self.assertEqual(self.started(of(7, 41), of(8, 42), of(9, 43), of(7, 40)), again)
+
     def test_a_workflow_that_cancels_nothing_on_main_runs_for_each_commit(self):
         later = {"id": 42, "conclusion": "success", "created_at": "2026-12-20T00:30:00Z"}
         for file in ("pipeline.yml", "pipeline-after-merge.yml", "rattle-toolchain.yml", "gone.yml"):
@@ -682,7 +708,7 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
             if says:
                 self.assertIn(read[1], AWAITED.CANCELLED, path.name)
                 found[path.name] = whole["group"]
-        # The group is that of the branch, or of the pull request, which is what is asked of GitHub.
+        # The group is that of the ref, or of the pull request by its number.
         for name, group in found.items():
             self.assertTrue(re.search(r"github\.ref }}|github\.event\.pull_request\.number", group), name)
         self.assertLessEqual({"codeql.yml", "fuzz.yml", "pipeline.yml"}, set(found))

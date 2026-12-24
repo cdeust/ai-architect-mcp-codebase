@@ -38,6 +38,11 @@ from ci_steps import PASS, Held, step
 # pipeline-post-merge.yml. No other one merges beside it.
 # source: runs 50939088719 and 50288336701 of this repository. The first merged pull request 648 while it ran.
 JOB = "pipeline / resolve"
+# Who merges with the token of a job, as GitHub names it. source: `merged_by` of pull request 648, merged by that run.
+MERGER = "github-actions[bot]"
+# The status that GitHub gives a merge whose head is not the one that was sent.
+# source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
+HEAD_MOVED = 409
 # What ends the judgement of a pull request without an answer of the tables.
 FAILURES = (PostMergeError, OSError, ValueError, LookupError, TypeError, AttributeError)
 
@@ -103,14 +108,31 @@ def _woken_by(event, repository, api):
     return Woken(head, lambda pr: told is not None and pr["number"] == told[0], by_review=False)
 
 
-def _spans(attempt, repository, api):
-    """When the job that merges ran, in each attempt of this run before this one. Its group lets no other one merge
-    meanwhile, so a merge of that time is the one that it made."""
+def _merged_before(attempt, repository, api):
+    """The pull requests that this run merged in an attempt before this one, by what main got while its job that merges
+    ran. The run that woke it does not say which: its branch moves on, and a new pull request is opened from it.
+
+    That job is alone in its group, so what a job merged meanwhile it merged itself. What a person merged meanwhile
+    has that person's name. The commit of a merge has the time of the merge, or the second before it.
+    source: https://docs.github.com/en/rest/commits/commits#list-commits, `since`; the 92 last merges of this
+    repository and the 87 last ones of ai-architect-mcp-spec, read on 24 December 2026"""
     if attempt.number == 1:
         return []
     jobs = api.records(f"/repos/{repository}/actions/runs/{attempt.run}/jobs?filter=all", "jobs")
     earlier = [job for job in jobs if job["name"] == JOB and job["run_attempt"] < attempt.number]
-    return [(job["started_at"], job["completed_at"]) for job in earlier]
+    spans, found = sorted((job["started_at"], job["completed_at"]) for job in earlier), []
+
+    def meanwhile(time):
+        return any(start <= time <= end for start, end in spans)
+
+    for commit in api.records(f"/repos/{repository}/commits?sha=main&since={spans[0][0]}") if spans else ():
+        if meanwhile(commit["commit"]["committer"]["date"]):
+            for listed in api.records(f"/repos/{repository}/commits/{commit['sha']}/pulls"):
+                pr = api.request("GET", f"/repos/{repository}/pulls/{listed['number']}")
+                by = (pr["merged_by"] or {}).get("login")
+                if by == MERGER and pr["merge_commit_sha"] == commit["sha"] and meanwhile(pr["merged_at"]):
+                    found.append(pr)
+    return found
 
 
 def _pull_requests(woken, attempt, repository, api):
@@ -129,15 +151,15 @@ def _pull_requests(woken, attempt, repository, api):
         and pr["base"]["ref"] == "main"
     ]
     # A branch can have one that was merged and one that is open now. sorted() keeps the order of equals.
-    own = sorted(filter(woken.is_own, ours), key=lambda pr: pr["state"] != "open")[:1]
-    spans, turns = _spans(attempt, repository, api), {"alone": [], "first": [], "later": [], "left_out": []}
-    for pr in ours:
-        merged = pr["merged_at"]
+    own = [pr["number"] for pr in sorted(filter(woken.is_own, ours), key=lambda pr: pr["state"] != "open")][:1]
+    made = {pr["number"]: pr for pr in _merged_before(attempt, repository, api)}
+    turns = {"alone": [], "first": [], "later": [], "left_out": []}
+    for number, pr in {**{pr["number"]: pr for pr in ours}, **made}.items():
         turn = decide(
             "after_merge",
             "turn",
-            merged_here=merged is not None and any(start <= merged <= end for start, end in spans),
-            is_own=pr in own,
+            merged_here=number in made,
+            is_own=number in own,
             is_open=pr["state"] == "open",
         )
         turns[turn].append(pr)
@@ -227,11 +249,14 @@ def _let_in(pr, merge, api, repository):
 
 def _merge(pr, api, repository):
     """Asks GitHub for the merge, and gives its commit."""
-    result = api.request(
-        "PUT",
-        f"/repos/{repository}/pulls/{pr['number']}/merge",
-        {"sha": pr["head"]["sha"], "merge_method": "squash"},
-    )
+    path, head = f"/repos/{repository}/pulls/{pr['number']}", pr["head"]["sha"]
+    try:
+        result = api.request("PUT", f"{path}/merge", {"sha": head, "merge_method": "squash"})
+    except PostMergeError as exc:
+        if getattr(exc, "status", None) == HEAD_MOVED:
+            # The branch moved since the head was read: the new one waits for its own Pipeline.
+            _pr_identity(api.request("GET", path), repository, head)
+        raise
     require(result.get("merged") is True, "GitHub did not confirm a completed merge")
     return full_sha(result.get("sha"))
 
@@ -275,11 +300,11 @@ class Tried(NamedTuple):
     error: Exception | None = None
 
 
-def _try(listed, head, repository, api):
+def _try(listed, repository, api):
     """Judges a pull request, and asks for its merge once everything lets it in."""
     was_merged = listed["merged_at"] is not None
     try:
-        pr = _judge(listed["number"], head, repository, api)
+        pr = _judge(listed["number"], listed["head"]["sha"], repository, api)
         was_merged = pr.get("merged") is True
         if was_merged:
             return Tried(was_merged, let_in=True, pr=pr, sha=full_sha(pr.get("merge_commit_sha")))
@@ -289,7 +314,8 @@ def _try(listed, head, repository, api):
         return Tried(was_merged, let_in=True, answered=True, merged=True, pr=pr, sha=_merge(pr, api, repository))
     except FAILURES as exc:
         # An answer that blames the request says that no merge was made. Any other failure says nothing of it.
-        return Tried(was_merged, let_in=True, answered=getattr(exc, "status", None) in BLAMES, error=exc)
+        refused = isinstance(exc, Held) or getattr(exc, "status", None) in BLAMES
+        return Tried(was_merged, let_in=True, answered=refused, error=exc)
 
 
 def resolve(event, repository: str, api: GitHub, attempt: Attempt):
@@ -300,7 +326,7 @@ def resolve(event, repository: str, api: GitHub, attempt: Attempt):
     that may have been made has to be tested, so what fails there ends the run."""
     woken, refused = _woken_by(event, repository, api), []
     for listed in _pull_requests(woken, attempt, repository, api):
-        one = _try(listed, woken.head, repository, api)
+        one = _try(listed, repository, api)
         comes = decide(
             "after_merge",
             "tried",

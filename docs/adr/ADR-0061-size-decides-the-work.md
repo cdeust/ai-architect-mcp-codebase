@@ -258,11 +258,12 @@ pins to that of `Cargo.lock`.
    length is met without a number for it.
 
    Somebody waits for a run in these cases (`scripts/ci_run_awaited.py`, section `run` of `rattle/job_retry`). One of a
-   pull request, a fork's too, or a review of one: while that pull request is open, on that head. A pull request is known
+   pull request, a fork's too, or a review of one: while that pull request is open, on that head. It is looked for
    by its branch: another branch can be put on the same commit, and says nothing of this one. A request to Claude: while
    its issue, or its pull request, is open. Any other run of this repository, on `main` or on a tag: always. Never when a
-   newer run stands for it: `pipeline.yml` and others let the last run of a branch cancel the one before, and an older one
-   that is started again would be the last.
+   newer run stands for it (section `newer`): `pipeline.yml` lets the last run of a pull request cancel the one before,
+   others that of a branch, and an older one that is started again would be the last. A branch can have a pull request
+   into each base, and none cancels the run of another: the number that GitHub writes in each Pipeline tells them apart.
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).

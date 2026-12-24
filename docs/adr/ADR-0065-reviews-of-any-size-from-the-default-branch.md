@@ -173,7 +173,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      one head, since one that is closed and opened again has a new one, on the `main` of then. The last one
      decides: while it runs, and after it failed, an older one that succeeded merges nothing. The rule is
      proved: `whose` and `pipeline` of `rattle/tested_run` (ADR-0064). The list only says which run that is.
-     The run itself is read after its jobs, so one that was started again meanwhile counts as it is now.
+     The run itself is read before its jobs and after them. One that still goes on is waited for, whatever its
+     jobs say, and one that was started again meanwhile counts as it is now.
    - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
      there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
      first, then each other one that is open on the commit, each by its own Pipeline and its own
@@ -417,7 +418,10 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   green: nothing tested or tagged that commit. A pull request that could not be judged ended the run, so
   another one that was ready was not merged and no later run would come for it. And the last Pipeline that
   *succeeded* was asked for: one that failed since on the same head was not seen
-  (`test_ci_review_wakes_resolver.py`). And a path, or the name of a branch or of an
+  (`test_ci_review_wakes_resolver.py`). A second attack found that what a run had merged was looked for by the
+  head that the review names: once the branch had moved, or had a new pull request, that commit was not tested
+  either. It found that the Pipeline of a second pull request of the branch kept a lost one of the first from
+  being started again, and that a push during the last second before the merge ended the run red. And a path, or the name of a branch or of an
   artifact, with U+2028 in it ended the reading of GitHub's answer: Python takes that character for the end
   of a line.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at

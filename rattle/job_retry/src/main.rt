@@ -2,9 +2,9 @@
 //! what GitHub says of them.
 //!
 //! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be
-//! done twice, `job` what it came to, `cause` why the run starts again, `run` whether anyone waits
-//! for it, `turn` when it starts, and `request` what is asked of GitHub. `reply` tells a refusal of
-//! GitHub from a silence. Every decision is proved to be what `specs` says. `proofs/Properties.antt`
+//! done twice, `job` what it came to, `cause` why the run starts again, `newer` whether another run
+//! stands for it, `run` whether anyone waits for it, `turn` when it starts, and `request` what is
+//! asked of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be what `specs` says. `proofs/Properties.antt`
 //! says what they amount to for a run of any number of jobs: only a job that no machine ran to its
 //! end, or that got no answer from what it asked, starts anything, a failure of the code never does,
 //! and none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
@@ -18,7 +18,8 @@ use decision_table::{print, push_table};
 mod tables;
 
 use tables::{
-    CauseTable, FaultTable, JobTable, ReplyTable, RequestTable, RunTable, TurnTable, WorkTable,
+    CauseTable, FaultTable, JobTable, NewerTable, ReplyTable, RequestTable, RunTable, TurnTable,
+    WorkTable,
 };
 
 /// What a job of the last attempt of a run came to.
@@ -259,6 +260,39 @@ pub fn request(it: Failed) -> Request
     if it.several && !it.some_other { Request::AllFailed } else { Request::OneJob }
 }
 
+/// What another run of the workflow is to this one.
+#[derive(Clone, Copy)]
+pub enum Place {
+    /// The workflow lets the last of the two cancel the other, and it is the last: it says what this
+    /// one would.
+    StandsIn,
+    Apart,
+}
+
+/// Another run of the workflow, on the same branch.
+#[derive(Clone, Copy)]
+pub struct Newer {
+    began_later: bool,
+    /// The branch is of the same repository, not that of the same name in a fork.
+    same_repository: bool,
+    /// Both are for a pull request, or neither.
+    same_event: bool,
+    /// GitHub gives the number of the pull request of each, and it is not the same: a branch can have
+    /// one into each base, and none cancels the run of the other.
+    of_another: bool,
+}
+
+#[total]
+pub fn newer(it: Newer) -> Place
+    ensures { result ≡ specs.newer it }
+{
+    if it.began_later && it.same_repository && it.same_event && !it.of_another {
+        Place::StandsIn
+    } else {
+        Place::Apart
+    }
+}
+
 /// Whose run it is.
 #[derive(Clone, Copy)]
 pub struct Run {
@@ -267,8 +301,7 @@ pub struct Run {
     has_subject: bool,
     /// Its commit is in this repository, not in a fork.
     of_this_repository: bool,
-    /// A newer run stands for it: the workflow lets the last of two cancel the other. Started again it
-    /// would be the last.
+    /// A newer run stands for it. Started again, this one would be the last, and cancel that one.
     replaced: bool,
     /// That pull request, with that commit as its head, or that issue is open.
     subject_open: bool,
@@ -396,6 +429,16 @@ fn interest_name(it: Interest) -> &'static str
 }
 
 #[total]
+fn place_name(it: Place) -> &'static str
+    ensures { result.now ≡ specs.place_name it }
+{
+    match it {
+        Place::StandsIn => "stands_in",
+        Place::Apart => "apart",
+    }
+}
+
+#[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
@@ -404,6 +447,7 @@ fn table() -> Vec<u8>
     push_table::<WorkTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<CauseTable>(&mut text);
+    push_table::<NewerTable>(&mut text);
     push_table::<RunTable>(&mut text);
     push_table::<TurnTable>(&mut text);
     push_table::<RequestTable>(&mut text);

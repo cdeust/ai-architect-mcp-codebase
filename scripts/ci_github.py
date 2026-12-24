@@ -51,12 +51,17 @@ SILENCE = "::notice title=No answer::GITHUB"
 BLAMES = range(400, 500)
 LATER = (408, 429)
 # What GitHub writes when it refuses for now: past a limit it answers 403 as well as 429, or says that comments come too
-# quickly, and it answers 405 to a merge when main moved under it, or when a check that main requires has not ended.
+# quickly. To a merge it answers 405 when main moved under it, or while checks that main requires have not ended, one by
+# its name and several by their number; if one of them failed it says that too, and no wait changes it. It answers 409
+# when the head is not the one that was sent, and also for a while after a push of that very head.
 # source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit;
 # https://docs.trunk.io/merge-queue/reference/github-api-failures; https://github.com/renovatebot/renovate,
-# lib/modules/platform/github/index.ts, `Required status check ".+" is expected`
+# lib/modules/platform/github/index.ts, `Required status check ".+" is expected`; the messages of GitHub quoted in
+# nextcloud/circles#3241, spacedentist/spr#154, BernydotJar/LUMA#104 ("5 expected and 1 failing"),
+# mpaulosky/Auth0-Management#233 and elastic/oblt-aw#2367 (409)
 FOR_NOW = re.compile(
-    r"rate limit|rate_limit|submitted too quickly|Base branch was modified|Required status check .* is expected",
+    r"rate limit|rate_limit|submitted too quickly|(?:Base|Head) branch was modified"
+    r"|Required status checks? (?!(?s:.)*\bfailing\b).*\b(?:expected|pending)\b",
     re.IGNORECASE,
 )
 # `gh` ends its message with the status of the answer, as in "gh: Not Found (HTTP 404)". Before a message of GitHub that

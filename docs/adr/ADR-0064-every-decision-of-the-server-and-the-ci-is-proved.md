@@ -107,6 +107,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `work` | may_write, was_reached | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job and its steps |
 | `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken` | `ci_job_retry.py` | the annotations of the job |
 | `cause` | of_main, ran_again, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | what each job of the last attempt came to |
+| `newer` | began_later, same_repository, same_event, of_another | `stands_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, and the number of the pull request that GitHub writes in each |
 | `run` | has_subject, of_this_repository, replaced, subject_open | `awaited`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
 | `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed | `start`, `wait`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
@@ -137,8 +138,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   merges now, and approves it, as each other one does that no review was given since.
 - **An admission.** A commit is said to be ready, or tagged, only when every job before that step succeeded and the proof
   is of the very commit that they tested. A commit that nobody named is never enough (point 14).
-- **The pull requests of one commit.** A run judges them one after the other. However many are held before it, or were
-  refused by GitHub, one that is ready is merged (`ready_is_taken_after_any_held`). After a request to merge that got no
+- **The pull requests of one commit.** A run judges them one after the other. One that is held, or that GitHub refused,
+  ends nothing, and however many of these come before it, the merge that GitHub made of a ready one is the one that is
+  taken and tested (`ready_is_taken_after_any_held`). After a request to merge that got no
   answer it judges no other, whatever is left (`without_an_answer_it_stops`), and it leaves none behind that was merged
   (`none_behind_was_merged`, `a_request_behind_was_refused`).
 - **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
@@ -162,7 +164,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
-  stands for, whatever became of its jobs. A failure whose first step judged the change is always that of the change, whatever is
+  stands for, whatever became of its jobs. However many runs the other pull requests of the branch have, none of them
+  stands for this one (`others_replace_nothing`), and the last run of all has none that does. A failure whose first step judged the change is always that of the change, whatever is
   written on the job, and so is one of a step that asked, unless it is written that no service answered. A session that may
   write began as soon as its step did, whatever became of it, and its job then starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
   blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork

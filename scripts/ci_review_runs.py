@@ -8,11 +8,11 @@ branch and the head commit of the request that started it, two values GitHub giv
 review only when GitHub says four things of it that no pull request writes: the path of its workflow file, the event
 `workflow_run`, the branch `main`, and that title.
 
-The budget (ci_review_budget.py) imports this file by its path. The resolver embedded in pipeline-post-merge.yml reads
-the same four things; scripts/tests/test_ci_review_dictates_merge.py holds the two together.
+The budget (ci_review_budget.py) and the resolver (ci_review_gate.py) both ask this file, so a run is a review for both
+or for neither.
 
-Taken from cdeust/architect-os scripts/ci_review_runs.py. What differs: the budget per pull request of ADR-1119, and no
-delivery App, since no App opens a pull request here.
+Taken from cdeust/architect-os scripts/ci_review_runs.py. What differs: the budget per pull request of ADR-1119, and the
+App that opens a pull request (APP).
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
@@ -76,7 +76,8 @@ TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 DEPENDABOT = ("dependabot[bot]", "Bot")
 # The app that opens the pull request asked for with `@claude`, which only who may write here can do
 # (.github/workflows/claude.yml). GitHub gives its author the relation of a stranger whose commit was merged,
-# CONTRIBUTOR (cdeust/ai-architect-mcp-spec#145). No account can take the name: that of a person holds letters, digits and hyphens.
+# CONTRIBUTOR (cdeust/ai-architect-mcp-spec#145). No account can take the name: that of a person holds letters, digits
+# and hyphens.
 # source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 APP = "claude[bot]"
 SHA = re.compile(r"[0-9a-f]{40}")

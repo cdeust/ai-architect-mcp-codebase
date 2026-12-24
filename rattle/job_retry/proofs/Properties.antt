@@ -4,13 +4,14 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
 from Rattle.job_retry.specs use
     Ended, Ends, cause, does, failed_of, fault, finds, is_awaited, is_cause, is_for, is_other,
-    is_waiting, job, moment_of, named, reply, request, stopped_of, turn, why, work
+    is_waiting, job, moment_of, named, newer, reply, request, stands_in, stopped_of, turn, why, work
 from Rattle.job_retry.types use
     AllFailed, Begun, Broken, Cause, Failed, Fault, Job, Kind, Leave, Loss, Lost, Machine, Silence,
-    Moment, NoCause, OfJob, Outage, Queued, Reply, Run, Said, Session, Silent, Start, Stop, Stopped,
-    Theirs, Turn, Unanswered, Untouched, Word, Work
-from Rattle.row_rules.specs use Among
+    Moment, Newer, NoCause, OfJob, Outage, Queued, Reply, Run, Said, Session, Silent, StandsIn, Start,
+    Stop, Stopped, Theirs, Turn, Unanswered, Untouched, Word, Work
+from Rattle.row_rules.specs use Among, Everywhere
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts, some_row_is_found
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
 from native.Bool use ltb, ltb-eq-true_iff
 from std.Bool use Bool, cond, false, false≢true, true
 from std.List use List, [], ◌∷◌
@@ -349,6 +350,40 @@ pub what_is_closed_starts_nothing : (ends : Ends) (it : Ended)
 what_is_closed_starts_nothing ends it is closed starts =
     let quiet = nobody_waits_for_a_closed_subject it.run is closed in
     absurd (false≢true (sym quiet ∙ (started_run_has_a_cause ends it starts).0))
+
+-- Only a later run of the same pull request, or of none, stands for it.
+pub what_stands_in_is_its_own : (it : Newer)
+    → newer it ≡ StandsIn
+    → (it.began_later ≡ true) × (it.same_repository ≡ true) × (it.same_event ≡ true)
+      × (it.of_another ≡ false)
+what_stands_in_is_its_own it is = grind_qf
+
+-- However many runs the other pull requests of a branch have, none stands for that of this one,
+pub others_replace_nothing : (rows : List Newer)
+    → Everywhere (λ (it : Newer). it.of_another) rows
+    → finds stands_in rows ≡ false
+others_replace_nothing rows all =
+    everywhere_leaves_none (λ (it : Newer). it.of_another) stands_in rows
+      (λ (it : Newer) (is : it.of_another ≡ true). grind_qf) all
+
+-- and it is started while its pull request is open.
+pub others_keep_none_from_it : (it : Run) (rows : List Newer)
+    → it.replaced ≡ finds stands_in rows
+    → Everywhere (λ (one : Newer). one.of_another) rows
+    → it.has_subject ≡ true
+    → it.subject_open ≡ true
+    → is_awaited it ≡ true
+others_keep_none_from_it it rows by all subject opened =
+    let last : it.replaced ≡ false = by ∙ others_replace_nothing rows all in
+    grind_qf
+
+-- The last run of all has none that stands for it, so of any number of runs one is left to start.
+pub the_last_one_is_not_replaced : (rows : List Newer)
+    → Everywhere (λ (it : Newer). cond it.began_later false true) rows
+    → finds stands_in rows ≡ false
+the_last_one_is_not_replaced rows all =
+    everywhere_leaves_none (λ (it : Newer). cond it.began_later false true) stands_in rows
+      (λ (it : Newer) (is : cond it.began_later false true ≡ true). grind_qf) all
 
 -- Nor does an older run ever cancel the one that stands for it.
 pub what_is_replaced_starts_nothing : (ends : Ends) (it : Ended)

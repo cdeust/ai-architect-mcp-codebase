@@ -5,11 +5,13 @@ the branch and the head it reads: it is waited for while the pull request of tha
 to Claude names its issue, or its pull request, and is waited for while that one is open. Any other run is waited for
 when it is of this repository's own commits: main, a release tag.
 
-A pull request is known by its branch and its head: another branch can be put on the same commit, and what becomes of
-its pull request says nothing of this one.
+Of a run, GitHub gives the branch and the head, and not always the number of the pull request. So a pull request is
+looked for by both: another branch can be put on the same commit, and what becomes of its pull request says nothing of
+this one.
 
-Where a workflow lets a newer run cancel the older one of the same branch, the older one is waited for no more. Started
-again, it would cancel the newer one, which stands for both.
+Where a workflow lets a newer run cancel the older one, the older one is waited for no more. Started again, it would
+cancel the newer one, which stands for both. A branch can have a pull request into each base, and the runs of one never
+cancel those of another: where GitHub gives the numbers, they tell the two apart.
 
 Sources: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 https://docs.github.com/en/rest/issues/issues#get-an-issue
@@ -26,6 +28,7 @@ from urllib.parse import quote
 
 import ci_review_runs as reviews
 from ci_decisions import decide
+from ci_merge_result import ran_on
 from ci_review_runs import Gh, Record, rows
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
@@ -34,8 +37,8 @@ PULL_REQUEST = "pull_request"
 # pull request, which GitHub counts together.
 REQUESTS = "claude.yml"
 ASKED = re.compile(r"Claude Code for #(\d+)")
-# How a workflow says that a newer run cancels the older one of the same branch, for every event or for a pull request
-# alone. test_ci_job_retry.py holds the workflows to these.
+# How a workflow says that a newer run cancels the older one of the same branch or pull request, for every event or for
+# a pull request alone. test_ci_job_retry.py holds the workflows to these.
 CANCELS = re.compile(r"^  cancel-in-progress: (.+)$", re.MULTILINE)
 CANCELLED = {"true": True, "${{ github.event_name == 'pull_request' }}": False}
 
@@ -73,20 +76,29 @@ def subject_of(gh: Gh, repo: str, run: Record) -> Callable[[], bool] | None:
 
 
 def replaced(gh: Gh, repo: str, run: Record) -> bool:
-    """True when a newer run stands for this one: the workflow lets it cancel the older one of the same branch."""
+    """True when a newer run stands for this one: the workflow lets it cancel this one."""
     path, on_pull = WORKFLOWS / str(run.get("path")).rpartition("/")[2], run.get("event") == PULL_REQUEST
     says = CANCELS.search(path.read_text(encoding="utf-8")) if path.is_file() else None
     if says is None or says[1] == "false" or not (on_pull or CANCELLED[says[1]]):
         return False
     since = f"branch={quote(str(run.get('head_branch')), safe='')}&created=%3E%3D{run.get('created_at')}"
     query = f"repos/{repo}/actions/workflows/{path.name}/runs?{since}&per_page={reviews.PER_PAGE}"
-    jq = ".workflow_runs[] | {id, event, head_repository: .head_repository.full_name}"
-    return any(
-        newer["id"] > run["id"]
-        and newer["head_repository"] == run.get("head_repository")
-        and (newer["event"] == PULL_REQUEST) == on_pull
-        for newer in rows(gh([query, "--paginate", "--jq", jq]))
-    )
+    jq = ".workflow_runs[] | {id, event, head_repository: .head_repository.full_name, referenced_workflows}"
+    ours = ran_on(run, repo)
+
+    def stands_in(other: Record) -> bool:
+        theirs = ran_on(other, repo)
+        place = decide(
+            "job_retry",
+            "newer",
+            began_later=other["id"] > run["id"],
+            same_repository=other["head_repository"] == run.get("head_repository"),
+            same_event=(other["event"] == PULL_REQUEST) == on_pull,
+            of_another=None not in (ours, theirs) and ours[0] != theirs[0],
+        )
+        return place == "stands_in"
+
+    return any(map(stands_in, rows(gh([query, "--paginate", "--jq", jq]))))
 
 
 def awaited(gh: Gh, repo: str, run: Record) -> bool:
