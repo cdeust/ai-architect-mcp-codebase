@@ -24,7 +24,46 @@ Stage 2 takes one finalized stage-1 artifact and produces a **human-acknowledged
 
 ## 3. State machine
 
-The drawing and the table below are the first design. §12.1 and §12.2 changed them: `finalize_verification` is illegal from `open` and needs one question and its answer, and `start_verification` opens an aborted session again. No session expires. `can_transition` in `src/verification_core.rs` holds the rules in force.
+A session has exactly one state at any time, and only a tool call changes it. No session expires. `can_transition` in `src/verification_core.rs` holds these rules; `the_moves_of_the_specification_are_those_of_can_transition` compares it with the table below.
+
+```
+(no session) ── start_verification ──▶ open
+                                         │ agent_question
+                                         ▼
+                   ┌───────────▶ waiting_for_user
+    agent_question │                     │ user_answer
+                   │                     ▼
+                   └─────────── waiting_for_agent
+                                         │ finalize_verification
+                                         ▼
+                                     finalized
+
+open, waiting_for_user, waiting_for_agent ── abort_verification ──▶ aborted
+aborted ── start_verification ──▶ open
+```
+
+`agent_question` and `user_answer` are the two kinds of turn that `append_clarification` takes. Every call that is not in this table is rejected:
+
+| From | Call | To |
+| --- | --- | --- |
+| (no session) | `start_verification` | `open` |
+| `open` | `agent_question` | `waiting_for_user` |
+| `open` | `abort_verification` | `aborted` |
+| `waiting_for_user` | `user_answer` | `waiting_for_agent` |
+| `waiting_for_user` | `abort_verification` | `aborted` |
+| `waiting_for_agent` | `agent_question` | `waiting_for_user` |
+| `waiting_for_agent` | `finalize_verification` | `finalized` |
+| `waiting_for_agent` | `abort_verification` | `aborted` |
+| `aborted` | `start_verification` | `open` |
+
+- **Turns alternate.** Two questions in a row are rejected, and so are two answers in a row.
+- **A session is finalized after one question and its answer, at least** (§12.2). `finalize_verification` is rejected from `open`, and while a question waits for its answer.
+- **`finalized` is the end.** `aborted` takes one call, `start_verification`, which opens a new session in its place (§12.1).
+
+<details>
+<summary>History: the first design, before §12.1 and §12.2 changed it</summary>
+
+It let a session be finalized from `open`, without a question, and gave no way back from `aborted`. It also spoke of a state `expired`, which the code does not have.
 
 A session has exactly one state at any time. Transitions are triggered by tool calls or, for `expired`, by wall-clock time. `finalized` and `aborted` are terminal.
 
@@ -65,6 +104,8 @@ A session has exactly one state at any time. Transitions are triggered by tool c
 
 **Note on `open → finalized`:** legal. A finding may be self-evident; the agent may finalize without asking anything. The verified artifact will record `turns: []` and `verified_kind` containing only `schema` (see §4).
 
+</details>
+
 ---
 
 ## 4. Q1 — What "verified" means here
@@ -74,7 +115,7 @@ Stage 2 uses a composite definition with three independent boolean flags, each b
 | Flag                  | Operational procedure                                                                                                                                                                                                                                         | Who decides  |
 |-----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
 | `schema_ok`           | The stage-1 refined artifact exists on disk, parses as `RefinedArtifact` (stage-1.md §4.2), and the preconditions of stage-1.md §5.1 all hold. Checked by the Rust tool at `start_verification` time.                                                         | Rust tool    |
-| `completeness_ok`     | A checklist of stage-2-required fields is satisfied. At v1 the checklist is: `extracted.relevance_category` non-empty AND `refined_prompt.text` non-empty AND (either the finding has `description` OR the session has at least one `user_answer` turn). Checked by the Rust tool at `finalize_verification` time against the transcript. | Rust tool    |
+| `completeness_ok`     | (§12.2 replaced this checklist by one question and its answer.) A checklist of stage-2-required fields is satisfied. At v1 the checklist is: `extracted.relevance_category` non-empty AND `refined_prompt.text` non-empty AND (either the finding has `description` OR the session has at least one `user_answer` turn). Checked by the Rust tool at `finalize_verification` time against the transcript. | Rust tool    |
 | `user_acknowledged`   | The user has explicitly signalled readiness via the `finalize_verification` tool call (§6). No LLM inference, no magic phrase in answers. The tool call itself is the signal.                                                                                 | Human (via agent) |
 
 **Stage 3's contract with stage 2.** Given a finalized `stage-2.verified.json`:
