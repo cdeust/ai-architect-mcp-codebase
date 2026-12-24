@@ -8,7 +8,9 @@ use std::path::Path;
 
 mod ast;
 mod edges;
+mod node_columns;
 mod nodes;
+mod public_api;
 
 // ---------------------------------------------------------------------------
 // Directory and File node insertion

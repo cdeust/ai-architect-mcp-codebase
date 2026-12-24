@@ -372,7 +372,7 @@ fn test_public_api_scope_filters_dependency_symbols_only() {
     let _ = std::fs::remove_dir_all(&graph_path);
 }
 
-/// Root cause 1 (fix/lsp-receiver-calls): `indexer::persist::nodes` used to
+/// Root cause 1 (fix/lsp-receiver-calls): `indexer::persist::node_columns` used to
 /// hardcode `CallSite.col` to `"0"` for every call site, regardless of where
 /// the call actually sat on its line — `lsp_resolve` then queried
 /// `textDocument/definition` at column 0 on every request, landing on
