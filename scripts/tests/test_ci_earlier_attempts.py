@@ -147,8 +147,11 @@ class WhatAnAttemptSays(Played):
                 api.pulls[1] = t.merged(number=8, merge_commit_sha=THEIRS, head=t.head_of("decoy"))
                 self.assertEqual(self.ends(t.pipeline(5), api, number=2)[0], ("7", t.MERGED, "true"))
                 self.assertEqual(api.merges, [7])
+                # Nor is it that of a later attempt which says nothing of it.
+                api.spans, api.notes = [SPAN] * 2, {1: LINES.findall(said), 2: []}
+                self.assertEqual(self.ends(t.pipeline(5), api, number=3)[0][0], "7")
                 # What one attempt was refused, another one may have merged.
-                api.spans, api.notes = [SPAN] * 2, {1: LINES.findall(said), 2: LINES.findall(t.ASKED.format(8))}
+                api.notes[2] = LINES.findall(t.ASKED.format(8))
                 self.assertEqual(self.ends(t.pipeline(5), api, number=3)[0], ("8", THEIRS, "true"))
 
     def test_the_merge_that_it_named_is_its_own_whatever_else_there_is(self):
