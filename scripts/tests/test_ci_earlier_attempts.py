@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_ci_review_wakes_resolver as t  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_github import PostMergeError, Unanswered  # noqa: E402
+from ci_steps import Held  # noqa: E402
 
 THREE, THEIRS, LATE = "1" * 40, "e" * 40, "2026-12-24T10:00:20Z"
 SPAN = ("2026-12-24T10:00:12Z", "2026-12-24T10:00:25Z")
@@ -250,6 +251,61 @@ class WhatAJobMergedMeanwhile(Played):
         ):
             with self.subTest(name):
                 self.assertEqual(self.ends(waker, self.github(*pulls), number=2)[0], ("3", THEIRS, "true"))
+
+
+class WhatIsOlderThanTheEvent(Played):
+    """The event says that a run ended, at this attempt. GitHub can still give that run as it was before."""
+
+    def asked_twice(self, waker, now):
+        """The run that woke the resolver as GitHub gives it, first as it ended, then so."""
+        api, path = Github([waker]), f"/repos/{t.REPO}/actions/runs/{waker['id']}"
+        t.ReviewWakesResolverTests.reads(self, api, path, [waker, {**waker, **now}])
+        return api
+
+    def test_an_answer_that_is_older_than_the_event_is_none(self):
+        started = {"status": "in_progress", "conclusion": None}
+        for attempt, now in (
+            (1, started),
+            (1, {"status": "queued", "conclusion": None}),
+            (2, started),
+            (2, {**started, "run_attempt": 1}),
+            (2, {"run_attempt": 1, "conclusion": "failure"}),
+        ):
+            ended = t.pipeline(5, run_attempt=attempt)
+            said = f"GitHub GET /repos/{t.REPO}/actions/runs/5: the run as it was before it ended"
+            for name, api in (
+                ("from the first request on", Github([{**ended, **now}])),
+                ("once it is judged", self.asked_twice(ended, now)),
+            ):
+                with self.subTest(name, attempt=attempt, now=now):
+                    error, out = self.ends(ended, api)
+                    self.assertEqual((type(error), str(error), api.merges, out), (Unanswered, said, [], ""))
+
+    def test_a_later_attempt_is_waited_for(self):
+        ended = t.pipeline(5)
+        for now, said in (
+            ({"run_attempt": 2, "status": "in_progress", "conclusion": None}, t.STILL_RUNS),
+            ({"run_attempt": 2, "conclusion": "failure"}, t.LAST_FAILED),
+        ):
+            with self.subTest(now):
+                error, _ = self.ends(ended, Github([{**ended, **now}]))
+                self.assertEqual((type(error), str(error)[: len(said)]), (Held, said))
+
+    def test_another_run_that_goes_on_is_waited_for(self):
+        """The one that ended is not the last of the pull request."""
+        goes_on = t.pipeline(9, status="in_progress", conclusion=None)
+        error, _ = self.ends(t.pipeline(5), Github([t.pipeline(5), goes_on]))
+        self.assertEqual((type(error), str(error)[: len(t.STILL_RUNS)]), (Held, t.STILL_RUNS))
+
+    def test_the_run_as_it_ended_merges(self):
+        self.assertEqual(self.ends(t.pipeline(5), Github([t.pipeline(5)]))[0], ("7", t.MERGED, "true"))
+
+    def test_an_event_without_its_attempt_is_refused(self):
+        for waker in (t.review(), t.pipeline(5)):
+            for attempt in (0, None, True, "1"):
+                with self.subTest(waker["name"], attempt=attempt):
+                    error, _ = self.ends({**waker, "run_attempt": attempt}, Github([t.pipeline(5)]))
+                    self.is_red(error, "invalid source run attempt")
 
 
 if __name__ == "__main__":

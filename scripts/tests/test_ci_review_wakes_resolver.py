@@ -856,7 +856,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         row = {"number": 7, "merged_at": "2026-12-24T10:00:05Z" if merged and listed else None, "head": head_of()}
         reads = mock.patch.multiple(
             ci_resolver,
-            _woken_by=lambda *_: ci_resolver.Woken((HEAD,), lambda _: True, woken_by_review),
+            _woken_by=lambda event, repository, api: ci_resolver.Woken((HEAD,), lambda _: True, woken_by_review, api),
             _pull_requests=lambda *_: [row],
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (pipeline(), True),

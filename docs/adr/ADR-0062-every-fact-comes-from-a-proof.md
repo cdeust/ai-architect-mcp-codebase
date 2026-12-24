@@ -146,7 +146,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    Pipeline, its reviews, its threads and `main` as they are then. It asks two things of its earlier attempts:
+    Pipeline, its reviews, its threads and `main` as they are then. GitHub can still give the run that woke it as it
+    was before its end. That answer is older than the event, and to wait for the end that it promises would be to wait
+    for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
+    `scripts/ci_github.py`). A later attempt under way is waited for. It asks two things of its earlier attempts:
     which pull request each named, and when the job that merges ran in one that was cut. An attempt names the one
     that it merged as soon as GitHub confirms it, and the one that it asked for when nothing said what came of that.
     GitHub may still make that merge, after the job has ended, and it is

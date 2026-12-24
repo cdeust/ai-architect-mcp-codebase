@@ -165,12 +165,27 @@ class WhatTheEventDoesNotSayTests(Refused):
 
     def test_a_run_that_was_started_again_since_is_no_success(self):
         for now, said in (
-            ({"status": "in_progress", "conclusion": None}, "has not ended on this head"),
-            ({"conclusion": "failure"}, "did not succeed on this head"),
+            ({"run_attempt": 2, "status": "in_progress", "conclusion": None}, "has not ended on this head"),
+            ({"run_attempt": 2, "conclusion": "failure"}, "did not succeed on this head"),
         ):
             with self.subTest(now):
                 asked = answering("/actions/runs/5", now)
                 self.refused(f"the last Pipeline of this pull request {said}", held=True, request=asked)
+
+    def test_the_review_that_woke_the_run_is_waited_for_at_a_later_attempt_alone(self):
+        """GitHub can give a run for a while as it was before the event that says that it ended, and that event is spent."""
+        goes_on = {"status": "in_progress", "conclusion": None}
+        for ended, now, waits in ((1, 1, False), (2, 1, False), (2, 2, False), (1, 2, True)):
+            commits = Commits(brings=played.brought(CODE))
+            event = {"repository": {"full_name": played.REPO}, "workflow_run": {**played.review(commits), "run_attempt": ended}}
+            asked = answering(f"/actions/runs/{played.REVIEW}", {**goes_on, "run_attempt": now})
+            with self.subTest(ended=ended, now=now), mock.patch.object(GITHUB, "request", asked), commits.served():
+                with self.assertRaises(PostMergeError) as caught:
+                    played.ci_resolver.resolve(event, played.REPO, GITHUB(commits), played.FIRST)
+                path = f"/repos/{played.REPO}/actions/runs/{played.REVIEW}"
+                said = f"GitHub GET {path}: the run as it was before it ended"
+                said = "merge held: a Claude review of this head has not ended" if waits else said
+                self.assertEqual((type(caught.exception), str(caught.exception)), (Held if waits else Unanswered, said))
 
     def test_the_jobs_are_those_of_this_run_and_the_last_of_each_name(self):
         records = GITHUB.records
