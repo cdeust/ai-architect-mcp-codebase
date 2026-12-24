@@ -290,7 +290,8 @@ def main() -> int:
         f"  HELLO frame:         {human(len(hello_zstd))}\n"
         f"  CODEBOOK frame:      {human(len(cb_zstd))}\n"
         f"  encoded payload:     {human(len(enc_zstd))}\n"
-        f"  ZERA cold total:     {human(wire_total_cold)}  ({ratio_raw:.1f}× vs raw JSON, {ratio_zstd:.2f}× vs zstd-JSON)\n"
+        f"  ZERA cold total:     {human(wire_total_cold)}  "
+        f"({ratio_raw:.1f}× vs raw JSON, {ratio_zstd:.2f}× vs zstd-JSON)\n"
         f"  ZERA warm total:     {human(wire_total_warm)} (codebook cached)\n"
         f"\n"
         f"SERVER-AMORTIZED (hidden from user):\n"
@@ -308,8 +309,7 @@ def main() -> int:
         f"\n"
         f"USER-FACING WAIT (warm session, codebook cached):\n"
         f"  net + decode:                  {human_ms(user_wait_warm_ms)}\n"
-        f"\n"
-        f"VERDICT (cold ≤ {target_ms} ms target): {verdict}\n"
+        f"\nVERDICT (cold ≤ {target_ms} ms target): {verdict}\n"
         f"\n"
         f"report:                {out_dir / 'codebook.html'}"
     )
@@ -448,7 +448,7 @@ exactly what a fresh client would experience on first connect to a
 server that already has its graph_id and codebook held in memory.
 </p>
 </body></html>
-"""
+"""  # noqa: E501  (the page's own lines)
     out.write_text(html, encoding="utf-8")
 
 
