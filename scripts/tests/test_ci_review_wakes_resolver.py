@@ -418,7 +418,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 other = merged(number=3, base="release/1", merge_commit_sha="e" * 40, under=[MERGED], merged_at=at)
                 api = Github([pipeline(5)], [other, merged()])
                 api.spans = [("2026-12-24T10:00:00Z", "2026-12-24T10:00:05Z")]
-                self.assertEqual((self.resolved(review("gone"), api, number=2), api.merges), ("7", []))
+                # A review of an older head, so that none of the two is the one that the run came for.
+                self.assertEqual((self.resolved(review("gone", "2" * 40), api, number=2), api.merges), ("7", []))
 
     def test_it_looks_at_main_since_the_first_of_its_attempts(self):
         api = Github([pipeline(5)], [merged()])

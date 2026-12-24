@@ -231,7 +231,7 @@ class WorkflowTests(unittest.TestCase):
     def test_the_checkout_that_the_selection_reads_has_the_parents_of_the_tested_commit(self):
         jobs = yaml.safe_load((WORKFLOWS / "pipeline.yml").read_text())["jobs"]
         steps = jobs["contract"]["steps"]
-        self.assertEqual(steps[0]["with"], {"ref": "${{ github.sha }}", "fetch-depth": 2})
+        self.assertEqual(steps[0]["with"], {"ref": "${{ github.sha }}", "fetch-depth": 2, "persist-credentials": False})
         # It asks GitHub nothing, so its job has no other right than to read the files.
         self.assertEqual(jobs["contract"]["permissions"], {"contents": "read"})
 
