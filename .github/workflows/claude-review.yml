@@ -303,7 +303,11 @@ jobs:
         id: publish
         env:
           PARTS: ${{ needs.input.outputs.parts }}
+          # `success` only when the session of every part ended so, the last time it was started. A session that is run
+          # again and fails hands nothing over: without this, its approval of the attempt before would count.
+          SESSIONS: ${{ needs.review.result }}
           ANSWERS: ${{ runner.temp }}/model-answer
+          ATTEMPT: ${{ github.run_attempt }}
           RESULT: ${{ runner.temp }}/result.json
           # From the writer of the input, not from the reviewer: anything but a whole input, or the result of an
           # earlier review that cannot be read, is `block`.

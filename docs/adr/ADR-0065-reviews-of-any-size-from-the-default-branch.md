@@ -54,8 +54,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    needed, and ends with the step `Verdict approve` or `Verdict block`. It runs whatever became of
    the sessions. When one failed, got no machine or was cancelled, there is no verdict: the comment
    names the parts without an answer and the Blockers of the others, and the next review is given
-   those. The programs of the reviews
-   are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
+   those. GitHub tells this job how the sessions ended the last time they were started. A session
+   that is started again and fails hands nothing over, and its approval of the attempt before does
+   not count. The programs of the reviews are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
    no new file answers for a module that they load (ADR-0062, point 22).
 6. **The resolver reads that step, and no comment.** It takes only a run of the default branch's
    file whose title names the branch and the head of the pull request. The last review of a head
@@ -111,8 +112,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 13. **A result names the reviews it answers for, and no order of time stands in for that.** A
    run can be started again at any time, whole or one session of it. It then answers last, and
    still for the input it had. So a review is one attempt of one run, and each attempt keeps its
-   own result. An attempt whose input was refused asked no session, so it keeps none: its result
-   would be taken for the one of the attempt before. A result names the reviews its input came
+   own result. An attempt whose input was refused asked no session, and one whose sessions all
+   failed got no answer. Neither keeps a result: it would be taken for the one of the attempt
+   before. A result names the reviews its input came
    from (`taken`), and those it said to be lost (`told`). The next review is given the Blockers
    of every result that no other one names, and its own result names them all. A Blocker leaves
    the list only when a session that was given it says why it is settled. The resolver asks the
@@ -188,7 +190,7 @@ below say the rest, on real histories:
 - A part that blocks without naming why sends the next review back to the whole. The
   Blocker of another part does not hide it.
 - A part without an answer gives no verdict, and nothing merges. A session started again that ends
-  without one is such a part, whatever its first attempt answered.
+  without one, or that fails, is such a part, whatever its first attempt answered.
   What the other parts found is not lost: the next review reads everything again, and is given
   each Blocker that a valid answer named.
 - A Blocker of an earlier review stays open until the session that was given it says, with
@@ -328,6 +330,12 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   `claude[bot]`. The run of an older head could take the place of a newer one's among those that
   wait. The comment said nothing of a session that failed. And a pull request that took a terminal
   control character out of a file was refused for it, so nothing could ever clean `main`.
+- The fix of the first of those six opened two more, found the same day before any merge. An
+  automated security review named one: a session approved, was started again and lost its machine;
+  no file said so, and the approval of the attempt before gave `approve`. The last job is now told
+  how the sessions ended. The model of the histories, given a session that fails, played the other:
+  all the jobs of a run were started again and every session failed; the last job kept an empty
+  result for that attempt, which was read in place of the one before it, and its Blockers were lost.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 
@@ -345,6 +353,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
 | **R** A Blocker is lost because another part failed | The last job runs whatever became of the sessions, and keeps what the others found |
+| **S** An older approval passes for a session that failed since | GitHub says how the sessions ended the last time; anything but `success` for all gives no verdict |
 | **I** The diff makes the model leak a credential | No shell, no web, no read outside the checkout; an answer with the shape of a credential is withheld |
 | **D** A pull request uses up the subscription | Only the owner's collaborators, the app they ask and Dependabot start a review, once for a head; three times for a branch, but for one of Dependabot (ADR-0063) |
 | **E** A session writes to the repository | No session has a permission that writes; the job that posts has no model |
@@ -357,9 +366,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   change of mode, a script pushed over an image, an image made a script, 2,000 files left
   to read, 200 reviews without a result, a record that says something else than the
   scripts of today would show, and results that name each other in every way.
-- `test_ci_review_history.py`: every history of three attempts of any runs, 3,515 of them, and
-  60 of fifteen drawn at random, with six ends for a review, a last job run again and an input
-  that is refused. What the next review is given is held to an account kept apart, which reads
+- `test_ci_review_history.py`: every history of three attempts of any runs, 5,289 of them, and
+  60 of fifteen drawn at random, with six ends for a review, a session that fails, a last job run
+  again and an input that is refused. What the next review is given is held to an account kept apart, which reads
   no result, and so is the verdict of each attempt. The history of the last finding is played with the budget, git and the input.
 - `test_ci_review_every_line.py`: 576 files at two reviews, one for each combination of six
   kinds in the pull request (absent, two images, an image that is a program, a script with a
