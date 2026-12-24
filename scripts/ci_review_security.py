@@ -38,6 +38,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
+from ci_github import SILENCE, silent
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / ".github/claude-security-review/findings.schema.json"
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
@@ -381,6 +383,8 @@ def post_one(body: str) -> int:
         )
     if done.returncode != 0:
         summary("The findings could not be posted (gh exited with %d)." % done.returncode)
+        if silent(done.stderr):
+            print(SILENCE)
         return 3
     return 0
 

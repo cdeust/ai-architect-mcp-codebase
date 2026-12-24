@@ -31,12 +31,13 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 class Failed(Exception):
-    """gh or git failed; only the program and its exit code are kept."""
+    """gh or git failed; only the program, its exit code and whether GitHub `answered` are kept."""
 
-    def __init__(self, program: str, code: int) -> None:
+    def __init__(self, program: str, code: int, answered: bool = False) -> None:
         super().__init__(program, code)
         self.program = program
         self.code = code
+        self.answered = answered
 
 
 class Change(NamedTuple):

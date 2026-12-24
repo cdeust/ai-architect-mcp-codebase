@@ -263,7 +263,9 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 - **A budget, a later review and earlier Blockers**, which architect-os does not have. The
   last review keeps its result as an artifact for 90 days, the most GitHub allows a public
   repository. Without it, the next review reads the whole pull request again, and blocks.
-- **No automatic retry of a session that failed.** It is started again by hand, alone.
+- **A session that failed is started again by itself when the model did not answer**, or when GitHub lost its machine
+  (ADR-0061, point 8). In architect-os the wait is written on the head of the pull request; here the comment of the review
+  says that a part has no answer, with the link of the run. For another reason it is started again by hand, alone.
 
 ### What was not chosen
 

@@ -40,6 +40,7 @@ ENDS = {
     "scripts/ci_review_publish.py": ({}, 2, "usage: ci_review_publish.py post"),
     "scripts/ci_review_security.py": ({}, 2, "usage: ci_review_security.py render | post"),
     "scripts/ci_job_retry.py": ({}, 1, "KeyError: 'GH_REPO'"),
+    "scripts/ci_session_failure.py": ({}, 0, "::notice title=Claude session failure::UNAVAILABLE"),
     "scripts/ci_tested_binary.py": ({}, 1, "exit status 128"),
 }
 ARGUMENTS = {"scripts/ci_platforms.py": ["."], "scripts/ci_tested_binary.py": ["ubuntu-latest", "binary"]}

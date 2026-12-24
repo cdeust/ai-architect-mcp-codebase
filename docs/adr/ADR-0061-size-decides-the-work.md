@@ -197,8 +197,8 @@ pins to that of `Cargo.lock`.
    there is none, the release builds. Installed launchers check that `release.yml` attested the binary from the tag;
    that does not change. Linux on ARM is always built: the Pipeline has no such machine.
 7. **Fuzz builds without the C++** and its limit goes from 60 to 45 minutes.
-8. **A job that GitHub gave no machine is started again** (`job-retry.yml`). From 16 to 23 December, 16 runs were red
-   for this cause alone. GitHub cancels the job after 15 to 31 minutes in the queue and concludes `failure`. The program
+8. **A job that got no machine or no answer is started again** (`job-retry.yml`). From 16 to 23 December, 16 runs were
+   red for want of a machine alone. GitHub cancels the job after 15 to 31 minutes in the queue and concludes `failure`. The program
    reads the annotation of the job, and starts it and the jobs that depend on it as soon as the run ends: on `main`, on
    a tag, on the head of an open pull request. Several start together when nothing else is wrong with the run; beside a
    job that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's
@@ -207,9 +207,26 @@ pins to that of `Cargo.lock`.
    that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. The
    beginning of a step's name does not tell it: any check may have a step named `Require …` (review of pull request 518
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
-   the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of each workflow that
-   asks for such a machine, and by the hour for an event that got lost. What it reads does not grow: a run is looked
-   into once for each attempt.
+   the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
+   workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
+   looked into when it ended and when its wait ends.
+
+   Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
+   job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of
+   `architect-os`).
+   - *GitHub lost the job.* Its machine went away in the middle of a step, or its first step that failed is one that only
+     asks for something: a checkout, an artifact, a signature, the image of an action. Seven jobs ended so. The step that
+     fails is a fact that GitHub gives, and the names come from the workflow files, so there is no list to keep. A step
+     that judges the change and fails first makes the failure that of the change, whatever fails after it. The first loss
+     starts again at once; in a run that was started again already it waits.
+   - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
+     Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word: `scripts/ci_session_failure.py` reads it from the trace of a
+     session, and a program writes it when GitHub was silent (`scripts/ci_github.py`). A refusal, which a wait does not
+     change, writes none. The word counts on `main` alone, since a job of a pull request is what its author wrote.
+
+   A run that waits starts again once it has waited as long as it lasts already. The wait doubles, so a limit of any
+   length is met without a number for it. A review runs on `main` and names a head: it is started again only while that
+   head is the one of an open pull request.
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).

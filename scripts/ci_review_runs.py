@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any
 
 import ci_review_decisions as decisions
+from ci_github import Unanswered, silent
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -91,13 +92,15 @@ class RunsError(ValueError):
 
 
 def gh_api(args: list[str]) -> str:
-    done = subprocess.run(
-        ["gh", "api", *args],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=GH_TIMEOUT_SECONDS,
-    )
+    command = ["gh", "api", *args]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, check=True, timeout=GH_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise Unanswered("gh was silent") from None
+    except subprocess.CalledProcessError as refused:
+        if silent(refused.stderr):
+            raise Unanswered(f"gh exited {refused.returncode}") from None
+        raise
     return done.stdout
 
 

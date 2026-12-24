@@ -138,11 +138,11 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -123,3 +123,3 @@ pub fn again(it: Evidence) -> Request
+@@ -163,3 +163,3 @@
      }
--    if it.several_stopped && !it.some_broken {
-+    if it.several_stopped {
-         Request::AllFailed
+-    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
++    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+ }
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome

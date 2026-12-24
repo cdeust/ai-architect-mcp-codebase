@@ -44,6 +44,7 @@ JUDGES = (
     "scripts/ci_rattle.sh",
     "scripts/ci_resolver",
     "scripts/ci_review_",
+    "scripts/ci_session_failure",
     "scripts/ci_start",
     "scripts/ci_steps",
     "scripts/decisions/",
