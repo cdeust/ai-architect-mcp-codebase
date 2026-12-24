@@ -872,7 +872,8 @@ jobs:
           Source: tasks/package-release-tags.md; git-scm.com/docs/git-push (--atomic).
           Concurrent overlap is retried only after the pending set strictly shrinks.
           What a command of git writes of its errors is printed when it stopped the job, and the line of a silence with
-          it: the next attempt finds the tags that this one pushed.
+          it: the next attempt finds the tags that this one pushed. A push that was refused is said, whatever became of
+          the question after it.
           """
 
           import json
@@ -883,9 +884,11 @@ jobs:
           from pathlib import Path
 
 
-          # How a command that asks GitHub is started (scripts/ci_silence.py).
-          SILENCE = Path(os.environ["RUNNER_TEMP"]) / "silence"
-          ASKS = (sys.executable, "-I", str(SILENCE / "ci_start.py"), str(SILENCE / "ci_silence.py"))
+          # How a command that asks GitHub is started (scripts/ci_silence.py), and the line that it writes after a silence.
+          PROGRAM = Path(os.environ["RUNNER_TEMP"]) / "silence"
+          ASKS = (sys.executable, "-I", str(PROGRAM / "ci_start.py"), str(PROGRAM / "ci_silence.py"))
+          sys.path.insert(0, str(PROGRAM))
+          from ci_github import SILENCE
 
 
           def git(*args, check=True, start=()):
@@ -948,6 +951,22 @@ jobs:
                       )
 
 
+          def both(*errors):
+              """What two commands wrote of their errors, with the line of a silence only when neither was refused."""
+              said = "".join(text.replace(SILENCE + "\n", "") for text in errors)
+              return said + SILENCE if all(SILENCE in text.splitlines() for text in errors) else said
+
+
+          def recorded(tags, result):
+              """The tags that the server has after a push that failed. When it does not say, the push failed for good."""
+              try:
+                  return remote_existing(tags)
+              except subprocess.CalledProcessError as asked:
+                  raise subprocess.CalledProcessError(
+                      result.returncode, result.args, stderr=both(result.stderr, asked.stderr)
+                  )
+
+
           def publish(tags, sha):
               existing = remote_existing(tags)
               pending = set(tags) - existing
@@ -957,7 +976,7 @@ jobs:
                   result = git("push", "--atomic", "origin", *refs, check=False, start=ASKS)
                   if result.returncode == 0:
                       return sorted(pending), sorted(existing)
-                  remaining = pending - remote_existing(sorted(pending))
+                  remaining = pending - recorded(sorted(pending), result)
                   if not remaining < pending:
                       raise subprocess.CalledProcessError(
                           result.returncode, result.args, stderr=result.stderr
