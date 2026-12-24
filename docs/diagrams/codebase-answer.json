@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "about": "What the picture of an index and of an answer says in words. scripts/codebase_diagrams.py takes each {name} from the fact of that name, the languages and the tools from src/, and refuses a claim whose code or test is gone, and a server that names one of `never`.",
+  "kicker": "AI-ARCHITECT-MCP-CODEBASE · HOW IT WORKS",
+  "title": "From a repository to an answer",
+  "lead": "Your assistant asks, and the server answers from a map of the code: the graph. One call, analyze_codebase, draws that map, without a language model.",
+  "facts": {
+    "max_file": { "path": "src/parser/mod.rs", "after": "pub const MAX_PARSE_BYTES: u64 = ", "unit": "MiB" },
+    "max_time": { "path": "src/parser/mod.rs", "after": "pub(crate) const PARSE_TIMEOUT_MICROS: u64 = ", "unit": "microseconds" },
+    "callers": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "impact[\"callers_total\"], ", "unit": "count" },
+    "production": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"production\": ", "unit": "count" },
+    "test": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"test\": ", "unit": "count" },
+    "bench": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"bench\": ", "unit": "count" },
+    "example": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"example\": ", "unit": "count" }
+  },
+  "never": ["TcpStream", "TcpListener", "UdpSocket", "reqwest", "ureq", "hyper"],
+  "tools": {
+    "health_check": "Is the server up, and which list of tools is on?",
+    "analyze_codebase": "Build the graph of a repository.",
+    "search_codebase": "Find a symbol or a document from words.",
+    "get_context": "Show one symbol with all it is linked to.",
+    "get_symbol": "Look a symbol up by its exact name.",
+    "get_impact": "Who depends on this symbol?",
+    "query_graph": "Ask the graph a question of your own. It can only read.",
+    "detect_changes": "What does this change touch?"
+  },
+  "cards": [
+    {
+      "id": "files",
+      "tag": "Index",
+      "title": "Find the files",
+      "says": "The server walks the folders of your repository. It passes over .git, installed packages and build results, and says so for each folder.",
+      "colour": "isolated",
+      "terms": [["Too big", "A file over {max_file} is not read as code. The answer names it."]],
+      "holds": [
+        {
+          "claim": "A file at any depth is found, and a link out of the repository is not followed.",
+          "code": { "path": "src/indexer/walk.rs", "symbol": "fn collect_source_files" },
+          "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn a_file_at_any_depth_is_collected" }
+        },
+        {
+          "claim": "Each folder that is passed over is recorded with the reason.",
+          "code": { "path": "src/indexer/walk/policy.rs", "symbol": "DEPENDENCY_DIR_NAMES" },
+          "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn every_built_in_prune_is_recorded_with_its_reason" }
+        },
+        {
+          "claim": "A file over {max_file} is recorded as skipped.",
+          "code": { "path": "src/parser/mod.rs", "symbol": "MAX_PARSE_BYTES" },
+          "test": { "path": "tests/coverage_honesty.rs", "symbol": "fn oversized_file_is_recorded_as_skipped" }
+        }
+      ]
+    },
+    {
+      "id": "parse",
+      "tag": "Parse",
+      "title": "Read each file as code",
+      "says": "tree-sitter, a parser, turns the text of a file into a tree: here a function, there a call. Your code is read, never run.",
+      "colour": "isolated",
+      "aside": "{languages} languages",
+      "shows": "languages",
+      "terms": [["Too slow", "A file that takes more than {max_time} is given up."]],
+      "holds": [
+        {
+          "claim": "Each of the {languages} languages has its grammar.",
+          "code": { "path": "src/parser/language.rs", "symbol": "enum Language" },
+          "test": { "path": "src/parser/spec/registry.rs", "symbol": "fn every_language_resolves_a_grammar" }
+        },
+        {
+          "claim": "The parse of a file stops after {max_time}.",
+          "code": { "path": "src/parser/mod.rs", "symbol": "PARSE_TIMEOUT_MICROS" },
+          "test": { "path": "src/parser/mod.rs", "symbol": "fn parse_cancels_when_the_deadline_has_already_passed" }
+        }
+      ]
+    },
+    {
+      "id": "graph",
+      "tag": "Graph",
+      "title": "Draw the map",
+      "says": "Each file, function, type and call becomes a point. A line says that a file holds a function, or that a function makes a call.",
+      "colour": "isolated",
+      "terms": [["Where", "In the folder you choose, on your disk. The server opens no network connection."]],
+      "holds": [
+        {
+          "claim": "The points and the lines of a small project are in the graph once it is indexed.",
+          "code": { "path": "src/graph_store/schema.rs", "symbol": "NODE_CALL_SITE" },
+          "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" }
+        },
+        {
+          "claim": "With --read-only-repo, a folder inside the repository is refused.",
+          "code": { "path": "src/runtime_policy.rs", "symbol": "fn check_output_outside_repo" },
+          "test": { "path": "src/runtime_policy.rs", "symbol": "fn read_only_repo_blocks_output_inside_repo_without_state_dir" }
+        },
+        {
+          "claim": "The code of the server names nothing that opens a network connection.",
+          "code": { "path": "scripts/diagram_answer.py", "symbol": "def _never" },
+          "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_opens_a_connection_is_refused" }
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "tag": "Links",
+      "title": "Join each call to its function",
+      "says": "A call only writes a name. The server looks for the function that has it.",
+      "colour": "isolated",
+      "terms": [
+        ["One fits", "The call is joined to it, with a mark for how sure the link is."],
+        ["Several fit", "An import, the same file or the same folder decides. If none does, the call is left open, and listed."]
+      ],
+      "holds": [
+        {
+          "claim": "When one function alone has the name, the call is joined to it.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve" },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn unique_candidate_resolves_without_evidence" }
+        },
+        {
+          "claim": "The better the evidence, the higher the mark of the link.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn confidence_for" },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn confidence_is_monotone_in_evidence_strength" }
+        },
+        {
+          "claim": "When several fit, one in the same file wins.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "SameFileUnique" },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn same_file_unique_resolves" }
+        },
+        {
+          "claim": "When several fit and nothing tells them apart, there is no link, and the answer says why.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "Ambiguous" },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn ambiguous_case_is_distinguishable_from_not_found" }
+        }
+      ]
+    },
+    {
+      "id": "search",
+      "tag": "Search",
+      "title": "Group the code and index its words",
+      "says": "Functions that call each other a lot form a group. The names of the symbols and the text of the documents go into a search index.",
+      "colour": "isolated",
+      "holds": [
+        {
+          "claim": "Code that is tightly linked falls in one group (the Louvain method).",
+          "code": { "path": "src/clustering/community_louvain.rs", "symbol": "fn louvain" },
+          "test": { "path": "src/clustering/community_tests.rs", "symbol": "fn test_louvain_two_cliques" }
+        },
+        {
+          "claim": "A search by words ranks what it finds, documents too.",
+          "code": { "path": "src/search/mod.rs", "symbol": "fn build_search_index" },
+          "test": { "path": "tests/stage3d_hybrid_search.rs", "symbol": "fn test_search_graph_finds_markdown_prose_via_file_content" }
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "tag": "Answer",
+      "title": "Answer a question",
+      "says": "The assistant calls a tool, and the server reads the graph. The full list has {full} tools. The short one, core, has these {core}:",
+      "colour": "accentInk",
+      "aside": "{core} of {full} tools",
+      "shows": "core_tools",
+      "holds": [
+        {
+          "claim": "The full list has {full} tools.",
+          "code": { "path": "src/server.rs", "symbol": "fn dispatch_tool" },
+          "test": { "path": "src/tool_profile.rs", "symbol": "fn full_profile_registers_exactly_all_tools" }
+        },
+        {
+          "claim": "The short list has {core} tools.",
+          "code": { "path": "src/tool_profile.rs", "symbol": "CORE_TOOL_NAMES" },
+          "test": { "path": "src/tool_profile.rs", "symbol": "fn core_profile_registers_exactly_the_core_tools" }
+        }
+      ]
+    },
+    {
+      "id": "example",
+      "tag": "Example",
+      "title": "One real answer",
+      "says": "A test asks get_impact who calls prod, a function of a small project. The answer names {callers} callers, each with the kind of code it is in:",
+      "colour": "accentInk",
+      "tally": [["Shipped code", "production"], ["Tests", "test"], ["Benchmarks", "bench"], ["Examples", "example"]],
+      "holds": [
+        {
+          "claim": "The {callers} callers of prod are named, and {production} of them is in the code that ships.",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "callers_by_context" },
+          "test": {
+            "path": "tests/code_context_stdio_354.rs",
+            "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production",
+            "quotes": ["a.impact_of(\"src/lib.rs::prod\")", "callers_production_total"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "tag": "Limits",
+      "title": "Say what the map does not show",
+      "says": "An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer says when it may lack some.",
+      "colour": "gap",
+      "terms": [
+        ["Open calls", "If an open call has the same name, the count is marked as a minimum."],
+        ["Old map", "If a file has changed since, the answer says that the graph is old."],
+        ["Not read", "query_graph lists each file that the graph does not cover."]
+      ],
+      "holds": [
+        {
+          "claim": "A count is a lower bound when an open call names the same function.",
+          "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" },
+          "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_flags_unresolved_callsite_naming_the_target_as_lower_bound" }
+        },
+        {
+          "claim": "The graph is called stale when a file it holds has changed.",
+          "code": { "path": "src/graph_freshness.rs", "symbol": "stale" },
+          "test": { "path": "src/graph_freshness_tests.rs", "symbol": "fn stale_when_a_manifested_file_changes_on_disk" }
+        },
+        {
+          "claim": "A file that the build does not reach is on the list of what is missed.",
+          "code": { "path": "src/indexing_handlers_missed.rs", "symbol": "missed" },
+          "test": { "path": "tests/analyze_coverage_stdio.rs", "symbol": "fn analyze_flags_a_kani_harness_outside_cargo_targets_in_missed" }
+        }
+      ]
+    }
+  ]
+}

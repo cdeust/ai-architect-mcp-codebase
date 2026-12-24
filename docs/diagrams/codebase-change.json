@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "about": "What the picture of a change says in words. scripts/codebase_diagrams.py reads the workflows of .github/workflows: each job stands in one list of `runs`, once. A job that is new, gone or renamed is refused by its name, and so is a workflow that lost the event of `starts`, and a job of `gate` that the last one no longer waits for.",
+  "kicker": "AI-ARCHITECT-MCP-CODEBASE · FROM A CHANGE TO A RELEASE",
+  "title": "How a change gets in",
+  "lead": "Every change is a pull request. Programs test it, prove its rules and merge it. A model reviews it, and can only read.",
+  "facts": {
+    "coverage": { "path": ".github/workflows/pipeline.yml", "after": "coverage.xml --min ", "unit": "count" },
+    "part": { "path": "scripts/ci_review_parts.py", "after": "PART_BYTES = ", "unit": "KiB" },
+    "server_tables": { "folder": "src/decisions", "files": "*.tsv" },
+    "ci_tables": { "folder": "scripts/decisions", "files": "*.tsv" }
+  },
+  "starts": {
+    "pipeline.yml": "pull_request",
+    "claude-review-request.yml": "pull_request",
+    "claude-review.yml": "workflow_run",
+    "claude-security-review.yml": "workflow_run",
+    "pipeline-after-merge.yml": "workflow_run",
+    "release.yml": "push"
+  },
+  "gate": { "workflow": "pipeline.yml", "job": "merge", "lists": ["tests", "proof"] },
+  "matrices": {
+    "systems": { "workflow": "pipeline-post-merge.yml", "job": "environment", "key": "os" },
+    "targets": { "workflow": "release.yml", "job": "build", "key": "target_tag" }
+  },
+  "names": {
+    "ubuntu-latest": "Linux",
+    "macos-latest": "macOS",
+    "windows-latest": "Windows",
+    "macos-aarch64": "macOS (Apple chip)",
+    "linux-x86_64": "Linux (Intel)",
+    "linux-aarch64": "Linux (Arm)",
+    "windows-x86_64": "Windows (Intel)"
+  },
+  "runs": {
+    "tests": [
+      { "name": "Contract", "says": "Reads ci.json, the file that names the commands to run.", "jobs": { "pipeline.yml": ["contract"] } },
+      { "name": "Unit tests", "says": "Every test of the server, shared among several machines. At least {coverage} % of the lines must run.", "jobs": { "pipeline.yml": ["unit-build", "unit-suite", "unit"] } },
+      { "name": "Checks of the texts", "says": "Tests the scripts, and compares the README and these pictures with the code.", "jobs": { "pipeline.yml": ["regression"] } },
+      { "name": "Real answers", "says": "Starts the finished server and scores its answers against labels written by hand.", "jobs": { "pipeline.yml": ["e2e"] } },
+      { "name": "Every system", "says": "Builds the server and starts it on {systems}.", "jobs": { "pipeline.yml": ["environment"] } },
+      { "name": "Installation", "says": "Installs the plugin as you would, on the same systems.", "jobs": { "pipeline.yml": ["install"] } }
+    ],
+    "proof": [
+      { "name": "Proof", "says": "Proves the programs and compares what they print with the tables. What main has proved is not proved twice.", "jobs": { "pipeline.yml": ["proof"], "rattle-proof.yml": ["proof"] } },
+      { "name": "All green", "says": "One job says that every test and the proof passed.", "jobs": { "pipeline.yml": ["merge"] } }
+    ],
+    "review": [
+      { "name": "Request", "says": "The pull request asks for a review, and gives the reviewer nothing to run.", "jobs": { "claude-review-request.yml": ["request"] } },
+      { "name": "Review", "says": "One session reads each part. A last job puts the answers together: approve or block.", "jobs": { "claude-review.yml": ["budget", "input", "review", "publish"] } },
+      { "name": "Security", "says": "A second review looks for security faults alone, and writes them on the pull request.", "jobs": { "claude-security-review.yml": ["budget", "input", "security-review", "publish"] } }
+    ],
+    "merge": [
+      { "name": "Resolver", "says": "Merges when the tests passed, the last review approves and no discussion is open.", "jobs": { "pipeline-after-merge.yml": ["pipeline"], "pipeline-post-merge.yml": ["resolve"] } },
+      { "name": "Issues", "says": "Closes the issues that the change answers.", "jobs": { "pipeline-post-merge.yml": ["close-issues"] } }
+    ],
+    "after": [
+      { "name": "Same tests", "says": "All of them again. The server is started on {systems}, whatever the change.", "jobs": { "pipeline-post-merge.yml": ["contract", "unit-build", "unit-suite", "unit", "regression", "e2e", "environment", "install"] } },
+      { "name": "Same proof", "says": "Of that commit, and of no other.", "jobs": { "pipeline-post-merge.yml": ["proof"] } },
+      { "name": "Version", "says": "If all is green and the version is new, main gets its tag.", "jobs": { "pipeline-post-merge.yml": ["admission", "tag"], "pipeline.yml": ["admission", "tag"] } }
+    ],
+    "release": [
+      { "name": "Programs", "says": "For {targets}. Each one is started before it is packed.", "jobs": { "release.yml": ["create_release", "build"] } },
+      { "name": "Contents", "says": "The list of all that the program is made of, and the package for Claude Desktop.", "jobs": { "release.yml": ["sbom", "package_mcpb"] } },
+      { "name": "Attestation", "says": "A signed line says which run built each file. It is checked before the release is public.", "jobs": { "release.yml": ["verify_staged_assets", "publish_verified_release"] } },
+      { "name": "Registry", "says": "Tells the MCP Registry, the public list of servers, about the version.", "jobs": { "release.yml": ["publish_registry"] } }
+    ],
+    "beside": [
+      { "name": "Signature", "says": "Every commit needs a line that says who stands for it.", "jobs": { "dco.yml": ["dco"] } },
+      { "name": "Known faults", "says": "Looks for new warnings about the libraries.", "jobs": { "supply-chain-audit.yml": ["audit"] } },
+      { "name": "Fuzzing", "says": "Throws random files at the parser.", "jobs": { "fuzz.yml": ["fuzz"] } },
+      { "name": "CodeQL", "says": "Searches the code for security faults.", "jobs": { "codeql.yml": ["analyze"] } },
+      { "name": "Scorecard", "says": "Measures how the repository protects itself.", "jobs": { "scorecard.yml": ["analysis"] } },
+      { "name": "Plugin list", "says": "Checks that the list of plugins names the last versions.", "jobs": { "marketplace-pins.yml": ["check-pins", "canonical-drift"] } },
+      { "name": "Proof record", "says": "Proves main and signs it, so that a pull request need not prove the same files.", "jobs": { "rattle-record.yml": ["proof", "sign"] } },
+      { "name": "Proof tools", "says": "Builds the compiler of the proofs from its sources.", "jobs": { "rattle-toolchain.yml": ["admit", "first", "second", "publish"] } },
+      { "name": "Build cache", "says": "Keeps what the tests compile, to save time.", "jobs": { "build-cache.yml": ["write"] } },
+      { "name": "Lost jobs", "says": "Starts again a job that GitHub lost.", "jobs": { "job-retry.yml": ["retry"] } },
+      { "name": "Windows", "says": "Builds and starts the server there.", "jobs": { "windows-build.yml": ["windows-build"] } },
+      { "name": "Claude", "says": "Answers when someone of the project calls it.", "jobs": { "claude.yml": ["claude"] } }
+    ]
+  },
+  "cards": [
+    {
+      "id": "tests",
+      "tag": "Tests",
+      "title": "A pull request starts the tests",
+      "says": "They run on machines of GitHub, on the change as it would be once merged. A change of documents alone is tried on Linux only.",
+      "colour": "github",
+      "shows": "tests",
+      "stops": "one of them fails.",
+      "holds": [
+        {
+          "claim": "At least {coverage} % of the lines run in the tests.",
+          "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Enforce the coverage floor" },
+          "test": { "path": "scripts/tests/test_ci_unit.py", "symbol": "def test_the_shards_together_run_every_test_once_and_the_report_reads_them_all" }
+        },
+        {
+          "claim": "A change of documents alone is tried on Linux only.",
+          "code": { "path": "scripts/ci_platforms.py", "symbol": "def select" },
+          "test": { "path": "scripts/tests/test_ci_platform_selection.py", "symbol": "def test_a_documentation_only_pull_request_runs_linux_alone" }
+        },
+        {
+          "claim": "The benchmark scores the server that was just built, on every set of answers.",
+          "code": { "path": "scripts/ci_e2e.sh", "symbol": "accuracy()" },
+          "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_the_benchmark_scores_the_binary_that_the_stage_built_on_every_corpus" }
+        },
+        {
+          "claim": "A test that fails blocks the merge, whatever the review says.",
+          "code": { "path": "scripts/ci_resolver.py", "symbol": "tested_run" },
+          "test": { "path": "scripts/tests/test_ci_review_required.py", "symbol": "def test_a_red_test_job_still_blocks_with_a_green_review" }
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "tag": "Proof",
+      "title": "The rules are proved",
+      "says": "The rules of the checks are tables: {server_tables} of the server, {ci_tables} of these workflows. A program prints each table, and Rattle, a language with proofs, proves the program.",
+      "colour": "ready",
+      "shows": "proof",
+      "stops": "a proof fails, or a table differs by one byte.",
+      "holds": [
+        {
+          "claim": "A table is taken only when its program is proved and prints it.",
+          "code": { "path": "scripts/ci_rattle.sh", "symbol": "compare_tables()" },
+          "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_proved_programs_that_print_their_tables_pass" }
+        },
+        {
+          "claim": "What main has proved is not proved twice.",
+          "code": { "path": "scripts/proof_record.py", "symbol": "proof_record" },
+          "test": { "path": "scripts/tests/test_proof_record.py", "symbol": "def test_what_a_run_of_main_proved_is_not_proved_again" }
+        },
+        {
+          "claim": "Any other answer stops the proof.",
+          "code": { "path": "scripts/ci_rattle.sh", "symbol": "refuse()" },
+          "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_every_other_answer_stops_the_proof" }
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "tag": "Review",
+      "title": "Claude reads the change, in parts",
+      "says": "The whole change is read, however long it is: it is cut in parts of {part}. The model can read files. It can run nothing and write nothing.",
+      "colour": "provider",
+      "shows": "review",
+      "stops": "the review finds a fault that must be fixed.",
+      "holds": [
+        {
+          "claim": "Each file of a long change is in exactly one part.",
+          "code": { "path": "scripts/ci_review_parts.py", "symbol": "PART_BYTES" },
+          "test": { "path": "scripts/tests/test_ci_review_parts.py", "symbol": "def test_twelve_hundred_files_are_each_in_one_part" }
+        },
+        {
+          "claim": "The reviewer is started with the tools that read, and no other.",
+          "code": { "path": ".github/workflows/claude-review.yml", "symbol": "--allowedTools \"Read,Grep,Glob\"" },
+          "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_the_reviewer_starts_only_restricted_to_reading" }
+        }
+      ]
+    },
+    {
+      "id": "merge",
+      "tag": "Merge",
+      "title": "A program merges",
+      "says": "No other program does. A change of the files that judge the others waits for the owner, who merges it by hand.",
+      "colour": "accentInk",
+      "shows": "merge",
+      "rows": [["Small updates", "A small update of a library, made by Dependabot, needs the tests but no review."]],
+      "stops": "a test or the review is missing for this very commit.",
+      "holds": [
+        {
+          "claim": "The last review of this very commit must approve.",
+          "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" },
+          "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_no_review_of_this_head_holds_the_merge" }
+        },
+        {
+          "claim": "A small update of a library, made by Dependabot, merges without a review.",
+          "code": { "path": "scripts/ci_merge_policy.py", "symbol": "def _is_low_risk" },
+          "test": { "path": "scripts/tests/test_ci_low_risk_tier.py", "symbol": "def test_a_low_risk_pr_merges_without_a_review" }
+        },
+        {
+          "claim": "One program merges, and no other.",
+          "code": { "path": "scripts/ci_resolver.py", "symbol": "def _merge" },
+          "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_no_other_program_merges_a_pull_request" }
+        },
+        {
+          "claim": "An open discussion holds the merge.",
+          "code": { "path": "scripts/ci_merge_policy.py", "symbol": "_no_open_thread" },
+          "test": { "path": "scripts/tests/test_ci_review_threads.py", "symbol": "def test_an_open_thread_of_a_person_with_a_role_holds_the_merge" }
+        },
+        {
+          "claim": "A change of a file that judges is the owner's.",
+          "code": { "path": "scripts/ci_judges.py", "symbol": "JUDGES" },
+          "test": { "path": "scripts/tests/test_ci_judges.py", "symbol": "def test_every_way_to_change_a_judge_is_the_owners" }
+        },
+        {
+          "claim": "The issues that the change answers are closed.",
+          "code": { "path": ".github/workflows/pipeline-post-merge.yml", "symbol": "close-issues" },
+          "test": { "path": "scripts/tests/test_ci_resolver_closes_issues.py", "symbol": "def test_each_open_linked_issue_is_closed_then_commented" }
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "tag": "main",
+      "title": "main is tested again",
+      "says": "Other changes may have come in meanwhile. So the tests and the proof run again, on the commit that main has now.",
+      "colour": "github",
+      "shows": "after",
+      "stops": "a job fails. main then gets no tag.",
+      "holds": [
+        {
+          "claim": "The merged commit is taken from main.",
+          "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" },
+          "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_the_merge_is_taken_from_main" }
+        },
+        {
+          "claim": "Nothing gets a tag that was not tested and proved.",
+          "code": { "path": "scripts/ci_admission.py", "symbol": "admission" },
+          "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_nothing_is_tagged_that_was_not_admitted" }
+        }
+      ]
+    },
+    {
+      "id": "release",
+      "tag": "Release",
+      "title": "A tag makes a release",
+      "says": "Each file is built or taken from the tests of that commit, then attested: you can check where it comes from before you run it.",
+      "colour": "ready",
+      "shows": "release",
+      "stops": "a file is missing or its attestation is wrong.",
+      "holds": [
+        {
+          "claim": "Each program is started before it is packed.",
+          "code": { "path": "scripts/smoke_binary.py", "symbol": "def answers" },
+          "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_release_and_windows_build_start_what_they_build" }
+        },
+        {
+          "claim": "The plugin checks the attestation before it installs a program.",
+          "code": { "path": "bin/ensure-binary.sh", "symbol": "verify_provenance()" },
+          "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_windows_checksum_and_provenance_remain_required" }
+        }
+      ]
+    }
+  ],
+  "closing": {
+    "title": "Beside the way of a change",
+    "says": "These jobs run on their own.",
+    "shows": "beside"
+  }
+}

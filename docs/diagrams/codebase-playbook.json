@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "about": "Which practices of the playbook this server serves for the people who use it. How this repository is run is another picture, codebase-change.svg. Each practice of figure 3 stands once in `playbook.practices`: with the cards that show it, or with the reason why it is not here. The names, the columns and the pages are those of the PDF named by its SHA-256, as cdeust/ai-architect-mcp-spec records them in docs/diagrams/spec-slice.json. scripts/codebase_diagrams.py refuses a card whose code or test is gone.",
+  "kicker": "AI-ARCHITECT-MCP-CODEBASE · IN THE PLAYBOOK",
+  "title": "What Codebase does of the playbook",
+  "lead": "Anthropic's playbook for work with AI names the practices of a team. These are the ones that this server helps with.",
+  "legend": [
+    ["ready", "In main, with a test that proves it."],
+    ["gap", "A part that is missing, and what it is."]
+  ],
+  "facts": {
+    "brief": { "path": "src/codebase_brief/schema.rs", "after": "DEFAULT_MAX_BYTES: usize = ", "unit": "KiB" }
+  },
+  "unsafe_check": { "path": "src/security_gates/coverage.rs", "constant": "UNSAFE_CHECKED_LANGUAGES", "gap": "unsafe" },
+  "skills": {
+    "understand-codebase": "Draws the map of a repository that you do not know.",
+    "impact-analysis": "Finds what a change touches.",
+    "validate-change-plan": "Compares each statement of a plan with the code."
+  },
+  "playbook": {
+    "title": "The AI-Native SDLC Playbook",
+    "figure": "figure 3, p. 9",
+    "pdf": "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf",
+    "sha256": "af28dce8b85a299b8d99712e84992edbeaeef8efff709534d9c5a96aee88b4cf",
+    "practices": [
+      { "title": "Capture intent", "column": "Plan", "page": 11, "outside": "Spec asks you what your request leaves open." },
+      { "title": "Requirements & design", "column": "Design", "page": 15, "cards": ["requirements"] },
+      { "title": "Plan mode", "column": "Build", "page": 19, "cards": ["plan"] },
+      { "title": "CLAUDE.md", "column": "Build", "page": 23, "outside": "It is your own file. The server does not write it." },
+      { "title": "Skills", "column": "Build", "page": 25, "cards": ["skills"] },
+      { "title": "Subagents", "column": "Build", "page": 27, "outside": "You define them. The reminder above reaches each of them." },
+      { "title": "Feedback loop", "column": "Test", "page": 31, "cards": ["feedback", "unsafe"] },
+      { "title": "Evals", "column": "Test", "page": 34, "outside": "They test prompts. This server calls no language model." },
+      { "title": "PR review", "column": "Deploy", "page": 37, "cards": ["review"] },
+      { "title": "Hooks", "column": "Deploy", "page": 40, "cards": ["hooks"] },
+      { "title": "CI/CD", "column": "Deploy", "page": 44, "outside": "architect-os builds, tests and merges your change." },
+      { "title": "Closing the loop", "column": "Maintain", "page": 48, "outside": "The server sees code only, not how it does in production." }
+    ]
+  },
+  "cards": [
+    {
+      "id": "requirements",
+      "tag": "Design",
+      "title": "Requirements and design",
+      "says": "Before anyone writes what to build, the server says what is there.",
+      "aside": "{page_requirements}",
+      "status": "ready",
+      "colour": "ready",
+      "rows": [
+        ["Brief", "A short account of the code for one request, of {brief} unless you ask for more. The same code gives the same brief."],
+        ["Names of a specification", "Each name it gives is looked up in the map. One that does not exist is reported."]
+      ],
+      "holds": [
+        {
+          "claim": "The same graph and the same request give the same brief.",
+          "code": { "path": "src/tool_schemas_brief.rs", "symbol": "build_codebase_brief" },
+          "test": { "path": "tests/codebase_brief_stdio.rs", "symbol": "fn build_codebase_brief_answers_deterministically_over_stdio" }
+        },
+        {
+          "claim": "A name in a specification that the code does not have is reported.",
+          "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "validate_prd_against_graph" },
+          "test": { "path": "tests/stage6_integration.rs", "symbol": "fn test_hallucinated_symbol_produces_critical_finding" }
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "tag": "Build",
+      "title": "Plan mode",
+      "says": "A plan names what it will change. The server says what that touches.",
+      "aside": "{page_plan}",
+      "status": "ready",
+      "colour": "ready",
+      "rows": [
+        ["Impact", "Give a function: get the code that calls it, imports it or uses it. The answer says when calls are left open."]
+      ],
+      "holds": [
+        {
+          "claim": "The impact of a function names the calls that stay open.",
+          "code": { "path": "src/tool_schemas_graph_core.rs", "symbol": "get_impact" },
+          "test": { "path": "tests/impact_outside_targets_stdio_318.rs", "symbol": "fn get_impact_points_at_outside_target_sites_even_with_resolved_callers" }
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "tag": "Build",
+      "title": "Skills",
+      "says": "A skill is a method that the agent opens when it needs it. The plugin brings these:",
+      "aside": "{page_skills}",
+      "status": "ready",
+      "colour": "ready",
+      "shows": "skills",
+      "holds": [
+        {
+          "claim": "The skills are the same in the plugin of Claude Code and in that of Codex.",
+          "code": { "path": "scripts/sync_portable_skills.py", "symbol": "SKILLS" },
+          "test": { "path": "tests/distribution_metadata.rs", "symbol": "fn generated_codex_skills_match_the_canonical_gemini_sources" }
+        }
+      ]
+    },
+    {
+      "id": "feedback",
+      "tag": "Test",
+      "title": "Feedback loop",
+      "says": "The agent checks its own change before a person reads it, as often as it wants.",
+      "aside": "{page_feedback}",
+      "status": "ready",
+      "colour": "ready",
+      "rows": [
+        ["Verdict", "Compares the map before and after the change: pass, simplify or block."],
+        ["Security", "Looks at each changed function: is it public, untested, near a login?"]
+      ],
+      "holds": [
+        {
+          "claim": "The same change gets the same verdict.",
+          "code": { "path": "src/tool_schemas_verify.rs", "symbol": "verify_codebase_changes" },
+          "test": { "path": "tests/codebase_verify_stdio.rs", "symbol": "fn verify_codebase_changes_answers_deterministically_over_stdio" }
+        },
+        {
+          "claim": "The verdict is pass, simplify or block, and a rule that is proved gives it.",
+          "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str", "quotes": ["\"pass\"", "\"simplify_recommended\"", "\"block\""] },
+          "test": { "path": "src/simplification/tests.rs", "symbol": "fn complex_nested_function_triggers_simplify_recommended" }
+        },
+        {
+          "claim": "A changed function that no test calls is flagged.",
+          "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "check_security_gates" },
+          "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s5_test_coverage_gap" }
+        }
+      ]
+    },
+    {
+      "id": "unsafe",
+      "tag": "Test",
+      "title": "Unsafe code, in every language",
+      "says": "Unsafe code is code that the compiler does not check. The server looks for it in {unsafe_checked} only. For another language, the answer says that it did not look.",
+      "aside": "{page_unsafe}",
+      "status": "gap",
+      "colour": "gap",
+      "holds": [
+        {
+          "claim": "The answer names the languages where unsafe code was not looked for.",
+          "code": { "path": "src/security_gates/coverage.rs", "symbol": "UNSAFE_CHECKED_LANGUAGES" },
+          "test": { "path": "tests/stage8_integration.rs", "symbol": "fn the_unsafe_check_states_the_languages_it_did_not_check" }
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "tag": "Deploy",
+      "title": "Review of a pull request",
+      "says": "A reviewer sees lines. The server says which functions they belong to, and who depends on them.",
+      "aside": "{page_review}",
+      "status": "ready",
+      "colour": "ready",
+      "rows": [
+        ["Changed lines", "Give a branch or a diff: get the functions it changes, what depends on them, and a score of the risk."]
+      ],
+      "holds": [
+        {
+          "claim": "A changed line is given to the function that holds it.",
+          "code": { "path": "src/tool_schemas_graph_analysis.rs", "symbol": "detect_changes" },
+          "test": { "path": "tests/detect_changes_methods_446.rs", "symbol": "fn modified_nested_symbols_are_reported_as_themselves_not_their_container" }
+        }
+      ]
+    },
+    {
+      "id": "hooks",
+      "tag": "Deploy",
+      "title": "Hooks",
+      "says": "A hook is a command that Claude Code runs by itself at a given moment.",
+      "aside": "{page_hooks}",
+      "status": "ready",
+      "colour": "ready",
+      "rows": [
+        ["Reminder", "When a session or a subagent starts, it is told that the map is there. It reminds. It blocks nothing."]
+      ],
+      "holds": [
+        {
+          "claim": "The reminder is given at the start of a session and of a subagent, and nowhere else.",
+          "code": { "path": "hooks/hooks.json", "symbol": "SubagentStart" },
+          "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_only_the_two_nudge_events_are_registered" }
+        }
+      ]
+    }
+  ],
+  "closing": {
+    "title": "Practices that are done elsewhere",
+    "says": "They are in the playbook too. This server leaves them to others.",
+    "shows": "outside"
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "about": "What the picture of the inside of the server says in words. scripts/codebase_diagrams.py reads the modules, the files, the tools and who uses whom from src/, and refuses a module that no group holds. No text here writes a number.",
+  "title": "What is inside the server?",
+  "lead": "The server is one program of {modules} modules, in {groups} groups. A request comes in at the top. The last line of a card names the cards it uses.",
+  "closing": "The table in docs/architecture.md gives one line to each module: what it does, the tools it answers and the modules it uses.",
+  "groups": [
+    {
+      "id": "door",
+      "name": "Door",
+      "title": "Talk to the assistant",
+      "says": "The assistant starts the program, writes one request per line and reads the answer the same way.",
+      "colour": "accentInk",
+      "shown": ["server", "tool_profile"],
+      "modules": {
+        "server": "takes each request and hands it to the tool it names",
+        "tool_profile": "the short list of tools and the full one",
+        "tool_schemas": "what each tool accepts, field by field",
+        "stdio_frame": "reads one request per line, and refuses one that is too long",
+        "mcp_prompts": "ready-made workflows that an assistant can ask for",
+        "cli": "the commands install, uninstall and hook-augment",
+        "host_install": "adds the server to the settings of an assistant and keeps what is there",
+        "hook_augment": "reminds an assistant of the graph when it searches files by hand"
+      }
+    },
+    {
+      "id": "tools",
+      "name": "Tools",
+      "title": "Answer each tool",
+      "says": "A handler checks what a tool was given, asks the cards below, and writes the answer.",
+      "colour": "accentInk",
+      "shown": ["analyze_handlers", "process_impact_handlers", "search_context_handlers"],
+      "modules": {
+        "analyze_handlers": "builds the graph of a repository in one call, and says what a change touches",
+        "process_impact_handlers": "who depends on a symbol, and the paths that reach it",
+        "search_context_handlers": "searches the graph, and adds the git history to it",
+        "indexing_handlers": "builds or updates the graph, and says what it holds",
+        "indexing_handlers_coverage": "sums up what the graph covers and what it leaves out",
+        "indexing_handlers_missed": "lists each file that the graph does not cover, page by page",
+        "query_handlers": "runs a query that can only read the graph",
+        "symbol_handlers": "finds one symbol by its name, and resolves the links of a graph",
+        "context_handlers": "one symbol with all it is linked to",
+        "cluster_handlers": "groups the symbols that work together",
+        "history_handlers": "starts from a graph that the team shares, and marks the calls that a run has shown",
+        "trace_ingest": "adds the calls that were seen at run time",
+        "prd_handlers": "checks a requirements document and a list of changed symbols against the graph",
+        "doc_claims_handlers": "checks what a document says of the code",
+        "verify_handlers": "gives the verdict on a change, from the graphs before and after it",
+        "brief_handlers": "writes the short brief of a repository",
+        "wiki_handlers": "writes the pages of a wiki from the graph",
+        "finding_extract": "records a finding: a problem or an idea about the code",
+        "finding_refine": "adds to a finding what was worked out later",
+        "finding_index": "the list of the findings on disk",
+        "verification_core": "the state of the questions asked about a finding",
+        "verification_ops": "opens, continues, ends or drops these questions",
+        "handler_util": "what the handlers share: dates, safe names, errors"
+      }
+    },
+    {
+      "id": "checks",
+      "name": "Checks",
+      "title": "Judge a change or a document",
+      "says": "These modules compare what someone changed or wrote with the graph. A rule decides, never a model.",
+      "colour": "github",
+      "shown": ["simplification", "security_gates", "prd_validator"],
+      "modules": {
+        "simplification": "the verdict on a change: pass, simplify or block",
+        "security_gates": "flags a change of access rights, of a public name, or without a test",
+        "prd_validator": "checks each claim of a requirements document",
+        "semantic_diff": "compares the graph before a change with the graph after it",
+        "git_diff": "reads a diff and finds the symbols it changes",
+        "doc_claims": "checks a claim of a document at its file and line",
+        "prd_input": "gathers the facts of the graph that a requirements document needs"
+      }
+    },
+    {
+      "id": "questions",
+      "name": "Questions",
+      "title": "Find what an answer needs",
+      "says": "Search, neighbours, history: each module reads the graph for one kind of question.",
+      "colour": "github",
+      "shown": ["search", "clustering", "epistemic"],
+      "modules": {
+        "search": "finds symbols and documents from words",
+        "clustering": "finds the parts of the code that work together, and what depends on a symbol",
+        "epistemic": "says when a count is only a lower bound",
+        "bridge": "follows a name into the graph of another repository",
+        "history": "the versions of each symbol, from git",
+        "cochange": "the files that change together in git",
+        "codebase_brief": "the short brief that a planning tool reads",
+        "wiki": "the pages of a wiki, one for each part of the code"
+      }
+    },
+    {
+      "id": "links",
+      "name": "Links",
+      "title": "Join the names",
+      "says": "A call names a function. These modules find which one it is, and draw no link when they cannot tell.",
+      "colour": "isolated",
+      "shown": ["resolver", "ambiguity_policy", "lsp_resolver"],
+      "modules": {
+        "resolver": "links each call, import and type to its definition",
+        "ambiguity_policy": "says which candidate wins, and when none does",
+        "lsp_resolver": "asks a language server about what is left, only when you want it",
+        "lsp_client": "starts a language server and talks to it",
+        "resolver_layers": "links the calls that a macro writes",
+        "call_evidence": "says whether a call, as it is written, can mean a given function",
+        "stdlib_index": "the names that a standard library holds"
+      }
+    },
+    {
+      "id": "reading",
+      "name": "Reading",
+      "title": "Read the files",
+      "says": "One module walks the folders, another reads the text of each file as the code it is.",
+      "colour": "isolated",
+      "shown": ["indexer", "parser"],
+      "modules": {
+        "indexer": "walks the repository and stores what the parser finds",
+        "parser": "finds the functions, types, calls and imports of a file, one rule book per language",
+        "language_provider": "how each language names its modules and its entry points",
+        "macro_expansion": "the calls that a known macro stands for",
+        "compiler_http": "reads the web routes that a compiler has listed",
+        "git_provenance": "which commit the files are at"
+      }
+    },
+    {
+      "id": "graph",
+      "name": "Graph",
+      "title": "Keep the graph on your disk",
+      "says": "Symbols and links are stored in a database, in the folder that you choose.",
+      "colour": "isolated",
+      "shown": ["graph_store", "graph_freshness"],
+      "modules": {
+        "graph_store": "opens the database, writes the graph into it and reads it back",
+        "graph_freshness": "says when the files are newer than the graph",
+        "graph_cache": "keeps a graph open for the next question",
+        "artifact": "a compressed copy of the graph that a team can share",
+        "write_diagnostics": "says which file could not be written, as when the disk is full"
+      }
+    },
+    {
+      "id": "rules",
+      "name": "Rules",
+      "title": "Look the answer up",
+      "says": "Each rule is a line of a table, and a program that is proved prints the table.",
+      "colour": "ready",
+      "shown": ["decisions"],
+      "modules": {
+        "decisions": "{tables} tables of rules, read when a check asks"
+      }
+    },
+    {
+      "id": "shared",
+      "name": "Shared",
+      "title": "Keep every module within bounds",
+      "says": "Limits that hold for the whole program, whatever the tool.",
+      "colour": "host",
+      "shown": ["runtime_policy", "response_budget"],
+      "modules": {
+        "runtime_policy": "refuses to write inside the repository when it is told to only read it",
+        "response_budget": "cuts an answer that an assistant could not take, and says so",
+        "token_surface": "writes long lists in a shorter form",
+        "atomic_file": "writes a file whole or not at all",
+        "input_document": "reads a document of the caller, up to a limit"
+      }
+    }
+  ],
+  "facts": {
+    "tables": { "folder": "src/decisions", "files": "*.tsv" }
+  },
+  "folders": {
+    "tests": "tests of the whole server, one file per subject",
+    "benches": "how right the answers are, against labels written by hand",
+    "benchmarks": "how fast and how short the answers are",
+    "crates": "a trial of a shorter format to send a graph",
+    "fuzz": "random files thrown at the parser",
+    "rattle": "the programs that print the tables of rules, and their proofs",
+    "scripts": "the checks of this repository and the programs of its pipeline",
+    "docs": "how to install, configure and understand the server",
+    "stages": "the first designs, with their decisions",
+    "bin": "starts the plugin and checks what it downloads",
+    "hooks": "reminds an assistant of the graph",
+    "skills": "ways to work with the graph, for an assistant",
+    "plugins": "the plugin for Codex",
+    "tools": "the trials of that format, run by hand",
+    "assets": "the banner"
+  }
+}
