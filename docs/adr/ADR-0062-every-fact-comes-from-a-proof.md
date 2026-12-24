@@ -169,7 +169,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     other. A review whose branch moved on since wakes the merge of the new head, and of what else has the head that it
     read: one that a stopped run left there would have no other run to come. A run merges once, so when both are
     ready, the second waits for a new run of its Pipeline or of its review. One that something else holds is not
-    read again: the push of a person's merge starts a run of `main`, and no other job of this repository merges (`test_ci_merged_commit.py` holds it). In architect-os a
+    read again: the push of a person's merge starts a run of `main`, and no other job of this repository merges (`test_ci_merged_commit.py` holds it).
+    An attempt that finds the pull request of an earlier one still open judges it as any other. If something holds
+    it by then, and GitHub makes the merge after that, the commit waits for the next run that looks at this pull
+    request, or for a push of `main`. In architect-os a
     merge job that is started again merges nothing, by design, and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
     its base. Two pull requests that each change a decision could each be proved with the `main` of

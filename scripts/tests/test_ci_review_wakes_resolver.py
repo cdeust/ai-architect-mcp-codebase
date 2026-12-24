@@ -552,6 +552,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 api = Github([pipeline(5)], [theirs, pull()])
                 api.spans = spans
                 self.assertEqual((self.resolved(review(), api, number=len(spans) + 1), api.merges), ("7", [(7, 5)]))
+                # Main can have got many commits since: which pull request each had is asked of those of its spans alone.
+                self.assertFalse([path for path in api.asked if path.endswith(f"/commits/{'e' * 40}/pulls")])
 
     def test_an_attempt_whose_job_that_merges_never_began_merged_nothing(self):
         api = Github([pipeline(5)])
