@@ -101,7 +101,8 @@ class Git:
         source: https://git-scm.com/docs/git-ls-tree#_output_format; git's object model, the mode 100644"""
         return self.run("ls-tree", "-z", tree, "--", path).stdout.startswith(b"100644 blob ")
 
-    def in_main(self, commit):
-        """Whether main as it is now has this commit in its history.
-        source: https://git-scm.com/docs/git-merge-base, `--is-ancestor`"""
-        return self.run("merge-base", "--is-ancestor", commit, self.TIP, ends=(0, 1)).returncode == 0
+    def main_was_at(self, commit):
+        """Whether main was ever at this commit: its last one, the first parent of that one, and so on. What a merge
+        brought is behind the other parents: it is in the history of main, which was never at it.
+        source: https://git-scm.com/docs/git-rev-list, `--first-parent`"""
+        return commit in self.run("rev-list", "--first-parent", self.TIP).stdout.decode().split()

@@ -193,10 +193,13 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files
     that decide, and no other: the unit, end-to-end and install jobs had tested code that `main` does
-    not have. So the first parent of the commit that the run judged has to be in the history of `main`
-    as it is at the merge (`git merge-base --is-ancestor`). It can be any commit there, however old:
-    `main` that has moved holds no merge, as before. If it is no commit of `main`, the merge waits, and
-    the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
+    not have. So the first parent of the commit that the run judged has to be one that `main` was at: its
+    last commit, the first parent of that one, and so on (`git rev-list --first-parent`). It can be any
+    of these, however old: `main` that has moved holds no merge, as before. What a merge brought is
+    another matter: it is in the history of `main`, which was never at it. A branch could weaken what
+    judges, take that back and come in by a merge, and a pull request judged on the weak commit was
+    merged; until 24 December 2026 the question was about the history. For any other commit the merge
+    waits, and the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
     low-risk update of dependencies and a change of the documentation as well: the question is part of
     `together`, before the one about the review. The commit of point 18 is now read for each merge.
 20. **What merges was reviewed against the base that it has.** The review reads what the head changes

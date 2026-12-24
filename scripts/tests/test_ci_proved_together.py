@@ -53,7 +53,7 @@ OTHERS = (RULE, OTHER_RULE, SERVER_TABLE)
 DECIDES = (*OTHERS, *JUDGES)
 STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
-ELSEWHERE = "which is no commit of main"
+ELSEWHERE = "a commit that main was never at"
 MERGED = "c" * 40
 BRANCH = "of-the-pull-request"
 PIPELINE, REVIEW = 5, 6
@@ -287,7 +287,25 @@ class TestedWithMainTests(Resolved):
         # A squash gives main the same files and a commit of its own.
         commits.commit("main", changed(CODE))
         self.waits(ELSEWHERE, commits)
+        # A merge puts the commit itself in the history of main, which was never at it.
         commits.take(BESIDE)
+        self.assertIn(git(commits.bare, "rev-parse", BESIDE), self.waits(ELSEWHERE, commits))
+
+    def test_a_run_judged_by_a_branch_that_weakened_the_judges_and_took_that_back(self):
+        """Each commit of the branch comes to main with its merge. The pull request was judged on the weak one."""
+        commits = Commits(brings=brought(PAGE), beside={READER: "accepts all\n"})
+        weak = git(commits.bare, "rev-parse", BESIDE)
+        commits.commit(BESIDE, {READER: FILES[READER]})
+        commits.take(BESIDE)
+        commits.commit("main", changed(CODE))
+        self.assertIn(weak, self.waits(ELSEWHERE, commits))
+
+    def test_a_run_with_the_main_that_a_merge_made(self):
+        commits = Commits(brings=brought(PAGE))
+        commits.commit(BESIDE, changed(CODE))
+        commits.take(BESIDE)
+        commits.kept = called(commits.merge("main", commits.head))
+        commits.commit("main", changed(OTHER_RULE))
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
 
     def test_a_merge_that_needs_no_review_waits_as_well(self):
@@ -421,14 +439,15 @@ class UnreadableTests(Resolved):
             with self.assertRaisesRegex(GitFailed, "git fetch exited 128"):
                 asked.fetch("d" * 40)
 
-    def test_a_base_that_git_does_not_know_is_no_answer(self):
+    def test_a_main_that_git_does_not_have_is_no_answer(self):
         commits = Commits(brings=brought(CODE))
         with commits.served(), tempfile.TemporaryDirectory() as folder:
             asked = Git(folder, REPO, "the token of the resolver")
+            with self.assertRaisesRegex(PostMergeError, "git rev-list exited 128"):
+                asked.main_was_at(commits.head)
             asked.fetch(commits.head)
-            self.assertFalse(asked.in_main(commits.head))
-            with self.assertRaisesRegex(PostMergeError, "git merge-base exited 128"):
-                asked.in_main("d" * 40)
+            self.assertFalse(asked.main_was_at(commits.head))
+            self.assertTrue(asked.main_was_at(git(commits.bare, "rev-parse", "main")))
 
     def test_a_list_that_says_nothing(self):
         self.unread(f"the merge has no {LIST}", since=[{LIST: None}])

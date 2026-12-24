@@ -74,7 +74,7 @@ WORDS = {
         "Push to the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
         "hold_conflict": "merge held: this pull request and main as it is now conflict. "
         "Merge main into the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
-        "hold_other_base": "merge held: the run of this head tested it with {about}, which is no commit of main. "
+        "hold_other_base": "merge held: the run of this head tested it with {about}, a commit that main was never at. "
         "The pull request went into another branch then, and a new base alone starts no run. "
         "Merge main into the branch, or push to it: the run of its new head tests it with main, and with its review "
         "it starts the merge again" + NEW_HEAD,

@@ -138,7 +138,7 @@ def _facts(merge, api):
         "read": True,
         "merges": True,
         # The unit, end-to-end and install jobs have no digest to compare. They ran with this base.
-        "of_main": lambda: git.in_main(merge.judged()[1]),
+        "of_main": lambda: git.main_was_at(merge.judged()[1]),
         "keeps_judges": lambda: not given(),
         "updates_alone": lambda: given_updates().alone,
         "by_mains_judges": lambda: not had(),

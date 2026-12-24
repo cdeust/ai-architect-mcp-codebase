@@ -28,7 +28,7 @@ settlement it = cond it.some_open_thread OpenThread Pass
 
 -- What a merge gives main is judged on the merge itself. Which side changed what since the run says less: main can take
 -- a change and give it back, and a file can move under the change of the other side. The tests say less of it than the
--- proof: they ran on the head and one commit of main, which has to be in the history of main. And both are the word of
+-- proof: they ran on the head and one commit, which has to be one that main was at. And both are the word of
 -- the files that judge, in the copy that the run had: it has to be main's own, and to stay so. A later version of an
 -- action that they run is no other judge, when GitHub says that the commit is the one of that version
 -- (`rattle/action_update`): in what the merge gives main, and in the copy that the run had.
