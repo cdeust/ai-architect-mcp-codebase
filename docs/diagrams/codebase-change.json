@@ -375,7 +375,7 @@
         {
           "claim": "Closes the issues that the change answers.",
           "code": { "path": ".github/workflows/pipeline-post-merge.yml", "symbol": "close-issues", "when": ["!cancelled() && github.event_name == 'workflow_run' && needs.resolve.result == 'success' && needs.resolve.outputs.pr_number != ''"] },
-          "test": { "path": "scripts/tests/test_ci_resolver_closes_issues.py", "symbol": "def test_each_open_linked_issue_is_closed_then_commented" }
+          "test": { "path": "scripts/tests/test_ci_resolver_closes_issues.py", "symbol": "def test_each_open_linked_issue_is_told_then_closed" }
         },
         {
           "claim": "A small update of a library, made by Dependabot, needs the tests but no review.",

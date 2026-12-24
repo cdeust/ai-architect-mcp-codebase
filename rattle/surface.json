@@ -25,6 +25,7 @@
   "scripts/check_sbom_identity.py",
   "scripts/ci_action_pins.py",
   "scripts/ci_admission.py",
+  "scripts/ci_close_issues.py",
   "scripts/ci_decisions.py",
   "scripts/ci_earlier_attempts.py",
   "scripts/ci_gh_rest.py",

@@ -92,172 +92,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5 # source: operational cap; a few API calls per merged PR.
     permissions:
+      contents: read
       issues: write
       pull-requests: read
     steps:
+      # From the default branch, as the resolver is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          sparse-checkout: scripts
+          persist-credentials: false
       - name: Close the issues the merged PR closes
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
-        run: |
-          python3 -I - <<'CLOSE'
-          """Close the open issues GitHub links to a PR the resolver merged.
-
-          Sources:
-          https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences; `mergedBy` may be null)
-          https://docs.github.com/en/graphql/reference/objects#issueconnection (`nodes`, and each of them, may be null)
-          https://docs.github.com/en/rest/issues/issues#update-an-issue (state_reason)
-          https://docs.github.com/en/rest/issues/issues#get-an-issue (closed_at, closed_by)
-          https://docs.github.com/en/rest/issues/comments#create-an-issue-comment
-          https://docs.github.com/en/rest/issues/comments#list-issue-comments (since)
-          https://docs.github.com/en/rest/issues/events#list-issue-events
-          """
-
-          import json
-          import os
-          import sys
-          from urllib.request import Request, urlopen
-
-          API = "https://api.github.com"
-          # source: the GraphQL login of the GITHUB_TOKEN actor that the resolver merges as.
-          RESOLVER = "github-actions"
-          # source: the same actor as REST names it.
-          BOT = f"{RESOLVER}[bot]"
-          SAYS = "Closed by #"
-          QUERY = """
-          query($owner: String!, $name: String!, $number: Int!, $after: String) {
-            repository(owner: $owner, name: $name) {
-              pullRequest(number: $number) {
-                merged
-                mergedAt
-                mergedBy { login }
-                closingIssuesReferences(first: 100, after: $after) {
-                  pageInfo { hasNextPage endCursor }
-                  nodes { number state repository { nameWithOwner } }
-                }
-              }
-            }
-          }
-          """
-
-
-          def call(method, url, payload=None):
-              request = Request(
-                  url,
-                  data=None if payload is None else json.dumps(payload).encode(),
-                  method=method,
-                  headers={
-                      "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                      "Accept": "application/vnd.github+json",
-                      "X-GitHub-Api-Version": "2022-11-28",
-                  },
-              )
-              with urlopen(request, timeout=30) as response:
-                  return json.loads(response.read() or b"null")
-
-
-          def is_whole(value):
-              """Whether nothing that was asked for is null: GraphQL may leave out a part so, without an error."""
-              if isinstance(value, dict):
-                  # An empty page has no last entry, so no cursor.
-                  return all(name == "endCursor" or is_whole(held) for name, held in value.items())
-              return all(map(is_whole, value)) if isinstance(value, list) else value is not None
-
-
-          def pages(owner, name, number):
-              """The pull request once per page of the issues it closes. An answer that is not whole is none."""
-              after = None
-              while True:
-                  variables = {"owner": owner, "name": name, "number": number, "after": after}
-                  answer = call("POST", f"{API}/graphql", {"query": QUERY, "variables": variables})
-                  pull = ((answer.get("data") or {}).get("repository") or {}).get("pullRequest") or {}
-                  if pull.get("merged") is False:
-                      # GitHub gives neither its time nor its merger then, so the answer would not be whole.
-                      raise SystemExit(f"close-issues: PR #{number} is not merged")
-                  if answer.get("errors") or not is_whole(answer.get("data")):
-                      raise SystemExit(f"close-issues: GitHub gave no whole answer, errors: {answer.get('errors')}")
-                  yield pull
-                  page = pull["closingIssuesReferences"]["pageInfo"]
-                  if not page["hasNextPage"]:
-                      return
-                  after = page["endCursor"]
-
-
-          def listed(path):
-              """Every row of a list, page by page. source: 100 is the most that GitHub gives a page."""
-              page, found = 1, [None]
-              while found:
-                  found = call("GET", f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
-                  yield from found
-                  page += 1
-
-
-          def opened_since(path, merged_at):
-              """Whether an issue that is open was opened again since the merge, whoever did it and whoever had closed it:
-              GitHub says so, or that this job closed it since."""
-              for one in listed(f"{path}/events"):
-                  # The account of the one who did it can be gone.
-                  by_this_job = (one["actor"] or {}).get("login") == BOT
-                  opened = one["event"] == "reopened" or (one["event"] == "closed" and by_this_job)
-                  if opened and one["created_at"] >= merged_at:
-                      return True
-              return False
-
-
-          def unsaid(path, merged_at):
-              """Whether this job closed the issue since the merge, in an attempt that was cut before its comment."""
-              issue = call("GET", path)
-              if (issue["closed_by"] or {}).get("login") != BOT or issue["closed_at"] < merged_at:
-                  return False
-              comments = listed(f"{path}/comments?since={issue['closed_at']}")
-              return not any(
-                  (one["user"] or {}).get("login") == BOT and one["body"].startswith(SAYS) for one in comments
-              )
-
-
-          def close(issue, number, repository, merged_at):
-              owner_repo = issue["repository"]["nameWithOwner"]
-              if owner_repo != repository:
-                  print(f"{owner_repo}#{issue['number']}: another repository, left alone")
-                  return
-              path = f"{API}/repos/{repository}/issues/{issue['number']}"
-              if issue["state"] == "OPEN":
-                  if opened_since(path, merged_at):
-                      print(f"#{issue['number']} was opened again since the merge of #{number}: left open")
-                      return
-                  # Close first: a failed close must not leave a "Closed by" comment.
-                  call("PATCH", path, {"state": "closed", "state_reason": "completed"})
-              elif not unsaid(path, merged_at):
-                  print(f"#{issue['number']} already {issue['state'].lower()}")
-                  return
-              body = f"{SAYS}{number}, merged by the resolver (its GITHUB_TOKEN merge does not trigger GitHub's closing keywords)."
-              call("POST", f"{path}/comments", {"body": body})
-              print(f"#{issue['number']} closed by #{number}")
-
-
-          def main():
-              repository = os.environ["GITHUB_REPOSITORY"]
-              owner, name = repository.split("/")
-              number = int(os.environ["PR_NUMBER"])
-              issues = []
-              for pull in pages(owner, name, number):
-                  merger = pull["mergedBy"]["login"]
-                  if merger != RESOLVER:
-                      # GitHub closes the issues itself when a person merges.
-                      print(f"PR #{number} merged by {merger}: GitHub closes its issues")
-                      return 0
-                  issues += pull["closingIssuesReferences"]["nodes"]
-              # Read whole before the first close: a closed issue would move the pages.
-              for issue in issues:
-                  close(issue, number, repository, pull["mergedAt"])
-              if not issues:
-                  print(f"PR #{number} names no issue to close")
-              return 0
-
-
-          if __name__ == "__main__":
-              sys.exit(main())
-          CLOSE
+        run: python3 -I scripts/ci_start.py scripts/ci_close_issues.py
 
   # ci.json first: a missing key or an empty command fails here, before any
   # test runs (design, "Repository contract: ci.json"). The validator began as

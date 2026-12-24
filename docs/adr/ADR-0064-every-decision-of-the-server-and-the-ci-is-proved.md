@@ -85,6 +85,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review, by_a_job, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | who merged the pull request |
+| `closing` | is_open, changed_since, said | `say_then_close`, `close`, `leave` | `ci_close_issues.py` | whether the issue is open, whether somebody closed it or opened it again since the merge, and the comment in which this job said on it which pull request resolves it |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
 | `update` | minor, patch | `low`, `not_low` | `ci_merge_policy.py` | the type that Dependabot wrote |
 | `file` | of_github, named | `low`, `not_low` | `ci_merge_policy.py` | `low_risk_files` of `ci.json` |
@@ -150,6 +151,12 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   (`tested_when_it_merged`). One that is started
   again, and may have merged it itself, leaves it to a run of `main` alone (`again_is_tested_or_covered`). So does one
   that finds the merge of a person: its run of `main` can have been cancelled (`by_a_person_is_tested_or_covered`).
+- **The issues of a merge.** However many attempts of the job are cut, and wherever, together they write what one attempt
+  writes that is not (`all_attempts_write_what_one_writes`): on an open issue, which pull request resolves it, then its
+  end, each once. An issue that somebody else closed, or this job for another pull request, gets no word
+  (`nothing_is_said_of_the_end_that_another_made`), and one that was opened again since the merge is left open
+  (`one_opened_again_stays_open`). None is closed without the word that says for which pull request
+  (`nothing_is_closed_without_its_word`).
 - **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when
   each difference there, whatever their number, is the same action pinned to the commit that GitHub gives for a later
   version. The owner is never asked for less than one that is not.

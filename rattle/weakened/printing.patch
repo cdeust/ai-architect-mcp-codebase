@@ -50,7 +50,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -450,3 +450,4 @@
+@@ -325,3 +325,4 @@
  {
 -    print(&table())
 +    print(&table());

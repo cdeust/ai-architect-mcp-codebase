@@ -35,6 +35,7 @@ JUDGES = (
     "rattle/surface.json",
     "scripts/ci_action_pins",
     "scripts/ci_admission",
+    "scripts/ci_close_issues",
     "scripts/ci_decisions",
     "scripts/ci_earlier_attempts",
     "scripts/ci_git",

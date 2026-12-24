@@ -1,16 +1,20 @@
--- When a merge commit is tested, whatever the number of runs. The build fails if an edit of `specs` breaks one.
+-- When a merge commit is tested, whatever the number of runs, and what is written on an issue that it closes, whatever
+-- the number of attempts. The build fails if an edit of `specs` breaks one.
 
+from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.after_merge.specs use
-    Resolved, after, comes_to, confirmation, covers, next_for, or_later, push, tried, turn
+    Resolved, Write, after, all_written, attempts, closes, closing, comes_to, confirmation, covers, cut_after, next_for,
+    or_later, push, says, tried, turn, writes
 from Rattle.after_merge.types use
-    Alone, Candidate, Confirmation, Confirmed, Covered, GoesOn, LeftOut, Merged, Push, Stops, Takes, TestedAtMerge,
-    Tests, Tried, Unsure
+    Alone, Candidate, Confirmation, Confirmed, Covered, GoesOn, Issue, LeavesIt, LeftOut, Merged, Push, SaysThenCloses,
+    Stops, Takes, TestedAtMerge, Tests, Tried, Unsure
 from Rattle.row_rules.specs use Among, each, is_over
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
+from native.List use drop, take
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- What an attempt before this one merged is all that the run looks at, whatever else is open: its tests are still owed.
 pub what_it_merged_comes_alone : (it : Candidate) → it.merged_here ≡ true → turn it ≡ Alone
@@ -156,8 +160,8 @@ covered_has_a_run_of_main it is =
             started_again = it.started_again;
           }) is).1 in
     let one = found_is_some_row covers it.pushes found in
-    let (_, commit, _, main, says) = covering one.0 one.2 in
-    (one.0, one.1, commit, main, says)
+    let (_, commit, _, main, tells) = covering one.0 one.2 in
+    (one.0, one.1, commit, main, tells)
 
 pub tested_when_it_merged : (it : Resolved)
     → next_for it ≡ TestedAtMerge
@@ -176,3 +180,102 @@ pub again_is_tested_or_covered : (it : Resolved)
     → it.started_again ≡ true
     → (next_for it ≡ Tests) ⊎ (next_for it ≡ Covered)
 again_is_tested_or_covered it again = grind_qf
+
+-- ---- The issues that the merged pull request closes
+
+-- One that is closed gets no word: another closed it, or an attempt before this one did, with its word.
+pub a_closed_issue_is_left : (it : Issue) → it.is_open ≡ false → closing it ≡ LeavesIt
+a_closed_issue_is_left it is = grind_qf
+
+-- One that someone opened again since the merge stays open, whoever did it and whatever was said on it.
+pub one_opened_again_is_left : (it : Issue) → it.changed_since ≡ true → closing it ≡ LeavesIt
+one_opened_again_is_left it is = grind_qf
+
+an_open_one_is_answered : (it : Issue)
+    → it.is_open ≡ true
+    → it.changed_since ≡ false
+    → it.said ≡ false
+    → closing it ≡ SaysThenCloses
+an_open_one_is_answered it is_open changed said = grind_qf
+
+abbrev found : (is_open changed_since said : Bool) → Issue
+found is_open changed_since said = record { is_open = is_open; changed_since = changed_since; said = said; }
+
+rest_of : (count : ℕ) (is_open changed_since said : Bool)
+    → let it = found is_open changed_since said in
+      writes (closing (all_written (cut_after count it) it)) ≡ drop count (writes (closing it))
+rest_of zero _ _ _ = refl
+rest_of (suc _) false _ _ = refl
+rest_of (suc _) true true _ = refl
+rest_of (suc zero) true false true = refl
+rest_of (suc (suc _)) true false true = refl
+rest_of (suc zero) true false false = refl
+rest_of (suc (suc zero)) true false false = refl
+rest_of (suc (suc (suc _))) true false false = refl
+
+-- An attempt that was cut leaves to the next one what it did not write, and nothing else.
+pub the_next_attempt_writes_the_rest : (count : ℕ) (it : Issue)
+    → writes (closing (all_written (cut_after count it) it)) ≡ drop count (writes (closing it))
+the_next_attempt_writes_the_rest count it = rest_of count it.is_open it.changed_since it.said
+
+first_and_rest : (count : ℕ) (all : List Write) → take count all ++ drop count all ≡ all
+first_and_rest zero _ = refl
+first_and_rest (suc _) [] = refl
+first_and_rest (suc count) (one ∷ later) = ap (one ∷◌) (first_and_rest count later)
+
+-- However many attempts are cut, and wherever, all of them together write what one writes that is not: nothing is
+-- missing, and nothing is there twice.
+pub all_attempts_write_what_one_writes : (cuts : List ℕ) (it : Issue) → attempts cuts it ≡ writes (closing it)
+all_attempts_write_what_one_writes [] _ = refl
+all_attempts_write_what_one_writes (count ∷ later) it =
+    ap (cut_after count it ++◌)
+        (all_attempts_write_what_one_writes later (all_written (cut_after count it) it)
+          ∙ the_next_attempt_writes_the_rest count it)
+      ∙ first_and_rest count (writes (closing it))
+
+-- So an issue that is open gets one word and one end,
+pub an_open_issue_is_answered_once : (cuts : List ℕ) (it : Issue)
+    → it.is_open ≡ true
+    → it.changed_since ≡ false
+    → it.said ≡ false
+    → attempts cuts it ≡ [ says, closes ]
+an_open_issue_is_answered_once cuts it is_open changed said =
+    all_attempts_write_what_one_writes cuts it ∙ ap writes (an_open_one_is_answered it is_open changed said)
+
+-- one that another closed gets none, though that other is this job for another pull request,
+pub nothing_is_said_of_the_end_that_another_made : (cuts : List ℕ) (it : Issue)
+    → it.is_open ≡ false
+    → attempts cuts it ≡ []
+nothing_is_said_of_the_end_that_another_made cuts it is =
+    all_attempts_write_what_one_writes cuts it ∙ ap writes (a_closed_issue_is_left it is)
+
+-- and one that was opened again none either.
+pub one_opened_again_stays_open : (cuts : List ℕ) (it : Issue)
+    → it.changed_since ≡ true
+    → attempts cuts it ≡ []
+one_opened_again_stays_open cuts it is =
+    all_attempts_write_what_one_writes cuts it ∙ ap writes (one_opened_again_is_left it is)
+
+receipt_of : (count : ℕ) (changed_since said : Bool)
+    → let it = found true changed_since said in
+      (all_written (cut_after count it) it).is_open ≡ false
+    → (all_written (cut_after count it) it).said ≡ true
+receipt_of zero _ _ is = grind_qf
+receipt_of (suc _) true _ is = grind_qf
+receipt_of (suc zero) false true _ = refl
+receipt_of (suc (suc _)) false true _ = refl
+receipt_of (suc zero) false false _ = refl
+receipt_of (suc (suc zero)) false false _ = refl
+receipt_of (suc (suc (suc _))) false false _ = refl
+
+-- Wherever an attempt is cut, an issue that it closed has the word that says for which pull request.
+pub nothing_is_closed_without_its_word : (count : ℕ) (it : Issue)
+    → it.is_open ≡ true
+    → (all_written (cut_after count it) it).is_open ≡ false
+    → (all_written (cut_after count it) it).said ≡ true
+nothing_is_closed_without_its_word count it was is =
+    ap (λ is_open. (all_written (cut_after count (of_it is_open)) (of_it is_open)).said) was
+      ∙ receipt_of count it.changed_since it.said
+        (sym (ap (λ is_open. (all_written (cut_after count (of_it is_open)) (of_it is_open)).is_open) was) ∙ is) where
+  of_it : Bool → Issue
+  of_it is_open = found is_open it.changed_since it.said

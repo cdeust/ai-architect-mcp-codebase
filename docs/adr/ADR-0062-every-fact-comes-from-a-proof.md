@@ -287,7 +287,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     the reviews (ADR-0065), the list of point 17, what Claude Code reads by itself in any folder,
     the documents that these send it to, and the two lists of `ci.json` that the resolver reads. The
     security review is on it as well. It holds no merge, and a change of it that the resolver merged
-    would change what it says of every later pull request. The commands of `ci.json` are what a pull
+    would change what it says of every later pull request. So is the program that closes the issues of a merge
+    (`scripts/ci_close_issues.py`): it judges nothing, and a job of the merge starts it from `main` with a key
+    that writes. The commands of `ci.json` are what a pull
     request tests itself with, and are not on it. A test follows the workflows and the imports of
     their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
     (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of

@@ -49,26 +49,31 @@ Refused: verify_verdict/src/main.rt
          Change::Update
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -80,3 +80,3 @@
+@@ -87,3 +87,3 @@
          }
 -        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
 +        return if it.one_is_open { Turn::Alone } else { Turn::Alone };
      }
-@@ -85,3 +85,3 @@
+@@ -92,3 +92,3 @@
      }
 -    if it.is_open { Turn::Later } else { Turn::LeftOut }
 +    if it.is_open { Turn::LeftOut } else { Turn::LeftOut }
  }
-@@ -100,3 +100,3 @@
+@@ -107,3 +107,3 @@
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
-@@ -198,3 +198,3 @@
+@@ -205,3 +205,3 @@
      if !it.answered {
 -        return Comes::Stops;
 +        return Comes::GoesOn;
      }
+@@ -237,3 +237,3 @@
+     }
+-    if it.said { Closing::Closes } else { Closing::SaysThenCloses }
++    if it.said { Closing::SaysThenCloses } else { Closing::SaysThenCloses }
+ }
 --- a/change_scope/src/main.rt
 +++ b/change_scope/src/main.rt
 @@ -45,3 +45,3 @@ pub fn scope(it: Selectors) -> Scope

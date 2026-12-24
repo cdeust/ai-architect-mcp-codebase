@@ -4,8 +4,8 @@ The job `close-issues` of .github/workflows/pipeline-post-merge.yml starts it, f
 issue it says first which pull request resolves it, then closes it. That word is its own receipt: it holds the number of
 the pull request, and an attempt after one that was cut closes what is said and still open. So an issue that somebody
 else closed, or this job for another pull request, gets no word of this one, and one that was opened again since the
-merge stays open, whoever did it. The rule is proved, for any number of attempts (rattle/after_merge, section `closing`).
-When GitHub does not answer, the job says so and starts again (ADR-0061, point 8).
+merge stays open, whoever did it. The rule is proved, for any number of attempts (rattle/after_merge, section
+`closing`). When GitHub does not answer, the job says so and starts again (ADR-0061, point 8).
 
 Sources:
 https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences; `mergedBy` may be null)

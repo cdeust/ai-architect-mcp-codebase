@@ -178,6 +178,7 @@ class TheListIsWholeTests(unittest.TestCase):
             "docs/ASSURANCE-CASE.md",
             "docs/agent-guidance.md",
             "scripts/ci_admission.py",
+            "scripts/ci_close_issues.py",
             "scripts/ci_rattle.sh",
             "scripts/ci_review_answer.py",
             "scripts/ci_review_budget.py",

@@ -1,16 +1,23 @@
-//! Which pull request a run of the resolver looks at, whether it goes on to the next one, and what is
-//! tested once one is merged, decided for every combination of what GitHub says.
+//! Which pull request a run of the resolver looks at, whether it goes on to the next one, what is
+//! tested once one is merged, and what is written on the issues that it names, decided for every
+//! combination of what GitHub says.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
 //! tests it, or another run merged it, and a run that is started again looks at what it merged, or ends
-//! when nothing says what that was.
+//! when nothing says what that was. Nor does an issue stay half done, or get a word twice, however
+//! many attempts were cut.
 //! `main` is proved to write `specs.table` and nothing else. `scripts/decisions/after_merge.tsv` is
-//! that output, and `scripts/ci_resolver.py` reads each decision from there.
+//! that output, and `scripts/ci_resolver.py` and `scripts/ci_close_issues.py` read each decision from
+//! there.
 
 #![targets("x86_64-linux")]
 
-use decision_table::{Decision, print, push_table};
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{AfterTable, ClosingTable, ConfirmationTable, PushTable, TriedTable, TurnTable};
 
 /// When the run looks at a pull request of the commit that woke it.
 #[derive(Clone, Copy)]
@@ -201,6 +208,36 @@ pub fn tried(it: Tried) -> Comes
     if it.merged { Comes::Takes } else { Comes::GoesOn }
 }
 
+/// An issue that the merged pull request closes, as the job that closes it finds it.
+#[derive(Clone, Copy)]
+pub struct Issue {
+    is_open: bool,
+    /// Someone closed it or opened it again since the merge.
+    changed_since: bool,
+    /// An attempt before this one said on it that this pull request resolves it.
+    said: bool,
+}
+
+/// What the job does with it.
+#[derive(Clone, Copy)]
+pub enum Closing {
+    /// It says that the pull request resolves the issue, and closes the issue once that is written.
+    SaysThenCloses,
+    /// An attempt that was cut said so.
+    Closes,
+    LeavesIt,
+}
+
+#[total]
+pub fn closing(it: Issue) -> Closing
+    ensures { result ≡ specs.closing it }
+{
+    if !it.is_open || it.changed_since {
+        return Closing::LeavesIt;
+    }
+    if it.said { Closing::Closes } else { Closing::SaysThenCloses }
+}
+
 #[total]
 fn turn_name(it: Turn) -> &'static str
     ensures { result.now ≡ specs.turn_name it }
@@ -256,177 +293,14 @@ fn after_name(it: After) -> &'static str
     }
 }
 
-struct TriedTable;
-
-impl Decision for TriedTable {
-    ghost name = { specs.tried_section.name };
-    ghost title = { specs.tried_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.tried_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "tried\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "was_merged\tlet_in\tanswered\tmerged\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        4
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        comes_name(tried(Tried {
-            was_merged: cells[0],
-            let_in: cells[1],
-            answered: cells[2],
-            merged: cells[3],
-        }))
-    }
-}
-
-struct TurnTable;
-
-impl Decision for TurnTable {
-    ghost name = { specs.turn_section.name };
-    ghost title = { specs.turn_section.title };
-    ghost columns = { 6 };
-    ghost answer = { specs.turn_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "turn\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "merged_here\tmerged_meanwhile\tone_is_here\tone_is_open\tis_own\tis_open\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        6
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        turn_name(turn(Candidate {
-            merged_here: cells[0],
-            merged_meanwhile: cells[1],
-            one_is_here: cells[2],
-            one_is_open: cells[3],
-            is_own: cells[4],
-            is_open: cells[5],
-        }))
-    }
-}
-
-struct ConfirmationTable;
-
-impl Decision for ConfirmationTable {
-    ghost name = { specs.confirmation_section.name };
-    ghost title = { specs.confirmation_section.title };
-    ghost columns = { 2 };
-    ghost answer = { specs.confirmation_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "confirmation\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "merged\tthis_commit\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        2
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        receipt_name(confirmation(Confirmation {
-            merged: cells[0],
-            this_commit: cells[1],
-        }))
-    }
-}
-
-struct PushTable;
-
-impl Decision for PushTable {
-    ghost name = { specs.push_section.name };
-    ghost title = { specs.push_section.title };
-    ghost columns = { 7 };
-    ghost answer = { specs.push_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "push\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "by_push\tthis_commit\tof_pipeline\ton_main\tto_come\tcompleted\tsaid\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        7
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        weight_name(push(Push {
-            by_push: cells[0],
-            this_commit: cells[1],
-            of_pipeline: cells[2],
-            on_main: cells[3],
-            to_come: cells[4],
-            completed: cells[5],
-            said: cells[6],
-        }))
-    }
-}
-
-struct AfterTable;
-
-impl Decision for AfterTable {
-    ghost name = { specs.after_section.name };
-    ghost title = { specs.after_section.title };
-    ghost columns = { 5 };
-    ghost answer = { specs.after_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "after\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "merged_before\tpush_covers\twoken_by_review\tby_a_job\tstarted_again\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        5
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        after_name(after(Merged {
-            merged_before: cells[0],
-            push_covers: cells[1],
-            woken_by_review: cells[2],
-            by_a_job: cells[3],
-            started_again: cells[4],
-        }))
+#[total]
+fn closing_name(it: Closing) -> &'static str
+    ensures { result.now ≡ specs.closing_name it }
+{
+    match it {
+        Closing::SaysThenCloses => "say_then_close",
+        Closing::Closes => "close",
+        Closing::LeavesIt => "leave",
     }
 }
 
@@ -440,6 +314,7 @@ fn table() -> Vec<u8>
     push_table::<ConfirmationTable>(&mut text);
     push_table::<PushTable>(&mut text);
     push_table::<AfterTable>(&mut text);
+    push_table::<ClosingTable>(&mut text);
     text
 }
 

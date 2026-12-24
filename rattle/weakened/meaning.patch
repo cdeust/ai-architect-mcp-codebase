@@ -68,7 +68,7 @@ Refused: verify_verdict/proofs/Properties.antt
          Change::Update
 --- a/after_merge/specs/Lib.antt
 +++ b/after_merge/specs/Lib.antt
-@@ -16,5 +16,5 @@
+@@ -18,5 +18,5 @@
      cond it.merged_here Alone
 -      (cond it.merged_meanwhile (cond it.one_is_here LeftOut (cond it.one_is_open Unsure Alone)) of_the_run) where
 +      (cond it.merged_meanwhile (cond it.one_is_here LeftOut (cond it.one_is_open Alone Alone)) of_the_run) where
@@ -76,38 +76,48 @@ Refused: verify_verdict/proofs/Properties.antt
 -  of_the_run = cond it.is_own First (cond it.is_open Later LeftOut)
 +  of_the_run = cond it.is_own First (cond it.is_open LeftOut LeftOut)
  
-@@ -23,3 +23,3 @@
+@@ -25,3 +25,3 @@
      cond it.was_merged (cond it.let_in Takes Stops)
 -      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) Stops) GoesOn)
 +      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) GoesOn) GoesOn)
  
-@@ -36,3 +36,3 @@
+@@ -38,3 +38,3 @@
  abbrev pub confirmation : Confirmation → Receipt
 -confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
 +confirmation it = cond it.merged Confirmed NotConfirmed
  
+@@ -77,3 +77,3 @@
+ closing it =
+-    cond it.is_open (cond it.changed_since LeavesIt (cond it.said Closes SaysThenCloses)) LeavesIt
++    cond it.is_open (cond it.changed_since LeavesIt (cond it.said SaysThenCloses SaysThenCloses)) LeavesIt
+ 
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -80,3 +80,3 @@
+@@ -87,3 +87,3 @@
          }
 -        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
 +        return if it.one_is_open { Turn::Alone } else { Turn::Alone };
      }
-@@ -85,3 +85,3 @@
+@@ -92,3 +92,3 @@
      }
 -    if it.is_open { Turn::Later } else { Turn::LeftOut }
 +    if it.is_open { Turn::LeftOut } else { Turn::LeftOut }
  }
-@@ -100,3 +100,3 @@
+@@ -107,3 +107,3 @@
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
-@@ -198,3 +198,3 @@
+@@ -205,3 +205,3 @@
      if !it.answered {
 -        return Comes::Stops;
 +        return Comes::GoesOn;
      }
+@@ -237,3 +237,3 @@
+     }
+-    if it.said { Closing::Closes } else { Closing::SaysThenCloses }
++    if it.said { Closing::SaysThenCloses } else { Closing::SaysThenCloses }
+ }
 --- a/change_scope/specs/Lib.antt
 +++ b/change_scope/specs/Lib.antt
 @@ -16,3 +16,3 @@ scope it =

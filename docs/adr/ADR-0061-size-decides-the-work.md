@@ -256,8 +256,11 @@ pins to that of `Cargo.lock`.
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the
    comments of a review looks for the last ones that it posted under the same title, and posts those that are missing. The
-   job that closes the issues of a merge leaves alone one that was opened again since that merge, whoever did it and
-   whoever had closed it, and writes the comment that is missing on one that it closed before it was cut. It is alone in
+   job that closes the issues of a merge says on each of them first which pull request resolves it, and closes it then.
+   That comment is what the next attempt knows it by: it closes one that is said and still open, and says nothing twice.
+   One that is closed gets no comment: somebody closed it, or this job did for another pull request. One that was closed
+   or opened again since that merge stays as it is, whoever did it. The rule is proved for any number of attempts that
+   are cut (`rattle/after_merge`, section `closing`). The job is alone in
    a group for its pull request, so two runs that come to one merge do not both close and write. The one that publishes
    the compiler removes the draft that a cut attempt left: `gh release create` makes a draft, uploads to it, then
    publishes it. One job is apart: the session of

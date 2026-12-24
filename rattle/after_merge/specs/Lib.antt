@@ -1,15 +1,17 @@
--- Which pull request is looked at, when the next one is, and what is tested once one is merged.
+-- Which pull request is looked at, when the next one is, what is tested once one is merged, and what is written on the
+-- issues that it closes.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.after_merge.types use
-    After, Alone, Candidate, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Later, LeftOut,
-    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Unsure, Weight
+    After, Alone, Candidate, Closes, Closing, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Issue,
+    Later, LeavesIt, LeftOut, Merged, NotConfirmed, PassedOver, Push, Receipt, SaysThenCloses, Stops, Takes,
+    TestedAtMerge, Tests, Tried, Turn, Unsure, Weight
 from Rattle.row_rules.specs use each, is_over
-from native.List use get_or
+from native.List use get_or, take
 from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌++◌, ◌∷◌
 
 abbrev pub turn : Candidate → Turn
 turn it =
@@ -71,6 +73,39 @@ next_for it = after (record {
   started_again = it.started_again;
 })
 
+abbrev pub closing : Issue → Closing
+closing it =
+    cond it.is_open (cond it.changed_since LeavesIt (cond it.said Closes SaysThenCloses)) LeavesIt
+
+-- ---- What the job writes on an issue, however often it is cut
+
+pub data Write : Type 0 where
+  says : Write
+  closes : Write
+
+abbrev pub writes : Closing → List Write
+writes SaysThenCloses = [ says, closes ]
+writes Closes = [ closes ]
+writes LeavesIt = []
+
+-- What the next attempt finds then. The end of the issue is a change since the merge, as that of anyone is.
+abbrev pub written : Write → Issue → Issue
+written says it = record { is_open = it.is_open; changed_since = it.changed_since; said = true; }
+written closes it = record { is_open = false; changed_since = true; said = it.said; }
+
+abbrev pub all_written : List Write → Issue → Issue
+all_written [] it = it
+all_written (one ∷ later) it = all_written later (written one it)
+
+-- What an attempt wrote before it was cut, after so many of its writes.
+abbrev pub cut_after : ℕ → Issue → List Write
+cut_after count it = take count (writes (closing it))
+
+-- What all the attempts wrote: some that were cut, and one that was not.
+abbrev pub attempts : (cuts : List ℕ) → Issue → List Write
+attempts [] it = writes (closing it)
+attempts (count ∷ later) it = cut_after count it ++ attempts later (all_written (cut_after count it) it)
+
 -- ---- The table
 
 abbrev pub turn_name : Turn → List ℕ
@@ -97,6 +132,11 @@ abbrev pub after_name : After → List ℕ
 after_name Tests = ascii "tests"
 after_name Covered = ascii "covered"
 after_name TestedAtMerge = ascii "tested_at_merge"
+
+abbrev pub closing_name : Closing → List ℕ
+closing_name SaysThenCloses = ascii "say_then_close"
+closing_name Closes = ascii "close"
+closing_name LeavesIt = ascii "leave"
 
 abbrev pub turn_cells : Candidate → List Bool
 turn_cells it =
@@ -214,7 +254,28 @@ after_section = record {
   answer = after_answer;
 }
 
+abbrev pub closing_cells : Issue → List Bool
+closing_cells it = [ it.is_open, it.changed_since, it.said ]
+
+abbrev pub closing_of : (cells : List Bool) → Issue
+closing_of cells = record {
+  is_open = get_or cells 0 false;
+  changed_since = get_or cells 1 false;
+  said = get_or cells 2 false;
+}
+
+abbrev pub closing_answer : (cells : List Bool) → List ℕ
+closing_answer cells = closing_name (closing (closing_of cells))
+
+abbrev pub closing_section : Section
+closing_section = record {
+  name = ascii "closing\t";
+  title = ascii "is_open\tchanged_since\tsaid\tanswer";
+  columns = 3;
+  answer = closing_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ turn_section, tried_section, confirmation_section, push_section, after_section ]
+      [ turn_section, tried_section, confirmation_section, push_section, after_section, closing_section ]
