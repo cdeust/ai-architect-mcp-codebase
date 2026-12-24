@@ -6,6 +6,7 @@
 // clustering vocabulary exactly as when this lived in one module.
 
 use super::*;
+use crate::decisions::paging::Request;
 
 /// One (symbol → community) membership row, derived from the persisted
 /// MemberOf_<Label>_Community edge tables.
@@ -29,6 +30,27 @@ pub(super) const MEMBEROF_LABELS: &[&str] = &[
     "TypeAlias",
     "Module",
 ];
+
+/// A request for the memberships from `offset`. `resolution` is the one that the caller names, if any: without one, a
+/// page is of the clusters that the graph has.
+pub(crate) fn page_request(
+    store: &GraphStore,
+    offset: u64,
+    resolution: Option<f64>,
+) -> Result<Request, String> {
+    // `:?` writes every number as Cypher reads it, 1e300 too.
+    let others = resolution.map(|it| format!("WHERE c.resolution_param <> {it:?}"));
+    let clustered = store.has_node_table("Community")?;
+    let some = |condition: &str| -> Result<bool, String> {
+        let query = format!("MATCH (c:Community) {condition} RETURN c.id LIMIT 1");
+        Ok(clustered && !store.execute_query(&query)?.rows.is_empty())
+    };
+    Ok(Request {
+        begins: offset == 0,
+        some_kept: some("")?,
+        of_this_request: !others.map_or(Ok(false), |condition| some(&condition))?,
+    })
+}
 
 /// Collect per-symbol community memberships by scanning every
 /// `MemberOf_<Label>_Community` edge table, sorted by symbol: a scan has no

@@ -13,6 +13,9 @@ its retention):
 - its `environment` job on that runner succeeded;
 - the archive has the SHA-256 that GitHub recorded when the job uploaded it.
 
+A question that GitHub does not answer, or not in time, is none of these: the leg fails, and is started again. To build
+then would hide that nobody knows whether main tested this commit.
+
 Which file is taken is a proved decision (rattle/main_evidence, ADR-0064); its table is read here.
 
 It writes `found=true` or `found=false` to GITHUB_OUTPUT, and to the step summary the run that built the file or why

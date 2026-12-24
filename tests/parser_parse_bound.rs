@@ -25,8 +25,7 @@
 //! pre-fix the walker descends it and returns `Ok`), an extreme-depth input is
 //! handled without a stack overflow, and real files still parse.
 
-use std::time::Instant;
-
+use crate::common;
 use ai_architect_mcp::parser::{parse_file, Language, MAX_PARSE_BYTES, MAX_TREE_DEPTH};
 
 /// Builds a C source whose parse tree is at least `nesting` levels deep: a run
@@ -59,16 +58,14 @@ fn adversarial_source(min_bytes: usize) -> String {
 /// entire `PARSE_TIMEOUT_MICROS` (5 s) in superlinear error recovery before the
 /// timeout cancels it and returns `Err` — so the elapsed-time assertion FAILS on
 /// pre-fix code. Post-fix the cap returns `Err` in microseconds. The generous
-/// 500 ms bound leaves no ambiguity between the two regimes (µs vs 5000 ms)
-/// while staying robust on a loaded CI runner.
+/// 500 ms bound leaves no ambiguity between the two regimes (µs vs 5000 ms),
+/// and it is of the work of this thread, so another test cannot use it up.
 #[test]
 fn oversized_input_is_rejected_before_the_expensive_parse() {
     let source = adversarial_source(2 * MAX_PARSE_BYTES as usize); // ~2 MiB
     assert!(source.len() as u64 > MAX_PARSE_BYTES);
 
-    let start = Instant::now();
-    let result = parse_file(&source, "fuzz.input", Language::C);
-    let elapsed = start.elapsed();
+    let (result, elapsed) = common::work_time(|| parse_file(&source, "fuzz.input", Language::C));
 
     let msg = match result {
         Err(m) => m,
@@ -184,14 +181,13 @@ fn extreme_depth_input_does_not_overflow_the_stack() {
         (source.len() as u64) < MAX_PARSE_BYTES,
         "must be under the byte cap"
     );
-    let start = Instant::now();
-    let result = parse_file(&source, "very_deep.c", Language::C);
+    let (result, elapsed) = common::work_time(|| parse_file(&source, "very_deep.c", Language::C));
     assert!(
         result.is_err(),
         "an extreme-depth tree must be rejected, not walked"
     );
     assert!(
-        start.elapsed().as_millis() < 500,
+        elapsed.as_millis() < 500,
         "the depth guard must reject an extreme-depth tree promptly"
     );
 }
@@ -270,11 +266,10 @@ fn committed_reproducers_parse_bounded() {
     for artifact in [oom_input, slow_unit] {
         let source = String::from_utf8_lossy(artifact);
         for lang in langs {
-            let start = Instant::now();
             // Must not panic; Ok or Err both acceptable (matches the harness).
-            let _ = parse_file(&source, "fuzz.input", lang);
+            let (_, elapsed) = common::work_time(|| parse_file(&source, "fuzz.input", lang));
             assert!(
-                start.elapsed().as_millis() < 500,
+                elapsed.as_millis() < 500,
                 "a committed reproducer must parse bounded for {lang:?}"
             );
         }

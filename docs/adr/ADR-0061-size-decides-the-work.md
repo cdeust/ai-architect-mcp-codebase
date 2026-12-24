@@ -142,7 +142,9 @@ first commits of the same branch had brought (ADR-0060).
   characters of an indirect callee, line lengths of the diff format.
 - Samples with their total and a way to the rest: 5 suggestions, 8 names of a brief's page, 25 pruned directories and
   examples of `cfg` twins, 50 unlinked files and extensions, 3 candidates for a word. `search_codebase` gives `limit`
-  answers and says `limit_reached`: the caller raises `limit`.
+  answers and says `limit_reached`: the caller raises `limit`, to any number. The index is asked for as many documents
+  as it holds at most: the search engine reserves the memory for its answer before it reads, and refuses 0, so a number
+  passed on as it was ended the server.
 - Weights of the ranking: a community of fewer than 20 members and up to 3 processes raise the score of a result; none
   is removed by them. 700 tests for a runner is how the CI divides its work, not how much it takes.
 - `LIMIT 1` where one row answers the question.
@@ -291,7 +293,7 @@ same work at two sizes: four times the input takes less than eight times the tim
 
 The `unit` stage ran as the workflow runs it, on the same container: compiled once, then each of the five parts and the
 report in a target directory that held the package of programs only. The build took 4 min without a cache, the package
-is 211 MB, a part took 4 to 7 min on processors shared with other work, 2,870 tests passed, 15 are ignored, none failed,
+is 211 MB, a part took 4 to 7 min on processors shared with other work, 2,870 tests passed, 15 were ignored (ADR-0066 has given each a result since), none failed,
 and the report read the five parts as one run with 94 % of the lines covered.
 
 ## What only a hosted run can prove
@@ -303,7 +305,7 @@ and the report read the five parts as one run with 94 % of the lines covered.
 | Run | Measured before | Expected now | From which measured parts |
 | --- | --- | --- | --- |
 | Pipeline of a pull request | 15 to 60 min | 13 min | the longest of `unit` (build 5.7, a shard 4, report 1.5) and Windows (8.6 to 11.8), after `contract` |
-| The same, when an input of the proof changed (ADR-0062, ADR-0064) | the proof of one program, 12.5 min in each run | not known: about 45 min, estimated in ADR-0064 for a container that did other work too | the proof of twenty-nine programs, which runs beside `unit` |
+| The same, when an input of the proof changed (ADR-0062, ADR-0064) | the proof of one program, 12.5 min in each run | not known: about 45 min, estimated in ADR-0064 for a container that did other work too | the proof of thirty programs, which runs beside `unit` |
 | Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
 | Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
 | Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |

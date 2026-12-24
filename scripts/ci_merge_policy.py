@@ -50,6 +50,9 @@ def _open_threads(number, repository, api):
         except (KeyError, TypeError) as exc:
             # GraphQL answers an error with HTTP 200, `errors` and no data.
             raise PostMergeError("GitHub returned no review threads") from exc
+        # With `errors` beside the data, a part of it is missing: an open thread could be in that part.
+        # source: https://spec.graphql.org/October2021/#sec-Errors, "partial data"
+        require(not answer.get("errors"), "GitHub returned a part of the review threads")
         for thread in nodes:
             first = next(iter(thread["comments"]["nodes"]), {})
             role = first.get("authorAssociation")

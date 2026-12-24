@@ -474,3 +474,17 @@ fn an_unfiltered_query_keeps_both_kinds() {
     let ranked = retrieve_ranked(retriever, &options).expect("retrieve");
     assert_eq!(ranked.len(), base_fetch_limit(&options));
 }
+
+/// The caller's own number is multiplied before it reaches a retriever.
+#[test]
+fn a_limit_of_any_size_ranks_what_there_is() {
+    for limit in [0, usize::MAX / 5, usize::MAX] {
+        let calls = std::cell::RefCell::new(Vec::new());
+        let ranked = retrieve_ranked(
+            recording_retriever("Function", 10, &calls),
+            &opts(limit, None),
+        );
+        assert_eq!(ranked.expect("retrieve").len(), limit.min(10));
+        assert_eq!(calls.borrow().len(), 1);
+    }
+}

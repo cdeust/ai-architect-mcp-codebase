@@ -68,6 +68,8 @@
   "src/analyze_handlers/detect_changes_page.rs",
   "src/analyze_handlers/lsp_coverage.rs",
   "src/analyze_handlers/lsp_outcome.rs",
+  "src/cluster_handlers.rs",
+  "src/clustering/community_membership.rs",
   "src/clustering/impact_reasons.rs",
   "src/cochange.rs",
   "src/decisions",

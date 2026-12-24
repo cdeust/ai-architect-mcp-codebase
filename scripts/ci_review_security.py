@@ -245,16 +245,13 @@ def render(
 
 
 def pieces(line: str, room: int) -> Iterator[str]:
-    """A line, in pieces of at most `room` characters. A code span is closed where it is cut and opened again after, and
-    no cut leaves two backticks side by side, which Markdown reads as another span. Outside a span, the cut comes after
-    the last one, or at `room` where there is none."""
+    """A line, in pieces of at most `room` characters, three or more. A code span is closed where it is cut and opened
+    again after, and no cut leaves two backticks side by side, which Markdown reads as another span."""
     while len(line) > room:
-        at = room - 1
-        while "`" in line[at - 1 : at + 1]:
-            at -= 1
-        inside = "`" if line.count("`", 0, at) % 2 else ""
-        if not inside:
-            at = line.rfind("`", 0, at) + 1 or room
+        for at in range(room, 0, -1):
+            inside = "`" if line.count("`", 0, at) % 2 else ""
+            if not inside or (at < room and "`" not in line[at - 1 : at + 1]):
+                break
         yield line[:at] + inside
         line = inside + line[at:]
     yield line

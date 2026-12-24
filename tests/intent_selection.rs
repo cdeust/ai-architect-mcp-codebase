@@ -298,7 +298,7 @@ fn many_paths_cannot_detach_an_identifier_from_its_file() {
     );
 }
 
-/// Eight times the references cost less than sixteen times the time: a cost by pairs would take 64 times more.
+/// Eight times the references cost less than sixteen times the work: a cost by pairs would be 64 times more.
 #[test]
 fn the_cost_of_the_references_is_not_quadratic() {
     let dir = steps(MANY);
@@ -306,12 +306,7 @@ fn the_cost_of_the_references_is_not_quadratic() {
         let text = (0..n)
             .map(|i| format!("`step_{i}` `gone_{i}` y{i}.ts "))
             .collect::<String>();
-        let runs = (0..3).map(|_| {
-            let start = std::time::Instant::now();
-            packet(&dir, &text);
-            start.elapsed()
-        });
-        runs.min().unwrap()
+        common::work_time(|| packet(&dir, &text)).1
     };
     let (few, many) = (time(MANY / 2), time(MANY * 4));
     assert!(many < few * 16, "{few:?} then {many:?}");

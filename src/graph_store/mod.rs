@@ -48,7 +48,7 @@ mod schema;
 pub mod seal;
 mod serialize;
 mod writes;
-pub(crate) use by_name::{extended_names, first_segment};
+pub(crate) use by_name::{extended_names, segment_in, SEGMENT_IN_FILE};
 pub(crate) use cfg_active::cfg_gates_in;
 pub use cfg_active::{
     FileCfg, TwinRow, CFG_ACTIVE, CFG_INACTIVE, CFG_UNKNOWN, RESOLUTION_CFG_SELECTED,

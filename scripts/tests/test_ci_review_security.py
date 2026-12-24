@@ -8,6 +8,7 @@ answer inside one code span, and posts it as github-actions[bot], in as many com
 two reviews are wired is in test_ci_review_workflow.py.
 """
 
+from itertools import product
 import json
 from modulefinder import ModuleFinder
 import os
@@ -125,6 +126,23 @@ class PublishTests(unittest.TestCase):
         for body in posted:
             self.assertLessEqual(len(body), 65_536)
         self.assertEqual(re.findall(r"`kind (\d{4})`", "".join(posted)), [f"{number:04d}" for number in range(1000)])
+
+    def test_a_line_is_cut_into_whole_spans_and_loses_nothing(self):
+        """Every line of up to four of these, in rooms so small that each place of a line is cut at."""
+
+        def shown(text):
+            """The characters that a reader sees, each with whether it is in a span."""
+            return [(char, rank % 2) for rank, span in enumerate(text.split("`")) for char in span]
+
+        self.assertEqual(list(publisher.pieces("x `abcdef` yz", 5)), ["x `a`", "`bcd`", "`ef` ", "yz"])
+        self.assertEqual(list(publisher.pieces("x" * 5, 5)), ["x" * 5])
+        some = ("`a`", "`bcd`", "`efghij`", "x", " yz ", "uvwxyz")
+        for line in ("".join(parts) for count in range(1, 5) for parts in product(some, repeat=count)):
+            for room in range(3, 10) if "``" not in line else ():
+                pieces = list(publisher.pieces(line, room))
+                whole = [piece.count("`") % 2 == 0 and "``" not in piece and 0 < len(piece) <= room for piece in pieces]
+                if not all(whole) or [one for piece in pieces for one in shown(piece)] != shown(line):
+                    self.fail(f"{line} in {room}: {pieces}")
 
     def test_an_input_that_is_not_whole_is_said(self):
         cut = "1 file of no known type not displayed"

@@ -80,6 +80,17 @@ class ReviewThreadTests(unittest.TestCase):
                 api.request = lambda *_, answer=answer: answer
                 self.held(api, "GitHub returned no review threads")
 
+    def test_an_answer_that_lacks_a_part_of_the_threads_does_not_merge(self):
+        api = FakeApi([thread(resolved=True)])
+        whole = api.request("POST", "/graphql", {"variables": {"after": None}})
+        for errors, holds in (([{"message": "x"}], True), ([], False), (None, False)):
+            with self.subTest(errors=errors):
+                api.request = lambda *_, errors=errors: {**whole, "errors": errors}
+                if holds:
+                    self.held(api, "GitHub returned a part of the review threads")
+                else:
+                    ci_merge_policy._no_open_thread(7, REPO, api)
+
     def test_the_merge_asks_whatever_let_it_through(self):
         commits = Commits(brings=changed(CODE, by="the pull request"))
         self.enterContext(commits.served())

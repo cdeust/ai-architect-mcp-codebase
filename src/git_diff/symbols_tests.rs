@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::work_time;
 
 fn candidate(id: &str, start: u64, end: u64) -> Candidate {
     let name = id.rsplit("::").next().unwrap_or(id);
@@ -80,9 +81,9 @@ fn the_sweep_matches_the_pairwise_definition() {
     let many: Vec<Candidate> = (0..50_000)
         .map(|n| candidate(&format!("f.rs::C{n}"), 1, 1))
         .collect();
-    let started = std::time::Instant::now();
-    assert_eq!(innermost(&many, 1, 1).len(), 50_000);
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    let (found, worked) = work_time(|| innermost(&many, 1, 1).len());
+    assert_eq!(found, 50_000);
+    assert!(worked < std::time::Duration::from_secs(10));
 }
 
 /// Claude review of PR #482: `class A { m() {} }` on one line.

@@ -140,8 +140,7 @@ mod rust_receiver_tests;
 mod rust_return_type_rebind_tests;
 #[cfg(test)]
 mod rust_return_type_tests;
-// `libc`, which reads the clock of one thread, is a dependency of the tests on Linux only.
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod rust_scale_tests;
 #[cfg(test)]
 mod rust_walker_tests;
