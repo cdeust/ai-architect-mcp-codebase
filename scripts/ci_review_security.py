@@ -377,7 +377,8 @@ def post_one(body: str) -> int:
             ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)],
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=GH_TIMEOUT_SECONDS,
             check=False,
         )

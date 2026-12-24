@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_github as github  # noqa: E402
 import ci_job_retry  # noqa: E402
+import ci_review_input as review_input  # noqa: E402
 import ci_review_runs as runs  # noqa: E402
 import ci_review_security as security  # noqa: E402
 
@@ -52,6 +53,9 @@ class WhatGhSays(unittest.TestCase):
         silent = self.assertRaisesRegex(github.Unanswered, "^gh was silent$")
         with mock.patch("subprocess.run", side_effect=late), silent:
             runs.gh_api(["repos/o/r"])
+        with mock.patch("subprocess.run", side_effect=late), self.assertRaises(review_input.Failed) as caught:
+            review_input.gh_api(["repos/o/r"])
+        self.assertEqual((caught.exception.program, caught.exception.answered), ("gh", False))
 
 
 class AProgramOfTheReviews(unittest.TestCase):
@@ -60,12 +64,18 @@ class AProgramOfTheReviews(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def start(self, program, message, **env):
+    def gh_that_says(self, message):
+        """The PATH of a `gh` that fails with this message."""
         gh = self.folder / "gh"
-        gh.write_text(f"#!{sys.executable}\nimport sys\nsys.exit({message!r})\n")
+        # What it writes may hold a byte that is no text.
+        lines = ["import sys", f"sys.stderr.buffer.write(b'\\xff ' + {message!r}.encode())", "sys.exit(1)"]
+        gh.write_text("\n".join([f"#!{sys.executable}", *lines, ""]))
         gh.chmod(0o755)
+        return f"{self.folder}:{os.environ['PATH']}"
+
+    def start(self, program, message, **env):
         (self.folder / "output").write_text("")
-        given = {"PATH": f"{self.folder}:{os.environ['PATH']}", "RUNNER_TEMP": str(self.folder), "GH_TOKEN": "t"}
+        given = {"PATH": self.gh_that_says(message), "RUNNER_TEMP": str(self.folder), "GH_TOKEN": "t"}
         given |= {"GITHUB_OUTPUT": str(self.folder / "output"), "GITHUB_REPOSITORY": "o/r", "GH_REPO": "o/r"}
         given |= {"HEAD_SHA": "a" * 40, "GITHUB_SERVER_URL": "https://github.com", "PR": "7"} | env
         command = [sys.executable, "-I", str(ROOT / "scripts/ci_start.py"), f"scripts/{program[0]}", *program[1:]]
@@ -82,16 +92,10 @@ class AProgramOfTheReviews(unittest.TestCase):
                     self.assertEqual(self.start(program, message, **env), (1, said))
 
     def test_so_does_what_posts_a_comment(self):
-        env = {"PATH": "/usr/bin", "GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r"}
-        env["GITHUB_STEP_SUMMARY"] = os.devnull
+        env = {"GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": os.devnull}
         for message, said in ((SILENT[0], github.SILENCE + "\n"), (REFUSED[0], "")):
-            failed, out = subprocess.CompletedProcess("gh", 1, "", message), io.StringIO()
-            with (
-                self.subTest(message),
-                mock.patch.dict(os.environ, env),
-                mock.patch("subprocess.run", return_value=failed),
-                contextlib.redirect_stdout(out),
-            ):
+            env["PATH"], out = self.gh_that_says(message), io.StringIO()
+            with self.subTest(message), mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
                 self.assertEqual(security.post("text"), 3)
                 self.assertEqual(out.getvalue(), said)
 

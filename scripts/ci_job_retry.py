@@ -135,7 +135,10 @@ class ProtocolError(Exception):
 
 def gh_api(arguments: list[str]) -> str:
     command = ["gh", "api", *arguments]
-    return subprocess.run(command, capture_output=True, text=True, check=True, timeout=CALL_SECONDS).stdout
+    done = subprocess.run(
+        command, capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=CALL_SECONDS
+    )
+    return done.stdout
 
 
 def rows(text: str) -> list[Record]:

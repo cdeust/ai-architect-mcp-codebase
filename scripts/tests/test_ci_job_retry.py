@@ -308,10 +308,10 @@ class AJobNoMachineRan(unittest.TestCase):
                     self.assertIn(f"commits/{head}/pulls?per_page=100", github.asked)
         # One whose files are those of a fork starts for a machine, and never for a word that its jobs write.
         pulls = [{"state": "open", "head": head}]
-        for job, started in ((job_of(), 1), (silent(), 0)):
+        for job, told in ((job_of(), 1), (silent(), 0)):
             github = GitHub([review_of(head, head_repository="fork/r")], [job], pulls)
-            swept(github)
-            self.assertEqual(len(github.started), started)
+            # No wait is announced for the second either.
+            self.assertEqual((len(swept(github)), len(github.started)), (told, told))
         # A title that names no commit is that of a run of this repository's own.
         github = GitHub([review_of(display_title="PR Review")], [job_of()])
         swept(github)

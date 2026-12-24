@@ -94,7 +94,10 @@ class RunsError(ValueError):
 def gh_api(args: list[str]) -> str:
     command = ["gh", "api", *args]
     try:
-        done = subprocess.run(command, capture_output=True, text=True, check=True, timeout=GH_TIMEOUT_SECONDS)
+        # A byte of its message that is no text must not hide what it says.
+        done = subprocess.run(
+            command, capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=GH_TIMEOUT_SECONDS
+        )
     except subprocess.TimeoutExpired:
         raise Unanswered("gh was silent") from None
     except subprocess.CalledProcessError as refused:
