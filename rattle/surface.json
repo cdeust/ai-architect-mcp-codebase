@@ -34,6 +34,7 @@
   "scripts/ci_merge_policy.py",
   "scripts/ci_merge_result.py",
   "scripts/ci_merged_commit.sh",
+  "scripts/ci_pipeline_run.py",
   "scripts/ci_platforms.py",
   "scripts/ci_rattle.sh",
   "scripts/ci_regression.sh",

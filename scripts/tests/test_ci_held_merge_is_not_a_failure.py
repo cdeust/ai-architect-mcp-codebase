@@ -37,6 +37,7 @@ def run_main(outcome):
             "GITHUB_EVENT_NAME": "workflow_run",
             "GITHUB_EVENT_PATH": str(event),
             "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_RUN_ID": "77",
             "GITHUB_RUN_ATTEMPT": "1",
             "GH_TOKEN": "t",
             "GITHUB_OUTPUT": str(output),
@@ -72,7 +73,7 @@ class HeldMergeTests(unittest.TestCase):
         # The merges that wait: for the Pipeline, for one that says its pull request, for a newer head, for a review and its verdict (seven reasons), for a
         # thread, for a merge without conflict, for a run with main and by its judges (four reasons), for the owner, or
         # for a pull request that is closed, a draft, or held by its title or a label (three reasons).
-        self.assertEqual(len(waits), 20)
+        self.assertEqual(len(waits), 22)
         for place in waits:
             with self.subTest(place=place):
                 held = stopped(*place, about="x")

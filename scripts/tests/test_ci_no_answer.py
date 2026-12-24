@@ -237,7 +237,7 @@ class TheResolver(unittest.TestCase):
             event, out = Path(self.enterContext(tempfile.TemporaryDirectory()), "event.json"), io.StringIO()
             event.write_text(json.dumps({}))
             env = {"GITHUB_EVENT_NAME": "workflow_run", "GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": "o/r"}
-            env |= {"GITHUB_RUN_ATTEMPT": "1", "GH_TOKEN": "t", "GITHUB_OUTPUT": os.devnull}
+            env |= {"GITHUB_RUN_ID": "77", "GITHUB_RUN_ATTEMPT": "1", "GH_TOKEN": "t", "GITHUB_OUTPUT": os.devnull}
             with (
                 self.subTest(raised),
                 mock.patch.dict(os.environ, env),

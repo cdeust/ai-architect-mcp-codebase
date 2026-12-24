@@ -5,14 +5,20 @@ from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.after_merge.specs use
     after, after_cells, after_name, after_of, after_section, confirmation, confirmation_cells,
     confirmation_of, confirmation_section, push, push_cells, push_of, push_section, receipt_name,
-    table, weight_name
+    table, turn, turn_cells, turn_name, turn_of, turn_section, weight_name
 from Rattle.after_merge.types use
-    After, Confirmation, Confirmed, Counts, Covered, Merged, NotConfirmed, PassedOver, Push,
-    Receipt, TestedAtMerge, Tests, Weight
+    After, Alone, Candidate, Confirmation, Confirmed, Counts, Covered, First, Later, LeftOut, Merged,
+    NotConfirmed, PassedOver, Push, Receipt, TestedAtMerge, Tests, Turn, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use refl, ◌≡◌
+
+turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
+turn_name_fits Alone = refl
+turn_name_fits First = refl
+turn_name_fits Later = refl
+turn_name_fits LeftOut = refl
 
 receipt_name_fits : (it : Receipt) → is_in_line (receipt_name it) ≡ true
 receipt_name_fits Confirmed = refl
@@ -26,6 +32,11 @@ after_name_fits : (it : After) → is_in_line (after_name it) ≡ true
 after_name_fits Tests = refl
 after_name_fits Covered = refl
 after_name_fits TestedAtMerge = refl
+
+turn_fits : Fits turn_section
+turn_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      turn_name_fits (turn (turn_of cells)))
 
 confirmation_fits : Fits confirmation_section
 confirmation_fits =
@@ -42,16 +53,28 @@ after_fits =
     (refl, refl, refl, λ (cells : List Bool).
       after_name_fits (after (after_of cells)))
 
+pub reads_turn : (it : Candidate)
+    → read turn_section.name (turn_cells it) table
+      ≡ some (turn_name (turn it))
+reads_turn it =
+    reads_back
+      []
+      turn_section
+      [ confirmation_section, push_section, after_section ]
+      (turn_cells it)
+      tt
+      turn_fits refl
+
 pub reads_confirmation : (it : Confirmation)
     → read confirmation_section.name (confirmation_cells it) table
       ≡ some (receipt_name (confirmation it))
 reads_confirmation it =
     reads_back
-      []
+      [ turn_section ]
       confirmation_section
       [ push_section, after_section ]
       (confirmation_cells it)
-      tt
+      ((refl, turn_fits), tt)
       confirmation_fits refl
 
 pub reads_push : (it : Push)
@@ -59,11 +82,11 @@ pub reads_push : (it : Push)
       ≡ some (weight_name (push it))
 reads_push it =
     reads_back
-      [ confirmation_section ]
+      [ turn_section, confirmation_section ]
       push_section
       [ after_section ]
       (push_cells it)
-      ((refl, confirmation_fits), tt)
+      ((refl, turn_fits), ((refl, confirmation_fits), tt))
       push_fits refl
 
 pub reads_after : (it : Merged)
@@ -71,9 +94,9 @@ pub reads_after : (it : Merged)
       ≡ some (after_name (after it))
 reads_after it =
     reads_back
-      [ confirmation_section, push_section ]
+      [ turn_section, confirmation_section, push_section ]
       after_section
       []
       (after_cells it)
-      ((refl, confirmation_fits), ((refl, push_fits), tt))
+      ((refl, turn_fits), ((refl, confirmation_fits), ((refl, push_fits), tt)))
       after_fits refl

@@ -79,11 +79,17 @@ class WhatTheEventDoesNotSayTests(Refused):
 
     def test_a_run_that_was_started_again_since_is_no_success(self):
         records = GITHUB.records
+        for now, said in (
+            ({"status": "in_progress", "conclusion": None}, "has not ended on this head"),
+            ({"conclusion": "failure"}, "did not succeed on this head"),
+        ):
 
-        def none_that_succeeded(api, path, key=None):
-            return [] if "&status=success" in path else records(api, path, key)
+            def listed(api, path, key=None, now=now):
+                rows = records(api, path, key)
+                return [{**run, **now} for run in rows] if "&event=pull_request" in path else rows
 
-        self.refused("Pipeline has not succeeded on this head", held=True, records=none_that_succeeded)
+            with self.subTest(now):
+                self.refused(f"the last Pipeline of this pull request {said}", held=True, records=listed)
 
     def test_the_jobs_are_those_of_this_run_and_the_last_of_each_name(self):
         records = GITHUB.records
@@ -110,7 +116,7 @@ class WhatTheEventDoesNotSayTests(Refused):
 
                 def listed(api, path, key=None, ends=(earlier, last), order=order):
                     rows = records(api, path, key)
-                    if "&status=success" in path:
+                    if "&event=pull_request" in path:
                         return [{**run, "run_attempt": 2} for run in rows]
                     if not path.endswith("/5/jobs?filter=all"):
                         return rows
@@ -142,6 +148,8 @@ class AfterTheMergeTests(unittest.TestCase):
         records = GITHUB.records
 
         def listed(api, path, key=None):
+            if path.endswith("/actions/runs/77/jobs?filter=all"):
+                return []
             if "/workflows/pipeline.yml/runs" in path:
                 return records(api, path, key) if "event=pull_request" in path else self.pushes
             return records(api, path, key)
@@ -150,10 +158,10 @@ class AfterTheMergeTests(unittest.TestCase):
         lists.start()
         self.addCleanup(lists.stop)
 
-    def is_tested(self, run, started_again=False):
+    def is_tested(self, run, attempt=1):
         event = {"repository": {"full_name": played.REPO}, "workflow_run": run}
         with self.commits.served():
-            return played.ci_resolver.resolve(event, played.REPO, self.api, started_again)["run_tests"] == "true"
+            return played.ci_resolver.resolve(event, played.REPO, self.api, played.ci_resolver.Attempt("77", attempt))["run_tests"] == "true"
 
     def test_a_review_that_ends_after_the_merge_tests_nothing_again(self):
         review = played.review(self.commits)
@@ -164,7 +172,7 @@ class AfterTheMergeTests(unittest.TestCase):
         # Its first attempt can have ended in red once GitHub had made the merge, before any test ran.
         review = played.review(self.commits)
         self.assertTrue(self.is_tested(review))
-        self.assertTrue(self.is_tested(review, started_again=True))
+        self.assertTrue(self.is_tested(review, attempt=2))
         self.assertEqual(len(self.api.puts), 1)
 
     def test_only_a_push_run_that_tells_of_this_commit_spares_the_tests(self):

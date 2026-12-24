@@ -57,6 +57,7 @@ ELSEWHERE = "a commit that main was never at"
 MERGED = "c" * 40
 BRANCH = "of-the-pull-request"
 PIPELINE, REVIEW = 5, 6
+FIRST = ci_resolver.Attempt("77", 1)
 JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
     f"{kind} ({system})"
     for kind in ("environment", "install")
@@ -116,7 +117,7 @@ class FakeGitHub:
             return [] if self.pull["merged"] else [self.pull]
         if path.endswith(f"/commits/{self.commits.head}/pulls"):
             return [self.pull, *self.others]
-        if path.endswith(f"/workflows/pipeline.yml/runs?head_sha={self.commits.head}&event=pull_request&status=success"):
+        if path.endswith(f"/workflows/pipeline.yml/runs?head_sha={self.commits.head}&event=pull_request"):
             return self.runs
         if "/workflows/pipeline.yml/runs?event=push" in path:
             return []
@@ -161,7 +162,7 @@ class Resolved(unittest.TestCase):
         api = FakeGitHub(commits, reviewed)
         event = {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
         with commits.served():
-            return api, ci_resolver.resolve(event, REPO, api, False)
+            return api, ci_resolver.resolve(event, REPO, api, FIRST)
 
     def merges(self, **history):
         commits = Commits(**history)
@@ -388,13 +389,13 @@ class AnotherPullRequestTests(Resolved):
         self.its.runs = [theirs, *([pipeline(commits)] if own else [])]
         with commits.served():
             event = {"repository": {"full_name": REPO}, "workflow_run": theirs}
-            return ci_resolver.resolve(event, REPO, self.its, False)
+            return ci_resolver.resolve(event, REPO, self.its, FIRST)
 
     def test_its_run_lets_the_first_one_in_only_on_a_run_of_its_own(self):
         commits = Commits(brings=brought(CODE))
         self.assertEqual(self.woken(commits, own=True)["tested_sha"], MERGED)
         self.assertEqual([path for path, _ in self.its.puts], [f"/repos/{REPO}/pulls/7/merge"])
-        with self.assertRaisesRegex(Held, "^merge held: Pipeline has not succeeded on this head$"):
+        with self.assertRaisesRegex(Held, "^merge held: no Pipeline of this pull request ran on this head$"):
             self.woken(Commits(brings=brought(CODE)), own=False)
         self.assertEqual(self.its.puts, [])
 

@@ -3,7 +3,7 @@
 use decision_table::Decision;
 
 use super::{
-    Admission, Coverage, Identity, Job, Listed, Matrices, Run, Runs, Wake, admission, coverage,
+    Admission, Coverage, Identity, Job, Last, Listed, Matrices, Run, Wake, admission, coverage,
     identity, job, matrices, pipeline, run, step_name, systems_name, wake, whose, whose_name,
 };
 
@@ -12,7 +12,7 @@ pub struct RunTable;
 impl Decision for RunTable {
     ghost name = { specs.run_section.name };
     ghost title = { specs.run_section.title };
-    ghost columns = { 6 };
+    ghost columns = { 4 };
     ghost answer = { specs.run_answer };
 
     #[total]
@@ -22,23 +22,21 @@ impl Decision for RunTable {
 
     #[total]
     fn title() -> &'static str {
-        "by_pull_request\tcompleted\tsucceeded\tof_this_repository\tof_pipeline\toutside_main\tanswer"
+        "by_pull_request\tof_this_repository\tof_pipeline\toutside_main\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        6
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         step_name(run(Run {
             by_pull_request: cells[0],
-            completed: cells[1],
-            succeeded: cells[2],
-            of_this_repository: cells[3],
-            of_pipeline: cells[4],
-            outside_main: cells[5],
+            of_this_repository: cells[1],
+            of_pipeline: cells[2],
+            outside_main: cells[3],
         }))
     }
 }
@@ -91,7 +89,7 @@ impl Decision for WhoseTable {
 
     #[total]
     fn title() -> &'static str {
-        "ran_well\tsame_branch\tsame_head\tnames_one\tsame_number\tanswer"
+        "ran_here\tsame_branch\tsame_head\tnames_one\tsame_number\tanswer"
     }
 
     #[total]
@@ -102,7 +100,7 @@ impl Decision for WhoseTable {
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         whose_name(whose(Listed {
-            ran_well: cells[0],
+            ran_here: cells[0],
             same_branch: cells[1],
             same_head: cells[2],
             names_one: cells[3],
@@ -116,7 +114,7 @@ pub struct PipelineTable;
 impl Decision for PipelineTable {
     ghost name = { specs.pipeline_section.name };
     ghost title = { specs.pipeline_section.title };
-    ghost columns = { 2 };
+    ghost columns = { 4 };
     ghost answer = { specs.pipeline_answer };
 
     #[total]
@@ -126,19 +124,21 @@ impl Decision for PipelineTable {
 
     #[total]
     fn title() -> &'static str {
-        "some_this\tsome_unnamed\tanswer"
+        "is_there\tcompleted\tnames_this\tsucceeded\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        2
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        step_name(pipeline(Runs {
-            some_this: cells[0],
-            some_unnamed: cells[1],
+        step_name(pipeline(Last {
+            is_there: cells[0],
+            completed: cells[1],
+            names_this: cells[2],
+            succeeded: cells[3],
         }))
     }
 }

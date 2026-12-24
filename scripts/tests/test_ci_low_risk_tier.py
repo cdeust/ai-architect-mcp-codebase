@@ -96,7 +96,8 @@ class LowRiskTierTests(unittest.TestCase):
         with served.served(), tempfile.TemporaryDirectory() as folder:
             merge = MergeResult(run, REPO, lambda: Git(folder, REPO, api.token))
             try:
-                self.assertEqual(resolver()["_merge_open_pr"](pr, merge, api, REPO), "c" * 40)
+                asked = resolver()["_let_in"](pr, merge, api, REPO)
+                self.assertEqual(resolver()["_merge"](asked, api, REPO), "c" * 40)
             except resolver()["PostMergeError"]:
                 self.assertEqual(api.puts, [])
                 raise

@@ -20,7 +20,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from ci_resolver import RUNNERS  # noqa: E402
+from ci_pipeline_run import RUNNERS  # noqa: E402
 
 
 def require(condition, message):

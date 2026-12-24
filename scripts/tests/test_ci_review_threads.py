@@ -117,9 +117,9 @@ class ReviewThreadTests(unittest.TestCase):
             with self.subTest(low_risk=low_risk), mock.patch.multiple(ci_resolver, **reads):
                 api = FakeApi([thread()])
                 with self.assertRaises(ci_resolver.PostMergeError):
-                    ci_resolver._merge_open_pr(api.pull, merge, api, REPO)
-                self.assertEqual(api.puts, [])
-                self.assertEqual(ci_resolver._merge_open_pr(api.pull, merge, FakeApi(), REPO), "c" * 40)
+                    ci_resolver._let_in(api.pull, merge, api, REPO)
+                whole = FakeApi()
+                self.assertIs(ci_resolver._let_in(whole.pull, merge, whole, REPO), whole.pull)
 
 
 if __name__ == "__main__":

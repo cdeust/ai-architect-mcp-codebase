@@ -132,6 +132,8 @@ class EarlierTests(unittest.TestCase):
             row, {**row, "id": 6, "name": "claude-review-result-12"}, {**row, "id": 7, "name": "claude-review-result-3", "expired": True},
             {**row, "id": 8, "name": "claude-review-result"}, {**row, "id": 9, "name": "claude-review-result-"},
             {**row, "id": 10, "name": "claude-review-result-x"}, {**row, "id": 11, "name": "claude-review-input-41-4"},
+            # Any run can name one so.
+            *({**row, "id": 12, "name": f"claude-review-result-{end}"} for end in "\u2028\u2029\u0085"),
         ]
         self.assertEqual(self.ns.kept(gh, "o/r", 41), {1: 5, 12: 6})
         self.assertIn("--paginate", asked[0], "a review of many parts keeps many artifacts")

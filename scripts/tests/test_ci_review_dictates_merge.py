@@ -459,11 +459,6 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         self.assertEqual(gate.VERDICT_BASE.fullmatch(filled)[1], BASE)
         self.assertIn("      base: ${{ steps.diff.outputs.base }}\n", flow)
 
-    def test_the_resolver_asks_the_reviews_before_it_merges(self):
-        text = (ROOT / "scripts/ci_resolver.py").read_text()
-        body = text.split("def _merge_open_pr", 1)[1].split("def _confirm_pr_merge", 1)[0]
-        self.assertLess(body.index("review_approves("), body.index('"PUT"'))
-
     def test_no_comment_is_read(self):
         for path in (*(ROOT / "scripts").glob("ci_re[sv]*.py"), ROOT / "scripts/ci_merge_policy.py"):
             # The first two give a session its input, and the last asks which comments it posted already, to post none twice.

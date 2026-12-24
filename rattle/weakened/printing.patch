@@ -50,12 +50,13 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -259,3 +259,4 @@ fn main() -> u8
+@@ -341,3 +341,4 @@
  {
 -    print(&table())
+-}
 +    print(&table());
 +    0
- }
++}
 --- a/change_scope/src/main.rt
 +++ b/change_scope/src/main.rt
 @@ -109,3 +109,4 @@ fn main() -> u8
@@ -267,7 +268,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -353,3 +353,4 @@
+@@ -364,3 +364,4 @@
  {
 -    print(&table())
 -}

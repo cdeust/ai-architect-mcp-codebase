@@ -68,14 +68,23 @@ Refused: verify_verdict/proofs/Properties.antt
          Change::Update
 --- a/after_merge/specs/Lib.antt
 +++ b/after_merge/specs/Lib.antt
-@@ -14,3 +14,3 @@ from std.List use List, [], ◌∷◌
+@@ -14,6 +14,6 @@
+ abbrev pub turn : Candidate → Turn
+-turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open Later LeftOut))
++turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open LeftOut LeftOut))
+ 
  abbrev pub confirmation : Confirmation → Receipt
 -confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
 +confirmation it = cond it.merged Confirmed NotConfirmed
  
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+@@ -69,3 +69,3 @@
+     }
+-    if it.is_open { Turn::Later } else { Turn::LeftOut }
++    if it.is_open { Turn::LeftOut } else { Turn::LeftOut }
+ }
+@@ -84,3 +84,3 @@
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
@@ -513,21 +522,21 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/tested_run/specs/Lib.antt
 +++ b/tested_run/specs/Lib.antt
-@@ -23,3 +23,3 @@
-       cond it.of_this_repository
+@@ -19,3 +19,3 @@
+       (cond it.of_this_repository
 -        (cond it.of_pipeline (cond it.outside_main Pass OtherBranch) OtherWorkflow)
 +        (cond it.of_pipeline (cond it.outside_main Pass Pass) OtherWorkflow)
-         OtherRepository
-@@ -34,3 +34,3 @@
+         OtherRepository)
+@@ -31,3 +31,3 @@
        (cond it.same_branch
 -        (cond it.same_head (cond it.names_one (cond it.same_number This Another) Unnamed) Another)
 +        (cond it.same_head (cond it.names_one (cond it.same_number This This) Unnamed) Another)
          Another)
-@@ -39,3 +39,3 @@
- abbrev pub pipeline : Runs → Step
--pipeline it = cond it.some_this Pass (cond it.some_unnamed SaysNone NoPipeline)
-+pipeline it = cond it.some_this Pass (cond it.some_unnamed Pass NoPipeline)
- 
+@@ -38,3 +38,3 @@
+     cond it.is_there
+-      (cond it.completed (cond it.names_this (cond it.succeeded Pass LastFailed) SaysNone) StillRuns)
++      (cond it.completed (cond it.names_this (cond it.succeeded Pass Pass) SaysNone) StillRuns)
+       NoPipeline
 @@ -64,3 +64,3 @@
      cond it.some_job_not_green NotGreen
 -      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
@@ -535,22 +544,22 @@ Refused: verify_verdict/proofs/Properties.antt
          NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -86,3 +86,3 @@
+@@ -85,3 +85,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -142,3 +142,3 @@
+@@ -143,3 +143,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -161,3 +161,3 @@
+@@ -170,3 +170,3 @@
      }
--    if it.some_unnamed { Step::SaysNone } else { Step::NoPipeline }
-+    if it.some_unnamed { Step::Pass } else { Step::NoPipeline }
+-    if it.succeeded { Step::Pass } else { Step::LastFailed }
++    if it.succeeded { Step::Pass } else { Step::Pass }
  }
-@@ -281,3 +281,3 @@
+@@ -290,3 +290,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

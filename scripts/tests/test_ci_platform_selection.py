@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_merge_policy  # noqa: E402
 import ci_platforms  # noqa: E402
 import ci_resolver  # noqa: E402
+from ci_pipeline_run import validate_jobs  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proved_commits import CODE, FILES, PAGE, Commits, changed, git  # noqa: E402
 
@@ -26,6 +27,7 @@ REPO = "owner/any-repository"
 # source: the matrix of the environment and install jobs before ADR-1133.
 ALL = ["ubuntu-latest", "macos-latest", "windows-latest"]
 LINUX = ALL[:1]
+FIRST = ci_resolver.Attempt("77", 1)
 DOCS = ["docs/", "wiki/", "CHANGELOG.md"]
 
 
@@ -142,10 +144,10 @@ class ResolverTests(unittest.TestCase):
         return self.ns["_documentation_only"](files, REPO, FakeApi(document))
 
     def test_the_three_systems_are_all_systems(self):
-        self.assertIs(self.ns["_validate_jobs"](jobs(ALL, ALL)), True)
+        self.assertIs(validate_jobs(jobs(ALL, ALL)), True)
 
     def test_linux_alone_on_both_jobs_is_not_all_systems(self):
-        self.assertIs(self.ns["_validate_jobs"](jobs(LINUX, LINUX)), False)
+        self.assertIs(validate_jobs(jobs(LINUX, LINUX)), False)
 
     def test_any_other_matrix_is_refused(self):
         two, mac = ALL[:2], ALL[1:2]
@@ -154,11 +156,11 @@ class ResolverTests(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(environment=environment, install=install):
                 with self.assertRaises(self.ns["PostMergeError"]):
-                    self.ns["_validate_jobs"](jobs(environment, install))
+                    validate_jobs(jobs(environment, install))
 
     def test_the_linux_leg_of_a_reduced_matrix_must_have_succeeded(self):
         with self.assertRaises(self.ns["PostMergeError"]):
-            self.ns["_validate_jobs"](jobs(LINUX, LINUX, conclusion="failure"))
+            validate_jobs(jobs(LINUX, LINUX, conclusion="failure"))
 
     def test_the_paths_come_from_the_default_branch_ci_json(self):
         api = FakeApi({"docs_paths": DOCS})
@@ -195,15 +197,16 @@ class ResolverTests(unittest.TestCase):
         reads = mock.patch.multiple(
             ci_resolver,
             _woken_by=lambda *_: ci_resolver.Woken(source["head_sha"], lambda _: True, False),
-            _pull_requests=lambda *_: [7],
+            _pull_requests=lambda *_: [{"number": 7, "merged_at": None}],
             _pr_identity=lambda *_: None,
-            _pipeline_of=lambda *_: (source, all_systems),
+            pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
-            _merge_open_pr=lambda *_: merged.append(True) or "b" * 40,
+            _let_in=lambda pr, *_: pr,
+            _merge=lambda *_: merged.append(True) or "b" * 40,
             _confirm_pr_merge=lambda *_: None,
         )
         with reads, tested:
-            return ci_resolver.resolve({}, REPO, mock.Mock(request=lambda *_: self.pr), False), merged
+            return ci_resolver.resolve({}, REPO, mock.Mock(request=lambda *_: self.pr), FIRST), merged
 
     def test_a_reduced_matrix_merges_only_a_documentation_only_pull_request(self):
         result, merged = self.resolve(all_systems=False, documentation=True)

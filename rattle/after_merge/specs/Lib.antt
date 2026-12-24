@@ -1,15 +1,18 @@
--- What is tested once a pull request is merged.
+-- Which pull request is looked at, and what is tested once one is merged.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.after_merge.types use
-    After, Confirmation, Confirmed, Counts, Covered, Merged, NotConfirmed, PassedOver, Push,
-    Receipt, TestedAtMerge, Tests, Weight
+    After, Alone, Candidate, Confirmation, Confirmed, Counts, Covered, First, Later, LeftOut, Merged,
+    NotConfirmed, PassedOver, Push, Receipt, TestedAtMerge, Tests, Turn, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
+
+abbrev pub turn : Candidate → Turn
+turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open Later LeftOut))
 
 abbrev pub confirmation : Confirmation → Receipt
 confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
@@ -49,6 +52,12 @@ next_for it = after (record {
 
 -- ---- The table
 
+abbrev pub turn_name : Turn → List ℕ
+turn_name Alone = ascii "alone"
+turn_name First = ascii "first"
+turn_name Later = ascii "later"
+turn_name LeftOut = ascii "left_out"
+
 abbrev pub receipt_name : Receipt → List ℕ
 receipt_name Confirmed = ascii "confirmed"
 receipt_name NotConfirmed = ascii "not_confirmed"
@@ -61,6 +70,27 @@ abbrev pub after_name : After → List ℕ
 after_name Tests = ascii "tests"
 after_name Covered = ascii "covered"
 after_name TestedAtMerge = ascii "tested_at_merge"
+
+abbrev pub turn_cells : Candidate → List Bool
+turn_cells it = [ it.merged_here, it.is_own, it.is_open ]
+
+abbrev pub turn_of : (cells : List Bool) → Candidate
+turn_of cells = record {
+  merged_here = get_or cells 0 false;
+  is_own = get_or cells 1 false;
+  is_open = get_or cells 2 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "merged_here\tis_own\tis_open\tanswer";
+  columns = 3;
+  answer = turn_answer;
+}
 
 abbrev pub confirmation_cells : Confirmation → List Bool
 confirmation_cells it = [ it.merged, it.this_commit ]
@@ -133,4 +163,4 @@ after_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ confirmation_section, push_section, after_section ]
+      [ turn_section, confirmation_section, push_section, after_section ]

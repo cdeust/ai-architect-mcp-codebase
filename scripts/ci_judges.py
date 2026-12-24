@@ -41,6 +41,7 @@ JUDGES = (
     "scripts/ci_judges",
     "scripts/ci_merge_policy",
     "scripts/ci_merge_result",
+    "scripts/ci_pipeline_run",
     "scripts/ci_rattle.sh",
     "scripts/ci_resolver",
     "scripts/ci_review_",

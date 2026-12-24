@@ -6,11 +6,11 @@
 //! resolver again (ADR-1127, ADR-1128).
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to, over any number of runs and of jobs: what passes ran in the pipeline of this repository, for
-//! this very pull request and at the head that is merged, each required job is there once and
-//! succeeded, on the three systems unless the pull request is documentation alone. `main` is proved to write `specs.table` and nothing
-//! else. `scripts/decisions/tested_run.tsv` is that output, and `scripts/ci_resolver.py` reads each
-//! decision from there.
+//! to, over any number of runs and of jobs: what passes is the last run of the pipeline of this
+//! repository for this very pull request, at the head that is merged, each required job is there once
+//! and succeeded, on the three systems unless the pull request is documentation alone. `main` is
+//! proved to write `specs.table` and nothing else. `scripts/decisions/tested_run.tsv` is that output, and
+//! `ci_pipeline_run.py`, `ci_resolver.py` and `ci_admission.py` of `scripts/` read each decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -35,6 +35,10 @@ pub enum Step {
     NotOnce,
     NotCovered,
     NoPipeline,
+    /// The last run has not ended, and its end wakes the resolver.
+    StillRuns,
+    /// It ended without success. An older one that succeeded does not stand in for it.
+    LastFailed,
     /// The run does not say which pull request it is of. A new head has a run that does.
     SaysNone,
     HeadAdvanced,
@@ -56,12 +60,10 @@ pub enum Systems {
     Unlike,
 }
 
-/// A run of the pipeline.
+/// A run of the pipeline, whatever became of it.
 #[derive(Clone, Copy)]
 pub struct Run {
     by_pull_request: bool,
-    completed: bool,
-    succeeded: bool,
     of_this_repository: bool,
     of_pipeline: bool,
     /// It has a branch, which is not `main`.
@@ -74,9 +76,6 @@ pub fn run(it: Run) -> Step
 {
     if !it.by_pull_request {
         return Step::OtherEvent;
-    }
-    if !it.completed || !it.succeeded {
-        return Step::NotSuccessful;
     }
     if !it.of_this_repository {
         return Step::OtherRepository;
@@ -111,7 +110,7 @@ pub fn wake(it: Wake) -> Step
 #[derive(Clone, Copy)]
 pub struct Listed {
     /// `run` lets it pass.
-    ran_well: bool,
+    ran_here: bool,
     /// It is of the branch of the pull request,
     same_branch: bool,
     /// and of its head.
@@ -125,7 +124,7 @@ pub struct Listed {
 /// Which pull request a run tested.
 #[derive(Clone, Copy)]
 pub enum Whose {
-    /// It is no successful run of this one.
+    /// It is no run of this one.
     Another,
     /// It may be of this one: GitHub names none.
     Unnamed,
@@ -136,7 +135,7 @@ pub enum Whose {
 pub fn whose(it: Listed) -> Whose
     ensures { result ≡ specs.whose it }
 {
-    if !it.ran_well || !it.same_branch || !it.same_head {
+    if !it.ran_here || !it.same_branch || !it.same_head {
         return Whose::Another;
     }
     if !it.names_one {
@@ -145,23 +144,31 @@ pub fn whose(it: Listed) -> Whose
     if it.same_number { Whose::This } else { Whose::Another }
 }
 
-/// What the runs of the head say together.
+/// The last run of the head that is not `Another`: the newest, for each new run is of a later merge.
 #[derive(Clone, Copy)]
-pub struct Runs {
-    /// Some run is `This`,
-    some_this: bool,
-    /// and some is `Unnamed`.
-    some_unnamed: bool,
+pub struct Last {
+    /// There is one.
+    is_there: bool,
+    completed: bool,
+    /// It is `This`.
+    names_this: bool,
+    succeeded: bool,
 }
 
 #[total]
-pub fn pipeline(it: Runs) -> Step
+pub fn pipeline(it: Last) -> Step
     ensures { result ≡ specs.pipeline it }
 {
-    if it.some_this {
-        return Step::Pass;
+    if !it.is_there {
+        return Step::NoPipeline;
     }
-    if it.some_unnamed { Step::SaysNone } else { Step::NoPipeline }
+    if !it.completed {
+        return Step::StillRuns;
+    }
+    if !it.names_this {
+        return Step::SaysNone;
+    }
+    if it.succeeded { Step::Pass } else { Step::LastFailed }
 }
 
 /// The jobs of the two matrices, `environment` and `install`, each once.
@@ -298,6 +305,8 @@ fn step_name(it: Step) -> &'static str
         Step::NotOnce => "refuse_not_once",
         Step::NotCovered => "refuse_not_covered",
         Step::NoPipeline => "hold_no_pipeline",
+        Step::StillRuns => "hold_still_runs",
+        Step::LastFailed => "hold_last_failed",
         Step::SaysNone => "hold_says_none",
         Step::HeadAdvanced => "hold_head_advanced",
         Step::NotGreen => "refuse_not_green",

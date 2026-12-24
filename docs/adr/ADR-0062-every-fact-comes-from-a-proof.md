@@ -137,7 +137,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     comparison in shell, written three times. The two jobs `tag` hold a key of the repository, so they check nothing out: `admission`
     comes before them, without a key and with the script of `main`. The resolver asks for `proof / proof` among
     the jobs that succeeded.
-15. **One merge at a time.** The end of each Pipeline and of each review starts a resolver, and
+15. **One merge at a time, and none is lost.** The end of each Pipeline and of each review starts a resolver, and
     two could merge at once. The second would have judged by the tables that `main` had before
     the first. The job `resolve` is now alone in its group, reads the rules of `main` when its
     turn comes, and `queue: max` keeps those that wait: without it GitHub cancels all but the last
@@ -146,9 +146,12 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    Pipeline, its reviews, its threads and `main` as they are then: a Pipeline that was started again
-    since counts once it has succeeded. It cannot tell a merge of its own earlier attempt from one of another run, so
-    it tests the merge commit again unless a run of `main` does: a commit can be tested twice, and
+    Pipeline, its reviews, its threads and `main` as they are then. It asks one thing of itself: when
+    the job that merges ran in its earlier attempts. That job is alone in its group, so what was merged
+    meanwhile it merged itself. The commit of that merge still has to be tested and tagged, and its issues
+    closed, so a run that is started again looks at that pull request alone, whichever woke it
+    (`turn` of `rattle/after_merge`: `what_it_merged_comes_alone`, `none_that_is_open_is_left_out`). It
+    tests the merge commit unless a run of `main` does: a commit can be tested twice, and
     none goes untested because the run that merged it stopped before the tests. In architect-os a
     merge job that is started again merges nothing, by design, and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
@@ -398,7 +401,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 | What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
-| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main` | `after_merge`: `own_merge_is_tested`, `again_is_tested_or_covered` |
+| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main`, from the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `own_merge_is_tested`, `again_is_tested_or_covered` |
 
 No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
 not decisions, and are not proved:

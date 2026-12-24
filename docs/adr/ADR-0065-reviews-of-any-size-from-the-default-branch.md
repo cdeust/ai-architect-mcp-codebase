@@ -169,12 +169,17 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      second one into `main` while the first is open.
    - A Pipeline is that of the pull request whose number GitHub writes in it, in the `ref` of the
      workflows that it called (`refs/pull/<number>/merge`; ADR-0062, point 18). It tested the merge of
-     that one, and the merge of another is another commit. The rule is proved: `whose` and `pipeline`
-     of `rattle/tested_run` (ADR-0064).
+     that one, and the merge of another is another commit. A pull request can have several Pipelines on
+     one head, since one that is closed and opened again has a new one, on the `main` of then. The last one
+     decides: while it runs, and after it failed, an older one that succeeded merges nothing. The rule is
+     proved: `whose` and `pipeline` of `rattle/tested_run` (ADR-0064).
    - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
      there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
      first, then each other one that is open on the commit, each by its own Pipeline and its own
-     reviews. One that is merged already is looked at for its own runs alone.
+     reviews. What is wrong with one keeps no other from its merge: its reason is said, and the next one is
+     judged. From the request to merge on nothing else is judged, for a merge that may have been made has to
+     be tested. One that is merged already is looked at for its own runs, and for the run that merged it when
+     that one is started again (ADR-0062, point 15).
 
 ### Decisions, each a function of named facts
 
@@ -405,7 +410,13 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   a pull request so. The successful Pipeline of a fork on that commit held it too, when it was the newest.
   Known by its branch and its commit, the Pipeline of a second pull request of the same branch, into a
   branch that stood on an older `main`, would have let the first one in though its own had failed
-  (`AnotherPullRequestTests` of `test_ci_proved_together.py`). And a path, or the name of a branch or of an
+  (`AnotherPullRequestTests` of `test_ci_proved_together.py`). Known by its number, three faults were left, which
+  an attack of that correction found before it was published. A run that merged a pull request other than the
+  one that woke it, and stopped before its tests, found nothing to do once it was started again, and ended
+  green: nothing tested or tagged that commit. A pull request that could not be judged ended the run, so
+  another one that was ready was not merged and no later run would come for it. And the last Pipeline that
+  *succeeded* was asked for: one that failed since on the same head was not seen
+  (`test_ci_review_wakes_resolver.py`). And a path, or the name of a branch or of an
   artifact, with U+2028 in it ended the reading of GitHub's answer: Python takes that character for the end
   of a line.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
@@ -422,8 +433,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **T** The resolver merges a change of the judge | It makes the merge with `main` as it is now, and leaves a change of what judges to the owner, but for a later version of an action that GitHub confirms (ADR-0063) |
 | **S** A verdict on another diff passes for this one | The input is written for `main` alone, and the verdict names the start of its diff |
 | **S** The Pipeline of another pull request passes for that of this one | GitHub names the pull request in the run, by its number, and `rattle/tested_run` proves that no other run counts |
+| **T** An older Pipeline that succeeded hides one that failed since | The last one of the pull request decides, whatever became of those before (`after_a_failure_nothing_merges`) |
 | **D** Another pull request on the same commit keeps this one from its review | A review is asked for by the branch, and only of what goes into `main` |
-| **D** Another pull request on the same commit keeps this one from its merge | GitHub refuses the merge while a required check of the other one runs or has failed on the commit: this is its rule, and no setting of it. When that check succeeds, the resolver judges every pull request that has the commit. After a failure, a push to the branch gives a commit of its own |
+| **D** Another pull request on the same commit keeps this one from its merge | GitHub refuses the merge while a required check of the other one runs or has failed on the commit: this is its rule, and no setting of it. When that check succeeds, the resolver judges the pull requests that have the commit, one after the other, until it merges one. After a failure, a push to the branch gives a commit of its own |
 | **E** A name in a pull request gives the runner a command | Names are JSON, and no line end is left in what the resolver prints |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |

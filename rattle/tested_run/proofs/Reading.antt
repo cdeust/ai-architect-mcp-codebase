@@ -9,10 +9,10 @@ from Rattle.tested_run.specs use
     step_name, systems_name, table, wake, wake_cells, wake_of, wake_section, whose, whose_cells, whose_name, whose_of,
     whose_section
 from Rattle.tested_run.types use
-    Admission, All, Another, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
-    Listed, Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce, NotSuccessful,
-    OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, Runs, SaysNone, Step, Systems, This,
-    Unlike, Unnamed, Wake, Whose
+    Admission, All, Another, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, Last,
+    LastFailed, LinuxAlone, Listed, Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce,
+    NotSuccessful, OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, SaysNone, Step,
+    StillRuns, Systems, This, Unlike, Unnamed, Wake, Whose
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -28,6 +28,8 @@ step_name_fits OtherBranch = refl
 step_name_fits NotOnce = refl
 step_name_fits NotCovered = refl
 step_name_fits NoPipeline = refl
+step_name_fits StillRuns = refl
+step_name_fits LastFailed = refl
 step_name_fits SaysNone = refl
 step_name_fits HeadAdvanced = refl
 step_name_fits NotGreen = refl
@@ -131,7 +133,7 @@ reads_whose it =
       ((refl, run_fits), ((refl, wake_fits), tt))
       whose_fits refl
 
-pub reads_pipeline : (it : Runs)
+pub reads_pipeline : (it : Last)
     → read pipeline_section.name (pipeline_cells it) table
       ≡ some (step_name (pipeline it))
 reads_pipeline it =

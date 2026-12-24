@@ -34,8 +34,12 @@ class Refused(PostMergeError):
 
 
 class Unanswered(PostMergeError):
-    """GitHub, or git, did not answer. It says nothing of the pull request, so the run ends in red. The program that
-    ends so writes SILENCE, and job-retry.yml runs its job again."""
+    """GitHub, or git, did not answer, or GitHub refused for now, with this status. It says nothing of the pull request,
+    so the run ends in red. The program that ends so writes SILENCE, and job-retry.yml runs its job again."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 # What a program writes on its job when it ends for want of an answer. scripts/ci_job_retry.py reads it (ADR-0061).
@@ -161,7 +165,7 @@ class GitHub:
         except HTTPError as exc:
             # Never print headers or the untrusted response body.
             said = f"GitHub {method} {path}: HTTP {exc.code}"
-            raise (Unanswered(said) if is_silent(exc.code, told(exc)) else Refused(said, exc.code)) from exc
+            raise (Unanswered if is_silent(exc.code, told(exc)) else Refused)(said, exc.code) from exc
         except (OSError, HTTPException, ValueError) as exc:
             raise Unanswered(f"GitHub {method} {path}: unreadable response") from exc
 

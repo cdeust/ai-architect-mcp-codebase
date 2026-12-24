@@ -45,12 +45,12 @@ by the script that the table names, and a test fails when one is asked by none.
 
 | Program, section | Facts | Answers | Taken in | Input |
 | --- | --- | --- | --- | --- |
-| `tested_run` `run` | by_pull_request, completed, succeeded, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_not_successful`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_resolver.py` | the run, as GitHub gives it |
+| `tested_run` `run` | by_pull_request, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_pipeline_run.py` | the run, as GitHub gives it |
 | `wake` | of_a_pull_request, completed, succeeded | `pass`, `refuse_not_successful` | `ci_resolver.py` | the run that woke the resolver |
-| `whose` | ran_well, same_branch, same_head, names_one, same_number | `this`, `unnamed`, `another` | `ci_resolver.py` | the workflows that a run called, as GitHub keeps them |
-| `pipeline` | some_this, some_unnamed | `pass`, `hold_says_none`, `hold_no_pipeline` | `ci_resolver.py` | the runs that GitHub lists for the commit |
-| `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_resolver.py` | the names of the jobs |
-| `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_resolver.py` | the list of required jobs |
+| `whose` | ran_here, same_branch, same_head, names_one, same_number | `this`, `unnamed`, `another` | `ci_pipeline_run.py` | the workflows that a run called, as GitHub keeps them |
+| `pipeline` | is_there, completed, names_this, succeeded | `pass`, `hold_no_pipeline`, `hold_still_runs`, `hold_says_none`, `hold_last_failed` | `ci_pipeline_run.py` | the last run of the commit that is not another pull request's |
+| `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_pipeline_run.py` | the names of the jobs |
+| `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_pipeline_run.py` | the list of required jobs |
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `admission` | some_job_not_green, names_tested, names_proved, same_commit | `pass`, `refuse_not_green`, `refuse_nothing_tested`, `refuse_nothing_proved`, `refuse_other_commit` | `ci_admission.py`, in the job `merge` and in the two jobs `admission`, before a tag | what became of the jobs before it, and the two commits that they name |
@@ -60,7 +60,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
 | `together` | read, merges, of_main, keeps_judges, updates_alone, by_mains_judges, by_updated_judges, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_owner`, `hold_other_judges`, `hold_stale` | `ci_merge_result.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, what `ci_judges.py` names of the files that differ, what `action_update` says of the lines that differ there, and what `rattle/surface.json` lists of the three trees |
 | `review_request` `author` | trusted, its_app, dependabot | `admitted`, `stranger` | `ci_review_runs.py` | the author of a pull request, as GitHub names it |
-| `candidate` | is_open, this_head, from_here, into_default, into_here, admitted | `candidate`, `passed over` | `ci_review_runs.py` | the pull requests that GitHub lists for a commit |
+| `candidate` | is_open, this_head, from_here, into_default, into_here, admitted | `candidate`, `passed over` | `ci_review_runs.py` | the pull requests that GitHub lists for a branch |
 | `found` | some, several, ready | `one`, `none` | `ci_review_runs.py` | — |
 | `pull_review` `admission` | pull_found, asked_again, merges_unread, budget_left, head_reviewed | `review`, `no pull request`, `merges unread`, `budget spent`, `head reviewed` | `ci_review_budget.py` | the open pull requests, their labels and their runs |
 | `standing` | taken_up, readable, loss_told | `taken`, `open`, `lost` | `ci_review_later.py` | the results that the reviews kept |
@@ -80,7 +80,8 @@ by the script that the table names, and a test fails when one is asked by none.
 | `action_update` `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_action_pins.py` | the commit that GitHub gives for a tag |
 | `difference` | pins, same_action, later, of_the_version | `update`, `rewrite` | `ci_action_pins.py` | a line of a workflow, before and after the merge |
 | `differences` | some_rewrite | `updates_alone`, `rewritten` | `ci_action_pins.py` | — |
-| `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
+| `after_merge` `turn` | merged_here, is_own, is_open | `alone`, `first`, `later`, `left_out` | `ci_resolver.py` | when GitHub says that the pull request was merged, and when the job that merges ran in the attempts before |
+| `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
@@ -115,8 +116,11 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
   job is there once and succeeded. That run was made for this very pull request, which GitHub names in it by its number:
   however many runs of others succeeded on the commit, it waits for one of its own (`tested_by_its_own_pipeline`,
-  `the_runs_of_others_merge_nothing`), and never while there is one (`its_own_run_ends_the_wait`). Each thread that a person of the repository opened is resolved, and nobody else can hold
-  a merge by opening one. What merges without a low risk was approved by the reviews. A missing part never merges. What a
+  `the_runs_of_others_merge_nothing`). Its last run decides, whatever became of those before
+  (`the_last_one_decides`): after one that failed, or that has not ended, an older success merges nothing
+  (`after_a_failure_nothing_merges`), and one that succeeded ends the wait (`its_own_run_ends_the_wait`). A run in which
+  GitHub names no pull request may be its own, so it holds the merge until a newer one is named. Each thread that a
+  person of the repository opened is resolved, and nobody else can hold a merge by opening one. What merges without a low risk was approved by the reviews. A missing part never merges. What a
   merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is
   enough, and neither of them waits (ADR-0062, point 16).
   Its run was judged by the files of `main`, and it changes none of them: a change of a judge is the owner's (point 22).

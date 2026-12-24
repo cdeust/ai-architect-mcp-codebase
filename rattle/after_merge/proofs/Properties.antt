@@ -1,13 +1,26 @@
 -- When a merge commit is tested, whatever the number of runs. The build fails if an edit of `specs` breaks one.
 
-from Rattle.after_merge.specs use Resolved, after, confirmation, covers, next_for, push
+from Rattle.after_merge.specs use Resolved, after, confirmation, covers, next_for, push, turn
 from Rattle.after_merge.types use
-    Confirmation, Confirmed, Covered, Merged, Push, TestedAtMerge, Tests
+    Alone, Candidate, Confirmation, Confirmed, Covered, LeftOut, Merged, Push, TestedAtMerge, Tests
 from Rattle.row_rules.specs use Among, each, is_over
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
 from std.Bool use Bool, false, true
 from std.Logic use ◌⊎◌
 from std.Path use refl, ◌≡◌
+
+-- What an attempt before this one merged is all that the run looks at, whatever else is open: its tests are still owed.
+pub what_it_merged_comes_alone : (it : Candidate) → it.merged_here ≡ true → turn it ≡ Alone
+what_it_merged_comes_alone it is = grind_qf
+
+pub alone_was_merged_here : (it : Candidate) → turn it ≡ Alone → it.merged_here ≡ true
+alone_was_merged_here it is = grind_qf
+
+-- Only one that another run merged, and that this run was not made for, is left out.
+pub none_that_is_open_is_left_out : (it : Candidate)
+    → turn it ≡ LeftOut
+    → (it.merged_here ≡ false) × (it.is_own ≡ false) × (it.is_open ≡ false)
+none_that_is_open_is_left_out it is = grind_qf
 
 pub confirmed_is_this_commit : (it : Confirmation)
     → confirmation it ≡ Confirmed

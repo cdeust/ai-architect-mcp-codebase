@@ -1,14 +1,26 @@
-//! What is tested once a pull request is merged, decided for every combination of what GitHub says.
+//! Which pull request a run of the resolver looks at, and what is tested once one is merged, decided
+//! for every combination of what GitHub says.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
-//! tests it, or another run merged it. `main` is proved to write `specs.table` and nothing else.
-//! `scripts/decisions/after_merge.tsv` is that output, and `scripts/ci_resolver.py` reads each
-//! decision from there.
+//! tests it, or another run merged it, and a run that is started again looks at what it merged.
+//! `main` is proved to write `specs.table` and nothing else. `scripts/decisions/after_merge.tsv` is
+//! that output, and `scripts/ci_resolver.py` reads each decision from there.
 
 #![targets("x86_64-linux")]
 
 use decision_table::{Decision, print, push_table};
+
+/// When the run looks at a pull request of the commit that woke it.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    /// At this one, and at no other.
+    Alone,
+    First,
+    /// Once those before it are held.
+    Later,
+    LeftOut,
+}
 
 /// Whether GitHub made the merge that it announced.
 #[derive(Clone, Copy)]
@@ -32,6 +44,30 @@ pub enum After {
     Covered,
     /// Another run merged it, and tests it.
     TestedAtMerge,
+}
+
+/// A pull request of the commit. GitHub keeps a check with the commit, so the end of a run that was
+/// made for one can let another in.
+#[derive(Clone, Copy)]
+pub struct Candidate {
+    /// It was merged while this very job ran, in an attempt before this one.
+    merged_here: bool,
+    /// The run that woke the resolver was made for it.
+    is_own: bool,
+    is_open: bool,
+}
+
+#[total]
+pub fn turn(it: Candidate) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.merged_here {
+        return Turn::Alone;
+    }
+    if it.is_own {
+        return Turn::First;
+    }
+    if it.is_open { Turn::Later } else { Turn::LeftOut }
 }
 
 /// The pull request, read again after the merge.
@@ -108,6 +144,18 @@ pub fn after(it: Merged) -> After
 }
 
 #[total]
+fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Alone => "alone",
+        Turn::First => "first",
+        Turn::Later => "later",
+        Turn::LeftOut => "left_out",
+    }
+}
+
+#[total]
 fn receipt_name(it: Receipt) -> &'static str
     ensures { result.now ≡ specs.receipt_name it }
 {
@@ -135,6 +183,39 @@ fn after_name(it: After) -> &'static str
         After::Tests => "tests",
         After::Covered => "covered",
         After::TestedAtMerge => "tested_at_merge",
+    }
+}
+
+struct TurnTable;
+
+impl Decision for TurnTable {
+    ghost name = { specs.turn_section.name };
+    ghost title = { specs.turn_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.turn_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "turn\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "merged_here\tis_own\tis_open\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        turn_name(turn(Candidate {
+            merged_here: cells[0],
+            is_own: cells[1],
+            is_open: cells[2],
+        }))
     }
 }
 
@@ -246,6 +327,7 @@ fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
     let mut text = Vec::new();
+    push_table::<TurnTable>(&mut text);
     push_table::<ConfirmationTable>(&mut text);
     push_table::<PushTable>(&mut text);
     push_table::<AfterTable>(&mut text);
