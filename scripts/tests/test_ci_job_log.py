@@ -248,6 +248,23 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
                 moved.annotations[0] = {**Played(SET_UP, (*silent[:2], 9, silent[2])).annotations[0], **change}
                 self.assertFalse(self.started(moved))
 
+    def test_an_attempt_whose_own_lines_are_not_found_still_ends_the_one_before(self):
+        """It had an answer, and nobody can read which: what one before it wrote does not say how the step did."""
+        down, gone, git = note(DOWN, shows="fatal: "), note(GONE, shows="fatal: "), note(GIT)
+        did = (3, down, GIT, WAITS, 16, gone, git)
+        for what, change in {
+            "not where their number says": lambda last: [{**one, "start_line": one["start_line"] + 1} for one in last],
+            "not kept by GitHub": lambda last: [],
+        }.items():
+            with self.subTest(what):
+                job = Played(SET_UP, (CHECKOUT, "failure", *did))
+                # The last two are those of the last attempt.
+                job.annotations[:2] = change(job.annotations[:2])
+                self.assertFalse(self.started(job))
+        # What another step writes on a new attempt, once this one has ended, says nothing of it.
+        ends = (f"Post {CHECKOUT}", "success", 5, WAITS)
+        self.assertTrue(self.started(Played(SET_UP, (CHECKOUT, "failure", down, GIT, WAITS, 16, down, git), ends)))
+
     def test_the_log_is_read_for_a_silence_alone(self):
         self.assertFalse(self.started(Played(SET_UP, ("Hand the answer over", "failure", 9, note(ABSENT)))))
         self.assertEqual(reads_the_log(self.github), [])

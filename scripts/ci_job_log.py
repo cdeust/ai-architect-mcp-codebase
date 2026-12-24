@@ -90,5 +90,8 @@ def last_words(notes: list[Record], steps: list[Record], log: str | None) -> lis
     if len(its) != 1:
         return []
     [(first, said)] = its
-    asked_again = max((n for n in range(first, max(said)) if AGAIN.search(lines[n].text)), default=first)
+    # As far as the step may have written, and not to the last annotation that was found: an attempt can have begun
+    # after it, whose own lines GitHub did not keep or are not where their number says.
+    begun = (number for number in range(first, len(lines)) if AGAIN.search(lines[number].text))
+    asked_again = max((number for number in begun if fails in ran(first, number)), default=first)
     return [said[number] for number in sorted(said) if number > asked_again]

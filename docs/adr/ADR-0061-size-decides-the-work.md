@@ -234,7 +234,7 @@ pins to that of `Cargo.lock`.
      attempt after which it succeeds as a `failure`. So `scripts/ci_job_log.py` finds each one again in the log of the
      job, where its number is that of the line in the log of its step, and compares the time of that line with those of
      the steps. Only what the step wrote after it asked for the last time counts: a silence at first and a refusal in the
-     end is a refusal. Nothing starts when nobody can
+     end is a refusal, and when the lines of that last attempt are not found, nothing starts. Nor does it when nobody can
      say which step wrote it: the log is gone, the line is not where its number says, or two steps ran in that one
      second. The
      words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
