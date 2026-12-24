@@ -10,7 +10,8 @@
 # runs beside `unit`, not after it (ADR-0061).
 set -euo pipefail
 
-unit_tests() {
+# What decides a merge and what follows it: the reviews, the resolver, the admission.
+merge_tests() {
   python3 -m unittest discover -s scripts/tests -p 'test_ci_review*.py'
   python3 -m unittest discover -s scripts/tests -p 'test_ci_low_risk*.py'
   python3 -m unittest discover -s scripts/tests -p test_ci_resolver_closes_issues.py
@@ -22,6 +23,10 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_merge_receipt.py
   python3 -m unittest discover -s scripts/tests -p test_ci_earlier_attempts.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merged_commit.py
+}
+
+# The jobs of the Pipeline, the proof, and a job that starts again.
+pipeline_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
   python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
@@ -45,6 +50,10 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_tested_binary.py
   python3 -m unittest discover -s scripts/tests -p test_ci_unit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_build_cache.py
+}
+
+# What is delivered: the proved text in the server, the plugin, a release, and what the documents claim.
+delivery_tests() {
   python3 -m unittest discover -s scripts/tests -p test_proved_sources.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
@@ -86,7 +95,9 @@ main() {
     echo "the local tree-SHA proof gate (scripts/gate.sh, scripts/gate.d) must stay removed" >&2
     return 1
   fi
-  unit_tests
+  merge_tests
+  pipeline_tests
+  delivery_tests
   move_proof
   python3 scripts/sync_portable_skills.py --check
   # Claude's CLI is not on this runner: the identity fields are validated
