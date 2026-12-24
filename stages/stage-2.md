@@ -24,6 +24,8 @@ Stage 2 takes one finalized stage-1 artifact and produces a **human-acknowledged
 
 ## 3. State machine
 
+The drawing and the table below are the first design. §12.1 and §12.2 changed them: `finalize_verification` is illegal from `open` and needs one question and its answer, and `start_verification` opens an aborted session again. No session expires. `can_transition` in `src/verification_core.rs` holds the rules in force.
+
 A session has exactly one state at any time. Transitions are triggered by tool calls or, for `expired`, by wall-clock time. `finalized` and `aborted` are terminal.
 
 ```
