@@ -3,7 +3,7 @@
 GitHub ignores closing keywords when the merge is made with the workflow's
 GITHUB_TOKEN: the 8 resolver merges with `Closes #N` before 2026-11-06 left every
 issue open (#801 after #908), while merges by a person closed theirs within minutes.
-The `close-issues` job closes what GitHub links to the PR. Its script is run here
+The `close-issues` job closes what GitHub links to the PR. Its program is run here
 against a fake API that records each call.
 """
 
@@ -11,12 +11,17 @@ import contextlib
 import io
 from pathlib import Path
 import re
-import textwrap
+import sys
 import unittest
 from unittest import mock
 from urllib.parse import parse_qs
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_close_issues  # noqa: E402
+
 ENGINE = ROOT / ".github/workflows/pipeline-post-merge.yml"
 REPO = "cdeust/ai-architect-mcp-codebase"
 
@@ -24,16 +29,6 @@ REPO = "cdeust/ai-architect-mcp-codebase"
 API = "https://api.github.com"
 BOT = {"login": "github-actions[bot]"}
 MERGED, CLOSED = "2026-12-24T10:00:00Z", "2026-12-24T10:01:00Z"
-
-
-def closer(call):
-    """The job's script, with this `call` in the place of its own."""
-    text = ENGINE.read_text(encoding="utf-8")
-    source = text.split("python3 -I - <<'CLOSE'\n", 1)[1].split("\n          CLOSE\n", 1)[0]
-    namespace = {"__name__": "close_issues_test"}
-    exec(compile(textwrap.dedent(source), "close_issues", "exec"), namespace)
-    namespace["call"] = call
-    return namespace
 
 
 def comment(body="Closed by #908, merged by the resolver.", user=BOT, at=CLOSED):
@@ -98,8 +93,9 @@ class Github:
 
     def run(self):
         env = {"GITHUB_REPOSITORY": REPO, "PR_NUMBER": "908", "GH_TOKEN": "t"}
-        with mock.patch.dict("os.environ", env), contextlib.redirect_stdout(io.StringIO()) as out:
-            assert closer(self.call)["main"]() == 0
+        given = mock.patch.dict("os.environ", env), mock.patch.object(ci_close_issues, "call", self.call)
+        with given[0], given[1], contextlib.redirect_stdout(io.StringIO()) as out:
+            assert ci_close_issues.main() == 0
         return out.getvalue()
 
 
@@ -210,24 +206,23 @@ class CloseIssuesTests(unittest.TestCase):
 
 
 class JobContractTests(unittest.TestCase):
-    def job(self):
-        text = ENGINE.read_text(encoding="utf-8")
-        return re.search(
-            r"\n  close-issues:\n(.*?)\n  # ci\.json first", text, re.S
-        ).group(1)
+    def setUp(self):
+        self.job = yaml.safe_load(ENGINE.read_text(encoding="utf-8"))["jobs"]["close-issues"]
 
     def test_the_job_runs_after_a_successful_resolve_only(self):
-        body = self.job()
-        self.assertIn("needs: resolve", body)
-        self.assertIn("needs.resolve.result == 'success'", body)
+        self.assertEqual(self.job["needs"], "resolve")
+        self.assertIn("needs.resolve.result == 'success'", self.job["if"])
 
     def test_the_job_can_write_issues_and_nothing_else(self):
-        permissions = re.search(r"permissions:\n((?:      \S.*\n)+)", self.job()).group(
-            1
-        )
+        self.assertEqual(self.job["permissions"], {"contents": "read", "issues": "write", "pull-requests": "read"})
+
+    def test_the_program_is_the_one_of_main_as_the_resolver_is(self):
+        checkout, close = self.job["steps"]
         self.assertEqual(
-            permissions.split(), ["issues:", "write", "pull-requests:", "read"]
+            checkout["with"], {"ref": "refs/heads/main", "sparse-checkout": "scripts", "persist-credentials": False}
         )
+        self.assertEqual(close["run"], "python3 -I scripts/ci_close_issues.py")
+        self.assertEqual({*close["env"]}, {"GH_TOKEN", "PR_NUMBER"})
 
     def test_the_resolver_exposes_the_merged_pr_number(self):
         text = ENGINE.read_text(encoding="utf-8")

@@ -80,6 +80,8 @@ REGRESSION = [
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",
             "test_ci_docs_paths_contract.py",
+            "test_ci_coverage.py",
+            "test_ci_release_tags.py",
             "test_no_main_comparison_guard.py",
             "test_check_index_cost.py",
             "test_check_file_lengths.py",

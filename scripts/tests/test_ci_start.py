@@ -22,7 +22,7 @@ import judge_files  # noqa: E402
 
 RAN = 'import os\nwith open(os.environ["PLANTED"], "a") as ran:\n    ran.write(__name__ + "\\n")\n'
 START = re.compile(r"python3 -I scripts/ci_start\.py (scripts/\w+\.py)")
-INLINE = re.compile(r"python3((?: -\S+)*) -(?: [^\n]*?)?<<'(\w+)'[^\n]*\n(.*?)\n\2\b", re.DOTALL)
+INLINE = re.compile(r"python3(?: -\S+)*(?: -)?(?: [^\n]*?)?<<-?\s*[\"']?\w")
 # What each program needs to come to its own end, and what it says there. None has what it needs to ask GitHub: the
 # resolver has no event, the programs of the reviews no pull request.
 ENDS = {
@@ -43,6 +43,15 @@ ENDS = {
     "scripts/ci_session_failure.py": ({}, 0, "::notice title=Claude session failure::UNAVAILABLE"),
     "scripts/ci_tested_binary.py": ({}, 1, "exit status 128"),
 }
+# The programs that need no other script of the folder start by their file. This is what each says at its own end, with
+# the arguments that a workflow gives it.
+ALONE = {
+    "scripts/ci_contract.py": ({"GITHUB_WORKSPACE": "."}, 1, "low_risk_files: missing"),
+    "scripts/ci_coverage.py": ({}, 2, "coverage.xml: no such file"),
+    "scripts/ci_close_issues.py": ({}, 1, "KeyError: 'GITHUB_REPOSITORY'"),
+    "$RUNNER_TEMP/ci_release_tags.py": ({"RUNNER_TEMP": "scripts"}, 1, "'RELEASE_TAGS'"),
+}
+BY_FILE = re.compile(r"python3 -I \"?((?:scripts|\$RUNNER_TEMP)/(?!ci_start\b)ci_\w+\.py)\"?[^\n]*")
 ARGUMENTS = {"scripts/ci_platforms.py": ["."], "scripts/ci_tested_binary.py": ["ubuntu-latest", "binary"]}
 
 
@@ -53,11 +62,6 @@ def commands(path):
     else:
         texts = [text for text in judge_files.strings(judge_files.workflow(path)[0]) if "python3" in text]
     return ["\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")) for text in texts]
-
-
-def inline(path):
-    """The programs that a file holds in its own text: the options that Python gets, and the program."""
-    return [(options.split(), program) for text in commands(path) for options, _, program in INLINE.findall(text)]
 
 
 def imported(program):
@@ -91,13 +95,13 @@ class Planted(unittest.TestCase):
         unchecked = py_compile.PycInvalidationMode.UNCHECKED_HASH
         py_compile.compile(str(source), str(self.folder / cached), invalidation_mode=unchecked)
 
-    def run_here(self, *command, text=None, **env):
+    def run_here(self, *command, **env):
         """How a command ends, what it says, and the planted files that ran."""
         ran = self.folder / "ran"
         ran.unlink(missing_ok=True)
         given = {"PATH": os.environ["PATH"], "PLANTED": str(ran)}
         given |= {"GITHUB_OUTPUT": os.devnull, "GITHUB_STEP_SUMMARY": os.devnull}
-        done = subprocess.run(command, cwd=self.folder, env=given | env, input=text, capture_output=True, text=True)
+        done = subprocess.run(command, cwd=self.folder, env=given | env, capture_output=True, text=True)
         return done.returncode, done.stdout + done.stderr, ran.read_text().split() if ran.exists() else []
 
 
@@ -140,21 +144,29 @@ class ProgramTests(Planted):
 
 
 class CommandTests(Planted):
-    def test_every_program_in_the_text_of_a_workflow_loads_the_modules_of_python(self):
-        programs = [(path, *one) for path in FILES for one in inline(path)]
-        self.assertGreaterEqual(len(programs), 5)
-        for path, options, program in programs:
-            names = sorted(imported(program) - {"__future__"})
-            with self.subTest(path, program=program[:60]):
-                self.plant(*(f"{name.split('.')[0]}.py" for name in names))
-                ended, said, ran = self.run_here("python3", *options, "-", text=f"import {', '.join(names)}\n")
-                self.assertEqual((ended, ran), (0, []), said)
+    def test_no_planted_file_runs_in_a_program_that_a_workflow_starts_by_its_file(self):
+        flows = [path for path in FILES if path.startswith(judge_files.WORKFLOWS)]
+        started = {found[1]: found[0] for path in flows for text in commands(path) for found in BY_FILE.finditer(text)}
+        self.assertEqual(started.keys(), ALONE.keys())
+        for program, (env, code, says) in ALONE.items():
+            path = "scripts/" + Path(program).name
+            names = {name.split(".")[0] for name in imported((ROOT / path).read_text())} - {"__future__"}
+            self.plant(*(f"{folder}{name}.py" for name in {*names, "msvcrt"} for folder in ("", "scripts/")))
+            self.compiled(Path(program).stem)
+            with self.subTest(program):
+                ended, said, ran = self.run_here("bash", "-c", started[program], **env)
+                self.assertEqual((ended, ran), (code, []), said)
+                self.assertIn(says, said)
+                self.assertTrue(self.run_here("python3", path)[2], "what the start above is held against")
+
+    def test_no_workflow_and_no_shell_script_holds_a_program_in_its_text(self):
+        # A program is a file of scripts/, where its tests load it (CONTRIBUTING.md, 4.1).
+        self.assertEqual([path for path in FILES for text in commands(path) if INLINE.search(text)], [])
 
     def test_python_is_always_isolated_where_it_judges_or_is_given_its_program(self):
         for path in FILES:
             for text in commands(path):
-                said = INLINE.sub(lambda found: found[0].partition("\n")[0], text)
-                for options in re.findall(r"(?<![\w/.-])python3 ([^\n]*)", said):
+                for options in re.findall(r"(?<![\w/.-])python3 ([^\n]*)", text):
                     judges = ci_judges.is_a_judge(path) and not options.startswith(("-m pip", "--version"))
                     if judges or re.match(r"(?:-\w+ )*-c? ", options):
                         with self.subTest(path, options=options[:60]):
@@ -176,13 +188,17 @@ class CommandTests(Planted):
         self.assertTrue(discovered[2], "what the start above is held against: discovery looks beside the test first")
 
     def test_the_command_that_is_looked_for_is_found_in_every_form(self):
-        for text, options in (
-            ("python3 - <<'PY'\nimport json\nPY\n", ""),
-            ("python3 -I - \"$A\" --b <<'CLOSE'\nimport json\nCLOSE\n", " -I"),
-            ("python3 -I -u - a.xml --min 90 <<'PY' > out\nimport json\nPY", " -I -u"),
+        for command in (
+            "python3 - <<'PY'",
+            "python3 -I - \"$A\" --b <<'CLOSE'",
+            "python3 -I -u - a.xml --min 90 <<'PY' > out",
+            "x=$(python3 <<-PY",
         ):
-            with self.subTest(text):
-                self.assertEqual([(found[0], found[2]) for found in INLINE.findall(text)], [(options, "import json")])
+            with self.subTest(command):
+                self.assertTrue(INLINE.search(f"{command}\nimport json\n"))
+        for command in ("python3 -I a.py", "python3 -I -c 'print(1)'\ncat <<'EOF'", "python3 -I a.py <<< \"$a\""):
+            with self.subTest(command):
+                self.assertFalse(INLINE.search(command))
 
 
 if __name__ == "__main__":

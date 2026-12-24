@@ -266,9 +266,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     the documents that these send it to, and the two lists of `ci.json` that the resolver reads. The
     security review is on it as well. It holds no merge, and a change of it that the resolver merged
     would change what it says of every later pull request. The commands of `ci.json` are what a pull
-    request tests itself with, and are not on it. A test follows the workflows and the imports of
-    their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
-    (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of
+    request tests itself with, and are not on it. What the Pipeline starts beside them is: the program that
+    reads `ci.json`, the floor of the coverage, the choice of the systems, the guard against a comparison
+    with `main`, the tag of a release. A test follows the workflows and the imports of their programs, and
+    refuses the list if it lacks a file that it finds or has one that it doesn't (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of
     that name before the script. A compiled file in a folder `__pycache__` is held wherever it is:
     Python runs it in place of the source beside it, and the file itself can say that the two are
     not to be compared.
@@ -276,10 +277,13 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     (`subprocess` asks for `msvcrt` on every system), so a folder on its path can answer, even the last one.
     `python3 -I` leaves out the folder of a program and the working directory, and
     `scripts/ci_start.py` starts the programs of the merge and of the reviews: it finds the scripts named
-    `ci_` or `proof_` by their name, from their text, and nothing else of the folder. The programs that a
-    workflow holds in its own text start with `-I` too: a new `hashlib.py` at the top of the repository made
-    the one that reads `ci.json` end green without a word. The guard against a comparison with `main` starts as a file,
-    not through `unittest discover`, which puts the folder of the tests first on the path whatever `-I` says.
+    `ci_` or `proof_` by their name, from their text, and nothing else of the folder. A program that needs no
+    other script starts by its own file, with `-I` too: a new `hashlib.py` at the top of the repository made
+    the one that reads `ci.json` end green without a word, before it had that option. No workflow holds a
+    program in its own text. The job `tag` has the key of the releases, so it checks nothing out: it reads
+    its program from the commit that its workflow is of (`github.workflow_sha`). The guard against a
+    comparison with `main` starts as a file, not through `unittest discover`, which puts the folder of the
+    tests first on the path whatever `-I` says.
     `test_ci_start.py` plants such files and runs each program.
     `main` may have changed what judges since the run. The run stays good, as it does for any other
     file: its judges were those of `main`. One case waits: `main` and the pull request each changed

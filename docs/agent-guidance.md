@@ -219,19 +219,20 @@ apply. It never widens what a prompt allows.
    conflict merge under rule 4, the touched tests are enough. A changelog or
    documentation entry is pushed with the change it records; documentation is pushed
    alone only to fix a blocker.
-9. **A pull request that changes the `ci.json` validator leaves a tree the earlier
-   validator still passes** (Cortex ADR-1134). The Pipeline after merge runs the workflow
-   of the commit before the merge: its `contract` job validates the merged tree, `ci.json`
-   and the version file (here the default, `.claude-plugin/plugin.json`), with the
-   validator of that earlier commit. In Cortex,
-   the two pull requests that added a key to `ci.json` together with the validator that
-   accepts it each merged, then failed that job, and the test jobs of that run were
-   skipped. Such a pull request replays the step before it is opened and before each push
-   to it: the validator as it was before its commits, on the tree after them. So a key
-   enters `ci.json` in a pull request after the one that taught the validator to accept
-   it; what fails without the key, a validator that requires it or a reader that refuses
-   its absence, comes with the key or after it; a key the validator requires leaves
-   `ci.json` after the validator stopped requiring it.
+9. **A pull request that changes a script of the Pipeline leaves one that the earlier
+   workflow can still start** (from Cortex ADR-1134). The Pipeline after merge runs the
+   workflow of the commit before the merge, on the merged tree: that workflow starts the
+   scripts of this tree by their names, gives them the arguments and the variables that it
+   knew, and reads the outputs that it knew. So a script that the workflows start is
+   renamed, removed, or given a new required argument in two pull requests: the first
+   leaves the old way to start it, the second takes that away. The scripts that a job reads
+   from `main` (`resolve`, `close-issues`) are under the same rule. Such a pull request
+   replays the steps before it is opened and before each push to it: the commands of
+   `pipeline-post-merge.yml` as they were before its commits, on the tree after them.
+   A key of `ci.json` needs no such order. Its validator, `scripts/ci_contract.py`, is that
+   of the same tree. While it was text of the workflow, as in Cortex, a pull request that
+   added a key together with the validator that accepts it merged, then failed the job
+   `contract`, and the test jobs of that run were skipped.
 
 ## Issues: no issue waits for the owner
 
