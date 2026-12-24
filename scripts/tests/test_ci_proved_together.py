@@ -103,7 +103,7 @@ class FakeGitHub:
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
-            "user": self.author, "merged_at": None,
+            "user": self.author, "merged_at": None, "merged_by": None,
             "head": {**side, "sha": commits.head, "ref": BRANCH}, "base": {**side, "ref": "main"},
         }  # fmt: skip
 
@@ -154,7 +154,8 @@ class FakeGitHub:
 
     def merge(self, path, body):
         self.puts.append((path, body))
-        done = {"state": "closed", "merged": True, "merged_at": "2026-12-24T09:00:00Z"}
+        done = {"state": "closed", "merged": True, "merged_at": "2026-12-24T09:00:00Z",
+                "merged_by": {"login": "github-actions[bot]"}}  # fmt: skip
         self.pull |= {**done, "merge_commit_sha": MERGED}
         return {"merged": True, "sha": MERGED}
 
