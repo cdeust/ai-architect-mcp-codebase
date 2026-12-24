@@ -23,10 +23,10 @@ SPAN = ("2026-12-24T10:00:12Z", "2026-12-24T10:00:25Z")
 # What an attempt writes that merged 7, and what GitHub makes of the lines of a job: a title and a message.
 SAID_7, LINES = t.ASKED.format(7) + t.MADE.format(7), re.compile(r"^::notice title=(.*?)::(.*)$", re.MULTILINE)
 UNSURE = (
-    "nothing says what an attempt of this run merged before it was cut: a job merged #3 meanwhile, for this run or, "
-    "late, for another one. Still open: #7. Start the last Pipeline of #7 again: its end judges it anew. The merge "
-    "commit of #3 is tested by the run that asked for that merge; where there is none, start the last Pipeline of #3 "
-    "again too"
+    "nothing says what an attempt of this run merged, for it was cut or wrote more than GitHub keeps: a job merged #3 "
+    "meanwhile, for this run or, late, for another one. Still open: #7. Start the last Pipeline of #7 again: its end "
+    "judges it anew. The merge commit of #3 is tested by the run that asked for that merge; where there is none, start "
+    "the last Pipeline of #3 again too"
 )
 
 
@@ -244,6 +244,17 @@ class WhatIsLeftOfAnAttemptThatIsKilled(Played):
                 self.killed(t.pipeline(5), api, merged_at, "cancelled")
                 api.pulls.insert(0, late_merge())
                 self.assertEqual(self.ends(t.pipeline(5), api, number=2)[0], ("7", t.MERGED, "true"))
+
+    def test_that_merge_is_found_when_it_wrote_more_than_github_keeps(self):
+        """GitHub refuses to merge five others of the commit first, and each refusal is two lines of the ten."""
+        others = {number: f"decoy-{number}" for number in range(8, 13)}
+        runs = [t.pipeline(5), *(t.pipeline(run, run, head_branch=branch) for run, branch in others.items())]
+        api = Github(runs, [*(t.pull(run, head=t.head_of(branch)) for run, branch in others.items()), t.pull()])
+        refused = Refused("PUT: HTTP 405", 405)
+        api.fails = {("PUT", f"/repos/{t.REPO}/pulls/{number}/merge"): refused for number in others}
+        self.killed(runs[1], api, self.IN_ITS_TIME, "failure")
+        self.assertEqual(len(api.notes[1]), 11)
+        self.assertEqual(self.ends(runs[1], api, number=2)[0], ("7", t.MERGED, "true"))
 
 
 class WhatAJobMergedMeanwhile(Played):

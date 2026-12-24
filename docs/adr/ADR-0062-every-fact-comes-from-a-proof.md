@@ -150,19 +150,22 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     was before its end, or its jobs, or a list of the runs where it is not yet. That answer is older than the event, and
     to wait for the end that it promises would be to wait for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
     `scripts/ci_github.py`). A later attempt under way is waited for. It asks two things of its earlier attempts:
-    which pull request each named, and when the job that merges ran in one that was cut. An attempt names the one
+    which pull request each named, and when the job that merges ran in one that may have named another. An attempt names the one
     whose merge it asks for right before it asks, and takes the name back when GitHub refuses that merge.
     Its process can be killed while GitHub makes the merge, and GitHub may make it after the job has ended: it is
     known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). An attempt that was
-    cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. That job is
+    cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. So may one that
+    GitHub refused several merges: the machine sends the first ten notices of a step and no later one, so an attempt
+    that has as many is read by its times too. If GitHub made such a merge only after the job had ended, nothing names it,
+    and a person starts its last Pipeline again. That job is
     alone in its group, so what `main` got meanwhile by the merge of a job (`merged_by`) it merged itself, or GitHub
     made it late for an earlier run. When no attempt named one, it is this run's own when it has the branch of the
     review that woke it, or the head that the run came for while none is open at the other head of that review.
     Nothing says so of any other one. When a pull request of the run is still
     open then, the run may have been merging that one: it ends red, names both and says what to start again
     (`in_doubt_it_ends`, `unsure_is_in_doubt`). When none is open the merge is tested, for a second test does no
-    harm. An attempt whose step ended, by itself or killed, wrote all that it had to say, and one in which it never
-    began, or whose job no machine took, merged nothing. When GitHub gives no steps of a job that a machine took, nobody
+    harm. One of fewer notices whose step ended, by itself or killed, wrote all that it had to say, and one in which it
+    never began, or whose job no machine took, merged nothing. When GitHub gives no steps of a job that a machine took, nobody
     knows where it stopped, so it counts as cut. It looks in `main`, and not at the head of
     the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
     still has to be tested and tagged, and its issues

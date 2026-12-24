@@ -24,9 +24,7 @@ ENDED = ("success", "failure", "skipped")
 # Who merges with the token of a job, as GitHub names it. source: `merged_by` of pull request 648, merged by that run.
 MERGER = "github-actions[bot]"
 # What the resolver writes on its job right before it asks GitHub for a merge, and then the number of the pull request:
-# GitHub can make the merge once the process was killed, or the job has ended. The machine sends each line as it comes,
-# the first ten of a step.
-# source: https://github.com/actions/runner, src/Runner.Worker/ExecutionContext.cs, AddIssue, read on 24 December 2026
+# GitHub can make the merge once the process was killed, or the job has ended. The machine sends each line as it comes.
 ASKED = "Merge asked for"
 # The same once GitHub confirmed that merge, and once it refused it: another run can still merge that one.
 MADE, REFUSED = "Merged", "Merge refused"
@@ -34,6 +32,11 @@ MADE, REFUSED = "Merged", "Merge refused"
 # next request that a merge is in progress.
 # source: Ovis-Gestao-de-Ovinos/ovis-site#51 and jmorrison-juniper/MistHelper#4536, read on 24 December 2026
 UNKNOWN = "Merge without an answer"
+# How many of these lines the machine sends of one step. The later ones are in the log alone, which GitHub has not of a
+# job whose machine was lost.
+# source: https://github.com/actions/runner, src/Runner.Worker/ExecutionContext.cs, AddIssue and its
+# `_maxCountPerIssueType`, read on 24 December 2026
+KEPT = 10
 
 
 class Attempt(NamedTuple):
@@ -52,7 +55,7 @@ class Earlier(NamedTuple):
 
     # Those that an attempt named.
     named: dict[int, dict]
-    # Those that a job merged while an attempt ran that was cut before it could name one.
+    # Those that a job merged while an attempt ran of which a line can be missing.
     meanwhile: dict[int, dict]
 
 
@@ -76,12 +79,12 @@ def nothing_says(number):
     return f"::notice title={UNKNOWN}::#{number}"
 
 
-def _named(jobs, repository, api):
-    """The pull requests that an earlier attempt named and did not take back, once they are merged into main, whoever
-    merged them. source: https://docs.github.com/en/rest/checks/runs#list-check-run-annotations"""
-    for job in jobs:
+def _named(noted, repository, api):
+    """The pull requests that an earlier attempt named in its notes and did not take back, once they are merged into
+    main, whoever merged them."""
+    for notes in noted:
         said = {ASKED: [], MADE: [], UNKNOWN: [], REFUSED: []}
-        for note in api.records(f"/repos/{repository}/check-runs/{job['id']}/annotations"):
+        for note in notes:
             if note["title"] in said:
                 said[note["title"]] += re.findall(r"\A#([0-9]+)\Z", note["message"] or "")
         refused = said.pop(REFUSED)
@@ -121,9 +124,11 @@ def _began(job):
     return bool(job["runner_id"]) and (not steps or any(step["name"] == STEP and step["started_at"] for step in steps))
 
 
-def _was_cut(job):
-    """Whether something that the resolver wrote in this job can be missing: nothing says that its step ended."""
-    return not any(step["name"] == STEP and step["conclusion"] in ENDED for step in job.get("steps") or ())
+def _is_told_in_part(job, notes):
+    """Whether a line that the resolver wrote in this job can be missing from its notes: nothing says that its step
+    ended, or there are as many notes as GitHub keeps of a step."""
+    ended = any(step["name"] == STEP and step["conclusion"] in ENDED for step in job.get("steps") or ())
+    return not ended or len(notes) >= KEPT
 
 
 def merged_before(attempt, repository, api):
@@ -135,6 +140,9 @@ def merged_before(attempt, repository, api):
         for job in api.records(f"/repos/{repository}/actions/runs/{attempt.run}/jobs?filter=all", "jobs")
         if job["name"] == JOB and job["run_attempt"] < attempt.number and _began(job)
     ]
-    named = _named(ran, repository, api)
-    meanwhile = _made_while(filter(_was_cut, ran), repository, api)
+    # source: https://docs.github.com/en/rest/checks/runs#list-check-run-annotations
+    noted = [list(api.records(f"/repos/{repository}/check-runs/{job['id']}/annotations")) for job in ran]
+    named = _named(noted, repository, api)
+    in_part = [job for job, notes in zip(ran, noted) if _is_told_in_part(job, notes)]
+    meanwhile = _made_while(in_part, repository, api)
     return Earlier({pr["number"]: pr for pr in named}, {pr["number"]: pr for pr in meanwhile})

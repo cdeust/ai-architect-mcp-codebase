@@ -181,7 +181,9 @@ class Github:
         if found := re.fullmatch(r"check-runs/([0-9]+)/annotations", url.path):
             rank = int(found[1]) - 700
             assert rank <= len(self.spans) and self.spans[rank - 1][2:] in ((), (7,)), "no job of an earlier attempt"
-            return [{"title": title, "message": message} for title, message in self.notes.get(rank, ())]
+            # The machine sends the first ten notices of a step, and no later one.
+            # Read once, as GitHub.records gives them.
+            return iter([{"title": title, "message": message} for title, message in self.notes.get(rank, ())[:10]])
         found = re.fullmatch(r"actions/runs/([0-9]+)/jobs", url.path)
         assert found and asked == {"filter": "all"}, path
         if found[1] == "77":
@@ -283,8 +285,6 @@ class ReviewWakesResolverTests(unittest.TestCase):
                     api = Github([{**run, "id": 14 - run["id"]} for run in runs])
                     self.assertEqual((self.resolved(review(), api), api.merges), ("7", [(7, 9)]))
 
-    def test_the_run_that_decides_is_read_after_its_jobs(self):
-        """GitHub lists a run, and gives its jobs, for a while as its last attempt left them."""
     def test_a_run_that_names_no_pull_request_merges_none_and_keeps_none_from_its_merge(self):
         """This branch goes into a release too, whose Pipeline calls no proof: GitHub names no pull request in a run of
         it, whatever became of it, and it can be newer than the one that tested this one. Nothing would wake the
@@ -306,6 +306,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 self.held(review(), Github([pipeline(5, conclusion="failure"), unnamed], pulls), LAST_FAILED)
                 self.held(review(), Github([pipeline(5, status="queued"), unnamed], pulls), STILL_RUNS)
 
+    def test_the_run_that_decides_is_read_after_its_jobs(self):
+        """GitHub lists a run, and gives its jobs, for a while as its last attempt left them."""
         listed = pipeline(5)
         for change, said in (
             ({"run_attempt": 2, "status": "queued", "conclusion": None}, STILL_RUNS),

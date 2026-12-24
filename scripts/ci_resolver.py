@@ -173,13 +173,13 @@ def _turns(woken, ours, before):
 
 
 def _which_one(merged, still_open):
-    """What a person reads when nothing says which of these the run was merging as it was cut, and does then."""
+    """What a person reads when nothing says which of these the run merged, and does then."""
     made, left = (", ".join(f"#{pr['number']}" for pr in some) for some in (merged, still_open))
     return (
-        f"nothing says what an attempt of this run merged before it was cut: a job merged {made} meanwhile, for this "
-        f"run or, late, for another one. Still open: {left}. Start the last Pipeline of {left} again: its end judges "
-        f"it anew. The merge commit of {made} is tested by the run that asked for that merge; where there is none, "
-        f"start the last Pipeline of {made} again too"
+        f"nothing says what an attempt of this run merged, for it was cut or wrote more than GitHub keeps: a job "
+        f"merged {made} meanwhile, for this run or, late, for another one. Still open: {left}. Start the last Pipeline "
+        f"of {left} again: its end judges it anew. The merge commit of {made} is tested by the run that asked for that "
+        f"merge; where there is none, start the last Pipeline of {made} again too"
     )
 
 
