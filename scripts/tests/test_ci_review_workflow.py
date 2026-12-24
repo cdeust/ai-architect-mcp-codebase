@@ -270,10 +270,20 @@ class HandOverTests(ReviewCase):
             self.assertNotIn("structured_output", text)
             keep = step(job, "Keep the answer of the session")
             self.assertEqual(keep["run"], "python3 -I scripts/ci_start.py scripts/ci_review_answer.py")
-            self.assertEqual(keep["env"]["EXECUTION_FILE"], "${{ steps.%s.outputs.execution_file }}" % step(job, name)["id"])
+            self.assertEqual(
+                keep["env"],
+                {
+                    "EXECUTION_FILE": "${{ steps.%s.outputs.execution_file }}" % step(job, name)["id"],
+                    "PART": "${{ matrix.part }}",
+                    "ATTEMPT": "${{ github.run_attempt }}",
+                },
+            )
             given = step(job, "Hand the answer over")["with"]
-            self.assertEqual(given["name"], prefix + "-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}")
-            self.assertIs(given["overwrite"], True)
+            # Each attempt has its own: what the one before it found stays, and its approval stands for no other.
+            answer = "-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}-${{ github.run_attempt }}"
+            self.assertEqual(given["name"], prefix + answer)
+            self.assertNotIn("overwrite", given)
+            self.assertEqual(given["if-no-files-found"], "error")
             taken = next(one["with"] for one in workflow["jobs"]["publish"]["steps"] if "download-artifact@" in one.get("uses", ""))
             self.assertEqual(taken["pattern"], prefix + "-answer-${{ needs.input.outputs.artifact }}-*")
 

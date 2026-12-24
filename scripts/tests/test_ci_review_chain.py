@@ -70,13 +70,13 @@ class ChainTests(unittest.TestCase):
         messages = [{"type": "result", "structured_output": answer(runner / "review-input")}]
         (runner / "session.json").write_text(json.dumps(messages))
         env = {
-            "EXECUTION_FILE": str(runner / "session.json"), "RUNNER_TEMP": str(runner), "PART": str(part),
+            "EXECUTION_FILE": str(runner / "session.json"), "RUNNER_TEMP": str(runner), "PART": str(part), "ATTEMPT": "1",
             "GITHUB_OUTPUT": str(runner / "output"),
         }
         with mock.patch.dict(os.environ, env):
             ci_review_answer.main()
         (work / "model-answer").mkdir(exist_ok=True)
-        shutil.copy(runner / f"model-answer/{part}.json", work / "model-answer")
+        shutil.copy(runner / f"model-answer/{part}-1.json", work / "model-answer")
 
     def publish(self, work, told, answers):
         posted = []

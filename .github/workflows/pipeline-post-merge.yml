@@ -42,8 +42,8 @@ jobs:
       group: merge-into-main
       queue: max
     # Every other merge waits while one holds the group. source: the longest of the last 60 took 13 seconds
-    # (23 December 2026) and one call of the API may take 60 (scripts/ci_github.py). Past ten of those something hangs:
-    # the run is red, and can be started again.
+    # (23 December 2026, with the resolver before #654, which made no merge with git), and one call of the API may
+    # take 60 (scripts/ci_github.py). Past ten of those something hangs: the run is red, and can be started again.
     timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:

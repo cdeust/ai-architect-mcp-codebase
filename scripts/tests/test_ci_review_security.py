@@ -74,13 +74,15 @@ class PublishTests(unittest.TestCase):
                 publisher.parse(raw)
 
     def post(self, *answers, **more):
-        """What `ci_review_security.py post` posts for the answers of the parts, None for a part without one."""
+        """What `ci_review_security.py post` posts for the answers of the parts: a text, None for a part without one, or
+        a list with that of each attempt."""
         posted = []
         post = mock.patch.object(publisher, "post", lambda *bodies: posted.extend(bodies) or 0)
         with tempfile.TemporaryDirectory() as tmp:
             for part, raw in enumerate(answers, 1):
-                if raw is not None:
-                    (Path(tmp) / f"{part}.json").write_text(raw)
+                for attempt, one in enumerate(raw if isinstance(raw, list) else [raw], 1):
+                    if one is not None:
+                        (Path(tmp) / f"{part}-{attempt}.json").write_text(one)
             env = {"PR": "7", "PARTS": json.dumps(list(range(1, len(answers) + 1))), "ANSWERS": tmp,
                    "GITHUB_STEP_SUMMARY": f"{tmp}/summary", **more}
             with mock.patch.dict(os.environ, env), post:
@@ -103,6 +105,18 @@ class PublishTests(unittest.TestCase):
         self.assertIn("**1. HIGH** `first`", text)
         self.assertIn("**2. HIGH** `third`", text)
         self.assertIn("No answer could be published for part 2 of 3 of the pull request", text)
+
+    def test_what_an_attempt_before_found_is_posted_with_what_the_last_one_found(self):
+        first, second = finding(category="first"), finding(category="second")
+        text = "".join(self.post([answer(first, second), answer(second)]))
+        self.assertEqual(re.findall(r"HIGH\*\* `(\w+)`", text), ["first", "second"])
+        self.assertNotIn("No answer", text)
+        # A session that ends without an answer has read nothing this time: the part is named, and the finding stays.
+        text = "".join(self.post([answer(first), ""], answer()))
+        self.assertIn("**1. HIGH** `first`", text)
+        self.assertIn("No answer could be published for part 1 of 2 of the pull request", text)
+        text = "".join(self.post(["", answer(first)], answer()))
+        self.assertNotIn("No answer", text)
 
     def test_a_thousand_findings_are_all_posted(self):
         many = [finding(category=f"kind {number:04d}", description="d" * 400) for number in range(1000)]

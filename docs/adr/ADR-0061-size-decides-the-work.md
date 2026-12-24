@@ -211,11 +211,11 @@ read for 7 days, 28 times the interval; the next run finds it missing and writes
 
 No check is dropped or weakened, and no limit was raised.
 
-### What stays outside this repository's reach
+### The pipelines are this repository's own
 
-The workflows `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents. They now
-differ from it, and a new rendering would undo points 3 to 6, and those of ADR-0062 (points 13 to 15), until the
-template holds them. `build-cache.yml`, `rattle-proof.yml` and `rattle-record.yml` are files of this repository.
+`pipeline.yml`, `pipeline-post-merge.yml` and `pipeline-after-merge.yml` were first rendered from a template of
+zetetic-team-subagents, and say in their first line that they are now files of this repository (ADR-0062). Rendering
+them again would undo points 3 to 6, and the tests of the stages would fail.
 
 ## What was not chosen
 

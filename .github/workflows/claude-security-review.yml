@@ -244,17 +244,17 @@ jobs:
         env:
           EXECUTION_FILE: ${{ steps.engine.outputs.execution_file }}
           PART: ${{ matrix.part }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: python3 -I scripts/ci_start.py scripts/ci_review_answer.py
-      # Named by the input it answers for: a part run again gives its answer in the place of the one before, and the
-      # answers of another input are never taken.
+      # Named by the input it answers for: the answers of another input are never taken. A session that is run again
+      # gives one more, beside that of the attempt before: the last one counts, and what the first one found stays.
       - name: Hand the answer over
         if: steps.kept.outputs.file != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: claude-security-review-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}
+          name: claude-security-review-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}-${{ github.run_attempt }}
           path: ${{ steps.kept.outputs.file }}
           if-no-files-found: error
-          overwrite: true
           retention-days: 30
       - name: Report the review
         if: always() && steps.engine.outcome != 'skipped'
