@@ -50,6 +50,7 @@
   "scripts/ci_review_runs.py",
   "scripts/ci_review_security.py",
   "scripts/ci_review_shown.py",
+  "scripts/ci_session_failure.py",
   "scripts/ci_start.py",
   "scripts/ci_steps.py",
   "scripts/ci_tested_binary.py",

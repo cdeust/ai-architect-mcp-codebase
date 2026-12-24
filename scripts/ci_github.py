@@ -22,14 +22,26 @@ class PostMergeError(Exception):
 
 
 class Unanswered(PostMergeError):
-    """GitHub, or git, did not answer. It says nothing of the pull request, so the run ends in red, and somebody runs it
-    again."""
+    """GitHub, or git, did not answer. It says nothing of the pull request, so the run ends in red. The program that
+    ends so writes SILENCE, and job-retry.yml runs its job again."""
+
+
+# What a program writes on its job when it ends for want of an answer. scripts/ci_job_retry.py reads it (ADR-0061).
+SILENCE = "::notice title=No answer::GITHUB"
 
 
 # What GitHub answers of a thing that is not there, or that no name of this form can be; it knows no more after a wait.
 # source: https://docs.github.com/en/rest/commits/commits#get-a-commit, "HTTP response status codes": the others there
 # are 200, 500 and 503; .../rest/using-the-rest-api/rate-limits-for-the-rest-api: 403 and 429
 SAID = (404, 409, 422)
+# `gh` ends its message with the status of the answer, as in "gh: Not Found (HTTP 404)", and has none without an answer.
+STATUS = re.compile(r"\bHTTP (\d{3})\b")
+
+
+def silent(message: str) -> bool:
+    """Whether a call of `gh` that failed with this message had no answer about what it asked for."""
+    statuses = STATUS.findall(message)
+    return not statuses or int(statuses[-1]) not in SAID
 
 
 class GitHub:

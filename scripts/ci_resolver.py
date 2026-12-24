@@ -21,7 +21,7 @@ import tempfile
 
 from ci_decisions import decide
 from ci_git import Git
-from ci_github import GitHub, PostMergeError, full_sha, require
+from ci_github import SILENCE, GitHub, PostMergeError, Unanswered, full_sha, require
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
 from ci_merge_result import MergeResult, is_proved
 from ci_review_gate import head_now, review_approves, reviewed
@@ -385,6 +385,8 @@ def main():
         AttributeError,
     ) as exc:
         print(f"post-merge: {_one_line(exc)}", file=sys.stderr)
+        if isinstance(exc, Unanswered):
+            print(SILENCE)
         return 1
 
 

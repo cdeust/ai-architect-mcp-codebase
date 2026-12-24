@@ -146,12 +146,13 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -286,3 +286,4 @@ fn main() -> u8
+@@ -530,3 +530,4 @@
  {
 -    print(&table())
+-}
 +    print(&table());
 +    0
- }
++}
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -321,3 +321,4 @@ fn main() -> u8

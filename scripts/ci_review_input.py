@@ -67,6 +67,7 @@ import ci_review_later as later_module
 import ci_review_parts as parts_module
 import ci_review_runs as runs_module
 import ci_review_shown as shown_module
+from ci_github import SILENCE, silent
 
 Failed, Git = git_module.Failed, git_module.Git
 controls, on_a_line = shown_module.controls, shown_module.on_a_line
@@ -118,7 +119,7 @@ def gh_api(args: list[str]) -> bytes:
     except (OSError, subprocess.TimeoutExpired):
         raise Failed("gh", -1) from None
     if done.returncode != 0:
-        raise Failed("gh", done.returncode)
+        raise Failed("gh", done.returncode, answered=not silent(done.stderr.decode("utf-8", errors="replace")))
     return done.stdout
 
 
@@ -328,6 +329,8 @@ def main() -> int:
     except Failed as failed:
         name = f"CI_REVIEW_{failed.program.upper()}_FAILED"
         print(f"::error title=Claude review input::{name}: {failed.program} exited {failed.code}")
+        if not failed.answered:
+            print(SILENCE)
         return 1
     # The publisher answers for every earlier Blocker, says which reviews this one answers for and which are lost, and
     # hands on what the sessions are shown of each file. It is given all of it, apart from what they read.

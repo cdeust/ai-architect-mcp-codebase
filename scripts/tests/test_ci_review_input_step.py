@@ -90,7 +90,7 @@ class StepTests(unittest.TestCase):
 
     def test_a_failure_names_its_program_and_shows_nothing_else(self):
         def gone(args):
-            raise self.ns.Failed("gh", 1)
+            raise self.ns.Failed("gh", 1, answered=True)
 
         code, said, printed, _ = self.step(gone)
         self.assertEqual((code, said), (1, {}))
@@ -98,7 +98,8 @@ class StepTests(unittest.TestCase):
         gh = fixture.FakeGh(self.origin, self.base, self.head)
         code, said, printed, _ = self.step(gh, GITHUB_SERVER_URL=f"file://{self.tmp}/nowhere")
         self.assertEqual((code, said), (1, {}))
-        self.assertRegex(printed, r"^::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited \d+\n$")
+        self.assertRegex(printed, r"^::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited \d+\n"
+                         r"::notice title=No answer::GITHUB\n$")
 
     def test_the_output_file_must_sit_inside_the_runner_temp(self):
         with self.assertRaisesRegex(SystemExit, "outside RUNNER_TEMP"):

@@ -1,0 +1,126 @@
+"""Why a Claude session failed, in one word read from its trace (scripts/ci_session_failure.py, ADR-0061).
+
+From 13 to 15 December 2026 every review of architect-os ended in one second, at no cost, on a refused request: the
+trace held no assistant message, only a result with `is_error`. The word is read, in this order, from the error of the
+last assistant message, then the HTTP status of the last result, then, unless that result succeeded, the error of the
+last `api_retry` after the last assistant message: a retry that was answered explains nothing of the end of the run.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+PROGRAM = SCRIPTS / "ci_session_failure.py"
+SECRET = "a key and the prompt"
+
+
+def said(error=None):
+    """An assistant message, with the error it ended on."""
+    return {"type": "assistant", "error": error, "message": SECRET}
+
+
+def retried(error):
+    return {"type": "system", "subtype": "api_retry", "error": error}
+
+
+def result(status=None, **changed):
+    return {"type": "result", "subtype": "success", "is_error": True, "api_error_status": status, **changed}
+
+
+def written(trace, *command):
+    """What the program writes of that trace, a text or messages; None when the action left no file."""
+    with tempfile.TemporaryDirectory() as temp:
+        if trace is not None:
+            text = trace if isinstance(trace, str) else json.dumps(trace)
+            Path(temp, "claude-execution-output.json").write_text(text, encoding="utf-8")
+        done = subprocess.run(
+            command or [sys.executable, "-I", str(SCRIPTS / "ci_start.py"), str(PROGRAM)],
+            input=PROGRAM.read_text(encoding="utf-8"),
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "RUNNER_TEMP": temp},
+        )
+    return done.stdout, done.stderr
+
+
+def notices(category, status=None):
+    lines = [f"::notice title=Claude session failure::{category}\n"]
+    if status is not None:
+        lines.append(f"::notice title=Claude session status::{status}\n")
+    return "".join(lines), ""
+
+
+class AFailedSession(unittest.TestCase):
+    def test_the_last_thing_that_failed_is_the_reason(self):
+        for messages, category, status in (
+            ([said("rate_limit"), result()], "RATE_LIMIT", None),
+            ([said("billing_error"), result()], "ACCOUNT", None),
+            ([said("verification_required"), result()], "ACCOUNT", None),
+            ([said("max_output_tokens"), result()], "OUTPUT", None),
+            ([said("server_error"), said("authentication_failed"), result(429)], "AUTH", 429),
+            ([said("a word nobody knows"), result()], "UNCLASSIFIED", None),
+            ([said(["rate_limit"]), result()], "UNCLASSIFIED", None),
+            ([said("rate_limit"), said(), result()], "UNCLASSIFIED", None),
+            ([retried("rate_limit"), result()], "RATE_LIMIT", None),
+            ([retried("rate_limit")], "RATE_LIMIT", None),
+            ([retried("rate_limit"), {"type": "result"}], "RATE_LIMIT", None),
+            ([retried("rate_limit"), result(is_error=False)], "UNCLASSIFIED", None),
+            ([retried("overloaded"), retried("rate_limit"), result()], "RATE_LIMIT", None),
+            ([retried("overloaded"), result(429)], "RATE_LIMIT", 429),
+            ([retried(7), result()], "UNCLASSIFIED", None),
+            ([retried("rate_limit"), said(), result(400)], "REQUEST", 400),
+            ([retried("rate_limit"), said(), result()], "UNCLASSIFIED", None),
+            ([said(), retried("rate_limit"), result()], "RATE_LIMIT", None),
+            ([said("rate_limit"), retried("overloaded"), result()], "RATE_LIMIT", None),
+            ([None, "x", 7, retried("rate_limit"), "y"], "RATE_LIMIT", None),
+            ([], "UNCLASSIFIED", None),
+        ):
+            with self.subTest(messages=messages):
+                self.assertEqual(written(messages), notices(category, status))
+
+    def test_a_request_refused_before_any_message_leaves_its_status(self):
+        for status, category in (
+            (400, "REQUEST"),
+            (401, "AUTH"),
+            (402, "ACCOUNT"),
+            (403, "AUTH"),
+            (404, "MODEL"),
+            (413, "REQUEST"),
+            (418, "UNCLASSIFIED"),
+            (422, "REQUEST"),
+            (429, "RATE_LIMIT"),
+            (499, "UNCLASSIFIED"),
+            (500, "PROVIDER"),
+            (529, "PROVIDER"),
+            (599, "PROVIDER"),
+            (100, "UNCLASSIFIED"),
+        ):
+            with self.subTest(status=status):
+                self.assertEqual(written([result(status)]), notices(category, status))
+        for other in ("429", True, 99, 600, 429.0):
+            with self.subTest(status=other):
+                self.assertEqual(written([result(other)]), notices("UNCLASSIFIED"))
+        self.assertEqual(written([result(401), result(429)]), notices("RATE_LIMIT", 429))
+
+    def test_a_trace_that_cannot_be_read_is_said(self):
+        for trace in (None, "{", "[" * 200_000, {"type": "assistant", "error": "rate_limit"}):
+            with self.subTest(trace=str(trace)[:9]):
+                self.assertEqual(written(trace), notices("UNAVAILABLE"))
+
+    def test_the_log_holds_the_two_notices_and_nothing_of_the_trace(self):
+        out, err = written([said("invalid_request"), result(400, result=SECRET, errors=[SECRET])])
+        self.assertEqual((out, err), notices("REQUEST", 400))
+
+    def test_it_runs_from_its_standard_input_with_no_file_of_its_own(self):
+        # As claude.yml starts it: the session changed the checkout, so the text comes from the commit of the run.
+        self.assertEqual(written([result(429)], sys.executable, "-I", "-"), notices("RATE_LIMIT", 429))
+
+
+if __name__ == "__main__":
+    unittest.main()
