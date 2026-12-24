@@ -230,7 +230,8 @@ class WhatAJobMergedMeanwhile(Played):
         self.assertIn("a job merged #4, #3 meanwhile", str(error))
         self.assertIn("Still open: #7, #8. Start the last Pipeline of #7, #8 again", str(error))
         # One of the commit that was merged before the attempt is not open, and is none that it was merging.
-        before = t.merged(number=8, merged_at="2026-12-24T09:00:00Z", merge_commit_sha="d" * 40, head=t.head_of("decoy"))
+        decoy = t.head_of("decoy")
+        before = t.merged(number=8, merged_at="2026-12-24T09:00:00Z", merge_commit_sha="d" * 40, head=decoy)
         self.is_red(self.ends(t.review(), self.github(late_merge(), before, t.pull()), number=2)[0], UNSURE)
 
     def test_one_that_the_run_came_for_is_its_own_beside_the_late_merge_of_another(self):

@@ -104,7 +104,8 @@ def _woken_by(event, repository, api):
 
 def _pull_requests(woken, attempt, repository):
     """The pull requests that a run which completed can let in: its own, then each other one that is open on the same
-    commit. Of one that is started again, that which it merged before it stopped, and no other.
+    commit. Of one that is started again, that which it merged before it stopped, and no other; none, and an error,
+    when nothing says whether it merged one while another is still open.
 
     GitHub keeps a check with the commit, whatever pull request it ran for, so one that was pending can have held them
     all. One that is merged is there for its own run alone, which may have to test the commit of the merge.
