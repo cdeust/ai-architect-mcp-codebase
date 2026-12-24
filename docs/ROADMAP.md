@@ -26,14 +26,21 @@ fidelity work outranks new languages and new tools.
   still misses, implemented once at the `LangSpec` level so adopting it for the
   next language is data, not a new code path.
 
-## 2. Structure: finish the size-cap split
+## 2. Structure: bring the functions under their limit
 
-The composition root and the graph store are split (`src/server.rs` and its
-handlers, `src/graph_store/`). Some files are still over this project's own
-500-line file cap, `src/parser/spec/ts_receiver.rs` and `src/git_diff.rs` first.
-The split is tracked as an epic
-([#151](https://github.com/cdeust/ai-architect-mcp-codebase/issues/151)).
-Behaviour-preserving, proven by the existing suite passing unchanged.
+The files are done. No code file is over this project's own limit of 500
+lines: the composition root and the graph store were split first
+([#151](https://github.com/cdeust/ai-architect-mcp-codebase/issues/151)), then
+the older files that were left. `scripts/check_file_lengths.py` holds the limit
+in the `regression` stage and tolerates no file (CONTRIBUTING.md §4.1 says
+what it covers).
+
+The functions are left. Their limit is 50 lines and no stage measures it. On
+2026-12-24, 95 functions that are no test were over it: 80 in Rust, 13 in
+Python and 2 in shell. The longest are `index_codebase_with_language` (199
+lines) in `src/indexer/full.rs` and the `main` of `tools/zera_s3_grammar.py`
+(194). Each is divided without a change of behaviour, proven by the existing
+suite passing unchanged, and a stage measures them once none is left.
 
 ## 3. Supply chain: make the assurance real, not just wired
 
