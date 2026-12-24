@@ -52,9 +52,10 @@ fn is_visibility_declaring_label(label: &str) -> bool {
 ///
 /// Python's parser convention has the OPPOSITE polarity of every other
 /// supported language: `python_visibility` (src/parser/spec/python.rs)
-/// emits "" for a PUBLIC name and "private" for an underscore-prefixed one. Rust/TypeScript/JVM/Go/Swift emit "" when no
-/// visibility keyword is present (module-private by default) and a keyword
-/// token ("pub"/"export"/"public"/"open") when the symbol is public.
+/// emits "" for a PUBLIC name and "private" for an underscore-prefixed one.
+/// Rust/TypeScript/JVM/Go/Swift emit "" when no visibility keyword is present
+/// (module-private by default) and a keyword token
+/// ("pub"/"export"/"public"/"open") when the symbol is public.
 /// Deliberately NOT reusing clustering::process::PUBLIC_VISIBILITY_VALUES:
 /// that list's "public" entry for Python never matches python_visibility's
 /// actual output ("" or "private"), which would silently exclude every

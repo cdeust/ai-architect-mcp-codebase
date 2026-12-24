@@ -11,9 +11,9 @@
 // Cypher Manual §"Literals"; see graph_store.rs's module-level comment
 // and `test_cypher_str_escape_rules` / `test_cypher_injection_rejected`).
 //
-// This is the SECOND reintroduction of the naive pattern after a
-// documented fix (git_diff.rs's "M1 fix" comment already called out the
-// vulnerability by name). A code-review-only defense already failed
+// Issue #16 was the SECOND reintroduction of the naive pattern after a
+// documented fix (a comment of src/git_diff.rs then named the
+// vulnerability). A code-review-only defense already failed
 // twice; this test makes the constraint mechanical so a third
 // reintroduction fails `cargo test` (run on every pull request by the
 // Pipeline's `unit` stage, ci.json) instead of
@@ -118,8 +118,8 @@ fn test_no_naive_cypher_replace_escape_outside_allowlist() {
         violations.is_empty(),
         "naive Cypher-literal escape `{pattern}` reintroduced outside the \
          graph_store.rs allowlist — use graph_store::cypher_str instead \
-         (source: issue #16 RCA, this is the SECOND reintroduction after \
-         git_diff.rs's documented M1 fix):\n{}",
+         (source: issue #16 RCA, which was itself the SECOND reintroduction \
+         after a documented fix):\n{}",
         violations.join("\n")
     );
 }
