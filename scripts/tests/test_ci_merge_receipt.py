@@ -78,18 +78,13 @@ class WhatTheEventDoesNotSayTests(Refused):
     """The event is of the moment when the run ended. The resolver asks GitHub how things are now."""
 
     def test_a_run_that_was_started_again_since_is_no_success(self):
-        records = GITHUB.records
         for now, said in (
             ({"status": "in_progress", "conclusion": None}, "has not ended on this head"),
             ({"conclusion": "failure"}, "did not succeed on this head"),
         ):
-
-            def listed(api, path, key=None, now=now):
-                rows = records(api, path, key)
-                return [{**run, **now} for run in rows] if "&event=pull_request" in path else rows
-
             with self.subTest(now):
-                self.refused(f"the last Pipeline of this pull request {said}", held=True, records=listed)
+                asked = answering("/actions/runs/5", now)
+                self.refused(f"the last Pipeline of this pull request {said}", held=True, request=asked)
 
     def test_the_jobs_are_those_of_this_run_and_the_last_of_each_name(self):
         records = GITHUB.records
@@ -116,18 +111,17 @@ class WhatTheEventDoesNotSayTests(Refused):
 
                 def listed(api, path, key=None, ends=(earlier, last), order=order):
                     rows = records(api, path, key)
-                    if "&event=pull_request" in path:
-                        return [{**run, "run_attempt": 2} for run in rows]
                     if not path.endswith("/5/jobs?filter=all"):
                         return rows
                     first = {**rows[0], "conclusion": ends[0]}
                     return [*[first, {**first, "id": 99, "run_attempt": 2, "conclusion": ends[1]}][::order], *rows[1:]]
 
+                again = answering("/actions/runs/5", {"run_attempt": 2})
                 with self.subTest(last=last, order=order):
                     if last == "failure":
-                        self.refused("requires completed contract", records=listed)
+                        self.refused("requires completed contract", records=listed, request=again)
                     else:
-                        with mock.patch.object(GITHUB, "records", listed):
+                        with mock.patch.multiple(GITHUB, records=listed, request=again):
                             self.assertEqual(len(self.resolve(Commits(brings=played.brought(CODE)))[0].puts), 1)
 
     def test_a_title_that_holds_the_merge_holds_it(self):
