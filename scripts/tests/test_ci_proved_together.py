@@ -43,6 +43,7 @@ from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_git import Git, GitFailed, GitUnanswered  # noqa: E402
 from ci_github import PostMergeError, Unanswered  # noqa: E402
+from ci_merge_result import MergeResult  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
 
@@ -458,6 +459,13 @@ class UnreadableTests(Resolved):
         commits = Commits(brings=brought(CODE))
         commits.kept = called(commits.judged, ".github/workflows/other.yml")
         self.unread("GitHub names no commit for the proof of this run", commits)
+
+    def test_a_run_whose_calls_are_not_all_of_one_commit_has_none_that_it_judged(self):
+        ours, other = "a" * 40, "b" * 40
+        for calls in (called(ours) + called(other), called(ours) + called(ours, ref="refs/pull/8/merge")):
+            merge = MergeResult({"head_sha": ours, "referenced_workflows": calls}, REPO, self.fail)
+            with self.subTest(calls), self.assertRaisesRegex(PostMergeError, "^GitHub names no commit for the proof"):
+                merge.judged()
 
     def test_a_judged_commit_that_is_not_the_merge_of_the_tested_head(self):
         commits = Commits(brings=brought(RULE))

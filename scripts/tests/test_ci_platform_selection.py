@@ -150,12 +150,15 @@ class ResolverTests(unittest.TestCase):
         self.assertIs(validate_jobs(jobs(LINUX, LINUX)), False)
 
     def test_any_other_matrix_is_refused(self):
-        two, mac = ALL[:2], ALL[1:2]
-        for environment, install in (
-            (two, two), (mac, mac), ([], []), (LINUX, ALL), (ALL, LINUX),
+        two, mac, why = ALL[:2], ALL[1:2], "source merge gate requires the exact {} matrix"
+        unlike = "source merge gate requires the same environment and install matrices"
+        for environment, install, said in (
+            (two, two, why.format("environment")), (mac, mac, why.format("environment")),
+            ([], [], why.format("environment")), (two, ALL, why.format("environment")),
+            (ALL, two, why.format("install")), (LINUX, ALL, unlike), (ALL, LINUX, unlike),
         ):  # fmt: skip
             with self.subTest(environment=environment, install=install):
-                with self.assertRaises(self.ns["PostMergeError"]):
+                with self.assertRaisesRegex(self.ns["PostMergeError"], f"^{said}$"):
                     validate_jobs(jobs(environment, install))
 
     def test_the_linux_leg_of_a_reduced_matrix_must_have_succeeded(self):
