@@ -20,6 +20,7 @@ source: docs/protocols/ZERA-spec.md §4.2 Layer 2
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import sys
@@ -456,7 +457,7 @@ def render_html(r: dict, out: Path) -> None:
         derived = breakdown["derived"]
         pct = derived * 100 / max(1, total)
         rows.append(
-            f"<tr><td><code>{kind}</code></td>"
+            f"<tr><td><code>{html.escape(kind)}</code></td>"
             f"<td class='r'>{total:,}</td>"
             f"<td class='r'>{base:,}</td>"
             f"<td class='r'>{derived:,}</td>"
@@ -478,7 +479,7 @@ def render_html(r: dict, out: Path) -> None:
     actual_delta = s["s2_cold_total"] - s["s3_cold_total"]   # ≥ 0 by adaptive choice
     actual_str = "+" + human(actual_delta)
 
-    html = f"""<!doctype html>
+    page = f"""<!doctype html>
 <html><head><meta charset="utf-8">
 <title>ZERA S3 — Layer 2 GRAMMAR on Cortex production PG</title>
 <style>
@@ -583,7 +584,7 @@ exploit statistical structure the grammar can't.
 </p>
 </body></html>
 """
-    out.write_text(html, encoding="utf-8")
+    out.write_text(page, encoding="utf-8")
 
 
 if __name__ == "__main__":
