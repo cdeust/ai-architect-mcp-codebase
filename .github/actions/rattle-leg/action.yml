@@ -1,15 +1,12 @@
 name: Rattle bootstrap leg
-description: Continue the bootstrap of the Rattle compiler for one job, and save where it stopped.
+description: Continue the bootstrap of the Rattle compiler for one job, and pack where it stopped in state.tar.zst.
 inputs:
   commit:
     description: Admitted commit of Rattle
     required: true
-  previous:
-    description: Artifact of the leg before, or nothing for the first leg
-    default: ""
-  save:
-    description: Name of the artifact this leg saves
-    required: true
+  resume:
+    description: "true when state.tar.zst is there, where the leg before stopped"
+    default: "false"
 outputs:
   done:
     description: "true once the compiler is built"
@@ -37,17 +34,13 @@ runs:
         sudo chmod 600 /swap-rattle
         sudo mkswap /swap-rattle
         sudo swapon /swap-rattle
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      if: inputs.previous != ''
-      with:
-        name: ${{ inputs.previous }}
     - name: Build
       id: build
       shell: bash
       env:
-        PREVIOUS: ${{ inputs.previous }}
+        RESUME: ${{ inputs.resume }}
       run: |
-        if [ -n "$PREVIOUS" ]; then
+        if [ "$RESUME" = true ]; then
           tar --zstd -xpf state.tar.zst -C upstream/rattle
           rm state.tar.zst
         fi
@@ -67,9 +60,3 @@ runs:
         # A stage stopped at the limit may leave its prover running on the files saved here.
         pkill -x antt || true
         tar --zstd -cpf state.tar.zst -C upstream/rattle build
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: ${{ inputs.save }}
-        path: state.tar.zst
-        compression-level: 0
-        retention-days: 5

@@ -67,6 +67,7 @@
   "scripts/proof_inputs.py",
   "scripts/proof_record.py",
   "scripts/proved_sources.py",
+  "scripts/publish_rattle_toolchain.sh",
   "scripts/rattle-tools.json",
   "scripts/rattle_bootstrap.sh",
   "scripts/smoke_binary.py",
