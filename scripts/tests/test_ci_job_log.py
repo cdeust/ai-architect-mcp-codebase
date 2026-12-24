@@ -237,10 +237,14 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
         # The step before it ended in the second when it wrote this, and could have written it.
         self.assertFalse(self.started(Played(SET_UP, (*silent, 9))))
         self.assertFalse(self.started(Played(SET_UP, (CHECKOUT, "success"), silent)))
-        # Nor when the machine was lost at a step that began in that second, and has no end.
-        lost = Played(SET_UP, silent, (f"Post {CHECKOUT}", None))
-        lost.steps[2]["completed_at"] = None
-        self.assertFalse(self.started(lost))
+        # Nor when the machine was lost at a step that began in that second, and has no end. The set-up ended before,
+        # so without that step it is the one that failed.
+        for after, starts in (([(f"Post {CHECKOUT}", None)], False), ([], True)):
+            with self.subTest(after=after):
+                cut = Played(SET_UP, silent, *after)
+                for step, end in zip((cut.steps[0], *cut.steps[2:]), ("2026-12-20T00:40:00Z", None)):
+                    step["completed_at"] = end
+                self.assertIs(self.started(cut), starts)
         moved = Played(SET_UP, (*silent[:2], 9, silent[2]))
         for change in ({"start_line": 1}, {"path": "src/lib.rs"}, {"message": LATE + "."}, {"start_line": 99}):
             with self.subTest(change):
