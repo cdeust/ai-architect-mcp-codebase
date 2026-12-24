@@ -18,7 +18,8 @@ import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(Path(__file__).resolve().parent)]
+from silence_played import put_beside  # noqa: E402
 import unit_shards  # noqa: E402
 
 # A test program: `--list` prints its tests, `--exact` runs those named, no argument runs all. BREAKS names a test that
@@ -186,10 +187,11 @@ class StageTests(unittest.TestCase):
         for corpus, manifest in (("live", 'path = "src"\n'), ("pinned", f'path = "src"\ngit_rev = "{PIN}"\n')):
             (checkout / "benches" / "corpora" / corpus).mkdir(parents=True)
             (checkout / "benches" / "corpora" / corpus / "corpus.toml").write_text(manifest)
-        decided = ("unit_shards.py", "ci_decisions.py", "decisions/test_shards.tsv")
+        decided = ("unit_shards.py", "decisions/test_shards.tsv")
         for script in ("ci_unit.sh", "lib/pinned-corpora.sh", *decided):
             (checkout / "scripts" / script).parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / "scripts" / script, checkout / "scripts" / script)
+        put_beside(checkout / "scripts")
         (checkout / "scripts" / "check_doc_claims.py").write_text("import sys\nprint('claims', *sys.argv[1:])\n")
         return checkout
 
@@ -305,9 +307,9 @@ class StageTests(unittest.TestCase):
     # and an earlier run's profiles would be counted with this run's (run 101848229453: 89.83 % against 91.20 % on a
     # change of Cargo.lock alone).
     CALLS = [
-        "sudo apt-get update -qq",
-        "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+        "sudo sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config",
         "cargo install cargo-llvm-cov --locked --version ^0.8 --root target/ci-tools",
+        "cargo fetch --locked",
         "rustup component add llvm-tools-preview",
         "cargo llvm-cov show-env --sh",
         "cargo llvm-cov clean --workspace --locked",

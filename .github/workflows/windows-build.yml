@@ -92,7 +92,10 @@ jobs:
           exit 1
 
       - name: Build
-        run: cargo build --locked --release --bin ai-architect-mcp-codebase --target x86_64-pc-windows-msvc
+        run: |
+          # The crates first: when nobody answers there the job starts again (scripts/ci_silence.py).
+          python3 -I scripts/ci_start.py scripts/ci_silence.py cargo fetch --locked
+          cargo build --locked --release --bin ai-architect-mcp-codebase --target x86_64-pc-windows-msvc
 
       # Issue #449: the build used to stop at a directory listing. The
       # executable is started on this Windows runner: `initialize`,

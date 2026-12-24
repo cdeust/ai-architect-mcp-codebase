@@ -7,6 +7,11 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci_environment.sh"
+# A stand-in for python3. What starts a command that asks starts it here too, and says so; the rest is the test's.
+PYTHON = (
+    'python3() { if [ "${*:1:3}" = "-I scripts/ci_start.py scripts/ci_silence.py" ]; then '
+    'shift 3; printf "asks: "; "$@"; else program "$@"; fi; }; program() { :; }; '
+)
 
 
 class EnvironmentTests(unittest.TestCase):
@@ -17,7 +22,7 @@ class EnvironmentTests(unittest.TestCase):
             [
                 "bash",
                 "-c",
-                'source "$1"; shift; ' + command,
+                'source "$1"; shift; ' + PYTHON + command,
                 "test",
                 str(SCRIPT),
                 *arguments,
@@ -78,15 +83,16 @@ class EnvironmentTests(unittest.TestCase):
             result = self.run_shell(
                 'PATH="$1:$PATH"; CI_OS=linux; CI_WORK=/unused; '
                 'sudo() { printf "%s\\n" "$*"; }; '
-                'python3() { printf "python3 %s\\n" "$*"; }; main',
+                'program() { printf "python3 %s\\n" "$*"; }; main',
                 directory,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout.splitlines(),
             [
-                "apt-get update -qq",
-                "apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+                "asks: sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+                "asks: Z=1",
+                "fetch --locked",
                 "Z=1",
                 "run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
                 "python3 scripts/smoke_binary.py target/release/ai-architect-mcp-codebase",
@@ -97,13 +103,14 @@ class EnvironmentTests(unittest.TestCase):
         result = self.run_shell(
             "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
             'cargo() { printf "cargo %s\\n" "$*"; }; '
-            'python3() { printf "%s\\n" "$*"; }; '
+            'program() { printf "%s\\n" "$*"; }; '
             'probe_windows_compiler_http() { printf "jhipster %s\\n" "$*"; }; main'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout.splitlines(),
             [
+                "asks: cargo fetch --locked",
                 "cargo test --release --locked --test repo_path_identity --test artifact_bootstrap",
                 "cargo test --release --locked --lib repo_path_form",
                 "cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
@@ -119,31 +126,33 @@ class EnvironmentTests(unittest.TestCase):
             'prepare_windows_openssl() { export RUSTFLAGS="-L native=/unused/shim"; }; '
             'cargo() { '
             '[ "$RUSTFLAGS" = "-L native=/unused/shim" ] || return 65; '
+            '[ "$1" = fetch ] && return 0; '
             '[ "$1" = test ] && return 76; echo UNEXPECTED; }; '
-            'python3() { printf "%s\\n" "$*"; }; '
+            'program() { printf "%s\\n" "$*"; }; '
             'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
         )
         self.assertEqual(result.returncode, 76)
-        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stdout, "asks: ")
 
     def test_windows_handler_compatibility_failure_stops_before_build_and_probes(self):
         result = self.run_shell(
             'CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; '
             'cargo() { '
+            '[ "$1" = fetch ] && return 0; '
             '[ "$1" = test ] || { echo UNEXPECTED; return 65; }; '
             '[ "$*" != "test --release --locked --lib repo_path_form" ] '
             '|| return 77; }; '
-            'python3() { echo UNEXPECTED; }; '
+            'program() { echo UNEXPECTED; }; '
             'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
         )
         self.assertEqual(result.returncode, 77)
-        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stdout, "asks: ")
 
     def test_windows_warm_probe_failure_stops_before_fetching_jhipster(self):
         result = self.run_shell(
             "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
             'cargo() { :; }; '
-            'python3() { [ "$1" != scripts/portable_warm_index.py ] || return 74; }; '
+            'program() { [ "$1" != scripts/portable_warm_index.py ] || return 74; }; '
             'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
         )
         self.assertEqual(result.returncode, 74)
@@ -152,7 +161,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_windows_compiler_http_failure_fails_the_probe(self):
         result = self.run_shell(
             "CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; "
-            'cargo() { :; }; python3() { :; }; '
+            'cargo() { :; }; '
             'probe_windows_compiler_http() { return 73; }; main'
         )
         self.assertEqual(result.returncode, 73)
@@ -161,7 +170,7 @@ class EnvironmentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             result = self.run_shell(
                 'git() { printf "git %s\\n" "$*"; }; '
-                'python3() { printf "python3 %s\\n" "$*"; }; '
+                'program() { printf "python3 %s\\n" "$*"; }; '
                 'probe_windows_compiler_http "/target example.exe" "$1"',
                 directory,
             )
@@ -169,6 +178,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = result.stdout.splitlines()
         self.assertEqual(len(lines), 4, result.stdout)
+        self.assertEqual(lines[1][:9], "asks: git")
         self.assertIn(f"https://github.com/jhipster/jhipster-sample-app.git {snapshot}", lines[1])
         self.assertIn(f"-c core.autocrlf=false -c core.longpaths=true checkout -q --detach {snapshot}", lines[2])
         self.assertIn("scripts/smoke_jhipster_http.py --require-windows /target example.exe", lines[3])
@@ -207,16 +217,15 @@ class EnvironmentTests(unittest.TestCase):
 
     def test_a_binary_that_does_not_start_fails_the_probe(self):
         result = self.run_shell(
-            'CI_OS=macos; CI_WORK=/unused; cargo() { :; }; python3() { return 7; }; main'
+            'CI_OS=macos; CI_WORK=/unused; cargo() { :; }; program() { return 7; }; main'
         )
         self.assertEqual(result.returncode, 7)
 
     def test_linux_apt_failure_stops_before_cargo(self):
         result = self.run_shell(
             "CI_OS=linux; CI_WORK=/unused; "
-            # update succeeds, install fails: an `|| true` on the install line
-            # would let cargo run and fail this test.
-            'sudo() { [ "$2" = install ] && return 100; :; }; '
+            # An `|| true` after it would let cargo run and fail this test.
+            'sudo() { return 100; }; '
             "cargo() { echo UNREACHABLE; }; main"
         )
         self.assertEqual(result.returncode, 100)

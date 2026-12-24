@@ -91,6 +91,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rattle-release
@@ -100,14 +104,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.admit.outputs.tag }}
         run: |
+          # After a silence of GitHub the job starts again (scripts/ci_silence.py). gh makes no second release of a tag:
+          # one whose answer was lost is there already, and the job then waits for a person.
+          asks=(python3 -I scripts/ci_start.py scripts/ci_silence.py)
           # A draft of this tag is what an attempt that was cut left: gh makes one, uploads to it, then publishes it.
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+          "${asks[@]}" gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
             --jq '.[] | select(.draft and .tag_name == env.TAG) | .id' > drafts
           while read -r draft; do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$draft"
+            "${asks[@]}" gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$draft"
           done < drafts
           # `--latest=false` and `--prerelease`: installs follow releases/latest, which must stay a server release.
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          "${asks[@]}" gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "Rattle compiler ${TAG##*-}" \
             --notes "The Rattle compiler (github.com/anthropics/rattle, Apache-2.0) built from its sources by run $GITHUB_RUN_ID. A tool of this repository's CI, not a release of the server."
           cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

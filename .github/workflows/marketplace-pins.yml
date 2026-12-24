@@ -84,7 +84,8 @@ jobs:
                    marketplace_pins_self.py \
                    marketplace_pins_manifests.py \
                    marketplace_pins_registry.py; do
-            curl -fsSL "https://raw.githubusercontent.com/cdeust/Cortex/main/scripts/$f" -o "/tmp/canonical-$f"
+            python3 -I scripts/ci_start.py scripts/ci_silence.py \
+              curl -fsSL "https://raw.githubusercontent.com/cdeust/Cortex/main/scripts/$f" -o "/tmp/canonical-$f"
             if ! diff -u "/tmp/canonical-$f" "scripts/$f"; then
               status=1
             fi

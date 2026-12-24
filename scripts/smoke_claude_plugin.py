@@ -9,6 +9,9 @@ version above it has no published release (a release pull request, or its
 merge until the release is public): the launcher must refuse with its
 release-asset error and install nothing (`check_unreleased`); the catalog is
 the `e2e` job's on that commit.
+
+When github.com gives no answer the run says it on its job, which then starts
+again (scripts/ci_github.py, ADR-0061 point 8).
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ import subprocess
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+
+from ci_github import BLAMES, SILENCE, is_silent, no_service
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "cdeust/ai-architect-mcp-codebase"
@@ -39,11 +44,21 @@ HTTP_TIMEOUT_S = 30  # source: judgment; the launcher's own connect bound is 5 s
 LAUNCHER_FATAL_EXIT = 1
 BINARY = "ai-architect-mcp-codebase"
 RELEASE_TARGETS = "macos-aarch64|linux-x86_64|linux-aarch64|windows-x86_64"
+# source: bin/ensure-binary.sh, the calls of `download` that end in `fatal`.
+NOT_DOWNLOADED = re.compile(rf"^{BINARY}: FATAL: release .*\bunavailable\b", re.MULTILINE)
 
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise SystemExit(message)
+
+
+def unread(message: str, *, silence: bool) -> SystemExit:
+    """The end of a run that could not read what it needs. After a silence it
+    says so, and the job starts again."""
+    if silence:
+        print(SILENCE, flush=True)
+    return SystemExit(message)
 
 
 def response(output: str, request_id: int) -> dict:
@@ -101,17 +116,19 @@ def latest_release() -> tuple[int, int, int]:
     except HTTPError as exc:
         status, location = exc.code, exc.headers.get("Location")
     except OSError as exc:
-        raise SystemExit(
-            f"release state unavailable ({LATEST_RELEASE}): {exc}"
+        raise unread(
+            f"release state unavailable ({LATEST_RELEASE}): {exc}",
+            silence=is_silent(None, str(exc)),
         ) from exc
     prefix = f"https://github.com/{REPOSITORY}/releases/tag/"
     tag = location[len(prefix) :] if (location or "").startswith(prefix) else ""
     match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
-    require(
-        status == HTTP_FOUND and match is not None,
-        f"release state unreadable ({LATEST_RELEASE}): HTTP {status}, "
-        f"Location {location!r}",
-    )
+    if status != HTTP_FOUND or match is None:
+        raise unread(
+            f"release state unreadable ({LATEST_RELEASE}): HTTP {status}, "
+            f"Location {location!r}",
+            silence=status >= BLAMES.start and is_silent(status, ""),
+        )
     return tuple(map(int, match.groups()))
 
 
@@ -133,8 +150,10 @@ def expected_tools(root: Path, version: str, *, installed: bool) -> set[str]:
             with urlopen(url) as source:
                 text = source.read().decode("utf-8")
         except (OSError, UnicodeError) as exc:
-            raise SystemExit(
-                f"release catalog unavailable for v{version}: {exc}"
+            raise unread(
+                f"release catalog unavailable for v{version}: {exc}",
+                silence=isinstance(exc, OSError)
+                and is_silent(getattr(exc, "code", None), str(exc)),
             ) from exc
     else:
         text = (root / "src/tool_profile.rs").read_text(encoding="utf-8")
@@ -293,6 +312,8 @@ def main() -> None:
         capture_output=True,
         check=False,
     )
+    if run.returncode and NOT_DOWNLOADED.search(run.stderr) and no_service(run.stderr):
+        print(SILENCE, flush=True)
     if not released:
         check_unreleased(ROOT, version, run)
         return

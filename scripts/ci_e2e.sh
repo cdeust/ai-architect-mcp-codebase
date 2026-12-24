@@ -10,6 +10,9 @@
 set -euo pipefail
 
 readonly BINARY=target/release/ai-architect-mcp-codebase
+# How a command that only asks a service for something is started: after a silence the job starts again
+# (scripts/ci_silence.py, ADR-0061). A command that builds or tests the change is not started so.
+readonly ASKS=(python3 -I scripts/ci_start.py scripts/ci_silence.py)
 # shellcheck source=scripts/lib/pinned-corpora.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/pinned-corpora.sh"
 
@@ -22,8 +25,11 @@ build() {
   # the 22 minutes of a Linux release build, because the library of lbug 0.21.2
   # crashed under the libstdc++ of Ubuntu 26.04. That of 0.24.0 does not (ADR-0061).
   export ZSTD_SYS_USE_PKG_CONFIG=1
-  sudo apt-get update -qq
-  sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config
+  # One command, as in scripts/ci_unit.sh.
+  "${ASKS[@]}" sudo sh -c \
+    'apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config'
+  # What the build would download, apart from it: a build that fails is the failure of the change.
+  "${ASKS[@]}" cargo fetch --locked
   cargo build --release --locked --bin ai-architect-mcp-codebase
   # Apart from the server, whose features stay those of its own build.
   cargo build --release --locked -p bench-end-result --bin bench_end_result
@@ -50,7 +56,7 @@ accuracy() {
 # Validators fetched from immutable commits and held to their SHA-256; PyYAML
 # is the validator's only external import and is exact-version pinned.
 codex_validators() {
-  python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
+  "${ASKS[@]}" python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
   bash scripts/run-codex-validators.sh \
     plugins/ai-architect-mcp-codebase \
     plugins/ai-architect-mcp-codebase/skills/understand-codebase \

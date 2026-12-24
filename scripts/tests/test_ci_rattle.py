@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from played_proof import CI_TABLE, COMMIT, LISTED, PRINTING, TABLES, WEAKENING, Played, built  # noqa: E402
 import proof_inputs  # noqa: E402
+from silence_played import SAID, SILENCE  # noqa: E402
 
 PINS = proof_inputs.PINS
 PATCH = "rattle/weakened/rule.patch"
@@ -91,6 +92,25 @@ class ProofScriptTests(unittest.TestCase):
                 self.assertEqual(played.result.returncode, 1, played.result.stderr)
                 self.assertIn(message, played.result.stderr)
                 self.assertNotIn("every table compared", played.result.stdout)
+                self.assertEqual(played.left, [])
+
+    def test_a_download_that_got_no_answer_says_so_and_nothing_else_does(self):
+        """The word has the job run again (scripts/ci_job_retry.py). A proof that fails with such a text is judged."""
+        (nobody, refused), (gone, denied) = SAID["curl"], SAID["git"]
+        # The program that tells the two apart reads this table, which has no proved program in the played commit: the
+        # downloads come before the tables are compared.
+        told = "scripts/decisions/job_retry.tsv"
+        asked = {"files": {told: (ROOT / told).read_text()}}
+        for change, silent in (
+            ({"CURL_SAYS": nobody, **asked}, True), ({"CURL_SAYS": refused, **asked}, False), ({"BODY": nobody}, False),
+            ({"FETCH_SAYS": gone, **asked}, True), ({"FETCH_SAYS": denied, **asked}, False),
+            ({"PROOF": "fails", "AT": gone}, False),
+        ):  # fmt: skip
+            with self.subTest({name: it for name, it in change.items() if name != "files"}):
+                played = Played(**change)
+                self.assertNotIn("Traceback", played.result.stderr)
+                self.assertNotEqual(played.result.returncode, 0)
+                self.assertEqual(SILENCE in played.result.stderr.splitlines(), silent, played.result.stderr)
                 self.assertEqual(played.left, [])
 
     @staticmethod

@@ -21,9 +21,13 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from silence_played import ASKS, SAID, SILENCE, put_beside  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -92,7 +96,7 @@ REGRESSION = [
             "test_rattle_toolchain.py",
             "test_ci_job_retry.py",
             "test_ci_session_failure.py",
-            "test_ci_no_answer.py",
+            "test_ci_no_answer*.py",
             "test_ci_tested_binary.py",
             "test_ci_unit.py",
             "test_ci_build_cache.py",
@@ -125,11 +129,14 @@ PLUGIN = "plugins/ai-architect-mcp-codebase"
 CORPUS = (ROOT / "benches/corpora/rust-self/corpus.toml").read_text(encoding="utf-8")
 PINNED = re.search(r'^git_rev = "([0-9a-f]{40})"$', CORPUS, re.MULTILINE)[1]
 LOOK = f"git cat-file -e {PINNED}^{{commit}}"
-FETCH = f"git -c credential.helper=!gh auth git-credential -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --quiet --depth 1 origin {PINNED}"
+FETCH = (
+    f"{ASKS} git -c credential.helper=!gh auth git-credential -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60"
+    f" fetch --quiet --depth 1 origin {PINNED}"
+)
 BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
 E2E = [
-    "sudo apt-get update -qq",
-    "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+    f"{ASKS} sudo sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+    f"{ASKS} cargo fetch --locked",
     "cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]",
     f"cargo build {BENCH} [Z=1]",
     f"python3 scripts/smoke_binary.py {BINARY}",
@@ -139,7 +146,7 @@ E2E = [
     f"python3 scripts/check_index_cost.py {BINARY}",
     LOOK,
     f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]",
-    "python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
+    f"{ASKS} python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
     f"bash scripts/run-codex-validators.sh {PLUGIN} {PLUGIN}/skills/understand-codebase "
     f"{PLUGIN}/skills/impact-analysis {PLUGIN}/skills/validate-change-plan",
     "cargo clippy --release --locked --workspace --all-targets -- -D warnings [Z=1]",
@@ -282,7 +289,8 @@ class E2eStageTests(unittest.TestCase):
         # What the build cache of this job holds (test_ci_build_cache.py).
         result, calls = run_main("ci_e2e.sh", "compile")
         self.assertEqual(result.returncode, 0, result.stderr)
-        compiles = [call for call in E2E if call.startswith(("cargo ", "sudo ")) and not call.startswith("cargo run ")]
+        starts = ("cargo ", f"{ASKS} cargo ", f"{ASKS} sudo ")
+        compiles = [call for call in E2E if call.startswith(starts) and not call.startswith("cargo run ")]
         self.assertEqual(calls, compiles)
 
     def test_an_unknown_argument_runs_nothing(self):
@@ -311,6 +319,7 @@ class CodexValidatorFetchTests(unittest.TestCase):
             shutil.copy(SCRIPTS / "run-codex-validators.sh", script)
             (directory / "scripts" / "lib").mkdir()
             shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", directory / "scripts" / "lib")
+            put_beside(directory / "scripts")
             (directory / "scripts" / "codex-validators.json").write_text(json.dumps(pins))
             bodies = directory / "bodies"
             bodies.mkdir()
@@ -436,6 +445,7 @@ case "$*" in
       silent) exit 0 ;;
       warns) echo "warning: RUSTSEC-2021-0003" >&$out; exit 0 ;;
       crashes) echo "error: failed to fetch the advisory database" >&$out; exit 1 ;;
+      unanswered) echo "  [7] Could not connect to server (Failed to connect to github.com port 443)" >&2; exit 1 ;;
     esac ;;
 esac
 if [ -n "${NOMINAL_FIXTURE:-}" ] && [ "$tool" = cargo-audit ] && [ ! -f "$3" ]; then
@@ -467,8 +477,8 @@ def tree_calls(*locks):
 
 
 AUDIT = [
-    "cargo-audit audit --file <fixture>/Cargo.lock",
     "cargo-deny --manifest-path <fixture>/Cargo.toml check advisories",
+    "cargo-audit audit --file <fixture>/Cargo.lock",
     *tree_calls(*LOCKS),
 ]
 
@@ -525,6 +535,7 @@ class SupplyChainAuditTests(unittest.TestCase):
             (scripts / "lib").mkdir(parents=True)
             shutil.copy(SCRIPTS / "run-supply-chain-audit.sh", scripts)
             shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", scripts / "lib")
+            put_beside(scripts)
             fixture = scripts / "tests" / "fixtures" / "supply_chain"
             if nominal_fixture:
                 # The path tests need only a neutral, dependency-free stand-in.
@@ -546,6 +557,7 @@ class SupplyChainAuditTests(unittest.TestCase):
             (stubs / "curl").write_text(
                 "#!/usr/bin/env bash\n"
                 f'printf "%s\\n" "$*" >> "{directory}/curl.log"\n'
+                'if [ -n "${CURL_SAYS:-}" ]; then printf "%s\\n" "$CURL_SAYS" >&2; exit 1; fi\n'
                 "for last; do :; done\n"
                 'while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done\n'
                 f'cp "{served_dir}/${{last##*/}}" "$out"\n'
@@ -728,13 +740,33 @@ class SupplyChainAuditTests(unittest.TestCase):
         # Silent: the tool saw nothing. Warns: it saw the advisory and would
         # not block on it. Crashes: it failed for another reason. Each way its
         # silence on this tree would prove nothing.
-        for index, tool in enumerate(("cargo-audit", "cargo-deny")):
+        for index, tool in enumerate(("cargo-deny", "cargo-audit")):
             for mode in ("silent", "warns", "crashes"):
                 with self.subTest(tool=tool, fixture=mode):
                     result = self.run_audit(FIXTURE_TOOL=tool, FIXTURE=mode)
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(f"{tool} did not report RUSTSEC-2021-0003", result.stderr)
                     self.assertEqual(result.calls, AUDIT[: index + 1])
+
+    def test_the_word_for_a_silence_is_said_of_a_download_and_of_nothing_that_was_judged(self):
+        """cargo-audit writes one text for a service that refuses and for one that does not answer, so its failure is
+        for a person. cargo-deny asks the same service before it.
+        source: scripts/run-supply-chain-audit.sh"""
+        unanswered = {"FIXTURE": "unanswered"}
+        cases = (
+            ("curl, no answer", {"CURL_SAYS": SAID["curl"][0]}, True, 0),
+            ("curl, a refusal", {"CURL_SAYS": SAID["curl"][1]}, False, 0),
+            ("cargo-deny, no answer", {"FIXTURE_TOOL": "cargo-deny", **unanswered}, True, 1),
+            ("cargo-deny, a refusal", {"FIXTURE_TOOL": "cargo-deny", "FIXTURE": "crashes"}, False, 1),
+            ("cargo-deny, the advisory", {"NOMINAL": ""}, False, len(AUDIT)),
+            ("cargo-audit", {"FIXTURE_TOOL": "cargo-audit", **unanswered}, False, 2),
+        )
+        for name, variables, silent, calls in cases:
+            with self.subTest(name):
+                result = self.run_audit(**variables)
+                self.assertEqual(result.returncode != 0, calls != len(AUDIT), result.stderr)
+                self.assertEqual(SILENCE in result.stderr.splitlines(), silent, result.stderr)
+                self.assertEqual(result.calls, AUDIT[:calls])
 
     def test_an_archive_that_differs_from_its_pin_is_never_run(self):
         for name in self.MEMBERS:

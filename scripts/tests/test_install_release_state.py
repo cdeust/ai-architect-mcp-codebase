@@ -29,7 +29,8 @@ SPEC = importlib.util.spec_from_file_location(
     Path(__file__).resolve().parents[1] / "smoke_claude_plugin.py",
 )
 smoke = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(smoke)
+with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]):
+    SPEC.loader.exec_module(smoke)
 
 REPO = Path(__file__).resolve().parents[2]
 VERSION = json.loads((REPO / ".claude-plugin/plugin.json").read_text())["version"]
@@ -116,6 +117,8 @@ class Network:
         self.urls.append(url)
         if self.catalog is None:
             raise HTTPError(url, 404, "Not Found", Message(), None)
+        if isinstance(self.catalog, BaseException):
+            raise self.catalog
         return io.BytesIO(self.catalog)
 
 
@@ -150,7 +153,7 @@ class InstalledRun(unittest.TestCase):
 
     def run_main(self, network, launcher):
         """stdout of `main --installed`; SystemExit passes through."""
-        out = io.StringIO()
+        self.out = out = io.StringIO()
         self.network = network
         with (
             patch.object(smoke, "ROOT", self.root),
@@ -273,6 +276,41 @@ class InstalledRun(unittest.TestCase):
             ):
                 self.run_main(Network(answer, CATALOG), launcher_result(1, "", REFUSAL))
             self.ran.assert_not_called()
+
+    def test_the_run_says_the_word_for_a_silence_and_for_nothing_else(self):
+        """scripts/ci_job_retry.py runs the job again for it (ADR-0061). What
+        github.com or the launcher refused is for a person to look at."""
+        untrusted = URLError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+        curl = "curl: (7) Failed to connect to github.com port 443: Connection refused"
+        unheard = REFUSAL.replace(CURL_404, curl)
+        limited = HTTPError(RAW, 503, "Service Unavailable", Message(), None)
+        current, below = latest_is(f"v{VERSION}"), latest_is(BELOW)
+        good = healthy_answers(VERSION, ["health_check", "released_tool"])
+        for name, network, launcher, silent in (
+            ("the state, 500", Network(redirect(None, 500)), None, True),
+            ("the state, 429", Network(redirect(None, 429)), None, True),
+            ("the state, a timeout", Network(TimeoutError("timed out")), None, True),
+            ("the state, 403", Network(redirect(None, 403)), None, False),
+            ("the state, 404", Network(redirect(None, 404)), None, False),
+            ("the state, another certificate", Network(untrusted), None, False),
+            ("the state, a page", Network(Page(200)), None, False),
+            ("the state, no Location", Network(redirect(None)), None, False),
+            ("the catalog, 503", Network(current, limited), None, True),
+            ("the catalog, a reset", Network(current, ConnectionResetError("reset")), None, True),
+            ("the catalog, 404", Network(current), None, False),
+            ("the catalog, another certificate", Network(current, untrusted), None, False),
+            ("the catalog, no text", Network(current, b"\xff"), None, False),
+            ("the asset, nobody", Network(below), launcher_result(1, "", unheard), True),
+            ("the asset, 503", Network(current, CATALOG), launcher_result(1, "", REFUSAL.replace("404", "503")), True),
+            ("the asset, 404", Network(current, CATALOG), launcher_result(1, "", REFUSAL), False),
+            ("no asset is asked for", Network(current, CATALOG), launcher_result(1, "", curl), False),
+            ("the launcher ended well", Network(current, CATALOG), launcher_result(0, good, unheard), None),
+        ):  # fmt: skip
+            with self.subTest(name):
+                ended = contextlib.nullcontext() if silent is None else self.assertRaises(SystemExit)
+                with ended:
+                    self.run_main(network, launcher)
+                self.assertEqual(smoke.SILENCE in self.out.getvalue().splitlines(), bool(silent))
 
     def test_anything_but_the_clean_refusal_fails_on_an_unreleased_version(self):
         good = healthy_answers(VERSION, ["health_check"])

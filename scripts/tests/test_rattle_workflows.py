@@ -47,8 +47,10 @@ class ProofTests(Rules):
 
     TAKE = """\
 # As scripts/ci_merged_commit.sh does, which says why: the limits, and the token that gh gives git when the
-# server asks for one. No script runs here, for the ones of this checkout are of the commit to judge.
-git -C judged -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\
+# server asks for one. The program is main's, for the checkout here is of the commit to judge: after a silence
+# the job starts again (scripts/ci_silence.py).
+python3 -I main/scripts/ci_start.py main/scripts/ci_silence.py \\
+  git -C judged -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\
   -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \\
   fetch --quiet --no-tags --unshallow origin refs/heads/main
 git -C judged checkout --quiet --detach "$MERGE"
@@ -67,7 +69,7 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
         # `on` is a boolean in YAML 1.1.
         events, job = workflow[True], workflow["jobs"].get("proof", {})
         steps = job.get("steps", [])
-        judged, merge, main, record, proof = steps if len(steps) == 5 else [{"with": {}}] * 5
+        judged, main, merge, record, proof = steps if len(steps) == 5 else [{"with": {}}] * 5
         asked = events.get("workflow_call", {}).get("inputs", {})
         given = {name: value["value"] for name, value in events.get("workflow_call", {}).get("outputs", {}).items()}
         with_token = [it for it in (workflow, job, *steps) if "token" in json.dumps(it.get("env")).lower()]
@@ -121,6 +123,7 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
                 ("        if: inputs.merge != ''\n", ""),
                 ("-c http.lowSpeedTime=60 ", ""),
                 ("-c credential.helper= ", ""),
+                ("main/scripts/ci_silence.py", "judged/scripts/ci_silence.py"),
             ],
             "it asks the files of main": [("ref: refs/heads/main", "ref: ${{ github.head_ref }}")],
             "it reads and does not write": [("      attestations: read\n", "      attestations: write\n")],
@@ -130,8 +133,8 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
                 ("permissions: {}\n", "permissions: {}\nenv:\n  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"),
             ],
             "that step starts no file of the commit": [
-                ("python3 -I main/scripts", "python3 -I judged/scripts"),
-                ("python3 -I main", "python3 main"),
+                ("python3 -I main/scripts/proof", "python3 -I judged/scripts/proof"),
+                ("python3 -I main/scripts/proof", "python3 main/scripts/proof"),
             ],
             "a proof is left out only for a run of main": [("steps.record.outputs.run == ''", "github.actor != ''")],
             "it runs the proof and nothing else": [(run, run.replace("bash", "echo"))],
@@ -154,6 +157,7 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
         commit by its name, as GitHub does: the subject of the commit, or nothing when the step fails."""
         with tempfile.TemporaryDirectory() as directory:
             server, judged = Path(directory, "server"), Path(directory, "judged")
+            Path(directory, "main").symlink_to(ROOT)
             server.mkdir()
             git(server, "init", "--quiet", "--initial-branch=main")
             git(server, "config", "uploadpack.allowAnySHA1InWant", "true")

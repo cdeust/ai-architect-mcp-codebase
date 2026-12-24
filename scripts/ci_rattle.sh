@@ -41,7 +41,9 @@ install_toolchain() {
   commit="$(pinned_value "$pins" rattle commit)"
   git init --quiet "$upstream"
   # The commit is a digest of the whole tree: git refuses other content.
-  git -C "$upstream" fetch --quiet --depth 1 "$source" "$commit"
+  # After a silence the job starts again (scripts/ci_silence.py).
+  python3 -I "$here/ci_start.py" "$here/ci_silence.py" \
+    git -C "$upstream" fetch --quiet --depth 1 "$source" "$commit"
   git -C "$upstream" checkout --quiet --detach "$commit"
 
   url="$(pinned_value "$pins" rattle url)"

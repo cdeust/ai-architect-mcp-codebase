@@ -12,6 +12,9 @@ import unittest
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from silence_played import SAID, SILENCE  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 COMMIT = "a" * 40
@@ -129,6 +132,8 @@ RELEASES = """import json, os, re, subprocess, sys
 place, args = os.environ["PLACE"], sys.argv[1:]
 kept = json.loads(open(place).read())
 cut = False
+if args[:3] == os.environ["AT"].split():
+    sys.exit(os.environ["SAYS"])
 if args[:3] == ["api", "--method", "DELETE"]:
     kept = [one for one in kept if args[3] != f"repos/owner/server/releases/{one['id']}"]
 elif args[0] == "api":
@@ -163,12 +168,16 @@ class PublicationTests(unittest.TestCase):
         gh = self.folder / "gh"
         gh.write_text(f"#!{sys.executable}\n{RELEASES}")
         gh.chmod(0o755)
+        (self.folder / "scripts").symlink_to(SCRIPTS)
 
-    def publish(self, *before, cut=False):
+    def publish(self, *before, cut=False, at="nowhere", says=""):
+        """The exit code of the step, and the releases after it. `at`: the first words of the call that fails, with what
+        gh `says` then."""
         place = self.folder / "kept.json"
         if before:
             place.write_text(json.dumps(before))
         env = {
+            "AT": at, "SAYS": says,
             "PATH": f"{self.folder}:{os.environ['PATH']}", "PLACE": str(place), "CUT": str(int(cut)), "GH_TOKEN": "t",
             "GITHUB_REPOSITORY": "owner/server", "GITHUB_SHA": COMMIT, "GITHUB_RUN_ID": "1", "TAG": "rattle-aaa",
             "GITHUB_STEP_SUMMARY": str(self.folder / "summary"),
@@ -177,6 +186,7 @@ class PublicationTests(unittest.TestCase):
         # source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
         command = ["bash", "-e", "-c", self.step["run"]]
         done = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, text=True)
+        self.said = SILENCE in done.stderr.splitlines()
         return done.returncode, json.loads(place.read_text())
 
     def test_a_publication_that_was_cut_leaves_one_release_once_it_runs_again(self):
@@ -193,8 +203,21 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(made["files"], ["release/SHA256SUMS", "release/rattle"])
 
     def test_a_release_that_is_public_is_not_touched(self):
+        """An attempt whose answer was lost made it, or somebody else did. A person looks at which."""
         public = {"id": 1, "tag_name": "rattle-aaa", "draft": False}
-        self.assertEqual(self.publish(public), (1, [public]))
+        self.assertEqual((self.publish(public), self.said), ((1, [public]), False))
+
+    def test_a_call_that_got_no_answer_starts_the_job_again_and_one_that_was_refused_does_not(self):
+        draft = {"id": 1, "tag_name": "rattle-aaa", "draft": True}
+        list_them = "api repos/owner/server/releases?per_page=100 --paginate"
+        cut = 'Post "https://uploads.github.com/": unexpected EOF'
+        for at, left in ((list_them, [draft]), ("api --method DELETE", [draft]), ("release create rattle-aaa", [])):
+            for says, silent in (*zip(SAID["gh"], (True, False)), (cut, True)):
+                with self.subTest(at, says=says):
+                    self.assertEqual((self.publish(draft, at=at, says=says), self.said), ((1, left), silent))
+                    # The next attempt makes the one release, whatever the first one did before.
+                    code, kept = self.publish()
+                    self.assertEqual((code, [one["draft"] for one in kept]), (0, [False]))
 
 
 if __name__ == "__main__":

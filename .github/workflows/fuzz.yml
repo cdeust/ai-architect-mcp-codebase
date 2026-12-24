@@ -53,9 +53,9 @@ jobs:
 
       - name: Install Linux build deps
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            libzstd-dev pkg-config
+          # One command: alone, `apt-get update` ends well without an answer (scripts/ci_unit.sh).
+          python3 -I scripts/ci_start.py scripts/ci_silence.py sudo sh -c \
+            'apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config'
 
       # libFuzzer requires nightly. The `fuzz` crate is deliberately EXCLUDED
       # from the workspace (see the root Cargo.toml) so this nightly requirement
@@ -70,7 +70,12 @@ jobs:
       # in the 10 GB that main's build caches live in.
 
       - name: Install cargo-fuzz
-        run: cargo install cargo-fuzz --locked
+        run: python3 -I scripts/ci_start.py scripts/ci_silence.py cargo install cargo-fuzz --locked
+
+      # Before the search, which compiles and judges: when nobody answers here
+      # the job starts again (scripts/ci_silence.py).
+      - name: Fetch the crates
+        run: python3 -I scripts/ci_start.py scripts/ci_silence.py cargo +nightly fetch --locked --manifest-path fuzz/Cargo.toml
 
       # A short run on demand (is the harness alive?), a long one on the
       # schedule (actually search). Quoted separately so the distinction is visible in

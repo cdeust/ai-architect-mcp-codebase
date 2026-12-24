@@ -25,7 +25,8 @@ runs:
         source scripts/lib/pinned-fetch.sh
         source="$(pinned_value scripts/rattle-tools.json rattle source)"
         git init --quiet upstream
-        git -C upstream fetch --quiet --depth 1 "$source" "$COMMIT"
+        python3 -I scripts/ci_start.py scripts/ci_silence.py \
+          git -C upstream fetch --quiet --depth 1 "$source" "$COMMIT"
         git -C upstream checkout --quiet --detach "$COMMIT"
     - name: Make room
       shell: bash
@@ -50,7 +51,8 @@ runs:
           tar --zstd -xpf state.tar.zst -C upstream/rattle
           rm state.tar.zst
         fi
-        (cd upstream/antt && rustup target add x86_64-unknown-linux-musl && cargo fetch --locked)
+        asks=(python3 -I "$PWD/scripts/ci_start.py" "$PWD/scripts/ci_silence.py")
+        (cd upstream/antt && "${asks[@]}" rustup target add x86_64-unknown-linux-musl && "${asks[@]}" cargo fetch --locked)
         code=0
         # source: a hosted job is stopped at 6 hours; the rest is the time to save the state.
         timeout --kill-after=60 315m bash scripts/rattle_bootstrap.sh "$PWD/upstream" || code=$?

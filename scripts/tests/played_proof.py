@@ -110,10 +110,12 @@ GIT = f"""#!/usr/bin/env bash
 case "$*" in *rattle-upstream*) ;; *) exec {shutil.which("git")} "$@" ;; esac
 printf 'git %s\\n' "$*" >> "$TOOL_LOG"
 if [ "$1" = init ]; then mkdir -p "${{@: -1}}"; fi
+if [ "$3" = fetch ] && [ -n "${{FETCH_SAYS:-}}" ]; then echo "$FETCH_SAYS" >&2; exit 128; fi
 """
 
 CURL = """#!/usr/bin/env bash
 for last; do :; done
+if [ -n "${CURL_SAYS:-}" ]; then echo "$CURL_SAYS" >&2; exit 22; fi
 while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done
 if [ -n "${BODY:-}" ]; then echo "$BODY" > "$out"; else cp "$BODIES/${last##*/}" "$out"; fi
 """
