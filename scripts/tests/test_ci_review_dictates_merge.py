@@ -466,7 +466,8 @@ class ReviewDictatesMergeTests(unittest.TestCase):
 
     def test_no_comment_is_read(self):
         for path in (*(ROOT / "scripts").glob("ci_re[sv]*.py"), ROOT / "scripts/ci_merge_policy.py"):
-            if path.name not in ("ci_review_input.py", "ci_review_later.py"):
+            # The first two give a session its input, and the last asks which comments it posted already, to post none twice.
+            if path.name not in ("ci_review_input.py", "ci_review_later.py", "ci_review_security.py"):
                 with self.subTest(path.name):
                     self.assertNotIn("/comments", path.read_text())
                     # The one file that names the app asks who opened the pull request.
