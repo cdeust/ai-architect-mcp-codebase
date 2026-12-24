@@ -135,6 +135,9 @@ fn search_returns_ranked_hits_with_their_paging_metadata() {
     assert!(out["truncated"].is_boolean());
     assert!(out["elapsed_ms"].is_number());
     assert!(out["by_process"].is_array());
+    // Without it, an agent reads the answer of an old graph as one of the files it has now.
+    let receipt = out.get(crate::graph_freshness::RESPONSE_KEY);
+    assert!(receipt.is_some(), "no freshness receipt: {out}");
 
     // Scores are formatted to four places so a consumer sees a stable string
     // rather than a float's full expansion.
