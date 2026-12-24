@@ -18,6 +18,7 @@ said by the table alone.
   resumable     whether the next review may start from this one            (ci_review_publish.py)
   loss_carried  whether the next review is told of a result that is lost   (ci_review_publish.py)
   leaves        whether a run leaves an artifact by which it is found      (ci_review_budget.py)
+  attempt       what an attempt of a run is to the reviews after it        (ci_review_budget.py)
 
 Only the standard library.
 """
@@ -48,6 +49,8 @@ PUSHED = "pushed"
 SHOWN = "shown"
 NAMED = "named"
 CUT = "cut"
+
+NOTHING = "nothing"
 
 APPROVE = "approve"
 BLOCK = "block"
@@ -211,6 +214,17 @@ def leaves(*, looked_for: bool, left_before: bool) -> bool:
                  name the run if it then failed
     """
     return _says("leaves", **locals()) == "yes"
+
+
+def attempt(*, answered_now: bool, every_part: bool) -> str:
+    """What an attempt of a run is to the reviews after it. `review`: it counts in the budget, and its result is read.
+    `in part`: a part has no answer, so it is no review and nothing counts, but what the others found is in its result,
+    which is read. `nothing`: it gave no answer.
+
+    answered_now  a session that ran in this attempt ended in success
+    every_part    the session of every part did, in this attempt or in one before it
+    """
+    return _says("attempt", **locals())
 
 
 def rows(decision: Callable[..., object]) -> Iterator[tuple[dict[str, bool], object]]:

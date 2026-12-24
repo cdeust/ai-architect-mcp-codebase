@@ -142,10 +142,10 @@ class FirstReviewTests(fixture.InputCase):
 
 
 class ControlTests(fixture.InputCase):
-    def refused(self, base, files, **pull):
+    def refused(self, base, files, heads="1", **pull):
         self.origin.git("checkout", "--quiet", "--detach", base)
         head = self.origin.commit(files)
-        written = self.write(fixture.FakeGh(self.origin, base, head, **pull), head)
+        written = self.write(fixture.FakeGh(self.origin, base, head, **pull), head, HEAD_FILES=heads)
         self.assertEqual(self.ns.said(written), {
             "base": base, "complete": "false", "cut": self.ns.ESCAPES, "refused": "true", "parts": "[]",
         })
@@ -160,6 +160,61 @@ class ControlTests(fixture.InputCase):
         self.refused(base, {"a.rs": "two\n"}, body="see \x1b]0;here")
         # In the file, away from the lines the pull request changes: the session would read it under head/.
         self.refused(base, {"old.txt": "x\x1b[2Jy\n" + "k\n" * 39 + "changed\n"})
+
+    def test_a_line_that_is_kept_beside_a_change_refuses_without_the_files_of_the_head(self):
+        """The security review is given none (claude-security-review.yml)."""
+        base = self.origin.commit({"old.txt": "x\x1b[2Jy\none\n"})
+        self.refused(base, {"old.txt": "x\x1b[2Jy\ntwo\n"}, heads="")
+
+    def test_a_control_that_the_pull_request_takes_out_is_written_by_its_number(self):
+        """Its author can do nothing more: refused, no pull request could ever clean the default branch."""
+        clean = " k\n" * 9
+        base = self.origin.commit({
+            "a.txt": f"x\x1b[2Jy\u009bz\n{clean}one\n", "gone.txt": "\x1b7\n", "n\x1bame.txt": f"{clean}two\n",
+            "tool.sh": "\0\x1b[0m\nrun\n",
+        })
+        files = {"a.txt": f"xyz\n{clean}two\n", "name.txt": f"{clean}two\n", "tool.sh": "run\n"}
+        head = self.origin.commit(files, removed=["gone.txt", "n\x1bame.txt"])
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual((said["complete"], said["refused"]), ("true", "false"))
+        for name in ("pr.diff", "parts/1.diff"):
+            text = self.text(name)
+            self.assertIn("\n-x<U+001B>[2Jy<U+009B>z\n+xyz\n", text)
+            self.assertIn("\n-<U+001B>7\n", text)
+            self.assertIn("\n-␀<U+001B>[0m\n", text)
+            self.assertIn("\nrename to name.txt\n", text)
+            # Git ends the head of a hunk with a line of the version before.
+            self.assertRegex(text, r"\n@@ -\d+,\d+ \+\d+,\d+ @@ x<U\+001B>\[2Jy<U\+009B>z\n")
+            self.assertFalse(self.ns.shown_module.controls(text))
+        removed = "each terminal control character it takes out written by its number, as <U+001B>"
+        self.assertIn(f"a.txt: in the diff, {removed}\n", self.text("binary.txt"))
+        # A NUL byte past the first 8,000, which leaves the file a text for git.
+        base = self.origin.commit({"long.txt": "k\n" * 5000 + "\0\x1b7\n"})
+        head = self.origin.commit({"long.txt": "k\n" * 5000 + "\0\n"})
+        self.write(fixture.FakeGh(self.origin, base, head), head)
+        self.assertIn(f"long.txt: in the diff, each NUL byte written ␀; in the diff, {removed}\n", self.text("binary.txt"))
+
+    def test_a_file_whose_name_holds_a_control_can_be_renamed_and_removed(self):
+        """Git writes ESC in a name as an escape, and a C1 control as it is."""
+        kept = "k\n" * 9
+        base = self.origin.commit({"n\u009bame.txt": kept, "o\u009bld.txt": "one\n", "a.txt": "a\n"})
+        head = self.origin.commit({"name.txt": kept}, removed=["n\u009bame.txt", "o\u009bld.txt"])
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual((said["complete"], said["refused"]), ("true", "false"))
+        text = self.text("pr.diff")
+        self.assertIn("\nrename from n<U+009B>ame.txt\nrename to name.txt\n", text)
+        self.assertIn("\n--- a/o<U+009B>ld.txt\n+++ /dev/null\n", text)
+        for file in self.out.rglob("*"):
+            self.assertFalse(file.is_file() and self.ns.shown_module.controls(file.read_text()), file.name)
+        self.refused(base, {"a.txt": "b\n", "n\u009bew.txt": "new\n"})
+
+    def test_a_file_that_nobody_can_read_is_a_cut_under_its_new_name_too(self):
+        tool = b"\0\x1b\xff" + b"k\n" * 9
+        base = self.origin.commit({"t\u009bool.bin": tool})
+        head = self.origin.commit({"tool.bin": tool + b"\x1b\n"}, removed=["t\u009bool.bin"])
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual((said["complete"], said["cut"]), ("false", "1 file of no known type not displayed"))
+        self.assertEqual(self.text("binary.txt"), f"tool.bin: {self.ns.shown_module.UNREAD}\n")
 
     def test_letters_that_hold_the_byte_of_a_control_are_text(self):
         base = self.origin.commit({"a.rs": "one\n"})

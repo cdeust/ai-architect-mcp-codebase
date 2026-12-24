@@ -32,6 +32,13 @@ class DecisionTests(unittest.TestCase):
             {"review", "no pull request", "merges unread", "budget spent", "head reviewed"},
         )
 
+    def test_an_attempt_that_answered_is_read_and_is_a_review_when_every_part_did(self):
+        for facts, said in self.table("attempt", 4):
+            with self.subTest(**facts):
+                self.assertEqual(said != self.ns.NOTHING, facts["answered_now"])
+                self.assertEqual(said == self.ns.REVIEW, all(facts.values()))
+        self.assertEqual({said for _, said in self.table("attempt", 4)}, {"review", "in part", "nothing"})
+
     def test_a_result_is_open_or_lost_until_another_review_answers_for_it(self):
         for facts, said in self.table("standing", 8):
             with self.subTest(**facts):

@@ -69,6 +69,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `resumable` | input_complete, all_answered, all_explained | `yes`, `no` | `scripts/ci_review_publish.py` | — |
 | `loss_carried` | results_known, loss_said | `yes`, `no` | `scripts/ci_review_publish.py` | — |
 | `leaves` | looked_for, left_before | `yes`, `no` | `ci_review_budget.py` | the artifacts of the attempts before |
+| `attempt` | answered_now, every_part | `review`, `in part`, `nothing` | `ci_review_budget.py` | the sessions of an attempt, and when each started |
 | `review_hold` `passed_over` | budget_skipped, budget_ended_well, input_skipped | `yes`, `no` | `ci_review_gate.py` | the jobs of an attempt |
 | `review_hold` | awaited, running, made, answered, same_base, approves, others_approve | `pass`, `hold_awaited`, `hold_running`, `hold_unmade`, `hold_unanswered`, `hold_moved`, `hold_blocked`, `hold_others` | `ci_review_gate.py` | the runs of the reviews, and the steps that GitHub writes of them |
 | `action_update` `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_action_pins.py` | the commit that GitHub gives for a tag |

@@ -130,15 +130,28 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual((out["skip"], out["round"]), ("false", 1))
 
     def test_a_review_counts_when_every_part_ran_the_model_in_some_attempt(self):
+        """One in which a part gave no answer spends no round, and what the others found is read all the same."""
         jobs = {
-            1: [session(1, 2), session(2, 2, "failure"), session(2, 2, attempt=2)],  # its second part was run again
+            # Its second part was run again.
+            1: [
+                *(session(1, 2, attempt=attempt) for attempt in (1, 2)), session(2, 2, "failure"),
+                session(2, 2, attempt=2, at="2026-12-02T01:00:00Z"),
+            ],
             2: [session(1, 2), session(2, 2, "failure")],
             3: [session(1, 1, "skipped")],
             4: [],  # past the cap: no session
         }
         runs = [run(1, "1" * 40), run(2, "2" * 40), run(3, "3" * 40), run(4, "4" * 40)]
         out = self.budget(FakeGitHub([pull()], runs, jobs))
-        self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
+        self.assertEqual((out["round"], out["why"]), (2, "review"))
+        read = [(one["run"], one["attempt"]) for one in json.loads(out["reviews"])]
+        self.assertEqual(read, [(1, 1), (1, 2), (2, 1)])
+
+    def test_a_head_with_a_part_that_nobody_answered_for_is_not_reviewed(self):
+        github = FakeGitHub([pull()], [run(1, HEAD)], {1: [session(1, 2), session(2, 2, "failure")]})
+        out = self.budget(github)
+        self.assertEqual((out["skip"], out["round"]), ("false", 1))
+        self.assertEqual(json.loads(out["reviews"]), [{"head": HEAD, "run": 1, "attempt": 1}])
 
     def reviews(self, jobs, runs=1, **this):
         """The run and the attempt of each review handed over, for runs that each did these jobs."""
@@ -155,10 +168,11 @@ class BudgetTests(unittest.TestCase):
             ("only the publisher was run again", [*first, *kept], [1]),
             ("all was run again, and no session was asked", [*first, session(outcome="skipped", attempt=2, at=at[3])], [1]),
             ("a session was run again, and failed", [*first, kept[0], session(2, 2, "failure", attempt=2, at=at[3])], [1]),
-            ("it failed, then answered", [first[0], session(2, 2, "failure", at=at[1]), kept[0], session(2, 2, attempt=2, at=at[3])], [2]),
+            ("it failed, then answered", [first[0], session(2, 2, "failure", at=at[1]), kept[0], session(2, 2, attempt=2, at=at[3])], [1, 2]),
             # The second time, what was left to read had another size.
             ("in other parts", [*first, session(1, 1, attempt=2, at=at[3])], [1, 2]),
-            ("in other parts, one without an answer", [*first, session(1, 3, attempt=2, at=at[3]), session(2, 3, "failure", attempt=2, at=at[3])], [1]),
+            ("in other parts, one without an answer", [*first, session(1, 3, attempt=2, at=at[3]), session(2, 3, "failure", attempt=2, at=at[3])], [1, 2]),
+            ("no session of it answered", [*first, session(1, 1, "failure", attempt=2, at=at[3])], [1]),
             ("three times", [*first, session(1, 1, attempt=3, at=at[5]), session(1, 1, attempt=2, at=at[4])], [1, 2, 3]),
         ):
             with self.subTest(name):
@@ -274,12 +288,35 @@ class BudgetTests(unittest.TestCase):
         github = FakeGitHub([pull()])
         for given in (None, {"id": None}, {"id": "1"}):
             github.artifacts = lambda name, given=given: {"artifacts": [{"id": 5001, "workflow_run": given}]}
-            with self.subTest(given=given), self.assertRaises(self.ns.runs_module.RunsError):
+            with self.subTest(given=given), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
                 self.budget(github)
         github = FakeGitHub([pull()], [run(1, OLD)])
         github.runs[1] = run(2, OLD)
-        with self.assertRaises(self.ns.runs_module.RunsError):
+        with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
             self.budget(github)
+
+    def test_a_call_goes_through_gh_api(self):
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout="{}\n")) as called:
+            self.assertEqual(runs.gh_api(["repos/o/r"]), "{}\n")
+        asked = mock.call(["gh", "api", "repos/o/r"], capture_output=True, text=True, check=True, timeout=60)
+        self.assertEqual(called.call_args, asked)
+
+    def test_an_answer_of_another_shape_is_a_protocol_error(self):
+        with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+            runs.rows('{}\n[]\n')
+        self.assertEqual(runs.rows('{"a": 1}\n\n{}\n'), [{"a": 1}, {}])
+        for change in ({"number": "7"}, {"labels": None}, {"branch": None}):
+            row = {"state": "open", "draft": False, "head": HEAD, "branch": BRANCH, "repo": "o/r", "base": "main",
+                   "base_repo": "o/r", "author": "someone", "association": "OWNER", "labels": [], "number": 7, **change}
+            with self.subTest(change), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+                runs.pull_of(lambda args, row=row: json.dumps(row), "o/r", HEAD)
+        good = {"name": "Claude review (1 of 1)", "run_attempt": 1, "started_at": "2026-12-02T00:00:00Z", "ran": True}
+        for change in ({"run_attempt": None}, {"ran": None}, {"started_at": None}):
+            answer = json.dumps({**good, **change})
+            with self.subTest(change), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+                runs.sessions(lambda args, answer=answer: answer, "o/r", FILE, {"id": 1})
+        waits = json.dumps({**good, "ran": False, "started_at": None})
+        self.assertEqual(runs.sessions(lambda args: waits, "o/r", FILE, {"id": 1}), {1: [json.loads(waits)]})
 
     def test_a_failure_of_the_api_is_not_swallowed(self):
         def broken(args):
@@ -304,6 +341,13 @@ class PullRequestTests(unittest.TestCase):
     def test_one_of_dependabot_is_reviewed_as_every_other(self):
         self.assertEqual(self.found(updates())["number"], 7)
 
+    def test_the_app_that_answers_a_mention_is_reviewed(self):
+        """GitHub calls it a contributor: cdeust/ai-architect-mcp-spec#145, which it opened."""
+        by_app = {"user": {"login": "claude[bot]"}, "author_association": "CONTRIBUTOR"}
+        self.assertEqual(self.found(pull(**by_app))["number"], 7)
+        self.assertIsNone(self.found(pull(**{**by_app, "user": {"login": "claude"}})))
+        self.assertIsNone(self.found(pull(**by_app, draft=True)))
+
     def test_any_other_starts_no_review(self):
         fork = {"sha": HEAD, "ref": BRANCH, "repo": {"full_name": "someone/r"}}
         for change in (
@@ -314,6 +358,7 @@ class PullRequestTests(unittest.TestCase):
             {"user": {"login": "other[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR"},
             {"user": {"login": "dependabot[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR", "head": fork},
             {"base": {"ref": "release", "repo": {"full_name": "o/r"}}},
+            {"base": {"ref": "main", "repo": {"full_name": "someone/r"}}},
             {"head": {"sha": OLD, "ref": BRANCH, "repo": {"full_name": "o/r"}}},
         ):
             with self.subTest(change=str(change)[:60]):
@@ -326,7 +371,7 @@ class PullRequestTests(unittest.TestCase):
 
     def test_a_head_that_is_no_commit_is_a_protocol_error(self):
         for head in ("", "main", HEAD + "\n", None):
-            with self.subTest(head=head), self.assertRaises(runs.RunsError):
+            with self.subTest(head=head), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
                 runs.pull_of(FakeGitHub(), "o/r", head)
 
 

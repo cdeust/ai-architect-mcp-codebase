@@ -34,9 +34,10 @@ request removes has no version at the head, and a submodule is a commit of anoth
 The head is the commit GitHub gave in the event (HEAD_SHA). It is read again after the diff is written: a pull request
 whose head moved meanwhile fails this step, and its new head has its own run.
 
-A pull request that carries a terminal control character (ESC, or a C1 control such as CSI U+009B) in its diff, in a
-file name, in its description or in a text file of its head is refused: nothing of it is given and `refused=true` tells
-the job to run no model. The publisher renders `block`.
+A pull request that leaves a terminal control character (ESC, or a C1 control such as CSI U+009B) in a line of its diff,
+in a file name, in its description or in a text file of its head is refused: nothing of it is given and `refused=true`
+tells the job to run no model. The publisher renders `block`. One that takes such a character out is given
+(ci_review_shown.py).
 
 A failure of `gh` or of `git` exits non-zero with one named line, `CI_REVIEW_GH_FAILED` or `CI_REVIEW_GIT_FAILED`, its
 exit code and no byte of its output. Taken from cdeust/architect-os scripts/ci_review_input.py. What differs: the

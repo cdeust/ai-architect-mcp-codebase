@@ -25,10 +25,10 @@ on:
 
 permissions: {}
 
-# One review at a time per head branch of a repository; a run in progress is never cancelled.
+# One review at a time per head branch of a repository, and none is cancelled, running or waiting (claude-review.yml).
 concurrency:
   group: claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   budget:

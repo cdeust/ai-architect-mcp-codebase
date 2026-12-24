@@ -190,3 +190,8 @@ leaves	0	0	no
 leaves	0	1	no
 leaves	1	0	yes
 leaves	1	1	no
+attempt	answered_now	every_part	answer
+attempt	0	0	nothing
+attempt	0	1	nothing
+attempt	1	0	in part
+attempt	1	1	review

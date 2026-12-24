@@ -38,7 +38,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    `.gitattributes` of the pull request, so none can hide a file. It compares the files of
    the diff with GitHub's list. A file git takes for binary is shown as text. An image or a
    font is named instead, unless its mode makes it a program or a link. A file that can be
-   neither shown nor recognised blocks the review.
+   neither shown nor recognised blocks the review. A terminal control character that the pull
+   request leaves in a file, a name or its description refuses it. One that it takes out is
+   written by its number, `<U+001B>`: its author can do nothing more about it.
 3. **The diff is divided, and one session answers for each part.** The sessions run side by
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part. The Read tool gives a session nothing of
@@ -49,7 +51,10 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    They return JSON, which `scripts/ci_review_answer.py` hands over as a file. A session that ends
    without an answer hands an empty file over.
 5. **A job without a model publishes.** It sums the answers, posts as many comments as
-   needed, and ends with the step `Verdict approve` or `Verdict block`. The programs of the reviews
+   needed, and ends with the step `Verdict approve` or `Verdict block`. It runs whatever became of
+   the sessions. When one failed, got no machine or was cancelled, there is no verdict: the comment
+   names the parts without an answer and the Blockers of the others, and the next review is given
+   those. The programs of the reviews
    are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
    no new file answers for a module that they load (ADR-0062, point 22).
 6. **The resolver reads that step, and no comment.** It takes only a run of the default branch's
@@ -125,9 +130,17 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    request of the head, which GitHub files under that head, and waits until a run has left its
    name. So a review that waits for a machine, that got none, or that failed at once holds the
    merge, and no older approval stands in for it. A name says where to look, and no more: any run
-   can leave one, so the title, the event, the branch and the file still say what is a review. An
+   can leave one, so the title, the event, the branch and the file still say what is a review, and
+   whether the last request has its own. An
    attempt never takes the place of an artifact that one before it left: GitHub deletes the first
    before it writes the second.
+15. **Every review that is asked for has its run.** One runs at a time for a branch, and the others
+   wait, up to 100 (`queue: max`). GitHub would otherwise keep the last one that came alone. That
+   one can be of an older head, whose request ended later, and the newer head would then have no
+   review. A run whose head the branch has left asks no model.
+16. **The app's pull requests are reviewed.** `claude[bot]` can open one when the owner asks for it
+   with `@claude`. GitHub calls it a contributor, as it calls any stranger whose commit was merged.
+   So it is known by its name, which no person's account can take.
 
 ### Decisions, each a function of named facts
 
@@ -150,6 +163,7 @@ script holds a second rule.
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
 | `leaves`, for a name | `looked_for`, `left_before` | whether the run leaves an artifact of this name |
+| `attempt`, for an attempt of a run | `answered_now`, `every_part` | `review` (it counts, and is read), `in part` (it is read) or `nothing` |
 | `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
 | `passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
 | `review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | `pass`, or why the merge waits |
@@ -193,7 +207,8 @@ below say the rest, on real histories:
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
-- A review counts in the budget when every part ran the model, in one attempt or another.
+- A review counts in the budget when every part ran the model, in one attempt or another. One that
+  misses a part spends nothing of it, and what its other parts found is given to the next review.
 
 ### Bounds
 
@@ -207,6 +222,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 | 256 jobs for a matrix | B | Past it, a part holds twice as much, and again |
 | 65,536 characters for a comment | B | The text goes on in another comment, cut between two lines |
 | 128 KiB for one environment variable | B | An answer goes by a file |
+| 100 runs that wait in one group | B | For one branch. Past it, GitHub refuses the run, and its request then holds the merge (point 14) |
 | 1,000 runs for one search | B | No run is searched among those of the others: each is found by name (point 14) |
 | 512 KiB for a part | C | Divides the work and refuses nothing; the size architect-os measured for one session |
 | 25,000 tokens for one call of Read | B | A line of more than 24 KiB, which can have as many tokens as bytes, is written as several |
@@ -304,6 +320,14 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   last review could not show: its input was not whole, and nothing starts from it.
 - The same review suspected `.gitattributes` of the pull request (`-diff`, `binary`). That
   was already closed: git reads the attributes of the empty tree. A test holds it.
+- Independent reviews of the same files in ai-architect-mcp-spec (its pull request 522) found six
+  more on 24 December 2026, each with a test here that fails without its fix. The job of one part
+  failed, the last job did not run, and the Blocker of another part was in no comment and no result.
+  Any run could leave the name that says that the last request has its review, and so end the wait
+  for it: only a review of the head answers now. No review ran for a pull request opened by
+  `claude[bot]`. The run of an older head could take the place of a newer one's among those that
+  wait. The comment said nothing of a session that failed. And a pull request that took a terminal
+  control character out of a file was refused for it, so nothing could ever clean `main`.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 
@@ -320,8 +344,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **E** A name in a pull request gives the runner a command | Names are JSON, and no line end is left in what the resolver prints |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
+| **R** A Blocker is lost because another part failed | The last job runs whatever became of the sessions, and keeps what the others found |
 | **I** The diff makes the model leak a credential | No shell, no web, no read outside the checkout; an answer with the shape of a credential is withheld |
-| **D** A pull request uses up the subscription | Only the owner's collaborators and Dependabot start a review, once for a head; three times for a branch, but for one of Dependabot (ADR-0063) |
+| **D** A pull request uses up the subscription | Only the owner's collaborators, the app they ask and Dependabot start a review, once for a head; three times for a branch, but for one of Dependabot (ADR-0063) |
 | **E** A session writes to the repository | No session has a permission that writes; the job that posts has no model |
 
 ## Proofs

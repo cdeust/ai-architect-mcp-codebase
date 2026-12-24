@@ -32,8 +32,8 @@ for the value written here (`Verdict approve`, `Verdict block`).
                        Blockers left open by the reviews before, `reviews.json`, which of those this one answers for and
                        which are lost, and `files.json`, what the sessions were shown of each file; then PR, HEAD_SHA,
                        INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY. An answer refused,
-                       or a part without one, posts a fixed notice and gives no verdict; exit 0, 2 when PR is not a
-                       number (nothing posted), or 3 when gh fails (no verdict)
+                       or a part without one, posts a notice with the Blockers that the other parts name, and gives no
+                       verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
 Adapted from cdeust/architect-os .github/claude-review/publish.py. Only the standard library.
 """
@@ -56,9 +56,9 @@ SCHEMA = json.loads((ROOT / ".github/claude-review/review.schema.json").read_tex
 Refused = shared.Refused
 span = shared.span
 TITLE = "### Claude review\n\n"
-REFUSED = TITLE + (
-    "The review returned an output that failed validation; nothing of it is published, and it approves nothing. "
-    "The job summary says why.\n"
+NOT_COVERED = TITLE + (
+    "The answers that can be published do not cover the whole pull request: this review approves nothing, and the next "
+    "one reads everything again. The job summary says why.\n"
 )
 # No model ran, and nothing of the pull request is quoted.
 REFUSED_INPUT = (
@@ -277,6 +277,14 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     }
 
 
+def notice(env) -> tuple[str, str]:
+    """What is said of a review with a part that has no answer to publish: the Blockers that the others name, which the
+    next review is given too, and where to start the sessions again."""
+    named, run_url = listed("Blockers that the answers name", found_beside(env), 1), env.get("RUN_URL", "")
+    again = f"\nStarted again, [this run]({run_url}) gives the whole review.\n"
+    return NOT_COVERED + named, again if shared.RUN_URL.fullmatch(run_url) else ""
+
+
 def tell(env, **outputs: str) -> None:
     """Writes outputs of the step: `verdict`, and `result`, where the result for the next review is."""
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -284,13 +292,13 @@ def tell(env, **outputs: str) -> None:
 
 
 def answered(env) -> tuple[dict[str, Any] | None, str, str]:
-    """The review, its text and its last lines; no review, and the fixed notice, when an answer is refused."""
+    """The review, its text and its last lines; no review, and the notice, when an answer is missing or refused."""
     try:
         review = review_of(env)
         return (review, *render(review, env))
     except Refused as error:
         shared.summary(f"The output of the review was refused: `{error}`.")
-        return None, REFUSED, ""
+        return (None, *notice(env))
 
 
 def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
