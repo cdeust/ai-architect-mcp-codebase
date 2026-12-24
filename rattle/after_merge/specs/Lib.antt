@@ -5,14 +5,18 @@ pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.after_merge.types use
     After, Alone, Candidate, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Later, LeftOut,
-    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Weight
+    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Unsure, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 
 abbrev pub turn : Candidate → Turn
-turn it = cond it.merged_here Alone (cond it.is_own First (cond it.is_open Later LeftOut))
+turn it =
+    cond it.merged_here Alone
+      (cond it.merged_meanwhile (cond it.one_is_here LeftOut (cond it.one_is_open Unsure Alone)) of_the_run) where
+  of_the_run : Turn
+  of_the_run = cond it.is_own First (cond it.is_open Later LeftOut)
 
 abbrev pub tried : Tried → Comes
 tried it =
@@ -74,6 +78,7 @@ turn_name Alone = ascii "alone"
 turn_name First = ascii "first"
 turn_name Later = ascii "later"
 turn_name LeftOut = ascii "left_out"
+turn_name Unsure = ascii "unsure"
 
 abbrev pub comes_name : Comes → List ℕ
 comes_name GoesOn = ascii "go_on"
@@ -94,13 +99,17 @@ after_name Covered = ascii "covered"
 after_name TestedAtMerge = ascii "tested_at_merge"
 
 abbrev pub turn_cells : Candidate → List Bool
-turn_cells it = [ it.merged_here, it.is_own, it.is_open ]
+turn_cells it =
+    [ it.merged_here, it.merged_meanwhile, it.one_is_here, it.one_is_open, it.is_own, it.is_open ]
 
 abbrev pub turn_of : (cells : List Bool) → Candidate
 turn_of cells = record {
   merged_here = get_or cells 0 false;
-  is_own = get_or cells 1 false;
-  is_open = get_or cells 2 false;
+  merged_meanwhile = get_or cells 1 false;
+  one_is_here = get_or cells 2 false;
+  one_is_open = get_or cells 3 false;
+  is_own = get_or cells 4 false;
+  is_open = get_or cells 5 false;
 }
 
 abbrev pub turn_answer : (cells : List Bool) → List ℕ
@@ -109,8 +118,8 @@ turn_answer cells = turn_name (turn (turn_of cells))
 abbrev pub turn_section : Section
 turn_section = record {
   name = ascii "turn\t";
-  title = ascii "merged_here\tis_own\tis_open\tanswer";
-  columns = 3;
+  title = ascii "merged_here\tmerged_meanwhile\tone_is_here\tone_is_open\tis_own\tis_open\tanswer";
+  columns = 6;
   answer = turn_answer;
 }
 

@@ -8,7 +8,7 @@ from Rattle.after_merge.specs use
     tried_cells, tried_of, tried_section, turn, turn_cells, turn_name, turn_of, turn_section, weight_name
 from Rattle.after_merge.types use
     After, Alone, Candidate, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Later, LeftOut,
-    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Weight
+    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Unsure, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -19,6 +19,7 @@ turn_name_fits Alone = refl
 turn_name_fits First = refl
 turn_name_fits Later = refl
 turn_name_fits LeftOut = refl
+turn_name_fits Unsure = refl
 
 comes_name_fits : (it : Comes) → is_in_line (comes_name it) ≡ true
 comes_name_fits GoesOn = refl
