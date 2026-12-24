@@ -172,18 +172,19 @@ class AProgramOfTheReviews(unittest.TestCase):
 
     def test_and_what_waits_for_gh_past_its_time(self):
         late, out = subprocess.TimeoutExpired("gh", 60), io.StringIO()
-        env = {"GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": os.devnull}
+        summary = self.folder / "summary"
+        env = {"GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": str(summary)}
         with mock.patch.dict(os.environ, env), mock.patch("subprocess.run", side_effect=late):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(security.post("text"), 3)
         self.assertEqual(out.getvalue(), github.SILENCE + "\n")
+        self.assertEqual(summary.read_text(), "The findings could not be posted (gh was silent).\n")
 
 
 class ACommentPostedOnce(unittest.TestCase):
     """The job starts again when an answer was lost: what GitHub took before stays, and is not posted twice."""
 
     GH = """import json, os, sys
-folder = os.environ["GH_CONFIG_DIR"]
 place = {place!r}
 kept = json.loads(open(place).read())
 if sys.argv[1] == "api":
@@ -193,6 +194,7 @@ if sys.argv[1] == "api":
     answer = [{{"user": {{"login": who}}, "body": body}} for who, body in kept["there"]]
     filter = sys.argv[sys.argv.index("--jq") + 1]
     sys.exit(subprocess.run(["{jq}", "-r", filter], input=json.dumps(answer), text=True).returncode)
+assert sys.argv[1:-1] == ["pr", "comment", "7", "--repo", "o/r", "--body-file"], sys.argv
 kept["there"].append(["github-actions[bot]", open(sys.argv[-1]).read()])
 kept["posts"] += 1
 open(place, "w").write(json.dumps(kept))
@@ -210,10 +212,16 @@ if kept["posts"] == kept["lost"]:
 
     def post(self, attempt, *bodies):
         env = {"GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": os.devnull}
-        env |= {"PATH": str(self.folder), "GITHUB_RUN_ATTEMPT": attempt}
+        env |= {"PATH": str(self.folder), **({"GITHUB_RUN_ATTEMPT": attempt} if attempt else {})}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+            if attempt is None:
+                os.environ.pop("GITHUB_RUN_ATTEMPT", None)
             code = security.post(*bodies)
         return code, json.loads(self.place.read_text())
+
+    def kept(self, *there):
+        """What the pull request has, and nothing is lost."""
+        self.place.write_text(json.dumps({"there": list(there), "asked": [], "posts": 0, "lost": 0}))
 
     def test_the_comment_whose_answer_was_lost_is_not_posted_again(self):
         self.place.write_text(json.dumps({"there": [], "asked": [], "posts": 0, "lost": 2}))
@@ -226,9 +234,30 @@ if kept["posts"] == kept["lost"]:
         self.assertIn("--paginate", kept["asked"][0])
 
     def test_the_same_text_of_another_author_does_not_count(self):
-        self.place.write_text(json.dumps({"there": [["someone", "text\n"]], "asked": [], "posts": 0, "lost": 0}))
+        self.kept(["someone", "text\n"])
         code, kept = self.post("2", "text\n")
         self.assertEqual((code, kept["posts"]), (0, 1))
+
+    def test_what_is_all_there_is_not_posted_again(self):
+        """An answer that is lost after the last one, or a job that is started again for another reason. A comment under
+        another title came since: it says nothing of this review."""
+        bodies = [f"## Of this head\n\nPart {part} of 2.\n" for part in (1, 2)]
+        for since in ([], [["github-actions[bot]", "### Claude review\n\nIt approves.\n"]]):
+            for before in ([], [["github-actions[bot]", "## Of this head\n\nOf a run before.\n"]]):
+                for count in (1, 2):
+                    with self.subTest(since=len(since), before=len(before), count=count):
+                        mine = [["github-actions[bot]", body] for body in bodies[:count]]
+                        self.kept(*before, *mine, *since)
+                        code, kept = self.post("2", *bodies[:count])
+                        self.assertEqual((code, kept["posts"], len(kept["asked"])), (0, 0, 1))
+
+    def test_a_first_attempt_asks_for_nothing(self):
+        """Nor does one that nothing counts: a person started it, outside of a run."""
+        for attempt in ("1", None):
+            with self.subTest(attempt):
+                self.kept()
+                code, kept = self.post(attempt, "text\n")
+                self.assertEqual((code, kept["posts"], kept["asked"]), (0, 1, []))
 
 
 class TheResolver(unittest.TestCase):

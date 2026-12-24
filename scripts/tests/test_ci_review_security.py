@@ -99,11 +99,32 @@ class PublishTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(self.post(raw), [getattr(publisher, notice)])
 
-    def test_a_missing_answer_links_its_run_and_nothing_else(self):
-        run = "https://github.com/o/r/actions/runs/7"
+    def test_a_review_without_findings_to_post_says_why_and_links_its_run_alone(self):
+        """All that a reader of the pull request gets, so each is held word for word."""
+        title, run = "### Claude security review\n\n", "https://github.com/o/r/actions/runs/7"
+        whys = {
+            "No answer of the review reached this job, so this pull request has no security review.\n": ((None,), {}),
+            "The review returned an output that failed validation; nothing of it is published. The job summary says why.\n":
+                (("not json",), {}),
+            "review input refused: the pull request carries terminal control bytes; strip them; no review was made.\n":
+                ((), {"INPUT_REFUSED": "true"}),
+        }  # fmt: skip
         for url, link in ((run, f"\n[Run]({run})\n"), ("https://evil.example/1", ""), (run + ") [x](y", "")):
-            with self.subTest(url=url):
-                self.assertEqual(self.post(None, RUN_URL=url), [publisher.NO_ANSWER + link])
+            for why, (answers, env) in whys.items():
+                with self.subTest(why, url=url):
+                    self.assertEqual(self.post(*answers, RUN_URL=url, **env), [title + why + link])
+
+    def test_a_text_that_one_comment_cannot_hold_is_numbered_and_whole(self):
+        """Each comment has the title, by which a later attempt finds it, and its place among them."""
+        self.assertEqual(publisher.comments("### T\n\none\ntwo\n", "last\n", "each\n"), ["### T\n\none\ntwo\nlast\neach\n"])
+        room = publisher.COMMENT_MAX - len("### T\n\n") - len("each\n")
+        for count in (2, 3):
+            lines = [letter * (room // 2) + "\n" for letter in "abc"[:count]]
+            with self.subTest(count):
+                self.assertEqual(
+                    publisher.comments("### T\n\n" + "".join(lines), each="each\n"),
+                    [f"### T\n\nPart {rank} of {count}.\n\n{line}each\n" for rank, line in enumerate(lines, 1)],
+                )
 
     def test_the_findings_of_every_part_are_posted_and_a_part_without_an_answer_is_named(self):
         text = "".join(self.post(answer(finding(category="first")), None, answer(finding(category="third"))))
