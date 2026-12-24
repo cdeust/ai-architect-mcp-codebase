@@ -44,9 +44,9 @@ LISTED = sorted({*FOLDERS, *(it for it in proof_inputs.FILES if not it.startswit
 PRINTING = "rattle/decision_table/specs/Lib.antt"
 CLAIMS = {f"rattle/{name}/proofs/Guarantee.antt" for name in PROGRAMS}
 
-# Bazel's three answers: the build of the workspace, the build of the weakened
-# one, and the shutdown. PROOF and WEAKENED choose how each build ends. A line of
-# the log says that the token of the job is in the environment of a program above.
+# Bazel's four answers: the modules, the build of the workspace, the build of the
+# weakened one, and the shutdown. PROOF and WEAKENED choose how each build ends, and
+# REGISTRY_SAYS what the first writes when it fails. A line of the log says that the token of the job is in the environment of a program above.
 BAZEL = (
     f"""#!/usr/bin/env bash
 printf 'bazel %s\\n' "$*" >> "$TOOL_LOG"
@@ -58,6 +58,7 @@ done
 """
     + """
 case " $* " in *" shutdown "*) exit 0 ;; esac
+case " $* " in *" --nobuild "*) [ -z "${REGISTRY_SAYS:-}" ] || { echo "$REGISTRY_SAYS" >&2; exit 32; }; exit 0 ;; esac
 if [ ! -x ../build/rattle-upstream/rattle/build/rattle ]; then echo "no compiler" >&2; exit 7; fi
 refuse() {
   for name; do

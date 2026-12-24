@@ -36,8 +36,10 @@ class ProofScriptTests(unittest.TestCase):
         self.assertTrue(any(COMMIT in call and "fetch" in call for call in played.calls))
         self.assertEqual(
             [call.split()[5] for call in played.calls if call.startswith("bazel")],
-            ["build", "build", "shutdown"],
+            ["build", "build", "build", "shutdown"],
         )
+        # The first downloads the modules and proves nothing.
+        self.assertEqual([" --nobuild " in call for call in played.calls if " build " in call], [True, False, False])
         # No file of the machine or of the commit adds an option to those of the script.
         alone = "bazel --nosystem_rc --nohome_rc --noworkspace_rc --output_user_root="
         self.assertTrue(all(call.startswith(alone) for call in played.calls if call.startswith("bazel")))
@@ -96,7 +98,7 @@ class ProofScriptTests(unittest.TestCase):
 
     def test_a_download_that_got_no_answer_says_so_and_nothing_else_does(self):
         """The word has the job run again (scripts/ci_job_retry.py). A proof that fails with such a text is judged."""
-        (nobody, refused), (gone, denied) = SAID["curl"], SAID["git"]
+        (nobody, refused), (gone, denied), (down, unlike) = SAID["curl"], SAID["git"], SAID["bazel"]
         # The program that tells the two apart reads this table, which has no proved program in the played commit: the
         # downloads come before the tables are compared.
         told = "scripts/decisions/job_retry.tsv"
@@ -104,7 +106,8 @@ class ProofScriptTests(unittest.TestCase):
         for change, silent in (
             ({"CURL_SAYS": nobody, **asked}, True), ({"CURL_SAYS": refused, **asked}, False), ({"BODY": nobody}, False),
             ({"FETCH_SAYS": gone, **asked}, True), ({"FETCH_SAYS": denied, **asked}, False),
-            ({"PROOF": "fails", "AT": gone}, False),
+            ({"REGISTRY_SAYS": down, **asked}, True), ({"REGISTRY_SAYS": unlike, **asked}, False),
+            ({"PROOF": "fails", "AT": gone}, False), ({"PROOF": "fails", "AT": down}, False),
         ):  # fmt: skip
             with self.subTest({name: it for name, it in change.items() if name != "files"}):
                 played = Played(**change)
