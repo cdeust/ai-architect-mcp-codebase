@@ -230,9 +230,10 @@ apply. It never widens what a prompt allows.
    scripts of this tree by their names, gives them the arguments and the variables that it
    knew, and reads the outputs that it knew. So a script that the workflows start is
    renamed, removed, or given a new required argument in two pull requests: the first
-   leaves the old way to start it, the second takes that away. The scripts that a job reads
-   from `main` (`resolve`, `close-issues`, `admission`) are under the same rule. Such a pull request
-   replays the steps before it is opened and before each push to it: the commands of
+   leaves the old way to start it, the second takes that away. What a job starts from a
+   checkout of `refs/heads/main`, in the Pipeline or in a workflow that it calls, is under the
+   same rule, and so is what it hands to another job. Such a pull request replays the steps
+   before it is opened and before each push to it: the commands of
    `pipeline-post-merge.yml` as they were before its commits, on the tree after them.
    A key of `ci.json` needs no such order. Its validator, `scripts/ci_contract.py`, is that
    of the same tree. While it was text of the workflow, as in Cortex, a pull request that

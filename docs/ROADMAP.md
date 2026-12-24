@@ -36,12 +36,12 @@ their own text. `scripts/check_file_lengths.py` holds the limit in the
 `regression` stage and tolerates no file, and no step of a workflow over 50
 lines (CONTRIBUTING.md §4.1 says what it covers).
 
-The functions are left. Their limit is 50 lines and no stage measures it. On
-2026-12-24, 95 functions that are no test were over it: 80 in Rust, 13 in
-Python and 2 in shell. The longest are `index_codebase_with_language` (199
-lines) in `src/indexer/full.rs` and the `main` of `tools/zera_s3_grammar.py`
-(194). Each is divided without a change of behaviour, proven by the existing
-suite passing unchanged, and a stage measures them once none is left.
+The functions are left. Their limit is 50 lines and no stage measures it, so
+this page gives no count of those that are over it. Most are in Rust. The
+longest are `index_codebase_with_language` in `src/indexer/full.rs` and the
+`main` of `tools/zera_s3_grammar.py`. Each is divided without a change of
+behaviour, proven by the existing suite passing unchanged, and a stage measures
+them once none is left.
 
 ## 3. Supply chain: make the assurance real, not just wired
 
