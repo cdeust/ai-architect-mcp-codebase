@@ -14,20 +14,24 @@ from typing import NamedTuple
 # pipeline-post-merge.yml. No other one merges beside it.
 # source: runs 50939088719 and 50288336701 of this repository. The first merged pull request 648 while it ran.
 JOB = "pipeline / resolve"
-# The step of that job that runs the resolver, and how a step ends that wrote all it had to say. GitHub leaves the
-# step of a lost machine `in_progress`, without a conclusion, and writes `cancelled` on one that was cut. One that the
-# job did not come to has no start, or was skipped.
+# The step of that job that runs the resolver, and how a step ends on a machine that sent all that the resolver wrote. A
+# process that is killed ends its step in failure. GitHub leaves the step of a lost machine `in_progress`, without a
+# conclusion, and writes `cancelled` on one that was cut. One that the job did not come to has no start, or was skipped.
 # source: the jobs 159287933852 of cdeust/architect-os (a machine lost) and 159374583940 and 159373189230 of this
 # repository (cancelled), read on 24 December 2026
 STEP = "Resolve protected merge"
 ENDED = ("success", "failure", "skipped")
 # Who merges with the token of a job, as GitHub names it. source: `merged_by` of pull request 648, merged by that run.
 MERGER = "github-actions[bot]"
-# What the resolver writes on its job once GitHub confirmed the merge that it asked for, and then the number of the pull
-# request.
-MADE = "Merged"
-# The same when nothing says what came of its request. GitHub can make the merge once the job has ended, and answers the
-# next request that one is in progress.
+# What the resolver writes on its job right before it asks GitHub for a merge, and then the number of the pull request:
+# GitHub can make the merge once the process was killed, or the job has ended. The machine sends each line as it comes,
+# the first ten of a step.
+# source: https://github.com/actions/runner, src/Runner.Worker/ExecutionContext.cs, AddIssue, read on 24 December 2026
+ASKED = "Merge asked for"
+# The same once GitHub confirmed that merge, and once it refused it: another run can still merge that one.
+MADE, REFUSED = "Merged", "Merge refused"
+# The same when nothing says what came of the request, or what became of one that was merged already. GitHub answers the
+# next request that a merge is in progress.
 # source: Ovis-Gestao-de-Ovinos/ovis-site#51 and jmorrison-juniper/MistHelper#4536, read on 24 December 2026
 UNKNOWN = "Merge without an answer"
 
@@ -52,6 +56,16 @@ class Earlier(NamedTuple):
     meanwhile: dict[int, dict]
 
 
+def asks_for(number):
+    """The line that names, for a later attempt, a pull request whose merge this one is about to ask for."""
+    return f"::notice title={ASKED}::#{number}"
+
+
+def was_refused(number):
+    """The line that takes that name back: GitHub answered, and made no merge."""
+    return f"::notice title={REFUSED}::#{number}"
+
+
 def names_its_merge(number):
     """The line that names, for a later attempt, a pull request that this one merged."""
     return f"::notice title={MADE}::#{number}"
@@ -63,16 +77,18 @@ def nothing_says(number):
 
 
 def _named(jobs, repository, api):
-    """The pull requests that an earlier attempt named, once they are merged into main, whoever merged them.
-    source: https://docs.github.com/en/rest/checks/runs#list-check-run-annotations"""
+    """The pull requests that an earlier attempt named and did not take back, once they are merged into main, whoever
+    merged them. source: https://docs.github.com/en/rest/checks/runs#list-check-run-annotations"""
     for job in jobs:
+        said = {ASKED: [], MADE: [], UNKNOWN: [], REFUSED: []}
         for note in api.records(f"/repos/{repository}/check-runs/{job['id']}/annotations"):
-            said = note["title"] in (MADE, UNKNOWN)
-            number = re.fullmatch(r"#([0-9]+)", note["message"] or "") if said else None
-            if number:
-                pr = api.request("GET", f"/repos/{repository}/pulls/{number[1]}")
-                if pr["merged"] is True and pr["base"]["ref"] == "main":
-                    yield pr
+            if note["title"] in said:
+                said[note["title"]] += re.findall(r"\A#([0-9]+)\Z", note["message"] or "")
+        refused = said.pop(REFUSED)
+        for number in dict.fromkeys(number for named in said.values() for number in named if number not in refused):
+            pr = api.request("GET", f"/repos/{repository}/pulls/{number}")
+            if pr["merged"] is True and pr["base"]["ref"] == "main":
+                yield pr
 
 
 def _made_while(jobs, repository, api):
@@ -97,19 +113,28 @@ def _made_while(jobs, repository, api):
                     yield pr
 
 
-def merged_before(attempt, repository, api):
-    """What main got by the attempts of this run before this one. A job whose step never began merged nothing and said
-    nothing: one that no machine took has none. Of the others the time is asked about for want of a word alone.
+def _began(job):
+    """Whether the resolver can have run in this job. It did not in one that no machine took, or that ended before its
+    step. Of one that a machine took GitHub can give no steps: then nobody knows where it stopped.
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run: `steps` is optional"""
+    steps = job.get("steps")
+    return bool(job["runner_id"]) and (not steps or any(step["name"] == STEP and step["started_at"] for step in steps))
+
+
+def _was_cut(job):
+    """Whether something that the resolver wrote in this job can be missing: nothing says that its step ended."""
+    return not any(step["name"] == STEP and step["conclusion"] in ENDED for step in job.get("steps") or ())
+
+
+def merged_before(attempt, repository, api):
+    """What main got by the attempts of this run before this one. The time is asked about for want of a word alone."""
     if attempt.number == 1:
         return Earlier({}, {})
     ran = [
-        (job, step["conclusion"])
+        job
         for job in api.records(f"/repos/{repository}/actions/runs/{attempt.run}/jobs?filter=all", "jobs")
-        if job["name"] == JOB and job["run_attempt"] < attempt.number
-        for step in job.get("steps") or ()
-        if step["name"] == STEP and step["started_at"]
+        if job["name"] == JOB and job["run_attempt"] < attempt.number and _began(job)
     ]
-    named = _named([job for job, _ in ran], repository, api)
-    meanwhile = _made_while([job for job, end in ran if end not in ENDED], repository, api)
+    named = _named(ran, repository, api)
+    meanwhile = _made_while(filter(_was_cut, ran), repository, api)
     return Earlier({pr["number"]: pr for pr in named}, {pr["number"]: pr for pr in meanwhile})

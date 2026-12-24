@@ -100,9 +100,11 @@ def pipeline_jobs(run):
     return [{"id": rank, "name": name, **of} for rank, name in enumerate(names, 1)]
 
 
-# What an attempt writes of a pull request that it merged, and of one that may be merged, and what GitHub gives of that
-# line to the next one.
+# What an attempt writes of a pull request whose merge it is to ask for, of one that it merged, that GitHub refused, and
+# that may be merged; and what GitHub gives of such a line to the next one.
+ASKED = "::notice title=Merge asked for::#{}\n"
 MADE = "::notice title=Merged::#{}\n"
+REFUSED = "::notice title=Merge refused::#{}\n"
 NAMED = "::notice title=Merge without an answer::#{}\n"
 MADE_7 = ("Merged", "#7")
 NAMES_7 = ("Merge without an answer", "#7")
@@ -450,8 +452,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ("a review of an older head", [merged()], review(head=old)),
             ("a new one of the branch", [merged(), pull(12, head=head_of(sha=NOW))], review()),
             ("a new one of it, at an older head", [merged(), pull(12, head=head_of(sha=NOW))], review(head=old)),
-            ("another branch of the commit, which moved", [merged(), pull(8, head=theirs)], review("decoy")),
-            ("the same, by an older head, and closed since", [merged(), pull(8, head=theirs, state="closed")], review("decoy", old)),
+            ("another branch of the commit, which moved and is closed", [merged(), pull(8, head=theirs, state="closed")], review("decoy")),
+            ("the same, by an older head", [merged(), pull(8, head=theirs, state="closed")], review("decoy", old)),
         ):
             for given in (pulls, pulls[::-1]):
                 with self.subTest(name, first=given[0]["number"]):
@@ -469,6 +471,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ("another one woke it", [merged(merged_at=later), pull(8, head=head_of("decoy"))], pipeline(9, 8, head_branch="decoy", conclusion="success")),
             ("an older head", [merged(merged_at=later)], review(head=old)),
             ("the branch moved on", [merged(merged_at=later), pull(12, head=head_of(sha=NOW))], review()),
+            ("another branch, which moved on", [merged(merged_at=later), pull(8, head=head_of("decoy", NOW))], review("decoy")),
             ("a person merged it", [merged(merged_at=later, merged_by={"login": "cdeust"})], review(head=old)),
         ):
             for span in (("2026-12-24T10:00:00Z", "2026-12-24T10:00:09Z"), ("2026-12-24T10:00:00Z", "2026-12-24T10:20:00Z")):
@@ -528,7 +531,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.resolved(pipeline(5), api, number=number, merging=ci_resolver._merge), said)
             self.assertIsInstance(self.error, Unanswered)
-            self.assertEqual(out.getvalue(), NAMED.format(7))
+            self.assertEqual(out.getvalue(), ASKED.format(7) + NAMED.format(7))
             api.spans.append((f"2026-12-24T10:0{number}:00Z", f"2026-12-24T10:0{number}:09Z"))
             api.notes[number] = [NAMES_7]
         api.pulls[0] = merged(merged_at="2026-12-24T10:15:00Z")
@@ -626,8 +629,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 api = Github([pipeline(5), theirs], [pull(8, head=head_of("decoy")), pull()])
                 api.fails = fails
                 self.assertEqual((self.resolved(theirs, api), api.merges), ("7", [(7, 5)]))
-                [error] = fails.values()
-                self.assertEqual(out.getvalue(), f"::notice title=Not merged::{error}\n")
+                [(asked, error)] = fails.items()
+                taken_back = "" if asked == read else REFUSED.format(8)
+                self.assertEqual(out.getvalue(), f"{taken_back}::notice title=Not merged::{error}\n")
 
     def test_one_that_was_refused_and_may_have_been_merged_by_another_is_the_last(self):
         """One that is of another branch by now was not merged into main, though it was merged there."""
@@ -659,8 +663,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 with self.subTest(code, ends=ends), contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual((self.resolved(theirs, api, merging=ci_resolver._merge), asked), (ends, asks))
                     self.assertTrue(ends != "7" or self.given["tested_sha"] == MERGED)
-                    said = f"{MADE.format(7)}::notice title=Not merged::HTTP {code}, and then: PR base is not this main\n"
-                    self.assertEqual(out.getvalue(), said if ends == "7" else NAMED.format(8))
+                    said = f"{REFUSED.format(8)}{ASKED.format(7)}{MADE.format(7)}"
+                    said += f"::notice title=Not merged::HTTP {code}, and then: PR base is not this main\n"
+                    self.assertEqual(out.getvalue(), ASKED.format(8) + (said if ends == "7" else NAMED.format(8)))
                     self.assertTrue(ends == "7" or self.waits is False)
 
     def test_what_a_stopped_run_left_at_the_head_that_the_review_read_is_judged_again(self):

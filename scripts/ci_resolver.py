@@ -25,7 +25,15 @@ import tempfile
 from typing import NamedTuple
 
 from ci_decisions import decide
-from ci_earlier_attempts import MERGER, Attempt, merged_before, names_its_merge, nothing_says
+from ci_earlier_attempts import (
+    MERGER,
+    Attempt,
+    asks_for,
+    merged_before,
+    names_its_merge,
+    nothing_says,
+    was_refused,
+)
 from ci_git import Git
 from ci_github import BLAMES, SILENCE, AfterItsEnd, GitHub, PostMergeError, Unanswered, full_sha, require
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
@@ -135,16 +143,18 @@ def _pull_requests(woken, attempt, repository):
 
 def _turns(woken, ours, before):
     """The pull requests of the run, by their number, and those that main got by its earlier attempts, by the turn that
-    each has. One that is known by its time alone is this run's own when the run came for it: for its head, or, of a
-    review, for its branch, which can have moved on since."""
+    each has. When none was named, one that is known by its time is this run's own if the run came for it: for its head,
+    or, of a review, for its branch, which can have moved on since. The review then has a second head, and while one is
+    open at the other of the two, the run was as likely merging that one."""
     # A branch can have one that was merged and one that is open now. sorted() keeps the order of equals.
     own = [pr["number"] for pr in sorted(filter(woken.is_own, ours.values()), key=lambda pr: pr["state"] != "open")][:1]
+    open_at = {pr["head"]["sha"] for pr in ours.values() if pr["state"] == "open"}
     came_for = {
         number for number, pr in before.meanwhile.items()
-        if pr["head"]["sha"] in woken.heads or (woken.by_review and woken.is_own(pr))
+        if (woken.by_review and woken.is_own(pr))
+        or (pr["head"]["sha"] in woken.heads and open_at <= {pr["head"]["sha"]})
     }  # fmt: skip
-    merged_here = came_for | before.named.keys()
-    one_is_open = any(pr["state"] == "open" for pr in ours.values())
+    merged_here = before.named.keys() or came_for
     turns = {"alone": [], "unsure": [], "first": [], "later": [], "left_out": []}
     for number, pr in {**ours, **before.meanwhile, **before.named}.items():
         turn = decide(
@@ -153,7 +163,7 @@ def _turns(woken, ours, before):
             merged_here=number in merged_here,
             merged_meanwhile=number in before.meanwhile,
             one_is_here=bool(merged_here),
-            one_is_open=one_is_open,
+            one_is_open=bool(open_at),
             is_own=number in own,
             is_open=pr["state"] == "open",
         )
@@ -251,6 +261,9 @@ def _let_in(pr, merge, api, repository):
 def _merge(pr, api, repository):
     """Asks GitHub for the merge. Whether someone else had made it by then, and its commit."""
     path = f"/repos/{repository}/pulls/{pr['number']}/merge"
+    # Out of Python's hands before GitHub is asked: this process can be killed while the merge is made, and then a later
+    # attempt finds it by this line.
+    print(asks_for(pr["number"]), flush=True)
     try:
         result = api.request("PUT", path, {"sha": pr["head"]["sha"], "merge_method": "squash"})
     except PostMergeError as exc:
@@ -258,7 +271,6 @@ def _merge(pr, api, repository):
             return True, _merged_meanwhile(exc, pr, api, repository)
         raise
     require(result.get("merged") is True, "GitHub did not confirm a completed merge")
-    # Before anything else can fail, and out of Python's hands at once: a later attempt finds the merge by this line.
     print(names_its_merge(pr["number"]), flush=True)
     return False, full_sha(result.get("sha"))
 
@@ -341,6 +353,8 @@ def _try(listed, repository, api):
     except FAILURES as exc:
         # An answer that blames the request says that no merge was made. Any other failure says nothing of it.
         refused = isinstance(exc, Held) or getattr(exc, "status", None) in BLAMES
+        if refused:
+            print(was_refused(pr["number"]), flush=True)
         return Tried(was_merged, let_in=True, answered=refused, error=exc)
 
 
