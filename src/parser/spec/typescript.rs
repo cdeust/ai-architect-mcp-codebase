@@ -125,7 +125,7 @@ impl LanguageConventions for TsConventions {
         let cs_id = format!("{caller_qn}::call@{line}:{col}#{start_byte}-{end_byte}");
         let callee_tail = callee.rsplit('.').next().unwrap_or(callee).to_string();
         // The constructed-receiver hint (issue #444) is appended by
-        // `walkers::typescript::ts_walk_calls`, which holds the per-file
+        // `walkers::typescript::calls::ts_walk_calls`, which holds the per-file
         // binding tables (`ts_receiver::ReceiverScopes`).
         let properties = vec![
             ("callee_name".to_string(), callee.to_string()),
