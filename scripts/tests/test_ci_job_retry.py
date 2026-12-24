@@ -2,12 +2,15 @@
 
 import copy
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -515,6 +518,20 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
                 self.assertEqual([(one["steps"], one["failed"]) for one in found], [(0, [])])
                 kind = seen({**found[0], "workflow_name": "Pipeline"}, {"title": None, "message": NOTE})
                 self.assertEqual(kind, "queued")
+
+
+class ACallOfGh(unittest.TestCase):
+    def test_it_gives_what_gh_writes_whatever_its_bytes_and_a_failure_raises(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"PATH": folder, "LC_ALL": "C"}):
+            for code, expected in ((0, "api repos/o/r é\ufffd"), (1, None)):
+                gh = Path(folder, "gh")
+                lines = ["import sys", "sys.stdout.buffer.write((' '.join(sys.argv[1:]) + ' é').encode() + b'\\xff')"]
+                gh.write_text("\n".join([f"#!{sys.executable}", *lines, f"sys.exit({code})", ""]), encoding="utf-8")
+                gh.chmod(0o755)
+                if expected is None:
+                    self.assertRaises(subprocess.CalledProcessError, RETRY.gh_api, ["repos/o/r"])
+                else:
+                    self.assertEqual(RETRY.gh_api(["repos/o/r"]), expected)
 
 
 class ARunAsTheApiGivesIt(unittest.TestCase):
