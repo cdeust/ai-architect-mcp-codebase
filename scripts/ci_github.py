@@ -197,9 +197,9 @@ class GitHub:
 class AfterItsEnd:
     """GitHub, asked after the event that says that a run ended, at one of its attempts.
 
-    For a while it can still give that run as it was before: an attempt that goes on, or an earlier one. Such an answer
-    is older than the event, so it is none. To wait for the end that it promises would be to wait for the event that
-    is here already."""
+    For a while it can still give that run as it was before: an attempt that goes on, or an earlier one. So it can give
+    its jobs, also when it gives the run as it ended. Such an answer is older than the event, so it is none. To wait for
+    the end that it promises would be to wait for the event that is here already."""
 
     def __init__(self, api, path: str, attempt: int):
         self._api, self._path, self._attempt = api, path, attempt
@@ -212,6 +212,16 @@ class AfterItsEnd:
         if path == self._path and (answer["run_attempt"], answer["status"] == "completed") < (self._attempt, True):
             raise Unanswered(f"GitHub {method} {path}: the run as it was before it ended")
         return answer
+
+    def records(self, path, key=None):
+        rows = self._api.records(path, key)
+        if path != f"{self._path}/jobs?filter=all":
+            return rows
+        jobs = list(rows)
+        ends = [job["conclusion"] for job in jobs if job["run_attempt"] == self._attempt]
+        if not ends or None in ends:
+            raise Unanswered(f"GitHub GET {path}: the jobs as they were before the run ended")
+        return jobs
 
 
 def require(condition, message):
