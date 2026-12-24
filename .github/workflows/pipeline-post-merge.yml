@@ -951,8 +951,7 @@ jobs:
           # How a command that asks GitHub is started (scripts/ci_silence.py), and the line that it writes after a silence.
           PROGRAM = Path(os.environ["RUNNER_TEMP"]) / "silence"
           ASKS = (sys.executable, "-I", str(PROGRAM / "ci_start.py"), str(PROGRAM / "ci_silence.py"))
-          sys.path.insert(0, str(PROGRAM))
-          from ci_github import SILENCE
+          SILENCE = re.search(r'^SILENCE = "(.+)"$', (PROGRAM / "ci_github.py").read_text(), re.MULTILINE)[1]
 
 
           def git(*args, check=True, start=()):
