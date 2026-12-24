@@ -187,13 +187,16 @@ jobs:
                   page += 1
 
 
-          def closed_since(path, merged_at):
-              """Whether this job closed the issue since the merge: when it is open, somebody opened it again."""
-              return any(
+          def opened_since(path, merged_at):
+              """Whether an issue that is open was opened again since the merge, whoever did it and whoever had closed it:
+              GitHub says so, or that this job closed it since."""
+              for one in listed(f"{path}/events"):
                   # The account of the one who did it can be gone.
-                  one["event"] == "closed" and (one["actor"] or {}).get("login") == BOT and one["created_at"] >= merged_at
-                  for one in listed(f"{path}/events")
-              )
+                  by_this_job = (one["actor"] or {}).get("login") == BOT
+                  opened = one["event"] == "reopened" or (one["event"] == "closed" and by_this_job)
+                  if opened and one["created_at"] >= merged_at:
+                      return True
+              return False
 
 
           def unsaid(path, merged_at):
@@ -214,8 +217,8 @@ jobs:
                   return
               path = f"{API}/repos/{repository}/issues/{issue['number']}"
               if issue["state"] == "OPEN":
-                  if closed_since(path, merged_at):
-                      print(f"#{issue['number']} was closed since the merge of #{number} and opened again: left open")
+                  if opened_since(path, merged_at):
+                      print(f"#{issue['number']} was opened again since the merge of #{number}: left open")
                       return
                   # Close first: a failed close must not leave a "Closed by" comment.
                   call("PATCH", path, {"state": "closed", "state_reason": "completed"})

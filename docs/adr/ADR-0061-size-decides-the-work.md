@@ -246,9 +246,11 @@ pins to that of `Cargo.lock`.
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the
    comments of a review looks for the last ones that it posted under the same title, and posts those that are missing. The
-   job that closes the issues of a merge leaves alone one that it closed before and that a person has opened since, and
-   says so on one that it closed before it was cut. The one that publishes the compiler removes the draft that a cut
-   attempt left: `gh release create` makes a draft, uploads to it, then publishes it. One job is apart: the session of
+   job that closes the issues of a merge leaves alone one that was opened again since that merge, whoever did it and
+   whoever had closed it, and writes the comment that is missing on one that it closed before it was cut.
+   The one that publishes
+   the compiler removes the draft that a cut attempt left: `gh release create` makes a draft, uploads to it, then
+   publishes it. One job is apart: the session of
    `claude.yml` may write in the repository as it sees fit, a branch, a pull request, a comment. It starts again only
    when that session did not begin, which the steps of the job say. That it used no tool is not enough: its action writes
    to the issue before the session does, makes a branch of its own at each attempt, and does not show the session what
