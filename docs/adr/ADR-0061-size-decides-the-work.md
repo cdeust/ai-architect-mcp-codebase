@@ -203,8 +203,10 @@ pins to that of `Cargo.lock`.
    waits for the run (below). Several start together when nothing else is wrong with the run; beside a
    job that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's
    request for more than one job starts every failed job, and a test that failed on its merits must stay failed. A job
-   that failed only because it asks for the others does not count. It is known by its workflow, its name and the step
-   that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. The
+   that failed only because it asks for the others does not count. It is known by the file of its workflow, its name and
+   the step that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. No
+   name of a workflow is read: GitHub gives the title of a run as that name, in the run and in each of its jobs, when the
+   file has a `run-name` (run 51668544113, a review), so it identifies nothing. The path of the file does. The
    beginning of a step's name does not tell it: any check may have a step named `Require …` (review of pull request 518
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other

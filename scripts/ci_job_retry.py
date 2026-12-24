@@ -71,7 +71,7 @@ import ci_review_runs as reviews
 from ci_decisions import decide
 from ci_github import no_service
 from ci_review_runs import Gh, Record, rows
-from ci_run_awaited import PULL_REQUEST, awaited, of_this
+from ci_run_awaited import PULL_REQUEST, awaited, file_of, of_this
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 SELF = "job-retry.yml"
@@ -101,18 +101,19 @@ UNREACHED = (
     ("Claude session failure", "PROVIDER"),
     ("No answer", "GITHUB"),
 )
-# The jobs that wait for others, whatever became of them, by workflow and by name, and the step with which each refuses
-# to go on without one. Failed there and nowhere else, it failed for the others and not for the commit.
+# The jobs that wait for others, whatever became of them, by the file of their workflow (`file_of`) and by name, and the
+# step with which each refuses to go on without one. Failed there and nowhere else, it failed for the others and not for
+# the commit.
 # test_ci_job_retry.py holds this table to the workflows.
 ADMITTED = "Require the jobs of this run, and the proof of this commit"
 AGGREGATES = {
-    ("Pipeline", "merge"): "Require the test jobs of this run",
-    ("Pipeline", "admission"): ADMITTED,
-    ("Pipeline after merge", "pipeline / admission"): ADMITTED,
+    ("pipeline.yml", "merge"): "Require the test jobs of this run",
+    ("pipeline.yml", "admission"): ADMITTED,
+    ("pipeline-after-merge.yml", "pipeline / admission"): ADMITTED,
 }
-# The jobs whose session may write in the repository, by workflow and by name, and the step of that session. The same
-# test holds it to the workflows.
-ACTS = {("Claude Code", "claude"): "Answer the request"}
+# The jobs whose session may write in the repository, by file and by name, and the step of that session. The same test
+# holds it to the workflows.
+ACTS = {("claude.yml", "claude"): "Answer the request"}
 # What is said of a run, by the cause for which it starts again, and the jobs that have this cause.
 CAUSES = {
     "machine": ("GitHub gave a job no machine", "queued"),
@@ -184,10 +185,11 @@ def last_sweep(gh: Gh, repo: str) -> datetime | None:
 
 
 def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
-    """The jobs of the run: of its last attempt ("latest"), or of every one ("all")."""
+    """The jobs of the run: of its last attempt ("latest"), or of every one ("all"). Each has the file of its workflow,
+    which GitHub says of the run alone."""
     # `steps` is optional in the answer of GitHub: a job without them has none that failed.
     # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, response schema
-    fields = "id, workflow_name, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
+    fields = "id, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
     fields += ', failed: [.steps[]? | select(.conclusion == "failure") | .name]'
     # When a machine is lost, the step it was at stays `in_progress` and the later ones `pending`, read on the run
     # 51539066578 of architect-os.
@@ -196,7 +198,7 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     found = rows(gh([endpoint, "--paginate", "--jq", f".jobs[] | {{{fields}}}"]))
     if any(type(job.get("id")) is not int for job in found):
         raise reviews.RunsError("a job without its number")
-    return found
+    return [{**job, "file": file_of(run)} for job in found]
 
 
 def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
@@ -232,7 +234,7 @@ class Notes:
     2026). The original has them.
     """
 
-    SAME = ("workflow_name", "name", "completed_at", "conclusion", "runner_id", "steps")
+    SAME = ("name", "completed_at", "conclusion", "runner_id", "steps")
 
     def __init__(
         self, read: Callable[[Record], list[Record]], job: Record, earlier: Callable[[], list[Record]]
@@ -280,7 +282,7 @@ def lost(job: Record, notes: Notes, ours: bool) -> bool:
 
 def begun(job: Record) -> bool:
     """True when the job may have done what a second attempt would do again."""
-    session = ACTS.get((job["workflow_name"], job["name"]))
+    session = ACTS.get((job["file"], job["name"]))
     # GitHub can say nothing of the steps of a job that it lost: then nobody knows where it stopped.
     reached = not job["reached"] or session in job["reached"]
     return decide("job_retry", "work", may_write=session is not None, was_reached=reached) == "begun"
@@ -293,7 +295,7 @@ def kind_of(job: Record, notes: Notes, ours: bool) -> str:
         "job",
         passed=job["conclusion"] in PASSED,
         failed=job["conclusion"] == "failure",
-        only_waited=job["failed"] == [AGGREGATES.get((job["workflow_name"], job["name"]))],
+        only_waited=job["failed"] == [AGGREGATES.get((job["file"], job["name"]))],
         cancelled=job["conclusion"] == "cancelled",
         has_no_runner=job["runner_id"] == 0,
         has_no_step=job["steps"] == 0,

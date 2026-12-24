@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote
@@ -85,6 +86,26 @@ def run_of(**changed):
     return {**run, **changed}
 
 
+def tested(**changed):
+    """A run of the Pipeline that is for no pull request."""
+    return run_of(**{"path": ".github/workflows/pipeline.yml", "event": "push", "display_title": "a commit", **changed})
+
+
+@cache
+def named_in(file):
+    """The name of a workflow, that of its file when it has none, and whether it gives a title to its runs."""
+    flow = yaml.safe_load(file.read_text(encoding="utf-8")) if file.is_file() else {}
+    return flow.get("name", str(file.relative_to(ROOT))), "run-name" in flow
+
+
+def named_by_github(run):
+    """What GitHub gives as the `name` of a run and as the `workflow_name` of each of its jobs: the title of the run
+    when the workflow has a `run-name`, and else the name of the workflow (run 51668544113 of this repository, a review:
+    "PR Review claude/lost-jobs-179810785710995 ab187025bc76b9f2647f50175bb526c36c625bc2")."""
+    name, has_title = named_in(ROOT / run["path"])
+    return run["display_title"] if has_title else name
+
+
 def review_of(head="b" * 40, **changed):
     """A run of the review of that head: GitHub files it under the default branch."""
     named = {"path": ".github/workflows/claude-review.yml", "display_title": f"PR Review claude/x {head}"}
@@ -102,7 +123,7 @@ def of_a_pull(**changed):
 
 
 def job_of(**changed):
-    job = {"id": 410, "workflow_name": "Pipeline", "name": "environment", "conclusion": "cancelled"}
+    job = {"id": 410, "name": "environment", "conclusion": "cancelled"}
     job |= {"runner_id": 0, "steps": 0, "completed_at": "2026-12-20T00:50:00Z"}
     job |= {"failed": [], "reached": [], "note": NOTE, "title": None}
     return {**job, **changed}
@@ -183,7 +204,9 @@ class GitHub:
             return [{"title": title, "message": message} for title, message in [*notes, *job.get("more", ())]]
         number = int(re.fullmatch(r"actions/runs/(\d+)/jobs\?filter=\w+&per_page=100", path)[1])
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
-        return [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
+        [run] = [run for run in self.runs if run["id"] == number]
+        found = [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
+        return [{**job, "workflow_name": named_by_github(run)} for job in found]
 
     def newer(self, path, jq):
         """The runs of a workflow on a branch since a moment, the last one first, each with the fields asked for."""
@@ -241,10 +264,10 @@ def judges(name, documents, within=""):
 
 
 def that_go_on(documents):
-    """The jobs of that kind in every run, by workflow and by name, each with its steps. YAML 1.1 reads the key `on` as
+    """The jobs of that kind in every run, by file and by name, each with its steps. YAML 1.1 reads the key `on` as
     true; a file that is only called has no run of its own."""
     return {
-        (document["name"], shown): steps
+        (name, shown): steps
         for name, document in documents.items()
         if set(document[True]) != {"workflow_call"}
         for shown, steps in judges(name, documents)
@@ -294,7 +317,7 @@ class AJobNoMachineRan(unittest.TestCase):
             ([job_of(), merge_of(ASKS)], ["jobs/410/rerun"]),
         ):
             with self.subTest(started=started):
-                github = GitHub([run_of()], jobs)
+                github = GitHub([tested()], jobs)
                 swept(github)
                 self.assertEqual(github.started, started)
 
@@ -311,7 +334,6 @@ class AJobNoMachineRan(unittest.TestCase):
             "a check whose step begins alike": ran(412, "failure", "Require a signed contract"),
             "another job with a step of that name": ran(412, "failure", ASKS),
             "another job that says no step of its failure": ran(412, "failure"),
-            "a job of that name in another workflow": merge_of(ASKS, workflow_name="Pipeline after merge"),
             "a job of that name in a called workflow": merge_of(ASKS, name="pipeline / merge"),
             "one that ran past its time": ran(412, "timed_out"),
             "one cancelled on its machine": ran(412, "cancelled"),
@@ -319,13 +341,20 @@ class AJobNoMachineRan(unittest.TestCase):
         }
         for what, other in others.items():
             with self.subTest(what):
-                longest = job_of(id=411, name="install", completed_at="2026-12-20T00:40:00Z")
-                github = GitHub([run_of()], [job_of(), other, longest])
-                self.assertEqual(
-                    swept(github),
-                    [(True, "run 41: GitHub gave a job no machine: attempt 2 started, 1 more after it")],
-                )
-                self.assertEqual(github.started, ["jobs/411/rerun"])
+                self.assert_one_alone(tested(), other)
+        # Its title is the one of the Pipeline: what a workflow is called does not say which one it is.
+        named = {"path": ".github/workflows/claude-review.yml", "event": "push", "display_title": "Pipeline"}
+        for what, other in (("another workflow", run_of()), ("one with the title of this one", run_of(**named))):
+            with self.subTest(f"a job of that name in {what}"):
+                self.assert_one_alone(other, merge_of(ASKS))
+
+    def assert_one_alone(self, run, other):
+        longest = job_of(id=411, name="install", completed_at="2026-12-20T00:40:00Z")
+        github = GitHub([run], [job_of(), other, longest])
+        self.assertEqual(
+            swept(github), [(True, "run 41: GitHub gave a job no machine: attempt 2 started, 1 more after it")]
+        )
+        self.assertEqual(github.started, ["jobs/411/rerun"])
 
     def test_each_has_its_turn_from_attempt_to_attempt_and_the_failure_none(self):
         jobs = [
@@ -565,7 +594,7 @@ class ASessionThatMayWrite(unittest.TestCase):
 
     def of_it(self, job, **changed):
         """That job as the one of claude.yml."""
-        return {**job, "workflow_name": "Claude Code", "name": "claude", **changed}
+        return {**job, "name": "claude", **changed}
 
     def started(self, job, now="02:00:00", issue="open", **changed):
         named = {"path": ".github/workflows/claude.yml", "display_title": "Claude Code for #7"}
@@ -609,8 +638,11 @@ class ASessionThatMayWrite(unittest.TestCase):
 
     def test_another_job_and_another_workflow_have_no_such_session(self):
         lost_in_it = lost(reached=["Set up job", self.STEP])
-        for names in ({"name": "unit"}, {"workflow_name": "Pipeline"}):
-            self.assertEqual(self.started(self.of_it(lost_in_it, **names)), ["jobs/410/rerun"])
+        for job, run in (
+            (self.of_it(lost_in_it, name="unit"), {}),
+            (self.of_it(lost_in_it), {"path": ".github/workflows/pipeline.yml", "event": "push"}),
+        ):
+            self.assertEqual(self.started(job, **run), ["jobs/410/rerun"])
 
     def test_the_table_names_each_session_with_a_permission_to_write(self):
         found = {}
@@ -625,9 +657,9 @@ class ASessionThatMayWrite(unittest.TestCase):
                 )
                 for step in job.get("steps", []):
                     if writes and step.get("uses", "").startswith("anthropics/"):
-                        found[flow["name"], job.get("name", identity)] = step["name"]
+                        found[path.name, job.get("name", identity)] = step["name"]
         self.assertEqual(found, RETRY.ACTS)
-        self.assertEqual(found[("Claude Code", "claude")], self.STEP)
+        self.assertEqual(found[("claude.yml", "claude")], self.STEP)
 
 
 class ARunThatANewerOneStandsFor(unittest.TestCase):
@@ -814,15 +846,16 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
             text = json.dumps({"jobs": [job]})
             return subprocess.run(command, input=text, text=True, capture_output=True, check=True).stdout
 
-        return RETRY.jobs_of(answers, REPO, run_of(), "all")
+        return RETRY.jobs_of(answers, REPO, tested(), "all")
 
     def test_it_has_the_fields_the_program_reads(self):
-        want = {"id": 410, "workflow_name": "Pipeline", "name": "merge", "conclusion": "failure", "runner_id": 7}
+        want = {"id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7}
         want["completed_at"] = "2026-12-20T00:50:00Z"
         steps = [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}]
         steps += [{"name": "Decide", "status": "completed", "conclusion": "skipped"}]
-        found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"]})
-        self.assertEqual(found, [{**want, "steps": 3, "failed": [ASKS], "reached": ["Set up job", ASKS]}])
+        found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"], "workflow_name": "a title"})
+        file = {"file": "pipeline.yml"}
+        self.assertEqual(found, [{**want, **file, "steps": 3, "failed": [ASKS], "reached": ["Set up job", ASKS]}])
         unread = RETRY.Notes(lambda _: self.fail("it failed for the others"), found[0], list)
         self.assertEqual(RETRY.kind_of(found[0], unread, True), "waited")
 
@@ -841,7 +874,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
             with self.subTest(answer):
                 found = self.read(answer)
                 self.assertEqual([(one["steps"], one["failed"], one["reached"]) for one in found], [(0, [], [])])
-                kind = seen({**found[0], "workflow_name": "Pipeline"}, {"title": None, "message": NOTE})
+                kind = seen(found[0], {"title": None, "message": NOTE})
                 self.assertEqual(kind, "queued")
 
 
@@ -1030,14 +1063,14 @@ class ASweep(unittest.TestCase):
 # The jobs that run though one they need did not succeed and go on with work of their own: a failure there is theirs.
 OWN_WORK = {
     # Without the sessions it runs only when the input refused the pull request: then there is nothing for them to read.
-    ("PR Review", "Claude review verdict of the diff from ${{ needs.input.outputs.base }}"),
+    ("claude-review.yml", "Claude review verdict of the diff from ${{ needs.input.outputs.base }}"),
     # Runs when the review left findings to post, whatever its end. Without a machine there is none: this is skipped.
-    ("Claude security review", "Publish the security review"),
+    ("claude-security-review.yml", "Publish the security review"),
     # Started by a person it publishes the entry of a release that exists; the jobs that build one are skipped then.
-    ("Release binaries", "Publish server.json to the MCP Registry"),
+    ("release.yml", "Publish server.json to the MCP Registry"),
     # Runs only once `admission` succeeded, which asks for every other job.
-    ("Pipeline", "tag"),
-    ("Pipeline after merge", "pipeline / tag"),
+    ("pipeline.yml", "tag"),
+    ("pipeline-after-merge.yml", "pipeline / tag"),
 }
 
 
@@ -1098,11 +1131,11 @@ class TheWorkflow(unittest.TestCase):
         late = {"needs": ["unit", "e2e"], "if": "always()", "steps": []}
         half = {**late, "if": "!cancelled() && needs.unit.result == 'success'"}
         whole = {**late, "if": f"{half['if']} && needs.e2e.result == 'success'"}
-        added = {("Pipeline", "late")}
+        added = {("pipeline.yml", "late")}
         called = {
-            ("Pipeline", "proof / late"),
-            ("Pipeline after merge", "pipeline / proof / late"),
-            ("Rattle record", "proof / late"),
+            ("pipeline.yml", "proof / late"),
+            ("pipeline-after-merge.yml", "pipeline / proof / late"),
+            ("rattle-record.yml", "proof / late"),
         }
         for what, file, change, differs in (
             ("one more", "pipeline.yml", {"late": late}, added),
@@ -1117,7 +1150,7 @@ class TheWorkflow(unittest.TestCase):
                 self.assertEqual(set(that_go_on(documents)) - set(that_go_on(self.documents)), differs)
         documents = copy.deepcopy(self.documents)
         documents["pipeline.yml"]["jobs"]["merge"]["name"] = "the judge"
-        changed = {("Pipeline", "merge"), ("Pipeline", "the judge")}
+        changed = {("pipeline.yml", "merge"), ("pipeline.yml", "the judge")}
         self.assertEqual(set(that_go_on(documents)) ^ set(that_go_on(self.documents)), changed)
 
     def test_it_runs_the_default_branch_alone_with_the_permissions_it_needs(self):

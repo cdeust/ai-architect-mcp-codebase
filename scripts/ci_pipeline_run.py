@@ -23,7 +23,7 @@ def _whose(run, pr, repository):
         "run",
         by_pull_request=run.get("event") == "pull_request",
         of_this_repository=(run.get("head_repository") or {}).get("full_name") == repository,
-        of_pipeline=run.get("path") == PIPELINE and run.get("name") == "Pipeline",
+        of_pipeline=run.get("path") == PIPELINE,
         outside_main=run.get("head_branch") not in (None, "", "main"),
     )
     return decide(

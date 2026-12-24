@@ -44,6 +44,16 @@ CANCELS = re.compile(r"^  cancel-in-progress: (.+)$", re.MULTILINE)
 CANCELLED = {"true": True, "${{ github.event_name == 'pull_request' }}": False}
 
 
+def file_of(run: Record) -> str:
+    """The file of the workflow of a run, by which the run is known.
+
+    No name says it. Where a workflow has a `run-name`, GitHub gives that title as the `name` of the run and as the
+    `workflow_name` of each of its jobs, and whoever names a branch can write in it: "PR Review claude/lost-jobs-..."
+    for claude-review.yml (run 51668544113 of this repository). The path is that of the file, and of nothing else:
+    none of the 5005 runs that were read on 24 December 2026 in the repositories of cdeust had a branch after it."""
+    return str(run.get("path")).removeprefix(".github/workflows/")
+
+
 def of_this(repo: str, run: Record) -> bool:
     """True for a run of files that someone who may write in this repository wrote, and not of a fork's."""
     return run.get("head_repository") == repo
@@ -69,7 +79,7 @@ def open_issue(gh: Gh, repo: str, number: str) -> bool:
 
 def subject_of(gh: Gh, repo: str, run: Record) -> Callable[[], bool] | None:
     """How to ask whether the pull request or the issue that the run is for is open; None for a run that is for none."""
-    file, title = str(run.get("path")).rpartition("/")[2], str(run.get("display_title"))
+    file, title = file_of(run), str(run.get("display_title"))
     if run.get("event") == PULL_REQUEST:
         told = ran_on(run, repo)
         if told is not None:
@@ -87,7 +97,7 @@ def subject_of(gh: Gh, repo: str, run: Record) -> Callable[[], bool] | None:
 
 def replaced(gh: Gh, repo: str, run: Record) -> bool:
     """True when a newer run stands for this one: the workflow lets it cancel this one."""
-    path, on_pull = WORKFLOWS / str(run.get("path")).rpartition("/")[2], run.get("event") == PULL_REQUEST
+    path, on_pull = WORKFLOWS / file_of(run), run.get("event") == PULL_REQUEST
     says = CANCELS.search(path.read_text(encoding="utf-8")) if path.is_file() else None
     if says is None or says[1] == "false" or not (on_pull or CANCELLED[says[1]]):
         return False

@@ -741,7 +741,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         """Each fact of a run is right or wrong, and GitHub names this pull request, another one, or none. Those that
         are of another one are as if they were not there, and the newest of the others says it all."""
         ends = ({}, {"status": "queued"}, {"conclusion": "failure"})
-        elsewhere = ({"event": "push"}, {"head_repository": FORK}, {"path": ".github/workflows/x.yml"}, {"name": "x"},
+        elsewhere = ({"event": "push"}, {"head_repository": FORK}, {"path": ".github/workflows/x.yml"},
                      {"head_branch": "other"}, {"head_branch": "main"}, {"head_sha": "d" * 40})  # fmt: skip
         wrong = (*ends, *elsewhere)
         named = {"this": called(7), "another": called(8), "none": [{k: v for k, v in called(7)[0].items() if k != "ref"}]}
@@ -760,6 +760,13 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 else:
                     said = {None: NO_PIPELINE, 0: SAYS_NONE, 1: STILL_RUNS, 2: LAST_FAILED if last[1] == "this" else SAYS_NONE}
                     self.held(review(), api, said[last[0]])
+
+    def test_the_pipeline_is_known_by_its_file_and_not_by_its_name(self):
+        """A file with a `run-name` gives its title as the name of its runs, so a name says nothing of what ran."""
+        titled = pipeline(9, conclusion="failure", name="Pipeline of #7")
+        self.held(review(), Github([pipeline(5), titled]), LAST_FAILED)
+        other = pipeline(9, conclusion="failure", path=".github/workflows/x.yml")
+        self.assertEqual(self.resolved(review(), Github([pipeline(5), other])), "7")
 
     def test_a_run_of_main_is_of_no_pull_request(self):
         """Nor is one without a branch, whatever the branch of the pull request is called."""
