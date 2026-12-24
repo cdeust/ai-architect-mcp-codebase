@@ -10,7 +10,6 @@ def render_html(r: dict, out: Path) -> None:
     g = r["graph"]
     s = r["sizes"]
     uf = r["user_facing_ms"]
-    sa = r["server_amortized_ms"]
     ch = r["chosen"]
     vs = r["variants"]
     target = 400
@@ -125,5 +124,5 @@ delivers: int-encode the ids and crank zstd. The atom variant remains the Layer-
 feature-rich graphs.
 </p>
 </body></html>
-"""
+"""  # noqa: E501  (the page's own lines)
     out.write_text(html, encoding="utf-8")

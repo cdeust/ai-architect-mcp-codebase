@@ -35,7 +35,6 @@ from collections import Counter
 from pathlib import Path
 
 try:
-    import blake3
     import psycopg
     import zstandard as zstd
 except ImportError as e:
@@ -210,6 +209,11 @@ def decode_payload(payload: dict, cb: dict):
 # Main
 # ---------------------------------------------------------------------------
 
+def timings(variant: dict) -> str:
+    spent = (f"{step} {variant[f'{step}_ms']:.0f} ms" for step in ("encode", "compress", "decode"))
+    return f"({', '.join(spent)})"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db", default=os.environ.get("DATABASE_URL", "postgresql://localhost/cortex"))
@@ -239,7 +243,7 @@ def main() -> int:
             wire = to_wire_at(payload, level)
             t_compress = (time.perf_counter() - t0) * 1000
             t0 = time.perf_counter()
-            decoded = json.loads(_ZSTD_DECOMP.decompress(wire))
+            json.loads(_ZSTD_DECOMP.decompress(wire))
             t_decode = (time.perf_counter() - t0) * 1000
             key = f"int_ids={int_ids}, zstd={level}"
             variants[key] = {
@@ -252,7 +256,7 @@ def main() -> int:
                 "compress_ms": t_compress,
                 "decode_ms": t_decode,
             }
-            print(f"  {key:30s} -> {human(len(wire))} (encode {t_enc:.0f} ms, compress {t_compress:.0f} ms, decode {t_decode:.0f} ms)", file=sys.stderr)
+            print(f"  {key:30s} -> {human(len(wire))} {timings(variants[key])}", file=sys.stderr)
 
     # Round-trip the smallest variant (the one we'd ship)
     smallest_key = min(variants.keys(), key=lambda k: variants[k]["wire_bytes"])
@@ -365,7 +369,7 @@ def main() -> int:
         f"\n"
         f"VARIANTS (smaller is better):\n" +
         "\n".join(
-            f"  {k:30s} -> {human(v['wire_bytes']):>10s}  (encode {v['encode_ms']:.0f} ms, compress {v['compress_ms']:.0f} ms, decode {v['decode_ms']:.0f} ms)"
+            f"  {k:30s} -> {human(v['wire_bytes']):>10s}  {timings(v)}"
             for k, v in sorted(variants.items(), key=lambda x: x[1]['wire_bytes'])
         ) +
         f"\n\n"

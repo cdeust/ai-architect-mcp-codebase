@@ -44,18 +44,14 @@ def render_html(r: dict, out: Path) -> None:
         )
     rows_html = "".join(rows)
 
-    # Two numbers worth showing:
-    # (a) what the grammar layer WOULD have cost if shipped unconditionally
-    # (b) what the adaptive encoder actually ships (= min(S2, S2+grammar))
+    # What the grammar layer WOULD have cost if shipped unconditionally. What the
+    # adaptive encoder actually ships (= min(S2, S2+grammar)) is in the bars below.
     grammar_would_save = s["s2_cold_total"] - s.get("s3_with_grammar", s["s3_cold_total"])
     grammar_would_label = ("would save" if grammar_would_save > 0
                            else "would cost" if grammar_would_save < 0
                            else "neutral")
     grammar_would_color = "#34d399" if grammar_would_save > 0 else "#f87171"
     grammar_would_str = ("+" if grammar_would_save >= 0 else "−") + human(abs(grammar_would_save))
-
-    actual_delta = s["s2_cold_total"] - s["s3_cold_total"]   # ≥ 0 by adaptive choice
-    actual_str = "+" + human(actual_delta)
 
     html = f"""<!doctype html>
 <html><head><meta charset="utf-8">
@@ -161,5 +157,5 @@ sparse-dict codes, and <b>S5 (EIGEN)</b> represents edges as low-rank operator f
 exploit statistical structure the grammar can't.
 </p>
 </body></html>
-"""
+"""  # noqa: E501  (the page's own lines)
     out.write_text(html, encoding="utf-8")
