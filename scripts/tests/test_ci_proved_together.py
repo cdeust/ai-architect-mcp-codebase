@@ -33,6 +33,7 @@ from proved_commits import (  # noqa: E402
     SERVER_TABLE,
     TABLE,
     Commits,
+    called,
     changed,
     git,
     told,
@@ -295,7 +296,7 @@ class TestedWithMainTests(Resolved):
         self.waits(ELSEWHERE, commits)
         commits.head = commits.merge(commits.head, "main")
         commits.judged = commits.merge("main", commits.head)
-        commits.kept = [{**commits.kept[0], "sha": commits.judged}]
+        commits.kept = called(commits.judged)
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
 
     def test_the_change_that_a_review_reads_starts_where_the_head_left_main(self):
@@ -352,7 +353,19 @@ class UnreadableTests(Resolved):
             "no workflow was called": [],
             "another file was": [{**row, "path": f"{REPO}/.github/workflows/other.yml@{commits.judged}"}],
             "the same file of another repository was": [{**row, "path": f"other/repository/{WORKFLOW}@main"}],
-            "the proof was called at two commits": [row, {**row, "sha": commits.head}],
+            "the proof was called at two commits": [row, *called(commits.head)],
+            # The Pipeline of another branch names its jobs as it likes, and calls the proof of the commit that it likes.
+            "the proof was called at a digest": [{"path": row["path"], "sha": row["sha"]}],
+            "it was called at a digest too": [{"path": row["path"], "sha": row["sha"]}, row],
+            "the proof was called at a branch": [
+                {"path": f"{REPO}/{WORKFLOW}@next", "sha": commits.judged, "ref": "refs/heads/next"}
+            ],
+            # What it calls so calls the proof with `./`.
+            "a workflow of another pull request called it": [
+                {"path": f"{REPO}/.github/workflows/around.yml@refs/pull/8/merge", "sha": commits.judged, "ref": "refs/pull/8/merge"},
+                *called(commits.judged, ref="refs/pull/8/merge"),
+            ],
+            "a workflow of a branch called it": called(commits.judged, ref="refs/heads/next"),
         }
         for name, commits.kept in others.items():
             with self.subTest(name):
@@ -371,9 +384,9 @@ class UnreadableTests(Resolved):
         }
         for name, sha in others.items():
             with self.subTest(name):
-                commits.kept = [{**commits.kept[0], "sha": sha}]
+                commits.kept = called(sha)
                 self.unread(f"{sha}, which this run judged, is not the merge of its head", commits)
-        commits.kept = [{**commits.kept[0], "sha": "d" * 40}]
+        commits.kept = called("d" * 40)
         self.fails("git fetch exited 128", commits)
 
     def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_the_record_too(self):

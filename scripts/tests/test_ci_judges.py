@@ -18,7 +18,7 @@ import judge_files  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
 from proved_commits import CODE, FILES, LISTED, PAGE, POLICY, READER, RULE, TABLE  # noqa: E402
-from proved_commits import Commits, changed, git, told  # noqa: E402
+from proved_commits import Commits, called, changed, git, told  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
 from test_ci_proved_together import MERGED, Resolved, brought  # noqa: E402
 
@@ -127,7 +127,7 @@ class ChangedJudgeTests(Resolved):
         commits.head = git(commits.bare, "commit-tree", f"{first}^{{tree}}", "-p", first, "-p", fix, "-m", "Merge")
         self.assertNotIn(READER, git(commits.bare, "diff", "--name-only", first, commits.head))
         commits.judged = commits.merge("main", commits.head)
-        commits.kept = [{**commits.kept[0], "sha": commits.judged}]
+        commits.kept = called(commits.judged)
         self.assertIn(f'("{READER}")', self.held(OWNER, commits))
 
 
@@ -139,7 +139,7 @@ class RunOfOtherJudgesTests(Resolved):
         # The notice asks for main merged into the branch: the new run has main's.
         commits.head = commits.merge(commits.head, "main")
         commits.judged = commits.merge("main", commits.head)
-        commits.kept = [{**commits.kept[0], "sha": commits.judged}]
+        commits.kept = called(commits.judged)
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
 
     def test_it_holds_a_merge_that_needs_no_review_as_well(self):

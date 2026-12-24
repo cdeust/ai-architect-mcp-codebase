@@ -5,7 +5,7 @@
 number of tokens, and a pull request has no size: so the diff is divided, and nothing of it is left out. A part holds
 whole files, side by side in the order of the diff, so that those of one directory stay together. A file whose diff is
 larger than a part goes on in the next ones, cut between two lines, each piece with the head of the file and the
-numbers of its own lines, as a hunk of git has them.
+numbers of its own lines, as a hunk of git has them. A line that no session can be shown at once is written as several.
 
 The files of a part are in `review-input/parts/`, by its number, and there is always one part at least:
 
@@ -38,6 +38,15 @@ PART_BYTES = 512 * 1024
 # "A matrix will generate a maximum of 256 jobs per workflow run." Past them, a part holds more.
 # source: https://docs.github.com/en/actions/reference/limits
 MATRIX = 256
+# The longest line of a part, in bytes. The Read tool of Claude Code gives 25,000 tokens at most, and nothing of a line
+# that has more, whatever part of the file it is asked for: such a line was in the diff, and nobody could read it. A
+# token has one byte at least; what is left of the 25,000 is for the number of the line and the words below.
+# source: measured on 24 December 2026 with Claude Code 2.1.357. Read of one line of 194,702 bytes, by its number:
+# "File content (89780 tokens) exceeds maximum allowed tokens (25000)".
+LINE_BYTES = 24 * 1024
+# How the rest of a longer one starts. Git begins a line of a hunk with a blank, "+", "-" or, for its one remark, "\ No
+# newline at end of file", so no line of a file can pass for it.
+GOES_ON = b"\\ the line before goes on: "
 HUNK = re.compile(rb"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*\n)")
 LINE = re.compile(rb"[^\n]*\n|[^\n]+$")
 # What `take` gives a session, by the suffix of the file of its part.
@@ -60,6 +69,31 @@ def said(part: int, count: int, since: str) -> bytes:
         "first or the last one may go on in the part beside, which another session answers for. review-input/pr.diff "
         "holds the diff of the whole pull request, to follow what a change here does elsewhere.\n"
     ).encode()
+
+
+def readable(text: bytes) -> bytes:
+    """The text, with each line of more than LINE_BYTES written as several, cut between two characters."""
+
+    def cut(line: re.Match[bytes]) -> bytes:
+        rest, pieces = line[0], []
+        while len(rest) > LINE_BYTES:
+            at = LINE_BYTES
+            # A byte 10xxxxxx goes on with a character of UTF-8, which has four at most.
+            # source: https://www.rfc-editor.org/rfc/rfc3629#section-3
+            while rest[at] & 0xC0 == 0x80 and at > LINE_BYTES - 3:
+                at -= 1
+            pieces.append(rest[:at])
+            rest = rest[at:]
+        return (b"\n" + GOES_ON).join([*pieces, rest])
+
+    return re.sub(rb"[^\n]{%d,}" % (LINE_BYTES + 1), cut, text)
+
+
+# What a session is told of them, when its part has one.
+LONG = (
+    b"# A line here is too long to be read at once. It is written as several: each one after the first starts with "
+    b'"' + GOES_ON + b'", which is no byte of the file and no line of its own.\n'
+)
 
 
 def _numbers(start: int, count: int) -> bytes:
@@ -95,7 +129,7 @@ def pieces(section: bytes, room: int) -> list[bytes]:
             opening += line
         else:
             # "\ No newline at end of file" says something of the line above it, and stays with it.
-            if size + len(line) > room and not line.startswith(b"\\"):
+            if size + len(line) > room and (line.startswith(GOES_ON) or not line.startswith(b"\\")):
                 close()
             lines.append(line)
             size += len(line)
@@ -114,7 +148,7 @@ def parts_of(files: list[Piece]) -> list[list[Piece]]:
         parts: list[list[Piece]] = [[]]
         held = 0
         for path, section in files:
-            for piece in pieces(section, room):
+            for piece in pieces(readable(section), room):
                 if held and held + len(piece) > room:
                     parts.append([])
                     held = 0
@@ -140,9 +174,10 @@ def write(files: list[Piece], names: dict[str, str], last: Any, out: Path) -> in
     share(earlier, parts)
     (out / "parts").mkdir()
     for number, held in enumerate(parts, start=1):
-        diff = said(number, len(parts), last.since) + b"".join(piece for _, piece in held)
+        diff = b"".join(piece for _, piece in held)
         listed = "".join(names[path] + "\n" for path in dict.fromkeys(path for path, _ in held))
-        (out / "parts" / f"{number}.diff").write_bytes(diff)
+        opening = said(number, len(parts), last.since) + (LONG if b"\n" + GOES_ON in diff else b"")
+        (out / "parts" / f"{number}.diff").write_bytes(opening + diff)
         (out / "parts" / f"{number}.txt").write_text(listed, encoding="utf-8")
         given = [blocker for blocker in earlier if blocker["part"] == number]
         (out / "parts" / f"{number}.json").write_text(json.dumps(given, indent=1) + "\n", encoding="utf-8")

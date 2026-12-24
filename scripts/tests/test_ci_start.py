@@ -32,7 +32,11 @@ ENDS = {
     "scripts/ci_review_budget.py": ({"REVIEW_FILE": "none"}, 1, "REVIEW_FILE names no review"),
     "scripts/ci_review_input.py": ({"RUNNER_TEMP": "/none"}, 1, "GITHUB_OUTPUT is outside RUNNER_TEMP"),
     "scripts/ci_review_parts.py": ({}, 1, "usage: ci_review_parts.py take <part>"),
-    "scripts/ci_review_answer.py": ({"EXECUTION_FILE": "ci.json"}, 0, "the session gave no structured output"),
+    "scripts/ci_review_answer.py": (
+        {"EXECUTION_FILE": "ci.json", "RUNNER_TEMP": ".", "PART": "1", "ATTEMPT": "1"},
+        0,
+        "the session gave no structured output",
+    ),
     "scripts/ci_review_publish.py": ({}, 2, "usage: ci_review_publish.py post"),
     "scripts/ci_review_security.py": ({}, 2, "usage: ci_review_security.py render | post"),
 }

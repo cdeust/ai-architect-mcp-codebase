@@ -175,9 +175,12 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
-    The second parent of that commit has to be the tested head. Nothing that runs in the Pipeline
-    can write this. If GitHub names no such commit, or two, the merge waits and the notice gives the
-    cause.
+    The second parent of that commit has to be the tested head. No step of a run can write this. The
+    Pipeline of another branch can still call the proof of a commit that it chooses, and pass for a
+    run that tested it. GitHub tells the two apart: a call with `./` has the commit of the run in
+    `path` and `refs/pull/<number>/merge` in `ref`, a call of a digest has no `ref`, and a call of a
+    branch has its name in `path`. So every call of the run has to be of the first kind, and of one
+    commit. Otherwise the merge waits and the notice gives the cause.
 19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files
@@ -425,7 +428,9 @@ after a change of the base, and `test_ci_merge_receipt.py` a run that merged and
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow
 calls another with `./`, names the commit cbe6ee19 for it, here in its second attempt. The parents
 of that commit are 71765c94, a commit of `main`, and 05dfcb76, the head of the run. Git makes the same
-tree from the two.
+tree from the two. The two other forms are in GitHub's description of its API (npm `@octokit/openapi`
+24.0.0, the example `workflow-run`): `…/report.yml@v2` with `refs/tags/v2`, and `…/secure.yml@<digest>`
+without a `ref`. Run 51466351641 of this repository has the form of a call with `./`.
 
 **The time of point 16.** The commits and trees of this repository without the contents of files are
 1.7 MB: git fetched them from GitHub in 0.5 s, and made the merge in 0.2 s.

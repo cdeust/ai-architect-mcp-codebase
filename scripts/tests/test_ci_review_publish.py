@@ -44,11 +44,13 @@ class PublishCase(unittest.TestCase):
         self.tmp = Path(scratch.name)
 
     def publish(self, *reviews, earlier=(), files=(), before=BEFORE, code=0, parts=None, **more):
-        """Publishes the answers of the parts; what was posted, the outputs, and the result kept for the next one."""
+        """Publishes the answers of the parts, each one answer or the list of those of its attempts; what was posted,
+        the outputs, and the result kept for the next one."""
         work = Path(tempfile.mkdtemp(dir=self.tmp))
         for part, answer in enumerate(reviews, 1):
-            if answer is not None:
-                (work / f"{part}.json").write_text(answer if isinstance(answer, str) else json.dumps(answer))
+            for attempt, one in enumerate(answer if isinstance(answer, list) else [answer], 1):
+                if one is not None:
+                    (work / f"{part}-{attempt}.json").write_text(one if isinstance(one, str) else json.dumps(one))
         for name, value in (("earlier", earlier), ("files", files), ("reviews", before)):
             if value is not None:
                 (work / f"{name}.json").write_text(json.dumps(value if isinstance(value, dict) else list(value)))
@@ -115,6 +117,36 @@ class VerdictTests(PublishCase):
                 text, _ = self.publish(review(), answer)
                 self.assertEqual((text, self.said), (publisher.REFUSED, {}))
                 self.assertIn("part 2 of 2", self.summary)
+
+    def test_a_session_run_again_without_an_answer_is_not_given_the_one_before(self):
+        for last in ("", "not json", review(summary="")):
+            with self.subTest(last=str(last)[:30]):
+                text, _ = self.publish(review(), [review(), last])
+                self.assertEqual((text, self.said), (publisher.REFUSED, {}))
+                self.assertIn("part 2 of 2", self.summary)
+        self.publish(review(), [review(), "", review()])
+        self.assertEqual(self.said, {"verdict": "approve"})
+
+    def test_the_last_attempt_is_the_one_of_the_highest_number(self):
+        self.publish([review(), *[review("block")] * 8, review()])
+        self.assertEqual(self.said, {"verdict": "approve"})
+
+    def test_a_blocker_of_an_attempt_before_stays_open(self):
+        """A session started again has the input it had: nobody told it of what the first one found."""
+        found = blocker(title="found first")
+        text, _ = self.publish(review(), [review("block", blockers=[found]), "not json", review()])
+        self.assertEqual(self.said, {"verdict": "block"})
+        self.assertIn("**Blockers that an attempt before this one found, still open**\n\n1. `src/lib.rs:3` `found first`", text)
+        self.assertNotIn("No blocker", text)
+        self.assertEqual(self.result["blockers"], [found])
+        # The one that both name is said once, and the numbers go on from one list to the next.
+        other, given = blocker(title="found next"), {"id": 1, "part": 1, **blocker(title="earlier")}
+        text, _ = self.publish(
+            [review("block", blockers=[found, other]), review("block", blockers=[other])], earlier=[given]
+        )
+        self.assertEqual(re.findall(r"(\d)\. `src/lib.rs:3` `([\w ]+)`", text),
+                         [("1", "found next"), ("2", "found first"), ("3", "earlier")])
+        self.assertEqual([one["title"] for one in self.result["blockers"]], ["found next", "found first", "earlier"])
 
     def test_a_part_without_a_valid_answer_does_not_hide_that_the_input_was_cut(self):
         text, _ = self.publish(review(), None, INPUT_COMPLETE="false", INPUT_CUT="GitHub lists 1 file more")

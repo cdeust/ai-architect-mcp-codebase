@@ -63,6 +63,35 @@ class PartsTests(unittest.TestCase):
             self.assertFalse(re.search(rb"^@@[^\n]*\n\\", piece, re.M), "the mark of a line stays with it")
         self.assertEqual(b"".join(pieces).count(b"\\ No newline at end of file\n"), 1)
 
+    def test_a_line_that_no_session_can_be_shown_at_once_is_written_as_several(self):
+        """The Read tool gives nothing of a line past 25,000 tokens: a change behind such a prefix was read by nobody."""
+        # The file has the words of the mark too: what is written of a line of it starts with its sign.
+        prefix = "é€😀".encode() * 90_000
+        before = b" kept\n+" + prefix + b"; at_the_end();\n+" + self.ns.GOES_ON + b"not that\n"
+        whole = section("a.js", b"@@ -1,3 +1,5 @@\n" + before + b"-" + b"x" * 60_000 + b"\n+short\n last")
+        parts = self.ns.parts_of([("a.js", whole), ("b", section("b", b"@@ -0,0 +1 @@\n+x\n"))])
+        self.assertGreater(len(parts), 1)
+        text = b"".join(piece for part in parts for _, piece in part)
+        self.assertLessEqual(max(map(len, text.split(b"\n"))), 25_000)
+        text.decode()  # no character is cut
+        opening, body = whole.split(b"@@ ", 1)[0], whole.split(b" @@\n", 1)[1]
+        pieces = [piece for part in parts for path, piece in part if path == "a.js"]
+        for piece in pieces:
+            self.assertTrue(piece.startswith(opening + b"@@ "))
+            self.assertLess(len(piece), self.ns.PART_BYTES + 1000)
+        joined = b"".join(piece.split(b" @@\n", 1)[1] for piece in pieces)
+        self.assertTrue(joined.replace(b"\n" + self.ns.GOES_ON, b"") == body, "a byte is lost, or is one too many")
+        # The number of each line is still its own.
+        self.assertEqual([line[1:] for piece in pieces for line in numbered(piece)], [line[1:] for line in numbered(whole)])
+
+    def test_a_line_that_can_be_shown_is_left_as_it_is(self):
+        for text in (b"", b"+x", b"+" + b"x" * (self.ns.LINE_BYTES - 1), b"\n\n", b"+" + b"x" * (self.ns.LINE_BYTES - 1) + b"\n+y"):
+            self.assertEqual(self.ns.readable(text), text)
+        # A byte that is no text is cut as any other.
+        cut = self.ns.readable(b"\x80" * 100_000)
+        self.assertEqual(cut.replace(b"\n" + self.ns.GOES_ON, b""), b"\x80" * 100_000)
+        self.assertLessEqual(max(map(len, cut.split(b"\n"))), 25_000)
+
     def test_a_diff_without_a_last_line_feed_loses_nothing(self):
         whole = section("a.txt", b"@@ -0,0 +1,3 @@\n+one\n+two\n+three")
         pieces = self.ns.pieces(whole, 10)
@@ -106,6 +135,15 @@ class TakeTests(unittest.TestCase):
             opening, rest = (out / "part.diff").read_bytes().split(b"\n", 1)
             self.assertIn(b"PART 2 OF 2 of the diff of the pull request", opening)
             self.assertEqual(rest, files[1][1])
+
+    def test_a_session_is_told_of_the_lines_written_as_several_when_it_has_one(self):
+        ns = ci_review_parts
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [("a", section("a", b"@@ -0,0 +1 @@\n+" + b"x" * 600_000 + b"\n")), ("b", section("b", b"@@ -0,0 +1 @@\n+x\n"))]
+            last = SimpleNamespace(since="", before=SimpleNamespace(blockers=[]))
+            count = ns.write([*files, ("c", section("c", b"@@ -0,0 +1,2 @@\n" + b"+y\n" * 200_000))], {"a": "a", "b": "b", "c": "c"}, last, Path(tmp))
+            given = [(Path(tmp) / f"parts/{part}.diff").read_bytes().split(b"\n", 2) for part in range(1, count + 1)]
+            self.assertEqual([second.startswith(b"# A line here is too long") for _, second, _ in given], [True, True, False, False])
 
 
 if __name__ == "__main__":

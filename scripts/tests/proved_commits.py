@@ -54,6 +54,11 @@ def changed(*paths, by="main"):
     return {path: f"changed by {by}\n{TEXT}" for path in paths}
 
 
+def called(commit, workflow=WORKFLOW, ref="refs/pull/7/merge"):
+    """What GitHub keeps of a workflow that a run called with `./`, at the commit of the run."""
+    return [{"path": f"{REPOSITORY}/{workflow}@{commit}", "sha": commit, "ref": ref}]
+
+
 class Commits:
     """Main, a pull request into it, and the commit that the run of its head judged.
 
@@ -79,7 +84,7 @@ class Commits:
         if beside is not None:
             self.commit(BESIDE, beside)
         self.judged, self.later = self.merge("main" if beside is None else BESIDE, self.head), list(since)
-        self.kept = [{"path": f"{REPOSITORY}/{WORKFLOW}@{self.judged}", "sha": self.judged}]
+        self.kept = called(self.judged)
         self.move()
 
     def commit(self, branch, changes):

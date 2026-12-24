@@ -16,11 +16,12 @@ script
 
 The review of a pull request is the sum of those of its parts (scripts/ci_review_parts.py): every Blocker and every
 Note. The Blockers an earlier review left open are part of it: each is open until the session that was given it says
-why it is settled, so an earlier Blocker no session answers for stays open, with its first words. What the sum says
-is a decision of named facts (scripts/ci_review_decisions.py, `verdict`), and a verdict is `block` too whenever the
-sessions were not given the whole pull request, or the Blockers of an earlier review are not known. The writer of the
-input says both: INPUT_COMPLETE is `true` and INPUT_CUT empty for a whole input, `lost` is empty in `reviews.json` when
-no review lost its result, and nothing else lets an `approve` through.
+why it is settled, so an earlier Blocker no session answers for stays open, with its first words. So does one that an
+attempt before found in the same part: a session started again has the input it had, and is not told of it. What the
+sum says is a decision of named facts (scripts/ci_review_decisions.py, `verdict`), and a verdict is `block` too
+whenever the sessions were not given the whole pull request, or the Blockers of an earlier review are not known. The
+writer of the input says both: INPUT_COMPLETE is `true` and INPUT_CUT empty for a whole input, `lost` is empty in
+`reviews.json` when no review lost its result, and nothing else lets an `approve` through.
 
 The verdict the merge resolver reads is not this comment: it is the step of the workflow that GitHub marks in success
 for the value written here (`Verdict approve`, `Verdict block`).
@@ -97,6 +98,7 @@ def merged(reviews: list[dict[str, Any]], earlier: list[dict[str, Any]]) -> dict
         "settled": [{**blocker, "why": text} for blocker, text in zip(earlier, said) if text is not None],
         "open": [blocker for blocker, text in zip(earlier, said) if text is None],
         "blockers": [blocker for review in reviews for blocker in review["blockers"]],
+        "before": [blocker for review in reviews for blocker in review["before"]],
         "notes": [note for review in reviews for note in review["notes"]],
     }
 
@@ -114,15 +116,29 @@ def earlier_of(env) -> list[dict[str, Any]]:
     return written(env, "earlier.json", "the earlier blockers")
 
 
+def found_before(review: dict[str, Any], attempts: list[str]) -> list[dict[str, Any]]:
+    """The Blockers of the answers that attempts before gave about a part, and that its last one does not name. An
+    answer that is refused has none: the attempt that gave it has said so, and has approved nothing."""
+    found: list[dict[str, Any]] = []
+    for raw in attempts:
+        try:
+            named = parse(raw)["blockers"]
+        except Refused:
+            continue
+        found.extend(blocker for blocker in named if blocker not in (*review["blockers"], *found))
+    return found
+
+
 def review_of(env) -> dict[str, Any]:
-    """The review the sessions handed over, whole: a part without an answer, or with one that is refused, refuses it."""
+    """The review the sessions handed over, whole: a part whose last answer is missing or refused refuses it."""
     earlier = earlier_of(env)
     if env.get("INPUT_REFUSED") == "true":
         return merged([], earlier)
     reviews = []
-    for where, raw in shared.answers(env):
+    for where, attempts in shared.answers(env):
         try:
-            reviews.append(parse(raw))
+            review = parse(attempts[-1])
+            reviews.append({**review, "before": found_before(review, attempts[:-1])})
         except Refused as error:
             raise Refused(f"{where}: {error}" if where else str(error)) from None
     return merged(reviews, earlier)
@@ -152,7 +168,7 @@ def verdict_of(review: dict[str, Any] | None, env) -> str:
         results_known=lost(env) == [],
         all_answered=review is not None,
         all_approve=review is not None and review["approve"],
-        blocker_open=review is not None and bool(review["open"] or review["blockers"]),
+        blocker_open=review is not None and bool(review["open"] or review["blockers"] or review["before"]),
     )
 
 
@@ -197,9 +213,15 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
         parts.extend(f"- Part {part} of {len(summaries)}: {said}\n" for part, said in enumerate(summaries, start=1))
     if env.get("INPUT_REFUSED") == "true":
         parts.append(REFUSED_INPUT)
-    parts.append(listed("Blockers", review["blockers"]))
-    parts.append(listed("Blockers of an earlier review, still open", review["open"], len(review["blockers"]) + 1))
-    if not review["blockers"] and not review["open"]:
+    count = 1
+    for title, name in (
+        ("Blockers", "blockers"),
+        ("Blockers that an attempt before this one found, still open", "before"),
+        ("Blockers of an earlier review, still open", "open"),
+    ):
+        parts.append(listed(title, review[name], count))
+        count += len(review[name])
+    if count == 1:
         parts.append("\nNo blocker.\n")
     if review["settled"]:
         lines = [f"- {span(one['title'])}: {span(one['why'])}\n" for one in review["settled"]]
@@ -226,7 +248,7 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
     before = reviews_before(env)
     carried = decisions.loss_carried(results_known=not before["lost"], loss_said=posted and review is not None)
-    still = review["blockers"] + review["open"] if review else earlier_of(env)
+    still = review["blockers"] + review["before"] + review["open"] if review else earlier_of(env)
     return {
         "head": env["HEAD_SHA"],
         "complete": decisions.resumable(

@@ -241,7 +241,7 @@ def write_pull(gh: Gh, env, read: Read, out: Path) -> Written:
     listed, description = listed_files(gh, repo, pr), described(gh, repo, pr)
     if not shown_module.clean(whole.changes, whole.sections) or controls(description):
         return refuse(out, base, last)
-    (out / "pull.md").write_text(description, encoding="utf-8")
+    (out / "pull.md").write_bytes(parts_module.readable(description.encode()))
     parts = write_diff(whole, last, out)
     if env.get("HEAD_FILES") == "1":
         try:

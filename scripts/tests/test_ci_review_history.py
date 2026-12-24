@@ -92,20 +92,23 @@ class HistoryCase(unittest.TestCase):
     def publish(self, history, run, posted):
         """The last job of the newest attempt of a run: what it keeps of the answer the run has to its input."""
         before, answer = history.inputs[run]["before"], history.inputs[run]["answer"]
-        handed = {
-            "1": answer, "earlier": [{**one, "part": 1} for one in before.blockers], "reviews": before.named(), "files": [],
-        }
+        answers = [("", [json.dumps(one) for one in history.inputs[run]["answers"]])]
+        handed = {"earlier": [{**one, "part": 1} for one in before.blockers], "reviews": before.named(), "files": []}
         env = {
             "ANSWERS": "answers", "PARTS": "[]" if answer == BARRED else "[1]", "HEAD_SHA": HEAD, "INPUT_COMPLETE": "true",
             "INPUT_CUT": "", "INPUT_REFUSED": json.dumps(answer == BARRED), "RESULT": str(self.result),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
-        with mock.patch.object(publisher.shared, "handed", lambda file: json.dumps(handed[file.stem])):
+        with mock.patch.multiple(
+            publisher.shared, handed=lambda file: json.dumps(handed[file.stem]), answers=lambda env: answers
+        ):
             try:
                 review = publisher.review_of(env)
             except publisher.Refused:
                 review = None
             kept = publisher.keep(review, env, posted=posted)
+            history.verdict = publisher.verdict_of(review, env)
+            history.comment = review and publisher.render(review, env)[0]
         if kept:
             result = json.loads(self.result.read_text())
             self.assertTrue(self.later.earlier_module.valid(result, HEAD))
@@ -126,7 +129,7 @@ class HistoryCase(unittest.TestCase):
             return history
         if how != SESSION:
             seen = {"given": history.readable(), "missing": set(history.made) - history.readable()}
-            history.inputs[run] = {"before": self.given(history), "number": len(history.made), **seen}
+            history.inputs[run] = {"before": self.given(history), "number": len(history.made), "answers": [], **seen}
         its = history.inputs[run]
         if fate == BARRED:
             its["answer"] = BARRED
@@ -141,11 +144,20 @@ class HistoryCase(unittest.TestCase):
             "settled": [{"id": one["id"], "why": "w"} for one in its["before"].blockers if one["title"] in settled],
             "blockers": [{"file": "f", "line": 1, "title": one, "description": "d"} for one in found],
         }
+        its["answers"].append(its["answer"])
+        # What the attempts before found of the same input: the session of this one was not told of it. A result without
+        # a valid answer leaves them to the next review, which reads the pull request again.
+        answered = [] if fate == REFUSED else its["answers"]
+        since = {one["title"] for answer in answered for one in answer.get("blockers", [])}
         posted = fate not in (REFUSED, UNPOSTED)
         if fate != GONE:
             self.publish(history, run, posted)
+            holds = since | (given - settled)
+            blocks = its["before"].lost or (holds and fate != REFUSED)
+            self.assertEqual(history.verdict, "block" if blocks else "none" if fate == REFUSED else "approve")
+            self.assertTrue(fate == REFUSED or all(title in history.comment for title in holds))
         history.made[run, attempt] = {
-            "found": found, "settled": settled, "holds": found | (given - settled), "given": its["given"],
+            "found": found, "settled": settled, "holds": since | (given - settled), "given": its["given"],
             "missing": its["missing"], "input": (run, its["number"]), "whole": fate != REFUSED, "readable": fate != GONE,
             "posted": posted, "late": False,
         }

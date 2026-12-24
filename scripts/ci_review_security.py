@@ -196,16 +196,22 @@ class NoAnswer(Exception):
 
 
 def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
-    """The findings about the parts of the pull request, in order, and the places of the parts without an answer."""
+    """The findings about the parts of the pull request, in order, and the places of the parts without an answer. What
+    an attempt before found stays: the session of this one was not told of it."""
     found, unread = [], []
     given = answers(env)
-    if not any(raw.strip() for _, raw in given):
+    if not any(raw.strip() for _, attempts in given for raw in attempts):
         raise NoAnswer()
-    for where, raw in given:
-        try:
-            found.extend(parse(raw))
-        except Refused as error:
-            summary(f"The output of the review was refused{where and f' for {where}'}: `{error}`.")
+    for where, attempts in given:
+        refused = None
+        for raw in attempts:
+            try:
+                found.extend(finding for finding in parse(raw) if finding not in found)
+                refused = None
+            except Refused as error:
+                refused = error
+        if refused is not None:
+            summary(f"The output of the review was refused{where and f' for {where}'}: `{refused}`.")
             unread.append(where)
     if len(unread) == len(given):
         raise Refused("no part of the pull request has an answer")
@@ -275,19 +281,28 @@ def handed(file: Path) -> str:
     return file.read_text(encoding="utf-8") if file.is_file() else ""
 
 
-def answers(env: Any) -> list[tuple[str, str]]:
-    """The answer about each part of the pull request, in order, with the place of the part, empty when it is the whole
-    one. PARTS is what the writer of the input said (scripts/ci_review_input.py), so a part without an answer is here."""
+def answers(env: Any) -> list[tuple[str, list[str]]]:
+    """What the sessions answered about each part of the pull request, in order, with the place of the part, empty when
+    it is the whole one. PARTS is what the writer of the input said (scripts/ci_review_input.py), so a part without an
+    answer is here, with an empty one. A session can be started again on the input it had: its answers come by attempt,
+    and the last one is that of the last attempt (scripts/ci_review_answer.py)."""
     try:
         parts = json.loads(env.get("PARTS", ""))
     except ValueError:
         parts = None
     if not isinstance(parts, list) or parts != list(range(1, len(parts) + 1)) or not parts:
         raise Refused("the writer of the input did not say its parts")
-    held = Path(env.get("ANSWERS", ""))
+    held: dict[int, dict[int, Path]] = {part: {} for part in parts}
+    for file in Path(env.get("ANSWERS", "")).glob("*-*.json"):
+        part, _, attempt = file.stem.partition("-")
+        if part.isdecimal() and attempt.isdecimal() and int(part) in held:
+            held[int(part)][int(attempt)] = file
     return [
-        (f"part {part} of {len(parts)}" if len(parts) > 1 else "", handed(held / f"{part}.json"))
-        for part in parts
+        (
+            f"part {part} of {len(parts)}" if len(parts) > 1 else "",
+            [handed(attempts[number]) for number in sorted(attempts)] or [""],
+        )
+        for part, attempts in held.items()
     ]
 
 
