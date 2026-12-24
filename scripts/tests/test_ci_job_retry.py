@@ -1,4 +1,4 @@
-"""A job that got no machine or no answer is run again, against a GitHub in memory (scripts/ci_job_retry.py, ADR-0061)."""
+"""A job that got no machine or no answer runs again, against a GitHub in memory (scripts/ci_job_retry.py, ADR-0061)."""
 
 import copy
 import json
@@ -52,7 +52,8 @@ def review_of(head="b" * 40, **changed):
 
 def job_of(**changed):
     job = {"id": 410, "workflow_name": "Pipeline", "name": "environment", "conclusion": "cancelled"}
-    job |= {"runner_id": 0, "steps": 0, "completed_at": "2026-12-20T00:50:00Z", "failed": [], "note": NOTE, "title": None}
+    job |= {"runner_id": 0, "steps": 0, "completed_at": "2026-12-20T00:50:00Z"}
+    job |= {"failed": [], "note": NOTE, "title": None}
     return {**job, **changed}
 
 
@@ -63,6 +64,7 @@ def ran(identity, conclusion="success", *failed, **changed):
 
 
 ASKS = "Require the test jobs of this run"
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 ADMISSION = "python3 -I scripts/ci_start.py scripts/ci_admission.py"
 
 
@@ -93,6 +95,7 @@ class GitHub:
         path = arguments[0].removeprefix(f"repos/{REPO}/")
         self.asked.append(path)
         if "POST" in arguments:
+            assert arguments[1:] == ["--method", "POST"], arguments
             if path in self.refused:
                 raise subprocess.CalledProcessError(1, "gh")
             self.started.append(path.removeprefix("actions/"))
@@ -189,7 +192,7 @@ def swept(github, now="01:00:09"):
 
 def seen(job, *notes):
     """What the program makes of one job alone, on which GitHub or a session wrote these notes."""
-    return RETRY.kind_of(job, RETRY.Notes(lambda _: list(notes), job, list))
+    return RETRY.kind_of(job, RETRY.Notes(lambda _: list(notes), job, list), True)
 
 
 class AJobNoMachineRan(unittest.TestCase):
@@ -275,6 +278,7 @@ class AJobNoMachineRan(unittest.TestCase):
                 github = GitHub([run_of(run_attempt=2)], [copied], before=[original])
                 swept(github)
                 self.assertEqual(github.started, started)
+                self.assertEqual(github.asked.count("check-runs/420/annotations"), 1)
 
     def test_on_a_pull_request_it_starts_again_while_that_head_is_open(self):
         run = run_of(event="pull_request", head_repository="fork/r")
@@ -302,6 +306,12 @@ class AJobNoMachineRan(unittest.TestCase):
                     swept(github)
                     self.assertEqual(len(github.started), started)
                     self.assertIn(f"commits/{head}/pulls?per_page=100", github.asked)
+        # One whose files are those of a fork starts for a machine, and never for a word that its jobs write.
+        pulls = [{"state": "open", "head": head}]
+        for job, started in ((job_of(), 1), (silent(), 0)):
+            github = GitHub([review_of(head, head_repository="fork/r")], [job], pulls)
+            swept(github)
+            self.assertEqual(len(github.started), started)
         # A title that names no commit is that of a run of this repository's own.
         github = GitHub([review_of(display_title="PR Review")], [job_of()])
         swept(github)
@@ -332,17 +342,33 @@ class AJobThatGitHubLost(unittest.TestCase):
             "a machine lost in the middle of a step": lost(),
             "a machine lost while it asked for something": lost(410, "Take the input of the review"),
             "the set-up of the job": ran(410, "failure", "Set up job"),
-            "a checkout without a name": ran(410, "failure", "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
+            "a checkout without a name": ran(410, "failure", f"Run {CHECKOUT}"),
             "an artifact handed over": ran(410, "failure", "Hand the answer over"),
             "the image of an action": ran(410, "failure", "Pull ghcr.io/ossf/scorecard-action:v2.6.0"),
             "the end of a checkout": ran(410, "failure", "Post Checkout the default branch's commit of this run"),
-            "a step that asked, and one that failed for it": ran(410, "failure", "Hand the answer over", "Run the shard"),
+            "one that asked, and one that failed for it": ran(410, "failure", "Hand the answer over", "Run the shard"),
         }
         for what, job in whole.items():
             with self.subTest(what):
                 github = GitHub([run_of()], [job, ran(411)])
                 self.assertEqual(swept(github), [(True, "run 41: GitHub lost a job: attempt 2 started")])
                 self.assertEqual(github.started, ["jobs/410/rerun"])
+
+    def test_in_a_run_of_a_fork_no_name_of_a_step_says_that_a_job_was_lost(self):
+        # Its author wrote the names, and GitHub asks nobody to agree again when a run starts again.
+        run = run_of(event="pull_request", head_repository="fork/r")
+        pulls = [{"state": "open", "head": SHA}]
+        for step in ("Set up job", "Pull ghcr.io/ossf/scorecard-action:v2.6.0", "Hand the answer over"):
+            for where, started in ((run, []), (run_of(event="pull_request"), ["jobs/410/rerun"])):
+                with self.subTest(step, of=where["head_repository"]):
+                    github = GitHub([where], [ran(410, "failure", step)], pulls)
+                    swept(github)
+                    self.assertEqual(github.started, started)
+        # What GitHub says of its machine counts there too, beside no step that failed.
+        for job, started in ((lost(), ["jobs/410/rerun"]), (lost(410, "Set up job"), [])):
+            github = GitHub([run], [job], pulls)
+            swept(github)
+            self.assertEqual(github.started, started)
 
     def test_a_failure_of_the_commit_stays_one(self):
         for what, job in {
@@ -380,7 +406,7 @@ class AJobThatGitHubLost(unittest.TestCase):
         asking = RETRY.asking_steps()
         self.assertIn("Checkout the default branch's commit of this run", asking)
         self.assertIn("Hand the answer over", asking)
-        self.assertIn("Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", asking)
+        self.assertIn(f"Run {CHECKOUT}", asking)
         for name in ("PR Review", "Publish the review", "Run the shard"):
             self.assertNotIn(name, asking)
         # A step that runs a command never bears the name of one that asks: its failure would be taken for a loss.
@@ -410,6 +436,13 @@ class AJobThatGotNoAnswer(unittest.TestCase):
         github = GitHub([run_of()], [lost_merge], last="2026-12-20T01:30:00Z")
         self.assertEqual(swept(github, "02:00:09"), [(True, "run 41: a job got no answer: attempt 2 started")])
         self.assertEqual(github.started, ["jobs/410/rerun"])
+
+    def test_what_is_written_on_a_job_is_read_once_and_on_its_original_only_when_there_is_one(self):
+        github = GitHub([review_of()], [silent(note=None), ran(411)], self.PULLS)
+        self.assertEqual(swept(github), [])
+        notes = [path for path in github.asked if path.startswith("check-runs/")]
+        self.assertEqual(notes, ["check-runs/410/annotations"])
+        self.assertEqual([path for path in github.asked if "filter=all" in path], [])
 
     def test_no_other_word_starts_anything(self):
         for word in ("AUTH", "ACCOUNT", "MODEL", "REQUEST", "OUTPUT", "UNCLASSIFIED", "UNAVAILABLE", "rate_limit"):
@@ -443,6 +476,10 @@ class AJobThatGotNoAnswer(unittest.TestCase):
         github = GitHub([late], [silent()], self.PULLS)
         said = "run 41: a job got no answer: GitHub runs it again no more, a person starts a new run"
         self.assertEqual((swept(github), github.started), ([(True, said)], []))
+        # To the second: 30 days after its creation, GitHub runs it no more.
+        for created, closed in (("2026-11-20T01:00:09Z", True), ("2026-11-20T01:00:10Z", False)):
+            github = GitHub([run_of(created_at=created)], [job_of()])
+            self.assertEqual("no more" in swept(github)[0][1], closed)
         # One that starts at once is within them.
         github = GitHub([late], [job_of()], self.PULLS)
         self.assertEqual(swept(github), [(True, "run 41: GitHub gave a job no machine: attempt 2 started")])
@@ -467,7 +504,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
         found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"]})
         self.assertEqual(found, [{**want, "steps": 2, "failed": [ASKS]}])
         unread = RETRY.Notes(lambda _: self.fail("it failed for the others"), found[0], list)
-        self.assertEqual(RETRY.kind_of(found[0], unread), "waited")
+        self.assertEqual(RETRY.kind_of(found[0], unread, True), "waited")
 
     def test_one_that_no_machine_ran_may_have_no_list_of_steps(self):
         # `steps` is optional in the schema of a job.
@@ -480,6 +517,32 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
                 self.assertEqual(kind, "queued")
 
 
+class ARunAsTheApiGivesIt(unittest.TestCase):
+    RUN = run_of(id=41, run_attempt=2)
+
+    @staticmethod
+    def read(answer, ask):
+        """What `ask` makes of this answer of GitHub, with the filter it gives to `gh`, in jq itself."""
+
+        def answers(arguments):
+            assert arguments[-2] == "--jq", arguments
+            command = ["jq", "-c", arguments[-1]]
+            return subprocess.run(command, input=json.dumps(answer), text=True, capture_output=True, check=True).stdout
+
+        return ask(answers)
+
+    def test_a_run_has_the_fields_the_program_reads(self):
+        given = {**self.RUN, "head_repository": {"full_name": REPO, "private": False}, "actor": {"login": "someone"}}
+        answer = {"total_count": 1, "workflow_runs": [given]}
+        found = self.read(answer, lambda gh: RETRY.failed_runs(gh, REPO, at("00:00:00"), at("02:00:00")))
+        self.assertEqual(found, [self.RUN])
+
+    def test_an_annotation_has_its_title_and_its_message(self):
+        given = [{"title": SESSION, "message": "RATE_LIMIT", "annotation_level": "notice", "path": ".github"}]
+        found = self.read(given, lambda gh: RETRY.notes_of(gh, REPO, {"id": 410}))
+        self.assertEqual(found, [{"title": SESSION, "message": "RATE_LIMIT"}])
+
+
 class ASweep(unittest.TestCase):
     def test_a_run_the_last_sweep_saw_is_not_read_again(self):
         # GitHub gives its times to the second: a run that ended in that one second may be new to this sweep.
@@ -490,7 +553,7 @@ class ASweep(unittest.TestCase):
                 self.assertEqual(len([path for path in github.asked if "/jobs?" in path]), looked)
 
     def test_a_run_is_read_when_it_ended_and_when_its_wait_ends_and_never_between(self):
-        # Created at 00:00 and ended at 01:00, so a wait would end at 02:00: that second belongs to the sweep it ends in.
+        # Created at 00:00 and ended at 01:00, so a wait would end at 02:00: that second is of the sweep it ends in.
         for last, now, looked in (
             ("01:00:01", "01:59:59", 0),
             ("01:00:01", "02:00:00", 1),
@@ -540,6 +603,11 @@ class ASweep(unittest.TestCase):
         self.assertEqual(
             [line for done, line in told if not done], ["::error title=Job retry::run 1: CalledProcessError"]
         )
+
+    def test_a_pull_request_without_its_head_is_said(self):
+        for head in (None, SHA[:39], "main/../../x"):
+            with self.subTest(head), self.assertRaisesRegex(RETRY.ProtocolError, "^a run without its commit$"):
+                RETRY.head_of(run_of(event="pull_request", head_sha=head))
 
     def test_a_shape_github_does_not_document_is_an_error_of_that_run(self):
         whole = run_of(id=42, event="pull_request")
@@ -596,7 +664,7 @@ class TheWorkflow(unittest.TestCase):
     def test_every_session_of_the_model_says_why_it_failed(self):
         action, said = "anthropics/claude-code-action@", "Say why the session failed"
         ends = {
-            "claude.yml": 'git show "$GITHUB_SHA:scripts/ci_session_failure.py" | python3 -I -',
+            "claude.yml": '/usr/bin/base64 --decode <<< "$PROGRAM" | /usr/bin/python3 -I -',
             "claude-review.yml": "python3 -I scripts/ci_start.py scripts/ci_session_failure.py",
             "claude-security-review.yml": "python3 -I scripts/ci_start.py scripts/ci_session_failure.py",
         }

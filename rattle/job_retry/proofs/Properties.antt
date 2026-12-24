@@ -42,6 +42,13 @@ pub a_step_that_judged_is_its_own : (it : Stop)
     → fault it ≡ OfJob
 a_step_that_judged_is_its_own it failed judged = grind_qf
 
+-- In a run of a fork no name of a step makes a failure that of another: only the word of GitHub does.
+pub a_stranger_names_no_loss : (it : Stop)
+    → it.of_this_repository ≡ false
+    → fault it ≡ Theirs
+    → (it.has_failed_step ≡ false) × (it.machine_lost ≡ true)
+a_stranger_names_no_loss it away theirs = grind_qf
+
 pub a_silent_stop_is_its_own : (it : Stop)
     → it.has_failed_step ≡ false
     → it.machine_lost ≡ false

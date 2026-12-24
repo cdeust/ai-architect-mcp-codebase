@@ -16,7 +16,9 @@ from std.Option use Option, none, some
 
 abbrev pub fault : Stop → Fault
 fault it =
-    cond it.has_failed_step (cond it.first_asked Theirs OfJob) (cond it.machine_lost Theirs OfJob)
+    cond it.has_failed_step
+      (cond it.of_this_repository (cond it.first_asked Theirs OfJob) OfJob)
+      (cond it.machine_lost Theirs OfJob)
 
 abbrev pub job : Job → Kind
 job it = cond it.passed Done (cond ran_nowhere Queued (cond it.failed by_word Broken)) where
@@ -195,13 +197,15 @@ interest_name Awaited = ascii "awaited"
 interest_name Unwanted = ascii "unwanted"
 
 abbrev pub fault_cells : Stop → List Bool
-fault_cells it = [ it.has_failed_step, it.first_asked, it.machine_lost ]
+fault_cells it =
+    [ it.has_failed_step, it.of_this_repository, it.first_asked, it.machine_lost ]
 
 abbrev pub fault_of : (cells : List Bool) → Stop
 fault_of cells = record {
   has_failed_step = get_or cells 0 false;
-  first_asked = get_or cells 1 false;
-  machine_lost = get_or cells 2 false;
+  of_this_repository = get_or cells 1 false;
+  first_asked = get_or cells 2 false;
+  machine_lost = get_or cells 3 false;
 }
 
 abbrev pub fault_answer : (cells : List Bool) → List ℕ
@@ -210,8 +214,8 @@ fault_answer cells = fault_name (fault (fault_of cells))
 abbrev pub fault_section : Section
 fault_section = record {
   name = ascii "fault\t";
-  title = ascii "has_failed_step\tfirst_asked\tmachine_lost\tanswer";
-  columns = 3;
+  title = ascii "has_failed_step\tof_this_repository\tfirst_asked\tmachine_lost\tanswer";
+  columns = 4;
   answer = fault_answer;
 }
 
