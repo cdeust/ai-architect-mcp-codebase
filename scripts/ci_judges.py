@@ -13,10 +13,11 @@ import json
 from ci_merge_policy import DOCS_KEY, LOW_RISK_KEY
 
 # What judges a pull request: its two reviews with every file that they load or name, what Claude Code reads in its
-# working directory, the merge chain with the tables that it reads, and what asks for the proof and makes it. A name
-# that ends in "/" is a folder. Each other one is the start of a name, without the end of a script: Python takes a
-# folder of the same name, or a compiled file, before the script. scripts/tests/test_ci_judges.py finds the files in the
-# workflows and in the programs that they start, and fails when one is not held.
+# working directory, the merge chain with the tables that it reads and the program that it closes issues with, and what
+# asks for the proof and makes it. A name that ends in "/" is a folder. Each other one is the start of a name, without
+# the end of a script: Python takes a folder of the same name, or a compiled file, before the script.
+# scripts/tests/test_ci_judges.py finds the files in the workflows and in the programs that they start, and fails when
+# one is not held.
 JUDGES = (
     ".github/claude-review/",
     ".github/claude-security-review/",
@@ -35,6 +36,7 @@ JUDGES = (
     "rattle/surface.json",
     "scripts/ci_action_pins",
     "scripts/ci_admission",
+    "scripts/ci_close_issues",
     "scripts/ci_decisions",
     "scripts/ci_earlier_attempts",
     "scripts/ci_git",

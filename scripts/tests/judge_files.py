@@ -32,7 +32,8 @@ ASIDE = {
     "rattle/MODULE.bazel.lock": HELD_BY_THE_PROOF,
     "rattle/decision_table/specs/Lib.antt": HELD_BY_THE_PROOF,
 }
-# Of a workflow with one of these jobs, those that merge or say that the merge may be made. The others test.
+# Of a workflow with one of these jobs, those that merge or say that the merge may be made. The others test, or write
+# with a key of the repository, and those that write are read as well.
 DECIDING = ("resolve", "proof", "merge")
 
 
@@ -61,6 +62,11 @@ def listens(path):
     """The names of the workflows whose completion starts this one."""
     wakes = workflow(path)[1]
     return set(wakes["workflow_run"]["workflows"]) if "workflow_run" in wakes else set()
+
+
+def writes(job):
+    """Whether a job has a permission to write of its own."""
+    return "write" in strings(job.get("permissions", {}))
 
 
 def runs_the_model(path):
@@ -138,7 +144,8 @@ def judges(aside=ASIDE):
         found.add(path)
         if path.startswith(WORKFLOWS):
             jobs = workflow(path)[0]["jobs"]
-            read = {name: jobs[name] for name in DECIDING if name in jobs} or jobs
+            decide = jobs.keys() & set(DECIDING)
+            read = [job for name, job in jobs.items() if not decide or name in decide or writes(job)]
             left |= {file for text in strings(read) for file in in_text(text, files)} - found
         elif path.endswith(".py"):
             left |= in_program(path, (ROOT / path).read_text(), files) - found
