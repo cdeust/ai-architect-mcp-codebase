@@ -24,7 +24,7 @@ Stage 2 takes one finalized stage-1 artifact and produces a **human-acknowledged
 
 ## 3. State machine
 
-A session has exactly one state at any time, and only a tool call changes it. No session expires. `can_transition` in `src/verification_core.rs` holds these rules; `the_moves_of_the_specification_are_those_of_can_transition` compares it with the table below.
+A session has exactly one state at any time, and only a tool call changes it. No session expires. `can_transition` in `src/verification_core.rs` holds the rules of a session that exists, and `start_verification` alone makes one (`src/verification_ops.rs`). `the_moves_of_the_specification_are_those_of_the_tools` calls the four tools from each state, and from none, and compares what they do with the table below.
 
 ```
 (no session) ── start_verification ──▶ open
