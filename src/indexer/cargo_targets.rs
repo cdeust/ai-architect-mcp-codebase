@@ -38,11 +38,13 @@
 // own sparse-map honesty rule (`coverage.rs`'s module doc): silence is not a
 // completeness claim.
 
-use super::cargo_features;
-use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+mod metadata;
+
+pub(crate) use metadata::parse_metadata_json;
+use metadata::run_cargo_metadata;
 
 /// The coverage detail attached to every `OutsideBuildTargets` gap, shared so
 /// the wording is identical on every write path (full index, incremental
@@ -115,22 +117,6 @@ pub enum TargetKind {
     Test,
     Bench,
     Example,
-}
-
-impl TargetKind {
-    /// source: cargo-metadata(1), `packages[].targets[].kind`.
-    fn from_cargo(kinds: &[String]) -> Self {
-        let has = |k: &str| kinds.iter().any(|kind| kind == k);
-        if has("test") {
-            Self::Test
-        } else if has("bench") {
-            Self::Bench
-        } else if has("example") {
-            Self::Example
-        } else {
-            Self::Production
-        }
-    }
 }
 
 /// One compiled target's entry file and its package's default feature set.
@@ -267,263 +253,9 @@ fn unknown(detail: String) -> TargetMap {
     TargetMap::Unknown { detail }
 }
 
-/// The fixed, argument-injection-safe `cargo metadata` invocation.
-fn run_cargo_metadata(manifest: &Path) -> std::io::Result<std::process::Output> {
-    Command::new("cargo")
-        .arg("metadata")
-        .arg("--no-deps")
-        .arg("--offline")
-        .arg("--format-version")
-        .arg("1")
-        .arg("--manifest-path")
-        .arg(manifest)
-        .output()
-}
-
-/// The subset of `cargo metadata --format-version 1`'s schema this module
-/// reads. Unknown fields are ignored by default (no `deny_unknown_fields`) —
-/// this module has no opinion on the rest of the schema.
-#[derive(Deserialize)]
-struct CargoMetadata {
-    packages: Vec<CargoPackage>,
-}
-
-#[derive(Deserialize)]
-struct CargoPackage {
-    targets: Vec<CargoTarget>,
-    /// `[features]`, plus one implicit entry per optional dependency.
-    #[serde(default)]
-    features: BTreeMap<String, Vec<String>>,
-}
-
-#[derive(Deserialize)]
-struct CargoTarget {
-    src_path: String,
-    /// The target's crate name; absent in an old fixture.
-    #[serde(default)]
-    name: String,
-    /// `["lib"]`, `["bin"]`, `["test"]`, …
-    #[serde(default)]
-    kind: Vec<String>,
-}
-
-// source: cargo-metadata(1), `packages[].targets[].kind`: the kinds a
-// dependency can `use`. A `bin`, `test`, `example` or `bench` target cannot be
-// imported.
-const IMPORTABLE_KINDS: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
-
-/// Pure parse of a `cargo metadata --no-deps --format-version 1` JSON payload
-/// into a `TargetMap`, relative to `root` — the SAME (non-canonicalized) path
-/// value the caller fed `cargo` as the manifest directory (see `discover`'s
-/// doc for why canonicalizing here would be wrong). Split from `discover` so
-/// it is testable against a fixed JSON fixture with no subprocess. Malformed
-/// JSON, or a target whose `src_path` does not sit under `root` (should not
-/// happen for `--no-deps`, but a workspace with an unusual layout is not this
-/// module's problem to diagnose) → the JSON case returns `Unknown`; an
-/// out-of-root target is silently skipped (its absence from
-/// `target_dirs`/`target_files` cannot flag any in-root file as outside, so
-/// this is safe by construction, not merely convenient).
-pub(crate) fn parse_metadata_json(json: &str, root: &Path) -> TargetMap {
-    let meta = match serde_json::from_str::<CargoMetadata>(json) {
-        Ok(meta) => meta,
-        Err(e) => return unknown(format!("cargo metadata output did not parse: {e}")),
-    };
-    let mut target_dirs = BTreeSet::new();
-    let mut target_files = BTreeSet::new();
-    let mut crate_roots = Vec::new();
-    let mut crate_names = BTreeSet::new();
-    for pkg in meta.packages {
-        let default_features = cargo_features::default_closure(&pkg.features);
-        for t in pkg.targets {
-            let importable = t
-                .kind
-                .iter()
-                .any(|k| IMPORTABLE_KINDS.contains(&k.as_str()));
-            let lib_name = importable.then(|| t.name.replace('-', "_"));
-            if let Some(name) = lib_name.as_ref().filter(|n| !n.is_empty()) {
-                crate_names.insert(name.clone());
-            }
-            let kind = TargetKind::from_cargo(&t.kind);
-            let abs = PathBuf::from(&t.src_path);
-            let Ok(rel) = abs.strip_prefix(root) else {
-                continue;
-            };
-            let rel = rel.to_path_buf();
-            if let Some(parent) = rel.parent() {
-                if parent != Path::new("") {
-                    target_dirs.insert(parent.to_path_buf());
-                }
-            }
-            crate_roots.push(CrateRoot {
-                entry: rel.clone(),
-                default_features: default_features.clone(),
-                kind,
-                lib_name,
-            });
-            target_files.insert(rel);
-        }
-    }
-    TargetMap::Known {
-        target_dirs,
-        target_files,
-        crate_roots,
-        crate_names,
-        module_files: BTreeSet::new(),
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A fixed `cargo metadata --no-deps --format-version 1` fixture with
-    /// five targets under one root: `src/lib.rs`, `src/main.rs`,
-    /// `tests/on_paper.rs`, `benches/b.rs`, `build.rs`. Root is
-    /// `/tmp/proj` — an arbitrary absolute path, since `parse_metadata_json`
-    /// takes `canon_root` as a parameter and never touches the filesystem.
-    const FIXTURE_ROOT: &str = "/tmp/proj";
-    fn fixture_json() -> String {
-        format!(
-            r#"{{"packages":[{{"targets":[
-                {{"src_path":"{root}/src/lib.rs"}},
-                {{"src_path":"{root}/src/main.rs"}},
-                {{"src_path":"{root}/tests/on_paper.rs"}},
-                {{"src_path":"{root}/benches/b.rs"}},
-                {{"src_path":"{root}/build.rs"}}
-            ]}}]}}"#,
-            root = FIXTURE_ROOT
-        )
-    }
-
-    #[test]
-    fn kani_file_outside_targets() {
-        let map = parse_metadata_json(&fixture_json(), Path::new(FIXTURE_ROOT));
-        assert!(map.is_outside_targets(Path::new("kani/x.rs")));
-    }
-
-    #[test]
-    fn nested_src_file_inside_targets() {
-        let map = parse_metadata_json(&fixture_json(), Path::new(FIXTURE_ROOT));
-        assert!(!map.is_outside_targets(Path::new("src/deep/mod.rs")));
-    }
-
-    #[test]
-    fn non_declared_tests_file_inside_targets() {
-        // Not itself a listed target, but under the "tests" target_dir —
-        // matches Cargo's own auto-discovery (every tests/*.rs becomes its
-        // own integration-test target, so cargo metadata would in practice
-        // list it too; this asserts the directory-level fallback still
-        // covers it even if metadata only reported one sibling).
-        let map = parse_metadata_json(&fixture_json(), Path::new(FIXTURE_ROOT));
-        assert!(!map.is_outside_targets(Path::new("tests/x.rs")));
-    }
-
-    #[test]
-    fn root_level_target_file_inside_targets() {
-        let map = parse_metadata_json(&fixture_json(), Path::new(FIXTURE_ROOT));
-        assert!(!map.is_outside_targets(Path::new("build.rs")));
-    }
-
-    #[test]
-    fn build_rs_does_not_turn_root_into_a_target_dir() {
-        // If build.rs's parent ("." / "") were added to target_dirs, every
-        // file in the tree — including kani/x.rs — would start_with("") and
-        // be misclassified as inside. This is the regression this test pins.
-        let map = parse_metadata_json(&fixture_json(), Path::new(FIXTURE_ROOT));
-        assert!(map.is_outside_targets(Path::new("kani/x.rs")));
-    }
-
-    #[test]
-    fn non_rust_file_never_flagged() {
-        let map = parse_metadata_json(&fixture_json(), Path::new(FIXTURE_ROOT));
-        assert!(!map.is_outside_targets(Path::new("README.md")));
-        assert!(!map.is_outside_targets(Path::new("kani/notes.md")));
-    }
-
-    #[test]
-    fn every_target_is_a_crate_root_carrying_its_package_default_features() {
-        let json = format!(
-            r#"{{"packages":[{{"targets":[{{"src_path":"{root}/src/lib.rs"}},
-                {{"src_path":"{root}/src/main.rs"}}],
-                "features":{{"default":["std"],"std":[],"extra":[]}}}}]}}"#,
-            root = FIXTURE_ROOT
-        );
-        let TargetMap::Known { crate_roots, .. } =
-            parse_metadata_json(&json, Path::new(FIXTURE_ROOT))
-        else {
-            panic!("the fixture parses");
-        };
-        let entries: Vec<&Path> = crate_roots.iter().map(|c| c.entry.as_path()).collect();
-        assert_eq!(entries, [Path::new("src/lib.rs"), Path::new("src/main.rs")]);
-        let features: Vec<&str> = crate_roots[0]
-            .default_features
-            .iter()
-            .map(String::as_str)
-            .collect();
-        assert_eq!(features, ["default", "std"]);
-    }
-
-    #[test]
-    fn malformed_json_is_unknown_not_a_panic() {
-        let map = parse_metadata_json("{ not json", Path::new(FIXTURE_ROOT));
-        let TargetMap::Unknown { detail } = &map else {
-            panic!("malformed JSON must be Unknown, got {map:?}");
-        };
-        assert!(detail.contains("did not parse"), "detail: {detail}");
-        assert!(!map.is_outside_targets(Path::new("kani/x.rs")));
-    }
-
-    #[test]
-    fn discover_without_cargo_toml_is_unknown() {
-        let dir = tempfile::Builder::new()
-            .prefix("cargo_targets_no_manifest_")
-            .tempdir()
-            .expect("temp dir");
-        let map = discover(dir.path());
-        let TargetMap::Unknown { detail } = &map else {
-            panic!("no manifest must be Unknown, got {map:?}");
-        };
-        assert!(detail.starts_with("no Cargo.toml"), "detail: {detail}");
-    }
-
-    /// Issue #316's boundary with #315: a workspace listing zero packages is a
-    /// valid, KNOWN, empty map, not an unknown one.
-    #[test]
-    fn a_workspace_with_zero_packages_is_known_and_empty() {
-        let map = parse_metadata_json(r#"{"packages":[]}"#, Path::new(FIXTURE_ROOT));
-        assert!(matches!(map, TargetMap::Known { .. }), "got {map:?}");
-    }
-
-    #[test]
-    fn discover_with_broken_cargo_toml_is_unknown_not_a_panic() {
-        let dir = tempfile::Builder::new()
-            .prefix("cargo_targets_broken_manifest_")
-            .tempdir()
-            .expect("temp dir");
-        std::fs::write(dir.path().join("Cargo.toml"), "this is not [[valid toml").unwrap();
-        assert!(matches!(discover(dir.path()), TargetMap::Unknown { .. }));
-    }
-
-    #[test]
-    fn discover_finds_the_real_manifest_of_this_crate() {
-        // Sanity check against the actual repo manifest: this crate's own
-        // src/lib.rs must be discovered as a compiled target, and this test
-        // file's directory (src/) must not be flagged as outside.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let map = discover(root);
-        match &map {
-            TargetMap::Known { .. } => {
-                assert!(!map.is_outside_targets(Path::new("src/lib.rs")));
-            }
-            TargetMap::Unknown { .. } => {
-                // cargo/network unavailable in this sandbox — do not fail the
-                // suite over an environment precondition this test cannot
-                // control; the dedicated Unknown-path tests above already
-                // cover the failure contract.
-            }
-        }
-    }
-}
+#[path = "cargo_targets_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "cargo_crate_names_tests.rs"]
