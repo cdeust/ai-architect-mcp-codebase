@@ -81,7 +81,11 @@ impl OpenIndex {
         // Resolve ties before TopDocs drops hits and RRF assigns ranks. Otherwise
         // equal scores follow DocAddress, which changes across index builds.
         // Source: Tantivy 0.27 collector/sort_key/mod.rs, test_order_by_score_then_string.
-        let top = TopDocs::with_limit(limit);
+        // Tantivy reserves room for twice the limit before it reads anything, and refuses 0: the caller's own number
+        // would end the process. No query finds more than every document.
+        // Source: Tantivy 0.27 collector/top_score_collector.rs, with_limit and TopNComputer::new_with_comparator.
+        let every = self.searcher.num_docs() as usize;
+        let top = TopDocs::with_limit(limit.min(every).max(1));
         let hits: Vec<DocAddress> = if let Some(column) = &self.sort_column {
             let order = (
                 (SortBySimilarityScore, Order::Desc),
@@ -98,7 +102,8 @@ impl OpenIndex {
                 .map(|hits| hits.into_iter().map(|(_, at)| at).collect())
         }
         .map_err(|e| format!("tantivy search: {e}"))?;
-        hits.into_iter().map(|at| self.document(at)).collect()
+        let hits = hits.into_iter().take(limit);
+        hits.map(|at| self.document(at)).collect()
     }
 
     /// Every document of the index with its address.

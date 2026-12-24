@@ -363,18 +363,22 @@ class ASweep(unittest.TestCase):
 
     def test_a_shape_github_does_not_document_is_an_error_of_that_run(self):
         whole = run_of(id=42, event="pull_request")
-        for what, broken in (
-            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}),
-            ("a head cut short", {**whole, "head_sha": SHA[:39]}),
-            ("no head", {**whole, "head_sha": None}),
-            ("no date", {**whole, "updated_at": None}),
+        named = job_of(id=420, run=42)
+        nameless = {name: value for name, value in named.items() if name != "name"}
+        for what, broken, job, kind in (
+            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}, named, "ProtocolError"),
+            ("a head cut short", {**whole, "head_sha": SHA[:39]}, named, "ProtocolError"),
+            ("no head", {**whole, "head_sha": None}, named, "ProtocolError"),
+            ("no date", {**whole, "updated_at": None}, named, "ProtocolError"),
+            ("a date in words", {**whole, "updated_at": "yesterday"}, named, "ValueError"),
+            ("a job without a name", whole, nameless, "KeyError"),
         ):
             with self.subTest(what):
-                jobs = [job_of(id=420, run=42), job_of()]
+                jobs = [job, job_of()]
                 github = GitHub([broken, run_of()], jobs, [{"state": "open", "head": broken["head_sha"]}])
                 told = swept(github)
                 self.assertEqual(github.started, ["jobs/410/rerun"])
-                error = (False, "::error title=Job retry::run 42: ProtocolError")
+                error = (False, f"::error title=Job retry::run 42: {kind}")
                 self.assertEqual([one for one in told if not one[0]], [error])
 
 

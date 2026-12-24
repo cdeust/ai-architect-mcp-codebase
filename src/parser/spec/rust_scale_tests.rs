@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use crate::parser::{parse_file, Language, ParseResult};
+use crate::test_support::work_time;
 
 /// A function that builds, calls and compares `n` values.
 fn one_function(n: usize) -> String {
@@ -31,25 +32,9 @@ fn many_functions(n: usize) -> String {
         .collect()
 }
 
-/// The processor time of this thread, which does not count what the machine does beside it.
-fn worked() -> Duration {
-    let mut time = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: the clock exists since Linux 2.6.12, and `time` outlives the call that fills it.
-    let failed = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
-    assert_eq!(failed, 0);
-    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
-}
-
 fn parsed(source: &str) -> (ParseResult, Duration) {
     (0..3)
-        .map(|_| {
-            let start = worked();
-            let result = parse_file(source, "src/table.rs", Language::Rust).unwrap();
-            (result, worked() - start)
-        })
+        .map(|_| work_time(|| parse_file(source, "src/table.rs", Language::Rust).unwrap()))
         .min_by_key(|(_, time)| *time)
         .unwrap()
 }

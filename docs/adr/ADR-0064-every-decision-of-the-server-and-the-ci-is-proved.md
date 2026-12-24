@@ -145,7 +145,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 | `absent_element` | names_element, declared, in_first_release, readable_without | `older_graph`, `error` | `graph_store/held.rs` | the words of the engine, the tables of this release and `first_release.tsv` |
 | `paging` `entry` | is_first, fits | `placed`, `later` | `response_budget.rs` | the size of an entry |
 | `end` | some_left, engine_stopped | `more`, `last` | `response_budget.rs`, `query_handlers.rs` | the rows of the engine |
-| `source` | begins, some_kept, of_this_graph | `prepare`, `kept`, `missing`, `other_graph` | `prd_input/page.rs` | the artifact of the first page |
+| `source` | begins, some_kept, of_this_request | `prepare`, `kept`, `missing`, `other_request` | `prd_input/page.rs`, `cluster_handlers.rs` | the artifact of the first page, the clusters of the graph |
 | `prd_reference` `word` | verbatim, explicit, is_long_enough, is_empty, is_a_path, is_a_name | `skipped`, `plain`, `path`, `name`, `not_a_name` | `prd_input/references.rs` | the spelling of a name |
 | `path` | is_a_file, has_a_slash, one_file_has_the_name, several_files_have_the_name, is_a_directory | `file`, `named_file`, `directory`, `several_files`, `no_path` | `prd_input/paths.rs` | the files of the graph |
 | `scope` | is_a_file, is_a_directory, is_an_ending | `in_file`, `below`, `in_nothing`, `unbound` | `prd_input/paths.rs` | — |

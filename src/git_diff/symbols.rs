@@ -32,7 +32,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::FileHunk;
-use crate::graph_store::{extended_names, first_segment, GraphStore};
+use crate::graph_store::{extended_names, segment_in, GraphStore, SEGMENT_IN_FILE};
 
 /// Symbol labels that carry a line range.
 const LABELS_WITH_LINES: &[&str] = &[
@@ -101,7 +101,7 @@ impl DiffSymbols {
         };
         loaded.load_files(store, paths)?;
         let known = loaded.known_files.iter();
-        let segments: BTreeSet<String> = known.map(|it| first_segment(it).to_string()).collect();
+        let segments: BTreeSet<String> = known.map(|it| segment_in(it)).collect();
         for &label in LABELS_WITH_LINES {
             loaded.load_label(store, label, &segments)?;
         }
@@ -115,9 +115,9 @@ impl DiffSymbols {
 
     fn load_files(&mut self, store: &GraphStore, paths: &[&str]) -> Result<(), String> {
         let paths: HashSet<&str> = paths.iter().copied().collect();
-        let segments = paths.iter().map(|it| first_segment(it).to_string());
-        let reading = "(f:File) WHERE split_part(f.id, '::', 1) = name RETURN f.id";
-        let rows = store.read_by_name(&segments.collect(), reading)?;
+        let segments = paths.iter().map(|it| segment_in(it));
+        let reading = format!("(f:File) WHERE {SEGMENT_IN_FILE} = name RETURN f.id");
+        let rows = store.read_by_name(&segments.collect(), &reading)?;
         let (known, nested) = rows
             .into_iter()
             .flatten()

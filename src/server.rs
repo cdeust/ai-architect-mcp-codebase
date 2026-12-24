@@ -392,6 +392,9 @@ mod artifact_bootstrap_tests;
 #[path = "coverage_tools_tests.rs"]
 mod coverage_tools_tests;
 #[cfg(test)]
+#[path = "extreme_numbers_tests.rs"]
+mod extreme_numbers_tests;
+#[cfg(test)]
 #[path = "held_graph_tools_tests.rs"]
 mod held_graph_tools_tests;
 #[cfg(test)]

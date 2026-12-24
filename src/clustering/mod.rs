@@ -33,6 +33,7 @@ pub(crate) const SYMBOL_LABELS: &[&str] = &[
     "Module",
 ];
 
+pub(crate) use community::page_request;
 pub use community::{
     cluster_graph, cluster_id_from_community_id, collect_cluster_memberships, ClusterMembership,
     ClusteringResult,

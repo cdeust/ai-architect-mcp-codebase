@@ -37,7 +37,7 @@ pub enum Source {
     Kept,
     Missing,
     /// It comes from another graph.
-    OtherGraph,
+    OtherRequest,
 }
 
 /// The next entry of the list.
@@ -72,14 +72,15 @@ pub fn end(it: Rest) -> End
     if it.some_left || it.engine_stopped { End::More } else { End::Last }
 }
 
-/// A request for a page of the prepared input.
+/// A request for a page of a result that is made once and kept.
 #[derive(Clone, Copy)]
 pub struct Request {
     /// It asks for the first page.
     begins: bool,
-    /// An earlier call kept an input here, and it can be read.
+    /// An earlier call kept a result here, and it can be read.
     some_kept: bool,
-    of_this_graph: bool,
+    /// It was made for what this request names.
+    of_this_request: bool,
 }
 
 #[total]
@@ -92,7 +93,7 @@ pub fn source(it: Request) -> Source
     if !it.some_kept {
         return Source::Missing;
     }
-    if it.of_this_graph { Source::Kept } else { Source::OtherGraph }
+    if it.of_this_request { Source::Kept } else { Source::OtherRequest }
 }
 
 #[total]
@@ -123,7 +124,7 @@ fn source_name(it: Source) -> &'static str
         Source::Prepare => "prepare",
         Source::Kept => "kept",
         Source::Missing => "missing",
-        Source::OtherGraph => "other_graph",
+        Source::OtherRequest => "other_request",
     }
 }
 
@@ -206,7 +207,7 @@ impl Decision for SourceTable {
 
     #[total]
     fn title() -> &'static str {
-        "begins\tsome_kept\tof_this_graph\tanswer"
+        "begins\tsome_kept\tof_this_request\tanswer"
     }
 
     #[total]
@@ -219,7 +220,7 @@ impl Decision for SourceTable {
         source_name(source(Request {
             begins: cells[0],
             some_kept: cells[1],
-            of_this_graph: cells[2],
+            of_this_request: cells[2],
         }))
     }
 }

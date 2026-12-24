@@ -64,6 +64,7 @@ pub(super) fn search_codebase_schema() -> Value {
                 },
                 "limit": {
                     "type": "integer",
+                    "minimum": 0,
                     "default": 20,
                     "description": "Maximum number of ranked candidate results to consider. Bounds the universe the cursor pages within."
                 },

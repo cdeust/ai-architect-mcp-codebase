@@ -41,8 +41,8 @@ pub fn page(context: &Value, offset: u64) -> Result<ContextPage, String> {
             entries.extend(items.into_iter().map(|item| json!([list, item])));
         }
     }
-    shorten_summary(&mut fixed);
     let budget = per_section_chars();
+    shorten_texts(&mut fixed, budget);
     let page = bound_values_paged(entries, offset, budget)?;
     for entry in page.items {
         if let Value::Array(pair) = entry {
@@ -60,22 +60,53 @@ pub fn page(context: &Value, offset: u64) -> Result<ContextPage, String> {
     })
 }
 
-/// The summary repeats the text of the caller. A text that would fill the answer is cut there, with its length:
-/// the caller has it, and the artifact holds it whole.
-fn shorten_summary(fixed: &mut Map<String, Value>) {
-    let Some(text) = fixed.get("finding_summary").and_then(Value::as_str) else {
-        return;
-    };
-    let share = per_section_chars();
-    if text.len() <= share {
-        return;
+/// The summary, the title and the other texts repeat those of the caller. Together they take `budget` at most: the
+/// shortest first, each has an equal share of what is left. A longer one is cut there, with its length beside it: the
+/// caller has it, and the artifact holds it whole.
+fn shorten_texts(fixed: &mut Map<String, Value>, budget: usize) {
+    let texts = fixed.iter().filter_map(|(name, value)| {
+        let text = value.as_str()?;
+        Some((written_size(text), name.clone()))
+    });
+    let mut texts: Vec<(usize, String)> = texts.collect();
+    texts.sort();
+    let (mut left, count) = (budget, texts.len());
+    for (at, (size, name)) in texts.into_iter().enumerate() {
+        let share = left / (count - at);
+        left -= size.min(share);
+        if size <= share {
+            continue;
+        }
+        let text = fixed[&name].as_str().unwrap_or_default();
+        let (total, kept) = (text.len(), text[..end_within(text, share)].to_owned());
+        fixed.insert(format!("{name}_total_bytes"), total.into());
+        fixed.insert(name, kept.into());
     }
-    let (total, kept) = (
-        text.len(),
-        text[..text.floor_char_boundary(share)].to_owned(),
-    );
-    fixed.insert("finding_summary".into(), kept.into());
-    fixed.insert("finding_summary_total_bytes".into(), total.into());
+}
+
+/// The bytes of a text in JSON, without its quotes.
+fn written_size(text: &str) -> usize {
+    text.chars().map(written_char).sum()
+}
+
+/// Where the longest start of `text` that takes `share` bytes in JSON ends.
+fn end_within(text: &str, share: usize) -> usize {
+    let mut used = 0;
+    let mut at = text.char_indices();
+    let past = at.find(|(_, it)| {
+        used += written_char(*it);
+        used > share
+    });
+    past.map_or(text.len(), |(end, _)| end)
+}
+
+/// A control character takes six bytes in JSON: a text of them is six times its own length.
+fn written_char(it: char) -> usize {
+    match it {
+        '"' | '\\' | '\u{8}' | '\u{c}' | '\n' | '\r' | '\t' => r"\n".len(),
+        '\0'..='\u{1f}' => r"\u0000".len(),
+        _ => it.len_utf8(),
+    }
 }
 
 /// A symbol too large for a page keeps the start of each of its lists, and says how many entries each one has.
@@ -117,7 +148,7 @@ pub fn for_page(
     let request = Request {
         begins: offset == 0,
         some_kept: why.is_empty(),
-        of_this_graph: kept["graph_path"].as_str() == Some(&*args.graph_path.to_string_lossy()),
+        of_this_request: kept["graph_path"].as_str() == Some(&*args.graph_path.to_string_lossy()),
     };
     let missing = |why: &str| {
         format!("prepared_input_missing: {why}; call prepare_prd_input with offset 0 first")
@@ -126,7 +157,7 @@ pub fn for_page(
         Source::Prepare => prepare(args, prepared_at),
         Source::Kept => Ok(outcome_of(kept, artifact_path)),
         Source::Missing => Err(missing(&why)),
-        Source::OtherGraph => Err(missing("the bundle comes from another graph")),
+        Source::OtherRequest => Err(missing("the bundle comes from another graph")),
     }
 }
 

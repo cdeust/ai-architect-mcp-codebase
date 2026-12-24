@@ -24,6 +24,8 @@ mod needs;
 pub(crate) use needs::needs;
 #[cfg(unix)]
 pub(crate) use needs::without_roots_access;
+mod work_time;
+pub(crate) use work_time::work_time;
 
 use std::ops::Deref;
 use std::path::Path;
