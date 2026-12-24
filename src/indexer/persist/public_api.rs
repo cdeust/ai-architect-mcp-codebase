@@ -38,9 +38,9 @@ pub(super) fn keep_under_public_api<'a>(
 /// True for node labels whose `visibility` field is genuinely populated by
 /// every parser via an explicit visibility/export check. `Variant` is
 /// excluded — see `keep_under_public_api`.
-/// source: src/parser/rust/extract/g2.rs,g3.rs (Function/Method/Struct/Enum/
-/// Trait/Field/Constant/TypeAlias all call extract_visibility()) and
-/// src/parser/typescript/extract/g1.rs:47,79 (export-keyword check).
+/// source: `node_visibility` of each language's conventions
+/// (src/parser/spec/rust.rs reads the `visibility_modifier`) and `export_vis`
+/// in src/parser/spec/walkers/typescript/mod.rs (the `export` keyword).
 fn is_visibility_declaring_label(label: &str) -> bool {
     matches!(
         label,
@@ -51,9 +51,8 @@ fn is_visibility_declaring_label(label: &str) -> bool {
 /// True when `visibility` denotes a publicly visible symbol for `language`.
 ///
 /// Python's parser convention has the OPPOSITE polarity of every other
-/// supported language: `python_visibility` (src/parser/python/mod.rs:105-116,
-/// tested at lines 205-211) emits "" for a PUBLIC name and "private" for an
-/// underscore-prefixed one. Rust/TypeScript/JVM/Go/Swift emit "" when no
+/// supported language: `python_visibility` (src/parser/spec/python.rs)
+/// emits "" for a PUBLIC name and "private" for an underscore-prefixed one. Rust/TypeScript/JVM/Go/Swift emit "" when no
 /// visibility keyword is present (module-private by default) and a keyword
 /// token ("pub"/"export"/"public"/"open") when the symbol is public.
 /// Deliberately NOT reusing clustering::process::PUBLIC_VISIBILITY_VALUES:
@@ -61,8 +60,8 @@ fn is_visibility_declaring_label(label: &str) -> bool {
 /// actual output ("" or "private"), which would silently exclude every
 /// Python symbol from this filter — a Bug-5-class inconsistency this
 /// function avoids rather than propagates.
-/// source: src/parser/{rust,typescript}/mod.rs visibility tests
-/// (rust/mod.rs:190 "pub", typescript/mod.rs:217 "pub"); python/mod.rs:205-211.
+/// source: the visibility test of src/parser/spec/rust_walker_tests.rs ("pub",
+/// "pub(crate)", ""), `export_vis` ("pub") and `python_visibility`.
 fn is_public_symbol(language: &str, visibility: &str) -> bool {
     if language == "python" {
         visibility != "private"

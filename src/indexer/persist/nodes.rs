@@ -53,7 +53,7 @@ pub(super) fn accumulate_parsed_nodes(
     //
     // Enum qualified-names dropped by the PublicApi filter within THIS file's
     // node list. A Variant's own `visibility` is always "" — parsers never
-    // declare it independently (source: src/parser/rust/extract/g2.rs:30) —
+    // declare it independently (source: `emit_variants` in src/parser/spec/walkers/rust_types.rs) —
     // so a Variant is kept iff its parent Enum was kept. Scoped per-file
     // because `nodes` is one file's ExtractedNode list and parsers always
     // emit an Enum before its Variants within it.
