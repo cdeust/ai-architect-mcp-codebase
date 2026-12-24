@@ -273,13 +273,9 @@ jobs:
     name: Publish the security review
     needs: [budget, input, security-review]
     # Whatever the end of a session: what the others found is published, and the part without an answer is named. When
-    # the input could not be written, that there is no review is said. Skipped with the input alone.
-    if: >-
-      !cancelled()
-      && needs.input.result != 'skipped'
-      && (needs.input.result != 'success'
-      || needs.security-review.outputs.present == 'true'
-      || needs.input.outputs.refused == 'true')
+    # the input could not be written or was refused, that there is no review is said. Skipped with the input, and when a
+    # session says that the credential is not set. One that lost its machine before that says nothing: it failed.
+    if: "!cancelled() && needs.input.result != 'skipped' && needs.security-review.outputs.present != 'false'"
     runs-on: ubuntu-latest
     timeout-minutes: 60 # finds a hang: a second for each comment.
     permissions:

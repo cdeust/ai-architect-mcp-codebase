@@ -225,8 +225,10 @@ below say the rest, on real histories:
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
-- A review counts in the budget when every part handed its answer over, in one attempt or another. One that
-  misses a part spends nothing of it, and what its other parts found is given to the next review.
+- A review counts in the budget when the session of every part handed its answer over and ended well, in one
+  attempt or another. One that misses a part, or whose session failed once its answer was handed over, spends
+  nothing of it: there was no verdict, so the head can be reviewed again, and what was found is given to the next
+  review.
 
 ### Bounds
 
@@ -366,6 +368,14 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   each time. The model had one part and no session that fails, so it could play none of the first four.
   It has two now, and each session can fail, alone or with the last job. Its account of what was said to
   be lost was the last comment's alone, as in the code: it now holds every comment that was posted.
+- Found by the reviews of pull request 659 and by the independent review of the same change in
+  ai-architect-mcp-spec. A session handed its answer over, and a clean-up step of its job failed. GitHub
+  then calls the job a failure, so there was no verdict; the budget looked at the step alone, spent a round
+  and answered the next request for that head "head reviewed". It looks at the end of the job too. An answer
+  was kept 30 days and the result that holds it 90, so after 30 days the Blockers of such a session were not
+  given to the next review. The security review said nothing when a machine was lost before it had looked for
+  the credential. And no theorem said that the one candidate of a commit is found, which a rule that always
+  says no would have passed: it is proved (`one_alone_and_ready_is_found`).
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 
@@ -445,7 +455,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   they are on `main`. The first pull request after the merge shows it.
 - **An artifact is kept 90 days, the setting of this repository.** A review older than that is no
   longer found, nor is its result. The pull request is then read again whole, as a new one, and
-  its budget starts again.
+  its budget starts again. GitHub lists no artifact that expired: on 24 December 2026 cdeust/Cortex, which
+  had 2,500 runs between 1 August and 20 September, listed none from before 26 September. So an answer is kept
+  as long as the result.
 - That the facts are true is tested on scenarios, not proved: the tables take them as given.
 - **An image is named, and its content is not read by anybody.** It is known by its name, its
   first bytes and its mode. What follows the first bytes may be anything: a chunk of a PNG
