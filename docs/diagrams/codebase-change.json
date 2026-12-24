@@ -97,7 +97,7 @@
     "review": [
       { "name": "Request", "says": "The pull request asks for a review, and gives the reviewer nothing to run.", "jobs": { "claude-review-request.yml": ["request"] } },
       { "name": "Review", "says": "One session reads each part. A last job puts the answers together: approve or block.", "jobs": { "claude-review.yml": ["budget", "input", "review", "publish"] } },
-      { "name": "Security", "says": "A second review looks for security faults, once for each pull request. It gives advice and blocks nothing.", "jobs": { "claude-security-review.yml": ["budget", "input", "security-review", "publish"] } }
+      { "name": "Security", "says": "Another review looks for security faults, once for each pull request. It gives advice and blocks nothing.", "jobs": { "claude-security-review.yml": ["budget", "input", "security-review", "publish"] } }
     ],
     "merge": [
       { "name": "Resolver", "says": "Merges when the tests passed, the last review approves and no discussion opened by a member of the project is open.", "jobs": { "pipeline-after-merge.yml": ["pipeline"], "pipeline-post-merge.yml": ["resolve"] } },
@@ -258,7 +258,7 @@
       "colour": "provider",
       "shows": "review",
       "rows": [["How often", "A pull request of a person gets {reviews} reviews, and one more when a label asks for it. What is left goes to a new pull request."]],
-      "stops": "the first review finds a fault that must be fixed.",
+      "stops": "the last review of the change finds a fault that must be fixed.",
       "holds": [
         {
           "claim": "The whole change is read, however long it is: it is cut in parts of {part}.",
@@ -298,10 +298,13 @@
           ]
         },
         {
-          "claim": "Stops if the first review finds a fault that must be fixed.",
+          "claim": "Stops if the last review of the change finds a fault that must be fixed.",
           "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" },
           "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_block_holds_the_merge" },
-          "also": [{ "code": { "path": "scripts/ci_review_publish.py", "symbol": "def verdict_of" }, "test": { "path": "scripts/tests/test_ci_review_publish.py", "symbol": "def test_a_blocker_blocks_whatever_the_session_says" } }]
+          "also": [
+            { "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" }, "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_the_last_review_decides_and_no_older_one_stands_in_for_it" } },
+            { "code": { "path": "scripts/ci_review_publish.py", "symbol": "def verdict_of" }, "test": { "path": "scripts/tests/test_ci_review_publish.py", "symbol": "def test_a_blocker_blocks_whatever_the_session_says" } }
+          ]
         },
         {
           "claim": "The pull request asks for a review, and gives the reviewer nothing to run.",
@@ -320,7 +323,7 @@
           "test": { "path": "scripts/tests/test_ci_review_publish.py", "symbol": "def test_every_part_must_approve" }
         },
         {
-          "claim": "A second review looks for security faults, once for each pull request.",
+          "claim": "Another review looks for security faults, once for each pull request.",
           "code": { "path": "scripts/ci_review_runs.py", "symbol": "REVIEWS", "quotes": ["anthropics/claude-code-security-review).\n        \"cap\": 1,"] },
           "test": { "path": "scripts/tests/test_ci_review_budget.py", "symbol": "def test_the_security_review_runs_once" }
         },
