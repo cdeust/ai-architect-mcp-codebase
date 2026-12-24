@@ -23,7 +23,9 @@ after 30 days (REOPENED) or 50 attempts (RERUNS), then a person decides.
 Who is waited for: every run of this repository's own commits (main, a release tag), and those of a pull request that is
 open on that head, a fork's too. A review runs on main and names the head it reads: it is waited for while that head is
 the one of an open pull request. What a job writes is the word of the author of its branch: it starts something on main
-alone.
+alone. So is the name of a step: it says that a job was lost only in a run of this repository's own files, whose author
+may start the run again without this program. A person agrees to the runs of a stranger, one by one, and GitHub asks
+for no other agreement when a run starts again: there, only what GitHub itself says counts.
 
 GitHub takes one request for a run that has ended, for one job with those that depend on it, or for every failed one. So
 the jobs that start again start together when each other one passed, or is one of the jobs that wait for the others and
@@ -251,20 +253,26 @@ class Notes:
         return any((note.get("title"), note.get("message")) in UNREACHED for note in self.all())
 
 
-def lost(job: Record, notes: Notes) -> bool:
+def of_this(repo: str, run: Record) -> bool:
+    """True for a run of files that someone who may write in this repository wrote, and not of a fork's."""
+    return run.get("head_repository") == repo
+
+
+def lost(job: Record, notes: Notes, ours: bool) -> bool:
     """True when the failure of the job is that of its machine, or of a service that did not answer."""
     failed = job["failed"]
     fault = decide(
         "job_retry",
         "fault",
         has_failed_step=bool(failed),
+        of_this_repository=ours,
         first_asked=bool(failed) and asks(failed[0]),
         machine_lost=lambda: notes.begin(LOST),
     )
     return fault == "theirs"
 
 
-def kind_of(job: Record, notes: Notes) -> str:
+def kind_of(job: Record, notes: Notes, ours: bool) -> str:
     """What the table says one job of the last attempt came to."""
     return decide(
         "job_retry",
@@ -277,7 +285,7 @@ def kind_of(job: Record, notes: Notes) -> str:
         has_no_step=job["steps"] == 0,
         # A job that a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells.
         no_machine=lambda: notes.begin(NO_MACHINE),
-        was_lost=lambda: lost(job, notes),
+        was_lost=lambda: lost(job, notes, ours),
         says_unreached=notes.unreached,
     )
 
@@ -295,7 +303,8 @@ class Again(NamedTuple):
 def again_of(gh: Gh, repo: str, run: Record) -> Again:
     earlier = cache(lambda: jobs_of(gh, repo, run, "all") if run["run_attempt"] > 1 else [])
     found = jobs_of(gh, repo, run, "latest")
-    kinds = [(kind_of(job, Notes(lambda one: notes_of(gh, repo, one), job, earlier)), job) for job in found]
+    ours = of_this(repo, run)
+    kinds = [(kind_of(job, Notes(lambda one: notes_of(gh, repo, one), job, earlier), ours), job) for job in found]
     some = {kind for kind, _ in kinds}
     cause = decide(
         "job_retry",
@@ -316,8 +325,7 @@ def again_of(gh: Gh, repo: str, run: Record) -> Again:
 def of_main(repo: str, run: Record) -> bool:
     """True for a run of the files of the default branch. The branch of a run is a name: a pull request from the `main`
     of a fork has it too, and runs the files of its author."""
-    of_default = run.get("head_repository") == repo and run.get("head_branch") == MAIN
-    return of_default and run.get("event") != PULL_REQUEST
+    return of_this(repo, run) and run.get("head_branch") == MAIN and run.get("event") != PULL_REQUEST
 
 
 def head_of(run: Record) -> str | None:
@@ -346,7 +354,7 @@ def awaited(gh: Gh, repo: str, run: Record) -> bool:
         "run",
         of_pull_request=head is not None,
         on_open_pull=lambda: on_open_pull(gh, repo, head),
-        of_this_repository=run.get("head_repository") == repo,
+        of_this_repository=of_this(repo, run),
     )
     return interest == "awaited"
 

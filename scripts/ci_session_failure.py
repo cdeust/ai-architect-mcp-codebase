@@ -7,7 +7,7 @@ runs a session ends with this one program, and scripts/ci_job_retry.py reads the
 the model was what failed (ADR-0061).
 
 Taken from cdeust/architect-os .github/claude/failure.py. Only the standard library, and no module beside it: a job
-whose session may have changed the checkout gives it to Python from the commit of the run.
+whose session writes in its checkout keeps this text from before the session (claude.yml).
 
 Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkassistantmessage and the types of
 @anthropic-ai/claude-agent-sdk 0.3.326, sdk.d.ts: the error of an assistant message (l. 3889, its values l. 3972), the

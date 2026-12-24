@@ -14,8 +14,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 PROGRAM = SCRIPTS / "ci_session_failure.py"
+CLAUDE = SCRIPTS.parent / ".github/workflows/claude.yml"
 SECRET = "a key and the prompt"
 
 
@@ -32,15 +35,14 @@ def result(status=None, **changed):
     return {"type": "result", "subtype": "success", "is_error": True, "api_error_status": status, **changed}
 
 
-def written(trace, *command):
+def written(trace):
     """What the program writes of that trace, a text or messages; None when the action left no file."""
     with tempfile.TemporaryDirectory() as temp:
         if trace is not None:
             text = trace if isinstance(trace, str) else json.dumps(trace)
             Path(temp, "claude-execution-output.json").write_text(text, encoding="utf-8")
         done = subprocess.run(
-            command or [sys.executable, "-I", str(SCRIPTS / "ci_start.py"), str(PROGRAM)],
-            input=PROGRAM.read_text(encoding="utf-8"),
+            [sys.executable, "-I", str(SCRIPTS / "ci_start.py"), str(PROGRAM)],
             capture_output=True,
             text=True,
             check=True,
@@ -117,9 +119,52 @@ class AFailedSession(unittest.TestCase):
         out, err = written([said("invalid_request"), result(400, result=SECRET, errors=[SECRET])])
         self.assertEqual((out, err), notices("REQUEST", 400))
 
-    def test_it_runs_from_its_standard_input_with_no_file_of_its_own(self):
-        # As claude.yml starts it: the session changed the checkout, so the text comes from the commit of the run.
-        self.assertEqual(written([result(429)], sys.executable, "-I", "-"), notices("RATE_LIMIT", 429))
+    def test_a_session_that_writes_in_its_checkout_changes_nothing_of_the_program(self):
+        # claude.yml keeps the text before the session, and runs what it kept. In between, the session wrote one of its
+        # own at that place, and a module where the step runs.
+        steps = yaml.safe_load(CLAUDE.read_text(encoding="utf-8"))["jobs"]["claude"]["steps"]
+        at = next(index for index, step in enumerate(steps) if step.get("id") == "claude")
+        keep, say = steps[at - 1], steps[at + 1]
+        self.assertEqual((keep["id"], say["env"]), ("kept", {"PROGRAM": "${{ steps.kept.outputs.program }}"}))
+        with tempfile.TemporaryDirectory() as folder:
+            here, outputs = Path(folder), Path(folder, "outputs")
+            (here / "scripts").mkdir()
+            (here / "claude-execution-output.json").write_text(json.dumps([result(429)]), encoding="utf-8")
+            program = here / "scripts/ci_session_failure.py"
+            program.write_bytes(PROGRAM.read_bytes())
+
+            def run(step, **env):
+                env = {**os.environ, "GITHUB_OUTPUT": str(outputs), "RUNNER_TEMP": folder, **env}
+                command = ["bash", "-e", "-c", step["run"]]
+                done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, check=True)
+                return done.stdout, done.stderr
+
+            self.assertEqual(run(keep), ("", ""))
+            for path in (program, here / "json.py", here / "scripts/json.py"):
+                path.write_text("raise SystemExit('of the session')", encoding="utf-8")
+            name, _, kept = outputs.read_text(encoding="utf-8").rstrip("\n").partition("=")
+            self.assertEqual(name, "program")
+            self.assertEqual(run(say, PROGRAM=kept), notices("RATE_LIMIT", 429))
+
+    def test_each_error_that_the_sdk_names_has_its_word(self):
+        # The list of its type SDKAssistantMessageError, without `unknown`.
+        for error, category in {
+            "authentication_failed": "AUTH",
+            "oauth_org_not_allowed": "AUTH",
+            "cloud_credential_error": "AUTH",
+            "account_on_hold": "ACCOUNT",
+            "billing_error": "ACCOUNT",
+            "verification_required": "ACCOUNT",
+            "model_not_found": "MODEL",
+            "rate_limit": "RATE_LIMIT",
+            "overloaded": "PROVIDER",
+            "server_error": "PROVIDER",
+            "invalid_request": "REQUEST",
+            "max_output_tokens": "OUTPUT",
+            "unknown": "UNCLASSIFIED",
+        }.items():
+            with self.subTest(error):
+                self.assertEqual(written([said(error), result()]), notices(category))
 
 
 if __name__ == "__main__":

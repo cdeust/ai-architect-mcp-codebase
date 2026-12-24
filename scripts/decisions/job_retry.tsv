@@ -1,12 +1,20 @@
-fault	has_failed_step	first_asked	machine_lost	answer
-fault	0	0	0	own
-fault	0	0	1	theirs
-fault	0	1	0	own
-fault	0	1	1	theirs
-fault	1	0	0	own
-fault	1	0	1	own
-fault	1	1	0	theirs
-fault	1	1	1	theirs
+fault	has_failed_step	of_this_repository	first_asked	machine_lost	answer
+fault	0	0	0	0	own
+fault	0	0	0	1	theirs
+fault	0	0	1	0	own
+fault	0	0	1	1	theirs
+fault	0	1	0	0	own
+fault	0	1	0	1	theirs
+fault	0	1	1	0	own
+fault	0	1	1	1	theirs
+fault	1	0	0	0	own
+fault	1	0	0	1	own
+fault	1	0	1	0	own
+fault	1	0	1	1	own
+fault	1	1	0	0	own
+fault	1	1	0	1	own
+fault	1	1	1	0	theirs
+fault	1	1	1	1	theirs
 job	passed	failed	only_waited	cancelled	has_no_runner	has_no_step	no_machine	was_lost	says_unreached	answer
 job	0	0	0	0	0	0	0	0	0	broken
 job	0	0	0	0	0	0	0	0	1	broken

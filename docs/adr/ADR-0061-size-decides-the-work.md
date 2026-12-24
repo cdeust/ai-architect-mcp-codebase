@@ -218,11 +218,15 @@ pins to that of `Cargo.lock`.
      asks for something: a checkout, an artifact, a signature, the image of an action. Seven jobs ended so. The step that
      fails is a fact that GitHub gives, and the names come from the workflow files, so there is no list to keep. A step
      that judges the change and fails first makes the failure that of the change, whatever fails after it. The first loss
-     starts again at once; in a run that was started again already it waits.
+     starts again at once; in a run that was started again already it waits. In a run of a fork the names of the steps
+     are those that its author chose, and GitHub asks for no new agreement when a run starts again: there a job is lost
+     only when GitHub says so of its machine.
    - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
-     Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word: `scripts/ci_session_failure.py` reads it from the trace of a
-     session, and a program writes it when GitHub was silent (`scripts/ci_github.py`). A refusal, which a wait does not
-     change, writes none. The word counts on `main` alone, since a job of a pull request is what its author wrote.
+     Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word:
+     `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was silent
+     (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none. The word counts on `main` alone,
+     since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
+     programs there, so `claude.yml` keeps the text of this one from before the session, in the runner.
 
    A run that waits starts again once it has waited as long as it lasts already. The wait doubles, so a limit of any
    length is met without a number for it. A review runs on `main` and names a head: it is started again only while that

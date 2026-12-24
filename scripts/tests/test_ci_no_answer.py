@@ -43,12 +43,14 @@ class WhatGhSays(unittest.TestCase):
         self.assertEqual(github.SILENCE, f"::notice title={title}::{word}")
 
     def test_a_call_that_was_refused_is_told_from_one_without_an_answer(self):
-        for message, raised in (*((one, subprocess.CalledProcessError) for one in REFUSED), (SILENT[0], github.Unanswered)):
+        refused = [(one, subprocess.CalledProcessError) for one in REFUSED]
+        for message, raised in (*refused, (SILENT[0], github.Unanswered)):
             failed = subprocess.CalledProcessError(1, "gh", stderr=message)
             with self.subTest(message), mock.patch("subprocess.run", side_effect=failed), self.assertRaises(raised):
                 runs.gh_api(["repos/o/r"])
         late = subprocess.TimeoutExpired("gh", 60)
-        with mock.patch("subprocess.run", side_effect=late), self.assertRaisesRegex(github.Unanswered, "^gh was silent$"):
+        silent = self.assertRaisesRegex(github.Unanswered, "^gh was silent$")
+        with mock.patch("subprocess.run", side_effect=late), silent:
             runs.gh_api(["repos/o/r"])
 
 
@@ -80,7 +82,8 @@ class AProgramOfTheReviews(unittest.TestCase):
                     self.assertEqual(self.start(program, message, **env), (1, said))
 
     def test_so_does_what_posts_a_comment(self):
-        env = {"PATH": "/usr/bin", "GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": os.devnull}
+        env = {"PATH": "/usr/bin", "GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r"}
+        env["GITHUB_STEP_SUMMARY"] = os.devnull
         for message, said in ((SILENT[0], github.SILENCE + "\n"), (REFUSED[0], "")):
             failed, out = subprocess.CompletedProcess("gh", 1, "", message), io.StringIO()
             with (

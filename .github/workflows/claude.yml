@@ -44,6 +44,11 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           bwrap --version
+      # The session writes in this checkout, in the objects and the settings of Git too: a program read from there after
+      # it is no longer known. The runner keeps what a step gave it before.
+      - name: Keep the program that says why a session failed
+        id: kept
+        run: printf 'program=%s\n' "$(base64 --wrap=0 scripts/ci_session_failure.py)" >> "$GITHUB_OUTPUT"
       - id: claude
         uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # main of 2026-12-24, Claude Code 2.1.358; no release tag holds it yet
         env:
@@ -55,8 +60,9 @@ jobs:
             --permission-mode auto
             --model "claude-sonnet-5-6"
             --effort medium
-      # One fixed word in the public log, never the trace: job-retry.yml reads it (scripts/ci_session_failure.py). The
-      # session writes in this checkout and changes its branch, so the program is the one of the commit of this run.
+      # One fixed word in the public log, never the trace: job-retry.yml reads it (scripts/ci_session_failure.py).
       - name: Say why the session failed
         if: failure() && steps.claude.outcome == 'failure'
-        run: git show "$GITHUB_SHA:scripts/ci_session_failure.py" | python3 -I -
+        env:
+          PROGRAM: ${{ steps.kept.outputs.program }}
+        run: /usr/bin/base64 --decode <<< "$PROGRAM" | /usr/bin/python3 -I -

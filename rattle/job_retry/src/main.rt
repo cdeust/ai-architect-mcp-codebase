@@ -83,6 +83,9 @@ pub enum Fault {
 #[derive(Clone, Copy)]
 pub struct Stop {
     has_failed_step: bool,
+    /// The run is one of this repository's files: who writes there names the steps, and may start
+    /// the run again without this program. In a fork's, the names are those of a stranger.
+    of_this_repository: bool,
     /// The first of them only asks a service for something and says nothing of the commit: what
     /// fails after it may fail for it.
     first_asked: bool,
@@ -94,7 +97,11 @@ pub struct Stop {
 pub fn fault(it: Stop) -> Fault
     ensures { result ≡ specs.fault it }
 {
-    let theirs = if it.has_failed_step { it.first_asked } else { it.machine_lost };
+    let theirs = if it.has_failed_step {
+        it.of_this_repository && it.first_asked
+    } else {
+        it.machine_lost
+    };
     if theirs { Fault::Theirs } else { Fault::OfJob }
 }
 
@@ -305,7 +312,7 @@ struct FaultTable;
 impl Decision for FaultTable {
     ghost name = { specs.fault_section.name };
     ghost title = { specs.fault_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.fault_answer };
 
     #[total]
@@ -315,20 +322,21 @@ impl Decision for FaultTable {
 
     #[total]
     fn title() -> &'static str {
-        "has_failed_step\tfirst_asked\tmachine_lost\tanswer"
+        "has_failed_step\tof_this_repository\tfirst_asked\tmachine_lost\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         fault_name(fault(Stop {
             has_failed_step: cells[0],
-            first_asked: cells[1],
-            machine_lost: cells[2],
+            of_this_repository: cells[1],
+            first_asked: cells[2],
+            machine_lost: cells[3],
         }))
     }
 }
