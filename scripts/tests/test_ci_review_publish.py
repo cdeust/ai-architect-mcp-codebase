@@ -219,14 +219,18 @@ class VerdictTests(PublishCase):
         self.assertEqual(self.result["attempts"], [2], "another input was read before: its result stands")
 
     def test_an_input_that_was_not_written_is_said_and_gives_no_verdict(self):
-        why = "What the sessions were to read could not be written: no session read anything, and there is no review.\n"
+        why = (
+            "What the sessions were to read could not be written this time, so no session read anything: the log of the "
+            "job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n"
+        )
         for ended in ("failure", "cancelled", ""):
             with self.subTest(ended=ended):
                 text, _ = self.publish(
                     earlier=None, files=None, before=None, INPUT=ended, SESSIONS="skipped", PARTS="", INPUT_COMPLETE="",
                     INPUT_REFUSED="",
                 )
-                self.assertEqual((text, self.said, self.summary), (self.notice(why=why), {}, why))
+                said = f"### Claude review\n\n{why}\n[View job run](https://github.com/o/r/actions/runs/7)\n"
+                self.assertEqual((text, self.said, self.summary), (said, {}, why))
                 self.assertIsNone(self.result)
 
     def test_the_last_attempt_is_the_one_of_the_highest_number(self):

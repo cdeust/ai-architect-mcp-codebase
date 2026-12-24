@@ -221,7 +221,7 @@ def attempt(*, answered_now: bool, every_part: bool) -> str:
     `in part`: a part has no answer, so it is no review and nothing counts, but what the others found is in its result,
     which is read. `nothing`: it gave no answer.
 
-    answered_now  a session that ran in this attempt ended in success
+    answered_now  a session that ran in this attempt handed its answer over
     every_part    the session of every part did, in this attempt or in one before it
     """
     return _says("attempt", **locals())

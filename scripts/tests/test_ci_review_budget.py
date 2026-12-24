@@ -51,8 +51,8 @@ def run(run_id, head, branch=BRANCH, title="PR Review", file=FILE, **changes):
     return {**row, **changes}
 
 
-def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="PR Review", at="2026-12-02T00:00:00Z"):
-    steps = [{"name": "Checkout", "conclusion": "success"}, {"name": step, "conclusion": outcome}]
+def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="Hand the answer over", at="2026-12-02T00:00:00Z"):
+    steps = [{"name": "PR Review", "conclusion": "success"}, {"name": step, "conclusion": outcome}]
     return {"name": f"{name} ({part} of {count})", "run_attempt": attempt, "started_at": at, "steps": steps}
 
 
@@ -205,7 +205,7 @@ class BudgetTests(unittest.TestCase):
         file = "claude-security-review.yml"
         self.assertEqual(self.budget(FakeGitHub([pull()]), file)["skip"], "false")
         done = run(1, OLD, title="Claude security review", file=file)
-        jobs = {1: [session(name="Claude security review", step="Security review")]}
+        jobs = {1: [session(name="Claude security review", step="Hand the answer over")]}
         out = self.budget(FakeGitHub([pull(labels=[{"name": "claude-rereview"}])], [done], jobs), file)
         self.assertEqual((out["skip"], out["cap"]), ("true", 1))
 
@@ -310,12 +310,12 @@ class BudgetTests(unittest.TestCase):
                    "base_repo": "o/r", "author": "someone", "association": "OWNER", "labels": [], "number": 7, **change}
             with self.subTest(change), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
                 runs.pull_of(lambda args, row=row: json.dumps(row), "o/r", HEAD)
-        good = {"name": "Claude review (1 of 1)", "run_attempt": 1, "started_at": "2026-12-02T00:00:00Z", "ran": True}
-        for change in ({"run_attempt": None}, {"ran": None}, {"started_at": None}):
+        good = {"name": "Claude review (1 of 1)", "run_attempt": 1, "started_at": "2026-12-02T00:00:00Z", "answered": True}
+        for change in ({"run_attempt": None}, {"answered": None}, {"started_at": None}):
             answer = json.dumps({**good, **change})
             with self.subTest(change), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
                 runs.sessions(lambda args, answer=answer: answer, "o/r", FILE, {"id": 1})
-        waits = json.dumps({**good, "ran": False, "started_at": None})
+        waits = json.dumps({**good, "answered": False, "started_at": None})
         self.assertEqual(runs.sessions(lambda args: waits, "o/r", FILE, {"id": 1}), {1: [json.loads(waits)]})
 
     def test_a_failure_of_the_api_is_not_swallowed(self):

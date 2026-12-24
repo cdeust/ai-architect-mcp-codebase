@@ -35,14 +35,13 @@ Gh = Callable[[list[str]], str]
 # The default branch, whose files a `workflow_run` run takes and to which a reviewed pull request goes.
 MAIN = "main"
 EVENT = "workflow_run"
-# What each review writes, by the name of its workflow file: the first words of its title, the job and the step that
-# run the model, how many reviews a pull request may have, how many one of Dependabot, and the label that allows one
-# more. The tests pin the names against the workflows.
+# What each review writes, by the name of its workflow file: the first words of its title, the job that runs the model,
+# how many reviews a pull request may have, how many one of Dependabot, and the label that allows one more. The tests
+# pin the names against the workflows.
 REVIEWS: dict[str, Record] = {
     "claude-review.yml": {
         "title": "PR Review",
         "job": "Claude review",
-        "step": "PR Review",
         # source: owner decision 2026-11-04 after Cortex PR 856: 20 automatic Claude reviews, 22 comments saying
         # "nothing blocks merge", Codex converged in 3 (ADR-1119).
         "cap": 3,
@@ -54,13 +53,15 @@ REVIEWS: dict[str, Record] = {
     "claude-security-review.yml": {
         "title": "Claude security review",
         "job": "Claude security review",
-        "step": "Security review",
         # source: one review per pull request, as the upstream action does (anthropics/claude-code-security-review).
         "cap": 1,
         "dependabot_cap": 1,
         "label": None,
     },
 }
+# The step of that job by which the answer reaches the others. A session that ended before it has told nobody anything,
+# whatever its model had found.
+HANDS_OVER = "Hand the answer over"
 # Who the repository trusts to start a model call by opening a pull request: the relation GitHub computes between the
 # author and the repository, which no text of the pull request writes. Any other value starts no review.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
@@ -213,23 +214,22 @@ def of_job(file: str) -> str:
 
 
 def sessions(gh: Gh, repo: str, file: str, run: Record) -> dict[int, list[Record]]:
-    """The sessions that each attempt of this run lists, one for each part of the pull request: whether the model step
-    ended in success (`ran`), and when the session started.
+    """The sessions that each attempt of this run lists, one for each part of the pull request: whether it handed its
+    answer over (`answered`), and when it started.
 
-    `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
-    attempt of the same run did. An attempt lists the jobs it did not run again too, with the times of the attempt that
-    did.
+    `filter=all` gives the jobs of every attempt: an answer given in a first attempt is given, whatever a later attempt
+    of the same run did. An attempt lists the jobs it did not run again too, with the times of the attempt that did.
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run; run 51194495549 of
     cdeust/architect-os, whose three attempts list twenty jobs each.
     """
-    success = f'any(.steps[]?; .name == "{REVIEWS[file]["step"]}" and .conclusion == "success")'
-    jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, ran: {success}}}"
+    success = f'any(.steps[]?; .name == "{HANDS_OVER}" and .conclusion == "success")'
+    jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, answered: {success}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
     listed: dict[int, list[Record]] = {}
     for job in rows(text):
-        if type(job.get("run_attempt")) is not int or type(job.get("ran")) is not bool:
+        if type(job.get("run_attempt")) is not int or type(job.get("answered")) is not bool:
             raise RunsError("protocol")
-        if job["ran"] and not isinstance(job.get("started_at"), str):
+        if job["answered"] and not isinstance(job.get("started_at"), str):
             raise RunsError("protocol")
         listed.setdefault(job["run_attempt"], []).append(job)
     return dict(sorted(listed.items()))

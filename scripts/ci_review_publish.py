@@ -64,7 +64,10 @@ NO_ANSWER = (
     "again. The job summary says why.\n"
 )
 FAILED = "A session failed the last time it was started: this review approves nothing.\n"
-NO_INPUT = "What the sessions were to read could not be written: no session read anything, and there is no review.\n"
+NO_INPUT = (
+    "What the sessions were to read could not be written this time, so no session read anything: the log of the job that "
+    "writes it says why. When the pull request has a newer commit, that one has a review of its own.\n"
+)
 # No model ran, and nothing of the pull request is quoted.
 REFUSED_INPUT = (
     "review input refused: the pull request carries terminal control bytes; strip them; no review was made.\n"
@@ -220,8 +223,9 @@ def unknown(env) -> str:
     return (
         f"\nThe result of an earlier review cannot be read ({links}): the Blockers it left open are not known, so "
         "this review read the whole pull request again, and blocks.\n\nTo go on, run the last job of that run "
-        "(`Claude review verdict of the diff from …`) again, which gives its result, then all the jobs of this run. Or "
-        "ask for one more review with the label `claude-rereview`: it starts from this one.\n"
+        "(`Claude review verdict of the diff from …`) again, which gives its result when GitHub still has its answers, "
+        "then all the jobs of this run. Or ask for one more review with the label `claude-rereview`: it starts from "
+        "this one.\n"
     )
 
 
@@ -293,7 +297,8 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     part which did answer has found. The result is not `complete`: the next review reads all the parts again."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
     before = reviews_before(env)
-    carried = decisions.loss_carried(results_known=not before["lost"], loss_said=posted and review is not None and not failed(env))
+    said = posted and review is not None and not failed(env)
+    carried = decisions.loss_carried(results_known=not before["lost"], loss_said=said)
     still = review["blockers"] + review["before"] + review["open"] if review else found_beside(env) + earlier_of(env)
     return {
         "attempts": attempts_of(env),
@@ -313,9 +318,14 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
 def notice(why: str, env) -> tuple[str, str]:
     """What is said of a review that does not have the answer of every session: why, the Blockers that the answers
     name, which the next review is given too, and where to start the sessions again."""
-    named, run_url = listed("Blockers that the answers name", found_beside(env), 1), env.get("RUN_URL", "")
-    again = f"\nStarted again, [this run]({run_url}) gives the whole review.\n"
-    return TITLE + why + named, again if shared.RUN_URL.fullmatch(run_url) else ""
+    named = listed("Blockers that the answers name", found_beside(env), 1)
+    return TITLE + why + named, linked("Started again, [this run]({}) gives the whole review.", env)
+
+
+def linked(text: str, env) -> str:
+    """The last line of a comment, with the link of the run; nothing when that is not what the workflow writes."""
+    run_url = env.get("RUN_URL", "")
+    return f"\n{text.format(run_url)}\n" if shared.RUN_URL.fullmatch(run_url) else ""
 
 
 def tell(env, **outputs: str) -> None:
@@ -354,7 +364,7 @@ def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
 def publish(env) -> int:
     if env.get("INPUT") != "success":
         shared.summary(NO_INPUT.rstrip())
-        return shared.post(*shared.comments(*notice(NO_INPUT, env)))
+        return shared.post(TITLE + NO_INPUT + linked("[View job run]({})", env))
     review, text, last = answered(env)
     if keep(review, env, posted=False):  # before anything that can fail
         tell(env, result=env["RESULT"])

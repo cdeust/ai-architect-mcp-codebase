@@ -114,30 +114,30 @@ def reviews_in(rows: list[dict[str, int]]) -> set[Review]:
     return {Review(one["run"], one["attempt"]) for one in rows}
 
 
-def results_of(gh: Gh, repo: str, reviews: dict[Review, str]) -> dict[Review, dict[str, Any]]:
-    """The result of each review that can be read, but for one that another result answers for, which nobody asks for.
-    It is the last one that names its attempt: a session run again, or the last job alone, answers with what the
-    attempts before found in the same input. One that had another input does not name it."""
+def results_of(gh: Gh, repo: str, reviews: dict[Review, str]) -> dict[Review, list[dict[str, Any]]]:
+    """The results of each review that can be read, the last one first, but for one that another result answers for,
+    which nobody asks for. They are those that name its attempt: a session run again, or the last job alone, answers
+    with what the attempts before found in the same input. One that had another input does not name it."""
     found, taken = {}, set()
     kept = cache(lambda run: earlier_module.kept(gh, repo, run))
     read = cache(lambda artifact, head: earlier_module.read(gh, repo, artifact, head))
     for review, head in reviews.items():
         if review in taken:
             continue
-        for _, artifact in sorted(kept(review.run).items(), reverse=True):
-            result = read(artifact, head)
-            if result is not None and review.attempt in result["attempts"]:
-                found[review] = result
-                taken |= reviews_in(result["taken"])
-                break
+        results = [read(artifact, head) for _, artifact in sorted(kept(review.run).items(), reverse=True)]
+        if named := [one for one in results if one is not None and review.attempt in one["attempts"]]:
+            found[review] = named
+            taken |= reviews_in(named[0]["taken"])
     return found
 
 
 def gathered(gh: Gh, repo: str, reviews: dict[Review, str]) -> Before:
-    """What these reviews left, from the results they kept."""
-    results = results_of(gh, repo, reviews)
+    """What these reviews left, from the results they kept: the last one of each says what was found, and each says
+    which losses its own comment told of."""
+    kept = results_of(gh, repo, reviews)
+    results = {review: named[0] for review, named in kept.items()}
     taken = {one for result in results.values() for one in reviews_in(result["taken"])}
-    told = {one for result in results.values() for one in reviews_in(result["told"])}
+    told = {one for named in kept.values() for result in named for one in reviews_in(result["told"])}
     says = {
         review: decisions.standing(taken_up=review in taken, readable=review in results, loss_told=review in told)
         for review in reviews

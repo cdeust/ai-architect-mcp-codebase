@@ -54,7 +54,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    needed, and ends with the step `Verdict approve` or `Verdict block`. It runs whatever became of
    the jobs before it. When a session failed, got no machine or was cancelled, there is no verdict:
    the comment names the parts without an answer and the Blockers of the others, and the next review
-   is given those. When the input could not be written, the comment says that there is no review.
+   is given those. When the input could not be written, the comment says that no session read
+   anything this time, and that a newer commit has a review of its own.
    GitHub tells this job how the others ended the last time they were started. A session
    that is started again and fails hands nothing over, and its approval of the attempt before does
    not count. The programs of the reviews are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
@@ -113,12 +114,15 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 13. **A result names the reviews it answers for, and no order of time stands in for that.** A
    run can be started again at any time, whole or one session of it. It then answers last, and
    still for the input it had. So a review is one attempt of one run, and each attempt keeps its
-   own result. A result names the attempts whose answers it holds (`attempts`): its own, and each one
+   own result. An attempt has answered when a session of it handed its answer over: what a model
+   found and no other job received was said to nobody, so nothing is lost with it, and its session
+   failed. A result names the attempts whose answers it holds (`attempts`): its own, and each one
    before it that answered the same input. The result of a review is the last one that names its
    attempt. So the last job, started again alone or with one session, gives a lost result back, and
    an attempt that had another input speaks for no other. A result also names the reviews its input
-   came from (`taken`), and those it said to be lost (`told`). The next review is given the Blockers
-   of every result that no other one names, and its own result names them all. A Blocker leaves
+   came from (`taken`), and those that its comment said to be lost (`told`). Each result of a
+   review keeps its own account of that: a comment that was posted stays posted, whatever the
+   attempt after it could say. The next review is given the Blockers of every result that no other one names, and its own result names them all. A Blocker leaves
    the list only when a session that was given it says why it is settled. The resolver asks the
    same of the merge: a review that ended after the last budget had listed the others is known
    to no review, so it must approve too. When such a review read an older head, its end wakes
@@ -211,7 +215,7 @@ below say the rest, on real histories:
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
-- A review counts in the budget when every part ran the model, in one attempt or another. One that
+- A review counts in the budget when every part handed its answer over, in one attempt or another. One that
   misses a part spends nothing of it, and what its other parts found is given to the next review.
 
 ### Bounds
@@ -342,9 +346,16 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   last job alone, they gave a result that was not read as that of the first attempt, and the next
   review blocked for a loss that was none. Inside one run, an order of time still said what a result
   answers for: it now names the attempts whose answers it holds. The comment named one part without an
-  answer and not the others, and said nothing when the input could not be written. The model had one
-  part and no session that fails, so it could play none of them. It has two now, and each session can
-  fail, alone or with the last job.
+  answer and not the others, and said nothing when the input could not be written. One session was
+  started again, its model ended well and the upload of its answer failed: the budget counted an attempt
+  that answered, the last job named it in its result, and the loss was in no comment. The budget now
+  looks at the step that hands the answer over, not at the one that ran the model. A comment said which
+  earlier review was lost, and the attempt after it said nothing: only the last result was asked, so the
+  next review blocked for the same loss once more. And when the head had moved while the input was
+  written, the comment promised a whole review to who would start the run again, which that run refuses
+  each time. The model had one part and no session that fails, so it could play none of the first four.
+  It has two now, and each session can fail, alone or with the last job. Its account of what was said to
+  be lost was the last comment's alone, as in the code: it now holds every comment that was posted.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 

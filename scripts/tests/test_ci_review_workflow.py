@@ -91,7 +91,7 @@ class OriginTests(ReviewCase):
 class NamesTests(ReviewCase):
     """The names the scripts look for are those the workflows write."""
 
-    def test_the_title_the_job_and_the_step_of_each_review(self):
+    def test_the_title_the_job_and_the_step_that_hands_the_answer_over_of_each_review(self):
         runs = ci_review_runs
         for file, _, workflow, model, name, *_ in self.each():
             said = runs.REVIEWS[file]
@@ -99,7 +99,8 @@ class NamesTests(ReviewCase):
             self.assertEqual(runs.bound_to(file, title), ("feat/x", "a" * 40))
             job = workflow["jobs"][model]
             self.assertEqual(job["name"], said["job"] + " (${{ matrix.part }} of ${{ strategy.job-total }})")
-            self.assertEqual((said["step"], step(job, name)["uses"].split("@")[0]), (name, "anthropics/claude-code-action"))
+            self.assertEqual(step(job, name)["uses"].split("@")[0], "anthropics/claude-code-action")
+            self.assertEqual(step(job, runs.HANDS_OVER)["uses"].split("@")[0], "actions/upload-artifact")
 
     def test_the_budget_counts_the_file_it_runs_in(self):
         for file, _, workflow, *_ in self.each():

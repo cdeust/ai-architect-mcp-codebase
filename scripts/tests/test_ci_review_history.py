@@ -62,7 +62,7 @@ class History:
     def lost(self, late):
         """The reviews without a result of which no comment says so. One that was posted `late`, after another review was
         given its result, may not be read again: the loss is then said once more."""
-        told = [one for one in self.made.values() if one["readable"] and one["posted"] and (late or not one["late"])]
+        told = [one for one in self.made.values() if one["readable"] and (one["posted"] or (late and one["late"]))]
         return set(self.made) - self.readable() - set().union(*(one["missing"] for one in told))
 
     def whole(self):
@@ -178,7 +178,7 @@ class HistoryCase(unittest.TestCase):
         # The result is that of each review of this input. One that was taken up already may not be read again.
         for review in its["reviews"]:
             made, late = history.made[review], review in history.answered_for()
-            made |= {"posted": made["posted"] or posted, "late": True} if late else {**says, "posted": posted}
+            made |= {"late": made["late"] or posted} if late else {**says, "posted": made["posted"] or posted}
             made["readable"] = True
         return history
 
@@ -235,7 +235,7 @@ class StartedAgainTests(fixture.InputCase):
         out = ns.budget(github.FakeGitHub([pull], runs, jobs), ns.Asked("o/r", github.FILE, head, 99, 1))
         gh = fixture.FakeGh(self.origin, self.start, head)
         gh.kept = kept
-        self.lost = self.write(gh, head, REVIEWS=out["reviews"]).last.before.lost
+        self.last = self.write(gh, head, REVIEWS=out["reviews"]).last
         return [one["title"] for one in json.loads(self.text("parts/1.json"))]
 
     def test_a_blocker_stays_open_whatever_run_answers_last(self):
@@ -258,6 +258,11 @@ class StartedAgainTests(fixture.InputCase):
         self.assertEqual(self.earlier(jobs, {1: result(), (1, 2): result(**both), 2: second}, head), ["of run 2"])
         found = self.earlier(jobs, {1: result(), (1, 2): result(again, **both), 2: second}, head)
         self.assertEqual(sorted(found), [again["title"], "of run 2"])
+        # That session again, whose model answers and whose answer never leaves its machine: it told nobody anything, so
+        # nothing is lost, and the review starts from the first attempt.
+        unheard = github.session(attempt=2, at="2026-12-02T03:00:00Z", outcome="failure")
+        found = self.earlier({1: [jobs[1][0], unheard]}, {1: result(), (1, 2): result(**both)}, head)
+        self.assertEqual((found, self.last.before.lost, self.last.why), ([], [], ""))
         # The first attempt found one. The second had another input, so its result does not speak for the first.
         first = {1: result(again), (1, 2): result()}
         self.assertEqual(self.earlier({1: jobs[1]}, first, head), [again["title"]])
@@ -278,7 +283,7 @@ class StartedAgainTests(fixture.InputCase):
                     self.ns, self.origin, self.start, self.reviewed, blocker, complete=complete, attempts=[1, 2]
                 )
                 self.assertEqual(self.earlier({1: [*first, *second]}, {(1, 2): left}, head), ["of part 1"])
-                self.assertEqual(self.lost, [])
+                self.assertEqual(self.last.before.lost, [])
 
 
 if __name__ == "__main__":
