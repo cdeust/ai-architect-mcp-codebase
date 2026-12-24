@@ -7,11 +7,11 @@
 // an unqualified call names a method only of the caller's own class or of one
 // of its bases. Every other member call stays open as `no_receiver_type`.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 fn index_and_resolve(files: &[(&str, &str)]) -> (GraphStore, common::TestTempDir) {
     let tmp = tempfile::Builder::new()
@@ -50,7 +50,7 @@ fn sites_of(store: &GraphStore, caller: &str) -> Vec<Site> {
              RETURN cs.id, cs.callee_name, f.id, cs.unresolved_reason, cs.unresolved_detail"
         );
         for r in store.execute_query(&q).expect("query sites").rows {
-            let bound = !r[2].starts_with("Null(");
+            let bound = !r[2].is_empty();
             let existing = sites.iter().position(|(id, _)| *id == r[0]);
             match existing {
                 Some(i) if bound => sites[i].1.target = r[2].clone(),

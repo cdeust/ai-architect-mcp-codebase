@@ -395,7 +395,7 @@ fn resolve_graph_adds_no_cross_repo_fields_without_siblings() {
     let (_guard, graph) = build_fixture("nobridge");
     let out = run_resolve_graph(&json!({"graph_path": graph.to_str().unwrap()}));
     assert!(out.get("cross_repo_resolvable").is_none(), "{out}");
-    assert!(out.get("cross_repo_sample").is_none(), "{out}");
+    assert!(out.get("cross_repo_definitions").is_none(), "{out}");
     assert!(out.get("sibling_graphs_skipped").is_none(), "{out}");
 }
 
@@ -498,12 +498,10 @@ fn the_relationship_table_list_is_well_formed() {
 
 #[test]
 fn every_triple_builds_a_query_the_store_accepts() {
-    // This list is mirrored by hand from graph_store's private REL_TABLES, and
-    // `collect_edge_rows` swallows query errors by design (`if let Ok`). So a
-    // row naming a table or label that does not exist costs nothing at
-    // runtime and silently drops that entire edge class from get_symbol's
-    // answer — the failure mode where the tool looks healthy and under-reports.
-    // Executing each triple's own query is the only way to catch it.
+    // This list is mirrored by hand from graph_store's private REL_TABLES. A
+    // row naming a table that does not exist reads as a table of an older
+    // graph, without rows: get_symbol would leave that entire edge class out
+    // of its answer. Executing each triple's own query is the way to catch it.
     let (_guard, graph) = build_fixture("triples");
     let store = graph_store::GraphStore::open_or_create(&graph).expect("open fixture");
 
@@ -597,3 +595,6 @@ fn a_store_that_cannot_be_opened_still_reports_freshness() {
         "the receipt must carry the real verdict, not a placeholder: {receipt}"
     );
 }
+
+#[path = "symbol_handlers_pages_tests.rs"]
+mod pages;

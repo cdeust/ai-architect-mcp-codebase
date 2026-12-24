@@ -80,17 +80,17 @@ impl GraphStore {
     }
 
     /// True when the graph carries the current callable columns and marker.
-    /// Read-only; a failed check counts as absent.
-    pub fn has_body_kind(&self) -> bool {
-        self.body_kind_columns_present().unwrap_or(false)
-            && self.is_unsafe_columns_present().unwrap_or(false)
-            && self.body_kind_marker().ok().flatten() == Some(BODY_KIND_FORM)
+    /// Read-only.
+    pub fn has_body_kind(&self) -> Result<bool, String> {
+        Ok(self.body_kind_columns_present()?
+            && self.is_unsafe_columns_present()?
+            && self.body_kind_marker()? == Some(BODY_KIND_FORM))
     }
 
     /// Refuses an incremental write on a graph whose unchanged files would keep
     /// a stale `''`. Only a full reparse fills the columns.
     pub fn require_body_kind_metadata(&self) -> Result<(), String> {
-        if self.has_body_kind() {
+        if self.has_body_kind()? {
             Ok(())
         } else {
             Err(format!(
@@ -101,10 +101,10 @@ impl GraphStore {
 
     /// The callables that are not plain definitions visible from every file.
     /// Empty on a graph written before the columns (no error).
-    pub fn callable_facts(&self) -> CallableFacts {
+    pub fn callable_facts(&self) -> Result<CallableFacts, String> {
         let mut facts = CallableFacts::default();
-        if !self.body_kind_columns_present().unwrap_or(false) {
-            return facts;
+        if !self.body_kind_columns_present()? {
+            return Ok(facts);
         }
         for label in ["Function", "Method"] {
             let q = format!(
@@ -113,12 +113,10 @@ impl GraphStore {
                 cypher_str(BODY_KIND_BODY),
                 cypher_str(LINKAGE_INTERNAL)
             );
-            let rows = self.execute_query(&q).map(|r| r.rows).unwrap_or_default();
-            rows.iter()
-                .filter(|r| r.len() == 3)
-                .for_each(|r| facts.absorb(r));
+            let rows = self.execute_query(&q)?.rows;
+            rows.iter().for_each(|r| facts.absorb(r));
         }
-        facts
+        Ok(facts)
     }
 }
 

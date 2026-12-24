@@ -17,7 +17,7 @@ SDK). The layer rules and coding standards are in
 ```
 transport (stdio, JSON-RPC framing)
       ↓
-main.rs  (request dispatch, tool registry, profile filter)
+server.rs  (request dispatch, tool registry, profile filter)
       ↓
 handlers  (one module per tool group: analyze, indexing, query, symbol,
            search/context, process/impact, history, prd, verification)

@@ -102,31 +102,40 @@ pub(super) fn existing_directory_ids(store: &GraphStore) -> Result<HashSet<PathB
         .collect())
 }
 
-/// Deletes Directory nodes left with no children (no `Contains_Dir_File` and no
-/// `Contains_Dir_Dir` out-edges) after a purge, to a fixpoint — deleting a leaf
-/// directory can orphan its parent. A Directory's only out-edges are the two
-/// containment kinds, so "zero out-edges" is exactly "childless". Bounded by
-/// `MAX_DEPTH` iterations (the walker's own directory-depth cap), so a
-/// pathological tree cannot loop unbounded.
+/// Deletes the Directory nodes that hold no file, at any depth: a full index
+/// creates none. The directories to keep are those with a file of their own and
+/// their ancestors, found in memory from the containment edges, so the cost
+/// follows the number of directories, however deep they are.
 pub(super) fn prune_orphan_directories(store: &GraphStore) -> Result<(), String> {
-    for _ in 0..super::super::MAX_DEPTH {
-        let orphans = store.execute_query(
-            "MATCH (d:Directory) OPTIONAL MATCH (d)-[e]->() \
-             WITH d, count(e) AS c WHERE c = 0 RETURN d.id",
-        )?;
-        if orphans.rows.is_empty() {
-            return Ok(());
-        }
-        for row in orphans.rows {
-            if let Some(id) = row.into_iter().next() {
-                let cypher = format!(
-                    "MATCH (d:Directory) WHERE d.id = {} DETACH DELETE d",
-                    cypher_str(&id)
-                );
-                store.execute_query(&cypher)?;
-            }
+    let column = |query: &str| -> Result<Vec<String>, String> {
+        let rows = store.execute_query(query)?.rows;
+        Ok(rows.into_iter().flatten().collect())
+    };
+    let parents = store.execute_query(
+        "MATCH (p:Directory)-[:Contains_Dir_Dir]->(d:Directory) RETURN d.id, p.id",
+    )?;
+    let parent_of: HashMap<String, String> = parents
+        .rows
+        .into_iter()
+        .filter_map(|row| <[String; 2]>::try_from(row).ok())
+        .map(|[dir, parent]| (dir, parent))
+        .collect();
+    let mut kept: HashSet<String> = HashSet::new();
+    for dir in column("MATCH (d:Directory)-[:Contains_Dir_File]->(:File) RETURN DISTINCT d.id")? {
+        let mut next = Some(&dir);
+        while let Some(dir) = next.filter(|dir| kept.insert((*dir).clone())) {
+            next = parent_of.get(dir);
         }
     }
+    let mut orphans = column("MATCH (d:Directory) RETURN d.id")?;
+    orphans.retain(|dir| !kept.contains(dir));
+    if orphans.is_empty() {
+        return Ok(());
+    }
+    store.query_prepared_params(
+        "MATCH (d:Directory) WHERE d.id IN $orphans DETACH DELETE d",
+        vec![("orphans", crate::graph_store::strings(&orphans))],
+    )?;
     Ok(())
 }
 

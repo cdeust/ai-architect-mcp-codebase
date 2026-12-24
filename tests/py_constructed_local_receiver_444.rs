@@ -6,12 +6,12 @@
 // Every fixture has two classes that own `run`, so an edge into one of them
 // can only come from the receiver's type, never from a name-only match.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Writes `files` under a fresh tempdir's `src/`, indexes and resolves it.
 fn index_and_resolve(

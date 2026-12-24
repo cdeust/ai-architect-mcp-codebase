@@ -1,0 +1,323 @@
+//! How long the server waits for a language server, and what it says of the wait.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to: a server that says that it is not ready is never reported as ready, and one that stopped to
+//! answer costs two requests, whatever the number of call sites. `main` is proved to write
+//! `specs.table` and nothing else. `src/decisions/language_server.tsv` is that output:
+//! `src/lsp_client/readiness.rs`, `src/lsp_resolver/pass.rs` and
+//! `src/analyze_handlers/lsp_coverage.rs` read each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What ends the wait, if the server says no more. The time without progress ends it in any case.
+#[derive(Clone, Copy)]
+pub enum Until {
+    /// The time that the caller gives to a server without progress.
+    Standstill,
+    /// The short time in which a server that reports its work begins to.
+    Onset,
+    /// The short time in which another work begins after the last one.
+    Quiet,
+}
+
+/// Why the wait ended.
+#[derive(Clone, Copy)]
+pub enum Outcome {
+    Ready,
+    /// It reports no work.
+    Silent,
+    /// All the work that it began is done.
+    Ended,
+    /// It was not ready.
+    Expired,
+}
+
+/// What becomes of the call sites that are left.
+#[derive(Clone, Copy)]
+pub enum Next {
+    Ask,
+    /// The server is gone.
+    Leave,
+}
+
+#[derive(Clone, Copy)]
+pub enum Merge {
+    Merged,
+    Nothing,
+}
+
+/// What the server said of its loading so far.
+#[derive(Clone, Copy)]
+pub struct Loading {
+    /// It sends its state, and has not said that it is ready.
+    says_its_state: bool,
+    /// It began a work.
+    some_work: bool,
+    some_work_is_open: bool,
+}
+
+#[total]
+pub fn wait(it: Loading) -> Until
+    ensures { result ≡ specs.wait it }
+{
+    if it.says_its_state || it.some_work && it.some_work_is_open {
+        return Until::Standstill;
+    }
+    if it.some_work { Until::Quiet } else { Until::Onset }
+}
+
+/// The wait is over.
+#[derive(Clone, Copy)]
+pub struct Ending {
+    /// The server said so.
+    is_ready: bool,
+    says_its_state: bool,
+    some_work: bool,
+    some_work_is_open: bool,
+}
+
+#[total]
+pub fn end(it: Ending) -> Outcome
+    ensures { result ≡ specs.end it }
+{
+    if it.is_ready {
+        return Outcome::Ready;
+    }
+    if it.says_its_state {
+        return Outcome::Expired;
+    }
+    if !it.some_work {
+        return Outcome::Silent;
+    }
+    if it.some_work_is_open { Outcome::Expired } else { Outcome::Ended }
+}
+
+/// The last two requests.
+#[derive(Clone, Copy)]
+pub struct Requests {
+    last_expired: bool,
+    one_before_expired: bool,
+}
+
+#[total]
+pub fn next(it: Requests) -> Next
+    ensures { result ≡ specs.next it }
+{
+    if it.last_expired && it.one_before_expired { Next::Leave } else { Next::Ask }
+}
+
+/// What the server said of the files that no build target has.
+#[derive(Clone, Copy)]
+pub struct Links {
+    /// It has a file in no crate.
+    some_unlinked: bool,
+    /// It has one that cargo puts in no target.
+    some_linked_anyway: bool,
+}
+
+#[total]
+pub fn report(it: Links) -> Merge
+    ensures { result ≡ specs.report it }
+{
+    if it.some_unlinked || it.some_linked_anyway {
+        Merge::Merged
+    } else {
+        Merge::Nothing
+    }
+}
+
+#[total]
+fn until_name(it: Until) -> &'static str
+    ensures { result.now ≡ specs.until_name it }
+{
+    match it {
+        Until::Standstill => "standstill",
+        Until::Onset => "onset",
+        Until::Quiet => "quiet",
+    }
+}
+
+#[total]
+fn outcome_name(it: Outcome) -> &'static str
+    ensures { result.now ≡ specs.outcome_name it }
+{
+    match it {
+        Outcome::Ready => "server_reported_quiescent",
+        Outcome::Silent => "no_progress_reported",
+        Outcome::Ended => "all_progress_ended",
+        Outcome::Expired => "deadline_expired",
+    }
+}
+
+#[total]
+fn next_name(it: Next) -> &'static str
+    ensures { result.now ≡ specs.next_name it }
+{
+    match it {
+        Next::Ask => "ask",
+        Next::Leave => "leave",
+    }
+}
+
+#[total]
+fn merge_name(it: Merge) -> &'static str
+    ensures { result.now ≡ specs.merge_name it }
+{
+    match it {
+        Merge::Merged => "merged",
+        Merge::Nothing => "nothing_to_merge",
+    }
+}
+
+struct WaitTable;
+
+impl Decision for WaitTable {
+    ghost name = { specs.wait_section.name };
+    ghost title = { specs.wait_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.wait_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "wait\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "says_its_state\tsome_work\tsome_work_is_open\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        until_name(wait(Loading {
+            says_its_state: cells[0],
+            some_work: cells[1],
+            some_work_is_open: cells[2],
+        }))
+    }
+}
+
+struct EndTable;
+
+impl Decision for EndTable {
+    ghost name = { specs.end_section.name };
+    ghost title = { specs.end_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.end_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "end\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_ready\tsays_its_state\tsome_work\tsome_work_is_open\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        outcome_name(end(Ending {
+            is_ready: cells[0],
+            says_its_state: cells[1],
+            some_work: cells[2],
+            some_work_is_open: cells[3],
+        }))
+    }
+}
+
+struct NextTable;
+
+impl Decision for NextTable {
+    ghost name = { specs.next_section.name };
+    ghost title = { specs.next_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.next_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "next\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "last_expired\tone_before_expired\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        next_name(next(Requests {
+            last_expired: cells[0],
+            one_before_expired: cells[1],
+        }))
+    }
+}
+
+struct ReportTable;
+
+impl Decision for ReportTable {
+    ghost name = { specs.report_section.name };
+    ghost title = { specs.report_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.report_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "report\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_unlinked\tsome_linked_anyway\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        merge_name(report(Links {
+            some_unlinked: cells[0],
+            some_linked_anyway: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<WaitTable>(&mut text);
+    push_table::<EndTable>(&mut text);
+    push_table::<NextTable>(&mut text);
+    push_table::<ReportTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

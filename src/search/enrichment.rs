@@ -7,9 +7,7 @@
 // score boosts read. They live together because they are one question —
 // "what does the graph say about this hit?" — asked once per result.
 
-use crate::graph_store::{
-    community_of, label_declares_column, process_names, GraphStore, SymbolMatch,
-};
+use crate::graph_store::{label_declares_column, GraphStore};
 use std::collections::HashMap;
 
 /// Corpus-wide inputs to the score boosts, loaded ONCE per search rather than
@@ -20,11 +18,11 @@ pub(super) struct RankBoosts {
 }
 
 impl RankBoosts {
-    pub(super) fn load(store: &GraphStore) -> Self {
-        RankBoosts {
-            community_sizes: load_community_sizes(store),
-            process_counts: load_process_counts(store),
-        }
+    pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
+        Ok(RankBoosts {
+            community_sizes: load_community_sizes(store)?,
+            process_counts: load_process_counts(store)?,
+        })
     }
 }
 
@@ -145,26 +143,24 @@ pub(super) fn parse_opt_u64(s: &str) -> Option<u64> {
     s.parse::<u64>().ok()
 }
 
-pub(super) fn load_community_sizes(store: &GraphStore) -> HashMap<String, u64> {
+pub(crate) fn load_community_sizes(store: &GraphStore) -> Result<HashMap<String, u64>, String> {
     let mut sizes = HashMap::new();
     let cypher = "MATCH (c:Community) RETURN c.id, c.member_count";
-    if let Ok(qr) = store.execute_query(cypher) {
-        for row in &qr.rows {
-            // Same rule, third shape: an empty id keys nothing. Unreachable in
-            // practice now that `lookup_community` never returns one, but a
-            // dead "" entry in a boost table is the kind of inconsistency this
-            // sweep exists to remove.
-            if row.len() >= 2 && !row[0].is_empty() {
-                if let Ok(count) = row[1].parse::<u64>() {
-                    sizes.insert(row[0].clone(), count);
-                }
+    for row in &store.held_rows(cypher, Vec::new())? {
+        // Same rule, third shape: an empty id keys nothing. Unreachable in
+        // practice now that `lookup_community` never returns one, but a
+        // dead "" entry in a boost table is the kind of inconsistency this
+        // sweep exists to remove.
+        if row.len() >= 2 && !row[0].is_empty() {
+            if let Ok(count) = row[1].parse::<u64>() {
+                sizes.insert(row[0].clone(), count);
             }
         }
     }
-    sizes
+    Ok(sizes)
 }
 
-pub(super) fn load_process_counts(store: &GraphStore) -> HashMap<String, usize> {
+pub(super) fn load_process_counts(store: &GraphStore) -> Result<HashMap<String, usize>, String> {
     let mut counts: HashMap<String, usize> = HashMap::new();
     let labels = ["Function", "Method"];
     for label in labels {
@@ -172,32 +168,15 @@ pub(super) fn load_process_counts(store: &GraphStore) -> HashMap<String, usize> 
             "MATCH (n:{label})-[:ParticipatesIn_{label}_Process]->(p:Process) \
              RETURN n.qualified_name, count(p)"
         );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if row.len() >= 2 {
-                    if let Ok(c) = row[1].parse::<usize>() {
-                        counts.insert(row[0].clone(), c);
-                    }
+        for row in &store.held_rows(&cypher, Vec::new())? {
+            if row.len() >= 2 {
+                if let Ok(c) = row[1].parse::<usize>() {
+                    counts.insert(row[0].clone(), c);
                 }
             }
         }
     }
-    counts
-}
-
-/// The community this node belongs to, or `None`.
-///
-/// `community_of` caps the probe at one row, which matters here: this runs once
-/// per candidate on the substring fallback, and that path scans every node of
-/// every searchable label.
-pub(super) fn lookup_community(store: &GraphStore, label: &str, node_id: &str) -> Option<String> {
-    community_of(store, label, SymbolMatch::Id(node_id)).map(|c| c.id)
-}
-
-/// The processes this node participates in. Empty for every label but
-/// `Function` and `Method`, which `process_names` enforces.
-pub(super) fn lookup_processes(store: &GraphStore, label: &str, node_id: &str) -> Vec<String> {
-    process_names(store, label, SymbolMatch::Id(node_id))
+    Ok(counts)
 }
 
 #[cfg(test)]
@@ -288,7 +267,9 @@ mod tests {
             .expect("insert MemberOf");
 
         assert_eq!(
-            lookup_community(&store, "Function", qn),
+            crate::graph_store::Memberships::load(&store, "Function", None)
+                .expect("read")
+                .community(qn),
             None,
             "an empty Community.id must read as no community, as it does on \
              the other two consumers of this traversal"

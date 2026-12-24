@@ -2,7 +2,8 @@
 
 A run of the Pipeline judges a pull request with its own copy of these files, and every later pull request is judged by
 the copy that main has. So the resolver, which runs from main, asks both whether the run had main's own files and
-whether the merge would change them.
+whether the merge would change them. The update of an action that these files run is told apart from any other change
+(ci_action_pins.py).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ JUDGES = (
     "docs/agent-guidance.md",
     "docs/security.md",
     "rattle/surface.json",
+    "scripts/ci_action_pins",
     "scripts/ci_admission",
     "scripts/ci_decisions",
     "scripts/ci_git",

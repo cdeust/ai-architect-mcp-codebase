@@ -1,6 +1,7 @@
 //! Database-side guards for read-only graph statements.
 use super::{
-    result_rows::{drain_result_capped, MAX_DRAINED_ROWS},
+    result_rows::{drain_result, drain_window, RowPage, RowWindow},
+    unordered_page::Census,
     GraphStore, QueryResult,
 };
 use lbug::Value;
@@ -63,7 +64,31 @@ impl GraphStore {
     /// `Connection::set_query_timeout` (connection.rs:360),
     /// `lbug-src/src/include/parser/visitor/statement_read_write_analyzer.h`,
     /// `lbug-src/src/main/client_context.cpp:520-521`.
-    pub fn execute_read_only_query(
+    pub fn execute_read_only_page(
+        &self,
+        cypher: &str,
+        window: RowWindow,
+        timeout_ms: u64,
+    ) -> Result<RowPage, String> {
+        if window.in_order {
+            return self.run_read_only(cypher, Vec::new(), timeout_ms, |r| drain_window(r, window));
+        }
+        let (columns, census) = self.run_read_only(cypher, Vec::new(), timeout_ms, |r| {
+            Ok((r.get_column_names(), Census::counted(r, window)?))
+        })?;
+        let seen = census.seen();
+        let rows = census
+            .page(|part| self.run_read_only(cypher, Vec::new(), timeout_ms, |r| part.rows_of(r)))?;
+        Ok(RowPage {
+            columns,
+            rows,
+            seen,
+        })
+    }
+
+    /// Every row of the statement, under the same guards.
+    #[cfg(test)]
+    pub(crate) fn execute_read_only_query(
         &self,
         cypher: &str,
         timeout_ms: u64,
@@ -71,14 +96,24 @@ impl GraphStore {
         self.execute_read_only_query_params(cypher, Vec::new(), timeout_ms)
     }
 
-    /// The same engine guard and result bound with bound parameters.
-    /// The caller still owns statement text and any lexical admission policy.
+    /// Every row of a statement with bound parameters, under the same guards.
+    /// The caller owns the statement text and any lexical admission policy.
     pub(crate) fn execute_read_only_query_params(
         &self,
         cypher: &str,
         params: Vec<(&str, Value)>,
         timeout_ms: u64,
     ) -> Result<QueryResult, String> {
+        self.run_read_only(cypher, params, timeout_ms, drain_result)
+    }
+
+    fn run_read_only<T>(
+        &self,
+        cypher: &str,
+        params: Vec<(&str, Value)>,
+        timeout_ms: u64,
+        drain: impl FnOnce(&mut lbug::QueryResult<'_>) -> Result<T, String>,
+    ) -> Result<T, String> {
         with_query_timeout(
             timeout_ms,
             |ms| self.conn.set_query_timeout(ms),
@@ -97,7 +132,7 @@ impl GraphStore {
                     .conn
                     .execute(&mut statement, params)
                     .map_err(|e| format!("query failed [{cypher}]: {e}"))?;
-                drain_result_capped(&mut result, MAX_DRAINED_ROWS)
+                drain(&mut result)
             },
         )
     }

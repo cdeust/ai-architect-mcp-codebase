@@ -630,3 +630,6 @@ fn validation_artifacts_follow_the_same_triple_rule() {
     let artifact = with["artifact_path"].as_str().expect("artifact written");
     assert!(Path::new(artifact).exists(), "no file at {artifact}");
 }
+
+#[path = "prd_handlers_pages_tests.rs"]
+mod pages;

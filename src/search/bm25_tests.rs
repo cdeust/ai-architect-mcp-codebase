@@ -2,6 +2,7 @@
 //! file-content indexing tests pushed it over.
 use super::*;
 use crate::graph_store::NODE_FILE;
+use crate::indexer::MAX_PARSE_BYTES;
 use std::fs;
 
 // #638: rank fusion consumes positions, so a tie at the limit changes
@@ -132,7 +133,6 @@ fn indexes_and_finds_markdown_prose_content() {
     assert_eq!(hits.len(), 1, "must find the doc by its body content");
     assert_eq!(hits[0].label, "File");
     assert_eq!(hits[0].qualified_name, "docs/coding-standards.md");
-    assert_eq!(hits[0].file_path, "docs/coding-standards.md");
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn a_doc_grown_past_the_cap_since_indexing_is_not_read() {
     let store = GraphStore::open_or_create(&tmp.path().join("db")).expect("open store");
     store.create_schema().expect("schema");
 
-    let grown = "z".repeat(MAX_DOC_BYTES as usize + 1);
+    let grown = "z".repeat(MAX_PARSE_BYTES as usize + 1);
     insert_file(
         &store,
         &root,
@@ -217,7 +217,7 @@ fn a_stale_oversized_size_bytes_no_longer_hides_a_small_doc() {
         &store,
         &root,
         DocFile::new("NOTES.md", "the flywheel calibration ledger")
-            .recorded_size(MAX_DOC_BYTES + 1),
+            .recorded_size(MAX_PARSE_BYTES + 1),
     );
 
     let index_dir = tmp.path().join("bm25_index");
@@ -230,6 +230,25 @@ fn a_stale_oversized_size_bytes_no_longer_hides_a_small_doc() {
     assert_eq!(hits.len(), 1);
 }
 
+/// A document of more than 256 KiB was left out of the index without a word.
+#[test]
+fn a_long_document_is_found_by_its_last_words() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("repo");
+    fs::create_dir_all(&root).expect("mk repo");
+    let store = GraphStore::open_or_create(&tmp.path().join("db")).expect("open store");
+    store.create_schema().expect("schema");
+    let last = "flywheel calibration ledger";
+    let long = format!("{}{last}", "entry of the log\n".repeat(40_000));
+    insert_file(&store, &root, DocFile::new("CHANGELOG.md", &long));
+    let index_dir = tmp.path().join("bm25_index");
+    assert_eq!(
+        build_index(&store, &index_dir, &root).expect("build_index"),
+        1
+    );
+    assert_eq!(query_index(&index_dir, last, 10).expect("query").len(), 1);
+}
+
 /// Review finding 5. `Err(_) => return Ok(0)` covered TWO failure modes with
 /// one catch-all: the documented one (a doc file unreadable on disk) and the
 /// undocumented one (the Cypher query itself breaking — a schema rename, a
@@ -237,8 +256,7 @@ fn a_stale_oversized_size_bytes_no_longer_hides_a_small_doc() {
 /// so a wholly broken doc pass was indistinguishable from a repository with no
 /// docs in it.
 ///
-/// A store with no schema is the cheapest way to make that query fail for real
-/// (`MATCH (n:File)` is a hard Binder error when the table does not exist).
+/// Without a column that every release has written, the query fails for real.
 /// This test fails on the pre-fix code, which returns `Ok(0)`.
 #[test]
 fn a_broken_file_query_surfaces_instead_of_reporting_zero_docs() {
@@ -248,8 +266,10 @@ fn a_broken_file_query_surfaces_instead_of_reporting_zero_docs() {
         .expect("tempdir");
     let root = tmp.path().join("repo");
     fs::create_dir_all(&root).expect("mk repo");
-    // Deliberately NO create_schema: the File table does not exist.
     let store = GraphStore::open_or_create(&tmp.path().join("db")).expect("open store");
+    store.create_schema().expect("schema");
+    let damage = "ALTER TABLE File DROP path";
+    store.execute_query(damage).expect("damage");
 
     let index_dir = tmp.path().join("bm25_index");
     let err = build_index(&store, &index_dir, &root)

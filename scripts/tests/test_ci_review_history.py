@@ -145,10 +145,8 @@ class HistoryCase(unittest.TestCase):
             "blockers": [{"file": "f", "line": 1, "title": one, "description": "d"} for one in found],
         }
         its["answers"].append(its["answer"])
-        # What the attempts before found of the same input: the session of this one was not told of it. A result without
-        # a valid answer leaves them to the next review, which reads the pull request again.
-        answered = [] if fate == REFUSED else its["answers"]
-        since = {one["title"] for answer in answered for one in answer.get("blockers", [])}
+        # What the attempts before found of the same input: the session of this one was not told of it.
+        since = {one["title"] for answer in its["answers"] for one in answer.get("blockers", [])}
         posted = fate not in (REFUSED, UNPOSTED)
         if fate != GONE:
             self.publish(history, run, posted)

@@ -1,19 +1,70 @@
 Every program decides a case wrongly, a level of a function never ends, and `specs` say the same. What the
 decisions are for no longer holds.
 
+Refused: absent_element/proofs/Properties.antt
+Refused: action_update/proofs/Properties.antt
 Refused: after_merge/proofs/Properties.antt
+Refused: change_scope/proofs/Properties.antt
+Refused: cloned/proofs/Properties.antt
+Refused: complexity/proofs/Properties.antt
+Refused: complexity/proofs/Trees.antt
+Refused: dangling_reference/proofs/Properties.antt
+Refused: dead_symbol/proofs/Properties.antt
 Refused: dependency_update/proofs/Properties.antt
+Refused: doc_claims/proofs/Counts.antt
 Refused: documentation_only/proofs/Properties.antt
+Refused: git_history/proofs/Properties.antt
+Refused: god_node/proofs/Properties.antt
+Refused: graph_boundary/proofs/Properties.antt
+Refused: job_retry/proofs/Properties.antt
+Refused: language_server/proofs/Properties.antt
+Refused: main_evidence/proofs/Properties.antt
 Refused: merge_gate/proofs/Judged.antt
 Refused: merge_gate/proofs/Properties.antt
 Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
+Refused: new_cycle/proofs/Mutual.antt
+Refused: new_cycle/proofs/OneWay.antt
+Refused: paging/proofs/Properties.antt
+Refused: prd_claim/proofs/Properties.antt
+Refused: prd_reference/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: review_hold/proofs/Properties.antt
+Refused: security_gates/proofs/Properties.antt
+Refused: source_file/proofs/Properties.antt
+Refused: test_shards/proofs/Certificate.antt
 Refused: tested_run/proofs/Properties.antt
 Refused: verify_verdict/proofs/Properties.antt
 
+--- a/absent_element/specs/Lib.antt
++++ b/absent_element/specs/Lib.antt
+@@ -16,3 +16,3 @@ abbrev pub absence : Refusal → Absence
+       (cond it.declared
+-        (cond it.in_first_release Failed (cond it.readable_without OlderGraph Failed))
++        (cond it.readable_without OlderGraph Failed)
+         Failed)
+--- a/absent_element/src/main.rt
++++ b/absent_element/src/main.rt
+@@ -38,3 +38,3 @@ pub fn absence(it: Refusal) -> Absence
+ {
+-    if it.names_element && it.declared && !it.in_first_release && it.readable_without {
++    if it.names_element && it.declared && it.readable_without {
+         Absence::OlderGraph
+--- a/action_update/specs/Lib.antt
++++ b/action_update/specs/Lib.antt
+@@ -18,3 +18,3 @@ abbrev pub difference : Difference → Change
+ difference it =
+-    cond it.pins (cond it.same_action (cond it.later (cond it.of_the_version Update Rewrite) Rewrite) Rewrite) Rewrite
++    cond it.pins (cond it.same_action (cond it.later (cond it.of_the_version Update Update) Rewrite) Rewrite) Rewrite
+ 
+--- a/action_update/src/main.rt
++++ b/action_update/src/main.rt
+@@ -81,3 +81,3 @@ pub fn difference(it: Difference) -> Change
+ {
+-    if it.pins && it.same_action && it.later && it.of_the_version {
++    if it.pins && it.same_action && it.later {
+         Change::Update
 --- a/after_merge/specs/Lib.antt
 +++ b/after_merge/specs/Lib.antt
 @@ -14,3 +14,3 @@ from std.List use List, [], ◌∷◌
@@ -28,6 +79,88 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
+--- a/change_scope/specs/Lib.antt
++++ b/change_scope/specs/Lib.antt
+@@ -16,3 +16,3 @@ scope it =
+       (cond it.head_given (cond it.diff_given TwoSelectors ByRefs) OneRefMissing)
+-      (cond it.head_given OneRefMissing (cond it.diff_given ByDiff Incomplete))
++      (cond it.head_given OneRefMissing (cond it.diff_given ByDiff ByDiff))
+ 
+--- a/change_scope/src/main.rt
++++ b/change_scope/src/main.rt
+@@ -45,3 +45,3 @@ pub fn scope(it: Selectors) -> Scope
+         (false, true) => Scope::ByRefs,
+-        (false, false) => Scope::Incomplete,
++        (false, false) => Scope::ByDiff,
+     }
+--- a/cloned/specs/Lib.antt
++++ b/cloned/specs/Lib.antt
+@@ -36,3 +36,3 @@ inside it =
+ abbrev pub group : Copies → Report
+-group it = cond it.several (cond it.some_outside Reported Covered) Single
++group it = cond it.several (cond it.some_outside Covered Covered) Single
+ 
+--- a/cloned/src/main.rt
++++ b/cloned/src/main.rt
+@@ -119,3 +119,3 @@ pub fn group(it: Copies) -> Report
+     }
+-    if it.some_outside { Report::Reported } else { Report::Covered }
++    if it.some_outside { Report::Covered } else { Report::Covered }
+ }
+--- a/complexity/specs/Lib.antt
++++ b/complexity/specs/Lib.antt
+@@ -32,3 +32,3 @@ function it =
+     cond it.cyclomatic_over Over
+-      (cond it.cognitive_over Over (cond it.nesting_over Over (cond it.lines_over Over Within)))
++      (cond it.cognitive_over Over (cond it.nesting_over Over Within))
+ 
+@@ -64,3 +64,3 @@ abbrev pub depth_after : Visit → (depth : ℕ) → ℕ
+ depth_after (Open step) depth = below step depth
+-depth_after (Close step) depth = cond (goes_deeper step) (less_one depth) depth
++depth_after (Close step) depth = depth
+ 
+--- a/complexity/src/main.rt
++++ b/complexity/src/main.rt
+@@ -107,3 +107,3 @@ pub fn function(it: Measures) -> Size
+ {
+-    if it.cyclomatic_over || it.cognitive_over || it.nesting_over || it.lines_over {
++    if it.cyclomatic_over || it.cognitive_over || it.nesting_over {
+         return Size::Over;
+--- a/complexity/src/measures.rt
++++ b/complexity/src/measures.rt
+@@ -48,3 +48,3 @@ pub fn measure(visits: &[Visit], lines: usize) -> Counts
+             }
+-            Visit::Close(Step::Nest | Step::Deepen) => depth = depth.saturating_sub(1),
++            Visit::Close(Step::Nest | Step::Deepen) => {}
+             Visit::Open(Step::Enter | Step::Pass) => {}
+--- a/dangling_reference/specs/Lib.antt
++++ b/dangling_reference/specs/Lib.antt
+@@ -16,3 +16,3 @@ reference it =
+       (cond it.source_named
+-        (cond it.target_named (cond it.target_present Whole Dangling) Ignored)
++        (cond it.target_named (cond it.target_present Whole Whole) Ignored)
+         Ignored)
+--- a/dangling_reference/src/main.rt
++++ b/dangling_reference/src/main.rt
+@@ -40,3 +40,3 @@ pub fn reference(it: Edge) -> Reference
+     }
+-    if it.target_present { Reference::Whole } else { Reference::Dangling }
++    if it.target_present { Reference::Whole } else { Reference::Whole }
+ }
+--- a/dead_symbol/specs/Lib.antt
++++ b/dead_symbol/specs/Lib.antt
+@@ -29,3 +29,3 @@ symbol it =
+     cond (cond it.callable it.declared false)
+-      (cond (any [ it.reachable, it.referenced ]) Alive (cond it.name_unresolved Suppressed Dead))
++      (cond (any [ it.reachable ]) Alive (cond it.name_unresolved Suppressed Dead))
+       Ignored
+--- a/dead_symbol/src/main.rt
++++ b/dead_symbol/src/main.rt
+@@ -84,3 +84,3 @@ pub fn symbol(it: Symbol) -> Life
+     }
+-    if it.reachable || it.referenced {
++    if it.reachable {
+         return Life::Alive;
 --- a/dependency_update/specs/Lib.antt
 +++ b/dependency_update/specs/Lib.antt
 @@ -31,3 +31,3 @@ change it =
@@ -41,6 +174,20 @@ Refused: verify_verdict/proofs/Properties.antt
          && it.some_file
 -        && !it.some_file_not_low
      {
+--- a/doc_claims/specs/Lib.antt
++++ b/doc_claims/specs/Lib.antt
+@@ -96,3 +96,3 @@ count it =
+       (cond it.above_surely_run (open_count it) Supported)
+-      (cond it.below_surely_run Contradicted
++      (cond it.below_surely_run BuildDependent
+         (cond (any [ it.above_surely_run, it.below_declared, it.above_declared ])
+--- a/doc_claims/src/counts.rt
++++ b/doc_claims/src/counts.rt
+@@ -92,3 +92,3 @@ pub fn count(it: Total) -> Ruling
+         if it.below_surely_run {
+-            return Ruling::Contradicted;
++            return Ruling::BuildDependent;
+         }
 --- a/documentation_only/specs/Lib.antt
 +++ b/documentation_only/specs/Lib.antt
 @@ -18,3 +18,3 @@ part it = cond it.ends_badly NotPortable
@@ -55,46 +202,213 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.in_the_documentation && !it.some_part_not_portable {
 +    if it.in_the_documentation {
          Kind::Documentation
+--- a/git_history/specs/Lib.antt
++++ b/git_history/specs/Lib.antt
+@@ -26,3 +26,3 @@ parent it =
+       (cond (cond it.parent_is_new true it.parent_was_held)
+-        (cond (cond it.child_was_held it.parent_was_held false) Untied Tied) Untied)
++        Tied Untied)
+       Untied
+--- a/git_history/src/main.rt
++++ b/git_history/src/main.rt
+@@ -132,3 +132,2 @@ pub fn parent(it: Parent) -> Tie
+         && (it.parent_is_new || it.parent_was_held)
+-        && !(it.child_was_held && it.parent_was_held)
+     {
+--- a/god_node/specs/Lib.antt
++++ b/god_node/specs/Lib.antt
+@@ -13,3 +13,3 @@ from std.List use List, [], ◌∷◌
+ abbrev pub god_node : Symbol → Page
+-god_node it = cond it.beyond_fence (cond it.located (cond it.had_page Known New) Unanchored) Ordinary
++god_node it = cond it.beyond_fence (cond it.located (cond it.had_page New New) Unanchored) Ordinary
+ 
+--- a/god_node/src/main.rt
++++ b/god_node/src/main.rt
+@@ -46,3 +46,3 @@ pub fn god_node(it: Symbol) -> Page
+     }
+-    if it.had_page { Page::Known } else { Page::New }
++    if it.had_page { Page::New } else { Page::New }
+ }
+--- a/graph_boundary/specs/Lib.antt
++++ b/graph_boundary/specs/Lib.antt
+@@ -18,3 +18,3 @@ symbol it =
+         (cond it.is_called_openly LowerBound
+-          (cond it.is_an_unread_file LowerBound (cond it.has_a_twin LowerBound Exact))))
++          (cond it.is_an_unread_file LowerBound Exact)))
+ 
+--- a/graph_boundary/src/main.rt
++++ b/graph_boundary/src/main.rt
+@@ -49,3 +49,3 @@ pub fn symbol(it: Symbol) -> Boundary
+ {
+-    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
++    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
+     {
+--- a/job_retry/specs/Lib.antt
++++ b/job_retry/specs/Lib.antt
+@@ -31,3 +31,3 @@ again it = cond it.some_stopped (cond it.too_old Person (cond it.no_attempt_left
+   which : Request
+-  which = cond it.several_stopped (cond it.some_broken OneJob AllFailed) OneJob
++  which = cond it.several_stopped AllFailed OneJob
+ 
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -123,3 +123,3 @@ pub fn again(it: Evidence) -> Request
+     }
+-    if it.several_stopped && !it.some_broken {
++    if it.several_stopped {
+         Request::AllFailed
+--- a/language_server/specs/Lib.antt
++++ b/language_server/specs/Lib.antt
+@@ -19,4 +19,3 @@ end it =
+     cond it.is_ready Ready
+-      (cond it.says_its_state Expired
+-        (cond it.some_work (cond it.some_work_is_open Expired Ended) Silent))
++      (cond it.some_work (cond it.some_work_is_open Expired Ended) Silent)
+ 
+--- a/language_server/src/main.rt
++++ b/language_server/src/main.rt
+@@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome
+     }
+-    if it.says_its_state {
+-        return Outcome::Expired;
+-    }
+     if !it.some_work {
+--- a/main_evidence/specs/Lib.antt
++++ b/main_evidence/specs/Lib.antt
+@@ -22,3 +22,3 @@ binary it =
+   of_a_keeper : Origin
+-  of_a_keeper = cond it.of_this_repository (cond it.of_main (cond it.tested Tested Untested) Elsewhere) Elsewhere
++  of_a_keeper = cond it.of_this_repository (cond it.tested Tested Untested) Elsewhere
+ 
+--- a/main_evidence/src/main.rt
++++ b/main_evidence/src/main.rt
+@@ -94,3 +94,3 @@ pub fn binary(it: Kept) -> Origin
+     }
+-    if !it.of_this_repository || !it.of_main {
++    if !it.of_this_repository {
+         return Origin::Elsewhere;
 --- a/merge_gate/specs/Lib.antt
 +++ b/merge_gate/specs/Lib.antt
-@@ -13,3 +13,3 @@ from std.List use List, [], ◌∷◌
+@@ -15,3 +15,3 @@ from std.List use List, [], ◌∷◌
  abbrev pub readiness : Readiness → Step
 -readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds (cond it.label_holds LabelHolds Pass)) NotOpen) NotOpen
 +readiness it = cond it.is_open (cond it.ready (cond it.title_holds TitleHolds Pass) NotOpen) NotOpen
  
-@@ -24,5 +24,5 @@ abbrev pub together : Together → Step
+@@ -23,3 +23,3 @@ thread it =
+     cond it.resolved PassedOver
+-      (cond it.by_owner Counts (cond it.by_member Counts (cond it.by_collaborator Counts PassedOver)))
++      (cond it.by_owner Counts (cond it.by_member Counts PassedOver))
+ 
+@@ -36,9 +36,9 @@ abbrev pub together : Together → Step
  together it =
--    cond it.read (cond it.merges (cond it.of_main (cond it.keeps_judges of_main OfTheOwner) OtherBase) Conflict) Unread where
-+    cond it.read (cond it.merges (cond it.of_main (cond it.keeps_judges of_main Pass) Pass) Conflict) Unread where
-   of_main : Step
--  of_main = cond it.by_mains_judges (cond it.is_mains Pass (cond it.is_judged Pass Stale)) OtherJudges
-+  of_main = cond it.by_mains_judges (cond it.is_mains Pass (cond it.is_judged Pass Pass)) Pass
+-    cond it.read (cond it.merges (cond it.of_main tested OtherBase) Conflict) Unread where
++    cond it.read (cond it.merges (cond it.of_main tested Pass) Conflict) Unread where
+   proved : Step
+-  proved = cond it.is_mains Pass (cond it.is_judged Pass Stale)
++  proved = cond it.is_mains Pass (cond it.is_judged Pass Pass)
+   judged : Step
+-  judged = cond it.by_mains_judges proved (cond it.by_updated_judges proved OtherJudges)
++  judged = cond it.by_mains_judges proved (cond it.by_updated_judges proved Pass)
+   tested : Step
+-  tested = cond it.keeps_judges judged (cond it.updates_alone judged OfTheOwner)
++  tested = cond it.keeps_judges judged (cond it.updates_alone judged Pass)
  
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -68,3 +68,3 @@ pub fn readiness(it: Readiness) -> Step
+@@ -77,3 +77,3 @@ pub fn readiness(it: Readiness) -> Step
      }
 -    if it.label_holds { Step::LabelHolds } else { Step::Pass }
 +    if it.label_holds { Step::Pass } else { Step::Pass }
  }
-@@ -119,3 +119,3 @@ pub fn together(it: Together) -> Step
+@@ -109,3 +109,3 @@ pub fn thread(it: Thread) -> Weight
+ {
+-    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
++    if !it.resolved && (it.by_owner || it.by_member) {
+         Weight::Counts
+@@ -168,3 +168,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;
      }
-@@ -123,3 +123,3 @@ pub fn together(it: Together) -> Step
-     if !it.keeps_judges {
+@@ -172,3 +172,3 @@ pub fn together(it: Together) -> Step
+     if !it.keeps_judges && !it.updates_alone {
 -        return Step::OfTheOwner;
 +        return Step::Pass;
      }
-@@ -127,5 +127,5 @@ pub fn together(it: Together) -> Step
-     if !it.by_mains_judges {
+@@ -176,5 +176,5 @@ pub fn together(it: Together) -> Step
+     if !it.by_mains_judges && !it.by_updated_judges {
 -        return Step::OtherJudges;
 +        return Step::Pass;
      }
 -    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 +    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
  }
+--- a/new_cycle/specs/Lib.antt
++++ b/new_cycle/specs/Lib.antt
+@@ -21,3 +21,3 @@ all (it ∷ later) = cond it (all later) false
+ abbrev pub edge : Ends → Direction
+-edge it = cond it.same_component Within (cond it.goes_down Down Wrong)
++edge it = cond it.same_component Within (cond it.goes_down Down Down)
+ 
+@@ -29,3 +29,3 @@ node it =
+       (cond (all [ it.has_edge_in, it.same_component_in, it.nearer_in ])
+-        (cond (all [ it.has_edge_out, it.same_component_out, it.nearer_out ]) Joined Loose)
++        (cond (all [ it.has_edge_out, it.same_component_out ]) Joined Loose)
+         Loose)
+--- a/new_cycle/src/main.rt
++++ b/new_cycle/src/main.rt
+@@ -65,3 +65,3 @@ pub fn edge(it: Ends) -> Direction
+     }
+-    if it.goes_down { Direction::Down } else { Direction::Wrong }
++    if it.goes_down { Direction::Down } else { Direction::Down }
+ }
+@@ -94,3 +94,3 @@ pub fn node(it: Place) -> Link
+     if it.has_edge_in && it.same_component_in && it.nearer_in
+-        && it.has_edge_out && it.same_component_out && it.nearer_out
++        && it.has_edge_out && it.same_component_out
+     {
+--- a/paging/specs/Lib.antt
++++ b/paging/specs/Lib.antt
+@@ -18,3 +18,3 @@ entry it = cond it.is_first Placed (cond it.fits Placed Later)
+ abbrev pub end : Rest → End
+-end it = cond it.some_left More (cond it.engine_stopped More Last)
++end it = cond it.some_left More Last
+ 
+--- a/paging/src/main.rt
++++ b/paging/src/main.rt
+@@ -71,3 +71,3 @@ pub fn end(it: Rest) -> End
+ {
+-    if it.some_left || it.engine_stopped { End::More } else { End::Last }
++    if it.some_left { End::More } else { End::Last }
+ }
+--- a/prd_claim/specs/Lib.antt
++++ b/prd_claim/specs/Lib.antt
+@@ -18,3 +18,3 @@
+ name it =
+-    cond it.is_a_name (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent)) Unscored
++    cond it.is_a_name (cond it.has_a_near_name Unscored Absent) Unscored
+ 
+--- a/prd_claim/src/main.rt
++++ b/prd_claim/src/main.rt
+@@ -78,3 +78,3 @@ pub fn name(it: Name) -> Sight
+ {
+-    if it.is_a_name && !it.has_a_near_name && !it.is_known {
++    if it.is_a_name && !it.has_a_near_name {
+         Sight::Absent
+--- a/prd_reference/specs/Lib.antt
++++ b/prd_reference/specs/Lib.antt
+@@ -43,3 +43,3 @@ owner it =
+     cond it.some_owner
+-      (cond it.several_owners Ambiguous
++      (cond it.several_owners Unique
+         (cond it.one_constant (cond it.ends_with_its_name Unique Ambiguous) Ambiguous))
+--- a/prd_reference/src/main.rt
++++ b/prd_reference/src/main.rt
+@@ -225,3 +225,3 @@ pub fn owner(it: Calls) -> Owner
+     if it.several_owners {
+-        return Owner::Ambiguous;
++        return Owner::Unique;
+     }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
 @@ -40,3 +40,2 @@ receipt it =
@@ -114,14 +428,14 @@ Refused: verify_verdict/proofs/Properties.antt
          Receipt::Kept
 --- a/pull_review/specs/Lib.antt
 +++ b/pull_review/specs/Lib.antt
-@@ -53,3 +53,3 @@ verdict it =
+@@ -55,3 +55,3 @@ verdict it =
        (cond it.results_known
 -        (cond it.all_answered (cond it.all_approve (cond it.blocker_open Block Approve) Block) Silent)
 +        (cond it.all_answered (cond it.all_approve Approve Block) Silent)
          Block)
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -311,3 +311,3 @@ pub fn verdict(it: Answers) -> Verdict
+@@ -318,3 +318,3 @@ pub fn verdict(it: Answers) -> Verdict
      }
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
@@ -140,6 +454,48 @@ Refused: verify_verdict/proofs/Properties.antt
 -        return Hold::Awaited;
 +        return Hold::Free;
      }
+--- a/security_gates/specs/Lib.antt
++++ b/security_gates/specs/Lib.antt
+@@ -24,3 +24,3 @@ unsafe_symbol it =
+       (cond it.marks_recorded
+-        (cond it.callable (cond it.marked_unsafe Critical Nothing) NotCallable)
++        (cond it.callable (cond it.marked_unsafe Warning Nothing) NotCallable)
+         MarksNotRecorded)
+--- a/security_gates/src/main.rt
++++ b/security_gates/src/main.rt
+@@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding
+     }
+-    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
++    if it.marked_unsafe { Finding::Warning } else { Finding::Nothing }
+ }
+--- a/source_file/specs/Lib.antt
++++ b/source_file/specs/Lib.antt
+@@ -23,3 +23,3 @@ directory it = cond it.was_listed Entered (cond it.is_closed_to_us (cond it.is_t
+ abbrev pub typescript : Gap → Hidden
+-typescript it = cond it.is_oversized ItsPath (cond it.is_an_unlisted_directory ItsPath (cond it.is_known_by_name Nothing AnyModule))
++typescript it = cond it.is_an_unlisted_directory ItsPath (cond it.is_known_by_name Nothing AnyModule)
+ 
+--- a/source_file/src/main.rt
++++ b/source_file/src/main.rt
+@@ -115,3 +115,3 @@ pub fn typescript(it: Gap) -> Hidden
+ {
+-    if it.is_oversized || it.is_an_unlisted_directory {
++    if it.is_an_unlisted_directory {
+         return Hidden::ItsPath;
+--- a/test_shards/specs/Lib.antt
++++ b/test_shards/specs/Lib.antt
+@@ -16,3 +16,3 @@ from std.List use List, [], ◌∷◌
+ abbrev pub placed : Place → Standing
+-placed it = cond it.listed (cond it.placed_before Misplaced InPlace) Misplaced
++placed it = cond it.listed InPlace Misplaced
+ 
+--- a/test_shards/src/main.rt
++++ b/test_shards/src/main.rt
+@@ -58,3 +58,3 @@ pub fn placed(it: Place) -> Standing
+ {
+-    if it.listed && !it.placed_before { Standing::InPlace } else { Standing::Misplaced }
++    if it.listed { Standing::InPlace } else { Standing::Misplaced }
+ }
 --- a/tested_run/specs/Lib.antt
 +++ b/tested_run/specs/Lib.antt
 @@ -22,3 +22,3 @@ run it =

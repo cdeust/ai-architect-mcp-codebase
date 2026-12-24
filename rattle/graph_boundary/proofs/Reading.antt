@@ -1,0 +1,92 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.graph_boundary.specs use
+    boundary_name, callers, callers_cells, callers_of, callers_section, change, change_cells,
+    change_of, change_section, found_name, impact, impact_cells, impact_of, impact_section, symbol,
+    symbol_cells, symbol_of, symbol_section, table
+from Rattle.graph_boundary.types use
+    Boundary, Callers, Change, Complete, Exact, Found, Impact, LowerBound, NoneFound, SomeFound,
+    Symbol
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+boundary_name_fits : (it : Boundary) → is_in_line (boundary_name it) ≡ true
+boundary_name_fits Exact = refl
+boundary_name_fits LowerBound = refl
+
+found_name_fits : (it : Found) → is_in_line (found_name it) ≡ true
+found_name_fits Complete = refl
+found_name_fits NoneFound = refl
+found_name_fits SomeFound = refl
+
+symbol_fits : Fits symbol_section
+symbol_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      boundary_name_fits (symbol (symbol_of cells)))
+
+change_fits : Fits change_section
+change_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      boundary_name_fits (change (change_of cells)))
+
+impact_fits : Fits impact_section
+impact_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      boundary_name_fits (impact (impact_of cells)))
+
+callers_fits : Fits callers_section
+callers_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      found_name_fits (callers (callers_of cells)))
+
+pub reads_symbol : (it : Symbol)
+    → read symbol_section.name (symbol_cells it) table
+      ≡ some (boundary_name (symbol it))
+reads_symbol it =
+    reads_back
+      []
+      symbol_section
+      [ change_section, impact_section, callers_section ]
+      (symbol_cells it)
+      tt
+      symbol_fits refl
+
+pub reads_change : (it : Change)
+    → read change_section.name (change_cells it) table
+      ≡ some (boundary_name (change it))
+reads_change it =
+    reads_back
+      [ symbol_section ]
+      change_section
+      [ impact_section, callers_section ]
+      (change_cells it)
+      ((refl, symbol_fits), tt)
+      change_fits refl
+
+pub reads_impact : (it : Impact)
+    → read impact_section.name (impact_cells it) table
+      ≡ some (boundary_name (impact it))
+reads_impact it =
+    reads_back
+      [ symbol_section, change_section ]
+      impact_section
+      [ callers_section ]
+      (impact_cells it)
+      ((refl, symbol_fits), ((refl, change_fits), tt))
+      impact_fits refl
+
+pub reads_callers : (it : Callers)
+    → read callers_section.name (callers_cells it) table
+      ≡ some (found_name (callers it))
+reads_callers it =
+    reads_back
+      [ symbol_section, change_section, impact_section ]
+      callers_section
+      []
+      (callers_cells it)
+      ((refl, symbol_fits), ((refl, change_fits), ((refl, impact_fits), tt)))
+      callers_fits refl

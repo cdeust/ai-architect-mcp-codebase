@@ -61,6 +61,19 @@ class LeftToReadTests(LaterCase):
         self.assertIn("+two\n", self.text("pr.diff"))
         self.assertEqual(json.loads(self.text("parts/1.json")), written.last.before.blockers)
 
+    def test_every_line_of_every_diff_can_be_read_at_once(self):
+        # The Read tool gives nothing of a line past 25,000 tokens (ADR-0065), and the whole diff is read for context.
+        long = "x" * 30_000 + "; at_the_end();"
+        head = self.origin.commit({"c.rs": f"{long}\n"})
+        self.later(head, self.result())
+        for name in ("pr.diff", "since.diff", "parts/1.diff"):
+            with self.subTest(name):
+                lines = self.text(name).splitlines()
+                self.assertLessEqual(max(map(len, lines)), 25_000)
+                mark = "\\ the line before goes on: "
+                self.assertEqual(sum(line.startswith("# A line here is too long to be read at once.") for line in lines), 1)
+                self.assertIn(f"\n+{long}\n", self.text(name).replace(f"\n{mark}", ""))
+
     def test_what_was_pushed_has_any_size_too(self):
         head = self.origin.commit({"b.rs": "b\n" + "".join(f"let x{number} = {number};\n" for number in range(60_000))})
         written = self.later(head, self.result())

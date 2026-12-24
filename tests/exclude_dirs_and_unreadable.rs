@@ -232,53 +232,47 @@ fn build_locked_repo(tmp: &std::path::Path) -> (std::path::PathBuf, std::path::P
 #[test]
 #[cfg(unix)]
 fn locked_directory_no_longer_aborts_the_index_issue_249() {
-    let tmp = tempfile::Builder::new()
-        .prefix("issue249_chmod000_")
-        .tempdir()
-        .expect("temp dir");
-    let (repo, locked_dir) = build_locked_repo(tmp.path());
-    let _restore = RestorePerms(locked_dir.clone());
+    crate::common::without_roots_access(
+        "exclude_dirs_and_unreadable::locked_directory_no_longer_aborts_the_index_issue_249",
+        || {
+            let tmp = tempfile::Builder::new()
+                .prefix("issue249_chmod000_")
+                .tempdir()
+                .expect("temp dir");
+            let (repo, locked_dir) = build_locked_repo(tmp.path());
+            let _restore = RestorePerms(locked_dir.clone());
 
-    // Precondition guard: root (or a filesystem that ignores the mode bit)
-    // makes read_dir succeed regardless — skip with an explanatory eprintln
-    // rather than asserting a false failure in that environment.
-    if std::fs::read_dir(&locked_dir).is_ok() {
-        eprintln!(
-            "locked_directory_no_longer_aborts_the_index_issue_249: read_dir on a \
-             chmod-000 dir unexpectedly succeeded (running as root?) — skipping"
-        );
-        return;
-    }
+            let out = tmp.path().join("out");
+            let mut server = Server::spawn();
+            let resp = server.call_tool(
+                1,
+                "index_codebase",
+                json!({
+                    "path": repo.to_string_lossy(),
+                    "output_dir": out.to_string_lossy(),
+                    "cochange": false,
+                }),
+            );
 
-    let out = tmp.path().join("out");
-    let mut server = Server::spawn();
-    let resp = server.call_tool(
-        1,
-        "index_codebase",
-        json!({
-            "path": repo.to_string_lossy(),
-            "output_dir": out.to_string_lossy(),
-            "cochange": false,
-        }),
-    );
-
-    assert_eq!(
-        resp["status"],
-        json!("ok"),
-        "a locked-down subdirectory must not abort the whole index: {resp:?}"
-    );
-    assert!(
-        resp["files_indexed"].as_u64().unwrap_or(0) >= 1,
-        "app.rs must still be indexed despite the locked sibling dir: {resp:?}"
-    );
-    assert!(
-        skipped_paths_with_reason(&resp, "unreadable").contains("locked"),
-        "the locked directory must be reported in coverage with reason 'unreadable': {resp:?}"
-    );
-    // The graph itself must exist, be openable, and carry app.rs — the index
-    // completed despite the unreadable sibling.
-    assert!(
-        graph_file_ids(&out).iter().any(|id| id == "app.rs"),
-        "app.rs must have a File node in the completed graph"
+            assert_eq!(
+                resp["status"],
+                json!("ok"),
+                "a locked-down subdirectory must not abort the whole index: {resp:?}"
+            );
+            assert!(
+                resp["files_indexed"].as_u64().unwrap_or(0) >= 1,
+                "app.rs must still be indexed despite the locked sibling dir: {resp:?}"
+            );
+            assert!(
+                skipped_paths_with_reason(&resp, "unreadable").contains("locked"),
+                "the locked directory must be reported in coverage with reason 'unreadable': {resp:?}"
+            );
+            // The graph itself must exist, be openable, and carry app.rs — the index
+            // completed despite the unreadable sibling.
+            assert!(
+                graph_file_ids(&out).iter().any(|id| id == "app.rs"),
+                "app.rs must have a File node in the completed graph"
+            );
+        },
     );
 }

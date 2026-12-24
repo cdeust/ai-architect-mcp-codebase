@@ -1,0 +1,182 @@
+-- When the components of a certificate are the cycles of its graph, and which cycles are new.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.new_cycle.types use
+    Component, Cycle, Direction, Down, Ends, Joined, Known, Link, Loose, New, Open, Place,
+    SelfEdge, Within, Wrong
+from native.Bool use eqb, ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub all : List Bool → Bool
+all [] = true
+all (it ∷ later) = cond it (all later) false
+
+-- No edge may go up.
+abbrev pub edge : Ends → Direction
+edge it = cond it.same_component Within (cond it.goes_down Down Wrong)
+
+-- A node other than the root needs an edge of each tree, inside its component, and each has to
+-- come nearer to the root.
+abbrev pub node : Place → Link
+node it =
+    cond it.is_root Joined
+      (cond (all [ it.has_edge_in, it.same_component_in, it.nearer_in ])
+        (cond (all [ it.has_edge_out, it.same_component_out, it.nearer_out ]) Joined Loose)
+        Loose)
+
+-- Only a cycle through several nodes that were not one before is new.
+abbrev pub cycle : Component → Cycle
+cycle it = cond it.several_nodes (cond it.known_before Known New) (cond it.self_edge SelfEdge Open)
+
+abbrev pub is_new : Component → Bool
+is_new it = elim (cycle it) [ New ↦ true | Known ↦ false | SelfEdge ↦ false | Open ↦ false ]
+
+-- ---- The certificate of a graph
+
+-- The nodes are the numbers below `nodes`.
+pub record Graph : Type 0 where
+  pub nodes : ℕ
+  pub has_edge : ℕ → ℕ → Bool
+  pub ends_are_nodes : (from to : ℕ) → has_edge from to ≡ true → (from < nodes) × (to < nodes)
+
+pub record Certificate : Type 0 where
+  -- The number of a node's component, and the root of a component.
+  pub component : ℕ → ℕ
+  pub root : ℕ → ℕ
+  -- The node before it on the way from the root, and how many steps that way takes.
+  pub before : ℕ → ℕ
+  pub from_root : ℕ → ℕ
+  -- The node after it on the way to the root, and how many steps that way takes.
+  pub after : ℕ → ℕ
+  pub to_root : ℕ → ℕ
+
+abbrev pub ends : Certificate → (from to : ℕ) → Ends
+ends certificate from to = record {
+  same_component = eqb (certificate.component from) (certificate.component to);
+  goes_down = ltb (certificate.component to) (certificate.component from);
+}
+
+abbrev pub place : Graph → Certificate → (at : ℕ) → Place
+place graph certificate at =
+    let before = certificate.before at in
+    let after = certificate.after at in
+    record {
+      is_root = eqb at (certificate.root (certificate.component at));
+      has_edge_in = graph.has_edge before at;
+      same_component_in = eqb (certificate.component before) (certificate.component at);
+      nearer_in = ltb (certificate.from_root before) (certificate.from_root at);
+      has_edge_out = graph.has_edge at after;
+      same_component_out = eqb (certificate.component after) (certificate.component at);
+      nearer_out = ltb (certificate.to_root after) (certificate.to_root at);
+    }
+
+-- Every edge and every node passes.
+abbrev pub Passes : Graph → Certificate → Type 0
+Passes graph certificate =
+    ((from to : ℕ)
+      → graph.has_edge from to ≡ true
+      → (edge (ends certificate from to) ≡ Within) ⊎ (edge (ends certificate from to) ≡ Down))
+    × ((at : ℕ) → at < graph.nodes → node (place graph certificate at) ≡ Joined)
+
+-- The nodes one after another, each with an edge to the next, lead from the first to the last.
+abbrev pub Walk : Graph → (from : ℕ) → (through : List ℕ) → (to : ℕ) → Type 0
+Walk _ from [] to = from ≡ to
+Walk graph from (next ∷ later) to = (graph.has_edge from next ≡ true) × Walk graph next later to
+
+abbrev pub Reaches : Graph → (from to : ℕ) → Type 0
+Reaches graph from to = (through : List ℕ) × Walk graph from through to
+
+-- ---- The table
+
+abbrev pub direction_name : Direction → List ℕ
+direction_name Within = ascii "within"
+direction_name Down = ascii "down"
+direction_name Wrong = ascii "wrong"
+
+abbrev pub link_name : Link → List ℕ
+link_name Joined = ascii "joined"
+link_name Loose = ascii "loose"
+
+abbrev pub cycle_name : Cycle → List ℕ
+cycle_name Open = ascii "open"
+cycle_name SelfEdge = ascii "self_edge"
+cycle_name Known = ascii "known"
+cycle_name New = ascii "new"
+
+abbrev pub edge_cells : Ends → List Bool
+edge_cells it = [ it.same_component, it.goes_down ]
+
+abbrev pub edge_of : (cells : List Bool) → Ends
+edge_of cells = record {
+  same_component = get_or cells 0 false;
+  goes_down = get_or cells 1 false;
+}
+
+abbrev pub edge_answer : (cells : List Bool) → List ℕ
+edge_answer cells = direction_name (edge (edge_of cells))
+
+abbrev pub edge_section : Section
+edge_section = record {
+  name = ascii "edge\t";
+  title = ascii "same_component\tgoes_down\tdirection";
+  columns = 2;
+  answer = edge_answer;
+}
+
+abbrev pub node_cells : Place → List Bool
+node_cells it =
+    [ it.is_root, it.has_edge_in, it.same_component_in, it.nearer_in, it.has_edge_out,
+      it.same_component_out, it.nearer_out ]
+
+abbrev pub node_of : (cells : List Bool) → Place
+node_of cells = record {
+  is_root = get_or cells 0 false;
+  has_edge_in = get_or cells 1 false;
+  same_component_in = get_or cells 2 false;
+  nearer_in = get_or cells 3 false;
+  has_edge_out = get_or cells 4 false;
+  same_component_out = get_or cells 5 false;
+  nearer_out = get_or cells 6 false;
+}
+
+abbrev pub node_answer : (cells : List Bool) → List ℕ
+node_answer cells = link_name (node (node_of cells))
+
+abbrev pub node_section : Section
+node_section = record {
+  name = ascii "node\t";
+  title =
+    ascii "is_root\thas_edge_in\tsame_component_in\tnearer_in\thas_edge_out\tsame_component_out\tnearer_out\tlink";
+  columns = 7;
+  answer = node_answer;
+}
+
+abbrev pub cycle_cells : Component → List Bool
+cycle_cells it = [ it.several_nodes, it.self_edge, it.known_before ]
+
+abbrev pub cycle_of : (cells : List Bool) → Component
+cycle_of cells = record {
+  several_nodes = get_or cells 0 false;
+  self_edge = get_or cells 1 false;
+  known_before = get_or cells 2 false;
+}
+
+abbrev pub cycle_answer : (cells : List Bool) → List ℕ
+cycle_answer cells = cycle_name (cycle (cycle_of cells))
+
+abbrev pub cycle_section : Section
+cycle_section = record {
+  name = ascii "cycle\t";
+  title = ascii "several_nodes\tself_edge\tknown_before\tcycle";
+  columns = 3;
+  answer = cycle_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ edge_section, node_section, cycle_section ]

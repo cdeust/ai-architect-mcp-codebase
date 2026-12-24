@@ -10,6 +10,7 @@ writes under `review-input/`.
   pr.diff      the diff of the pull request from the commit GitHub starts it at, whole
   files.txt    the paths it changes, one per line
   binary.txt   the files with bytes that are no text, and what the diff has of each (ci_review_shown.py)
+  pins.txt     every pin of an action that the diff adds, and which commit GitHub names for its version (ADR-0063)
   since.diff   on a later review: what the last one has not read, whole
   parts/       what each session answers for: its diff, its files, its earlier Blockers (ci_review_parts.py)
   head/        with HEAD_FILES=1: the pull request's version of each file it adds or changes
@@ -58,6 +59,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import ci_action_pins as pins_module
 import ci_review_decisions as decisions
 import ci_review_git as git_module
 import ci_review_later as later_module
@@ -186,15 +188,44 @@ def write_head(git: Any, changes: list[Any], out: Path) -> None:
     (out / "index.json").write_text(json.dumps(index, indent=1) + "\n", encoding="utf-8")
 
 
+def asked_with(gh: Gh) -> Callable[[str], tuple[str | None, str]]:
+    """How the job asks GitHub for the commit of a version: no answer is said, and stops nothing here."""
+
+    def ask(path: str) -> tuple[str | None, str]:
+        try:
+            commit = gh([path, "--jq", ".sha"]).decode().strip()
+        except Failed as failed:
+            return None, f"gh exited {failed.code}"
+        return (commit, "") if SHA.fullmatch(commit) else (None, "the answer is no commit")
+
+    return ask
+
+
+def pinned(gh: Gh, whole: Any) -> str:
+    """What GitHub says of each pin that the diff adds to a workflow or an action, one line for each. The reviewer has
+    no network, and a pin says what version it is of without anything that shows it."""
+    commits, told = pins_module.Commits(asked_with(gh)), []
+    for change, section in zip(whole.changes, whole.sections):
+        if not change.path.startswith(".github/"):
+            continue
+        for line in (line[1:].decode("utf-8", errors="replace") for line in section.split(b"\n") if line[:1] == b"+"):
+            pin, unread = pins_module.pin_of(line), pins_module.unread(line)
+            if pin:
+                told.append(f"{commits.says(pin)}: {on_a_line(change.path)}: {pin.action}: {commits.words(pin)}\n")
+            elif unread:
+                told.append(f"unknown: {on_a_line(change.path)}: {on_a_line(unread)}: names no version to ask for\n")
+    return "".join(dict.fromkeys(told))
+
+
 def write_diff(whole: Any, last: Any, out: Path) -> int:
     """The whole diff, the list of its files and what is no text among them, what is left to read, then the parts."""
     given = last.left or whole
     names = {change.path: on_a_line(change.path) for change in (*whole.changes, *given.changes)}
     (out / "files.txt").write_text("".join(names[c.path] + "\n" for c in whole.changes), encoding="utf-8")
     (out / "binary.txt").write_text(shown_module.listed(whole), encoding="utf-8")
-    (out / "pr.diff").write_bytes(b"".join(whole.sections))
+    (out / "pr.diff").write_bytes(parts_module.told(parts_module.readable(b"".join(whole.sections))))
     if last.left is not None:
-        (out / "since.diff").write_bytes(b"".join(last.left.sections))
+        (out / "since.diff").write_bytes(parts_module.told(parts_module.readable(b"".join(last.left.sections))))
     files = [(change.path, section) for change, section in zip(given.changes, given.sections)]
     return parts_module.write(files, names, last, out)
 
@@ -206,7 +237,7 @@ def refuse(out: Path, base: str, last: Any) -> Written:
             file.unlink()
         if (out / name).is_dir():
             (out / name).rmdir()
-    for name in ("pull.md", "binary.txt", "since.diff"):
+    for name in ("pull.md", "pins.txt", "binary.txt", "since.diff"):
         (out / name).unlink(missing_ok=True)
     (out / "pr.diff").write_bytes(REFUSED_DIFF)
     (out / "files.txt").write_text("", encoding="utf-8")
@@ -242,6 +273,7 @@ def write_pull(gh: Gh, env, read: Read, out: Path) -> Written:
     if not shown_module.clean(whole.changes, whole.sections) or controls(description):
         return refuse(out, base, last)
     (out / "pull.md").write_bytes(parts_module.readable(description.encode()))
+    (out / "pins.txt").write_bytes(parts_module.readable(pinned(gh, whole).encode()))
     parts = write_diff(whole, last, out)
     if env.get("HEAD_FILES") == "1":
         try:

@@ -1,0 +1,24 @@
+-- What the verdict of the build claims. This fails if `main` loses a mark or a clause.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+
+from Rattle.decision_table.specs use Exits, Printing
+from Rattle.paging.contracts use main-guarantee
+from Rattle.paging.specs use table
+from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
+from RattleGenerated.Logic.Special use Both
+from std.Bool use false, true
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
+  always = AlwaysOfCalls (Printing table);
+  ensures = EndsOfCalls (Printing table) λ status calls.
+    Both {𝓁, _, _} (Unit {0}) (Exits table status calls);
+  may_panic = false;
+  total = none;
+  detaches = true;
+  limit = none;
+}
+its_claim = refl

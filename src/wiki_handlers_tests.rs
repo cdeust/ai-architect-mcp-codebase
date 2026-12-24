@@ -118,6 +118,10 @@ fn the_tool_writes_the_skeleton_the_library_builds() {
         fence.limit_quarters()
     );
 
+    let path = response["report_path"].as_str().expect("report_path");
+    let whole: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(&whole, report);
+
     let again = ok("export_wiki_skeleton", export_args(&graph));
     assert_eq!(again["artifact_sha256"], response["artifact_sha256"]);
     assert_eq!(std::fs::read(&artifact).unwrap(), bytes);
@@ -173,29 +177,36 @@ fn a_missing_graph_is_refused() {
     assert_eq!(response["status"], "error");
 }
 
-/// Every list of the report is bounded and keeps its full count.
+/// Every list of the answer is bounded and keeps its full count; the file beside the skeleton holds it whole.
 #[test]
 fn a_long_report_list_is_bounded_with_its_count() {
     let report = ExportReport {
         missed_unattributed: (0..20_000).map(|i| format!("site_{i:05}")).collect(),
         ..ExportReport::default()
     };
-    let view = report_view(&report);
+    let share = response_budget::per_section_chars() / REPORT_LISTS;
+    let view = report_view(&report, share).unwrap();
     let list = &view["missed_unattributed"];
     assert_eq!(list["total_count"], 20_000);
     assert_eq!(list["truncated"], true);
     let shown = list["items"].as_array().unwrap().len();
     assert!(shown > 0 && shown < 20_000, "{shown}");
     // Each list gets an equal share of the section budget, and fills it: every
-    // item serialises to 12 characters ("site_00000" with its quotes), so the
-    // shown items fit the share and one more would not (scoped `cargo mutants`
-    // on #196: `per_section_chars() % REPORT_LISTS` showed one item).
-    let share = response_budget::per_section_chars() / REPORT_LISTS;
+    // item serialises to 13 characters ("site_00000" with its quotes and the
+    // comma after it), so the shown items fit the share and one more would not
+    // (scoped `cargo mutants` on #196: `per_section_chars() % REPORT_LISTS`
+    // showed one item).
     assert!(
-        shown * 12 <= share && (shown + 1) * 12 > share,
+        shown * 13 <= share && (shown + 1) * 13 > share,
         "{shown} of {share}"
     );
     assert_eq!(list["items"][0], "site_00000");
     assert_eq!(view["community_unanchored_members"]["truncated"], false);
     assert_eq!(view["god_node_fence"], Value::Null);
+    let whole = report_view(&report, usize::MAX).unwrap();
+    assert_eq!(
+        whole["missed_unattributed"]["items"],
+        json!(report.missed_unattributed)
+    );
+    assert_eq!(whole["missed_unattributed"]["truncated"], false);
 }

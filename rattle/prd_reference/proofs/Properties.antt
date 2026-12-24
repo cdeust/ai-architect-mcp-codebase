@@ -1,0 +1,135 @@
+-- What a proven reference is, for any text. The build fails if an edit of `specs` breaks one.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.prd_reference.specs use
+    designated, evidence_of, finds, is_a_place, is_cited, is_unsaid, mode, owner, path, reference,
+    scope
+from Rattle.prd_reference.types use
+    Absent, Ambiguous, Calls, Citation, Cited, Constant, Declared, Evidence, Hit, Located,
+    NamedFile, NoDeclaration, Owner, Raised, Token, Unique, Unplaced
+from Rattle.row_rules.specs use Among, count, is_over
+from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from Rattle.row_rules.specs.Lemmas.Rows use over_is_more, under_is_no_more
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- ---- The declarations
+
+declared : (it : Evidence)
+    → reference it ≡ Declared
+    → (it.unsaid ≡ false) × (it.some_fits ≡ true) × (it.several_fit ≡ false)
+declared it is = grind_qf
+
+not_declared : (it : Evidence)
+    → reference it ≡ NoDeclaration
+    → (it.unsaid ≡ false) × (it.some_fits ≡ false)
+not_declared it is = grind_qf
+
+constant : (it : Evidence)
+    → reference it ≡ Constant
+    → (it.unsaid ≡ false) × (it.some_fits ≡ false)
+      × (it.asks_for_owner ≡ true) × (it.has_one_owner ≡ true)
+constant it is = grind_qf
+
+unplaced : (it : Evidence) → reference it ≡ Unplaced → it.unsaid ≡ true
+unplaced it is = grind_qf
+
+said : (it : Citation)
+    → is_unsaid it ≡ true
+    → (it.is_qualified ≡ false)
+      × ((it.has_several_own_files ≡ true) ⊎ (it.text_has_several_files ≡ true))
+said it unsaid = grind_qf
+
+-- A proven reference has one declaration where the text says, and no other.
+pub proven_is_the_only_one : (fitting : List Bool) (unsaid asks : Bool) (its : Owner)
+    → designated fitting unsaid asks its ≡ Declared
+    → (count fitting ≡ 1) × (unsaid ≡ false)
+proven_is_the_only_one fitting unsaid asks its is =
+    let facts = declared (evidence_of fitting unsaid asks its) is in
+    let more = over_is_more 0 fitting facts.1 in
+    let less = under_is_no_more 1 fitting facts.2 in
+    let one : count fitting ≡ 1 = omega in
+    (one, facts.0)
+
+-- "No declaration" says that there is none there, and never that there were too many.
+pub none_is_none : (fitting : List Bool) (unsaid asks : Bool) (its : Owner)
+    → designated fitting unsaid asks its ≡ NoDeclaration
+    → (count fitting ≡ 0) × (unsaid ≡ false)
+none_is_none fitting unsaid asks its is =
+    let facts = not_declared (evidence_of fitting unsaid asks its) is in
+    let less = under_is_no_more 0 fitting facts.1 in
+    let none : count fitting ≡ 0 = omega in
+    (none, facts.0)
+
+only : (it : Calls)
+    → elim (owner it) [ Absent ↦ false | Unique ↦ true | Ambiguous ↦ false ] ≡ true
+    → (it.some_owner ≡ true) × (it.several_owners ≡ false)
+only it one = grind_qf
+
+-- A constant stands for a call only without a declaration, and when it alone holds the call.
+pub constant_is_the_only_owner : (fitting : List Bool) (unsaid asks : Bool) (it : Calls)
+    → designated fitting unsaid asks (owner it) ≡ Constant
+    → (count fitting ≡ 0) × (asks ≡ true) × (it.some_owner ≡ true) × (it.several_owners ≡ false)
+constant_is_the_only_owner fitting unsaid asks it is =
+    let facts = constant (evidence_of fitting unsaid asks (owner it)) is in
+    let less = under_is_no_more 0 fitting facts.1 in
+    let none : count fitting ≡ 0 = omega in
+    let alone = only it facts.3 in
+    (none, facts.2, alone.0, alone.1)
+
+-- "Several files" is said only when the text does not say which file it means.
+pub several_files_is_unsaid : (it : Citation) (fitting : List Bool) (asks : Bool) (its : Owner)
+    → designated fitting (is_unsaid it) asks its ≡ Unplaced
+    → (it.is_qualified ≡ false)
+      × ((it.has_several_own_files ≡ true) ⊎ (it.text_has_several_files ≡ true))
+several_files_is_unsaid it fitting asks its is =
+    said it (unplaced (evidence_of fitting (is_unsaid it) asks its) is)
+
+-- ---- The paths
+
+bound : (it : Located)
+    → is_a_place it ≡ false
+    → (it.is_an_ending ≡ true) × (it.is_a_file ≡ false) × (it.is_a_directory ≡ false)
+bound it is = grind_qf
+
+-- A name is looked for anywhere only if no cited path is a place, whatever the graph says of each:
+-- a path that it does not hold never widens the search.
+pub only_endings_leave_it_anywhere : (paths : List Located) (one : Located)
+    → finds is_a_place paths ≡ false
+    → Among one paths
+    → (one.is_an_ending ≡ true) × (one.is_a_file ≡ false) × (one.is_a_directory ≡ false)
+only_endings_leave_it_anywhere paths one anywhere among =
+    bound one (none_counts is_a_place paths one anywhere among)
+
+pub a_named_file_is_the_only_one : (it : Cited)
+    → path it ≡ NamedFile
+    → (it.has_a_slash ≡ false) × (it.one_file_has_the_name ≡ true)
+      × (it.several_files_have_the_name ≡ false)
+a_named_file_is_the_only_one it is = grind_qf
+
+-- ---- The words
+
+-- What is spelled as code is a path, a name, or said to be neither: it is never left out.
+pub code_is_never_left_out : (it : Token)
+    → cond it.verbatim true it.explicit ≡ true
+    → it.is_empty ≡ false
+    → is_cited it ≡ true
+code_is_never_left_out it code some = grind_qf
+
+-- ---- The evidence
+
+abbrev rank : (verbatim exact : Bool) → ℕ
+rank verbatim exact = cond verbatim 2 (cond exact 1 0)
+
+-- The evidence of a symbol is the best of its hits: another one changes it only if it is better.
+pub raised_is_better : (it : Hit)
+    → mode it ≡ Raised
+    → rank it.was_verbatim it.was_exact < rank it.is_verbatim it.is_exact
+raised_is_better it is = grind_qf
+
+pub better_is_raised : (it : Hit)
+    → rank it.was_verbatim it.was_exact < rank it.is_verbatim it.is_exact
+    → mode it ≡ Raised
+better_is_raised it better = grind_qf

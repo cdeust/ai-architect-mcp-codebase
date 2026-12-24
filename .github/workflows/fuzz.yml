@@ -32,53 +32,40 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.target }}
     runs-on: ubuntu-latest
-    # 60: lbug is compiled from source here too (see scripts/ci_e2e.sh); a cold C++ build
-    # plus the fuzz run does not fit 30.
-    timeout-minutes: 60
+    # Finds a run that hangs. The longest of the nights of December 2026 took 49
+    # minutes, 20 of them to compile lbug, which is no longer compiled; 15 are the
+    # search itself, which `-max_total_time` ends.
+    timeout-minutes: 45
 
     strategy:
       fail-fast: false
       matrix:
         target: [parse_file, parse_file_utf8]
 
-    # Same lbug source build and zstd linkage as scripts/ci_e2e.sh (libstdc++ ABI of the prebuilt).
+    # Same zstd linkage as scripts/ci_e2e.sh.
     env:
-      LBUG_BUILD_FROM_SOURCE: "1"
       ZSTD_SYS_USE_PKG_CONFIG: "1"
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Linux build deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libzstd-dev pkg-config cmake
+            libzstd-dev pkg-config
 
       # libFuzzer requires nightly. The `fuzz` crate is deliberately EXCLUDED
       # from the workspace (see the root Cargo.toml) so this nightly requirement
       # never reaches the stable build.
       - name: Install nightly toolchain
-        id: toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: nightly
 
-      - name: Cache cargo build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            fuzz/target
-          # `nightly` floats and cargo fingerprints include the rustc version, so
-          # the key carries the toolchain's cachekey output (a hash of rustc -vV):
-          # a nightly bump gets a fresh key and a saved cache instead of an exact
-          # match that restores a useless target/ and never saves (Claude review
-          # on #474). Source: dtolnay/rust-toolchain README, outputs.cachekey.
-          key: ${{ runner.os }}-fuzz-${{ matrix.target }}-lbug-source-v2-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-fuzz-${{ matrix.target }}-lbug-source-v2-${{ steps.toolchain.outputs.cachekey }}-
+      # No cache: what it holds belongs to one compiler, and `nightly` is another
+      # each night. No night of December 2026 found one, and each saved its own,
+      # in the 10 GB that main's build caches live in.
 
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked

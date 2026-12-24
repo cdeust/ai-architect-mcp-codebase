@@ -6,6 +6,7 @@
 
 use crate::graph_store::callsite_reasons::{self as reasons, BY_CONSTRUCTION, IMPROVABLE};
 use crate::graph_store::GraphStore;
+use crate::test_support::needs;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -108,13 +109,6 @@ fn write(root: &Path, rel: &str, body: &str) {
     std::fs::write(path, body).expect("write");
 }
 
-fn cargo_available() -> bool {
-    std::process::Command::new("cargo")
-        .arg("--version")
-        .output()
-        .is_ok()
-}
-
 /// Indexes and resolves the fixture crate; the store and the temp dir.
 fn resolved_fixture() -> (tempfile::TempDir, GraphStore) {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -213,10 +207,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
 
 #[test]
 fn every_open_site_names_its_reason_and_no_resolved_site_does() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (the Cargo facts need it)");
-        return;
-    }
+    needs("cargo");
     let (_dir, store) = resolved_fixture();
     let all = sites(&store);
     // A lone `Set::new` of the repository must not take a path into std, nor
@@ -285,10 +276,7 @@ fn a_foreign_return_type_without_cargo_facts_declines_as_unknown_facts() {
 
 #[test]
 fn the_summary_partitions_the_open_sites() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (the Cargo facts need it)");
-        return;
-    }
+    needs("cargo");
     let (_dir, store) = resolved_fixture();
     // Counted per row: several sites share a callee name (`todo!`).
     let open = store
@@ -314,10 +302,7 @@ fn the_summary_partitions_the_open_sites() {
 /// graph whose reasons were never recorded reads `not_recorded`, not an error.
 #[test]
 fn a_reopened_site_is_re_reasoned_and_an_unmarked_graph_reads_not_recorded() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (the Cargo facts need it)");
-        return;
-    }
+    needs("cargo");
     let (_dir, store) = resolved_fixture();
     store
         .execute_query(

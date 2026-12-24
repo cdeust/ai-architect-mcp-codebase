@@ -38,9 +38,7 @@
 use super::index_phase::IndexPhase;
 use super::AnalyzeRequest;
 use crate::graph_store::seal::{seal_path, withdraw};
-use crate::indexer::manifest::{
-    hash_bytes, manifest_path, read_regular_capped, MAX_MANIFEST_BYTES,
-};
+use crate::indexer::manifest::{hash_bytes, manifest_path, read_regular, read_regular_capped};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -167,7 +165,8 @@ pub(super) fn reuse(
 
 fn python_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Option<String> {
     let witness =
-        crate::indexer::python_import_coverage::unavailable_paths(&req.options, &index.coverage);
+        crate::indexer::python_import_coverage::unavailable_paths(&req.options, &index.coverage)
+            .ok()?;
     // The witness is already sorted, and JSON keeps disabled (null) separate
     // from complete with no unavailable paths ([]).
     serde_json::to_vec(&witness)
@@ -177,7 +176,8 @@ fn python_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Op
 
 fn ts_import_coverage_digest(req: &AnalyzeRequest, index: &IndexPhase) -> Option<String> {
     let witness =
-        crate::indexer::ts_import_coverage::unavailable_paths(&req.options, &index.coverage);
+        crate::indexer::ts_import_coverage::unavailable_paths(&req.options, &index.coverage)
+            .ok()?;
     serde_json::to_vec(&witness)
         .ok()
         .map(|bytes| hash_bytes(&bytes))
@@ -239,11 +239,10 @@ pub(super) fn write(
     }
 }
 
-/// SHA-256 of `file_manifest.json`, under the bound `manifest::load` applies:
-/// a manifest it would not load never seals.
+/// SHA-256 of `file_manifest.json`, read as `manifest::load` reads it: a
+/// manifest it would not load never seals.
 fn manifest_digest(req: &AnalyzeRequest) -> Option<String> {
-    read_regular_capped(&manifest_path(&req.output_dir), MAX_MANIFEST_BYTES)
-        .map(|(bytes, _)| hash_bytes(&bytes))
+    read_regular(&manifest_path(&req.output_dir)).map(|(bytes, _)| hash_bytes(&bytes))
 }
 
 /// The graph store already withdraws the seal before every graph write.

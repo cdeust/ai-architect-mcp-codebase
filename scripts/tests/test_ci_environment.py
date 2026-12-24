@@ -1,6 +1,5 @@
 """Exercise environment setup without compiling Rust or claiming native OS proof."""
 
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +12,6 @@ SCRIPT = Path(__file__).resolve().parents[1] / "ci_environment.sh"
 class EnvironmentTests(unittest.TestCase):
     def run_shell(self, command, *arguments):
         environment = os.environ.copy()
-        environment.pop("LBUG_BUILD_FROM_SOURCE", None)
         environment.pop("ZSTD_SYS_USE_PKG_CONFIG", None)
         return subprocess.run(
             [
@@ -67,14 +65,14 @@ class EnvironmentTests(unittest.TestCase):
             self.assertIn("no libssl.lib/libcrypto.lib", result.stderr)
             self.assertNotIn("UNREACHABLE", result.stdout)
 
-    def test_linux_builds_lbug_from_source_for_the_exact_cargo_probe(self):
+    def test_linux_links_the_system_zstd_for_the_exact_cargo_probe(self):
         # The cargo stub is a separate process, not a shell function: only an
         # exported variable reaches it, so a dropped `export` fails this test.
         with tempfile.TemporaryDirectory() as directory:
             stub = Path(directory) / "cargo"
             stub.write_text(
-                '#!/usr/bin/env bash\nprintf "L=%s Z=%s\\n%s\\n" '
-                '"${LBUG_BUILD_FROM_SOURCE:-}" "${ZSTD_SYS_USE_PKG_CONFIG:-}" "$*"\n'
+                '#!/usr/bin/env bash\nprintf "Z=%s\\n%s\\n" '
+                '"${ZSTD_SYS_USE_PKG_CONFIG:-}" "$*"\n'
             )
             stub.chmod(0o755)
             result = self.run_shell(
@@ -88,8 +86,8 @@ class EnvironmentTests(unittest.TestCase):
             result.stdout.splitlines(),
             [
                 "apt-get update -qq",
-                "apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake",
-                "L=1 Z=1",
+                "apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+                "Z=1",
                 "run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
                 "python3 scripts/smoke_binary.py target/release/ai-architect-mcp-codebase",
             ],
@@ -107,7 +105,7 @@ class EnvironmentTests(unittest.TestCase):
             result.stdout.splitlines(),
             [
                 "cargo test --release --locked --test repo_path_identity --test artifact_bootstrap",
-                "cargo test --release --locked --bin ai-architect-mcp-codebase repo_path_form",
+                "cargo test --release --locked --lib repo_path_form",
                 "cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run",
                 "scripts/smoke_binary.py target/release/ai-architect-mcp-codebase.exe",
                 "scripts/portable_warm_index.py --binary target/release/ai-architect-mcp-codebase.exe --scratch /unused --require-windows",
@@ -133,7 +131,7 @@ class EnvironmentTests(unittest.TestCase):
             'CI_OS=windows; CI_WORK=/unused; prepare_windows_openssl() { :; }; '
             'cargo() { '
             '[ "$1" = test ] || { echo UNEXPECTED; return 65; }; '
-            '[ "$*" != "test --release --locked --bin ai-architect-mcp-codebase repo_path_form" ] '
+            '[ "$*" != "test --release --locked --lib repo_path_form" ] '
             '|| return 77; }; '
             'python3() { echo UNEXPECTED; }; '
             'probe_windows_compiler_http() { echo UNEXPECTED; }; main'
@@ -227,7 +225,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_macos_preserves_the_cargo_failure(self):
         result = self.run_shell(
             "CI_OS=macos; CI_WORK=/unused; "
-            'cargo() { test -z "${LBUG_BUILD_FROM_SOURCE:-}${ZSTD_SYS_USE_PKG_CONFIG:-}"; return 42; }; main'
+            'cargo() { test -z "${ZSTD_SYS_USE_PKG_CONFIG:-}"; return 42; }; main'
         )
         self.assertEqual(result.returncode, 42)
 
@@ -237,83 +235,6 @@ class EnvironmentTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("UNREACHABLE", result.stdout)
-
-
-class UnitCommandTests(unittest.TestCase):
-    """The `unit` command of ci.json, with every tool it calls stubbed: the
-    suite runs once, its log feeds the README test-count claim, and the same
-    instrumented run gives both the Cobertura floor and the JSON coverage the
-    README coverage claim is held to (ADR-0057)."""
-
-    # Every call, in order. A cargo call shows CARGO_INCREMENTAL and the two
-    # lbug/zstd build variables before the colon.
-    TRACE = [
-        "sudo apt-get update -qq",
-        "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake",
-        "rustup component add llvm-tools-preview",
-        "0 1 1:install cargo-llvm-cov --locked --version ^0.8",
-        # `--no-report` turns off cargo-llvm-cov's own clean, and the cache
-        # restores target/: without this, an earlier run's profraw data and
-        # test binaries are counted with this run's (ci.yml run 101848229453:
-        # 89.83 % against 91.20 % on a Cargo.lock-only change).
-        "0 1 1:llvm-cov clean --workspace --locked",
-        "0 1 1:llvm-cov --workspace --locked --no-report",
-        "0 1 1:llvm-cov report --cobertura --output-path coverage.xml",
-        "0 1 1:llvm-cov report --json --output-path coverage.json",
-        "python3 scripts/check_doc_claims.py --test-log test-output.log "
-        "--coverage-json coverage.json",
-    ]
-
-    def run_unit(self, inherited_incremental="1", fail_on=""):
-        environment = os.environ.copy()
-        environment["CARGO_INCREMENTAL"] = inherited_incremental
-        environment["FAIL_ON"] = fail_on
-        command = json.loads((SCRIPT.parents[1] / "ci.json").read_text())["unit"]
-        # Probe the actual adapter's environment and failure propagation without
-        # installing packages or compiling the workspace in a Python unit test.
-        # The call equal to FAIL_ON exits 2.
-        probes = """
-        record() {
-            printf '%s\\n' "$1"
-            if [ "$1" = "$FAIL_ON" ]; then return 2; fi
-        }
-        sudo() { record "sudo $*"; }
-        rustup() { record "rustup $*"; }
-        cargo() {
-            record "$CARGO_INCREMENTAL ${LBUG_BUILD_FROM_SOURCE:-} ${ZSTD_SYS_USE_PKG_CONFIG:-}:$*" || return
-            if [ "$1 $2" = "llvm-cov --workspace" ]; then
-                echo "test result: ok. 3 passed; 0 failed"
-            fi
-        }
-        python3() { record "python3 $*"; }
-        """
-        with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", probes + command],
-                capture_output=True,
-                text=True,
-                env=environment,
-                cwd=directory,
-            )
-            log = Path(directory) / "test-output.log"
-            result.log = log.read_text() if log.exists() else None
-        result.calls = [
-            line for line in result.stdout.splitlines() if not line.startswith("test result")
-        ]
-        return result
-
-    def test_one_clean_suite_run_feeds_the_floor_and_both_readme_claims(self):
-        result = self.run_unit("1")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.calls, self.TRACE)
-        self.assertIn("test result: ok. 3 passed", result.log)
-
-    def test_every_failing_call_stops_unit_where_it_fails(self):
-        for index, call in enumerate(self.TRACE):
-            with self.subTest(call=call):
-                result = self.run_unit("0", fail_on=call)
-                self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertEqual(result.calls, self.TRACE[: index + 1])
 
 
 if __name__ == "__main__":

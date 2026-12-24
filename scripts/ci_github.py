@@ -21,13 +21,24 @@ class PostMergeError(Exception):
     """The event cannot authorize a protected merge or a tested commit."""
 
 
+class Unanswered(PostMergeError):
+    """GitHub, or git, did not answer. It says nothing of the pull request, so the run ends in red, and somebody runs it
+    again."""
+
+
+# What GitHub answers of a thing that is not there, or that no name of this form can be; it knows no more after a wait.
+# source: https://docs.github.com/en/rest/commits/commits#get-a-commit, "HTTP response status codes": the others there
+# are 200, 500 and 503; .../rest/using-the-rest-api/rate-limits-for-the-rest-api: 403 and 429
+SAID = (404, 409, 422)
+
+
 class GitHub:
     def __init__(self, token: str):
         if not token:
             raise PostMergeError("GH_TOKEN is required")
         self.token = token
 
-    def _read(self, method: str, path: str, body=None):
+    def request(self, method: str, path: str, body=None):
         request = Request(
             "https://api.github.com" + path,
             data=json.dumps(body).encode("utf-8") if body is not None else None,
@@ -40,18 +51,13 @@ class GitHub:
         )
         try:
             with urlopen(request, timeout=CALL_SECONDS) as response:
-                return response.read()
+                return json.load(response)
         except HTTPError as exc:
             # Never print headers or the untrusted response body.
-            raise PostMergeError(f"GitHub {method} {path}: HTTP {exc.code}") from exc
-        except (OSError, HTTPException) as exc:
-            raise PostMergeError(f"GitHub {method} {path}: unreadable response") from exc
-
-    def request(self, method: str, path: str, body=None):
-        try:
-            return json.loads(self._read(method, path, body))
-        except ValueError as exc:
-            raise PostMergeError(f"GitHub {method} {path}: unreadable response") from exc
+            kind = PostMergeError if exc.code in SAID else Unanswered
+            raise kind(f"GitHub {method} {path}: HTTP {exc.code}") from exc
+        except (OSError, HTTPException, ValueError) as exc:
+            raise Unanswered(f"GitHub {method} {path}: unreadable response") from exc
 
     def records(self, path: str, key: str | None = None):
         # Pagination only, not retries or polling. REST per_page maximum is 100.

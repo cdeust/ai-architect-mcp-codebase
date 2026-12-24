@@ -19,12 +19,12 @@ import proof_inputs  # noqa: E402
 
 PINS = proof_inputs.PINS
 PATCH = "rattle/weakened/rule.patch"
-CLAIM, PROOFS = (f"rattle/verify_verdict/proofs/{name}.antt" for name in ("Guarantee", "Lib"))
+CLAIM, PROOFS = (f"rattle/complexity/proofs/{name}.antt" for name in ("Guarantee", "Lib"))
 
 
 def patched(path, before="right", after="wrong"):
     """The weakened set of a file of one line, whose first line says what is to be refused."""
-    return f"Refused: verify_verdict/src/main.rt\n\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{before}\n+{after}\n"
+    return f"Refused: complexity/src/main.rt\n\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{before}\n+{after}\n"
 
 
 class ProofScriptTests(unittest.TestCase):
@@ -62,7 +62,7 @@ class ProofScriptTests(unittest.TestCase):
             "a table of the CI differs": ({"files": {CI_TABLE: TABLES[CI_TABLE] + "more"}}, f"{CI_TABLE} is not what"),
             "a weakened set is accepted": ({"WEAKENED": "accepted"}, "did not refuse"),
             "one of its programs is accepted": ({"WEAKENED": "partly"}, "did not refuse proof_record"),
-            "it is refused at another place": ({"AT": "BUILD.bazel"}, "did not refuse verify_verdict"),
+            "it is refused at another place": ({"AT": "BUILD.bazel"}, "did not refuse complexity"),
             "its build fails elsewhere": ({"WEAKENED": "crashes"}, "did not refuse"),
             "a patch no longer applies": ({"files": {source: "other\n"}}, ""),
             "a patch names no file": ({"files": {PATCH: unnamed}}, "are to be refused"),
@@ -70,8 +70,8 @@ class ProofScriptTests(unittest.TestCase):
             "the system is not Linux": ({"SYSTEM": "Darwin"}, "not Darwin x86_64"),
             "the machine is not x86-64": ({"MACHINE": "aarch64"}, "not Linux aarch64"),
             "a table is a link": (
-                {"files": {"kept.tsv": "the table", "src/decisions/verify_verdict.tsv": ("->", "../../kept.tsv")}},
-                "src/decisions/verify_verdict.tsv, of the mode 120000, is no file that a proof reads",
+                {"files": {"kept.tsv": "the table", "src/decisions/complexity.tsv": ("->", "../../kept.tsv")}},
+                "src/decisions/complexity.tsv, of the mode 120000, is no file that a proof reads",
             ),
             "an input is another repository": ({"submodule": "rattle/gamma"}, "rattle/gamma, of the mode 160000"),
             "a table is in a folder of the tables": (
@@ -79,8 +79,8 @@ class ProofScriptTests(unittest.TestCase):
                 "src/decisions/more/gamma.tsv, of the mode 100644, is no file that a proof reads",
             ),
             "a file is not in the commit": (
-                {"beside": {"rattle/verify_verdict/N.antt": ""}},
-                "?? rattle/verify_verdict/N.antt",
+                {"beside": {"rattle/complexity/N.antt": ""}},
+                "?? rattle/complexity/N.antt",
             ),
             "a file is not that of the commit": ({"beside": {PINS: "{}"}}, f" M {PINS}"),
             "a file of the commit is gone": ({"beside": {PATCH: None}}, f" D {PATCH}"),
@@ -96,7 +96,7 @@ class ProofScriptTests(unittest.TestCase):
     @staticmethod
     def program(name):
         """The files of a program, as another one has them."""
-        claim = (ROOT / CLAIM).read_text().replace(" Rattle.verify_verdict.", f" Rattle.{name}.")
+        claim = (ROOT / CLAIM).read_text().replace(" Rattle.complexity.", f" Rattle.{name}.")
         return {
             "src/main.rt": "right\n",
             "BUILD.bazel": built(name),
@@ -111,26 +111,26 @@ class ProofScriptTests(unittest.TestCase):
         self.assertEqual((played.calls, played.left), ([], []))
 
     def test_nothing_that_could_turn_a_proof_off_is_built(self):
-        build, module = "rattle/verify_verdict/BUILD.bazel", "rattle/MODULE.bazel"
+        build, module = "rattle/complexity/BUILD.bazel", "rattle/MODULE.bazel"
         lock = (ROOT / "rattle/MODULE.bazel.lock").read_text()
         patched = proof_inputs.MODULE.replace("path =", 'patches = ["//:a.patch"],\n    path =')
         cases = {
-            "a program that is not proved": {build: built("verify_verdict", "proved = False")},
-            "a program that assumes": {build: built("verify_verdict", 'axioms = ["Prim.Axiom.lem"]')},
+            "a program that is not proved": {build: built("complexity", "proved = False")},
+            "a program that assumes": {build: built("complexity", 'axioms = ["Prim.Axiom.lem"]')},
             "a library that is not proved": {"rattle/row_rules/BUILD.bazel": built("row_rules", "proved = False")},
             "a crate without a build file": {build: None},
             "a program with the build file of another": {build: built("proof_record")},
             "options for Bazel": {"rattle/.bazelrc": "build --keep_going\n"},
-            "folders that Bazel leaves out": {"rattle/REPO.bazel": 'ignore_directories(["verify_verdict"])\n'},
+            "folders that Bazel leaves out": {"rattle/REPO.bazel": 'ignore_directories(["complexity"])\n'},
             "a package around the crates": {"rattle/BUILD.bazel": ""},
-            "a package in a crate": {"rattle/verify_verdict/specs/BUILD.bazel": ""},
-            "a rule of its own": {"rattle/verify_verdict/rules.bzl": ""},
-            "a source in Rust": {"rattle/verify_verdict/src/other.rs": ""},
+            "a package in a crate": {"rattle/complexity/specs/BUILD.bazel": ""},
+            "a rule of its own": {"rattle/complexity/rules.bzl": ""},
+            "a source in Rust": {"rattle/complexity/src/other.rs": ""},
             "a module that is patched": {module: patched},
             "no module": {module: None},
             "other modules": {"rattle/MODULE.bazel.lock": lock.replace("https://bcr.bazel.build", "https://a.test")},
-            "a crate that is a program and a library": {"rattle/verify_verdict/src/lib.rt": ""},
-            "a crate that is neither": {"rattle/verify_verdict/src/main.rt": None},
+            "a crate that is a program and a library": {"rattle/complexity/src/lib.rt": ""},
+            "a crate that is neither": {"rattle/complexity/src/main.rt": None},
             "another Bazel": {"rattle/.bazelversion": "9.3.0\n"},
             "no word on the Bazel": {"rattle/.bazelversion": None},
         }
@@ -154,7 +154,7 @@ class ProofScriptTests(unittest.TestCase):
             ),
             "it has the claim of another program": (
                 CLAIM,
-                claim.replace(" Rattle.verify_verdict.", " Rattle.proof_record."),
+                claim.replace(" Rattle.complexity.", " Rattle.proof_record."),
                 unnamed,
             ),
             "it claims nothing": (CLAIM, None, unnamed),
@@ -171,23 +171,22 @@ class ProofScriptTests(unittest.TestCase):
                 self.assert_refused_before_anything_runs(Played(files={path: body}), f"rattle: {path} ", message)
 
     def test_a_weakened_set_changes_sources_and_nothing_else(self):
-        source, build = "verify_verdict/src/main.rt", "verify_verdict/BUILD.bazel"
-        tables = "scripts/decisions/verify_verdict.tsv"
-        header = "Refused: verify_verdict/src/main.rt\n\n"
-        moved = f"diff --git a/{source} b/verify_verdict/src/other.rt\nsimilarity index 100%\n"
+        source, build, tables = "complexity/src/main.rt", "complexity/BUILD.bazel", "scripts/decisions/complexity.tsv"
+        header = "Refused: complexity/src/main.rt\n\n"
+        moved = f"diff --git a/{source} b/complexity/src/other.rt\nsimilarity index 100%\n"
         cases = {
             "a build file": (patched(build), build),
             "Bazel's options": (f"{header}--- /dev/null\n+++ b/.bazelrc\n@@ -0,0 +1 @@\n+build\n", ".bazelrc"),
             "a program beside a source": (patched(source) + patched(build).partition("\n\n")[2], build),
             "it adds a source": (
-                f"{header}--- /dev/null\n+++ b/verify_verdict/src/other.rt\n@@ -0,0 +1 @@\n+right\n",
-                "verify_verdict/src/other.rt",
+                f"{header}--- /dev/null\n+++ b/complexity/src/other.rt\n@@ -0,0 +1 @@\n+right\n",
+                "complexity/src/other.rt",
             ),
-            "it changes one that is not there": (patched("verify_verdict/src/other.rt"), "verify_verdict/src/other.rt"),
+            "it changes one that is not there": (patched("complexity/src/other.rt"), "complexity/src/other.rt"),
             "it removes a source": (f"{header}--- a/{source}\n+++ /dev/null\n@@ -1 +0,0 @@\n-right\n", source),
             "it renames a source": (
-                f"{header}{moved}rename from {source}\nrename to verify_verdict/src/other.rt\n",
-                "verify_verdict/src/other.rt",
+                f"{header}{moved}rename from {source}\nrename to complexity/src/other.rt\n",
+                "complexity/src/other.rt",
             ),
             "it lets a source be started": (
                 f"{header}diff --git a/{source} b/{source}\nold mode 100644\nnew mode 100755\n",
@@ -241,7 +240,7 @@ class ProofScriptTests(unittest.TestCase):
         self.assert_refused_before_anything_runs(Played(files={name: None}), f"rattle: {name} is missing")
 
     def test_a_refusal_names_every_file_at_fault(self):
-        lock, build = "rattle/MODULE.bazel.lock", "rattle/verify_verdict/BUILD.bazel"
+        lock, build = "rattle/MODULE.bazel.lock", "rattle/complexity/BUILD.bazel"
         missing = dict.fromkeys((PINS, proof_inputs.WORKFLOW, CLAIM, lock))
         files = {**missing, PATCH: None, build: "", PROOFS: "", "rattle/a.sh": ""}
         played = Played(files=files, beside={"rattle/b.sh": ""})

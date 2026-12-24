@@ -11,6 +11,7 @@
 //! comes back for each projection, and that opt-in sections stay absent when
 //! nobody asked for them.
 use super::*;
+use crate::context_handlers::*;
 use crate::indexer;
 use std::fs;
 use std::path::PathBuf;
@@ -22,6 +23,8 @@ fn main() { let _ = svc::run_a(); }
 "#;
 const F_SVC: &str = r#"
 use crate::helpers;
+use crate::helpers::Sanitizer;
+pub struct Service { pub tool: Sanitizer }
 pub fn run_a() -> String { helpers::sanitize("a") }
 pub fn run_b() -> String { helpers::sanitize("b") }
 "#;
@@ -342,6 +345,23 @@ fn get_context_returns_the_relationship_view_of_a_symbol() {
     );
 }
 
+/// A file and a field are nodes without a qualified name. The query asked for one, failed, and was read as an empty
+/// answer: no symbol of any graph had a file among its importers.
+#[test]
+fn get_context_lists_the_files_and_the_fields_that_depend_on_a_symbol() {
+    let f = build_fixture("context_files");
+    let out = run_get_context(&json!({
+        "graph_path": graph_arg(&f),
+        "qualified_name": "helpers.rs::Sanitizer",
+    }));
+    let rel = &out["relationships"];
+    let file = json!([{"qualified_name": "svc.rs", "name": "svc.rs", "kind": "File"}]);
+    assert_eq!(rel["imported_by"], file, "{out}");
+    let field =
+        json!([{"qualified_name": "svc.rs::Service::tool", "name": "tool", "kind": "Field"}]);
+    assert_eq!(rel["used_by"], field, "{out}");
+}
+
 #[test]
 fn an_unknown_symbol_is_a_structured_not_found_not_a_handler_failure() {
     // The distinction matters: `symbol_not_found` carries suggestions an agent
@@ -450,7 +470,7 @@ fn index_history_folds_commits_into_the_graph() {
 }
 
 #[test]
-fn index_history_honours_a_commit_cap() {
+fn index_history_continues_after_a_batch() {
     let f = build_fixture("history_cap");
     let repo = f.src.parent().expect("fixture root");
     let git = |args: &[&str]| {
@@ -471,14 +491,17 @@ fn index_history_honours_a_commit_cap() {
         git(&["commit", "-qm", "c"]);
     }
 
-    let out = run_index_history(&json!({
-        "graph_path": graph_arg(&f),
-        "codebase_path": repo.to_str().unwrap(),
-        "max_commits": 1,
-    }));
-    assert_eq!(out["status"], "ok", "response: {out}");
-    assert!(
-        out["commits"].as_u64().unwrap() <= 1,
-        "max_commits must bound the walk, got: {out}"
-    );
+    for remaining in [2, 1, 0] {
+        let out = run_index_history(&json!({
+            "graph_path": graph_arg(&f),
+            "codebase_path": repo.to_str().unwrap(),
+            "max_commits": 1,
+        }));
+        assert_eq!(out["status"], "ok", "response: {out}");
+        assert_eq!(
+            (&out["commits"], &out["total_commits"]),
+            (&json!(1), &json!(3))
+        );
+        assert_eq!(out["remaining_commits"], remaining);
+    }
 }

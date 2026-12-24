@@ -1,0 +1,54 @@
+name: Job retry
+
+# A job that GitHub cancelled because it had no machine for it is run again (scripts/ci_job_retry.py, ADR-0061).
+# GitHub serves both events from the default branch only, with this file and the script as they are there; nothing of
+# the run that woke this one is read from its event but how it ended.
+on:
+  # Each workflow that asks for a macOS or a Windows machine: the end of its run is what may need this. A test
+  # (scripts/tests/test_ci_job_retry.py) compares this list with the workflows.
+  # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+  workflow_run:
+    workflows:
+      - Pipeline
+      - Pipeline after merge
+      - Release binaries
+      - Windows build
+    types: [completed]
+  # For a run whose completion woke nothing. At minute 17, off the hour, when the schedules of GitHub crowd.
+  # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+  schedule:
+    - cron: "17 * * * *"
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Job retry
+    # A run with a job that had no machine ends in failure; one that ends cancelled was cancelled whole.
+    if: github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure'
+    # One sweep at a time: the next one reads what this one did. One that waits gives its place to a newer one, which
+    # reads everything since the last that succeeded. The group is the job's: a run of this file that skips its job
+    # takes no place, so it cannot push out a sweep that waits.
+    concurrency:
+      group: job-retry
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Read the runs and their jobs, and run the cancelled job again.
+      actions: write
+      # Read the annotation of the job, where GitHub says that it had no machine.
+      checks: read
+      # Find the pull request of a run.
+      pull-requests: read
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run again the jobs that GitHub had no machine for
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci_start.py scripts/ci_job_retry.py

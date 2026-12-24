@@ -16,7 +16,7 @@ cargo test --test graph_accuracy                    # accuracy gate
 cargo run --release -p bench-end-result --bin bench_end_result -- --all   # note the -p
 ```
 
-Exit 0 requires aggregate ≥0.85 and every language ≥0.75.
+Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The `e2e` job of the CI runs the last one.
 
 ## Non-negotiables
 

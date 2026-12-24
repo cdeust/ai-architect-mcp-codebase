@@ -7,10 +7,10 @@
 
 use super::enrichment::parse_opt_u64;
 use super::qualified_name::file_path_of;
-use super::{resolve_qualified_name, SymbolNotFound, SEARCHABLE_LABELS};
+use super::{related, resolve_qualified_name, Direction, RelatedSymbol};
+use super::{SymbolNotFound, SEARCHABLE_LABELS};
 use crate::graph_store::{
-    community_of, cypher_str, label_declares_column, process_names, CommunityRow, GraphStore,
-    SymbolMatch,
+    community_of, label_declares_column, process_names, CommunityRow, GraphStore, SymbolMatch,
 };
 
 pub struct SymbolContext {
@@ -32,25 +32,6 @@ pub struct SymbolContext {
     pub community: Option<CommunityRow>,
     pub processes: Vec<ProcessRef>,
 }
-
-pub struct RelatedSymbol {
-    pub qualified_name: String,
-    pub name: String,
-    pub label: String,
-}
-
-/// Maximum related symbols collected per direction (calls/called_by/etc.) in
-/// `find_related_out` / `find_related_in`.
-///
-/// source: derived from the response budget. `get_context` ships up to eight
-/// such arrays (imports/imported_by/calls/called_by/implements/implemented_by/
-/// uses/used_by). With the host cap at `response_budget::MAX_RESPONSE_CHARS`
-/// (100_000 chars) and a typical `RelatedSymbol` row serializing to ~80–140
-/// chars, dividing the budget across eight sections leaves ~12_500 chars each;
-/// at ~140 chars/row that admits ~89 rows. We round to 100 as a clean,
-/// slightly-conservative per-direction cap, and push the same value into the
-/// Cypher `LIMIT` so the engine never materializes more rows than we keep.
-const MAX_RELATED_PER_DIRECTION: usize = 100;
 
 pub struct ProcessRef {
     pub name: String,
@@ -77,24 +58,28 @@ pub fn get_context(
     // Layer 2: strip first path component and retry (src/foo::X → foo::X).
     // Layer 3: name-only fuzzy match — return top candidates.
     let resolved =
-        resolve_qualified_name(store, qualified_name).map_err(GetContextError::NotFound)?;
+        resolve_qualified_name(store, qualified_name)?.map_err(GetContextError::NotFound)?;
 
-    let escaped = cypher_str(&resolved);
     let (label, name, file_path, start_line, end_line, visibility) =
-        find_node_details(store, &escaped)?;
+        find_node_details(store, &resolved)?;
 
-    let imports = find_related_out(store, &escaped, "Imports_");
-    let imported_by = find_related_in(store, &escaped, "Imports_");
-    let calls = find_related_out(store, &escaped, "Calls_");
-    let called_by = find_related_in(store, &escaped, "Calls_");
-    let implements = find_related_out(store, &escaped, "Implements_");
-    let implemented_by = find_related_in(store, &escaped, "Implements_");
-    let uses = find_related_out(store, &escaped, "Uses_");
-    let used_by = find_related_in(store, &escaped, "Uses_");
-    let community = find_community(store, &resolved);
-    let processes = find_processes(store, &resolved);
+    let target = [resolved.clone()];
+    let linked = |prefix: &str, direction: Direction| {
+        related(store, &target, prefix, direction)
+            .map(|mut found| found.remove(&resolved).unwrap_or_default())
+    };
+    let community = find_community(store, &resolved)?;
+    let processes = find_processes(store, &resolved)?;
 
     Ok(SymbolContext {
+        imports: linked("Imports_", Direction::Out)?,
+        imported_by: linked("Imports_", Direction::In)?,
+        calls: linked("Calls_", Direction::Out)?,
+        called_by: linked("Calls_", Direction::In)?,
+        implements: linked("Implements_", Direction::Out)?,
+        implemented_by: linked("Implements_", Direction::In)?,
+        uses: linked("Uses_", Direction::Out)?,
+        used_by: linked("Uses_", Direction::In)?,
         qualified_name: resolved,
         name,
         label,
@@ -102,14 +87,6 @@ pub fn get_context(
         start_line,
         end_line,
         visibility,
-        imports,
-        imported_by,
-        calls,
-        called_by,
-        implements,
-        implemented_by,
-        uses,
-        used_by,
         community,
         processes,
     })
@@ -127,7 +104,7 @@ type NodeDetails = (
     Option<String>,
 );
 
-fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, String> {
+fn find_node_details(store: &GraphStore, symbol: &str) -> Result<NodeDetails, String> {
     for &label in SEARCHABLE_LABELS {
         let has_lines = label_declares_column(label, "start_line");
         let has_visibility = label_declares_column(label, "visibility");
@@ -139,13 +116,11 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
             columns.push_str(", n.visibility");
         }
         let cypher = format!(
-            "MATCH (n:{label}) WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
+            "MATCH (n:{label}) WHERE n.qualified_name = $symbol OR n.id = $symbol \
              RETURN {columns}"
         );
-        let Ok(qr) = store.execute_query(&cypher) else {
-            continue;
-        };
-        let Some(row) = qr.rows.first() else {
+        let rows = store.held_rows(&cypher, vec![("symbol", symbol.into())])?;
+        let Some(row) = rows.first() else {
             continue;
         };
         if row.len() < 2 {
@@ -176,103 +151,19 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
             visibility,
         ));
     }
-    Err(format!("symbol not found: {escaped}"))
-}
-
-fn find_related_out(store: &GraphStore, escaped: &str, prefix: &str) -> Vec<RelatedSymbol> {
-    let mut related = Vec::new();
-    for &(rel, from_label, to_label) in crate::graph_store::REL_TABLES {
-        if related.len() >= MAX_RELATED_PER_DIRECTION {
-            break;
-        }
-        if !rel.starts_with(prefix) {
-            continue;
-        }
-        // source: stages/stage-3b-v2.md §5 — StdlibSymbol targets are
-        // infrastructure-only (used for analysis + query_graph precision
-        // metrics) and explicitly excluded from the flat get_context
-        // calls/called_by result. Agents asking "what does X call?" expect
-        // user-code callees, not every framework/std method implicitly
-        // invoked.
-        if to_label == crate::graph_store::NODE_STDLIB_SYMBOL {
-            continue;
-        }
-        // A `CallSite` is not a symbol: its `Calls_CallSite_*` rows (issue
-        // #335) are the per-site twins of the symbol-level `Calls_*` edges
-        // this list already reports. Same exclusion as clustering::impact.
-        if from_label == crate::graph_store::NODE_CALL_SITE {
-            continue;
-        }
-        // LIMIT bounds the per-relation result so an unbounded fan-out cannot
-        // flood the accumulated Vec or the downstream MCP response.
-        let cypher = format!(
-            "MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) \
-             WHERE a.qualified_name = {escaped} OR a.id = {escaped} \
-             RETURN b.name, b.qualified_name LIMIT {MAX_RELATED_PER_DIRECTION}"
-        );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if related.len() >= MAX_RELATED_PER_DIRECTION {
-                    break;
-                }
-                if row.len() >= 2 {
-                    related.push(RelatedSymbol {
-                        name: row[0].clone(),
-                        qualified_name: row[1].clone(),
-                        label: to_label.to_string(),
-                    });
-                }
-            }
-        }
-    }
-    related
-}
-
-fn find_related_in(store: &GraphStore, escaped: &str, prefix: &str) -> Vec<RelatedSymbol> {
-    let mut related = Vec::new();
-    for &(rel, from_label, to_label) in crate::graph_store::REL_TABLES {
-        if related.len() >= MAX_RELATED_PER_DIRECTION {
-            break;
-        }
-        if !rel.starts_with(prefix) {
-            continue;
-        }
-        // source: see find_related_out — symmetric exclusions.
-        if to_label == crate::graph_store::NODE_STDLIB_SYMBOL
-            || from_label == crate::graph_store::NODE_CALL_SITE
-        {
-            continue;
-        }
-        // LIMIT bounds the per-relation result; see find_related_out.
-        let cypher = format!(
-            "MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) \
-             WHERE b.qualified_name = {escaped} OR b.id = {escaped} \
-             RETURN a.name, a.qualified_name LIMIT {MAX_RELATED_PER_DIRECTION}"
-        );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if related.len() >= MAX_RELATED_PER_DIRECTION {
-                    break;
-                }
-                if row.len() >= 2 {
-                    related.push(RelatedSymbol {
-                        name: row[0].clone(),
-                        qualified_name: row[1].clone(),
-                        label: from_label.to_string(),
-                    });
-                }
-            }
-        }
-    }
-    related
+    Err(format!("symbol not found: {symbol}"))
 }
 
 /// The community the target belongs to, through the shared membership
 /// traversal. Takes the RAW target — `membership` owns the escaping.
-fn find_community(store: &GraphStore, target: &str) -> Option<CommunityRow> {
-    SEARCHABLE_LABELS
-        .iter()
-        .find_map(|label| community_of(store, label, SymbolMatch::IdOrQualifiedName(target)))
+fn find_community(store: &GraphStore, target: &str) -> Result<Option<CommunityRow>, String> {
+    for label in SEARCHABLE_LABELS {
+        let found = community_of(store, label, SymbolMatch::IdOrQualifiedName(target))?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
 }
 
 /// The processes the target takes part in, tagged by role.
@@ -282,19 +173,18 @@ fn find_community(store: &GraphStore, target: &str) -> Option<CommunityRow> {
 /// module's own question and has no second copy to share with. Order is
 /// per label: every entry-point row first, then participant rows that are not
 /// already listed.
-fn find_processes(store: &GraphStore, target: &str) -> Vec<ProcessRef> {
+fn find_processes(store: &GraphStore, target: &str) -> Result<Vec<ProcessRef>, String> {
     let symbol = SymbolMatch::IdOrQualifiedName(target);
-    let escaped = cypher_str(target);
     let mut procs: Vec<ProcessRef> = Vec::new();
 
     for label in ["Function", "Method"] {
-        for name in entry_point_processes(store, label, &escaped) {
+        for name in entry_point_processes(store, label, target)? {
             procs.push(ProcessRef {
                 name,
                 role: "entry_point".to_string(),
             });
         }
-        for name in process_names(store, label, symbol) {
+        for name in process_names(store, label, symbol)? {
             if !procs.iter().any(|pr| pr.name == name) {
                 procs.push(ProcessRef {
                     name,
@@ -303,32 +193,29 @@ fn find_processes(store: &GraphStore, target: &str) -> Vec<ProcessRef> {
             }
         }
     }
-    procs
+    Ok(procs)
 }
 
 /// Process names the target is the declared entry point of, under `label`.
-/// `escaped` is an already-quoted Cypher literal built by the caller.
-fn entry_point_processes(store: &GraphStore, label: &str, escaped: &str) -> Vec<String> {
+fn entry_point_processes(
+    store: &GraphStore,
+    label: &str,
+    symbol: &str,
+) -> Result<Vec<String>, String> {
     let rel = format!("EntryPointOf_{label}_Process");
     let cypher = format!(
         "MATCH (n:{label})-[:{rel}]->(p:Process) \
-         WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
+         WHERE n.qualified_name = $symbol OR n.id = $symbol \
          RETURN p.name"
     );
-    match store.execute_query(&cypher) {
-        Ok(qr) => qr
-            .rows
-            .iter()
-            .filter_map(|row| row.first())
-            // An empty `Process.name` names no process — the same rule
-            // `membership::first_column` applies to the ParticipatesIn half of
-            // this function. `EntryPointOf` has no second copy to share, so the
-            // rule is restated here rather than routed.
-            .filter(|name| !name.is_empty())
-            .cloned()
-            .collect(),
-        Err(_) => Vec::new(),
-    }
+    let rows = store
+        .held_rows(&cypher, vec![("symbol", symbol.into())])?
+        .into_iter();
+    // An empty `Process.name` names no process — the same rule
+    // `membership::first_column` applies to the ParticipatesIn half of
+    // this function. `EntryPointOf` has no second copy to share, so the
+    // rule is restated here rather than routed.
+    Ok(rows.flatten().filter(|name| !name.is_empty()).collect())
 }
 
 #[cfg(test)]
@@ -358,20 +245,21 @@ mod tests {
 
     #[test]
     fn test_get_context_accepts_src_prefix() {
-        // Callers passing `src/main.rs::handle_tool_call` must resolve to the
-        // stored `main.rs::handle_tool_call`.
+        // Callers passing `src/server.rs::handle_tool_call` must resolve to the
+        // stored `server.rs::handle_tool_call`.
         let (tmp, store) = fresh_store("src_prefix");
-        let resolved = resolve_qualified_name(&store, "src/main.rs::handle_tool_call")
+        let resolved = resolve_qualified_name(&store, "src/server.rs::handle_tool_call")
+            .expect("read")
             .expect("src/-prefixed qualified_name must resolve");
-        assert_eq!(resolved, "main.rs::handle_tool_call");
+        assert_eq!(resolved, "server.rs::handle_tool_call");
 
-        let ctx = get_context(&store, "src/main.rs::handle_tool_call")
+        let ctx = get_context(&store, "src/server.rs::handle_tool_call")
             .map_err(|e| match e {
                 GetContextError::NotFound(nf) => format!("not found: {:?}", nf.did_you_mean),
                 GetContextError::Other(s) => s,
             })
             .expect("get_context must succeed with src/ prefix");
-        assert_eq!(ctx.qualified_name, "main.rs::handle_tool_call");
+        assert_eq!(ctx.qualified_name, "server.rs::handle_tool_call");
         assert_eq!(ctx.name, "handle_tool_call");
 
         let _ = std::fs::remove_dir_all(&tmp);
@@ -455,7 +343,7 @@ mod tests {
             1
         );
         assert!(
-            find_processes(&store, qn).is_empty(),
+            find_processes(&store, qn).is_ok_and(|named| named.is_empty()),
             "an empty Process.name names no process, on the entry-point half too"
         );
     }

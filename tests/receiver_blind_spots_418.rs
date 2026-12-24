@@ -6,12 +6,12 @@
 // Every fixture has two owners of `ok`, so an edge into one of them can only come from
 // the receiver's type, never from a name-only match.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const LIB: &str = "pub struct T;
 impl T {

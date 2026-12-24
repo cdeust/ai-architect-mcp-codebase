@@ -58,7 +58,7 @@ pub(crate) fn do_check_doc_claims(arguments: &Value) -> Result<Value, String> {
         rows,
         page_args.offset,
         response_budget::per_section_chars(),
-    );
+    )?;
     let view = token_surface::render_list(
         &page.items,
         ROW_COLUMNS,

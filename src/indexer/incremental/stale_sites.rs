@@ -37,8 +37,11 @@
 // reverse order (purge first, collect after) would lose the information for good,
 // because the edges are gone once the nodes are.
 
-use crate::graph_store::{cypher_str, symbol_name, GraphStore, REL_TABLES};
+use crate::graph_store::{cypher_str, strings, symbol_name, GraphStore, REL_TABLES};
 use std::collections::HashSet;
+
+/// The target `t` of an edge is a symbol of one of `$files`: its id is `<file>::<symbol>`.
+pub(super) const IN_FILES: &str = "split_part(t.id, '::', 1) IN $files";
 
 /// Sites flagged open before a purge of `purged_rels`: those OUTSIDE `skip` (the
 /// purged and reparsed files, whose sites are deleted or recreated) that hold a
@@ -51,24 +54,21 @@ pub(super) fn reopen_sites_resolved_into(
     if purged_rels.is_empty() {
         return Ok(Vec::new());
     }
-    let target = purged_rels
-        .iter()
-        .map(|rel| format!("starts_with(t.id, {})", cypher_str(&format!("{rel}::"))))
-        .collect::<Vec<_>>()
-        .join(" OR ");
+    let purged: Vec<String> = purged_rels.iter().map(ToString::to_string).collect();
     let mut ids: HashSet<String> = HashSet::new();
     for table in call_site_tables() {
-        let rows = store.execute_query(&format!(
-            "MATCH (c:CallSite)-[r:{table}]->(t) WHERE {target} RETURN c.id"
-        ))?;
-        for row in rows.rows {
+        let query = format!("MATCH (c:CallSite)-[r:{table}]->(t) WHERE {IN_FILES} RETURN c.id");
+        for row in store
+            .query_prepared_params(&query, vec![("files", strings(&purged))])?
+            .rows
+        {
             let owner = row[0].split("::").next().unwrap_or("");
             if !skip.contains(owner) {
                 ids.insert(row[0].clone());
             }
         }
     }
-    ids.extend(sites_typed_into(store, &target, skip)?);
+    ids.extend(sites_typed_into(store, &purged, skip)?);
     let mut ids: Vec<String> = ids.into_iter().collect();
     ids.sort();
     let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -116,18 +116,13 @@ pub(super) fn restore_sites_with_edge(store: &GraphStore, ids: &[String]) -> Res
 /// check reads it (`extract_caller_from_callsite_id`).
 fn sites_typed_into(
     store: &GraphStore,
-    target: &str,
+    purged: &[String],
     skip: &HashSet<String>,
 ) -> Result<HashSet<String>, String> {
     let mut uses: HashSet<(String, String)> = HashSet::new();
     for &(rel, _, _) in REL_TABLES.iter().filter(|(n, _, _)| n.starts_with("Uses_")) {
-        // A table an older graph lacks holds no row.
-        let Ok(qr) = store.execute_query(&format!(
-            "MATCH (a)-[r:{rel}]->(t) WHERE {target} RETURN a.id, t.id"
-        )) else {
-            continue;
-        };
-        for row in qr.rows.into_iter().filter(|r| r.len() >= 2) {
+        let typed = format!("MATCH (a)-[r:{rel}]->(t) WHERE {IN_FILES} RETURN a.id, t.id");
+        for row in store.held_rows(&typed, vec![("files", strings(purged))])? {
             uses.insert((row[0].clone(), symbol_name(&row[1]).to_string()));
         }
     }

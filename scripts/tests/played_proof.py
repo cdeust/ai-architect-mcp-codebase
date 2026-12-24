@@ -30,11 +30,12 @@ RUN = 7
 WORKFLOW = (ROOT / proof_inputs.WORKFLOW).read_text()
 RECORD = (ROOT / ".github/workflows/rattle-record.yml").read_text()
 # Two programs: the server reads the table of one, and the job that of the other, when it looks for an earlier proof.
-PROGRAMS = ("verify_verdict", "proof_record")
-SERVER_TABLE, CI_TABLE = "src/decisions/verify_verdict.tsv", "scripts/decisions/proof_record.tsv"
+PROGRAMS = ("complexity", "proof_record")
+SERVER_TABLE, CI_TABLE = "src/decisions/complexity.tsv", "scripts/decisions/proof_record.tsv"
 TABLES = {SERVER_TABLE: "the table", CI_TABLE: (SCRIPTS / "decisions/proof_record.tsv").read_text()}
-# A library that is proved, and a file of the server beside its tables, which no proof reads.
+# The files of scripts/proved_sources.py: what is proved, and the copy that the server compiles.
 LOOP, LOOP_COPY = "rattle/row_rules/src/lib.rt", "src/decisions/rows.rs"
+SUMS, SUMS_COPY = "rattle/complexity/src/measures.rt", "src/decisions/complexity/measures.rs"
 LIBRARIES = ("decision_table", "row_rules")
 # What decides there: the folders, and each file of the proof beside them.
 FOLDERS = ("rattle", "scripts/decisions", "src/decisions")
@@ -67,17 +68,17 @@ refuse() {
 }
 if grep -q wrong */src/main.rt; then
   case "${WEAKENED:-refused}" in
-    refused) refuse verify_verdict proof_record ;;
-    partly) refuse verify_verdict ;;
+    refused) refuse complexity proof_record ;;
+    partly) refuse complexity ;;
     accepted) exit 0 ;;
     crashes) echo "error: no space left on device" >&2; exit 1 ;;
   esac
 fi
-if [ "${PROOF:-holds}" = fails ]; then refuse verify_verdict; fi
-for name in verify_verdict proof_record; do
+if [ "${PROOF:-holds}" = fails ]; then refuse complexity; fi
+for name in complexity proof_record; do
   mkdir -p "bazel-bin/$name"
   cp "$BODIES/$name.tsv" "bazel-bin/$name.tsv"
-  if [ "$name" = verify_verdict ] && [ -n "${PRINTS:-}" ]; then echo "$PRINTS" > "bazel-bin/$name.tsv"; fi
+  if [ "$name" = complexity ] && [ -n "${PRINTS:-}" ]; then echo "$PRINTS" > "bazel-bin/$name.tsv"; fi
   # A program that finds an environment prints it before its table.
   printf '#!/bin/sh\\nprintf %%s "$TOOL_LOG"\\ncat bazel-bin/%s.tsv\\n' "$name" > "bazel-bin/$name/$name"
   chmod +x "bazel-bin/$name/$name"
@@ -89,11 +90,11 @@ BAZEL_URL = "https://github.com/bazelbuild/bazel/releases/download/9.3.1/bazel-9
 
 WEAKENING = """Every program is wrong.
 
-Refused: verify_verdict/src/main.rt
+Refused: complexity/src/main.rt
 Refused: proof_record/src/main.rt
 
---- a/verify_verdict/src/main.rt
-+++ b/verify_verdict/src/main.rt
+--- a/complexity/src/main.rt
++++ b/complexity/src/main.rt
 @@ -1 +1 @@
 -right
 +wrong
@@ -207,7 +208,7 @@ def write_main(root):
     write(root, {f"rattle/{name}/BUILD.bazel": built(name) for name in (*PROGRAMS, *LIBRARIES)})
     write(root, {proof_inputs.PINS: json.dumps(pins), "rattle/weakened/rule.patch": WEAKENING})
     write(root, {"rattle/MODULE.bazel": proof_inputs.MODULE})
-    write(root, dict.fromkeys((LOOP, LOOP_COPY), "a loop\n"))
+    write(root, dict.fromkeys((LOOP, LOOP_COPY, SUMS, SUMS_COPY), "a loop\n"))
     write(root, {f"rattle/{name}/src/main.rt": "right\n" for name in PROGRAMS} | TABLES)
     write(root, {f"rattle/{name}/proofs/Lib.antt": proof_inputs.PROOFS for name in PROGRAMS})
     write(root, {"rattle/decision_table/src/lib.rt": "a printer\n"})

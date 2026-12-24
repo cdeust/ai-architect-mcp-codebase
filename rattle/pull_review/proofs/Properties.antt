@@ -6,7 +6,7 @@ from Rattle.pull_review.specs use
     reading, recorded_after, records, resumable, scope, seen, shows_lines, standing, verdict
 from Rattle.pull_review.types use
     Admission, Answer, Approve, Block, Bytes, Carried, Change, Complete, Earlier, Ended, Last, Left, Lost, Naming,
-    Open, Request, Resumable, Review, Shown, Since, Taken, Telling, Whole
+    Open, Request, Resumable, Review, Shown, Since, Taken, Telling, Unread, Whole
 from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
 from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
 from std.Bool use Bool, false, false≢true, true
@@ -19,6 +19,13 @@ pub review_is_asked : (it : Request)
     → admission it ≡ Review
     → (it.pull_found ≡ true) × (it.budget_left ≡ true) × ((it.head_reviewed ≡ false) ⊎ (it.asked_again ≡ true))
 review_is_asked it is = grind_qf
+
+-- Only an update that the resolver merges on its tests alone goes without a review for that reason, and no longer once a
+-- person asks for one.
+pub unread_merges_unread : (it : Request)
+    → admission it ≡ Unread
+    → (it.merges_unread ≡ true) × (it.asked_again ≡ false)
+unread_merges_unread it is = grind_qf
 
 -- A result that no review was given is never dropped: its Blockers are given to the next one,
 pub readable_stays_open : (it : Earlier) → it.taken_up ≡ false → it.readable ≡ true → standing it ≡ Open

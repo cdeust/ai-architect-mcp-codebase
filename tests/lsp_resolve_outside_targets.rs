@@ -6,33 +6,20 @@
 // claim end-to-end: a real crate, a real `cargo metadata` target map, and a
 // real rust-analyzer process, driven through the same `lsp_resolver::
 // resolve_with_lsp` entry point `lsp_resolve`/`analyze_codebase` use.
-// `#[ignore]`d when `rust-analyzer` is not on PATH — the reason is in the
-// ignore string, per CONTRIBUTING.md's testing policy (mirrors
-// `tests/lsp_resolve_receiver_calls.rs`).
 
 use ai_architect_mcp::graph_store::GraphStore;
-use ai_architect_mcp::lsp_client::is_command_available;
 use ai_architect_mcp::{indexer, lsp_resolver, resolver};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-mod common;
-use common::{TempDirExt, TestTempDir};
+use crate::common;
+use common::{needs, TempDirExt, TestTempDir};
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with `cargo test -- --ignored` \
-            once `rustup component add rust-analyzer` or an equivalent install \
-            has put it there"]
 fn lsp_resolve_attributes_the_kani_harness_site_outside_the_compiled_targets() {
-    if !is_command_available("rust-analyzer") {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
-    if !is_command_available("cargo") {
-        eprintln!("skipping: cargo not on PATH (cargo_targets::discover needs it)");
-        return;
-    }
+    needs("rust-analyzer");
+    needs("cargo");
 
     let (_tmp_root, fixture) = write_outside_target_fixture();
     let graph_dir = fixture

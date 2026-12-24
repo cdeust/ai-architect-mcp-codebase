@@ -1,0 +1,31 @@
+-- What `cycle` guarantees. The build fails if an edit of `specs.cycle` breaks one of these.
+
+from Rattle.new_cycle.specs use cycle, is_new
+from Rattle.new_cycle.types use Component
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List
+from std.Path use ◌≡◌
+
+pub new_has_several_and_was_none : (it : Component)
+    → is_new it ≡ true
+    → (it.several_nodes ≡ true) × (it.known_before ≡ false)
+new_has_several_and_was_none it is = grind_qf
+
+pub several_and_was_none_is_new : (it : Component)
+    → it.several_nodes ≡ true
+    → it.known_before ≡ false
+    → is_new it ≡ true
+several_and_was_none_is_new it several none = grind_qf
+
+-- The fact, over any number of components: it is found exactly when some component is a new cycle.
+pub found_is_some_component : (components : List Component)
+    → is_over 0 (each is_new components) ≡ true
+    → Somewhere is_new components
+found_is_some_component = found_somewhere is_new
+
+pub some_component_is_found : (components : List Component)
+    → Somewhere is_new components
+    → is_over 0 (each is_new components) ≡ true
+some_component_is_found = somewhere_is_found is_new

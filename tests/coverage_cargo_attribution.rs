@@ -11,18 +11,14 @@
 // field, so this file compiles against a tree that predates the field and
 // fails there on the assertion: the before/after gate.
 
+use crate::common::needs;
 use ai_architect_mcp::indexer::{self, coverage, manifest, IndexOptions};
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 const CRATE_MANIFEST: &str =
     "[package]\nname = \"nested_fixture\"\nversion = \"0.0.0\"\nedition = \"2021\"\n";
-
-fn cargo_available() -> bool {
-    Command::new("cargo").arg("--version").output().is_ok()
-}
 
 fn write(root: &Path, rel: &str, body: &str) {
     let path = root.join(rel);
@@ -45,10 +41,7 @@ fn attribution(report: &coverage::CoverageReport) -> Value {
 
 #[test]
 fn a_nested_crate_cargo_refuses_reports_an_unknown_target_map_then_known_once_fixed() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (the failing cargo metadata is the fixture)");
-        return;
-    }
+    needs("cargo");
     let tmp = tempfile::tempdir().expect("temp dir");
     write(tmp.path(), "Cargo.toml", "[workspace]\nmembers = []\n");
     let repo = tmp.path().join("child");

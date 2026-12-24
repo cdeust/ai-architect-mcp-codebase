@@ -7,15 +7,15 @@
 // that states a fact of its own; per-site rows restate a resolution the
 // symbol-level `Calls_*` edge records and are reported as their own figure.
 
+use crate::common;
 use ai_architect_mcp::graph_store::{GraphStore, REL_TABLES};
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-mod common;
-use common::TempDirExt;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ai-architect-mcp-codebase");
 

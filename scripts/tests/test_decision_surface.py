@@ -137,7 +137,7 @@ class SurfaceTests(unittest.TestCase):
     def test_a_file_that_decides_and_is_not_on_the_list_is_found(self):
         workflow = ".github/workflows/pipeline-post-merge.yml"
         cases = {
-            "a reader of the server": {"src/new.rs": "use crate::decisions::verify_verdict;\n"},
+            "a reader of the server": {"src/new.rs": "use crate::decisions::complexity;\n"},
             "a reader of the CI": {"scripts/new.py": "from ci_decisions import decide\n"},
             "one that takes a table by its path": {"scripts/new.sh": "cut -f 3 scripts/decisions/merge_gate.tsv\n"},
             "one that starts a program": {"scripts/new.sh": "cd rattle/merge_gate\n"},

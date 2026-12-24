@@ -33,7 +33,6 @@ use lbug::{LogicalType, Value};
 /// Bump it when either changes what a graph stores.
 pub(crate) const CODE_CONTEXT_FORM: u32 = 1;
 const MARKER_ID: &str = "code_context_form";
-const READ_CHUNK: usize = 200;
 
 pub const CONTEXT_PRODUCTION: &str = "production";
 pub const CONTEXT_UNKNOWN: &str = "unknown";
@@ -74,17 +73,17 @@ impl GraphStore {
     }
 
     /// True when the graph carries the current code-context columns and marker.
-    /// Read-only; a failed check counts as absent.
-    pub fn has_code_context(&self) -> bool {
-        self.code_context_columns_present().unwrap_or(false)
-            && self.code_context_marker().ok().flatten() == Some(CODE_CONTEXT_FORM)
+    /// Read-only.
+    pub fn has_code_context(&self) -> Result<bool, String> {
+        Ok(self.code_context_columns_present()?
+            && self.code_context_marker()? == Some(CODE_CONTEXT_FORM))
     }
 
     /// Issue #354: an old graph has no `code_context`, so an incremental write
     /// would leave every unchanged file with a stale `''`. Only a full reparse
     /// fills it. Read-only, like `require_cfg_gate_metadata`.
     pub fn require_code_context_metadata(&self) -> Result<(), String> {
-        if self.has_code_context() {
+        if self.has_code_context()? {
             Ok(())
         } else {
             Err(format!(
@@ -124,19 +123,15 @@ impl GraphStore {
     /// `cargo+source` when some file has a target context, `source_only` when the
     /// columns exist but no file has one (no `cargo`, no `Cargo.toml`, a
     /// non-Rust corpus), `absent` when the graph has no code-context columns.
-    pub fn code_context_basis(&self) -> &'static str {
-        if !self.has_code_context() {
-            return BASIS_ABSENT;
+    pub fn code_context_basis(&self) -> Result<&'static str, String> {
+        if !self.has_code_context()? {
+            return Ok(BASIS_ABSENT);
         }
-        let decided = self
-            .execute_query("MATCH (f:File) WHERE f.target_context <> '' RETURN f.id LIMIT 1")
-            .map(|rows| !rows.rows.is_empty())
-            .unwrap_or(false);
-        if decided {
-            BASIS_CARGO_AND_SOURCE
-        } else {
-            BASIS_SOURCE_ONLY
-        }
+        let decided = "MATCH (f:File) WHERE f.target_context <> '' RETURN f.id LIMIT 1";
+        Ok(match self.execute_query(decided)?.rows.is_empty() {
+            false => BASIS_CARGO_AND_SOURCE,
+            true => BASIS_SOURCE_ONLY,
+        })
     }
 
     /// The context of each `(label, id)` caller: `test`, `bench`, `proof` or
@@ -144,71 +139,48 @@ impl GraphStore {
     /// when its file is reached by a lib, bin or build target, `unknown`
     /// otherwise. A graph without code-context columns answers `unknown` for
     /// every caller. Keyed by node id. Read-only.
-    pub fn caller_contexts(&self, callers: &[(&str, &str)]) -> HashMap<String, String> {
-        let unknown = || {
-            callers
-                .iter()
-                .map(|(_, id)| (id.to_string(), CONTEXT_UNKNOWN.to_string()))
-                .collect()
-        };
-        if !self.has_code_context() {
-            return unknown();
+    pub fn caller_contexts(
+        &self,
+        callers: &[(&str, &str)],
+    ) -> Result<HashMap<String, String>, String> {
+        if !self.has_code_context()? {
+            let unknown = |id: &str| (id.to_string(), CONTEXT_UNKNOWN.to_string());
+            return Ok(callers.iter().map(|(_, id)| unknown(id)).collect());
         }
-        let mut node_context: HashMap<&str, String> = HashMap::new();
+        let mut contexts: HashMap<String, String> = HashMap::new();
         for label in ["Function", "Method"] {
-            let ids: Vec<&str> = callers
-                .iter()
-                .filter(|(l, _)| *l == label)
-                .map(|(_, id)| *id)
-                .collect();
-            for chunk in ids.chunks(READ_CHUNK) {
-                let cypher = format!(
-                    "MATCH (n:{label}) WHERE n.id IN {} RETURN n.id, n.code_context",
-                    id_list(chunk)
-                );
-                if let Ok(rows) = self.execute_query(&cypher) {
-                    for row in rows.rows {
-                        if let Some(id) = chunk.iter().find(|id| **id == row[0]) {
-                            node_context.insert(id, row[1].clone());
-                        }
-                    }
-                }
-            }
+            let of_label = callers.iter().filter(|(l, _)| *l == label);
+            let ids: Vec<String> = of_label.map(|(_, id)| id.to_string()).collect();
+            contexts.extend(self.column_of(label, "code_context", &ids)?);
         }
-        let files: BTreeSet<String> = callers
-            .iter()
-            .filter_map(|(_, id)| crate::language_provider::extract_file_prefix(id))
-            .collect();
-        let file_ids: Vec<&str> = files.iter().map(String::as_str).collect();
-        let mut file_context: HashMap<String, String> = HashMap::new();
-        for chunk in file_ids.chunks(READ_CHUNK) {
-            let cypher = format!(
-                "MATCH (f:File) WHERE f.id IN {} RETURN f.id, f.target_context",
-                id_list(chunk)
-            );
-            if let Ok(rows) = self.execute_query(&cypher) {
-                for row in rows.rows {
-                    file_context.insert(row[0].clone(), row[1].clone());
-                }
-            }
-        }
-        callers
-            .iter()
-            .map(|(_, id)| {
-                let own = node_context.get(id).map(String::as_str).unwrap_or("");
-                let file = crate::language_provider::extract_file_prefix(id)
-                    .and_then(|f| file_context.get(&f).cloned())
-                    .unwrap_or_default();
-                (id.to_string(), combine(own, &file))
-            })
-            .collect()
+        let file_of = |id: &str| crate::language_provider::extract_file_prefix(id);
+        let files: BTreeSet<String> = callers.iter().filter_map(|(_, id)| file_of(id)).collect();
+        let files: Vec<String> = files.into_iter().collect();
+        let files = self.column_of("File", "target_context", &files)?;
+        let context = |id: &str| {
+            let own = contexts.get(id).map_or("", String::as_str);
+            let file = file_of(id).and_then(|file| files.get(&file));
+            combine(own, file.map_or("", String::as_str))
+        };
+        let found = callers.iter().map(|(_, id)| (id.to_string(), context(id)));
+        Ok(found.collect())
     }
-}
 
-/// A Cypher list literal of `ids`.
-fn id_list(ids: &[&str]) -> String {
-    let items: Vec<String> = ids.iter().map(|id| cypher_str(id)).collect();
-    format!("[{}]", items.join(", "))
+    /// The value of `column` on each of the nodes `ids`, by id.
+    fn column_of(
+        &self,
+        label: &str,
+        column: &str,
+        ids: &[String],
+    ) -> Result<HashMap<String, String>, String> {
+        let query = format!("MATCH (n:{label}) WHERE n.id IN $ids RETURN n.id, n.{column}");
+        let rows = self.query_prepared_params(&query, vec![("ids", super::strings(ids))])?;
+        let pairs = rows.rows.into_iter().filter_map(|row| {
+            let [id, value] = <[String; 2]>::try_from(row).ok()?;
+            Some((id, value))
+        });
+        Ok(pairs.collect())
+    }
 }
 
 /// The context of a function whose own marker is `own` and whose file is
@@ -232,10 +204,5 @@ mod tests {
         assert_eq!(combine("", "test"), "test");
         assert_eq!(combine("", "production"), "production");
         assert_eq!(combine("", ""), CONTEXT_UNKNOWN);
-    }
-
-    #[test]
-    fn a_list_literal_quotes_every_id() {
-        assert_eq!(id_list(&["a", "b'c"]), "['a', 'b\\'c']");
     }
 }

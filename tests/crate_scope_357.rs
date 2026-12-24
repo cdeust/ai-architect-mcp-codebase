@@ -9,18 +9,12 @@
 //! The binary under test is `CARGO_BIN_EXE_*` unless `AP_TEST_BIN` names another
 //! one, so the same test runs against an older build, where the external
 //! re-export gets an edge and these tests must FAIL.
+use crate::common::needs;
 use ai_architect_mcp::graph_store::GraphStore;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-
-fn cargo_available() -> bool {
-    Command::new("cargo")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
 
 fn manifest(name: &str) -> String {
     format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
@@ -137,9 +131,7 @@ fn user_module(module: &str, path: &str, ty: &str, var: &str) -> String {
 /// and a module reaches it through `crate::Set`.
 #[test]
 fn a_root_re_export_of_an_external_type_gets_no_edge_to_the_library() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (_tmp, graph) = analyzed(&[
         ("Cargo.toml", manifest("fx6")),
         ("src/lib.rs", owner("Set")),
@@ -161,9 +153,7 @@ fn a_root_re_export_of_an_external_type_gets_no_edge_to_the_library() {
 /// The same shape in a binary target's root.
 #[test]
 fn a_bin_root_re_export_of_an_external_type_gets_no_edge_to_the_library() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (_tmp, graph) = analyzed(&[
         ("Cargo.toml", manifest("fx6")),
         ("src/lib.rs", owner("Set")),
@@ -183,9 +173,7 @@ fn a_bin_root_re_export_of_an_external_type_gets_no_edge_to_the_library() {
 /// defines namesakes.
 #[test]
 fn a_test_crate_resolves_to_its_own_types() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (_tmp, graph) = analyzed(&[
         ("Cargo.toml", manifest("fx6")),
         ("src/lib.rs", format!("{}\n{}", owner("Set"), owner("Tool"))),
@@ -214,9 +202,7 @@ fn a_test_crate_resolves_to_its_own_types() {
 /// reaches the library through `crate::X`.
 #[test]
 fn a_root_import_from_the_library_reaches_the_library() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (_tmp, graph) = analyzed(&[
         ("Cargo.toml", manifest("fx6")),
         ("src/lib.rs", owner("Set")),
@@ -234,9 +220,7 @@ fn a_root_import_from_the_library_reaches_the_library() {
 /// The library itself is unchanged: `crate::shapes::Set` resolves.
 #[test]
 fn a_library_file_keeps_its_crate_import() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (_tmp, graph) = analyzed(&[
         ("Cargo.toml", manifest("fx6")),
         (
@@ -276,9 +260,7 @@ fn a_cargo_less_tree_keeps_its_crate_import() {
 /// index alike (issue #358).
 #[test]
 fn a_workspace_member_import_follows_the_member_name() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
     let out = tmp.path().join("out");

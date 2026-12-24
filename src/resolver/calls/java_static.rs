@@ -18,7 +18,7 @@ struct Method {
 impl JavaStatics {
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
         let mut facts = Self::default();
-        if !store.has_complete_java_facts() {
+        if !store.has_complete_java_facts()? {
             return Ok(facts);
         }
         for label in ["Struct", "Trait", "Enum"] {

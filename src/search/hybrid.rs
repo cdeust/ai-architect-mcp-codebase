@@ -4,13 +4,14 @@
 // path `search_graph` takes whenever an index was built beside the graph; the
 // substring scorer next door is the fallback when one was not.
 
-use super::enrichment::{decode_row, return_clause, BoostWeights, RankBoosts};
-use super::enrichment::{lookup_community, lookup_processes};
-use super::qualified_name::file_path_of;
-use super::{bm25, impact_target, rrf, sort_and_truncate, vector};
-use super::{SearchOptions, SearchResult, SEARCHABLE_LABELS};
-use crate::graph_store::{cypher_str, GraphStore, NODE_FILE};
+use super::binding::Bindings;
+use super::enrichment::{BoostWeights, RankBoosts};
+use super::{bm25, rrf, sort_and_truncate, vector};
+use super::{SearchOptions, SearchResult};
+use crate::graph_store::{GraphStore, NODE_FILE};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use tantivy::DocAddress;
 
 /// Which hybrid indexes exist beside the graph, and where they live.
 ///
@@ -50,13 +51,6 @@ const OVERFETCH_FACTOR: usize = 3;
 /// 1.009; 2 is deliberately far above it, because the constant has to hold for
 /// documentation-heavy repositories this one is not representative of.
 const MIXED_CORPUS_HEADROOM: usize = 2;
-
-/// Ceiling on how deep [`retrieve_ranked`] will escalate for a narrow label.
-///
-/// Escalation exists to find a rare class, not to walk the whole index. This
-/// bounds the worst case at a fixed cost; past it the honest answer is the
-/// partial one, since the alternative is an unbounded scan per query.
-const MAX_FETCH_LIMIT: usize = 4000;
 
 /// The candidate pool each retriever is asked for before any escalation.
 fn base_fetch_limit(options: &SearchOptions) -> usize {
@@ -118,14 +112,13 @@ where
             .map(|c| c.key)
             .collect();
 
-        // Stop when the pool is deep enough, when the index has no more to
-        // give, or at the ceiling. Without the `exhausted` check a narrow
-        // class in a small index would escalate to MAX_FETCH_LIMIT every
-        // time, re-reading the same complete result set.
-        if kept.len() >= target || exhausted || fetch_limit >= MAX_FETCH_LIMIT {
+        // Stop when the pool is deep enough or when the index has no more to
+        // give. The index is finite and the depth doubles, so the loop ends,
+        // and all its fetches together read at most four times the matches.
+        if kept.len() >= target || exhausted {
             return Ok(as_ranking(kept));
         }
-        fetch_limit = (fetch_limit * 2).min(MAX_FETCH_LIMIT);
+        fetch_limit *= 2;
     }
 }
 
@@ -148,243 +141,143 @@ fn as_ranking(qualified_names: impl IntoIterator<Item = String>) -> Vec<rrf::Ran
         .collect()
 }
 
-/// The BM25 half of the fused retrieval: label-filtered, depth-escalated, and
-/// turned into an RRF ranking.
-fn bm25_ranking(
-    dir: &Path,
-    query: &str,
-    options: &SearchOptions,
-) -> Result<Vec<rrf::RankedEntry>, String> {
-    let bm25_dir = dir.join("bm25");
-    retrieve_ranked(
-        |n| {
-            Ok(bm25::query_index(&bm25_dir, query, n)?
-                .into_iter()
-                .map(|r| Candidate {
-                    key: r.qualified_name,
-                    label: r.label,
-                })
-                .collect())
-        },
-        options,
-    )
+/// The indexes of one graph, opened once for all the queries of a search.
+pub(super) struct Hybrid {
+    bm25: Option<bm25::OpenIndex>,
+    vector: Option<vector::OpenIndex>,
+    boosts: RankBoosts,
 }
 
-/// The vector half, on the same terms as [`bm25_ranking`].
-fn vector_ranking(
-    dir: &Path,
-    query: &str,
-    options: &SearchOptions,
-) -> Result<Vec<rrf::RankedEntry>, String> {
-    retrieve_ranked(
-        |n| {
-            Ok(vector::query_index(dir, query, n)?
-                .into_iter()
-                .map(|r| Candidate {
-                    key: r.qualified_name,
-                    label: r.label,
-                })
-                .collect())
-        },
-        options,
-    )
+impl Hybrid {
+    pub(super) fn open(store: &GraphStore, indexes: &HybridIndexes<'_>) -> Result<Self, String> {
+        let bm25 = indexes.bm25.then(|| indexes.dir.join("bm25"));
+        let vector = indexes.vector.then_some(indexes.dir);
+        Ok(Self {
+            bm25: bm25.map(|dir| bm25::OpenIndex::open(&dir)).transpose()?,
+            vector: vector.map(vector::OpenIndex::open).transpose()?,
+            boosts: RankBoosts::load(store)?,
+        })
+    }
+
+    /// The keys of `query` in fused order (Cormack et al. 2009, k=60).
+    fn ranking(&self, query: &str, options: &SearchOptions) -> Result<Vec<rrf::RrfResult>, String> {
+        let mut lists = Vec::new();
+        if let Some(index) = &self.bm25 {
+            lists.push(retrieve_ranked(
+                |n| {
+                    let hits = index.query(query, n)?.into_iter();
+                    Ok(hits.map(|r| candidate(r.qualified_name, r.label)).collect())
+                },
+                options,
+            )?);
+        }
+        if let Some(index) = &self.vector {
+            lists.push(retrieve_ranked(
+                |n| {
+                    let hits = index.query(query, n).into_iter();
+                    Ok(hits.map(|r| candidate(r.qualified_name, r.label)).collect())
+                },
+                options,
+            )?);
+        }
+        let lists: Vec<&[rrf::RankedEntry]> = lists.iter().map(Vec::as_slice).collect();
+        Ok(rrf::fuse(&lists, options.limit * 2))
+    }
+
+    /// The results of each query, in the order of `queries`.
+    pub(super) fn search(
+        &self,
+        store: &GraphStore,
+        queries: &[&str],
+        options: &SearchOptions,
+    ) -> Result<Vec<Vec<SearchResult>>, String> {
+        let rankings = queries
+            .iter()
+            .map(|query| self.ranking(query, options))
+            .collect::<Result<Vec<_>, _>>()?;
+        let keys = rankings.iter().flatten().map(|hit| hit.key.clone());
+        let bound = Bindings::load(store, keys.collect(), options)?;
+        Ok(rankings
+            .iter()
+            .map(|ranking| {
+                let hits = ranking.iter();
+                let mut results: Vec<SearchResult> = hits
+                    .filter_map(|hit| scored(&bound, hit, &self.boosts, options))
+                    .collect();
+                // `fused` is already deterministically ordered (rrf::fuse tie-breaks on
+                // key) and enrichment preserves that order; sorting again here is what
+                // makes both search paths expose the SAME documented order to the cursor.
+                sort_and_truncate(&mut results, options.limit);
+                results
+            })
+            .collect())
+    }
+
+    /// How many symbols each query matches in either index, ranked or not.
+    pub(super) fn count_symbols(&self, queries: &[&str]) -> Result<Vec<usize>, String> {
+        let symbols = SymbolDocuments::read(self)?;
+        queries.iter().map(|q| symbols.count(self, q)).collect()
+    }
 }
 
-pub(super) fn search_hybrid(
-    store: &GraphStore,
-    query: &str,
-    options: &SearchOptions,
-    indexes: &HybridIndexes<'_>,
-) -> Result<Vec<SearchResult>, String> {
-    let bm25_ranked = if indexes.bm25 {
-        bm25_ranking(indexes.dir, query, options)?
-    } else {
-        Vec::new()
-    };
-    let vector_ranked = if indexes.vector {
-        vector_ranking(indexes.dir, query, options)?
-    } else {
-        Vec::new()
-    };
-
-    // Fuse with RRF (Cormack et al. 2009, k=60).
-    let mut ranking_lists: Vec<&[rrf::RankedEntry]> = Vec::new();
-    if !bm25_ranked.is_empty() {
-        ranking_lists.push(&bm25_ranked);
-    }
-    if !vector_ranked.is_empty() {
-        ranking_lists.push(&vector_ranked);
-    }
-    if ranking_lists.is_empty() {
-        return Ok(Vec::new());
-    }
-    let fused = rrf::fuse(&ranking_lists, options.limit * 2);
-
-    let boosts = RankBoosts::load(store);
-    let mut results: Vec<SearchResult> = fused
-        .iter()
-        .filter_map(|hit| enrich_from_graph(store, hit, &boosts, options))
-        .collect();
-
-    // `fused` is already deterministically ordered (rrf::fuse tie-breaks on
-    // key) and enrichment preserves that order; sorting again here is what
-    // makes both search paths expose the SAME documented order to the cursor.
-    sort_and_truncate(&mut results, options.limit);
-    Ok(results)
+fn candidate(key: String, label: String) -> Candidate {
+    Candidate { key, label }
 }
 
-/// Attaches graph metadata to one fused hit, or drops it: `None` when neither
-/// a searchable label nor a `File` holds the key, or when the resulting score
-/// falls under `options.min_score`.
-///
-/// The two kinds of hit are enriched by the two helpers below; this function
-/// owns only the gate they share and the order they are tried in.
-fn enrich_from_graph(
-    store: &GraphStore,
-    hit: &rrf::RrfResult,
-    boosts: &RankBoosts,
-    options: &SearchOptions,
-) -> Option<SearchResult> {
-    // fleet-watch#112: a BM25 hit whose body-only match came from a doc/prose
-    // File (see `bm25::index_file_docs`) has a `qualified_name` that is a file
-    // path, not a symbol key — no SEARCHABLE_LABELS table can ever bind it
-    // (File carries no `qualified_name` column at all; see
-    // `graph_store::schema::label_has_qualified_name`). File is deliberately
-    // kept OUT of SEARCHABLE_LABELS rather than added to it: that const is
-    // shared with community detection and semantic diff, neither of which a
-    // File belongs in. So it is a fallback here, not a ninth label.
-    let enriched = enrich_symbol_hit(store, hit, boosts, options)
-        .or_else(|| enrich_file_hit(store, hit, boosts, options))?;
+/// The symbol behind each document of the BM25 index, numbered as the vector index numbers its own, so that a
+/// symbol both indexes find counts once.
+struct SymbolDocuments(HashMap<DocAddress, u32>);
 
-    // ONE threshold, ONE scale, and the scale is the score the caller is
-    // actually shown. Both helpers compute it the same way — the retrieval
-    // score plus `boost_for` — so `min_score` means one thing across result
-    // kinds, and the invariant a caller can check holds: every result returned
-    // has `score >= min_score`.
-    //
-    // The two ways to get this wrong were both tried in review. Gating each
-    // helper on ITS OWN score let a symbol clear the bar on a boosted score
-    // while a File was judged on a raw one — one threshold, two scales. Hoisting
-    // the gate onto the raw score ahead of enrichment made it uniform but
-    // strictly narrowed pre-existing results: `boost_for` is non-negative, so
-    // every symbol that used to pass on `score + boost` and now failed on
-    // `score` alone was a silent recall regression (worked example: raw 0.0095
-    // with a 0.002 small-community boost passed the `min_score: 0.01` both
-    // production callers use, and stopped passing). Gating the final score
-    // keeps symbols behaving exactly as they did before fleet-watch#112 and
-    // subjects Files to the identical expression.
-    if enriched.score < options.min_score {
-        return None;
-    }
-    Some(enriched)
-}
-
-/// Binds `hit.key` to the first searchable label that holds it as a
-/// `qualified_name`, and applies the community/process boosts to its score.
-///
-/// Membership is NOT decided here — `enrich_from_graph` owns the one
-/// `min_score` gate, over the score this function computes.
-fn enrich_symbol_hit(
-    store: &GraphStore,
-    hit: &rrf::RrfResult,
-    boosts: &RankBoosts,
-    options: &SearchOptions,
-) -> Option<SearchResult> {
-    let escaped = cypher_str(&hit.key);
-
-    for &label in SEARCHABLE_LABELS {
-        if let Some(ref filter) = options.label_filter {
-            if !filter.eq_ignore_ascii_case(label) {
-                continue;
+impl SymbolDocuments {
+    fn read(indexes: &Hybrid) -> Result<Self, String> {
+        let vector = indexes.vector.iter().flat_map(|index| &index.docs);
+        let mut number: HashMap<String, u32> = HashMap::new();
+        for (at, doc) in vector.enumerate() {
+            number.insert(doc.qualified_name.clone(), at as u32);
+        }
+        let mut out = HashMap::new();
+        let documents = indexes.bm25.as_ref().map(bm25::OpenIndex::documents);
+        for (address, doc) in documents.transpose()?.unwrap_or_default() {
+            if doc.label != NODE_FILE {
+                let next = number.len() as u32;
+                let at = *number.entry(doc.qualified_name).or_insert(next);
+                out.insert(address, at);
             }
         }
-        let (clause, has_lines) = return_clause(label);
-        let cypher =
-            format!("MATCH (n:{label}) WHERE n.qualified_name = {escaped} RETURN {clause}");
-        let Ok(qr) = store.execute_query(&cypher) else {
-            continue;
-        };
-        let Some(node) = qr.rows.first().and_then(|row| decode_row(row, has_lines)) else {
-            continue;
-        };
-
-        let community_id = lookup_community(store, label, &node.id);
-        let process_names = lookup_processes(store, label, &node.id);
-        let final_score = hit.score
-            + boosts.boost_for(
-                &node.qualified_name,
-                community_id.as_deref(),
-                &HYBRID_WEIGHTS,
-            );
-
-        return Some(SearchResult {
-            file_path: file_path_of(&node.qualified_name).to_string(),
-            qualified_name: node.qualified_name,
-            name: node.name,
-            label: label.to_string(),
-            score: final_score,
-            community_id,
-            process_names,
-            start_line: node.start_line,
-            end_line: node.end_line,
-        });
+        Ok(Self(out))
     }
-    None
+
+    fn count(&self, indexes: &Hybrid, query: &str) -> Result<usize, String> {
+        let vector = indexes.vector.iter().flat_map(|index| index.matches(query));
+        let mut found: HashSet<u32> = vector.map(|(at, _)| at).collect();
+        if let Some(index) = &indexes.bm25 {
+            let matches = index.matches(query)?;
+            found.extend(matches.iter().filter_map(|address| self.0.get(address)));
+        }
+        Ok(found.len())
+    }
 }
 
-/// The File-specific counterpart to [`enrich_symbol_hit`]: no
-/// community/process participation (files aren't clustered or traced), no
-/// line range, and `qualified_name`/`file_path` both the File's repo-relative
-/// path.
+/// The node of one fused hit with its score, or `None` when the graph holds no
+/// node for the key, or when the score falls under `options.min_score`.
 ///
-/// The key is resolved through [`impact_target::query_file_id`] — the same
-/// lookup `get_impact`'s File-target path uses — so ONE rule answers "which
-/// File is this key?" across the codebase: exact `File.id` first, then the one
-/// leading path component the parser strips when it builds qualified names.
-/// The BM25 document is written from `File.path` while this binds `File.id`;
-/// `insert_file_node` writes both from the same relative path, so they agree
-/// today, and going through the shared resolver is what stops that agreement
-/// from being load-bearing here.
-///
-/// The score is composed by the SAME expression [`enrich_symbol_hit`] uses —
-/// retrieval score plus `boost_for` — so that the one `min_score` gate in
-/// `enrich_from_graph` compares like with like. A File's boost is structurally
-/// zero today (it belongs to no community, and only Function/Method rows enter
-/// `process_counts`), but writing the expression rather than the zero is what
-/// keeps the two kinds on one rule instead of two that happen to agree.
-/// Membership is NOT decided here.
-fn enrich_file_hit(
-    store: &GraphStore,
+/// ONE threshold, ONE scale, and the scale is the score the caller is
+/// actually shown: the retrieval score plus `boost_for`, for symbols and files
+/// alike, so `min_score` means one thing across result kinds and every result
+/// returned has `score >= min_score`. Gating the raw score instead was tried in
+/// review and silently dropped every symbol that cleared the bar only with its
+/// boost (raw 0.0095 plus a 0.002 small-community boost against the
+/// `min_score: 0.01` both production callers use).
+fn scored(
+    bound: &Bindings,
     hit: &rrf::RrfResult,
     boosts: &RankBoosts,
     options: &SearchOptions,
 ) -> Option<SearchResult> {
-    if let Some(ref filter) = options.label_filter {
-        if !filter.eq_ignore_ascii_case(NODE_FILE) {
-            return None;
-        }
-    }
-    let id = impact_target::query_file_id(store, &hit.key)?;
-    let escaped = cypher_str(&id);
-    let cypher = format!("MATCH (n:{NODE_FILE}) WHERE n.id = {escaped} RETURN n.path, n.name");
-    let qr = store.execute_query(&cypher).ok()?;
-    let row = qr.rows.first()?;
-    if row.len() < 2 {
-        return None;
-    }
-    let path = row[0].clone();
-    let score = hit.score + boosts.boost_for(&path, None, &HYBRID_WEIGHTS);
-    Some(SearchResult {
-        qualified_name: path.clone(),
-        name: row[1].clone(),
-        label: NODE_FILE.to_string(),
-        file_path: path,
-        score,
-        community_id: None,
-        process_names: Vec::new(),
-        start_line: None,
-        end_line: None,
-    })
+    let mut result = bound.get(&hit.key)?.clone();
+    let community = result.community_id.as_deref();
+    result.score = hit.score + boosts.boost_for(&result.qualified_name, community, &HYBRID_WEIGHTS);
+    (result.score >= options.min_score).then_some(result)
 }
 
 #[cfg(test)]

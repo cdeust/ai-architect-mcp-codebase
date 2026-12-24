@@ -80,8 +80,6 @@ pub struct IndexScope {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileManifest {
     pub schema_version: u32,
-    /// At most `MAX_FILES` entries when read back (`bounded_files`).
-    #[serde(deserialize_with = "bounded_files")]
     pub files: BTreeMap<String, FileState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<IndexScope>,
@@ -110,67 +108,44 @@ pub fn manifest_path(output_dir: &Path) -> PathBuf {
 /// `None` for every other case (absent, unreadable, unparseable, or a newer
 /// schema). `None` is the caller's signal that no incremental baseline exists,
 /// so it must fall back to a full index — never a hard error, so a corrupt
-/// sidecar degrades to a full rebuild instead of failing the tool. A file over
-/// `MAX_MANIFEST_BYTES` is `None` too, and is read no further than that.
+/// sidecar degrades to a full rebuild instead of failing the tool. The manifest
+/// has one entry per file of the repository, so it has no size of its own to
+/// exceed: a bound here would rebuild a large tree at each call (ADR-0061). For a
+/// manifest that this server wrote; one that came with an artifact goes through
+/// [`super::imported_manifest`] first.
 pub fn load(path: &Path) -> Option<FileManifest> {
-    load_within(path, MAX_MANIFEST_BYTES)
+    parse(&read_regular(path)?.0)
 }
 
-/// A practical byte budget for a manifest: `MAX_FILES` entries averaging 1280
-/// bytes (a root-relative path plus its pretty-printed `FileState`, about 200
-/// bytes of which are fixed), about 128 MB. A real tree averages a fraction of
-/// that. A larger file reads as absent, so the caller rebuilds; it is never
-/// read whole (Codex security reviews of #478: a compressible archive entry
-/// expands to gigabytes). The entry count is bounded separately while parsing,
-/// because short entries under this budget would still number in millions.
-pub const MAX_MANIFEST_BYTES: u64 = super::MAX_FILES as u64 * 1280;
-
-/// Deserializes `files`, failing at the first entry past `MAX_FILES`, before
-/// the map grows further: no index writes more, and a planted manifest of
-/// millions of short entries would otherwise allocate far more than its bytes.
-fn bounded_files<'de, D>(deserializer: D) -> Result<BTreeMap<String, FileState>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    struct Bounded;
-    impl<'de> serde::de::Visitor<'de> for Bounded {
-        type Value = BTreeMap<String, FileState>;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            write!(f, "a map of at most {} file states", super::MAX_FILES)
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(
-            self,
-            mut map: A,
-        ) -> Result<Self::Value, A::Error> {
-            let mut files = BTreeMap::new();
-            while let Some((rel, state)) = map.next_entry::<String, FileState>()? {
-                if files.len() >= super::MAX_FILES {
-                    return Err(serde::de::Error::custom(format!(
-                        "more than {} file states",
-                        super::MAX_FILES
-                    )));
-                }
-                files.insert(rel, state);
-            }
-            Ok(files)
-        }
-    }
-    deserializer.deserialize_map(Bounded)
-}
-
-/// `load` under an explicit cap, so a test can reach the refusal.
-fn load_within(path: &Path, cap: u64) -> Option<FileManifest> {
-    parse(&read_regular_capped(path, cap)?.0)
-}
-
-/// The bytes of the sidecar at `path` and the metadata of the handle they came
+/// The bytes of the document at `path` and the metadata of the handle they came
 /// from, or `None` when `path` is not a regular file or holds more than `cap`
-/// bytes (reviews of #478). A sidecar can arrive from an artifact, so a FIFO
-/// (whose `open` blocks), a link to `/dev/zero` (endless) or a compressible
-/// entry that expands to gigabytes must not be read: the type is checked
-/// before `open` and again on the handle, and the read stops past `cap`.
+/// bytes (reviews of #478). For a document whose format gives it a size: one
+/// that a compressible archive entry expanded to gigabytes is not read whole.
 pub(crate) fn read_regular_capped(path: &Path, cap: u64) -> Option<(Vec<u8>, fs::Metadata)> {
-    use std::io::Read;
+    let (file, meta) = open_regular(path)?;
+    let bytes = read_at_most(file, cap)?;
+    if bytes.is_none() {
+        eprintln!(
+            "[ap] sidecar {} is over {cap} bytes; treated as absent",
+            path.display()
+        );
+    }
+    Some((bytes?, meta))
+}
+
+/// The bytes of the regular file at `path`, whatever its size, and the metadata
+/// of the handle they came from. `None` when it grows meanwhile: its writer
+/// replaces it, so it never does.
+pub(crate) fn read_regular(path: &Path) -> Option<(Vec<u8>, fs::Metadata)> {
+    let (file, meta) = open_regular(path)?;
+    Some((read_at_most(file, meta.len())??, meta))
+}
+
+/// Opens `path` when it is a regular file. A sidecar can arrive from an
+/// artifact, so a FIFO (whose `open` blocks) or a link to `/dev/zero` (endless)
+/// must not be opened: the type is checked before `open` and again on the
+/// handle (reviews of #478).
+pub(super) fn open_regular(path: &Path) -> Option<(fs::File, fs::Metadata)> {
     if !fs::symlink_metadata(path).ok()?.file_type().is_file() {
         eprintln!(
             "[ap] sidecar {} is not a regular file; treated as absent",
@@ -180,21 +155,17 @@ pub(crate) fn read_regular_capped(path: &Path, cap: u64) -> Option<(Vec<u8>, fs:
     }
     let file = fs::File::open(path).ok()?;
     let meta = file.metadata().ok()?;
-    if !meta.is_file() {
-        return None;
-    }
+    meta.is_file().then_some((file, meta))
+}
+
+/// `Some(None)` when `file` holds more than `most` bytes, `None` when it cannot be read.
+fn read_at_most(file: fs::File, most: u64) -> Option<Option<Vec<u8>>> {
+    use std::io::Read;
     let mut bytes = Vec::new();
-    file.take(cap.saturating_add(1))
+    file.take(most.saturating_add(1))
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() as u64 > cap {
-        eprintln!(
-            "[ap] sidecar {} is over {cap} bytes; treated as absent",
-            path.display()
-        );
-        return None;
-    }
-    Some((bytes, meta))
+    Some((bytes.len() as u64 <= most).then_some(bytes))
 }
 
 /// Loads the manifest at `path` together with the identity of the exact file
@@ -207,7 +178,7 @@ pub(crate) fn read_regular_capped(path: &Path, cap: u64) -> Option<(Vec<u8>, fs:
 /// to accompany, so a mismatch there must mean "the pair is wrong", never "the
 /// pair was re-read at the wrong moment" (fleet-watch#112 review round 6).
 pub fn load_with_identity(path: &Path) -> Option<(FileManifest, u64, i64)> {
-    let (bytes, meta) = read_regular_capped(path, MAX_MANIFEST_BYTES)?;
+    let (bytes, meta) = read_regular(path)?;
     Some((parse(&bytes)?, meta.len(), mtime_ns(&meta)))
 }
 
@@ -257,8 +228,20 @@ pub fn mtime_ns(meta: &fs::Metadata) -> i64 {
 ///
 /// source: the RustCrypto `sha2` crate already vendored for stage-2
 /// transcript digests (Cargo.toml) — same primitive, reused; no new dependency.
+///
+/// The bytes stream through the hash, so a file of any size costs one buffer.
 pub fn hash_file(path: &Path) -> Option<String> {
-    fs::read(path).ok().map(|bytes| hash_bytes(&bytes))
+    use std::io::Read;
+    let mut file = fs::File::open(path).ok()?;
+    let mut buffer = vec![0_u8; 1 << 16];
+    let mut hasher = Sha256::new();
+    loop {
+        let read = file.read(&mut buffer).ok()?;
+        if read == 0 {
+            return Some(hex_lower(&hasher.finalize()));
+        }
+        hasher.update(&buffer[..read]);
+    }
 }
 
 /// Lowercase hex SHA-256 of `bytes`.
@@ -283,45 +266,35 @@ fn hex_lower(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    /// More files than the bound of 100,000 that made each call on a larger tree rebuild it.
     #[test]
-    fn a_manifest_with_more_entries_than_max_files_is_refused() {
-        // Codex security review of #478: short entries under the byte budget
-        // could number in millions; parsing stops at the first past MAX_FILES.
-        let entry = r#"{"mtime_ns":0,"size":0,"content_hash":""}"#;
-        let body = |n: usize| {
-            let files: Vec<String> = (0..n).map(|i| format!("\"{i}\":{entry}")).collect();
-            format!(r#"{{"schema_version":1,"files":{{{}}}}}"#, files.join(","))
-        };
-        let max = super::super::MAX_FILES;
-        assert_eq!(
-            parse(body(max).as_bytes())
-                .expect("at the limit")
-                .files
-                .len(),
-            max
-        );
-        assert!(
-            parse(body(max + 1).as_bytes()).is_none(),
-            "one past it is refused"
-        );
+    fn the_manifest_of_a_larger_tree_loads_whole() {
+        const FILES: usize = 100_001;
+        let mut manifest = FileManifest::new();
+        for i in 0..FILES {
+            let state = FileState {
+                mtime_ns: 0,
+                size: 0,
+                content_hash: String::new(),
+            };
+            manifest.files.insert(format!("src/f{i}.rs"), state);
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(MANIFEST_FILE);
+        save(&path, &manifest).expect("save");
+        assert_eq!(load(&path).expect("load").files.len(), FILES);
     }
 
     #[test]
-    fn a_manifest_over_the_cap_is_refused() {
-        // Codex security review of #478: an oversized manifest is treated as
+    fn a_document_over_its_bound_is_refused() {
+        // Codex security review of #478: an oversized document is treated as
         // absent rather than read whole.
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join(MANIFEST_FILE);
         save(&path, &FileManifest::new()).expect("save");
         let size = fs::metadata(&path).expect("stat").len();
-        assert!(
-            load_within(&path, size).is_some(),
-            "the cap itself is allowed"
-        );
-        assert!(
-            load_within(&path, size - 1).is_none(),
-            "one byte over is refused"
-        );
+        assert!(read_regular_capped(&path, size).is_some());
+        assert!(read_regular_capped(&path, size - 1).is_none());
     }
 
     #[test]

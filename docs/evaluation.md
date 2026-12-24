@@ -75,8 +75,8 @@ Issue #448. The baseline comes from 2026-11-10 at main `72bc505`, with one
 run per row (n=1, no variance estimate). Only the default node count has
 been updated. The baseline used a Linux x86_64 cloud container (4 vCPU Intel Xeon
 @ 2.10 GHz, 15 GiB RAM), rustc 1.95.0, release build with lbug 0.21.2 built
-from source (`LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1`, as in
-`ci.json`). Corpus: django tag `5.1.3` (commit `69bf08e3`, 6,824 tracked
+from source (`LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1`, as CI did
+then). Corpus: django tag `5.1.3` (commit `69bf08e3`, 6,824 tracked
 files, of which `index_codebase` reported 6,748 as indexed), shallow clone.
 
 | `full_ast` | Wall time | Peak RSS | Graph on disk | Nodes | Edges |
@@ -124,7 +124,7 @@ container: 6,748 files, 219,874 nodes, 219,318 edges, 44 s, 541 MiB peak RSS,
 Re-measured on 2026-07-28 with `lbug 0.18`, rustc 1.95.0, macOS 26.5.1 arm64,
 by re-running the nine compile-and-run probes in
 [`tests/lbug_bulk_investigation.rs`](../tests/lbug_bulk_investigation.rs)
-(`cargo test --release --test lbug_bulk_investigation -- --nocapture`, 199
+(`cargo test --release --test suite lbug_bulk_investigation:: -- --nocapture`, 199
 edges per strategy). The ranking matches the original run on `lbug 0.15.3`;
 the absolute figures are not comparable across the two runs, because both the
 engine version and the machine changed. The crate now depends on `lbug 0.20`,

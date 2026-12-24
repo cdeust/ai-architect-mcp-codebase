@@ -20,6 +20,7 @@ use tree_sitter::Node;
 
 use super::conventions::CallEntry;
 use super::rust::{RustConventions, RUST_FAMILY};
+use super::rust_file::RustFile;
 use crate::parser::node_text;
 
 use crate::macro_expansion::rust::{DEST_MACROS, VEC_MACROS};
@@ -38,7 +39,7 @@ impl RustConventions {
         callee: &str,
         call_node: Node,
         caller_qn: &str,
-        source: &str,
+        source: &RustFile,
     ) -> CallEntry {
         let name = macro_base_name(callee);
         let token_tree = call_node
@@ -76,7 +77,7 @@ fn macro_base_name(callee: &str) -> &str {
 /// type (`impl Trait`, `dyn Trait`, no declaration), and when a `use` in the
 /// function body mentions the type: the index does not record those, so the
 /// name may not mean what the file-level imports say.
-fn destination_type_path(source: &str, token_tree: Node) -> Option<String> {
+fn destination_type_path(source: &RustFile, token_tree: Node) -> Option<String> {
     let destination = plain_local_destination(source, token_tree)?;
     let path = super::rust_receiver::receiver_type_path(source, destination)?;
     if super::rust_scope::scope_use_mentions(source, token_tree, &path) {

@@ -19,7 +19,8 @@ REPO = "cdeust/ai-architect-mcp-codebase"
 
 
 def closer(responses):
-    """The job's script, with `call` replaced by a recorder serving `responses`."""
+    """The job's script, with `call` replaced by a recorder serving `responses`; a list
+    of answers is served one by one."""
     text = ENGINE.read_text(encoding="utf-8")
     source = text.split("python3 -I - <<'CLOSE'\n", 1)[1].split("\n          CLOSE", 1)[0]
     namespace = {"__name__": "close_issues_test"}
@@ -28,7 +29,8 @@ def closer(responses):
 
     def call(method, url, payload=None):
         calls.append((method, url, payload))
-        return responses.get((method, url.rsplit("/", 1)[-1]), {})
+        found = responses.get((method, url.rsplit("/", 1)[-1]), {})
+        return found.pop(0) if isinstance(found, list) else found
 
     namespace["call"] = call
     return namespace, calls
@@ -39,7 +41,7 @@ def graphql(merged, issues, merger="github-actions", more=False):
         {"number": n, "state": state, "repository": {"nameWithOwner": repo}}
         for n, state, repo in ((*i, REPO) if len(i) == 2 else i for i in issues)
     ]
-    links = {"pageInfo": {"hasNextPage": more}, "nodes": nodes}
+    links = {"pageInfo": {"hasNextPage": more, "endCursor": "next" if more else None}, "nodes": nodes}
     pull = {"merged": merged, "mergedBy": {"login": merger}}
     pull["closingIssuesReferences"] = links
     return {("POST", "graphql"): {"data": {"repository": {"pullRequest": pull}}}}
@@ -73,9 +75,14 @@ class CloseIssuesTests(unittest.TestCase):
         calls = self.run_main(graphql(True, [(12, "OPEN", "someone/other")]))
         self.assertEqual([m for m, _, _ in calls], ["POST"])  # the query only
 
-    def test_more_than_fifty_linked_issues_stop_the_job(self):
-        with self.assertRaises(SystemExit):
-            self.run_main(graphql(True, [(801, "OPEN")], more=True))
+    def test_the_issues_of_every_page_are_closed(self):
+        full = graphql(True, [(n, "OPEN") for n in range(1, 101)], more=True)
+        last = graphql(True, [(101, "OPEN")])
+        query = ("POST", "graphql")
+        calls = self.run_main({query: [full[query], last[query]]})
+        self.assertEqual([p["variables"]["after"] for _, u, p in calls if u.endswith("/graphql")], [None, "next"])
+        closed = [int(u.rsplit("/", 1)[-1]) for m, u, _ in calls if m == "PATCH"]
+        self.assertEqual(closed, list(range(1, 102)))
 
     def test_a_merge_by_a_person_is_left_to_github(self):
         calls = self.run_main(graphql(True, [(801, "OPEN")], merger="cdeust"))

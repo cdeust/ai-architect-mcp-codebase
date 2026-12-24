@@ -91,25 +91,17 @@ impl CppClasses {
     }
 
     /// Reads the `bases` of every C++ class (the `Struct` nodes of the
-    /// language). A graph without the table, or without the column, yields none.
-    pub(super) fn load(store: &GraphStore, includes: IncludeGraph) -> Self {
+    /// language). A graph without the table yields none.
+    pub(super) fn load(store: &GraphStore, includes: IncludeGraph) -> Result<Self, String> {
         let mut classes = Self {
             includes,
             ..Self::default()
         };
-        let Ok(qr) =
-            store.execute_query("MATCH (s:Struct) RETURN s.qualified_name, s.bases, s.language")
-        else {
-            return classes;
-        };
-        for row in qr.rows.iter().filter(|r| r.len() >= 3 && r[2] == "cpp") {
+        let bases = "MATCH (s:Struct) RETURN s.qualified_name, s.bases, s.language";
+        let rows = store.held_rows(bases, Vec::new())?;
+        for row in rows.iter().filter(|r| r[2] == "cpp") {
             let path = path_without_file(&row[0]).to_string();
-            let bases = if row[1] == "Null(String)" {
-                ""
-            } else {
-                &row[1]
-            };
-            let bases: Vec<String> = split_outside_generics(bases, ',')
+            let bases: Vec<String> = split_outside_generics(&row[1], ',')
                 .into_iter()
                 .map(class_path)
                 .filter(|b| !b.is_empty())
@@ -118,21 +110,17 @@ impl CppClasses {
             classes.by_last.entry(last).or_default().push(path.clone());
             classes.bases.entry(path).or_default().extend(bases);
         }
-        classes.load_aliases(store);
-        classes.load_usings(store);
-        classes.load_positions(store);
-        classes
+        classes.load_aliases(store)?;
+        classes.load_usings(store)?;
+        classes.load_positions(store)?;
+        Ok(classes)
     }
 
-    /// Reads where each C++ class is declared. A graph without the column
-    /// yields none, and the order of declarations is then not read.
-    fn load_positions(&mut self, store: &GraphStore) {
-        let Ok(qr) = store
-            .execute_query("MATCH (s:Struct) RETURN s.qualified_name, s.start_line, s.language")
-        else {
-            return;
-        };
-        for row in qr.rows.iter().filter(|r| r.len() >= 3 && r[2] == "cpp") {
+    /// Reads where each C++ class is declared.
+    fn load_positions(&mut self, store: &GraphStore) -> Result<(), String> {
+        let lines = "MATCH (s:Struct) RETURN s.qualified_name, s.start_line, s.language";
+        let rows = store.held_rows(lines, Vec::new())?;
+        for row in rows.iter().filter(|r| r[2] == "cpp") {
             let Ok(line) = row[1].parse::<u64>() else {
                 continue;
             };
@@ -142,23 +130,22 @@ impl CppClasses {
                 .or_default()
                 .push((file, line));
         }
+        Ok(())
     }
 
     /// Reads what each C++ `using` alias (`TypeAlias.target_type`) and `typedef`
     /// (`Constant.type_annotation`) names. A constant that is no typedef is read
     /// as one too: a receiver is declared with a type name, which no constant of
     /// the same scope can bear.
-    fn load_aliases(&mut self, store: &GraphStore) {
+    fn load_aliases(&mut self, store: &GraphStore) -> Result<(), String> {
         for query in [
             "MATCH (a:TypeAlias) RETURN a.qualified_name, a.target_type, a.language",
             "MATCH (a:Constant) RETURN a.qualified_name, a.type_annotation, a.language",
         ] {
-            let Ok(qr) = store.execute_query(query) else {
-                continue;
-            };
-            for row in qr.rows.iter().filter(|r| r.len() >= 3 && r[2] == "cpp") {
+            let rows = store.held_rows(query, Vec::new())?;
+            for row in rows.iter().filter(|r| r[2] == "cpp") {
                 let target = class_path(&row[1]);
-                if row[1] == "Null(String)" || target.is_empty() {
+                if target.is_empty() {
                     continue;
                 }
                 let path = path_without_file(&row[0]).to_string();
@@ -170,6 +157,7 @@ impl CppClasses {
                     .push(Alias { path, file, target });
             }
         }
+        Ok(())
     }
 
     /// The class named `name` (a path, possibly relative to a namespace), the

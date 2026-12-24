@@ -1,0 +1,50 @@
+-- What the graph has after a run, for any history. The build fails if an edit of `specs` breaks one.
+
+from Rattle.git_history.specs use at_once, commit, couples, had, pair, run, symbol, writes, written
+from Rattle.git_history.types use
+    Before, Commit, Incremental, Pair, Parent, Range, Tied, Untouched
+from Rattle.row_rules.specs use each
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ap₂, refl, ◌≡◌
+
+-- ---- The links between commits
+
+-- A link that the graph had is not written again,
+pub no_link_twice : (it : Parent) → had it ≡ true → writes it ≡ false
+no_link_twice it is = grind_qf
+
+same : (it : Parent) → cond (had it) true (writes it) ≡ writes (at_once it)
+same it = grind_qf
+
+-- and after a run that reads the new commits only, the graph has the links that a run which reads
+-- them all would write.
+pub as_if_read_at_once : (commits : List Parent)
+    → written commits ≡ each (λ it. writes (at_once it)) commits
+as_if_read_at_once [] = refl
+as_if_read_at_once (it ∷ later) = ap₂ (λ first others. first ∷ others) (same it) (as_if_read_at_once later)
+
+-- ---- The coupling of files
+
+-- The last run is continued only from a commit of this history: after a rewrite, all is read again.
+pub continued_is_an_ancestor : (it : Before)
+    → run it ≡ Incremental
+    → (it.is_there ≡ true) × (it.is_an_ancestor ≡ true)
+continued_is_an_ancestor it is = grind_qf
+
+pub sweep_couples_nothing : (it : Commit) → it.has_too_many ≡ true → couples (commit it) ≡ false
+sweep_couples_nothing it many = grind_qf
+
+-- An edge joins two files that the graph has.
+pub tied_are_held : (it : Pair)
+    → pair it ≡ Tied
+    → (it.is_frequent ≡ true) × (it.is_strong ≡ true) × (it.both_are_held ≡ true)
+tied_are_held it is = grind_qf
+
+-- ---- The symbols
+
+-- A symbol is left out only if the file still exists and no line of it changed.
+pub untouched_is_unchanged : (it : Range)
+    → symbol it ≡ Untouched
+    → (it.of_a_modified_file ≡ true) × (it.has_a_changed_line ≡ false)
+untouched_is_unchanged it is = grind_qf

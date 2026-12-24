@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ◌+◌, ◌≤◌
+from Rattle.complexity.crate.given use measures-measure-given
+from Rattle.complexity.specs use costs, deepest, fitted, paths
+from native.List use length
+from RattleGenerated.Prelude use max
+from std.Path use ◌≡◌
+
+-- What is counted so far and what the visits that are left add is what all visits add.
+abbrev pub measures-measure {𝓁} : measures-measure-given {𝓁, _}
+measures-measure = record {
+  loop-visit = λ now.
+    (fitted (now.cyclomatic + paths now.visit-iterator) ≡ fitted (suc (paths now.visits.now)))
+    × (fitted (now.cognitive + costs now.depth now.visit-iterator) ≡ fitted (costs 0 now.visits.now))
+    × (max now.nesting (deepest now.depth now.visit-iterator) ≡ deepest 0 now.visits.now)
+    × (now.depth + length now.visit-iterator ≤ length now.visits.now);
+}

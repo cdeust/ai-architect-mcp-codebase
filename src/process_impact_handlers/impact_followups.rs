@@ -12,7 +12,7 @@ use crate::bridge;
 use crate::clustering;
 use crate::epistemic;
 use crate::graph_store;
-use crate::response_budget;
+use crate::response_budget::ListsPage;
 use crate::token_surface;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -22,33 +22,27 @@ pub(crate) const COCHANGE_PARTNER_COLUMNS: &[&str] =
     &["file", "cochange_count", "coupling", "jaccard"];
 
 /// The FILE_CHANGES_WITH partners of `file` (issue #58), strongest coupling
-/// first, as homogeneous objects ready for the token surface. Best-effort: an
-/// empty graph or a graph mined without cochange yields an empty list.
-pub(crate) fn cochange_partners(store: &graph_store::GraphStore, file: &str) -> Vec<Value> {
+/// first, as homogeneous objects ready for the token surface. A graph mined
+/// without cochange yields an empty list.
+pub(crate) fn cochange_partners(
+    store: &graph_store::GraphStore,
+    file: &str,
+) -> Result<Vec<Value>, String> {
     // Undirected: FILE_CHANGES_WITH stores one edge per pair (a<b), so match both
     // directions to find every partner of `file`.
-    let q = format!(
-        "MATCH (f:File)-[r:FILE_CHANGES_WITH]-(g:File) WHERE f.id = {} \
-         RETURN g.id, r.cochange_count, r.coupling, r.jaccard \
-         ORDER BY r.coupling DESC, g.id",
-        graph_store::cypher_str(file)
-    );
-    let qr = match store.execute_query(&q) {
-        Ok(qr) => qr,
-        Err(_) => return Vec::new(),
-    };
-    qr.rows
-        .iter()
-        .filter(|row| row.len() >= 4)
-        .map(|row| {
-            json!({
-                "file": row[0],
-                "cochange_count": row[1].parse::<i64>().unwrap_or(0),
-                "coupling": row[2],
-                "jaccard": row[3],
-            })
+    let q = "MATCH (f:File)-[r:FILE_CHANGES_WITH]-(g:File) WHERE f.id = $file \
+             RETURN g.id, r.cochange_count, r.coupling, r.jaccard \
+             ORDER BY r.coupling DESC, g.id";
+    let partner = |row: &Vec<String>| {
+        json!({
+            "file": row[0],
+            "cochange_count": row[1].parse::<i64>().unwrap_or(0),
+            "coupling": row[2],
+            "jaccard": row[3],
         })
-        .collect()
+    };
+    let rows = store.held_rows(q, vec![("file", file.into())])?;
+    Ok(rows.iter().map(partner).collect())
 }
 
 /// Issue #58: the symbol's FILE co-change partners are impact candidates the
@@ -58,29 +52,25 @@ pub(crate) fn cochange_partners(store: &graph_store::GraphStore, file: &str) -> 
 /// cochange_count, coupling, jaccard}), so they render with their own
 /// columns/id — NOT the impact columns.
 ///
-/// `file` is the resolved `File.id` from `search::resolve_impact_target`, not
-/// the caller's input split on `::`. Deriving it here from the raw input is
-/// what made this section return `[]` for the stored qualified-name form
-/// (review finding 5): `main.rs::foo` yielded `main.rs`, which is no
-/// `File.id`. An unresolvable file yields an empty section, as before.
+/// The caller finds the partners of the resolved `File.id` from
+/// `search::resolve_impact_target`, not of the input split on `::`: that is what
+/// made this section return `[]` for the stored qualified-name form (review
+/// finding 5), as `main.rs::foo` yielded `main.rs`, which is no `File.id`. An
+/// unresolvable file yields an empty section.
 pub(super) fn attach_cochange_section(
     out: &mut Value,
-    store: &graph_store::GraphStore,
-    file: Option<&str>,
+    page: &ListsPage,
     args: &serde_json::Map<String, Value>,
 ) {
-    let partners = file
-        .map(|f| cochange_partners(store, f))
-        .unwrap_or_default();
     let partner_view = token_surface::render_list(
-        &partners,
+        page.items("cochange_partners"),
         COCHANGE_PARTNER_COLUMNS,
         "file",
         &token_surface::parse_detail(args),
         &token_surface::parse_format(args),
     );
     out["cochange_partners"] = partner_view.value;
-    out["cochange_partners_total"] = json!(partners.len());
+    out["cochange_partners_total"] = json!(page.total("cochange_partners"));
     if partner_view.columns.is_some() {
         out["cochange_partner_columns"] = json!(COCHANGE_PARTNER_COLUMNS);
     }
@@ -95,34 +85,61 @@ pub(super) fn attach_cochange_section(
 /// Cross-repo edges are name-matched without a shared linker, so any foreign
 /// caller makes the blast radius a lower bound (and stays one even if the
 /// local set was exact). source: epistemic module contract.
-pub(super) fn attach_foreign_callers(
-    out: &mut Value,
-    arguments: &Value,
-    graph_path: &Path,
-    qn: &str,
-) {
+pub(super) fn foreign_callers(arguments: &Value, graph_path: &Path, qn: &str) -> ForeignCallers {
     let siblings = bridge::SiblingGraphs::from_arg(arguments, graph_path);
     if siblings.is_empty() {
-        return;
+        return ForeignCallers(None);
     }
-    let foreign = bridge::foreign_callers(&siblings, bridge::last_segment(qn));
-    let handles: Vec<Value> = foreign.iter().map(|f| f.to_json()).collect();
-    let foreign_page = response_budget::bound_values(handles, response_budget::per_section_chars());
-    out["foreign_callers"] = json!(foreign_page.items);
-    out["foreign_callers_total"] = json!(foreign.len());
-    out["foreign_callers_paged"] = json!(false);
-    if !siblings.skipped.is_empty() {
-        out["sibling_graphs_skipped"] = json!(siblings.skipped);
+    let answer = bridge::foreign_callers(&siblings, bridge::last_segment(qn));
+    ForeignCallers(Some((
+        answer.found.iter().map(|f| f.to_json()).collect(),
+        answer.skipped,
+    )))
+}
+
+/// The callers in sibling graphs, and the graphs that did not answer. `None` without the argument.
+pub(super) struct ForeignCallers(Option<(Vec<Value>, Vec<String>)>);
+
+impl ForeignCallers {
+    pub(super) fn handles(&self) -> Vec<Value> {
+        self.0
+            .as_ref()
+            .map_or(Vec::new(), |(found, _)| found.clone())
     }
-    if !foreign.is_empty() {
-        out["epistemic"] = json!(epistemic::Boundary::LowerBound.as_str());
-        if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
-            reasons.push(json!(format!(
-                "{} cross-repo caller(s) were matched by symbol name across \
+
+    /// A sibling holds a caller, or did not answer: either way the callers of this graph are not all of them.
+    pub(super) fn are_possible(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|(found, skipped)| !found.is_empty() || !skipped.is_empty())
+    }
+
+    /// `coverage_evidence` settles the boundary; the reason is written here.
+    pub(super) fn attach(&self, out: &mut Value, page: &ListsPage) {
+        let Some((foreign, skipped)) = &self.0 else {
+            return;
+        };
+        out["foreign_callers"] = json!(page.items("foreign_callers"));
+        out["foreign_callers_total"] = json!(foreign.len());
+        if !skipped.is_empty() {
+            out["sibling_graphs_skipped"] = json!(skipped);
+            if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
+                reasons.push(json!(format!(
+                    "{} sibling graph(s) did not answer (sibling_graphs_skipped); whether they hold a caller is \
+                     unknown",
+                    skipped.len()
+                )));
+            }
+        }
+        if !foreign.is_empty() {
+            if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
+                reasons.push(json!(format!(
+                    "{} cross-repo caller(s) were matched by symbol name across \
                  sibling graphs without a shared linker (confidence 0.50); \
                  foreign blast radius is heuristic",
-                foreign.len()
-            )));
+                    foreign.len()
+                )));
+            }
         }
     }
 }
@@ -198,6 +215,10 @@ fn outside_targets_step(impact: &clustering::ImpactResult, qn: &str) -> String {
         query = clustering::outside_target_sites_query(qn),
     )
 }
+
+#[cfg(test)]
+#[path = "impact_boundary_tests.rs"]
+mod boundary_tests;
 
 #[cfg(test)]
 mod impact_next_steps_tests {
@@ -361,7 +382,10 @@ mod impact_next_steps_tests {
             text.contains("cs.unresolved_reason = 'outside_compiled_targets'"),
             "the step must hand out the query that lists the sites: {text}"
         );
-        assert!(text.contains("cs.callee_name ENDS WITH '.meets'"), "{text}");
+        assert!(
+            text.contains("regexp_replace(cs.callee_name, '(?s)^.*([.]|::)', '') = 'meets'"),
+            "{text}"
+        );
         assert!(
             text.contains("coverage.outside_build_targets.files"),
             "{text}"

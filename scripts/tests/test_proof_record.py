@@ -18,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from played_proof import (  # noqa: E402
     CI_TABLE,
     LISTED,
-    LOOP_COPY,
     REPOSITORY,
     RUN,
     SERVER_TABLE,
+    SUMS_COPY,
     TABLES,
     TOKEN,
     WEAKENING,
@@ -236,7 +236,7 @@ class QuestionTests(unittest.TestCase):
         write_repository(cls.folder / "judged", {})
         git(cls.folder, "clone", "--quiet", "judged", "main")
         install_tools(cls.folder)
-        cls.other = PlayedJob(files={"rattle/verify_verdict/proofs/Other.antt": "-- another"}).record
+        cls.other = PlayedJob(files={"rattle/complexity/proofs/Other.antt": "-- another"}).record
 
     def ask(self, records, gh):
         """What the question prints. gh leaves out what is not of this kind, this signer and these bytes, unless it is
@@ -316,14 +316,14 @@ class ManifestTests(unittest.TestCase):
     def test_each_input_changes_the_manifest_and_nothing_else_does(self):
         texts = {path: (ROOT / path).read_text() for path in proof_inputs.FILES if path != proof_inputs.PINS}
         inputs = {
-            "a source": {"rattle/verify_verdict/proofs/Lib.antt": f"{proof_inputs.PROOFS}-- another"},
-            "its name": {"rattle/verify_verdict/proofs/Other.antt": "-- another"},
+            "a source": {"rattle/complexity/proofs/Lib.antt": f"{proof_inputs.PROOFS}-- another"},
+            "its name": {"rattle/complexity/proofs/Other.antt": "-- another"},
             "a table of the server": {SERVER_TABLE: "another"},
             "a table of the CI": {CI_TABLE: TABLES[CI_TABLE] + "more"},
             "a weakened set": {"rattle/weakened/rule.patch": f"Also {WEAKENING}"},
             **{path: {path: text + "\n"} for path, text in texts.items()},
         }
-        others = {"the server": CODE, "its loop": {LOOP_COPY: "another"}, "a page": {"docs/a.md": "a"}}
+        others = {"the server": CODE, "its loop": {SUMS_COPY: "another"}, "a page": {"docs/a.md": "a"}}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_repository(root, {})

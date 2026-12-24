@@ -5,15 +5,15 @@
 // Between `v1` and `v2`: `keep.py` keeps `stays` (body changed), loses `goes`
 // and gains `arrives`; `old.py` is deleted; `new.py` is added.
 
+use crate::common;
 use ai_architect_mcp::git_diff::{compare_snapshots, ChangedSymbol, RefRange};
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
+use common::TempDirExt;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-mod common;
-use common::TempDirExt;
 
 const KEEP_V1: &str = "def stays():\n    return 1\n\n\ndef goes():\n    return 2\n";
 const KEEP_V2: &str = "def stays():\n    return 10\n\n\ndef arrives():\n    return 4\n";

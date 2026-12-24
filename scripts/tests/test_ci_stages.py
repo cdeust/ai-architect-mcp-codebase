@@ -45,7 +45,10 @@ sudo() { record "sudo $*"; }
 shellcheck() { record "shellcheck $*"; }
 bash() { record "bash $*"; }
 cargo() {
-    record "cargo $* [L=${LBUG_BUILD_FROM_SOURCE:-} Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
+    record "cargo $* [Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
+}
+git() {
+    case "$1" in cat-file | fetch) record "git $*" ;; *) command git "$@" ;; esac
 }
 python3() {
     record "python3 $*" || return
@@ -56,6 +59,10 @@ python3() {
 """
 
 FIXTURES = "scripts/tests/fixtures/moved_fn_bodies"
+# In the order in which the shell gives them, which its locale decides.
+SHELL_SCRIPTS = subprocess.run(
+    ["bash", "-c", "echo bin/*.sh launch.sh scripts/*.sh scripts/lib/*.sh"], cwd=ROOT, capture_output=True, text=True
+).stdout.strip()
 REGRESSION = [
     *(
         f"python3 -m unittest discover -s scripts/tests -p {pattern}"
@@ -69,6 +76,7 @@ REGRESSION = [
             "test_ci_start.py",
             "test_ci_admission.py",
             "test_ci_merge_receipt.py",
+            "test_ci_merged_commit.py",
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",
             "test_ci_docs_paths_contract.py",
@@ -81,6 +89,12 @@ REGRESSION = [
             "test_proof_record.py",
             "test_rattle_workflows.py",
             "test_decision_surface.py",
+            "test_rattle_toolchain.py",
+            "test_ci_job_retry.py",
+            "test_ci_tested_binary.py",
+            "test_ci_unit.py",
+            "test_ci_build_cache.py",
+            "test_proved_sources.py",
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",
@@ -100,38 +114,42 @@ REGRESSION = [
     "python3 scripts/check_distribution_identity.py",
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
-    "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
-    "scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
-    "scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
-    "scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
-    "scripts/admit_rattle_toolchain.sh",
-    "cargo fmt --all --check [L= Z=]",
+    "python3 -I scripts/proved_sources.py --check",
+    f"shellcheck -S warning -x {SHELL_SCRIPTS}",
+    "cargo fmt --all --check [Z=]",
 ]
 
 PLUGIN = "plugins/ai-architect-mcp-codebase"
+CORPUS = (ROOT / "benches/corpora/rust-self/corpus.toml").read_text(encoding="utf-8")
+PINNED = re.search(r'^git_rev = "([0-9a-f]{40})"$', CORPUS, re.MULTILINE)[1]
+LOOK, FETCH = f"git cat-file -e {PINNED}^{{commit}}", f"git fetch --quiet --depth 1 origin {PINNED}"
+BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
 E2E = [
     "sudo apt-get update -qq",
-    "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake",
-    "cargo build --release --locked --bin ai-architect-mcp-codebase [L=1 Z=1]",
+    "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+    "cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]",
+    f"cargo build {BENCH} [Z=1]",
     f"python3 scripts/smoke_binary.py {BINARY}",
     "python3 scripts/smoke_portable_hosts.py [PATH=target/release]",
     "python3 scripts/smoke_claude_plugin.py [CLAUDE_PLUGIN_ROOT=.]",
     "python3 scripts/smoke_mcpb.py",
     f"python3 scripts/check_index_cost.py {BINARY}",
+    LOOK,
+    f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]",
     "python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
     f"bash scripts/run-codex-validators.sh {PLUGIN} {PLUGIN}/skills/understand-codebase "
     f"{PLUGIN}/skills/impact-analysis {PLUGIN}/skills/validate-change-plan",
-    "cargo clippy --release --locked --workspace --all-targets -- -D warnings [L=1 Z=1]",
-    "cargo test --release --locked --doc [L=1 Z=1]",
+    "cargo clippy --release --locked --workspace --all-targets -- -D warnings [Z=1]",
+    "cargo test --release --locked --doc [Z=1]",
 ]
 
 
-def run_main(script, cwd=ROOT, **variables):
+def run_main(script, *arguments, cwd=ROOT, **variables):
     """`main` of a stage script, every tool recorded; returns the result and
     its list of calls."""
     environment = {**os.environ, **variables}
     result = subprocess.run(
-        ["bash", "-c", f'source "$1"; {RECORDER}\nmain', "probe", str(SCRIPTS / script)],
+        ["bash", "-c", f'source "$1"; {RECORDER}\nshift; main "$@"', "probe", str(SCRIPTS / script), *arguments],
         capture_output=True,
         text=True,
         cwd=cwd,
@@ -237,10 +255,36 @@ class E2eStageTests(unittest.TestCase):
 
     def test_every_failing_call_stops_the_stage_where_it_fails(self):
         for index, call in enumerate(E2E):
+            if call == LOOK:
+                continue
             with self.subTest(call=call):
                 result, calls = run_main("ci_e2e.sh", FAIL_ON=call)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(calls, E2E[: index + 1])
+
+    def test_a_pinned_corpus_that_the_checkout_lacks_is_fetched_by_its_commit(self):
+        result, calls = run_main("ci_e2e.sh", FAIL_ON=LOOK)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        looked = E2E.index(LOOK) + 1
+        self.assertEqual(calls, [*E2E[:looked], FETCH, *E2E[looked:]])
+
+    def test_the_benchmark_scores_the_binary_that_the_stage_built_on_every_corpus(self):
+        # Without `--binary` the harness builds a server of its own first (benches/README.md).
+        scores = f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]"
+        self.assertEqual([call for call in E2E if call.startswith("cargo run ")], [scores])
+        built = E2E.index("cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]")
+        self.assertLess(built, E2E.index(scores))
+
+    def test_compile_makes_the_calls_of_the_stage_that_compile_and_no_other(self):
+        # What the build cache of this job holds (test_ci_build_cache.py).
+        result, calls = run_main("ci_e2e.sh", "compile")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        compiles = [call for call in E2E if call.startswith(("cargo ", "sudo ")) and not call.startswith("cargo run ")]
+        self.assertEqual(calls, compiles)
+
+    def test_an_unknown_argument_runs_nothing(self):
+        result, calls = run_main("ci_e2e.sh", "smoke")
+        self.assertEqual((result.returncode, calls), (2, []))
 
 
 class CodexValidatorFetchTests(unittest.TestCase):

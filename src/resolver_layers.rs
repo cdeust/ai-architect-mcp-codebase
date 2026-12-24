@@ -110,7 +110,7 @@ impl MacroPass<'_> {
     fn run(&mut self) -> PhaseResult {
         self.imports = self.read_imports()?;
         let rows = self.read_rows()?;
-        let outside = self.store.crate_evidence().outside_targets;
+        let outside = self.store.crate_evidence()?.outside_targets;
         let (mut resolved, mut total, mut unresolved) = (0u64, 0u64, Vec::new());
         let mut resolved_ids: Vec<&str> = Vec::new();
         let mut reasons: Vec<SiteReasonRow> = Vec::new();
@@ -353,18 +353,17 @@ pub fn ensure_stdlib_symbol(
         })
         .map(|s| s.receiver_type)
         .unwrap_or("");
+    // The node of an earlier run stays, with the facts of this one.
     let cypher = format!(
-        "CREATE (n:StdlibSymbol {{id: {}, name: {}, language: {}, \
-         receiver_type: {}, canonical_path: {}}})",
+        "MERGE (n:StdlibSymbol {{id: {}}}) SET n.name = {}, n.language = {}, \
+         n.receiver_type = {}, n.canonical_path = {}",
         cypher_str(canonical_path),
         cypher_str(name),
         cypher_str(language),
         cypher_str(receiver_type),
         cypher_str(canonical_path),
     );
-    // Ignore duplicate-key errors; the idempotency set prevents double
-    // creation within a run, and LadybugDB rejects duplicate primary keys.
-    let _ = store.execute_query(&cypher);
+    store.execute_query(&cypher)?;
     created.insert(canonical_path.to_string());
     Ok(())
 }

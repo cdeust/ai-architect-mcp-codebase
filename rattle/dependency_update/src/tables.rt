@@ -2,7 +2,9 @@
 
 use decision_table::Decision;
 
-use super::{Change, Commit, File, Update, change, commit, file, risk_name, update, weight_name};
+use super::{
+    Change, Commit, File, Update, change, commit, file, risk_name, update, weight_name,
+};
 
 pub struct CommitTable;
 

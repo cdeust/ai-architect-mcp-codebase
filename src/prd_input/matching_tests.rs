@@ -6,7 +6,7 @@ use crate::test_support::TempDirExt;
 ///
 /// Extracted because the two end-to-end tests below opened with an identical
 /// 21-line preamble, which is also what put both over §4.2's 50-line cap (66
-/// and 85 lines). Their subject is what `search_and_classify` returns, not how
+/// and 85 lines). Their subject is what `match_text` returns, not how
 /// a fixture is built.
 struct IndexedFixture {
     tmp: crate::test_support::TestTempDir,
@@ -40,7 +40,7 @@ fn indexed_fixture(prefix: &str, filename: &str, source: &str) -> IndexedFixture
 
 impl IndexedFixture {
     /// Resolves + clusters the graph and builds the hybrid search index over
-    /// it, returning the directory `search_and_classify` should be handed.
+    /// it, returning the directory `match_text` should be handed.
     fn with_search_index(&self) -> std::path::PathBuf {
         let _ = crate::resolver::resolve_graph(&self.store);
         let _ = crate::clustering::cluster_graph(&self.store, 1.0);
@@ -77,46 +77,66 @@ fn assert_verbatim_match(outcome: &MatchOutcome, name: &str, via: &str) {
     );
 }
 
-#[test]
-fn test_extract_verbatim_identifiers() {
-    let text = "Use `grad_rgb` and `make_bar()` to render the gauge.";
-    let ids = extract_verbatim_identifiers(text);
-    assert_eq!(ids, vec!["grad_rgb".to_string(), "make_bar()".to_string()]);
+/// The names that a text cites between backquotes.
+fn verbatim_names(refs: &References) -> Vec<&str> {
+    let quoted = refs.requests.iter();
+    let quoted = quoted.filter(|r| r.mode == MatchMode::Verbatim);
+    quoted.map(|r| r.token.as_str()).collect()
 }
 
 #[test]
-fn test_extract_verbatim_identifiers_none() {
-    assert!(extract_verbatim_identifiers("no backticks here").is_empty());
+fn a_name_between_backquotes_is_read_verbatim() {
+    let refs =
+        References::scan("", "Use `grad_rgb` and `make_bar()` to render the gauge.").unwrap();
+    assert_eq!(verbatim_names(&refs), ["grad_rgb", "make_bar()"]);
+    let refs = References::scan("", "no backticks here").unwrap();
+    assert!(refs.requests.is_empty());
 }
 
 #[test]
-fn test_tokenize_natural_basic() {
-    let t = tokenize_natural(
+fn a_text_gives_its_words_and_its_names() {
+    let refs = References::scan(
         "Handle tool call should reject unknown tools",
         "The handle_tool_call function in main.rs silently returns",
-    );
-    assert!(t.iter().any(|x| x == "handle"));
-    assert!(t.iter().any(|x| x == "tool"));
-    assert!(t.iter().any(|x| x == "handle_tool_call"));
-    assert!(!t.iter().any(|x| x.len() < MIN_TOKEN_LEN));
+    )
+    .unwrap();
+    let words = refs.words.values();
+    assert!(words.contains(&"handle".to_string()) && words.contains(&"tool".to_string()));
+    assert!(words.iter().all(|word| word.len() >= MIN_TOKEN_LEN));
+    assert_eq!(refs.requests.len(), 1);
+    assert_eq!(refs.requests[0].token, "handle_tool_call");
+    assert_eq!(refs.requests[0].paths.values(), ["main.rs"]);
+}
+
+/// The first 32 words were kept, and the others lost without a word.
+#[test]
+fn every_word_and_every_identifier_of_a_long_text_is_read() {
+    let words = (0..5_000).map(|i| format!("word{i} `name_{i}`"));
+    let description = words.collect::<Vec<_>>().join(" ");
+    let refs = References::scan("title", &description).unwrap();
+    assert!(refs.words.values().contains(&"word4999".to_string()));
+    let names = verbatim_names(&refs);
+    assert_eq!(names.len(), 5_000);
+    assert_eq!(names[4_999], "name_4999");
+}
+
+/// A name that the text cites both ways is one request, with its best evidence, in either order.
+#[test]
+fn a_repeated_name_keeps_its_best_evidence() {
+    for text in ["`grad_rgb` calls grad_rgb", "grad_rgb calls `grad_rgb`"] {
+        let refs = References::scan("", text).unwrap();
+        assert_eq!(refs.requests.len(), 1, "{text}");
+        assert_eq!(verbatim_names(&refs), ["grad_rgb"], "{text}");
+    }
 }
 
 #[test]
-fn test_tokenize_natural_respects_max_tokens() {
-    let description = (0..100)
-        .map(|i| format!("word{i}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let t = tokenize_natural("title", &description);
-    assert!(t.len() <= MAX_TOKENS);
-}
-
-#[test]
-fn test_clean_token_strips_punctuation() {
-    assert_eq!(clean_token("Foo,"), "Foo");
-    assert_eq!(clean_token("bar.baz"), "bar.baz");
-    assert_eq!(clean_token("x::y"), "x::y");
-    assert_eq!(clean_token("(parens)"), "parens");
+fn a_word_loses_the_punctuation_around_it() {
+    let clean = super::super::references::clean;
+    assert_eq!(clean("Foo,"), "Foo");
+    assert_eq!(clean("bar.baz"), "bar.baz");
+    assert_eq!(clean("x::y"), "x::y");
+    assert_eq!(clean("(parens)"), "parens");
 }
 
 #[test]
@@ -148,13 +168,11 @@ fn homonyms_require_a_unique_scope() {
 
     let title = "Fix parse edge case";
     let description = "The `parse` function mishandles empty input.";
-    let natural = tokenize_natural(title, description);
-    let verbatim = extract_verbatim_identifiers(&format!("{title} {description}"));
-    let outcome = search_and_classify(&store, &verbatim, &natural, None);
+    let outcome = match_text(&store, title, description, None).unwrap();
 
     assert!(outcome.matched.is_empty());
-    let scoped = tokenize_natural(title, "The `parse` function in b/mod.rs");
-    let resolved = search_and_classify(&store, &verbatim, &scoped, None);
+    let scoped = "The `parse` function in b/mod.rs";
+    let resolved = match_text(&store, title, scoped, None).unwrap();
     assert_eq!(resolved.matched.len(), 1);
     assert_eq!(resolved.matched[0].qualified_name, "b/mod.rs::parse");
 
@@ -191,7 +209,7 @@ fn test_lexical_and_exact_score_identically_by_ratio() {
 // `_CONCRETE_ANCHOR`), plus the two real target symbols the original bug
 // report's description cited verbatim (`grad_rgb`, `make_bar`). No
 // reproduction, no fix (Move 4) — this is that reproduction, run against
-// the actual `search_and_classify` pipeline stage-4 uses in production.
+// the actual `match_text` pipeline stage-4 uses in production.
 #[test]
 fn test_repro_issue14_lexical_false_positive_excluded_from_matched() {
     let f = indexed_fixture(
@@ -216,10 +234,7 @@ pub fn make_bar(v: u8) -> String {
     // substring of _CONCRETE_ANCHOR) with no backticks.
     let title = "Gradient bar rendering";
     let description = "Continuous RGB gradient between color anchors, rendered by `grad_rgb`.";
-    let combined = format!("{title} {description}");
-    let verbatim = extract_verbatim_identifiers(&combined);
-    let natural = tokenize_natural(title, description);
-    let outcome = search_and_classify(store, &verbatim, &natural, None);
+    let outcome = match_text(store, title, description, None).unwrap();
 
     assert_verbatim_match(&outcome, "grad_rgb", "the substring-fallback path");
     assert!(
@@ -268,10 +283,7 @@ fn test_repro_issue14_pure_lexical_description_yields_empty_matched() {
 
     let title = "Color gradient anchors";
     let description = "Continuous gradient rendered between color anchor points.";
-    let combined = format!("{title} {description}");
-    let verbatim = extract_verbatim_identifiers(&combined);
-    let natural = tokenize_natural(title, description);
-    let outcome = search_and_classify(&store, &verbatim, &natural, None);
+    let outcome = match_text(&store, title, description, None).unwrap();
 
     assert!(
         outcome.matched.is_empty(),
@@ -303,15 +315,12 @@ fn test_issue18_both_backends_exclude_zero_score_candidates() {
     let title = "Improve reliability during deployment rollouts";
     let description = "Operators worry about latency spikes and monitoring \
         dashboards while `handle_tool_call` dispatches requests.";
-    let combined = format!("{title} {description}");
-    let verbatim = extract_verbatim_identifiers(&combined);
-    let natural = tokenize_natural(title, description);
 
     // Pre-fix behavior, reproduced explicitly (not via the production path,
     // which no longer passes None once the fixture has an index).
-    let before = search_and_classify(store, &verbatim, &natural, None);
+    let before = match_text(store, title, description, None).unwrap();
     // Fixed behavior — the resolved hybrid index.
-    let after = search_and_classify(store, &verbatim, &natural, Some(index_dir.as_path()));
+    let after = match_text(store, title, description, Some(index_dir.as_path())).unwrap();
 
     report_candidate_delta(&before, &after);
 
@@ -362,9 +371,7 @@ fn test_weak_token_before_exact_token_still_classifies_as_exact() {
     // description — source identities must win.
     let title = "handle tool call should reject unknown tools";
     let description = "The handle_tool_call function must reject unknown tool names.";
-    let natural = tokenize_natural(title, description);
-    assert!(natural.iter().any(|t| t == "handle"));
-    let outcome = search_and_classify(&store, &[], &natural, None);
+    let outcome = match_text(&store, title, description, None).unwrap();
 
     let m = outcome
         .matched
@@ -389,7 +396,7 @@ fn test_weak_token_before_exact_token_still_classifies_as_exact() {
 #[test]
 fn a_file_labelled_hit_is_never_treated_as_a_code_symbol() {
     let doc_hit = search::SearchResult {
-        // Deliberately dot-free: this is the shape `clean_token` can produce a
+        // Deliberately dot-free: this is the shape `clean` can produce a
         // token for, i.e. the case the accidental invariant does NOT cover.
         qualified_name: "docs/architecture".to_string(),
         name: "architecture".to_string(),

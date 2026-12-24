@@ -2,8 +2,7 @@
 //! then Java declarations, before asking the graph for any candidate.
 use super::{
     digest, indexed_blob, lower_hex, relative, route, scoped, span, AnalysisSeal, Angular,
-    Expected, FileManifest, IndexEvidence, IndexMetadata, JavaRow, Refusal, Verb, MAX_FACT_BYTES,
-    MAX_ROWS,
+    Expected, FileManifest, IndexEvidence, IndexMetadata, JavaRow, Refusal, Verb,
 };
 use std::collections::BTreeMap;
 
@@ -33,9 +32,6 @@ pub(super) fn validated_manifest(
         || digest(index.manifest) != expected.manifest_sha256
     {
         return Err(Refusal::StaleIndex);
-    }
-    if angular_bytes.len() > MAX_FACT_BYTES || java_bytes.len() > MAX_FACT_BYTES {
-        return Err(Refusal::InvalidDocument);
     }
     if digest(angular_bytes) != expected.angular_facts_sha256
         || digest(java_bytes) != expected.spring_facts_sha256
@@ -73,9 +69,6 @@ pub(super) fn read_angular(
     {
         return Err(Refusal::WrongProfile);
     }
-    if angular.rows.len() > MAX_ROWS {
-        return Err(Refusal::InvalidDocument);
-    }
     if !lower_hex(expected.http_declaration_sha256, 64)
         || !lower_hex(expected.spring_web_sha256, 64)
     {
@@ -94,9 +87,6 @@ pub(super) fn read_java(
 ) -> Result<JavaRoutes, Refusal> {
     let mut java_by_route = BTreeMap::new();
     for line in java_bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
-        if java_by_route.len() >= MAX_ROWS {
-            return Err(Refusal::InvalidDocument);
-        }
         let java: JavaRow = serde_json::from_slice(line).map_err(|_| Refusal::InvalidDocument)?;
         let file = validate_java_row(&java, manifest, expected)?;
         let key = (java.verb, java.path.clone());

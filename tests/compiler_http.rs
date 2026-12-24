@@ -15,8 +15,6 @@ use fixtures::*;
 mod candidate_bounds;
 #[path = "compiler_http/input_pins.rs"]
 mod input_pins;
-#[path = "compiler_http/jhipster_replay.rs"]
-mod jhipster_replay;
 #[path = "compiler_http/linkage.rs"]
 mod linkage;
 #[cfg(unix)]

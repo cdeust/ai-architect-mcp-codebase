@@ -231,6 +231,25 @@ class EarlierBlockerTests(PublishCase):
         self.assertEqual([one["title"] for one in self.result["blockers"]], ["first", "second"])
         self.assertIs(self.result["complete"], False)
 
+    def test_what_the_other_parts_found_goes_to_the_next_review_when_one_has_no_answer(self):
+        """The review gives no verdict, and the next one reads everything again: it is told of what is known."""
+        found, before = blocker(title="found"), blocker(title="found by an attempt before")
+        part = [review("block", blockers=[before]), review("block", blockers=[found])]
+        for missing in (None, "", "not json", review(summary="")):
+            with self.subTest(missing=str(missing)[:20]):
+                text, _ = self.publish(part, missing, earlier=self.EARLIER)
+                self.assertEqual(self.said, {}, "no verdict")
+                self.assertNotIn("found", text)
+                titles = [one["title"] for one in self.result["blockers"]]
+                self.assertEqual(titles, ["found by an attempt before", "found", "first", "second"])
+                self.assertIs(self.result["complete"], False)
+
+    def test_a_blocker_with_a_credential_is_in_no_result(self):
+        token = "ghp_" + "A1" * 20
+        for text in (token, f"{token[:6]}\u200b{token[6:]}"):
+            self.publish(review("block", blockers=[blocker(description=text), blocker(title="other")]), "not json")
+            self.assertEqual(self.result["blockers"], [blocker(title="other")])
+
 
 class ResultTests(PublishCase):
     def test_the_next_review_is_given_what_is_open(self):

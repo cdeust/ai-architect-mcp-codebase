@@ -80,6 +80,16 @@ fn hit(key: &str, score: f64) -> rrf::RrfResult {
     }
 }
 
+fn enrich_from_graph(
+    store: &GraphStore,
+    hit: &rrf::RrfResult,
+    boosts: &RankBoosts,
+    options: &SearchOptions,
+) -> Option<SearchResult> {
+    let bound = Bindings::load(store, [hit.key.clone()].into(), options).expect("bindings");
+    scored(&bound, hit, boosts, options)
+}
+
 fn options(min_score: f64) -> SearchOptions {
     SearchOptions {
         limit: 10,
@@ -102,7 +112,7 @@ fn options(min_score: f64) -> SearchOptions {
 #[test]
 fn a_boosted_symbol_still_clears_the_production_threshold() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
 
     // The review's numbers, verbatim: raw 0.0095, small-community boost 0.002,
     // production threshold 0.01.
@@ -134,7 +144,7 @@ fn a_boosted_symbol_still_clears_the_production_threshold() {
 #[test]
 fn every_returned_result_satisfies_the_threshold_it_was_gated_on() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     let raw = 0.010_f64;
 
     for min_score in [0.0, 0.005, 0.0105, 0.02] {
@@ -162,7 +172,7 @@ fn every_returned_result_satisfies_the_threshold_it_was_gated_on() {
 #[test]
 fn the_community_boost_still_tilts_the_reported_score() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     let raw = 0.010_f64;
     let enriched = enrich_from_graph(&store, &hit("main.rs::alpha", raw), &boosts, &options(0.0))
         .expect("the symbol must enrich");
@@ -199,7 +209,7 @@ fn a_file_hit_resolves_through_the_shared_path_stripping_fallback() {
             ],
         )
         .expect("insert File");
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
 
     let enriched = enrich_from_graph(&store, &hit("docs/nested.md", 0.01), &boosts, &options(0.0))
         .expect("a stripped-path File key must still resolve");
@@ -215,7 +225,7 @@ fn a_file_hit_resolves_through_the_shared_path_stripping_fallback() {
 #[test]
 fn an_unbindable_key_is_dropped() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     assert!(enrich_from_graph(
         &store,
         &hit("no/such/thing.md", 0.01),
@@ -229,7 +239,7 @@ fn an_unbindable_key_is_dropped() {
 #[test]
 fn a_file_label_filter_excludes_symbol_hits() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     let mut opts = options(0.0);
     opts.label_filter = Some(NODE_FILE.to_string());
 
@@ -339,15 +349,26 @@ fn a_rare_label_escalates_until_the_pool_is_deep_enough() {
             "{rare}: escalation must fill the pool, got {}",
             ranked.len()
         );
-        assert!(
-            *calls.borrow().last().expect("a call") <= MAX_FETCH_LIMIT,
-            "{rare}: escalation must respect the ceiling"
-        );
     }
 }
 
+/// A class so rare that its first member lies past 4,000 documents is found. That depth was once the ceiling, and
+/// the search then answered that no such symbol exists.
+#[test]
+fn escalation_reaches_the_only_member_of_a_class_at_the_end_of_a_large_index() {
+    let retriever = |n: usize| {
+        let label = |i| if i == 49_999 { "Trait" } else { "Function" };
+        Ok((0..n.min(50_000))
+            .map(|i| candidate(format!("k{i}"), label(i).to_string()))
+            .collect())
+    };
+    let ranked = retrieve_ranked(retriever, &opts(20, Some("Trait"))).expect("retrieve");
+    assert_eq!(ranked.len(), 1);
+    assert_eq!(ranked[0].key, "k49999");
+}
+
 /// Escalation stops when the retriever has nothing more to give, rather than
-/// re-reading a complete result set until it hits the ceiling.
+/// re-reading a complete result set.
 #[test]
 fn escalation_stops_when_the_index_is_exhausted() {
     let calls = std::cell::RefCell::new(Vec::new());

@@ -1,9 +1,7 @@
 // parser::spec::rust_macro_binds: the names a macro invocation may bind, which
 // no pattern node shows because a token tree is not parsed (issues #348, #349).
-// Read by `rust_scope`, so that a name a macro may rebind is never taken as
+// Read by `rust_file`, so that a name a macro may rebind is never taken as
 // bound exactly once.
-
-use std::collections::HashSet;
 
 use tree_sitter::Node;
 
@@ -56,36 +54,25 @@ fn token_tree_words(source: &str, tree: Node) -> (Vec<String>, bool) {
     (words, binds)
 }
 
-/// Names a macro invocation may bind, which no pattern node shows because a
+/// Names the macro `invocation` may bind, which no pattern node shows because a
 /// token tree is not parsed: every identifier of the token tree of a macro
 /// that is not in `NON_BINDING_MACROS`, and, for one that is, of a token tree
 /// that holds a token able to introduce a binding (`let`, `for`, `match`,
 /// `|`, `=>`, `if`). `assert_eq!(s.m(), ..)` only uses `s` and keeps it.
-pub(super) fn names_macros_may_rebind(source: &str, scope: Node) -> HashSet<String> {
-    let mut names = HashSet::new();
-    let mut stack = vec![scope];
-    while let Some(node) = stack.pop() {
-        if node.kind() == "macro_invocation" {
-            let known = node
-                .child_by_field_name("macro")
-                .map(|m| node_text(source, m))
-                .and_then(|m| m.rsplit("::").next().map(str::to_string))
-                .is_some_and(|m| NON_BINDING_MACROS.contains(&m.as_str()));
-            let mut cursor = node.walk();
-            let tree = node
-                .named_children(&mut cursor)
-                .find(|c| c.kind() == "token_tree");
-            if let Some(tree) = tree {
-                let (words, binds) = token_tree_words(source, tree);
-                if !known || binds {
-                    names.extend(words);
-                }
-            }
-        }
-        let mut cursor = node.walk();
-        stack.extend(node.children(&mut cursor));
+pub(super) fn names_a_macro_may_rebind(source: &str, invocation: Node) -> Vec<String> {
+    let known = invocation
+        .child_by_field_name("macro")
+        .map(|m| node_text(source, m))
+        .and_then(|m| m.rsplit("::").next().map(str::to_string))
+        .is_some_and(|m| NON_BINDING_MACROS.contains(&m.as_str()));
+    let mut cursor = invocation.walk();
+    let tree = invocation
+        .named_children(&mut cursor)
+        .find(|c| c.kind() == "token_tree");
+    match tree.map(|tree| token_tree_words(source, tree)) {
+        Some((words, binds)) if !known || binds => words,
+        _ => Vec::new(),
     }
-    names
 }
 
 #[cfg(test)]

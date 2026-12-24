@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The decisions of the Claude reviews of a pull request, each a function of named facts and of nothing else (ADR-0065).
 
-The scripts that call them find the facts; nothing here reads anything but the table, asks GitHub or keeps a state. Every
-fact is a boolean, so each decision is a finite table: rattle/pull_review is proved to print it, and
+The scripts that call them find the facts; nothing here reads anything but the table, asks GitHub or keeps a state.
+Every fact is a boolean, so each decision is a finite table: rattle/pull_review is proved to print it, and
 `decisions/pull_review.tsv` is what it printed (ADR-0064). A function here says what its facts mean; what it answers is
 said by the table alone.
 
@@ -32,6 +32,7 @@ from ci_decisions import decide
 
 REVIEW = "review"
 NO_PULL = "no pull request"
+UNREAD = "merges unread"
 SPENT = "budget spent"
 REVIEWED = "head reviewed"
 
@@ -53,16 +54,24 @@ BLOCK = "block"
 NONE = "none"
 
 
-def _says(name: str, **facts: bool) -> str:
+# A fact, or how it is found: one that costs a request to GitHub is asked only when the others leave the answer open.
+Fact = bool | Callable[[], bool]
+
+
+def _says(name: str, **facts: Fact) -> str:
     return decide("pull_review", name, **facts)
 
 
-def admission(*, pull_found: bool, budget_left: bool, asked_again: bool, head_reviewed: bool) -> str:
+def admission(
+    *, pull_found: bool, asked_again: bool, merges_unread: Fact, budget_left: bool, head_reviewed: bool
+) -> str:
     """`review` calls the model; every other word says why no model is called.
 
     pull_found     one open pull request of an author the repository trusts has this head
-    budget_left    fewer reviews were made than the budget allows, the one more of the label included
     asked_again    the pull request has the label that asks for one more review
+    merges_unread  it is an update of the dependencies that the resolver merges on its tests alone
+    budget_left    fewer reviews were made than the budget allows, the one more of the label included, or nothing
+                   bounds them
     head_reviewed  a review of this very head was made
     """
     return _says("admission", **locals())

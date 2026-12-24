@@ -16,7 +16,7 @@ pub(super) struct PythonMethods {
 
 impl PythonMethods {
     pub(super) fn load(store: &GraphStore, idx: &SymbolIndex) -> Result<Self, String> {
-        let Some(mut unavailable_paths) = store.python_import_unavailable_paths() else {
+        let Some(mut unavailable_paths) = store.python_import_unavailable_paths()? else {
             return Ok(Self::default());
         };
         let query = "MATCH (m:Method) WHERE m.language = 'python' AND m.python_import_target = 'direct-v2' RETURN m.qualified_name";

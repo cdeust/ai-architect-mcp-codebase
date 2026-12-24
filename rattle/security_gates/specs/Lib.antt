@@ -1,0 +1,239 @@
+-- What each security gate finds, and when the gates fail.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.security_gates.types use
+    Coverage, Critical, FileUnknown, Finding, Imports, Input, LanguageNotChecked, Marks,
+    MarksNotRecorded, Neighbours, NotCallable, Nothing, Surface, Warning
+from Rattle.row_rules.specs use count, each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- S1
+abbrev pub auth_critical_touch : Neighbours → Finding
+auth_critical_touch it = cond it.shares_community Critical Nothing
+
+-- S2. A check that didn't run says so, and why.
+abbrev pub unsafe_symbol : Marks → Finding
+unsafe_symbol it =
+    cond it.language_checked
+      (cond it.marks_recorded
+        (cond it.callable (cond it.marked_unsafe Critical Nothing) NotCallable)
+        MarksNotRecorded)
+      LanguageNotChecked
+
+-- S3
+abbrev pub public_api_change : Surface → Finding
+public_api_change it = cond it.declared_pub (cond it.defined_by_file Warning Nothing) Nothing
+
+-- S4
+abbrev pub unresolved_imports : Imports → Finding
+unresolved_imports it =
+    cond it.file_known
+      (cond it.marks_recorded
+        (cond it.several_unresolved Critical (cond it.some_unresolved Warning Nothing))
+        MarksNotRecorded)
+      FileUnknown
+
+-- S5
+abbrev pub test_coverage_gap : Coverage → Finding
+test_coverage_gap it = cond it.reached_by_test Nothing Warning
+
+-- A symbol that no gate could look at is not a symbol without findings.
+abbrev pub input_unresolved : Input → Finding
+input_unresolved it = cond it.found Nothing Warning
+
+abbrev pub is_critical : Finding → Bool
+is_critical it = elim it [
+    Critical ↦ true
+  | Nothing ↦ false
+  | LanguageNotChecked ↦ false
+  | MarksNotRecorded ↦ false
+  | NotCallable ↦ false
+  | FileUnknown ↦ false
+  | Warning ↦ false
+  ]
+
+-- All that the graph says of one symbol. The gates look at the symbols that it has.
+pub record Touched : Type 0 where
+  pub input : Input
+  pub neighbours : Neighbours
+  pub marks : Marks
+  pub surface : Surface
+  pub file_known : Bool
+  -- Whether the graph says which imports are resolved.
+  pub imports_recorded : Bool
+  -- Each import of its file, and whether it is still open.
+  pub open_imports : List Bool
+  pub coverage : Coverage
+
+abbrev pub imports : (file_known : Bool) → (recorded : Bool) → (open_imports : List Bool) → Imports
+imports file_known recorded open_imports = record {
+  file_known = file_known;
+  marks_recorded = recorded;
+  some_unresolved = is_over 0 open_imports;
+  several_unresolved = is_over 1 open_imports;
+}
+
+abbrev pub findings : Touched → List Finding
+findings it =
+    input_unresolved it.input
+    ∷ cond it.input.found
+        [ auth_critical_touch it.neighbours, unsafe_symbol it.marks, public_api_change it.surface,
+          unresolved_imports (imports it.file_known it.imports_recorded it.open_imports),
+          test_coverage_gap it.coverage ]
+        []
+
+abbrev pub fails : Touched → Bool
+fails it = is_over 0 (each is_critical (findings it))
+
+-- What a critical finding takes.
+abbrev pub IsGrave : Touched → Type 0
+IsGrave it =
+    (it.input.found ≡ true)
+    × ((it.neighbours.shares_community ≡ true)
+      ⊎ (unsafe_symbol it.marks ≡ Critical)
+      ⊎ ((it.file_known ≡ true) × (it.imports_recorded ≡ true) × (1 < count it.open_imports)))
+
+-- ---- The table
+
+abbrev pub finding_name : Finding → List ℕ
+finding_name Nothing = ascii "none"
+finding_name LanguageNotChecked = ascii "info:language_not_checked"
+finding_name MarksNotRecorded = ascii "info:marks_not_recorded"
+finding_name NotCallable = ascii "info:not_callable"
+finding_name FileUnknown = ascii "info:file_unknown"
+finding_name Warning = ascii "warning"
+finding_name Critical = ascii "critical"
+
+abbrev pub auth_critical_touch_cells : Neighbours → List Bool
+auth_critical_touch_cells it = [ it.shares_community ]
+
+abbrev pub auth_critical_touch_of : (cells : List Bool) → Neighbours
+auth_critical_touch_of cells = record {
+  shares_community = get_or cells 0 false;
+}
+
+abbrev pub auth_critical_touch_answer : (cells : List Bool) → List ℕ
+auth_critical_touch_answer cells = finding_name (auth_critical_touch (auth_critical_touch_of cells))
+
+abbrev pub auth_critical_touch_section : Section
+auth_critical_touch_section = record {
+  name = ascii "auth_critical_touch\t";
+  title = ascii "shares_community\tfinding";
+  columns = 1;
+  answer = auth_critical_touch_answer;
+}
+
+abbrev pub unsafe_symbol_cells : Marks → List Bool
+unsafe_symbol_cells it = [ it.language_checked, it.marks_recorded, it.callable, it.marked_unsafe ]
+
+abbrev pub unsafe_symbol_of : (cells : List Bool) → Marks
+unsafe_symbol_of cells = record {
+  language_checked = get_or cells 0 false;
+  marks_recorded = get_or cells 1 false;
+  callable = get_or cells 2 false;
+  marked_unsafe = get_or cells 3 false;
+}
+
+abbrev pub unsafe_symbol_answer : (cells : List Bool) → List ℕ
+unsafe_symbol_answer cells = finding_name (unsafe_symbol (unsafe_symbol_of cells))
+
+abbrev pub unsafe_symbol_section : Section
+unsafe_symbol_section = record {
+  name = ascii "unsafe_symbol\t";
+  title = ascii "language_checked\tmarks_recorded\tcallable\tmarked_unsafe\tfinding";
+  columns = 4;
+  answer = unsafe_symbol_answer;
+}
+
+abbrev pub public_api_change_cells : Surface → List Bool
+public_api_change_cells it = [ it.declared_pub, it.defined_by_file ]
+
+abbrev pub public_api_change_of : (cells : List Bool) → Surface
+public_api_change_of cells = record {
+  declared_pub = get_or cells 0 false;
+  defined_by_file = get_or cells 1 false;
+}
+
+abbrev pub public_api_change_answer : (cells : List Bool) → List ℕ
+public_api_change_answer cells = finding_name (public_api_change (public_api_change_of cells))
+
+abbrev pub public_api_change_section : Section
+public_api_change_section = record {
+  name = ascii "public_api_change\t";
+  title = ascii "declared_pub\tdefined_by_file\tfinding";
+  columns = 2;
+  answer = public_api_change_answer;
+}
+
+abbrev pub unresolved_imports_cells : Imports → List Bool
+unresolved_imports_cells it =
+    [ it.file_known, it.marks_recorded, it.some_unresolved, it.several_unresolved ]
+
+abbrev pub unresolved_imports_of : (cells : List Bool) → Imports
+unresolved_imports_of cells = record {
+  file_known = get_or cells 0 false;
+  marks_recorded = get_or cells 1 false;
+  some_unresolved = get_or cells 2 false;
+  several_unresolved = get_or cells 3 false;
+}
+
+abbrev pub unresolved_imports_answer : (cells : List Bool) → List ℕ
+unresolved_imports_answer cells = finding_name (unresolved_imports (unresolved_imports_of cells))
+
+abbrev pub unresolved_imports_section : Section
+unresolved_imports_section = record {
+  name = ascii "unresolved_imports\t";
+  title = ascii "file_known\tmarks_recorded\tsome_unresolved\tseveral_unresolved\tfinding";
+  columns = 4;
+  answer = unresolved_imports_answer;
+}
+
+abbrev pub test_coverage_gap_cells : Coverage → List Bool
+test_coverage_gap_cells it = [ it.reached_by_test ]
+
+abbrev pub test_coverage_gap_of : (cells : List Bool) → Coverage
+test_coverage_gap_of cells = record {
+  reached_by_test = get_or cells 0 false;
+}
+
+abbrev pub test_coverage_gap_answer : (cells : List Bool) → List ℕ
+test_coverage_gap_answer cells = finding_name (test_coverage_gap (test_coverage_gap_of cells))
+
+abbrev pub test_coverage_gap_section : Section
+test_coverage_gap_section = record {
+  name = ascii "test_coverage_gap\t";
+  title = ascii "reached_by_test\tfinding";
+  columns = 1;
+  answer = test_coverage_gap_answer;
+}
+
+abbrev pub input_unresolved_cells : Input → List Bool
+input_unresolved_cells it = [ it.found ]
+
+abbrev pub input_unresolved_of : (cells : List Bool) → Input
+input_unresolved_of cells = record {
+  found = get_or cells 0 false;
+}
+
+abbrev pub input_unresolved_answer : (cells : List Bool) → List ℕ
+input_unresolved_answer cells = finding_name (input_unresolved (input_unresolved_of cells))
+
+abbrev pub input_unresolved_section : Section
+input_unresolved_section = record {
+  name = ascii "input_unresolved\t";
+  title = ascii "found\tfinding";
+  columns = 1;
+  answer = input_unresolved_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ auth_critical_touch_section, unsafe_symbol_section, public_api_change_section,
+        unresolved_imports_section, test_coverage_gap_section, input_unresolved_section ]

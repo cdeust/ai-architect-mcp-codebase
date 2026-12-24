@@ -78,29 +78,24 @@ impl GraphStore {
 
     /// The facts of every file that has some, by file id. Empty on a graph
     /// without the columns. Read-only.
-    pub fn file_cfg_by_id(&self) -> HashMap<String, FileCfg> {
-        let has_columns = FILE_CFG_COLUMNS
-            .iter()
-            .all(|c| self.node_column_exists("File", c).unwrap_or(false));
-        if !has_columns {
-            return HashMap::new();
+    pub fn file_cfg_by_id(&self) -> Result<HashMap<String, FileCfg>, String> {
+        for column in FILE_CFG_COLUMNS {
+            if !self.node_column_exists("File", column)? {
+                return Ok(HashMap::new());
+            }
         }
-        let Ok(rows) = self.execute_query(
+        let rows = self.execute_query(
             "MATCH (f:File) WHERE f.cfg_gate <> '' OR f.cfg_active = 'inactive' \
              RETURN f.id, f.module_path, f.cfg_gate, f.cfg_active",
-        ) else {
-            return HashMap::new();
-        };
-        rows.rows
-            .into_iter()
-            .map(|r| {
-                let cfg = FileCfg {
-                    module_path: r[1].clone(),
-                    gate: r[2].clone(),
-                    active: normalize(&r[3]),
-                };
-                (r[0].clone(), cfg)
-            })
-            .collect()
+        )?;
+        let facts = rows.rows.into_iter().map(|r| {
+            let cfg = FileCfg {
+                module_path: r[1].clone(),
+                gate: r[2].clone(),
+                active: normalize(&r[3]),
+            };
+            (r[0].clone(), cfg)
+        });
+        Ok(facts.collect())
     }
 }

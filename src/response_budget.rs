@@ -57,6 +57,10 @@
 //! UTF-16-units-vs-code-points estimator divergence that motivates the Cortex
 //! `SAFETY_FACTOR`.
 
+mod lists;
+pub use lists::{page_answer, ListsPage};
+
+use crate::decisions::paging::{End, Entry, Rest, Room};
 use serde_json::Value;
 
 /// Maximum serialized characters allowed in an MCP tool-result payload.
@@ -127,8 +131,8 @@ pub struct BoundedPage {
 }
 
 /// Pages a list of serialized JSON values: skips `offset` items, then fills the
-/// byte budget exactly as [`bound_values`] does, and reports the cursor for the
-/// next page.
+/// byte budget, and reports the cursor for the next page. What a page holds and
+/// whether another one follows is proved (`rattle/paging`).
 ///
 /// precondition: `char_budget > 0`; `values` is in a deterministic total order
 /// that is identical across calls (see [`BoundedPage`] — the caller owns this).
@@ -145,37 +149,64 @@ pub struct BoundedPage {
 /// `offset = next_offset` until `next_offset` is `None` visits every element of
 /// `values` exactly once, in order — the union of pages equals the full list
 /// with no duplicates and no gaps.
-pub fn bound_values_paged(values: Vec<Value>, offset: u64, char_budget: usize) -> BoundedPage {
+pub fn bound_values_paged(
+    values: Vec<Value>,
+    offset: u64,
+    char_budget: usize,
+) -> Result<BoundedPage, String> {
     let total_count = values.len();
     let start = (offset as usize).min(total_count);
     let mut items = Vec::with_capacity(total_count - start);
     let mut used: usize = 0;
-    let mut consumed: usize = 0; // items placed on this page
-
-    for v in values.into_iter().skip(start) {
-        let size = serde_json::to_string(&v).map(|s| s.len()).unwrap_or(0);
-        // Always admit the first item of the page so a single large row never
-        // yields an empty page (mirrors bound_values). Otherwise stop before
-        // the running serialized total would exceed the budget.
-        if !items.is_empty() && used + size > char_budget {
+    for value in values.into_iter().skip(start) {
+        // serde_json::to_string is the same compact serialization the host measures. Its `.len()` counts UTF-8
+        // bytes, never fewer than the UTF-16 units that the host counts (module docs, "Why no safety factor is
+        // applied"). One more character for the comma that separates it from the next.
+        used += serde_json::to_string(&value).map_or(0, |text| text.len() + 1);
+        let entry = Entry {
+            is_first: items.is_empty(),
+            fits: used <= char_budget,
+        };
+        if entry.decide()? == Room::Later {
             break;
         }
-        used += size;
-        items.push(v);
-        consumed += 1;
+        items.push(value);
     }
-
-    let next_index = start + consumed;
-    let more_remain = next_index < total_count;
-    BoundedPage {
+    let next = start + items.len();
+    let rest = Rest {
+        some_left: next < total_count,
+        engine_stopped: false,
+    };
+    let truncated = rest.decide()? == End::More;
+    Ok(BoundedPage {
         items,
         total_count,
-        truncated: more_remain,
-        next_offset: if more_remain {
-            Some(next_index as u64)
-        } else {
-            None
-        },
+        truncated,
+        next_offset: truncated.then_some(next as u64),
+    })
+}
+
+/// Where a page of a list starts, and the characters it may take.
+pub struct PageFields {
+    pub offset: u64,
+    pub room: usize,
+}
+
+impl PageFields {
+    /// Puts one page of `values` in `out[key]`, with the fields that lead to the next one.
+    ///
+    /// precondition: `values` is in the same total order on every call (see [`BoundedPage`]).
+    pub fn fill(&self, out: &mut Value, key: &str, values: Vec<Value>) -> Result<(), String> {
+        // source: the five fields below with 20-digit numbers serialize to 160 characters.
+        let room = self.room.saturating_sub(key.len() + 160);
+        let page = bound_values_paged(values, self.offset, room)?;
+        out["returned_count"] = page.items.len().into();
+        out["offset"] = self.offset.into();
+        out["total_count"] = page.total_count.into();
+        out["truncated"] = page.truncated.into();
+        out["next_offset"] = page.next_offset.into();
+        out[key] = Value::Array(page.items);
+        Ok(())
     }
 }
 
@@ -188,37 +219,13 @@ pub fn bound_values_paged(values: Vec<Value>, offset: u64, char_budget: usize) -
 /// the first item alone exceeds the budget, in which case exactly that one item
 /// is kept so the caller still gets a usable — if oversized — first element and
 /// a `truncated` flag); `result.truncated == (result.items.len() < total)`.
-pub fn bound_values(values: Vec<Value>, char_budget: usize) -> Bounded {
-    let total_count = values.len();
-    let mut items = Vec::with_capacity(values.len());
-    let mut used: usize = 0;
-
-    for v in values {
-        // serde_json::to_string is the same compact serialization the host
-        // measures. Its `.len()` is the UTF-8 byte count, which is >= the host's
-        // UTF-16 code-unit count for every string (see module docs, "Why no
-        // safety factor is applied"). Counting bytes therefore only ever
-        // overestimates payload size against the host budget — the safe
-        // direction — so no inflation or safety factor is needed here.
-        let size = serde_json::to_string(&v).map(|s| s.len()).unwrap_or(0);
-        // Always admit the first item so the caller never gets an empty section
-        // purely because one row is large; otherwise stop before overflowing.
-        if !items.is_empty() && used + size > char_budget {
-            return Bounded {
-                items,
-                total_count,
-                truncated: true,
-            };
-        }
-        used += size;
-        items.push(v);
-    }
-
-    Bounded {
-        items,
-        total_count,
-        truncated: false,
-    }
+pub fn bound_values(values: Vec<Value>, char_budget: usize) -> Result<Bounded, String> {
+    let page = bound_values_paged(values, 0, char_budget)?;
+    Ok(Bounded {
+        items: page.items,
+        total_count: page.total_count,
+        truncated: page.truncated,
+    })
 }
 
 #[cfg(test)]
@@ -234,7 +241,7 @@ mod tests {
 
     #[test]
     fn empty_input_is_not_truncated() {
-        let b = bound_values(vec![], per_section_chars());
+        let b = bound_values(vec![], per_section_chars()).unwrap();
         assert_eq!(b.total_count, 0);
         assert_eq!(b.items.len(), 0);
         assert!(!b.truncated);
@@ -245,7 +252,7 @@ mod tests {
         let vals: Vec<Value> = (0..10)
             .map(|i| json!({"id": i, "qualified_name": format!("m::f{i}"), "label": "Function"}))
             .collect();
-        let b = bound_values(vals, per_section_chars());
+        let b = bound_values(vals, per_section_chars()).unwrap();
         assert_eq!(b.total_count, 10);
         assert_eq!(b.items.len(), 10);
         assert!(!b.truncated);
@@ -259,7 +266,7 @@ mod tests {
             .collect();
         let total = vals.len();
         let budget = 500; // chars
-        let b = bound_values(vals, budget);
+        let b = bound_values(vals, budget).unwrap();
         assert_eq!(b.total_count, total);
         assert!(b.truncated);
         assert!(b.items.len() < total);
@@ -277,7 +284,7 @@ mod tests {
         // First item alone exceeds the budget: it is kept (never empty section).
         let big = json!({"blob": "x".repeat(2000)});
         let small = json!({"id": 1});
-        let b = bound_values(vec![big, small], 100);
+        let b = bound_values(vec![big, small], 100).unwrap();
         assert_eq!(b.items.len(), 1); // big kept, small dropped
         assert!(b.truncated);
         assert_eq!(b.total_count, 2);
@@ -317,7 +324,7 @@ mod tests {
         let mut cursors = Vec::new();
         let mut offset: u64 = 0;
         loop {
-            let page = bound_values_paged(values.clone(), offset, budget);
+            let page = bound_values_paged(values.clone(), offset, budget).unwrap();
             all.extend(page.items.iter().cloned());
             cursors.push(page.next_offset);
             match page.next_offset {
@@ -348,7 +355,7 @@ mod tests {
     #[test]
     fn paging_single_page_when_everything_fits() {
         let vals: Vec<Value> = (0..5).map(|i| json!({"id": i})).collect();
-        let page = bound_values_paged(vals.clone(), 0, per_section_chars());
+        let page = bound_values_paged(vals.clone(), 0, per_section_chars()).unwrap();
         assert_eq!(page.items.len(), 5);
         assert!(!page.truncated);
         assert_eq!(
@@ -382,7 +389,7 @@ mod tests {
     #[test]
     fn paging_offset_beyond_end_is_empty_no_cursor() {
         let vals: Vec<Value> = (0..3).map(|i| json!({"id": i})).collect();
-        let page = bound_values_paged(vals, 99, per_section_chars());
+        let page = bound_values_paged(vals, 99, per_section_chars()).unwrap();
         assert_eq!(page.items.len(), 0);
         assert!(!page.truncated);
         assert_eq!(page.next_offset, None);
@@ -392,7 +399,7 @@ mod tests {
     #[test]
     fn paging_offset_at_exact_end_is_empty_no_cursor() {
         let vals: Vec<Value> = (0..3).map(|i| json!({"id": i})).collect();
-        let page = bound_values_paged(vals, 3, per_section_chars());
+        let page = bound_values_paged(vals, 3, per_section_chars()).unwrap();
         assert_eq!(page.items.len(), 0);
         assert_eq!(page.next_offset, None);
     }

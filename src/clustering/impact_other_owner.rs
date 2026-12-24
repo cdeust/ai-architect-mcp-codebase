@@ -19,11 +19,13 @@
 // the types it dereferences to, decide the method) and "Path expressions" (a
 // `Type::item` path names an item of that type or a trait it implements).
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 
+use super::impact_facts::name_set;
+use super::impact_sites::SiteGroup;
 use crate::call_evidence::callee_names_type;
 use crate::graph_store::callsite_reasons::REASON_EXTERNAL_CALLEE;
-use crate::graph_store::{cypher_str, GraphStore, NODE_ENUM, NODE_METHOD, NODE_STRUCT};
+use crate::graph_store::{GraphStore, NODE_ENUM, NODE_METHOD, NODE_STRUCT};
 use crate::parser::generic_args::strip_generics;
 
 /// The `language` of a Rust call site and method.
@@ -66,61 +68,79 @@ const CLOSED_STD_TYPES: [&str; 27] = [
     "Result",
 ];
 
-/// How one open call site spells its callee.
-pub(super) struct SiteSpelling<'a> {
-    pub(super) callee: &'a str,
-    pub(super) receiver_hint: &'a str,
-    pub(super) reason: &'a str,
-    pub(super) language: &'a str,
+/// The types of the repository, as the spelling of a call site names them.
+pub(super) struct RepoTypes {
+    /// The structs and enums, by name and by qualified name.
+    names: HashSet<String>,
+    qualified_names: HashSet<String>,
+    /// The names a `type` alias or a `use .. as name` binds to another type; `None` when an older graph does not say,
+    /// and then every name may be one (the site stays).
+    aliases: Option<HashSet<String>>,
+    /// The types some impl of a `Deref` trait is written for; `None` when an older graph does not say, and then
+    /// every type may dereference (the site stays).
+    deref_receivers: Option<HashSet<String>>,
 }
 
-/// The decision "could this site be the target?" for one target, with the facts
-/// of the graph it reads memoised (one query per type name, however many sites).
+impl RepoTypes {
+    pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
+        let of_types = |column| -> Result<HashSet<String>, String> {
+            let mut names = HashSet::new();
+            for label in [NODE_STRUCT, NODE_ENUM] {
+                names.extend(name_set(store, (label, column), "")?.into_iter().flatten());
+            }
+            Ok(names)
+        };
+        let alias = name_set(store, ("TypeAlias", "name"), "")?;
+        let import = name_set(store, ("Import", "alias"), "")?;
+        let has_traits = store.node_column_exists(NODE_METHOD, "trait_name")?;
+        let deref = "WHERE n.trait_name CONTAINS 'Deref'";
+        Ok(RepoTypes {
+            names: of_types("name")?,
+            qualified_names: of_types("qualified_name")?,
+            aliases: alias
+                .zip(import)
+                .map(|(a, b)| a.into_iter().chain(b).collect()),
+            deref_receivers: match has_traits {
+                true => name_set(store, (NODE_METHOD, "receiver_type"), deref)?,
+                false => None,
+            },
+        })
+    }
+
+    fn is_aliased(&self, name: &str) -> bool {
+        self.aliases.as_ref().is_none_or(|a| a.contains(name))
+    }
+
+    /// True when some impl of a `Deref` trait is written for a type called `name`.
+    fn derefs(&self, name: &str) -> bool {
+        let of_type = format!("::{name}");
+        let receivers = self.deref_receivers.as_ref();
+        receivers.is_none_or(|all| all.iter().any(|r| r.contains(&of_type)))
+    }
+}
+
+/// The decision "could this site be the target?" for one target.
 pub(super) struct OtherOwnerFilter<'a> {
-    store: &'a GraphStore,
+    types: &'a RepoTypes,
     owner: String,
     trait_name: Option<String>,
-    repo_type: HashMap<String, bool>,
-    aliased: HashMap<String, bool>,
-    derefs: HashMap<String, bool>,
 }
 
 impl<'a> OtherOwnerFilter<'a> {
-    /// The filter for the target `esc` (a `cypher_str`-quoted id or qualified
-    /// name), or `None` when the spelling of a site cannot decide its owner: the
-    /// target is not a Rust method, or its owner is not a struct or enum of the
-    /// repository (a trait declaration, a blanket `impl<T> Tr for T`, an impl for
-    /// `&Foo` or `Box<Foo>`, a primitive).
-    pub(super) fn for_target(store: &'a GraphStore, esc: &str) -> Option<Self> {
-        let cypher = format!(
-            "MATCH (m:{NODE_METHOD}) WHERE (m.id = {esc} OR m.qualified_name = {esc}) \
-             AND m.language = {rust} RETURN m.receiver_type, m.trait_name LIMIT 1",
-            rust = cypher_str(RUST)
-        );
-        let rows = store.execute_query(&cypher).ok()?.rows;
-        let row = rows.first()?;
-        let owner_qn = strip_generics(row.first()?.trim());
-        let trait_name = row
-            .get(1)
-            .map(|t| last_segment(strip_generics(t.trim())).to_string())
-            .filter(|t| !t.is_empty());
-        let concrete = [NODE_STRUCT, NODE_ENUM].iter().any(|label| {
-            exists(
-                store,
-                &format!(
-                    "MATCH (n:{label}) WHERE n.qualified_name = {} RETURN n.id LIMIT 1",
-                    cypher_str(owner_qn)
-                ),
-            ) == Some(true)
-        });
+    /// The filter for a Rust method written for `receiver_type`, or `None` when the spelling of a site cannot
+    /// decide its owner: the type is not a struct or enum of the repository (a trait declaration, a blanket
+    /// `impl<T> Tr for T`, an impl for `&Foo` or `Box<Foo>`, a primitive).
+    pub(super) fn new(types: &'a RepoTypes, receiver_type: &str, trait_name: &str) -> Option<Self> {
+        let owner_qn = strip_generics(receiver_type.trim());
         let owner = last_segment(owner_qn);
-        (concrete && !owner.is_empty()).then(|| Self {
-            store,
+        if owner.is_empty() || !types.qualified_names.contains(owner_qn) {
+            return None;
+        }
+        let trait_name = last_segment(strip_generics(trait_name.trim()));
+        Some(Self {
+            types,
             owner: owner.to_string(),
-            trait_name,
-            repo_type: HashMap::new(),
-            aliased: HashMap::new(),
-            derefs: HashMap::new(),
+            trait_name: Some(trait_name.to_string()).filter(|t| !t.is_empty()),
         })
     }
 
@@ -130,15 +150,15 @@ impl<'a> OtherOwnerFilter<'a> {
     /// postcondition: `false` whenever the site could still reach the target: an
     /// unknown receiver, a qualifier that is `Self`, the owner, an alias or a
     /// trait of the target, a receiver that may dereference to the owner.
-    pub(super) fn excludes(&mut self, site: &SiteSpelling) -> bool {
+    pub(super) fn excludes(&self, site: &SiteGroup) -> bool {
         if site.language != RUST {
             return false;
         }
-        if site.callee.contains('.') {
-            return self.receiver_is_another_type(site.receiver_hint);
+        if site.callee_name.contains('.') {
+            return self.receiver_is_another_type(&site.receiver_hint);
         }
-        match callee_names_type(site.callee) {
-            Some(qualifier) => self.path_is_another_owner(qualifier, site.reason),
+        match callee_names_type(&site.callee_name) {
+            Some(qualifier) => self.path_is_another_owner(qualifier, &site.reason),
             None => false,
         }
     }
@@ -149,11 +169,11 @@ impl<'a> OtherOwnerFilter<'a> {
     /// method either; for a method of a trait impl it is kept unless it is a
     /// closed std type, because `Default::default()` and `fmt::Display::fmt(..)`
     /// name the trait and do reach the impl.
-    fn path_is_another_owner(&mut self, qualifier: &str, reason: &str) -> bool {
-        if self.is_self_or_owner(qualifier) || self.is_aliased(qualifier) {
+    fn path_is_another_owner(&self, qualifier: &str, reason: &str) -> bool {
+        if self.is_self_or_owner(qualifier) || self.types.is_aliased(qualifier) {
             return false;
         }
-        if self.is_repo_type(qualifier) {
+        if self.types.names.contains(qualifier) {
             return true;
         }
         if reason != REASON_EXTERNAL_CALLEE {
@@ -168,15 +188,15 @@ impl<'a> OtherOwnerFilter<'a> {
     /// `x.name` with `x` of the written type `hint`: another owner unless the
     /// hint is empty, unreadable, the owner, an alias, or a type that may
     /// dereference to the owner.
-    fn receiver_is_another_type(&mut self, hint: &str) -> bool {
+    fn receiver_is_another_type(&self, hint: &str) -> bool {
         let Some(name) = hint_type_name(hint) else {
             return false;
         };
-        if self.is_self_or_owner(name) || self.is_aliased(name) {
+        if self.is_self_or_owner(name) || self.types.is_aliased(name) {
             return false;
         }
-        if self.is_repo_type(name) {
-            return !self.type_derefs(name);
+        if self.types.names.contains(name) {
+            return !self.types.derefs(name);
         }
         CLOSED_STD_TYPES.contains(&name)
     }
@@ -184,96 +204,6 @@ impl<'a> OtherOwnerFilter<'a> {
     fn is_self_or_owner(&self, name: &str) -> bool {
         matches!(name, "Self" | "self") || name == self.owner
     }
-
-    /// True when the repository defines a struct or enum called `name`.
-    fn is_repo_type(&mut self, name: &str) -> bool {
-        let store = self.store;
-        *self.repo_type.entry(name.to_string()).or_insert_with(|| {
-            [NODE_STRUCT, NODE_ENUM].iter().any(|label| {
-                exists(
-                    store,
-                    &format!(
-                        "MATCH (n:{label}) WHERE n.name = {} RETURN n.id LIMIT 1",
-                        cypher_str(name)
-                    ),
-                ) == Some(true)
-            })
-        })
-    }
-
-    /// True when `name` is bound to another type by a `type` alias or a
-    /// `use .. as name`; a query that fails reads as aliased (the site stays).
-    fn is_aliased(&mut self, name: &str) -> bool {
-        let store = self.store;
-        *self.aliased.entry(name.to_string()).or_insert_with(|| {
-            ["TypeAlias", "Import"].iter().any(|label| {
-                let column = if *label == "Import" { "alias" } else { "name" };
-                exists(
-                    store,
-                    &format!(
-                        "MATCH (n:{label}) WHERE n.{column} = {} RETURN n.id LIMIT 1",
-                        cypher_str(name)
-                    ),
-                ) != Some(false)
-            })
-        })
-    }
-
-    /// True when some impl of a `Deref` trait is written for a type called
-    /// `name`; a query that fails reads as dereferencing (the site stays).
-    fn type_derefs(&mut self, name: &str) -> bool {
-        let store = self.store;
-        *self.derefs.entry(name.to_string()).or_insert_with(|| {
-            exists(
-                store,
-                &format!(
-                    "MATCH (m:{NODE_METHOD}) WHERE m.trait_name CONTAINS 'Deref' \
-                     AND m.receiver_type CONTAINS {} RETURN m.id LIMIT 1",
-                    cypher_str(&format!("::{name}"))
-                ),
-            ) != Some(false)
-        })
-    }
-}
-
-/// Splits the open sites naming the target into those that could still be it and
-/// the count of those that provably name another owner. A row is
-/// `[id, unresolved_reason, callee_name, language, line, receiver_hint?]`.
-///
-/// postcondition: kept rows are a sub-sequence of `rows` in order; `kept.len() +
-/// excluded == rows.len()`; when `for_target` gives no filter, nothing is dropped.
-pub(super) fn drop_other_owner_sites(
-    store: &GraphStore,
-    esc: &str,
-    rows: Vec<Vec<String>>,
-) -> (Vec<Vec<String>>, u64) {
-    let Some(mut filter) = OtherOwnerFilter::for_target(store, esc) else {
-        return (rows, 0);
-    };
-    let total = rows.len();
-    let cell = |row: &[String], i: usize| row.get(i).cloned().unwrap_or_default();
-    let kept: Vec<Vec<String>> = rows
-        .into_iter()
-        .filter(|row| {
-            let (reason, callee, language, hint) =
-                (cell(row, 1), cell(row, 2), cell(row, 3), cell(row, 5));
-            !filter.excludes(&SiteSpelling {
-                callee: &callee,
-                receiver_hint: &hint,
-                reason: &reason,
-                language: &language,
-            })
-        })
-        .collect();
-    let excluded = (total - kept.len()) as u64;
-    (kept, excluded)
-}
-
-/// `Some(true)` when the query returns a row, `Some(false)` when it returns
-/// none, `None` when it fails.
-fn exists(store: &GraphStore, cypher: &str) -> Option<bool> {
-    let rows = store.execute_query(cypher).ok()?.rows;
-    Some(rows.iter().any(|r| !r.is_empty()))
 }
 
 /// The type a receiver hint names, or `None` for a hint that is not a plain

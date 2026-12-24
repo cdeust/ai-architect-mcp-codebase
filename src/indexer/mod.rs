@@ -2,7 +2,7 @@
 //
 // Wires graph_store (step 1) and parser module (step 2) into an indexer
 // that processes a full directory of source files. Supports Rust, Python,
-// and TypeScript. Zero dependency on main.rs.
+// and TypeScript. Zero dependency on the server.
 
 use crate::graph_store::GraphStore;
 use crate::parser::Language;
@@ -20,6 +20,7 @@ pub mod coverage;
 mod feature_gated;
 mod file_scope;
 mod iac;
+pub mod imported_manifest;
 mod incremental;
 mod light_link;
 pub mod manifest;
@@ -28,6 +29,7 @@ mod persist;
 pub(crate) use path_identity::require_path_identity;
 pub(crate) mod python_import_coverage;
 mod rust_mod_decls;
+pub(crate) mod source_text;
 mod target_context;
 pub(crate) mod ts_import_coverage;
 mod walk;
@@ -41,9 +43,6 @@ pub use incremental::{
     fill_after_bootstrap, full_manifest, index_incremental, index_incremental_bounded, FillMethod,
     FillResult, Refresh,
 };
-// For the bin's `prepare_full_rebuild_within`, a test seam; the lib has no caller.
-#[allow(unused_imports)]
-pub(crate) use incremental::full_manifest_within;
 // Both full paths now take `full_manifest` before indexing and save it after
 // (#478), so the bin no longer calls this; the integration tests (`tests/*.rs`),
 // the bin's unit tests and the `incremental_speed` benchmark still use it.
@@ -57,33 +56,10 @@ use walk::{collect_source_files, ParsePolicy, WalkOptions};
 pub use walk::{DependencyScope, ExcludeSet};
 
 // ---------------------------------------------------------------------------
-// Resource limits — source: security hardening (H1).
-// Bound the indexer's work to prevent DoS via oversized codebases.
+// Resource limits — source: security hardening (H1), ADR-0061.
+// The size of the repository decides the work of an index: the number, the depth and the total size of its files
+// have no limit here, since a file is read, parsed and released one at a time. The one bound is on a single file.
 // ---------------------------------------------------------------------------
-
-// source: heuristic — 100k files covers the largest real-world monorepos
-// (linux kernel ~80k .c files; chromium src/ ~70k). Larger inputs are
-// almost certainly adversarial or accidental (e.g. indexing `/`).
-const MAX_FILES: usize = 100_000;
-
-// source: heuristic — 10 MB is ~10× the largest realistic hand-written source
-// file (sqlite3.c is ~7 MB; this is the practical upper bound). Files above
-// this are almost always generated/minified and bring no graph value.
-const MAX_FILE_BYTES: u64 = 10_485_760;
-
-// source: heuristic — 2 GB total reads caps peak RSS during indexing.
-// macOS default ulimit -m is effectively unbounded, so we self-limit.
-const MAX_TOTAL_BYTES: u64 = 2_147_483_648;
-
-/// The prefix of every refusal of a tree over `MAX_TOTAL_BYTES` (the walk's,
-/// the incremental pass's and the manifest snapshot's), so a caller can tell
-/// it from other errors without matching a free-form message (review of #478).
-pub const TOTAL_BYTES_EXCEEDED: &str = "total_bytes_exceeded";
-
-// source: heuristic — 64 is deeper than any realistic project tree
-// (node_modules pathologies rarely exceed 30). Prevents stack-exhaustion
-// via symlinked/pathological directory structures.
-const MAX_DEPTH: usize = 64;
 
 // Per-file byte cap before handing to tree-sitter. The canonical definition now
 // lives at the parse boundary (`parser::MAX_PARSE_BYTES`, issue #148); it is
@@ -288,7 +264,6 @@ pub fn index_codebase_with_language(
     // source: Fermi audit — probe_node_label was firing up to 9 MATCH queries
     // per edge; the indexer already knows every node's label in memory.
     let mut label_by_qn: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
-    let mut total_bytes: u64 = 0;
     let mut dir_nodes_inserted = std::collections::HashSet::<PathBuf>::new();
 
     // Symbol nodes + edges accumulate here and flush in large batches; the
@@ -299,16 +274,6 @@ pub fn index_codebase_with_language(
     for file_path in &source_files {
         let rel = relative_path(codebase_path, file_path);
         let rel_str = path_identity::file_key(&rel);
-        // Track cumulative bytes read; abort if we blow past MAX_TOTAL_BYTES.
-        // source: H1 fix — prevents DoS by forcing the process to read gigabytes.
-        let file_bytes = std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
-        total_bytes = total_bytes.saturating_add(file_bytes);
-        if total_bytes > MAX_TOTAL_BYTES {
-            return Err(format!(
-                "{TOTAL_BYTES_EXCEEDED}: aborting walk after {total_bytes} bytes \
-                 (MAX_TOTAL_BYTES {MAX_TOTAL_BYTES})"
-            ));
-        }
         insert_ancestor_dirs(
             &store,
             &mut batch,
@@ -352,10 +317,15 @@ pub fn index_codebase_with_language(
     // (all File nodes present); best-effort (unresolved specifiers skipped).
     // source: all-file indexing.
     match light_link::link_loose_file_imports(&store, codebase_path, &source_files) {
-        Ok(n) if n > 0 => {
-            eprintln!("indexer: light-linked {n} loose file imports/references (.js/.md/.sh)")
+        Ok(pass) => {
+            if pass.edges > 0 {
+                eprintln!(
+                    "indexer: light-linked {} loose file imports/references (.js/.md/.sh)",
+                    pass.edges
+                );
+            }
+            record_unlinked(&mut collector, pass);
         }
-        Ok(_) => {}
         Err(e) => eprintln!("indexer: light-link pass skipped: {e}"),
     }
 
@@ -409,10 +379,10 @@ pub fn index_codebase_with_language(
 
     store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
     store.set_python_import_coverage(
-        python_import_coverage::unavailable_paths(options, &coverage).as_ref(),
+        python_import_coverage::unavailable_paths(options, &coverage)?.as_ref(),
     )?;
     store.set_ts_import_coverage(
-        ts_import_coverage::unavailable_paths(options, &coverage).as_ref(),
+        ts_import_coverage::unavailable_paths(options, &coverage)?.as_ref(),
     )?;
     store.set_java_fact_form(true)?;
     path_identity::write_marker(&store)?;
@@ -526,7 +496,15 @@ fn fold_iac_gaps(collector: &mut CoverageCollector, gaps: iac::IacGaps) {
         collector.record_partial(&rel, ranges);
     }
     for (rel, reason) in gaps.skipped {
-        collector.record_iac_skipped(&rel, reason);
+        collector.record_content_skipped(&rel, &reason);
+    }
+}
+
+/// Names each source whose links are unknown because the file is past the bound of one file. Shared by the full
+/// and incremental callers, like `fold_iac_gaps`.
+fn record_unlinked(collector: &mut CoverageCollector, pass: light_link::LinkPass) {
+    for (rel, size) in pass.oversized {
+        collector.record_content_skipped(&rel, &source_text::oversized(size));
     }
 }
 
@@ -556,5 +534,7 @@ fn record_outcome(collector: &mut CoverageCollector, rel: &str, outcome: ParseOu
 
 #[cfg(test)]
 mod full_ast_tests;
+#[cfg(test)]
+mod oversized_tests;
 #[cfg(test)]
 mod tests;

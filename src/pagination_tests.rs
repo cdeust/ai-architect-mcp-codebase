@@ -154,8 +154,7 @@ fn get_impact_pages_callers_through_everything() {
     let full = call(0);
     let total = full["callers_total"].as_u64().unwrap() as usize;
     assert!(total >= 3, "sanitize should have >=3 callers, got {total}");
-    assert_eq!(full["primary_list"], json!("callers"));
-    assert_eq!(full["secondary_lists_paged"], json!(false));
+    assert_eq!(full["paged_lists"][0], json!("callers"));
 
     let paged = page_through(call);
     assert_eq!(paged.len(), total);

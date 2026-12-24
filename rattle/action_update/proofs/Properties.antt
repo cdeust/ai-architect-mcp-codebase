@@ -1,0 +1,48 @@
+-- What a merge may change of what judges pull requests without a person, whatever the number of differences and whoever
+-- proposes them. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.action_update.specs use finds, is_rewrite, differences, pin, together
+from Rattle.action_update.types use Difference, Reference, Rewritten, Same, Together, UpdatesAlone
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts
+from std.Bool use false, true
+from std.List use List, []
+from std.Path use refl, ◌≡◌
+
+without : (it : Together) → differences it ≡ UpdatesAlone → it.some_rewrite ≡ false
+without it is = grind_qf
+
+update : (one : Difference)
+    → is_rewrite one ≡ false
+    → (one.pins ≡ true) × (one.same_action ≡ true) × (one.later ≡ true) × (one.of_the_version ≡ true)
+update one is = grind_qf
+
+-- Of updates alone, each one pins the same action as before to the commit of a later version of it.
+pub each_is_an_update : (rows : List Difference) (one : Difference)
+    → differences (together rows) ≡ UpdatesAlone
+    → Among one rows
+    → (one.pins ≡ true) × (one.same_action ≡ true) × (one.later ≡ true) × (one.of_the_version ≡ true)
+each_is_an_update rows one is among =
+    update one (none_counts is_rewrite rows one (without (together rows) is) among)
+
+with_one : (it : Together) → differences it ≡ Rewritten → it.some_rewrite ≡ true
+with_one it is = grind_qf
+
+-- The owner is asked for nothing less: some difference is there that is no such update.
+pub rewritten_has_a_rewrite : (rows : List Difference)
+    → differences (together rows) ≡ Rewritten
+    → (one : Difference) × Among one rows × (is_rewrite one ≡ true)
+rewritten_has_a_rewrite rows is = found_is_some_row is_rewrite rows (with_one (together rows) is)
+
+alone : (it : Together) → it.some_rewrite ≡ false → differences it ≡ UpdatesAlone
+alone it is = grind_qf
+
+-- Nothing else is asked of them: without a rewrite, they are updates alone.
+pub no_rewrite_is_enough : (rows : List Difference)
+    → finds is_rewrite rows ≡ false
+    → differences (together rows) ≡ UpdatesAlone
+no_rewrite_is_enough rows none = alone (together rows) none
+
+-- The version of a pin is that of its commit only when GitHub said so.
+pub same_was_answered : (it : Reference) → pin it ≡ Same → (it.answered ≡ true) × (it.same_commit ≡ true)
+same_was_answered it is = grind_qf

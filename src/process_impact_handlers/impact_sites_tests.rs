@@ -7,17 +7,6 @@ use super::*;
 use crate::clustering::ImpactResult;
 use crate::epistemic;
 
-/// Issue #445: `lower-bound` alone does not tell an empty answer from a
-/// partial one; `callers_completeness` does.
-#[test]
-fn callers_completeness_tells_none_found_from_partial() {
-    use super::callers_completeness;
-    assert_eq!(callers_completeness(true, true), "exact");
-    assert_eq!(callers_completeness(true, false), "exact");
-    assert_eq!(callers_completeness(false, true), "none_found");
-    assert_eq!(callers_completeness(false, false), "found_more_may_exist");
-}
-
 fn base_impact() -> ImpactResult {
     ImpactResult {
         communities: Vec::new(),
@@ -53,7 +42,12 @@ fn site(i: usize) -> clustering::UnresolvedSite {
 fn attach_sites(impact: &ImpactResult, args: Value) -> Value {
     let mut out = json!({});
     let args = args.as_object().cloned().expect("object");
-    super::attach_unresolved_callsites(&mut out, impact, &args);
+    let rows = vec![(
+        "unresolved_callsites",
+        super::unresolved_rows(impact, &args),
+    )];
+    let page = ListsPage::of(rows, 0, response_budget::per_section_chars()).unwrap();
+    super::attach_unresolved_callsites(&mut out, impact, &page, &args);
     out
 }
 
@@ -92,28 +86,6 @@ fn unresolved_sites_follow_detail_and_flag_a_short_listing() {
     assert_eq!(short["unresolved_callsites_truncated"], json!(true));
 }
 
-/// Issue #445: the listing is byte-bounded to a quarter of one section's share.
-/// Rows of an eighth of a section plus their JSON overhead leave room for one
-/// (`bound_values` always keeps the first), and the cut shows as `truncated`
-/// although the count cap of 50 was not reached. The share itself is pinned by
-/// the first assertion; the row count only proves the cut happens.
-#[test]
-fn unresolved_sites_stay_within_their_byte_share() {
-    assert_eq!(
-        super::unresolved_sites_chars(),
-        response_budget::per_section_chars() / 4
-    );
-    let mut impact = base_impact();
-    let mut wide = site(1);
-    wide.callee_name = "x".repeat(response_budget::per_section_chars() / 8);
-    impact.unresolved_callsites = vec![wide.clone(), wide.clone(), wide];
-    impact.unresolved_callsites_naming_target = 3;
-    let out = attach_sites(&impact, json!({}));
-    let listed = out["unresolved_callsites"].as_array().expect("array").len();
-    assert_eq!(listed, 1, "the byte share must cut the listing to one row");
-    assert_eq!(out["unresolved_callsites_truncated"], json!(true));
-}
-
 /// Issue #445: completeness is read from the response after the steps that
 /// lower `epistemic`; foreign callers alone are callers found.
 #[test]
@@ -121,30 +93,12 @@ fn callers_completeness_counts_foreign_callers_and_reads_the_final_boundary() {
     use super::attach_callers_completeness;
     let impact = base_impact(); // no local callers, clustering says exact
     let mut out = json!({"epistemic": "lower-bound", "foreign_callers_total": 3});
-    attach_callers_completeness(&mut out, &impact);
+    attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("found_more_may_exist"));
     let mut out = json!({"epistemic": "lower-bound"});
-    attach_callers_completeness(&mut out, &impact);
+    attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("none_found"));
     let mut out = json!({"epistemic": "exact"});
-    attach_callers_completeness(&mut out, &impact);
+    attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("exact"));
-}
-
-/// Issue #445: the lower edge of the byte share at the call site. Two rows of a
-/// ninth of a section each fit in a quarter-section share, so a smaller budget
-/// passed to `bound_values` (which always keeps the first row) would cut one.
-#[test]
-fn unresolved_sites_list_every_row_that_fits_the_byte_share() {
-    let mut impact = base_impact();
-    let mut wide = site(1);
-    wide.callee_name = "x".repeat(response_budget::per_section_chars() / 9);
-    impact.unresolved_callsites = vec![wide.clone(), wide];
-    impact.unresolved_callsites_naming_target = 2;
-    let out = attach_sites(&impact, json!({}));
-    assert_eq!(
-        out["unresolved_callsites"].as_array().expect("array").len(),
-        2
-    );
-    assert_eq!(out["unresolved_callsites_truncated"], json!(false));
 }

@@ -1,4 +1,5 @@
-"""What lets a pull request merge without a review: a low-risk dependency update; and what it touches.
+"""What lets a pull request merge without a review: a low-risk dependency update; what it touches; and whether each
+finding of a person is settled.
 
 The other way is the review of its head (ci_review_gate.py). The resolver (ci_resolver.py) asks these questions with its
 own client, from the files of the default branch.
@@ -13,9 +14,71 @@ import re
 
 from ci_decisions import decide
 from ci_github import PostMergeError, require
+from ci_review_runs import DEPENDABOT
+from ci_steps import step
 
 # What a table answers of a row that is evidence.
 COUNTS = "counts"
+
+
+# source: https://docs.github.com/en/graphql/reference/objects#pullrequestreviewthread;
+# 100 is the largest page GraphQL gives.
+REVIEW_THREADS = """
+query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved path line comments(first: 1) { nodes { authorAssociation } } }
+      }
+    }
+  }
+}
+"""
+
+
+def _open_threads(number, repository, api):
+    """Where a person with a role on the repository opened a thread that is not resolved."""
+    owner, name = repository.split("/")
+    after = None
+    while True:
+        variables = {"owner": owner, "name": name, "number": number, "after": after}
+        answer = api.request("POST", "/graphql", {"query": REVIEW_THREADS, "variables": variables})
+        try:
+            threads = answer["data"]["repository"]["pullRequest"]["reviewThreads"]
+            page, nodes = threads["pageInfo"], threads["nodes"]
+        except (KeyError, TypeError) as exc:
+            # GraphQL answers an error with HTTP 200, `errors` and no data.
+            raise PostMergeError("GitHub returned no review threads") from exc
+        for thread in nodes:
+            first = next(iter(thread["comments"]["nodes"]), {})
+            role = first.get("authorAssociation")
+            # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
+            weight = decide(
+                "merge_gate",
+                "thread",
+                resolved=thread["isResolved"],
+                by_owner=role == "OWNER",
+                by_member=role == "MEMBER",
+                by_collaborator=role == "COLLABORATOR",
+            )
+            if weight == COUNTS:
+                yield f"{thread['path']}:{thread['line'] or 'outdated'}"
+        if not page["hasNextPage"]:
+            return
+        after = page["endCursor"]
+
+
+def _no_open_thread(number, repository, api):
+    """A finding that a person left on the pull request is settled before it merges.
+
+    The Claude review and the checks can all pass while it is open: pull request 513 of
+    ai-architect-mcp-spec merged that way, and its four findings became issues. Whoever
+    settles a finding resolves its thread.
+    """
+    found = list(_open_threads(number, repository, api))
+    about = f"{len(found)} open review thread(s): " + ", ".join(found)
+    step("merge_gate", "settlement", about=about, some_open_thread=bool(found))
 
 
 # The ci.json key that names the files a low-risk dependency update may touch
@@ -24,7 +87,6 @@ COUNTS = "counts"
 # they live in ci.json and not in this file (ADR-1131).
 # source: LOW_RISK_KEY of the contract step's validator in .github/workflows/pipeline.yml.
 LOW_RISK_KEY = "low_risk_files"
-DEPENDABOT = ("dependabot[bot]", "Bot")
 LOW = "low"
 
 

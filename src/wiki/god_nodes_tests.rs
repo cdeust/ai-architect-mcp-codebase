@@ -335,9 +335,11 @@ fn a_field_sharing_a_method_id_adds_no_edge() {
     let (strukt, len) = ("src/a.rs::TaskSet", "src/a.rs::TaskSet::len");
     for label in ["Struct", "Method", "Field"] {
         let id = if label == "Struct" { strukt } else { len };
-        store
-            .bulk_insert_nodes(label, &[function(id, 1)])
-            .expect(label);
+        let mut row = function(id, 1);
+        if label == "Field" {
+            row.retain(|(column, _)| column != "qualified_name");
+        }
+        store.bulk_insert_nodes(label, &[row]).expect(label);
     }
     link(&store, "MemberOf_Struct_Community", &[(strukt, C1)]);
     link(&store, "MemberOf_Method_Community", &[(len, C1)]);

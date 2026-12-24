@@ -16,8 +16,8 @@ use crate::parser::{parse_file, Language, ParseResult};
 /// The walker must read AP's own largest source file without dropping items.
 #[test]
 fn rust_parses_own_source() {
-    let source = std::fs::read_to_string("src/main.rs").expect("read src/main.rs");
-    let result = parse_file(&source, "src/main.rs", Language::Rust).expect("parse");
+    let source = std::fs::read_to_string("src/server.rs").expect("read src/server.rs");
+    let result = parse_file(&source, "src/server.rs", Language::Rust).expect("parse");
 
     let fn_names: Vec<&str> = result
         .nodes
@@ -36,7 +36,7 @@ fn rust_parses_own_source() {
     );
     assert!(
         result.nodes.len() > 30,
-        "main.rs has dozens of items, got {}",
+        "server.rs has dozens of items, got {}",
         result.nodes.len()
     );
     for node in &result.nodes {

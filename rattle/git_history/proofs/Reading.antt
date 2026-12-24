@@ -1,0 +1,142 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.git_history.specs use
+    commit, commit_cells, commit_of, commit_section, extent_name, file, file_cells, file_of,
+    file_section, kind_name, pair, pair_cells, pair_of, pair_section, parent, parent_cells,
+    parent_of, parent_section, part_name, run, run_cells, run_name, run_of, run_section, symbol,
+    symbol_cells, symbol_of, symbol_section, table, tie_name
+from Rattle.git_history.types use
+    Added, Before, Commit, Coupling, Deleted, Entry, Extent, Full, Incremental, Kind, Lines,
+    Modified, Outside, Pair, Parent, Part, Range, Run, Sweep, Tie, Tied, Untied, Untouched, Whole
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+run_name_fits : (it : Run) → is_in_line (run_name it) ≡ true
+run_name_fits Incremental = refl
+run_name_fits Full = refl
+
+part_name_fits : (it : Part) → is_in_line (part_name it) ≡ true
+part_name_fits Outside = refl
+part_name_fits Coupling = refl
+part_name_fits Sweep = refl
+
+tie_name_fits : (it : Tie) → is_in_line (tie_name it) ≡ true
+tie_name_fits Tied = refl
+tie_name_fits Untied = refl
+
+kind_name_fits : (it : Kind) → is_in_line (kind_name it) ≡ true
+kind_name_fits Added = refl
+kind_name_fits Deleted = refl
+kind_name_fits Modified = refl
+
+extent_name_fits : (it : Extent) → is_in_line (extent_name it) ≡ true
+extent_name_fits Whole = refl
+extent_name_fits Lines = refl
+extent_name_fits Untouched = refl
+
+run_fits : Fits run_section
+run_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      run_name_fits (run (run_of cells)))
+
+commit_fits : Fits commit_section
+commit_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      part_name_fits (commit (commit_of cells)))
+
+pair_fits : Fits pair_section
+pair_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      tie_name_fits (pair (pair_of cells)))
+
+parent_fits : Fits parent_section
+parent_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      tie_name_fits (parent (parent_of cells)))
+
+file_fits : Fits file_section
+file_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      kind_name_fits (file (file_of cells)))
+
+symbol_fits : Fits symbol_section
+symbol_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      extent_name_fits (symbol (symbol_of cells)))
+
+pub reads_run : (it : Before)
+    → read run_section.name (run_cells it) table
+      ≡ some (run_name (run it))
+reads_run it =
+    reads_back
+      []
+      run_section
+      [ commit_section, pair_section, parent_section, file_section, symbol_section ]
+      (run_cells it)
+      tt
+      run_fits refl
+
+pub reads_commit : (it : Commit)
+    → read commit_section.name (commit_cells it) table
+      ≡ some (part_name (commit it))
+reads_commit it =
+    reads_back
+      [ run_section ]
+      commit_section
+      [ pair_section, parent_section, file_section, symbol_section ]
+      (commit_cells it)
+      ((refl, run_fits), tt)
+      commit_fits refl
+
+pub reads_pair : (it : Pair)
+    → read pair_section.name (pair_cells it) table
+      ≡ some (tie_name (pair it))
+reads_pair it =
+    reads_back
+      [ run_section, commit_section ]
+      pair_section
+      [ parent_section, file_section, symbol_section ]
+      (pair_cells it)
+      ((refl, run_fits), ((refl, commit_fits), tt))
+      pair_fits refl
+
+pub reads_parent : (it : Parent)
+    → read parent_section.name (parent_cells it) table
+      ≡ some (tie_name (parent it))
+reads_parent it =
+    reads_back
+      [ run_section, commit_section, pair_section ]
+      parent_section
+      [ file_section, symbol_section ]
+      (parent_cells it)
+      ((refl, run_fits), ((refl, commit_fits), ((refl, pair_fits), tt)))
+      parent_fits refl
+
+pub reads_file : (it : Entry)
+    → read file_section.name (file_cells it) table
+      ≡ some (kind_name (file it))
+reads_file it =
+    reads_back
+      [ run_section, commit_section, pair_section, parent_section ]
+      file_section
+      [ symbol_section ]
+      (file_cells it)
+      ((refl, run_fits), ((refl, commit_fits), ((refl, pair_fits), ((refl, parent_fits), tt))))
+      file_fits refl
+
+pub reads_symbol : (it : Range)
+    → read symbol_section.name (symbol_cells it) table
+      ≡ some (extent_name (symbol it))
+reads_symbol it =
+    reads_back
+      [ run_section, commit_section, pair_section, parent_section, file_section ]
+      symbol_section
+      []
+      (symbol_cells it)
+      ((refl, run_fits), ((refl, commit_fits), ((refl, pair_fits), ((refl, parent_fits), ((refl,
+        file_fits), tt)))))
+      symbol_fits refl

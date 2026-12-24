@@ -17,7 +17,7 @@ pub struct AdmissionTable;
 impl Decision for AdmissionTable {
     ghost name = { specs.admission_section.name };
     ghost title = { specs.admission_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.admission_answer };
 
     #[total]
@@ -27,21 +27,22 @@ impl Decision for AdmissionTable {
 
     #[total]
     fn title() -> &'static str {
-        "pull_found\tbudget_left\tasked_again\thead_reviewed\tanswer"
+        "pull_found\tasked_again\tmerges_unread\tbudget_left\thead_reviewed\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         admission_name(admission(Request {
             pull_found: cells[0],
-            budget_left: cells[1],
-            asked_again: cells[2],
-            head_reviewed: cells[3],
+            asked_again: cells[1],
+            merges_unread: cells[2],
+            budget_left: cells[3],
+            head_reviewed: cells[4],
         }))
     }
 }

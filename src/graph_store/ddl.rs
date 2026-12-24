@@ -6,7 +6,7 @@
 
 use super::*;
 
-const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
+pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // source: stages/stage-3.md §schema
         (NODE_DIRECTORY, "id STRING, path STRING, name STRING"),
         // source: stages/stage-3.md §10.5 — `parse_errors` records the count of
@@ -293,4 +293,22 @@ pub(crate) fn parse_rel_endpoints(rel_type: &str) -> Result<(&str, &str), String
         }
     }
     Err(format!("unknown relationship type: {rel_type}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `FILE_CHANGES_WITH` declared five columns that the bulk path did not know: it wrote the edges without them.
+    #[test]
+    fn the_bulk_path_knows_every_column_that_a_relationship_declares() {
+        for (name, _, _) in REL_TABLES {
+            let declared = rel_properties(name)
+                .split(", ")
+                .filter(|column| !column.is_empty());
+            let declared = declared.map(|column| column.split(' ').next().unwrap());
+            let known = edge_column_types(name).iter().map(|(column, _)| *column);
+            assert!(declared.eq(known), "{name}");
+        }
+    }
 }

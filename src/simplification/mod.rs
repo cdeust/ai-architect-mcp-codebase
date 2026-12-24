@@ -9,24 +9,31 @@
 
 mod ast_kinds;
 mod ast_metrics;
+mod clones;
 mod dead_code;
+mod findings;
 pub mod schema;
+mod scope;
 mod touched;
-mod verify_verdict;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::doc_claims::{self, Claim, Verdict as DocVerdict};
-use crate::git_diff::{self, RefRange};
-use crate::graph_store::{GraphStore, NODE_FUNCTION, NODE_METHOD};
-use crate::language_provider::extract_file_prefix;
-use crate::security_gates;
-use crate::semantic_diff::{self, SemanticDiffArgs};
+use crate::decisions::god_node::{Page, Symbol};
+use crate::decisions::verify_verdict::Findings;
+use crate::decisions::{select, Selection};
+use crate::doc_claims::{self, Claim};
+use crate::graph_store::GraphStore;
+use crate::security_gates::{self, SecurityReport};
+use crate::semantic_diff::{self, SemanticDiffArgs, SemanticDiffOutcome};
 use crate::wiki::god_nodes;
-use verify_verdict::{verify_verdict, Findings};
+
+use dead_code::DeadCodeAnalysis;
+use findings::Evidence;
+use scope::{Change, Touched};
+use touched::TouchedAstReport;
 
 pub use schema::{
     CloneGroup, CloneOccurrence, CodebaseVerifyReport, ComplexityFinding, DeadSymbolFinding,
@@ -55,6 +62,37 @@ pub struct VerifiedChanges {
     pub sha256: String,
 }
 
+impl VerifyOptions<'_> {
+    /// Refuses thresholds and selectors that cannot be used, before a graph is
+    /// read.
+    pub fn check(&self) -> Result<(), String> {
+        self.thresholds.validate()?;
+        scope::select_change(self).map(|_| ())
+    }
+}
+
+/// What each analysis gives, with the answer to its own question.
+struct Analyses {
+    semantic: SemanticDiffOutcome,
+    is_scope_known: bool,
+    touched: Touched,
+    security: SecurityReport,
+    god_nodes: GodNodes,
+    dead: DeadCodeAnalysis,
+    ast: TouchedAstReport,
+    docs: Option<DocClaims>,
+}
+
+struct GodNodes {
+    added: Selection<String>,
+    removed: Vec<String>,
+}
+
+struct DocClaims {
+    summary: VerifyDocClaimsSummary,
+    is_contradicted: bool,
+}
+
 /// Runs the unified deterministic verification & simplification pass on two
 /// already-open read-only graph stores.
 pub fn verify(
@@ -62,145 +100,15 @@ pub fn verify(
     after_store: &GraphStore,
     opts: &VerifyOptions<'_>,
 ) -> Result<VerifiedChanges, String> {
-    opts.thresholds.validate()?;
-    let has_diff = opts.diff_text.is_some_and(|d| !d.trim().is_empty());
-    let has_refs = opts.base_ref.is_some() || opts.head_ref.is_some();
-    if opts.base_ref.is_some() != opts.head_ref.is_some() {
-        return Err("provide both 'base_ref' and 'head_ref', or neither".to_string());
-    }
-    if has_diff && has_refs {
-        return Err("provide either 'diff' or ('base_ref', 'head_ref'), not both".to_string());
-    }
-
-    let sem_args = SemanticDiffArgs {
-        before_graph_path: opts.before_graph_path.to_path_buf(),
-        after_graph_path: opts.after_graph_path.to_path_buf(),
-    };
-    let sem = semantic_diff::diff_stores(
-        before_store,
-        after_store,
-        &sem_args,
-        "deterministic".to_string(),
-    )?;
-
-    let change_scope_complete = has_diff || has_refs;
-    let added_symbols = &sem.added_nodes;
-    let (changed_files, changed_symbols) = collect_changed_scope(
-        before_store,
-        after_store,
-        opts,
-        added_symbols,
-        change_scope_complete,
-    )?;
-
-    let sec = security_gates::check_gates(after_store, &changed_symbols)?;
-    let god_delta = compute_god_node_delta(before_store, after_store)?;
-    let dead = dead_code::find_new_dead_symbols(after_store, added_symbols)?;
-    let ast_report = touched::analyze_touched_ast(
-        after_store,
-        opts.codebase_path,
-        &changed_files,
-        &changed_symbols,
-        &opts.thresholds,
-    )?;
-    let (complexity_findings, clone_groups, files_skipped) = (
-        ast_report.complexity_findings,
-        ast_report.clone_groups,
-        ast_report.files_skipped,
-    );
-
-    let doc_summary = if opts.doc_claims.is_empty() {
-        None
-    } else {
-        Some(run_doc_claims(
-            after_store,
-            opts.codebase_path,
-            opts.doc_claims.clone(),
-        )?)
-    };
-
-    let semantic_summary = VerifySemanticSummary {
-        verdict: sem.verdict.to_string(),
-        regression_score: sem.regression_score,
-        nodes_added: sem.summary.nodes_added,
-        nodes_removed: sem.summary.nodes_removed,
-        edges_added: sem.summary.edges_added,
-        edges_removed: sem.summary.edges_removed,
-        dangling_references: sem.summary.dangling_references,
-        new_unresolved_delta: sem.summary.new_unresolved_delta,
-        new_cycles: sem.summary.new_cycles,
-    };
-
-    let mut sec_flags: Vec<VerifySecurityFlag> = sec
-        .flags
-        .iter()
-        .map(|f| VerifySecurityFlag {
-            gate: f.gate.clone(),
-            severity: f.severity.clone(),
-            symbol: f.symbol.clone(),
-            message: f.message.clone(),
-        })
-        .collect();
-    sec_flags.sort_by(|a, b| {
-        a.severity
-            .cmp(&b.severity)
-            .then(a.gate.cmp(&b.gate))
-            .then(a.symbol.cmp(&b.symbol))
-            .then(a.message.cmp(&b.message))
-    });
-    let security_summary = VerifySecuritySummary {
-        gates_passed: sec.gates_passed,
-        assessment_complete: sec.assessment_complete(),
-        changed_symbols: sec.summary.changed_symbols,
-        critical_count: sec.summary.critical_count,
-        warning_count: sec.summary.warning_count,
-        info_count: sec.summary.info_count,
-        flags: sec_flags,
-    };
-
-    let simplification = VerifySimplificationFindings {
-        complexity_findings,
-        clone_groups,
-        dead_symbols: dead.findings,
-        dead_symbols_suppressed_unresolved: dead.suppressed_due_to_unresolved,
-        god_node_delta: god_delta,
-        files_skipped,
-    };
-
-    let multi_node_new_cycles = sem.new_cycles.iter().filter(|c| c.contains(',')).count();
-    let (verdict, reasons) = decide_verdict(&VerdictInput {
-        sem: &semantic_summary,
-        multi_node_new_cycles,
-        sec: &security_summary,
-        simp: &simplification,
-        docs: doc_summary.as_ref(),
-        thresholds: &opts.thresholds,
-        change_scope_complete,
-    })?;
-
-    let report = CodebaseVerifyReport {
-        schema_version: VERIFY_SCHEMA_VERSION.to_string(),
-        verdict,
-        change_scope_complete,
-        reasons,
-        thresholds: opts.thresholds.clone(),
-        changed_files,
-        changed_symbols,
-        semantic_diff: semantic_summary,
-        security_gates: security_summary,
-        simplification,
-        doc_claims: doc_summary,
-    };
-
-    // Round-trip through `serde_json::Value` (backed by BTreeMap when
-    // `preserve_order` is disabled) so keys are lexicographically sorted and
-    // `verify_sha256` matches `serde_json::to_string(&resp["report"])`.
+    let report = analyze(before_store, after_store, opts)?.into_report(&opts.thresholds)?;
+    // Through `serde_json::Value`, whose map is a BTreeMap when `preserve_order`
+    // is off, so that the keys are sorted and `verify_sha256` is the digest of
+    // `serde_json::to_string(&resp["report"])`.
     let canonical_value = serde_json::to_value(&report)
         .map_err(|e| format!("codebase_verify: canonical value: {e}"))?;
     let canonical_json = serde_json::to_string(&canonical_value)
         .map_err(|e| format!("codebase_verify: serialise: {e}"))?;
     let sha256 = hex_lower(&Sha256::digest(canonical_json.as_bytes()));
-
     Ok(VerifiedChanges {
         report,
         canonical_json,
@@ -208,264 +116,212 @@ pub fn verify(
     })
 }
 
-struct VerdictInput<'a> {
-    sem: &'a VerifySemanticSummary,
-    multi_node_new_cycles: usize,
-    sec: &'a VerifySecuritySummary,
-    simp: &'a VerifySimplificationFindings,
-    docs: Option<&'a VerifyDocClaimsSummary>,
-    thresholds: &'a SimplificationThresholds,
-    change_scope_complete: bool,
-}
-
-/// The findings that the verdict rests on.
-fn findings(input: &VerdictInput<'_>) -> Findings {
-    Findings {
-        dangling_reference: input.sem.dangling_references > 0,
-        new_cycle: input.multi_node_new_cycles > 0,
-        security_failed: !input.sec.gates_passed,
-        doc_contradicted: input.docs.is_some_and(|d| !d.contradicted.is_empty()),
-        scope_incomplete: !input.change_scope_complete,
-        over_threshold: !input.simp.complexity_findings.is_empty(),
-        cloned: !input.simp.clone_groups.is_empty(),
-        dead_symbol: input.simp.dead_symbols.len() > input.thresholds.max_dead_symbols_added,
-        god_node: input.simp.god_node_delta.added.len() > input.thresholds.max_god_nodes_added,
-    }
-}
-
-fn decide_verdict(input: &VerdictInput<'_>) -> Result<(VerifyVerdict, Vec<String>), String> {
-    let found = findings(input);
-    let verdict = verify_verdict(found)?;
-    let reasons = match verdict {
-        VerifyVerdict::Block => block_reasons(input, found),
-        VerifyVerdict::SimplifyRecommended => simplification_reasons(input, found),
-        VerifyVerdict::Pass => Vec::new(),
-    };
-    Ok((verdict, reasons))
-}
-
-fn block_reasons(input: &VerdictInput<'_>, found: Findings) -> Vec<String> {
-    let contradicted = input.docs.map_or(0, |d| d.contradicted.len());
-    [
-        (found.dangling_reference, format!(
-            "semantic_diff detected {} dangling reference(s)",
-            input.sem.dangling_references
-        )),
-        (found.new_cycle, format!(
-            "semantic_diff detected {} new multi-node dependency cycle(s)",
-            input.multi_node_new_cycles
-        )),
-        (found.security_failed, format!(
-            "security_gates failed with {} critical flag(s)",
-            input.sec.critical_count
-        )),
-        (found.doc_contradicted, format!(
-            "doc_claims found {contradicted} contradicted documentation claim(s)"
-        )),
-        (found.scope_incomplete,
-            "no 'diff' or 'base_ref'+'head_ref' selector provided: cannot verify existing symbols whose line spans and graph properties did not change".to_string(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(is_found, reason)| is_found.then_some(reason))
-    .collect()
-}
-
-fn simplification_reasons(input: &VerdictInput<'_>, found: Findings) -> Vec<String> {
-    let VerdictInput {
-        simp, thresholds, ..
-    } = *input;
-    [
-        (
-            found.over_threshold,
-            format!(
-                "{} function(s) exceed complexity/size thresholds",
-                simp.complexity_findings.len()
-            ),
-        ),
-        (
-            found.cloned,
-            format!(
-                "{} structural AST clone group(s) detected in touched files",
-                simp.clone_groups.len()
-            ),
-        ),
-        (
-            found.dead_symbol,
-            format!(
-                "{} newly added unreferenced private symbol(s) (limit {})",
-                simp.dead_symbols.len(),
-                thresholds.max_dead_symbols_added
-            ),
-        ),
-        (
-            found.god_node,
-            format!(
-                "{} new god node(s) introduced (limit {})",
-                simp.god_node_delta.added.len(),
-                thresholds.max_god_nodes_added
-            ),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(is_found, reason)| is_found.then_some(reason))
-    .collect()
-}
-
-fn collect_changed_scope(
+fn analyze(
     before_store: &GraphStore,
     after_store: &GraphStore,
     opts: &VerifyOptions<'_>,
-    added_symbols: &[(String, String)],
-    change_scope_complete: bool,
-) -> Result<(Vec<String>, Vec<String>), String> {
-    let mut files = BTreeSet::new();
-    let mut symbols = BTreeSet::new();
-
-    for (_, qn) in added_symbols {
-        symbols.insert(qn.clone());
-        if let Some(f) = extract_file_prefix(qn) {
-            files.insert(f.to_string());
-        }
-    }
-
-    if let Some(diff_text) = opts.diff_text.filter(|d| !d.trim().is_empty()) {
-        for hunk in git_diff::parse_unified_diff(diff_text)? {
-            if !hunk.file_path.is_empty() {
-                files.insert(hunk.file_path);
-            }
-        }
-        let analysis = git_diff::analyze_diff(after_store, diff_text)?;
-        for s in analysis.symbols_affected {
-            if !s.file_path.is_empty() {
-                files.insert(s.file_path);
-            }
-            symbols.insert(s.qualified_name);
-        }
-    } else if let (Some(base), Some(head)) = (opts.base_ref, opts.head_ref) {
-        let cmp = git_diff::compare_snapshots(
+) -> Result<Analyses, String> {
+    let thresholds = &opts.thresholds;
+    thresholds.validate()?;
+    let change = scope::select_change(opts)?;
+    let semantic = semantic_diff::diff_stores(
+        before_store,
+        after_store,
+        &SemanticDiffArgs {
+            before_graph_path: opts.before_graph_path.to_path_buf(),
+            after_graph_path: opts.after_graph_path.to_path_buf(),
+        },
+        "deterministic".to_string(),
+    )?;
+    let added = &semantic.added_nodes;
+    let touched = scope::collect_touched(before_store, after_store, change, added)?;
+    let symbols: Vec<String> = touched.symbols.iter().cloned().collect();
+    Ok(Analyses {
+        is_scope_known: !matches!(change, Change::Unknown),
+        security: security_gates::check_gates(after_store, &symbols)?,
+        god_nodes: compare_god_nodes(before_store, after_store, thresholds)?,
+        dead: dead_code::find_new_dead_symbols(
             after_store,
-            before_store,
-            &RefRange {
-                codebase_path: opts.codebase_path,
-                base_ref: base,
-                head_ref: head,
+            added,
+            thresholds.max_dead_symbols_added,
+        )?,
+        ast: touched::analyze_touched_ast(after_store, opts.codebase_path, &touched, thresholds)?,
+        docs: check_doc_claims(after_store, opts)?,
+        semantic,
+        touched,
+    })
+}
+
+impl Analyses {
+    fn findings(&self) -> Findings {
+        Findings {
+            dangling_reference: self.semantic.is_dangling,
+            new_cycle: self.semantic.new_components.is_over_limit,
+            security_failed: !self.security.gates_passed,
+            doc_contradicted: self.docs.as_ref().is_some_and(|docs| docs.is_contradicted),
+            scope_incomplete: !self.is_scope_known,
+            over_threshold: self.ast.complexity_findings.is_over_limit,
+            cloned: self.ast.clone_groups.is_over_limit,
+            dead_symbol: self.dead.findings.is_over_limit,
+            god_node: self.god_nodes.added.is_over_limit,
+        }
+    }
+
+    fn into_report(
+        self,
+        thresholds: &SimplificationThresholds,
+    ) -> Result<CodebaseVerifyReport, String> {
+        let found = self.findings();
+        let semantic = VerifySemanticSummary::from(&self.semantic);
+        let security = VerifySecuritySummary::from(&self.security);
+        let docs = self.docs.map(|docs| docs.summary);
+        let simplification = VerifySimplificationFindings {
+            complexity_findings: self.ast.complexity_findings.rows,
+            clone_groups: self.ast.clone_groups.rows,
+            dead_symbols: self.dead.findings.rows,
+            dead_symbols_suppressed_unresolved: self.dead.suppressed_due_to_unresolved,
+            god_node_delta: GodNodeDelta {
+                added: self.god_nodes.added.rows,
+                removed: self.god_nodes.removed,
             },
-        )?;
-        for s in cmp.head.symbols_affected {
-            if !s.file_path.is_empty() {
-                files.insert(s.file_path);
-            }
-            symbols.insert(s.qualified_name);
-        }
-    } else if !change_scope_complete {
-        // Without a diff/ref selector we still capture graph-observable
-        // callable modifications (e.g. an existing safe function becoming
-        // `unsafe`, changing visibility, or changing line span) while
-        // `decide_verdict` fails closed rather than returning `pass`.
-        for qn in collect_graph_modified_callables(before_store, after_store)? {
-            if let Some(f) = extract_file_prefix(&qn) {
-                files.insert(f);
-            }
-            symbols.insert(qn);
-        }
-    }
-
-    Ok((files.into_iter().collect(), symbols.into_iter().collect()))
-}
-
-type CallableFingerprints = BTreeMap<String, BTreeSet<(String, String, String, String)>>;
-
-fn collect_graph_modified_callables(
-    before_store: &GraphStore,
-    after_store: &GraphStore,
-) -> Result<Vec<String>, String> {
-    let before = load_callable_fingerprints(before_store)?;
-    let after = load_callable_fingerprints(after_store)?;
-    let mut modified = Vec::new();
-    for (qn, after_fp) in &after {
-        if let Some(before_fp) = before.get(qn) {
-            if before_fp != after_fp {
-                modified.push(qn.clone());
-            }
-        }
-    }
-    Ok(modified)
-}
-
-fn load_callable_fingerprints(store: &GraphStore) -> Result<CallableFingerprints, String> {
-    let mut map: CallableFingerprints = BTreeMap::new();
-    for label in [NODE_FUNCTION, NODE_METHOD] {
-        let with_unsafe = format!(
-            "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, n.is_unsafe"
-        );
-        let qr = match store.execute_query(&with_unsafe) {
-            Ok(res) => res,
-            Err(e) if e.contains("is_unsafe") || e.contains("Cannot find property") => store
-                .execute_query(&format!(
-                    "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, 'false'"
-                ))
-                .map_err(|e2| format!("simplification: callable fingerprints: {e2}"))?,
-            Err(e) => return Err(format!("simplification: callable fingerprints: {e}")),
+            files_skipped: self.ast.files_skipped,
         };
-        for row in &qr.rows {
-            if row.len() >= 5 && !row[0].is_empty() {
-                map.entry(row[0].clone()).or_default().insert((
-                    row[1].clone(),
-                    row[2].clone(),
-                    row[3].clone(),
-                    row[4].clone(),
-                ));
-            }
+        let (verdict, reasons) = Evidence {
+            found,
+            semantic: &semantic,
+            new_cycles: self.semantic.new_components.rows.len(),
+            security: &security,
+            docs: docs.as_ref(),
+            simplification: &simplification,
+            thresholds,
+        }
+        .judge()?;
+        Ok(CodebaseVerifyReport {
+            schema_version: VERIFY_SCHEMA_VERSION.to_string(),
+            verdict,
+            change_scope_complete: self.is_scope_known,
+            reasons,
+            thresholds: thresholds.clone(),
+            changed_files: self.touched.files.into_iter().collect(),
+            changed_symbols: self.touched.symbols.into_iter().collect(),
+            semantic_diff: semantic,
+            security_gates: security,
+            simplification,
+            doc_claims: docs,
+        })
+    }
+}
+
+impl From<&SemanticDiffOutcome> for VerifySemanticSummary {
+    fn from(outcome: &SemanticDiffOutcome) -> Self {
+        let summary = &outcome.summary;
+        Self {
+            verdict: outcome.verdict.to_string(),
+            regression_score: outcome.regression_score,
+            nodes_added: summary.nodes_added,
+            nodes_removed: summary.nodes_removed,
+            edges_added: summary.edges_added,
+            edges_removed: summary.edges_removed,
+            dangling_references: summary.dangling_references,
+            new_unresolved_delta: summary.new_unresolved_delta,
+            new_cycles: summary.new_cycles,
         }
     }
-    Ok(map)
 }
 
-fn compute_god_node_delta(
+impl From<&SecurityReport> for VerifySecuritySummary {
+    fn from(report: &SecurityReport) -> Self {
+        let mut flags: Vec<VerifySecurityFlag> = report
+            .flags
+            .iter()
+            .map(|flag| VerifySecurityFlag {
+                gate: flag.gate.clone(),
+                severity: flag.severity.clone(),
+                symbol: flag.symbol.clone(),
+                message: flag.message.clone(),
+            })
+            .collect();
+        flags.sort_by(|a, b| {
+            (&a.severity, &a.gate, &a.symbol, &a.message).cmp(&(
+                &b.severity,
+                &b.gate,
+                &b.symbol,
+                &b.message,
+            ))
+        });
+        Self {
+            gates_passed: report.gates_passed,
+            assessment_complete: report.assessment_complete(),
+            changed_symbols: report.summary.changed_symbols,
+            critical_count: report.summary.critical_count,
+            warning_count: report.summary.warning_count,
+            info_count: report.summary.info_count,
+            flags,
+        }
+    }
+}
+
+/// The god nodes that have a page in one graph and not in the other.
+fn compare_god_nodes(
     before_store: &GraphStore,
     after_store: &GraphStore,
-) -> Result<GodNodeDelta, String> {
-    let before_pages = god_nodes::god_node_pages(before_store)?;
-    let after_pages = god_nodes::god_node_pages(after_store)?;
-    let before_ids: BTreeSet<String> = before_pages.pages.into_iter().map(|p| p.id).collect();
-    let after_ids: BTreeSet<String> = after_pages.pages.into_iter().map(|p| p.id).collect();
-    Ok(GodNodeDelta {
-        added: after_ids.difference(&before_ids).cloned().collect(),
-        removed: before_ids.difference(&after_ids).cloned().collect(),
-    })
+    thresholds: &SimplificationThresholds,
+) -> Result<GodNodes, String> {
+    let ids = |store| -> Result<BTreeSet<String>, String> {
+        let pages = god_nodes::god_node_pages(store)?.pages;
+        Ok(pages.into_iter().map(|page| page.id).collect())
+    };
+    let (before, after) = (ids(before_store)?, ids(after_store)?);
+    let removed = before.difference(&after).cloned().collect();
+    let added = select(thresholds.max_god_nodes_added, after, |id| {
+        // It has a page after the change, so it is beyond the fence and located.
+        let symbol = Symbol {
+            beyond_fence: true,
+            located: true,
+            had_page: before.contains(id),
+        };
+        Ok(symbol.decide()? == Page::New)
+    })?;
+    Ok(GodNodes { added, removed })
 }
 
-fn run_doc_claims(
+fn check_doc_claims(
     after_store: &GraphStore,
-    codebase_path: &Path,
-    claims: Vec<Claim>,
-) -> Result<VerifyDocClaimsSummary, String> {
-    let report = doc_claims::check_claims(after_store, codebase_path, claims)?;
-    let counts = report
-        .counts()
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect();
-    let contradicted = report
-        .rows
-        .iter()
-        .filter(|r| r.outcome.verdict == DocVerdict::Contradicted)
-        .map(|r| VerifyDocClaimRow {
-            id: r.claim.id.clone(),
-            file: r.claim.file.clone(),
-            line: r.claim.line,
-            kind: r.claim.kind.clone(),
-            subject: r.claim.subject.clone(),
-            expected: r.claim.expected.clone(),
-            verdict: r.outcome.verdict.as_str().to_string(),
-        })
-        .collect();
-    Ok(VerifyDocClaimsSummary {
-        total: report.rows.len(),
-        counts,
-        contradicted,
-    })
+    opts: &VerifyOptions<'_>,
+) -> Result<Option<DocClaims>, String> {
+    if opts.doc_claims.is_empty() {
+        return Ok(None);
+    }
+    let report =
+        doc_claims::check_claims(after_store, opts.codebase_path, opts.doc_claims.clone())?;
+    let contradicted = report.contradicted()?;
+    Ok(Some(DocClaims {
+        is_contradicted: contradicted.is_over_limit,
+        summary: VerifyDocClaimsSummary {
+            total: report.rows.len(),
+            counts: report
+                .counts()
+                .into_iter()
+                .map(|(verdict, count)| (verdict.to_string(), count))
+                .collect(),
+            contradicted: contradicted.rows.into_iter().map(Into::into).collect(),
+        },
+    }))
+}
+
+impl From<&doc_claims::Row> for VerifyDocClaimRow {
+    fn from(row: &doc_claims::Row) -> Self {
+        let claim = &row.claim;
+        Self {
+            id: claim.id.clone(),
+            file: claim.file.clone(),
+            line: claim.line,
+            kind: claim.kind.clone(),
+            subject: claim.subject.clone(),
+            expected: claim.expected.clone(),
+            verdict: row.outcome.verdict.as_str().to_string(),
+        }
+    }
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -477,6 +333,12 @@ fn hex_lower(bytes: &[u8]) -> String {
     s
 }
 
+#[cfg(test)]
+mod facts_tests;
+#[cfg(test)]
+mod measures_tests;
+#[cfg(test)]
+mod reading_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

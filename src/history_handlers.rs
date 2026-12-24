@@ -13,32 +13,51 @@ use crate::indexer;
 use crate::indexing_handlers::*;
 use crate::query_handlers::*;
 
-mod imported_scope;
-
 /// Node labels a runtime trace endpoint may resolve to (callables).
 pub(crate) const CALLABLE_LABELS: &[&str] = &["Function", "Method"];
 
 /// The callable label ("Function"/"Method") of the node with id `qn`, or `None`
 /// if no such callable node exists.
-pub(crate) fn callable_label(store: &graph_store::GraphStore, qn: &str) -> Option<&'static str> {
+pub(crate) fn callable_label(
+    store: &graph_store::GraphStore,
+    qn: &str,
+) -> Result<Option<&'static str>, String> {
     for &label in CALLABLE_LABELS {
-        let q = format!(
-            "MATCH (n:{label}) WHERE n.id = {} RETURN count(n)",
-            graph_store::cypher_str(qn)
-        );
-        if let Ok(qr) = store.execute_query(&q) {
-            let n = qr
-                .rows
-                .first()
-                .and_then(|r| r.first())
-                .and_then(|c| c.parse::<u64>().ok())
-                .unwrap_or(0);
-            if n > 0 {
-                return Some(label);
-            }
+        let q = format!("MATCH (n:{label}) WHERE n.id = $id RETURN n.id");
+        let id = lbug::Value::String(qn.to_string());
+        if !store.held_rows(&q, vec![("id", id)])?.is_empty() {
+            return Ok(Some(label));
         }
     }
-    None
+    Ok(None)
+}
+
+/// The endpoints of the edges of `table` (`<kind><from>_<to>`) between two callables, as a pattern on bound names.
+fn between(table: &str, kind: &str) -> Result<String, String> {
+    let labels = table.strip_prefix(kind).and_then(|s| s.split_once('_'));
+    let (from, to) = labels.ok_or_else(|| format!("bad {kind} table {table}"))?;
+    Ok(format!(
+        "MATCH (x:{from})-[r:{table}]->(y:{to}) WHERE x.id = $caller AND y.id = $callee"
+    ))
+}
+
+/// Adds `count` to the calls observed on each of `edges` from `caller` to `callee`. False when there is none.
+fn add_observed(
+    store: &graph_store::GraphStore,
+    edges: &str,
+    (caller, callee): (&str, &str),
+    count: i64,
+) -> Result<bool, String> {
+    let text = |name: &str| lbug::Value::String(name.to_string());
+    let bound = vec![
+        ("caller", text(caller)),
+        ("callee", text(callee)),
+        ("count", lbug::Value::Int64(count)),
+    ];
+    let set = format!(
+        "{edges} SET r.observed_count = coalesce(r.observed_count, 0) + $count RETURN x.id"
+    );
+    Ok(!store.query_prepared_params(&set, bound)?.rows.is_empty())
 }
 
 /// Annotates an existing static Calls edge with a runtime `observed_count`
@@ -47,81 +66,25 @@ pub(crate) fn callable_label(store: &graph_store::GraphStore, qn: &str) -> Optio
 pub(crate) fn annotate_static_call(
     store: &graph_store::GraphStore,
     table: &str,
-    caller: &str,
-    callee: &str,
+    ends: (&str, &str),
     count: i64,
 ) -> Result<bool, String> {
-    let (from_label, to_label) = table
-        .strip_prefix("Calls_")
-        .and_then(|s| s.split_once('_'))
-        .ok_or_else(|| format!("bad calls table {table}"))?;
-    let a = graph_store::cypher_str(caller);
-    let b = graph_store::cypher_str(callee);
-    let set = format!(
-        "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-         WHERE x.id = {a} AND y.id = {b} \
-         SET r.observed_count = coalesce(r.observed_count, 0) + {count}"
-    );
-    // SET on zero matches is a no-op; detect existence separately so we know
-    // whether to fall through to an OBSERVED_CALLS edge.
-    let exists_q = format!(
-        "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-         WHERE x.id = {a} AND y.id = {b} RETURN count(r)"
-    );
-    let exists = store
-        .execute_query(&exists_q)?
-        .rows
-        .first()
-        .and_then(|r| r.first())
-        .and_then(|c| c.parse::<u64>().ok())
-        .map(|n| n > 0)
-        .unwrap_or(false);
-    if exists {
-        store.execute_query(&set)?;
-    }
-    Ok(exists)
+    add_observed(store, &between(table, "Calls_")?, ends, count)
 }
 
 /// Creates or accumulates an OBSERVED_CALLS edge (the runtime-only divergence).
 pub(crate) fn upsert_observed_call(
     store: &graph_store::GraphStore,
     table: &str,
-    caller: &str,
-    callee: &str,
+    ends: (&str, &str),
     count: i64,
 ) -> Result<(), String> {
-    let (from_label, to_label) = table
-        .strip_prefix("OBSERVED_CALLS_")
-        .and_then(|s| s.split_once('_'))
-        .ok_or_else(|| format!("bad observed table {table}"))?;
-    let a = graph_store::cypher_str(caller);
-    let b = graph_store::cypher_str(callee);
-    let exists_q = format!(
-        "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-         WHERE x.id = {a} AND y.id = {b} RETURN count(r)"
-    );
-    let exists = store
-        .execute_query(&exists_q)?
-        .rows
-        .first()
-        .and_then(|r| r.first())
-        .and_then(|c| c.parse::<u64>().ok())
-        .map(|n| n > 0)
-        .unwrap_or(false);
-    if exists {
-        let set = format!(
-            "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-             WHERE x.id = {a} AND y.id = {b} \
-             SET r.observed_count = coalesce(r.observed_count, 0) + {count}"
-        );
-        store.execute_query(&set)?;
-    } else {
-        store.insert_edge(
-            table,
-            caller,
-            callee,
-            &[("observed_count", &count.to_string())],
-        )?;
+    if !add_observed(store, &between(table, "OBSERVED_CALLS_")?, ends, count)? {
+        let observed = [("observed_count", count.to_string())];
+        let observed = observed
+            .each_ref()
+            .map(|(name, value)| (*name, value.as_str()));
+        store.insert_edge(table, ends.0, ends.1, &observed)?;
     }
     Ok(())
 }
@@ -232,7 +195,9 @@ fn reindex_from_nothing(
     graph_dir: &Path,
     note: Option<Value>,
 ) -> BootstrapOutcome {
-    if let Err(e) = discard_graph(output_dir, graph_dir) {
+    // The sidecars go first: they vouch for the graph, and it stays in place where it cannot be removed.
+    let forgotten = forget_graph_sidecars(output_dir);
+    if let Err(e) = forgotten.and_then(|()| discard_graph(output_dir, graph_dir)) {
         eprintln!("[ap] could not discard the failed bootstrap's graph: {e}");
     }
     BootstrapOutcome::Reindex(note)
@@ -246,12 +211,13 @@ fn reindex_from_nothing(
 ///
 /// | condition | action | response |
 /// |---|---|---|
-/// | no artifact / unreadable sidecar | full index | `bootstrap_skipped=None` |
+/// | no artifact | full index | `bootstrap_skipped=None` |
+/// | unreadable `artifact.json` | full index | `bootstrap_skipped{reason:"artifact_meta_unreadable", detail}` |
 /// | fresh (sha == HEAD, or repo not git) | import as-is | `source=artifact_bootstrap` |
 /// | stale + `accept_stale=true` | import as-is, SKIP fill | `source=artifact_bootstrap`, `stale_artifact{…}` |
 /// | stale (DEFAULT) | import THEN incremental fill to the working tree | `source=artifact_bootstrap_fill`, `fill_method`, fill counts |
 /// | stale, fill fails (no git diff AND no bundled manifest) | full index | `bootstrap_skipped{reason:"stale_artifact_fill_failed"}` |
-/// | import fails | full index | `bootstrap_skipped=None` |
+/// | import fails | full index | `bootstrap_skipped{reason:"artifact_import_failed", detail}` |
 ///
 /// The DEFAULT for a stale artifact is now bootstrap-then-fill (it replaces the
 /// old refuse-and-full-reindex): a one-commit-stale snapshot pays a cheap diff
@@ -276,7 +242,8 @@ pub(crate) fn attempt_bootstrap(
         Ok(m) => m,
         Err(e) => {
             eprintln!("[ap] artifact sidecar unreadable ({e}); running a full index");
-            return BootstrapOutcome::Reindex(None);
+            let note = json!({ "reason": "artifact_meta_unreadable", "detail": e });
+            return BootstrapOutcome::Reindex(Some(note));
         }
     };
     match artifact::artifact_staleness(codebase, &meta.commit) {
@@ -303,8 +270,7 @@ pub(crate) fn attempt_bootstrap(
 /// obsolete. Refuse before publishing freshness or attempting an incremental
 /// fill: only a full reparse can recover source facts the old graph never recorded.
 pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> Result<(), String> {
-    let imported = artifact::import_artifact(codebase, graph_dir);
-    imported_scope::forget(graph_dir, imported.map(|_| ()))?;
+    artifact::import_artifact(codebase, graph_dir)?;
     let store = graph_store::GraphStore::open_or_create(graph_dir)?;
     store.require_entry_metadata()?;
     store.require_cfg_gate_metadata()?;
@@ -313,16 +279,18 @@ pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> R
     store.require_crate_evidence_metadata()?;
     store.require_ts_import_columns()?;
     crate::indexer::require_path_identity(&store)?;
-    store.require_http_contract_columns()
+    store.require_http_contract_columns()?;
+    let output_dir = graph_dir.parent().ok_or("graph path has no parent")?;
+    indexer::imported_manifest::adopt(&store, &indexer::manifest::manifest_path(output_dir))
 }
 
 /// Imports the snapshot into `graph_dir` and builds the bootstrap response
 /// WITHOUT a fill (fresh, or accept_stale). On import failure, logs loudly and
-/// returns `Reindex(None)`. When `stale` is set, the response carries a
+/// returns `Reindex` with the reason. When `stale` is set, the response carries a
 /// `stale_artifact` object so a caller can never mistake an accepted-stale graph
 /// for a fresh one. The bundled per-file manifest unpacked alongside the graph
-/// keeps its per-file states but loses its scope (`imported_scope::forget`;
-/// one that is a symlink or does not parse is removed), so no
+/// keeps its per-file states but loses its scope (`imported_manifest::adopt`;
+/// one that contradicts the graph refuses the import), so no
 /// `analyze_codebase` reuses the imported graph. For a fresh graph the states
 /// let the next local `index_codebase` run incrementally; for an accepted-stale
 /// graph they are the baseline the next run diffs against to fill the skipped delta (so accepting stale never leaves
@@ -339,7 +307,8 @@ pub(crate) fn bootstrap_import(
             "[ap] artifact bootstrap failed ({e}); falling back to full index of {}",
             codebase.display()
         );
-        return reindex_from_nothing(output_dir, graph_dir, None);
+        let note = json!({ "reason": "artifact_import_failed", "detail": e });
+        return reindex_from_nothing(output_dir, graph_dir, Some(note));
     }
     let meta_err = write_graph_meta(output_dir, codebase).err().inspect(|e| {
         eprintln!("[ap] graph meta sidecar write failed (bootstrap succeeded): {e}");
@@ -389,7 +358,8 @@ pub(crate) fn bootstrap_import_and_fill(
             "[ap] artifact bootstrap failed ({e}); falling back to full index of {}",
             codebase.display()
         );
-        return reindex_from_nothing(output_dir, graph_dir, None);
+        let note = json!({ "reason": "artifact_import_failed", "detail": e });
+        return reindex_from_nothing(output_dir, graph_dir, Some(note));
     }
     // The bundled manifest (unpacked alongside the graph) is the artifact-sha
     // baseline the content-hash fallback classifies against when git can't diff.
@@ -407,6 +377,7 @@ pub(crate) fn bootstrap_import_and_fill(
             eprintln!("[ap] artifact bootstrap fill failed ({e}); falling back to a full index");
             let mut note = serde_json::to_value(&info).unwrap_or_else(|_| json!({}));
             note["reason"] = json!("stale_artifact_fill_failed");
+            note["detail"] = json!(e);
             return reindex_from_nothing(output_dir, graph_dir, Some(note));
         }
     };
@@ -416,35 +387,7 @@ pub(crate) fn bootstrap_import_and_fill(
     let meta_err = write_graph_meta(output_dir, codebase).err().inspect(|e| {
         eprintln!("[ap] graph meta sidecar write failed (bootstrap succeeded): {e}");
     });
-    let fill_method = match fill.method {
-        indexer::FillMethod::GitDiff => "git_diff",
-        indexer::FillMethod::ContentHash => "content_hash",
-    };
-    let mut resp = json!({
-        "stage": 3,
-        "status": "ok",
-        "tool": "index_codebase",
-        "source": "artifact_bootstrap_fill",
-        "graph_state": "filled_to_working_tree",
-        "graph_path": graph_dir.to_string_lossy(),
-        "artifact_commit": meta.commit,
-        "artifact_tool_version": meta.tool_version,
-        "head_sha": info.head_sha,
-        "fill_method": fill_method,
-        "changed": fill.result.changed,
-        "added": fill.result.added,
-        "deleted": fill.result.deleted,
-        "renamed": fill.result.renamed,
-        "unchanged": fill.result.unchanged,
-        "files_reparsed": fill.result.files_reparsed,
-        "fill_elapsed_ms": fill.result.elapsed_ms,
-    });
-    merge_fields(&mut resp, count_fields(graph_dir));
-    if let Some(behind) = info.commits_behind {
-        resp["artifact_commits_behind"] = json!(behind);
-    }
-    // Coverage (issue #57): refreshed by the fill (carry-forward + reparsed gaps).
-    resp["coverage"] = coverage_summary_for_graph(graph_dir);
+    let mut resp = filled(graph_dir, meta, &info, &fill);
     if let Some(e) = meta_err {
         resp["meta_write_error"] = json!(e);
     }
@@ -452,47 +395,75 @@ pub(crate) fn bootstrap_import_and_fill(
 }
 
 /// Mines git temporal coupling into the graph at `graph_dir` (issue #58) and
-/// returns a JSON summary, or `Value::Null` when there is nothing to report (not
-/// a git tree, or a best-effort failure — never fatal to the index). `Full`
-/// re-mines the window; `Incremental` extends the sidecar aggregates with new
-/// commits. `output_dir` holds the `cochange.json` sidecar.
+/// returns a JSON summary: `null` outside a git tree, `{mode, error}` when the
+/// mining failed, which never fails the index. `Full` re-mines the window;
+/// `Incremental` extends the sidecar aggregates with new commits. `output_dir`
+/// holds the `cochange.json` sidecar.
 pub(crate) fn run_cochange(
     graph_dir: &Path,
     codebase: &Path,
     output_dir: &Path,
     mode: cochange::Mode,
 ) -> Value {
-    let store = match graph_store::GraphStore::open_or_create(graph_dir) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("[ap] cochange: open graph failed: {e}");
-            return Value::Null;
-        }
-    };
     let prior = if mode == cochange::Mode::Incremental {
         cochange::load_state(&cochange::state_path(output_dir))
     } else {
         None
     };
-    match cochange::mine(&store, codebase, output_dir, mode, prior) {
+    let mined = graph_store::GraphStore::open_or_create(graph_dir)
+        .and_then(|store| cochange::mine(&store, codebase, output_dir, mode, prior));
+    match mined {
         Ok(Some(mr)) => json!({
             "mode": mr.mode,
             "commits_scanned": mr.commits_scanned,
+            "window_commits": mr.window_commits,
+            "sweeps_skipped": mr.sweeps_skipped,
             "edges_written": mr.edges_written,
             "mined_to_sha": mr.mined_to_sha,
         }),
         Ok(None) => Value::Null, // not a git working tree
         Err(e) => {
             eprintln!("[ap] cochange mining failed (index succeeded): {e}");
-            Value::Null
+            json!({"mode": mode.name(), "error": e})
         }
     }
 }
 
 #[path = "history_counts.rs"]
 mod counts;
+use counts::filled;
 pub(crate) use counts::{count_fields, merge_fields, try_graph_counts};
 
 #[cfg(test)]
 #[path = "history_counts_tests.rs"]
 mod counts_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn is_held(graph: &Path) -> Result<(), String> {
+        Err(format!("{} is held", graph.display()))
+    }
+
+    /// The manifest of a snapshot that could not be filled made the next call trust a half-filled graph.
+    #[test]
+    fn a_failed_import_that_leaves_its_graph_leaves_nothing_that_vouches_for_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let graph = tmp.path().join("graph");
+        std::fs::create_dir(&graph).unwrap();
+        let sidecars = [
+            crate::indexer::manifest::manifest_path(tmp.path()),
+            tmp.path().join("meta.json"),
+            crate::indexer::coverage::coverage_path(tmp.path()),
+        ];
+        for sidecar in &sidecars {
+            std::fs::write(sidecar, "{}").unwrap();
+        }
+        graph_store::register_release_hook(is_held); // of this thread, and so of this test
+        let outcome = reindex_from_nothing(tmp.path(), &graph, None);
+        assert!(matches!(outcome, BootstrapOutcome::Reindex(None)));
+        assert!(graph.exists(), "the hook refuses its removal");
+        assert_eq!(sidecars.map(|sidecar| sidecar.exists()), [false; 3]);
+    }
+}

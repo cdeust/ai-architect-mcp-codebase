@@ -42,8 +42,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 3. **The diff is divided, and one session answers for each part.** The sessions run side by
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part. The Read tool gives a session nothing of
-   a line past 25,000 tokens. So a longer line is written as several, each one after the first
-   with a mark that no line of a file can have, and it can go on in the next part too.
+   a line past 25,000 tokens. So a longer line is written as several, in the parts and in the
+   whole diff, each one after the first with a mark that no line of a file can have, and it can
+   go on in the next part too.
 4. **The sessions only read.** They have no shell, no web access and no token that writes.
    They return JSON, which `scripts/ci_review_answer.py` hands over as a file. A session that ends
    without an answer hands an empty file over.
@@ -89,7 +90,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    programs load and from the documents that their texts name, and fails when one is not
    held (`test_ci_judges.py`). From 1 November to 23 December 2026, 36 of the 154 commits of
    `main` changed what this list names: 11 of them `claude-review.yml`, 9 `CONTRIBUTING.md`.
-   Each of the 4 that changed `pipeline.yml` changed another judge as well.
+   Each of the 4 that changed `pipeline.yml` changed another judge as well. One kind of change
+   does not wait: a later version of an action that these workflows pin, when GitHub gives its
+   commit for that version and nothing else differs (ADR-0063).
 11. **What a merge changes is read from the merge** that git makes of the head into `main` as it
    is now (ADR-0062, points 16 and 23). The number of files changes nothing. Nothing asks the
    branch to follow `main`: a late pull request merges, as the owner ruled on 29 October 2026
@@ -128,14 +131,15 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 
 ### Decisions, each a function of named facts
 
-The facts are booleans, so each decision is a finite table. Two programs proved with Rattle
-print them (ADR-0064): `rattle/pull_review` all but the last two, which the scripts read
-through `scripts/ci_review_decisions.py`, and `rattle/review_hold` the last two, which the
-resolver reads. No script holds a second rule.
+The facts are booleans, so each decision is a finite table. Three programs proved with Rattle
+print them (ADR-0064): `rattle/pull_review` all but the last five, which the scripts read
+through `scripts/ci_review_decisions.py`, `rattle/review_hold` the two that hold the merge and
+`rattle/action_update` the last three, about the pins (ADR-0063), which the resolver reads. No
+script holds a second rule.
 
 | Decision | Facts | Says |
 | --- | --- | --- |
-| `admission` | `pull_found`, `budget_left`, `asked_again`, `head_reviewed` | `review`, or why no model is called |
+| `admission` | `pull_found`, `asked_again`, `merges_unread`, `budget_left`, `head_reviewed` | `review`, or why no model is called |
 | `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
 | `reading`, for a file | `before_shown`, `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
 | `seen`, for a file | `given_whole`, `lines_shown` | whether the result records that its lines were shown |
@@ -149,8 +153,11 @@ resolver reads. No script holds a second rule.
 | `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
 | `passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
 | `review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | `pass`, or why the merge waits |
+| `pin`, for an action (ADR-0063) | `answered`, `same_commit` | whether its commit is the one GitHub gives for its version |
+| `difference`, for a line of a workflow that judges | `pins`, `same_action`, `later`, `of_the_version` | `update` of an action, or `rewrite` |
+| `differences` | `some_rewrite` | whether the lines are updates of actions alone |
 
-What follows from them. The theorems of `proofs/Properties.antt` of the two programs say it for any
+What follows from them. The theorems of `proofs/Properties.antt` of the three programs say it for any
 number of parts, files and reviews, where it follows from the decisions alone; the tests named
 below say the rest, on real histories:
 
@@ -168,6 +175,8 @@ below say the rest, on real histories:
   Blocker of another part does not hide it.
 - A part without an answer gives no verdict, and nothing merges. A session started again that ends
   without one is such a part, whatever its first attempt answered.
+  What the other parts found is not lost: the next review reads everything again, and is given
+  each Blocker that a valid answer named.
 - A Blocker of an earlier review stays open until the session that was given it says, with
   its reason, that it is settled. Silence keeps it open.
 - A head is reviewed once, unless the label asks again.
@@ -203,7 +212,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 | 25,000 tokens for one call of Read | B | A line of more than 24 KiB, which can have as many tokens as bytes, is written as several |
 | 21 findings, 60,000 characters (security review) | D | Removed |
 | 8,000 first bytes, where git looks for a NUL byte | B | No longer decides what is shown |
-| 3 reviews for a pull request | Owner's rule (ADR-1119) | Kept |
+| 3 reviews for a pull request | Owner's rule (ADR-1119) | Kept; none for Dependabot's, which answers no review (ADR-0063) |
 | 3 Notes for a session | Owner's rule (ADR-1119) | Kept for the model; the publisher drops none |
 | 30 and 60 minutes for a job | C | Only find a job that hangs |
 
@@ -287,6 +296,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | An approval nobody gave | A session approves, is started again, and ends without a structured output. It handed nothing over, so the job that publishes took the first answer and approved | The last file counted, and a missing answer was no file. It is an empty file of its own attempt now, which no schema takes (review of pull request 655) |
 | A Blocker lost by starting its session again | A session names a Blocker, is started again alone and approves. Its second answer took the place of the first, and the verdict was `approve` | Two answers had one name. Each attempt keeps its own now, and what one found stays open (review of pull request 655) |
 | A line nobody could read | A change stands behind 200 KB of text on the same line. Read refuses a line past 25,000 tokens, whatever part of the file it is asked for, and the input was called whole | The size of a part was bounded, and that of a line was not (security review of pull request 655) |
+| Blockers lost with a part that did not answer | Part 1 names a Blocker, part 2 ends without an answer. There is no verdict, and the next review reads everything again without being told of it | The result of a refused review kept the Blockers it was given, and none that it had found. It keeps those of every valid answer now (review of pull request 655) |
 
 - The fifth to the ninth were found in the fixes of those before them, the ninth by the rule
   that a decision takes what the reader was shown and never what it should have been. A file with
@@ -305,13 +315,13 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **T** A file is hidden from the reviewer | No attribute of the pull request is read; GitHub's list must agree with the diff; a file that cannot be shown is named, and blocks unless it is an image or a font |
 | **T** A change is slipped under a review already made | Both versions of each file are compared with those the last review records as shown |
 | **R** An open Blocker is lost with its run | The result is kept before anything is posted; a result that cannot be read blocks, until a published review says so |
-| **T** The resolver merges a change of the judge | It makes the merge with `main` as it is now, and leaves a change of what judges to the owner |
+| **T** The resolver merges a change of the judge | It makes the merge with `main` as it is now, and leaves a change of what judges to the owner, but for a later version of an action that GitHub confirms (ADR-0063) |
 | **S** A verdict on another diff passes for this one | The input is written for `main` alone, and the verdict names the start of its diff |
 | **E** A name in a pull request gives the runner a command | Names are JSON, and no line end is left in what the resolver prints |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
 | **I** The diff makes the model leak a credential | No shell, no web, no read outside the checkout; an answer with the shape of a credential is withheld |
-| **D** A pull request uses up the subscription | Only the owner's collaborators start a review, once for a head, three times for a branch |
+| **D** A pull request uses up the subscription | Only the owner's collaborators and Dependabot start a review, once for a head; three times for a branch, but for one of Dependabot (ADR-0063) |
 | **E** A session writes to the repository | No session has a permission that writes; the job that posts has no model |
 
 ## Proofs
@@ -338,7 +348,7 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   findings are all posted, each comment within GitHub's limit.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
-- The theorems of `rattle/pull_review` and `rattle/review_hold`, proved again in the job `proof`. Three
+- The theorems of `rattle/pull_review`, `rattle/review_hold` and `rattle/action_update`, proved again in the job `proof`. Three
   weakened sets change a rule of each, and Rattle has to refuse them.
 - `test_ci_review_decisions.py`: every row of the twelve tables of the scripts, against the rules
   written a second way. `test_ci_review_dictates_merge.py`: every row of `passed_over` and `review_hold`, forged
@@ -398,12 +408,13 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   owner merges it by hand.
 - A pull request open at the merge gets a review of the new kind at its next push. Reviews
   of the old kind do not count in its budget.
-- A pull request that changes a judge waits for the owner, approved or not. One in conflict with
-  `main` waits for its branch: GitHub refused that merge before too.
+- A pull request that changes a judge waits for the owner, approved or not, unless it only takes
+  a later version of an action (ADR-0063). One in conflict with `main` waits for its branch:
+  GitHub refused that merge before too.
 - `scripts/ci_review_actions.py`, its tests and its note are removed. It was the first part of
   a review of Dependabot's pull requests (#642), called by nothing, and it read the runs of
-  the old review. Such a pull request still gets no review here, as before; the low-risk
-  ones still merge without one.
+  the old review. These pull requests now have the review of every other one, and the low-risk
+  ones still merge without one (ADR-0063).
 - The three files `pipeline*.yml` no longer say that zetetic-team-subagents renders them. Its
   template has been behind them since ADR-1133, and rendering them again would bring the old
   resolver back. The tests would then fail.

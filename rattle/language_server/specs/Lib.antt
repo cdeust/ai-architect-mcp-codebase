@@ -1,0 +1,148 @@
+-- How long the server waits for a language server, and what it says of the wait.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.language_server.types use
+    Ask, Ended, Ending, Expired, Leave, Links, Loading, Merge, Merged, Next, Nothing, Onset,
+    Outcome, Quiet, Ready, Requests, Silent, Standstill, Until
+from Prim.Native.Nat use suc, zero
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub wait : Loading → Until
+wait it = cond it.says_its_state Standstill (cond it.some_work (cond it.some_work_is_open Standstill Quiet) Onset)
+
+abbrev pub end : Ending → Outcome
+end it =
+    cond it.is_ready Ready
+      (cond it.says_its_state Expired
+        (cond it.some_work (cond it.some_work_is_open Expired Ended) Silent))
+
+abbrev pub next : Requests → Next
+next it = cond it.last_expired (cond it.one_before_expired Leave Ask) Ask
+
+abbrev pub report : Links → Merge
+report it = cond it.some_unlinked Merged (cond it.some_linked_anyway Merged Nothing)
+
+-- ---- Any number of call sites, asked one after the other
+
+abbrev pub goes_on : Next → Bool
+goes_on it = elim it [ Ask ↦ true | Leave ↦ false ]
+
+-- How many requests are sent, when each row says whether the request for that site expires.
+abbrev pub sent : (last before : Bool) → List Bool → ℕ
+sent last before [] = 0
+sent last before (expires ∷ later) =
+    cond (goes_on (next (record { last_expired = last; one_before_expired = before; })))
+      (suc (sent expires last later)) 0
+
+-- ---- The table
+
+abbrev pub until_name : Until → List ℕ
+until_name Standstill = ascii "standstill"
+until_name Onset = ascii "onset"
+until_name Quiet = ascii "quiet"
+
+abbrev pub outcome_name : Outcome → List ℕ
+outcome_name Ready = ascii "server_reported_quiescent"
+outcome_name Silent = ascii "no_progress_reported"
+outcome_name Ended = ascii "all_progress_ended"
+outcome_name Expired = ascii "deadline_expired"
+
+abbrev pub next_name : Next → List ℕ
+next_name Ask = ascii "ask"
+next_name Leave = ascii "leave"
+
+abbrev pub merge_name : Merge → List ℕ
+merge_name Merged = ascii "merged"
+merge_name Nothing = ascii "nothing_to_merge"
+
+abbrev pub wait_cells : Loading → List Bool
+wait_cells it = [ it.says_its_state, it.some_work, it.some_work_is_open ]
+
+abbrev pub wait_of : (cells : List Bool) → Loading
+wait_of cells = record {
+  says_its_state = get_or cells 0 false;
+  some_work = get_or cells 1 false;
+  some_work_is_open = get_or cells 2 false;
+}
+
+abbrev pub wait_answer : (cells : List Bool) → List ℕ
+wait_answer cells = until_name (wait (wait_of cells))
+
+abbrev pub wait_section : Section
+wait_section = record {
+  name = ascii "wait\t";
+  title = ascii "says_its_state\tsome_work\tsome_work_is_open\tanswer";
+  columns = 3;
+  answer = wait_answer;
+}
+
+abbrev pub end_cells : Ending → List Bool
+end_cells it = [ it.is_ready, it.says_its_state, it.some_work, it.some_work_is_open ]
+
+abbrev pub end_of : (cells : List Bool) → Ending
+end_of cells = record {
+  is_ready = get_or cells 0 false;
+  says_its_state = get_or cells 1 false;
+  some_work = get_or cells 2 false;
+  some_work_is_open = get_or cells 3 false;
+}
+
+abbrev pub end_answer : (cells : List Bool) → List ℕ
+end_answer cells = outcome_name (end (end_of cells))
+
+abbrev pub end_section : Section
+end_section = record {
+  name = ascii "end\t";
+  title = ascii "is_ready\tsays_its_state\tsome_work\tsome_work_is_open\tanswer";
+  columns = 4;
+  answer = end_answer;
+}
+
+abbrev pub next_cells : Requests → List Bool
+next_cells it = [ it.last_expired, it.one_before_expired ]
+
+abbrev pub next_of : (cells : List Bool) → Requests
+next_of cells = record {
+  last_expired = get_or cells 0 false;
+  one_before_expired = get_or cells 1 false;
+}
+
+abbrev pub next_answer : (cells : List Bool) → List ℕ
+next_answer cells = next_name (next (next_of cells))
+
+abbrev pub next_section : Section
+next_section = record {
+  name = ascii "next\t";
+  title = ascii "last_expired\tone_before_expired\tanswer";
+  columns = 2;
+  answer = next_answer;
+}
+
+abbrev pub report_cells : Links → List Bool
+report_cells it = [ it.some_unlinked, it.some_linked_anyway ]
+
+abbrev pub report_of : (cells : List Bool) → Links
+report_of cells = record {
+  some_unlinked = get_or cells 0 false;
+  some_linked_anyway = get_or cells 1 false;
+}
+
+abbrev pub report_answer : (cells : List Bool) → List ℕ
+report_answer cells = merge_name (report (report_of cells))
+
+abbrev pub report_section : Section
+report_section = record {
+  name = ascii "report\t";
+  title = ascii "some_unlinked\tsome_linked_anyway\tanswer";
+  columns = 2;
+  answer = report_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ wait_section, end_section, next_section, report_section ]

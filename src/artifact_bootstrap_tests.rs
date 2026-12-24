@@ -411,3 +411,60 @@ fn a_failed_fill_leaves_no_graph_behind() {
     }
     assert_nothing_left(&outcome, &out, &graph);
 }
+
+/// Exports the graph of `exported_repo` again, with `files` in its manifest, each with a node when `in_graph`.
+fn exported_with_manifest_of(files: usize, in_graph: bool) -> (tempfile::TempDir, PathBuf) {
+    let (tmp, repo) = exported_repo(false, None);
+    let graph = tmp.path().join("out").join("graph");
+    let path = indexer::manifest::manifest_path(graph.parent().unwrap());
+    let mut manifest = indexer::manifest::load(&path).expect("manifest");
+    let state = manifest.files["src/main.rs"].clone();
+    let names = (0..files).map(|i| format!("generated/deep/file_{i}.rs"));
+    manifest
+        .files
+        .extend(names.clone().map(|name| (name, state.clone())));
+    indexer::manifest::save(&path, &manifest).expect("save");
+    if in_graph {
+        let node =
+            |name: String| vec![("id".to_string(), name.clone()), ("path".to_string(), name)];
+        let store = graph_store::GraphStore::open_or_create(&graph).expect("open");
+        let nodes: Vec<_> = names.map(node).collect();
+        store.bulk_insert_nodes("File", &nodes).expect("nodes");
+    }
+    artifact::export_artifact(&graph, &repo, 1, 1, Some(&path), None).expect("export");
+    (tmp, repo)
+}
+
+/// The manifest of an artifact was read whole into memory, whatever it said (security review of ADR-0061).
+#[test]
+fn a_manifest_that_names_files_its_graph_does_not_hold_refuses_the_import() {
+    let (tmp, repo) = exported_with_manifest_of(100_000, false);
+    let out = tmp.path().join("fresh");
+    let graph = out.join("graph");
+    fs::create_dir_all(&out).expect("mk fresh");
+    let refused = import_compatible_artifact(&repo, &graph).expect_err("contradicts its graph");
+    let why =
+        r#"file_manifest.json: "generated/deep/file_0.rs" is not a file of the graph it came with"#;
+    assert!(refused.contains(why), "{refused}");
+    fs::remove_dir_all(&out).expect("clear");
+    fs::create_dir_all(&out).expect("mk fresh");
+    let outcome = bootstrap(&repo, &out, &graph, false);
+    assert_nothing_left(&outcome, &out, &graph);
+    let BootstrapOutcome::Reindex(Some(note)) = outcome else {
+        panic!("the answer does not say why the artifact was left aside")
+    };
+    assert_eq!(note["reason"], json!("artifact_import_failed"));
+    assert!(note["detail"].as_str().unwrap().contains(why), "{note}");
+}
+
+#[test]
+fn a_large_manifest_that_agrees_with_its_graph_is_imported() {
+    let (tmp, repo) = exported_with_manifest_of(100_000, true);
+    let graph = tmp.path().join("fresh").join("graph");
+    fs::create_dir_all(graph.parent().unwrap()).expect("mk fresh");
+    import_compatible_artifact(&repo, &graph).expect("legitimate");
+    let path = indexer::manifest::manifest_path(graph.parent().unwrap());
+    let kept = indexer::manifest::load(&path).expect("kept");
+    assert_eq!(kept.files.len(), 100_001);
+    assert!(kept.scope.is_none());
+}

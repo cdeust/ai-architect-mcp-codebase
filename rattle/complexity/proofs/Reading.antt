@@ -1,0 +1,68 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.complexity.specs use
+    child, child_cells, child_of, child_section, descent_name, function, function_cells,
+    function_of, function_section, node, node_cells, node_of, node_section, size_name,
+    step_name, table
+from Rattle.complexity.types use
+    Branch, Child, Deepen, Descent, Enter, Follow, Measures, Nest, Node, Over, Pass, Size, Skip,
+    Step, Within
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+step_name_fits : (it : Step) → is_in_line (step_name it) ≡ true
+step_name_fits Enter = refl
+step_name_fits Nest = refl
+step_name_fits Branch = refl
+step_name_fits Deepen = refl
+step_name_fits Pass = refl
+
+descent_name_fits : (it : Descent) → is_in_line (descent_name it) ≡ true
+descent_name_fits Follow = refl
+descent_name_fits Skip = refl
+
+size_name_fits : (it : Size) → is_in_line (size_name it) ≡ true
+size_name_fits Over = refl
+size_name_fits Within = refl
+
+node_fits : Fits node_section
+node_fits = (refl, refl, refl, λ (cells : List Bool). step_name_fits (node (node_of cells)))
+
+child_fits : Fits child_section
+child_fits = (refl, refl, refl, λ (cells : List Bool). descent_name_fits (child (child_of cells)))
+
+function_fits : Fits function_section
+function_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      size_name_fits (function (function_of cells)))
+
+pub reads_node : (it : Node)
+    → read node_section.name (node_cells it) table ≡ some (step_name (node it))
+reads_node it =
+    reads_back [] node_section [ child_section, function_section ] (node_cells it) tt node_fits refl
+
+pub reads_child : (it : Child)
+    → read child_section.name (child_cells it) table ≡ some (descent_name (child it))
+reads_child it =
+    reads_back
+      [ node_section ]
+      child_section
+      [ function_section ]
+      (child_cells it)
+      ((refl, node_fits), tt)
+      child_fits refl
+
+pub reads_function : (it : Measures)
+    → read function_section.name (function_cells it) table ≡ some (size_name (function it))
+reads_function it =
+    reads_back
+      [ node_section, child_section ]
+      function_section
+      []
+      (function_cells it)
+      ((refl, node_fits), ((refl, child_fits), tt))
+      function_fits refl

@@ -32,12 +32,13 @@ cannot inherit those guarantees by calling Rattle.
 A closed decision can use a proof all the same. When its inputs are few and
 finite, a proved program prints the decision for every combination, and the
 consumer reads that table instead of holding the rule. The verdict of
-`codebase_verify` works this way
-([ADR-0059](../adr/ADR-0059-proved-verdict-table.md)), and so do the decisions of the
-CI that merge a pull request or spare a proof
+`codebase_verify` and the nine facts behind it work this way
+([ADR-0062](../adr/ADR-0062-every-fact-comes-from-a-proof.md)), and so do the
+other decisions of the server and those of the CI
 ([ADR-0064](../adr/ADR-0064-every-decision-of-the-server-and-the-ci-is-proved.md)).
-The proof covers the rule and its printing, not how the reader finds the facts it
-looks up.
+The proof covers
+the rules and the printing, over any number of rows. It doesn't cover what a row
+of the graph says.
 
 The equivalent enforcement point belongs in Architect OS. The following is a
 proposal for the host, with no change to the current wire formats.

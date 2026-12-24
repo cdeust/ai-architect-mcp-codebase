@@ -144,19 +144,19 @@ pub(super) fn insert_lsp_edge(
         ("confidence", "0.9"),
         ("resolution_method", "'lsp-definition'"),
     ];
-    if store
-        .insert_edge_if_absent(rel_type, &site.caller_qn, &target.id, &props)
-        .is_err()
-    {
-        return false;
-    }
+    let caller = Some((rel_type, &site.caller_qn));
     // The per-site twin (issue #335), same provenance, same replay-safety.
-    match call_site_rel_table(&target.label) {
-        Some(site_rel) => store
-            .insert_edge_if_absent(site_rel, &site.id, &target.id, &props)
-            .is_ok(),
-        None => true,
+    let site_row = call_site_rel_table(&target.label).map(|rel| (rel, &site.id));
+    for (rel, source) in caller.into_iter().chain(site_row) {
+        if let Err(error) = store.insert_edge_if_absent(rel, source, &target.id, &props) {
+            eprintln!(
+                "lsp_resolver: {rel} {source} -> {} not written: {error}",
+                target.id
+            );
+            return false;
+        }
     }
+    true
 }
 
 /// Maps a definition URI onto the codebase-root-relative path the indexer

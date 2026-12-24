@@ -20,6 +20,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ci_review_budget  # noqa: E402
 import ci_review_runs as runs  # noqa: E402
+from proved_commits import REPOSITORY, Commits  # noqa: E402
 
 FILE = "claude-review.yml"
 HEAD, OLD, OLDER = "a" * 40, "b" * 40, "c" * 40
@@ -31,9 +32,14 @@ def pull(**changes):
     base = {"ref": "main", "repo": {"full_name": "o/r"}}
     row = {
         "number": 7, "state": "open", "draft": False, "head": head, "base": base,
-        "user": {"login": "someone"}, "author_association": "OWNER", "labels": [],
+        "user": {"login": "someone", "type": "User"}, "author_association": "OWNER", "labels": [],
     }
     return {**row, **changes}
+
+
+def updates(**changes):
+    """A pull request of Dependabot, as GitHub gives #629 and #639."""
+    return pull(**{"user": {"login": "dependabot[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR", **changes})
 
 
 def run(run_id, head, branch=BRANCH, title="PR Review", file=FILE, **changes):
@@ -201,6 +207,42 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(read[0], read[1])
         self.assertEqual(read[0], [f"commits/{HEAD}/pulls", "actions/artifacts", "actions/runs/1", "actions/runs/1/jobs"])
 
+    def test_an_update_that_merges_on_its_tests_alone_is_not_reviewed(self):
+        for file in (FILE, "claude-security-review.yml"):
+            for low in (True, False):
+                asked = []
+                rule = mock.patch.object(self.ns, "_is_low_risk", lambda *given: asked.append(given) or low)
+                with self.subTest(file=file, low=low), rule:
+                    out = self.budget(FakeGitHub([updates()]), file)
+                    expected = ("true", "merges unread") if low else ("false", "review")
+                    self.assertEqual((out["skip"], out["why"]), expected)
+                    (facts, repo, _, _), = asked
+                    user = {"login": "dependabot[bot]", "type": "Bot"}
+                    self.assertEqual((facts, repo), ({"number": 7, "user": user}, "o/r"))
+        with mock.patch.object(self.ns, "_is_low_risk", lambda *_: True):
+            again = updates(labels=[{"name": "claude-rereview"}])
+            self.assertEqual(self.budget(FakeGitHub([again]))["why"], "review")
+
+    def test_the_files_are_those_of_the_merge_that_the_resolver_would_make(self):
+        """What main took since does not count, and neither does what a merge that nothing makes would change."""
+        lock, page = "Cargo.lock", "docs/page.md"
+        for brings, since, gives in (
+            ({lock: "two\n"}, (), [lock]),
+            ({lock: "two\n"}, ({page: "main\n"},), [lock]),
+            ({lock: "two\n", page: "same\n"}, ({page: "same\n"},), [lock]),
+            ({lock: "two\n"}, ({lock: "three\n"},), []),
+        ):
+            commits = Commits(brings, since=since, has={lock: "one\n"})
+            with self.subTest(brings=brings, since=since), commits.served(), mock.patch.dict(os.environ, GH_TOKEN="t"):
+                self.assertEqual(self.ns.gives_main(REPOSITORY, commits.head), gives)
+
+    def test_nothing_bounds_the_reviews_of_an_update_and_a_head_has_one(self):
+        made = [run(number, f"{number:040x}") for number in range(1, 8)]
+        with mock.patch.object(self.ns, "_is_low_risk", lambda *_: False):
+            out = self.budget(FakeGitHub([updates()], made))
+            self.assertEqual((out["skip"], out["round"], out["cap"]), ("false", 8, ""))
+            self.assertEqual(self.budget(FakeGitHub([updates()], [*made, run(8, HEAD)]))["why"], "head reviewed")
+
     def leaves(self, github, skip="false", file=FILE):
         return self.ns.leaves(github, self.ns.Asked("o/r", file, HEAD, 99, 1), {"pr": 7, "skip": skip}, (31, 2))
 
@@ -259,12 +301,18 @@ class PullRequestTests(unittest.TestCase):
             with self.subTest(association=association):
                 self.assertEqual(self.found(pull(author_association=association))["number"], 7)
 
+    def test_one_of_dependabot_is_reviewed_as_every_other(self):
+        self.assertEqual(self.found(updates())["number"], 7)
+
     def test_any_other_starts_no_review(self):
         fork = {"sha": HEAD, "ref": BRANCH, "repo": {"full_name": "someone/r"}}
         for change in (
             {"state": "closed"}, {"draft": True}, {"head": fork}, {"head": {**fork, "repo": None}},
             {"author_association": "CONTRIBUTOR"}, {"author_association": "NONE"},
-            {"user": {"login": "dependabot[bot]"}},
+            # An account of the name alone, another bot, and a fork that has a branch of Dependabot.
+            {"user": {"login": "dependabot[bot]", "type": "User"}, "author_association": "CONTRIBUTOR"},
+            {"user": {"login": "other[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR"},
+            {"user": {"login": "dependabot[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR", "head": fork},
             {"base": {"ref": "release", "repo": {"full_name": "o/r"}}},
             {"head": {"sha": OLD, "ref": BRANCH, "repo": {"full_name": "o/r"}}},
         ):
@@ -312,6 +360,18 @@ class CommandTests(unittest.TestCase):
             ],
         )
         self.assertIn("review 2 of 3 of pull request 7", text)
+
+    def test_a_review_that_nothing_bounds_has_no_cap(self):
+        with mock.patch.object(ci_review_budget, "_is_low_risk", lambda *_: False):
+            lines, text = self.invoke(FakeGitHub([updates()], [run(1, OLD)]))
+        self.assertIn("cap=", lines)
+        self.assertIn("review 2 of pull request 7, without a bound: go", text)
+
+    def test_an_update_that_is_not_reviewed_says_why(self):
+        with mock.patch.object(ci_review_budget, "_is_low_risk", lambda *_: True):
+            lines, text = self.invoke(FakeGitHub([updates()]))
+        self.assertIn("skip=true", lines)
+        self.assertIn("merges on its tests alone", text)
 
     def test_a_spent_budget_says_what_to_do(self):
         lines, text = self.invoke(FakeGitHub([pull()], [run(n, str(n) * 40) for n in (1, 2, 3)]))

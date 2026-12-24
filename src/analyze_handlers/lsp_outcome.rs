@@ -1,4 +1,5 @@
 //! Preserve optional LSP failure evidence while analysis continues.
+use crate::decisions::Answer;
 use crate::lsp_client::{LspResolutionResult, ServerHealth};
 use serde_json::{json, Value};
 
@@ -33,6 +34,7 @@ impl LspOutcome {
                 "resolved_count": r.resolved_count,
                 "failed_count": r.failed_count,
                 "skipped_count": r.skipped_count,
+                "skipped_by_reason": r.skipped_by_reason,
                 "outside_targets_count": r.outside_targets_count,
                 "macro_sites_count": r.macro_sites_count,
                 "failed_by_reason": r.failed_by_reason,
@@ -78,7 +80,7 @@ pub(super) fn server_health_json(health: &ServerHealth) -> Value {
     json!({
         "health": health.level.as_str(),
         "message": health.message,
-        "readiness": health.readiness.as_str(),
+        "readiness": health.readiness.name(),
     })
 }
 
@@ -92,6 +94,7 @@ mod tests {
             resolved_count: resolved,
             failed_count: failed,
             skipped_count: skipped,
+            skipped_by_reason: Default::default(),
             outside_targets_count: 0,
             macro_sites_count: 0,
             unlinked_check: crate::lsp_client::UnlinkedFileCheck::default(),

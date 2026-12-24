@@ -1,7 +1,7 @@
 // history_counts: the node and relationship totals of an on-disk graph as the
 // history and indexing responses report them (issues #338, #361).
 
-use crate::graph_store;
+use crate::{artifact, graph_store, indexer, indexing_handlers::coverage_summary_for_graph};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -35,6 +35,45 @@ pub(crate) fn try_graph_counts(graph_dir: &Path) -> Result<graph_store::GraphCou
         return Err(format!("graph not found: {}", graph_dir.display()));
     }
     graph_store::GraphStore::open_or_create(graph_dir)?.graph_counts()
+}
+
+/// The answer of an imported graph that was brought to the working tree.
+pub(super) fn filled(
+    graph_dir: &Path,
+    meta: &artifact::ArtifactMeta,
+    info: &artifact::StaleInfo,
+    fill: &indexer::FillResult,
+) -> Value {
+    let fill_method = match fill.method {
+        indexer::FillMethod::GitDiff => "git_diff",
+        indexer::FillMethod::ContentHash => "content_hash",
+    };
+    let mut resp = json!({
+        "stage": 3,
+        "status": "ok",
+        "tool": "index_codebase",
+        "source": "artifact_bootstrap_fill",
+        "graph_state": "filled_to_working_tree",
+        "graph_path": graph_dir.to_string_lossy(),
+        "artifact_commit": meta.commit,
+        "artifact_tool_version": meta.tool_version,
+        "head_sha": info.head_sha,
+        "fill_method": fill_method,
+        "changed": fill.result.changed,
+        "added": fill.result.added,
+        "deleted": fill.result.deleted,
+        "renamed": fill.result.renamed,
+        "unchanged": fill.result.unchanged,
+        "files_reparsed": fill.result.files_reparsed,
+        "fill_elapsed_ms": fill.result.elapsed_ms,
+    });
+    merge_fields(&mut resp, count_fields(graph_dir));
+    if let Some(behind) = info.commits_behind {
+        resp["artifact_commits_behind"] = json!(behind);
+    }
+    // Coverage (issue #57): refreshed by the fill (carry-forward + reparsed gaps).
+    resp["coverage"] = coverage_summary_for_graph(graph_dir);
+    resp
 }
 
 #[cfg(test)]

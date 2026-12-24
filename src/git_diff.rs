@@ -17,18 +17,22 @@
 // (issue #446).
 
 use crate::clustering;
+use crate::decisions::git_history::{Extent, Kind, Range};
+use crate::decisions::graph_boundary::{Boundary, Change};
+use crate::decisions::Answer;
 use crate::graph_store::GraphStore;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
+mod headers;
 mod parse;
 mod snapshots;
 mod symbols;
 
 #[cfg(test)]
-use parse::parse_hunk_header;
+use headers::parse_hunk_header;
 pub(crate) use parse::{has_diff_structure, one_sided_entries, parse_unified_diff, FileHunk};
 pub use snapshots::{compare_snapshots, RefRange, SnapshotComparison};
 
@@ -104,87 +108,48 @@ pub struct DiffAnalysis {
     pub coverage_gap_count: usize,
 }
 
+impl DiffAnalysis {
+    pub(crate) fn is_lower_bound(&self) -> bool {
+        self.epistemic == Boundary::LowerBound.as_str()
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Symbol mapping — lines to graph nodes
 // ---------------------------------------------------------------------------
 
-/// Most distinct qualified names whose `get_impact` one diff expands. Each
-/// expansion runs several graph queries, and an indexed file can hold tens of
-/// thousands of symbols on one line (Codex security review of PR #482), so the
-/// work per call is bounded. Past it, a symbol is still reported, without its
-/// community, processes or dependents, and the answer is `lower-bound`.
-const IMPACT_BUDGET: usize = 256;
-
-/// `get_impact` per qualified name, computed once per diff: the symbol mapping
-/// and `assess_dependency_confidence` both read it. `None` mirrors its `Err`
-/// signature (it reports no inner query failure today), or a name past
-/// `IMPACT_BUDGET`, counted in `over_budget`.
-#[derive(Default)]
-struct ImpactCache {
-    expanded: HashMap<String, Option<clustering::ImpactResult>>,
-    over_budget: HashSet<String>,
-}
-
-fn impact_of<'c>(
-    store: &GraphStore,
-    cache: &'c mut ImpactCache,
-    qualified_name: &str,
-) -> Option<&'c clustering::ImpactResult> {
-    if !cache.expanded.contains_key(qualified_name) && cache.expanded.len() >= IMPACT_BUDGET {
-        cache.over_budget.insert(qualified_name.to_string());
-        return None;
-    }
-    cache
-        .expanded
-        .entry(qualified_name.to_string())
-        .or_insert_with(|| clustering::get_impact(store, qualified_name).ok())
-        .as_ref()
-}
-
 /// The changed symbols of one file, plus why the file's changes may be
 /// under-counted (none when every changed line lies in a symbol).
 fn map_lines_to_symbols(
-    store: &GraphStore,
     loaded: &symbols::DiffSymbols,
-    impacts: &mut ImpactCache,
     hunk: &FileHunk,
-) -> (Vec<ChangedSymbol>, Option<String>) {
-    let whole_file = hunk.is_new || hunk.is_deleted;
+) -> Result<(Vec<ChangedSymbol>, Option<String>), String> {
+    let kind = hunk.kind()?;
     let attribution = loaded.attribute(hunk);
     let coverage_gap = coverage_gap(hunk, &attribution);
-    let change_type = if hunk.is_new {
-        "added"
-    } else if hunk.is_deleted {
-        "deleted"
-    } else {
-        "modified"
-    };
-    let changed = attribution
-        .candidates
-        .into_iter()
-        .filter(|c| whole_file || c.overlap > 0)
-        .map(|c| {
-            let (community_id, processes) = match impact_of(store, impacts, &c.qualified_name) {
-                Some(imp) => (imp.communities.first().cloned(), imp.processes.clone()),
-                None => (None, Vec::new()),
-            };
-            ChangedSymbol {
-                lines_changed: if whole_file {
-                    c.end.saturating_sub(c.start).saturating_add(1)
-                } else {
-                    c.overlap
-                },
-                qualified_name: c.qualified_name,
-                name: c.name,
-                label: c.label.to_string(),
-                file_path: hunk.file_path.clone(),
-                change_type: change_type.to_string(),
-                community_id,
-                processes,
-            }
-        })
-        .collect();
-    (changed, coverage_gap)
+    let mut changed = Vec::new();
+    for c in attribution.candidates {
+        let symbol = Range {
+            of_a_modified_file: kind == Kind::Modified,
+            has_a_changed_line: c.overlap > 0,
+        };
+        let lines_changed = match symbol.decide()? {
+            Extent::Untouched => continue,
+            Extent::Lines => c.overlap,
+            Extent::Whole => c.end.saturating_sub(c.start).saturating_add(1),
+        };
+        changed.push(ChangedSymbol {
+            lines_changed,
+            qualified_name: c.qualified_name,
+            name: c.name,
+            label: c.label.to_string(),
+            file_path: hunk.file_path.clone(),
+            change_type: kind.name().to_string(),
+            community_id: None,
+            processes: Vec::new(),
+        });
+    }
+    Ok((changed, coverage_gap))
 }
 
 /// Why `hunk`'s changes are not fully represented by symbols (issue #446), in
@@ -279,54 +244,37 @@ fn compute_risk_score(symbols: &[ChangedSymbol], total_communities: u64) -> f64 
     (0.6 * avg_proc_ratio + 0.4 * community_ratio).min(1.0)
 }
 
-fn count_total_communities(store: &GraphStore) -> u64 {
-    let cypher = "MATCH (c:Community) RETURN count(c)";
-    if let Ok(qr) = store.execute_query(cypher) {
-        if let Some(row) = qr.rows.first() {
-            if let Some(val) = row.first() {
-                return val.parse().unwrap_or(0);
-            }
-        }
-    }
-    0
-}
-
 // ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
 
 pub fn analyze_diff(store: &GraphStore, diff_text: &str) -> Result<DiffAnalysis, String> {
     let hunks = merge_by_path(parse_unified_diff(diff_text)?);
-    let mut analysis = build_analysis(store, &hunks)?;
+    build_analysis(store, &hunks, unread_text(diff_text, hunks.is_empty()))
+}
+
+/// What the text of the diff leaves out of its hunks.
+fn unread_text(diff_text: &str, no_hunk: bool) -> Vec<String> {
     let one_sided = one_sided_entries(diff_text);
-    // A non-empty diff with no readable section at all (a colored paste, a
-    // reformatted diff) is not an empty change. `Only in` and `Files … differ`
-    // lines have their own reason below.
-    if hunks.is_empty()
-        && one_sided == 0
-        && !diff_text.trim().is_empty()
-        && !has_diff_structure(diff_text)
-    {
-        analysis.epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        analysis.epistemic_reasons.push(
-            "the diff text holds no readable file section (colored or reformatted \
-             output?); its changes are not attributed"
-                .to_string(),
-        );
-        analysis.coverage_gap_count += 1;
-    }
     // `diff -r` without `-N` (`Only in`) or with `-q` (`Files … differ`) names
     // a file with no hunk: its symbols are not in the diff.
     if one_sided > 0 {
-        analysis.epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        analysis.epistemic_reasons.push(format!(
+        return vec![format!(
             "{one_sided} `Only in` or `Files … differ` line(s): a file present on \
              one side only, or whose lines are not shown, is not in the diff \
              (run `diff -ruN`, or `git diff`)"
-        ));
-        analysis.coverage_gap_count += 1;
+        )];
     }
-    Ok(analysis)
+    // A non-empty diff with no readable section at all (a colored paste, a
+    // reformatted diff) is not an empty change.
+    if no_hunk && !diff_text.trim().is_empty() && !has_diff_structure(diff_text) {
+        return vec![
+            "the diff text holds no readable file section (colored or reformatted \
+                 output?); its changes are not attributed"
+                .to_string(),
+        ];
+    }
+    Vec::new()
 }
 
 pub fn analyze_git_diff(
@@ -422,81 +370,72 @@ pub(super) fn merge_by_path(hunks: Vec<FileHunk>) -> Vec<FileHunk> {
 fn map_all_hunks(
     store: &GraphStore,
     hunks: &[FileHunk],
-    impacts: &mut ImpactCache,
     out: &mut Vec<ChangedSymbol>,
-) -> Vec<String> {
+) -> Result<Vec<String>, String> {
     let mut coverage_gaps: Vec<String> = Vec::new();
     let paths: Vec<&str> = hunks.iter().map(|h| h.file_path.as_str()).collect();
-    let loaded = symbols::DiffSymbols::load(store, &paths);
-    // One reason for the whole diff: the failed query is not any one file's.
-    if loaded.query_failed() {
-        coverage_gaps.push(
-            "a graph query failed while loading the changed files' symbols; \
-             the attribution may be incomplete"
-                .to_string(),
-        );
-    }
+    let loaded = symbols::DiffSymbols::load(store, &paths)?;
     for hunk in hunks {
-        let (symbols, gap) = map_lines_to_symbols(store, &loaded, impacts, hunk);
+        let (symbols, gap) = map_lines_to_symbols(&loaded, hunk)?;
         out.extend(symbols);
         coverage_gaps.extend(gap);
     }
-    coverage_gaps
+    Ok(coverage_gaps)
 }
 
+/// `unread` says what the text of the diff leaves out of its hunks.
 pub(super) fn build_analysis(
     store: &GraphStore,
     hunks: &[FileHunk],
+    unread: Vec<String>,
 ) -> Result<DiffAnalysis, String> {
-    let files_changed = hunks.len() as u64;
     let mut all_symbols: Vec<ChangedSymbol> = Vec::new();
-
-    let mut impacts = ImpactCache::default();
-    let coverage_gaps = map_all_hunks(store, hunks, &mut impacts, &mut all_symbols);
-
-    let communities: Vec<String> = all_symbols
+    let mut coverage_gaps = map_all_hunks(store, hunks, &mut all_symbols)?;
+    coverage_gaps.extend(unread);
+    // One read of the graph for the whole diff: an indexed file can hold tens of thousands of symbols on one line
+    // (Codex security review of PR #482), and every one of them gets its community, processes and dependents.
+    let names: Vec<String> = all_symbols
         .iter()
-        .filter_map(|s| s.community_id.clone())
-        .collect::<HashSet<_>>()
-        .into_iter()
+        .map(|s| s.qualified_name.clone())
         .collect();
-
-    let processes: Vec<String> = all_symbols
-        .iter()
-        .flat_map(|s| s.processes.iter().cloned())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-
-    let total_communities = count_total_communities(store);
-    let risk_score = compute_risk_score(&all_symbols, total_communities);
-    let (mean_dependency_confidence, mut epistemic, mut epistemic_reasons) =
-        assess_dependency_confidence(store, &mut impacts, &all_symbols);
-    if !impacts.over_budget.is_empty() {
-        epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        epistemic_reasons.push(format!(
-            "{} changed symbols past the first {IMPACT_BUDGET} have no community, \
-             process or dependent data (impact budget); run get_impact on the ones \
-             that matter",
-            impacts.over_budget.len()
-        ));
+    let impacts = clustering::impact_digests(store, &names)?;
+    for symbol in &mut all_symbols {
+        if let Some(impact) = impacts.get(&symbol.qualified_name) {
+            symbol.community_id = impact.communities.first().cloned();
+            symbol.processes = impact.processes.clone();
+        }
     }
+
+    // Sorted sets, so that a page of them is the same on every call.
+    let communities = all_symbols.iter().filter_map(|s| s.community_id.clone());
+    let communities: BTreeSet<String> = communities.collect();
+    let processes = all_symbols.iter().flat_map(|s| s.processes.iter().cloned());
+    let processes: BTreeSet<String> = processes.collect();
+
+    let total_communities = store.count_label("Community")?;
+    let risk_score = compute_risk_score(&all_symbols, total_communities);
+    let (mean_dependency_confidence, mut epistemic_reasons) =
+        assess_dependency_confidence(&impacts, &all_symbols);
     // A change no symbol carries is a change the risk does not see: the answer
     // is a lower bound, never `exact` (issue #446).
+    let change = Change {
+        some_symbol_is_lower: impacts
+            .values()
+            .any(|impact| impact.epistemic == Boundary::LowerBound),
+        some_part_is_unread: !coverage_gaps.is_empty(),
+        base_is_lower: false,
+    };
     let coverage_gap_count = coverage_gaps.len();
-    if coverage_gap_count > 0 {
-        epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        epistemic_reasons.extend(coverage_gaps);
-    }
+    epistemic_reasons.extend(coverage_gaps);
 
     Ok(DiffAnalysis {
-        files_changed,
+        files_changed: hunks.len() as u64,
         symbols_affected: all_symbols,
-        communities_affected: communities,
-        processes_affected: processes,
+        communities_affected: communities.into_iter().collect(),
+        processes_affected: processes.into_iter().collect(),
         risk_score,
         mean_dependency_confidence,
-        epistemic,
+        epistemic: change.decide()?.as_str(),
         epistemic_reasons,
         coverage_gap_count,
     })
@@ -504,58 +443,36 @@ pub(super) fn build_analysis(
 
 /// Qualifies `risk_score` with the epistemic reliability of the graph edges it
 /// rests on. For each changed symbol it pulls the depth-1 reverse-dependency
-/// edges via `clustering::get_impact` (which now carries per-edge confidence and
-/// a lower-bound flag), then reports the mean edge confidence and whether any
-/// changed symbol's blast radius is a lower bound. This SURFACES uncertainty
+/// edges from `clustering::impact_digests`, then reports the mean edge confidence and why the blast
+/// radius of a changed symbol is a lower bound. This SURFACES uncertainty
 /// rather than folding invented weights into the risk scalar — `risk_score`'s
 /// formula is unchanged. source: epistemic module; checkpoint Phase 1 #2.
 fn assess_dependency_confidence(
-    store: &GraphStore,
-    impacts: &mut ImpactCache,
+    impacts: &HashMap<String, clustering::ImpactDigest>,
     symbols: &[ChangedSymbol],
-) -> (f64, &'static str, Vec<String>) {
+) -> (f64, Vec<String>) {
     let mut confidence_sum = 0.0_f64;
-    let mut edge_count = 0_u64;
+    let mut edge_count = 0_usize;
     let mut reasons = Vec::new();
-    let mut any_lower_bound = false;
 
     for sym in symbols {
-        // `get_impact` returns `Ok` even when its inner queries fail (they
-        // yield empty lists), so `None` only stands for its `Err` signature.
-        let Some(impact) = impact_of(store, impacts, &sym.qualified_name) else {
+        let Some(impact) = impacts.get(&sym.qualified_name) else {
             continue;
         };
-        for node in impact
-            .callers
-            .iter()
-            .chain(impact.importers.iter())
-            .chain(impact.users.iter())
-            .chain(impact.implementors.iter())
-        {
-            confidence_sum += node.confidence;
-            edge_count += 1;
-        }
-        if impact.epistemic == crate::epistemic::Boundary::LowerBound {
-            any_lower_bound = true;
-            for reason in &impact.epistemic_reasons {
-                reasons.push(format!("{}: {reason}", sym.qualified_name));
-            }
-        }
+        confidence_sum += impact.confidences.iter().sum::<f64>();
+        edge_count += impact.confidences.len();
+        let said = impact.epistemic_reasons.iter();
+        reasons.extend(said.map(|reason| format!("{}: {reason}", sym.qualified_name)));
     }
 
     // No resolved dependents → nothing heuristic to discount; confidence is
-    // vacuously full (1.0), epistemic status exact.
+    // vacuously full (1.0).
     let mean = if edge_count == 0 {
         1.0
     } else {
         confidence_sum / edge_count as f64
     };
-    let epistemic = if any_lower_bound {
-        crate::epistemic::Boundary::LowerBound.as_str()
-    } else {
-        crate::epistemic::Boundary::Exact.as_str()
-    };
-    (mean, epistemic, reasons)
+    (mean, reasons)
 }
 
 // ---------------------------------------------------------------------------
@@ -902,26 +819,18 @@ mod tests {
         assert!(hunks[1].removal_gaps.is_empty());
     }
 
-    /// Claude review of PR #482: a failed symbol query yields one reason for
-    /// the whole diff, not one per file. A store with no schema fails every
-    /// query.
+    /// A diff whose symbols could not be read has no analysis: `exact` or `lower-bound`, it would speak of a graph
+    /// that nothing was read of. A store with no schema fails every query.
     #[test]
-    fn a_failed_query_is_one_diff_level_reason() {
+    fn a_failed_query_is_an_error() {
         let dir = tempfile::Builder::new()
             .prefix("git_diff_noschema")
             .tempdir()
             .unwrap();
         let store = GraphStore::open_or_create(&dir.path().join("db")).unwrap();
-        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,1 +1,1 @@\n-x\n+y\n\
-                    diff --git a/b.rs b/b.rs\n--- a/b.rs\n+++ b/b.rs\n@@ -1,1 +1,1 @@\n-x\n+y\n";
-        let result = analyze_diff(&store, diff).unwrap();
-        assert_eq!(result.epistemic, "lower-bound");
-        let failed: Vec<&String> = result
-            .epistemic_reasons
-            .iter()
-            .filter(|r| r.contains("a graph query failed"))
-            .collect();
-        assert_eq!(failed.len(), 1, "{:?}", result.epistemic_reasons);
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,1 +1,1 @@\n-x\n+y\n";
+        let failed = analyze_diff(&store, diff).unwrap_err();
+        assert!(failed.contains("Table File does not exist"), "{failed}");
     }
 
     #[test]

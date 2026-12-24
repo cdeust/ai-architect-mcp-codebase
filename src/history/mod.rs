@@ -17,74 +17,51 @@
 // so a consumer reads symbol-level history as "commits that touched the lines
 // this symbol now occupies," not a perfect per-revision AST.
 
+mod git_log;
 mod persist;
 
-use crate::git_diff::parse_unified_diff;
-use crate::graph_store::{cypher_str, GraphStore};
-use persist::{
-    load_file_ids, persist_changed_in, persist_commit_lineage, persist_commits,
-    persist_prev_version, persist_version_of, persist_versions,
-};
-use std::collections::{HashMap, HashSet};
+use crate::decisions::git_history::{Extent, Kind, Range};
+use crate::decisions::Answer;
+use crate::git_diff::{parse_unified_diff, FileHunk};
+use crate::graph_store::GraphStore;
+use git_log::CommitMeta;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use std::process::Command;
 
-// source: heuristic — bounds git work per call. The full ancestry of a large
-// repo is unbounded; 200 commits is deep enough for "recent history" queries
-// while keeping per-commit `git show` + graph mapping affordable. Tunable via
-// the tool argument.
-const DEFAULT_MAX_COMMITS: usize = 200;
-
-// ASCII Unit Separator (0x1F) — a control char that never appears in commit
-// metadata, so it is a safe in-record field delimiter for the git log format.
-const GIT_FIELD_SEP: char = '\u{1f}';
-
-// Symbol labels with line ranges that we attribute commits to. Mirrors the
-// VersionOf_Version_<Label> tables declared in graph_store::REL_TABLES.
+/// Symbol labels with line ranges that we attribute commits to. Mirrors the
+/// VersionOf_Version_<Label> tables declared in graph_store::REL_TABLES.
 const SYMBOL_LABELS_WITH_LINES: &[&str] = &["Function", "Struct", "Enum", "Trait"];
 
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
 
+/// What one call added. The edge counts are of this call; a chain of versions that an earlier call began is drawn
+/// again and counted whole.
+#[derive(Debug, Default)]
 pub struct HistoryResult {
     pub commits: u64,
     pub versions: u64,
     pub commit_edges: u64,
     pub version_edges: u64,
-}
-
-impl HistoryResult {
-    fn empty() -> Self {
-        HistoryResult {
-            commits: 0,
-            versions: 0,
-            commit_edges: 0,
-            version_edges: 0,
-        }
-    }
+    /// Commits of HEAD, those of earlier calls included.
+    pub total_commits: u64,
+    /// Commits of HEAD that are not in the graph yet: the next call takes them.
+    pub remaining_commits: u64,
 }
 
 // ---------------------------------------------------------------------------
 // Internal types
 // ---------------------------------------------------------------------------
 
-struct CommitMeta {
-    sha: String,
-    author: String,
-    email: String,
-    committed_at: i64,
-    parents: Vec<String>,
-    message: String,
-}
-
 /// An entity (File or symbol) that a commit changed, identified by the
 /// graph node's `id` so a VersionOf edge can match it directly.
 struct ChangedEntity {
     entity_id: String,
     qualified_name: String,
-    label: String,
-    change_type: String,
+    label: &'static str,
+    change_type: &'static str,
     lines_changed: u64,
 }
 
@@ -97,425 +74,299 @@ struct SymRange {
 }
 
 struct VersionRow {
-    id: String,
     entity: ChangedEntity,
     commit_sha: String,
     committed_at: i64,
 }
 
-#[derive(Default)]
-struct Collected {
-    versions: Vec<VersionRow>,
-    changed_in: Vec<(String, String)>, // (version_id, commit_sha)
-    version_of: HashMap<String, Vec<(String, String)>>, // label -> (version_id, entity_id)
-    prev_version: Vec<(String, String)>, // (version_id, prev_version_id)
+impl VersionRow {
+    fn id(&self) -> String {
+        format!("{}@{}", self.entity.entity_id, self.commit_sha)
+    }
+}
+
+/// What a commit's paths and lines are matched against.
+struct Snapshot {
+    /// The indexed directory in the repository, `""` at its root.
+    prefix: String,
+    files: HashSet<String>,
+    symbols: HashMap<String, Vec<SymRange>>,
 }
 
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
-/// Ingests up to `max_commits` of git history (newest first) into the graph
-/// at `store`, which must already be indexed (it is the HEAD snapshot the
-/// version spine attaches to). Idempotency is the caller's concern: running
-/// twice double-inserts, so call once per freshly built graph.
+/// Adds the git history of HEAD to the graph at `store`, which must already be indexed: it is the snapshot the
+/// version spine attaches to.
+///
+/// A commit that the graph holds is left as it is, so a call continues where the last one stopped. `max_commits` is
+/// the size of the caller's batch, newest first; without it the call takes every commit. A batch is written in one
+/// transaction: an interrupted call leaves the graph as it was.
 pub fn index_history(
     store: &GraphStore,
     codebase_path: &Path,
     max_commits: Option<usize>,
 ) -> Result<HistoryResult, String> {
-    let limit = max_commits.unwrap_or(DEFAULT_MAX_COMMITS);
-    let commits = read_git_log(codebase_path, limit)?;
-    if commits.is_empty() {
-        return Ok(HistoryResult::empty());
+    let commits = git_log::read_commits(codebase_path)?;
+    let held = persist::held_commits(store)?;
+    let new: Vec<&CommitMeta> = commits.iter().filter(|c| !held.contains(&c.sha)).collect();
+    let batch = &new[..max_commits.unwrap_or(new.len()).min(new.len())];
+    let mut result = HistoryResult {
+        total_commits: commits.len() as u64,
+        remaining_commits: (new.len() - batch.len()) as u64,
+        ..HistoryResult::default()
+    };
+    if batch.is_empty() {
+        return Ok(result);
     }
-    let prefix = repo_root_prefix(codebase_path)?;
-    let known_files = load_file_ids(store)?;
-
-    let n_commits = persist_commits(store, &commits)?;
-    let commit_edges = persist_commit_lineage(store, &commits)?;
-
-    let collected = collect_versions(store, codebase_path, &commits, &prefix, &known_files)?;
-    let n_versions = persist_versions(store, &collected.versions)?;
-    let mut version_edges = persist_changed_in(store, &collected.changed_in)?;
-    version_edges += persist_version_of(store, &collected.version_of)?;
-    version_edges += persist_prev_version(store, &collected.prev_version)?;
-
-    Ok(HistoryResult {
-        commits: n_commits,
-        versions: n_versions,
-        commit_edges,
-        version_edges,
-    })
+    let versions = collect_versions(store, codebase_path, batch)?;
+    in_one_transaction(store, || {
+        persist::write_batch(store, &commits, batch, &versions, &mut result)
+    })?;
+    Ok(result)
 }
 
-// ---------------------------------------------------------------------------
-// git log — commit metadata + ancestry
-// ---------------------------------------------------------------------------
-
-fn read_git_log(codebase_path: &Path, limit: usize) -> Result<Vec<CommitMeta>, String> {
-    // %H sha, %an author, %ae email, %at author-date unix, %P parents, %s subject.
-    // %x1f is the field separator; %s is single-line so each commit is one line.
-    let fmt = format!("--pretty=format:%H{s}%an{s}%ae{s}%at{s}%P{s}%s", s = "%x1f");
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(codebase_path)
-        .arg("log")
-        .arg("--no-color")
-        .arg("-n")
-        .arg(limit.to_string())
-        .arg(fmt)
-        .output()
-        .map_err(|e| format!("failed to run git log: {e}"))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        // An empty repo ("does not have any commits yet") is not an error here.
-        if stderr.contains("does not have any commits") {
-            return Ok(Vec::new());
-        }
-        return Err(format!("git log failed: {stderr}"));
+/// Keeps all that `work` writes, or nothing of it. The error is that of `work`: the engine ends the transaction itself
+/// on some of them, and then refuses the `ROLLBACK`, which says nothing of what went wrong.
+fn in_one_transaction(
+    store: &GraphStore,
+    work: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    store.execute_query("BEGIN TRANSACTION")?;
+    match work() {
+        Ok(()) => store.execute_query("COMMIT").map(|_| ()),
+        Err(error) => match store.execute_query("ROLLBACK") {
+            Ok(_) => Err(error),
+            Err(undone) => Err(format!("{error} (then, on the rollback: {undone})")),
+        },
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    Ok(text.lines().filter_map(parse_log_line).collect())
-}
-
-fn parse_log_line(line: &str) -> Option<CommitMeta> {
-    let mut f = line.split(GIT_FIELD_SEP);
-    let sha = f.next()?.trim().to_string();
-    if sha.is_empty() {
-        return None;
-    }
-    let author = f.next()?.to_string();
-    let email = f.next()?.to_string();
-    let committed_at = f.next()?.trim().parse::<i64>().ok()?;
-    let parents: Vec<String> = f
-        .next()?
-        .split_whitespace()
-        .map(|s| s.to_string())
-        .collect();
-    let message = f.next().unwrap_or("").to_string();
-    Some(CommitMeta {
-        sha,
-        author,
-        email,
-        committed_at,
-        parents,
-        message,
-    })
-}
-
-// ---------------------------------------------------------------------------
-// Path reconciliation — git emits repo-root-relative paths; File node ids are
-// relative to the indexed codebase_path. Compute and strip the offset.
-// ---------------------------------------------------------------------------
-
-fn repo_root_prefix(codebase_path: &Path) -> Result<String, String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(codebase_path)
-        .arg("rev-parse")
-        .arg("--show-toplevel")
-        .output()
-        .map_err(|e| format!("failed to run git rev-parse: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "not a git repository: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let cp = codebase_path
-        .canonicalize()
-        .map_err(|e| format!("canonicalize {codebase_path:?}: {e}"))?;
-    let rel = cp
-        .strip_prefix(Path::new(&root))
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_default();
-    Ok(rel)
-}
-
-/// Converts a repo-root-relative git path to a File node id (indexed-root
-/// relative) by stripping the offset prefix. Returns None when the path is
-/// outside the indexed subtree.
-fn strip_prefix(git_path: &str, prefix: &str) -> Option<String> {
-    if prefix.is_empty() {
-        return Some(git_path.to_string());
-    }
-    git_path
-        .strip_prefix(&format!("{prefix}/"))
-        .map(|s| s.to_string())
 }
 
 // ---------------------------------------------------------------------------
 // Per-commit entity mapping
 // ---------------------------------------------------------------------------
 
+/// One row for each (entity, commit) of `batch`, in its order.
 fn collect_versions(
     store: &GraphStore,
-    codebase_path: &Path,
-    commits: &[CommitMeta],
-    prefix: &str,
-    known_files: &HashSet<String>,
-) -> Result<Collected, String> {
-    let mut c = Collected::default();
-    let mut last_version: HashMap<String, String> = HashMap::new();
-    let mut cache: HashMap<String, Vec<SymRange>> = HashMap::new();
-
-    // Oldest-first so each entity's PreviousVersion chain builds forward.
-    for commit in commits.iter().rev() {
-        // Merge commits produce combined diffs the line parser does not model;
-        // the commit + its lineage are still recorded, just not entity changes.
-        if commit.parents.len() > 1 {
-            continue;
-        }
-        let entities = changed_entities(
-            store,
-            codebase_path,
-            commit,
-            prefix,
-            known_files,
-            &mut cache,
-        )?;
-        for e in entities {
-            let vid = format!("{}@{}", e.entity_id, commit.sha);
-            if let Some(prev) = last_version.get(&e.entity_id) {
-                c.prev_version.push((vid.clone(), prev.clone()));
-            }
-            last_version.insert(e.entity_id.clone(), vid.clone());
-            c.changed_in.push((vid.clone(), commit.sha.clone()));
-            c.version_of
-                .entry(e.label.clone())
-                .or_default()
-                .push((vid.clone(), e.entity_id.clone()));
-            c.versions.push(VersionRow {
-                id: vid,
-                commit_sha: commit.sha.clone(),
-                committed_at: commit.committed_at,
-                entity: e,
-            });
-        }
-    }
-    Ok(c)
+    codebase: &Path,
+    batch: &[&CommitMeta],
+) -> Result<Vec<VersionRow>, String> {
+    let snapshot = Snapshot {
+        prefix: git_log::repo_root_prefix(codebase)?,
+        files: persist::held_files(store)?,
+        symbols: symbol_ranges(store)?,
+    };
+    // Merge commits produce combined diffs the line parser does not model;
+    // the commit + its lineage are still recorded, just not entity changes.
+    let patched = batch.iter().filter(|c| c.parents.len() < 2);
+    let dates: HashMap<&str, i64> = patched
+        .clone()
+        .map(|c| (c.sha.as_str(), c.committed_at))
+        .collect();
+    let mut versions = Vec::new();
+    git_log::read_patches(
+        codebase,
+        patched.map(|c| c.sha.clone()).collect(),
+        |sha, patch| {
+            let committed_at = dates.get(sha).copied();
+            let committed_at =
+                committed_at.ok_or_else(|| format!("git answered for {sha}, not asked"))?;
+            versions.extend(
+                changed_entities(&snapshot, patch)?
+                    .into_iter()
+                    .map(|entity| VersionRow {
+                        entity,
+                        commit_sha: sha.to_string(),
+                        committed_at,
+                    }),
+            );
+            Ok(())
+        },
+    )?;
+    Ok(versions)
 }
 
-fn changed_entities(
-    store: &GraphStore,
-    codebase_path: &Path,
-    commit: &CommitMeta,
-    prefix: &str,
-    known_files: &HashSet<String>,
-    cache: &mut HashMap<String, Vec<SymRange>>,
-) -> Result<Vec<ChangedEntity>, String> {
-    let diff = git_show_diff(codebase_path, &commit.sha)?;
-    let hunks = parse_unified_diff(&diff)?;
+/// The parts of a patch by the file they change. git writes a file that changes type (a link that becomes a file) as
+/// two parts, the deletion and then the creation of one path; the file was there before and after, so it is modified.
+fn by_file(patch: &str) -> Result<BTreeMap<String, FileHunk>, String> {
+    let mut files: BTreeMap<String, FileHunk> = BTreeMap::new();
+    for part in parse_unified_diff(patch)? {
+        match files.entry(part.file_path.clone()) {
+            Entry::Vacant(first) => {
+                first.insert(part);
+            }
+            Entry::Occupied(mut before) => {
+                let file = before.get_mut();
+                file.is_new &= part.is_new;
+                file.is_deleted &= part.is_deleted;
+                file.changed_lines.extend(part.changed_lines);
+            }
+        }
+    }
+    Ok(files)
+}
+
+fn changed_entities(snapshot: &Snapshot, patch: &str) -> Result<Vec<ChangedEntity>, String> {
     let mut entities = Vec::new();
-    for hunk in &hunks {
-        let Some(file_id) = strip_prefix(&hunk.file_path, prefix) else {
-            continue;
-        };
+    for (path, file) in by_file(patch)? {
         // Only attribute changes to entities that exist in the graph, so
         // Version nodes never dangle without a VersionOf target.
-        if !known_files.contains(&file_id) {
+        let file_id = strip_prefix(&path, &snapshot.prefix);
+        let Some(file_id) = file_id.filter(|id| snapshot.files.contains(*id)) else {
             continue;
-        }
-        let ct = change_type(hunk.is_new, hunk.is_deleted);
+        };
+        let kind = file.kind()?;
+        let mut lines = file.changed_lines;
+        lines.sort_unstable();
         entities.push(ChangedEntity {
-            entity_id: file_id.clone(),
-            qualified_name: file_id.clone(),
-            label: "File".to_string(),
-            change_type: ct.to_string(),
-            lines_changed: hunk.changed_lines.len() as u64,
+            entity_id: file_id.to_string(),
+            qualified_name: file_id.to_string(),
+            label: "File",
+            change_type: kind.name(),
+            lines_changed: lines.len() as u64,
         });
-        let ranges = cache
-            .entry(file_id.clone())
-            .or_insert_with(|| file_symbol_ranges(store, &file_id));
-        entities.extend(overlapping(
-            ranges,
-            &hunk.changed_lines,
-            hunk.is_new,
-            hunk.is_deleted,
-            ct,
-        ));
+        let ranges = snapshot.symbols.get(file_id).map_or(&[][..], Vec::as_slice);
+        entities.extend(overlapping(ranges, &lines, kind)?);
     }
     Ok(entities)
 }
 
-fn change_type(is_new: bool, is_deleted: bool) -> &'static str {
-    if is_new {
-        "added"
-    } else if is_deleted {
-        "deleted"
-    } else {
-        "modified"
+/// The File node id of a path that git wrote from the root of the repository; None outside the indexed subtree.
+fn strip_prefix<'a>(git_path: &'a str, prefix: &str) -> Option<&'a str> {
+    if prefix.is_empty() {
+        return Some(git_path);
     }
+    git_path.strip_prefix(prefix)?.strip_prefix('/')
 }
 
-/// Loads every symbol with a line range defined in `file_path`, keyed for
-/// overlap testing. Functions/Structs/Enums/Traits are File-defined directly;
-/// Methods are reached through their container (Struct/Enum/Trait).
-fn file_symbol_ranges(store: &GraphStore, file_path: &str) -> Vec<SymRange> {
-    let esc = cypher_str(file_path);
-    let mut out = Vec::new();
-    for label in SYMBOL_LABELS_WITH_LINES {
-        let q = format!(
-            "MATCH (f:File)-[:Defines_File_{label}]->(n:{label}) \
-             WHERE f.path = {esc} \
-             RETURN n.id, n.qualified_name, n.start_line, n.end_line"
-        );
-        push_ranges(store, &q, label, &mut out);
-    }
-    for container in &["Struct", "Enum", "Trait"] {
-        let q = format!(
-            "MATCH (f:File)-[:Defines_File_{container}]->(c)\
-             -[:HasMethod_{container}_Method]->(m:Method) \
-             WHERE f.path = {esc} \
-             RETURN m.id, m.qualified_name, m.start_line, m.end_line"
-        );
-        push_ranges(store, &q, "Method", &mut out);
-    }
-    out
-}
-
-fn push_ranges(store: &GraphStore, cypher: &str, label: &'static str, out: &mut Vec<SymRange>) {
-    let qr = match store.execute_query(cypher) {
-        Ok(q) => q,
-        Err(_) => return,
-    };
-    for row in &qr.rows {
-        if row.len() < 4 {
-            continue;
-        }
-        let start: u64 = row[2].parse().unwrap_or(0);
-        let end: u64 = row[3].parse().unwrap_or(0);
-        out.push(SymRange {
-            id: row[0].clone(),
-            qn: row[1].clone(),
-            label,
-            start,
-            end,
-        });
-    }
-}
-
+/// The symbols that the commit changed, each with how many of its lines. `changed` is sorted.
 fn overlapping(
     ranges: &[SymRange],
     changed: &[u64],
-    is_new: bool,
-    is_deleted: bool,
-    ct: &str,
-) -> Vec<ChangedEntity> {
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for r in ranges {
-        let overlap = changed
-            .iter()
-            .filter(|&&l| l >= r.start && l <= r.end)
-            .count() as u64;
-        if overlap == 0 && !is_new && !is_deleted {
-            continue;
-        }
-        if !seen.insert(r.id.clone()) {
-            continue;
-        }
-        let lines_changed = if is_new || is_deleted {
-            r.end.saturating_sub(r.start) + 1
-        } else {
-            overlap
+    kind: Kind,
+) -> Result<Vec<ChangedEntity>, String> {
+    let mut entities = Vec::new();
+    for range in ranges {
+        let before = changed.partition_point(|&line| line < range.start);
+        let within = changed[before..].partition_point(|&line| line <= range.end) as u64;
+        let symbol = Range {
+            of_a_modified_file: kind == Kind::Modified,
+            has_a_changed_line: within > 0,
         };
-        out.push(ChangedEntity {
-            entity_id: r.id.clone(),
-            qualified_name: r.qn.clone(),
-            label: r.label.to_string(),
-            change_type: ct.to_string(),
+        let lines_changed = match symbol.decide()? {
+            Extent::Untouched => continue,
+            Extent::Lines => within,
+            Extent::Whole => range.end.saturating_sub(range.start) + 1,
+        };
+        entities.push(ChangedEntity {
+            entity_id: range.id.clone(),
+            qualified_name: range.qn.clone(),
+            label: range.label,
+            change_type: kind.name(),
             lines_changed,
         });
     }
-    out
+    Ok(entities)
 }
 
-fn git_show_diff(codebase_path: &Path, sha: &str) -> Result<String, String> {
-    validate_sha(sha)?;
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(codebase_path)
-        .arg("show")
-        .arg("--no-ext-diff")
-        .arg("--no-textconv")
-        .arg(sha)
-        .arg("--no-color")
-        .arg("--format=")
-        .arg("--unified=3")
-        .arg("--")
-        .output()
-        .map_err(|e| format!("failed to run git show: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "git show {sha} failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
+/// Every symbol with a line range, by the file that defines it. Functions/Structs/Enums/Traits are File-defined
+/// directly; Methods are reached through their container (Struct/Enum/Trait).
+fn symbol_ranges(store: &GraphStore) -> Result<HashMap<String, Vec<SymRange>>, String> {
+    let mut out = HashMap::new();
+    let columns = "n.id, n.qualified_name, n.start_line, n.end_line";
+    for label in SYMBOL_LABELS_WITH_LINES {
+        let query =
+            format!("MATCH (f:File)-[:Defines_File_{label}]->(n:{label}) RETURN f.path, {columns}");
+        push_ranges(store, &query, label, &mut out)?;
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    for container in ["Struct", "Enum", "Trait"] {
+        let query = format!(
+            "MATCH (f:File)-[:Defines_File_{container}]->(c)\
+             -[:HasMethod_{container}_Method]->(n:Method) RETURN DISTINCT f.path, {columns}"
+        );
+        push_ranges(store, &query, "Method", &mut out)?;
+    }
+    for ranges in out.values_mut() {
+        let mut seen = HashSet::new();
+        ranges.retain(|range: &SymRange| seen.insert(range.id.clone()));
+    }
+    Ok(out)
 }
 
-/// A commit sha from our own `git log` is trusted, but validate before passing
-/// to `git show` as defense in depth: hex digits only, plausible length.
-/// source: mirrors git_diff::validate_git_ref's argument-injection posture.
-fn validate_sha(sha: &str) -> Result<(), String> {
-    if sha.len() < 4 || sha.len() > 64 {
-        return Err(format!("invalid_sha: implausible length ({})", sha.len()));
-    }
-    if !sha.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(format!("invalid_sha: non-hex characters in {sha:?}"));
+fn push_ranges(
+    store: &GraphStore,
+    query: &str,
+    label: &'static str,
+    out: &mut HashMap<String, Vec<SymRange>>,
+) -> Result<(), String> {
+    for row in store.held_rows(query, Vec::new())? {
+        let [file, id, qn, start, end] = row.as_slice() else {
+            continue;
+        };
+        out.entry(file.clone()).or_default().push(SymRange {
+            id: id.clone(),
+            qn: qn.clone(),
+            label,
+            start: start.parse().unwrap_or(0),
+            end: end.parse().unwrap_or(0),
+        });
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_parse_log_line() {
-        let line = "abc123\u{1f}Ada Lovelace\u{1f}ada@x.org\u{1f}1700000000\u{1f}def456 789aaa\u{1f}fix: don't crash";
-        let c = parse_log_line(line).expect("must parse");
-        assert_eq!(c.sha, "abc123");
-        assert_eq!(c.author, "Ada Lovelace");
-        assert_eq!(c.email, "ada@x.org");
-        assert_eq!(c.committed_at, 1_700_000_000);
-        assert_eq!(c.parents, vec!["def456".to_string(), "789aaa".to_string()]);
-        assert_eq!(c.message, "fix: don't crash");
-    }
-
-    #[test]
-    fn test_parse_log_line_root_commit_no_parents() {
-        let line = "root1\u{1f}A\u{1f}a@x\u{1f}1700000000\u{1f}\u{1f}initial";
-        let c = parse_log_line(line).expect("must parse");
-        assert!(c.parents.is_empty());
-        assert_eq!(c.message, "initial");
-    }
-
-    #[test]
-    fn test_strip_prefix() {
-        assert_eq!(
-            strip_prefix("src/main.rs", ""),
-            Some("src/main.rs".to_string())
-        );
-        assert_eq!(
-            strip_prefix("sub/src/a.rs", "sub"),
-            Some("src/a.rs".to_string())
-        );
+    fn a_path_is_read_from_the_indexed_directory() {
+        assert_eq!(strip_prefix("src/main.rs", ""), Some("src/main.rs"));
+        assert_eq!(strip_prefix("sub/src/a.rs", "sub"), Some("src/a.rs"));
         assert_eq!(strip_prefix("other/a.rs", "sub"), None);
+        assert_eq!(strip_prefix("subway/a.rs", "sub"), None);
+    }
+
+    /// The engine ends a transaction itself on some failures, and refuses the `ROLLBACK` that follows: the caller read
+    /// "no active transaction" in place of what went wrong.
+    #[test]
+    fn the_error_of_a_batch_is_the_one_given_and_nothing_of_it_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = GraphStore::open_or_create(&dir.path().join("graph")).unwrap();
+        store.create_schema().unwrap();
+        let write = |id: &str| {
+            let commit = format!("CREATE (:Commit {{id: '{id}'}})");
+            store.execute_query(&commit).map(|_| ())
+        };
+        let refused = in_one_transaction(&store, || write("a").and_then(|()| Err("mine".into())));
+        assert_eq!(refused, Err("mine".to_string()));
+        let twice = in_one_transaction(&store, || write("b").and_then(|()| write("b")));
+        let twice = twice.unwrap_err();
+        assert!(twice.contains("duplicated primary key"), "{twice}");
+        let held = |store: &GraphStore| store.execute_query("MATCH (c:Commit) RETURN c.id");
+        assert_eq!(held(&store).unwrap().rows.len(), 0);
+        in_one_transaction(&store, || write("c")).unwrap();
+        assert_eq!(held(&store).unwrap().rows, [["c"]]);
     }
 
     #[test]
-    fn test_validate_sha() {
-        assert!(validate_sha("abc123").is_ok());
-        assert!(validate_sha("deadbeef").is_ok());
-        assert!(validate_sha("xyz").is_err()); // too short
-        assert!(validate_sha("not-a-sha-zz").is_err()); // non-hex
+    fn a_symbol_is_changed_by_the_lines_it_holds() {
+        let range = |id: &str, start, end| SymRange {
+            id: id.into(),
+            qn: id.into(),
+            label: "Function",
+            start,
+            end,
+        };
+        let ranges = [range("a", 1, 3), range("b", 5, 9), range("c", 10, 12)];
+        let of = |changed: &[u64], change| -> Vec<(String, u64)> {
+            let changed = overlapping(&ranges, changed, change).unwrap().into_iter();
+            changed.map(|e| (e.entity_id, e.lines_changed)).collect()
+        };
+        let expected = [("a".to_string(), 1), ("b".to_string(), 2)];
+        assert_eq!(of(&[3, 4, 5, 9], Kind::Modified), expected);
+        let whole = [("a", 3), ("b", 5), ("c", 3)].map(|(id, n)| (id.to_string(), n));
+        assert_eq!(of(&[1, 2], Kind::Added), whole);
     }
 }

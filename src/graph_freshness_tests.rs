@@ -389,6 +389,7 @@ fn write_crafted_meta(output_dir: &Path, root: &str, extra: Value) {
     fs::write(output_dir.join("meta.json"), meta.to_string()).expect("write crafted meta");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_sidecar_root_naming_a_system_directory_is_refused() {
     // fleet-watch#112 review round 4, finding 1. Round 3 closed this oracle on
@@ -398,15 +399,10 @@ fn a_sidecar_root_naming_a_system_directory_is_refused() {
     // to an absolute system path, and `dirty_files` then reports whether that
     // file's (mtime_ns, size) matched what the attacker wrote in the sidecar.
     //
-    // This test IS that oracle, aimed at a file every supported platform has.
+    // This test IS that oracle, aimed at a file that every Unix has.
     // The manifest records /etc/hosts's REAL mtime and size, so pre-fix the
     // entry compares equal and the receipt reads `fresh`, confirming the guess.
-    let host_file = Path::new("/etc/hosts");
-    let target = match fs::metadata(host_file) {
-        Ok(m) => m,
-        // No /etc/hosts (unusual, but do not fake a pass): nothing to assert.
-        Err(_) => return,
-    };
+    let target = fs::metadata("/etc/hosts").expect("every Unix has it");
     let tmp = tempfile::tempdir().expect("tempdir");
     let (output_dir, graph, _root) = scaffold(tmp.path());
 
@@ -595,19 +591,12 @@ fn a_symlinked_system_root_is_refused_like_its_literal_form() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_sidecar_root_reached_through_a_symlink_cannot_become_a_join_base() {
-    // The same finding, end to end through `check`, on the concrete host path
-    // the review named. Skipped rather than faked where /etc is not a symlink.
-    let Ok(canonical) = fs::canonicalize("/etc") else {
-        return;
-    };
-    if canonical == Path::new("/etc") {
-        return; // not a symlink on this platform; the literal entry covers it
-    }
-    let Ok(target) = fs::metadata("/etc/hosts") else {
-        return;
-    };
+    // The same finding, end to end through `check`. The link is made here, so that it is followed on every Unix and not
+    // only where `/etc` is itself one.
+    let target = fs::metadata("/etc/hosts").expect("every Unix has it");
     let tmp = tempfile::tempdir().expect("tempdir");
     let (output_dir, graph, _root) = scaffold(tmp.path());
 
@@ -621,14 +610,12 @@ fn a_sidecar_root_reached_through_a_symlink_cannot_become_a_join_base() {
         },
     );
     manifest::save(&manifest::manifest_path(&output_dir), &m).expect("save manifest");
-    write_crafted_meta(&output_dir, "/etc", json!({}));
-
-    assert_eq!(
-        check(&graph),
-        json!({"state": "unknown"}),
-        "/etc canonicalizes to {} and must still be refused",
-        canonical.display(),
-    );
+    let link = tmp.path().join("link");
+    std::os::unix::fs::symlink("/etc", &link).expect("symlink");
+    for root in ["/etc", link.to_str().expect("utf-8")] {
+        write_crafted_meta(&output_dir, root, json!({}));
+        assert_eq!(check(&graph), json!({"state": "unknown"}), "{root}");
+    }
 }
 
 #[test]

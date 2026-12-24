@@ -1,0 +1,110 @@
+-- Which change of what judges pull requests is the update of an action that they run, and nothing else.
+
+from Prim.Native.Nat use ℕ
+from Rattle.action_update.types use
+    Change, Difference, Different, Differences, Pin, Reference, Rewrite, Rewritten, Same, Together,
+    Unknown, Update, UpdatesAlone
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub pin : Reference → Pin
+pin it = cond it.answered (cond it.same_commit Same Different) Unknown
+
+abbrev pub difference : Difference → Change
+difference it =
+    cond it.pins (cond it.same_action (cond it.later (cond it.of_the_version Update Rewrite) Rewrite) Rewrite) Rewrite
+
+abbrev pub differences : Together → Differences
+differences it = cond it.some_rewrite Rewritten UpdatesAlone
+
+-- ---- Any number of differences
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub is_rewrite : Difference → Bool
+is_rewrite it = elim (difference it) [ Update ↦ false | Rewrite ↦ true ]
+
+abbrev pub together : List Difference → Together
+together rows = record { some_rewrite = finds is_rewrite rows; }
+
+-- ---- The table
+
+abbrev pub pin_name : Pin → List ℕ
+pin_name Unknown = ascii "unknown"
+pin_name Same = ascii "same"
+pin_name Different = ascii "different"
+
+abbrev pub change_name : Change → List ℕ
+change_name Update = ascii "update"
+change_name Rewrite = ascii "rewrite"
+
+abbrev pub differences_name : Differences → List ℕ
+differences_name UpdatesAlone = ascii "updates_alone"
+differences_name Rewritten = ascii "rewritten"
+
+abbrev pub pin_cells : Reference → List Bool
+pin_cells it = [ it.answered, it.same_commit ]
+
+abbrev pub pin_of : (cells : List Bool) → Reference
+pin_of cells = record {
+  answered = get_or cells 0 false;
+  same_commit = get_or cells 1 false;
+}
+
+abbrev pub pin_answer : (cells : List Bool) → List ℕ
+pin_answer cells = pin_name (pin (pin_of cells))
+
+abbrev pub pin_section : Section
+pin_section = record {
+  name = ascii "pin\t";
+  title = ascii "answered\tsame_commit\tanswer";
+  columns = 2;
+  answer = pin_answer;
+}
+
+abbrev pub difference_cells : Difference → List Bool
+difference_cells it = [ it.pins, it.same_action, it.later, it.of_the_version ]
+
+abbrev pub difference_of : (cells : List Bool) → Difference
+difference_of cells = record {
+  pins = get_or cells 0 false;
+  same_action = get_or cells 1 false;
+  later = get_or cells 2 false;
+  of_the_version = get_or cells 3 false;
+}
+
+abbrev pub difference_answer : (cells : List Bool) → List ℕ
+difference_answer cells = change_name (difference (difference_of cells))
+
+abbrev pub difference_section : Section
+difference_section = record {
+  name = ascii "difference\t";
+  title = ascii "pins\tsame_action\tlater\tof_the_version\tanswer";
+  columns = 4;
+  answer = difference_answer;
+}
+
+abbrev pub differences_cells : Together → List Bool
+differences_cells it = [ it.some_rewrite ]
+
+abbrev pub differences_of : (cells : List Bool) → Together
+differences_of cells = record { some_rewrite = get_or cells 0 false; }
+
+abbrev pub differences_answer : (cells : List Bool) → List ℕ
+differences_answer cells = differences_name (differences (differences_of cells))
+
+abbrev pub differences_section : Section
+differences_section = record {
+  name = ascii "differences\t";
+  title = ascii "some_rewrite\tanswer";
+  columns = 1;
+  answer = differences_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ pin_section, difference_section, differences_section ]

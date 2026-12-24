@@ -4,9 +4,10 @@
 # the marketplace-pin tests only in marketplace-pins.yml, which does not either,
 # and cargo audit and cargo deny only in supply-chain-audit.yml (ADR-0058); here
 # a red result stops the Pipeline. The proof of the decision tables is a job of
-# its own (.github/workflows/rattle-proof.yml, ADR-0062). The graph_accuracy gate
-# is not here: it runs inside `unit` (`cargo llvm-cov --workspace`), so a second
-# run compiled the whole dependency tree again for a 14 s test.
+# its own (.github/workflows/rattle-proof.yml, ADR-0062); that the server has the
+# proved text is read here. The graph_accuracy gate runs inside `unit`, so a
+# second run compiled the whole dependency tree again for a 14 s test. This stage
+# runs beside `unit`, not after it (ADR-0061).
 set -euo pipefail
 
 unit_tests() {
@@ -19,6 +20,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_start.py
   python3 -m unittest discover -s scripts/tests -p test_ci_admission.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merge_receipt.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_merged_commit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
   python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
@@ -31,6 +33,12 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_proof_record.py
   python3 -m unittest discover -s scripts/tests -p test_rattle_workflows.py
   python3 -m unittest discover -s scripts/tests -p test_decision_surface.py
+  python3 -m unittest discover -s scripts/tests -p test_rattle_toolchain.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_tested_binary.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_unit.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_build_cache.py
+  python3 -m unittest discover -s scripts/tests -p test_proved_sources.py
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
   python3 -m unittest discover -s scripts/tests -p test_check_sbom_identity.py
@@ -39,8 +47,7 @@ unit_tests() {
   # The marketplace-pin gate's logic, offline (its live check stays in
   # marketplace-pins.yml, which needs a token).
   python3 -m unittest discover -s scripts/tests -p 'test_check_marketplace_pins*.py'
-  # The doc-claims gate's own logic. `unit` runs that gate first (this stage
-  # needs `unit`), so a red here means the gate's logic, not the README.
+  # The doc-claims gate's own logic: `unit` runs the gate itself, on the README.
   python3 -m unittest \
     scripts/tests/test_check_doc_claims.py \
     scripts/tests/test_doc_claim_sources.py \
@@ -82,11 +89,11 @@ main() {
   # Dependabot update of Cargo.lock merges without a review, so this stage is
   # the only check between a vulnerable dependency and main.
   bash scripts/run-supply-chain-audit.sh
-  shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
-    scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
-    scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \
-    scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh \
-    scripts/admit_rattle_toolchain.sh
+  # The loops that the server compiles are the proved text (ADR-0062). No record
+  # of a proof speaks for these copies, so this runs each time.
+  python3 -I scripts/proved_sources.py --check
+  # Every script of these folders: a list of names leaves out the next one.
+  shellcheck -S warning -x bin/*.sh launch.sh scripts/*.sh scripts/lib/*.sh
   cargo fmt --all --check
 }
 

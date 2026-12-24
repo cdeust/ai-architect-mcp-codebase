@@ -39,8 +39,6 @@ use lbug::Value;
 /// never reaches the query text. See the module header.
 #[derive(Clone, Copy)]
 pub enum SymbolMatch<'a> {
-    /// Match on `n.id` alone.
-    Id(&'a str),
     /// Match on `n.qualified_name` alone.
     QualifiedName(&'a str),
     /// Match on either key — the forgiving form, for callers that accept both
@@ -55,7 +53,6 @@ impl SymbolMatch<'_> {
     /// the prepared-statement cache hit across every call.
     fn predicate(&self) -> &'static str {
         match *self {
-            SymbolMatch::Id(_) => "n.id = $v",
             SymbolMatch::QualifiedName(_) => "n.qualified_name = $v",
             SymbolMatch::IdOrQualifiedName(_) => "n.id = $v OR n.qualified_name = $v",
         }
@@ -64,9 +61,7 @@ impl SymbolMatch<'_> {
     /// The raw value this match binds to `$v`.
     fn value(&self) -> &str {
         match *self {
-            SymbolMatch::Id(raw)
-            | SymbolMatch::QualifiedName(raw)
-            | SymbolMatch::IdOrQualifiedName(raw) => raw,
+            SymbolMatch::QualifiedName(raw) | SymbolMatch::IdOrQualifiedName(raw) => raw,
         }
     }
 
@@ -130,47 +125,29 @@ pub struct CommunityRow {
 /// `LIMIT 1` is load-bearing rather than cosmetic: this runs once per candidate
 /// on the substring fallback, which scans every node of every searchable label,
 /// so an uncapped probe would materialize each node's whole `MemberOf` row set
-/// on the hottest read path. [`community_ids`] is the call for wanting all of
-/// them.
+/// on the hottest read path. [`super::Memberships`] is the call for wanting all
+/// of them.
 pub fn community_of(
     store: &GraphStore,
     label: &str,
     symbol: SymbolMatch<'_>,
-) -> Option<CommunityRow> {
+) -> Result<Option<CommunityRow>, String> {
     let rel = format!("MemberOf_{label}_Community");
     let cypher = format!(
         "MATCH (n:{label})-[:{rel}]->(c:Community) WHERE ({}) AND c.id <> '' \
          RETURN c.id, c.name, c.member_count ORDER BY c.id LIMIT 1",
         symbol.predicate()
     );
-    let qr = store.query_prepared_params(&cypher, symbol.params()).ok()?;
-    let row = qr.rows.first()?;
-    if row.len() < 3 {
-        return None;
-    }
+    let rows = store.held_rows(&cypher, symbol.params())?;
     // No emptiness check here: I1 excluded empties from the candidate set, so a
     // row that reaches this point is eligible by construction. Re-checking
     // after the LIMIT is what produced the bug — it could only convert a bad
     // selection into `None`, never select correctly.
-    Some(CommunityRow {
+    Ok(rows.first().map(|row| CommunityRow {
         id: row[0].clone(),
         name: row[1].clone(),
         member_count: row[2].parse::<u64>().unwrap_or(0),
-    })
-}
-
-/// Every community `symbol` belongs to under `label`. Uncapped, for
-/// blast-radius collection; the per-hit read paths want [`community_of`].
-pub fn community_ids(store: &GraphStore, label: &str, symbol: SymbolMatch<'_>) -> Vec<String> {
-    let rel = format!("MemberOf_{label}_Community");
-    first_column(
-        store,
-        &format!(
-            "MATCH (n:{label})-[:{rel}]->(c:Community) WHERE {} RETURN c.id",
-            symbol.predicate()
-        ),
-        symbol,
-    )
+    }))
 }
 
 /// Process names `symbol` participates in under `label`, via
@@ -179,50 +156,25 @@ pub fn community_ids(store: &GraphStore, label: &str, symbol: SymbolMatch<'_>) -
 /// Only `Function` and `Method` carry that table; every other label yields an
 /// empty list without touching the store, which is why callers need no label
 /// guard of their own.
-pub fn process_names(store: &GraphStore, label: &str, symbol: SymbolMatch<'_>) -> Vec<String> {
-    if !matches!(label, "Function" | "Method") {
-        return Vec::new();
-    }
-    let rel = format!("ParticipatesIn_{label}_Process");
-    first_column(
-        store,
-        &format!(
-            "MATCH (n:{label})-[:{rel}]->(p:Process) WHERE {} RETURN p.name",
-            symbol.predicate()
-        ),
-        symbol,
-    )
-}
-
-/// First column of every row, mapping a failed query to an empty list — a
-/// membership traversal against a label whose table an older graph never
-/// created is a miss, not an error the caller can act on.
 ///
 /// EMPTY VALUES ARE DROPPED, for the same reason `community_of` drops an empty
-/// `Community.id`: an identifier that is empty identifies nothing. Putting the
-/// rule here rather than at a call site is deliberate — the previous round put
-/// it in `community_of` alone, which left `community_ids` (feeding
-/// `get_impact`) and `process_names` (four callers) still forwarding `""`, so
-/// `get_impact` and `get_context` could disagree about the same symbol. This is
-/// the ONE drain both list-returning traversals share; the call-site inventory
-/// below is exhaustive as of 2026-08-25:
-///
-///   community_ids  -> clustering::impact::collect_communities
-///   process_names  -> clustering::impact::collect_processes,
-///                     prd_validator::axis_process::processes_of,
-///                     search::enrichment::lookup_processes,
-///                     search::context::find_processes
-fn first_column(store: &GraphStore, cypher: &str, symbol: SymbolMatch<'_>) -> Vec<String> {
-    match store.query_prepared_params(cypher, symbol.params()) {
-        Ok(qr) => qr
-            .rows
-            .iter()
-            .filter_map(|row| row.first())
-            .filter(|value| !value.is_empty())
-            .cloned()
-            .collect(),
-        Err(_) => Vec::new(),
+/// `Community.id`: an identifier that is empty identifies nothing, whoever asks.
+pub fn process_names(
+    store: &GraphStore,
+    label: &str,
+    symbol: SymbolMatch<'_>,
+) -> Result<Vec<String>, String> {
+    if !matches!(label, "Function" | "Method") {
+        return Ok(Vec::new());
     }
+    let rel = format!("ParticipatesIn_{label}_Process");
+    let cypher = format!(
+        "MATCH (n:{label})-[:{rel}]->(p:Process) WHERE {} RETURN p.name",
+        symbol.predicate()
+    );
+    let rows = store.held_rows(&cypher, symbol.params())?;
+    let names = rows.into_iter().flatten().filter(|name| !name.is_empty());
+    Ok(names.collect())
 }
 
 #[cfg(test)]
@@ -238,7 +190,6 @@ mod tests {
     fn no_symbol_match_arm_puts_its_value_in_the_query_text() {
         let hostile = "a.rs::x' OR 1=1 --";
         for symbol in [
-            SymbolMatch::Id(hostile),
             SymbolMatch::QualifiedName(hostile),
             SymbolMatch::IdOrQualifiedName(hostile),
         ] {
@@ -262,8 +213,8 @@ mod tests {
     #[test]
     fn the_predicate_text_does_not_vary_with_the_value() {
         assert_eq!(
-            SymbolMatch::Id("a").predicate(),
-            SymbolMatch::Id("b' OR 1=1").predicate()
+            SymbolMatch::IdOrQualifiedName("a").predicate(),
+            SymbolMatch::IdOrQualifiedName("b' OR 1=1").predicate()
         );
     }
 
@@ -310,23 +261,21 @@ mod tests {
         add_community(&store, "", qn);
 
         assert!(
-            community_of(&store, "Function", SymbolMatch::Id(qn)).is_none(),
+            community_of(&store, "Function", SymbolMatch::IdOrQualifiedName(qn))
+                .is_ok_and(|c| c.is_none()),
             "an empty Community.id identifies no community, for EVERY consumer"
         );
         assert!(
-            community_of(&store, "Function", SymbolMatch::QualifiedName(qn)).is_none(),
+            community_of(&store, "Function", SymbolMatch::QualifiedName(qn))
+                .is_ok_and(|c| c.is_none()),
             "and on every match arm"
         );
     }
 
-    /// Round-3 finding 6. The empty-value rule lived in `community_of`, which
-    /// left the two LIST-returning traversals — `community_ids` (feeding
-    /// `get_impact`) and `process_names` (four callers) — still forwarding
-    /// `""`. `get_impact` and `get_context` could then disagree about the same
-    /// symbol's community. Both drain through `first_column`, so the rule
-    /// belongs there.
+    /// Round-3 finding 6: the empty-value rule holds for `process_names` as it
+    /// does for `community_of` (`membership_batch` pins it for the batch).
     #[test]
-    fn the_list_traversals_drop_empty_values_too() {
+    fn the_list_traversal_drops_empty_values_too() {
         let dir = tempfile::Builder::new()
             .prefix("membership_list_empty_values")
             .tempdir()
@@ -372,12 +321,10 @@ mod tests {
             .insert_edge("ParticipatesIn_Function_Process", qn, "p0", &[])
             .expect("ParticipatesIn");
 
-        assert!(
-            community_ids(&store, "Function", SymbolMatch::Id(qn)).is_empty(),
-            "an empty Community.id is not a community for get_impact either"
-        );
-        assert!(
-            process_names(&store, "Function", SymbolMatch::Id(qn)).is_empty(),
+        let names = process_names(&store, "Function", SymbolMatch::IdOrQualifiedName(qn));
+        assert_eq!(
+            names,
+            Ok(Vec::new()),
             "an empty Process.name names no process"
         );
     }
@@ -431,10 +378,13 @@ mod tests {
             "fixture precondition: the symbol must carry both edges"
         );
 
-        for symbol in [SymbolMatch::Id(qn), SymbolMatch::QualifiedName(qn)] {
+        for symbol in [
+            SymbolMatch::IdOrQualifiedName(qn),
+            SymbolMatch::QualifiedName(qn),
+        ] {
             let got = community_of(&store, "Function", symbol);
             assert_eq!(
-                got.map(|c| c.id),
+                got.expect("read").map(|c| c.id),
                 Some("community::real".to_string()),
                 "a real community must win over a degenerate one, on every arm"
             );

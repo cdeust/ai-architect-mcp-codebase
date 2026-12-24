@@ -72,8 +72,9 @@ use std::rc::Rc;
 // legitimate working set thrashes. The key space is operator-controlled (a
 // caller can only name graph paths that exist on disk and pass the
 // `validate_graph_path_safe` gate), so this is a soft working-set bound, not a
-// security limit. At capacity we may evict the oldest entry not borrowed by
-// a caller, or refuse a new open if every entry is still in use.
+// security limit. Past it an open closes the oldest entries no caller borrows;
+// when every entry is in use it opens one more, and a later open closes the
+// surplus. No request is refused for the number of graphs (ADR-0061).
 //
 // 8 is derived as "small multiple of the expected 1 distinct graph that still
 // absorbs a multi-repo session" — not a tuned performance constant. Changing it
@@ -227,10 +228,13 @@ impl GraphCache {
         let mut state = cache
             .try_borrow_mut()
             .map_err(|_| format!("graph_cache_busy: cannot open {}", path.display()))?;
-        let victim = state.victim_at_capacity(path)?;
+        let surplus = state.surplus();
         // Retain the borrow across open, so a reentrant release still refuses.
         let store = Rc::new(opener(path)?);
-        let evicted = victim.and_then(|key| state.entries.remove(&key));
+        let evicted: Vec<_> = surplus
+            .iter()
+            .map(|key| state.entries.remove(key))
+            .collect();
         state.insert(key, path, &store);
         drop(state);
         drop(evicted);
@@ -252,23 +256,17 @@ impl GraphCache {
         Ok(self.entries.remove(key))
     }
 
-    /// Preserve opening-order eviction without losing track of any live borrow.
-    /// Choose a victim before opening, but remove it only if the open succeeds.
-    fn victim_at_capacity(&self, path: &Path) -> Result<Option<PathBuf>, String> {
-        if self.entries.len() < MAX_CACHED_GRAPHS {
-            return Ok(None);
-        }
-        self.entries
-            .iter()
+    /// The oldest entries that no caller borrows, as many as leave room for one more. Chosen before the open and
+    /// removed only if it succeeds.
+    fn surplus(&self) -> Vec<PathBuf> {
+        let excess = (self.entries.len() + 1).saturating_sub(MAX_CACHED_GRAPHS);
+        let entries = self.entries.iter();
+        let mut idle: Vec<_> = entries
             .filter(|(_, entry)| Rc::strong_count(&entry.store) == 1)
-            .min_by_key(|(_, entry)| entry.opened_seq)
-            .map(|(key, _)| Some(key.clone()))
-            .ok_or_else(|| {
-                format!(
-                    "graph_cache_busy: every cached graph is in use while opening {}",
-                    path.display()
-                )
-            })
+            .collect();
+        idle.sort_by_key(|(_, entry)| entry.opened_seq);
+        idle.truncate(excess);
+        idle.into_iter().map(|(key, _)| key.clone()).collect()
     }
 
     fn insert(&mut self, key: PathBuf, path: &Path, store: &Rc<GraphStore>) {

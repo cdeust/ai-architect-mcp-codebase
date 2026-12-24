@@ -87,11 +87,24 @@ fn outer_cfgs(source: &str, item: Node) -> Vec<CfgPredicate> {
     found
 }
 
-/// The `#![cfg(..)]` inner attributes among the direct children of `container`.
+/// What may stand before the items of a file or a block, where alone an inner
+/// attribute is allowed: reading stops at the first item, so the cost of a gate
+/// does not grow with the number of items beside it.
+/// source: The Rust Reference, "Attributes" ("Inner attributes [...] must appear
+/// at the start"), and tree-sitter-rust 0.24.2 src/node-types.json.
+const BEFORE_ITEMS: [&str; 4] = [
+    "inner_attribute_item",
+    "line_comment",
+    "block_comment",
+    "shebang",
+];
+
+/// The `#![cfg(..)]` inner attributes at the start of `container`.
 fn inner_cfgs(source: &str, container: Node) -> Vec<CfgPredicate> {
     let mut cursor = container.walk();
     container
         .named_children(&mut cursor)
+        .take_while(|child| BEFORE_ITEMS.contains(&child.kind()))
         .filter(|child| child.kind() == "inner_attribute_item")
         .filter_map(|child| cfg_of(source, child))
         .collect()

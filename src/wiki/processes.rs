@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::graph_store::{label_declares_column, GraphStore, NODE_PROCESS, REL_TABLES};
 
-use super::communities::{anchor, cell, provenance_of, read_members, relation_of};
+use super::communities::{anchor, cell, edge_ends, provenance_of, read_members, relation_of};
 use super::skeleton::{Edge, Location, Page, PageKind, Symbol};
 
 /// The process pages of a graph, and what they could not anchor.
@@ -71,9 +71,12 @@ fn participation_tables() -> Vec<(&'static str, &'static str)> {
 pub fn process_pages(store: &GraphStore) -> Result<ProcessPages, String> {
     let mut pages: BTreeMap<String, Page> = BTreeMap::new();
     let processes = store
-        .execute_query("MATCH (p:Process) RETURN p.id, p.name ORDER BY p.id")
+        .held_rows(
+            "MATCH (p:Process) RETURN p.id, p.name ORDER BY p.id",
+            Vec::new(),
+        )
         .map_err(|e| format!("wiki: read processes: {e}"))?;
-    for row in &processes.rows {
+    for row in &processes {
         let (id, name) = (cell(row, 0), cell(row, 1));
         // An empty id identifies no process (tests/community_process_id_audit.rs).
         if id.is_empty() {
@@ -133,12 +136,15 @@ fn read_participants(
             "''"
         };
         let rows = store
-            .execute_query(&format!(
-                "MATCH (n:{label})-[:{rel}]->(p:Process) \
+            .held_rows(
+                &format!(
+                    "MATCH (n:{label})-[:{rel}]->(p:Process) \
                  RETURN n.id, n.name, {line}, p.id ORDER BY n.id, p.id"
-            ))
+                ),
+                Vec::new(),
+            )
             .map_err(|e| format!("wiki: read {rel}: {e}"))?;
-        for row in &rows.rows {
+        for row in &rows {
             let (id, process) = (cell(row, 0), cell(row, 3));
             // An empty node id identifies nothing, and a process with an
             // empty id has no page: such a row is no participation.
@@ -187,12 +193,8 @@ fn read_edges(
             continue;
         };
         let relation = relation_of(rel);
-        let rows = store
-            .execute_query(&format!(
-                "MATCH (a:{from})-[:{rel}]->(b:{to}) RETURN a.id, b.id ORDER BY a.id, b.id"
-            ))
-            .map_err(|e| format!("wiki: read {rel}: {e}"))?;
-        for row in &rows.rows {
+        let rows = edge_ends(store, (rel, from, to))?;
+        for row in &rows {
             let (source, target) = (cell(row, 0), cell(row, 1));
             let Some(in_processes) = processes_of.get(source.as_str()) else {
                 continue;

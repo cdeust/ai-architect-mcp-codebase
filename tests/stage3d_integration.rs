@@ -5,15 +5,15 @@
 // return meaningful results.
 // source: stages/stage-3.md §3d
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
 use ai_architect_mcp::search;
+use common::TempDirExt;
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
-mod common;
-use common::TempDirExt;
 
 // ---------------------------------------------------------------------------
 // Fixture: multi-module project with known call structure

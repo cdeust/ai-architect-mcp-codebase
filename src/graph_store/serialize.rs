@@ -21,36 +21,30 @@ pub(crate) fn format_props(properties: &[(&str, &str)]) -> String {
 pub(crate) fn node_prop_order(
     rows: &[Vec<(String, String)>],
     schema: ColTypes,
-) -> Vec<(&'static str, LogicalType)> {
-    let mut present: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for row in rows {
-        for (k, _) in row {
-            present.insert(k.as_str());
-        }
-    }
-    schema
-        .iter()
-        .filter(|(col, _)| present.contains(*col))
-        .map(|(col, ty)| (*col, ty.clone()))
-        .collect()
+) -> Result<PropOrder, String> {
+    prop_order(rows.iter().flatten(), schema)
 }
 
 /// Edge prop order — schema-driven, only bind columns present in data.
-pub(crate) fn edge_prop_order(
-    edges: &[PropEdge],
+pub(crate) fn edge_prop_order(edges: &[PropEdge], schema: ColTypes) -> Result<PropOrder, String> {
+    prop_order(edges.iter().flat_map(|edge| &edge.2), schema)
+}
+
+/// The columns to bind, in the order of the schema.
+pub(crate) type PropOrder = Vec<(&'static str, LogicalType)>;
+
+/// A property that the schema does not declare is an error: left out, its value was lost without a word.
+fn prop_order<'a>(
+    props: impl Iterator<Item = &'a (String, String)>,
     schema: ColTypes,
-) -> Vec<(&'static str, LogicalType)> {
-    let mut present: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for e in edges {
-        for (k, _) in &e.2 {
-            present.insert(k.as_str());
-        }
+) -> Result<PropOrder, String> {
+    let mut present: std::collections::HashSet<&str> = props.map(|(name, _)| &**name).collect();
+    let columns = schema.iter().filter(|(name, _)| present.remove(name));
+    let columns = columns.map(|(name, ty)| (*name, ty.clone())).collect();
+    match present.iter().min() {
+        Some(unknown) => Err(format!("no column is declared for property {unknown}")),
+        None => Ok(columns),
     }
-    schema
-        .iter()
-        .filter(|(col, _)| present.contains(*col))
-        .map(|(col, ty)| (*col, ty.clone()))
-        .collect()
 }
 
 pub(crate) fn build_node_unwind(
@@ -221,8 +215,10 @@ pub(crate) fn unwrap_cypher_string(s: &str) -> String {
     }
 }
 
+/// The text of a value; an unset one has none.
 pub(crate) fn value_to_string(v: &Value) -> String {
     match v {
+        Value::Null(_) => String::new(),
         Value::String(s) => s.clone(),
         Value::Bool(b) => b.to_string(),
         Value::Int64(n) => n.to_string(),
@@ -236,5 +232,20 @@ pub(crate) fn value_to_string(v: &Value) -> String {
         Value::Double(n) => n.to_string(),
         Value::Float(n) => n.to_string(),
         _ => format!("{v:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_property_without_a_column_is_refused_by_name() {
+        const SCHEMA: ColTypes = &[("a", LogicalType::Int64), ("b", LogicalType::Int64)];
+        let row = |name: &str| vec![(name.to_string(), "1".to_string())];
+        let known = node_prop_order(&[row("b")], SCHEMA).unwrap();
+        assert_eq!(known, [("b", LogicalType::Int64)]);
+        let refused = node_prop_order(&[row("a"), row("c")], SCHEMA).unwrap_err();
+        assert_eq!(refused, "no column is declared for property c");
     }
 }

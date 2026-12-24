@@ -20,11 +20,16 @@ See @CONTRIBUTING.md for the layer rules and coding standards.
 ```bash
 cargo test --lib                                    # unit tests
 cargo test --test graph_accuracy                    # accuracy gate
+cargo test --test suite iac_indexing::              # one integration file, by its name
 cargo run --release -p bench-end-result --bin bench_end_result -- --all   # note the -p
 ```
 
 The bench archives to `benches/runs/<ts>.md` (gitignored; force-add only a release manifest).
-Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuilds the server binary first and the `rust-self` corpus is pinned to a commit (`git_rev`), see `benches/README.md`.
+A new file in `tests/` is a module of `tests/suite.rs`, which refuses a file it does not
+declare: 130 programs that each linked the whole server took most of a build (ADR-0061).
+Only `graph_accuracy`, `artifact_bootstrap` and `repo_path_identity` stay programs of
+their own, because a command or a document names them.
+Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.75, and every such corpus measured whole. The `e2e` job runs it on the binary it built (ADR-0066). The runner rebuilds the server binary first and the `rust-self` corpus is pinned to a commit (`git_rev`), see `benches/README.md`.
 
 ## Gates that fail CI but not local runs
 
@@ -56,6 +61,21 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
     commit, binary built from source), and the download path is proved by
     `release.yml`'s `publish_verified_release` and by the next `install` run
     after the release.
+- **A run can be red because GitHub had no machine.** GitHub looks for a hosted macOS or
+  Windows machine for a quarter of an hour or more, then cancels the job, and the run
+  reads `failure` though nothing ran. `job-retry.yml` starts that job and the ones that
+  depend on it again, as soon as the run ends, on `main`, on a tag and on the head of an
+  open pull request. Do not start it by hand, and do not look for a cause in the change:
+  the annotation of the job says "The job was not acquired by Runner". A job that failed
+  on its machine is not started again, unless it depends on one that is: beside such a
+  failure the jobs without a machine start one at a time, since GitHub's one other request
+  starts every failed job. A job that runs whatever became of those it needs asks for them
+  before it does anything else: failed there and nowhere else, it failed for them, and keeps none of
+  them apart. `scripts/ci_job_retry.py` names these jobs and that step (`AGGREGATES`), and
+  a test derives the jobs from the workflows: a new one, or one with another name, goes in
+  that table, or in the test's list of the jobs that go on with work of their own. The
+  list of workflows it listens to must hold each one that asks for such a machine; a test
+  compares the two.
 - **A decision is proved before it is delivered.** The server reads its decisions from
   `src/decisions/*.tsv`, the CI from `scripts/decisions/*.tsv`, and each file is what a program
   of `rattle/` prints. To change a rule, change its specification, its code and its theorems
@@ -74,13 +94,16 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
   one, or is started by a workflow of the list goes on it. `scripts/tests/test_decision_surface.py`
   says which is missing, and which has no more reason to be there.
 - `JUDGES` in `scripts/ci_judges.py` lists what judges pull requests: the workflows that test, prove,
-  review and merge, their scripts and tables, and this file. The resolver never merges a change of
+  review and merge, their scripts and tables, and this file. The resolver merges no change of
   one: it holds the merge, and the owner reads the change and merges it by hand (ADR-0062, point 22).
+  Only the update of a pinned action to a later version passes, once GitHub gives its commit (ADR-0063).
   Say so in the body of such a pull request. `scripts/tests/test_ci_judges.py` says which file is
   missing on that list.
 - The step that builds and runs programs of a pull request has no token and writes nothing that
   another step reads. A test refuses one that gets either
   (`scripts/tests/test_rattle_workflows.py`).
+- Only `build-cache.yml` writes the build caches, on a schedule of `main`. A `cache/save` step in
+  another workflow writes an entry that no pull request can read (ADR-0061).
 - CI catches blast radius that local gates miss — activating a resolver path can break a cross-repo defense test. Watch the run, don't assume.
 
 ## Etiquette
@@ -88,7 +111,7 @@ Exit 0 requires aggregate ≥0.85 and every language ≥0.75. The runner rebuild
 Conventional commits, staged file-by-file, never `git add -A`. One PR per concern. A pull
 request merges when CI is green and the review's last verdict on its head is an approve;
 the owner does not gate merges by hand. One kind is theirs: a change of a file that judges pull
-requests (`scripts/ci_judges.py`, ADR-0062, point 22). The resolver holds it, says which file, and
+requests (`scripts/ci_judges.py`, ADR-0062, point 22), but for a later version of an action (ADR-0063). The resolver holds it, says which file, and
 the owner reads it and merges it. CI is the authority: it exists to catch regressions and enforce the
 engineering standards.
 
@@ -110,26 +133,32 @@ apply. It never widens what a prompt allows.
    differ: a Dependabot update the resolver classes as low risk (one commit signed by GitHub,
    minor or patch only, dependency manifests and lock files only, nothing under `.github/`)
    merges on green required checks without a review, and a title that contains "do not merge"
-   is never merged. A pull request that changes what judges pull requests waits for the owner,
-   who merges it by hand (ADR-0062, point 22). That is the merge chain and both reviews with
-   every file they load, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` in any
-   folder, the documents they name (this file, `CONTRIBUTING.md`, `SECURITY.md`,
-   `docs/ASSURANCE-CASE.md`, `docs/security.md`, `benches/README.md`) and the keys
-   `low_risk_files` and `docs_paths` of `ci.json`; `scripts/ci_judges.py` has the list. No
-   agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
-   once for each pull request, it reads the diff and posts its findings as
-   `github-actions[bot]`, which the resolver never reads. Treat a finding as a
-   report to verify; it holds no merge.
-2. **Three reviews per pull request.** The budget counts the review runs of the pull request
-   whose every part ran the model, so a push to an open pull request spends one. The same
-   head is not reviewed twice. The `claude-rereview` label grants one more review, of the
-   same head too; it is the owner's to set, and the next push or a re-run uses it. A later
-   review reads what the last one has not read of each file, and answers for the Blockers the
-   reviews before left open. When the result of an earlier review cannot be read, the review blocks, names
-   that run and says what to do. Push once
-   per verdict, with every blocker of that verdict fixed, and never while a `PR Review`
-   run is in progress on the pull request: the review would land on a commit that is no
-   longer the head.
+   is never merged. A review thread that a person with a role on the repository opened and
+   nobody resolved holds the merge of any pull request. Resolve a thread only when its finding
+   is settled, right after the push that settles it: GitHub starts nothing when a thread is
+   resolved, so without a push run the last `Pipeline after merge` of the head again. A pull
+   request that changes what judges pull requests waits for the owner, who merges it by hand
+   (ADR-0062, point 22). That is the merge chain and both reviews with every file they load,
+   `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` in any folder, the documents they
+   name (this file, `CONTRIBUTING.md`, `SECURITY.md`, `docs/ASSURANCE-CASE.md`,
+   `docs/security.md`, `benches/README.md`) and the keys `low_risk_files` and `docs_paths` of
+   `ci.json`; `scripts/ci_judges.py` has the list. An update of the pinned actions does not
+   wait for the owner when each line that differs in these files pins the same action to the
+   commit that GitHub gives for a later version (ADR-0063). Write a pin with its exact version,
+   `uses: owner/name@<commit> # v1.2.3`, never `# v1`. No agent merges by hand or enables
+   auto-merge. The `Claude security review` is advisory: once for each pull request, it reads
+   the diff and posts its findings as `github-actions[bot]`, which the resolver never reads.
+   Treat a finding as a report to verify; it holds no merge.
+2. **Three reviews per pull request,** but for Dependabot's, which no number bounds since it
+   answers no review (ADR-0063). The budget counts the review runs of the pull request whose
+   every part ran the model, so a push to an open pull request spends one. The same head is
+   not reviewed twice. The `claude-rereview` label grants one more review, of the same head
+   too; it is the owner's to set, and the next push or a re-run uses it. A later review reads
+   what the last one has not read of each file, and answers for the Blockers the reviews
+   before left open. When the result of an earlier review cannot be read, the review blocks,
+   names that run and says what to do. Push once per verdict, with every blocker of that
+   verdict fixed, and never while a `PR Review` run is in progress on the pull request: the
+   review would land on a commit that is no longer the head.
 3. **After the third review the pull request is not reviewed again.** What the last
    review accepted merges; what it did not goes to a refinement pull request on a new
    branch, which has a budget of its own. When the head never got an approve, the same
@@ -163,7 +192,8 @@ apply. It never widens what a prompt allows.
    `ci/budget-counts-contract-reviews`, anything labelled `hold` or `do-not-merge`, a draft.
 8. **The work is verified before the pull request exists** (Cortex ADR-1132). Before
    opening a pull request, and before each push to one, run the `unit` and `regression`
-   commands of `ci.json` on a clean copy of the commit, a worktree under
+   commands of `ci.json` (`bash scripts/ci_unit.sh` compiles once and runs every test on
+   this machine; the hosted Pipeline divides the same tests between runners) on a clean copy of the commit, a worktree under
    `.claude/worktrees/` (a `git archive` is not one here: tests of the `regression`
    command call git), plus what the change needs beyond them, and put each command with
    its passed, failed and skipped counts in the pull request body. A change of `rattle/`, of a

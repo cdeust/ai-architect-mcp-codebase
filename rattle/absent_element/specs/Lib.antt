@@ -1,0 +1,50 @@
+-- What the refusal of a read of a graph is to the server.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.absent_element.types use Absence, Failed, OlderGraph, Refusal
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- The graph is older than the element if this release has it and the first one did not. Then the element holds
+-- nothing. Any other refusal is a failure: read as "nothing", it would be an answer about a graph that was not read.
+abbrev pub absence : Refusal → Absence
+absence it =
+    cond it.names_element
+      (cond it.declared
+        (cond it.in_first_release Failed (cond it.readable_without OlderGraph Failed))
+        Failed)
+      Failed
+
+-- ---- The table
+
+abbrev pub absence_name : Absence → List ℕ
+absence_name OlderGraph = ascii "older_graph"
+absence_name Failed = ascii "error"
+
+abbrev pub absence_cells : Refusal → List Bool
+absence_cells it = [ it.names_element, it.declared, it.in_first_release, it.readable_without ]
+
+abbrev pub absence_of : (cells : List Bool) → Refusal
+absence_of cells = record {
+  names_element = get_or cells 0 false;
+  declared = get_or cells 1 false;
+  in_first_release = get_or cells 2 false;
+  readable_without = get_or cells 3 false;
+}
+
+abbrev pub absence_answer : (cells : List Bool) → List ℕ
+absence_answer cells = absence_name (absence (absence_of cells))
+
+abbrev pub absence_section : Section
+absence_section = record {
+  name = [];
+  title = ascii "names_element\tdeclared\tin_first_release\treadable_without\tabsence";
+  columns = 4;
+  answer = absence_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ absence_section ]

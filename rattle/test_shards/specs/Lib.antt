@@ -1,0 +1,199 @@
+-- What the check of the shares says.
+
+from Prim.Native.Nat use suc, ◌+◌
+from native.Bool use eqb, ltb
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.test_shards.types use
+    Complete, Evidence, InPlace, LeftOut, LogMissing, Logs, Misplaced, NoShard, Outcome, Overfull,
+    Place, Results, Short, SomeMisplaced, Standing, TooManyShards, Whole
+from Rattle.row_rules.specs use count, each, is_over
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub placed : Place → Standing
+placed it = cond it.listed (cond it.placed_before Misplaced InPlace) Misplaced
+
+abbrev pub shares : Evidence → Outcome
+shares it =
+    cond it.no_shard NoShard (cond it.too_many_shards TooManyShards
+      (cond it.some_misplaced SomeMisplaced (cond it.left_out LeftOut
+        (cond it.room_for_another (cond it.some_overfull Overfull Whole) Whole))))
+
+abbrev pub logs : Logs → Results
+logs it = cond it.one_each (cond it.some_short Short Complete) LogMissing
+
+-- ---- The whole check, for any number of tests and of machines
+
+abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
+finds rule rows = is_over 0 (each rule rows)
+
+abbrev pub not : Bool → Bool
+not a = cond a false true
+
+-- A test of a share. The number of a test stands for its program and its name.
+pub record Placed : Type 0 where
+  pub test : ℕ
+  pub shard : ℕ
+
+abbrev pub is_placed : (test : ℕ) → Placed → Bool
+is_placed test it = eqb it.test test
+
+abbrev pub is_in : (shard : ℕ) → Placed → Bool
+is_in shard it = eqb it.shard shard
+
+abbrev pub place_of : (listed : List ℕ) (earlier : List Placed) → Placed → Place
+place_of listed earlier it = record {
+  listed = finds (eqb it.test) listed;
+  placed_before = finds (is_placed it.test) earlier;
+}
+
+-- What the loop asks for each test of the shares, once it has read those before it.
+abbrev pub places : (listed : List ℕ) (earlier : List Placed) → List Placed → List Place
+places listed earlier [] = []
+places listed earlier (it ∷ later) = place_of listed earlier it ∷ places listed (it ∷ earlier) later
+
+abbrev pub is_misplaced : Place → Bool
+is_misplaced it = elim (placed it) [ InPlace ↦ false | Misplaced ↦ true ]
+
+-- How many tests a share has.
+abbrev pub size : (shard : ℕ) → List Placed → ℕ
+size shard tests = count (each (is_in shard) tests)
+
+pub record Division : Type 0 where
+  -- The tests of the workspace.
+  pub listed : List ℕ
+  pub shards : List ℕ
+  -- How many jobs one matrix starts at most, and how many tests a machine is to run.
+  pub most : ℕ
+  pub usual : ℕ
+  -- The tests of the first share, then those of the second, and so on.
+  pub tests : List Placed
+
+abbrev pub evidence_of : Division → Evidence
+evidence_of it = record {
+  no_shard = eqb (length it.shards) 0;
+  too_many_shards = ltb it.most (length it.shards);
+  some_misplaced = finds is_misplaced (places it.listed [] it.tests);
+  left_out = finds (λ test. not (finds (is_placed test) it.tests)) it.listed;
+  room_for_another = ltb (length it.shards) it.most;
+  some_overfull = finds (λ shard. ltb it.usual (size shard it.tests)) it.shards;
+}
+
+abbrev pub outcome : Division → Outcome
+outcome it = shares (evidence_of it)
+
+-- How many times a test is in the shares.
+abbrev pub times : (test : ℕ) → List Placed → ℕ
+times _ [] = 0
+times test (it ∷ later) = cond (is_placed test it) (suc (times test later)) (times test later)
+
+-- ---- The results
+
+-- A log, beside the number of tests of its share.
+pub record Log : Type 0 where
+  pub share : ℕ
+  pub results : ℕ
+
+abbrev pub is_short : Log → Bool
+is_short it = not (eqb it.results it.share)
+
+abbrev pub shared : List Log → ℕ
+shared [] = 0
+shared (it ∷ later) = it.share + shared later
+
+abbrev pub accounted : List Log → ℕ
+accounted [] = 0
+accounted (it ∷ later) = it.results + accounted later
+
+-- ---- The table
+
+abbrev pub standing_name : Standing → List ℕ
+standing_name InPlace = ascii "in_place"
+standing_name Misplaced = ascii "misplaced"
+
+abbrev pub outcome_name : Outcome → List ℕ
+outcome_name NoShard = ascii "no_shard"
+outcome_name TooManyShards = ascii "too_many_shards"
+outcome_name SomeMisplaced = ascii "some_misplaced"
+outcome_name LeftOut = ascii "left_out"
+outcome_name Overfull = ascii "overfull"
+outcome_name Whole = ascii "whole"
+
+abbrev pub results_name : Results → List ℕ
+results_name LogMissing = ascii "log_missing"
+results_name Short = ascii "short"
+results_name Complete = ascii "complete"
+
+abbrev pub placed_cells : Place → List Bool
+placed_cells it = [ it.listed, it.placed_before ]
+
+abbrev pub placed_of : (cells : List Bool) → Place
+placed_of cells = record {
+  listed = get_or cells 0 false;
+  placed_before = get_or cells 1 false;
+}
+
+abbrev pub placed_answer : (cells : List Bool) → List ℕ
+placed_answer cells = standing_name (placed (placed_of cells))
+
+abbrev pub placed_section : Section
+placed_section = record {
+  name = ascii "placed\t";
+  title = ascii "listed\tplaced_before\tanswer";
+  columns = 2;
+  answer = placed_answer;
+}
+
+abbrev pub shares_cells : Evidence → List Bool
+shares_cells it =
+    [ it.no_shard, it.too_many_shards, it.some_misplaced, it.left_out, it.room_for_another,
+      it.some_overfull ]
+
+abbrev pub shares_of : (cells : List Bool) → Evidence
+shares_of cells = record {
+  no_shard = get_or cells 0 false;
+  too_many_shards = get_or cells 1 false;
+  some_misplaced = get_or cells 2 false;
+  left_out = get_or cells 3 false;
+  room_for_another = get_or cells 4 false;
+  some_overfull = get_or cells 5 false;
+}
+
+abbrev pub shares_answer : (cells : List Bool) → List ℕ
+shares_answer cells = outcome_name (shares (shares_of cells))
+
+abbrev pub shares_section : Section
+shares_section = record {
+  name = ascii "shares\t";
+  title = ascii "no_shard\ttoo_many_shards\tsome_misplaced\tleft_out\troom_for_another\tsome_overfull\tanswer";
+  columns = 6;
+  answer = shares_answer;
+}
+
+abbrev pub logs_cells : Logs → List Bool
+logs_cells it = [ it.one_each, it.some_short ]
+
+abbrev pub logs_of : (cells : List Bool) → Logs
+logs_of cells = record {
+  one_each = get_or cells 0 false;
+  some_short = get_or cells 1 false;
+}
+
+abbrev pub logs_answer : (cells : List Bool) → List ℕ
+logs_answer cells = results_name (logs (logs_of cells))
+
+abbrev pub logs_section : Section
+logs_section = record {
+  name = ascii "logs\t";
+  title = ascii "one_each\tsome_short\tanswer";
+  columns = 2;
+  answer = logs_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ placed_section, shares_section, logs_section ]

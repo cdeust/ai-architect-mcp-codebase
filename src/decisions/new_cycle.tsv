@@ -1,0 +1,143 @@
+edge	same_component	goes_down	direction
+edge	0	0	wrong
+edge	0	1	down
+edge	1	0	within
+edge	1	1	within
+node	is_root	has_edge_in	same_component_in	nearer_in	has_edge_out	same_component_out	nearer_out	link
+node	0	0	0	0	0	0	0	loose
+node	0	0	0	0	0	0	1	loose
+node	0	0	0	0	0	1	0	loose
+node	0	0	0	0	0	1	1	loose
+node	0	0	0	0	1	0	0	loose
+node	0	0	0	0	1	0	1	loose
+node	0	0	0	0	1	1	0	loose
+node	0	0	0	0	1	1	1	loose
+node	0	0	0	1	0	0	0	loose
+node	0	0	0	1	0	0	1	loose
+node	0	0	0	1	0	1	0	loose
+node	0	0	0	1	0	1	1	loose
+node	0	0	0	1	1	0	0	loose
+node	0	0	0	1	1	0	1	loose
+node	0	0	0	1	1	1	0	loose
+node	0	0	0	1	1	1	1	loose
+node	0	0	1	0	0	0	0	loose
+node	0	0	1	0	0	0	1	loose
+node	0	0	1	0	0	1	0	loose
+node	0	0	1	0	0	1	1	loose
+node	0	0	1	0	1	0	0	loose
+node	0	0	1	0	1	0	1	loose
+node	0	0	1	0	1	1	0	loose
+node	0	0	1	0	1	1	1	loose
+node	0	0	1	1	0	0	0	loose
+node	0	0	1	1	0	0	1	loose
+node	0	0	1	1	0	1	0	loose
+node	0	0	1	1	0	1	1	loose
+node	0	0	1	1	1	0	0	loose
+node	0	0	1	1	1	0	1	loose
+node	0	0	1	1	1	1	0	loose
+node	0	0	1	1	1	1	1	loose
+node	0	1	0	0	0	0	0	loose
+node	0	1	0	0	0	0	1	loose
+node	0	1	0	0	0	1	0	loose
+node	0	1	0	0	0	1	1	loose
+node	0	1	0	0	1	0	0	loose
+node	0	1	0	0	1	0	1	loose
+node	0	1	0	0	1	1	0	loose
+node	0	1	0	0	1	1	1	loose
+node	0	1	0	1	0	0	0	loose
+node	0	1	0	1	0	0	1	loose
+node	0	1	0	1	0	1	0	loose
+node	0	1	0	1	0	1	1	loose
+node	0	1	0	1	1	0	0	loose
+node	0	1	0	1	1	0	1	loose
+node	0	1	0	1	1	1	0	loose
+node	0	1	0	1	1	1	1	loose
+node	0	1	1	0	0	0	0	loose
+node	0	1	1	0	0	0	1	loose
+node	0	1	1	0	0	1	0	loose
+node	0	1	1	0	0	1	1	loose
+node	0	1	1	0	1	0	0	loose
+node	0	1	1	0	1	0	1	loose
+node	0	1	1	0	1	1	0	loose
+node	0	1	1	0	1	1	1	loose
+node	0	1	1	1	0	0	0	loose
+node	0	1	1	1	0	0	1	loose
+node	0	1	1	1	0	1	0	loose
+node	0	1	1	1	0	1	1	loose
+node	0	1	1	1	1	0	0	loose
+node	0	1	1	1	1	0	1	loose
+node	0	1	1	1	1	1	0	loose
+node	0	1	1	1	1	1	1	joined
+node	1	0	0	0	0	0	0	joined
+node	1	0	0	0	0	0	1	joined
+node	1	0	0	0	0	1	0	joined
+node	1	0	0	0	0	1	1	joined
+node	1	0	0	0	1	0	0	joined
+node	1	0	0	0	1	0	1	joined
+node	1	0	0	0	1	1	0	joined
+node	1	0	0	0	1	1	1	joined
+node	1	0	0	1	0	0	0	joined
+node	1	0	0	1	0	0	1	joined
+node	1	0	0	1	0	1	0	joined
+node	1	0	0	1	0	1	1	joined
+node	1	0	0	1	1	0	0	joined
+node	1	0	0	1	1	0	1	joined
+node	1	0	0	1	1	1	0	joined
+node	1	0	0	1	1	1	1	joined
+node	1	0	1	0	0	0	0	joined
+node	1	0	1	0	0	0	1	joined
+node	1	0	1	0	0	1	0	joined
+node	1	0	1	0	0	1	1	joined
+node	1	0	1	0	1	0	0	joined
+node	1	0	1	0	1	0	1	joined
+node	1	0	1	0	1	1	0	joined
+node	1	0	1	0	1	1	1	joined
+node	1	0	1	1	0	0	0	joined
+node	1	0	1	1	0	0	1	joined
+node	1	0	1	1	0	1	0	joined
+node	1	0	1	1	0	1	1	joined
+node	1	0	1	1	1	0	0	joined
+node	1	0	1	1	1	0	1	joined
+node	1	0	1	1	1	1	0	joined
+node	1	0	1	1	1	1	1	joined
+node	1	1	0	0	0	0	0	joined
+node	1	1	0	0	0	0	1	joined
+node	1	1	0	0	0	1	0	joined
+node	1	1	0	0	0	1	1	joined
+node	1	1	0	0	1	0	0	joined
+node	1	1	0	0	1	0	1	joined
+node	1	1	0	0	1	1	0	joined
+node	1	1	0	0	1	1	1	joined
+node	1	1	0	1	0	0	0	joined
+node	1	1	0	1	0	0	1	joined
+node	1	1	0	1	0	1	0	joined
+node	1	1	0	1	0	1	1	joined
+node	1	1	0	1	1	0	0	joined
+node	1	1	0	1	1	0	1	joined
+node	1	1	0	1	1	1	0	joined
+node	1	1	0	1	1	1	1	joined
+node	1	1	1	0	0	0	0	joined
+node	1	1	1	0	0	0	1	joined
+node	1	1	1	0	0	1	0	joined
+node	1	1	1	0	0	1	1	joined
+node	1	1	1	0	1	0	0	joined
+node	1	1	1	0	1	0	1	joined
+node	1	1	1	0	1	1	0	joined
+node	1	1	1	0	1	1	1	joined
+node	1	1	1	1	0	0	0	joined
+node	1	1	1	1	0	0	1	joined
+node	1	1	1	1	0	1	0	joined
+node	1	1	1	1	0	1	1	joined
+node	1	1	1	1	1	0	0	joined
+node	1	1	1	1	1	0	1	joined
+node	1	1	1	1	1	1	0	joined
+node	1	1	1	1	1	1	1	joined
+cycle	several_nodes	self_edge	known_before	cycle
+cycle	0	0	0	open
+cycle	0	0	1	open
+cycle	0	1	0	self_edge
+cycle	0	1	1	self_edge
+cycle	1	0	0	new
+cycle	1	0	1	known
+cycle	1	1	0	new
+cycle	1	1	1	known

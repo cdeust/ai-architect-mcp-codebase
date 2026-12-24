@@ -1,0 +1,151 @@
+//! Which change of what judges pull requests is the update of an action that they run, and nothing else, decided for
+//! every combination of what a script finds.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to, for any number of
+//! differences: they are updates alone exactly when each one moves the pin of an action to the commit that GitHub gives for
+//! a later version of the same action. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/action_update.tsv` is that output, and `scripts/ci_action_pins.py` reads each decision from there
+//! (docs/adr/ADR-0063-an-update-of-the-pinned-actions-merges-on-its-review.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{DifferenceTable, DifferencesTable, PinTable};
+
+/// The version that a pin names, beside the commit that it runs.
+#[derive(Clone, Copy)]
+pub enum Pin {
+    /// GitHub names no commit for it.
+    Unknown,
+    Same,
+    Different,
+}
+
+/// What a difference that a merge makes in what judges pull requests is.
+#[derive(Clone, Copy)]
+pub enum Change {
+    /// An action that was pinned before is pinned to a later version of itself.
+    Update,
+    /// Anything else.
+    Rewrite,
+}
+
+/// What all the differences together are.
+#[derive(Clone, Copy)]
+pub enum Differences {
+    /// Updates of actions, or nothing at all.
+    UpdatesAlone,
+    Rewritten,
+}
+
+/// What GitHub says of the version that a pin names.
+#[derive(Clone, Copy)]
+pub struct Reference {
+    /// It names a commit for it.
+    answered: bool,
+    /// That is the commit of the pin.
+    same_commit: bool,
+}
+
+#[total]
+pub fn pin(it: Reference) -> Pin
+    ensures { result ≡ specs.pin it }
+{
+    if !it.answered {
+        return Pin::Unknown;
+    }
+    if it.same_commit { Pin::Same } else { Pin::Different }
+}
+
+/// One difference between a file that judges pull requests on main and in the merge. A line of one stands beside the
+/// line of the same number of the other. A file that only one of them has, another mode, another number of lines: each
+/// is a difference where nothing is pinned.
+#[derive(Clone, Copy)]
+pub struct Difference {
+    /// Both lines pin an action, and are the same but for the action, the commit and the version.
+    pins: bool,
+    /// The action is the same.
+    same_action: bool,
+    /// The version is a later one.
+    later: bool,
+    /// The commit is the one of that version (`Pin::Same`).
+    of_the_version: bool,
+}
+
+#[total]
+pub fn difference(it: Difference) -> Change
+    ensures { result ≡ specs.difference it }
+{
+    if it.pins && it.same_action && it.later && it.of_the_version {
+        Change::Update
+    } else {
+        Change::Rewrite
+    }
+}
+
+/// What was found among all the differences.
+#[derive(Clone, Copy)]
+pub struct Together {
+    /// One of them is a `Rewrite`.
+    some_rewrite: bool,
+}
+
+#[total]
+pub fn differences(it: Together) -> Differences
+    ensures { result ≡ specs.differences it }
+{
+    if it.some_rewrite { Differences::Rewritten } else { Differences::UpdatesAlone }
+}
+
+#[total]
+fn pin_name(it: Pin) -> &'static str
+    ensures { result.now ≡ specs.pin_name it }
+{
+    match it {
+        Pin::Unknown => "unknown",
+        Pin::Same => "same",
+        Pin::Different => "different",
+    }
+}
+
+#[total]
+fn change_name(it: Change) -> &'static str
+    ensures { result.now ≡ specs.change_name it }
+{
+    match it {
+        Change::Update => "update",
+        Change::Rewrite => "rewrite",
+    }
+}
+
+#[total]
+fn differences_name(it: Differences) -> &'static str
+    ensures { result.now ≡ specs.differences_name it }
+{
+    match it {
+        Differences::UpdatesAlone => "updates_alone",
+        Differences::Rewritten => "rewritten",
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<PinTable>(&mut text);
+    push_table::<DifferenceTable>(&mut text);
+    push_table::<DifferencesTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

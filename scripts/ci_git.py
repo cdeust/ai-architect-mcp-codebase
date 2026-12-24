@@ -11,7 +11,7 @@ import base64
 import os
 import subprocess
 
-from ci_github import CALL_SECONDS, PostMergeError
+from ci_github import CALL_SECONDS, Unanswered
 
 
 # source: https://git-scm.com/docs/git-diff-tree. A file that moves differs at both places.
@@ -23,9 +23,8 @@ def paths_in(answer):
     return [name.decode("utf-8", errors="surrogateescape") for name in answer.split(b"\0")[:-1]]
 
 
-class GitFailed(PostMergeError):
-    """Git did not answer. It says nothing of the pull request, so the run ends in red, as it does when a call of the
-    REST API fails, and somebody runs it again."""
+class GitFailed(Unanswered):
+    """Git did not answer."""
 
 
 class Git:
@@ -97,7 +96,13 @@ class Git:
         blob = self.run("ls-tree", "-z", "--object-only", tree, "--", path).stdout.decode().rstrip("\0")
         return self.run("cat-file", "blob", blob).stdout if blob else None
 
-    def in_main(self, commit):
-        """Whether main as it is now has this commit in its history.
-        source: https://git-scm.com/docs/git-merge-base, `--is-ancestor`"""
-        return self.run("merge-base", "--is-ancestor", commit, self.TIP, ends=(0, 1)).returncode == 0
+    def is_plain(self, tree, path):
+        """Whether a commit or a tree has a file there that is neither a program, nor a link, nor another repository.
+        source: https://git-scm.com/docs/git-ls-tree#_output_format; git's object model, the mode 100644"""
+        return self.run("ls-tree", "-z", tree, "--", path).stdout.startswith(b"100644 blob ")
+
+    def main_was_at(self, commit):
+        """Whether main was ever at this commit: its last one, the first parent of that one, and so on. What a merge
+        brought is behind the other parents: it is in the history of main, which was never at it.
+        source: https://git-scm.com/docs/git-rev-list, `--first-parent`"""
+        return commit in self.run("rev-list", "--first-parent", self.TIP).stdout.decode().split()

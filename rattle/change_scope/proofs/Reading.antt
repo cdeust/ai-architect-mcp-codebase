@@ -1,0 +1,26 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.change_scope.specs use scope, scope_cells, scope_name, scope_of, scope_section, table
+from Rattle.change_scope.types use
+    ByDiff, ByRefs, Incomplete, OneRefMissing, Scope, Selectors, TwoSelectors
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+scope_name_fits : (it : Scope) → is_in_line (scope_name it) ≡ true
+scope_name_fits ByDiff = refl
+scope_name_fits ByRefs = refl
+scope_name_fits Incomplete = refl
+scope_name_fits OneRefMissing = refl
+scope_name_fits TwoSelectors = refl
+
+scope_fits : Fits scope_section
+scope_fits = (refl, refl, refl, λ (cells : List Bool). scope_name_fits (scope (scope_of cells)))
+
+pub reads_scope : (it : Selectors)
+    → read scope_section.name (scope_cells it) table ≡ some (scope_name (scope it))
+reads_scope it =
+    reads_back [] scope_section [] (scope_cells it) tt scope_fits refl

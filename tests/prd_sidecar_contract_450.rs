@@ -158,3 +158,44 @@ fn no_file_a_missing_path_and_invalid_json_are_the_regex_fallback() {
         assert_eq!(report.validation_status, "warning");
     }
 }
+
+/// The fallback read the first 64 tokens of the PRD. A name after them was neither checked nor said to be left out.
+#[test]
+fn a_thousand_names_of_a_prd_are_all_checked() {
+    let root = tempfile::tempdir().unwrap();
+    let store = fixture(root.path());
+    let names: String = (0..1_000)
+        .map(|i| format!("Uses `Missing{i}`.\n"))
+        .collect();
+    let prd = write_prd(root.path(), &format!("{names}Then `handle_request`."));
+    let report = prd_validator::validate_prd(&store, &prd, None).expect("validate");
+    assert_eq!(report.affected_symbol_count, 1_001);
+    assert_eq!(report.summary.absent_symbols, 1_000);
+
+    let claim = |name: String| json!({"qualified_name": format!("src/server.rs::{name}"), "change_kind": "modify"});
+    let names = (0..1_000).map(|i| format!("Missing{i}"));
+    let claims: Vec<Value> = names.chain(["handle_request".into()]).map(claim).collect();
+    let sidecar = write_sidecar(root.path(), &json!({"affected_symbols": claims}));
+    let report = prd_validator::validate_prd(&store, &prd, Some(&sidecar)).expect("validate");
+    assert_eq!(report.summary.hallucinated_symbols, 1_000);
+    assert_eq!(report.summary.resolved_symbols, 1);
+}
+
+/// A sidecar over the bound was read as an absent one, and the PRD was checked without its contract.
+#[test]
+fn a_sidecar_too_large_to_read_is_refused_by_name() {
+    let root = tempfile::tempdir().unwrap();
+    let store = fixture(root.path());
+    let prd = write_prd(root.path(), "Uses `handle_request`.");
+    let sidecar = root.path().join("sidecar.json");
+    let file = fs::File::create(&sidecar).unwrap();
+    file.set_len(ai_architect_mcp::input_document::MAX_BYTES + 1)
+        .unwrap();
+    let refused = prd_validator::validate_prd(&store, &prd, Some(&sidecar)).err();
+    let refused = refused.expect("refused");
+    assert!(
+        refused.starts_with("affected_symbols_read_failed: "),
+        "{refused}"
+    );
+    assert!(refused.contains("33554432 bytes"), "{refused}");
+}

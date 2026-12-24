@@ -22,13 +22,14 @@ class DecisionTests(unittest.TestCase):
         return rows
 
     def test_the_model_is_called_only_for_a_pull_request_with_budget_whose_head_is_new_or_asked_again(self):
-        for facts, said in self.table("admission", 16):
-            called = facts["pull_found"] and facts["budget_left"] and (facts["asked_again"] or not facts["head_reviewed"])
+        for facts, said in self.table("admission", 32):
+            new = not facts["merges_unread"] and not facts["head_reviewed"]
+            called = facts["pull_found"] and facts["budget_left"] and (facts["asked_again"] or new)
             with self.subTest(**facts):
                 self.assertEqual(said == self.ns.REVIEW, called)
         self.assertEqual(
-            {said for _, said in self.table("admission", 16)},
-            {"review", "no pull request", "budget spent", "head reviewed"},
+            {said for _, said in self.table("admission", 32)},
+            {"review", "no pull request", "merges unread", "budget spent", "head reviewed"},
         )
 
     def test_a_result_is_open_or_lost_until_another_review_answers_for_it(self):

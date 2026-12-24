@@ -10,9 +10,7 @@ use std::path::Path;
 use crate::handler_util::*;
 use crate::history_handlers::*;
 use crate::indexer;
-pub(crate) use crate::indexing_handlers_coverage::{
-    coverage_summary, coverage_summary_for_graph, query_missed_response,
-};
+pub(crate) use crate::indexing_handlers_coverage::{coverage_summary, coverage_summary_for_graph};
 use crate::query_handlers::*;
 
 // ---------------------------------------------------------------------------
@@ -334,7 +332,7 @@ fn full_index_response(
 /// Max example files listed per coverage kind in a tool response. The counts are
 /// always exact; the example lists are capped so a repo with thousands of
 /// parse-incomplete files cannot blow the MCP tool-result budget. The full lists
-/// live in the `index_coverage.json` sidecar and are queryable via index_status.
+/// live in the `index_coverage.json` sidecar and `query_graph(graph="missed")` pages through them.
 // source: DeusData/codebase-memory-mcp mcp.c — coverage responses carry "counts
 // plus a FEW EXAMPLES only", the complete lists queryable separately.
 pub(crate) const COVERAGE_LIST_CAP: usize = 50;
@@ -403,9 +401,9 @@ pub(crate) fn do_index_status(arguments: &Value) -> Result<Value, String> {
         .graph_counts()
         .map_err(|e| format!("counts unavailable for {graph_str}: {e}"))?;
     let mut coverage = coverage_summary_for_graph(graph_path);
-    let twins = crate::indexing_handlers_coverage::cfg_twin_status(&store);
-    if let (Some((_, items)), Some(gated)) = (&twins, coverage.get_mut("feature_gated")) {
-        gated["items"] = items.clone();
+    let (twins, items) = crate::indexing_handlers_coverage::cfg_twin_status(&store)?;
+    if let Some(gated) = coverage.get_mut("feature_gated") {
+        gated["items"] = items;
     }
     Ok(json!({
         "stage": 3,
@@ -416,8 +414,8 @@ pub(crate) fn do_index_status(arguments: &Value) -> Result<Value, String> {
         "edge_count": counts.edges,
         "call_site_target_count": counts.call_site_targets,
         "coverage": coverage,
-        "cfg_twins": twins.map(|(t, _)| t),
-        "unresolved_call_sites": crate::indexing_handlers_coverage::unresolved_call_sites(&store),
+        "cfg_twins": twins,
+        "unresolved_call_sites": crate::indexing_handlers_coverage::unresolved_call_sites(&store)?,
     }))
 }
 

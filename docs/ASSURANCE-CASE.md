@@ -34,7 +34,7 @@ Three properties shape the whole threat model:
 
 | # | Boundary | What crosses it | Where it is mediated |
 |---|---|---|---|
-| B1 | Agent host → server | JSON-RPC tool arguments: paths, ids, Cypher-ish queries, qualified names | `validate_safe_id` and `require_absolute` in `src/main.rs`; per-tool required-field checks |
+| B1 | Agent host → server | JSON-RPC tool arguments: paths, ids, Cypher-ish queries, qualified names | `validate_safe_id` and `require_absolute` in `src/handler_util.rs`; per-tool required-field checks |
 | B2 | Indexed repository → parser | Arbitrary bytes in arbitrary files, any encoding, any size | tree-sitter parsers, size/parse bounds, coverage sidecar |
 | B3 | Parsed data → graph store | Symbol names and paths derived from untrusted files | `graph_store::cypher_str` (single escaping choke point) + prepared statements |
 | B4 | Server → response | Query results of unbounded natural size | `src/response_budget.rs` |
@@ -138,7 +138,7 @@ map to code.
   `require_absolute` rejects relative paths and any `..` component. Both reject
   by default and enumerate what is allowed, rather than filtering known-bad.
 - **Complete mediation.** Validation is at the boundary every tool call crosses
-  (the argument parse in `src/main.rs`), not at each call site, so a new tool
+  (the argument parse in `src/server.rs`), not at each call site, so a new tool
   cannot forget it.
 - **Economy of mechanism.** One escaping function, one size-config resolver,
   one response budget. Each is a single choke point with its own tests.

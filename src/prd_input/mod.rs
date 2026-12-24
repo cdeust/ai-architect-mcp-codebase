@@ -28,13 +28,17 @@
 
 mod artifact;
 pub mod matching;
+mod page;
+mod paths;
 mod references;
+mod resolution;
 
 use crate::graph_store::GraphStore;
 use crate::search;
 use artifact::{build_artifact, ArtifactInputs};
-use matching::MatchOutcome;
+pub use page::{for_page, page, ContextPage};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -45,8 +49,13 @@ use std::path::{Path, PathBuf};
 // grounding. Bumped to "1.2.0" by issue #18: prd_context now carries
 // `search_backend` ("hybrid" | "substring_fallback"), additive, reporting
 // whether the hybrid BM25/vector index was actually used for this run — no
-// field was removed or renamed either time.
-pub const PREPARER_VERSION: &str = "1.2.0";
+// field was removed or renamed either time. Bumped to "1.3.0": prd_context
+// carries `matched_paths` and `unresolved_references`, additive, so that each
+// explicit reference is either proven or named with its reason. Bumped to
+// "1.4.0" (ADR-0061): every reference is resolved whatever their number, so
+// the reasons `over_limit` and `too_many_references` are gone; `candidate_terms`
+// is added; the answer goes out in pages.
+pub const PREPARER_VERSION: &str = "1.4.0";
 
 // source: stage-4 brief — artifact filename (mirrors stage-1/2 conventions).
 pub const PRD_INPUT_FILE_NAME: &str = "stage-4.prd_input.json";
@@ -58,6 +67,7 @@ pub const PRD_INPUT_FILE_NAME: &str = "stage-4.prd_input.json";
 /// Outcome of a successful prepare_prd_input run. Drives the MCP receipt.
 pub struct PrdInputOutcome {
     pub artifact_path: PathBuf,
+    pub prepared_at: String,
     /// Count of trustworthy (verbatim/exact-name) matches — the same set
     /// written to `prd_context.matched_symbols`.
     pub matched_symbol_count: usize,
@@ -66,11 +76,9 @@ pub struct PrdInputOutcome {
     pub candidate_symbol_count: usize,
     pub impacted_community_count: usize,
     pub impacted_process_count: usize,
-    /// The grounding payload (matched_symbols / candidate_symbols /
-    /// impacted_communities / impacted_processes / graph_stats) returned
-    /// INLINE so MCP consumers (the PRD generator) get the grounding from
-    /// the tool response without a second file read. Same object that is
-    /// also persisted in the artifact.
+    /// The whole grounding payload (matched_symbols / candidate_symbols /
+    /// impacted_communities / impacted_processes / graph_stats), as the
+    /// artifact holds it. [`page`] cuts it to the size of an MCP answer.
     pub prd_context: Value,
 }
 
@@ -142,26 +150,19 @@ pub fn prepare(args: &PrdInputArgs, prepared_at: String) -> Result<PrdInputOutco
     let (out_dir, summary, verified) = resolve_mode(args, &prepared_at)?;
 
     let store = GraphStore::open_or_create(&args.graph_path)?;
-    let stats = collect_graph_stats(&store);
-    let (
-        MatchOutcome {
-            matched,
-            candidates,
-        },
-        search_backend,
-    ) = resolve_and_match(&store, args, &summary)?;
+    let stats = collect_graph_stats(&store)?;
+    let (found, search_backend) = resolve_and_match(&store, args, &summary)?;
     // Impacted communities/processes are derived ONLY from trustworthy
     // matches — folding in lexical-only candidates would leak the same
     // false-positive grounding into the impact-analysis fields (issue #14).
-    let impacted_communities = matching::dedup_keys(&matched, |s| s.community_id.clone());
-    let impacted_processes = matching::impacted_processes_from_symbols(&matched);
+    let impacted_communities = matching::dedup_keys(&found.matched, |s| s.community_id.clone());
+    let impacted_processes = matching::impacted_processes_from_symbols(&found.matched);
     let artifact = build_artifact(&ArtifactInputs {
         args,
         verified: &verified,
         summary: &summary,
         prepared_at: &prepared_at,
-        matched: &matched,
-        candidates: &candidates,
+        found: &found,
         impacted_communities: &impacted_communities,
         impacted_processes: &impacted_processes,
         stats: &stats,
@@ -176,8 +177,9 @@ pub fn prepare(args: &PrdInputArgs, prepared_at: String) -> Result<PrdInputOutco
     let prd_context = artifact.get("prd_context").cloned().unwrap_or(Value::Null);
     Ok(PrdInputOutcome {
         artifact_path,
-        matched_symbol_count: matched.len(),
-        candidate_symbol_count: candidates.len(),
+        prepared_at,
+        matched_symbol_count: found.matched.len(),
+        candidate_symbol_count: found.candidates.len(),
         impacted_community_count: impacted_communities.len(),
         impacted_process_count: impacted_processes.len(),
         prd_context,
@@ -219,7 +221,7 @@ fn resolve_and_match(
     store: &GraphStore,
     args: &PrdInputArgs,
     summary: &FindingSummary,
-) -> Result<(MatchOutcome, &'static str), String> {
+) -> Result<(matching::MatchOutcome, &'static str), String> {
     let (search_index_dir, search_backend) = resolve_search_backend(&args.graph_path);
     // A feature title is a truncated copy and can cut an identifier in half.
     let title = if args.feature_description.is_some() {
@@ -266,28 +268,24 @@ fn synth_summary_from_description(desc: &str) -> FindingSummary {
     }
 }
 
-/// Filesystem-safe, deterministic slug for a feature description.
+/// The length of a readable slug, well under the 255 bytes of a file name.
+/// source: getconf NAME_MAX on Linux and macOS, 255.
+const SLUG_CHARS: usize = 48;
+
+/// Filesystem-safe, deterministic slug for a feature description. Two texts never share one: a slug that says less
+/// than its text ends with the start of the text's SHA-256.
 fn slugify(text: &str) -> String {
-    let mut slug: String = text
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    while slug.contains("--") {
-        slug = slug.replace("--", "-");
+    let words = text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty());
+    let slug = words.collect::<Vec<_>>().join("-").to_ascii_lowercase();
+    if slug == text && slug.len() <= SLUG_CHARS {
+        return format!("feature-{slug}");
     }
-    let slug = slug.trim_matches('-');
-    let slug: String = slug.chars().take(48).collect();
-    if slug.is_empty() {
-        "feature".to_string()
-    } else {
-        format!("feature-{slug}")
-    }
+    let digest = Sha256::digest(text.as_bytes());
+    let digest: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let start: String = slug.chars().take(SLUG_CHARS).collect();
+    format!("feature-{}-{digest}", start.trim_matches('-')).replace("--", "-")
 }
 
 // ---------------------------------------------------------------------------
@@ -382,30 +380,14 @@ struct GraphStats {
     processes: u64,
 }
 
-fn collect_graph_stats(store: &GraphStore) -> GraphStats {
-    let nodes = store.node_count().unwrap_or(0);
-    let edges = store.edge_count().unwrap_or(0);
-    let communities = count_label(store, "Community");
-    let processes = count_label(store, "Process");
-    GraphStats {
-        nodes,
-        edges,
-        communities,
-        processes,
-    }
-}
-
-fn count_label(store: &GraphStore, label: &str) -> u64 {
-    let cypher = format!("MATCH (n:{label}) RETURN count(n)");
-    match store.execute_query(&cypher) {
-        Ok(qr) => qr
-            .rows
-            .first()
-            .and_then(|r| r.first())
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(0),
-        Err(_) => 0,
-    }
+fn collect_graph_stats(store: &GraphStore) -> Result<GraphStats, String> {
+    let totals = store.graph_counts()?;
+    Ok(GraphStats {
+        nodes: totals.nodes,
+        edges: totals.edges,
+        communities: store.count_label("Community")?,
+        processes: store.count_label("Process")?,
+    })
 }
 
 // ---------------------------------------------------------------------------

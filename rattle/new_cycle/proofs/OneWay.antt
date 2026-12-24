@@ -1,0 +1,46 @@
+-- If every edge of a graph passes, nodes that reach one another have the same component, in a graph of any size.
+--
+-- This is the check of a result in place of the proof of a program: McConnell, Mehlhorn, Näher and Schweitzer,
+-- "Certifying algorithms", Computer Science Review 5(2), 2011.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.new_cycle.specs use Certificate, Graph, Passes, Reaches, Walk, edge, ends
+from Rattle.new_cycle.types use Down, Ends, Within
+from native.Bool use eqb-eq-true_iff, ltb-eq-true_iff
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+edge_goes_down : (it : Ends)
+    → (edge it ≡ Within) ⊎ (edge it ≡ Down)
+    → (it.same_component ≡ true) ⊎ (it.goes_down ≡ true)
+edge_goes_down it passes = grind_qf
+
+mod _ (graph : Graph) (certificate : Certificate) (passes : Passes graph certificate) where
+  -- No walk leads to a component with a higher number,
+  no_walk_goes_up : (from : ℕ) (through : List ℕ) (to : ℕ)
+      → Walk graph from through to
+      → certificate.component to ≤ certificate.component from
+  no_walk_goes_up from [] to is = grind_qf
+  no_walk_goes_up from (next ∷ later) to (has, walk) =
+      one_edge
+        (edge_goes_down (ends certificate from next) (passes.0 from next has))
+        (no_walk_goes_up next later to walk) where
+    one_edge : ((ends certificate from next).same_component ≡ true)
+          ⊎ ((ends certificate from next).goes_down ≡ true)
+        → certificate.component to ≤ certificate.component next
+        → certificate.component to ≤ certificate.component from
+    one_edge (inl same) rest =
+        omega ((eqb-eq-true_iff (certificate.component from) (certificate.component next)).0 same)
+    one_edge (inr down) rest =
+        omega
+          ((ltb-eq-true_iff (certificate.component next) (certificate.component from)).0 down)
+
+  -- so that nodes that reach one another have the same.
+  pub mutual_is_one_component : (one other : ℕ)
+      → Reaches graph one other
+      → Reaches graph other one
+      → certificate.component one ≡ certificate.component other
+  mutual_is_one_component one other (there, walk) (back, return) =
+      omega (no_walk_goes_up one there other walk, no_walk_goes_up other back one return)

@@ -67,7 +67,7 @@ jobs:
           commit: ${{ inputs.commit }}
           previous: rattle-state-1
           save: rattle-state-2
-      - name: Require the finished compiler
+      - name: Check that the compiler is finished
         env:
           DONE: ${{ steps.leg.outputs.done }}
         run: test "$DONE" = true

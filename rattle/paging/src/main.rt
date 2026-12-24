@@ -1,0 +1,244 @@
+//! What a page of an answer holds, and whether another one follows.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over a list of any length and for any room: a page holds one entry at least, a page and what
+//! it leaves are the list in its order, and the pages read one after the other are the whole list,
+//! each entry once. `main` is proved to write `specs.table` and nothing else.
+//! `src/decisions/paging.tsv` is that output: `src/response_budget.rs`,
+//! `src/graph_store/result_rows.rs`, `src/query_handlers.rs` and `src/prd_handlers.rs` read each
+//! decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Where an entry goes.
+#[derive(Clone, Copy)]
+pub enum Room {
+    /// On this page.
+    Placed,
+    /// It begins the next page.
+    Later,
+}
+
+#[derive(Clone, Copy)]
+pub enum End {
+    /// Another page follows.
+    More,
+    Last,
+}
+
+/// Where a page of the prepared input comes from, or why there is none.
+#[derive(Clone, Copy)]
+pub enum Source {
+    /// The graph is read, and the whole input is kept for the pages after this one.
+    Prepare,
+    /// The input that the first page kept.
+    Kept,
+    Missing,
+    /// It comes from another graph.
+    OtherGraph,
+}
+
+/// The next entry of the list.
+#[derive(Clone, Copy)]
+pub struct Entry {
+    /// The page is empty so far.
+    is_first: bool,
+    /// The page has room for it.
+    fits: bool,
+}
+
+#[total]
+pub fn entry(it: Entry) -> Room
+    ensures { result ≡ specs.entry it }
+{
+    if it.is_first || it.fits { Room::Placed } else { Room::Later }
+}
+
+/// What is left after a page.
+#[derive(Clone, Copy)]
+pub struct Rest {
+    /// The list has an entry that no page so far holds.
+    some_left: bool,
+    /// The engine was asked for a number of rows, and has more.
+    engine_stopped: bool,
+}
+
+#[total]
+pub fn end(it: Rest) -> End
+    ensures { result ≡ specs.end it }
+{
+    if it.some_left || it.engine_stopped { End::More } else { End::Last }
+}
+
+/// A request for a page of the prepared input.
+#[derive(Clone, Copy)]
+pub struct Request {
+    /// It asks for the first page.
+    begins: bool,
+    /// An earlier call kept an input here, and it can be read.
+    some_kept: bool,
+    of_this_graph: bool,
+}
+
+#[total]
+pub fn source(it: Request) -> Source
+    ensures { result ≡ specs.source it }
+{
+    if it.begins {
+        return Source::Prepare;
+    }
+    if !it.some_kept {
+        return Source::Missing;
+    }
+    if it.of_this_graph { Source::Kept } else { Source::OtherGraph }
+}
+
+#[total]
+fn room_name(it: Room) -> &'static str
+    ensures { result.now ≡ specs.room_name it }
+{
+    match it {
+        Room::Placed => "placed",
+        Room::Later => "later",
+    }
+}
+
+#[total]
+fn end_name(it: End) -> &'static str
+    ensures { result.now ≡ specs.end_name it }
+{
+    match it {
+        End::More => "more",
+        End::Last => "last",
+    }
+}
+
+#[total]
+fn source_name(it: Source) -> &'static str
+    ensures { result.now ≡ specs.source_name it }
+{
+    match it {
+        Source::Prepare => "prepare",
+        Source::Kept => "kept",
+        Source::Missing => "missing",
+        Source::OtherGraph => "other_graph",
+    }
+}
+
+struct EntryTable;
+
+impl Decision for EntryTable {
+    ghost name = { specs.entry_section.name };
+    ghost title = { specs.entry_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.entry_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "entry\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_first\tfits\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        room_name(entry(Entry {
+            is_first: cells[0],
+            fits: cells[1],
+        }))
+    }
+}
+
+struct EndTable;
+
+impl Decision for EndTable {
+    ghost name = { specs.end_section.name };
+    ghost title = { specs.end_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.end_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "end\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_left\tengine_stopped\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        end_name(end(Rest {
+            some_left: cells[0],
+            engine_stopped: cells[1],
+        }))
+    }
+}
+
+struct SourceTable;
+
+impl Decision for SourceTable {
+    ghost name = { specs.source_section.name };
+    ghost title = { specs.source_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.source_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "source\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "begins\tsome_kept\tof_this_graph\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        source_name(source(Request {
+            begins: cells[0],
+            some_kept: cells[1],
+            of_this_graph: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<EntryTable>(&mut text);
+    push_table::<EndTable>(&mut text);
+    push_table::<SourceTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

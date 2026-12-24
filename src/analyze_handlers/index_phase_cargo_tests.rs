@@ -10,7 +10,7 @@ use super::rebuild_tests::full_args;
 use super::tests::{analyze, outcome};
 use crate::graph_store::{GraphStore, CFG_GATE_LABELS};
 use crate::indexing_handlers::do_index_codebase;
-use crate::test_support::{TempDirExt, TestTempDir};
+use crate::test_support::{needs, TempDirExt, TestTempDir};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -48,13 +48,6 @@ fn cargo_fixture(prefix: &str, crate_name: &str) -> (PathBuf, TestTempDir) {
 
 /// Without `cargo` every pass records the same empty map, so these tests
 /// would not see the map move (Claude review of #478).
-fn cargo_available() -> bool {
-    std::process::Command::new("cargo")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
 fn write_cargo_toml(repo: &Path, crate_name: &str, features: &str) {
     fs::write(
         repo.join("Cargo.toml"),
@@ -89,7 +82,7 @@ fn cargo_outcome(resp: &Value) -> Value {
         }
     }
     twins.sort();
-    let evidence = serde_json::to_value(store.crate_evidence()).expect("evidence");
+    let evidence = serde_json::to_value(store.crate_evidence().expect("read")).expect("evidence");
     // The shared outcome reader opens the persisted graph itself. Release this
     // owner after collecting the Cargo facts, before opening it again.
     drop(store);
@@ -124,9 +117,7 @@ fn assert_refreshed_like_fresh(prefix: &str, edit: impl FnOnce(&Path)) -> Value 
 
 #[test]
 fn an_unchanged_cargo_crate_is_reused() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (repo, base) = cargo_fixture("analyze443_cargo_same_", "old_name");
     let out = base.join("out");
     let first = analyze(&repo, &out, json!({}));
@@ -141,9 +132,7 @@ fn a_renamed_crate_is_refreshed_like_a_fresh_analysis() {
     // The Codex review of #478 case: only `Cargo.toml` changes, a file the walk
     // does not list. The unchanged `tests/t.rs` names the old crate, so its
     // receiver no longer resolves through the `use`.
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let second = assert_refreshed_like_fresh("analyze443_cargo_rename_", |repo| {
         write_cargo_toml(repo, "new_name", "");
     });
@@ -155,9 +144,7 @@ fn a_default_feature_is_refreshed_like_a_fresh_analysis() {
     // A `[features] default` edit flips which twin of `g` the build compiles,
     // so the twins' `cfg_active` and the twin `h` calls move with no file
     // reparsed (issue #353).
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let second = assert_refreshed_like_fresh("analyze443_cargo_feature_", |repo| {
         write_cargo_toml(
             repo,
@@ -172,9 +159,7 @@ fn a_default_feature_is_refreshed_like_a_fresh_analysis() {
 fn an_added_rust_file_is_refreshed_like_a_fresh_analysis() {
     // Claude review of #523: an added `.rs` file is a new key of the map. A
     // module of the library and an integration test, which is a new target.
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let second = assert_refreshed_like_fresh("analyze443_cargo_add_", |repo| {
         fs::write(repo.join("src/extra.rs"), "pub fn e() {}\n").expect("add extra.rs");
         let lib = fs::read_to_string(repo.join("src/lib.rs")).expect("read lib.rs");
@@ -191,9 +176,7 @@ fn an_added_rust_file_is_refreshed_like_a_fresh_analysis() {
 #[test]
 fn a_renamed_rust_file_is_refreshed_like_a_fresh_analysis() {
     // A renamed integration test is a target that leaves and one that comes.
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let second = assert_refreshed_like_fresh("analyze443_cargo_rename_file_", |repo| {
         fs::rename(repo.join("tests/t.rs"), repo.join("tests/renamed.rs")).expect("rename");
     });
@@ -202,9 +185,7 @@ fn a_renamed_rust_file_is_refreshed_like_a_fresh_analysis() {
 
 #[test]
 fn a_deleted_rust_file_is_refreshed_like_a_fresh_analysis() {
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let second = assert_refreshed_like_fresh("analyze443_cargo_delete_", |repo| {
         fs::remove_file(repo.join("tests/t.rs")).expect("delete");
     });
@@ -216,9 +197,7 @@ fn an_index_codebase_pass_that_sees_the_cargo_map_move_keeps_the_scope() {
     // Claude review of #478: the `index_codebase` route. Its pass refreshes
     // the facts and now keeps the scope, so the next analysis reuses the graph
     // and still matches a fresh one.
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (repo, base) = cargo_fixture("analyze443_cargo_ix_", "old_name");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));
@@ -239,9 +218,7 @@ fn an_index_codebase_pass_that_sees_the_cargo_map_move_keeps_the_scope() {
 fn a_manifest_written_with_a_cargo_digest_still_loads() {
     // The manifests written before this change carry `cargo_facts`; the field
     // is gone, and serde ignores it, so such a manifest is still reused.
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (repo, base) = cargo_fixture("analyze443_cargo_old_manifest_", "old_name");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));
@@ -269,9 +246,7 @@ fn an_unchanged_pass_rewrites_cargo_facts_a_failed_write_lost() {
     // Claude review of #478: every pass writes the Cargo facts again, so one
     // that a best-effort write lost is repaired by the next pass. Clearing a
     // column stands in for that failed write.
-    if !cargo_available() {
-        return;
-    }
+    needs("cargo");
     let (repo, base) = cargo_fixture("analyze443_facts_repair_", "old_name");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));

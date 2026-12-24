@@ -1,0 +1,38 @@
+-- What a blamed claim is, for any text. The build fails if an edit of `specs` breaks one.
+
+from Rattle.prd_claim.specs use Row, blames, is_blamed
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_is_found
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- What the graph answered, for a claim that it contradicts.
+abbrev Grounds : Row → Type 0
+Grounds it =
+    (it.its_name.is_known ≡ false) × (it.its_name.has_a_near_name ≡ false)
+    ⊎ (it.said.is_there_already ≡ true)
+      × ((it.its_file.is_indexed ≡ true) ⊎ (it.its_file.names_a_file ≡ false))
+
+grounds_of : (it : Row) → is_blamed it ≡ true → (it.said.is_resolved ≡ false) × Grounds it
+grounds_of it is = grind_qf
+
+-- A text that is blamed has a claim that the graph lacks.
+pub blame_has_grounds : (rows : List Row)
+    → blames rows ≡ true
+    → (it : Row) × Among it rows × (it.said.is_resolved ≡ false) × Grounds it
+blame_has_grounds rows is =
+    let one = found_is_some_row is_blamed rows is in
+    let grounds = grounds_of one.0 one.2 in
+    (one.0, one.1, grounds.0, grounds.1)
+
+resolved_is_clean : (it : Row) → it.said.is_resolved ≡ true → is_blamed it ≡ false
+resolved_is_clean it is = grind_qf
+
+-- If the graph has every symbol of a text, the text is not blamed.
+pub resolved_text_is_clean : (rows : List Row)
+    → ((it : Row) → Among it rows → it.said.is_resolved ≡ true)
+    → blames rows ≡ false
+resolved_text_is_clean rows resolved =
+    none_is_found is_blamed rows (λ it among. resolved_is_clean it (resolved it among))

@@ -12,6 +12,7 @@
 mod community;
 mod impact;
 mod impact_context;
+mod impact_facts;
 mod impact_other_owner;
 mod impact_reasons;
 mod impact_sites;
@@ -32,21 +33,12 @@ pub(crate) const SYMBOL_LABELS: &[&str] = &[
     "Module",
 ];
 
-// The binary crate (src/main.rs `mod clustering`) consumes only part of this
-// public surface; the library crate (src/lib.rs `pub mod clustering`) and the
-// integration tests use the rest. Re-exporting the full original surface keeps
-// every `clustering::X` path valid; `allow(unused_imports)` suppresses the
-// per-binary "unused re-export" warning that fires when a given binary does not
-// touch every item.
-#[allow(unused_imports)]
 pub use community::{
     cluster_graph, cluster_id_from_community_id, collect_cluster_memberships, ClusterMembership,
-    ClusterMemberships, ClusteringResult,
+    ClusteringResult,
 };
-#[allow(unused_imports)]
-pub use impact::{get_impact, ImpactNode, ImpactResult};
+pub use impact::{get_impact, impact_digests, ImpactDigest, ImpactNode, ImpactResult};
 pub use impact_context::summarize as summarize_caller_contexts;
 pub use impact_reasons::outside_target_sites_query;
 pub use impact_sites::UnresolvedSite;
-#[allow(unused_imports)]
 pub use process::{get_processes, trace_processes, ProcessInfo};

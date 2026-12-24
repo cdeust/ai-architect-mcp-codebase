@@ -4,8 +4,8 @@
 //! to, over any number of updates and of files: an update merges unread only as one commit that
 //! GitHub signed, with nothing but minor and patch versions and nothing but files that `ci.json`
 //! names. `main` is proved to write `specs.table` and nothing else.
-//! `scripts/decisions/dependency_update.tsv` is that output, and `scripts/ci_merge_policy.py` reads
-//! each decision from there.
+//! `scripts/decisions/dependency_update.tsv` is that output: `scripts/ci_merge_policy.py` reads
+//! each decision from there. The others are reviewed as every pull request is (`pull_review`).
 
 #![targets("x86_64-linux")]
 

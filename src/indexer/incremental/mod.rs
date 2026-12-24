@@ -48,11 +48,8 @@
 //   * `edges`     — the inbound cross-file edge snapshot/re-link pair that
 //     keeps a resolved graph's edges into a changed file from being orphaned
 //     by its purge.
-// This file keeps the entry points (`index_incremental`, `full_manifest`,
-// whose snapshot both full paths take before indexing, and
-// `write_full_manifest`, which now only builds test fixtures) and
-// `apply_changes`, the shared core both `index_incremental` and
-// `bootstrap::fill_after_bootstrap` call.
+// Here: `index_incremental`, `full_manifest` (both full paths take its snapshot before indexing), `write_full_manifest`
+// (for test fixtures) and `apply_changes`, which `index_incremental` and `bootstrap::fill_after_bootstrap` share.
 
 use crate::graph_store::GraphStore;
 use std::collections::HashSet;
@@ -68,7 +65,6 @@ use std::collections::BTreeMap;
 
 mod bootstrap;
 mod bounded;
-mod change_check;
 mod classify;
 mod coverage;
 mod cross_links;
@@ -79,13 +75,12 @@ mod stale_sites;
 
 pub use bootstrap::{fill_after_bootstrap, FillMethod, FillResult};
 pub use bounded::{index_incremental_bounded, Refresh};
-use change_check::check_total_bytes;
 use classify::{classify, discover};
 pub(super) use coverage::apply_cargo_facts;
 use coverage::save_incremental_coverage;
 use edges::{relink_inbound_edges, snapshot_inbound_edges};
 #[allow(unused_imports)] // `write_full_manifest`: see the re-export in `indexer/mod.rs`
-pub use full_manifest::{full_manifest, full_manifest_within, write_full_manifest};
+pub use full_manifest::{full_manifest, write_full_manifest};
 use mutate::{
     existing_directory_ids, prune_orphan_directories, purge_file_content, purge_file_node,
     purge_file_symbols, purge_outbound_light_links, reparse_modified_file, reparse_new_file,
@@ -217,9 +212,6 @@ fn refresh(
         exclude_dirs: options.exclude_dirs.clone(),
     };
     let (current, walk_gaps, walk_pruned) = discover(codebase, walk_opts)?;
-    // The full index refuses a tree over the cap; so does this pass, before it
-    // hashes anything (review of #478).
-    check_total_bytes(&current, super::MAX_TOTAL_BYTES)?;
     let mut plan = classify(prior, &current);
     let cs = &plan.change_set;
     let touched = (cs.changed.len() + cs.added.len() + cs.deleted.len() + cs.renamed.len()) as u64;
@@ -284,13 +276,15 @@ fn refresh(
     plan.next_manifest.scope = scope_kept.then_some(scope);
     manifest::save(manifest_path, &plan.next_manifest)?;
     store.set_java_fact_coverage(scope_kept && super::java_facts_complete(options, &cov.report))?;
-    let python_coverage = scope_kept
-        .then(|| super::python_import_coverage::unavailable_paths(options, &cov.report))
-        .flatten();
+    let python_coverage = match scope_kept {
+        true => super::python_import_coverage::unavailable_paths(options, &cov.report)?,
+        false => None,
+    };
     store.set_python_import_coverage(python_coverage.as_ref())?;
-    let ts_coverage = scope_kept
-        .then(|| super::ts_import_coverage::unavailable_paths(options, &cov.report))
-        .flatten();
+    let ts_coverage = match scope_kept {
+        true => super::ts_import_coverage::unavailable_paths(options, &cov.report)?,
+        false => None,
+    };
     store.set_ts_import_coverage(ts_coverage.as_ref())?;
     // Every pass writes the facts again, even an unchanged one: the digest
     // records what was computed, not that each best-effort write landed, so a
@@ -361,7 +355,7 @@ pub(super) fn apply_changes(
     // Read before the purge: an IaC reference of a file this pass does not
     // re-parse may move with this change set, and the reparsed-only IaC step
     // would leave it (`cross_links`, Codex review of #523).
-    let iac_redraw = cross_links::iac_references_stale(store, changes);
+    let iac_redraw = cross_links::iac_references_stale(store, changes)?;
 
     // ---- 1. Snapshot inbound cross-file edges into MODIFIED files' symbols --
     // (Deleted/renamed-old files are NOT snapshotted: their inbound edges must
@@ -441,7 +435,7 @@ pub(super) fn apply_changes(
         .collect();
     if !reparsed_files.is_empty() {
         match light_link::link_file_imports_for(store, codebase, &reparsed_files, &all_files) {
-            Ok(_) => {}
+            Ok(pass) => super::record_unlinked(&mut collector, pass),
             Err(e) => eprintln!("incremental: light-link pass skipped: {e}"),
         }
     }

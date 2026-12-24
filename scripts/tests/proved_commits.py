@@ -62,14 +62,14 @@ def called(commit, workflow=WORKFLOW, ref="refs/pull/7/merge"):
 class Commits:
     """Main, a pull request into it, and the commit that the run of its head judged.
 
-    The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, with its
-    mode before it when that is not the one of a plain file, None for a file that it removes. Main takes each of
-    `before`, and then the run judges the merge. Main takes the first of
-    `since` before the resolver reads it, and the next ones each time that it moves. With `beside`, the run was of a
-    pull request into another branch: one that left main with these changes.
+    The pull request leaves main at a commit with FILES and those of `has`, and `brings` what it changes: the text of
+    each path, with its mode before it when that is not the one of a plain file, None for a file that it removes. Main
+    takes each of `before`, and then the run judges the merge. Main takes the first of `since` before the resolver reads
+    it, and the next ones each time that it moves. With `beside`, the run was of a pull request into another branch: one
+    that left main with these changes.
     """
 
-    def __init__(self, brings=(), before=(), since=(), beside=None):
+    def __init__(self, brings=(), before=(), since=(), beside=None, has=()):
         folder = tempfile.mkdtemp()
         weakref.finalize(self, shutil.rmtree, folder, ignore_errors=True)
         self.server, self.bare = f"file://{folder}", Path(folder) / REPOSITORY
@@ -77,7 +77,7 @@ class Commits:
         git(self.bare, "init", "--quiet", "--bare", "--initial-branch=main")
         for name in ("allowFilter", "allowAnySHA1InWant"):
             git(self.bare, "config", f"uploadpack.{name}", "true")
-        self.commit("main", FILES)
+        self.commit("main", FILES | dict(has))
         self.head = self.commit("of-the-pull-request", brings)
         for changes in before:
             self.commit("main", changes)

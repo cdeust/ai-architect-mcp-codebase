@@ -152,22 +152,22 @@ impl<'a> CallFacts<'a> {
     ) -> Result<Self, String> {
         // Issue #358: the facts of the latest index pass, not those of the pass
         // that parsed each file.
-        let evidence = store.crate_evidence();
+        let evidence = store.crate_evidence()?;
         // Issue #370: what each associated function returns, and every variant.
-        let assoc = super::receiver::AssocFacts::load(store);
+        let assoc = super::receiver::AssocFacts::load(store)?;
         // Issues #373 and #380: the `use` declarations of every Rust module.
-        let imports = super::receiver::ModuleImports::load(store, &evidence);
+        let imports = super::receiver::ModuleImports::load(store, &evidence)?;
         let includes = IncludeGraph::load(store)?;
-        let cpp = cpp_classes::CppClasses::load(store, includes.clone());
+        let cpp = cpp_classes::CppClasses::load(store, includes.clone())?;
         Ok(Self {
             idx,
             file_imports,
-            twins: super::cfg_select::TwinView::load(store),
+            twins: super::cfg_select::TwinView::load(store)?,
             evidence,
             assoc,
             imports,
             // Issue #400: prototypes, macros and `static` functions.
-            callables: store.callable_facts(),
+            callables: store.callable_facts()?,
             includes,
             cpp,
             python: if python {

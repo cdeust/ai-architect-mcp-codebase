@@ -1,0 +1,80 @@
+-- What the waits amount to. The build fails if an edit of `specs` breaks one.
+
+from Prim.Native.Nat use suc, ◌≤◌
+from Rattle.language_server.specs use end, sent, wait
+from Rattle.language_server.types use Ended, Ending, Expired, Loading, Ready, Silent, Standstill
+from Rattle.row_rules.specs use Everywhere
+from native.List use length
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌≡◌
+
+-- ---- The wait
+
+-- "Ready" is what the server said, and "all the work ended" is never said against its word.
+pub ready_was_said : (it : Ending) → end it ≡ Ready → it.is_ready ≡ true
+ready_was_said it is = grind_qf
+
+pub not_ready_is_said : (it : Ending)
+    → it.says_its_state ≡ true
+    → it.is_ready ≡ false
+    → end it ≡ Expired
+not_ready_is_said it says not = grind_qf
+
+pub ended_is_ended : (it : Ending)
+    → end it ≡ Ended
+    → (it.says_its_state ≡ false) × (it.some_work ≡ true) × (it.some_work_is_open ≡ false)
+ended_is_ended it is = grind_qf
+
+pub silent_is_silent : (it : Ending)
+    → end it ≡ Silent
+    → (it.says_its_state ≡ false) × (it.some_work ≡ false)
+silent_is_silent it is = grind_qf
+
+-- While a work is open, or the server says that it is not ready, no short time ends the wait.
+pub loading_is_waited_for : (it : Loading)
+    → (it.says_its_state ≡ true) ⊎ (it.some_work ≡ true) × (it.some_work_is_open ≡ true)
+    → wait it ≡ Standstill
+loading_is_waited_for it loads = grind_qf
+
+-- ---- The requests
+
+-- A server that no longer answers costs two requests, whatever the number of sites.
+pub gone_costs_two : (sites : List Bool)
+    → Everywhere (λ it. it) sites
+    → sent false false sites ≤ 2
+gone_costs_two [] _ = omega
+gone_costs_two (one ∷ []) _ = omega
+gone_costs_two (true ∷ two ∷ []) _ = omega
+gone_costs_two (false ∷ two ∷ []) _ = omega
+gone_costs_two (true ∷ true ∷ three ∷ later) _ = omega
+gone_costs_two (true ∷ false ∷ three ∷ later) all = absurd (false≢true all.1.0)
+gone_costs_two (false ∷ two ∷ three ∷ later) all = absurd (false≢true all.0)
+
+-- As long as it answers every other time, every site is asked.
+abbrev Answers : (last : Bool) → List Bool → Type 0
+Answers last [] = Unit {0}
+Answers last (it ∷ later) = ((last ≡ false) ⊎ (it ≡ false)) × Answers it later
+
+asked : (last before : Bool) (sites : List Bool)
+    → (last ≡ false) ⊎ (before ≡ false)
+    → Answers last sites
+    → sent last before sites ≡ length sites
+asked last before [] _ _ = refl
+asked false before (it ∷ later) _ (one, others) =
+    ap (λ n. suc n) (asked it false later (swapped it one) others) where
+  swapped : (it : Bool) → (false ≡ false) ⊎ (it ≡ false) → (it ≡ false) ⊎ (false ≡ false)
+  swapped it one = inr refl
+asked true false (it ∷ later) _ (one, others) =
+    ap (λ n. suc n) (asked it true later (turned it one) others) where
+  turned : (it : Bool) → (true ≡ false) ⊎ (it ≡ false) → (it ≡ false) ⊎ (true ≡ false)
+  turned it (inl wrong) = inr wrong
+  turned it (inr is) = inl is
+asked true true (it ∷ later) (inl wrong) _ = absurd (false≢true (sym wrong))
+asked true true (it ∷ later) (inr wrong) _ = absurd (false≢true (sym wrong))
+
+pub every_site_is_asked : (sites : List Bool)
+    → Answers false sites
+    → sent false false sites ≡ length sites
+every_site_is_asked sites answers = asked false false sites (inl refl) answers

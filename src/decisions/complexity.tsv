@@ -1,0 +1,55 @@
+node	is_function	nesting_branch	flat_branch	logical_operator	nested_function	step
+node	0	0	0	0	0	pass
+node	0	0	0	0	1	deepen
+node	0	0	0	1	0	branch
+node	0	0	0	1	1	branch
+node	0	0	1	0	0	branch
+node	0	0	1	0	1	branch
+node	0	0	1	1	0	branch
+node	0	0	1	1	1	branch
+node	0	1	0	0	0	nest
+node	0	1	0	0	1	nest
+node	0	1	0	1	0	nest
+node	0	1	0	1	1	nest
+node	0	1	1	0	0	nest
+node	0	1	1	0	1	nest
+node	0	1	1	1	0	nest
+node	0	1	1	1	1	nest
+node	1	0	0	0	0	enter
+node	1	0	0	0	1	enter
+node	1	0	0	1	0	enter
+node	1	0	0	1	1	enter
+node	1	0	1	0	0	enter
+node	1	0	1	0	1	enter
+node	1	0	1	1	0	enter
+node	1	0	1	1	1	enter
+node	1	1	0	0	0	enter
+node	1	1	0	0	1	enter
+node	1	1	0	1	0	enter
+node	1	1	0	1	1	enter
+node	1	1	1	0	0	enter
+node	1	1	1	0	1	enter
+node	1	1	1	1	0	enter
+node	1	1	1	1	1	enter
+child	below_function	standalone_function	descent
+child	0	0	follow
+child	0	1	skip
+child	1	0	follow
+child	1	1	follow
+function	cyclomatic_over	cognitive_over	nesting_over	lines_over	size
+function	0	0	0	0	within
+function	0	0	0	1	over
+function	0	0	1	0	over
+function	0	0	1	1	over
+function	0	1	0	0	over
+function	0	1	0	1	over
+function	0	1	1	0	over
+function	0	1	1	1	over
+function	1	0	0	0	over
+function	1	0	0	1	over
+function	1	0	1	0	over
+function	1	0	1	1	over
+function	1	1	0	0	over
+function	1	1	0	1	over
+function	1	1	1	0	over
+function	1	1	1	1	over

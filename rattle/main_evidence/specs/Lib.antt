@@ -1,0 +1,178 @@
+-- Whether the binary that a run kept is one that `main` tested.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.main_evidence.types use
+    Altered, Archive, Content, Counts, Done, Elsewhere, Expired, Job, Kept, NotAKeeper, Origin,
+    OtherContent, PassedOver, Search, Spared, Tested, Untested, Weight, Whole, Work
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub job : Job → Weight
+job it = cond it.of_the_runner (cond it.succeeded Counts PassedOver) PassedOver
+
+abbrev pub binary : Kept → Origin
+binary it =
+    cond it.expired Expired
+      (cond (cond it.of_pipeline it.by_push false) of_a_keeper
+        (cond (cond it.of_merged it.by_workflow_run false) of_a_keeper NotAKeeper)) where
+  of_a_keeper : Origin
+  of_a_keeper = cond it.of_this_repository (cond it.of_main (cond it.tested Tested Untested) Elsewhere) Elsewhere
+
+abbrev pub archive : Archive → Content
+archive it = cond it.as_recorded (cond it.holds_it_alone Whole OtherContent) Altered
+
+abbrev pub work : Search → Work
+work it = cond it.found Spared Done
+
+-- ---- Over the whole list
+
+abbrev pub counts : Weight → Bool
+counts it = elim it [ Counts ↦ true | PassedOver ↦ false ]
+
+abbrev pub is_tested : Origin → Bool
+is_tested it = elim it [ Tested ↦ true | Untested ↦ false | Elsewhere ↦ false | NotAKeeper ↦ false | Expired ↦ false ]
+
+abbrev pub is_the_test : Job → Bool
+is_the_test it = counts (job it)
+
+-- A kept binary, whose run has any number of jobs.
+pub record Artifact : Type 0 where
+  pub said : Kept
+  pub jobs : List Job
+
+abbrev pub kept_by : Artifact → Kept
+kept_by it = record {
+  expired = it.said.expired;
+  of_pipeline = it.said.of_pipeline;
+  of_merged = it.said.of_merged;
+  by_push = it.said.by_push;
+  by_workflow_run = it.said.by_workflow_run;
+  of_this_repository = it.said.of_this_repository;
+  of_main = it.said.of_main;
+  tested = is_over 0 (each is_the_test it.jobs);
+}
+
+abbrev pub is_a_tested_binary : Artifact → Bool
+is_a_tested_binary it = is_tested (binary (kept_by it))
+
+abbrev pub building : List Artifact → Work
+building artifacts =
+    work (record { found = is_over 0 (each is_a_tested_binary artifacts); })
+
+-- ---- The table
+
+abbrev pub weight_name : Weight → List ℕ
+weight_name Counts = ascii "counts"
+weight_name PassedOver = ascii "passed_over"
+
+abbrev pub origin_name : Origin → List ℕ
+origin_name Expired = ascii "expired"
+origin_name NotAKeeper = ascii "not_a_keeper"
+origin_name Elsewhere = ascii "elsewhere"
+origin_name Untested = ascii "untested"
+origin_name Tested = ascii "tested"
+
+abbrev pub content_name : Content → List ℕ
+content_name Altered = ascii "altered"
+content_name OtherContent = ascii "other_content"
+content_name Whole = ascii "whole"
+
+abbrev pub work_name : Work → List ℕ
+work_name Spared = ascii "spared"
+work_name Done = ascii "done"
+
+abbrev pub job_cells : Job → List Bool
+job_cells it = [ it.of_the_runner, it.succeeded ]
+
+abbrev pub job_of : (cells : List Bool) → Job
+job_of cells = record {
+  of_the_runner = get_or cells 0 false;
+  succeeded = get_or cells 1 false;
+}
+
+abbrev pub job_answer : (cells : List Bool) → List ℕ
+job_answer cells = weight_name (job (job_of cells))
+
+abbrev pub job_section : Section
+job_section = record {
+  name = ascii "job\t";
+  title = ascii "of_the_runner\tsucceeded\tanswer";
+  columns = 2;
+  answer = job_answer;
+}
+
+abbrev pub binary_cells : Kept → List Bool
+binary_cells it =
+    [ it.expired, it.of_pipeline, it.of_merged, it.by_push, it.by_workflow_run,
+      it.of_this_repository, it.of_main, it.tested ]
+
+abbrev pub binary_of : (cells : List Bool) → Kept
+binary_of cells = record {
+  expired = get_or cells 0 false;
+  of_pipeline = get_or cells 1 false;
+  of_merged = get_or cells 2 false;
+  by_push = get_or cells 3 false;
+  by_workflow_run = get_or cells 4 false;
+  of_this_repository = get_or cells 5 false;
+  of_main = get_or cells 6 false;
+  tested = get_or cells 7 false;
+}
+
+abbrev pub binary_answer : (cells : List Bool) → List ℕ
+binary_answer cells = origin_name (binary (binary_of cells))
+
+abbrev pub binary_section : Section
+binary_section = record {
+  name = ascii "binary\t";
+  title = ascii "expired\tof_pipeline\tof_merged\tby_push\tby_workflow_run\tof_this_repository\tof_main\ttested\tanswer";
+  columns = 8;
+  answer = binary_answer;
+}
+
+abbrev pub archive_cells : Archive → List Bool
+archive_cells it = [ it.as_recorded, it.holds_it_alone ]
+
+abbrev pub archive_of : (cells : List Bool) → Archive
+archive_of cells = record {
+  as_recorded = get_or cells 0 false;
+  holds_it_alone = get_or cells 1 false;
+}
+
+abbrev pub archive_answer : (cells : List Bool) → List ℕ
+archive_answer cells = content_name (archive (archive_of cells))
+
+abbrev pub archive_section : Section
+archive_section = record {
+  name = ascii "archive\t";
+  title = ascii "as_recorded\tholds_it_alone\tanswer";
+  columns = 2;
+  answer = archive_answer;
+}
+
+abbrev pub work_cells : Search → List Bool
+work_cells it = [ it.found ]
+
+abbrev pub work_of : (cells : List Bool) → Search
+work_of cells = record {
+  found = get_or cells 0 false;
+}
+
+abbrev pub work_answer : (cells : List Bool) → List ℕ
+work_answer cells = work_name (work (work_of cells))
+
+abbrev pub work_section : Section
+work_section = record {
+  name = ascii "work\t";
+  title = ascii "found\tanswer";
+  columns = 1;
+  answer = work_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ job_section, binary_section, archive_section, work_section ]

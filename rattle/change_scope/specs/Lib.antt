@@ -1,0 +1,50 @@
+-- What delimits the change that `codebase_verify` looks at.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.change_scope.types use
+    ByDiff, ByRefs, Incomplete, OneRefMissing, Scope, Selectors, TwoSelectors
+from native.List use get_or
+from std.Bool use Bool, cond, false
+from std.List use List, [], ◌∷◌
+
+-- The two commits go together, and only one selector is taken.
+abbrev pub scope : Selectors → Scope
+scope it =
+    cond it.base_given
+      (cond it.head_given (cond it.diff_given TwoSelectors ByRefs) OneRefMissing)
+      (cond it.head_given OneRefMissing (cond it.diff_given ByDiff Incomplete))
+
+-- ---- The table
+
+abbrev pub scope_name : Scope → List ℕ
+scope_name ByDiff = ascii "by_diff"
+scope_name ByRefs = ascii "by_refs"
+scope_name Incomplete = ascii "incomplete"
+scope_name OneRefMissing = ascii "one_ref_missing"
+scope_name TwoSelectors = ascii "two_selectors"
+
+abbrev pub scope_cells : Selectors → List Bool
+scope_cells it = [ it.diff_given, it.base_given, it.head_given ]
+
+abbrev pub scope_of : (cells : List Bool) → Selectors
+scope_of cells = record {
+  diff_given = get_or cells 0 false;
+  base_given = get_or cells 1 false;
+  head_given = get_or cells 2 false;
+}
+
+abbrev pub scope_answer : (cells : List Bool) → List ℕ
+scope_answer cells = scope_name (scope (scope_of cells))
+
+abbrev pub scope_section : Section
+scope_section = record {
+  name = [];
+  title = ascii "diff_given\tbase_given\thead_given\tscope";
+  columns = 3;
+  answer = scope_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ scope_section ]

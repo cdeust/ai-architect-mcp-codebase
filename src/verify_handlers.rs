@@ -7,18 +7,14 @@
 //! anchored doc-claim verification, returning one canonical verdict
 //! (`pass | simplify_recommended | block`) with its SHA-256 digest.
 
+use std::path::PathBuf;
+
 use serde_json::{json, Value};
 
 use crate::doc_claims::Claim;
 use crate::graph_cache;
 use crate::handler_util::require_absolute;
 use crate::simplification::{self, SimplificationThresholds, VerifyOptions};
-
-/// Upper bound on an inline unified diff payload (10 MiB) to prevent OOM on
-/// untrusted stdio inputs.
-const MAX_DIFF_BYTES: usize = 10 * 1024 * 1024;
-/// Upper bound on anchored doc claims checked in a single verify call.
-const MAX_DOC_CLAIMS: usize = 500;
 
 pub(crate) fn run_verify_codebase_changes(arguments: &Value) -> Value {
     match do_verify_codebase_changes(arguments) {
@@ -33,63 +29,34 @@ pub(crate) fn run_verify_codebase_changes(arguments: &Value) -> Value {
 
 pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let before_str = req_str(args, "before_graph_path")?;
-    let after_str = req_str(args, "after_graph_path")?;
-    let codebase_str = req_str(args, "codebase_path")?;
-
-    let before_path_buf = require_absolute(before_str, "before_graph_path")?;
-    let after_path_buf = require_absolute(after_str, "after_graph_path")?;
-    let codebase_path_buf = require_absolute(codebase_str, "codebase_path")?;
-    let before_path = before_path_buf.as_path();
-    let after_path = after_path_buf.as_path();
-    let codebase_path = codebase_path_buf.as_path();
-    if !before_path.exists() {
-        return Err(format!("before_graph_path does not exist: {before_str}"));
-    }
-    if !after_path.exists() {
-        return Err(format!("after_graph_path does not exist: {after_str}"));
-    }
+    let before_path = graph_path(args, "before_graph_path")?;
+    let after_path = graph_path(args, "after_graph_path")?;
+    let codebase_path = absolute_path(args, "codebase_path")?;
     if !codebase_path.is_dir() {
-        return Err(format!("codebase_path is not a directory: {codebase_str}"));
+        return Err(format!(
+            "codebase_path is not a directory: {}",
+            codebase_path.display()
+        ));
     }
 
     let diff_text = opt_str(args, "diff")?;
-    if let Some(d) = diff_text {
-        if d.len() > MAX_DIFF_BYTES {
-            return Err(format!(
-                "field 'diff' exceeds maximum length of {MAX_DIFF_BYTES} bytes"
-            ));
-        }
-    }
     let base_ref = opt_str(args, "base_ref")?;
     let head_ref = opt_str(args, "head_ref")?;
-    if base_ref.is_some() != head_ref.is_some() {
-        return Err("provide both 'base_ref' and 'head_ref', or neither".to_string());
-    }
-    if diff_text.is_some_and(|d| !d.trim().is_empty()) && base_ref.is_some() {
-        return Err("provide either 'diff' or ('base_ref', 'head_ref'), not both".to_string());
-    }
+    let options = VerifyOptions {
+        before_graph_path: &before_path,
+        after_graph_path: &after_path,
+        codebase_path: &codebase_path,
+        diff_text,
+        base_ref,
+        head_ref,
+        doc_claims: parse_claims(args.get("doc_claims"))?,
+        thresholds: parse_thresholds(args.get("thresholds"))?,
+    };
+    options.check()?;
 
-    let thresholds = parse_thresholds(args.get("thresholds"))?;
-    let doc_claims = parse_claims(args.get("doc_claims"))?;
-
-    let before_store = graph_cache::open_cached(before_path)?;
-    let after_store = graph_cache::open_cached(after_path)?;
-
-    let verified = simplification::verify(
-        &before_store,
-        &after_store,
-        &VerifyOptions {
-            before_graph_path: before_path,
-            after_graph_path: after_path,
-            codebase_path,
-            diff_text,
-            base_ref,
-            head_ref,
-            doc_claims,
-            thresholds,
-        },
-    )?;
+    let before_store = graph_cache::open_cached(&before_path)?;
+    let after_store = graph_cache::open_cached(&after_path)?;
+    let verified = simplification::verify(&before_store, &after_store, &options)?;
 
     let report_val: Value = serde_json::from_str(&verified.canonical_json)
         .map_err(|e| format!("codebase_verify: parse canonical json: {e}"))?;
@@ -102,6 +69,18 @@ pub(crate) fn do_verify_codebase_changes(arguments: &Value) -> Result<Value, Str
         "verify_sha256": verified.sha256,
         "report": report_val,
     }))
+}
+
+fn graph_path(args: &serde_json::Map<String, Value>, field: &str) -> Result<PathBuf, String> {
+    let path = absolute_path(args, field)?;
+    if !path.exists() {
+        return Err(format!("{field} does not exist: {}", path.display()));
+    }
+    Ok(path)
+}
+
+fn absolute_path(args: &serde_json::Map<String, Value>, field: &str) -> Result<PathBuf, String> {
+    require_absolute(req_str(args, field)?, field)
 }
 
 fn req_str<'a>(args: &'a serde_json::Map<String, Value>, field: &str) -> Result<&'a str, String> {
@@ -123,13 +102,11 @@ fn opt_str<'a>(
 }
 
 fn parse_thresholds(raw: Option<&Value>) -> Result<SimplificationThresholds, String> {
-    let parsed = match raw {
-        None | Some(Value::Null) => SimplificationThresholds::default(),
+    match raw {
+        None | Some(Value::Null) => Ok(SimplificationThresholds::default()),
         Some(v) => serde_json::from_value::<SimplificationThresholds>(v.clone())
-            .map_err(|e| format!("invalid 'thresholds': {e}"))?,
-    };
-    parsed.validate()?;
-    Ok(parsed)
+            .map_err(|e| format!("invalid 'thresholds': {e}")),
+    }
 }
 
 fn parse_claims(raw: Option<&Value>) -> Result<Vec<Claim>, String> {
@@ -139,11 +116,6 @@ fn parse_claims(raw: Option<&Value>) -> Result<Vec<Claim>, String> {
     let arr = val
         .as_array()
         .ok_or("field 'doc_claims' must be an array")?;
-    if arr.len() > MAX_DOC_CLAIMS {
-        return Err(format!(
-            "field 'doc_claims' exceeds maximum of {MAX_DOC_CLAIMS} claims"
-        ));
-    }
     const ALLOWED_KEYS: &[&str] = &["id", "text", "file", "line", "kind", "subject", "expected"];
     let mut out = Vec::with_capacity(arr.len());
     for (idx, item) in arr.iter().enumerate() {

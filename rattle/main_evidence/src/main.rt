@@ -1,0 +1,329 @@
+//! Whether the binary that a run kept is one that `main` tested, decided for every combination of
+//! what GitHub says of it. A release takes such a binary instead of building it again. A pull
+//! request can leave an artifact of the same name, so that the run counts and not the name.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to over any number of artifacts and of jobs: nothing of a pull request, of a fork or past its
+//! time is ever evidence, and work is spared exactly when some artifact is. `main` is proved to
+//! write `specs.table` and nothing else. `scripts/decisions/main_evidence.tsv` is that output, and
+//! `scripts/ci_tested_binary.py` reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether a row counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
+
+/// What a kept binary is.
+#[derive(Clone, Copy)]
+pub enum Origin {
+    /// GitHub has it no more.
+    Expired,
+    /// Its workflow, or what started it, keeps no tested binary.
+    NotAKeeper,
+    /// Its run was not on `main` of this repository.
+    Elsewhere,
+    Untested,
+    Tested,
+}
+
+/// What is in the archive.
+#[derive(Clone, Copy)]
+pub enum Content {
+    /// It is not the one that GitHub recorded.
+    Altered,
+    /// It holds another file, or more than one.
+    OtherContent,
+    Whole,
+}
+
+/// What the stage does.
+#[derive(Clone, Copy)]
+pub enum Work {
+    /// It takes what `main` left.
+    Spared,
+    /// It does the work itself.
+    Done,
+}
+
+/// What GitHub says of a job of the run.
+#[derive(Clone, Copy)]
+pub struct Job {
+    /// It is the job that builds and tests the binary of this runner.
+    of_the_runner: bool,
+    succeeded: bool,
+}
+
+#[total]
+pub fn job(it: Job) -> Weight
+    ensures { result ≡ specs.job it }
+{
+    if it.of_the_runner && it.succeeded { Weight::Counts } else { Weight::PassedOver }
+}
+
+/// What GitHub says of an artifact that has the name of a tested binary.
+#[derive(Clone, Copy)]
+pub struct Kept {
+    expired: bool,
+    /// Its run is of the pipeline,
+    of_pipeline: bool,
+    /// or of the pipeline after a merge.
+    of_merged: bool,
+    by_push: bool,
+    by_workflow_run: bool,
+    of_this_repository: bool,
+    of_main: bool,
+    /// Some job of the run counts.
+    tested: bool,
+}
+
+#[total]
+pub fn binary(it: Kept) -> Origin
+    ensures { result ≡ specs.binary it }
+{
+    if it.expired {
+        return Origin::Expired;
+    }
+    if !(it.of_pipeline && it.by_push || it.of_merged && it.by_workflow_run) {
+        return Origin::NotAKeeper;
+    }
+    if !it.of_this_repository || !it.of_main {
+        return Origin::Elsewhere;
+    }
+    if it.tested { Origin::Tested } else { Origin::Untested }
+}
+
+/// What was downloaded.
+#[derive(Clone, Copy)]
+pub struct Archive {
+    /// Its digest is the one that GitHub gives for it.
+    as_recorded: bool,
+    /// It holds the one file that was asked for.
+    holds_it_alone: bool,
+}
+
+#[total]
+pub fn archive(it: Archive) -> Content
+    ensures { result ≡ specs.archive it }
+{
+    if !it.as_recorded {
+        return Content::Altered;
+    }
+    if it.holds_it_alone { Content::Whole } else { Content::OtherContent }
+}
+
+/// What came of the search.
+#[derive(Clone, Copy)]
+pub struct Search {
+    /// Some artifact is evidence.
+    found: bool,
+}
+
+#[total]
+pub fn work(it: Search) -> Work
+    ensures { result ≡ specs.work it }
+{
+    if it.found { Work::Spared } else { Work::Done }
+}
+
+#[total]
+fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Counts => "counts",
+        Weight::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn origin_name(it: Origin) -> &'static str
+    ensures { result.now ≡ specs.origin_name it }
+{
+    match it {
+        Origin::Expired => "expired",
+        Origin::NotAKeeper => "not_a_keeper",
+        Origin::Elsewhere => "elsewhere",
+        Origin::Untested => "untested",
+        Origin::Tested => "tested",
+    }
+}
+
+#[total]
+fn content_name(it: Content) -> &'static str
+    ensures { result.now ≡ specs.content_name it }
+{
+    match it {
+        Content::Altered => "altered",
+        Content::OtherContent => "other_content",
+        Content::Whole => "whole",
+    }
+}
+
+#[total]
+fn work_name(it: Work) -> &'static str
+    ensures { result.now ≡ specs.work_name it }
+{
+    match it {
+        Work::Spared => "spared",
+        Work::Done => "done",
+    }
+}
+
+struct JobTable;
+
+impl Decision for JobTable {
+    ghost name = { specs.job_section.name };
+    ghost title = { specs.job_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.job_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "job\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_the_runner\tsucceeded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(job(Job {
+            of_the_runner: cells[0],
+            succeeded: cells[1],
+        }))
+    }
+}
+
+struct BinaryTable;
+
+impl Decision for BinaryTable {
+    ghost name = { specs.binary_section.name };
+    ghost title = { specs.binary_section.title };
+    ghost columns = { 8 };
+    ghost answer = { specs.binary_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "binary\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "expired\tof_pipeline\tof_merged\tby_push\tby_workflow_run\tof_this_repository\tof_main\ttested\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        8
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        origin_name(binary(Kept {
+            expired: cells[0],
+            of_pipeline: cells[1],
+            of_merged: cells[2],
+            by_push: cells[3],
+            by_workflow_run: cells[4],
+            of_this_repository: cells[5],
+            of_main: cells[6],
+            tested: cells[7],
+        }))
+    }
+}
+
+struct ArchiveTable;
+
+impl Decision for ArchiveTable {
+    ghost name = { specs.archive_section.name };
+    ghost title = { specs.archive_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.archive_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "archive\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "as_recorded\tholds_it_alone\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        content_name(archive(Archive {
+            as_recorded: cells[0],
+            holds_it_alone: cells[1],
+        }))
+    }
+}
+
+struct WorkTable;
+
+impl Decision for WorkTable {
+    ghost name = { specs.work_section.name };
+    ghost title = { specs.work_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.work_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "work\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "found\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        work_name(work(Search {
+            found: cells[0],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<JobTable>(&mut text);
+    push_table::<BinaryTable>(&mut text);
+    push_table::<ArchiveTable>(&mut text);
+    push_table::<WorkTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

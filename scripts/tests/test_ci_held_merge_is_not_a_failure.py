@@ -70,8 +70,9 @@ class HeldMergeTests(unittest.TestCase):
     def test_a_waiting_merge_is_green_and_writes_no_output(self):
         waits = [place for place in ANSWERS if place[2].startswith("hold_")]
         # The merges that wait: for the Pipeline, for a newer head, for a review and its verdict (seven reasons), for a
-        # run with main and by its judges (five reasons), or for the owner.
-        self.assertEqual(len(waits), 15)
+        # thread, for a merge without conflict, for a run with main and by its judges (four reasons), for the owner, or
+        # for a pull request that is closed, a draft, or held by its title or a label (three reasons).
+        self.assertEqual(len(waits), 19)
         for place in waits:
             with self.subTest(place=place):
                 held = stopped(*place, about="x")
@@ -94,6 +95,12 @@ class HeldMergeTests(unittest.TestCase):
             with self.subTest(place=place):
                 answers = {answer for _, answer in section_of(*place).lines}
                 self.assertEqual(answers, {"pass", *words})
+
+    def test_a_path_in_the_reason_cannot_start_a_workflow_command(self):
+        about = "1 open review thread(s): a%\n::add-mask::b:3"
+        code, out, _, _ = run_main(stopped("merge_gate", "settlement", "hold_open_thread", about))
+        self.assertEqual((code, out.count("\n")), (0, 1))
+        self.assertIn("a%25%0A::add-mask::b:3", out)
 
     def test_any_other_error_still_fails(self):
         for error in (PostMergeError("GitHub did not confirm a completed merge"), LookupError("no line"), OSError("x")):

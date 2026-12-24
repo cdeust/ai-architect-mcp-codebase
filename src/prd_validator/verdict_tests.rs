@@ -1,7 +1,8 @@
 use super::*;
-use crate::graph_store::NODE_FILE;
+use crate::graph_store::{cypher_str, NODE_FILE};
+use crate::search::SymbolNotFound;
 
-// source: review finding #3 on issue #13's fix — file_has_graph_node used
+// source: review finding #3 on issue #13's fix — the file lookup used
 // to build its Cypher literal via a naive single-quote-only
 // `String::replace` escape, which a `\'` payload in claim.token
 // (LLM-generated PRD content, not trusted)
@@ -9,7 +10,7 @@ use crate::graph_store::NODE_FILE;
 // followed by an UNescaped closing quote, breaking out of the string
 // literal early. Mirrors graph_store::tests::test_cypher_injection_rejected.
 #[test]
-fn test_file_has_graph_node_escapes_adversarial_path() {
+fn test_files_held_escapes_adversarial_path() {
     // GraphStore persists as a single-file embedded db, not a directory
     // (source: main.rs::remove_stale_graph_artifact / the ENOTDIR fix it
     // documents), so the db lives inside a wrapping directory — matching
@@ -32,68 +33,64 @@ fn test_file_has_graph_node_escapes_adversarial_path() {
     // payload. Under the old naive escape this closes the string early
     // and lets `DETACH DELETE n` execute as live Cypher.
     let evil_path = r"weird\'.rs' DETACH DELETE n //";
-    store
-        .insert_node(
-            NODE_FILE,
-            &[
-                ("id", &cypher_str(evil_path)),
-                ("path", &cypher_str(evil_path)),
-                ("name", &cypher_str("evil.rs")),
-                ("extension", &cypher_str("rs")),
-                ("size_bytes", "0"),
-            ],
-        )
-        .expect("insert adversarial file node");
-
+    let insert = |path: &str, name: &str| {
+        let columns = [
+            ("id", &*cypher_str(path)),
+            ("path", &cypher_str(path)),
+            ("name", &cypher_str(name)),
+            ("extension", &cypher_str("rs")),
+            ("size_bytes", "0"),
+        ];
+        store
+            .insert_node(NODE_FILE, &columns)
+            .expect("insert file node");
+    };
+    insert(evil_path, "evil.rs");
     // A second, benign node — if the adversarial path's DETACH DELETE
     // had executed, this node would vanish too.
-    store
-        .insert_node(
-            NODE_FILE,
-            &[
-                ("id", &cypher_str("safe.rs")),
-                ("path", &cypher_str("safe.rs")),
-                ("name", &cypher_str("safe.rs")),
-                ("extension", &cypher_str("rs")),
-                ("size_bytes", "0"),
-            ],
-        )
-        .expect("insert safe file node");
+    insert("safe.rs", "safe.rs");
 
+    let held = files_held(&store, &[&format!("{evil_path}::f"), "safe.rs::g"]).unwrap();
     assert!(
-        file_has_graph_node(&store, evil_path),
+        held.contains(evil_path),
         "the adversarial path must still round-trip as an ordinary string and match its own node"
     );
     assert!(
-        file_has_graph_node(&store, "safe.rs"),
+        held.contains("safe.rs"),
         "the benign node must survive — the adversarial path must not have executed DETACH DELETE"
     );
 }
 
-// source: PR #487 review. A failed probe must be `None` (-> `Unscored`), never
+// source: PR #487 review. A failed probe must be an error, never
 // "no match" (-> `Absent`): a store with no schema fails every query. Once the
-// schema exists, `Some(false)` also proves every CFG_GATE_LABELS table has the
+// schema exists, an empty answer also proves every CFG_GATE_LABELS table has the
 // `name` column the probe reads; a label without one would fail the query.
 #[test]
-fn test_name_exists_probes_every_label_and_reports_failure() {
+fn test_names_held_probes_every_label_and_reports_failure() {
     let dir = tempfile::Builder::new()
         .prefix("prd_validator_name_exists")
         .tempdir()
         .expect("create temp dir");
     let store = GraphStore::open_or_create(&dir.path().join("testdb")).expect("open_or_create");
-    assert_eq!(
-        name_exists(&store, "Anything"),
-        None,
-        "no tables: probe fails"
-    );
+    let held = || names_held(&store, ["Anything"].into());
+    assert!(held().is_err(), "no tables: probe fails");
     store.create_schema().expect("create_schema");
-    assert_eq!(name_exists(&store, "Anything"), Some(false));
+    assert_eq!(held(), Ok(HashSet::new()));
 }
 
-// source: PR #487 review. `classify_one` must map a failed probe to
-// `Unscored`, never `Absent`: a store with no schema fails every probe.
+/// A graph that does not answer has no gap to report: the question failed.
 #[test]
-fn test_classify_one_failed_probe_is_unscored_not_absent() {
+fn a_failed_read_of_the_files_is_an_error() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let store = GraphStore::open_or_create(&dir.path().join("testdb")).expect("open_or_create");
+    assert!(unverifiable_reasons(&store, &["main.rs::f"]).is_err());
+    assert_eq!(unverifiable_reasons(&store, &["f"]), Ok(vec![None]));
+}
+
+// source: PR #487 review. A name that was not looked up is not `Absent`: a
+// store with no schema fails every probe, and so does the question.
+#[test]
+fn a_failed_probe_of_the_names_is_an_error() {
     let dir = tempfile::Builder::new()
         .prefix("prd_validator_classify_failed_probe")
         .tempdir()
@@ -107,10 +104,9 @@ fn test_classify_one_failed_probe_is_unscored_not_absent() {
     };
     let r = ResolvedClaim {
         claim: &claim,
-        resolved_qn: None,
-        did_you_mean: Vec::new(),
+        resolved: Err(SymbolNotFound::default()),
     };
-    assert_eq!(classify_one(&store, &r), ClaimVerdict::Unscored);
+    assert!(classify_unresolved(&store, &[r]).is_err());
 }
 
 #[test]

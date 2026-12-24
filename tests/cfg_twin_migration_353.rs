@@ -194,11 +194,11 @@ fn refused_then_rebuilt(spoil: &str) {
         .rows;
     assert_eq!(rows, [["4"]]);
     assert!(
-        store.has_code_context(),
+        store.has_code_context().unwrap(),
         "the rebuild writes the code-context marker too"
     );
     assert!(
-        store.has_body_kind(),
+        store.has_body_kind().unwrap(),
         "the rebuild writes the body-kind marker too (#400)"
     );
     drop(store);

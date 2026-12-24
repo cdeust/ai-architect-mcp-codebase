@@ -4,12 +4,12 @@
 // prototype in the header, the definition in the .c file) and left the call
 // open as ambiguous: FreeRTOS `pvPortMalloc` resolved only from its own file.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use std::fs;
 use std::path::Path;
-mod common;
-use common::TempDirExt;
 
 fn index_and_resolve(files: &[(&str, &str)]) -> (GraphStore, common::TestTempDir) {
     let tmp = tempfile::Builder::new()
@@ -44,7 +44,7 @@ fn sites_in(store: &GraphStore, file: &str) -> Vec<(String, String, String)> {
         .into_iter()
         .map(|r| {
             // An OPTIONAL MATCH with no target reads back as a null.
-            let target = if r[1].starts_with("Null(") {
+            let target = if r[1].is_empty() {
                 String::new()
             } else {
                 r[1].clone()
@@ -182,7 +182,7 @@ fn a_full_index_writes_the_body_kind_marker_and_tags_statics_and_macros() {
     );
     assert_eq!(row("shown")[1..], ["body".to_string(), String::new()]);
     assert!(
-        store.has_body_kind(),
+        store.has_body_kind().unwrap(),
         "a full index writes the body_kind marker"
     );
 }
@@ -195,7 +195,7 @@ fn a_graph_without_the_body_kind_marker_is_refused() {
     store
         .execute_query("MATCH (m:GraphMarker {id: 'body_kind_form'}) DELETE m")
         .expect("spoil the marker");
-    assert!(!store.has_body_kind());
+    assert!(!store.has_body_kind().unwrap());
     drop(store);
     let Err(refused) =
         indexer::index_codebase(&tmp.path().join("fixture"), &tmp.path().join("graph"))

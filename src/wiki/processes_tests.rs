@@ -427,7 +427,9 @@ fn a_module_sharing_a_function_id_adds_no_edge_to_the_process() {
         "Function",
         vec![node(foo, "foo", 2), node(inner, "inner", 1)],
     );
-    insert(&store, "Module", vec![node(foo, "foo", 1)]);
+    let mut module = node(foo, "foo", 1);
+    module.retain(|(column, _)| !column.ends_with("_line"));
+    insert(&store, "Module", vec![module]);
     link(
         &store,
         "ParticipatesIn_Function_Process",

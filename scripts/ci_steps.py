@@ -18,7 +18,7 @@ NEW_HEAD = (
     ". When the three reviews of this pull request are spent, its commits go to a new branch and a new pull request, "
     "or the label claude-rereview asks for one more review"
 )
-# `{about}` is what the caller names: a job, files, or why there was no answer.
+# `{about}` is what the caller names: a job, the threads that are open, files, or why there was no answer.
 WORDS = {
     ("tested_run", "run"): {
         "refuse_other_event": "source event is not pull_request",
@@ -51,9 +51,15 @@ WORDS = {
         "refuse_other_commit": "the proof is of another commit than the one that was tested",
     },
     ("merge_gate", "readiness"): {
-        "refuse_not_open": "PR is closed or draft",
-        "refuse_title_holds": "PR title holds merge",
-        "refuse_label_holds": "PR label holds merge",
+        "hold_not_open": "merge held: this pull request is closed, or a draft. "
+        "Its Pipeline runs again once it is reopened or marked as ready",
+        "hold_title": "merge held: the title of this pull request says so. "
+        "Once it no longer does, run its Claude review again",
+        "hold_label": "merge held: a label of this pull request says so. "
+        "Once it is taken off, run its Claude review again",
+    },
+    ("merge_gate", "settlement"): {
+        "hold_open_thread": "merge held: {about}",
     },
     ("review_hold", "review_hold"): {
         "hold_awaited": "merge held: the last request for a Claude review of this head has no review yet, "
@@ -71,7 +77,7 @@ WORDS = {
         "Push to the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
         "hold_conflict": "merge held: this pull request and main as it is now conflict. "
         "Merge main into the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
-        "hold_other_base": "merge held: the run of this head tested it with {about}, which is no commit of main. "
+        "hold_other_base": "merge held: the run of this head tested it with {about}, a commit that main was never at. "
         "The pull request went into another branch then, and a new base alone starts no run. "
         "Merge main into the branch, or push to it: the run of its new head tests it with main, and with its review "
         "it starts the merge again" + NEW_HEAD,
@@ -92,8 +98,8 @@ class Held(PostMergeError):
     """The merge waits, and nothing is wrong with main.
 
     The review or the Pipeline of this head is not there yet, or a newer head has its own run, or a new head has to be
-    judged with main. The run that brings the missing part wakes the resolver again (ADR-1127), so this ends green with
-    a notice (ADR-1128). What GitHub or git did not answer is no such wait: no run would bring it, and it ends red.
+    judged with main, or a person holds the pull request: it is a draft, or its title or a label says so. The run that
+    brings the missing part wakes the resolver again (ADR-1127), so this ends green with a notice (ADR-1128). What GitHub or git did not answer is no such wait: no run would bring it, and it ends red.
     """
 
 

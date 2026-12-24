@@ -1,0 +1,73 @@
+-- What the decisions guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.dead_symbol.specs use declaration, is_dead, is_reachable, symbol
+from Rattle.dead_symbol.types use Declaration, Private, Symbol
+from Rattle.row_rules.specs use Somewhere, count, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, over_is_more, somewhere_is_found, under_is_no_more
+from std.Bool use false, true
+from std.List use List
+from std.Path use ◌≡◌
+
+-- A private declaration has none of the ways in.
+pub private_has_no_way_in : (it : Declaration)
+    → declaration it ≡ Private
+    → (it.entry_point ≡ false) × (it.test_code ≡ false) × (it.public_word ≡ false)
+      × (it.trait_method ≡ false) × (it.runner_name ≡ false)
+private_has_no_way_in it is = grind_qf
+
+-- Where no visibility is recorded and the language doesn't say what that means, nothing is called private.
+pub unknown_is_reachable : (it : Declaration)
+    → it.visibility_recorded ≡ false
+    → it.silence_is_private ≡ false
+    → is_reachable it ≡ true
+unknown_is_reachable it unrecorded unsaid = grind_qf
+
+-- A dead symbol has no declaration that is reachable, no reference, and no call left open under its name.
+pub dead_has_no_use : (it : Symbol)
+    → is_dead it ≡ true
+    → (it.callable ≡ true) × (it.declared ≡ true) × (it.reachable ≡ false)
+      × (it.referenced ≡ false) × (it.name_unresolved ≡ false)
+dead_has_no_use it dead = grind_qf
+
+pub no_use_is_dead : (it : Symbol)
+    → it.callable ≡ true
+    → it.declared ≡ true
+    → it.reachable ≡ false
+    → it.referenced ≡ false
+    → it.name_unresolved ≡ false
+    → is_dead it ≡ true
+no_use_is_dead it callable declared private unused resolved = grind_qf
+
+-- Its uses matter only to a symbol that would be dead without one: the server reads them for no other.
+pub unread_uses_matter_only_to_the_dead : (it unread : Symbol)
+    → unread.callable ≡ it.callable
+    → unread.declared ≡ it.declared
+    → unread.reachable ≡ it.reachable
+    → unread.referenced ≡ false
+    → unread.name_unresolved ≡ false
+    → is_dead unread ≡ false
+    → symbol it ≡ symbol unread
+unread_uses_matter_only_to_the_dead it unread callable declared reachable unreferenced resolved alive = grind_qf
+
+-- A symbol with several declarations is reachable exactly when one of them is.
+pub reachable_is_some_declaration : (twins : List Declaration)
+    → is_over 0 (each is_reachable twins) ≡ true
+    → Somewhere is_reachable twins
+reachable_is_some_declaration = found_somewhere is_reachable
+
+pub some_declaration_is_reachable : (twins : List Declaration)
+    → Somewhere is_reachable twins
+    → is_over 0 (each is_reachable twins) ≡ true
+some_declaration_is_reachable = somewhere_is_found is_reachable
+
+-- The fact, over any number of symbols: it is found exactly when more of them are dead than the limit.
+pub found_is_more_than_the_limit : (limit : ℕ) (symbols : List Symbol)
+    → is_over limit (each is_dead symbols) ≡ true
+    → limit < count (each is_dead symbols)
+found_is_more_than_the_limit limit symbols = over_is_more limit (each is_dead symbols)
+
+pub not_found_is_within_the_limit : (limit : ℕ) (symbols : List Symbol)
+    → is_over limit (each is_dead symbols) ≡ false
+    → (limit < count (each is_dead symbols) → ⊥)
+not_found_is_within_the_limit limit symbols = under_is_no_more limit (each is_dead symbols)

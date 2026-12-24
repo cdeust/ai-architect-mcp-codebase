@@ -1,0 +1,71 @@
+name: Build cache
+
+# Writes the build caches that the Pipeline reads, and nothing else writes them (ADR-0061, point 5).
+#
+# A pull request reads the caches of main and its own only, so one that it writes serves nobody else. The run that
+# follows a merge by the resolver is a `workflow_run`, to which GitHub gives no write access to the caches. A schedule
+# runs on main and may write.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
+#
+# A key changes with Cargo.lock and with what configures the compiler. When the key of a job is there, its run ends after
+# one lookup. An entry that GitHub evicted, after 7 days without a reader, is missing and is written again.
+on:
+  # Every six hours, at minute 43, off the hour, when the schedules of GitHub crowd. ADR-0061 derives the interval: seven
+  # hours balance the lookups that find everything against what the pull requests compile while a new key has no entry.
+  # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+  schedule:
+    - cron: "43 */6 * * *"
+
+permissions: {}
+
+jobs:
+  write:
+    name: Cache of ${{ matrix.job }}
+    strategy:
+      # An entry that cannot be written holds back no other one.
+      fail-fast: false
+      matrix:
+        # The jobs of pipeline.yml that restore a cache. test_ci_build_cache.py compares their keys and paths with these.
+        job: [unit-build, regression, e2e]
+    # Two runs would write the same entry; the later one waits, finds it and ends.
+    concurrency:
+      group: build-cache-${{ matrix.job }}
+    # The system and the processor are a part of the key: those of the job that reads it.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No `restore-keys`: an entry grown from the one before it would keep every crate version it ever held.
+      - name: Look for the entry of this key
+        id: cargo_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ matrix.job }}-${{ hashFiles('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'ci.json') }}-${{ hashFiles('Cargo.lock') }}
+          lookup-only: true
+
+      - name: Compile what the job reads
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        env:
+          JOB: ${{ matrix.job }}
+        run: bash scripts/ci_cache.sh "$JOB"
+
+      - name: Save the entry
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}

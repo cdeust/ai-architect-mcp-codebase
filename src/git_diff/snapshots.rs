@@ -11,7 +11,7 @@
 use super::{
     build_analysis, git_diff_text, merge_by_path, parse_unified_diff, DiffAnalysis, FileHunk,
 };
-use crate::graph_store::{cypher_str, GraphStore};
+use crate::graph_store::GraphStore;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
@@ -31,6 +31,7 @@ pub struct SnapshotComparison {
 }
 
 /// Two refs of the repository at `codebase_path`.
+#[derive(Debug, Clone, Copy)]
 pub struct RefRange<'a> {
     pub codebase_path: &'a Path,
     pub base_ref: &'a str,
@@ -60,17 +61,19 @@ pub fn compare_snapshots(
             symbol.change_type = "deleted".to_string();
         }
     }
-    mark_one_sided(&mut head, base_store, "added", "the base");
-    mark_one_sided(&mut base, head_store, "deleted", "the head");
+    mark_one_sided(&mut head, base_store, "added")?;
+    mark_one_sided(&mut base, head_store, "deleted")?;
     Ok(SnapshotComparison { head, base })
 }
 
 /// A `modified` symbol of one side that the other graph does not hold (same
 /// label, same qualified name) was added (head side) or deleted (base side)
-/// inside a file both snapshots hold. When the lookup fails the symbol stays
-/// `modified`, which is still true of its lines, and the side is a lower
-/// bound.
-fn mark_one_sided(side: &mut DiffAnalysis, other: &GraphStore, one_sided: &str, other_name: &str) {
+/// inside a file both snapshots hold.
+fn mark_one_sided(
+    side: &mut DiffAnalysis,
+    other: &GraphStore,
+    one_sided: &str,
+) -> Result<(), String> {
     let mut by_label: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for s in side
         .symbols_affected
@@ -83,34 +86,20 @@ fn mark_one_sided(side: &mut DiffAnalysis, other: &GraphStore, one_sided: &str, 
             .insert(s.qualified_name.clone());
     }
     let mut held: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut failed: BTreeSet<String> = BTreeSet::new();
     for (label, names) in &by_label {
-        match names_held(other, label, names) {
-            Ok(found) => held.extend(found.into_iter().map(|qn| (label.clone(), qn))),
-            Err(_) => {
-                failed.insert(label.clone());
-            }
-        }
+        let found = names_held(other, label, names)?.into_iter();
+        held.extend(found.map(|name| (label.clone(), name)));
     }
-    let mut unchecked = 0_usize;
     for s in side
         .symbols_affected
         .iter_mut()
         .filter(|s| s.change_type == "modified")
     {
-        if failed.contains(&s.label) {
-            unchecked += 1;
-        } else if !held.contains(&(s.label.clone(), s.qualified_name.clone())) {
+        if !held.contains(&(s.label.clone(), s.qualified_name.clone())) {
             s.change_type = one_sided.to_string();
         }
     }
-    if unchecked > 0 {
-        side.epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        side.epistemic_reasons.push(format!(
-            "{unchecked} modified symbol(s) could not be looked up in {other_name} \
-             graph (query failed); whether they exist on both sides is unknown"
-        ));
-    }
+    Ok(())
 }
 
 /// The names of `names` that `store` holds as a `label` node.
@@ -124,17 +113,9 @@ fn names_held(
     if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(format!("not a node label: {label:?}"));
     }
-    let list: Vec<String> = names.iter().map(|n| cypher_str(n)).collect();
-    let cypher = format!(
-        "MATCH (n:{label}) WHERE n.qualified_name IN [{}] RETURN DISTINCT n.qualified_name",
-        list.join(", ")
-    );
-    let qr = store.execute_query(&cypher)?;
-    Ok(qr
-        .rows
-        .into_iter()
-        .filter_map(|r| r.into_iter().next())
-        .collect())
+    let reading = format!("(n:{label}) WHERE n.qualified_name = name RETURN DISTINCT name");
+    let rows = store.read_by_name(names, &reading)?;
+    Ok(rows.into_iter().flatten().collect())
 }
 
 /// `diff_text` against the graph of its new side, without the sections that
@@ -160,7 +141,7 @@ fn analyze_present_side(store: &GraphStore, diff_text: &str) -> Result<DiffAnaly
     for hunk in &mut present {
         hunk.nonblank_gaps.clear();
     }
-    let mut analysis = build_analysis(store, &merge_by_path(present))?;
+    let mut analysis = build_analysis(store, &merge_by_path(present), Vec::new())?;
     analysis.files_changed = files_changed;
     Ok(analysis)
 }

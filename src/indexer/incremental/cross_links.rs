@@ -77,22 +77,19 @@ pub(super) fn relink_unchanged_sources(
 /// True when the IaC references of a file this pass does not re-parse may
 /// differ from a fresh index's: the graph held IaC nodes before the pass, and
 /// the pass adds, deletes or renames a file, or re-parses one the IaC pass may
-/// read. A graph whose IaC nodes cannot be counted reads as stale (§13: an
-/// unknown state is never read as clean), which costs a redraw, never a wrong
-/// edge. Call it before the purge of `apply_changes`.
-pub(super) fn iac_references_stale(store: &GraphStore, changes: &ChangeSet) -> bool {
+/// read. Call it before the purge of `apply_changes`.
+pub(super) fn iac_references_stale(
+    store: &GraphStore,
+    changes: &ChangeSet,
+) -> Result<bool, String> {
     let iac_file_changed = changes
         .changed
         .iter()
         .any(|d| crate::indexer::iac::is_iac_candidate(&d.abs));
     if !file_set_changed(changes) && !iac_file_changed {
-        return false;
+        return Ok(false);
     }
-    [NODE_IAC_RESOURCE, NODE_IAC_MODULE].iter().any(|label| {
-        store
-            .execute_query(&format!("MATCH (n:{label}) RETURN n.id LIMIT 1"))
-            .map_or(true, |qr| !qr.rows.is_empty())
-    })
+    Ok(store.count_label(NODE_IAC_RESOURCE)? + store.count_label(NODE_IAC_MODULE)? > 0)
 }
 
 /// Draws the whole IaC layer again: deletes every IacResource, IacModule and

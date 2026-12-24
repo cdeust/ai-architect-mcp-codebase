@@ -1,0 +1,444 @@
+//! What the graph keeps of the history of a repository, decided for every combination of what git
+//! says.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of commits: a run that reads the new commits only leaves the links that one
+//! reading them all would leave, each once, and a commit that touches too many files couples none
+//! of them. `main` is proved to write `specs.table` and nothing else.
+//! `src/decisions/git_history.tsv` is that output: `src/cochange.rs`, `src/history/mod.rs` and
+//! `src/history/persist.rs` read each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Which commits are read.
+#[derive(Clone, Copy)]
+pub enum Run {
+    /// Those since the last run.
+    Incremental,
+    /// All those of the year.
+    Full,
+}
+
+/// What a commit is for the coupling of its files.
+#[derive(Clone, Copy)]
+pub enum Part {
+    /// It touches no file that the graph can hold.
+    Outside,
+    Coupling,
+    /// It touches too many files to couple them.
+    Sweep,
+}
+
+#[derive(Clone, Copy)]
+pub enum Tie {
+    Tied,
+    Untied,
+}
+
+/// What became of a file.
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Added,
+    Deleted,
+    Modified,
+}
+
+/// How much of a symbol a commit changed.
+#[derive(Clone, Copy)]
+pub enum Extent {
+    Whole,
+    Lines,
+    Untouched,
+}
+
+/// What the last run left.
+#[derive(Clone, Copy)]
+pub struct Before {
+    /// The caller did not ask for the whole history.
+    may_continue: bool,
+    /// Its record can be read, and has the present format.
+    is_there: bool,
+    /// Its last commit is in the history of this one.
+    is_an_ancestor: bool,
+}
+
+#[total]
+pub fn run(it: Before) -> Run
+    ensures { result ≡ specs.run it }
+{
+    if it.may_continue && it.is_there && it.is_an_ancestor {
+        Run::Incremental
+    } else {
+        Run::Full
+    }
+}
+
+/// The files of a commit, in what is indexed.
+#[derive(Clone, Copy)]
+pub struct Commit {
+    has_a_file: bool,
+    has_too_many: bool,
+}
+
+#[total]
+pub fn commit(it: Commit) -> Part
+    ensures { result ≡ specs.commit it }
+{
+    if !it.has_a_file {
+        return Part::Outside;
+    }
+    if it.has_too_many { Part::Sweep } else { Part::Coupling }
+}
+
+/// Two files that some commits changed together.
+#[derive(Clone, Copy)]
+pub struct Pair {
+    is_frequent: bool,
+    /// They change together often enough for how often they change.
+    is_strong: bool,
+    /// The graph has both.
+    both_are_held: bool,
+}
+
+#[total]
+pub fn pair(it: Pair) -> Tie
+    ensures { result ≡ specs.pair it }
+{
+    if it.is_frequent && it.is_strong && it.both_are_held {
+        Tie::Tied
+    } else {
+        Tie::Untied
+    }
+}
+
+/// A commit and its first parent.
+#[derive(Clone, Copy)]
+pub struct Parent {
+    /// This run adds the commit.
+    child_is_new: bool,
+    parent_is_new: bool,
+    /// The graph had it before.
+    child_was_held: bool,
+    parent_was_held: bool,
+}
+
+#[total]
+pub fn parent(it: Parent) -> Tie
+    ensures { result ≡ specs.parent it }
+{
+    if (it.child_is_new || it.child_was_held)
+        && (it.parent_is_new || it.parent_was_held)
+        && !(it.child_was_held && it.parent_was_held)
+    {
+        Tie::Tied
+    } else {
+        Tie::Untied
+    }
+}
+
+/// What git says of a file of the commit.
+#[derive(Clone, Copy)]
+pub struct Entry {
+    is_new: bool,
+    is_deleted: bool,
+}
+
+#[total]
+pub fn file(it: Entry) -> Kind
+    ensures { result ≡ specs.file it }
+{
+    if it.is_new {
+        return Kind::Added;
+    }
+    if it.is_deleted { Kind::Deleted } else { Kind::Modified }
+}
+
+/// A symbol of that file.
+#[derive(Clone, Copy)]
+pub struct Range {
+    of_a_modified_file: bool,
+    has_a_changed_line: bool,
+}
+
+#[total]
+pub fn symbol(it: Range) -> Extent
+    ensures { result ≡ specs.symbol it }
+{
+    if !it.of_a_modified_file {
+        return Extent::Whole;
+    }
+    if it.has_a_changed_line { Extent::Lines } else { Extent::Untouched }
+}
+
+#[total]
+fn run_name(it: Run) -> &'static str
+    ensures { result.now ≡ specs.run_name it }
+{
+    match it {
+        Run::Incremental => "incremental",
+        Run::Full => "full",
+    }
+}
+
+#[total]
+fn part_name(it: Part) -> &'static str
+    ensures { result.now ≡ specs.part_name it }
+{
+    match it {
+        Part::Outside => "outside",
+        Part::Coupling => "coupling",
+        Part::Sweep => "sweep",
+    }
+}
+
+#[total]
+fn tie_name(it: Tie) -> &'static str
+    ensures { result.now ≡ specs.tie_name it }
+{
+    match it {
+        Tie::Tied => "tied",
+        Tie::Untied => "untied",
+    }
+}
+
+#[total]
+fn kind_name(it: Kind) -> &'static str
+    ensures { result.now ≡ specs.kind_name it }
+{
+    match it {
+        Kind::Added => "added",
+        Kind::Deleted => "deleted",
+        Kind::Modified => "modified",
+    }
+}
+
+#[total]
+fn extent_name(it: Extent) -> &'static str
+    ensures { result.now ≡ specs.extent_name it }
+{
+    match it {
+        Extent::Whole => "whole",
+        Extent::Lines => "lines",
+        Extent::Untouched => "untouched",
+    }
+}
+
+struct RunTable;
+
+impl Decision for RunTable {
+    ghost name = { specs.run_section.name };
+    ghost title = { specs.run_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "may_continue\tis_there\tis_an_ancestor\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        run_name(run(Before {
+            may_continue: cells[0],
+            is_there: cells[1],
+            is_an_ancestor: cells[2],
+        }))
+    }
+}
+
+struct CommitTable;
+
+impl Decision for CommitTable {
+    ghost name = { specs.commit_section.name };
+    ghost title = { specs.commit_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.commit_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "commit\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_a_file\thas_too_many\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        part_name(commit(Commit {
+            has_a_file: cells[0],
+            has_too_many: cells[1],
+        }))
+    }
+}
+
+struct PairTable;
+
+impl Decision for PairTable {
+    ghost name = { specs.pair_section.name };
+    ghost title = { specs.pair_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.pair_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pair\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_frequent\tis_strong\tboth_are_held\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        tie_name(pair(Pair {
+            is_frequent: cells[0],
+            is_strong: cells[1],
+            both_are_held: cells[2],
+        }))
+    }
+}
+
+struct ParentTable;
+
+impl Decision for ParentTable {
+    ghost name = { specs.parent_section.name };
+    ghost title = { specs.parent_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.parent_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "parent\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "child_is_new\tparent_is_new\tchild_was_held\tparent_was_held\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        tie_name(parent(Parent {
+            child_is_new: cells[0],
+            parent_is_new: cells[1],
+            child_was_held: cells[2],
+            parent_was_held: cells[3],
+        }))
+    }
+}
+
+struct FileTable;
+
+impl Decision for FileTable {
+    ghost name = { specs.file_section.name };
+    ghost title = { specs.file_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.file_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "file\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_new\tis_deleted\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        kind_name(file(Entry {
+            is_new: cells[0],
+            is_deleted: cells[1],
+        }))
+    }
+}
+
+struct SymbolTable;
+
+impl Decision for SymbolTable {
+    ghost name = { specs.symbol_section.name };
+    ghost title = { specs.symbol_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.symbol_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "symbol\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_a_modified_file\thas_a_changed_line\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        extent_name(symbol(Range {
+            of_a_modified_file: cells[0],
+            has_a_changed_line: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<RunTable>(&mut text);
+    push_table::<CommitTable>(&mut text);
+    push_table::<PairTable>(&mut text);
+    push_table::<ParentTable>(&mut text);
+    push_table::<FileTable>(&mut text);
+    push_table::<SymbolTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

@@ -14,7 +14,11 @@
 # benchmarks (benchmarks/token_surface/MANIFEST.md, "rustc 1.95.0"), so the
 # measured numbers and the shipped binary come from one compiler. Bumping it
 # is a deliberate change that re-runs those benchmarks, not a silent drift.
+#
+# rust-analyzer: twelve tests drive the language-server pass against the real
+# one. Named here, it is there wherever the tests are built, in the version of
+# the compiler, so no test is ignored for the want of it (ADR-0066).
 [toolchain]
 channel = "1.95.0"
-components = ["rustfmt", "clippy"]
+components = ["rustfmt", "clippy", "rust-analyzer"]
 profile = "minimal"

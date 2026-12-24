@@ -33,7 +33,7 @@ const FORBIDDEN: &[&str] = &[
 ];
 
 /// Files allowed to start a thread, relative to `src/`.
-const ALLOWLIST: &[&str] = &["lsp_client/frames.rs"];
+const ALLOWLIST: &[&str] = &["history/git_log.rs", "lsp_client/frames.rs"];
 
 /// Words that would mean an allowlisted file reaches a graph handle.
 const GRAPH_WORDS: &[&str] = &["GraphStore", "graph_store", "graph_cache", "open_cached"];

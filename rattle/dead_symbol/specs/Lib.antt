@@ -1,0 +1,103 @@
+-- When a symbol that the change adds is dead.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.dead_symbol.types use
+    Access, Alive, Dead, Declaration, Ignored, Life, Private, Reachable, Suppressed, Symbol
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub any : List Bool → Bool
+any [] = false
+any (it ∷ later) = cond it true (any later)
+
+-- A declaration is private only if every way to reach it from outside is ruled out. If no
+-- visibility is recorded, the language has to say that silence means private.
+abbrev pub declaration : Declaration → Access
+declaration it =
+    cond
+      (any
+        [ it.entry_point, it.test_code, it.public_word, it.trait_method, it.runner_name,
+          cond it.visibility_recorded false (cond it.silence_is_private false true) ])
+      Reachable Private
+
+-- Dead is what is left when no use is known and none is possible that the graph wouldn't show.
+abbrev pub symbol : Symbol → Life
+symbol it =
+    cond (cond it.callable it.declared false)
+      (cond (any [ it.reachable, it.referenced ]) Alive (cond it.name_unresolved Suppressed Dead))
+      Ignored
+
+abbrev pub is_reachable : Declaration → Bool
+is_reachable it = elim (declaration it) [ Reachable ↦ true | Private ↦ false ]
+
+abbrev pub is_dead : Symbol → Bool
+is_dead it = elim (symbol it) [ Dead ↦ true | Suppressed ↦ false | Alive ↦ false | Ignored ↦ false ]
+
+-- ---- The table
+
+abbrev pub access_name : Access → List ℕ
+access_name Reachable = ascii "reachable"
+access_name Private = ascii "private"
+
+abbrev pub life_name : Life → List ℕ
+life_name Ignored = ascii "ignored"
+life_name Alive = ascii "alive"
+life_name Suppressed = ascii "suppressed"
+life_name Dead = ascii "dead"
+
+abbrev pub declaration_cells : Declaration → List Bool
+declaration_cells it =
+    [ it.entry_point, it.test_code, it.public_word, it.visibility_recorded,
+      it.silence_is_private, it.trait_method, it.runner_name ]
+
+abbrev pub declaration_of : (cells : List Bool) → Declaration
+declaration_of cells = record {
+  entry_point = get_or cells 0 false;
+  test_code = get_or cells 1 false;
+  public_word = get_or cells 2 false;
+  visibility_recorded = get_or cells 3 false;
+  silence_is_private = get_or cells 4 false;
+  trait_method = get_or cells 5 false;
+  runner_name = get_or cells 6 false;
+}
+
+abbrev pub declaration_answer : (cells : List Bool) → List ℕ
+declaration_answer cells = access_name (declaration (declaration_of cells))
+
+abbrev pub declaration_section : Section
+declaration_section = record {
+  name = ascii "declaration\t";
+  title =
+    ascii "entry_point\ttest_code\tpublic_word\tvisibility_recorded\tsilence_is_private\ttrait_method\trunner_name\taccess";
+  columns = 7;
+  answer = declaration_answer;
+}
+
+abbrev pub symbol_cells : Symbol → List Bool
+symbol_cells it = [ it.callable, it.declared, it.reachable, it.referenced, it.name_unresolved ]
+
+abbrev pub symbol_of : (cells : List Bool) → Symbol
+symbol_of cells = record {
+  callable = get_or cells 0 false;
+  declared = get_or cells 1 false;
+  reachable = get_or cells 2 false;
+  referenced = get_or cells 3 false;
+  name_unresolved = get_or cells 4 false;
+}
+
+abbrev pub symbol_answer : (cells : List Bool) → List ℕ
+symbol_answer cells = life_name (symbol (symbol_of cells))
+
+abbrev pub symbol_section : Section
+symbol_section = record {
+  name = ascii "symbol\t";
+  title = ascii "callable\tdeclared\treachable\treferenced\tname_unresolved\tlife";
+  columns = 5;
+  answer = symbol_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ declaration_section, symbol_section ]

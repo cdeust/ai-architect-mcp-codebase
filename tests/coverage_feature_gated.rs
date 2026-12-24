@@ -11,10 +11,10 @@
 // this file compiles against a tree that predates the variant and fails there
 // on the assertion — the before/after gate the issue asks for.
 
+use crate::common::needs;
 use ai_architect_mcp::indexer::{self, coverage, manifest, IndexOptions};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const LIB_RS: &str = "pub struct TaskSet;\n\
 impl TaskSet {\n    pub fn response_of(&self) -> u64 { 1 }\n}\n\
@@ -33,10 +33,6 @@ fn manifest_with_default(default: &str) -> String {
         "[package]\nname = \"feature_gated_fixture\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
          [features]\ndefault = [{default}]\nextra = []\n"
     )
-}
-
-fn cargo_available() -> bool {
-    Command::new("cargo").arg("--version").output().is_ok()
 }
 
 fn write_fixture(root: &Path, default: &str) -> PathBuf {
@@ -69,10 +65,7 @@ fn kind_tag(report: &coverage::CoverageReport, rel: &str) -> Option<String> {
 
 #[test]
 fn a_module_gated_behind_a_non_default_feature_is_flagged_with_its_submodules() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (cargo metadata supplies the feature table)");
-        return;
-    }
+    needs("cargo");
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = write_fixture(tmp.path(), "");
     let out = tmp.path().join("out");
@@ -100,10 +93,7 @@ fn a_module_gated_behind_a_non_default_feature_is_flagged_with_its_submodules() 
 
 #[test]
 fn a_module_whose_feature_is_on_by_default_is_not_flagged() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (cargo metadata supplies the feature table)");
-        return;
-    }
+    needs("cargo");
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = write_fixture(tmp.path(), "\"extra\"");
     let report = full_index(&repo, &tmp.path().join("out"));
@@ -116,10 +106,7 @@ fn a_module_whose_feature_is_on_by_default_is_not_flagged() {
 
 #[test]
 fn turning_the_feature_on_by_default_clears_the_flag_on_incremental_reindex() {
-    if !cargo_available() {
-        eprintln!("skipping: cargo not on PATH (cargo metadata supplies the feature table)");
-        return;
-    }
+    needs("cargo");
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = write_fixture(tmp.path(), "");
     let out = tmp.path().join("out");

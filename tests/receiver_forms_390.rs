@@ -10,12 +10,12 @@
 // source: measured on DYResearch/dy-wcet v4.1.6 (commit 8bb83ad): seven calls of
 // `TaskSet::is_schedulable` rust-analyzer resolves and 0.14.0 left open.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const LIB: &str = "#[derive(Clone)]
 pub struct Set {

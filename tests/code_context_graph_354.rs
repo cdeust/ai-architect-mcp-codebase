@@ -223,7 +223,7 @@ fn a_tree_without_a_cargo_map_uses_the_source_alone() {
              #[test]\nfn a_test() { core(); }\n",
     )]);
     let store = p.store();
-    assert_eq!(store.code_context_basis(), "source_only");
+    assert_eq!(store.code_context_basis().unwrap(), "source_only");
     assert_eq!(
         contexts_of_callers(&store, "lib.rs::core"),
         [
@@ -255,7 +255,7 @@ fn a_full_index_writes_both_markers() {
         .collect();
     values.sort();
     assert_eq!(values, ["cfg_canonical_form=4", "code_context_form=1"]);
-    assert!(p.store().has_code_context());
+    assert!(p.store().has_code_context().unwrap());
 }
 
 fn old_shape(graph: &Path) {
@@ -289,8 +289,8 @@ fn a_graph_written_before_the_columns_is_read_as_absent_and_refused_for_writes()
     p.write_manifest();
     old_shape(&p.graph);
     let store = p.store();
-    assert!(!store.has_code_context());
-    assert_eq!(store.code_context_basis(), "absent");
+    assert!(!store.has_code_context().unwrap());
+    assert_eq!(store.code_context_basis().unwrap(), "absent");
     assert_eq!(
         contexts_of_callers(&store, "src/lib.rs::core"),
         [pair("src/lib.rs::t", "unknown")]

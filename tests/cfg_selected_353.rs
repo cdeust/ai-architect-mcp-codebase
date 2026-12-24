@@ -314,7 +314,7 @@ fn a_graph_without_the_activity_column_fails_closed_and_is_repaired_by_an_index_
             .execute_query(&format!("ALTER TABLE {label} DROP cfg_active"))
             .expect("drop the column to imitate the graph of the first part");
     }
-    let summary = store.cfg_twin_summary();
+    let summary = store.cfg_twin_summary().unwrap();
     assert_eq!(
         (summary.members, summary.unknown, summary.active),
         (2, 2, 0)

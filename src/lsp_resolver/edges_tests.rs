@@ -291,7 +291,7 @@ fn find_node_at_position_matches_exactly_and_never_a_nearby_line() {
 
 #[test]
 fn a_definition_landing_on_an_unrelated_same_line_node_is_refused() {
-    // The exact regression this fix closes: `extra_call_entries` (#87)
+    // The exact regression this fix closes: `RustConventions::call_entries` (#87)
     // emits a speculative CallSite for a bare-identifier argument (here
     // standing in for the `i` in `self.response_of(i)`). rust-analyzer
     // resolves it to its own PARAMETER declaration — not itself an

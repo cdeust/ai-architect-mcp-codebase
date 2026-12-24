@@ -1,0 +1,392 @@
+//! What the graph says of each reference that a text makes, and the reason when it says nothing.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of declarations and of paths: a proven reference has one declaration and no
+//! other, the text says where it is, and a path that the graph does not hold never widens the
+//! search. `main` is proved to write `specs.table` and nothing else.
+//! `src/decisions/prd_reference.tsv` is that output: `src/prd_input/references.rs`,
+//! `src/prd_input/paths.rs`, `src/prd_input/resolution.rs` and `src/prd_input/matching.rs` read
+//! each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{
+    ModeTable, OwnerTable, PathTable, PlaceTable, ReferenceTable, ScopeTable, WordTable,
+};
+
+/// What a word of the text is.
+#[derive(Clone, Copy)]
+pub enum Word {
+    /// Too short to search for, or nothing.
+    Skipped,
+    /// A word of prose.
+    Plain,
+    Path,
+    Name,
+    /// Spelled as code, but neither a name nor a path.
+    NotAName,
+}
+
+/// What the graph holds at a cited path.
+#[derive(Clone, Copy)]
+pub enum Held {
+    /// The file of this path.
+    File,
+    /// The one file of this name.
+    NamedFile,
+    Directory,
+    /// Several files have this name.
+    SeveralFiles,
+    NoPath,
+}
+
+/// What a cited path adds to the places where a name is looked for.
+#[derive(Clone, Copy)]
+pub enum Bound {
+    InFile,
+    /// What the directory holds.
+    Below,
+    /// A place where nothing is.
+    InNothing,
+    /// No place at all.
+    Unbound,
+}
+
+/// Where the text says that a name is.
+#[derive(Clone, Copy)]
+pub enum Place {
+    /// The name says it itself.
+    Qualified,
+    /// In the paths of its own clause.
+    OwnFiles,
+    /// In the only path of the text, or anywhere if there is none.
+    AllFiles,
+    Unsaid,
+}
+
+/// The declaration that holds the calls of a name.
+#[derive(Clone, Copy)]
+pub enum Owner {
+    Absent,
+    Unique,
+    Ambiguous,
+}
+
+/// What a reference to a name designates.
+#[derive(Clone, Copy)]
+pub enum Finding {
+    Declared,
+    /// The constant that holds the cited call.
+    Constant,
+    NoDeclaration,
+    SeveralDeclarations,
+    /// The text does not say which of its files it means.
+    Unplaced,
+}
+
+/// The evidence of a symbol that is found once more.
+#[derive(Clone, Copy)]
+pub enum Mode {
+    Raised,
+    Unchanged,
+}
+
+/// A word, without its punctuation.
+#[derive(Clone, Copy)]
+pub struct Token {
+    /// It is between backticks.
+    verbatim: bool,
+    /// It is spelled as code.
+    explicit: bool,
+    /// It has as many letters as a search needs.
+    is_long_enough: bool,
+    is_empty: bool,
+    is_a_path: bool,
+    is_a_name: bool,
+}
+
+#[total]
+pub fn word(it: Token) -> Word
+    ensures { result ≡ specs.word it }
+{
+    if !it.verbatim && !it.explicit {
+        return if it.is_long_enough { Word::Plain } else { Word::Skipped };
+    }
+    if it.is_empty {
+        return Word::Skipped;
+    }
+    if it.is_a_path {
+        return Word::Path;
+    }
+    if it.is_a_name { Word::Name } else { Word::NotAName }
+}
+
+/// A path that the text cites.
+#[derive(Clone, Copy)]
+pub struct Cited {
+    /// The graph has a file of this path.
+    is_a_file: bool,
+    has_a_slash: bool,
+    one_file_has_the_name: bool,
+    several_files_have_the_name: bool,
+    /// Some file is below it.
+    is_a_directory: bool,
+}
+
+#[total]
+pub fn path(it: Cited) -> Held
+    ensures { result ≡ specs.path it }
+{
+    if it.is_a_file {
+        return Held::File;
+    }
+    if !it.has_a_slash && it.several_files_have_the_name {
+        return Held::SeveralFiles;
+    }
+    if !it.has_a_slash && it.one_file_has_the_name {
+        return Held::NamedFile;
+    }
+    if it.is_a_directory { Held::Directory } else { Held::NoPath }
+}
+
+/// A cited path, once the graph was asked.
+#[derive(Clone, Copy)]
+pub struct Located {
+    /// The graph has one file for it.
+    is_a_file: bool,
+    is_a_directory: bool,
+    /// It is an ending of file names, as `.test.ts`.
+    is_an_ending: bool,
+}
+
+#[total]
+pub fn scope(it: Located) -> Bound
+    ensures { result ≡ specs.scope it }
+{
+    if it.is_a_file {
+        return Bound::InFile;
+    }
+    if it.is_a_directory {
+        return Bound::Below;
+    }
+    if it.is_an_ending { Bound::Unbound } else { Bound::InNothing }
+}
+
+/// A name that the text cites.
+#[derive(Clone, Copy)]
+pub struct Citation {
+    /// It is spelled with the name of what holds it.
+    is_qualified: bool,
+    /// A clause that cites it cites several paths.
+    has_several_own_files: bool,
+    /// A clause that cites it cites one path.
+    has_an_own_file: bool,
+    text_has_several_files: bool,
+}
+
+#[total]
+pub fn place(it: Citation) -> Place
+    ensures { result ≡ specs.place it }
+{
+    if it.is_qualified {
+        return Place::Qualified;
+    }
+    if it.has_several_own_files {
+        return Place::Unsaid;
+    }
+    if it.has_an_own_file {
+        return Place::OwnFiles;
+    }
+    if it.text_has_several_files { Place::Unsaid } else { Place::AllFiles }
+}
+
+/// The calls of a name, in the files where it is looked for.
+#[derive(Clone, Copy)]
+pub struct Calls {
+    some_owner: bool,
+    several_owners: bool,
+    /// The owner is the name of one constant,
+    one_constant: bool,
+    /// and ends with it.
+    ends_with_its_name: bool,
+}
+
+#[total]
+pub fn owner(it: Calls) -> Owner
+    ensures { result ≡ specs.owner it }
+{
+    if !it.some_owner {
+        return Owner::Absent;
+    }
+    if it.several_owners {
+        return Owner::Ambiguous;
+    }
+    if it.one_constant && it.ends_with_its_name {
+        Owner::Unique
+    } else {
+        Owner::Ambiguous
+    }
+}
+
+/// What the graph has for a name, where the text says that it is.
+#[derive(Clone, Copy)]
+pub struct Evidence {
+    /// The text does not say where.
+    unsaid: bool,
+    /// A declaration has this name there.
+    some_fits: bool,
+    several_fit: bool,
+    /// It is a call, in files that the text cites.
+    asks_for_owner: bool,
+    /// No declaration holds a call of it there.
+    has_no_owner: bool,
+    /// One does, and it is a constant.
+    has_one_owner: bool,
+}
+
+#[total]
+pub fn reference(it: Evidence) -> Finding
+    ensures { result ≡ specs.reference it }
+{
+    if it.unsaid {
+        return Finding::Unplaced;
+    }
+    if it.several_fit {
+        return Finding::SeveralDeclarations;
+    }
+    if it.asks_for_owner && !it.has_no_owner {
+        return if it.has_one_owner && !it.some_fits { Finding::Constant } else { Finding::SeveralDeclarations };
+    }
+    if it.some_fits { Finding::Declared } else { Finding::NoDeclaration }
+}
+
+/// A symbol that was found, and is found once more.
+#[derive(Clone, Copy)]
+pub struct Hit {
+    was_verbatim: bool,
+    was_exact: bool,
+    is_verbatim: bool,
+    is_exact: bool,
+}
+
+#[total]
+pub fn mode(it: Hit) -> Mode
+    ensures { result ≡ specs.mode it }
+{
+    if !it.was_verbatim && (it.is_verbatim || (it.is_exact && !it.was_exact)) {
+        Mode::Raised
+    } else {
+        Mode::Unchanged
+    }
+}
+
+#[total]
+fn word_name(it: Word) -> &'static str
+    ensures { result.now ≡ specs.word_name it }
+{
+    match it {
+        Word::Skipped => "skipped",
+        Word::Plain => "plain",
+        Word::Path => "path",
+        Word::Name => "name",
+        Word::NotAName => "not_a_name",
+    }
+}
+
+#[total]
+fn held_name(it: Held) -> &'static str
+    ensures { result.now ≡ specs.held_name it }
+{
+    match it {
+        Held::File => "file",
+        Held::NamedFile => "named_file",
+        Held::Directory => "directory",
+        Held::SeveralFiles => "several_files",
+        Held::NoPath => "no_path",
+    }
+}
+
+#[total]
+fn bound_name(it: Bound) -> &'static str
+    ensures { result.now ≡ specs.bound_name it }
+{
+    match it {
+        Bound::InFile => "in_file",
+        Bound::Below => "below",
+        Bound::InNothing => "in_nothing",
+        Bound::Unbound => "unbound",
+    }
+}
+
+#[total]
+fn place_name(it: Place) -> &'static str
+    ensures { result.now ≡ specs.place_name it }
+{
+    match it {
+        Place::Qualified => "qualified",
+        Place::OwnFiles => "own_files",
+        Place::AllFiles => "all_files",
+        Place::Unsaid => "unsaid",
+    }
+}
+
+#[total]
+fn owner_name(it: Owner) -> &'static str
+    ensures { result.now ≡ specs.owner_name it }
+{
+    match it {
+        Owner::Absent => "absent",
+        Owner::Unique => "unique",
+        Owner::Ambiguous => "ambiguous",
+    }
+}
+
+#[total]
+fn finding_name(it: Finding) -> &'static str
+    ensures { result.now ≡ specs.finding_name it }
+{
+    match it {
+        Finding::Declared => "declaration",
+        Finding::Constant => "constant",
+        Finding::NoDeclaration => "no_declaration",
+        Finding::SeveralDeclarations => "several_declarations",
+        Finding::Unplaced => "several_files",
+    }
+}
+
+#[total]
+fn mode_name(it: Mode) -> &'static str
+    ensures { result.now ≡ specs.mode_name it }
+{
+    match it {
+        Mode::Raised => "raised",
+        Mode::Unchanged => "unchanged",
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<WordTable>(&mut text);
+    push_table::<PathTable>(&mut text);
+    push_table::<ScopeTable>(&mut text);
+    push_table::<PlaceTable>(&mut text);
+    push_table::<OwnerTable>(&mut text);
+    push_table::<ReferenceTable>(&mut text);
+    push_table::<ModeTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

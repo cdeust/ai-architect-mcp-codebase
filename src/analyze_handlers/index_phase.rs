@@ -182,14 +182,20 @@ fn same_root(req: &AnalyzeRequest) -> bool {
 /// few kilobytes. 1 MiB is a fail-safe bound; over it the graph is rebuilt.
 const META_MAX_BYTES: u64 = 1 << 20;
 
-/// True when the graph holds language-server rows, or cannot say. A fresh
+/// True when the graph holds language-server rows, or cannot say: it is then rebuilt, and the log says why. A fresh
 /// analysis without `lsp` has none, and `resolve_graph` does not drop them, so
 /// such a graph is not reused (review of #478). With `lsp: true` the caller
 /// rebuilds too: the pass writes against the statically resolved graph.
 fn graph_has_lsp_rows(graph_dir: &std::path::Path) -> bool {
-    crate::graph_store::GraphStore::open_or_create(graph_dir)
-        .and_then(|s| s.count_edges_by_method("lsp-definition"))
-        .map_or(true, |n| n > 0)
+    let rows = crate::graph_store::GraphStore::open_or_create(graph_dir)
+        .and_then(|s| s.count_edges_by_method("lsp-definition"));
+    match rows {
+        Ok(rows) => rows > 0,
+        Err(error) => {
+            eprintln!("[ap] {} is rebuilt: {error}", graph_dir.display());
+            true
+        }
+    }
 }
 
 /// Over this share of the tree changed (changed, added, deleted or renamed

@@ -1,0 +1,79 @@
+-- The scripts get each decision itself from the printed table.
+
+from Rattle.action_update.specs use
+    change_name, difference, difference_cells, difference_of, difference_section, differences,
+    differences_cells, differences_name, differences_of, differences_section, pin, pin_cells, pin_name, pin_of,
+    pin_section, table
+from Rattle.action_update.types use
+    Change, Difference, Different, Differences, Pin, Reference, Rewrite, Rewritten, Same, Together,
+    Unknown, Update, UpdatesAlone
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pin_name_fits : (it : Pin) → is_in_line (pin_name it) ≡ true
+pin_name_fits Unknown = refl
+pin_name_fits Same = refl
+pin_name_fits Different = refl
+
+change_name_fits : (it : Change) → is_in_line (change_name it) ≡ true
+change_name_fits Update = refl
+change_name_fits Rewrite = refl
+
+differences_name_fits : (it : Differences) → is_in_line (differences_name it) ≡ true
+differences_name_fits UpdatesAlone = refl
+differences_name_fits Rewritten = refl
+
+pin_fits : Fits pin_section
+pin_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      pin_name_fits (pin (pin_of cells)))
+
+difference_fits : Fits difference_section
+difference_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      change_name_fits (difference (difference_of cells)))
+
+differences_fits : Fits differences_section
+differences_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      differences_name_fits (differences (differences_of cells)))
+
+pub reads_pin : (it : Reference)
+    → read pin_section.name (pin_cells it) table
+      ≡ some (pin_name (pin it))
+reads_pin it =
+    reads_back
+      []
+      pin_section
+      [ difference_section, differences_section ]
+      (pin_cells it)
+      tt
+      pin_fits refl
+
+pub reads_difference : (it : Difference)
+    → read difference_section.name (difference_cells it) table
+      ≡ some (change_name (difference it))
+reads_difference it =
+    reads_back
+      [ pin_section ]
+      difference_section
+      [ differences_section ]
+      (difference_cells it)
+      ((refl, pin_fits), tt)
+      difference_fits refl
+
+pub reads_differences : (it : Together)
+    → read differences_section.name (differences_cells it) table
+      ≡ some (differences_name (differences it))
+reads_differences it =
+    reads_back
+      [ pin_section, difference_section ]
+      differences_section
+      []
+      (differences_cells it)
+      ((refl, pin_fits), ((refl, difference_fits), tt))
+      differences_fits refl

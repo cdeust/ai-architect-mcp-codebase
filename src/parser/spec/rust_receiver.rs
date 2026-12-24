@@ -6,9 +6,9 @@
 // ADR-<pending> (content in the PR body pending publication — coordinator
 // note 2026-09-09).
 //
-// THE SPLIT: `rust_scope::typed_local_declared` owns "what names are bound
+// THE SPLIT: `rust_scope::declared_at` owns "what names are bound
 // in this scope, and with what simplified type" (a scope/binding concern
-// shared with issue #87's `bound_names_in_scope`, same traversal, richer
+// shared with issue #87's `bound_in_scope`, same traversal, richer
 // read). This module owns only the call-site-shaped question: "does THIS
 // call's receiver spell a plain local identifier at all", and if so, looks
 // its name up in that map. The two together are `receiver_hint`.
@@ -23,6 +23,7 @@
 
 use tree_sitter::Node;
 
+use super::rust_file::RustFile;
 use crate::parser::node_text;
 
 /// The `function` field name on `call_expression`. source: tree-sitter-rust
@@ -47,9 +48,9 @@ const VALUE_FIELD: &str = "value";
 /// (paliers 1-2 own those, gated to `Method` callers only — this palier
 /// applies to ANY caller, so it deliberately does not special-case `self`;
 /// `self`'s node kind is `self`, never `identifier`, so it structurally
-/// never reaches `typed_local_declared`' lookup), or a receiver not bound
+/// never reaches the lookup of `declared_at`), or a receiver not bound
 /// exactly once with a typed simple pattern.
-pub(super) fn receiver_hint(source: &str, node: Node) -> Option<super::rust_scope::Declared> {
+pub(super) fn receiver_hint(source: &RustFile, node: Node) -> Option<super::rust_scope::Declared> {
     let receiver = receiver_identifier(node)?;
     let name = node_text(source, receiver);
     if name.is_empty() {
@@ -60,7 +61,7 @@ pub(super) fn receiver_hint(source: &str, node: Node) -> Option<super::rust_scop
     // `call_expression`, or the same node when `node` is already the
     // receiver identifier) — either walks `enclosing_scope` to the same
     // ancestor, so looking the name up via `node` is exact, not a guess.
-    super::rust_scope::typed_local_declared(source, node).remove(&name)
+    super::rust_scope::declared_at(source, node, &name, false)
 }
 
 /// A receiver hint and how it was derived.
@@ -90,7 +91,7 @@ pub(super) struct DerivedHint {
 /// neither, the type the receiver's own constructor expression spells. Each
 /// source is tried only when the ones before it have nothing, so no site an
 /// earlier source already types changes.
-pub(super) fn receiver_hint_with_origin(source: &str, node: Node) -> Option<DerivedHint> {
+pub(super) fn receiver_hint_with_origin(source: &RustFile, node: Node) -> Option<DerivedHint> {
     if let Some(declared) = receiver_hint(source, node) {
         return Some(DerivedHint {
             ty: declared.ty,
@@ -122,7 +123,7 @@ pub(super) fn receiver_hint_with_origin(source: &str, node: Node) -> Option<Deri
 
 /// The sources that read the receiver's own expression or a copy of a binding,
 /// tried after every declared or return-type source (issues #355, #390).
-fn constructed_or_derived_hint(source: &str, node: Node) -> Option<DerivedHint> {
+fn constructed_or_derived_hint(source: &RustFile, node: Node) -> Option<DerivedHint> {
     if let Some(found) = super::rust_constructed_receiver::constructed_hint(source, node) {
         return Some(DerivedHint {
             ty: found.ty,
@@ -144,13 +145,13 @@ fn constructed_or_derived_hint(source: &str, node: Node) -> Option<DerivedHint> 
 /// `receiver_hint` with the type as written, path included (`fmt::Formatter`).
 /// Only the macro-destination lookup uses it (issue #339): the qualifier is
 /// what tells a std type from a namesake.
-pub(super) fn receiver_type_path(source: &str, node: Node) -> Option<String> {
+pub(super) fn receiver_type_path(source: &RustFile, node: Node) -> Option<String> {
     let receiver = receiver_identifier(node)?;
     let name = node_text(source, receiver);
     if name.is_empty() {
         return None;
     }
-    super::rust_scope::typed_local_paths(source, node).remove(&name)
+    super::rust_scope::declared_at(source, node, &name, true).map(|declared| declared.ty)
 }
 
 /// The receiver's `identifier` node, when `node`'s shape names one plainly:

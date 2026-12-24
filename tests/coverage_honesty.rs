@@ -266,3 +266,49 @@ fn adding_a_test_target_for_the_harness_clears_the_flag_on_incremental_reindex()
          never changed"
     );
 }
+
+/// A file past the parse bound has its File node. What it refers to is unknown, so the report names it, and an
+/// incremental pass counts it as the full one does.
+#[test]
+fn a_document_too_large_to_scan_is_in_the_graph_and_named() {
+    const PARSE_BOUND: u64 = 1_048_576;
+    const DOCUMENTS: [&str; 4] = ["Dockerfile", "bundle.js", "crds.yaml", "guide.md"];
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let (repo, out) = (tmp.path().join("repo"), tmp.path().join("out"));
+    fs::create_dir_all(&repo).expect("mk repo");
+    fs::create_dir_all(&out).expect("mk out");
+    for name in DOCUMENTS {
+        let file = fs::File::create(repo.join(name)).expect("create");
+        file.set_len(PARSE_BOUND + 1).expect("grow");
+    }
+    // Above the 10 MiB that kept a file out of the graph.
+    let data = fs::File::create(repo.join("data.csv")).expect("create");
+    data.set_len(11 * PARSE_BOUND).expect("grow");
+    fs::write(repo.join("good.py"), GOOD_PY).expect("write");
+    let result = full_index(&repo, &out);
+    let manifest_path = manifest::manifest_path(&out);
+    indexer::write_full_manifest(&repo, &manifest_path, &IndexOptions::default())
+        .expect("manifest");
+
+    let named = |report: &coverage::CoverageReport| {
+        // The script is a skipped file: nothing of it was extracted.
+        assert_eq!(report.files_indexed, 5);
+        let gaps = report.files.iter();
+        let oversized = gaps.filter(|(_, gap)| gap.detail.contains("oversized: 1048577 bytes"));
+        let named: Vec<&str> = oversized.map(|(rel, _)| rel.as_str()).collect();
+        assert_eq!(named, DOCUMENTS);
+    };
+    named(&result.coverage);
+    fs::write(repo.join("good.py"), "def better():\n    return 2\n").expect("edit");
+    let prior = manifest::load(&manifest_path).expect("manifest loads");
+    let graph = out.join("graph");
+    let options = IndexOptions::default();
+    let inc = indexer::index_incremental(&repo, &graph, &manifest_path, &options, &prior)
+        .expect("incremental");
+    named(&inc.coverage);
+    let store = GraphStore::open_or_create(&graph).expect("open graph");
+    let files = store
+        .execute_query("MATCH (f:File) RETURN count(f)")
+        .expect("query");
+    assert_eq!(files.rows, [["6"]]);
+}

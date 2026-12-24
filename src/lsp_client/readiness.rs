@@ -61,11 +61,16 @@
 
 use super::frames::next_frame;
 use super::health::{parse_server_status, ServerHealth, ServerHealthLevel, ServerStatus};
-use super::protocol::{write_lsp_message, FrameError};
+use super::protocol::FrameError;
+use crate::decisions::language_server::{Ending, Loading, Until};
 use serde_json::{json, Value};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+
+pub use crate::decisions::language_server::ReadinessOutcome;
 
 /// How long `wait_for_ready` treats the absence of workDoneProgress activity
 /// as significant, in two roles:
@@ -82,9 +87,9 @@ use std::time::{Duration, Instant};
 ///   but the gap between the FIRST settle and the SECOND `Fetching` round is
 ///   ~100ms and the widest observed inter-phase gap is well under this).
 ///
-/// Never applied while a token IS outstanding (unended) — that case simply
-/// waits for events up to the caller's own `deadline`, however long that
-/// takes; only the "is anything about to start" question is time-boxed.
+/// Never applied while a token IS outstanding (unended) — that case waits as
+/// long as the loading goes forward, whatever the size of the workspace;
+/// only the "is anything about to start" question is time-boxed.
 ///
 /// source: provisional heuristic, calibrated against the rust-analyzer
 /// transcript in this module's header comment (2026-09-03, dy-wcet-shaped
@@ -93,63 +98,26 @@ use std::time::{Duration, Instant};
 /// `AllProgressEnded` returned while a later phase was still about to start.
 const PROGRESS_QUIET_WINDOW: Duration = Duration::from_millis(500);
 
-/// Why `wait_for_ready` returned. `pub` (not `pub(super)`): it rides on
-/// `ServerHealth::readiness`, which is a field of a `pub` struct reachable
-/// through `LspResolutionResult` — a private-in-public-interface error
-/// otherwise (E0446).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReadinessOutcome {
-    /// The server sent `experimental/serverStatus` with `quiescent: true` —
-    /// its own authoritative "caught up" answer (signal 1, module header).
-    ServerReportedQuiescent,
-    /// No workDoneProgress activity was observed within the onset budget —
-    /// treated as a server that does not use progress reporting for this
-    /// request. The caller proceeds immediately either way; this exists so
-    /// tests and diagnostics can tell the two "proceeded" paths apart.
-    NoProgressReported,
-    /// Every workDoneProgress token that began also ended before the
-    /// deadline.
-    AllProgressEnded,
-    /// `deadline` (the caller's own `timeout_ms`) passed while at least one
-    /// token was still outstanding. The caller proceeds anyway — this is a
-    /// best-effort synchronisation, not a hard gate — but a definition query
-    /// issued now may still race the server's own indexing.
-    DeadlineExpired,
-}
-
-impl ReadinessOutcome {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            ReadinessOutcome::ServerReportedQuiescent => "server_reported_quiescent",
-            ReadinessOutcome::NoProgressReported => "no_progress_reported",
-            ReadinessOutcome::AllProgressEnded => "all_progress_ended",
-            ReadinessOutcome::DeadlineExpired => "deadline_expired",
-        }
-    }
-}
-
 /// The workDoneProgress bookkeeping `wait_for_ready` needs between frames —
 /// pulled out of the function body so the event loop (below) reads as one
 /// screen and stays under §4.2.
 struct ProgressState {
     outstanding: HashSet<String>,
     ever_began: bool,
-    // Set to the instant `outstanding` last became (or has always been)
-    // empty. `None` while at least one token is open — no quiet-window
-    // check applies then; see the module header for why.
-    idle_since: Option<Instant>,
+    // When `outstanding` last became (or has always been) empty.
+    quiet_since: Instant,
     // Fixed at construction, NOT recomputed per spin: the "never began"
     // case's own quiet window, measured from when the wait started.
-    onset_deadline: Instant,
+    onset: Instant,
     // Set once ANY `experimental/serverStatus` message is observed, even
     // `quiescent: false`. Positive proof the server offers signal 1, so the
     // onset/quiet-window heuristics (built for a server that might report
     // NOTHING) no longer apply — the loop should simply wait for
-    // `quiescent: true` up to the caller's own `deadline`.
+    // `quiescent: true` as long as the loading goes forward.
     //
     // Regression: without this, a `quiescent: false` arriving right at the
     // start of the wait was a no-op in `apply` — `ever_began` stayed false,
-    // so `checkpoint` kept returning the FIXED `onset_deadline` (500ms from
+    // so `checkpoint` kept returning the FIXED `onset` (500ms from
     // construction). Under load, that window could expire before the
     // server got around to sending `quiescent: true`, and the loop gave up
     // with `NoProgressReported` — measured directly: `cargo test --lib` at
@@ -158,6 +126,9 @@ struct ProgressState {
     // "quiescent_true_sent". A server that has already proven it reports
     // serverStatus must never be treated as if it might report nothing.
     server_status_seen: bool,
+    // What the server has shown of its loading, and when it last showed something new.
+    shown: HashSet<u64>,
+    advanced: Instant,
 }
 
 impl ProgressState {
@@ -166,38 +137,62 @@ impl ProgressState {
         ProgressState {
             outstanding: HashSet::new(),
             ever_began: false,
-            idle_since: Some(now),
-            onset_deadline: now + PROGRESS_QUIET_WINDOW,
+            quiet_since: now,
+            onset: now + PROGRESS_QUIET_WINDOW,
             server_status_seen: false,
+            shown: HashSet::new(),
+            advanced: now,
         }
     }
 
-    /// The next point in time worth waking up for — NOT a hard exit by
-    /// itself: whether reaching it means "give up" depends on which case it
-    /// belongs to (see `give_up`).
-    fn checkpoint(&self, deadline: Instant) -> Instant {
-        if self.server_status_seen {
-            // The server has already proven it sends serverStatus; only
-            // `quiescent: true` (handled outside this state, in
-            // `wait_for_ready`) or the caller's own deadline end the wait.
-            return deadline;
+    /// Moves the end of the wait, only for a statement about the loading that this wait has not seen yet.
+    ///
+    /// Why the wait ends. Each time its end moves, `shown` gains an element, and it never loses one. A server has a
+    /// finite number of things to say of a workspace (each package, each percentage, each state), so the end stops
+    /// moving, and `silence` later the wait is over. A server that repeats itself, goes back and forth between two
+    /// states, opens and closes one token for ever or sends anything else than its loading does not move the end at
+    /// all. One that never stops inventing new progress cannot be told from one that works: this server runs one
+    /// request at a time, so the host ends that request, and the language server with it, by ending this process.
+    fn note(&mut self, statement: &Value) {
+        let mut hasher = DefaultHasher::new();
+        statement.to_string().hash(&mut hasher);
+        if self.shown.insert(hasher.finish()) {
+            self.advanced = Instant::now();
         }
-        match (self.ever_began, self.idle_since) {
-            (false, _) => self.onset_deadline,
-            (true, Some(idle_at)) => idle_at + PROGRESS_QUIET_WINDOW,
-            (true, None) => deadline, // something outstanding: no early exit
-        }
-        .min(deadline)
+    }
+
+    /// The next point in time worth waking up for: the wait ends there if the
+    /// server says no more, and in any case once it stood still for `silence`.
+    fn checkpoint(&self, silence: Duration) -> Result<Instant, String> {
+        let standstill = self.advanced + silence;
+        let loading = Loading {
+            says_its_state: self.server_status_seen,
+            some_work: self.ever_began,
+            some_work_is_open: !self.outstanding.is_empty(),
+        };
+        let until = match loading.decide()? {
+            Until::Standstill => standstill,
+            Until::Onset => self.onset,
+            Until::Quiet => self.quiet_since + PROGRESS_QUIET_WINDOW,
+        };
+        Ok(until.min(standstill))
     }
 
     /// Records that a `quiescent: false` (or any other non-`true`)
     /// `experimental/serverStatus` was observed — see `server_status_seen`.
-    fn note_server_status_activity(&mut self) {
+    fn note_server_status_activity(&mut self, msg: &Value) {
         self.server_status_seen = true;
+        self.note(&msg["params"]);
     }
 
-    fn give_up(&self) -> ReadinessOutcome {
-        give_up(self.ever_began, self.outstanding.is_empty())
+    fn ended(&self, is_ready: bool) -> Result<ReadinessOutcome, String> {
+        Ending {
+            is_ready,
+            says_its_state: self.server_status_seen,
+            some_work: self.ever_began,
+            some_work_is_open: !self.outstanding.is_empty(),
+        }
+        .decide()
     }
 
     /// Applies one non-quiescent frame: acknowledges a server-initiated
@@ -219,17 +214,22 @@ impl ProgressState {
             Some((token, ProgressKind::Begin)) => {
                 self.ever_began = true;
                 self.outstanding.insert(token);
-                self.idle_since = None;
+                self.note(&msg["params"]);
             }
             Some((token, ProgressKind::End)) => {
-                self.outstanding.remove(&token);
+                if self.outstanding.remove(&token) {
+                    self.note(&msg["params"]);
+                }
                 if self.outstanding.is_empty() {
-                    self.idle_since = Some(Instant::now());
+                    self.quiet_since = Instant::now();
                 }
             }
             // A report is activity on an ALREADY-outstanding token — it
-            // cannot itself flip idle_since (that only happens on the
-            // begin/end transition above), so nothing to update here.
+            // cannot itself make the server quiet (that only happens on the
+            // end above).
+            Some((token, ProgressKind::Report)) if self.outstanding.contains(&token) => {
+                self.note(&msg["params"]);
+            }
             Some((_, ProgressKind::Report)) | None => {}
         }
     }
@@ -271,7 +271,10 @@ impl HealthTrack {
 
 /// Blocks until the server reports quiescence (signal 1, module header), or
 /// its workDoneProgress tokens have all ended (signal 2, fallback), or until
-/// `deadline`, whichever comes first. Acknowledges every
+/// its loading did not go forward for `silence`, whichever comes first: a
+/// workspace loads for as long as its size asks, and only progress keeps the
+/// wait open (`ProgressState::note` says why it ends).
+/// Acknowledges every
 /// `window/workDoneProgress/create` request it observes (the server will not
 /// emit `$/progress` for a token it never got acknowledged — LSP 3.17
 /// §Progress) and swallows a failure to do so: an unanswered `create`
@@ -293,15 +296,15 @@ impl HealthTrack {
 pub(super) fn wait_for_ready(
     frames: &Receiver<Result<Value, FrameError>>,
     mut respond_to_create: impl FnMut(i64) -> Result<(), String>,
-    deadline: Instant,
-) -> ServerHealth {
+    silence: Duration,
+) -> Result<ServerHealth, String> {
     let mut state = ProgressState::new();
     let mut health = HealthTrack::new();
     loop {
         let now = Instant::now();
-        let checkpoint = state.checkpoint(deadline);
+        let checkpoint = state.checkpoint(silence)?;
         if now >= checkpoint {
-            return health.finish(state.give_up());
+            return Ok(health.finish(state.ended(false)?));
         }
         let msg = match next_frame(frames, checkpoint - now) {
             Ok(msg) => msg,
@@ -317,9 +320,8 @@ pub(super) fn wait_for_ready(
             Err(FrameError::Timeout(_)) => continue,
             // Framing/IO failure (EOF, reader thread gone): `recv_timeout`
             // returns this WITHOUT waiting, so continuing here would busy-
-            // spin until `deadline` with nothing left to ever read. Give up
-            // now instead.
-            Err(_) => return health.finish(state.give_up()),
+            // spin with nothing left to ever read. Give up now instead.
+            Err(_) => return Ok(health.finish(state.ended(false)?)),
         };
 
         // Signal 1 wins outright, even over a still-outstanding progress
@@ -329,58 +331,34 @@ pub(super) fn wait_for_ready(
             Some(status) => {
                 health.record(&status);
                 if status.quiescent {
-                    return health.finish(ReadinessOutcome::ServerReportedQuiescent);
+                    return Ok(health.finish(state.ended(true)?));
                 }
                 // `quiescent: false` is proof the server WILL eventually
                 // report `true` — stop applying the workDoneProgress
                 // onset/quiet-window heuristics, which exist only for a
                 // server that might report nothing at all (see
                 // `server_status_seen`).
-                state.note_server_status_activity();
+                state.note_server_status_activity(&msg);
             }
             None => state.apply(&msg, &mut respond_to_create),
         }
     }
 }
 
-/// The shared exit decision for both "deadline reached" and "channel will
-/// never produce another frame": no activity ever seen is `NoProgressReported`
-/// (proceed — nothing to wait for); every begun token already ended is
-/// `AllProgressEnded` (proceed — genuinely ready); anything still outstanding
-/// is `DeadlineExpired` (proceed anyway — best effort, not a hard gate).
-fn give_up(ever_began: bool, outstanding_empty: bool) -> ReadinessOutcome {
-    if !ever_began {
-        ReadinessOutcome::NoProgressReported
-    } else if outstanding_empty {
-        ReadinessOutcome::AllProgressEnded
-    } else {
-        ReadinessOutcome::DeadlineExpired
-    }
-}
-
 /// Orchestration entry point for `LspClient::initialize_with_probe`. A free
 /// function, not an `LspClient` method — moved out of `impl LspClient`
 /// (coding-standards §4.3) because it needs only two of the client's
-/// fields, borrowed separately here so the ack closure's `&mut
-/// process.stdin` borrow and the loop's `&frames` borrow do not conflict.
+/// fields.
 /// Lives in this module (not `lsp_client.rs`) because it IS the readiness
 /// orchestration, not merely a caller of it — `LspClient`'s private fields
 /// are reachable here since this module is a child of `lsp_client`.
-pub(super) fn client_wait_for_ready(client: &mut super::LspClient) {
-    let deadline = Instant::now() + client.timeout;
-    let frames = &client.frames;
-    let process = &mut client.process;
-    let health = wait_for_ready(
-        frames,
-        |id| {
-            let ack = json!({ "jsonrpc": "2.0", "id": id, "result": Value::Null });
-            let bytes = serde_json::to_vec(&ack).map_err(|e| format!("serialize ack: {e}"))?;
-            let stdin = process.stdin.as_mut().ok_or("LSP stdin unavailable")?;
-            write_lsp_message(stdin, &bytes)
-        },
-        deadline,
-    );
-    client.server_health = health;
+pub(super) fn client_wait_for_ready(client: &mut super::LspClient) -> Result<(), String> {
+    let ack = |id| {
+        let ack = json!({ "jsonrpc": "2.0", "id": id, "result": Value::Null });
+        client.outbox.send(&ack)
+    };
+    client.server_health = wait_for_ready(&client.frames, ack, client.timeout)?;
+    Ok(())
 }
 
 enum ProgressKind {

@@ -1,0 +1,75 @@
+placed	listed	placed_before	answer
+placed	0	0	misplaced
+placed	0	1	misplaced
+placed	1	0	in_place
+placed	1	1	misplaced
+shares	no_shard	too_many_shards	some_misplaced	left_out	room_for_another	some_overfull	answer
+shares	0	0	0	0	0	0	whole
+shares	0	0	0	0	0	1	whole
+shares	0	0	0	0	1	0	whole
+shares	0	0	0	0	1	1	overfull
+shares	0	0	0	1	0	0	left_out
+shares	0	0	0	1	0	1	left_out
+shares	0	0	0	1	1	0	left_out
+shares	0	0	0	1	1	1	left_out
+shares	0	0	1	0	0	0	some_misplaced
+shares	0	0	1	0	0	1	some_misplaced
+shares	0	0	1	0	1	0	some_misplaced
+shares	0	0	1	0	1	1	some_misplaced
+shares	0	0	1	1	0	0	some_misplaced
+shares	0	0	1	1	0	1	some_misplaced
+shares	0	0	1	1	1	0	some_misplaced
+shares	0	0	1	1	1	1	some_misplaced
+shares	0	1	0	0	0	0	too_many_shards
+shares	0	1	0	0	0	1	too_many_shards
+shares	0	1	0	0	1	0	too_many_shards
+shares	0	1	0	0	1	1	too_many_shards
+shares	0	1	0	1	0	0	too_many_shards
+shares	0	1	0	1	0	1	too_many_shards
+shares	0	1	0	1	1	0	too_many_shards
+shares	0	1	0	1	1	1	too_many_shards
+shares	0	1	1	0	0	0	too_many_shards
+shares	0	1	1	0	0	1	too_many_shards
+shares	0	1	1	0	1	0	too_many_shards
+shares	0	1	1	0	1	1	too_many_shards
+shares	0	1	1	1	0	0	too_many_shards
+shares	0	1	1	1	0	1	too_many_shards
+shares	0	1	1	1	1	0	too_many_shards
+shares	0	1	1	1	1	1	too_many_shards
+shares	1	0	0	0	0	0	no_shard
+shares	1	0	0	0	0	1	no_shard
+shares	1	0	0	0	1	0	no_shard
+shares	1	0	0	0	1	1	no_shard
+shares	1	0	0	1	0	0	no_shard
+shares	1	0	0	1	0	1	no_shard
+shares	1	0	0	1	1	0	no_shard
+shares	1	0	0	1	1	1	no_shard
+shares	1	0	1	0	0	0	no_shard
+shares	1	0	1	0	0	1	no_shard
+shares	1	0	1	0	1	0	no_shard
+shares	1	0	1	0	1	1	no_shard
+shares	1	0	1	1	0	0	no_shard
+shares	1	0	1	1	0	1	no_shard
+shares	1	0	1	1	1	0	no_shard
+shares	1	0	1	1	1	1	no_shard
+shares	1	1	0	0	0	0	no_shard
+shares	1	1	0	0	0	1	no_shard
+shares	1	1	0	0	1	0	no_shard
+shares	1	1	0	0	1	1	no_shard
+shares	1	1	0	1	0	0	no_shard
+shares	1	1	0	1	0	1	no_shard
+shares	1	1	0	1	1	0	no_shard
+shares	1	1	0	1	1	1	no_shard
+shares	1	1	1	0	0	0	no_shard
+shares	1	1	1	0	0	1	no_shard
+shares	1	1	1	0	1	0	no_shard
+shares	1	1	1	0	1	1	no_shard
+shares	1	1	1	1	0	0	no_shard
+shares	1	1	1	1	0	1	no_shard
+shares	1	1	1	1	1	0	no_shard
+shares	1	1	1	1	1	1	no_shard
+logs	one_each	some_short	answer
+logs	0	0	log_missing
+logs	0	1	log_missing
+logs	1	0	complete
+logs	1	1	short

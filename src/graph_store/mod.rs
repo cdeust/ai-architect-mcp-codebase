@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub mod body_kind;
+mod by_name;
 pub mod callsite_reasons;
 mod cfg_active;
 mod cfg_twins;
@@ -20,27 +21,34 @@ mod config;
 mod counts;
 mod ddl;
 mod handles;
+pub(crate) mod held;
 mod http_contract;
 pub mod import_roots;
 pub(crate) mod java_facts;
 mod macro_reset;
 pub(crate) use columns::{callee_shape::*, hint_via::*};
-pub(crate) use columns::{RECEIVER_HINT_VIA_IMPORT_PREFIX, RECEIVER_HINT_VIA_RETURN_TYPE};
+pub(crate) use columns::{
+    name_column, RECEIVER_HINT_VIA_IMPORT_PREFIX, RECEIVER_HINT_VIA_RETURN_TYPE,
+};
 pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
+mod membership_batch;
 mod python_import_facts;
 mod read_queries;
 mod recovery;
 mod result_rows;
 mod ts_import_facts;
+mod unordered_page;
 pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
-use result_rows::{count_result, drain_result};
+use result_rows::drain_result;
+pub use result_rows::{PageRow, RowPage, RowWindow};
 mod schema;
 pub mod seal;
 mod serialize;
 mod writes;
+pub(crate) use by_name::{extended_names, first_segment};
 pub(crate) use cfg_active::cfg_gates_in;
 pub use cfg_active::{
     FileCfg, TwinRow, CFG_ACTIVE, CFG_INACTIVE, CFG_UNKNOWN, RESOLUTION_CFG_SELECTED,
@@ -55,7 +63,8 @@ pub use config::*;
 pub use counts::GraphCounts;
 use ddl::*;
 pub use handles::{register_release_hook, release_open_handles};
-pub use membership::{community_ids, community_of, process_names, CommunityRow, SymbolMatch};
+pub use membership::{community_of, process_names, CommunityRow, SymbolMatch};
+pub(crate) use membership_batch::{strings, Memberships};
 // Only `tests.rs` reaches these via `use super::*` (production code calls
 // `Self::recover_from_stale_sidecars`/`is_stale_sidecar_db_id_error` through
 // their full paths) — gated to match, so a non-test build has no unused-import warning.
@@ -169,6 +178,8 @@ pub struct GraphStore {
     // which regressed the bulk-insert loop this cache exists for from zero
     // allocations after the first chunk to one alloc/dealloc pair per chunk.
     stmt_cache: RefCell<HashMap<String, Option<PreparedStatement>>>,
+    #[cfg(test)]
+    query_count: by_name::QueryCount,
     conn: Connection<'static>,
     // Safety: `_db` is heap-allocated via lbug's C++ bridge (UniquePtr).
     // `Connection` borrows `Database` through a raw pointer on the C++ side,
@@ -261,6 +272,8 @@ impl GraphStore {
         };
         Ok(GraphStore {
             stmt_cache: RefCell::new(HashMap::new()),
+            #[cfg(test)]
+            query_count: Default::default(),
             conn,
             _db: db,
         })
@@ -279,15 +292,10 @@ impl GraphStore {
 
     /// Executes an arbitrary Cypher query and returns columns + rows.
     ///
-    /// Intentionally UNBOUNDED. This is a shared internal primitive: 70+ callers
-    /// (resolvers, the indexer dedup pass, `node_count`/`edge_count`, history
-    /// persist) require the complete result set, and silently `.take(n)`-ing
-    /// here would corrupt graph resolution rather than just trim a response.
-    /// Per the bounded-I/O plan the host-cap bound belongs at the MCP response
-    /// boundary, not on this primitive — see `crate::response_budget` and the
-    /// LIMIT injection in `do_query_graph`, the byte-budget caps in
-    /// `do_get_impact` / `do_get_processes`, and the per-relation LIMITs in
-    /// `search::find_related_out` / `find_related_in`.
+    /// The rows are all of them: the resolvers and the indexer need the whole
+    /// answer, and a part of it would be a wrong graph. An MCP answer is cut
+    /// into pages where it is made (`crate::response_budget`), and
+    /// `query_graph` reads only the page asked for (`execute_read_only_page`).
     pub fn execute_query(&self, cypher: &str) -> Result<QueryResult, String> {
         drain_result(&mut self.run(cypher)?)
     }
@@ -312,29 +320,48 @@ impl GraphStore {
         // Take / use / return, so no borrow of the cache is alive across
         // `execute` + `drain_result`. See `take_cached_stmt` for why a scoped
         // block cannot achieve this.
-        let mut stmt = self.take_cached_stmt(cypher)?;
+        self.read_prepared(cypher, params)
+            .map_err(|refused| refused.error)
+    }
+
+    /// [`Self::query_prepared_params`], with what the engine itself said of a statement that it refused.
+    fn read_prepared(
+        &self,
+        cypher: &str,
+        params: Vec<(&str, Value)>,
+    ) -> Result<QueryResult, Refused> {
+        #[cfg(test)]
+        self.query_count.add_one();
+        let mut stmt = self.cached_or_prepared(cypher).map_err(|e| Refused {
+            engine: e.to_string(),
+            error: prepare_failed(cypher, &e),
+        })?;
         let outcome = match self.conn.execute(&mut stmt, params) {
-            Ok(mut result) => drain_result(&mut result),
-            Err(e) => Err(format!("execute [{cypher}]: {e}")),
+            Ok(mut result) => drain_result(&mut result).map_err(|error| Refused {
+                engine: String::new(),
+                error,
+            }),
+            Err(e) => Err(Refused {
+                engine: e.to_string(),
+                error: format!("execute [{cypher}]: {e}"),
+            }),
         };
         self.return_cached_stmt(cypher, stmt);
         outcome
     }
 
+    /// The statements that this graph keeps prepared.
+    #[cfg(test)]
+    pub(crate) fn statements_kept(&self) -> usize {
+        self.stmt_cache.borrow().len()
+    }
+
     /// Returns the total number of nodes across all node tables.
     pub fn node_count(&self) -> Result<u64, String> {
-        let mut total: u64 = 0;
-        for label in NODE_LABELS {
-            let cypher = format!("MATCH (n:{label}) RETURN count(n)");
-            match self.run(&cypher) {
-                Ok(mut r) => {
-                    total +=
-                        count_result(r.next()).map_err(|e| format!("count of {label}: {e}"))?;
-                }
-                Err(_) => continue,
-            }
-        }
-        Ok(total)
+        NODE_LABELS
+            .iter()
+            .map(|label| self.count_label(label))
+            .sum()
     }
 
     // -- private helpers ----------------------------------------------------
@@ -347,6 +374,8 @@ impl GraphStore {
     }
 
     fn run(&self, cypher: &str) -> Result<lbug::QueryResult<'_>, String> {
+        #[cfg(test)]
+        self.query_count.add_one();
         self.conn
             .query(cypher)
             .map_err(|e| format!("query failed [{cypher}]: {e}"))
@@ -388,6 +417,12 @@ impl GraphStore {
     /// statement does, wherever the braces go. The borrow must END, which means
     /// the statement must leave.
     fn take_cached_stmt(&self, cypher: &str) -> Result<PreparedStatement, String> {
+        self.cached_or_prepared(cypher)
+            .map_err(|refusal| prepare_failed(cypher, &refusal))
+    }
+
+    /// [`Self::take_cached_stmt`], with the engine's own refusal.
+    fn cached_or_prepared(&self, cypher: &str) -> Result<PreparedStatement, lbug::Error> {
         // Takes the VALUE out and leaves the entry, so `return_cached_stmt`
         // reuses the existing key instead of allocating a new one.
         if let Some(slot) = self.stmt_cache.borrow_mut().get_mut(cypher) {
@@ -395,9 +430,7 @@ impl GraphStore {
                 return Ok(cached);
             }
         }
-        self.conn
-            .prepare(cypher)
-            .map_err(|e| format!("prepare failed [{cypher}]: {e}"))
+        self.conn.prepare(cypher)
     }
 
     /// Puts the statement back so the next call plans once and executes many.
@@ -415,6 +448,18 @@ impl GraphStore {
             }
         }
     }
+}
+
+/// A read that failed.
+struct Refused {
+    /// The engine's own words, which quote no statement. Empty for a row that could not be read.
+    engine: String,
+    /// What a caller is told.
+    error: String,
+}
+
+fn prepare_failed(cypher: &str, refusal: &lbug::Error) -> String {
+    format!("prepare failed [{cypher}]: {refusal}")
 }
 
 #[cfg(test)]

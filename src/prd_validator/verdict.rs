@@ -11,9 +11,11 @@
 // "hallucinated".
 
 use super::{ClaimOrigin, ResolvedClaim};
-use crate::graph_store::{cypher_str, GraphStore, CFG_GATE_LABELS};
+use crate::decisions::prd_claim::{Cited, Claim, Cover, Name, Route, Sight};
+use crate::graph_store::{strings, GraphStore, CFG_GATE_LABELS};
 use crate::language_provider::ALL_EXTENSIONS;
 use crate::search::strip_leading_path_component;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 // `Unscored` covers claims outside the structured-modify gate (change_kind
@@ -42,8 +44,8 @@ pub(super) enum ClaimVerdict {
     /// external name), so it is a warning, not a critical hallucination.
     /// A token whose name does exist (only its qualification failed) stays
     /// `Unscored`: the graph shows the PRD is talking about something real.
-    /// So does a token whose leaf is not an identifier, or whose existence
-    /// probe failed: neither proves anything is missing.
+    /// So does a token whose leaf is not an identifier: it proves nothing is
+    /// missing.
     Absent,
     /// Outside the structured-modify gate — not evaluated by this axis.
     Unscored,
@@ -52,47 +54,61 @@ pub(super) enum ClaimVerdict {
 pub(super) fn classify_unresolved(
     store: &GraphStore,
     resolved: &[ResolvedClaim],
-) -> Vec<ClaimVerdict> {
-    resolved.iter().map(|r| classify_one(store, r)).collect()
+) -> Result<Vec<ClaimVerdict>, String> {
+    let open = resolved.iter().filter(|r| r.resolved.is_err());
+    let tokens: Vec<&str> = open.map(|r| r.claim.token.as_str()).collect();
+    let names = names_held(store, tokens.iter().map(|token| leaf(token)).collect())?;
+    let files = files_held(store, &tokens)?;
+    let verdict = |r| classify_one(r, &names, &files);
+    resolved.iter().map(verdict).collect()
 }
 
-fn classify_one(store: &GraphStore, r: &ResolvedClaim) -> ClaimVerdict {
-    if r.resolved_qn.is_some() {
-        return ClaimVerdict::Resolved;
-    }
-    if r.claim.origin == ClaimOrigin::Backticked {
-        // A bare or `A::B` token carries no file path, so the file coverage
-        // check below cannot apply to it: the only question is whether any
-        // code symbol bears its leaf name. Only a definite "no" is `Absent`;
-        // a failed probe (`None`) says nothing and stays `Unscored`.
-        let leaf = r.claim.token.rsplit("::").next().unwrap_or(&r.claim.token);
-        // The extractor accepts any `[A-Za-z0-9_:]` run, so `Tool::` (empty
-        // leaf) or `localhost:8080` (a single `:`) reach here. Neither is a
-        // symbol name, so neither can be judged absent (PR #487 review).
-        // A non-empty `did_you_mean` already proves the leaf names a symbol;
-        // the probe below could only say yes.
-        if !is_identifier(leaf) || !r.did_you_mean.is_empty() {
-            return ClaimVerdict::Unscored;
-        }
-        return match name_exists(store, leaf) {
-            Some(false) => ClaimVerdict::Absent,
-            Some(true) | None => ClaimVerdict::Unscored,
-        };
-    }
-    let kind = r.claim.change_kind.as_str();
-    if !matches!(kind, "modify" | "remove" | "rename") {
-        return ClaimVerdict::Unscored;
-    }
-    match unverifiable_reason(store, &r.claim.token) {
-        Some(reason) => ClaimVerdict::Unverifiable(reason),
-        None => ClaimVerdict::Hallucinated,
-    }
+fn leaf(token: &str) -> &str {
+    token.rsplit("::").next().unwrap_or(token)
+}
+
+/// `names` holds the leaf names the graph knows.
+fn classify_one(
+    r: &ResolvedClaim,
+    names: &HashSet<String>,
+    files: &HashSet<String>,
+) -> Result<ClaimVerdict, String> {
+    let claim = Claim {
+        is_resolved: r.resolved.is_ok(),
+        backticked: r.claim.origin == ClaimOrigin::Backticked,
+        is_there_already: matches!(r.claim.change_kind.as_str(), "modify" | "remove" | "rename"),
+    };
+    Ok(match claim.decide()? {
+        Route::Resolved => ClaimVerdict::Resolved,
+        Route::ByName => classify_name(r, names)?,
+        Route::ByFile => match uncovered(&r.claim.token, files)? {
+            Some(reason) => ClaimVerdict::Unverifiable(reason),
+            None => ClaimVerdict::Hallucinated,
+        },
+        Route::Unsettled => ClaimVerdict::Unscored,
+    })
+}
+
+/// A bare or `A::B` token carries no file path, so the only question is whether any code symbol bears its leaf
+/// name. The extractor accepts any `[A-Za-z0-9_:]` run, so `Tool::` (an empty leaf) or `localhost:8080` reach
+/// here: neither is a symbol name (PR #487 review).
+fn classify_name(r: &ResolvedClaim, names: &HashSet<String>) -> Result<ClaimVerdict, String> {
+    let leaf = leaf(&r.claim.token);
+    let name = Name {
+        is_a_name: is_identifier(leaf),
+        has_a_near_name: !r.did_you_mean().is_empty(),
+        is_known: names.contains(leaf),
+    };
+    Ok(match name.decide()? {
+        Sight::Absent => ClaimVerdict::Absent,
+        Sight::Unscored => ClaimVerdict::Unscored,
+    })
 }
 
 // A claimed qualified_name follows `<file_path>::name[::name...]` — file_path
 // up to the FIRST `::`, with the rest naming a possibly-nested symbol
-// (method, nested module). source: tests/corpus_full.rs::file_id_of, whose
-// doc comment cites the authoritative convention from parser/mod.rs::qual;
+// (method, nested module). source: parser/mod.rs::qual,
+// where the convention is made;
 // the same first-`::` split search::resolve_qualified_name's layer-2
 // strip-prefix retry relies on. Splitting on the LAST `::` instead would
 // mis-extract the file_path of any multi-segment QN (e.g.
@@ -120,36 +136,49 @@ fn claim_file_path(token: &str) -> Option<&str> {
 //      the file was pruned (dependency scope), excluded by a language
 //      filter, or simply never walked. Same observable effect: unverifiable.
 // Distinguished only in the message text; both return Some(reason).
-pub(crate) fn unverifiable_reason(store: &GraphStore, token: &str) -> Option<String> {
-    let file_path = claim_file_path(token)?;
-    let ext = Path::new(file_path).extension().and_then(|e| e.to_str());
-    if let Some(ext) = ext {
-        if !ALL_EXTENSIONS.contains(&ext) {
-            return Some(format!(
-                "language not indexed: '.{ext}' has no parser (file '{file_path}')"
-            ));
-        }
-    }
-    // Check graph coverage against both the raw claimed path and the
-    // parser's stripped-leading-path-component form (the same retry
-    // search::resolve_qualified_name performs at layer 2 — the indexer
-    // strips a leading `src/`-style component when building
-    // qualified_names, so a claim like `src/main.rs::foo` must be checked
-    // against `main.rs` too before concluding the file is unindexed).
-    if file_has_graph_node(store, file_path) {
-        return None;
-    }
-    if let Some(stripped_token) = strip_leading_path_component(token) {
-        if let Some(stripped_file_path) = claim_file_path(&stripped_token) {
-            if file_has_graph_node(store, stripped_file_path) {
-                return None;
-            }
-        }
-    }
-    Some(format!(
-        "file not present in the indexed graph: '{file_path}' \
-         (outside indexed scope, or excluded by a language/dependency filter)"
-    ))
+
+/// Why each token can't be verified, if it can't, in one read of the graph.
+pub(crate) fn unverifiable_reasons(
+    store: &GraphStore,
+    tokens: &[&str],
+) -> Result<Vec<Option<String>>, String> {
+    let files = files_held(store, tokens)?;
+    tokens
+        .iter()
+        .map(|token| uncovered(token, &files))
+        .collect()
+}
+
+/// The files a claim may name: the path as claimed, and the parser's stripped-leading-path-component form (the
+/// same retry search::resolve_qualified_names performs at layer 2 — the indexer strips a leading `src/`-style
+/// component when building qualified_names, so a claim like `src/main.rs::foo` must be checked against `main.rs`
+/// too before concluding the file is unindexed).
+fn claimed_files(token: &str) -> impl Iterator<Item = String> {
+    let stripped = strip_leading_path_component(token);
+    let stripped = stripped.and_then(|token| claim_file_path(&token).map(String::from));
+    let claimed = claim_file_path(token).map(String::from);
+    claimed.into_iter().chain(stripped)
+}
+
+fn uncovered(token: &str, files: &HashSet<String>) -> Result<Option<String>, String> {
+    let path = claim_file_path(token);
+    let ext = path.and_then(|path| Path::new(path).extension()?.to_str());
+    let cited = Cited {
+        names_a_file: path.is_some(),
+        has_no_parser: ext.is_some_and(|ext| !ALL_EXTENSIONS.contains(&ext)),
+        is_indexed: claimed_files(token).any(|path| files.contains(&path)),
+    };
+    let (path, ext) = (path.unwrap_or_default(), ext.unwrap_or_default());
+    Ok(match cited.decide()? {
+        Cover::Contradicted => None,
+        Cover::NoParser => Some(format!(
+            "language not indexed: '.{ext}' has no parser (file '{path}')"
+        )),
+        Cover::NotIndexed => Some(format!(
+            "file not present in the indexed graph: '{path}' \
+             (outside indexed scope, or excluded by a language/dependency filter)"
+        )),
+    })
 }
 
 // A symbol name as every indexed language spells one: a letter or `_`, then
@@ -160,39 +189,43 @@ fn is_identifier(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-// Whether any code symbol is named `leaf`: `Some(true)`/`Some(false)` when
-// every probe ran, `None` when one failed. Deliberately NOT
+// Those of `leaves` that name a code symbol. Deliberately NOT
 // search::name_lookup's `did_you_mean` list: that one covers only
-// SEARCHABLE_LABELS and drops query errors, so a backticked enum variant or
-// struct field (Variant/Field nodes) would read as absent, and so would any
-// name whose lookup errored (PR #487 review). CFG_GATE_LABELS is the set of
-// labels that are named code symbols; every one has a `name` column, which
-// verdict_tests::test_name_exists_probes_every_label_and_reports_failure
-// pins (a label without one would make every probe fail, i.e. `None`).
-fn name_exists(store: &GraphStore, leaf: &str) -> Option<bool> {
-    let literal = cypher_str(leaf);
+// SEARCHABLE_LABELS, so a backticked enum variant or struct field
+// (Variant/Field nodes) would read as absent (PR #487 review). A graph that
+// lacks one of the tables cannot say that a name is absent: an error, like
+// any other failed read. CFG_GATE_LABELS is the set of labels that are named
+// code symbols; every one has a `name` column, which
+// verdict_tests::test_names_held_probes_every_label_and_reports_failure
+// pins.
+fn names_held(store: &GraphStore, leaves: BTreeSet<&str>) -> Result<HashSet<String>, String> {
+    let leaves: Vec<String> = leaves.into_iter().map(String::from).collect();
+    let mut held = HashSet::new();
     for label in CFG_GATE_LABELS {
-        let cypher = format!("MATCH (n:{label}) WHERE n.name = {literal} RETURN n.id LIMIT 1");
-        if !store.execute_query(&cypher).ok()?.rows.is_empty() {
-            return Some(true);
-        }
+        let query = format!("MATCH (n:{label}) WHERE n.name IN $names RETURN DISTINCT n.name");
+        let params = vec![("names", strings(&leaves))];
+        let found = store.query_prepared_params(&query, params)?;
+        held.extend(found.rows.into_iter().flatten());
     }
-    Some(false)
+    Ok(held)
 }
 
-fn file_has_graph_node(store: &GraphStore, file_path: &str) -> bool {
-    // source: M1 fix precedent in git_diff.rs — manual `.replace('\'', ...)`
-    // escaping is vulnerable to a `\'` payload that closes the string early;
-    // claim.token originates from LLM-generated PRD content and must go
-    // through the tested cypher_str helper, not ad-hoc escaping.
-    let literal = cypher_str(file_path);
-    let cypher = format!("MATCH (f:File) WHERE f.path = {literal} RETURN f.id LIMIT 1");
-    matches!(store.execute_query(&cypher), Ok(qr) if !qr.rows.is_empty())
+/// Those of the files the tokens may name that the graph holds. The paths come from PRD text, so they go to the
+/// engine as a parameter and never into the query (M1 fix precedent in git_diff.rs).
+fn files_held(store: &GraphStore, tokens: &[&str]) -> Result<HashSet<String>, String> {
+    let claimed: BTreeSet<String> = tokens.iter().flat_map(|t| claimed_files(t)).collect();
+    if claimed.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let paths: Vec<String> = claimed.into_iter().collect();
+    let query = "MATCH (f:File) WHERE f.path IN $paths RETURN f.path";
+    let found = store.query_prepared_params(query, vec![("paths", strings(&paths))])?;
+    Ok(found.rows.into_iter().flatten().collect())
 }
 
 // ---------------------------------------------------------------------------
 // Tests — pure helpers plus the adversarial-input regression for
-// file_has_graph_node.
+// files_held.
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]

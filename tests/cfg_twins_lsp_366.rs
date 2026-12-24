@@ -4,8 +4,9 @@
 // item. rust-analyzer answers under the default features and does not analyze
 // compiled-out code, so it is not expected to point at the `fast` twin by
 // itself; the scripted-server test in src/lsp_resolver/cfg_twin_pass_tests.rs
-// covers the refusal. Needs rust-analyzer, like the other real-LSP tests.
+// covers the refusal.
 
+use crate::common::needs;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -64,13 +65,6 @@ impl Server {
     }
 }
 
-fn rust_analyzer_available() -> bool {
-    Command::new("rust-analyzer")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
 fn write_crate(root: &Path) {
     std::fs::create_dir_all(root.join("src")).expect("mkdir");
     std::fs::write(
@@ -105,12 +99,8 @@ fn rows(server: &mut Server, graph: &Path, query: &str) -> Vec<Vec<String>> {
 }
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with --ignored"]
 fn no_site_holds_a_row_to_a_compiled_out_twin_after_the_lsp_pass() {
-    if !rust_analyzer_available() {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("crate");
     write_crate(&root);

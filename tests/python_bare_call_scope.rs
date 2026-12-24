@@ -6,11 +6,11 @@
 // `_now_iso()`), and a bare call whose only same-named symbol is a method
 // was bound to that method although Python raises NameError there.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const FIXTURE: &str = "def now():
     return 1

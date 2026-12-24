@@ -60,9 +60,10 @@
 
     {
       "query_id": "q5",
+      "_note": "main (app.ts lines 22 to 25) holds two calls, `new App()` and `app.run()`. The label had the first alone.",
       "input": { "qualified_name": "app.ts::main" },
       "expected": {
-        "callees": ["app.ts::App"]
+        "callees": ["app.ts::App", "app.ts::App::run"]
       }
     },
 

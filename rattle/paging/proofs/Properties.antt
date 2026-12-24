@@ -1,0 +1,101 @@
+-- What the pages amount to, for any list and any room. The build fails if an edit breaks one.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from Rattle.paging.specs use Cut, cut, end, entry, is_placed, pages, source
+from Rattle.paging.types use End, Entry, Kept, Last, More, Request, Rest
+from native.Bool use leb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- ---- One page
+
+first_is_placed : (fits : Bool)
+    → is_placed (entry (record { is_first = true; fits = fits; })) ≡ true
+first_is_placed fits = grind_qf
+
+-- The page with this entry on it, or closed before it.
+abbrev with_entry : {A : Type 0} (placed : Bool) (it : A) (rest : Cut A) (later : List A) → Cut A
+with_entry placed it rest later =
+    cond placed (record { page = it ∷ rest.page; left = rest.left; })
+      (record { page = []; left = it ∷ later; })
+
+still_whole : {A : Type 0} (placed : Bool) (it : A) (rest : Cut A) (later : List A)
+    → rest.page ++ rest.left ≡ later
+    → (with_entry placed it rest later).page ++ (with_entry placed it rest later).left ≡ it ∷ later
+still_whole true it rest later whole = ap (λ others. it ∷ others) whole
+still_whole false it rest later whole = refl
+
+still_no_longer : {A : Type 0} (placed : Bool) (it : A) (rest : Cut A) (later : List A)
+    → length rest.left ≤ length later
+    → length (with_entry placed it rest later).left ≤ suc (length later)
+still_no_longer true it rest later short = omega
+still_no_longer false it rest later short = omega
+
+-- A page and what it leaves are the list, in its order.
+pub nothing_is_lost : {A : Type 0} (size : A → ℕ) (room : ℕ) (is_first : Bool) (used : ℕ)
+      (rows : List A)
+    → (cut size room is_first used rows).page ++ (cut size room is_first used rows).left ≡ rows
+nothing_is_lost size room is_first used [] = refl
+nothing_is_lost size room is_first used (it ∷ later) =
+    still_whole
+      (is_placed (entry (record { is_first = is_first; fits = leb (used + size it) room; }))) it
+      (cut size room false (used + size it) later) later
+      (nothing_is_lost size room false (used + size it) later)
+
+no_longer : {A : Type 0} (size : A → ℕ) (room : ℕ) (is_first : Bool) (used : ℕ) (rows : List A)
+    → length (cut size room is_first used rows).left ≤ length rows
+no_longer size room is_first used [] = omega
+no_longer size room is_first used (it ∷ later) =
+    still_no_longer
+      (is_placed (entry (record { is_first = is_first; fits = leb (used + size it) room; }))) it
+      (cut size room false (used + size it) later) later
+      (no_longer size room false (used + size it) later)
+
+-- A page of a list that has an entry holds one at least, so what is left gets shorter.
+pub every_page_advances : {A : Type 0} (size : A → ℕ) (room : ℕ) (it : A) (later : List A)
+    → length (cut size room true 0 (it ∷ later)).left ≤ length later
+every_page_advances size room it later =
+    let placed = first_is_placed (leb (0 + size it) room) in
+    let shorter = no_longer size room false (0 + size it) later in
+    omega
+
+one_page_less : {A : Type 0} (size : A → ℕ) (room number : ℕ) (rows : List A)
+    → length rows ≤ suc number
+    → length (cut size room true 0 rows).left ≤ number
+one_page_less size room number [] _ = omega
+one_page_less size room number (it ∷ later) short =
+    let advances = every_page_advances size room it later in omega
+
+-- ---- All the pages
+
+-- As many pages as the list has entries are enough, and together they are the list: every entry,
+-- once, in its place.
+pub the_pages_are_the_list : {A : Type 0} (size : A → ℕ) (room : ℕ) (number : ℕ) (rows : List A)
+    → length rows ≤ number
+    → pages size room number rows ≡ rows
+the_pages_are_the_list size room zero [] _ = refl
+the_pages_are_the_list size room zero (it ∷ later) short = absurd omega
+the_pages_are_the_list size room (suc number) rows short =
+    ap (λ others. (cut size room true 0 rows).page ++ others)
+      (the_pages_are_the_list size room number (cut size room true 0 rows).left
+        (one_page_less size room number rows short))
+    ∙ nothing_is_lost size room true 0 rows
+
+-- ---- The end
+
+-- The last page is the last: the list has no entry after it, and the engine no row.
+pub last_leaves_nothing : (it : Rest)
+    → end it ≡ Last
+    → (it.some_left ≡ false) × (it.engine_stopped ≡ false)
+last_leaves_nothing it is = grind_qf
+
+pub something_left_is_announced : (it : Rest) → it.some_left ≡ true → end it ≡ More
+something_left_is_announced it some = grind_qf
+
+-- A page after the first is a page of what the first one kept, and never of a graph read again.
+pub later_pages_are_of_the_first : (it : Request)
+    → source it ≡ Kept
+    → (it.begins ≡ false) × (it.some_kept ≡ true) × (it.of_this_graph ≡ true)
+later_pages_are_of_the_first it is = grind_qf

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ZERA S1 (HELLO) measurement against Cortex's production PostgreSQL.
 
-The earlier `tests/zera_hello.rs` measurement was on a single Lbug-cached
-codebase snapshot (24,620 nodes). Production Cortex aggregates many
+`tests/zera_hello.rs` checks the frame on the graph of this repository's
+scripts; a first measurement took one codebase (24,620 nodes). Production Cortex aggregates many
 projects + the memory/entity/relationship store, totalling ~1.09 M rows
 and ~1.9 GB on-disk — the actual scale the protocol must handle.
 

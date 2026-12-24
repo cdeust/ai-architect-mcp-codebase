@@ -1,28 +1,26 @@
-# ADR-0062: every fact comes from a proof
+# ADR-0062: every fact behind the verdict comes from a proof
 
-**Status:** Accepted, in two parts. This one is the gate: how a program of `rattle/` is proved, what its
-proof covers, and when a merge may use it. Points 4 to 6 come with the programs of the server, which
-this gate will prove before they are delivered.
+**Status:** Accepted. The gate, points 1 to 3 and 7 to 18, came to `main` first and by itself, so that what it covers
+was proved before its delivery. Points 4 to 6 came with the programs of the server.
 **Date:** 2026-12-23
 **Decision-makers:** cdeust
 **Related:** `rattle/`; `rattle/surface.json`; `src/decisions/`; `scripts/decisions/`; `scripts/ci_rattle.sh`;
 `scripts/proof_inputs.py`; `scripts/proof_record.py`; `scripts/ci_git.py`; `scripts/ci_resolver.py`;
-`scripts/ci_merge_result.py`; `scripts/ci_judges.py`; `scripts/ci_start.py`;
-`scripts/ci_admission.py`;
-`.github/workflows/rattle-proof.yml` and `rattle-record.yml`; ADR-0059, whose row "the printing of the
-table" this record replaces; ADR-0064 (the decisions that the programs of the CI take).
+`scripts/ci_merge_result.py`; `scripts/ci_judges.py`; `scripts/ci_start.py`; `scripts/ci_admission.py`;
+`.github/workflows/rattle-proof.yml` and `rattle-record.yml`; `scripts/proved_sources.py`;
+`src/graph_store/by_name.rs`; ADR-0059, whose rows "the printing of the table" and "the nine
+facts are right" this record replaces; ADR-0061 (size decides the work); ADR-0063 (the updates of the actions);
+ADR-0064 (the other decisions of the server and those that the programs of the CI take).
 
 ## Context
 
 - ADR-0059 proves the rule of the verdict and says that two steps are not proved: the
-  printing of the table, and the nine facts that the verdict reads. On 23 December the owner
-  asked for both, and decided that the proof of a decision comes before its delivery.
-- The gate that ADR-0059 set up can't hold that. It proves everything again in each run, 12 min 33 s
-  for one program, and each program adds to it. Nothing says which files a proof depends on. And two
-  pull requests that are each proved alone can give `main` a set that nobody proved.
-- The gate, the record and the merge take decisions too. They were conditions in Python, inside a
-  workflow file, with tests of examples.
-- So the gate is delivered first, and alone. What it judges with is proved by it.
+  printing of the table, and the nine facts that the verdict reads.
+- On 23 December the owner asked for both.
+- The nine facts were code in six modules: comparisons, lists of conditions, sums over a
+  syntax tree, an algorithm on a graph. Each had tests of examples.
+- A table answers for a finite number of combinations. A fact is about any number of rows:
+  edges, symbols, nodes of a tree. So a table alone cannot hold it.
 
 ## Decision
 
@@ -32,16 +30,26 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
    proves that the rule by which the server reads a table (the first line that begins with
    the section and the cells) gives the decision's own answer, for every table whose
    sections have different names.
-2. **What a decision asks is a table.** Each program prints one file, of `src/decisions/` for the server and of
-   `scripts/decisions/` for the CI. The reader finds the cells in its inputs and looks the answer up. A
-   missing row is an error, never a default answer.
-3. **What a decision says of all rows is a theorem of any length.** `rattle/row_rules` proves
-   what it comes to that some row of a list counts, and that none does. A program states with it
-   what holds for any number of jobs, comments, files or records.
-
-   Points 4 to 6 are about the facts of the server: the loops that it compiles, the components of a
-   graph, and the queries. They keep their numbers and come with their programs.
-
+2. **What a fact asks of one row is a table.** Ten programs answer for the verdict and its
+   facts, and each prints one file of `src/decisions/`. The server reads the cells from the graph, the diff or the
+   source and looks the answer up. A missing row is an error, never a default answer.
+3. **What a fact says of all rows is a theorem of any length.** `rattle/row_rules` proves
+   that a tally is over its limit exactly when more rows count than the limit. Each program
+   states its fact with it: found exactly when some row counts, or more rows than the limit.
+4. **What loops is the proved text.** The tally and the sums over a syntax tree are Rattle
+   functions with contracts. The server compiles the same text without the lines that only
+   the prover reads. `scripts/proved_sources.py` makes the copies. It only leaves lines out,
+   and `regression` compares them each time.
+5. **The components of a graph come with a certificate.** Tarjan's algorithm stays plain
+   Rust, and nothing relies on it. It gives two trees for each component, one that leads
+   from a root to every node and one that leads back. The server asks a table about each
+   edge and each node. The theorems say that if all pass, two nodes have the same component
+   exactly when each reaches the other, in a graph of any size. A certificate that fails is
+   an error of the call. The method is that of R. M. McConnell, K. Mehlhorn, S. Näher and
+   P. Schweitzer, "Certifying algorithms", Computer Science Review 5(2), 119–161, 2011,
+   [doi:10.1016/j.cosrev.2010.09.009](https://doi.org/10.1016/j.cosrev.2010.09.009).
+6. **Each table of the graph is read once in a call,** whatever the number of changed
+   symbols. The names are joined with `UNWIND`.
 7. **What is proved is what the commit holds, and nothing in it turns the proof off.**
    `scripts/proof_inputs.py` takes the inputs of the proof (`rattle/`, the tables, the pins, the
    scripts, the workflows of point 13) from git, with the mode, the path and the digest of each,
@@ -138,11 +146,11 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    reviews and `main` as they are then. It refuses only a run of the Pipeline that has
+    reviews, its threads and `main` as they are then. It refuses only a run of the Pipeline that has
     a newer attempt. It cannot tell a merge of its own earlier attempt from one of another run, so
     it tests the merge commit again unless a run of `main` does: a commit can be tested twice, and
-    none goes untested because the run that merged it stopped before the tests. In architect-os a merge job that is started again merges nothing, by design,
-    and only a new run of its resolver does.
+    none goes untested because the run that merged it stopped before the tests. In architect-os a
+    merge job that is started again merges nothing, by design, and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
     its base. Two pull requests that each change a decision could each be proved with the `main` of
     before and both merge: `main` then had a set that nobody proved. So the resolver makes the merge
@@ -185,10 +193,13 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files
     that decide, and no other: the unit, end-to-end and install jobs had tested code that `main` does
-    not have. So the first parent of the commit that the run judged has to be in the history of `main`
-    as it is at the merge (`git merge-base --is-ancestor`). It can be any commit there, however old:
-    `main` that has moved holds no merge, as before. If it is no commit of `main`, the merge waits, and
-    the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
+    not have. So the first parent of the commit that the run judged has to be one that `main` was at: its
+    last commit, the first parent of that one, and so on (`git rev-list --first-parent`). It can be any
+    of these, however old: `main` that has moved holds no merge, as before. What a merge brought is
+    another matter: it is in the history of `main`, which was never at it. A branch could weaken what
+    judges, take that back and come in by a merge, and a pull request judged on the weak commit was
+    merged; until 24 December 2026 the question was about the history. For any other commit the merge
+    waits, and the notice names it and asks for a new head, whose run is of `main`. Every merge asks this, a
     low-risk update of dependencies and a change of the documentation as well: the question is part of
     `together`, before the one about the review. The commit of point 18 is now read for each merge.
 20. **What merges was reviewed against the base that it has.** The review reads what the head changes
@@ -210,7 +221,10 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     caller names the merge, and the job takes the history of `main`, and no other branch, into its
     checkout before it looks for that name there. Git does not know a commit that `main` does not have.
     A test plays the step on a server that gives any commit by its name, as GitHub does, with a commit
-    of another branch (`test_rattle_workflows.py`).
+    of another branch (`test_rattle_workflows.py`). The other jobs of the pipelines took the commit that
+    `contract` named to them, and CodeQL said the same of each. In `pipeline.yml` they now take the commit
+    of the run; in `pipeline-post-merge.yml` they take the merge from the history of `main`, with
+    `scripts/ci_merged_commit.sh`. `test_ci_merged_commit.py` refuses a checkout that is given another ref.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of
@@ -219,7 +233,8 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     commit that the run judged has the judges of its base* (`by_mains_judges`), and that base is a commit
     of `main` (point 19). If it doesn't, although the merge changes none, `main` has taken the same change
     since, and the run was judged before that: the merge waits for a run with `main` merged into the
-    branch. So the identity of the judge is not something that a run says of itself. When a merge is
+    branch. One change passes both: a later version of an action that a workflow pins, once GitHub gives the
+    pinned commit for it (`updates_alone` and `by_updated_judges`, ADR-0063). So the identity of the judge is not something that a run says of itself. When a merge is
     made, the resolver writes the tree that it gives, the commit that was judged and the commit of `main`
     whose files judged it. The first run of a new judge has nothing of `main` to be held against, and
     that is why a person merges it.
@@ -258,6 +273,12 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 
 ### What was not chosen
 
+- **A closed walk through each component as its certificate.** It can be quadratic. A path of
+  n/2 nodes that ends in n/2 branches, each back to the start, needs n/2 × n/2 steps. The
+  two trees take one edge and one depth per node.
+- **Tables for the tally and for the comparison of two numbers.** The first version had them:
+  a comparison went through one table of digits, driven by a loop that was itself not proved.
+  The comparison of two machine numbers is now that of rustc, which is trusted anyway.
 - **A cache of the CI for the record.** The caches of a pull request are its own, and
   `actions/cache/restore` looks there first and doesn't say where it found one. A pull
   request could write a false record in one commit and hide it in the next. A run started by
@@ -283,8 +304,9 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
   starts no such run: the last one before this change is of 22 December, 09:22 UTC. The
   success of `regression`, which held the proof then, was also that of its other commands, and
   didn't say that the proof was among them.
-- **The proof as a command of `regression`,** as in ADR-0059. The question of point 8 needs a token. It would be in the
-  environment of `ci_regression.sh`, a parent of every program that the proof builds.
+- **The proof as a command of `regression`.** It was so at first. The job had the token in the
+  environment of `ci_regression.sh`, a parent of every program that the proof builds, and one of
+  its outputs was written by a script of the pull request.
 - **A sandbox of our own around Bazel.** It would be one more thing to trust and to keep right. A
   step without a secret, whose output nobody reads, needs no wall around it.
 - **A review of the claim in place of its digest.** A claim that is too wide looks like one that
@@ -339,31 +361,59 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 - **The resolver left inside the workflow file.** A table can't be read without a checkout, and a
   resolver half in the file and half in a script would be two copies of its rules. The job `resolve` checks out
   `scripts/` of `main`, as `workflow_run` takes the workflow file from there too.
+- **An `IN` list for the names.** On the graph of architect-os, with its 4,579 functions, a
+  match with `IN` took 96 ms for 1,000 names and 1,463 ms for 20,000. Joined with `UNWIND`
+  it took 67 ms and 804 ms, nearly all of it to parse the list.
+- **A program for the lists of words** (the kinds of syntax nodes, the words of visibility,
+  the names that suggest authentication). To say that `if_statement` is a branch in Go is to
+  read an input. No specification says it better than the list.
 
 ## What the proof covers, and what it does not
 
-"Any number" means that the theorem holds for lists of any size.
+"Any number" means that the theorem holds for lists, trees or graphs of any size.
 
 | Step | Assurance | Where |
 |---|---|---|
 | The verdict, for its 512 combinations | Proved | `verify_verdict`: `passes_only_clean`, `clean_passes`, `blocking_blocks`, `blocks_only_on_blocking`, `is_monotone` |
 | The printing of every table | Proved | `decision_table`: `is_printing`, `is_printed`, `has_stopped` |
 | How a table is read back | Proved for the rule | `decision_table`: `reads_back`; each program's `reads_…` |
+| `dangling_reference` | Proved, any number of edges | `dangling_reference`: `dangles_only_without_target`, `without_target_dangles`, `found_is_some_edge`, `some_edge_is_found` |
+| `new_cycle` | Proved, graphs of any size | `new_cycle`: `mutual_is_one_component`, `one_component_is_mutual`, `new_has_several_and_was_none`, `several_and_was_none_is_new`, `found_is_some_component`, `some_component_is_found` |
+| `security_failed` | Proved, any number of symbols | `security_gates`: `grave_fails`, `failing_is_grave`, `found_is_some_symbol`, `some_symbol_is_found`, and one theorem or more for each gate |
+| `doc_contradicted` | Proved, any number of claims | `doc_claims`: `contradicted_count_is_never_true`, `count_never_true_is_contradicted`, the same for variants and visibility, `found_is_some_claim`, `some_claim_is_found` |
+| `scope_incomplete` | Proved | `change_scope`: `incomplete_without_selector`, `no_selector_is_incomplete` |
+| `over_threshold` | Proved, trees of any size | `complexity`: `measures_a_tree`, `over_exceeds_one`, `one_that_exceeds_is_over`, `found_is_some_function`, `some_function_is_found` |
+| `cloned` | Proved, any number of spans | `cloned`: `shared_has_a_place`, `apart_has_no_place`, `kept_are_apart`, `only_the_nearest_can_have_it`, `reported_is_some_shape`, `some_shape_is_reported` |
+| `dead_symbol` | Proved, any number of symbols | `dead_symbol`: `dead_has_no_use`, `no_use_is_dead`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
+| `god_node` | Proved, any number of symbols | `god_node`: `new_is_beyond_and_had_none`, `beyond_and_had_none_is_new`, `found_is_more_than_the_limit`, `not_found_is_within_the_limit` |
 | What it says that some row counts, or none | Proved, any number of rows | `row_rules`: `found_is_some_row`, `some_row_is_found`, `none_counts` |
+| The tally and the sums | Proved | contracts of `over_limit`, `measure`, `compare` |
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
 | What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
 | What merges was judged by the files of `main`, and changes none of them | Proved, from what git says of the trees | `merge_gate`: `merged_was_judged_by_mains_files`, `change_of_a_judge_is_the_owners`, `the_owners_changes_a_judge`, `other_judges_wait` |
 | What is merged or tagged has every job that it needs, and the proof of its very commit | Proved, any number of jobs | `tested_run`: `admitted_has_every_job`, `admitted_was_proved`, `unnamed_proof_admits_nothing` |
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
-| The committed tables are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
+| The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 | What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
 | No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main` | `after_merge`: `own_merge_is_tested`, `again_is_tested_or_covered` |
-| The nine facts of the verdict | Not proved yet: they have tests of examples, as before | the second part of this record |
 
-The other decisions of the CI are in ADR-0064. These are not decisions, and are not proved:
+No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
+not decisions, and are not proved:
 
-- **The inputs.** What GitHub says of a run, a job or a pull request, and what git says of a commit.
+- **The inputs.** What a row of the graph says, which lines a diff touches, the kind of a
+  syntax node, the words that a list holds. The parser and the resolver can be wrong, and
+  the accuracy benchmark of this repository measures how often. This covers the quartiles
+  behind the fence of `god_node`, whose arithmetic has tests against R, and the hash that
+  gives two pieces of code the same shape.
+- **The Rust between a row and a table.** It names the cells, asks one question per row and
+  stops at the first error. `Table::answer` has a test that reads every row of every table,
+  which is all that it can be asked. `select`, the walk of a syntax tree and the check of a
+  certificate are loops that visit each item once. Tests show that none is skipped, on
+  examples and on all graphs of four nodes. A theorem can't: these loops run over closures,
+  the nodes of tree-sitter and rows of the graph store, and Rattle proves only code whose
+  types it has a specification for. To copy the items into a type of its own first takes one
+  more loop of the same kind.
 - **What `gh`, git and Sigstore do.** That a signature is GitHub's, that a certificate is that of a job,
   and that `git merge-tree` makes the merge that GitHub makes. The last was measured: the tree of
   git was that of GitHub in each of the 737 squash merges of this repository and of
@@ -373,23 +423,47 @@ The other decisions of the CI are in ADR-0064. These are not decisions, and are 
   other (point 15), so only a person who merges by hand in that second can cross it. A merge by hand
   asks no table at all, and nothing then says that what `main` has was judged together: the proof of
   `main` is red only where a table and its program no longer agree, and otherwise the tag can be made.
-- **The trusted base.** The Rattle compiler at its pinned digest, with its proof checker, and Python, which reads the
-  tables.
+- **One property of syntax trees.** The search for clones is linear because two nodes of a
+  tree lie one in the other or apart. `only_the_nearest_can_have_it` assumes it.
+- **The trusted base.** The Rattle compiler at its pinned digest, with its proof checker.
+  rustc, which has to read the copied loops as Rattle does: they use slices, `match`,
+  comparisons and saturating sums on 64-bit numbers. Python, which reads the tables of the CI.
+
+## Two rules that were wrong
+
+Both were on `main`. Each has a test that failed before the correction.
+
+- **A function that calls itself counted as a cycle of several nodes** if its name had a
+  comma, as in the twin `#[cfg(any(unix, windows))]`. The check counted commas in a joined
+  text. The verdict was `block`. Components are now lists of nodes
+  (`a_function_that_calls_itself_is_no_cycle_whatever_its_name`).
+- **The keyword of a branch counted as a second branch.** In tree-sitter the word `if` is a
+  node of its own, below `if_expression`, and its kind is the name of Ruby's whole statement.
+  So `if`, `while`, `for`, `else` and `case` counted twice, one level deeper the second time.
+  `over_threshold` was found on functions that are within their thresholds. A word now counts
+  only where the grammar has no node for its branch, such as the `else` of an `if` in Go,
+  Java and Kotlin or the guard of a `match`. Those places are listed from the grammars
+  (`a_branch_counts_once_in_every_language`,
+  `a_keyword_counts_where_no_other_node_stands_for_its_branch`).
 
 ## Results
 
 Measured on 23 December 2026 in a Linux container with 4 CPUs that other work was using as
-well, so the times are upper bounds.
+well (load average between 12 and 28), so the times are upper bounds.
 
-**The proof.** The inputs of this commit were proved with the functions of `scripts/ci_rattle.sh`,
-called one after another: the nine programs and their two libraries hold, the nine tables are
-the committed files byte for byte, and each of the five weakened sets is refused in every file
-that it names. Most theorems came from the disk cache of earlier builds on this
-machine, so its times say nothing about a first proof. One program took 12 min 33 s on
-`ubuntu-latest`, a machine that did nothing else (run 51151197640), most of it for Rattle's own
-libraries. What nine take there is not known before the first run of this change.
+**The proof.** An earlier `scripts/ci_rattle.sh` ran whole on these ten programs, with no proof kept from
+an earlier run. ADR-0064 gives the numbers for the programs of today. It exited 0 after 31 min 43 s. Of that, 29 min 11 s went on one `bazel build`
+of all the programs, and most of the rest on the five weakened sets, each refused at the
+theorems it names. The ten tables were the committed files, byte for byte. For comparison,
+one program took 12 min 33 s on `ubuntu-latest`, a machine that did nothing else (run
+51151197640). The two times come from different machines, so they don't say what nine more
+programs cost; the first run of this change on `ubuntu-latest` will. The build used up to
+9.0 GB of memory, for the theorem of Rattle's own `core` library. An earlier attempt was
+killed there when a test suite ran beside it in the same 16 GB, so the stage needs a machine
+to itself. Bazel's registry can't be reached from this container. Its files came from a local
+copy, which Bazel checks against the digests of `rattle/MODULE.bazel.lock`.
 The proof found a fault that the tests of `scripts/tests/` did not: a file of the theorems of
-`verify_verdict` was missing from the first version of this change.
+`verify_verdict` was missing from a first version of this change.
 
 When `main` has proved the same files, the job only looks for the record: two checkouts and one
 `gh attestation verify`. No run has signed a record yet, because the workflow starts once it is on
@@ -435,20 +509,45 @@ without a `ref`. Run 51466351641 of this repository has the form of a call with 
 **The time of point 16.** The commits and trees of this repository without the contents of files are
 1.7 MB: git fetched them from GitHub in 0.5 s, and made the merge in 0.2 s.
 
-**The interval of the schedule.** Between a change of an input on `main` and its record, each pull request proves again what
+**The interval of the schedule.** The method is that of ADR-0061, "The interval of the cache".
+Between a change of an input on `main` and its record, each pull request proves again what
 `main` holds. A run every T hours that finds its record costs b/T, and the wait costs λρtT/2.
 
 | Quantity | Value | Source |
 |---|---|---|
-| Changes of an input on `main`, λ | 0.018 an hour | assumed equal to that of `Cargo.lock`, `rust-toolchain.toml`, `.cargo/config.toml` and `ci.json`, 7 in 16 days (`git log origin/main`, 8 to 23 December 2026): the proof came to `main` on 23 December, too late for a rate of its own |
-| Runs of the Pipeline for pull requests, ρ | 0.32 an hour | 123 in the same days, in GitHub's list of runs |
-| The proof, t | 45 min | the estimate for all the programs, with those of the server |
+| Changes of an input on `main`, λ | 0.018 an hour | assumed equal to that of the cache keys: the proof came to `main` on 23 December, too late for a rate of its own |
+| Runs of the Pipeline for pull requests, ρ | 0.32 an hour | ADR-0061 |
+| The proof, t | 45 min | the estimate of ADR-0064 |
 | A run that finds its record, b | 30 s | two checkouts and one question, not measured yet |
 
 The sum is least at T = √(2b/λρt) = 2 hours, and the schedule asks for that. GitHub gave one run
-every 7.7 hours in the median to a schedule of two hours, so the wait will be longer
+every 7.7 hours in the median to a schedule of two hours (ADR-0061), so the wait will be longer
 than the best one. It costs machine time and never a check: without a record, everything is
 proved.
+
+**The answers.** A build of `main` before this change and one after it were compared on three
+calls of `verify_codebase_changes`, between commits `b297e1b` and `2c01262` of this
+repository: one each way, and one with thresholds of 1. The three verdicts are the same.
+Every other field is the same except the complexity of functions, which is never higher than
+before. In the call with thresholds of 1, the sum of `cyclomatic` over the 139 functions went
+from 738 to 541, and that of `cognitive` from 963 to 501. With the normal thresholds, 14
+functions over them became 7 one way, and 18 became 7 the other way. The 5,200 flags of
+`check_security_gates` for 2,119 symbols are the same, in the same order. So are the verdicts
+of 2,093 claims about documents.
+
+**The time of a call.** Milliseconds, release builds:
+
+| Call | Before | After |
+|---|---|---|
+| `check_security_gates` on the graph of architect-os, 1 symbol | 29 | 55 to 112 |
+| the same, 100 symbols | 1,602 | 56 to 129 |
+| the same, 1,000 symbols | 18,937 | 114 to 187 |
+| the same, 4,000 symbols | not measured | 331 to 436 |
+| `verify_codebase_changes`, from `b297e1b` to `2c01262` | 31,637 to 45,994 | 1,747 to 2,287 |
+
+The range is that of three calls in a row. A call for one symbol now reads the same tables as
+a call for a thousand, which costs it some 50 ms. `a_thousand_symbols_take_as_many_queries_as_one`
+and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries.
 
 ## Consequences
 
@@ -459,8 +558,11 @@ proved.
   requires the checker to refuse each, at the file that the patch names: the rule against its
   specification, the printing, the meaning (rule and specification changed together), and the
   code and the meaning of the two libraries. A theorem that says nothing would accept one.
+- An answer of `codebase_verify` can carry an error where it had a verdict: when a table lacks
+  a row or a certificate fails. Neither can happen with the committed tables and a right
+  algorithm, and neither may pass for a verdict.
 - The step of the job that asks for the record has a token with `attestations: read` and
-  `contents: read`. If GitHub doesn't answer, everything is proved.
+  `contents: read`. If GitHub doesn't answer, everything is proved. `regression` has no token any more.
 - A record stays until somebody deletes it. Then the next run of the schedule proves again and signs a
   new one. One is signed for each set of files that is proved on `main`, not for each run.
 - A record of this public repository is written to the public log of Sigstore too. It holds paths and
@@ -479,6 +581,7 @@ proved.
   are proved and reviewed, and the resolver merges them on an approve: a change of a decision of the
   server (`src/decisions/`), which judges no pull request, and one of a theorem in `rattle/` that leaves
   every table as it was. The review is what reads whether a theorem still says enough.
+  And it merges a later version of an action that these workflows pin, whose commit GitHub gives (ADR-0063).
 - Two pull requests open at once that both change what decides merge one after the other: the second
   needs a run with the first in its branch. It needs a proof of its own if an input of the proof
   changed. No other pull request waits.
@@ -490,4 +593,5 @@ proved.
   whether to merge this change. It is proved in its own run, and `merge` asks for that proof.
 
 **Rollback:** revert the pull request. The tables and the rules are only in this repository.
-A record is kept only for the very files that it names.
+A record is kept only for
+the very files that it names.

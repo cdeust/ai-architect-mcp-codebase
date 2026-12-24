@@ -6,7 +6,12 @@
 // its own concern rather than a detail of any one tool.
 
 use super::SEARCHABLE_LABELS;
-use crate::graph_store::{cypher_str, GraphStore};
+use crate::graph_store::{strings, GraphStore, TwinRow, CFG_ACTIVE};
+use std::collections::{BTreeSet, HashMap};
+
+/// How many near misses an answer spells out. Their total stands beside them, and `query_graph` on the name lists
+/// them all. source: ADR-0061, a sample for the reader and not a bound.
+const SUGGESTIONS: usize = 5;
 
 /// Error returned by `get_context` when a symbol cannot be resolved.
 /// Carries "did you mean" suggestions so the MCP caller can surface them
@@ -15,10 +20,22 @@ use crate::graph_store::{cypher_str, GraphStore};
 /// source: C-correctness bug 2 — callers naturally pass `src/main.rs::X`
 /// while the graph stores `main.rs::X`; the old API returned a flat Err
 /// that hid the near-misses.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct SymbolNotFound {
     pub input: String,
     pub did_you_mean: Vec<String>,
+    /// How many symbols the suggestions were taken from.
+    pub candidates_total: usize,
+}
+
+impl SymbolNotFound {
+    fn among(input: &str, candidates: &[String]) -> Self {
+        Self {
+            input: input.to_string(),
+            did_you_mean: candidates.iter().take(SUGGESTIONS).cloned().collect(),
+            candidates_total: candidates.len(),
+        }
+    }
 }
 
 /// Three-layer qualified-name lookup.
@@ -26,64 +43,67 @@ pub struct SymbolNotFound {
 /// `SymbolNotFound` carrying suggestions when every layer misses.
 ///
 /// Used by both `get_context` and `get_symbol` so both tools share the
-/// same forgiving input surface.
-pub fn resolve_qualified_name(store: &GraphStore, input: &str) -> Result<String, SymbolNotFound> {
-    // Layer 1 — exact.
-    if let Some(qn) = exact_match_qn(store, input) {
-        return Ok(qn);
-    }
-
-    // Layer 2 — strip first path component if the input has one.
-    // Parser strips `src/` when building qualified_names, so callers who
-    // naturally pass `src/main.rs::foo` must find `main.rs::foo`.
-    if let Some(stripped) = strip_leading_path_component(input) {
-        if let Some(qn) = exact_match_qn(store, &stripped) {
-            return Ok(qn);
-        }
-    }
-
-    // Layer 2b (issue #353): a bare name that stands for twins of one item
-    // under exclusive `#[cfg]` gates. The twin the default build compiles is the
-    // answer when exactly one is; otherwise the twins are the suggestions, so a
-    // caller is never handed one of them by guesswork.
-    let stripped = strip_leading_path_component(input);
-    for name in std::iter::once(input).chain(stripped.as_deref()) {
-        match resolve_twins(store, name) {
-            Some(Ok(qn)) => return Ok(qn),
-            Some(Err(twins)) => {
-                return Err(SymbolNotFound {
-                    input: input.to_string(),
-                    did_you_mean: twins,
-                })
-            }
-            None => {}
-        }
-    }
-
-    // Layer 3 — name-only, exact on the leaf. Return top candidates as suggestions.
-    let leaf = input.rsplit("::").next().unwrap_or(input);
-    let suggestions = find_name_candidates(store, leaf, 5);
-    Err(SymbolNotFound {
-        input: input.to_string(),
-        did_you_mean: suggestions,
-    })
+/// same forgiving input surface. The outer error is a graph that could not be
+/// read, which says nothing of the symbol.
+pub fn resolve_qualified_name(
+    store: &GraphStore,
+    input: &str,
+) -> Result<Result<String, SymbolNotFound>, String> {
+    let mut answers = resolve_qualified_names(store, &[input.to_string()])?;
+    Ok(answers.remove(0))
 }
 
-/// The twins of the item `name` stands for: `Ok(id)` of the one the default
+/// [`resolve_qualified_name`] of each input, in order. The graph is read a fixed number of times, whatever their
+/// number.
+pub fn resolve_qualified_names(
+    store: &GraphStore,
+    inputs: &[String],
+) -> Result<Vec<Result<String, SymbolNotFound>>, String> {
+    let spellings = |input: &String| {
+        // Layer 2 — strip first path component if the input has one.
+        // Parser strips `src/` when building qualified_names, so callers who
+        // naturally pass `src/main.rs::foo` must find `main.rs::foo`.
+        let stripped = strip_leading_path_component(input);
+        std::iter::once(input.clone()).chain(stripped)
+    };
+    let exact = exact_matches(store, inputs.iter().flat_map(spellings).collect())?;
+    let open = |input: &&String| !spellings(input).any(|name| exact.contains_key(&name));
+    let missed: Vec<&String> = inputs.iter().filter(open).collect();
+    let twins = store.cfg_twin_sets(&missed.iter().copied().flat_map(spellings).collect())?;
+    let named = same_leaf(store, missed.iter().map(|input| leaf(input)).collect())?;
+    let answer = |input: &String| {
+        if let Some(qn) = spellings(input).find_map(|name| exact.get(&name)) {
+            return Ok(qn.clone());
+        }
+        // Layer 2b (issue #353): a bare name that stands for twins of one item
+        // under exclusive `#[cfg]` gates. The twin the default build compiles is the
+        // answer when exactly one is; otherwise the twins are the suggestions, so a
+        // caller is never handed one of them by guesswork.
+        let sets = spellings(input).filter_map(|name| twins.get(&name));
+        if let Some(decided) = sets.into_iter().find_map(|rows| compiled_twin(rows)) {
+            return decided.map_err(|ids| SymbolNotFound::among(input, &ids));
+        }
+        // Layer 3 — name-only, exact on the leaf. Return top candidates as suggestions.
+        let candidates = named.get(leaf(input)).map_or(&[][..], Vec::as_slice);
+        Err(SymbolNotFound::among(input, candidates))
+    };
+    Ok(inputs.iter().map(answer).collect())
+}
+
+fn leaf(input: &str) -> &str {
+    input.rsplit("::").next().unwrap_or(input)
+}
+
+/// Which of the twins of an item a name stands for: `Ok(id)` of the one the default
 /// build compiles, `Err(ids)` of every twin when it does not decide exactly one,
-/// `None` when `name` is not a twinned item. Only labels a symbol tool can show.
-fn resolve_twins(store: &GraphStore, name: &str) -> Option<Result<String, Vec<String>>> {
-    let twins: Vec<_> = store
-        .cfg_twin_rows(name)
-        .into_iter()
-        .filter(|row| SEARCHABLE_LABELS.contains(&row.label.as_str()))
-        .collect();
+/// `None` when no twin has a label a symbol tool can show.
+fn compiled_twin(rows: &[TwinRow]) -> Option<Result<String, Vec<String>>> {
+    let shown = |row: &&TwinRow| SEARCHABLE_LABELS.contains(&row.label.as_str());
+    let twins: Vec<_> = rows.iter().filter(shown).collect();
     if twins.is_empty() {
         return None;
     }
-    let mut active = twins
-        .iter()
-        .filter(|row| row.cfg_active == crate::graph_store::CFG_ACTIVE);
+    let mut active = twins.iter().filter(|row| row.cfg_active == CFG_ACTIVE);
     Some(match (active.next(), active.next()) {
         (Some(only), None) => Ok(only.id.clone()),
         _ => Err(twins.iter().map(|row| row.id.clone()).collect()),
@@ -103,47 +123,55 @@ pub(crate) fn strip_leading_path_component(input: &str) -> Option<String> {
     Some(format!("{}{}", &path_part[idx + 1..], rest))
 }
 
-fn exact_match_qn(store: &GraphStore, input: &str) -> Option<String> {
-    let escaped = cypher_str(input);
-    for &label in SEARCHABLE_LABELS {
-        let cypher = format!(
-            "MATCH (n:{label}) WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
-             RETURN n.qualified_name LIMIT 1"
+/// The qualified name behind each key that is one, or that is a node id. The first label that holds a key decides,
+/// then the first of its nodes.
+fn exact_matches(
+    store: &GraphStore,
+    keys: BTreeSet<String>,
+) -> Result<HashMap<String, String>, String> {
+    let params = strings(&keys.iter().cloned().collect::<Vec<_>>());
+    let mut out = HashMap::new();
+    for label in SEARCHABLE_LABELS {
+        let query = format!(
+            "MATCH (n:{label}) WHERE n.qualified_name IN $keys OR n.id IN $keys \
+             RETURN n.id, n.qualified_name ORDER BY n.id"
         );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            if let Some(row) = qr.rows.first() {
-                if !row.is_empty() {
-                    return Some(row[0].clone());
+        for row in store.held_rows(&query, vec![("keys", params.clone())])? {
+            let [id, qn] = <[String; 2]>::try_from(row).unwrap_or_default();
+            for key in [&id, &qn] {
+                if keys.contains(key) && !out.contains_key(key) {
+                    out.insert(key.clone(), qn.clone());
                 }
             }
         }
     }
-    None
+    Ok(out)
 }
 
-fn find_name_candidates(store: &GraphStore, name: &str, limit: usize) -> Vec<String> {
-    let escaped = cypher_str(name);
-    let mut out = Vec::new();
-    for &label in SEARCHABLE_LABELS {
-        if out.len() >= limit {
-            break;
-        }
-        let cypher = format!(
-            "MATCH (n:{label}) WHERE n.name = {escaped} \
-             RETURN n.qualified_name LIMIT {limit}"
+/// The qualified names of the symbols of each name, in the order of `SEARCHABLE_LABELS` and then of their ids.
+fn same_leaf(
+    store: &GraphStore,
+    names: BTreeSet<&str>,
+) -> Result<HashMap<String, Vec<String>>, String> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    if names.is_empty() {
+        return Ok(out);
+    }
+    let names: Vec<String> = names.into_iter().map(String::from).collect();
+    for label in SEARCHABLE_LABELS {
+        let query = format!(
+            "MATCH (n:{label}) WHERE n.name IN $names RETURN n.name, n.qualified_name ORDER BY n.id"
         );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if out.len() >= limit {
-                    break;
-                }
-                if !row.is_empty() && !out.contains(&row[0]) {
-                    out.push(row[0].clone());
-                }
+        for row in store.held_rows(&query, vec![("names", strings(&names))])? {
+            let [name, qn] = <[String; 2]>::try_from(row).unwrap_or_default();
+            let same = out.entry(name).or_default();
+            // The rows of one qualified name follow each other.
+            if same.last() != Some(&qn) {
+                same.push(qn);
             }
         }
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]

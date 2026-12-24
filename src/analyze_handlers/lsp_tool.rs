@@ -73,6 +73,12 @@ pub(crate) fn run_lsp_resolve(arguments: &Value) -> Value {
     }
 }
 
+/// How long a language server may take for one answer, when the caller does not say. It finds a server that hangs; it is
+/// no budget for the sites, which are all asked about.
+/// source: the default that `timeout_ms` always had. rust-analyzer 1.95.0 answers the first request of a loaded
+/// workspace in under a second (measured 2026-09-03, `lsp_client::readiness`).
+pub(super) const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The caller-supplied half of an `lsp_resolve` call, validated once.
 /// A parameter object (§4.4): the four settings are resolved together and
 /// used together by `do_lsp_resolve`.
@@ -116,11 +122,10 @@ impl<'a> LspResolveRequest<'a> {
                 language.to_string()
             },
             lsp_command: args.get("lsp_command").and_then(|v| v.as_str()),
-            timeout: std::time::Duration::from_millis(
-                args.get("timeout_ms")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(30000),
-            ),
+            timeout: args
+                .get("timeout_ms")
+                .and_then(Value::as_u64)
+                .map_or(ANSWER_TIMEOUT, std::time::Duration::from_millis),
         })
     }
 }
@@ -136,6 +141,7 @@ fn lsp_resolve_envelope(result: &lsp_client::LspResolutionResult, coverage_merge
         "resolved_count": result.resolved_count,
         "failed_count": result.failed_count,
         "skipped_count": result.skipped_count,
+        "skipped_by_reason": result.skipped_by_reason,
         "outside_targets_count": result.outside_targets_count,
         "macro_sites_count": result.macro_sites_count,
         "failed_by_reason": result.failed_by_reason,
@@ -160,7 +166,7 @@ pub(crate) fn do_lsp_resolve(arguments: &Value) -> Result<Value, String> {
         req.timeout,
     )?;
     let persisted = lsp_durability::verify_after_reopen(store, req.graph_path)?;
-    let coverage_merge = lsp_coverage::merge_into_sidecar(req.graph_path, &result.unlinked_check);
+    let coverage_merge = lsp_coverage::merge_into_sidecar(req.graph_path, &result.unlinked_check)?;
     let mut envelope = lsp_resolve_envelope(&result, coverage_merge);
     envelope["persisted"] = json!({ "lsp_rows": persisted });
     Ok(envelope)

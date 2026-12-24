@@ -9,11 +9,11 @@
 // class the parser read. A receiver of a class the repository does not hold
 // stays open.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const HEADER: &str = "\
 namespace etl
@@ -165,7 +165,7 @@ fn c_str_binds_through_the_receiver_class_and_stays_open_for_an_unknown_one() {
     let bound: Vec<&String> = rows
         .iter()
         .map(|r| &r[1])
-        .filter(|t| !t.starts_with("Null("))
+        .filter(|t| !t.is_empty())
         .collect();
     assert_eq!(
         bound.len(),

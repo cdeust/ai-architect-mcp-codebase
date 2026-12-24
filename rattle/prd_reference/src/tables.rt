@@ -1,0 +1,250 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Calls, Citation, Cited, Evidence, Hit, Located, Token, bound_name, finding_name, held_name,
+    mode, mode_name, owner, owner_name, path, place, place_name, reference, scope, word, word_name,
+};
+
+pub struct WordTable;
+
+impl Decision for WordTable {
+    ghost name = { specs.word_section.name };
+    ghost title = { specs.word_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.word_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "word\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "verbatim\texplicit\tis_long_enough\tis_empty\tis_a_path\tis_a_name\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        word_name(word(Token {
+            verbatim: cells[0],
+            explicit: cells[1],
+            is_long_enough: cells[2],
+            is_empty: cells[3],
+            is_a_path: cells[4],
+            is_a_name: cells[5],
+        }))
+    }
+}
+
+pub struct PathTable;
+
+impl Decision for PathTable {
+    ghost name = { specs.path_section.name };
+    ghost title = { specs.path_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.path_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "path\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_a_file\thas_a_slash\tone_file_has_the_name\tseveral_files_have_the_name\tis_a_directory\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        held_name(path(Cited {
+            is_a_file: cells[0],
+            has_a_slash: cells[1],
+            one_file_has_the_name: cells[2],
+            several_files_have_the_name: cells[3],
+            is_a_directory: cells[4],
+        }))
+    }
+}
+
+pub struct ScopeTable;
+
+impl Decision for ScopeTable {
+    ghost name = { specs.scope_section.name };
+    ghost title = { specs.scope_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.scope_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "scope\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_a_file\tis_a_directory\tis_an_ending\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        bound_name(scope(Located {
+            is_a_file: cells[0],
+            is_a_directory: cells[1],
+            is_an_ending: cells[2],
+        }))
+    }
+}
+
+pub struct PlaceTable;
+
+impl Decision for PlaceTable {
+    ghost name = { specs.place_section.name };
+    ghost title = { specs.place_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.place_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "place\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_qualified\thas_several_own_files\thas_an_own_file\ttext_has_several_files\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        place_name(place(Citation {
+            is_qualified: cells[0],
+            has_several_own_files: cells[1],
+            has_an_own_file: cells[2],
+            text_has_several_files: cells[3],
+        }))
+    }
+}
+
+pub struct OwnerTable;
+
+impl Decision for OwnerTable {
+    ghost name = { specs.owner_section.name };
+    ghost title = { specs.owner_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.owner_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "owner\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_owner\tseveral_owners\tone_constant\tends_with_its_name\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        owner_name(owner(Calls {
+            some_owner: cells[0],
+            several_owners: cells[1],
+            one_constant: cells[2],
+            ends_with_its_name: cells[3],
+        }))
+    }
+}
+
+pub struct ReferenceTable;
+
+impl Decision for ReferenceTable {
+    ghost name = { specs.reference_section.name };
+    ghost title = { specs.reference_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.reference_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reference\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "unsaid\tsome_fits\tseveral_fit\tasks_for_owner\thas_no_owner\thas_one_owner\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(reference(Evidence {
+            unsaid: cells[0],
+            some_fits: cells[1],
+            several_fit: cells[2],
+            asks_for_owner: cells[3],
+            has_no_owner: cells[4],
+            has_one_owner: cells[5],
+        }))
+    }
+}
+
+pub struct ModeTable;
+
+impl Decision for ModeTable {
+    ghost name = { specs.mode_section.name };
+    ghost title = { specs.mode_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.mode_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "mode\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "was_verbatim\twas_exact\tis_verbatim\tis_exact\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        mode_name(mode(Hit {
+            was_verbatim: cells[0],
+            was_exact: cells[1],
+            is_verbatim: cells[2],
+            is_exact: cells[3],
+        }))
+    }
+}

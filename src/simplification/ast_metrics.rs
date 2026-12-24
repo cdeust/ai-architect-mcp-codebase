@@ -1,34 +1,31 @@
-//! Deterministic tree-sitter AST complexity metrics and normalized structural
-//! clone detection across all 11 supported languages.
+//! The measures of one function, taken from its syntax tree in any of the 11
+//! supported languages.
 //!
 //! Uses `parser::grammar_for`, `parser::parse_with_timeout`, `MAX_PARSE_BYTES`,
 //! and `MAX_TREE_DEPTH` so untrusted source files obey the exact same resource
 //! bounds as the indexer.
+//!
+//! What a node adds, which nodes belong to the function and when a function is
+//! over its thresholds are read from `src/decisions/complexity.tsv`. The sums
+//! over the nodes are the proved text of `decisions::complexity::measures`. What
+//! is read here is the node: its kind, from the lists of `ast_kinds`, and its
+//! place.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sha2::{Digest, Sha256};
 use tree_sitter::{Node, Parser, Tree};
 
+use crate::decisions::complexity::measures::{compare, measure, Counts, Visit};
+use crate::decisions::complexity::{Child, Descent, Node as Kind, Size, Step};
 use crate::parser::{
     grammar_for, parse_tree_too_deep, parse_with_timeout, Language, MAX_PARSE_BYTES, MAX_TREE_DEPTH,
 };
 
 use super::ast_kinds::{
-    is_callable_definition, is_clone_candidate_kind, is_comment_kind, is_flat_branch,
-    is_logical_binary, is_nested_callable, is_nesting_branch, is_standalone_function_item,
-    normalized_kind,
+    is_callable_definition, is_flat_branch, is_logical_binary, is_lone_branch, is_nested_callable,
+    is_nesting_branch, is_standalone_function_item, is_word,
 };
-use super::schema::{CloneGroup, CloneOccurrence};
-
-/// Structural metrics for one function or method span.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FunctionMetrics {
-    pub cyclomatic: u32,
-    pub cognitive: u32,
-    pub max_nesting: u32,
-    pub line_count: u32,
-}
+use super::schema::SimplificationThresholds;
 
 /// Parses `source` with the crate's canonical grammar and resource bounds.
 pub(super) fn parse_source_tree(
@@ -58,291 +55,185 @@ pub(super) fn parse_source_tree(
     Ok(tree)
 }
 
+/// The first and the last line of a function, from 1.
+pub(super) type Lines = (u32, u32);
+
 /// Measures cyclomatic complexity, Sonar-style cognitive complexity, maximum
-/// control-flow nesting depth, and line count for the AST node spanning
-/// 1-based `[start_line, end_line]`.
+/// control-flow nesting depth, and line count of the function `target`, which
+/// is on these lines. Without a node only the lines count.
 pub(super) fn measure_symbol_complexity(
-    tree: &Tree,
+    target: Option<Node<'_>>,
     source: &str,
-    start_line: u32,
-    end_line: u32,
-) -> FunctionMetrics {
-    let line_count = end_line.saturating_sub(start_line).saturating_add(1);
-    let Some(target) = find_node_for_span(tree.root_node(), start_line, end_line) else {
-        return FunctionMetrics {
-            cyclomatic: 1,
-            cognitive: 0,
-            max_nesting: 0,
-            line_count,
-        };
+    (start_line, end_line): Lines,
+) -> Result<Counts, String> {
+    let visits = match target {
+        Some(function) => walk(function, source)?,
+        None => Vec::new(),
     };
+    let lines = end_line.saturating_sub(start_line).saturating_add(1);
+    Ok(measure(&visits, lines as usize))
+}
 
-    let mut cyclomatic: u32 = 1;
-    let mut cognitive: u32 = 0;
-    let mut max_nesting: u32 = 0;
+/// What is left of a walk: a node with the kind of the one above it, which the
+/// function that is measured has not, or the end of the nodes below one.
+enum Next<'a> {
+    Open(Node<'a>, Option<&'a str>),
+    Close(Step),
+}
 
-    // Explicit heap stack: (node, current_nesting_depth, is_root_fn).
-    let mut stack = vec![(target, 0u32, true)];
-    while let Some((node, nesting, is_root)) = stack.pop() {
-        let kind = node.kind();
-        let next_nesting = if is_root {
-            0
-        } else if is_nesting_branch(kind) {
-            cyclomatic = cyclomatic.saturating_add(1);
-            cognitive = cognitive.saturating_add(1 + nesting);
-            let child_depth = nesting.saturating_add(1);
-            if child_depth > max_nesting {
-                max_nesting = child_depth;
-            }
-            child_depth
-        } else if is_flat_branch(kind) || is_logical_binary(kind, node, source) {
-            cyclomatic = cyclomatic.saturating_add(1);
-            cognitive = cognitive.saturating_add(1);
-            nesting
-        } else if is_nested_callable(kind) {
-            let child_depth = nesting.saturating_add(1);
-            if child_depth > max_nesting {
-                max_nesting = child_depth;
-            }
-            child_depth
-        } else {
-            nesting
-        };
+/// What a node is for the measures. A word has no node below it, so it opens no
+/// level.
+fn kind_of(node: Node<'_>, above: Option<&str>, source: &str) -> Kind {
+    let kind = node.kind();
+    let above_word = above.filter(|above| is_word(node, above));
+    Kind {
+        is_function: above.is_none(),
+        nesting_branch: above_word.is_none() && is_nesting_branch(kind),
+        flat_branch: match above_word {
+            Some(above) => is_lone_branch(kind, above),
+            None => is_flat_branch(kind),
+        },
+        logical_operator: is_logical_binary(kind, node, source),
+        nested_function: above_word.is_none() && is_nested_callable(kind),
+    }
+}
 
-        let mut cursor = node.walk();
-        let children: Vec<Node> = node.children(&mut cursor).collect();
-        for child in children.into_iter().rev() {
-            // Do not fold nested standalone function/method definitions into
-            // the enclosing function's complexity.
-            if !is_root && is_standalone_function_item(child.kind()) {
+/// The nodes that count with `function`, each before the nodes below it, and
+/// closed after them. What is left to visit is kept on the heap.
+fn walk(function: Node<'_>, source: &str) -> Result<Vec<Visit>, String> {
+    let mut visits = Vec::new();
+    let mut left = vec![Next::Open(function, None)];
+    while let Some(next) = left.pop() {
+        let (node, above) = match next {
+            Next::Open(node, above) => (node, above),
+            Next::Close(step) => {
+                visits.push(Visit::Close(step));
                 continue;
             }
-            stack.push((child, next_nesting, false));
-        }
-    }
-
-    FunctionMetrics {
-        cyclomatic,
-        cognitive,
-        max_nesting,
-        line_count,
-    }
-}
-
-/// Detects maximal structural AST clones across `parsed_files` (pairs of
-/// `(rel_path, tree)`) whose normalized subtree contains at least `min_nodes`
-/// named AST nodes and appears at least twice at non-overlapping spans.
-pub(super) fn detect_structural_clones(
-    parsed_files: &[(String, Tree)],
-    min_nodes: usize,
-) -> Vec<CloneGroup> {
-    let min_nodes = min_nodes.max(10);
-    // hash -> (node_count, Vec<(file_idx, start_byte, end_byte, start_line, end_line)>)
-    let mut buckets: BTreeMap<[u8; 32], (usize, Vec<CandidateSpan>)> = BTreeMap::new();
-
-    for (file_idx, (file, tree)) in parsed_files.iter().enumerate() {
-        let _ = collect_subtree_hashes(tree.root_node(), file_idx, file, min_nodes, &mut buckets);
-    }
-
-    // Keep only fingerprints with >= 2 non-overlapping occurrences, sorted
-    // largest subtree first so we can suppress strictly nested sub-clones.
-    let mut ranked: Vec<([u8; 32], usize, Vec<CandidateSpan>)> = buckets
-        .into_iter()
-        .filter_map(|(hash, (count, mut spans))| {
-            spans.sort_by(|a, b| {
-                a.file_idx
-                    .cmp(&b.file_idx)
-                    .then(a.start_byte.cmp(&b.start_byte))
-                    .then(a.end_byte.cmp(&b.end_byte))
-            });
-            let non_overlapping = dedup_overlapping(spans);
-            if non_overlapping.len() >= 2 {
-                Some((hash, count, non_overlapping))
-            } else {
-                None
+        };
+        let step = kind_of(node, above, source).decide()?;
+        visits.push(Visit::Open(step));
+        left.push(Next::Close(step));
+        let below = left.len();
+        for child in node.children(&mut node.walk()) {
+            let place = Child {
+                below_function: above.is_none(),
+                standalone_function: is_standalone_function_item(child.kind()),
+            };
+            if place.decide()? == Descent::Follow {
+                left.push(Next::Open(child, Some(node.kind())));
             }
-        })
-        .collect();
-
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-
-    let mut claimed: Vec<CandidateSpan> = Vec::new();
-    let mut groups: Vec<CloneGroup> = Vec::new();
-
-    for (hash, node_count, spans) in ranked {
-        // Suppress a smaller clone if every one of its occurrences sits inside
-        // an already-reported larger clone span.
-        let all_subsumed = spans.iter().all(|s| {
-            claimed.iter().any(|c| {
-                c.file_idx == s.file_idx && c.start_byte <= s.start_byte && c.end_byte >= s.end_byte
-            })
-        });
-        if all_subsumed {
-            continue;
         }
-        claimed.extend(spans.iter().cloned());
-        let mut occurrences: Vec<CloneOccurrence> = spans
-            .into_iter()
-            .map(|s| CloneOccurrence {
-                file: s.file,
-                start_line: s.start_line,
-                end_line: s.end_line,
-            })
-            .collect();
-        occurrences.sort_by(|a, b| {
-            a.file
-                .cmp(&b.file)
-                .then(a.start_line.cmp(&b.start_line))
-                .then(a.end_line.cmp(&b.end_line))
-        });
-        groups.push(CloneGroup {
-            fingerprint: short_hex(&hash),
-            node_count,
-            occurrences,
-        });
+        left[below..].reverse();
     }
-
-    groups
+    Ok(visits)
 }
 
-#[derive(Clone)]
-struct CandidateSpan {
-    file_idx: usize,
-    file: String,
-    start_byte: usize,
-    end_byte: usize,
-    start_line: u32,
-    end_line: u32,
+/// Whether a function is over a threshold, and the measures that are, sorted by
+/// name.
+pub(super) fn judge(
+    counts: Counts,
+    thresholds: &SimplificationThresholds,
+) -> Result<(Size, Vec<String>), String> {
+    let allowed = Counts {
+        cyclomatic: thresholds.max_cyclomatic as usize,
+        cognitive: thresholds.max_cognitive as usize,
+        nesting: thresholds.max_nesting_depth as usize,
+        lines: thresholds.max_function_lines as usize,
+    };
+    let over = compare(counts, allowed);
+    let breached = [
+        (
+            "cognitive",
+            over.cognitive_over,
+            counts.cognitive,
+            allowed.cognitive,
+        ),
+        (
+            "cyclomatic",
+            over.cyclomatic_over,
+            counts.cyclomatic,
+            allowed.cyclomatic,
+        ),
+        (
+            "function_lines",
+            over.lines_over,
+            counts.lines,
+            allowed.lines,
+        ),
+        (
+            "nesting_depth",
+            over.nesting_over,
+            counts.nesting,
+            allowed.nesting,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, is_over, ..)| *is_over)
+    .map(|(name, _, measure, limit)| format!("{name}({measure}>{limit})"))
+    .collect();
+    Ok((over.decide()?, breached))
 }
 
-fn dedup_overlapping(spans: Vec<CandidateSpan>) -> Vec<CandidateSpan> {
-    let mut out: Vec<CandidateSpan> = Vec::new();
-    for span in spans {
-        let overlaps = out.iter().any(|prev| {
-            prev.file_idx == span.file_idx
-                && prev.start_byte < span.end_byte
-                && span.start_byte < prev.end_byte
-        });
-        if !overlaps {
-            out.push(span);
-        }
-    }
-    out
+/// The first and the last line of a node, from 1.
+fn lines_of(node: Node<'_>) -> (usize, usize) {
+    (node.start_position().row + 1, node.end_position().row + 1)
 }
 
-/// Bottom-up normalized Merkle hash of named AST subtrees (explicit recursion
-/// bounded by `MAX_TREE_DEPTH = 512`, verified before entry).
-fn collect_subtree_hashes(
-    node: Node,
-    file_idx: usize,
-    file: &str,
-    min_nodes: usize,
-    buckets: &mut BTreeMap<[u8; 32], (usize, Vec<CandidateSpan>)>,
-) -> ([u8; 32], usize) {
-    let kind = normalized_kind(node.kind());
-    let mut hasher = Sha256::new();
-    hasher.update(kind.as_bytes());
-    hasher.update(b":");
-
-    let mut count = 1usize;
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        if is_comment_kind(child.kind()) {
-            continue;
-        }
-        let (child_hash, child_count) =
-            collect_subtree_hashes(child, file_idx, file, min_nodes, buckets);
-        hasher.update(child_hash);
-        count = count.saturating_add(child_count);
-    }
-
-    let hash: [u8; 32] = hasher.finalize().into();
-    if count >= min_nodes && is_clone_candidate_kind(node.kind()) {
-        let start_line = node.start_position().row as u32 + 1;
-        let end_line = node.end_position().row as u32 + 1;
-        let entry = buckets.entry(hash).or_insert_with(|| (count, Vec::new()));
-        entry.1.push(CandidateSpan {
-            file_idx,
-            file: file.to_string(),
-            start_byte: node.start_byte(),
-            end_byte: node.end_byte(),
-            start_line,
-            end_line,
-        });
-    }
-    (hash, count)
+/// The smallest node found so far that holds a function's lines.
+#[derive(Clone, Copy, Default)]
+struct Smallest<'a> {
+    callable: Option<(usize, Node<'a>)>,
+    other: Option<(usize, Node<'a>)>,
 }
 
-fn find_node_for_span<'a>(root: Node<'a>, start_line: u32, end_line: u32) -> Option<Node<'a>> {
-    let target_start = start_line.saturating_sub(1) as usize;
-    let target_end = end_line.saturating_sub(1) as usize;
-    let mut best_callable: Option<(usize, Node<'a>)> = None;
-    let mut best_any: Option<(usize, Node<'a>)> = None;
-    let mut stack = vec![root];
-
-    while let Some(node) = stack.pop() {
-        let ns = node.start_position().row;
-        let ne = node.end_position().row;
-        if ns > target_start || ne < target_end {
-            continue;
-        }
-        let span = ne.saturating_sub(ns);
+impl<'a> Smallest<'a> {
+    fn offer(&mut self, node: Node<'a>) {
+        let (first, last) = lines_of(node);
+        let height = last - first;
+        let kept = match is_callable_definition(node.kind()) {
+            true => &mut self.callable,
+            false => &mut self.other,
+        };
         // Use strict `<` so outermost callable/enclosing node wins on a
-        // single-line function where every descendant has `span == 0`.
-        if is_callable_definition(node.kind()) {
-            if best_callable.is_none_or(|(best_span, _)| span < best_span) {
-                best_callable = Some((span, node));
+        // single-line function where every descendant has the same height.
+        if kept.is_none_or(|(smallest, _)| height < smallest) {
+            *kept = Some((height, node));
+        }
+    }
+}
+
+/// The node of each of these functions of a file: the smallest definition that
+/// holds its lines, or else the smallest node that does. The tree is walked
+/// once for all of them.
+pub(super) fn find_functions<'a>(
+    root: Node<'a>,
+    lines: &BTreeSet<Lines>,
+) -> BTreeMap<Lines, Node<'a>> {
+    let mut smallest: BTreeMap<Lines, Smallest<'a>> = BTreeMap::new();
+    let mut stack = vec![(root, lines.iter().copied().collect::<Vec<Lines>>())];
+    while let Some((node, mut held)) = stack.pop() {
+        let (first, last) = lines_of(node);
+        held.retain(|(start, end)| first <= *start as usize && *end as usize <= last);
+        if held.is_empty() {
+            continue;
+        }
+        for lines in &held {
+            smallest.entry(*lines).or_default().offer(node);
+        }
+        let below = stack.len();
+        for child in node.named_children(&mut node.walk()) {
+            let (first, last) = lines_of(child);
+            let from = held.partition_point(|(start, _)| (*start as usize) < first);
+            let to = held.partition_point(|(start, _)| *start as usize <= last);
+            if from < to {
+                stack.push((child, held[from..to].to_vec()));
             }
-        } else if best_any.is_none_or(|(best_span, _)| span < best_span) {
-            best_any = Some((span, node));
         }
-        let mut cursor = node.walk();
-        let children: Vec<Node<'a>> = node.named_children(&mut cursor).collect();
-        for child in children.into_iter().rev() {
-            stack.push(child);
-        }
+        stack[below..].reverse();
     }
-    best_callable.or(best_any).map(|(_, n)| n)
-}
-
-fn short_hex(bytes: &[u8; 32]) -> String {
-    let mut s = String::with_capacity(16);
-    for b in &bytes[..8] {
-        use std::fmt::Write as _;
-        let _ = write!(&mut s, "{b:02x}");
-    }
-    s
-}
-
-/// Helper to deduplicate and sort breached metric names cleanly.
-pub(super) fn breached_list(
-    metrics: FunctionMetrics,
-    max_cyclomatic: u32,
-    max_cognitive: u32,
-    max_nesting_depth: u32,
-    max_function_lines: u32,
-) -> Vec<String> {
-    let mut breached = BTreeSet::new();
-    if metrics.cyclomatic > max_cyclomatic {
-        breached.insert(format!(
-            "cyclomatic({}>{max_cyclomatic})",
-            metrics.cyclomatic
-        ));
-    }
-    if metrics.cognitive > max_cognitive {
-        breached.insert(format!("cognitive({}>{max_cognitive})", metrics.cognitive));
-    }
-    if metrics.max_nesting > max_nesting_depth {
-        breached.insert(format!(
-            "nesting_depth({}>{max_nesting_depth})",
-            metrics.max_nesting
-        ));
-    }
-    if metrics.line_count > max_function_lines {
-        breached.insert(format!(
-            "function_lines({}>{max_function_lines})",
-            metrics.line_count
-        ));
-    }
-    breached.into_iter().collect()
+    let nodes = smallest.into_iter();
+    nodes
+        .filter_map(|(lines, it)| Some((lines, it.callable.or(it.other)?.1)))
+        .collect()
 }

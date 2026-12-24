@@ -138,6 +138,33 @@ fn ingest_traces_matches_creates_and_reports_unresolved() {
 }
 
 #[test]
+fn a_second_trace_of_a_call_adds_to_the_first() {
+    let (_tmp, graph) = fixture();
+    let ingest = |of_static: i64, of_observed: i64| {
+        let traces = [("callee", of_static), ("other", of_observed)].map(|(name, count)| {
+            json!({ "caller": "caller.py::caller", "callee": format!("callee.py::{name}"),
+                "count": count })
+        });
+        let answer = run_ingest_traces(&json!({ "graph_path": graph, "traces": traces }));
+        assert_eq!(answer["status"], "ok", "{answer}");
+        (
+            answer["matched"].clone(),
+            answer["unmatched_created"].clone(),
+        )
+    };
+    assert_eq!(ingest(5, 3), (json!(1), json!(1)));
+    assert_eq!(ingest(2, 4), (json!(1), json!(1)));
+    for (table, total) in [("Calls", "7"), ("OBSERVED_CALLS", "7")] {
+        let query = format!(
+            "MATCH (:Function)-[r:{table}_Function_Function]->(:Function) \
+             WHERE r.observed_count > 0 RETURN r.observed_count"
+        );
+        let answer = run_query_graph(&json!({ "graph_path": graph, "query": query }));
+        assert_eq!(answer["rows"], json!([[total]]), "{table}: {answer}");
+    }
+}
+
+#[test]
 fn get_impact_surfaces_cochange_partners_under_token_surface() {
     let (_tmp, graph) = fixture();
     // callee.py::callee is called by caller; its file co-changes with caller.py.

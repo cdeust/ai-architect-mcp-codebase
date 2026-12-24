@@ -40,35 +40,8 @@ fn graph_sidecars_intact(out: &Path) {
 }
 
 #[test]
-fn an_over_cap_tree_is_refused_before_the_old_graph_is_touched() {
-    // Review of #478: `prepare_full_rebuild` refuses a tree over the byte cap
-    // as its first step, so the previous graph and its sidecars survive.
-    let (repo, base) = fixture("analyze443_cap_keeps_");
-    let out = base.join("out");
-    analyze(&repo, &out, json!({}));
-    let opts = crate::indexer::IndexOptions {
-        language_filter: Some(crate::parser::Language::Rust),
-        ..Default::default()
-    };
-    let err = crate::query_handlers::prepare_full_rebuild_within(
-        &repo,
-        &out,
-        &out.join("graph"),
-        &opts,
-        Some(1),
-    )
-    .expect_err("1-byte cap");
-    assert!(
-        err.starts_with(crate::indexer::TOTAL_BYTES_EXCEEDED),
-        "{err}"
-    );
-    graph_sidecars_intact(&out);
-}
-
-#[test]
 fn any_snapshot_error_is_refused_before_the_old_graph_is_touched() {
-    // Claude review of #478: not only the byte cap. A root the walk cannot
-    // read fails the index too, so it must fail before the old graph goes.
+    // Claude review of #478: a root the walk cannot read fails the index too, so it must fail before the old graph goes.
     let (repo, base) = fixture("analyze443_snap_err_");
     let out = base.join("out");
     analyze(&repo, &out, json!({}));

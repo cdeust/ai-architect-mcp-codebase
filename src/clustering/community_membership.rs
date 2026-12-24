@@ -15,17 +15,6 @@ pub struct ClusterMembership {
     pub cluster_id: i64,
 }
 
-/// Bounded view over the full membership mapping. `total` is the pre-cap
-/// count; when `truncated_at` is `Some(n)`, `entries.len() == n < total`
-/// and the remainder is still reachable via `query_graph`.
-pub struct ClusterMemberships {
-    pub entries: Vec<ClusterMembership>,
-    pub truncated_at: Option<usize>,
-    pub total: usize,
-}
-
-pub(super) const CLUSTERS_RESPONSE_CAP: usize = 10_000;
-
 /// Node labels that carry a `MemberOf_<Label>_Community` table. Shared with
 /// `community_persist`, which only emits membership edges for these labels
 /// (File nodes take part in the Louvain adjacency as containment carriers
@@ -42,22 +31,22 @@ pub(super) const MEMBEROF_LABELS: &[&str] = &[
 ];
 
 /// Collect per-symbol community memberships by scanning every
-/// `MemberOf_<Label>_Community` edge table. The response is capped at
-/// `CLUSTERS_RESPONSE_CAP` entries; the full mapping remains queryable via
-/// `query_graph` against the same edge tables.
-pub fn collect_cluster_memberships(store: &GraphStore) -> Result<ClusterMemberships, String> {
+/// `MemberOf_<Label>_Community` edge table, sorted by symbol: a scan has no
+/// stable order, and a caller reads the mapping by pages.
+pub fn collect_cluster_memberships(store: &GraphStore) -> Result<Vec<ClusterMembership>, String> {
     let mut entries: Vec<ClusterMembership> = Vec::new();
+    let written = store.existing_rel_tables()?;
     for label in MEMBEROF_LABELS {
         let rel = format!("MemberOf_{label}_Community");
+        // A graph older than a label has no table for it. A table that cannot be read is an error, not no member.
+        if !written.contains(&rel) {
+            continue;
+        }
         let cypher = format!(
             "MATCH (n:{label})-[:{rel}]->(c:Community) \
              RETURN n.qualified_name, c.id"
         );
-        let qr = match store.execute_query(&cypher) {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-        for row in qr.rows {
+        for row in store.execute_query(&cypher)?.rows {
             if row.len() < 2 {
                 continue;
             }
@@ -78,31 +67,12 @@ pub fn collect_cluster_memberships(store: &GraphStore) -> Result<ClusterMembersh
             });
         }
     }
-    Ok(sort_and_cap_memberships(entries))
-}
-
-/// Sort entries deterministically before applying the 10k truncation cap.
-/// Must-fix from d-review.md §6: lbug/Kuzu row order per query is not
-/// guaranteed, so an unsorted truncation would drop arbitrary entries per
-/// run and break Q12 ARI reproducibility on graphs exceeding the cap.
-fn sort_and_cap_memberships(mut entries: Vec<ClusterMembership>) -> ClusterMemberships {
     entries.sort_by(|a, b| {
         a.qualified_name
             .cmp(&b.qualified_name)
             .then_with(|| a.community_id.cmp(&b.community_id))
     });
-    let total = entries.len();
-    let truncated_at = if total > CLUSTERS_RESPONSE_CAP {
-        entries.truncate(CLUSTERS_RESPONSE_CAP);
-        Some(CLUSTERS_RESPONSE_CAP)
-    } else {
-        None
-    };
-    ClusterMemberships {
-        entries,
-        truncated_at,
-        total,
-    }
+    Ok(entries)
 }
 
 /// community_id persisted by `persist_communities` is
@@ -191,7 +161,6 @@ mod tests {
 
         let reported: Vec<String> = collect_cluster_memberships(&store)
             .expect("collect")
-            .entries
             .iter()
             .map(|m| m.qualified_name.clone())
             .collect();

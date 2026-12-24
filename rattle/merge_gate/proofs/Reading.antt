@@ -4,11 +4,13 @@ from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.merge_gate.specs use
     needs, needs_cells, needs_name, needs_of, needs_section, readiness, readiness_cells,
-    readiness_of, readiness_section, step_name, table, together, together_cells, together_of,
-    together_section
+    readiness_of, readiness_section, settlement, settlement_cells, settlement_of,
+    settlement_section, step_name, table, thread, thread_cells, thread_of, thread_section, together,
+    together_cells, together_of, together_section, weight_name
 from Rattle.merge_gate.types use
-    AReview, Change, Conflict, LabelHolds, Needs, NotOpen, Nothing, OfTheOwner, OtherBase,
-    OtherJudges, Pass, Readiness, Stale, Step, TitleHolds, Together, Unread
+    AReview, Change, Conflict, Counts, LabelHolds, Needs, NotOpen, Nothing, OfTheOwner, OpenThread,
+    OtherBase, OtherJudges, Pass, PassedOver, Readiness, Settlement, Stale, Step, Thread,
+    TitleHolds, Together, Unread, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -19,6 +21,7 @@ step_name_fits Pass = refl
 step_name_fits NotOpen = refl
 step_name_fits TitleHolds = refl
 step_name_fits LabelHolds = refl
+step_name_fits OpenThread = refl
 step_name_fits Unread = refl
 step_name_fits Conflict = refl
 step_name_fits OtherBase = refl
@@ -30,6 +33,10 @@ needs_name_fits : (it : Needs) → is_in_line (needs_name it) ≡ true
 needs_name_fits Nothing = refl
 needs_name_fits AReview = refl
 
+weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
+weight_name_fits Counts = refl
+weight_name_fits PassedOver = refl
+
 readiness_fits : Fits readiness_section
 readiness_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -39,6 +46,16 @@ needs_fits : Fits needs_section
 needs_fits =
     (refl, refl, refl, λ (cells : List Bool).
       needs_name_fits (needs (needs_of cells)))
+
+thread_fits : Fits thread_section
+thread_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      weight_name_fits (thread (thread_of cells)))
+
+settlement_fits : Fits settlement_section
+settlement_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      step_name_fits (settlement (settlement_of cells)))
 
 together_fits : Fits together_section
 together_fits =
@@ -52,7 +69,7 @@ reads_readiness it =
     reads_back
       []
       readiness_section
-      [ needs_section, together_section ]
+      [ needs_section, thread_section, settlement_section, together_section ]
       (readiness_cells it)
       tt
       readiness_fits refl
@@ -64,19 +81,43 @@ reads_needs it =
     reads_back
       [ readiness_section ]
       needs_section
-      [ together_section ]
+      [ thread_section, settlement_section, together_section ]
       (needs_cells it)
       ((refl, readiness_fits), tt)
       needs_fits refl
+
+pub reads_thread : (it : Thread)
+    → read thread_section.name (thread_cells it) table
+      ≡ some (weight_name (thread it))
+reads_thread it =
+    reads_back
+      [ readiness_section, needs_section ]
+      thread_section
+      [ settlement_section, together_section ]
+      (thread_cells it)
+      ((refl, readiness_fits), ((refl, needs_fits), tt))
+      thread_fits refl
+
+pub reads_settlement : (it : Settlement)
+    → read settlement_section.name (settlement_cells it) table
+      ≡ some (step_name (settlement it))
+reads_settlement it =
+    reads_back
+      [ readiness_section, needs_section, thread_section ]
+      settlement_section
+      [ together_section ]
+      (settlement_cells it)
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, thread_fits), tt)))
+      settlement_fits refl
 
 pub reads_together : (it : Together)
     → read together_section.name (together_cells it) table
       ≡ some (step_name (together it))
 reads_together it =
     reads_back
-      [ readiness_section, needs_section ]
+      [ readiness_section, needs_section, thread_section, settlement_section ]
       together_section
       []
       (together_cells it)
-      ((refl, readiness_fits), ((refl, needs_fits), tt))
+      ((refl, readiness_fits), ((refl, needs_fits), ((refl, thread_fits), ((refl, settlement_fits), tt))))
       together_fits refl

@@ -6,12 +6,12 @@
 // function called `cb`. Both now stay open as `indirect_call`, and every call
 // records the shape of its callee.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use std::fs;
 use std::path::Path;
-mod common;
-use common::TempDirExt;
 
 fn index_and_resolve(files: &[(&str, &str)]) -> (GraphStore, common::TestTempDir) {
     let tmp = tempfile::Builder::new()
@@ -48,7 +48,7 @@ fn sites_in(store: &GraphStore, file: &str, rel: &str) -> Vec<[String; 4]> {
         .into_iter()
         .map(|r| {
             // An OPTIONAL MATCH with no target reads back as a null.
-            let target = if r[2].starts_with("Null(") {
+            let target = if r[2].is_empty() {
                 String::new()
             } else {
                 r[2].clone()

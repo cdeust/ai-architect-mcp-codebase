@@ -26,7 +26,7 @@ pub use commands::{
 };
 pub(crate) use diagnostics::unlinked_file_message;
 pub use diagnostics::{CargoAttribution, UnlinkedFileCheck, UnlinkedFileFinding};
-use frames::{drain_pending, next_frame, spawn_frame_reader};
+use frames::{drain_pending, next_frame, spawn_frame_reader, Outbox};
 pub use health::{ServerHealth, ServerHealthLevel};
 use protocol::FrameError;
 pub(crate) use protocol::{is_lsp_timeout, LSP_TIMEOUT_PREFIX};
@@ -43,7 +43,7 @@ pub use uri::{file_uri_to_path, path_to_file_uri};
 
 use protocol::{
     build_initialize_request, classify_probe_err, parse_definition_response,
-    validate_probe_response, write_lsp_message,
+    validate_probe_response,
 };
 
 // ---------------------------------------------------------------------------
@@ -68,6 +68,7 @@ const SHUTDOWN_GRACE_STEP: Duration = Duration::from_millis(10);
 pub struct LspClient {
     process: Child,
     frames: Receiver<Result<Value, FrameError>>,
+    outbox: Outbox,
     request_id: AtomicI64,
     timeout: Duration,
     /// The server's own health, as last observed by `initialize`'s readiness
@@ -89,11 +90,15 @@ pub struct LspResolutionResult {
     pub resolved_count: u64,
     pub failed_count: u64,
     pub skipped_count: u64,
+    /// The skipped sites by why they got no answer: `no_answer` (the server
+    /// let the request expire), `file_not_opened`, `not_asked` (the server had
+    /// stopped answering). The values sum to `skipped_count`.
+    pub skipped_by_reason: std::collections::BTreeMap<String, u64>,
     /// Issue #284 (lot 5): sites the pass proved sit outside every compiled
     /// Cargo target and therefore never issued a `textDocument/definition`
     /// request for — counted OUTSIDE `failed_count` (no answer was ever
     /// sought, so "the server said no" would misdescribe it) and OUTSIDE
-    /// `skipped_count` (that count means "budget ran out before an answer",
+    /// `skipped_count` (that count means "no answer came",
     /// not "an answer was never possible"). The four counters partition
     /// every unresolved site (`lsp_resolver::pass::LspPass::into_result`).
     pub outside_targets_count: u64,
@@ -166,10 +171,12 @@ impl LspClient {
 
         let stdout = child.stdout.take().ok_or("failed to capture LSP stdout")?;
         let frames = spawn_frame_reader(stdout);
+        let outbox = Outbox::open(child.stdin.take().ok_or("failed to capture LSP stdin")?);
 
         Ok(LspClient {
             process: child,
             frames,
+            outbox,
             request_id: AtomicI64::new(1),
             timeout,
             server_health: ServerHealth::not_probed(),
@@ -232,9 +239,7 @@ impl LspClient {
         // timeout, whichever comes first) before returning control to the
         // caller's first request. Best-effort: a server that reports
         // neither signal is not delayed — see lsp_client::readiness.
-        readiness::client_wait_for_ready(self);
-
-        Ok(())
+        readiness::client_wait_for_ready(self)
     }
 
     fn read_initialize_response(
@@ -272,6 +277,16 @@ impl LspClient {
             }
         });
         self.send_notification(&notif)
+    }
+
+    /// Tells the server that the pass is done with a document: it then keeps
+    /// one open, not every file of the repository.
+    pub fn did_close(&mut self, file_uri: &str) -> Result<(), String> {
+        self.send_notification(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didClose",
+            "params": { "textDocument": { "uri": file_uri } }
+        }))
     }
 
     /// Query textDocument/definition at a specific position.
@@ -336,23 +351,8 @@ impl LspClient {
     }
 
     fn send_request(&mut self, msg: &Value) -> Result<(), String> {
-        // Emptying the queue here NARROWS the deadlock window; it does not
-        // close it. The cycle is: a full queue stops the reader thread, which
-        // stops draining the server's stdout, which fills the server's stdout
-        // pipe, which stops the server reading our stdin, which hangs the write
-        // below. This drain runs ONCE, and `write_lsp_message` then makes two
-        // separate blocking `write_all` calls with nothing draining between
-        // them — so a payload large enough for a chatty server to refill the
-        // channel mid-write can still hang. `did_open` carries a whole file,
-        // which is where that is reachable.
-        //
-        // TRACKED, NOT CLOSED. Closing it needs the drain to run DURING the
-        // write (chunked writes, or non-blocking pipe IO) — a change of shape
-        // rather than of wording, and deliberately out of scope here.
         drain_pending(&self.frames);
-        let bytes = serde_json::to_vec(msg).map_err(|e| format!("serialize request: {e}"))?;
-        let stdin = self.process.stdin.as_mut().ok_or("LSP stdin unavailable")?;
-        write_lsp_message(stdin, &bytes)
+        self.outbox.send(msg)
     }
 
     fn send_notification(&mut self, msg: &Value) -> Result<(), String> {

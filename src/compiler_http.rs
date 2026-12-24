@@ -12,15 +12,6 @@ mod matching;
 pub use candidates::CandidateReads;
 use serde::{Deserialize, Serialize};
 
-// source: provisional heuristic (4 MiB per library document, separate from the
-// 2 MiB combined MCP limit). Calibrate by recording Angular/Spring document bytes
-// and parse times in pinned nominal runs at 128 and 512 facts per side.
-const MAX_FACT_BYTES: usize = 4 * 1024 * 1024;
-// source: provisional heuristic, documented as 512 facts per side in
-// docs/angular-spring-http-contract.md. The 128-pair fixture measures two queries
-// and 384 candidate rows; rerun at 512 pairs and record counts against both caps.
-const MAX_ROWS: usize = 512;
-
 #[derive(Debug, Clone, Copy)]
 pub struct Expected<'a> {
     pub snapshot: &'a str,
@@ -62,7 +53,6 @@ pub enum Refusal {
     OutsideScope,
     MissingNode,
     AmbiguousNode,
-    CandidateLimitExceeded,
     AmbiguousRoute,
     GraphRead,
 }

@@ -1,0 +1,257 @@
+//! What the graph says of a symbol that a PRD claims, decided for every combination of what was
+//! read.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to, over any number of claims: the graph is said to contradict a claim only when it holds the
+//! file, or when it was asked for the name and has none, and a question that failed blames nobody.
+//! `main` is proved to write `specs.table` and nothing else. `src/decisions/prd_claim.tsv` is that
+//! output, and `src/prd_validator/verdict.rs` reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What settles a claim.
+#[derive(Clone, Copy)]
+pub enum Route {
+    /// The graph has the symbol.
+    Resolved,
+    /// Whether anything has its name.
+    ByName,
+    /// Whether the graph covers its file.
+    ByFile,
+    /// Nothing: the claim says of no symbol that it is there.
+    Unsettled,
+}
+
+#[derive(Clone, Copy)]
+pub enum Sight {
+    /// Nothing in the graph has this name.
+    Absent,
+    Unscored,
+}
+
+#[derive(Clone, Copy)]
+pub enum Cover {
+    /// The graph covers the file and has no such symbol.
+    Contradicted,
+    NoParser,
+    NotIndexed,
+}
+
+/// A claim of the text.
+#[derive(Clone, Copy)]
+pub struct Claim {
+    is_resolved: bool,
+    /// It is a word between backticks, not a claim of the contract.
+    backticked: bool,
+    /// It modifies, removes or renames the symbol.
+    is_there_already: bool,
+}
+
+#[total]
+pub fn claim(it: Claim) -> Route
+    ensures { result ≡ specs.claim it }
+{
+    if it.is_resolved {
+        return Route::Resolved;
+    }
+    if it.backticked {
+        return Route::ByName;
+    }
+    if it.is_there_already { Route::ByFile } else { Route::Unsettled }
+}
+
+/// The last part of a claim between backticks.
+#[derive(Clone, Copy)]
+pub struct Name {
+    /// It is spelled as a symbol.
+    is_a_name: bool,
+    /// The search has a symbol to suggest.
+    has_a_near_name: bool,
+    is_known: bool,
+}
+
+#[total]
+pub fn name(it: Name) -> Sight
+    ensures { result ≡ specs.name it }
+{
+    if it.is_a_name && !it.has_a_near_name && !it.is_known {
+        Sight::Absent
+    } else {
+        Sight::Unscored
+    }
+}
+
+/// The file of a claim of the contract.
+#[derive(Clone, Copy)]
+pub struct Cited {
+    names_a_file: bool,
+    /// Its extension is one that no parser reads.
+    has_no_parser: bool,
+    is_indexed: bool,
+}
+
+#[total]
+pub fn file(it: Cited) -> Cover
+    ensures { result ≡ specs.file it }
+{
+    if !it.names_a_file {
+        return Cover::Contradicted;
+    }
+    if it.has_no_parser {
+        return Cover::NoParser;
+    }
+    if it.is_indexed { Cover::Contradicted } else { Cover::NotIndexed }
+}
+
+#[total]
+fn route_name(it: Route) -> &'static str
+    ensures { result.now ≡ specs.route_name it }
+{
+    match it {
+        Route::Resolved => "resolved",
+        Route::ByName => "by_name",
+        Route::ByFile => "by_file",
+        Route::Unsettled => "unscored",
+    }
+}
+
+#[total]
+fn sight_name(it: Sight) -> &'static str
+    ensures { result.now ≡ specs.sight_name it }
+{
+    match it {
+        Sight::Absent => "absent",
+        Sight::Unscored => "unscored",
+    }
+}
+
+#[total]
+fn cover_name(it: Cover) -> &'static str
+    ensures { result.now ≡ specs.cover_name it }
+{
+    match it {
+        Cover::Contradicted => "hallucinated",
+        Cover::NoParser => "no_parser",
+        Cover::NotIndexed => "not_indexed",
+    }
+}
+
+struct ClaimTable;
+
+impl Decision for ClaimTable {
+    ghost name = { specs.claim_section.name };
+    ghost title = { specs.claim_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.claim_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "claim\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_resolved\tbackticked\tis_there_already\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        route_name(claim(Claim {
+            is_resolved: cells[0],
+            backticked: cells[1],
+            is_there_already: cells[2],
+        }))
+    }
+}
+
+struct NameTable;
+
+impl Decision for NameTable {
+    ghost name = { specs.name_section.name };
+    ghost title = { specs.name_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.name_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "name\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_a_name\thas_a_near_name\tis_known\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        sight_name(name(Name {
+            is_a_name: cells[0],
+            has_a_near_name: cells[1],
+            is_known: cells[2],
+        }))
+    }
+}
+
+struct FileTable;
+
+impl Decision for FileTable {
+    ghost name = { specs.file_section.name };
+    ghost title = { specs.file_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.file_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "file\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "names_a_file\thas_no_parser\tis_indexed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        cover_name(file(Cited {
+            names_a_file: cells[0],
+            has_no_parser: cells[1],
+            is_indexed: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ClaimTable>(&mut text);
+    push_table::<NameTable>(&mut text);
+    push_table::<FileTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

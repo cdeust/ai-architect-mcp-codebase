@@ -333,6 +333,14 @@ pub(crate) fn node_column_types(label: &str) -> Result<ColTypes, String> {
     }
 }
 
+/// The column that names a node of `label` in a query: `qualified_name`, or `id` where the label has none.
+pub(crate) fn name_column(label: &str) -> &'static str {
+    match label_has_qualified_name(label) {
+        true => "qualified_name",
+        false => "id",
+    }
+}
+
 /// True when `label`'s node table declares `column`.
 ///
 /// The DDL is the single source of truth for this question. lbug raises a hard
@@ -353,7 +361,15 @@ pub fn label_declares_column(label: &str, column: &str) -> bool {
 /// Returns the declared property schema for an edge table. Empty for
 /// untyped rel tables. source: rel_table_ddl() in this module.
 pub(crate) fn edge_column_types(rel_table: &str) -> ColTypes {
-    if is_resolution_rel(rel_table) || is_structural_provenance_rel(rel_table) {
+    if is_observed_calls_rel(rel_table) {
+        &[("observed_count", LogicalType::Int64)]
+    } else if is_observable_static_calls_rel(rel_table) {
+        &[
+            ("confidence", LogicalType::Double),
+            ("resolution_method", LogicalType::String),
+            ("observed_count", LogicalType::Int64),
+        ]
+    } else if is_resolution_rel(rel_table) || is_structural_provenance_rel(rel_table) {
         &[
             ("confidence", LogicalType::Double),
             ("resolution_method", LogicalType::String),
@@ -366,6 +382,14 @@ pub(crate) fn edge_column_types(rel_table: &str) -> ColTypes {
         &[
             ("child_index", LogicalType::Int64),
             ("field_name", LogicalType::String),
+        ]
+    } else if is_cochange_rel(rel_table) {
+        &[
+            ("cochange_count", LogicalType::Int64),
+            ("support", LogicalType::Int64),
+            ("coupling", LogicalType::Double),
+            ("jaccard", LogicalType::Double),
+            ("last_co_change", LogicalType::Int64),
         ]
     } else {
         &[]

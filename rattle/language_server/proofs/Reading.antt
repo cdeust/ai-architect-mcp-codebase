@@ -1,0 +1,102 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.language_server.specs use
+    end, end_cells, end_of, end_section, merge_name, next, next_cells, next_name, next_of,
+    next_section, outcome_name, report, report_cells, report_of, report_section, table, until_name,
+    wait, wait_cells, wait_of, wait_section
+from Rattle.language_server.types use
+    Ask, Ended, Ending, Expired, Leave, Links, Loading, Merge, Merged, Next, Nothing, Onset,
+    Outcome, Quiet, Ready, Requests, Silent, Standstill, Until
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+until_name_fits : (it : Until) → is_in_line (until_name it) ≡ true
+until_name_fits Standstill = refl
+until_name_fits Onset = refl
+until_name_fits Quiet = refl
+
+outcome_name_fits : (it : Outcome) → is_in_line (outcome_name it) ≡ true
+outcome_name_fits Ready = refl
+outcome_name_fits Silent = refl
+outcome_name_fits Ended = refl
+outcome_name_fits Expired = refl
+
+next_name_fits : (it : Next) → is_in_line (next_name it) ≡ true
+next_name_fits Ask = refl
+next_name_fits Leave = refl
+
+merge_name_fits : (it : Merge) → is_in_line (merge_name it) ≡ true
+merge_name_fits Merged = refl
+merge_name_fits Nothing = refl
+
+wait_fits : Fits wait_section
+wait_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      until_name_fits (wait (wait_of cells)))
+
+end_fits : Fits end_section
+end_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      outcome_name_fits (end (end_of cells)))
+
+next_fits : Fits next_section
+next_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      next_name_fits (next (next_of cells)))
+
+report_fits : Fits report_section
+report_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      merge_name_fits (report (report_of cells)))
+
+pub reads_wait : (it : Loading)
+    → read wait_section.name (wait_cells it) table
+      ≡ some (until_name (wait it))
+reads_wait it =
+    reads_back
+      []
+      wait_section
+      [ end_section, next_section, report_section ]
+      (wait_cells it)
+      tt
+      wait_fits refl
+
+pub reads_end : (it : Ending)
+    → read end_section.name (end_cells it) table
+      ≡ some (outcome_name (end it))
+reads_end it =
+    reads_back
+      [ wait_section ]
+      end_section
+      [ next_section, report_section ]
+      (end_cells it)
+      ((refl, wait_fits), tt)
+      end_fits refl
+
+pub reads_next : (it : Requests)
+    → read next_section.name (next_cells it) table
+      ≡ some (next_name (next it))
+reads_next it =
+    reads_back
+      [ wait_section, end_section ]
+      next_section
+      [ report_section ]
+      (next_cells it)
+      ((refl, wait_fits), ((refl, end_fits), tt))
+      next_fits refl
+
+pub reads_report : (it : Links)
+    → read report_section.name (report_cells it) table
+      ≡ some (merge_name (report it))
+reads_report it =
+    reads_back
+      [ wait_section, end_section, next_section ]
+      report_section
+      []
+      (report_cells it)
+      ((refl, wait_fits), ((refl, end_fits), ((refl, next_fits), tt)))
+      report_fits refl

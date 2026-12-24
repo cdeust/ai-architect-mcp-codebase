@@ -1,0 +1,162 @@
+declaration	entry_point	test_code	public_word	visibility_recorded	silence_is_private	trait_method	runner_name	access
+declaration	0	0	0	0	0	0	0	reachable
+declaration	0	0	0	0	0	0	1	reachable
+declaration	0	0	0	0	0	1	0	reachable
+declaration	0	0	0	0	0	1	1	reachable
+declaration	0	0	0	0	1	0	0	private
+declaration	0	0	0	0	1	0	1	reachable
+declaration	0	0	0	0	1	1	0	reachable
+declaration	0	0	0	0	1	1	1	reachable
+declaration	0	0	0	1	0	0	0	private
+declaration	0	0	0	1	0	0	1	reachable
+declaration	0	0	0	1	0	1	0	reachable
+declaration	0	0	0	1	0	1	1	reachable
+declaration	0	0	0	1	1	0	0	private
+declaration	0	0	0	1	1	0	1	reachable
+declaration	0	0	0	1	1	1	0	reachable
+declaration	0	0	0	1	1	1	1	reachable
+declaration	0	0	1	0	0	0	0	reachable
+declaration	0	0	1	0	0	0	1	reachable
+declaration	0	0	1	0	0	1	0	reachable
+declaration	0	0	1	0	0	1	1	reachable
+declaration	0	0	1	0	1	0	0	reachable
+declaration	0	0	1	0	1	0	1	reachable
+declaration	0	0	1	0	1	1	0	reachable
+declaration	0	0	1	0	1	1	1	reachable
+declaration	0	0	1	1	0	0	0	reachable
+declaration	0	0	1	1	0	0	1	reachable
+declaration	0	0	1	1	0	1	0	reachable
+declaration	0	0	1	1	0	1	1	reachable
+declaration	0	0	1	1	1	0	0	reachable
+declaration	0	0	1	1	1	0	1	reachable
+declaration	0	0	1	1	1	1	0	reachable
+declaration	0	0	1	1	1	1	1	reachable
+declaration	0	1	0	0	0	0	0	reachable
+declaration	0	1	0	0	0	0	1	reachable
+declaration	0	1	0	0	0	1	0	reachable
+declaration	0	1	0	0	0	1	1	reachable
+declaration	0	1	0	0	1	0	0	reachable
+declaration	0	1	0	0	1	0	1	reachable
+declaration	0	1	0	0	1	1	0	reachable
+declaration	0	1	0	0	1	1	1	reachable
+declaration	0	1	0	1	0	0	0	reachable
+declaration	0	1	0	1	0	0	1	reachable
+declaration	0	1	0	1	0	1	0	reachable
+declaration	0	1	0	1	0	1	1	reachable
+declaration	0	1	0	1	1	0	0	reachable
+declaration	0	1	0	1	1	0	1	reachable
+declaration	0	1	0	1	1	1	0	reachable
+declaration	0	1	0	1	1	1	1	reachable
+declaration	0	1	1	0	0	0	0	reachable
+declaration	0	1	1	0	0	0	1	reachable
+declaration	0	1	1	0	0	1	0	reachable
+declaration	0	1	1	0	0	1	1	reachable
+declaration	0	1	1	0	1	0	0	reachable
+declaration	0	1	1	0	1	0	1	reachable
+declaration	0	1	1	0	1	1	0	reachable
+declaration	0	1	1	0	1	1	1	reachable
+declaration	0	1	1	1	0	0	0	reachable
+declaration	0	1	1	1	0	0	1	reachable
+declaration	0	1	1	1	0	1	0	reachable
+declaration	0	1	1	1	0	1	1	reachable
+declaration	0	1	1	1	1	0	0	reachable
+declaration	0	1	1	1	1	0	1	reachable
+declaration	0	1	1	1	1	1	0	reachable
+declaration	0	1	1	1	1	1	1	reachable
+declaration	1	0	0	0	0	0	0	reachable
+declaration	1	0	0	0	0	0	1	reachable
+declaration	1	0	0	0	0	1	0	reachable
+declaration	1	0	0	0	0	1	1	reachable
+declaration	1	0	0	0	1	0	0	reachable
+declaration	1	0	0	0	1	0	1	reachable
+declaration	1	0	0	0	1	1	0	reachable
+declaration	1	0	0	0	1	1	1	reachable
+declaration	1	0	0	1	0	0	0	reachable
+declaration	1	0	0	1	0	0	1	reachable
+declaration	1	0	0	1	0	1	0	reachable
+declaration	1	0	0	1	0	1	1	reachable
+declaration	1	0	0	1	1	0	0	reachable
+declaration	1	0	0	1	1	0	1	reachable
+declaration	1	0	0	1	1	1	0	reachable
+declaration	1	0	0	1	1	1	1	reachable
+declaration	1	0	1	0	0	0	0	reachable
+declaration	1	0	1	0	0	0	1	reachable
+declaration	1	0	1	0	0	1	0	reachable
+declaration	1	0	1	0	0	1	1	reachable
+declaration	1	0	1	0	1	0	0	reachable
+declaration	1	0	1	0	1	0	1	reachable
+declaration	1	0	1	0	1	1	0	reachable
+declaration	1	0	1	0	1	1	1	reachable
+declaration	1	0	1	1	0	0	0	reachable
+declaration	1	0	1	1	0	0	1	reachable
+declaration	1	0	1	1	0	1	0	reachable
+declaration	1	0	1	1	0	1	1	reachable
+declaration	1	0	1	1	1	0	0	reachable
+declaration	1	0	1	1	1	0	1	reachable
+declaration	1	0	1	1	1	1	0	reachable
+declaration	1	0	1	1	1	1	1	reachable
+declaration	1	1	0	0	0	0	0	reachable
+declaration	1	1	0	0	0	0	1	reachable
+declaration	1	1	0	0	0	1	0	reachable
+declaration	1	1	0	0	0	1	1	reachable
+declaration	1	1	0	0	1	0	0	reachable
+declaration	1	1	0	0	1	0	1	reachable
+declaration	1	1	0	0	1	1	0	reachable
+declaration	1	1	0	0	1	1	1	reachable
+declaration	1	1	0	1	0	0	0	reachable
+declaration	1	1	0	1	0	0	1	reachable
+declaration	1	1	0	1	0	1	0	reachable
+declaration	1	1	0	1	0	1	1	reachable
+declaration	1	1	0	1	1	0	0	reachable
+declaration	1	1	0	1	1	0	1	reachable
+declaration	1	1	0	1	1	1	0	reachable
+declaration	1	1	0	1	1	1	1	reachable
+declaration	1	1	1	0	0	0	0	reachable
+declaration	1	1	1	0	0	0	1	reachable
+declaration	1	1	1	0	0	1	0	reachable
+declaration	1	1	1	0	0	1	1	reachable
+declaration	1	1	1	0	1	0	0	reachable
+declaration	1	1	1	0	1	0	1	reachable
+declaration	1	1	1	0	1	1	0	reachable
+declaration	1	1	1	0	1	1	1	reachable
+declaration	1	1	1	1	0	0	0	reachable
+declaration	1	1	1	1	0	0	1	reachable
+declaration	1	1	1	1	0	1	0	reachable
+declaration	1	1	1	1	0	1	1	reachable
+declaration	1	1	1	1	1	0	0	reachable
+declaration	1	1	1	1	1	0	1	reachable
+declaration	1	1	1	1	1	1	0	reachable
+declaration	1	1	1	1	1	1	1	reachable
+symbol	callable	declared	reachable	referenced	name_unresolved	life
+symbol	0	0	0	0	0	ignored
+symbol	0	0	0	0	1	ignored
+symbol	0	0	0	1	0	ignored
+symbol	0	0	0	1	1	ignored
+symbol	0	0	1	0	0	ignored
+symbol	0	0	1	0	1	ignored
+symbol	0	0	1	1	0	ignored
+symbol	0	0	1	1	1	ignored
+symbol	0	1	0	0	0	ignored
+symbol	0	1	0	0	1	ignored
+symbol	0	1	0	1	0	ignored
+symbol	0	1	0	1	1	ignored
+symbol	0	1	1	0	0	ignored
+symbol	0	1	1	0	1	ignored
+symbol	0	1	1	1	0	ignored
+symbol	0	1	1	1	1	ignored
+symbol	1	0	0	0	0	ignored
+symbol	1	0	0	0	1	ignored
+symbol	1	0	0	1	0	ignored
+symbol	1	0	0	1	1	ignored
+symbol	1	0	1	0	0	ignored
+symbol	1	0	1	0	1	ignored
+symbol	1	0	1	1	0	ignored
+symbol	1	0	1	1	1	ignored
+symbol	1	1	0	0	0	dead
+symbol	1	1	0	0	1	suppressed
+symbol	1	1	0	1	0	alive
+symbol	1	1	0	1	1	alive
+symbol	1	1	1	0	0	alive
+symbol	1	1	1	0	1	alive
+symbol	1	1	1	1	0	alive
+symbol	1	1	1	1	1	alive

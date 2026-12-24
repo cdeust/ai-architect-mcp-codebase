@@ -8,7 +8,7 @@ from Rattle.pull_review.types use
     Cut, Display, Earlier, Ended, Explained, Given, Input, Kept, Last, Left, Loss, Lost, Memory,
     Named, Naming, NoPull, Open, Partial, Pushed, Read, Reading, Recorded, Request, Restarted,
     Resumable, Resumption, Review, Reviewed, Scope, Settled, Showing, Shown, Silent, Since, Spent,
-    Standing, Taken, Telling, Trace, Unexplained, Unrecorded, Verdict, Whole
+    Standing, Taken, Telling, Trace, Unexplained, Unread, Unrecorded, Verdict, Whole
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -17,7 +17,9 @@ from std.List use List, [], ◌∷◌
 abbrev pub admission : Request → Admission
 admission it =
     cond it.pull_found
-      (cond it.budget_left (cond it.head_reviewed (cond it.asked_again Review Reviewed) Review) Spent)
+      (cond it.asked_again
+        (cond it.budget_left Review Spent)
+        (cond it.merges_unread Unread (cond it.budget_left (cond it.head_reviewed Reviewed Review) Spent)))
       NoPull
 
 abbrev pub standing : Earlier → Standing
@@ -165,6 +167,7 @@ is_owed it = elim (standing it) [ Taken ↦ false | Open ↦ true | Lost ↦ tru
 abbrev pub admission_name : Admission → List ℕ
 admission_name Review = ascii "review"
 admission_name NoPull = ascii "no pull request"
+admission_name Unread = ascii "merges unread"
 admission_name Spent = ascii "budget spent"
 admission_name Reviewed = ascii "head reviewed"
 
@@ -217,14 +220,15 @@ trace_name Left = ascii "yes"
 trace_name Kept = ascii "no"
 
 abbrev pub admission_cells : Request → List Bool
-admission_cells it = [ it.pull_found, it.budget_left, it.asked_again, it.head_reviewed ]
+admission_cells it = [ it.pull_found, it.asked_again, it.merges_unread, it.budget_left, it.head_reviewed ]
 
 abbrev pub admission_of : (cells : List Bool) → Request
 admission_of cells = record {
   pull_found = get_or cells 0 false;
-  budget_left = get_or cells 1 false;
-  asked_again = get_or cells 2 false;
-  head_reviewed = get_or cells 3 false;
+  asked_again = get_or cells 1 false;
+  merges_unread = get_or cells 2 false;
+  budget_left = get_or cells 3 false;
+  head_reviewed = get_or cells 4 false;
 }
 
 abbrev pub admission_answer : (cells : List Bool) → List ℕ
@@ -233,8 +237,8 @@ admission_answer cells = admission_name (admission (admission_of cells))
 abbrev pub admission_section : Section
 admission_section = record {
   name = ascii "admission\t";
-  title = ascii "pull_found\tbudget_left\tasked_again\thead_reviewed\tanswer";
-  columns = 4;
+  title = ascii "pull_found\tasked_again\tmerges_unread\tbudget_left\thead_reviewed\tanswer";
+  columns = 5;
   answer = admission_answer;
 }
 

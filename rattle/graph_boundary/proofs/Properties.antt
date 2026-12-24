@@ -1,0 +1,90 @@
+-- What `exact` says, for any change. The build fails if an edit of `specs` breaks one.
+
+from Rattle.graph_boundary.specs use
+    Side, both_sides, boundary_of, change, change_with, impact, is_a_lower_symbol, is_lower_bound,
+    symbol
+from Rattle.graph_boundary.types use Boundary, Change, Exact, Impact, LowerBound, Symbol
+from Rattle.row_rules.specs use Among, count, each, is_over
+from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from Rattle.row_rules.specs.Lemmas.Rows use under_is_no_more
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
+
+-- An exact answer about a symbol has no cause to doubt it,
+pub exact_symbol : (it : Symbol)
+    → symbol it ≡ Exact
+    → (it.is_dispatched ≡ false) × (it.has_a_guessed_edge ≡ false) × (it.is_called_openly ≡ false)
+      × (it.is_an_unread_file ≡ false) × (it.has_a_twin ≡ false)
+exact_symbol it is = grind_qf
+
+-- and a coverage record without a gap.
+pub exact_impact : (it : Impact)
+    → impact it ≡ Exact
+    → (it.is_lower ≡ false) × (it.has_foreign_callers ≡ false) × (it.is_covered ≡ true)
+exact_impact it is = grind_qf
+
+exact_change : (it : Change)
+    → change it ≡ Exact
+    → (it.some_symbol_is_lower ≡ false) × (it.some_part_is_unread ≡ false)
+      × (it.base_is_lower ≡ false)
+exact_change it is = grind_qf
+
+not_lower : (it : Boundary) → is_lower_bound it ≡ false → it ≡ Exact
+not_lower it is = grind_qf
+
+abbrev Whole : Side → Type 0
+Whole side =
+    ((one : Symbol) → Among one side.symbols → symbol one ≡ Exact) × (count side.unread ≡ 0)
+
+exact_side : (side : Side) (base_is_lower : Bool)
+    → boundary_of side base_is_lower ≡ Exact
+    → Whole side × (base_is_lower ≡ false)
+exact_side side base_is_lower is =
+    let facts = exact_change (change_with side base_is_lower) is in
+    let read = under_is_no_more 0 side.unread facts.1 in
+    let none : count side.unread ≡ 0 = omega in
+    ((λ one among.
+        not_lower (symbol one) (none_counts is_a_lower_symbol side.symbols one facts.0 among),
+        none),
+      facts.2)
+
+-- A change is exact only if each of its symbols is, on both sides, and if every part of the diff
+-- reached a symbol: none is left out because there are many.
+pub exact_change_is_whole : (now before : Side)
+    → both_sides now before ≡ Exact
+    → Whole now × Whole before
+exact_change_is_whole now before is =
+    let here = exact_side now (is_lower_bound (boundary_of before false)) is in
+    let there = exact_side before false (not_lower (boundary_of before false) here.1) in
+    (here.0, there.0)
+
+-- A cause on either side is said.
+pub lower_base_is_said : (now : Side) → boundary_of now true ≡ LowerBound
+lower_base_is_said now =
+    lower_when_the_base_is (is_over 0 (causes now)) (is_over 0 now.unread) where
+  causes : Side → List Bool
+  causes side = each is_a_lower_symbol side.symbols
+  lower_when_the_base_is : (some_symbol some_part : Bool)
+      → change (record {
+          some_symbol_is_lower = some_symbol;
+          some_part_is_unread = some_part;
+          base_is_lower = true;
+        })
+        ≡ LowerBound
+  lower_when_the_base_is some_symbol some_part = grind_qf
+
+-- A part that is found unread after the answer, or the other side, gives the answer that it would
+-- have given at first.
+pub said_in_steps : (it : Change) (part base : Bool)
+    → change (record {
+        some_symbol_is_lower = is_lower_bound (change it);
+        some_part_is_unread = part;
+        base_is_lower = base;
+      })
+      ≡ change (record {
+          some_symbol_is_lower = it.some_symbol_is_lower;
+          some_part_is_unread = cond it.some_part_is_unread true part;
+          base_is_lower = cond it.base_is_lower true base;
+        })
+said_in_steps it part base = grind_qf

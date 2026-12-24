@@ -78,7 +78,7 @@ fn method_list() -> String {
 pub(super) fn load_owned_rows(
     store: &GraphStore,
     held: &mut HashMap<RowKey, Decision>,
-) -> HashSet<RowKey> {
+) -> Result<HashSet<RowKey>, String> {
     load_rows(store, owned_tables(), &method_list(), held)
 }
 

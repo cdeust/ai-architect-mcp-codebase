@@ -39,7 +39,10 @@ ENDS = {
     ),
     "scripts/ci_review_publish.py": ({}, 2, "usage: ci_review_publish.py post"),
     "scripts/ci_review_security.py": ({}, 2, "usage: ci_review_security.py render | post"),
+    "scripts/ci_job_retry.py": ({}, 1, "KeyError: 'GH_REPO'"),
+    "scripts/ci_tested_binary.py": ({}, 1, "exit status 128"),
 }
+ARGUMENTS = {"scripts/ci_platforms.py": ["."], "scripts/ci_tested_binary.py": ["ubuntu-latest", "binary"]}
 
 
 def commands(path):
@@ -108,8 +111,7 @@ class ProgramTests(Planted):
             self.compiled(name)
         for program, (env, code, says) in ENDS.items():
             with self.subTest(program):
-                arguments = ["."] if program == "scripts/ci_platforms.py" else []
-                command = ["python3", "-I", "scripts/ci_start.py", program, *arguments]
+                command = ["python3", "-I", "scripts/ci_start.py", program, *ARGUMENTS.get(program, [])]
                 ended, said, ran = self.run_here(*command, **env)
                 self.assertEqual((ended, ran), (code, []), said)
                 self.assertIn(says, said)

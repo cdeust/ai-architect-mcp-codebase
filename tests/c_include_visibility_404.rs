@@ -6,12 +6,12 @@
 // was never nameable from an includer, and a `static inline` in any header
 // was nameable from files that never include it.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
+use common::TempDirExt;
 use std::fs;
 use std::path::Path;
-mod common;
-use common::TempDirExt;
 
 fn index_and_resolve(files: &[(&str, &str)]) -> (GraphStore, common::TestTempDir) {
     let tmp = tempfile::Builder::new()
@@ -46,7 +46,7 @@ fn sites_in(store: &GraphStore, file: &str) -> Vec<(String, String, String)> {
         .into_iter()
         .map(|r| {
             // An OPTIONAL MATCH with no target reads back as a null.
-            let target = if r[1].starts_with("Null(") {
+            let target = if r[1].is_empty() {
                 String::new()
             } else {
                 r[1].clone()

@@ -13,7 +13,9 @@ use clap::Parser;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+mod answers;
 mod binary;
+mod client;
 mod corpora;
 mod pinned;
 mod queries;

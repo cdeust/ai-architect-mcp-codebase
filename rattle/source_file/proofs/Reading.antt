@@ -1,0 +1,122 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.source_file.specs use
+    content, content_cells, content_name, content_of, content_section, directory, directory_cells,
+    directory_of, directory_section, hidden_name, listing_name, python, python_cells, python_of,
+    python_section, table, typescript, typescript_cells, typescript_of, typescript_section, witness,
+    witness_cells, witness_name, witness_of, witness_section
+from Rattle.source_file.types use
+    AnyModule, Content, Directory, Entered, Fatal, Gap, Hidden, ItsPath, Known, Listing, Mended,
+    Nothing, Oversized, PassedOver, PythonGap, Reading, Scope, Text, Unknown, Unreadable, Witness
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+content_name_fits : (it : Content) → is_in_line (content_name it) ≡ true
+content_name_fits Text = refl
+content_name_fits Mended = refl
+content_name_fits Oversized = refl
+content_name_fits Unreadable = refl
+
+listing_name_fits : (it : Listing) → is_in_line (listing_name it) ≡ true
+listing_name_fits Entered = refl
+listing_name_fits PassedOver = refl
+listing_name_fits Fatal = refl
+
+hidden_name_fits : (it : Hidden) → is_in_line (hidden_name it) ≡ true
+hidden_name_fits Nothing = refl
+hidden_name_fits ItsPath = refl
+hidden_name_fits AnyModule = refl
+
+witness_name_fits : (it : Witness) → is_in_line (witness_name it) ≡ true
+witness_name_fits Known = refl
+witness_name_fits Unknown = refl
+
+content_fits : Fits content_section
+content_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      content_name_fits (content (content_of cells)))
+
+directory_fits : Fits directory_section
+directory_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      listing_name_fits (directory (directory_of cells)))
+
+typescript_fits : Fits typescript_section
+typescript_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      hidden_name_fits (typescript (typescript_of cells)))
+
+python_fits : Fits python_section
+python_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      hidden_name_fits (python (python_of cells)))
+
+witness_fits : Fits witness_section
+witness_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      witness_name_fits (witness (witness_of cells)))
+
+pub reads_content : (it : Reading)
+    → read content_section.name (content_cells it) table
+      ≡ some (content_name (content it))
+reads_content it =
+    reads_back
+      []
+      content_section
+      [ directory_section, typescript_section, python_section, witness_section ]
+      (content_cells it)
+      tt
+      content_fits refl
+
+pub reads_directory : (it : Directory)
+    → read directory_section.name (directory_cells it) table
+      ≡ some (listing_name (directory it))
+reads_directory it =
+    reads_back
+      [ content_section ]
+      directory_section
+      [ typescript_section, python_section, witness_section ]
+      (directory_cells it)
+      ((refl, content_fits), tt)
+      directory_fits refl
+
+pub reads_typescript : (it : Gap)
+    → read typescript_section.name (typescript_cells it) table
+      ≡ some (hidden_name (typescript it))
+reads_typescript it =
+    reads_back
+      [ content_section, directory_section ]
+      typescript_section
+      [ python_section, witness_section ]
+      (typescript_cells it)
+      ((refl, content_fits), ((refl, directory_fits), tt))
+      typescript_fits refl
+
+pub reads_python : (it : PythonGap)
+    → read python_section.name (python_cells it) table
+      ≡ some (hidden_name (python it))
+reads_python it =
+    reads_back
+      [ content_section, directory_section, typescript_section ]
+      python_section
+      [ witness_section ]
+      (python_cells it)
+      ((refl, content_fits), ((refl, directory_fits), ((refl, typescript_fits), tt)))
+      python_fits refl
+
+pub reads_witness : (it : Scope)
+    → read witness_section.name (witness_cells it) table
+      ≡ some (witness_name (witness it))
+reads_witness it =
+    reads_back
+      [ content_section, directory_section, typescript_section, python_section ]
+      witness_section
+      []
+      (witness_cells it)
+      ((refl, content_fits), ((refl, directory_fits), ((refl, typescript_fits), ((refl,
+        python_fits), tt))))
+      witness_fits refl

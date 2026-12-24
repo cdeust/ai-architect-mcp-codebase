@@ -12,30 +12,26 @@
 // edge went with it, which exposed the real gap: the method call itself was
 // never resolved, statically or by LSP. `lsp_position` kept the chain's first
 // line and aimed rust-analyzer past its end. This test drives the real LSP
-// pass on that shape. `#[ignore]`d when `rust-analyzer` is not on PATH, the
-// reason is in the ignore string, per CONTRIBUTING.md's testing policy.
+// pass on that shape.
+//
+// The static resolver has since learnt what `Task::new` returns (issue #370)
+// and binds the chain above by itself. The one of `first` starts at an indexed
+// element, which it does not bind, so that is the call left to rust-analyzer.
 
 use ai_architect_mcp::graph_store::GraphStore;
-use ai_architect_mcp::lsp_client::is_command_available;
 use ai_architect_mcp::{indexer, lsp_resolver, resolver};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-mod common;
-use common::{TempDirExt, TestTempDir};
+use crate::common;
+use common::{needs, TempDirExt, TestTempDir};
 
 const DEADLINE_QN: &str = "src/lib.rs::Task::deadline";
 
 #[test]
-#[ignore = "requires rust-analyzer on PATH; run with `cargo test -- --ignored` \
-            once `rustup component add rust-analyzer` or an equivalent install \
-            has put it there"]
 fn lsp_resolve_binds_a_method_on_a_later_line_of_a_chain() {
-    if !is_command_available("rust-analyzer") {
-        eprintln!("skipping: rust-analyzer not on PATH");
-        return;
-    }
+    needs("rust-analyzer");
 
     // `_tmp_root` must outlive the assertions: `TestTempDir::drop` deletes
     // its directory on a passing test.
@@ -45,10 +41,11 @@ fn lsp_resolve_binds_a_method_on_a_later_line_of_a_chain() {
     let store = GraphStore::open_or_create(&graph_dir).expect("open store");
     resolver::resolve_graph(&store).expect("static resolve");
 
-    assert!(
-        callers_of_deadline(&store).is_empty(),
-        "the static resolver must NOT already bind this chain \
-         (if it does, this fixture no longer exercises the LSP path)"
+    assert_eq!(
+        callers_of_deadline(&store),
+        ["src/lib.rs::generate"],
+        "the static resolver binds the chain on `Task::new` alone \
+         (if it binds `first` too, this fixture no longer exercises the LSP path)"
     );
     // #294/#295 must hold: the argument `deadline` is a parameter, a value,
     // and never a call site of its own.
@@ -62,14 +59,14 @@ fn lsp_resolve_binds_a_method_on_a_later_line_of_a_chain() {
 
     assert_eq!(
         callers_of_deadline(&store),
-        vec!["src/lib.rs::generate".to_string()],
-        "`generate` calls `Task::deadline` on the chain's second line"
+        ["src/lib.rs::first", "src/lib.rs::generate"],
+        "`first` calls `Task::deadline` on the chain's second line"
     );
 }
 
-/// A minimal cargo package whose free function `generate` calls
-/// `Task::deadline` on a call result, on the line after the chain begins,
-/// passing a parameter that shares the method's name.
+/// A minimal cargo package whose free functions call `Task::deadline` on the
+/// line after the chain begins, passing a parameter that shares the method's
+/// name: `generate` on a call result, `first` on an indexed element.
 fn write_multiline_chain_fixture() -> (TestTempDir, PathBuf) {
     let tmp_root = tempfile::Builder::new()
         .prefix("lsp_resolve_multiline_")
@@ -86,7 +83,8 @@ fn write_multiline_chain_fixture() -> (TestTempDir, PathBuf) {
     .expect("write Cargo.toml");
     fs::write(
         fixture.join("src/lib.rs"),
-        "pub struct Task {\n\
+        "#[derive(Clone, Copy)]\n\
+         pub struct Task {\n\
          \x20\x20\x20\x20pub d: u64,\n\
          }\n\
          \n\
@@ -97,6 +95,11 @@ fn write_multiline_chain_fixture() -> (TestTempDir, PathBuf) {
          \n\
          pub fn generate(deadline: u64) -> Task {\n\
          \x20\x20\x20\x20Task::new(1)\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20.deadline(deadline)\n\
+         }\n\
+         \n\
+         pub fn first(tasks: &[Task], deadline: u64) -> Task {\n\
+         \x20\x20\x20\x20tasks[0]\n\
          \x20\x20\x20\x20\x20\x20\x20\x20.deadline(deadline)\n\
          }\n",
     )
@@ -109,7 +112,7 @@ fn callers_of_deadline(store: &GraphStore) -> Vec<String> {
     store
         .execute_query(&format!(
             "MATCH (a:Function)-[:Calls_Function_Method]->(b:Method) \
-             WHERE b.qualified_name = '{DEADLINE_QN}' RETURN a.id"
+             WHERE b.qualified_name = '{DEADLINE_QN}' RETURN a.id ORDER BY a.id"
         ))
         .expect("query callers")
         .rows

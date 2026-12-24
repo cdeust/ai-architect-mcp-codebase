@@ -1,7 +1,7 @@
 // indexer::incremental::full_manifest: the manifest a full index leaves
 // (moved from `incremental/mod.rs` unchanged, §4.1 file cap).
 
-use super::{check_total_bytes, discover};
+use super::discover;
 use crate::indexer::manifest::{self, FileManifest, FileState};
 use crate::indexer::walk::WalkOptions;
 use crate::indexer::IndexOptions;
@@ -42,25 +42,12 @@ pub fn write_full_manifest(
 /// instead of a manifest written after the index vouching for a file the
 /// graph never parsed.
 pub fn full_manifest(codebase: &Path, options: &IndexOptions) -> Result<FileManifest, String> {
-    full_manifest_within(codebase, options, crate::indexer::MAX_TOTAL_BYTES)
-}
-
-/// `full_manifest` under an explicit byte cap, so a caller's test can reach
-/// the refusal without a 2 GiB tree.
-pub fn full_manifest_within(
-    codebase: &Path,
-    options: &IndexOptions,
-    cap: u64,
-) -> Result<FileManifest, String> {
     let walk_opts = WalkOptions {
         language_filter: options.language_filter,
         dependency_scope: options.dependency_scope,
         exclude_dirs: options.exclude_dirs.clone(),
     };
     let (current, _walk_gaps, _walk_pruned) = discover(codebase, walk_opts)?;
-    // Taken before indexing, so the indexer's own cap has not run yet: refuse
-    // a tree over it before hashing anything (Codex review of #478).
-    check_total_bytes(&current, cap)?;
     let mut m = FileManifest::new();
     // A full index's manifest describes a graph built with exactly `options`.
     m.scope = Some(options.scope());
@@ -76,7 +63,3 @@ pub fn full_manifest_within(
     }
     Ok(m)
 }
-
-#[cfg(test)]
-#[path = "full_manifest_tests.rs"]
-mod full_manifest_tests;

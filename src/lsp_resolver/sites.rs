@@ -9,8 +9,7 @@
 use crate::graph_store::{rust_macro_site_predicate, GraphStore};
 use crate::language_provider::extract_file_prefix_or_self;
 use crate::macro_expansion::rust::NO_CALL_MACROS;
-use lbug::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// One call site the static 3b resolver left unresolved, together with
 /// everything the LSP round trip needs to ask about it.
@@ -68,7 +67,7 @@ impl UnresolvedCallSite {
     /// whose OWN name does not match this identifier — the defense against
     /// a same-line collision `find_node_at_position` cannot rule out on
     /// line-only data (fabricated `total -> total` self-edge, PR #267
-    /// follow-up: `extra_call_entries` (#87) emits a speculative CallSite
+    /// follow-up: `RustConventions::call_entries` (#87) emits a speculative CallSite
     /// for a bare-identifier argument; rust-analyzer correctly resolves it
     /// to its own PARAMETER declaration, which sits on the same line as the
     /// enclosing method's own declaration, and a parameter is not itself an
@@ -144,6 +143,7 @@ pub(super) fn collect_unresolved_callsites(
          RETURN cs.id, cs.callee_name, cs.line, cs.col"
     ))?;
 
+    let labels = caller_labels(store)?;
     let mut sites = Vec::new();
     for row in &qr.rows {
         if row.len() < 4 {
@@ -155,12 +155,12 @@ pub(super) fn collect_unresolved_callsites(
         let col: u64 = row[3].parse().unwrap_or(0);
 
         let (file_path, caller_qn) = parse_callsite_id(cs_id);
-        let caller_label = determine_caller_label(store, &caller_qn);
+        let caller_label = labels.get(&caller_qn).copied().unwrap_or("Function");
 
         sites.push(UnresolvedCallSite {
             id: cs_id.clone(),
             caller_qn,
-            caller_label,
+            caller_label: caller_label.to_string(),
             callee_name: callee.clone(),
             file_path,
             line,
@@ -184,26 +184,22 @@ fn parse_callsite_id(cs_id: &str) -> (String, String) {
     (file_path, caller_qn)
 }
 
-fn determine_caller_label(store: &GraphStore, caller_qn: &str) -> String {
-    for label in &["Function", "Method"] {
-        // Bound, not interpolated: `caller_qn` is derived from an indexed file
-        // path. The text is constant per label, so the prepared statement is
-        // cached across every call site in the run.
-        let cypher = format!("MATCH (n:{label}) WHERE n.qualified_name = $v RETURN n.id");
-        let params = vec![("v", Value::String(caller_qn.to_string()))];
-        if let Ok(qr) = store.query_prepared_params(&cypher, params) {
-            if !qr.rows.is_empty() {
-                return label.to_string();
-            }
-        }
+/// The label of each callable, by qualified name, read once for all the sites. A name that a function and a method
+/// share is that of the function.
+fn caller_labels(store: &GraphStore) -> Result<HashMap<String, &'static str>, String> {
+    let mut labels = HashMap::new();
+    for label in ["Method", "Function"] {
+        let names = format!("MATCH (n:{label}) RETURN n.qualified_name");
+        let names = store.held_rows(&names, Vec::new())?;
+        labels.extend(names.into_iter().flatten().map(|name| (name, label)));
     }
-    "Function".to_string()
+    Ok(labels)
 }
 
 pub(super) fn group_by_file(
     sites: &[UnresolvedCallSite],
-) -> HashMap<String, Vec<&UnresolvedCallSite>> {
-    let mut map: HashMap<String, Vec<&UnresolvedCallSite>> = HashMap::new();
+) -> BTreeMap<String, Vec<&UnresolvedCallSite>> {
+    let mut map: BTreeMap<String, Vec<&UnresolvedCallSite>> = BTreeMap::new();
     for site in sites {
         map.entry(site.file_path.clone()).or_default().push(site);
     }
@@ -414,11 +410,9 @@ mod tests {
             .expect("tempdir");
         let store = GraphStore::open_or_create(&dir.path().join("db")).expect("open");
         // A CallSite table as an older build wrote it: no `is_resolved`.
+        store.create_schema().expect("schema");
         store
-            .execute_query(
-                "CREATE NODE TABLE CallSite(id STRING, callee_name STRING, \
-                 line INT64, col INT64, language STRING, PRIMARY KEY(id))",
-            )
+            .execute_query("ALTER TABLE CallSite DROP is_resolved")
             .expect("legacy CallSite table");
         insert_site(&store, "src/a.rs::caller::call@3:1", None);
 
@@ -445,12 +439,9 @@ mod tests {
         let store = GraphStore::open_or_create(&dir.path().join("db")).expect("open");
         // A CallSite table as a build before this lot wrote it: `is_resolved`
         // present, `unresolved_reason` absent.
+        store.create_schema().expect("schema");
         store
-            .execute_query(
-                "CREATE NODE TABLE CallSite(id STRING, callee_name STRING, \
-                 line INT64, col INT64, is_resolved BOOLEAN, language STRING, \
-                 PRIMARY KEY(id))",
-            )
+            .execute_query("ALTER TABLE CallSite DROP unresolved_reason")
             .expect("legacy CallSite table");
         insert_site(&store, "src/a.rs::caller::call@3:1", None);
 

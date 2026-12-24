@@ -1,31 +1,32 @@
 #!/usr/bin/env bash
 # The `e2e` stage of ci.json: one release build, then everything that reads it.
-# Clippy runs on the release profile after the build, so it reuses the lbug C++
-# library the build compiled instead of compiling it a second time (cargo keys a
-# build script's output by profile, not by check or build mode). The smokes and
-# the Codex validators ran before only in ci.yml, which did not gate the merge
-# (ADR-0057).
+#
+#   ci_e2e.sh            the stage
+#   ci_e2e.sh compile    only what the stage compiles, for the build cache (ci_cache.sh)
+#
+# Clippy and the doctests run on the release profile after the build, so they
+# reuse what it compiled. The smokes and the Codex validators ran before only in
+# ci.yml, which did not gate the merge (ADR-0057).
 set -euo pipefail
 
 readonly BINARY=target/release/ai-architect-mcp-codebase
+# shellcheck source=scripts/lib/pinned-corpora.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pinned-corpora.sh"
 
 build() {
-  # lbug is built from source on Linux. The crates.io prebuilt liblbug.a was
-  # compiled against an older libstdc++; once ubuntu-latest moved to 26.04 (GCC
-  # 15 libstdc++, 2026-10-25) the lib tests died with SIGSEGV after
-  # graph_store::read_only_tests on every run (runs 40977146156, 41179897129),
-  # the signature of lbug 0.17.1 on 26.04 in rysweet/Simard#3171 (std::vformat
-  # in Database::initBufferManager, libstdc++ std::format ABI), and
-  # LBUG_LOCALIZE_BUNDLED_SYMBOLS=1 on the prebuilt did not change it (#473 run
-  # 41623081637). Building from source compiles lbug with the runner's own
-  # compiler and libstdc++. zstd-sys (tantivy) and lbug both carry a zstd and
-  # rust-lld refused the duplicate symbols (run 26411205432), so zstd-sys links
-  # the system libzstd. Every Linux build path uses these two variables and this
-  # apt list: ci.json `unit`, scripts/ci_environment.sh, fuzz.yml, release.yml.
-  export LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1
+  # zstd-sys (tantivy) and lbug both carry a zstd and rust-lld refused the
+  # duplicate symbols (run 26411205432), so zstd-sys links the system libzstd.
+  # Every Linux build uses this variable and this apt list: scripts/ci_unit.sh,
+  # scripts/ci_environment.sh, fuzz.yml, release.yml.
+  # lbug comes as its published library. PR #473 compiled it from source, 20 of
+  # the 22 minutes of a Linux release build, because the library of lbug 0.21.2
+  # crashed under the libstdc++ of Ubuntu 26.04. That of 0.24.0 does not (ADR-0061).
+  export ZSTD_SYS_USE_PKG_CONFIG=1
   sudo apt-get update -qq
-  sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake
+  sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config
   cargo build --release --locked --bin ai-architect-mcp-codebase
+  # Apart from the server, whose features stay those of its own build.
+  cargo build --release --locked -p bench-end-result --bin bench_end_result
 }
 
 # The shipped commands, started from the binary just built: the MCP handshake
@@ -36,6 +37,14 @@ smokes() {
   CLAUDE_PLUGIN_ROOT="$PWD" python3 scripts/smoke_claude_plugin.py
   python3 scripts/smoke_mcpb.py
   python3 scripts/check_index_cost.py "$BINARY"
+}
+
+# The answers of the binary just built, scored against the hand labels of
+# benches/corpora. Below 0.85 for the whole or 0.75 for a language, or with a
+# corpus that could not be measured, the stage fails (ADR-0066, point 8).
+accuracy() {
+  pinned_corpora
+  cargo run --release --locked -p bench-end-result --bin bench_end_result -- --all --binary "$BINARY"
 }
 
 # Validators fetched from immutable commits and held to their SHA-256; PyYAML
@@ -49,14 +58,28 @@ codex_validators() {
     plugins/ai-architect-mcp-codebase/skills/validate-change-plan
 }
 
-main() {
-  build
-  smokes
-  codex_validators
+lints_and_doctests() {
   cargo clippy --release --locked --workspace --all-targets -- -D warnings
   # Doctests link the release library built above; none exist today, and one
   # added later runs here (llvm-cov in `unit` does not run doctests).
   cargo test --release --locked --doc
+}
+
+main() {
+  case "${1:-}" in
+    '')
+      build
+      smokes
+      accuracy
+      codex_validators
+      lints_and_doctests
+      ;;
+    compile)
+      build
+      lints_and_doctests
+      ;;
+    *) echo "usage: ci_e2e.sh [compile]" >&2; return 2 ;;
+  esac
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

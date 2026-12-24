@@ -1,0 +1,373 @@
+//! What each security gate finds on a symbol that the change touches, decided for every combination of what the
+//! graph says of it.
+//!
+//! Every gate is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of symbols: the fact `security_failed` holds exactly when some gate has a critical finding, and it
+//! lists what such a finding takes. `main` is proved to write `specs.table` and nothing else.
+//! `src/decisions/security_gates.tsv` is that output, and the server reads each decision from there.
+//!
+//! The five gates and their severities are those of `stages/stage-8.md` §4 and §6.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a gate says of a symbol. A name begins with the severity.
+#[derive(Clone, Copy)]
+pub enum Finding {
+    Nothing,
+    /// No parser marks unsafe code in its language.
+    LanguageNotChecked,
+    /// The graph is older than the marks.
+    MarksNotRecorded,
+    /// Only functions and methods are marked.
+    NotCallable,
+    /// The graph doesn't say which file it is in.
+    FileUnknown,
+    Warning,
+    /// The change fails.
+    Critical,
+}
+
+/// What the graph says of the symbols that are grouped with it.
+#[derive(Clone, Copy)]
+pub struct Neighbours {
+    /// Its community has a symbol whose name is one of authentication.
+    shares_community: bool,
+}
+
+#[total]
+pub fn auth_critical_touch(it: Neighbours) -> Finding
+    ensures { result ≡ specs.auth_critical_touch it }
+{
+    if it.shares_community { Finding::Critical } else { Finding::Nothing }
+}
+
+/// What the graph says of unsafe code in the symbol.
+#[derive(Clone, Copy)]
+pub struct Marks {
+    /// A parser marks unsafe code in its language.
+    language_checked: bool,
+    /// The graph has the column of the marks.
+    marks_recorded: bool,
+    /// It is a function or a method.
+    callable: bool,
+    /// One of its declarations is marked.
+    marked_unsafe: bool,
+}
+
+#[total]
+pub fn unsafe_symbol(it: Marks) -> Finding
+    ensures { result ≡ specs.unsafe_symbol it }
+{
+    if !it.language_checked {
+        return Finding::LanguageNotChecked;
+    }
+    if !it.marks_recorded {
+        return Finding::MarksNotRecorded;
+    }
+    if !it.callable {
+        return Finding::NotCallable;
+    }
+    if it.marked_unsafe { Finding::Critical } else { Finding::Nothing }
+}
+
+/// What the graph says of who can use the symbol.
+#[derive(Clone, Copy)]
+pub struct Surface {
+    declared_pub: bool,
+    /// It is directly in its file, in no module of it.
+    defined_by_file: bool,
+}
+
+#[total]
+pub fn public_api_change(it: Surface) -> Finding
+    ensures { result ≡ specs.public_api_change it }
+{
+    if it.declared_pub && it.defined_by_file { Finding::Warning } else { Finding::Nothing }
+}
+
+/// What the graph says of the imports of the symbol's file.
+#[derive(Clone, Copy)]
+pub struct Imports {
+    file_known: bool,
+    /// The graph has the column that says which imports are resolved.
+    marks_recorded: bool,
+    /// At least one.
+    some_unresolved: bool,
+    /// More than one.
+    several_unresolved: bool,
+}
+
+#[total]
+pub fn unresolved_imports(it: Imports) -> Finding
+    ensures { result ≡ specs.unresolved_imports it }
+{
+    if !it.file_known {
+        return Finding::FileUnknown;
+    }
+    if !it.marks_recorded {
+        return Finding::MarksNotRecorded;
+    }
+    if it.several_unresolved {
+        return Finding::Critical;
+    }
+    if it.some_unresolved { Finding::Warning } else { Finding::Nothing }
+}
+
+/// What the graph says of the tests of the symbol.
+#[derive(Clone, Copy)]
+pub struct Coverage {
+    /// A process that begins at a test goes through it.
+    reached_by_test: bool,
+}
+
+#[total]
+pub fn test_coverage_gap(it: Coverage) -> Finding
+    ensures { result ≡ specs.test_coverage_gap it }
+{
+    if it.reached_by_test { Finding::Nothing } else { Finding::Warning }
+}
+
+/// Whether the graph has the symbol at all.
+#[derive(Clone, Copy)]
+pub struct Input {
+    found: bool,
+}
+
+#[total]
+pub fn input_unresolved(it: Input) -> Finding
+    ensures { result ≡ specs.input_unresolved it }
+{
+    if it.found { Finding::Nothing } else { Finding::Warning }
+}
+
+#[total]
+fn finding_name(it: Finding) -> &'static str
+    ensures { result.now ≡ specs.finding_name it }
+{
+    match it {
+        Finding::Nothing => "none",
+        Finding::LanguageNotChecked => "info:language_not_checked",
+        Finding::MarksNotRecorded => "info:marks_not_recorded",
+        Finding::NotCallable => "info:not_callable",
+        Finding::FileUnknown => "info:file_unknown",
+        Finding::Warning => "warning",
+        Finding::Critical => "critical",
+    }
+}
+
+struct NeighboursTable;
+
+impl Decision for NeighboursTable {
+    ghost name = { specs.auth_critical_touch_section.name };
+    ghost title = { specs.auth_critical_touch_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.auth_critical_touch_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "auth_critical_touch\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "shares_community\tfinding"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(auth_critical_touch(Neighbours {
+            shares_community: cells[0],
+        }))
+    }
+}
+
+struct MarksTable;
+
+impl Decision for MarksTable {
+    ghost name = { specs.unsafe_symbol_section.name };
+    ghost title = { specs.unsafe_symbol_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.unsafe_symbol_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "unsafe_symbol\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "language_checked\tmarks_recorded\tcallable\tmarked_unsafe\tfinding"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(unsafe_symbol(Marks {
+            language_checked: cells[0],
+            marks_recorded: cells[1],
+            callable: cells[2],
+            marked_unsafe: cells[3],
+        }))
+    }
+}
+
+struct SurfaceTable;
+
+impl Decision for SurfaceTable {
+    ghost name = { specs.public_api_change_section.name };
+    ghost title = { specs.public_api_change_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.public_api_change_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "public_api_change\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "declared_pub\tdefined_by_file\tfinding"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(public_api_change(Surface {
+            declared_pub: cells[0],
+            defined_by_file: cells[1],
+        }))
+    }
+}
+
+struct ImportsTable;
+
+impl Decision for ImportsTable {
+    ghost name = { specs.unresolved_imports_section.name };
+    ghost title = { specs.unresolved_imports_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.unresolved_imports_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "unresolved_imports\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "file_known\tmarks_recorded\tsome_unresolved\tseveral_unresolved\tfinding"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(unresolved_imports(Imports {
+            file_known: cells[0],
+            marks_recorded: cells[1],
+            some_unresolved: cells[2],
+            several_unresolved: cells[3],
+        }))
+    }
+}
+
+struct CoverageTable;
+
+impl Decision for CoverageTable {
+    ghost name = { specs.test_coverage_gap_section.name };
+    ghost title = { specs.test_coverage_gap_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.test_coverage_gap_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "test_coverage_gap\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "reached_by_test\tfinding"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(test_coverage_gap(Coverage {
+            reached_by_test: cells[0],
+        }))
+    }
+}
+
+struct InputTable;
+
+impl Decision for InputTable {
+    ghost name = { specs.input_unresolved_section.name };
+    ghost title = { specs.input_unresolved_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.input_unresolved_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "input_unresolved\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "found\tfinding"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(input_unresolved(Input {
+            found: cells[0],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<NeighboursTable>(&mut text);
+    push_table::<MarksTable>(&mut text);
+    push_table::<SurfaceTable>(&mut text);
+    push_table::<ImportsTable>(&mut text);
+    push_table::<CoverageTable>(&mut text);
+    push_table::<InputTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

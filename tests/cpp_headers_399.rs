@@ -5,13 +5,13 @@
 // of a `.h` now comes from the language filter, or, without one, from C++
 // constructs in the header itself.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer::{self, manifest, IndexOptions};
 use ai_architect_mcp::parser::Language;
+use common::TempDirExt;
 use std::fs;
 use std::path::{Path, PathBuf};
-mod common;
-use common::TempDirExt;
 
 const TEMPLATE_HEADER: &str = "#pragma once\n\
 namespace etl {\n\

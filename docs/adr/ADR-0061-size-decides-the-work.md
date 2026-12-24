@@ -1,0 +1,309 @@
+# ADR-0061: the size of a repository or of a request decides the work, never a constant
+
+**Status:** Accepted
+**Date:** 2026-12-23
+**Decision-makers:** cdeust
+**Related:** `src/response_budget.rs`; `src/prd_input/`; `src/history/`; `src/indexer/`; `src/parser/spec/rust_file.rs`;
+`scripts/ci_unit.sh`; `scripts/ci_tested_binary.py`; `scripts/ci_job_retry.py`; ADR-0057 (every check runs in a stage);
+ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here, proved for any number of rows).
+
+## Context
+
+- The owner, 23 December 2026: an arbitrary cap is a patch and a cause of non-scalability. Code that works for one user
+  and not for a thousand is bad code. This covers the code already written. The same day: scalability is also a CI that
+  does not take days, a release that does not take hours, and a system that lasts.
+- This server held about sixty bounds. Some protect a resource. Many were numbers somebody chose, and past them the
+  server answered `ok` with a part of the truth, or refused: a repository of more than 100,000 files was not indexed,
+  the 257th reference of a text was not looked up, the impact of a change stopped at its 256th symbol, and the history
+  of a project at 200 commits.
+- Two defects had the same cause, a bound that hides what it dropped: an imported graph could name files that it does
+  not hold, and a language server that reports progress about anything kept `lsp_resolve` waiting without an end.
+- A pull request took 60 minutes at worst and a release 25, because the stages ran one after the other, one job ran
+  every test in sequence, and the server was compiled once for each test program.
+
+## Decision
+
+1. **Each bound is one of four things.** A: a format or a meaning. B: the limit of a platform; the work past it goes on,
+   by pages or batches. C: the guard of a resource against hostile or broken input; its source is written, and the
+   answer names what is past it. D: a number somebody chose. No D is left. The table below lists every bound.
+2. **Every list is complete, by pages.** An answer holds as many entries as fit in a response, with `total_count`,
+   `truncated`, `paged_lists` and `next_offset`. A page starts where the one before it ended; the lists are sorted,
+   since a scan of the graph has no order. The last page has no `next_offset`.
+3. **The cost follows the size.** Where a cap hid a quadratic cost, the cost is corrected: names are looked up in one
+   query for all, the text of a Rust file is read once for all its call sites, edges are read by table and not by
+   symbol.
+4. **A gap is as large as its cause.** A file past what the parser reads is a gap of that file. It used to turn off the
+   resolution of the imports of the whole repository, for Python and for TypeScript.
+5. **A run of the CI divides its work.** See "Time".
+6. **A read that fails is an error, never an empty answer.** A list cut at a constant and a list whose query failed look
+   the same to the reader: complete. More than fifty reads of the graph took a failed query for "nothing found". One of them
+   named a column that files and fields do not have, so `get_context` had never listed a file among the importers of a
+   symbol, nor a field among what uses it. A failed read now fails the call. One case is no failure: a graph that an
+   earlier release wrote lacks the tables and the columns that came after it. Such a table holds no row and such a column
+   no value, at one place for every read (`held_rows`). What release 0.0.1 already wrote is not tolerated
+   (`src/graph_store/first_release.tsv`): every release has it, so a graph without it is damaged. Nor is a name that no
+   release has. `rattle/absent_element` proves this rule (ADR-0064). A fact whose absence is an answer of its own asks
+   for the column (`node_column_exists`).
+   A test takes a graph back to the tables and the columns of release 0.0.1 and calls every tool that reads one.
+   Before, 11 of them failed there. Each answers now, but the two that compare two graphs, which ask for that one to
+   be indexed again: what a later resolver finds is no change of the code. A call site without the mark that says that
+   it is resolved counts as open, since a caller that the graph does not show is what `get_impact` warns of. An import
+   without it counts as nothing: `check_security_gates` says that the check did not run (`info:marks_not_recorded`),
+   where a count of every import would be a false alarm.
+   A graph of another repository that does not answer is named in `sibling_graphs_skipped`, and the impact is then a
+   lower bound: whether it holds a caller is unknown. `tests/no_read_of_the_graph_is_thrown_away.rs` reads every source
+   and refuses a read whose error is dropped.
+7. **What the server keeps does not grow with what it is asked.** A graph stays open between two calls with the
+   statements that it prepared. A statement that spelled the name asked for was a new one for each name: 154 more for
+   each symbol, for as long as the process ran. The names are bound now, and a test asks every reading tool about four
+   symbols and counts the same statements after each. The pages of a `UNION`, which has no order, are cut from an order
+   of digests: a first reading counts the rows by share, a second one keeps those of the page. A result of any size
+   takes the memory of one page, where all its rows were held and sorted.
+
+## Inventory
+
+`src/`, `crates/`, `scripts/` and the workflows, read use by use. "Pages" means point 2 of the decision.
+
+### Class D: gone
+
+"Before" is `f5083d2`, the commit of `main` this work started from, except for the references of `prd_input`, which the
+first commits of the same branch had brought (ADR-0060).
+
+| Bound | What was dropped or refused past it | Now |
+| --- | --- | --- |
+| `prd_input` `MAX_REFERENCES` 256 | the whole request: `too_many_references` | all resolved, one query for all the names |
+| `prd_input` `MAX_TOKENS` 32 | names after the 32nd: `over_limit`; words, in silence | all looked up; the reason is gone |
+| `prd_input` 3 candidates for a word | the other candidates, in silence | `candidate_terms` says how many are listed out of how many |
+| `prd_input` lists of the answer | the answer was longer than a host accepts | pages; the artifact is whole |
+| `query_graph` offset 100,000, 100,501 rows read | `query_offset_exceeded`, `query_row_limit_exceeded` | any offset |
+| `query_graph` `missed` list | the rest, with a flag | pages |
+| `compiler_http` 512 rows, 2,048 candidates, 2 MiB and 4 MiB of facts | an error, `facts_size_exceeded` | all rows; pages of `correlation.matches` |
+| `get_impact` 50 unresolved sites, a quarter of a section for each secondary list | the rest, with a flag | one offset runs through all the lists |
+| `get_context` 100 related symbols for a direction | the rest, in silence | `relationship_totals`, pages |
+| `get_symbol` edges | the answer grew without a bound | pages |
+| `detect_changes` `IMPACT_BUDGET` 256 symbols | the communities, processes and reasons of the symbols after the 256th | all of them, read by table; pages |
+| `detect_changes` lists | the rest, with a flag | pages |
+| `verify_semantic_diff` `DETAILS_TRUNCATION` 100 | the rest of each list | pages |
+| `validate_prd_against_graph`, `check_security_gates` | an answer of 1.9 MB for 1,000 symbols | pages |
+| `prd_validator` `FALLBACK_MAX_TOKENS` 64 | the names after the 64th were not checked | all are checked |
+| `codebase_verify` 500 claims, 10 MiB of diff; intent of 64 KiB for a brief | an error | the size of one request, class C |
+| `did_you_mean` | the other candidates, in silence | five are a sample, with `did_you_mean_total` |
+| `build_codebase_brief` 24 communities, 24 processes, 16 god nodes, 12 files, 32 unresolved sites, 32 gaps, 24 co-change partners; `max_bytes` of 128 KiB at most | the rest of each list | the byte budget that the caller gives is shared between the lists; every list has its total |
+| `cluster_graph` 10,000 memberships | the rest | pages |
+| `resolve_graph` 10 definitions of other repositories | the rest | `cross_repo_definitions`, pages |
+| `lsp_resolve` 30 s for the whole pass, 5 s for an answer | the call sites after the deadline: `skipped` | every site is asked; `timeout_ms` is the time for one answer; `skipped_by_reason` |
+| `export_wiki_skeleton` lists | the rest | the whole report is a file, `report_path` |
+| `ingest_traces` 50 unresolved spans, divergences | the rest | the whole report is in its file; the total is in the answer |
+| `search_codebase` 4,000 results fetched for a kind | the results of a kind that others outrank | the search reads twice as many until it has `limit`, or all |
+| Search index: text of a document of 256 KiB; vector file of 512 MiB, 5 M words, 5 M symbols, 100,000 words for a symbol | the text; the index, refused | the bound of the parser, 1 MiB; each count is compared with the bytes left in the file |
+| Indexer `MAX_FILES` 100,000, `MAX_TOTAL_BYTES` 2 GiB, `MAX_DEPTH` 64 | the repository was refused | gone: a file is read, parsed and released one at a time, and links are not followed, so the walk ends |
+| Indexer: a file of 10 MiB | not in the graph | in the graph, its text not read |
+| IaC: 16 stages, ports and sources, 32 images, 64 and 512 references | the rest of the document | gone: a document is bounded by its own size |
+| Parser: 64 error ranges for a file; 16 types to follow | the other ranges; the type | all; the walk ends when a type comes back |
+| Coverage record of 1 GiB, manifest of 122 MiB | read as absent | gone: the server wrote them |
+| Process: depth 20; names of 40 letters for a component | the end of a call chain; the process | a breadth-first walk of a finite set of nodes; any length |
+| `cochange` 10,000 commits | the older commits of the year | the year; `window_commits`, `sweeps_skipped` |
+| `index_history` 200 commits by default | the older commits | the whole history; `max_commits` stays as the caller's choice, with `remaining_commits` |
+
+### Class C: guards that stay, named in the answer
+
+| Bound | Source | What is past it |
+| --- | --- | --- |
+| Parser: 1 MiB for a file, 5 s, depth 512 | issue #148: a generated file held the parser for minutes, and a deep tree the stack | the file is in the graph and in the coverage record, as `oversized` or skipped; since this change it hides nothing else |
+| Request and input document 32 MiB | a client that never ends a line | the request is refused, with the size |
+| Artifact import: 4 GiB unpacked (`AP_ARTIFACT_MAX_BYTES`), 4,096 entries, a 1/64 for the manifest | a small archive can unpack to any size; an archive holds a few files | refused, with the variable to raise, which did not exist before. The import is refused too when the manifest names a file that the graph does not hold (commit 2a69742) |
+| Fixed-format records of the server: metadata 1 MiB, seal 64 KiB | the size of the format | read as absent, and rebuilt |
+| `git_diff` `ATTRIBUTION_BUDGET` 64 M comparisons | a diff of one line of megabytes | `coverage_gap` names the file |
+| `READ_QUERY_TIMEOUT_MS` 30 s, for `query_graph` only | a free Cypher query can be a product of tables | the error names the time |
+| Language server: 2 s for the first answer, `timeout_ms` for the loading and for each answer, 0.2 s to stop | a server that hangs | `deadline_expired`. Progress on another subject than the loading no longer extends the wait, and a second loading that says the same thing ends it (commit 2763cf3). A server that says it is not ready and stands still ends the same way (ADR-0064) |
+| `atomic_file` 8 attempts | a name already taken by a file of a random name | an error |
+| `graph_cache` 8 graphs open | memory | the ninth opens in place of the one opened the longest ago that no request uses; when all are in use, it opens too |
+| `graph_cache` stamp of a graph: 8 levels, 1,024 files | a wrong `graph_path` can name the root of a disk; a graph is one file and its log | an error that says so |
+| Workflows: 60 s and 300 s for one call to GitHub, 45 min for fuzz | a call that hangs; the longest of six nights took 49 min, 20 of them for the C++ that is gone | the job fails and says where |
+
+### Class B: limits of a platform, where the work goes on
+
+| Bound | Platform | Past it |
+| --- | --- | --- |
+| `MAX_RESPONSE_CHARS` 100,000 | what an MCP host keeps of an answer | pages |
+| `query_graph` 500 rows | the same | `next_offset` |
+| `SAFE_ID_MAX_LEN` 128 | a file name | the end of the name is a digest |
+| Batches of the graph store, blocks of files and of ids | one prepared statement | the next batch |
+| Address space of the database, 8 TiB | LadybugDB's own maximum | — |
+| LSP queue of 64 frames | the pipe | the writer waits |
+| Checks of `query_graph` `missed`, 50 ranges for an entry | the size of one entry | the total of the ranges is given |
+| GitHub: 100 items for a page, 1,000 for a search, 256 jobs for a matrix, 30 days and 50 attempts for a run | GitHub's documentation | the next page; the next hour's pass; larger parts; a new run |
+
+### Class A: formats, meanings, and samples with their total
+
+- Meaning of a measure: the scores of the ranking (RRF, boosts, semantic diff), 40 % of files changed before a full
+  rebuild, 20 files for a commit that couples them, one year of co-changes, minimum counts of a coupling.
+- Format: titles of 80 characters and slugs of `prepare_prd_input` (a digest follows when the text says more), 80
+  characters of an indirect callee, line lengths of the diff format.
+- Samples with their total and a way to the rest: 5 suggestions, 8 names of a brief's page, 25 pruned directories and
+  examples of `cfg` twins, 50 unlinked files and extensions, 3 candidates for a word. `search_codebase` gives `limit`
+  answers and says `limit_reached`: the caller raises `limit`.
+- Weights of the ranking: a community of fewer than 20 members and up to 3 processes raise the score of a result; none
+  is removed by them. 700 tests for a runner is how the CI divides its work, not how much it takes.
+- `LIMIT 1` where one row answers the question.
+
+## Time
+
+### What was measured
+
+| What | Before | Cause |
+| --- | --- | --- |
+| Pipeline of a pull request | 15 to 60 min | the jobs ran one after the other; `unit` 25 min in one job |
+| `unit` (run 51179396327) | 25.4 min | 130 test programs that each linked the server; 1,398 tests ran twice, in the library and in the binary; one self-parsing test of 290 s ran in each |
+| Release v0.16.0 | 25 min | the two Linux builds, 22 and 19 min; 3 min for v0.14.0 |
+| Fuzz, each night | 36 to 49 min | 20 min of LadybugDB's C++; the cache was never found, its key changed with the compiler each night |
+
+**The Linux builds.** Pull request 473 set `LBUG_BUILD_FROM_SOURCE=1`: the library that LadybugDB 0.21.2 publishes
+crashed on Ubuntu 26.04 (GCC 15). The dependency is 0.24.0 since. In an Ubuntu 26.04 root on x86-64, the commit of that
+pull request with the published library crashes three times out of three, and this commit with the published library
+0.24.0 runs the 1,415 tests of the library without one crash (one failed: it indexes this repository, which was being
+edited). So the cause is gone, and every build takes the published library again, whose version `.cargo/config.toml`
+pins to that of `Cargo.lock`.
+
+### What changed
+
+1. **The server is compiled once, in the library.** `main.rs` calls it. The binary held a second copy of every module
+   and of every test.
+2. **The integration tests are one program.** `tests/suite.rs` declares each file and refuses one that is not declared.
+3. **`unit` is divided by the size of the suite.** One job compiles; `scripts/unit_shards.py` counts the tests and gives
+   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,929 tests,
+   five runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the parts as
+   one run, refuses a missing or doubled test, and holds the coverage to its floor. Cargo does not start these programs,
+   so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a test graph reserved 8 TiB of
+   addresses in place of 4 GiB, and two tests of the cache, side by side, used up the 128 TiB of a process.
+4. **The jobs that do not depend on each other start together.** `regression`, `proof` (ADR-0062), `e2e`, `environment`
+   and `install` wait for `contract` only. `merge` waits for all of them, as before.
+5. **One workflow writes the build caches, on a schedule of `main`** (`build-cache.yml`), and the Pipeline only reads
+   them. GitHub lets a pull request read the caches of `main` and of itself only; before, each wrote its own and no
+   other could read it. The run that follows a merge by the resolver is a `workflow_run`, to which GitHub gives no write
+   access to the caches (the source is in ADR-0062), and such a merge starts no push run: with the resolver at work,
+   nothing wrote the cache of `main`. A schedule may write it. The run looks for the key of each job and ends when it is
+   there. When it is not, it starts from nothing, compiles what the job compiles (`scripts/ci_cache.sh`, the commands of
+   the stage itself), takes the output of this repository out and saves. So an entry holds the crates of one
+   `Cargo.lock`. One that grew from the entry before it, as those of the push runs did, kept every version it ever held.
+   A test compares the key, the paths, the system and the version of the action with those of the jobs that read. See
+   "The interval of the cache". The workflow has no `workflow_dispatch`: from another branch it would write entries that
+   nobody reads.
+6. **A release takes the binary that `main` tested.** `scripts/ci_tested_binary.py` takes the artifact of the Pipeline
+   run of the tagged commit, when that run is of this repository, on `main`, and its `environment` job for this system
+   succeeded. It compares the archive with the digest GitHub gives. The run is named in the summary of the release. When
+   there is none, the release builds. Installed launchers check that `release.yml` attested the binary from the tag;
+   that does not change. Linux on ARM is always built: the Pipeline has no such machine.
+7. **Fuzz builds without the C++** and its limit goes from 60 to 45 minutes.
+8. **A job that GitHub gave no machine is started again** (`job-retry.yml`). From 16 to 23 December, 16 runs were red
+   for this cause alone. GitHub cancels the job after 15 to 31 minutes in the queue and concludes `failure`. The program
+   reads the annotation of the job, and starts it and the jobs that depend on it as soon as the run ends: on `main`, on
+   a tag, on the head of an open pull request. Several start together when nothing else is wrong with the run; beside a
+   job that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's
+   request for more than one job starts every failed job, and a test that failed on its merits must stay failed. A job
+   that failed only because it asks for the others does not count. It is known by its workflow, its name and the step
+   that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. The
+   beginning of a step's name does not tell it: any check may have a step named `Require …` (review of pull request 518
+   of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
+   the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of each workflow that
+   asks for such a machine, and by the hour for an event that got lost. What it reads does not grow: a run is looked
+   into once for each attempt.
+9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
+   cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
+   14).
+10. **A merge makes no other pull request late.** One waits for `main` only when the merge of the two would have
+    decisions that neither `main` nor the run of the pull request has (ADR-0062, point 16). A rule that asks every
+    branch to be up to date would start the tests of all the open pull requests again at each merge.
+
+### The interval of the cache
+
+A key changes with `Cargo.lock` and with the files that configure the compiler (`rust-toolchain.toml`,
+`.cargo/config.toml`, `ci.json`). Between the change and the next run, each pull request compiles what the last entry of
+the same compiler lacks, or everything when the compiler changed.
+
+| Quantity | Value | Source |
+| --- | --- | --- |
+| Changes of a key, λ | 7 in 16 days, 3 of them of the compiler: 0.018 an hour | `git log origin/main` on those files, 8 to 23 December 2026 |
+| Runs of the Pipeline for pull requests, ρ | 123 in the same days: 0.32 an hour | GitHub's list of runs |
+| Compiled again by one such run, t | 7 min at most: `unit-build` 4, `e2e` 3 | "Results"; the Linux build of release v0.14.0 |
+| A run that finds the three keys, b | three machines for 20 s: 1 min | the checkout and one lookup |
+
+A run every T hours costs b/T, and the wait for an entry λρtT/2 on average. The sum is least at T = √(2b/λρt) = 7 hours.
+The schedule asks for 6, the nearest that divides a day. GitHub starts fewer runs than are asked for: every two hours
+asked for, it gave one every 7.7 hours in the median, which stays at that optimum. GitHub evicts an entry that nobody
+read for 7 days, 28 times the interval; the next run finds it missing and writes it.
+
+No check is dropped or weakened, and no limit was raised.
+
+### The pipelines are this repository's own
+
+`pipeline.yml`, `pipeline-post-merge.yml` and `pipeline-after-merge.yml` were first rendered from a template of
+zetetic-team-subagents, and say in their first line that they are now files of this repository (ADR-0062). Rendering
+them again would undo points 3 to 6, and the tests of the stages would fail.
+
+## What was not chosen
+
+- **Larger caps.** A thousand in place of 256 moves the failure to the next repository.
+- **A cursor that the server keeps.** An offset over a sorted list needs no state, and survives a restart of the server.
+- **Splitting the crate** so that less is compiled for a change. The tests of the library are most of the suite, and
+  they compile with the crate that holds them.
+- **Giving `e2e` the binary of `environment`.** Its lints and its documentation tests need the compiled library, which
+  the binary alone does not give; the two jobs run side by side, so it would save machine time and no waiting.
+
+## Results
+
+Release builds of the commit before this change and of this one, on the graph of architect-os at `bce0db44` (68,809
+nodes) and on generated Rust files. Linux container, four processors shared with other work, so only the ratios count.
+
+`prepare_prd_input`, a text that cites so many references:
+
+| References | Before | Now |
+| --- | --- | --- |
+| 1 absent name | 0.4 s | 0.4 s |
+| 256 absent names | 2.5 s | 0.7 s |
+| 1,000 absent names | refused | 1.1 s |
+| 4,000 absent names | refused | 1.9 s |
+| 32 present names | 7.6 s | 0.6 s |
+| 256 present names | 9.8 s, 32 of them resolved | 1.1 s, 256 resolved |
+| 1,000 present names | refused | 2.4 s, 1,000 resolved |
+| 4,000 present names | refused | 7.8 s, 4,000 resolved |
+| 4,000 absent paths | refused | 0.4 s |
+
+Other tools:
+
+| Work | Before | Now |
+| --- | --- | --- |
+| `detect_changes`, 1 file, 22 symbols | 1.9 s | 0.04 s |
+| `detect_changes`, 10 files, 182 symbols | 20.5 s | 0.1 s |
+| `detect_changes`, 100 files, 2,452 symbols | 27.5 s, part of the impact | 0.4 s, all of it |
+| `detect_changes`, 793 files, 9,132 symbols | 41.7 s, 75 processes found | 3.0 s, 1,322 processes found |
+| `check_security_gates`, 1,000 symbols | 29.8 s, an answer of 1.9 MB | 0.2 s (ADR-0062), pages |
+| Index of a function with 200 statements of the same kind | 4.3 s | 1.1 s |
+| Index of a function with 1,000 of them (110 KB) | more than 100 s | 1.5 s |
+| Index of a function with 2,000 of them | not measured | 2.2 s |
+| Index of a file of 2,000 pairs of functions (828 KB) | 13.3 s | 5.3 s |
+
+With pages alone, `check_security_gates` took 18.3 s: it asked its questions one symbol at a time. ADR-0062, of the same
+change, reads the facts of all the symbols at once.
+
+Each correction has a test with an input past the old bound, which failed before. The ones that measure time compare the
+same work at two sizes: four times the input takes less than eight times the time.
+
+The `unit` stage ran as the workflow runs it, on the same container: compiled once, then each of the five parts and the
+report in a target directory that held the package of programs only. The build took 4 min without a cache, the package
+is 211 MB, a part took 4 to 7 min on processors shared with other work, 2,870 tests passed, 15 are ignored, none failed,
+and the report read the five parts as one run with 94 % of the lines covered.
+
+## What only a hosted run can prove
+
+- The published library of LadybugDB on `ubuntu-24.04-arm`: the experiment ran on x86-64.
+- The durations below, the reading by a pull request of a cache that the schedule wrote, the promotion of a binary, and
+  the new start of a job that had no machine.
+
+| Run | Measured before | Expected now | From which measured parts |
+| --- | --- | --- | --- |
+| Pipeline of a pull request | 15 to 60 min | 13 min | the longest of `unit` (build 5.7, a shard 4, report 1.5) and Windows (8.6 to 11.8), after `contract` |
+| The same, when an input of the proof changed (ADR-0062, ADR-0064) | the proof of one program, 12.5 min in each run | not known: about 45 min, estimated in ADR-0064 for a container that did other work too | the proof of twenty-nine programs, which runs beside `unit` |
+| Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
+| Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
+| Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |

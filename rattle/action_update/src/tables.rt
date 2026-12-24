@@ -1,0 +1,102 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Difference, Reference, Together, change_name, difference, differences, differences_name, pin, pin_name,
+};
+
+pub struct PinTable;
+
+impl Decision for PinTable {
+    ghost name = { specs.pin_section.name };
+    ghost title = { specs.pin_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.pin_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pin\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tsame_commit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        pin_name(pin(Reference {
+            answered: cells[0],
+            same_commit: cells[1],
+        }))
+    }
+}
+
+pub struct DifferenceTable;
+
+impl Decision for DifferenceTable {
+    ghost name = { specs.difference_section.name };
+    ghost title = { specs.difference_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.difference_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "difference\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "pins\tsame_action\tlater\tof_the_version\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        change_name(difference(Difference {
+            pins: cells[0],
+            same_action: cells[1],
+            later: cells[2],
+            of_the_version: cells[3],
+        }))
+    }
+}
+
+pub struct DifferencesTable;
+
+impl Decision for DifferencesTable {
+    ghost name = { specs.differences_section.name };
+    ghost title = { specs.differences_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.differences_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "differences\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_rewrite\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        differences_name(differences(Together { some_rewrite: cells[0] }))
+    }
+}

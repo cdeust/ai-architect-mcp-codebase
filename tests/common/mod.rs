@@ -8,7 +8,13 @@
 // here regardless of `pub`. `tests/common/mod.rs` is Rust's own idiom for
 // sharing code between integration test binaries without it being picked up
 // as an integration test target itself.
-#![allow(dead_code)] // not every integration test file uses every item here.
+#![allow(dead_code, unused_imports)] // not every integration test file uses every item here.
+
+#[path = "../../src/test_support/needs.rs"]
+mod needs;
+pub use needs::needs;
+#[cfg(unix)]
+pub use needs::without_roots_access;
 
 use std::ops::Deref;
 use std::path::Path;
@@ -64,4 +70,39 @@ impl TempDirExt for tempfile::TempDir {
     fn keep_managed(self) -> TestTempDir {
         TestTempDir(Some(self))
     }
+}
+
+/// `commits` commits of `main`, each with the files that `files` gives for its number, checked out. One git process
+/// writes them all.
+#[allow(dead_code)]
+pub fn fast_import(
+    repo: &std::path::Path,
+    commits: usize,
+    files: impl Fn(usize) -> Vec<(&'static str, String)>,
+) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut stream = String::new();
+    for i in 0..commits {
+        stream += "commit refs/heads/main\ncommitter T <t@ap.dev> now\ndata 1\nc\n";
+        for (path, body) in files(i) {
+            stream += &format!("M 644 inline {path}\ndata {}\n{body}\n", body.len());
+        }
+    }
+    let git = |args: &[&str]| {
+        let mut git = Command::new("git");
+        git.arg("-C").arg(repo).args(args).stdin(Stdio::piped());
+        git
+    };
+    let mut run = git(&["fast-import", "--quiet", "--date-format=now"])
+        .spawn()
+        .expect("run git");
+    run.stdin
+        .take()
+        .unwrap()
+        .write_all(stream.as_bytes())
+        .unwrap();
+    assert!(run.wait().unwrap().success());
+    let checkout = git(&["checkout", "-q", "-f", "main"]).status();
+    assert!(checkout.unwrap().success());
 }

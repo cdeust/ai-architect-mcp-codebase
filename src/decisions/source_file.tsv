@@ -1,0 +1,49 @@
+content	was_read	is_too_large	is_text	is_prose	answer
+content	0	0	0	0	unreadable
+content	0	0	0	1	unreadable
+content	0	0	1	0	unreadable
+content	0	0	1	1	unreadable
+content	0	1	0	0	unreadable
+content	0	1	0	1	unreadable
+content	0	1	1	0	unreadable
+content	0	1	1	1	unreadable
+content	1	0	0	0	unreadable
+content	1	0	0	1	mended
+content	1	0	1	0	text
+content	1	0	1	1	text
+content	1	1	0	0	oversized
+content	1	1	0	1	oversized
+content	1	1	1	0	oversized
+content	1	1	1	1	oversized
+directory	was_listed	is_the_root	is_closed_to_us	answer
+directory	0	0	0	fatal
+directory	0	0	1	passed_over
+directory	0	1	0	fatal
+directory	0	1	1	fatal
+directory	1	0	0	entered
+directory	1	0	1	entered
+directory	1	1	0	entered
+directory	1	1	1	entered
+typescript	is_oversized	is_an_unlisted_directory	is_known_by_name	answer
+typescript	0	0	0	any_module
+typescript	0	0	1	nothing
+typescript	0	1	0	its_path
+typescript	0	1	1	its_path
+typescript	1	0	0	its_path
+typescript	1	0	1	its_path
+typescript	1	1	0	its_path
+typescript	1	1	1	its_path
+python	is_a_module	is_oversized	is_an_unlisted_directory	answer
+python	0	0	0	nothing
+python	0	0	1	its_path
+python	0	1	0	nothing
+python	0	1	1	its_path
+python	1	0	0	any_module
+python	1	0	1	any_module
+python	1	1	0	its_path
+python	1	1	1	its_path
+witness	is_partial	some_gap_hides_any	answer
+witness	0	0	known
+witness	0	1	unknown
+witness	1	0	unknown
+witness	1	1	unknown

@@ -11,12 +11,13 @@
 // available to a test.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{parse_with_spec_no_twins, RUST_SPEC};
 use crate::parser::{parse_file, Language, ParseResult};
 
-fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -52,6 +53,35 @@ fn digest(result: &ParseResult) -> String {
     text
 }
 
+/// The files whose parse differs with and without the twin identity. Every core takes the next file, so the time
+/// follows the size of the repository divided by the cores.
+fn differing_files(root: &Path, files: &[PathBuf]) -> Vec<String> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut differing = Vec::new();
+        while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let Ok(source) = fs::read_to_string(file) else {
+                continue;
+            };
+            let rel = file.strip_prefix(root).unwrap().to_string_lossy();
+            let with = parse_file(&source, &rel, Language::Rust).map(|r| digest(&r));
+            let without = parse_with_spec_no_twins(&RUST_SPEC, &source, &rel).map(|r| digest(&r));
+            if with != without {
+                differing.push(rel.to_string());
+            }
+        }
+        differing
+    };
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..cores).map(|_| scope.spawn(work)).collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap())
+            .collect()
+    })
+}
+
 #[test]
 fn files_without_twins_parse_exactly_as_they_did_before_the_twin_identity() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -61,22 +91,7 @@ fn files_without_twins_parse_exactly_as_they_did_before_the_twin_identity() {
     }
     files.sort();
     assert!(files.len() > 200, "only {} Rust files found", files.len());
-    let mut differing = Vec::new();
-    for file in &files {
-        let Ok(source) = fs::read_to_string(file) else {
-            continue;
-        };
-        let rel = file
-            .strip_prefix(root)
-            .unwrap()
-            .to_string_lossy()
-            .to_string();
-        let with = parse_file(&source, &rel, Language::Rust).map(|r| digest(&r));
-        let without = parse_with_spec_no_twins(&RUST_SPEC, &source, &rel).map(|r| digest(&r));
-        if with != without {
-            differing.push(rel);
-        }
-    }
+    let differing = differing_files(root, &files);
     assert!(
         differing.is_empty(),
         "the twin identity changed the parse of files that hold no twin: {differing:?}"

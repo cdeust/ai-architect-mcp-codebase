@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use tree_sitter::{Node, Parser};
 
-use super::super::lang_spec::LangSpec;
+use super::super::{lang_spec::LangSpec, rust_file::RustFile};
 use super::{walk_defs, WalkCtx};
 use crate::parser::{node_text, parse_tree_too_deep, parse_with_timeout, MAX_TREE_DEPTH};
 
@@ -78,6 +78,10 @@ fn reparse_embedded(inner_spec: &LangSpec, ctx: &mut WalkCtx, content: Node, sco
         cfg_gates: None,
         twins: HashMap::new(),
         // A fresh tree: its node ids are not the host's.
+        rust: inner_spec
+            .rust_family
+            .as_ref()
+            .map(|_| RustFile::of(&text, tree.root_node())),
         ts_receivers: Default::default(),
         py_receivers: Default::default(),
         java_static: Default::default(),

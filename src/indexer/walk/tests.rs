@@ -235,37 +235,30 @@ fn build_locked_fixture() -> (crate::test_support::TestTempDir, std::path::PathB
 #[test]
 #[cfg(unix)]
 fn permission_denied_directory_is_skipped_and_reported_not_fatal() {
-    let (root, locked_dir) = build_locked_fixture();
-    // Declared after `root` so it drops FIRST: perms restored, then cleanup.
-    let _restore = RestorePerms(locked_dir.clone());
+    crate::test_support::without_roots_access(
+        "indexer::walk::tests::permission_denied_directory_is_skipped_and_reported_not_fatal",
+        || {
+            let (root, locked_dir) = build_locked_fixture();
+            // Declared after `root` so it drops FIRST: perms restored, then cleanup.
+            let _restore = RestorePerms(locked_dir.clone());
 
-    // Precondition guard: running as root (or on a filesystem that ignores
-    // the mode bit) makes read_dir succeed anyway — skip rather than assert
-    // a false failure in that environment.
-    if std::fs::read_dir(&locked_dir).is_ok() {
-        eprintln!(
-            "permission_denied_directory_is_skipped_and_reported_not_fatal: \
-             read_dir on a chmod-000 dir unexpectedly succeeded (running as \
-             root?) — skipping this test's assertions"
-        );
-        return;
-    }
-
-    let outcome = collect_source_files(&root, WalkOptions::default())
-        .expect("a PermissionDenied subdirectory must not abort the walk");
-    assert_eq!(
-        outcome.files.len(),
-        1,
-        "app.rs must still be collected despite the locked sibling dir: {:?}",
-        outcome.files
+            let outcome = collect_source_files(&root, WalkOptions::default())
+                .expect("a PermissionDenied subdirectory must not abort the walk");
+            assert_eq!(
+                outcome.files.len(),
+                1,
+                "app.rs must still be collected despite the locked sibling dir: {:?}",
+                outcome.files
+            );
+            assert_eq!(outcome.files[0].file_name().unwrap(), "app.rs");
+            assert_eq!(
+                outcome.unreadable_dirs,
+                vec!["locked".to_string()],
+                "the locked directory must be reported, not silently dropped"
+            );
+            assert!(outcome.excluded_dirs.is_empty());
+        },
     );
-    assert_eq!(outcome.files[0].file_name().unwrap(), "app.rs");
-    assert_eq!(
-        outcome.unreadable_dirs,
-        vec!["locked".to_string()],
-        "the locked directory must be reported, not silently dropped"
-    );
-    assert!(outcome.excluded_dirs.is_empty());
 }
 
 /// A directory named `bin` is walked wherever it sits. `src/bin` is a Cargo
@@ -424,4 +417,44 @@ fn every_built_in_prune_is_recorded_with_its_reason() {
         .map(|f| f.strip_prefix(root).unwrap_or(f).to_string_lossy().into())
         .collect();
     assert!(rels.iter().any(|r| r == "lib.rs"), "got {rels:?}");
+}
+
+/// A directory below 64 levels failed the whole index.
+#[test]
+fn a_file_at_any_depth_is_collected() {
+    const DEPTH: usize = 1_000;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let deep = (0..DEPTH).fold(tmp.path().to_path_buf(), |dir, _| dir.join("d"));
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(deep.join("deep.rs"), "fn deep() {}\n").unwrap();
+    assert_eq!(names(tmp.path(), WalkOptions::default()), ["deep.rs"]);
+}
+
+/// A file over 10 MiB was left out of the graph, and only a log line said so.
+#[test]
+fn a_file_of_any_size_is_collected() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let size = 11 * 1024 * 1024;
+    let file = std::fs::File::create(tmp.path().join("data.csv")).unwrap();
+    file.set_len(size).unwrap();
+    assert_eq!(names(tmp.path(), WalkOptions::default()), ["data.csv"]);
+}
+
+/// A path longer than the platform opens is named, and the rest of the tree is collected.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_directory_whose_path_is_too_long_to_open_is_named() {
+    // source: limits.h, PATH_MAX 4096 and NAME_MAX 255.
+    let long = "d".repeat(255);
+    let tmp = tempfile::tempdir().expect("tempdir");
+    std::fs::write(tmp.path().join("app.rs"), "fn main() {}\n").unwrap();
+    // Two halves that open, put one below the other.
+    let half = |name: &str| (0..10).fold(tmp.path().join(name), |dir, _| dir.join(&long));
+    std::fs::create_dir_all(half("a")).unwrap();
+    std::fs::create_dir_all(half("b")).unwrap();
+    std::fs::rename(tmp.path().join("b"), half("a").join("b")).unwrap();
+    let outcome = collect_source_files(tmp.path(), WalkOptions::default()).unwrap();
+    assert_eq!(outcome.files, [tmp.path().join("app.rs")]);
+    assert_eq!(outcome.unreadable_dirs.len(), 1);
+    assert!(outcome.unreadable_dirs[0].ends_with(&long));
 }

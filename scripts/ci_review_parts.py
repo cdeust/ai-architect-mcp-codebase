@@ -96,6 +96,11 @@ LONG = (
 )
 
 
+def told(text: bytes) -> bytes:
+    """A readable text, which first says that a line of it is written as several, when one is."""
+    return (LONG if b"\n" + GOES_ON in text else b"") + text
+
+
 def _numbers(start: int, count: int) -> bytes:
     """One side of the head of a hunk. A side without a line is numbered by the line before it, as git does."""
     return b"%d,%d" % (start if count else start - 1, count)
@@ -176,8 +181,7 @@ def write(files: list[Piece], names: dict[str, str], last: Any, out: Path) -> in
     for number, held in enumerate(parts, start=1):
         diff = b"".join(piece for _, piece in held)
         listed = "".join(names[path] + "\n" for path in dict.fromkeys(path for path, _ in held))
-        opening = said(number, len(parts), last.since) + (LONG if b"\n" + GOES_ON in diff else b"")
-        (out / "parts" / f"{number}.diff").write_bytes(opening + diff)
+        (out / "parts" / f"{number}.diff").write_bytes(said(number, len(parts), last.since) + told(diff))
         (out / "parts" / f"{number}.txt").write_text(listed, encoding="utf-8")
         given = [blocker for blocker in earlier if blocker["part"] == number]
         (out / "parts" / f"{number}.json").write_text(json.dumps(given, indent=1) + "\n", encoding="utf-8")

@@ -5,16 +5,16 @@
 // 2. Prove community-consistency warning/critical severities fire.
 // 3. Prove process-impact contradiction fires.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::prd_validator;
 use ai_architect_mcp::resolver;
+use common::TempDirExt;
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
-mod common;
-use common::TempDirExt;
 
 const FIXTURE_MAIN: &str = r#"
 fn main() {

@@ -1,0 +1,95 @@
+-- What a gap hides, for any repository. The build fails if an edit of `specs` breaks one.
+
+from Rattle.row_rules.specs use Among, each, is_over
+from Rattle.row_rules.specs.Lemmas.Members use none_counts, none_is_found
+from Rattle.source_file.specs use
+    content, directory, for_python, for_typescript, hides_any, is_a_path, module_hides_any, python,
+    typescript, witness
+from Rattle.source_file.types use
+    Directory, Gap, Known, Mended, PassedOver, PythonGap, Reading, Scope, Text
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- ---- The files
+
+-- What is read as source is the file itself, and nothing larger than the bound is taken.
+pub text_is_the_file : (it : Reading)
+    → content it ≡ Text
+    → (it.was_read ≡ true) × (it.is_too_large ≡ false) × (it.is_text ≡ true)
+text_is_the_file it is = grind_qf
+
+pub only_prose_is_mended : (it : Reading) → content it ≡ Mended → it.is_prose ≡ true
+only_prose_is_mended it is = grind_qf
+
+-- The walk passes over a directory only for a cause that the system names, and never over the root.
+pub passed_over_is_closed : (it : Directory)
+    → directory it ≡ PassedOver
+    → (it.is_closed_to_us ≡ true) × (it.is_the_root ≡ false)
+passed_over_is_closed it is = grind_qf
+
+-- ---- The gaps
+
+known : (it : Scope)
+    → witness it ≡ Known
+    → (it.is_partial ≡ false) × (it.some_gap_hides_any ≡ false)
+known it is = grind_qf
+
+all_known : (it : Scope) → it.is_partial ≡ false → it.some_gap_hides_any ≡ false → witness it ≡ Known
+all_known it whole none = grind_qf
+
+one_path : (it : Gap)
+    → (it.is_oversized ≡ true) ⊎ (it.is_an_unlisted_directory ≡ true)
+    → (hides_any it ≡ false) × (is_a_path (typescript it) ≡ true)
+one_path it is = grind_qf
+
+one_module : (it : PythonGap)
+    → it.is_oversized ≡ true
+    → module_hides_any it ≡ false
+one_module it is = grind_qf
+
+-- Files that are too large and directories that are closed, however many, leave the imports of the
+-- others resolved,
+pub large_files_hide_themselves : (gaps : List Gap)
+    → ((it : Gap) → Among it gaps → (it.is_oversized ≡ true) ⊎ (it.is_an_unlisted_directory ≡ true))
+    → for_typescript false gaps ≡ Known
+large_files_hide_themselves gaps all =
+    all_known
+      (record { is_partial = false; some_gap_hides_any = is_over 0 (each hides_any gaps); }) refl
+      (none_is_found hides_any gaps (λ it among. (one_path it (all it among)).0))
+
+pub large_modules_hide_themselves : (gaps : List PythonGap)
+    → ((it : PythonGap) → Among it gaps → it.is_oversized ≡ true)
+    → for_python false gaps ≡ Known
+large_modules_hide_themselves gaps all =
+    all_known
+      (record { is_partial = false; some_gap_hides_any = is_over 0 (each module_hides_any gaps); })
+      refl (none_is_found module_hides_any gaps (λ it among. one_module it (all it among)))
+
+-- and each of them keeps its own path unsaid.
+pub large_file_keeps_its_path : (it : Gap) → it.is_oversized ≡ true → is_a_path (typescript it) ≡ true
+large_file_keeps_its_path it is = grind_qf
+
+-- When the index says that a module is not there, every gap was looked at and none could hide it.
+pub known_means_no_gap_hides : (is_partial : Bool) (gaps : List Gap) (it : Gap)
+    → for_typescript is_partial gaps ≡ Known
+    → Among it gaps
+    → hides_any it ≡ false
+known_means_no_gap_hides is_partial gaps it is among =
+    let facts = known (record {
+      is_partial = is_partial;
+      some_gap_hides_any = is_over 0 (each hides_any gaps);
+    }) is in
+    none_counts hides_any gaps it facts.1 among
+
+pub known_means_no_module_hides : (is_partial : Bool) (gaps : List PythonGap) (it : PythonGap)
+    → for_python is_partial gaps ≡ Known
+    → Among it gaps
+    → module_hides_any it ≡ false
+known_means_no_module_hides is_partial gaps it is among =
+    let facts = known (record {
+      is_partial = is_partial;
+      some_gap_hides_any = is_over 0 (each module_hides_any gaps);
+    }) is in
+    none_counts module_hides_any gaps it facts.1 among

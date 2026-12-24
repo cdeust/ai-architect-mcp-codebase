@@ -10,6 +10,9 @@
 // missing count means 1, and an empty hunk "is considered to end at the line
 // that precedes the hunk".
 
+use super::headers::{git_header_path, header_path, HeaderPath, HunkHeader};
+use crate::decisions::git_history::{Entry, Kind};
+
 /// Safety limit: `current_line` is u64, but a crafted diff with billions of
 /// `+` lines, or a header near `u64::MAX`, could wrap around. Capped at
 /// u64::MAX / 2 so there is always headroom.
@@ -51,6 +54,16 @@ pub(crate) struct FileHunk {
     pub(crate) renamed: bool,
     pub(crate) is_new: bool,
     pub(crate) is_deleted: bool,
+}
+
+impl FileHunk {
+    pub(crate) fn kind(&self) -> Result<Kind, String> {
+        Entry {
+            is_new: self.is_new,
+            is_deleted: self.is_deleted,
+        }
+        .decide()
+    }
 }
 
 /// A `-` run not yet followed by a `+` line: its position, and whether every
@@ -387,77 +400,6 @@ const BETWEEN_FILES: &[&str] = &[
 /// build (issue #446 review).
 fn is_blank(body: &str) -> bool {
     body.bytes().all(|b| b == b' ' || b == b'\t')
-}
-
-/// The four numbers of `@@ -old_start[,old_count] +new_start[,new_count] @@`.
-struct HunkHeader {
-    old_count: u64,
-    new_start: u64,
-    new_count: u64,
-}
-
-impl HunkHeader {
-    fn parse(line: &str) -> Option<Self> {
-        let mut ranges = line.strip_prefix("@@ ")?.split(' ');
-        let old = ranges.next()?.strip_prefix('-')?;
-        let new = ranges.next()?.strip_prefix('+')?;
-        let (_, old_count) = range(old)?;
-        let (new_start, new_count) = range(new)?;
-        Some(HunkHeader {
-            old_count,
-            new_start,
-            new_count,
-        })
-    }
-}
-
-/// `start[,count]`, with a missing count meaning 1.
-fn range(text: &str) -> Option<(u64, u64)> {
-    match text.split_once(',') {
-        Some((start, count)) => Some((start.parse().ok()?, count.parse().ok()?)),
-        None => Some((text.parse().ok()?, 1)),
-    }
-}
-
-/// The new-file start of a hunk header, or `None` when it is malformed.
-#[cfg(test)]
-pub(super) fn parse_hunk_header(line: &str) -> Option<u64> {
-    HunkHeader::parse(line).map(|h| h.new_start)
-}
-
-/// What a `---`/`+++` header names.
-enum HeaderPath {
-    /// `/dev/null`: no file on that side.
-    DevNull,
-    /// Nothing usable: the section cannot be attributed.
-    Empty,
-    Path(String),
-}
-
-/// The path of a `---`/`+++` header: cut at the tab that `diff -u` puts
-/// before its timestamp, `prefix` (`a/` or `b/`) removed when present.
-fn header_path(text: &str, prefix: &str) -> HeaderPath {
-    let path = text.split('\t').next().unwrap_or(text).trim_end();
-    match path {
-        "/dev/null" => HeaderPath::DevNull,
-        "" => HeaderPath::Empty,
-        _ => HeaderPath::Path(path.strip_prefix(prefix).unwrap_or(path).to_string()),
-    }
-}
-
-/// The `b/` path of `diff --git a/X b/Y`. Git does not quote spaces, so a
-/// path holding ` b/` is ambiguous; when both halves are the same path (no
-/// rename), the midpoint split is exact.
-fn git_header_path(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("diff --git a/")?;
-    if rest.len() >= 3 && rest.len() % 2 == 1 {
-        let half = (rest.len() - 3) / 2;
-        if rest.get(half..half + 3) == Some(" b/") && rest.get(..half) == rest.get(half + 3..) {
-            return Some(rest[half + 3..].to_string());
-        }
-    }
-    let (_, new) = rest.rsplit_once(" b/")?;
-    Some(new.to_string())
 }
 
 /// Whether `diff_text` holds a `diff --git ` section header. A git diff whose

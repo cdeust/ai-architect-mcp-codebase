@@ -22,8 +22,9 @@ code-intelligence tools. See [Tool profiles](../README.md#tool-profiles).
 
 Rust 1.95.0 is pinned by [`rust-toolchain.toml`](../rust-toolchain.toml), so
 `rustup` installs and selects it for you. CI and the releases use the same
-compiler. CMake is also required, because LadybugDB builds its C++ core from
-source.
+compiler. The build downloads the library that LadybugDB publishes for the
+system (Linux and macOS on x86-64 and ARM, Windows on x86-64). On another
+system it compiles LadybugDB's C++ core, which needs CMake and some minutes.
 
 ```bash
 git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
@@ -31,8 +32,7 @@ cd ai-architect-mcp-codebase
 cargo build --release
 ```
 
-The first build takes about five minutes while it compiles the LadybugDB C++
-core. Later builds are incremental.
+Later builds are incremental.
 
 To check the handshake, pipe three JSON-RPC requests into the binary:
 

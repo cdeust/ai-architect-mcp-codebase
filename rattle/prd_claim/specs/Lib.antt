@@ -1,0 +1,126 @@
+-- What the graph says of a symbol that a PRD claims.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.prd_claim.types use
+    Absent, ByFile, ByName, Cited, Claim, Contradicted, Cover, Name, NoParser, NotIndexed, Resolved,
+    Route, Sight, Unscored, Unsettled
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub claim : Claim → Route
+claim it = cond it.is_resolved Resolved (cond it.backticked ByName (cond it.is_there_already ByFile Unsettled))
+
+abbrev pub name : Name → Sight
+name it =
+    cond it.is_a_name (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent)) Unscored
+
+abbrev pub file : Cited → Cover
+file it = cond it.names_a_file (cond it.has_no_parser NoParser (cond it.is_indexed Contradicted NotIndexed)) Contradicted
+
+-- ---- A text, with any number of claims
+
+pub record Row : Type 0 where
+  pub said : Claim
+  pub its_name : Name
+  pub its_file : Cited
+
+-- The answer says that the graph contradicts the claim.
+abbrev pub is_blamed : Row → Bool
+is_blamed it =
+    elim (claim it.said)
+      [ Resolved ↦ false
+      | ByName ↦ elim (name it.its_name) [ Absent ↦ true | Unscored ↦ false ]
+      | ByFile ↦ elim (file it.its_file) [ Contradicted ↦ true | NoParser ↦ false | NotIndexed ↦ false ]
+      | Unsettled ↦ false ]
+
+abbrev pub blames : List Row → Bool
+blames rows = is_over 0 (each is_blamed rows)
+
+-- ---- The table
+
+abbrev pub route_name : Route → List ℕ
+route_name Resolved = ascii "resolved"
+route_name ByName = ascii "by_name"
+route_name ByFile = ascii "by_file"
+route_name Unsettled = ascii "unscored"
+
+abbrev pub sight_name : Sight → List ℕ
+sight_name Absent = ascii "absent"
+sight_name Unscored = ascii "unscored"
+
+abbrev pub cover_name : Cover → List ℕ
+cover_name Contradicted = ascii "hallucinated"
+cover_name NoParser = ascii "no_parser"
+cover_name NotIndexed = ascii "not_indexed"
+
+abbrev pub claim_cells : Claim → List Bool
+claim_cells it = [ it.is_resolved, it.backticked, it.is_there_already ]
+
+abbrev pub claim_of : (cells : List Bool) → Claim
+claim_of cells = record {
+  is_resolved = get_or cells 0 false;
+  backticked = get_or cells 1 false;
+  is_there_already = get_or cells 2 false;
+}
+
+abbrev pub claim_answer : (cells : List Bool) → List ℕ
+claim_answer cells = route_name (claim (claim_of cells))
+
+abbrev pub claim_section : Section
+claim_section = record {
+  name = ascii "claim\t";
+  title = ascii "is_resolved\tbackticked\tis_there_already\tanswer";
+  columns = 3;
+  answer = claim_answer;
+}
+
+abbrev pub name_cells : Name → List Bool
+name_cells it = [ it.is_a_name, it.has_a_near_name, it.is_known ]
+
+abbrev pub name_of : (cells : List Bool) → Name
+name_of cells = record {
+  is_a_name = get_or cells 0 false;
+  has_a_near_name = get_or cells 1 false;
+  is_known = get_or cells 2 false;
+}
+
+abbrev pub name_answer : (cells : List Bool) → List ℕ
+name_answer cells = sight_name (name (name_of cells))
+
+abbrev pub name_section : Section
+name_section = record {
+  name = ascii "name\t";
+  title = ascii "is_a_name\thas_a_near_name\tis_known\tanswer";
+  columns = 3;
+  answer = name_answer;
+}
+
+abbrev pub file_cells : Cited → List Bool
+file_cells it = [ it.names_a_file, it.has_no_parser, it.is_indexed ]
+
+abbrev pub file_of : (cells : List Bool) → Cited
+file_of cells = record {
+  names_a_file = get_or cells 0 false;
+  has_no_parser = get_or cells 1 false;
+  is_indexed = get_or cells 2 false;
+}
+
+abbrev pub file_answer : (cells : List Bool) → List ℕ
+file_answer cells = cover_name (file (file_of cells))
+
+abbrev pub file_section : Section
+file_section = record {
+  name = ascii "file\t";
+  title = ascii "names_a_file\thas_no_parser\tis_indexed\tanswer";
+  columns = 3;
+  answer = file_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ claim_section, name_section, file_section ]

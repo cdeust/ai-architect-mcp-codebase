@@ -22,16 +22,12 @@ impl CppClasses {
     /// `Import` node of a `using` has no column of its own for it: its id is
     /// `<file>::<scope>::using:<text>` (`parser::spec::cpp::using_entry`), the text
     /// being `ns::X` for a declaration and `namespace ns` for a directive.
-    pub(super) fn load_usings(&mut self, store: &GraphStore) {
-        let Ok(qr) = store.execute_query("MATCH (i:Import) RETURN i.id, i.language") else {
-            return;
-        };
-        self.usings = qr
-            .rows
-            .iter()
-            .filter(|r| r.len() >= 2 && r[1] == "cpp")
-            .filter_map(|r| using_of(&r[0]))
-            .collect();
+    pub(super) fn load_usings(&mut self, store: &GraphStore) -> Result<(), String> {
+        let imports = "MATCH (i:Import) RETURN i.id, i.language";
+        let imports = store.held_rows(imports, Vec::new())?;
+        let of_cpp = imports.iter().filter(|r| r[1] == "cpp");
+        self.usings = of_cpp.filter_map(|r| using_of(&r[0])).collect();
+        Ok(())
     }
 
     /// True when a `using` the file `from` sees, written in one of the scopes

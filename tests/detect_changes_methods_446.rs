@@ -3,12 +3,12 @@
 // nothing, and labelled a zero-symbol answer for a non-empty diff `exact`.
 // Real indexer, no LSP. Paths are relative to the indexed root (`File.path`).
 
+use crate::common;
 use ai_architect_mcp::git_diff::{analyze_diff, DiffAnalysis};
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 const TS: &str = "export class Shape {\n\
     \x20\x20area(): number {\n\
@@ -294,37 +294,40 @@ fn binary_and_unreadable_sections_of_an_indexed_file_are_lower_bounds() {
     }
 }
 
-/// Codex security review of PR #482: `get_impact` runs for at most
-/// `IMPACT_BUDGET` (256) distinct symbols per diff. Every changed symbol is
-/// still reported, and the answer past the budget is `lower-bound`.
+/// Every changed symbol gets its community, processes and dependents, whatever
+/// their number: the graph is read once for the whole diff (it was read once per
+/// symbol, for 256 of them at most).
 #[test]
-fn impact_expansion_is_bounded_for_many_symbols_on_one_line() {
+fn a_thousand_symbols_on_one_line_each_get_their_impact() {
     let root = tempfile::Builder::new()
-        .prefix("detect_changes_446_budget_")
+        .prefix("detect_changes_446_scale_")
         .tempdir()
         .expect("create temp dir")
         .keep_managed();
     let src = root.join("src");
     fs::create_dir_all(&src).expect("create src");
-    let line: String = (0..300)
-        .map(|n| format!("pub const C{n}: u32 = {n}; "))
-        .collect();
-    fs::write(src.join("lib.rs"), format!("{line}\n")).expect("write fixture");
+    let line: String = (0..1_000).map(|n| format!("pub fn f{n}() {{}} ")).collect();
+    let calls: String = (0..1_000).map(|n| format!("f{n}(); ")).collect();
+    fs::write(
+        src.join("lib.rs"),
+        format!("{line}\nfn all() {{ {calls} }}\n"),
+    )
+    .expect("write fixture");
     let graph_dir = root.join("graph");
     indexer::index_codebase(&src, &graph_dir).expect("index_codebase");
     let store = GraphStore::open_or_create(&graph_dir).expect("open graph");
+    ai_architect_mcp::resolver::resolve_graph(&store).expect("resolve");
+    ai_architect_mcp::clustering::cluster_graph(&store, 1.0).expect("cluster");
 
     let analysis = analyze_diff(&store, &diff_at("lib.rs", 1)).expect("analyze_diff");
-    assert_eq!(analysis.symbols_affected.len(), 300);
-    assert_eq!(analysis.epistemic, "lower-bound");
-    assert!(
-        analysis
-            .epistemic_reasons
-            .iter()
-            .any(|r| r.starts_with("44 changed symbols past the first 256")),
-        "{:?}",
-        analysis.epistemic_reasons
-    );
+    assert_eq!(analysis.symbols_affected.len(), 1_000);
+    for symbol in &analysis.symbols_affected {
+        assert!(symbol.community_id.is_some(), "{symbol:?}");
+    }
+    // Each symbol has one dependent, a call inside its file, which the resolver
+    // gives 0.95; a symbol left out of the read would count as 1.0.
+    let mean = analysis.mean_dependency_confidence;
+    assert!((mean - 0.95).abs() < 1e-9, "{mean}");
 }
 
 /// Codex security review of PR #482: `analyze_git_diff` keeps rename

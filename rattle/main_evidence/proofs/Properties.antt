@@ -1,0 +1,66 @@
+-- What a tested binary of `main` is, whatever the number of artifacts. The build fails if an edit of `specs` breaks one.
+
+from Rattle.main_evidence.specs use
+    Artifact, archive, binary, building, is_a_tested_binary, is_the_test, job, kept_by, work
+from Rattle.main_evidence.types use
+    Archive, Counts, Job, Kept, Search, Spared, Tested, Whole
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+spared_was_found : (it : Search) → work it ≡ Spared → it.found ≡ true
+spared_was_found it is = grind_qf
+
+found_is_spared : (it : Search) → it.found ≡ true → work it ≡ Spared
+found_is_spared it found = grind_qf
+
+kept_is_of_main : (it : Kept)
+    → binary it ≡ Tested
+    → (it.expired ≡ false) × (it.of_main ≡ true) × (it.of_this_repository ≡ true)
+      × (it.tested ≡ true)
+      × ((it.of_pipeline ≡ true) × (it.by_push ≡ true)
+        ⊎ (it.of_merged ≡ true) × (it.by_workflow_run ≡ true))
+kept_is_of_main it is = grind_qf
+
+tested_is : (it : Artifact) → is_a_tested_binary it ≡ true → binary (kept_by it) ≡ Tested
+tested_is it is = grind_qf
+
+-- A job counts when it is the one of this system and succeeded, and only then.
+pub test_succeeded : (it : Job)
+    → job it ≡ Counts
+    → (it.of_the_runner ≡ true) × (it.succeeded ≡ true)
+test_succeeded it is = grind_qf
+
+-- A binary counts only from a keeper's run on this `main`, one of whose jobs built and tested it.
+pub binary_was_tested_on_main : (it : Artifact)
+    → is_a_tested_binary it ≡ true
+    → (it.said.expired ≡ false) × (it.said.of_main ≡ true) × (it.said.of_this_repository ≡ true)
+      × Somewhere is_the_test it.jobs
+binary_was_tested_on_main it is =
+    let (kept, main, here, tested, _) = kept_is_of_main (kept_by it) (tested_is it is) in
+    (kept, main, here, found_somewhere is_the_test it.jobs tested)
+
+pub taken_binary_was_tested : (artifacts : List Artifact)
+    → building artifacts ≡ Spared
+    → Somewhere is_a_tested_binary artifacts
+taken_binary_was_tested artifacts is =
+    found_somewhere is_a_tested_binary artifacts
+      (spared_was_found
+        (record { found = is_over 0 (each is_a_tested_binary artifacts); }) is)
+
+pub tested_binary_is_taken : (artifacts : List Artifact)
+    → Somewhere is_a_tested_binary artifacts
+    → building artifacts ≡ Spared
+tested_binary_is_taken artifacts somewhere =
+    found_is_spared
+      (record { found = is_over 0 (each is_a_tested_binary artifacts); })
+      (somewhere_is_found is_a_tested_binary artifacts somewhere)
+
+-- What is unpacked is what GitHub recorded, and that file alone.
+pub whole_is_as_recorded : (it : Archive)
+    → archive it ≡ Whole
+    → (it.as_recorded ≡ true) × (it.holds_it_alone ≡ true)
+whole_is_as_recorded it is = grind_qf

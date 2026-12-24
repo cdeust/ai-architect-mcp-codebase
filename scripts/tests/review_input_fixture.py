@@ -105,6 +105,7 @@ class FakeGh:
         # kept: the result of each review that kept one, by its run, or by its run and its attempt
         self.only, self.calls, self.kept = None, [], {}
         self.branches = [("main", base)]
+        self.tags = {}  # the commit of each version of an action, by `owner/name version`
 
     def files(self):
         """The list of files GitHub gives; `only` keeps some of them, for a list that differs from the diff."""
@@ -130,6 +131,11 @@ class FakeGh:
         compared = re.fullmatch(rf"{prefix}/compare/(\w+)\.\.\.(\w+)\?per_page=1", path)
         if compared:
             return {"merge_base_commit": {"sha": self.origin.git("merge-base", *compared.groups())}}
+        version = re.fullmatch(r"repos/([^/]+/[^/]+)/commits/refs/tags/([^/]+)", path)
+        if version and " ".join(version.groups()) in self.tags:
+            return {"sha": self.tags[" ".join(version.groups())]}
+        if version:
+            raise sys.modules["ci_review_git"].Failed("gh", 1)
         raise AssertionError(f"an endpoint this input does not need: {path}")
 
     def artifacts(self):

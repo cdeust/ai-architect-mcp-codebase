@@ -1,0 +1,95 @@
+-- What the sums over a walk say of the tree, whatever its size and its depth.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
+from Rattle.complexity.specs use
+    adds_a_path, below, cost, costs, deepest, fitted, goes_deeper, less_one, measured, paths
+from Rattle.complexity.types use Close, Enter, Open, Step, measures-Visit as Visit
+from RattleGenerated.Prelude use max
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Nodes that are beside each other: the first with the nodes below it, and then the others.
+pub data Trees : Type 0 where
+  nothing : Trees
+  node : Step → (inside beside : Trees) → Trees
+
+-- The order in which a walk meets them.
+abbrev pub walk : Trees → List Visit
+walk nothing = []
+walk (node step inside beside) = Open step ∷ (walk inside ++ (Close step ∷ walk beside))
+
+-- How many nodes add a path.
+abbrev pub paths_in : Trees → ℕ
+paths_in nothing = 0
+paths_in (node step inside beside) =
+    cond (adds_a_path step) 1 0 + (paths_in inside + paths_in beside)
+
+-- Each path costs one, or its own depth if it opens a level. The depth of a node is the number of
+-- levels that the nodes above it open.
+abbrev pub costs_in : (depth : ℕ) → Trees → ℕ
+costs_in _ nothing = 0
+costs_in depth (node step inside beside) =
+    cost step depth + (costs_in (below step depth) inside + costs_in depth beside)
+
+-- The most levels that are open at a node.
+abbrev pub deepest_in : (depth : ℕ) → Trees → ℕ
+deepest_in _ nothing = 0
+deepest_in depth (node step inside beside) =
+    max (cond (goes_deeper step) (suc depth) 0)
+      (max (deepest_in (below step depth) inside) (deepest_in depth beside))
+
+-- After the nodes below a node, the walk is as deep as before it.
+is_back : (step : Step) (depth : ℕ)
+    → cond (goes_deeper step) (less_one (below step depth)) (below step depth) ≡ depth
+is_back step depth = by_level (goes_deeper step) where
+  by_level : (deeper : Bool)
+      → cond deeper (less_one (cond deeper (suc depth) depth)) (cond deeper (suc depth) depth)
+        ≡ depth
+  by_level true = refl
+  by_level false = refl
+
+paths_add : (it : Trees) (later : List Visit) → paths (walk it ++ later) ≡ paths_in it + paths later
+paths_add nothing later = omega
+paths_add (node step inside beside) later =
+    let together = append_assoc (walk inside) (Close step ∷ walk beside) later in
+    omega (ap paths together, paths_add inside (Close step ∷ (walk beside ++ later)), paths_add beside later)
+
+costs_add : (depth : ℕ) (it : Trees) (later : List Visit)
+    → costs depth (walk it ++ later) ≡ costs_in depth it + costs depth later
+costs_add depth nothing later = omega
+costs_add depth (node step inside beside) later =
+    let together = append_assoc (walk inside) (Close step ∷ walk beside) later in
+    omega (ap (costs (below step depth)) together,
+      costs_add (below step depth) inside (Close step ∷ (walk beside ++ later)),
+      ap (λ now. costs now (walk beside ++ later)) (is_back step depth),
+      costs_add depth beside later)
+
+deepest_adds : (depth : ℕ) (it : Trees) (later : List Visit)
+    → deepest depth (walk it ++ later) ≡ max (deepest_in depth it) (deepest depth later)
+deepest_adds depth nothing later = grind
+deepest_adds depth (node step inside beside) later =
+    let together = append_assoc (walk inside) (Close step ∷ walk beside) later in
+    grind (ap (deepest (below step depth)) together,
+      deepest_adds (below step depth) inside (Close step ∷ (walk beside ++ later)),
+      ap (λ now. deepest now (walk beside ++ later)) (is_back step depth),
+      deepest_adds depth beside later)
+
+-- The measures of a function are these sums over its tree.
+pub measures_a_tree : (inside : Trees) (lines : ℕ)
+    → measured (walk (node Enter inside nothing)) lines
+      ≡ record {
+        cyclomatic = fitted (suc (paths_in inside));
+        cognitive = fitted (costs_in 0 inside);
+        nesting = deepest_in 0 inside;
+        lines = lines;
+      }
+measures_a_tree inside lines =
+    let last = [ Close Enter ] in
+    let its_paths : paths (walk inside ++ last) ≡ paths_in inside = omega (paths_add inside last) in
+    let its_costs : costs 0 (walk inside ++ last) ≡ costs_in 0 inside =
+      omega (costs_add 0 inside last)
+    in
+    let its_depth : deepest 0 (walk inside ++ last) ≡ deepest_in 0 inside =
+      grind (deepest_adds 0 inside last)
+    in grind only (its_paths, its_costs, its_depth)

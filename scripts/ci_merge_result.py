@@ -12,9 +12,9 @@ from functools import cache
 import json
 import re
 
+from ci_action_pins import Change, updates_alone
 from ci_decisions import decide
-from ci_git import GitFailed
-from ci_github import PostMergeError, full_sha, require
+from ci_github import PostMergeError, Unanswered, full_sha, require
 from ci_judges import judges_changed
 from ci_steps import go_on
 from proof_inputs import LIST, WORKFLOW as PROOF, surface_of
@@ -82,7 +82,17 @@ class MergeResult:
 
 
 # What is known of the merge when nothing was read.
-FACTS = ("read", "merges", "of_main", "keeps_judges", "by_mains_judges", "is_mains", "is_judged")
+FACTS = (
+    "read",
+    "merges",
+    "of_main",
+    "keeps_judges",
+    "updates_alone",
+    "by_mains_judges",
+    "by_updated_judges",
+    "is_mains",
+    "is_judged",
+)
 NOTHING = dict.fromkeys(FACTS, False)
 
 
@@ -91,55 +101,77 @@ def _named(names):
     return ", ".join(json.dumps(name) for name in names)
 
 
-def _facts(merge):
-    """The facts of the decision, each read when it is asked, and what a merge that waits is about."""
+def _judges(merge, api, sides):
+    """What judges pull requests and differs between the two sides that `sides` gives, and what the update of an action
+    is there (ADR-0063), each read once it is asked."""
+
+    @cache
+    def changed():
+        return judges_changed(merge.git(), *sides())
+
+    return changed, cache(lambda: updates_alone(Change(merge.git(), *sides(), changed()), api))
+
+
+def _facts(merge, api):
+    """The facts of the decision, each read when it is asked; what a merge that waits is about; and what is said of one
+    that goes on."""
     tree = merge.make()
     if tree is None:
-        return {**NOTHING, "read": True}, {}
+        return {**NOTHING, "read": True}, {}, tuple
     git, surface = merge.git(), cache(merge.surface)
-    given = cache(lambda: judges_changed(git, git.TIP, tree))
-    had = cache(lambda: judges_changed(git, *reversed(merge.judged())))
+    given, given_updates = _judges(merge, api, lambda: (git.TIP, tree))
+    # The run took them from the commit that it judged. That commit has its base's when it changes none.
+    had, had_updates = _judges(merge, api, lambda: tuple(reversed(merge.judged())))
     require(surface(tree), f"the merge has no {LIST}")
 
     def apart():
         both = surface(tree).items() ^ surface(merge.judged()[0]).items()
         return _named(sorted({path for path, _ in both}))
 
+    def judged_by():
+        commit, base = merge.judged()
+        but = ", but for the actions that it updates" if had() else ""
+        yield f"the merge is the tree {tree}; {commit} was judged, by the judges of main's {base}{but}"
+        yield from (f"what judges runs a later version of an action: {one}" for one in given_updates().told)
+
     facts = {
         "read": True,
         "merges": True,
         # The unit, end-to-end and install jobs have no digest to compare. They ran with this base.
-        "of_main": lambda: git.in_main(merge.judged()[1]),
+        "of_main": lambda: git.main_was_at(merge.judged()[1]),
         "keeps_judges": lambda: not given(),
-        # The run took them from the commit that it judged. That commit has its base's when it changes none.
+        "updates_alone": lambda: given_updates().alone,
         "by_mains_judges": lambda: not had(),
+        "by_updated_judges": lambda: had_updates().alone,
         "is_mains": lambda: surface(tree) == surface(git.TIP),
         "is_judged": lambda: surface(tree) == surface(merge.judged()[0]),
     }
     abouts = {
         "hold_other_base": lambda: merge.judged()[1],
-        "hold_owner": lambda: _named(given()),
-        "hold_other_judges": lambda: _named(had()),
+        "hold_owner": lambda: given_updates().about,
+        "hold_other_judges": lambda: had_updates().about,
         "hold_stale": apart,
     }
-    return facts, abouts
+    return facts, abouts, judged_by
 
 
-def is_proved(merge):
+def is_proved(merge, api):
     """Go on when the run tested the head with a commit of main, by main's own judges, and what the merge gives main
-    was judged (ADR-0062). Every merge asks it, one that needs no review as well. Each time it is asked the merge is
-    made anew, with main as it is then: GitHub pins the head of a merge, and not the main that it goes into."""
+    was judged (ADR-0062). The update of an action that these judges run makes no other judge of them (ADR-0063): `api`
+    asks GitHub for the commit of its version. Every merge asks this, one that needs no review as well. Each time it is
+    asked the merge is made anew, with main as it is then: GitHub pins the head of a merge, and not the main that it
+    goes into."""
     about = ""
     try:
-        facts, abouts = _facts(merge)
+        facts, abouts, judged_by = _facts(merge, api)
         answer = decide("merge_gate", "together", **facts)
         about = abouts[answer]() if answer in abouts else ""
-    except (GitFailed, OSError):
+    except (Unanswered, OSError):
         # Nothing is known of the pull request, and no push to it would change that.
         raise
     except (PostMergeError, ValueError, TypeError, AttributeError, KeyError) as exc:
         about = str(exc) if isinstance(exc, PostMergeError) else repr(exc)
         answer = decide("merge_gate", "together", **NOTHING)
     go_on("merge_gate", "together", answer, about)
-    commit, base = merge.judged()
-    print(f"post-merge: the merge is the tree {merge.tree}; {commit} was judged, by the judges of main's {base}")
+    for line in judged_by():
+        print(f"post-merge: {line}")

@@ -8,8 +8,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Rust-1.95.0_pinned-dea584.svg" alt="Rust 1.95.0, pinned by rust-toolchain.toml">
   <img src="https://img.shields.io/badge/Tools-30-orange" alt="30 MCP tools">
-  <img src="https://img.shields.io/badge/Tests-4200+_passing-brightgreen" alt="4200+ tests">
-  <img src="https://img.shields.io/badge/Coverage-93%25-brightgreen" alt="93% line coverage">
+  <img src="https://img.shields.io/badge/Tests-2900+_passing-brightgreen" alt="2900+ tests">
+  <img src="https://img.shields.io/badge/Coverage-94%25-brightgreen" alt="94% line coverage">
   <a href="https://www.bestpractices.dev/projects/13845"><img src="https://www.bestpractices.dev/projects/13845/badge" alt="OpenSSF Best Practices"></a>
   <img src="https://img.shields.io/badge/Languages-11-blueviolet" alt="11 languages">
 </p>
@@ -56,7 +56,7 @@ one. Method calls through a receiver are resolved statically only for the
 receiver shapes listed [below](#static-receiver-call-resolution); the rest need
 the language-server pass. Ruby gets a shallow extraction with no imports or
 visibility. Process flows are reachability in the graph from declared entry
-points, capped at depth 20, with no observation of execution. An empty answer
+points, with no observation of execution. An empty answer
 can mean "no such relationship" or "not indexed", and the coverage report
 exists to tell those apart.
 
@@ -172,11 +172,12 @@ code-discovery nudge the plugin itself registers in `hooks/hooks.json`; see
 ```bash
 git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
 cd ai-architect-mcp-codebase
-cargo build --release     # about five minutes the first time (LadybugDB's C++ core)
+cargo build --release
 ```
 
-Rust 1.95.0 is pinned by [`rust-toolchain.toml`](rust-toolchain.toml), and
-CMake is required.
+Rust 1.95.0 is pinned by [`rust-toolchain.toml`](rust-toolchain.toml). The build
+downloads the library that LadybugDB publishes for the system; where it publishes
+none, the build compiles LadybugDB's C++ core, which needs CMake.
 
 ### Tool profiles
 
@@ -454,8 +455,19 @@ falls back to a lookup by bare name.
 (`limit_injected: true`). `truncated` is true whenever more rows exist after
 the page, and `next_offset` reads the next one. When the row bound cut the
 result, `total_count` is a lower bound. Paging is stable only when the query
-declares `ORDER BY`, which `order_stable` reports. The tool's JSON Schema
+declares `ORDER BY` or is a `UNION`, whose rows come in an order that is
+the same on every call; `order_stable` reports it. The tool's JSON Schema
 description has the full contract.
+
+### Pages of a long answer
+
+No list of an answer stops at a constant. A list that does not fit in a response
+(100,000 characters) goes out in pages: `total_count` counts its entries,
+`truncated` says that more follow, and `next_offset` is the `offset` of the next
+page, which the last page does not have. `paged_lists` names the lists that the
+offset runs through. The bounds that remain protect a resource, and the answer
+names what is past them
+([ADR-0061](docs/adr/ADR-0061-size-decides-the-work.md) lists them all).
 
 ### Freshness receipt
 
@@ -583,13 +595,13 @@ In this codebase:
 
 ```bash
 cargo build --release
-cargo test --workspace                                # full suite (4200+ tests)
+cargo test --workspace                                # full suite (2900+ tests)
 cargo test --test graph_accuracy                      # structural accuracy gate
 cargo clippy --all-targets -- -D warnings             # zero warnings, enforced in CI
 python3 scripts/check_doc_claims.py                   # README numbers against their sources
 ```
 
-CI also measures line coverage with `cargo llvm-cov` (80% floor) and checks the
+CI also measures line coverage with `cargo llvm-cov` (90% floor) and checks the
 coverage and test-count badges above against that run. Contributions need a
 DCO sign-off (`git commit -s`); [CONTRIBUTING.md](CONTRIBUTING.md) has the
 layer rules and coding standards, and
@@ -602,7 +614,8 @@ design records. The evaluation programs are described in
 ```
 ai-architect-mcp-codebase/
 ├── src/
-│   ├── main.rs                    ← MCP server entry point and dispatch
+│   ├── main.rs                    ← the program: calls server::main
+│   ├── server.rs                  ← stdio loop, tool registry and dispatch
 │   ├── tool_schemas.rs            ← JSON Schemas, one file per tool group
 │   ├── tool_profile.rs            ← core and full profiles
 │   ├── graph_store/               ← LadybugDB port

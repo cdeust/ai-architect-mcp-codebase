@@ -12,12 +12,12 @@
 // covered by that file and already fixed); this file is additive for the five
 // remaining languages the issue names.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Indexes+resolves a single-file fixture and returns the store, so each
 /// per-language test can query its own inheritance edge.

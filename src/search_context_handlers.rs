@@ -1,9 +1,8 @@
-//! `index_history` (temporal layer) plus Stage 3d `search_codebase` and
-//! `get_context` handler logic. Extracted from `main.rs` per issue #151
+//! `index_history` (temporal layer) plus Stage 3d `search_codebase` handler
+//! logic. Extracted from `main.rs` per issue #151
 //! (Fowler: Extract Class).
 
 use crate::bridge;
-use crate::epistemic;
 use crate::token_surface;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -63,6 +62,8 @@ pub(crate) fn do_index_history(arguments: &Value) -> Result<Value, String> {
         "versions": result.versions,
         "commit_edges": result.commit_edges,
         "version_edges": result.version_edges,
+        "total_commits": result.total_commits,
+        "remaining_commits": result.remaining_commits,
     }))
 }
 
@@ -173,7 +174,7 @@ fn search_hit_rows(results: &[search::SearchResult]) -> Vec<Value> {
 fn page_search_results(
     results: &[search::SearchResult],
     offset: u64,
-) -> response_budget::BoundedPage {
+) -> Result<response_budget::BoundedPage, String> {
     response_budget::bound_values_paged(
         search_hit_rows(results),
         offset,
@@ -244,21 +245,25 @@ fn attach_foreign_results(
     arguments: &Value,
     graph_path: &Path,
     req: &SearchRequest<'_>,
-) {
+) -> Result<(), String> {
     let siblings = bridge::SiblingGraphs::from_arg(arguments, graph_path);
     if siblings.is_empty() {
-        return;
+        return Ok(());
     }
-    let hits = bridge::federated_search(&siblings, req.query, req.limit);
+    let bridge::Bridged {
+        found: hits,
+        skipped,
+    } = bridge::federated_search(&siblings, req.query, req.limit);
     let foreign_items: Vec<Value> = hits.iter().map(|h| h.to_json()).collect();
     let foreign_page =
-        response_budget::bound_values(foreign_items, response_budget::per_section_chars());
+        response_budget::bound_values(foreign_items, response_budget::per_section_chars())?;
     out["foreign_results"] = json!(foreign_page.items);
     out["foreign_results_total"] = json!(hits.len());
     out["foreign_results_paged"] = json!(false);
-    if !siblings.skipped.is_empty() {
-        out["sibling_graphs_skipped"] = json!(siblings.skipped);
+    if !skipped.is_empty() {
+        out["sibling_graphs_skipped"] = json!(skipped);
     }
+    Ok(())
 }
 
 /// Suggest how to act on a hit: top-ranked results are the natural next
@@ -292,6 +297,9 @@ fn search_envelope(
         "query": req.query,
         "result_count": page.items.len(),
         "total_count": page.total_count,
+        // The ranking stops at `limit`, the caller's own bound: a larger one may find more.
+        "limit": req.limit,
+        "limit_reached": page.total_count == req.limit,
         "offset": req.offset,
         "truncated": page.truncated,
         "detail": view.detail,
@@ -336,162 +344,18 @@ pub(crate) fn do_search_codebase(arguments: &Value) -> Result<Value, String> {
     let results = search::search_graph(&store, req.query, &options, search_index_dir.as_deref())?;
     let elapsed_ms = start.elapsed().as_millis() as u64;
 
-    let page = page_search_results(&results, req.offset);
+    let page = page_search_results(&results, req.offset)?;
     let by_process = search_process_groups(&page.items);
     let view = shape_search_page(&page.items, args);
 
     let mut out = search_envelope(&req, &page, &view, by_process, elapsed_ms);
-    attach_foreign_results(&mut out, arguments, graph_path, &req);
+    attach_foreign_results(&mut out, arguments, graph_path, &req)?;
     attach_search_next_steps(&mut out, &page.items);
     if page.total_count == 0 {
         // Issue #447: an empty answer says how many files had no extraction.
         out["no_extraction"] = indexing_handlers_coverage::zero_result_no_extraction(graph_path);
     }
     Ok(out)
-}
-
-// ---------------------------------------------------------------------------
-// Stage 3d — get_context
-// ---------------------------------------------------------------------------
-
-pub(crate) fn run_get_context(arguments: &Value) -> Value {
-    match do_get_context(arguments) {
-        Ok(v) => v,
-        Err(msg) => json!({
-            "stage": 3, "status": "error", "reason": "context_failed", "message": msg
-        }),
-    }
-}
-
-pub(crate) fn do_get_context(arguments: &Value) -> Result<Value, String> {
-    let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let graph_str = args
-        .get("graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'graph_path'")?;
-    let qn = args
-        .get("qualified_name")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'qualified_name'")?;
-
-    let graph_path = Path::new(graph_str);
-    if !graph_path.exists() {
-        return Err(format!("graph_path does not exist: {graph_str}"));
-    }
-
-    // Read-only tool: reuse cached handle. source: graph_cache module docs.
-    let store = graph_cache::open_cached(graph_path)?;
-    let ctx = match search::get_context(&store, qn) {
-        Ok(c) => c,
-        Err(search::GetContextError::NotFound(nf)) => {
-            // source: C-correctness bug 2 — prefer a clean `symbol_not_found`
-            // with did_you_mean over a cryptic string error. Return Ok(Value)
-            // because the outer `run_get_context` would otherwise wrap this
-            // under `context_failed`.
-            return Ok(json!({
-                "stage": 3,
-                "status": "error",
-                "reason": "symbol_not_found",
-                "message": format!("not found: {}", nf.input),
-                "did_you_mean": nf.did_you_mean,
-            }));
-        }
-        Err(search::GetContextError::Other(m)) => return Err(m),
-    };
-
-    Ok(context_envelope(&ctx))
-}
-
-/// One JSON object per related symbol, in the shape every relationship list of
-/// `get_context` uses.
-fn related_symbols_json(items: &[search::RelatedSymbol]) -> Vec<Value> {
-    items
-        .iter()
-        .map(|s| {
-            json!({
-                "name": s.name,
-                "qualified_name": s.qualified_name,
-                "kind": s.label,
-            })
-        })
-        .collect()
-}
-
-/// Epistemic honesty: when the symbol is a dynamic-dispatch surface (a
-/// trait/interface), its reverse relationships (`called_by`, `used_by`) are a
-/// LOWER BOUND — polymorphic call sites that go through the interface are not
-/// exhaustively attributable to it by static resolution. Concrete symbols are
-/// exact. source: epistemic module.
-fn context_epistemic(ctx: &search::SymbolContext) -> (&'static str, Vec<String>) {
-    if !epistemic::is_dynamic_dispatch_surface(&ctx.label) {
-        return (epistemic::Boundary::Exact.as_str(), Vec::new());
-    }
-    (
-        epistemic::Boundary::LowerBound.as_str(),
-        vec![format!(
-            "'{}' is a {} (dynamic-dispatch surface): `called_by`/`used_by` \
-             omit call sites that reach it polymorphically; treat the reverse \
-             relationships as a lower bound and consult `implemented_by`",
-            ctx.qualified_name, ctx.label
-        )],
-    )
-}
-
-/// Suggested follow-up traversals. The second step is offered only when there
-/// is something concrete to enumerate behind the dispatch surface.
-fn context_next_steps(ctx: &search::SymbolContext) -> Vec<String> {
-    let mut steps = vec![format!(
-        "trace blast radius: get_impact on '{}'",
-        ctx.qualified_name
-    )];
-    if epistemic::is_dynamic_dispatch_surface(&ctx.label) && !ctx.implemented_by.is_empty() {
-        steps.push(
-            "enumerate concrete behaviour: get_symbol on an `implemented_by[].qualified_name`"
-                .to_string(),
-        );
-    }
-    steps
-}
-
-/// The `get_context` response envelope for a resolved symbol.
-fn context_envelope(ctx: &search::SymbolContext) -> Value {
-    let (epistemic_status, epistemic_reasons) = context_epistemic(ctx);
-    json!({
-        "stage": 3,
-        "status": "ok",
-        "tool": "get_context",
-        "symbol": {
-            "qualified_name": ctx.qualified_name,
-            "name": ctx.name,
-            "kind": ctx.label,
-            "file_path": ctx.file_path,
-            "start_line": ctx.start_line,
-            "end_line": ctx.end_line,
-            "visibility": ctx.visibility,
-        },
-        "relationships": {
-            "imports": related_symbols_json(&ctx.imports),
-            "imported_by": related_symbols_json(&ctx.imported_by),
-            "calls": related_symbols_json(&ctx.calls),
-            "called_by": related_symbols_json(&ctx.called_by),
-            "implements": related_symbols_json(&ctx.implements),
-            "implemented_by": related_symbols_json(&ctx.implemented_by),
-            "uses": related_symbols_json(&ctx.uses),
-            "used_by": related_symbols_json(&ctx.used_by),
-        },
-        "community": ctx.community.as_ref().map(|c| json!({
-            "id": c.id,
-            "name": c.name,
-            "member_count": c.member_count,
-        })),
-        "processes": ctx.processes.iter().map(|p| json!({
-            "name": p.name,
-            "role": p.role,
-        })).collect::<Vec<_>>(),
-        "epistemic": epistemic_status,
-        "epistemic_reasons": epistemic_reasons,
-        "next_steps": context_next_steps(ctx),
-    })
 }
 
 #[cfg(test)]

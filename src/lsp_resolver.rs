@@ -6,6 +6,7 @@
 //
 // source: stages/stage-3b.md §7 — "method calls on inferred types" deferred to LSP
 
+use crate::decisions::language_server::Next;
 use crate::graph_store::GraphStore;
 use crate::indexer::cargo_targets::{self, TargetMap};
 use crate::lsp_client::{
@@ -55,10 +56,9 @@ mod outside_targets_tests;
 #[path = "lsp_resolver/unlinked_tests.rs"]
 mod unlinked_tests;
 
-/// Budget reserved for the in-flight request when deciding whether another one
-/// still fits inside `timeout`.
-/// source: `LspClient`'s own per-request read deadline (lsp_client.rs).
-const PER_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(test)]
+#[path = "lsp_resolver/whole_pass_tests.rs"]
+mod whole_pass_tests;
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -70,6 +70,9 @@ const PER_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// 2. Starts the appropriate LSP server.
 /// 3. For each unresolved site, queries textDocument/definition.
 /// 4. Maps definition locations back to graph nodes, adds Calls edges.
+///
+/// Every site is asked about, whatever their number. `timeout` is how long the
+/// server may take for one answer, and stay silent while it loads the workspace.
 pub fn resolve_with_lsp(
     store: &GraphStore,
     codebase_path: &Path,
@@ -88,7 +91,7 @@ pub fn resolve_with_lsp(
     if unresolved.is_empty() {
         return Ok(LspResolutionResult {
             macro_sites_count: macro_sites,
-            open_by_reason: open_by_reason(store),
+            open_by_reason: store.unresolved_site_summary()?.by_reason,
             ..nothing_to_resolve(start)
         });
     }
@@ -106,7 +109,7 @@ pub fn resolve_with_lsp(
         std::fs::canonicalize(codebase_path).unwrap_or_else(|_| codebase_path.to_path_buf());
     let node_index = build_node_position_index(store)?;
     // Issue #366: the twins the default build compiles out, read once.
-    let twins = crate::resolver::cfg_verdict::TwinView::load(store);
+    let twins = crate::resolver::cfg_verdict::TwinView::load(store)?;
     // Issue #284 (lot 5): discovered once per pass, never per file — the
     // same map every file's outside-target check reads. `TargetMap::Unknown`
     // (no Cargo.toml, `cargo` missing, or a workspace that fails to load —
@@ -116,7 +119,6 @@ pub fn resolve_with_lsp(
     let plan = PassPlan {
         codebase_path,
         language,
-        deadline: timeout.saturating_sub(PER_REQUEST_TIMEOUT),
         start,
         ctx: SiteContext {
             node_index: &node_index,
@@ -130,18 +132,9 @@ pub fn resolve_with_lsp(
     let result = run_pass(store, client, &plan, &unresolved)?;
     Ok(LspResolutionResult {
         macro_sites_count: macro_sites,
-        open_by_reason: open_by_reason(store),
+        open_by_reason: store.unresolved_site_summary()?.by_reason,
         ..result
     })
-}
-
-/// Every call site still open, by its recorded reason (issue #393). A graph
-/// whose reasons cannot be read reports none rather than failing the pass.
-fn open_by_reason(store: &GraphStore) -> std::collections::BTreeMap<String, u64> {
-    store
-        .unresolved_site_summary()
-        .map(|summary| summary.by_reason)
-        .unwrap_or_default()
 }
 
 /// The result when no site is unresolved: no client was ever started, so
@@ -151,6 +144,7 @@ fn nothing_to_resolve(start: Instant) -> LspResolutionResult {
         resolved_count: 0,
         failed_count: 0,
         skipped_count: 0,
+        skipped_by_reason: Default::default(),
         outside_targets_count: 0,
         macro_sites_count: 0,
         elapsed_ms: start.elapsed().as_millis() as u64,
@@ -186,12 +180,7 @@ fn run_pass(
 struct PassPlan<'a> {
     codebase_path: &'a Path,
     language: &'a str,
-    /// Elapsed time after which no further request is issued.
-    deadline: Duration,
-    /// When the pass began — `drive_pass`'s per-site budget check measures
-    /// elapsed time against this, not against when `resolve_with_client`
-    /// itself was entered (the caller may have spent time on `LspClient::start`
-    /// first).
+    /// When the pass began: the elapsed time it reports counts the start of the server.
     start: Instant,
     ctx: SiteContext<'a>,
     /// Issue #284 (lot 5): the compiled-target surface `drive_pass` consults
@@ -223,7 +212,7 @@ fn resolve_with_client(
     if let Some(err) = health_gate_error(client.server_health()) {
         return Err(err);
     }
-    Ok(drive_pass(store, client, plan, unresolved))
+    drive_pass(store, client, plan, unresolved)
 }
 
 /// `Some(error)` when the server's last-observed health is `Error` — the
@@ -252,15 +241,16 @@ fn health_gate_error(health: &ServerHealth) -> Option<String> {
     ))
 }
 
-/// Asks the server about every unresolved site, file by file, until the sites
-/// run out or the budget does. With pull diagnostics, each opened file also
+/// Asks the server about every unresolved site, file by file. The pass ends
+/// before the last one only when the server stopped answering
+/// (`LspPass::what_next`). With pull diagnostics, each opened file also
 /// gets rust-analyzer's `unlinked-file` verdict (issue #292, ADR-9845).
 fn drive_pass(
     store: &GraphStore,
     client: &mut LspClient,
     plan: &PassPlan<'_>,
     unresolved: &[UnresolvedCallSite],
-) -> LspPass {
+) -> Result<LspPass, String> {
     let mut pass = LspPass::new(unresolved.len(), client.supports_pull_diagnostics());
     // Grouped by file so one `didOpen` serves every site in it.
     'files: for (file_path, sites) in &group_by_file(unresolved) {
@@ -274,14 +264,13 @@ fn drive_pass(
         // #292 cross-check (one pull per file) may still open it.
         if file.attribution == CargoAttribution::OutsideBuildTargets {
             pass.mark_outside_targets(sites);
-            if client.supports_pull_diagnostics() && plan.start.elapsed() <= plan.deadline {
+            if client.supports_pull_diagnostics() {
                 check_unlinked(client, plan, &mut pass, &file);
             }
             continue;
         }
-        // Missing, unreadable, or refused: its sites go unanswered, which the
-        // skipped identity accounts for without a per-branch counter.
         let Some(file_uri) = open_document(client, plan, file_path) else {
+            pass.mark_not_opened(sites);
             continue;
         };
         if client.supports_pull_diagnostics() {
@@ -291,15 +280,14 @@ fn drive_pass(
             let (line, col) = site.lsp_position();
             let definition = client.get_definition(&file_uri, line, col);
             pass.record(store, site, definition, &plan.ctx);
-            // Respect the overall budget. Breaking out of BOTH loops matters:
-            // continuing to the next file spent one more `didOpen` plus one
-            // more definition request per remaining file.
-            if plan.start.elapsed() > plan.deadline {
+            if pass.what_next()? == Next::Leave {
                 break 'files;
             }
         }
+        // A refused notification shows at the next `didOpen`.
+        let _ = client.did_close(&file_uri);
     }
-    pass
+    Ok(pass)
 }
 
 /// `didOpen`s `file_path` and returns its URI, or `None` when it cannot be
@@ -323,6 +311,7 @@ fn check_unlinked(
 ) {
     if let Some(file_uri) = open_document(client, plan, file.rel) {
         unlinked::check_file(client, &mut pass.unlinked, &file_uri, file);
+        let _ = client.did_close(&file_uri);
     }
 }
 

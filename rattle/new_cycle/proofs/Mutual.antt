@@ -1,0 +1,115 @@
+-- If every node of a graph passes, nodes that have the same component reach one another, in a graph of any size.
+--
+-- This is the check of a result in place of the proof of a program: McConnell, Mehlhorn, Näher and Schweitzer,
+-- "Certifying algorithms", Computer Science Review 5(2), 2011.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.new_cycle.specs use Certificate, Graph, Passes, Reaches, Walk, node, place
+from Rattle.new_cycle.types use Joined, Place
+from native.Bool use eqb, eqb-eq-true_iff, ltb-eq-true_iff
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev InPlace : Place → Type 0
+InPlace it =
+    (it.has_edge_in ≡ true) × (it.same_component_in ≡ true) × (it.nearer_in ≡ true)
+    × (it.has_edge_out ≡ true) × (it.same_component_out ≡ true) × (it.nearer_out ≡ true)
+
+joined_is_in_place : (it : Place) → node it ≡ Joined → (it.is_root ≡ true) ⊎ InPlace it
+joined_is_in_place it joined = grind_qf
+
+-- ---- Walks
+
+then : (graph : Graph) (from : ℕ) (first : List ℕ) (middle : ℕ) (second : List ℕ) (to : ℕ)
+    → Walk graph from first middle
+    → Walk graph middle second to
+    → Walk graph from (first ++ second) to
+then graph from [] middle second to is walk = subst (λ it. Walk graph it second to) (sym is) walk
+then graph from (next ∷ later) middle second to (has, walk) rest =
+    (has, then graph next later middle second to walk rest)
+
+reaches_then : (graph : Graph) (from middle to : ℕ)
+    → Reaches graph from middle
+    → Reaches graph middle to
+    → Reaches graph from to
+reaches_then graph from middle to (first, walk) (second, rest) =
+    (first ++ second, then graph from first middle second to walk rest)
+
+mod _ (graph : Graph) (certificate : Certificate) (passes : Passes graph certificate) where
+  is_true : (m n : ℕ) → eqb m n ≡ true → m ≡ n
+  is_true m n = (eqb-eq-true_iff m n).0
+
+  -- The first tree leads from the root of a component to each of its nodes,
+  from_the_root : (steps at : ℕ)
+      → at < graph.nodes
+      → certificate.from_root at < steps
+      → Reaches graph (certificate.root (certificate.component at)) at
+  from_the_root zero at _ none = absurd omega
+  from_the_root (suc steps) at is_node within =
+      by_place (joined_is_in_place (place graph certificate at) (passes.1 at is_node))
+        (from_the_root steps (certificate.before at)) where
+    by_place : ((place graph certificate at).is_root ≡ true) ⊎ InPlace (place graph certificate at)
+        → (certificate.before at < graph.nodes
+          → certificate.from_root (certificate.before at) < steps
+          → Reaches graph (certificate.root (certificate.component (certificate.before at)))
+            (certificate.before at))
+        → Reaches graph (certificate.root (certificate.component at)) at
+    by_place (inl root) _ = ([], sym (is_true at (certificate.root (certificate.component at)) root))
+    by_place (inr (has, same, nearer, _, _, _)) before =
+        let earlier = certificate.before at in
+        let shorter =
+          (ltb-eq-true_iff (certificate.from_root earlier) (certificate.from_root at)).0 nearer in
+        let to_before =
+          before (graph.ends_are_nodes earlier at has).0 (omega (shorter, within)) in
+        reaches_then graph (certificate.root (certificate.component at)) earlier at
+          (subst (λ it. Reaches graph (certificate.root it) earlier)
+            (is_true (certificate.component earlier) (certificate.component at) same) to_before)
+          ([ at ], (has, refl))
+
+  -- and the second from each of them to the root.
+  to_the_root : (steps at : ℕ)
+      → at < graph.nodes
+      → certificate.to_root at < steps
+      → Reaches graph at (certificate.root (certificate.component at))
+  to_the_root zero at _ none = absurd omega
+  to_the_root (suc steps) at is_node within =
+      by_place (joined_is_in_place (place graph certificate at) (passes.1 at is_node))
+        (to_the_root steps (certificate.after at)) where
+    by_place : ((place graph certificate at).is_root ≡ true) ⊎ InPlace (place graph certificate at)
+        → (certificate.after at < graph.nodes
+          → certificate.to_root (certificate.after at) < steps
+          → Reaches graph (certificate.after at)
+            (certificate.root (certificate.component (certificate.after at))))
+        → Reaches graph at (certificate.root (certificate.component at))
+    by_place (inl root) _ = ([], is_true at (certificate.root (certificate.component at)) root)
+    by_place (inr (_, _, _, has, same, nearer)) after =
+        let next = certificate.after at in
+        let shorter =
+          (ltb-eq-true_iff (certificate.to_root next) (certificate.to_root at)).0 nearer in
+        let from_after = after (graph.ends_are_nodes at next has).1 (omega (shorter, within)) in
+        reaches_then graph at next (certificate.root (certificate.component at))
+          ([ next ], (has, refl))
+          (subst (λ it. Reaches graph next (certificate.root it))
+            (is_true (certificate.component next) (certificate.component at) same) from_after)
+
+  through_the_root : (one other : ℕ)
+      → one < graph.nodes
+      → other < graph.nodes
+      → certificate.component one ≡ certificate.component other
+      → Reaches graph one other
+  through_the_root one other one_is other_is same =
+      reaches_then graph one (certificate.root (certificate.component one)) other
+        (to_the_root (suc (certificate.to_root one)) one one_is omega)
+        (subst (λ it. Reaches graph (certificate.root it) other) (sym same)
+          (from_the_root (suc (certificate.from_root other)) other other_is omega))
+
+  pub one_component_is_mutual : (one other : ℕ)
+      → one < graph.nodes
+      → other < graph.nodes
+      → certificate.component one ≡ certificate.component other
+      → Reaches graph one other × Reaches graph other one
+  one_component_is_mutual one other one_is other_is same =
+      (through_the_root one other one_is other_is same,
+        through_the_root other one other_is one_is (sym same))

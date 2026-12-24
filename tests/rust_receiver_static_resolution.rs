@@ -25,12 +25,12 @@
 //
 // source: tasks/plan-issues-282-283-284.md §2.4 (lot 4 test list).
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 /// Writes `files` into a fresh tempdir, indexes and resolves it, and returns
 /// the open graph plus the resolution result and the tempdir guard (the

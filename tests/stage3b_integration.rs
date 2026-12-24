@@ -3,12 +3,12 @@
 // Creates a fixture Rust project with known cross-file references,
 // indexes it (3a), resolves it (3b), and verifies resolution edges.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::resolver;
-use std::fs;
-mod common;
 use common::TempDirExt;
+use std::fs;
 
 // ---------------------------------------------------------------------------
 // Fixture source files — cross-file references for resolution testing

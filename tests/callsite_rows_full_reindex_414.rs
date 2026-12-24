@@ -53,7 +53,7 @@ fn a_full_index_over_an_existing_graph_leaves_no_call_site_of_the_earlier_index(
     );
     let store = GraphStore::open_or_create(&graph).expect("open graph");
     assert!(
-        store.has_callsite_rows(),
+        store.has_callsite_rows().unwrap(),
         "the second index wrote the marker"
     );
 }

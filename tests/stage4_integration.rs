@@ -4,16 +4,16 @@
 // resolve → cluster → search index), stages a fake verified finding on
 // disk, invokes stage 4, and asserts the artifact's shape.
 
+use crate::common;
 use ai_architect_mcp::clustering;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::prd_input::{self, PrdInputArgs};
 use ai_architect_mcp::resolver;
 use ai_architect_mcp::search;
+use common::TempDirExt;
 use serde_json::{json, Value};
 use std::fs;
-mod common;
-use common::TempDirExt;
 
 const FIXTURE_MAIN: &str = r#"
 fn main() {
@@ -178,9 +178,8 @@ fn stage_fake_verified(output_dir: &std::path::Path, run_id: &str, finding_id: &
 fn assert_prd_input_artifact(v: &Value, run_id: &str, finding_id: &str) {
     assert_eq!(v["run_id"], run_id);
     assert_eq!(v["finding_id"], finding_id);
-    // Bumped by issue #18: prd_context now reports search_backend (additive,
-    // see prd_input::PREPARER_VERSION doc). Issue #14 bumped 1.0.0->1.1.0.
-    assert_eq!(v["preparer_version"], "1.2.0");
+    // See prd_input::PREPARER_VERSION for what each version changed.
+    assert_eq!(v["preparer_version"], "1.4.0");
     assert!(v["prd_context"]["finding_summary"]
         .as_str()
         .unwrap()

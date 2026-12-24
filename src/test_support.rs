@@ -20,6 +20,11 @@
 // inspection via the same `.keep()` this replaces — used correctly this
 // time, at the one point where "is this thread unwinding from a panic" is an
 // answerable question.
+mod needs;
+pub(crate) use needs::needs;
+#[cfg(unix)]
+pub(crate) use needs::without_roots_access;
+
 use std::ops::Deref;
 use std::path::Path;
 

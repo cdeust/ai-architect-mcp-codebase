@@ -22,7 +22,7 @@ import tempfile
 from ci_decisions import decide
 from ci_git import Git
 from ci_github import GitHub, PostMergeError, full_sha, require
-from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk
+from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
 from ci_merge_result import MergeResult, is_proved
 from ci_review_gate import head_now, review_approves, reviewed
 from ci_steps import PASS, Held, step
@@ -262,18 +262,19 @@ def _needs_no_review(pr, merge, api, repository):
 def _merge_open_pr(pr, merge, api, repository):
     head = merge.run["head_sha"]
     _open_for_merge(pr)
-    is_proved(merge)
+    is_proved(merge, api)
     without_review = _needs_no_review(pr, merge, api, repository)
     if without_review:
         print("post-merge: low-risk dependency update, no review required")
     else:
         review_approves(pr, head, api, merge.git())
-    # GitHub binds a merge to the head alone. The base, the title and the labels are read again after the review.
+    _no_open_thread(pr["number"], repository, api)
+    # GitHub binds a merge to the head alone. The base, the title and the labels are read again after these.
     pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
     _pr_identity(pr, repository, head)
     _open_for_merge(pr)
     # Main can have moved meanwhile, and the merge does not pin it either.
-    is_proved(merge)
+    is_proved(merge, api)
     # What a review read is a change of the head. What needs none is what this merge gives main.
     if without_review and not _needs_no_review(pr, merge, api, repository):
         review_approves(pr, head, api, merge.git())

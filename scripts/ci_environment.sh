@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Bare-runner environment probe. Sources: windows-build.yml at f3b51d3
-# (OpenSSL import-library names/search paths), scripts/ci_e2e.sh (Linux lbug
-# source build and zstd).
+# (OpenSSL import-library names/search paths), scripts/ci_e2e.sh (Linux zstd).
 set -euo pipefail
 
 prepare_windows_openssl() {
@@ -48,18 +47,17 @@ probe_windows_compiler_http() {
 main() {
   : "${CI_OS:?CI_OS is unset}" "${CI_WORK:?CI_WORK is unset}"
   case "$CI_OS" in
-    # lbug built from source against the runner's libstdc++ (see Cargo.toml); zstd-sys
-    # links the system libzstd so its copy does not collide with lbug's. The
-    # ubuntu-latest image (26.04) ships pkg-config and CMake but no libzstd-dev,
-    # so the probe installs the build deps itself: the one exception to the
-    # bare-runner rule (pipeline.yml decision 6). The apt list is the one every
-    # other Linux build path uses (ci.json, ci_e2e.sh, fuzz.yml, release.yml),
-    # kept identical on purpose.
+    # zstd-sys links the system libzstd so its copy does not collide with
+    # lbug's. The ubuntu-latest image (26.04) ships pkg-config but no
+    # libzstd-dev, so the probe installs the build deps itself: the one
+    # exception to the bare-runner rule (pipeline.yml decision 6). The apt list
+    # is the one every other Linux build path uses (ci_unit.sh, ci_e2e.sh,
+    # fuzz.yml, release.yml), kept identical on purpose.
     # source: actions/runner-images images/ubuntu/Ubuntu2604-Readme.md
     linux)
       sudo apt-get update -qq
-      sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config cmake
-      export LBUG_BUILD_FROM_SOURCE=1 ZSTD_SYS_USE_PKG_CONFIG=1
+      sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config
+      export ZSTD_SYS_USE_PKG_CONFIG=1
       ;;
     macos) ;;
     windows)
@@ -75,7 +73,7 @@ main() {
     # Cover the path migration and artifact round-trip before fixing the
     # executable used by the three probes below.
     cargo test --release --locked --test repo_path_identity --test artifact_bootstrap
-    cargo test --release --locked --bin ai-architect-mcp-codebase repo_path_form
+    cargo test --release --locked --lib repo_path_form
   fi
   cargo run --release --locked --bin ai-architect-mcp-codebase -- install --dry-run
   # Issue #449 on every OS of the matrix: the binary just built is started

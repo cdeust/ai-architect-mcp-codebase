@@ -22,8 +22,8 @@ jobs:
     if: >-
       contains(fromJSON('["pull_request", "workflow_run"]'), github.event.workflow_run.event)
       && github.event.workflow_run.conclusion == 'success'
-    # Only the completion engine is callable. It has no PR review job or OAuth
-    # secret. Its jobs narrow these permissions; no caller concurrency.
+    # Only the completion engine is callable, and it never sees the OAuth secret: no
+    # job of it runs a model. Its jobs narrow these permissions; no caller concurrency.
     permissions:
       contents: write
       pull-requests: write

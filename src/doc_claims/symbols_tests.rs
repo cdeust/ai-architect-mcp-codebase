@@ -12,14 +12,6 @@ fn candidate(label: &'static str, visibility: &str, language: &str, trait_name: 
     }
 }
 
-fn unknown_reason(c: &Candidate) -> String {
-    match declared(c) {
-        Declared::Unknown(why) => why,
-        Declared::Pub => panic!("decided pub"),
-        Declared::NotPub(why) => panic!("decided not pub: {why}"),
-    }
-}
-
 #[test]
 fn a_declaration_the_graph_cannot_decide_is_named_not_guessed() {
     let cases = [
@@ -42,7 +34,9 @@ fn a_declaration_the_graph_cannot_decide_is_named_not_guessed() {
         ),
     ];
     for (c, prefix) in cases {
-        let why = unknown_reason(&c);
+        let (ruling, reason) = rule_on_access(&[c]).expect("a row");
+        assert_eq!(ruling, Ruling::AccessUnknown);
+        let why = reason.expect("a reason");
         assert!(
             why.starts_with(prefix),
             "{why:?} does not start with {prefix:?}"
@@ -52,17 +46,12 @@ fn a_declaration_the_graph_cannot_decide_is_named_not_guessed() {
 
 #[test]
 fn bare_pub_is_public_and_a_restriction_or_no_modifier_is_not() {
-    assert!(matches!(
-        declared(&candidate("Struct", "pub", "rust", "")),
-        Declared::Pub
-    ));
+    let ruling = |twins: &[Candidate]| rule_on_access(twins).expect("a row").0;
+    let public = candidate("Struct", "pub", "rust", "");
+    assert_eq!(ruling(std::slice::from_ref(&public)), Ruling::Supported);
     for visibility in ["pub(crate)", "pub(super)", ""] {
-        assert!(
-            matches!(
-                declared(&candidate("Function", visibility, "rust", "")),
-                Declared::NotPub(_)
-            ),
-            "{visibility:?}"
-        );
+        let hidden = candidate("Function", visibility, "rust", "");
+        assert_eq!(ruling(std::slice::from_ref(&hidden)), Ruling::Contradicted);
+        assert_eq!(ruling(&[public.clone(), hidden]), Ruling::TwinsDisagree);
     }
 }

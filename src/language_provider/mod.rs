@@ -184,9 +184,9 @@ static C: CProvider = CProvider;
 static CPP: CppProvider = CppProvider;
 static GO: GoProvider = GoProvider;
 
-/// Resolve a provider for a `language` column value. Unknown / empty / the
-/// kuzu `Null(String)` sentinel fall back to the conservative DefaultProvider
-/// so resolution never aborts on a missing language tag.
+/// Resolve a provider for a `language` column value. Unknown or
+/// empty falls back to the conservative DefaultProvider, so resolution never
+/// aborts on a missing language tag.
 /// source: parser::Language::as_str for the canonical tags.
 pub fn provider_for(language: &str) -> &'static dyn LanguageProvider {
     match language {

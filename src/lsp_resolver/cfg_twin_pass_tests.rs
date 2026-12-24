@@ -10,6 +10,7 @@ use super::*;
 use crate::graph_store::{GraphStore, CFG_ACTIVE, CFG_INACTIVE, NODE_CALL_SITE, NODE_FUNCTION};
 use crate::lsp_client::LspClient;
 use crate::resolver::cfg_verdict::TwinView;
+use crate::test_support::needs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -122,10 +123,7 @@ fn state_of(store: &GraphStore, site: &str) -> Vec<String> {
 
 #[test]
 fn a_definition_in_a_compiled_out_twin_gets_no_row_and_keeps_the_twin_reason() {
-    if !crate::lsp_client::is_command_available("python3") {
-        eprintln!("skipping: python3 not on PATH (fake LSP server fixture needs it)");
-        return;
-    }
+    needs("python3");
     let dir = tempfile::Builder::new()
         .prefix("lsp_cfg_twin_pass")
         .tempdir()
@@ -151,14 +149,13 @@ fn run_scripted_pass(root: &Path, store: &GraphStore, script: &Path, log: &Path)
     let unresolved = collect_unresolved_callsites(store).expect("collect");
     assert_eq!(unresolved.len(), 2, "both sites start open");
     let node_index = build_node_position_index(store).expect("index");
-    let twins = TwinView::load(store);
+    let twins = TwinView::load(store).expect("twins");
     let target_map = crate::indexer::cargo_targets::TargetMap::Unknown {
         detail: "test fixture".into(),
     };
     let plan = PassPlan {
         codebase_path: root,
         language: "rust",
-        deadline: Duration::from_secs(20),
         start: Instant::now(),
         ctx: edges::SiteContext {
             node_index: &node_index,

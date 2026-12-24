@@ -1,0 +1,490 @@
+-- What a claim of a document gets.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.doc_claims.types use
+    Absent, Access, AccessUnknown, Ambiguous, Anchor, BuildDependent, Checked, Claim, Compiled,
+    Conditional, Contradicted, Counted, counts-File as File, counts-Function as Function,
+    counts-Shape as Shape, counts-Total as Total, EitherWay, Existence, Exists, FileGated,
+    FileUnknown, FileUnread, Gated, GraphTooOld, KindSilent, KindUnknown, LanguageUnread,
+    MoreMayExist, Name, Nested, NoLine, NotAtLine, NoText, NotFound, NotRust, OfTrait, One,
+    Private, Public, Restricted, Ruling, SourceDisagrees, SourceUnread, Subject, Supported,
+    TargetNotRun, TextElsewhere, Trace, TwinsDisagree, Undecided, Unestablished, Unnamed,
+    visibility-Declaration as Declaration, visibility-Declarations as Declarations, WordUnknown
+from Rattle.row_rules.specs use each, is_over
+from native.Bool use ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub any : List Bool → Bool
+any [] = false
+any (it ∷ later) = cond it true (any later)
+
+-- Fewer than what is there is wrong only for a claim of an exact number.
+abbrev pub exactly : (at_least below : Bool) → Bool
+exactly at_least below = cond at_least false below
+
+abbrev pub open_count : Total → Ruling
+open_count it = cond it.above_declared MoreMayExist BuildDependent
+
+-- A claim is checked if its text is where it says. The first thing that is missing is what the
+-- answer names.
+abbrev pub anchor : Claim → Anchor
+anchor it =
+    cond it.file_read
+      (cond it.text_given
+        (cond it.line_in_file
+          (cond it.text_at_line (cond it.kind_known Checked KindUnknown) TextElsewhere)
+          NoLine)
+        NoText)
+      FileUnread
+
+-- A claim is about one thing.
+abbrev pub subject : Name → Subject
+subject it = cond it.given (cond it.several_match Ambiguous (cond it.some_match One Absent)) Unnamed
+
+-- An absence contradicts nothing.
+abbrev pub existence : Trace → Existence
+existence it = cond it.in_graph Exists (cond it.in_repository Exists (cond it.undecidable Undecided NotFound))
+
+-- Only a declaration that says so is public or not.
+abbrev pub access : Declaration → Access
+access it =
+    cond it.kind_has_access
+      (cond it.language_read
+        (cond it.bare_pub Public
+          (cond it.restricted_pub Restricted
+            (cond it.no_word
+              (cond it.method (cond it.of_trait OfTrait EitherWay) Private)
+              WordUnknown)))
+        LanguageUnread)
+      KindSilent
+
+-- That an item is public is true or false only if all of its declarations agree.
+abbrev pub is_public : Declarations → Ruling
+is_public it =
+    cond it.some_unknown AccessUnknown
+      (cond it.some_public
+        (cond it.some_not_public TwinsDisagree Supported)
+        (cond it.some_not_public Contradicted AccessUnknown))
+
+-- What a file declares is counted only if nothing is left open about its build.
+abbrev pub file : File → Compiled
+file it =
+    cond it.rust_source
+      (cond it.columns_recorded
+        (cond it.in_graph
+          (cond it.target_run
+            (cond it.gated FileGated (cond it.source_read Counted SourceUnread))
+            TargetNotRun)
+          FileUnknown)
+        GraphTooOld)
+      NotRust
+
+-- A test or a proof is counted only if every build of the harness runs it.
+abbrev pub function : Function → Compiled
+function it = cond it.at_line (cond it.nested Nested (cond it.conditional Conditional (cond it.gated Gated Counted))) NotAtLine
+
+-- The graph can lack a test, so that there may be more than are declared. Only what surely runs
+-- can contradict.
+abbrev pub count : Total → Ruling
+count it =
+    cond it.at_least
+      (cond it.above_surely_run (open_count it) Supported)
+      (cond it.below_surely_run Contradicted
+        (cond (any [ it.above_surely_run, it.below_declared, it.above_declared ])
+          (open_count it)
+          Supported))
+
+-- Every variant is in the declaration, so that a claim outside of what builds can have is false.
+abbrev pub variants : Shape → Ruling
+variants it =
+    cond it.language_read
+      (cond it.source_agrees
+        (cond (any [ it.above_declared, exactly it.at_least it.below_in_every_build ])
+          Contradicted
+          (cond (any [ it.above_in_every_build, exactly it.at_least it.below_declared ])
+            BuildDependent
+            Supported))
+        SourceDisagrees)
+      (cond (any [ it.above_declared, exactly it.at_least it.below_declared ])
+        Unestablished
+        Supported)
+
+-- ---- Counts
+
+pub record Claimed : Type 0 where
+  pub at_least : Bool
+  pub number : ℕ
+
+-- The claim is true if there are `there`.
+abbrev pub IsTrueOf : Claimed → (there : ℕ) → Type 0
+IsTrueOf claimed there =
+    elim claimed.at_least [ true ↦ claimed.number ≤ there | false ↦ claimed.number ≡ there ]
+
+abbrev pub total : Claimed → (surely_run declared : ℕ) → Total
+total claimed surely_run declared = record {
+  at_least = claimed.at_least;
+  below_surely_run = ltb claimed.number surely_run;
+  above_surely_run = ltb surely_run claimed.number;
+  below_declared = ltb claimed.number declared;
+  above_declared = ltb declared claimed.number;
+}
+
+abbrev pub shape : Claimed → (in_every_build declared : ℕ) → Shape
+shape claimed in_every_build declared = record {
+  language_read = true;
+  source_agrees = true;
+  at_least = claimed.at_least;
+  below_in_every_build = ltb claimed.number in_every_build;
+  above_in_every_build = ltb in_every_build claimed.number;
+  below_declared = ltb claimed.number declared;
+  above_declared = ltb declared claimed.number;
+}
+
+-- ---- Visibility
+
+abbrev pub says_public : Declaration → Bool
+says_public it = elim (access it) [
+    Public ↦ true
+  | Restricted ↦ false
+  | Private ↦ false
+  | KindSilent ↦ false
+  | LanguageUnread ↦ false
+  | OfTrait ↦ false
+  | EitherWay ↦ false
+  | WordUnknown ↦ false
+  ]
+
+abbrev pub says_not_public : Declaration → Bool
+says_not_public it = elim (access it) [
+    Public ↦ false
+  | Restricted ↦ true
+  | Private ↦ true
+  | KindSilent ↦ false
+  | LanguageUnread ↦ false
+  | OfTrait ↦ false
+  | EitherWay ↦ false
+  | WordUnknown ↦ false
+  ]
+
+abbrev pub says_nothing : Declaration → Bool
+says_nothing it = cond (says_public it) false (cond (says_not_public it) false true)
+
+abbrev pub declarations : List Declaration → Declarations
+declarations twins = record {
+  some_public = is_over 0 (each says_public twins);
+  some_not_public = is_over 0 (each says_not_public twins);
+  some_unknown = is_over 0 (each says_nothing twins);
+}
+
+-- ---- Claims
+
+-- A claim, and what the rule of its kind would say of it.
+pub record Read : Type 0 where
+  pub claim : Claim
+  pub ruling : Ruling
+
+abbrev pub is_checked : Anchor → Bool
+is_checked it = elim it [
+    Checked ↦ true
+  | FileUnread ↦ false
+  | NoText ↦ false
+  | NoLine ↦ false
+  | TextElsewhere ↦ false
+  | KindUnknown ↦ false
+  ]
+
+abbrev pub is_against : Ruling → Bool
+is_against it = elim it [
+    Contradicted ↦ true
+  | Supported ↦ false
+  | MoreMayExist ↦ false
+  | BuildDependent ↦ false
+  | Unestablished ↦ false
+  | SourceDisagrees ↦ false
+  | TwinsDisagree ↦ false
+  | AccessUnknown ↦ false
+  ]
+
+abbrev pub contradicts : Read → Bool
+contradicts it = cond (is_checked (anchor it.claim)) (is_against it.ruling) false
+
+-- ---- The table
+
+abbrev pub anchor_name : Anchor → List ℕ
+anchor_name Checked = ascii "checked"
+anchor_name FileUnread = ascii "file_unread"
+anchor_name NoText = ascii "no_text"
+anchor_name NoLine = ascii "no_line"
+anchor_name TextElsewhere = ascii "text_elsewhere"
+anchor_name KindUnknown = ascii "kind_unknown"
+
+abbrev pub subject_name : Subject → List ℕ
+subject_name Unnamed = ascii "unnamed"
+subject_name Absent = ascii "absent"
+subject_name One = ascii "one"
+subject_name Ambiguous = ascii "ambiguous"
+
+abbrev pub existence_name : Existence → List ℕ
+existence_name Exists = ascii "exists"
+existence_name NotFound = ascii "not_found"
+existence_name Undecided = ascii "undecided"
+
+abbrev pub access_name : Access → List ℕ
+access_name Public = ascii "public"
+access_name Restricted = ascii "restricted"
+access_name Private = ascii "private"
+access_name KindSilent = ascii "kind_silent"
+access_name LanguageUnread = ascii "language_unread"
+access_name OfTrait = ascii "of_trait"
+access_name EitherWay = ascii "either_way"
+access_name WordUnknown = ascii "word_unknown"
+
+abbrev pub ruling_name : Ruling → List ℕ
+ruling_name Supported = ascii "supported"
+ruling_name Contradicted = ascii "contradicted"
+ruling_name MoreMayExist = ascii "more_may_exist"
+ruling_name BuildDependent = ascii "build_dependent"
+ruling_name Unestablished = ascii "unestablished"
+ruling_name SourceDisagrees = ascii "source_disagrees"
+ruling_name TwinsDisagree = ascii "twins_disagree"
+ruling_name AccessUnknown = ascii "access_unknown"
+
+abbrev pub compiled_name : Compiled → List ℕ
+compiled_name Counted = ascii "counted"
+compiled_name NotRust = ascii "not_rust"
+compiled_name GraphTooOld = ascii "graph_too_old"
+compiled_name FileUnknown = ascii "file_unknown"
+compiled_name TargetNotRun = ascii "target_not_run"
+compiled_name FileGated = ascii "file_gated"
+compiled_name SourceUnread = ascii "source_unread"
+compiled_name NotAtLine = ascii "not_at_line"
+compiled_name Nested = ascii "nested"
+compiled_name Conditional = ascii "conditional"
+compiled_name Gated = ascii "gated"
+
+abbrev pub anchor_cells : Claim → List Bool
+anchor_cells it = [ it.file_read, it.text_given, it.line_in_file, it.text_at_line, it.kind_known ]
+
+abbrev pub anchor_of : (cells : List Bool) → Claim
+anchor_of cells = record {
+  file_read = get_or cells 0 false;
+  text_given = get_or cells 1 false;
+  line_in_file = get_or cells 2 false;
+  text_at_line = get_or cells 3 false;
+  kind_known = get_or cells 4 false;
+}
+
+abbrev pub anchor_answer : (cells : List Bool) → List ℕ
+anchor_answer cells = anchor_name (anchor (anchor_of cells))
+
+abbrev pub anchor_section : Section
+anchor_section = record {
+  name = ascii "anchor\t";
+  title = ascii "file_read\ttext_given\tline_in_file\ttext_at_line\tkind_known\tanchor";
+  columns = 5;
+  answer = anchor_answer;
+}
+
+abbrev pub subject_cells : Name → List Bool
+subject_cells it = [ it.given, it.some_match, it.several_match ]
+
+abbrev pub subject_of : (cells : List Bool) → Name
+subject_of cells = record {
+  given = get_or cells 0 false;
+  some_match = get_or cells 1 false;
+  several_match = get_or cells 2 false;
+}
+
+abbrev pub subject_answer : (cells : List Bool) → List ℕ
+subject_answer cells = subject_name (subject (subject_of cells))
+
+abbrev pub subject_section : Section
+subject_section = record {
+  name = ascii "subject\t";
+  title = ascii "given\tsome_match\tseveral_match\tsubject";
+  columns = 3;
+  answer = subject_answer;
+}
+
+abbrev pub existence_cells : Trace → List Bool
+existence_cells it = [ it.in_graph, it.in_repository, it.undecidable ]
+
+abbrev pub existence_of : (cells : List Bool) → Trace
+existence_of cells = record {
+  in_graph = get_or cells 0 false;
+  in_repository = get_or cells 1 false;
+  undecidable = get_or cells 2 false;
+}
+
+abbrev pub existence_answer : (cells : List Bool) → List ℕ
+existence_answer cells = existence_name (existence (existence_of cells))
+
+abbrev pub existence_section : Section
+existence_section = record {
+  name = ascii "existence\t";
+  title = ascii "in_graph\tin_repository\tundecidable\texistence";
+  columns = 3;
+  answer = existence_answer;
+}
+
+abbrev pub access_cells : Declaration → List Bool
+access_cells it =
+    [ it.kind_has_access, it.language_read, it.bare_pub, it.restricted_pub, it.no_word,
+      it.method, it.of_trait ]
+
+abbrev pub access_of : (cells : List Bool) → Declaration
+access_of cells = record {
+  kind_has_access = get_or cells 0 false;
+  language_read = get_or cells 1 false;
+  bare_pub = get_or cells 2 false;
+  restricted_pub = get_or cells 3 false;
+  no_word = get_or cells 4 false;
+  method = get_or cells 5 false;
+  of_trait = get_or cells 6 false;
+}
+
+abbrev pub access_answer : (cells : List Bool) → List ℕ
+access_answer cells = access_name (access (access_of cells))
+
+abbrev pub access_section : Section
+access_section = record {
+  name = ascii "access\t";
+  title =
+    ascii "kind_has_access\tlanguage_read\tbare_pub\trestricted_pub\tno_word\tmethod\tof_trait\taccess";
+  columns = 7;
+  answer = access_answer;
+}
+
+abbrev pub is_public_cells : Declarations → List Bool
+is_public_cells it = [ it.some_public, it.some_not_public, it.some_unknown ]
+
+abbrev pub is_public_of : (cells : List Bool) → Declarations
+is_public_of cells = record {
+  some_public = get_or cells 0 false;
+  some_not_public = get_or cells 1 false;
+  some_unknown = get_or cells 2 false;
+}
+
+abbrev pub is_public_answer : (cells : List Bool) → List ℕ
+is_public_answer cells = ruling_name (is_public (is_public_of cells))
+
+abbrev pub is_public_section : Section
+is_public_section = record {
+  name = ascii "is_public\t";
+  title = ascii "some_public\tsome_not_public\tsome_unknown\truling";
+  columns = 3;
+  answer = is_public_answer;
+}
+
+abbrev pub file_cells : File → List Bool
+file_cells it =
+    [ it.rust_source, it.columns_recorded, it.in_graph, it.target_run, it.gated, it.source_read
+      ]
+
+abbrev pub file_of : (cells : List Bool) → File
+file_of cells = record {
+  rust_source = get_or cells 0 false;
+  columns_recorded = get_or cells 1 false;
+  in_graph = get_or cells 2 false;
+  target_run = get_or cells 3 false;
+  gated = get_or cells 4 false;
+  source_read = get_or cells 5 false;
+}
+
+abbrev pub file_answer : (cells : List Bool) → List ℕ
+file_answer cells = compiled_name (file (file_of cells))
+
+abbrev pub file_section : Section
+file_section = record {
+  name = ascii "file\t";
+  title = ascii "rust_source\tcolumns_recorded\tin_graph\ttarget_run\tgated\tsource_read\tcompiled";
+  columns = 6;
+  answer = file_answer;
+}
+
+abbrev pub function_cells : Function → List Bool
+function_cells it = [ it.at_line, it.nested, it.conditional, it.gated ]
+
+abbrev pub function_of : (cells : List Bool) → Function
+function_of cells = record {
+  at_line = get_or cells 0 false;
+  nested = get_or cells 1 false;
+  conditional = get_or cells 2 false;
+  gated = get_or cells 3 false;
+}
+
+abbrev pub function_answer : (cells : List Bool) → List ℕ
+function_answer cells = compiled_name (function (function_of cells))
+
+abbrev pub function_section : Section
+function_section = record {
+  name = ascii "function\t";
+  title = ascii "at_line\tnested\tconditional\tgated\tcompiled";
+  columns = 4;
+  answer = function_answer;
+}
+
+abbrev pub count_cells : Total → List Bool
+count_cells it =
+    [ it.at_least, it.below_surely_run, it.above_surely_run, it.below_declared,
+      it.above_declared ]
+
+abbrev pub count_of : (cells : List Bool) → Total
+count_of cells = record {
+  at_least = get_or cells 0 false;
+  below_surely_run = get_or cells 1 false;
+  above_surely_run = get_or cells 2 false;
+  below_declared = get_or cells 3 false;
+  above_declared = get_or cells 4 false;
+}
+
+abbrev pub count_answer : (cells : List Bool) → List ℕ
+count_answer cells = ruling_name (count (count_of cells))
+
+abbrev pub count_section : Section
+count_section = record {
+  name = ascii "count\t";
+  title =
+    ascii "at_least\tbelow_surely_run\tabove_surely_run\tbelow_declared\tabove_declared\truling";
+  columns = 5;
+  answer = count_answer;
+}
+
+abbrev pub variants_cells : Shape → List Bool
+variants_cells it =
+    [ it.language_read, it.source_agrees, it.at_least, it.below_in_every_build,
+      it.above_in_every_build, it.below_declared, it.above_declared ]
+
+abbrev pub variants_of : (cells : List Bool) → Shape
+variants_of cells = record {
+  language_read = get_or cells 0 false;
+  source_agrees = get_or cells 1 false;
+  at_least = get_or cells 2 false;
+  below_in_every_build = get_or cells 3 false;
+  above_in_every_build = get_or cells 4 false;
+  below_declared = get_or cells 5 false;
+  above_declared = get_or cells 6 false;
+}
+
+abbrev pub variants_answer : (cells : List Bool) → List ℕ
+variants_answer cells = ruling_name (variants (variants_of cells))
+
+abbrev pub variants_section : Section
+variants_section = record {
+  name = ascii "variants\t";
+  title =
+    ascii "language_read\tsource_agrees\tat_least\tbelow_in_every_build\tabove_in_every_build\tbelow_declared\tabove_declared\truling";
+  columns = 7;
+  answer = variants_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ anchor_section, subject_section, existence_section, access_section, is_public_section,
+        file_section, function_section, count_section, variants_section ]

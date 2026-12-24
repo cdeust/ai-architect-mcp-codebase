@@ -12,6 +12,7 @@ pub fn admission_name(it: Admission) -> &'static str
     match it {
         Admission::Review => "review",
         Admission::NoPull => "no pull request",
+        Admission::Unread => "merges unread",
         Admission::Spent => "budget spent",
         Admission::Reviewed => "head reviewed",
     }

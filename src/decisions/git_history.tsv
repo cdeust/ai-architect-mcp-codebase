@@ -1,0 +1,50 @@
+run	may_continue	is_there	is_an_ancestor	answer
+run	0	0	0	full
+run	0	0	1	full
+run	0	1	0	full
+run	0	1	1	full
+run	1	0	0	full
+run	1	0	1	full
+run	1	1	0	full
+run	1	1	1	incremental
+commit	has_a_file	has_too_many	answer
+commit	0	0	outside
+commit	0	1	outside
+commit	1	0	coupling
+commit	1	1	sweep
+pair	is_frequent	is_strong	both_are_held	answer
+pair	0	0	0	untied
+pair	0	0	1	untied
+pair	0	1	0	untied
+pair	0	1	1	untied
+pair	1	0	0	untied
+pair	1	0	1	untied
+pair	1	1	0	untied
+pair	1	1	1	tied
+parent	child_is_new	parent_is_new	child_was_held	parent_was_held	answer
+parent	0	0	0	0	untied
+parent	0	0	0	1	untied
+parent	0	0	1	0	untied
+parent	0	0	1	1	untied
+parent	0	1	0	0	untied
+parent	0	1	0	1	untied
+parent	0	1	1	0	tied
+parent	0	1	1	1	untied
+parent	1	0	0	0	untied
+parent	1	0	0	1	tied
+parent	1	0	1	0	untied
+parent	1	0	1	1	untied
+parent	1	1	0	0	tied
+parent	1	1	0	1	tied
+parent	1	1	1	0	tied
+parent	1	1	1	1	untied
+file	is_new	is_deleted	answer
+file	0	0	modified
+file	0	1	deleted
+file	1	0	added
+file	1	1	added
+symbol	of_a_modified_file	has_a_changed_line	answer
+symbol	0	0	whole
+symbol	0	1	whole
+symbol	1	0	untouched
+symbol	1	1	lines

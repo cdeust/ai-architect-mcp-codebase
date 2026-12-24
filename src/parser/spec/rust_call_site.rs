@@ -13,6 +13,7 @@ use tree_sitter::Node;
 
 use super::conventions::CallEntry;
 use super::rust::RustConventions;
+use super::rust_file::RustFile;
 
 /// The end of a call's span and the receiver hint derived for it, grouped so
 /// `with_hint_origin` stays within the four-parameter cap.
@@ -38,7 +39,7 @@ impl RustConventions {
         callee: &str,
         span_node: Node,
         caller_qn: &str,
-        source: &str,
+        source: &RustFile,
     ) -> CallEntry {
         let derived = super::rust_receiver::receiver_hint_with_origin(source, span_node);
         Self::with_hint_origin(

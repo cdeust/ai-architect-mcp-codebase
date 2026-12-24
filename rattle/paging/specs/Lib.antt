@@ -1,0 +1,131 @@
+-- What a page of an answer holds, and whether another one follows.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.paging.types use
+    End, Entry, Kept, Last, Later, Missing, More, OtherGraph, Placed, Prepare, Request, Rest, Room,
+    Source
+from Prim.Native.Nat use suc, zero, ◌+◌
+from native.Bool use leb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+abbrev pub entry : Entry → Room
+entry it = cond it.is_first Placed (cond it.fits Placed Later)
+
+abbrev pub end : Rest → End
+end it = cond it.some_left More (cond it.engine_stopped More Last)
+
+abbrev pub source : Request → Source
+source it = cond it.begins Prepare (cond it.some_kept (cond it.of_this_graph Kept OtherGraph) Missing)
+
+-- ---- The pages of a list, of any length
+
+abbrev pub is_placed : Room → Bool
+is_placed it = elim it [ Placed ↦ true | Later ↦ false ]
+
+-- What is on the page, and what is left.
+pub record Cut (A : Type 0) : Type 0 where
+  pub page : List A
+  pub left : List A
+
+-- The page has `used` of its `room`, and `size` says what an entry takes.
+abbrev pub cut : {A : Type 0} (size : A → ℕ) (room : ℕ) (is_first : Bool) (used : ℕ) → List A → Cut A
+cut size room is_first used [] = record { page = []; left = []; }
+cut size room is_first used (it ∷ later) =
+    cond (is_placed (entry (record { is_first = is_first; fits = leb (used + size it) room; })))
+      (record {
+        page = it ∷ (cut size room false (used + size it) later).page;
+        left = (cut size room false (used + size it) later).left;
+      })
+      (record { page = []; left = it ∷ later; })
+
+-- What the caller has after so many pages, when it asks for the next one as long as something is left.
+abbrev pub pages : {A : Type 0} (size : A → ℕ) (room : ℕ) (number : ℕ) → List A → List A
+pages size room zero rows = []
+pages size room (suc number) rows =
+    (cut size room true 0 rows).page ++ pages size room number (cut size room true 0 rows).left
+
+-- ---- The table
+
+abbrev pub room_name : Room → List ℕ
+room_name Placed = ascii "placed"
+room_name Later = ascii "later"
+
+abbrev pub end_name : End → List ℕ
+end_name More = ascii "more"
+end_name Last = ascii "last"
+
+abbrev pub source_name : Source → List ℕ
+source_name Prepare = ascii "prepare"
+source_name Kept = ascii "kept"
+source_name Missing = ascii "missing"
+source_name OtherGraph = ascii "other_graph"
+
+abbrev pub entry_cells : Entry → List Bool
+entry_cells it = [ it.is_first, it.fits ]
+
+abbrev pub entry_of : (cells : List Bool) → Entry
+entry_of cells = record {
+  is_first = get_or cells 0 false;
+  fits = get_or cells 1 false;
+}
+
+abbrev pub entry_answer : (cells : List Bool) → List ℕ
+entry_answer cells = room_name (entry (entry_of cells))
+
+abbrev pub entry_section : Section
+entry_section = record {
+  name = ascii "entry\t";
+  title = ascii "is_first\tfits\tanswer";
+  columns = 2;
+  answer = entry_answer;
+}
+
+abbrev pub end_cells : Rest → List Bool
+end_cells it = [ it.some_left, it.engine_stopped ]
+
+abbrev pub end_of : (cells : List Bool) → Rest
+end_of cells = record {
+  some_left = get_or cells 0 false;
+  engine_stopped = get_or cells 1 false;
+}
+
+abbrev pub end_answer : (cells : List Bool) → List ℕ
+end_answer cells = end_name (end (end_of cells))
+
+abbrev pub end_section : Section
+end_section = record {
+  name = ascii "end\t";
+  title = ascii "some_left\tengine_stopped\tanswer";
+  columns = 2;
+  answer = end_answer;
+}
+
+abbrev pub source_cells : Request → List Bool
+source_cells it = [ it.begins, it.some_kept, it.of_this_graph ]
+
+abbrev pub source_of : (cells : List Bool) → Request
+source_of cells = record {
+  begins = get_or cells 0 false;
+  some_kept = get_or cells 1 false;
+  of_this_graph = get_or cells 2 false;
+}
+
+abbrev pub source_answer : (cells : List Bool) → List ℕ
+source_answer cells = source_name (source (source_of cells))
+
+abbrev pub source_section : Section
+source_section = record {
+  name = ascii "source\t";
+  title = ascii "begins\tsome_kept\tof_this_graph\tanswer";
+  columns = 3;
+  answer = source_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ entry_section, end_section, source_section ]

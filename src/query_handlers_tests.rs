@@ -1,5 +1,6 @@
 use super::*;
-use crate::{handle_tool_call, tool_profile, tools_list, ToolProfile};
+use crate::server::{handle_tool_call, tools_list};
+use crate::tool_profile::{self, ToolProfile};
 
 #[test]
 fn limit_injection_appends_when_absent() {

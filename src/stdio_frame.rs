@@ -6,8 +6,9 @@
 use serde_json::Value;
 use std::io::{self, BufRead};
 
-/// Hard ceiling for a single newline-delimited JSON-RPC frame on stdio (32 MiB).
-pub(crate) const MAX_RPC_FRAME_BYTES: usize = 32 * 1024 * 1024;
+/// Hard ceiling for a single newline-delimited JSON-RPC frame on stdio (32 MiB): a frame is buffered whole, and a
+/// peer that never ends its line must not take the memory. A longer one is answered with a named error.
+pub(crate) const MAX_RPC_FRAME_BYTES: usize = crate::input_document::MAX_BYTES as usize;
 
 #[derive(Debug)]
 pub(crate) struct RpcRequest {

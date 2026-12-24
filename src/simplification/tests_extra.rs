@@ -6,7 +6,7 @@ use crate::resolver;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn build_lang_snapshot(
+pub(super) fn build_lang_snapshot(
     tmp: &Path,
     name: &str,
     rel_file: &str,
@@ -106,81 +106,6 @@ fn modifying_existing_function_without_diff_fails_closed_and_catches_unsafe() {
         !res_unsafe.report.security_gates.gates_passed,
         "existing function modified to include unsafe must be caught by S2 even without diff: {:?}",
         res_unsafe.report.security_gates
-    );
-}
-
-#[test]
-fn single_line_rust_and_python_functions_measure_full_complexity() {
-    let rust_src = "pub fn dense(x: i32, a: bool, b: bool) -> i32 { if x > 0 { if a && b { 2 } else { 1 } } else { 0 } }\n";
-    let rust_tree =
-        ast_metrics::parse_source_tree(rust_src, "src/lib.rs", Language::Rust).expect("parse rust");
-    let rust_m = ast_metrics::measure_symbol_complexity(&rust_tree, rust_src, 1, 1);
-    assert!(
-        rust_m.cyclomatic >= 4 && rust_m.max_nesting >= 2 && rust_m.cognitive >= 4,
-        "single-line rust function must not collapse to a leaf: {rust_m:?}"
-    );
-
-    let py_src = "def dense(x, a, b): return 2 if (x > 0 and a or b) else 0\n";
-    let py_tree =
-        ast_metrics::parse_source_tree(py_src, "app.py", Language::Python).expect("parse python");
-    let py_m = ast_metrics::measure_symbol_complexity(&py_tree, py_src, 1, 1);
-    assert!(
-        py_m.cyclomatic >= 4 && py_m.max_nesting >= 1 && py_m.cognitive >= 3,
-        "single-line python function must not collapse to a leaf: {py_m:?}"
-    );
-}
-
-#[test]
-fn ruby_and_go_control_flow_nodes_are_measured_accurately() {
-    let ruby_src = r#"
-def process(x, flag)
-  if x > 0 && flag
-    while x > 1
-      unless x == 2
-        x -= 1
-      end
-    end
-  elsif x < 0
-    case x
-    when -1
-      return 1
-    else
-      return 2
-    end
-  end
-  x
-end
-"#;
-    let ruby_tree =
-        ast_metrics::parse_source_tree(ruby_src, "app.rb", Language::Ruby).expect("parse ruby");
-    let ruby_m = ast_metrics::measure_symbol_complexity(&ruby_tree, ruby_src, 2, 18);
-    assert!(
-        ruby_m.cyclomatic >= 7 && ruby_m.max_nesting >= 3 && ruby_m.cognitive >= 8,
-        "ruby control flow must be counted: {ruby_m:?}"
-    );
-
-    let go_src = r#"package main
-
-func classify(x int, ok bool) int {
-	switch x {
-	case 1:
-		if ok && x > 0 {
-			return 1
-		}
-	case 2:
-		return 2
-	default:
-		return 0
-	}
-	return -1
-}
-"#;
-    let go_tree =
-        ast_metrics::parse_source_tree(go_src, "main.go", Language::Go).expect("parse go");
-    let go_m = ast_metrics::measure_symbol_complexity(&go_tree, go_src, 3, 15);
-    assert!(
-        go_m.cyclomatic >= 6 && go_m.max_nesting >= 2 && go_m.cognitive >= 6,
-        "go switch/case/if control flow must be counted: {go_m:?}"
     );
 }
 

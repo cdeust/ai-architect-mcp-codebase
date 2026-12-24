@@ -21,11 +21,11 @@ GITHUB = played.FakeGitHub
 
 
 class Refused(played.Resolved):
-    def refused(self, reason, **methods):
-        """The run ends red: it is not a merge that waits."""
+    def refused(self, reason, held=False, **methods):
+        """The run ends red: it is not a merge that waits. With `held` it is one."""
         with mock.patch.multiple(GITHUB, **methods), self.assertRaises(PostMergeError) as caught:
             self.resolve(Commits(brings=played.brought(CODE)))
-        self.assertNotIsInstance(caught.exception, Held)
+        self.assertEqual(isinstance(caught.exception, Held), held)
         self.assertIn(reason, str(caught.exception))
 
 
@@ -90,7 +90,7 @@ class WhatTheEventDoesNotSayTests(Refused):
         for title in ("Do Not Merge: x", "feat: x (do not merge)"):
             with self.subTest(title):
                 asked = answering("/pulls/7", {"title": title})
-                self.refused("PR title holds merge", request=asked, merge=never)
+                self.refused("the title of this pull request says so", held=True, request=asked, merge=never)
 
 
 class AfterTheMergeTests(unittest.TestCase):

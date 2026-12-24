@@ -24,19 +24,13 @@ use crate::wiki::{self, Page, PageKind, Symbol};
 pub use schema::{
     BriefArchitecture, BriefCochange, BriefCommunity, BriefCoverageGap, BriefEdgeCounts,
     BriefEpistemicGaps, BriefFence, BriefFocus, BriefGodNode, BriefInventory, BriefLocation,
-    BriefProcess, BriefProvenance, BriefSymbolHit, BriefSymbolRef, BriefUnresolvedSite,
-    BriefWarning, CodebaseBrief, BRIEF_SCHEMA_VERSION, DEFAULT_MAX_BYTES, MAX_MAX_BYTES,
-    MIN_MAX_BYTES,
+    BriefProcess, BriefProvenance, BriefSymbolHit, BriefSymbolRef, BriefTerm, BriefUnresolvedSite,
+    BriefWarning, CodebaseBrief, BRIEF_SCHEMA_VERSION, DEFAULT_MAX_BYTES,
 };
 
-const MAX_COMMUNITIES_INITIAL: usize = 24;
-const MAX_PROCESSES_INITIAL: usize = 24;
-const MAX_GOD_NODES_INITIAL: usize = 16;
-const MAX_TOP_SYMBOLS_PER_PAGE: usize = 8;
-const MAX_SOURCE_FILES_PER_PAGE: usize = 12;
-const MAX_UNRESOLVED_SAMPLES: usize = 32;
-const MAX_PARSE_INCOMPLETE_SAMPLES: usize = 32;
-const MAX_COCHANGE_PARTNERS: usize = 24;
+/// How many of its symbols, files and neighbours a community, a process or a god node shows. A display sample:
+/// each has its total beside it, and `export_wiki_skeleton` writes every page whole.
+const PAGE_SAMPLE: usize = 8;
 
 /// Options controlling brief construction.
 #[derive(Debug, Clone)]
@@ -49,7 +43,8 @@ pub struct BuildOptions<'a> {
     /// Graph directory path, used solely to locate optional read-only siblings
     /// (`meta.json`, `search_index`).
     pub graph_path: Option<&'a Path>,
-    /// Hard UTF-8 byte ceiling for the canonical JSON representation of `brief`.
+    /// Hard UTF-8 byte ceiling for the canonical JSON representation of `brief`:
+    /// the only bound of its lists. One that cannot hold the counts is an error.
     pub max_bytes: usize,
 }
 
@@ -68,7 +63,7 @@ pub fn build(
     coverage: &CoverageReport,
     opts: &BuildOptions<'_>,
 ) -> Result<BuiltBrief, String> {
-    let budget_bytes = opts.max_bytes.clamp(MIN_MAX_BYTES, MAX_MAX_BYTES);
+    let budget_bytes = opts.max_bytes;
     let commit_sha = opts.commit_sha.clone().or_else(|| {
         opts.graph_path
             .and_then(Path::parent)
@@ -79,7 +74,8 @@ pub fn build(
     let wiki_export = wiki::export(store, coverage)?;
     let architecture = build_architecture(&wiki_export);
     let (focus, search_backend) = build_focus(store, opts.intent, opts.graph_path)?;
-    let epistemic_gaps = build_epistemic_gaps(store, coverage, &inventory, &architecture)?;
+    let mut epistemic_gaps = build_epistemic_gaps(coverage, &inventory, &architecture);
+    epistemic_gaps.unresolved_samples = queries::collect_unresolved_samples(store, budget_bytes)?;
 
     let mut brief = CodebaseBrief {
         schema_version: BRIEF_SCHEMA_VERSION.to_string(),
@@ -136,9 +132,6 @@ fn build_architecture(export: &wiki::Export) -> BriefArchitecture {
     let communities_total = communities.len();
     let processes_total = processes.len();
     let god_nodes_total = god_nodes.len();
-    communities.truncate(MAX_COMMUNITIES_INITIAL);
-    processes.truncate(MAX_PROCESSES_INITIAL);
-    god_nodes.truncate(MAX_GOD_NODES_INITIAL);
 
     BriefArchitecture {
         communities_total,
@@ -160,19 +153,11 @@ fn community_from_page(page: &Page) -> BriefCommunity {
         id: page.id.clone(),
         title: page.title.clone(),
         member_count: page.members.len(),
-        source_files: page
-            .source_files()
-            .iter()
-            .take(MAX_SOURCE_FILES_PER_PAGE)
-            .cloned()
-            .collect(),
-        top_symbols: page
-            .members
-            .iter()
-            .take(MAX_TOP_SYMBOLS_PER_PAGE)
-            .map(symbol_ref)
-            .collect(),
-        cross_community_edges: page.cross_community_edges.clone(),
+        source_files_total: page.source_files().len(),
+        source_files: sample(page.source_files(), String::clone),
+        top_symbols: sample(&page.members, symbol_ref),
+        cross_community_total: page.cross_community_edges.len(),
+        cross_community_edges: strongest(&page.cross_community_edges),
     }
 }
 
@@ -181,19 +166,22 @@ fn process_from_page(page: &Page) -> BriefProcess {
         id: page.id.clone(),
         title: page.title.clone(),
         member_count: page.members.len(),
-        source_files: page
-            .source_files()
-            .iter()
-            .take(MAX_SOURCE_FILES_PER_PAGE)
-            .cloned()
-            .collect(),
-        top_symbols: page
-            .members
-            .iter()
-            .take(MAX_TOP_SYMBOLS_PER_PAGE)
-            .map(symbol_ref)
-            .collect(),
+        source_files_total: page.source_files().len(),
+        source_files: sample(page.source_files(), String::clone),
+        top_symbols: sample(&page.members, symbol_ref),
     }
+}
+
+fn sample<T, U>(items: &[T], show: impl Fn(&T) -> U) -> Vec<U> {
+    items.iter().take(PAGE_SAMPLE).map(show).collect()
+}
+
+/// The communities that share the most edges with the page.
+fn strongest(edges: &BTreeMap<String, u64>) -> BTreeMap<String, u64> {
+    let mut edges: Vec<(&String, &u64)> = edges.iter().collect();
+    edges.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    let edges = edges.into_iter().take(PAGE_SAMPLE);
+    edges.map(|(id, count)| (id.clone(), *count)).collect()
 }
 
 fn god_node_from_page(page: &Page) -> Option<BriefGodNode> {
@@ -207,7 +195,8 @@ fn god_node_from_page(page: &Page) -> Option<BriefGodNode> {
             line: sym.location.line(),
         },
         incident_edge_count: page.edges.len(),
-        cross_community_edges: page.cross_community_edges.clone(),
+        cross_community_total: page.cross_community_edges.len(),
+        cross_community_edges: strongest(&page.cross_community_edges),
     })
 }
 
@@ -240,31 +229,24 @@ fn build_focus(
     };
 
     let outcome = matching::match_text(store, "", text, search_index_dir.as_deref())?;
-    Ok((focus_from_matches(store, &outcome), backend))
+    Ok((focus_from_matches(store, &outcome)?, backend))
 }
 
-fn focus_from_matches(store: &GraphStore, outcome: &matching::MatchOutcome) -> BriefFocus {
-    let targets: Vec<(String, String)> = outcome
-        .matched
-        .iter()
-        .chain(outcome.candidates.iter())
-        .map(|s| (s.label.clone(), s.qualified_name.clone()))
-        .collect();
-    let lines = queries::lookup_symbol_start_lines(store, &targets);
+fn focus_from_matches(
+    store: &GraphStore,
+    outcome: &matching::MatchOutcome,
+) -> Result<BriefFocus, String> {
+    let targets = outcome.matched.iter().chain(&outcome.candidates);
+    let targets = targets.map(|s| (s.label.as_str(), s.qualified_name.as_str()));
+    let lines = queries::lookup_symbol_start_lines(store, targets)?;
 
-    let mut matched_symbols: Vec<BriefSymbolHit> = outcome
-        .matched
-        .iter()
-        .map(|s| symbol_hit(s, &lines))
-        .collect();
-    let mut candidate_symbols: Vec<BriefSymbolHit> = outcome
-        .candidates
-        .iter()
-        .map(|s| symbol_hit(s, &lines))
-        .collect();
-    sort_hits(&mut matched_symbols);
-    sort_hits(&mut candidate_symbols);
-
+    let hits = |of: &[matching::MatchedSymbol]| {
+        let mut hits: Vec<_> = of.iter().map(|s| symbol_hit(s, &lines)).collect();
+        sort_hits(&mut hits);
+        hits
+    };
+    let matched_symbols = hits(&outcome.matched);
+    let candidate_symbols = hits(&outcome.candidates);
     let mut impacted_communities =
         matching::dedup_keys(&outcome.matched, |s| s.community_id.clone());
     impacted_communities.sort();
@@ -277,21 +259,28 @@ fn focus_from_matches(store: &GraphStore, outcome: &matching::MatchOutcome) -> B
         .filter(|s| !s.file_path.is_empty())
         .map(|s| s.file_path.clone())
         .collect();
-    let mut cochange_partners = queries::collect_cochange_partners(store, &matched_files);
-    let cochange_total = cochange_partners.len();
-    cochange_partners.truncate(MAX_COCHANGE_PARTNERS);
+    let cochange_partners = queries::collect_cochange_partners(store, &matched_files)?;
+    let terms = outcome.terms.iter().map(|t| BriefTerm {
+        term: t.term.clone(),
+        listed: t.listed,
+        total: t.total,
+    });
 
-    BriefFocus {
+    Ok(BriefFocus {
         intent_present: true,
         matched_total: matched_symbols.len(),
         matched_symbols,
         candidate_total: candidate_symbols.len(),
         candidate_symbols,
+        candidate_terms_total: outcome.terms.len(),
+        candidate_terms: terms.collect(),
+        impacted_communities_total: impacted_communities.len(),
         impacted_communities,
+        impacted_processes_total: impacted_processes.len(),
         impacted_processes,
-        cochange_total,
+        cochange_total: cochange_partners.len(),
         cochange_partners,
-    }
+    })
 }
 
 fn symbol_hit(sym: &MatchedSymbol, lines: &BTreeMap<String, u32>) -> BriefSymbolHit {
@@ -326,24 +315,22 @@ fn mode_order(mode: &str) -> u8 {
     }
 }
 
+/// The gaps, but for the unresolved call sites.
 fn build_epistemic_gaps(
-    store: &GraphStore,
     coverage: &CoverageReport,
     inventory: &BriefInventory,
     architecture: &BriefArchitecture,
-) -> Result<BriefEpistemicGaps, String> {
+) -> BriefEpistemicGaps {
     let parse_incomplete_count = coverage.files.len();
     let parse_incomplete_files = coverage
         .files
         .iter()
-        .take(MAX_PARSE_INCOMPLETE_SAMPLES)
         .map(|(file, cov)| BriefCoverageGap {
             file: file.clone(),
             kind: coverage_kind_str(cov.kind).to_string(),
             detail: cov.detail.clone(),
         })
         .collect();
-    let unresolved_samples = queries::collect_unresolved_samples(store, MAX_UNRESOLVED_SAMPLES)?;
 
     let mut warnings = Vec::new();
     if architecture.communities_total == 0 {
@@ -355,15 +342,18 @@ fn build_epistemic_gaps(
         });
     }
 
-    Ok(BriefEpistemicGaps {
+    let no_extraction = coverage.no_extraction.clone();
+    BriefEpistemicGaps {
         parse_incomplete_count,
         parse_incomplete_files,
         unresolved_call_sites_count: inventory.edge_counts.unresolved_call_sites,
-        unresolved_samples,
+        unresolved_samples: Vec::new(),
+        pruned_directories_total: coverage.pruned_dirs.len(),
         pruned_directories: coverage.pruned_dirs.clone(),
-        no_extraction_by_extension: coverage.no_extraction.clone(),
+        no_extraction_total: no_extraction.as_ref().map(BTreeMap::len),
+        no_extraction_by_extension: no_extraction,
         warnings,
-    })
+    }
 }
 
 fn coverage_kind_str(kind: CoverageKind) -> &'static str {

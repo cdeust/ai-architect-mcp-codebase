@@ -9,7 +9,7 @@
 // grew back past the 500-line cap once match_mode/candidate_symbols/
 // resolve_mode landed; this second split is the review's follow-up).
 
-use super::matching::{self, MatchedSymbol};
+use super::matching::{self, MatchOutcome, MatchedSymbol};
 use super::{FindingSummary, GraphStats, PrdInputArgs, VerifiedReceipt, PREPARER_VERSION};
 use serde_json::{json, Value};
 
@@ -23,11 +23,7 @@ pub(super) struct ArtifactInputs<'a> {
     pub(super) verified: &'a VerifiedReceipt,
     pub(super) summary: &'a FindingSummary,
     pub(super) prepared_at: &'a str,
-    /// Verbatim/exact-name evidence — verified grounding.
-    pub(super) matched: &'a [MatchedSymbol],
-    /// Lexical-only hits, kept separate so a consumer can never mistake a
-    /// substring coincidence for confirmed relatedness (issue #14).
-    pub(super) candidates: &'a [MatchedSymbol],
+    pub(super) found: &'a MatchOutcome,
     pub(super) impacted_communities: &'a [String],
     pub(super) impacted_processes: &'a [String],
     pub(super) stats: &'a GraphStats,
@@ -65,18 +61,11 @@ fn artifact_mode_fields(
     (effective_finding_id, stage2_rel, mode)
 }
 
-/// Parameter object for `build_prd_context` (same §4.4 rationale as
-/// `ArtifactInputs`: more than 4 pieces of borrowed state, grouped instead
-/// of positional).
-struct PrdContextInputs<'a> {
-    summary: &'a FindingSummary,
-    verified: &'a VerifiedReceipt,
-    matched: &'a [MatchedSymbol],
-    candidates: &'a [MatchedSymbol],
-    impacted_communities: &'a [String],
-    impacted_processes: &'a [String],
-    stats: &'a GraphStats,
-    search_backend: &'static str,
+fn summary_text(summary: &FindingSummary) -> String {
+    match summary.description.as_str() {
+        "" => summary.title.clone(),
+        description => format!("{} — {description}", summary.title),
+    }
 }
 
 /// Builds the `prd_context` grounding payload — everything the PRD generator
@@ -84,27 +73,19 @@ struct PrdContextInputs<'a> {
 /// fields, graph stats). Split out of `build_artifact` so the artifact
 /// envelope (mode metadata, run/finding ids) and the grounding payload are
 /// each independently reviewable (coding-standards §4.2).
-fn build_prd_context(inputs: PrdContextInputs) -> Value {
-    let PrdContextInputs {
-        summary,
-        verified,
-        matched,
-        candidates,
-        impacted_communities,
-        impacted_processes,
-        stats,
-        search_backend,
-    } = inputs;
-    let matched_symbols: Vec<Value> = matched.iter().map(matching::matched_to_json).collect();
-    let candidate_symbols: Vec<Value> = candidates.iter().map(matching::matched_to_json).collect();
-    let summary_text = if summary.description.is_empty() {
-        summary.title.clone()
-    } else {
-        format!("{} — {}", summary.title, summary.description)
-    };
+fn build_prd_context(inputs: &ArtifactInputs) -> Value {
+    let (summary, verified, found) = (inputs.summary, inputs.verified, inputs.found);
+    let symbols = |of: &[MatchedSymbol]| of.iter().map(matching::matched_to_json).collect();
+    let matched_symbols: Vec<Value> = symbols(&found.matched);
+    // Kept separate so a consumer can never mistake a substring coincidence
+    // for confirmed relatedness (issue #14).
+    let candidate_symbols: Vec<Value> = symbols(&found.candidates);
+    let unresolved = found.unresolved.iter();
+    let unresolved_references: Vec<Value> = unresolved.map(matching::unresolved_to_json).collect();
+    let terms: Vec<Value> = found.terms.iter().map(matching::term_to_json).collect();
 
     json!({
-        "finding_summary": summary_text,
+        "finding_summary": summary_text(summary),
         "finding_title": summary.title,
         "relevance_category": summary.relevance_category,
         "finalized_at": verified.finalized_at,
@@ -127,11 +108,18 @@ fn build_prd_context(inputs: PrdContextInputs) -> Value {
         // the correct output when nothing can be verified, per issue #14
         // ("a misleading bundle is worse than an empty one").
         "candidate_symbols": candidate_symbols,
-        "impacted_communities": impacted_communities,
-        "impacted_processes": impacted_processes,
+        // Each term searched for them, with how many symbols match it in
+        // all: `search_codebase` lists the ones that are not here.
+        "candidate_terms": terms,
+        // Cited paths that exist, then each explicit reference that proves
+        // nothing with its reason: an empty list never hides one.
+        "matched_paths": found.paths,
+        "unresolved_references": unresolved_references,
+        "impacted_communities": inputs.impacted_communities,
+        "impacted_processes": inputs.impacted_processes,
         // issue #18: which scorer actually produced the symbols above.
-        "search_backend": search_backend,
-        "graph_stats": graph_stats_json(stats),
+        "search_backend": inputs.search_backend,
+        "graph_stats": graph_stats_json(inputs.stats),
     })
 }
 
@@ -149,29 +137,9 @@ fn graph_stats_json(stats: &GraphStats) -> Value {
 /// Bundles matched/candidate symbols and impact fields into the stage-4
 /// artifact. Pure; no I/O.
 pub(super) fn build_artifact(inputs: &ArtifactInputs) -> Value {
-    let ArtifactInputs {
-        args,
-        verified,
-        summary,
-        prepared_at,
-        matched,
-        candidates,
-        impacted_communities,
-        impacted_processes,
-        stats,
-        search_backend,
-    } = *inputs;
-    let (effective_finding_id, stage2_rel, mode) = artifact_mode_fields(args, summary);
-    let prd_context = build_prd_context(PrdContextInputs {
-        summary,
-        verified,
-        matched,
-        candidates,
-        impacted_communities,
-        impacted_processes,
-        stats,
-        search_backend,
-    });
+    let args = inputs.args;
+    let (effective_finding_id, stage2_rel, mode) = artifact_mode_fields(args, inputs.summary);
+    let prd_context = build_prd_context(inputs);
 
     json!({
         "run_id": args.run_id,
@@ -179,7 +147,7 @@ pub(super) fn build_artifact(inputs: &ArtifactInputs) -> Value {
         "mode": mode,
         "stage2_verified_path": stage2_rel,
         "graph_path": args.graph_path.to_string_lossy(),
-        "prepared_at": prepared_at,
+        "prepared_at": inputs.prepared_at,
         "prd_context": prd_context,
         "preparer_version": PREPARER_VERSION,
     })

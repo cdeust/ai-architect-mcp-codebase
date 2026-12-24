@@ -1,0 +1,79 @@
+-- The server gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.paging.specs use
+    end, end_cells, end_name, end_of, end_section, entry, entry_cells, entry_of, entry_section,
+    room_name, source, source_cells, source_name, source_of, source_section, table
+from Rattle.paging.types use
+    End, Entry, Kept, Last, Later, Missing, More, OtherGraph, Placed, Prepare, Request, Rest, Room,
+    Source
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+room_name_fits : (it : Room) → is_in_line (room_name it) ≡ true
+room_name_fits Placed = refl
+room_name_fits Later = refl
+
+end_name_fits : (it : End) → is_in_line (end_name it) ≡ true
+end_name_fits More = refl
+end_name_fits Last = refl
+
+source_name_fits : (it : Source) → is_in_line (source_name it) ≡ true
+source_name_fits Prepare = refl
+source_name_fits Kept = refl
+source_name_fits Missing = refl
+source_name_fits OtherGraph = refl
+
+entry_fits : Fits entry_section
+entry_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      room_name_fits (entry (entry_of cells)))
+
+end_fits : Fits end_section
+end_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      end_name_fits (end (end_of cells)))
+
+source_fits : Fits source_section
+source_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      source_name_fits (source (source_of cells)))
+
+pub reads_entry : (it : Entry)
+    → read entry_section.name (entry_cells it) table
+      ≡ some (room_name (entry it))
+reads_entry it =
+    reads_back
+      []
+      entry_section
+      [ end_section, source_section ]
+      (entry_cells it)
+      tt
+      entry_fits refl
+
+pub reads_end : (it : Rest)
+    → read end_section.name (end_cells it) table
+      ≡ some (end_name (end it))
+reads_end it =
+    reads_back
+      [ entry_section ]
+      end_section
+      [ source_section ]
+      (end_cells it)
+      ((refl, entry_fits), tt)
+      end_fits refl
+
+pub reads_source : (it : Request)
+    → read source_section.name (source_cells it) table
+      ≡ some (source_name (source it))
+reads_source it =
+    reads_back
+      [ entry_section, end_section ]
+      source_section
+      []
+      (source_cells it)
+      ((refl, entry_fits), ((refl, end_fits), tt))
+      source_fits refl

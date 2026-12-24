@@ -42,7 +42,7 @@ jobs:
     name: pins current vs latest releases
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Unit tests (gate logic, all arms incl. offline)
         run: |
           python3 -m unittest \
@@ -62,7 +62,7 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Diff against canonical
         # All seven files that make up the gate — the composition root PLUS
         # its five sibling modules, which now carry the actual checking

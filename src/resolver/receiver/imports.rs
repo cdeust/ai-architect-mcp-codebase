@@ -42,9 +42,10 @@ pub(in crate::resolver) struct ModuleImports {
 }
 
 impl ModuleImports {
-    /// A graph that cannot be read yields no imports: every lookup then finds
-    /// nothing, and the callers keep their behaviour from before #380.
-    pub(in crate::resolver) fn load(store: &GraphStore, evidence: &CrateEvidence) -> Self {
+    pub(in crate::resolver) fn load(
+        store: &GraphStore,
+        evidence: &CrateEvidence,
+    ) -> Result<Self, String> {
         let mut rows = Vec::new();
         for query in [
             "MATCH (s:File)-[:Defines_File_Import]->(i:Import) WHERE i.language = 'rust' \
@@ -52,9 +53,7 @@ impl ModuleImports {
             "MATCH (s:Module)-[:Defines_Module_Import]->(i:Import) WHERE i.language = 'rust' \
              RETURN s.id, i.path, i.alias, i.is_glob",
         ] {
-            if let Ok(qr) = store.execute_query(query) {
-                rows.extend(qr.rows.into_iter().filter(|r| r.len() >= 4));
-            }
+            rows.extend(store.held_rows(query, Vec::new())?);
         }
         let mut imports = ModuleImports::default();
         for query in [
@@ -62,10 +61,7 @@ impl ModuleImports {
             "MATCH (n:Module) RETURN n.id",
             "MATCH (n:Enum) RETURN n.qualified_name",
         ] {
-            let Ok(qr) = store.execute_query(query) else {
-                continue;
-            };
-            for row in qr.rows.iter().filter_map(|r| r.first()) {
+            for row in store.held_rows(query, Vec::new())?.iter().flatten() {
                 if extract_file_prefix_or_self(row).ends_with(".rs") {
                     imports.add_module(evidence, row);
                 }
@@ -82,7 +78,7 @@ impl ModuleImports {
                 },
             );
         }
-        imports
+        Ok(imports)
     }
 
     pub(in crate::resolver) fn insert(

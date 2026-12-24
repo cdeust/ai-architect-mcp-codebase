@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 use crate::history_handlers::{annotate_static_call, callable_label, upsert_observed_call};
-use crate::indexing_handlers::COVERAGE_LIST_CAP;
+use crate::response_budget::{bound_values, per_section_chars};
 
 // ---------------------------------------------------------------------------
 // Stage 3 — ingest_traces (issue #58 runtime enrichment)
@@ -34,7 +34,7 @@ pub(crate) fn run_ingest_traces(arguments: &Value) -> Value {
 /// each trace either annotated a static Calls edge (matched), created/updated an
 /// OBSERVED_CALLS edge (unmatched_created), or was recorded as unresolved
 /// (endpoint not a Function/Method node). The response reports the three counts
-/// plus a capped list of the created divergences and the unresolved names.
+/// plus the created divergences and the unresolved names, up to the size of a response.
 /// Sums observations per (caller, callee) so repeated pairs add up instead of
 /// creating duplicate edges.
 fn aggregate_traces(
@@ -75,33 +75,42 @@ impl TraceTally {
         callee: &str,
         count: i64,
     ) -> Result<(), String> {
-        let from_label = callable_label(store, caller);
-        let to_label = callable_label(store, callee);
+        let from_label = callable_label(store, caller)?;
+        let to_label = callable_label(store, callee)?;
         let (Some(from_label), Some(to_label)) = (from_label, to_label) else {
-            if callable_label(store, caller).is_none() {
+            if from_label.is_none() {
                 self.unresolved.push(caller.to_string());
             }
-            if callable_label(store, callee).is_none() {
+            if to_label.is_none() {
                 self.unresolved.push(callee.to_string());
             }
             return Ok(());
         };
         let static_table = format!("Calls_{from_label}_{to_label}");
-        if annotate_static_call(store, &static_table, caller, callee, count)? {
+        if annotate_static_call(store, &static_table, (caller, callee), count)? {
             self.matched += 1;
             return Ok(());
         }
         let observed_table = format!("OBSERVED_CALLS_{from_label}_{to_label}");
-        upsert_observed_call(store, &observed_table, caller, callee, count)?;
+        upsert_observed_call(store, &observed_table, (caller, callee), count)?;
         self.unmatched_created += 1;
-        if self.divergences.len() < COVERAGE_LIST_CAP {
-            self.divergences.push(json!({
-                "caller": caller, "callee": callee, "observed_count": count
-            }));
-        }
+        self.divergences.push(json!({
+            "caller": caller, "callee": callee, "observed_count": count
+        }));
         Ok(())
     }
 }
+
+/// What the counts of the answer mean.
+const NOTE: &str = "matched = a static Calls edge annotated with observed_count. \
+    unmatched_created = OBSERVED_CALLS edges where runtime saw a call \
+    static analysis did not — the valuable divergence signal. \
+    unresolved_names = trace endpoints that are not Function/Method \
+    nodes (wrong qualified name, or an uncovered/unindexed symbol). \
+    Both lists stop at the size of a response: every divergence is an \
+    OBSERVED_CALLS edge that query_graph reads, and a trace with an \
+    unresolved name wrote nothing, so those of the names not listed \
+    can be sent again.";
 
 pub(crate) fn do_ingest_traces(arguments: &Value) -> Result<Value, String> {
     let args = arguments.as_object().ok_or("arguments must be an object")?;
@@ -136,7 +145,9 @@ pub(crate) fn do_ingest_traces(arguments: &Value) -> Result<Value, String> {
     unresolved.sort();
     unresolved.dedup();
     let unresolved_total = unresolved.len();
-    unresolved.truncate(COVERAGE_LIST_CAP);
+    let unresolved = unresolved.into_iter().map(Value::String).collect();
+    let unresolved = bound_values(unresolved, per_section_chars())?.items;
+    let divergences = bound_values(divergences, per_section_chars())?;
 
     Ok(json!({
         "stage": 3,
@@ -146,12 +157,9 @@ pub(crate) fn do_ingest_traces(arguments: &Value) -> Result<Value, String> {
         "unmatched_created": unmatched_created,
         "unresolved_names": unresolved_total,
         "unresolved_names_sample": unresolved,
-        "observed_divergences": divergences,
-        "note": "matched = a static Calls edge annotated with observed_count. \
-                 unmatched_created = OBSERVED_CALLS edges where runtime saw a call \
-                 static analysis did not — the valuable divergence signal. \
-                 unresolved_names = trace endpoints that are not Function/Method \
-                 nodes (wrong qualified name, or an uncovered/unindexed symbol).",
+        "observed_divergences": divergences.items,
+        "observed_divergences_truncated": divergences.truncated,
+        "note": NOTE,
     }))
 }
 

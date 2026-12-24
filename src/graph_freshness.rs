@@ -123,7 +123,7 @@ fn attach(response: &mut Value, graph_path: &Path) {
 /// in-progress re-index produces.
 ///
 /// This is called from the `run_*` wrapper of each instrumented tool, and
-/// nowhere else. That wrapper is the tool's ONLY exit — `main.rs` dispatches to
+/// nowhere else. That wrapper is the tool's ONLY exit — `server.rs` dispatches to
 /// `run_get_symbol` / `run_get_impact` / `run_search_codebase`, each of which
 /// funnels both the `Ok` value and the `Err`-turned-envelope through one point.
 /// Attaching there is what makes the guarantee structural rather than a matter
@@ -137,7 +137,13 @@ fn attach(response: &mut Value, graph_path: &Path) {
 /// before any graph was identified, so there is no graph whose freshness could
 /// be reported. A `graph_path` that does not exist or cannot be read yields the
 /// receipt's own `"unknown"` state rather than silence.
+///
+/// An answer that has its receipt keeps it: a tool that pages attaches it before
+/// it cuts the page, which counts every character of the answer.
 pub(crate) fn attach_from_arguments(response: &mut Value, arguments: &Value) {
+    if response.get(RESPONSE_KEY).is_some() {
+        return;
+    }
     let Some(graph_str) = arguments.get("graph_path").and_then(|v| v.as_str()) else {
         return;
     };

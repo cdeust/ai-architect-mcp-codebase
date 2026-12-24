@@ -211,46 +211,43 @@ fn evicts_least_recently_opened_over_capacity() {
     let _ = fs::remove_dir_all(&parent);
 }
 
+/// With every cached handle in use, one more graph was refused.
 #[test]
-fn capacity_preserves_borrowed_handles_and_evicts_only_the_oldest_unused_entry() {
+fn a_graph_past_the_capacity_opens_and_the_surplus_closes_once_unused() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let dbs: Vec<_> = (0..=MAX_CACHED_GRAPHS)
+    let dbs: Vec<_> = (0..MAX_CACHED_GRAPHS + 2)
         .map(|n| {
             let db = dir.path().join(format!("g{n}"));
             seed_graph(&db, "fn1");
             db
         })
         .collect();
-    let incoming = &dbs[MAX_CACHED_GRAPHS];
+    let (incoming, last) = (&dbs[MAX_CACHED_GRAPHS], &dbs[MAX_CACHED_GRAPHS + 1]);
     with_fresh_cache(|cache| {
-        let mut handles: Vec<_> = dbs[..MAX_CACHED_GRAPHS]
+        let mut handles: Vec<_> = dbs[..=MAX_CACHED_GRAPHS]
             .iter()
-            .map(|db| Some(GraphCache::get(cache, db).expect("first open")))
+            .map(|db| Some(GraphCache::get(cache, db).expect("open")))
             .collect();
-        let blocked = GraphCache::get_with_opener(cache, incoming, |_| {
-            panic!("must not open if every cached handle is in use")
-        });
-        assert!(matches!(blocked, Err(e) if e.starts_with("graph_cache_busy:")));
-        assert_eq!(cache.borrow().opens as usize, MAX_CACHED_GRAPHS);
-        drop(handles[1].take());
-        drop(handles[2].take());
-        let failure = GraphCache::get_with_opener(cache, incoming, |_| Err("not ready".into()));
-        assert!(matches!(failure, Err(e) if e == "not ready"));
-        assert_eq!(cache.borrow().entries.len(), MAX_CACHED_GRAPHS);
-        assert!(cache.borrow().entries.contains_key(&cache_key(&dbs[1])));
-        assert!(cache.borrow().entries.contains_key(&cache_key(&dbs[2])));
+        assert_one_function(handles[MAX_CACHED_GRAPHS].as_ref().expect("opened"));
+        assert_eq!(cache.borrow().entries.len(), MAX_CACHED_GRAPHS + 1);
 
-        let new = GraphCache::get(cache, incoming).expect("opened after borrowers returned");
-        assert_one_function(&new);
+        for unused in [1, 2, 3] {
+            drop(handles[unused].take());
+        }
+        let failure = GraphCache::get_with_opener(cache, last, |_| Err("not ready".into()));
+        assert!(matches!(failure, Err(e) if e == "not ready"));
+        assert_eq!(cache.borrow().entries.len(), MAX_CACHED_GRAPHS + 1);
+
+        GraphCache::get(cache, last).expect("opened after borrowers returned");
         let state = cache.borrow();
         assert_eq!(state.entries.len(), MAX_CACHED_GRAPHS);
-        assert_eq!(state.opens as usize, MAX_CACHED_GRAPHS + 1);
+        let cached = |n: usize| state.entries.contains_key(&cache_key(&dbs[n]));
+        assert!(!cached(1) && !cached(2), "the two oldest unused entries");
+        assert!(cached(3) && state.entries.contains_key(&cache_key(incoming)));
         assert!(Rc::ptr_eq(
             &state.entries[&cache_key(&dbs[0])].store,
             handles[0].as_ref().expect("still held"),
         ));
-        assert!(!state.entries.contains_key(&cache_key(&dbs[1])));
-        assert!(state.entries.contains_key(&cache_key(&dbs[2])));
     });
 }
 

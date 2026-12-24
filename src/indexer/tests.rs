@@ -372,51 +372,6 @@ fn test_public_api_scope_filters_dependency_symbols_only() {
     let _ = std::fs::remove_dir_all(&graph_path);
 }
 
-/// Cost-measurement probe for full-AST persistence: not a correctness
-/// assertion (that's `test_all_file_indexing_covers_every_file_type` and
-/// `tests/full_ast_completeness.rs`) — `#[ignore]`d, like this file's other
-/// manual-run probes, so `cargo test` never runs it automatically. Indexes
-/// this repo's own `src/` into a scratch dir under `std::env::temp_dir()`,
-/// prints node/edge counts, wall-clock, and on-disk size, and cleans up its
-/// scratch dir on every exit path (including a `panic!`/`expect` failure,
-/// via a drop guard) so a manual run never leaks. Run with:
-///   cargo test --release --lib indexer::tests::measure_full_ast_cost_on_own_src -- --ignored --nocapture
-#[test]
-#[ignore]
-fn measure_full_ast_cost_on_own_src() {
-    struct CleanupOnDrop(std::path::PathBuf);
-    impl Drop for CleanupOnDrop {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-    let scratch = std::env::temp_dir().join("ap-full-ast-cost-probe");
-    let _guard = CleanupOnDrop(scratch.clone());
-    let _ = std::fs::remove_dir_all(&scratch);
-    let _ = std::fs::remove_file(&scratch);
-
-    let start = std::time::Instant::now();
-    let opts = IndexOptions {
-        full_ast: true,
-        ..IndexOptions::default()
-    }; // #448: opt-in
-    let result = index_codebase_with_language(Path::new("src"), &scratch, &opts).expect("index");
-    let elapsed = start.elapsed();
-    let du_bytes = dir_size(&scratch);
-    eprintln!(
-        "COST MEASUREMENT: files_indexed={} node_count={} edge_count={} elapsed_ms={} \
-         reported_elapsed_ms={} on_disk_bytes={} on_disk_human={:.1} MiB",
-        result.files_indexed,
-        result.node_count,
-        result.edge_count,
-        elapsed.as_millis(),
-        result.elapsed_ms,
-        du_bytes,
-        du_bytes as f64 / (1024.0 * 1024.0)
-    );
-}
-
 /// Root cause 1 (fix/lsp-receiver-calls): `indexer::persist::nodes` used to
 /// hardcode `CallSite.col` to `"0"` for every call site, regardless of where
 /// the call actually sat on its line — `lsp_resolve` then queried
@@ -608,27 +563,4 @@ fn a_language_filtered_incremental_refresh_leaves_no_extraction_unrecorded() {
         .expect("incremental refresh");
     let sidecar = coverage::load(&coverage::coverage_path(tmp.path())).expect("sidecar");
     assert_eq!(sidecar.no_extraction, None);
-}
-
-#[cfg(test)]
-fn dir_size(path: &std::path::Path) -> u64 {
-    // lbug may materialize the database as a single file OR a directory
-    // depending on size/config — measure whichever it produced.
-    if let Ok(meta) = std::fs::metadata(path) {
-        if meta.is_file() {
-            return meta.len();
-        }
-    }
-    let mut total = 0u64;
-    if let Ok(entries) = std::fs::read_dir(path) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                total += dir_size(&p);
-            } else if let Ok(meta) = entry.metadata() {
-                total += meta.len();
-            }
-        }
-    }
-    total
 }

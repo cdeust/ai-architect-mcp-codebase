@@ -1,20 +1,36 @@
-admission	pull_found	budget_left	asked_again	head_reviewed	answer
-admission	0	0	0	0	no pull request
-admission	0	0	0	1	no pull request
-admission	0	0	1	0	no pull request
-admission	0	0	1	1	no pull request
-admission	0	1	0	0	no pull request
-admission	0	1	0	1	no pull request
-admission	0	1	1	0	no pull request
-admission	0	1	1	1	no pull request
-admission	1	0	0	0	budget spent
-admission	1	0	0	1	budget spent
-admission	1	0	1	0	budget spent
-admission	1	0	1	1	budget spent
-admission	1	1	0	0	review
-admission	1	1	0	1	head reviewed
-admission	1	1	1	0	review
-admission	1	1	1	1	review
+admission	pull_found	asked_again	merges_unread	budget_left	head_reviewed	answer
+admission	0	0	0	0	0	no pull request
+admission	0	0	0	0	1	no pull request
+admission	0	0	0	1	0	no pull request
+admission	0	0	0	1	1	no pull request
+admission	0	0	1	0	0	no pull request
+admission	0	0	1	0	1	no pull request
+admission	0	0	1	1	0	no pull request
+admission	0	0	1	1	1	no pull request
+admission	0	1	0	0	0	no pull request
+admission	0	1	0	0	1	no pull request
+admission	0	1	0	1	0	no pull request
+admission	0	1	0	1	1	no pull request
+admission	0	1	1	0	0	no pull request
+admission	0	1	1	0	1	no pull request
+admission	0	1	1	1	0	no pull request
+admission	0	1	1	1	1	no pull request
+admission	1	0	0	0	0	budget spent
+admission	1	0	0	0	1	budget spent
+admission	1	0	0	1	0	review
+admission	1	0	0	1	1	head reviewed
+admission	1	0	1	0	0	merges unread
+admission	1	0	1	0	1	merges unread
+admission	1	0	1	1	0	merges unread
+admission	1	0	1	1	1	merges unread
+admission	1	1	0	0	0	budget spent
+admission	1	1	0	0	1	budget spent
+admission	1	1	0	1	0	review
+admission	1	1	0	1	1	review
+admission	1	1	1	0	0	budget spent
+admission	1	1	1	0	1	budget spent
+admission	1	1	1	1	0	review
+admission	1	1	1	1	1	review
 standing	taken_up	readable	loss_told	answer
 standing	0	0	0	lost
 standing	0	0	1	taken

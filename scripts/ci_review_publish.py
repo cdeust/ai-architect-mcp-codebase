@@ -116,17 +116,31 @@ def earlier_of(env) -> list[dict[str, Any]]:
     return written(env, "earlier.json", "the earlier blockers")
 
 
-def found_before(review: dict[str, Any], attempts: list[str]) -> list[dict[str, Any]]:
-    """The Blockers of the answers that attempts before gave about a part, and that its last one does not name. An
-    answer that is refused has none: the attempt that gave it has said so, and has approved nothing."""
+def found_in(answers: list[str], known: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Blockers that these answers name, but those that are known. An answer that is refused has none: the attempt
+    that gave it has said so, and has approved nothing."""
     found: list[dict[str, Any]] = []
-    for raw in attempts:
+    for raw in answers:
         try:
             named = parse(raw)["blockers"]
         except Refused:
             continue
-        found.extend(blocker for blocker in named if blocker not in (*review["blockers"], *found))
+        found.extend(blocker for blocker in named if blocker not in (*known, *found))
     return found
+
+
+def found_beside(env) -> list[dict[str, Any]]:
+    """The Blockers that the valid answers of a refused review name, whatever their part and their attempt. One that
+    holds the shape of a credential is left out: the result is an artifact, and those of a public repository are."""
+    try:
+        answers = [raw for _, attempts in shared.answers(env) for raw in attempts]
+    except Refused:
+        return []
+    return [
+        blocker
+        for blocker in found_in(answers, [])
+        if not any(shared.CREDENTIAL.search(shared.visible(str(text))) for text in blocker.values())
+    ]
 
 
 def review_of(env) -> dict[str, Any]:
@@ -138,7 +152,7 @@ def review_of(env) -> dict[str, Any]:
     for where, attempts in shared.answers(env):
         try:
             review = parse(attempts[-1])
-            reviews.append({**review, "before": found_before(review, attempts[:-1])})
+            reviews.append({**review, "before": found_in(attempts[:-1], review["blockers"])})
         except Refused as error:
             raise Refused(f"{where}: {error}" if where else str(error)) from None
     return merged(reviews, earlier)
@@ -243,12 +257,12 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     Blockers still open, whether it can start from there, the earlier reviews it answers for, and those said to be
     lost, which this one says once it is `posted`.
 
-    Of a review whose answers were refused (None), every Blocker it was given is still open. Those of the parts that
-    did answer are left out: the result is not `complete`, so the next review reads these parts again."""
+    Of a review whose answers were refused (None), every Blocker it was given is still open, and so is each one that a
+    part which did answer has found. The result is not `complete`: the next review reads all the parts again."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
     before = reviews_before(env)
     carried = decisions.loss_carried(results_known=not before["lost"], loss_said=posted and review is not None)
-    still = review["blockers"] + review["before"] + review["open"] if review else earlier_of(env)
+    still = review["blockers"] + review["before"] + review["open"] if review else found_beside(env) + earlier_of(env)
     return {
         "head": env["HEAD_SHA"],
         "complete": decisions.resumable(

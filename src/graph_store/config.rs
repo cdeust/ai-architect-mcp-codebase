@@ -35,9 +35,8 @@ pub const TEST_MAX_DB_SIZE_ENV: &str = "AP_LBUG_TEST_MAX_DB_SIZE";
 /// `verifySizeParams` constraint as `TEST_MAX_DB_SIZE_ENV`. Unset by default,
 /// in which case `DEFAULT_PROD_MAX_DB_SIZE_BYTES` applies (issue #25: the
 /// prior behavior left lbug's own 8 TiB sentinel default in place for every
-/// production `GraphStore::open_or_create`/`GraphCache` open — up to
-/// `graph_cache::MAX_CACHED_GRAPHS` (8) concurrently cached stores × 8 TiB =
-/// 64 TiB of virtual address space reserved in the worst case).
+/// production `GraphStore::open_or_create`/`GraphCache` open: 8 TiB of virtual
+/// address space for each graph open at once).
 pub const PROD_MAX_DB_SIZE_ENV: &str = "AP_LBUG_MAX_DB_SIZE";
 
 /// Minimum accepted `max_db_size` for either env var, mirroring lbug's own

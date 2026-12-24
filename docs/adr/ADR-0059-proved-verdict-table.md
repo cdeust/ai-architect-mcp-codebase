@@ -1,8 +1,8 @@
 # ADR-0059: the verdict of `codebase_verify` comes from a table that a proved program prints
 
-**Status:** Accepted. ADR-0062 replaces the row "The printing of the table" of the table of assurance and
-decision 4: the proof is a job of its own, and a signed record of `main` can spare it. The table is now
-`src/decisions/verify_verdict.tsv`.
+**Status:** Accepted. ADR-0062 replaces two rows of the table of assurance: "The printing of the
+table" and "The nine facts are right". It replaces decision 4 as well: the proof is a job of its own, and a signed
+record of `main` can spare it. The table is now `src/decisions/verify_verdict.tsv`.
 **Date:** 2026-12-22
 **Decision-makers:** cdeust
 **Related:** `rattle/verify_verdict/`; `src/simplification/verify_verdict.rs`;
@@ -101,8 +101,8 @@ container of 4 CPUs:
 - The table is a source file of the crate and is part of the published package.
 - `rattle/MODULE.bazel.lock` fixes each Bazel module by its digest, and the stage refuses
   any other. Its 197 digests are those of Rattle's own lock file at the pinned commit.
-- Two jobs run Rattle's sources on `main`, where a job can write a cache that a later run
-  restores: `rattle-toolchain.yml`, and the `regression` that follows a merge.
+- Two workflows run Rattle's sources on `main`, where a job can write a cache that a later
+  run restores: `rattle-toolchain.yml`, and the `regression` that follows a merge.
   `release.yml` therefore restores no cache, so none reaches a release binary. It lost
   nothing, since a tag never found one. The jobs that judge a pull request still restore
   the Cargo cache of `main`, which any crate's build script can write as well.
@@ -111,9 +111,10 @@ container of 4 CPUs:
   its own `regression` proves the program with the new compiler. If Rattle's own
   `bootstrap.sh` changed, `scripts/rattle_bootstrap.sh`, which copies its stages, stops at
   once: a first pull request brings the change and its digest to `main`. The lock file is
-  that of the pinned commit. To write the new one, put Rattle's sources at that commit in
-  `build/rattle-upstream`, then run `bazel mod deps --lockfile_mode=update` in `rattle/`
-  with the Bazel of `scripts/rattle-tools.json`.
+  that of the pinned commit. To write the new one, on Linux x86_64, put Rattle's sources at
+  that commit in `build/rattle-upstream`, then run `bazel mod deps --lockfile_mode=update`
+  in `rattle/` with the Bazel of `scripts/rattle-tools.json`. Its `registryFileHashes` must
+  equal those of `rattle/MODULE.bazel.lock` in Rattle's sources.
 - `regression` needs the published compiler. If its release is deleted, every pull
   request fails there. The owner then deletes the tag that stayed and runs
   `rattle-toolchain.yml` with the pinned commit. Nothing shows that a second build gives

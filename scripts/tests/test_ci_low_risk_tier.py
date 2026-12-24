@@ -178,7 +178,7 @@ class LowRiskTierTests(unittest.TestCase):
         self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{}, {CODE: FILES[CODE]}])
 
     def test_a_hold_label_still_holds_a_low_risk_pr(self):
-        with self.assertRaisesRegex(resolver()["PostMergeError"], "PR label holds merge"):
+        with self.assertRaisesRegex(resolver()["Held"], "a label of this pull request says so"):
             self.merge(brings=LOCK, pr={**pull(), "labels": [{"name": "hold"}]})
 
     def test_a_low_risk_pr_is_held_by_what_the_merge_gives_main(self):

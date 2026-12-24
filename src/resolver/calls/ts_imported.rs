@@ -14,7 +14,7 @@ pub(super) struct TsMethods {
 
 impl TsMethods {
     pub(super) fn load(store: &GraphStore, idx: &SymbolIndex) -> Result<Self, String> {
-        let Some(unavailable_paths) = store.ts_import_unavailable_paths() else {
+        let Some(unavailable_paths) = store.ts_import_unavailable_paths()? else {
             return Ok(Self::default());
         };
         let query = "MATCH (m:Method) WHERE m.language = 'typescript' AND m.ts_import_target = 'direct' RETURN m.qualified_name";

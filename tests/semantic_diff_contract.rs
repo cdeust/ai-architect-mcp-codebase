@@ -89,10 +89,10 @@ fn missing_import_schema_is_an_error_not_zero_unresolved() {
     .is_err());
 }
 #[test]
-fn edge_evidence_is_sorted_before_truncation_and_repeatable() {
+fn edge_evidence_is_whole_sorted_and_repeatable() {
     let root = tempfile::tempdir().unwrap();
-    // Exercise both a complete detail list and the public truncation boundary.
-    for count in [12, semantic_diff::DETAILS_TRUNCATION + 5] {
+    // The report kept the first hundred edges.
+    for count in [12, 1_000] {
         let definitions = (0..count)
             .map(|i| format!("fn f{i:03}() {{}}\n"))
             .collect::<String>();
@@ -121,9 +121,7 @@ fn assert_canonical_edges(before: &Path, after: &Path, count: usize) {
         .iter()
         .map(|v| v["to"].as_str().unwrap().to_string())
         .collect();
-    let expected: Vec<_> = (0..count.min(semantic_diff::DETAILS_TRUNCATION))
-        .map(|i| format!("src/lib.rs::f{i:03}"))
-        .collect();
+    let expected: Vec<_> = (0..count).map(|i| format!("src/lib.rs::f{i:03}")).collect();
     assert_eq!(targets, expected);
     assert_eq!(compare(before, after).report, first.report);
     let removed = compare(after, before);

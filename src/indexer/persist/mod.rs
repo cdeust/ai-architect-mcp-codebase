@@ -1,3 +1,4 @@
+use super::source_text::{self, SourceText};
 use super::walk::{is_dependency_path, DependencyScope, ParsePolicy};
 use super::SymbolBatch;
 use crate::graph_store::{cypher_str, GraphStore};
@@ -184,9 +185,11 @@ pub(super) fn index_single_file(
         Some(l) => l,
         None => return ParseOutcome::Indexed,
     };
-    let source = match std::fs::read_to_string(abs_path) {
-        Ok(s) => s,
-        Err(e) => return ParseOutcome::Skipped(format!("read_error: {e}")),
+    // source: H2 fix — per-file parse cap, 1 MB is sufficient for all real code.
+    let source = match source_text::read(abs_path) {
+        SourceText::Text(text) => text,
+        SourceText::Oversized(size) => return ParseOutcome::Skipped(source_text::oversized(size)),
+        SourceText::Unreadable(why) => return ParseOutcome::Skipped(why),
     };
     // A `.h` is C, C++ or Objective-C: the filter or the header itself decides (#399).
     let lang = if header_dialect::is_shared_header(ext) {
@@ -194,16 +197,6 @@ pub(super) fn index_single_file(
     } else {
         lang
     };
-    // Defense-in-depth: even if the dir walker let a large file slip (e.g.
-    // size changed between lstat and read), refuse to feed it to tree-sitter.
-    // source: H2 fix — per-file parse cap, 1 MB is sufficient for all real code.
-    if (source.len() as u64) > super::MAX_PARSE_BYTES {
-        return ParseOutcome::Skipped(format!(
-            "oversized: {} bytes > MAX_PARSE_BYTES {}",
-            source.len(),
-            super::MAX_PARSE_BYTES
-        ));
-    }
     // Crash quarantine (issue #57): a parser panic (a grammar bug, a char-boundary
     // slice on a pathological error tree, …) must not abort the whole index.
     // `isolate` runs the parse under `catch_unwind`; a panic becomes a quarantined

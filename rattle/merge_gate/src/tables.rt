@@ -3,7 +3,8 @@
 use decision_table::Decision;
 
 use super::{
-    Change, Readiness, Together, needs, needs_name, readiness, step_name, together,
+    Change, Readiness, Settlement, Thread, Together, needs, needs_name, readiness, settlement,
+    step_name, thread, together, weight_name,
 };
 
 pub struct ReadinessTable;
@@ -71,12 +72,77 @@ impl Decision for NeedsTable {
     }
 }
 
+pub struct ThreadTable;
+
+impl Decision for ThreadTable {
+    ghost name = { specs.thread_section.name };
+    ghost title = { specs.thread_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.thread_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "thread\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "resolved\tby_owner\tby_member\tby_collaborator\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(thread(Thread {
+            resolved: cells[0],
+            by_owner: cells[1],
+            by_member: cells[2],
+            by_collaborator: cells[3],
+        }))
+    }
+}
+
+pub struct SettlementTable;
+
+impl Decision for SettlementTable {
+    ghost name = { specs.settlement_section.name };
+    ghost title = { specs.settlement_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.settlement_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "settlement\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_open_thread\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(settlement(Settlement {
+            some_open_thread: cells[0],
+        }))
+    }
+}
+
 pub struct TogetherTable;
 
 impl Decision for TogetherTable {
     ghost name = { specs.together_section.name };
     ghost title = { specs.together_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 9 };
     ghost answer = { specs.together_answer };
 
     #[total]
@@ -86,12 +152,12 @@ impl Decision for TogetherTable {
 
     #[total]
     fn title() -> &'static str {
-        "read\tmerges\tof_main\tkeeps_judges\tby_mains_judges\tis_mains\tis_judged\tanswer"
+        "read\tmerges\tof_main\tkeeps_judges\tupdates_alone\tby_mains_judges\tby_updated_judges\tis_mains\tis_judged\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        7
+        9
     }
 
     #[total]
@@ -101,9 +167,11 @@ impl Decision for TogetherTable {
             merges: cells[1],
             of_main: cells[2],
             keeps_judges: cells[3],
-            by_mains_judges: cells[4],
-            is_mains: cells[5],
-            is_judged: cells[6],
+            updates_alone: cells[4],
+            by_mains_judges: cells[5],
+            by_updated_judges: cells[6],
+            is_mains: cells[7],
+            is_judged: cells[8],
         }))
     }
 }

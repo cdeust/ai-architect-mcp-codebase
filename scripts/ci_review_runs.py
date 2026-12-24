@@ -36,8 +36,8 @@ Gh = Callable[[list[str]], str]
 MAIN = "main"
 EVENT = "workflow_run"
 # What each review writes, by the name of its workflow file: the first words of its title, the job and the step that
-# run the model, how many reviews a pull request may have, and the label that allows one more. The tests pin the names
-# against the workflows.
+# run the model, how many reviews a pull request may have, how many one of Dependabot, and the label that allows one
+# more. The tests pin the names against the workflows.
 REVIEWS: dict[str, Record] = {
     "claude-review.yml": {
         "title": "PR Review",
@@ -46,6 +46,9 @@ REVIEWS: dict[str, Record] = {
         # source: owner decision 2026-11-04 after Cortex PR 856: 20 automatic Claude reviews, 22 comments saying
         # "nothing blocks merge", Codex converged in 3 (ADR-1119).
         "cap": 3,
+        # Not bounded: Dependabot answers no review and writes new heads by itself, each of which needs its own
+        # approval (ADR-0063). A head is reviewed once all the same.
+        "dependabot_cap": None,
         "label": "claude-rereview",
     },
     "claude-security-review.yml": {
@@ -54,6 +57,7 @@ REVIEWS: dict[str, Record] = {
         "step": "Security review",
         # source: one review per pull request, as the upstream action does (anthropics/claude-code-security-review).
         "cap": 1,
+        "dependabot_cap": 1,
         "label": None,
     },
 }
@@ -61,6 +65,10 @@ REVIEWS: dict[str, Record] = {
 # author and the repository, which no text of the pull request writes. Any other value starts no review.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+# Dependabot has no such relation: its pull requests say CONTRIBUTOR, as those of anybody whose change was merged once
+# (#629, #639). It is known by its account, which GitHub gives and nobody else can have, and which works on what
+# `.github/dependabot.yml` of the default branch says (ADR-0063).
+DEPENDABOT = ("dependabot[bot]", "Bot")
 SHA = re.compile(r"[0-9a-f]{40}")
 # A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
 BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
@@ -149,21 +157,25 @@ def review_runs(gh: Gh, repo: str, file: str, number: int) -> list[Record]:
     return found
 
 
+def is_dependabot(pull: Record) -> bool:
+    return (pull.get("author"), pull.get("kind")) == DEPENDABOT
+
+
 def reviewable(pull: Record, repo: str, head: str) -> bool:
     """Whether this pull request may start a review: open, into the default branch, its head in this repository (never
-    a fork), by an author the repository trusts."""
+    a fork), by an author the repository trusts or by Dependabot."""
     return (
         pull.get("state") == "open"
         and pull.get("head") == head
         and pull.get("repo") == repo
         and pull.get("base") == MAIN
         and pull.get("base_repo") == repo
-        and pull.get("association") in TRUSTED
+        and (pull.get("association") in TRUSTED or is_dependabot(pull))
     )
 
 
 def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The one reviewable pull request whose head is this commit, or None; None too for a draft or for Dependabot's.
+    """The one reviewable pull request whose head is this commit, or None; None too for a draft.
 
     A pull request of another author on the same head is not counted, so it can neither get a review nor take one from
     a trusted pull request. None too when two reviewable pull requests share the head: the review would not know which
@@ -174,14 +186,14 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     jq = (
         ".[] | {number, state, draft, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
-        "author: .user.login, association: .author_association, labels: [.labels[].name]}"
+        "author: .user.login, kind: .user.type, association: .author_association, labels: [.labels[].name]}"
     )
     text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
     pulls = [pull for pull in rows(text) if reviewable(pull, repo, head)]
     if len(pulls) != 1:
         return None
     pull = pulls[0]
-    if pull.get("draft") is not False or pull.get("author") == "dependabot[bot]":
+    if pull.get("draft") is not False:
         return None
     named = type(pull.get("number")) is int and isinstance(pull.get("branch"), str)
     if not named or not isinstance(pull.get("labels"), list):

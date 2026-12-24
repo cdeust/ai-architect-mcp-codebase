@@ -1,0 +1,41 @@
+-- What the decision guarantees. The build fails if an edit of `specs.god_node` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.god_node.specs use god_node, is_new
+from Rattle.god_node.types use Known, New, Ordinary, Symbol
+from Rattle.row_rules.specs use count, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use over_is_more, under_is_no_more
+from std.Bool use false, true
+from std.List use List
+from std.Path use ◌≡◌
+
+-- A new god node lies beyond the fence, has a place in the source, and had no page.
+pub new_is_beyond_and_had_none : (it : Symbol)
+    → is_new it ≡ true
+    → (it.beyond_fence ≡ true) × (it.located ≡ true) × (it.had_page ≡ false)
+new_is_beyond_and_had_none it is = grind_qf
+
+pub beyond_and_had_none_is_new : (it : Symbol)
+    → it.beyond_fence ≡ true
+    → it.located ≡ true
+    → it.had_page ≡ false
+    → is_new it ≡ true
+beyond_and_had_none_is_new it beyond located none = grind_qf
+
+-- What was there before never counts against the change.
+pub known_is_never_new : (it : Symbol) → it.had_page ≡ true → is_new it ≡ false
+known_is_never_new it had = grind_qf
+
+pub within_the_fence_is_ordinary : (it : Symbol) → it.beyond_fence ≡ false → god_node it ≡ Ordinary
+within_the_fence_is_ordinary it within = grind_qf
+
+-- The fact, over any number of symbols: it is found exactly when more of them are new than the limit.
+pub found_is_more_than_the_limit : (limit : ℕ) (symbols : List Symbol)
+    → is_over limit (each is_new symbols) ≡ true
+    → limit < count (each is_new symbols)
+found_is_more_than_the_limit limit symbols = over_is_more limit (each is_new symbols)
+
+pub not_found_is_within_the_limit : (limit : ℕ) (symbols : List Symbol)
+    → is_over limit (each is_new symbols) ≡ false
+    → (limit < count (each is_new symbols) → ⊥)
+not_found_is_within_the_limit limit symbols = under_is_no_more limit (each is_new symbols)

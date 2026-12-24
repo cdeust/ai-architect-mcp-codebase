@@ -10,14 +10,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::codebase_brief::{self, BuildOptions, DEFAULT_MAX_BYTES, MAX_MAX_BYTES, MIN_MAX_BYTES};
+use crate::codebase_brief::{self, BuildOptions, DEFAULT_MAX_BYTES};
 use crate::git_provenance::is_hex_sha;
 use crate::graph_cache;
 use crate::graph_freshness;
 use crate::handler_util::require_absolute;
 use crate::indexer::coverage;
-
-const MAX_INTENT_BYTES: usize = 64 * 1024;
 
 pub(crate) fn run_build_codebase_brief(arguments: &Value) -> Value {
     let mut response = match do_build_codebase_brief(arguments) {
@@ -46,14 +44,7 @@ pub(crate) fn do_build_codebase_brief(arguments: &Value) -> Result<Value, String
 
     let intent = match args.get("intent") {
         None | Some(Value::Null) => None,
-        Some(Value::String(s)) => {
-            if s.len() > MAX_INTENT_BYTES {
-                return Err(format!(
-                    "field 'intent' exceeds maximum length of {MAX_INTENT_BYTES} bytes"
-                ));
-            }
-            Some(s.as_str())
-        }
+        Some(Value::String(s)) => Some(s.as_str()),
         Some(_) => return Err("field 'intent' must be a string".to_string()),
     };
 
@@ -77,9 +68,7 @@ pub(crate) fn do_build_codebase_brief(arguments: &Value) -> Result<Value, String
             let raw = v
                 .as_u64()
                 .ok_or("field 'max_bytes' must be a positive integer")?;
-            usize::try_from(raw)
-                .unwrap_or(MAX_MAX_BYTES)
-                .clamp(MIN_MAX_BYTES, MAX_MAX_BYTES)
+            usize::try_from(raw).unwrap_or(usize::MAX)
         }
     };
 

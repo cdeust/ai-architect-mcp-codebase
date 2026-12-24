@@ -56,8 +56,8 @@ class FirstReviewTests(fixture.InputCase):
         self.write(fixture.FakeGh(self.origin, base, head), head)
         names = {str(file.relative_to(self.out)) for file in self.out.rglob("*") if file.is_file()}
         self.assertEqual(names, {
-            "pull.md", "pr.diff", "files.txt", "binary.txt", "head/index.json", "head/0001", "head/0002", "head/0003", "head/0004",
-            "parts/1.diff", "parts/1.txt", "parts/1.json",
+            "pull.md", "pr.diff", "files.txt", "binary.txt", "pins.txt", "head/index.json",
+            "head/0001", "head/0002", "head/0003", "head/0004", "parts/1.diff", "parts/1.txt", "parts/1.json",
         })
         index = {entry["path"]: entry for entry in json.loads(self.text("head/index.json"))}
         self.assertEqual((index["a.rs"]["file"], index["a.rs"]["status"]), (None, "removed"))
@@ -70,6 +70,31 @@ class FirstReviewTests(fixture.InputCase):
         self.assertEqual(self.text("pull.md"), "# fix: x\n\nIt says\nso.\n")
         self.write(fixture.FakeGh(self.origin, base, head, title="fix: x", body=None), head)
         self.assertEqual(self.text("pull.md"), "# fix: x\n")
+
+    def test_the_reviewer_is_told_what_github_says_of_each_pin_that_is_added(self):
+        old, new, moved = "1" * 40, "2" * 40, "3" * 40
+        file = ".github/workflows/ci.yml"
+        before = f"a: 1\n      - uses: a/kept@{old} # v1\n      - uses: a/one@{old} # v1.0.0\n"
+        base = self.origin.commit({file: before})
+        added = "".join(f"      - uses: {pin}\n" for pin in (
+            f"a/kept@{old} # v1", f"a/one@{new} # v1.1.0", f"a/one/sub@{moved} # v1.1.0", f"a/gone@{new} # v2",
+            f"a/bare@{new}", "a/branch@main", f"a/said@{new} # main of today", "./.github/actions/mine",
+        ))
+        files = {file: "a: 1\n" + added, ".github/actions/x/action.yml": f"      - uses: a/one@{new} # v1.1.0\n"}
+        head = self.origin.commit({**files, "docs/how.md": f"      - uses: a/two@{new} # v3\n"})
+        gh = fixture.FakeGh(self.origin, base, head)
+        gh.tags = {"a/one v1.1.0": new, "a/two v3": new}
+        self.write(gh, head)
+        self.assertEqual(self.text("pins.txt").splitlines(), [
+            f"same: .github/actions/x/action.yml: a/one: {new} is the commit of v1.1.0",
+            f"same: {file}: a/one: {new} is the commit of v1.1.0",
+            f"different: {file}: a/one/sub: v1.1.0 is the commit {new}, and the pin runs {moved}",
+            f"unknown: {file}: a/gone: GitHub names no commit for v2 (gh exited 1)",
+            f"unknown: {file}: a/bare@{new}: names no version to ask for",
+            f"unknown: {file}: a/branch@main: names no version to ask for",
+            f"unknown: {file}: a/said@{new}: names no version to ask for",
+        ])
+        self.assertEqual(sum("/commits/refs/tags/" in args[0] for args in gh.calls), 2)
 
     def test_a_file_only_one_of_the_two_has_is_a_cut(self):
         base = self.origin.commit({"a.rs": "one\n"})

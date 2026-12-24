@@ -3,12 +3,12 @@
 // Indexes a fixture directory containing .rs, .py, and .ts files
 // and verifies each language produces the expected nodes and edges.
 
+use crate::common;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer;
 use ai_architect_mcp::parser::{self, Language, ParseResult};
-use std::path::Path;
-mod common;
 use common::TempDirExt;
+use std::path::Path;
 
 /// Count parser-result nodes carrying `label` (reduces repeated
 /// `.iter().filter(...).count()` boilerplate across the parser-standalone

@@ -296,3 +296,32 @@ fn incremental_preserves_resolved_cross_file_edges() {
         calls.rows
     );
 }
+
+/// Deleting the only file below a deep chain of directories takes the whole chain out, as a full index would. The
+/// pass gave up after 64 levels and left the others in the graph.
+#[test]
+fn a_directory_chain_of_any_depth_goes_with_its_last_file() {
+    const DEPTH: usize = 200;
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let (repo, out) = (tmp.path().join("repo"), tmp.path().join("out"));
+    let deep = (0..DEPTH).fold(repo.join("deep"), |dir, _| dir.join("d"));
+    fs::create_dir_all(&deep).expect("mk chain");
+    fs::create_dir_all(repo.join("kept/below")).expect("mk kept");
+    fs::create_dir_all(&out).expect("mk out");
+    fs::write(deep.join("only.py"), "def only():\n    return 1\n").expect("write");
+    fs::write(repo.join("kept/below/a.py"), "def a():\n    return 1\n").expect("write");
+    let graph = out.join("graph");
+    indexer::index_codebase(&repo, &graph).expect("index");
+    let manifest_path = manifest::manifest_path(&out);
+    let options = IndexOptions::default();
+    indexer::write_full_manifest(&repo, &manifest_path, &options).expect("manifest");
+
+    fs::remove_file(deep.join("only.py")).expect("delete");
+    let prior = manifest::load(&manifest_path).expect("manifest loads");
+    indexer::index_incremental(&repo, &graph, &manifest_path, &options, &prior).expect("pass");
+    let store = GraphStore::open_or_create(&graph).expect("open graph");
+    let left = store
+        .execute_query("MATCH (d:Directory) RETURN d.id ORDER BY d.id")
+        .expect("query");
+    assert_eq!(left.rows, [["kept"], ["kept/below"]]);
+}

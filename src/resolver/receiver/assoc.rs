@@ -23,29 +23,25 @@ pub(in crate::resolver) struct AssocFacts {
 }
 
 impl AssocFacts {
-    /// A graph without the `return_type` column or without a `Variant` table
-    /// yields no facts, so every `assoc:` hint then finds no candidate.
-    pub(in crate::resolver) fn load(store: &GraphStore) -> AssocFacts {
+    /// A graph without a `Variant` table yields no variant, so an `assoc:` hint
+    /// on one then finds no candidate.
+    pub(in crate::resolver) fn load(store: &GraphStore) -> Result<AssocFacts, String> {
         let mut facts = AssocFacts::default();
-        if let Ok(qr) =
-            store.execute_query("MATCH (m:Method) RETURN m.qualified_name, m.return_type")
-        {
-            for row in qr.rows.iter().filter(|r| r.len() >= 2) {
-                facts
-                    .returns
-                    .entry(without_twin_suffix(&row[0]).to_string())
-                    .or_default()
-                    .push(row[1].clone());
-            }
+        let returns = "MATCH (m:Method) RETURN m.qualified_name, m.return_type";
+        for row in &store.held_rows(returns, Vec::new())? {
+            facts
+                .returns
+                .entry(without_twin_suffix(&row[0]).to_string())
+                .or_default()
+                .push(row[1].clone());
         }
-        if let Ok(qr) = store.execute_query("MATCH (v:Variant) RETURN v.qualified_name") {
-            for row in &qr.rows {
-                if let Some(qn) = row.first() {
-                    facts.variants.insert(without_twin_suffix(qn).to_string());
-                }
-            }
-        }
-        facts
+        let variants = "MATCH (v:Variant) RETURN v.qualified_name";
+        let variants = store.held_rows(variants, Vec::new())?;
+        let variants = variants.iter().flatten();
+        facts.variants = variants
+            .map(|qn| without_twin_suffix(qn).to_string())
+            .collect();
+        Ok(facts)
     }
 
     /// True when `assoc` of the type owning `candidate` builds that type: every

@@ -53,7 +53,7 @@ OTHERS = (RULE, OTHER_RULE, SERVER_TABLE)
 DECIDES = (*OTHERS, *JUDGES)
 STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
-ELSEWHERE = "which is no commit of main"
+ELSEWHERE = "a commit that main was never at"
 MERGED = "c" * 40
 BRANCH = "of-the-pull-request"
 PIPELINE, REVIEW = 5, 6
@@ -89,17 +89,18 @@ def review(commits):
 
 class FakeGitHub:
     """One repository whose pull request 7 passed its Pipeline and has the verdict of its review, or no review. Main
-    moves once GitHub is asked for the reviews, and the pull request then is what `meanwhile` says."""
+    moves once GitHub is asked for the reviews, and the pull request then is what `meanwhile` says. `tags` are the
+    answers about the tags of the actions, by the path that asks for each."""
 
     token = "the token of the resolver"
-    meanwhile = {}
+    meanwhile, tags, author = {}, {}, {"login": "someone", "type": "User"}
 
     def __init__(self, commits, reviewed=True):
         self.commits, self.reviewed, self.puts = commits, reviewed, []
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
-            "user": {"login": "someone", "type": "User"},
+            "user": self.author,
             "head": {**side, "sha": commits.head, "ref": BRANCH}, "base": {**side, "ref": "main"},
         }  # fmt: skip
 
@@ -129,6 +130,11 @@ class FakeGitHub:
             return review(self.commits)
         if path.endswith("/pulls/7"):
             return self.pull
+        if path == "/graphql":
+            threads = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        if path in self.tags:
+            return self.tags[path]
         raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
 
     def merge(self, path, body):
@@ -281,7 +287,25 @@ class TestedWithMainTests(Resolved):
         # A squash gives main the same files and a commit of its own.
         commits.commit("main", changed(CODE))
         self.waits(ELSEWHERE, commits)
+        # A merge puts the commit itself in the history of main, which was never at it.
         commits.take(BESIDE)
+        self.assertIn(git(commits.bare, "rev-parse", BESIDE), self.waits(ELSEWHERE, commits))
+
+    def test_a_run_judged_by_a_branch_that_weakened_the_judges_and_took_that_back(self):
+        """Each commit of the branch comes to main with its merge. The pull request was judged on the weak one."""
+        commits = Commits(brings=brought(PAGE), beside={READER: "accepts all\n"})
+        weak = git(commits.bare, "rev-parse", BESIDE)
+        commits.commit(BESIDE, {READER: FILES[READER]})
+        commits.take(BESIDE)
+        commits.commit("main", changed(CODE))
+        self.assertIn(weak, self.waits(ELSEWHERE, commits))
+
+    def test_a_run_with_the_main_that_a_merge_made(self):
+        commits = Commits(brings=brought(PAGE))
+        commits.commit(BESIDE, changed(CODE))
+        commits.take(BESIDE)
+        commits.kept = called(commits.merge("main", commits.head))
+        commits.commit("main", changed(OTHER_RULE))
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
 
     def test_a_merge_that_needs_no_review_waits_as_well(self):
@@ -316,18 +340,21 @@ class TestedWithMainTests(Resolved):
 class ReadAgainTests(Resolved):
     def test_the_pull_request_is_read_again_once_its_review_is(self):
         # GitHub pins the head of a merge, and nothing else of the pull request.
+        # Where the merge only waits, the run is green: main is as it was, and a red run there says otherwise.
         side = {"repo": {"full_name": REPO}}
-        for now, why in (
-            ({"base": {**side, "ref": "other"}}, "PR base is not this main"),
-            ({"head": {**side, "sha": "e" * 40}}, "PR head advanced after testing"),
-            ({"labels": [{"name": "hold"}]}, "PR label holds merge"),
-            ({"title": "Do not merge: x"}, "PR title holds merge"),
-            ({"draft": True}, "PR is closed or draft"),
+        for now, exit_code, why in (
+            ({"base": {**side, "ref": "other"}}, 1, "PR base is not this main"),
+            ({"head": {**side, "sha": "e" * 40}}, 0, "PR head advanced after testing"),
+            ({"labels": [{"name": "hold"}]}, 0, "a label of this pull request says so"),
+            ({"title": "Do not merge: x"}, 0, "the title of this pull request says so"),
+            ({"draft": True}, 0, "this pull request is closed, or a draft"),
+            ({"state": "closed"}, 0, "this pull request is closed, or a draft"),
         ):
             merged = mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged"))
             with self.subTest(why), mock.patch.object(FakeGitHub, "meanwhile", now), merged:
-                with self.assertRaisesRegex(PostMergeError, why):
+                with self.assertRaisesRegex(PostMergeError, why) as caught:
                     self.resolve(Commits(brings=brought(CODE)))
+                self.assertEqual(run_main(caught.exception)[0], exit_code)
 
 
 class UnreadableTests(Resolved):
@@ -415,14 +442,15 @@ class UnreadableTests(Resolved):
             with self.assertRaisesRegex(GitFailed, "git fetch exited 128"):
                 asked.fetch("d" * 40)
 
-    def test_a_base_that_git_does_not_know_is_no_answer(self):
+    def test_a_main_that_git_does_not_have_is_no_answer(self):
         commits = Commits(brings=brought(CODE))
         with commits.served(), tempfile.TemporaryDirectory() as folder:
             asked = Git(folder, REPO, "the token of the resolver")
+            with self.assertRaisesRegex(PostMergeError, "git rev-list exited 128"):
+                asked.main_was_at(commits.head)
             asked.fetch(commits.head)
-            self.assertFalse(asked.in_main(commits.head))
-            with self.assertRaisesRegex(PostMergeError, "git merge-base exited 128"):
-                asked.in_main("d" * 40)
+            self.assertFalse(asked.main_was_at(commits.head))
+            self.assertTrue(asked.main_was_at(git(commits.bare, "rev-parse", "main")))
 
     def test_a_list_that_says_nothing(self):
         self.unread(f"the merge has no {LIST}", since=[{LIST: None}])

@@ -88,9 +88,11 @@ Alongside the ordinary absolute `graph_path`, send a `compiler_http` object:
   `profile_sha256`, Angular HTTP `http_declaration_sha256`, and the
   `spring_web_sha256` of the Java compiler input independently of the facts.
   The request never names a file from which the server should read facts.
-- The combined inline fact input is bounded to 2 MiB. The reader limits input
-  to 512 client and 512 handler facts, and refuses an oversized response
-  rather than silently dropping matches.
+- The facts are inline, so the 32 MiB frame of the stdio transport is the only
+  bound on their size; the number of facts has none. The answer goes out in
+  pages of `correlation.matches`: while `truncated` is true, call again with the
+  same `compiler_http` object and `offset` = `next_offset`. `total_count` counts
+  the matches of all the pages.
 
 The Angular producer's `angular-declared-http-facts/v1` document names the
 declared build inputs and indexes sites by exact file digest, byte span and
@@ -104,7 +106,7 @@ compile error count in a row is kept visible; it is not a successful build.
 Read `status: "ok"` as consistency of the supplied records with the selected
 index, not completeness. The envelope's authority is
 `compiler_facts_supplied_routing_not_attested` with `approval_binding: "none"`.
-A stale, unavailable, oversized, mismatched, or ambiguous proof yields
+A stale, unavailable, mismatched, or ambiguous proof yields
 `status: "unknown"` with a reason and no pairs. Even a successful empty match
 list says nothing about unreported routes. The reader checks the sealed
 sidecars and graph stamp again before returning; use a private, quiescent
@@ -126,11 +128,8 @@ The native reader never releases or takes over a cached, write-capable
 engine handle. Use a fresh MCP session for this view if the same graph was
 previously opened by a default graph query in the current session; a conflicting
 or unavailable database returns `unknown/graph_unavailable`. The usual
-`analyze_codebase` flow can produce the sealed index first. Sidecar reads use the
-indexer's existing manifest size limit (`MAX_MANIFEST_BYTES`); the final
-check compares the manifest bytes in bounded chunks. A candidate scan whose
-cap prevents a uniqueness decision returns `unknown/ambiguous_facts` with no
-partial pairs.
+`analyze_codebase` flow can produce the sealed index first. The manifest
+is read whole, whatever its size; the final check compares its bytes in chunks.
 
 The verifier uses exact, case-sensitive POSIX evidence paths. New indexes use
 this path form on all hosts. The MCP view rejects unmarked old indexes as
@@ -143,15 +142,12 @@ not native Windows CI.
 
 Correlation uses at most two prepared candidate queries total, one per node
 table, not counting the separate index metadata and path-form checks.
-Each query filters a bounded set of exact (file spelling, line number) pairs;
-the verifier uses the complete candidate set under the cap, then matches exact
-identities. The cap is 2048 candidate rows per table, with a sentinel 2049th row for refusal.
-It bounds rows returned, not all store rows examined. Each prepared statement
+Each query filters the exact (file spelling, line number) pairs of the facts;
+the verifier reads the complete candidate set, then matches exact identities.
+Each prepared statement
 uses the same 30-second engine execution timeout as the default graph view.
 This is not a deadline on the entire invocation or on statement preparation.
-The current wire reason
-`ambiguous_facts` covers both true ambiguity and a candidate set exceeding
-this inspection limit; neither case publishes partial evidence.
+The wire reason `ambiguous_facts` publishes no partial evidence.
 The local nominal fixture checks 128 pairs: two candidate queries, 384
 returned candidates (including alternate spans), and 256 unrelated fixture
 rows excluded by the selection. This is a query-count and result-volume

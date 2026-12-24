@@ -42,19 +42,19 @@ const CLASSIFIED: &[(&str, &str)] = &[
     (
         "graph_store/membership.rs",
         "owner: community_of drops an empty c.id, first_column drops empty \
-         values for community_ids and process_names",
+         values for process_names",
     ),
-    // --- reads no identifier at all -----------------------------------------
-    ("git_diff.rs", "count(c) only — reads no identifier"),
     (
-        "prd_input/matching.rs",
-        "c.id is an INPUT filter; returns member_count only",
+        "graph_store/membership_batch.rs",
+        "owner, for many symbols: the queries exclude an empty c.id and an \
+         empty p.name",
     ),
     // --- raw reads, each guarded --------------------------------------------
     (
-        "security_gates/gates.rs",
-        "find_auth_communities skips an empty c.id; run_s5 reads count(p) only. \
-         Sweeps whole edge tables, so membership's per-symbol API does not fit",
+        "security_gates/facts.rs",
+        "auth_communities skips an empty c.id; communities keeps the first c.id \
+         that is not blank; test_processes counts its rows and drops p.id. Each \
+         reads a whole table once for all the symbols of a call (ADR-0062)",
     ),
     (
         "clustering/community_membership.rs",

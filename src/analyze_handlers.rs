@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::clustering;
+use crate::decisions::language_server::Merge;
 use crate::git_diff;
 use crate::graph_cache;
 use crate::graph_store;
@@ -18,6 +19,7 @@ use crate::query_handlers::*;
 use crate::resolver;
 
 mod detect_changes_base;
+mod detect_changes_page;
 mod index_phase;
 mod lsp_coverage;
 mod lsp_durability;
@@ -132,7 +134,7 @@ fn lsp_phase(req: &AnalyzeRequest, store: &graph_store::GraphStore) -> LspOutcom
         &req.codebase,
         &effective_lang,
         None,
-        std::time::Duration::from_secs(30),
+        lsp_tool::ANSWER_TIMEOUT,
     ) {
         Ok(result) => LspOutcome::Completed(result),
         Err(error) => LspOutcome::Failed(error),
@@ -302,7 +304,7 @@ fn fold_lsp_coverage(
     let LspOutcome::Completed(result) = lsp_result else {
         return Ok(());
     };
-    if lsp_coverage::merge_unlinked(coverage, &result.unlinked_check) {
+    if lsp_coverage::merge_unlinked(coverage, &result.unlinked_check)? == Merge::Merged {
         indexer::coverage::save(&indexer::coverage::coverage_path(&req.output_dir), coverage)?;
     }
     Ok(())
@@ -378,200 +380,14 @@ pub(crate) fn do_detect_changes(arguments: &Value) -> Result<Value, String> {
         return Err("either 'diff_text' or 'codebase_path' must be provided".to_string());
     };
 
-    // Every list is bounded by the per-section response budget: a dense file
-    // of constants can change thousands of symbols (Codex security review of
-    // PR #482). `*_count` keeps the full total; `*_truncated` says the list
-    // was cut, and a truncated symbol list makes the answer a lower bound.
-    let bound = |values: Vec<Value>| {
-        crate::response_budget::bound_values(values, crate::response_budget::per_section_chars())
-    };
-    let symbols = crate::response_budget::bound_values(
-        to_values(&analysis.symbols_affected),
-        detect_changes_base::symbol_list_budget(base_side.is_some()),
-    );
-    let communities = bound(to_values(&analysis.communities_affected));
-    let processes = bound(to_values(&analysis.processes_affected));
-    let mut epistemic = analysis.epistemic;
-    let mut reasons_list = analysis.epistemic_reasons.clone();
-    if symbols.truncated {
-        epistemic = crate::epistemic::Boundary::LowerBound.as_str();
-        reasons_list.push(format!(
-            "symbols_affected lists {} of {} changed symbols (response budget); \
-             narrow the diff to see the rest",
-            symbols.items.len(),
-            symbols.total_count
-        ));
-    }
-    let base_section = base_side.as_ref().map(|b| {
-        detect_changes_base::section(
-            b,
-            base_graph.unwrap_or_default(),
-            &mut epistemic,
-            &mut reasons_list,
-        )
-    });
-    let reasons = bound(to_values(&reasons_list));
-
-    let mut out = json!({
-        "stage": 3,
-        "status": "ok",
-        "tool": "detect_changes",
-        "files_changed": analysis.files_changed,
-        "symbols_affected": symbols.items,
-        "symbols_affected_count": symbols.total_count,
-        "symbols_affected_truncated": symbols.truncated,
-        "communities_affected": communities.items,
-        "communities_affected_count": communities.total_count,
-        "communities_affected_truncated": communities.truncated,
-        "processes_affected": processes.items,
-        "processes_affected_count": processes.total_count,
-        "processes_affected_truncated": processes.truncated,
-        "risk_score": format!("{:.4}", analysis.risk_score),
-        // Epistemic qualification of risk_score: the mean confidence of the
-        // reverse-dependency edges the risk rests on, and whether any changed
-        // symbol's blast radius is a lower bound (true risk may exceed score).
-        // source: git_diff::assess_dependency_confidence.
-        "mean_dependency_confidence": format!("{:.2}", analysis.mean_dependency_confidence),
-        "epistemic": epistemic,
-        "epistemic_reasons": reasons.items,
-        "epistemic_reasons_count": reasons.total_count,
-        "epistemic_reasons_truncated": reasons.truncated,
-        "next_steps": detect_changes_next_steps(&analysis, base_side.as_ref()),
-    });
-    if let Some(section) = base_section {
-        out["base_snapshot"] = section;
-    }
-    Ok(out)
-}
-
-fn to_values<T: serde::Serialize>(v: &[T]) -> Vec<Value> {
-    v.iter()
-        .filter_map(|x| serde_json::to_value(x).ok())
-        .collect()
-}
-
-/// Suggests follow-up tools after a `detect_changes` result. Graph-grounded:
-/// each hint is gated on a present dimension of the analysis.
-pub(crate) fn detect_changes_next_steps(
-    analysis: &git_diff::DiffAnalysis,
-    base: Option<&git_diff::DiffAnalysis>,
-) -> Value {
-    let mut steps = Vec::new();
-    if !analysis.symbols_affected.is_empty() {
-        steps.push(
-            "drill into a changed symbol's blast radius: get_impact on a \
-             `symbols_affected[].qualified_name`"
-                .to_string(),
-        );
-    }
-    if base.is_some_and(|b| !b.symbols_affected.is_empty()) {
-        steps.push(
-            "who depended on a removed or rewritten symbol: get_impact with \
-             graph_path = `base_snapshot.graph_path` on a \
-             `base_snapshot.symbols_affected[].qualified_name`"
-                .to_string(),
-        );
-    }
-    // Dependency reasons (dynamic dispatch, heuristic edges) are what
-    // lsp_resolve can tighten; a coverage gap (issue #446) is not.
-    if analysis.epistemic_reasons.len() > analysis.coverage_gap_count {
-        steps.push(
-            "risk is a lower bound (see `epistemic_reasons`) — run lsp_resolve to \
-             tighten dynamic-dispatch edges before trusting the score"
-                .to_string(),
-        );
-    }
-    if analysis.coverage_gap_count > 0 {
-        steps.push(
-            "some changes reach no indexed symbol (see `epistemic_reasons`) — read \
-             those hunks directly: their impact is not in the score"
-                .to_string(),
-        );
-    }
-    json!(steps)
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
+    let base = base_side.as_ref().zip(base_graph);
+    detect_changes_page::response(&analysis, base, offset)
 }
 
 // ---------------------------------------------------------------------------
 // Stage 4 — prepare_prd_input (bundle verified finding + graph intel)
 // ---------------------------------------------------------------------------
-
-#[cfg(test)]
-mod detect_changes_next_steps_tests {
-    use super::*;
-
-    /// Codex security review of PR #482: a dense file of constants changes
-    /// thousands of symbols; the response lists what fits the budget, keeps
-    /// the full count, and says the answer is a lower bound.
-    #[test]
-    fn a_huge_symbol_list_is_bounded_by_the_response_budget() {
-        let root = tempfile::Builder::new()
-            .prefix("detect_changes_budget_")
-            .tempdir()
-            .unwrap();
-        let src = root.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        let line: String = (0..3000)
-            .map(|n| format!("pub const C{n}: u32 = {n}; "))
-            .collect();
-        fs::write(src.join("lib.rs"), format!("{line}\n")).unwrap();
-        let graph = root.path().join("graph");
-        indexer::index_codebase(&src, &graph).unwrap();
-        let diff = "diff --git a/lib.rs b/lib.rs\n--- a/lib.rs\n+++ b/lib.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n";
-        let out = do_detect_changes(&json!({
-            "graph_path": graph.to_str().unwrap(),
-            "diff_text": diff,
-        }))
-        .unwrap();
-        assert_eq!(out["symbols_affected_count"], 3000);
-        assert_eq!(out["symbols_affected_truncated"], true);
-        let listed = out["symbols_affected"].as_array().unwrap().len();
-        assert!(listed < 3000, "{listed}");
-        assert_eq!(out["epistemic"], "lower-bound");
-        let size = serde_json::to_string(&out["symbols_affected"])
-            .unwrap()
-            .len();
-        assert!(
-            size <= crate::response_budget::per_section_chars() + 1024,
-            "{size}"
-        );
-    }
-
-    fn analysis(reasons: usize, gaps: usize) -> git_diff::DiffAnalysis {
-        git_diff::DiffAnalysis {
-            files_changed: 1,
-            symbols_affected: Vec::new(),
-            communities_affected: Vec::new(),
-            processes_affected: Vec::new(),
-            risk_score: 0.0,
-            mean_dependency_confidence: 1.0,
-            epistemic: "lower-bound",
-            epistemic_reasons: vec!["r".to_string(); reasons],
-            coverage_gap_count: gaps,
-        }
-    }
-
-    fn mentions(steps: &Value, needle: &str) -> bool {
-        steps
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|s| s.as_str().unwrap().contains(needle))
-    }
-
-    /// Issue #446 review: lsp_resolve tightens dependency edges, not coverage.
-    #[test]
-    fn lsp_resolve_only_for_dependency_reasons() {
-        let dep_only = detect_changes_next_steps(&analysis(1, 0), None);
-        assert!(mentions(&dep_only, "lsp_resolve"));
-        assert!(!mentions(&dep_only, "reach no indexed symbol"));
-        let gap_only = detect_changes_next_steps(&analysis(1, 1), None);
-        assert!(!mentions(&gap_only, "lsp_resolve"));
-        assert!(mentions(&gap_only, "reach no indexed symbol"));
-        let both = detect_changes_next_steps(&analysis(2, 1), None);
-        assert!(mentions(&both, "lsp_resolve"));
-        assert!(mentions(&both, "reach no indexed symbol"));
-    }
-}
 
 #[cfg(test)]
 mod confirm_lsp_rows_tests {
@@ -586,6 +402,7 @@ mod confirm_lsp_rows_tests {
             resolved_count: 0,
             failed_count: 0,
             skipped_count: 0,
+            skipped_by_reason: Default::default(),
             outside_targets_count: 0,
             macro_sites_count: 0,
             elapsed_ms: 0,

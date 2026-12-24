@@ -5,11 +5,12 @@
 //! resolver again (ADR-1127, ADR-1128).
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to: nobody holds what merges, and a review approves it unless it is a low-risk update of
-//! dependencies. What a review says is decided by `review_hold`. `proofs/Together.antt` says that
-//! the decisions which it gives main were proved, `proofs/Tested.antt` that its run tested it with
-//! a commit of main, and `proofs/Judged.antt` that the files which judged it are main's. `main` is
-//! proved to write `specs.table` and nothing else.
+//! to: nobody holds what merges, a review approves it unless it is a low-risk update of
+//! dependencies, and each finding of the people of the repository is settled, over any number of
+//! threads. What a review says is decided by `review_hold`. `proofs/Together.antt` says that the
+//! decisions which it gives main were proved, `proofs/Tested.antt` that its run tested it with a
+//! commit of main, and `proofs/Judged.antt` that the files which judged it are main's, but for the
+//! updates of the actions that they run. `main` is proved to write `specs.table` and nothing else.
 //! `scripts/decisions/merge_gate.tsv` is that output, and `scripts/ci_merge_policy.py` reads each
 //! decision from there.
 
@@ -19,7 +20,14 @@ use decision_table::{print, push_table};
 
 mod tables;
 
-use tables::{NeedsTable, ReadinessTable, TogetherTable};
+use tables::{NeedsTable, ReadinessTable, SettlementTable, ThreadTable, TogetherTable};
+
+/// Whether a row counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
 
 /// What a condition of the merge says.
 #[derive(Clone, Copy)]
@@ -28,6 +36,7 @@ pub enum Step {
     NotOpen,
     TitleHolds,
     LabelHolds,
+    OpenThread,
     Unread,
     Conflict,
     OtherBase,
@@ -83,6 +92,42 @@ pub fn needs(it: Change) -> Needs
     if it.low_risk { Needs::Nothing } else { Needs::AReview }
 }
 
+/// A review thread of the pull request. Anyone can open one on a public pull request, so that only
+/// those of the people of the repository hold the merge.
+#[derive(Clone, Copy)]
+pub struct Thread {
+    resolved: bool,
+    /// The author of its first comment is the owner of the repository.
+    by_owner: bool,
+    by_member: bool,
+    by_collaborator: bool,
+}
+
+#[total]
+pub fn thread(it: Thread) -> Weight
+    ensures { result ≡ specs.thread it }
+{
+    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
+        Weight::Counts
+    } else {
+        Weight::PassedOver
+    }
+}
+
+/// The findings that people left.
+#[derive(Clone, Copy)]
+pub struct Settlement {
+    /// Some thread counts.
+    some_open_thread: bool,
+}
+
+#[total]
+pub fn settlement(it: Settlement) -> Step
+    ensures { result ≡ specs.settlement it }
+{
+    if it.some_open_thread { Step::OpenThread } else { Step::Pass }
+}
+
 /// What git makes of the head and of main as main is now, by what turns a fact into a decision there
 /// (`rattle/surface.json`).
 #[derive(Clone, Copy)]
@@ -95,8 +140,12 @@ pub struct Together {
     of_main: bool,
     /// It changes no file that judges pull requests.
     keeps_judges: bool,
+    /// All that it changes in these files is the version of actions (`action_update`).
+    updates_alone: bool,
     /// The files that judged the run are those of that commit of main.
     by_mains_judges: bool,
+    /// All that differs between the two is the version of actions.
+    by_updated_judges: bool,
     /// It has what main has already.
     is_mains: bool,
     /// It has what the run judged and proved.
@@ -120,11 +169,11 @@ pub fn together(it: Together) -> Step
         return Step::OtherBase;
     }
     // Every later pull request would be judged by what this one brings: a person reads it and merges it.
-    if !it.keeps_judges {
+    if !it.keeps_judges && !it.updates_alone {
         return Step::OfTheOwner;
     }
     // A run judges with its own copy of these files, so its word counts when the copy is main's.
-    if !it.by_mains_judges {
+    if !it.by_mains_judges && !it.by_updated_judges {
         return Step::OtherJudges;
     }
     if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
@@ -136,9 +185,10 @@ fn step_name(it: Step) -> &'static str
 {
     match it {
         Step::Pass => "pass",
-        Step::NotOpen => "refuse_not_open",
-        Step::TitleHolds => "refuse_title_holds",
-        Step::LabelHolds => "refuse_label_holds",
+        Step::NotOpen => "hold_not_open",
+        Step::TitleHolds => "hold_title",
+        Step::LabelHolds => "hold_label",
+        Step::OpenThread => "hold_open_thread",
         Step::Unread => "hold_unread",
         Step::Conflict => "hold_conflict",
         Step::OtherBase => "hold_other_base",
@@ -159,12 +209,24 @@ fn needs_name(it: Needs) -> &'static str
 }
 
 #[total]
+fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Counts => "counts",
+        Weight::PassedOver => "passed_over",
+    }
+}
+
+#[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
     let mut text = Vec::new();
     push_table::<ReadinessTable>(&mut text);
     push_table::<NeedsTable>(&mut text);
+    push_table::<ThreadTable>(&mut text);
+    push_table::<SettlementTable>(&mut text);
     push_table::<TogetherTable>(&mut text);
     text
 }

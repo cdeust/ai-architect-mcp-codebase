@@ -1,0 +1,312 @@
+//! What counts as a copy of code, decided for every combination.
+//!
+//! `candidate` says whether a node of the syntax tree is compared at all, `overlap` whether two copies share
+//! code, `inside` whether one lies in another, and `group` whether a group of copies is reported. All are proved
+//! to be what `specs` says. `proofs/Properties.antt` says what they amount to on spans of any size and on any
+//! number of groups: the fact `cloned` holds exactly when some shape of code has several copies that are apart.
+//! `proofs/Spans.antt` proves that it is enough to compare each copy with one other, so that the time grows with
+//! the number of copies and not with its square. `main` is proved to write `specs.table` and nothing else.
+//! `src/decisions/cloned.tsv` is that output, and the server reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether a node is compared with others.
+#[derive(Clone, Copy)]
+pub enum Candidacy {
+    Compared,
+    Ignored,
+}
+
+/// How two spans of code lie.
+#[derive(Clone, Copy)]
+pub enum Meeting {
+    /// Some code is in both.
+    Shared,
+    Apart,
+}
+
+/// Whether a span lies in another.
+#[derive(Clone, Copy)]
+pub enum Nesting {
+    Inside,
+    /// Some of its code isn't in the other.
+    Outside,
+}
+
+/// What becomes of a group of copies.
+#[derive(Clone, Copy)]
+pub enum Report {
+    Reported,
+    /// Larger copies that are reported have each of its copies in them.
+    Covered,
+    /// There is one copy: no group.
+    Single,
+}
+
+/// What a node of the syntax tree is.
+#[derive(Clone, Copy)]
+pub struct Node {
+    /// It has as many nodes as the threshold asks for.
+    large_enough: bool,
+    /// It is a function, a block, a condition or a loop.
+    whole_kind: bool,
+}
+
+#[total]
+pub fn candidate(it: Node) -> Candidacy
+    ensures { result ≡ specs.candidate it }
+{
+    if it.large_enough && it.whole_kind { Candidacy::Compared } else { Candidacy::Ignored }
+}
+
+/// How the ends of two spans compare.
+#[derive(Clone, Copy)]
+pub struct Ends {
+    same_file: bool,
+    /// The first begins before the second ends.
+    first_begins_before_end: bool,
+    /// The second begins before the first ends.
+    second_begins_before_end: bool,
+}
+
+#[total]
+pub fn overlap(it: Ends) -> Meeting
+    ensures { result ≡ specs.overlap it }
+{
+    if it.same_file && it.first_begins_before_end && it.second_begins_before_end {
+        return Meeting::Shared;
+    }
+    Meeting::Apart
+}
+
+/// How the ends of a span compare with those of another.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    same_file: bool,
+    /// It begins before the other.
+    begins_too_early: bool,
+    /// It ends after the other.
+    ends_too_late: bool,
+}
+
+#[total]
+pub fn inside(it: Limits) -> Nesting
+    ensures { result ≡ specs.inside it }
+{
+    if it.same_file && !it.begins_too_early && !it.ends_too_late {
+        return Nesting::Inside;
+    }
+    Nesting::Outside
+}
+
+/// What is known of the copies of one shape of code.
+#[derive(Clone, Copy)]
+pub struct Copies {
+    /// There is more than one, with no code in common.
+    several: bool,
+    /// One of them is in no copy that is reported already.
+    some_outside: bool,
+}
+
+#[total]
+pub fn group(it: Copies) -> Report
+    ensures { result ≡ specs.group it }
+{
+    if !it.several {
+        return Report::Single;
+    }
+    if it.some_outside { Report::Reported } else { Report::Covered }
+}
+
+#[total]
+fn candidacy_name(it: Candidacy) -> &'static str
+    ensures { result.now ≡ specs.candidacy_name it }
+{
+    match it {
+        Candidacy::Compared => "compared",
+        Candidacy::Ignored => "ignored",
+    }
+}
+
+#[total]
+fn meeting_name(it: Meeting) -> &'static str
+    ensures { result.now ≡ specs.meeting_name it }
+{
+    match it {
+        Meeting::Shared => "shared",
+        Meeting::Apart => "apart",
+    }
+}
+
+#[total]
+fn nesting_name(it: Nesting) -> &'static str
+    ensures { result.now ≡ specs.nesting_name it }
+{
+    match it {
+        Nesting::Inside => "inside",
+        Nesting::Outside => "outside",
+    }
+}
+
+#[total]
+fn report_name(it: Report) -> &'static str
+    ensures { result.now ≡ specs.report_name it }
+{
+    match it {
+        Report::Reported => "reported",
+        Report::Covered => "covered",
+        Report::Single => "single",
+    }
+}
+
+struct NodeTable;
+
+impl Decision for NodeTable {
+    ghost name = { specs.candidate_section.name };
+    ghost title = { specs.candidate_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.candidate_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "candidate\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "large_enough\twhole_kind\tcandidacy"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        candidacy_name(candidate(Node {
+            large_enough: cells[0],
+            whole_kind: cells[1],
+        }))
+    }
+}
+
+struct EndsTable;
+
+impl Decision for EndsTable {
+    ghost name = { specs.overlap_section.name };
+    ghost title = { specs.overlap_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.overlap_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "overlap\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_file\tfirst_begins_before_end\tsecond_begins_before_end\tmeeting"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        meeting_name(overlap(Ends {
+            same_file: cells[0],
+            first_begins_before_end: cells[1],
+            second_begins_before_end: cells[2],
+        }))
+    }
+}
+
+struct LimitsTable;
+
+impl Decision for LimitsTable {
+    ghost name = { specs.inside_section.name };
+    ghost title = { specs.inside_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.inside_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "inside\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_file\tbegins_too_early\tends_too_late\tnesting"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        nesting_name(inside(Limits {
+            same_file: cells[0],
+            begins_too_early: cells[1],
+            ends_too_late: cells[2],
+        }))
+    }
+}
+
+struct CopiesTable;
+
+impl Decision for CopiesTable {
+    ghost name = { specs.group_section.name };
+    ghost title = { specs.group_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.group_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "group\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "several\tsome_outside\treport"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        report_name(group(Copies {
+            several: cells[0],
+            some_outside: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<NodeTable>(&mut text);
+    push_table::<EndsTable>(&mut text);
+    push_table::<LimitsTable>(&mut text);
+    push_table::<CopiesTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

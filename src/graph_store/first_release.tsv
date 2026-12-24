@@ -1,0 +1,94 @@
+# The tables of a graph that release 0.0.1 wrote, each with its columns.
+# source: `node_table_ddl` and `rel_table_ddl` of src/graph_store.rs at the tag v0.0.1
+Directory	id path name
+File	id path name extension size_bytes
+Module	id name qualified_name
+Function	id name qualified_name start_line end_line visibility is_async
+Method	id name qualified_name start_line end_line visibility is_async receiver_type
+Struct	id name qualified_name start_line end_line visibility
+Enum	id name qualified_name start_line end_line visibility
+Variant	id name qualified_name
+Trait	id name qualified_name start_line end_line visibility
+Field	id name type_annotation visibility
+Constant	id name qualified_name type_annotation
+TypeAlias	id name qualified_name target_type
+Import	id path alias is_glob
+CallSite	id callee_name line col
+Community	id name algorithm resolution_param member_count modularity_contribution
+Process	id name entry_point_id entry_kind entry_confidence depth symbol_count
+StdlibSymbol	id name language receiver_type canonical_path
+Contains_Dir_File	
+Contains_Dir_Dir	
+Contains_File_Module	
+Defines_File_Function	
+Defines_File_Struct	
+Defines_File_Enum	
+Defines_File_Trait	
+Defines_File_Constant	
+Defines_File_TypeAlias	
+Defines_File_Import	
+Defines_Module_Import	
+Defines_Module_Function	
+Defines_Module_Struct	
+Defines_Module_Enum	
+Defines_Module_Trait	
+Defines_Module_Constant	
+Defines_Module_TypeAlias	
+HasMethod_Struct_Method	
+HasMethod_Enum_Method	
+HasMethod_Trait_Method	
+HasField_Struct_Field	
+HasField_Enum_Field	
+HasVariant_Enum_Variant	
+Imports_File_File	confidence resolution_method
+Imports_File_Module	confidence resolution_method
+Imports_File_Function	confidence resolution_method
+Imports_File_Struct	confidence resolution_method
+Imports_File_Enum	confidence resolution_method
+Imports_File_Trait	confidence resolution_method
+Imports_File_Constant	confidence resolution_method
+Imports_File_TypeAlias	confidence resolution_method
+Imports_Module_Function	confidence resolution_method
+Imports_Module_Struct	confidence resolution_method
+Imports_Module_Enum	confidence resolution_method
+Imports_Module_Trait	confidence resolution_method
+Imports_Module_Constant	confidence resolution_method
+Imports_Module_TypeAlias	confidence resolution_method
+Calls_Function_Function	confidence resolution_method
+Calls_Function_Method	confidence resolution_method
+Calls_Method_Function	confidence resolution_method
+Calls_Method_Method	confidence resolution_method
+Implements_Struct_Trait	confidence resolution_method
+Implements_Enum_Trait	confidence resolution_method
+Extends_Trait_Trait	confidence resolution_method
+Uses_Function_Struct	confidence resolution_method
+Uses_Function_Enum	confidence resolution_method
+Uses_Function_Trait	confidence resolution_method
+Uses_Function_TypeAlias	confidence resolution_method
+Uses_Method_Struct	confidence resolution_method
+Uses_Method_Enum	confidence resolution_method
+Uses_Method_Trait	confidence resolution_method
+Uses_Method_TypeAlias	confidence resolution_method
+Uses_Struct_Struct	confidence resolution_method
+Uses_Struct_Enum	confidence resolution_method
+Uses_Struct_Trait	confidence resolution_method
+Uses_Field_Struct	confidence resolution_method
+Uses_Field_Enum	confidence resolution_method
+Uses_Field_Trait	confidence resolution_method
+Uses_Field_TypeAlias	confidence resolution_method
+Calls_Function_StdlibSymbol	confidence resolution_method
+Calls_Method_StdlibSymbol	confidence resolution_method
+Implements_Struct_StdlibSymbol	confidence resolution_method
+Implements_Enum_StdlibSymbol	confidence resolution_method
+MemberOf_Function_Community	
+MemberOf_Method_Community	
+MemberOf_Struct_Community	
+MemberOf_Enum_Community	
+MemberOf_Trait_Community	
+MemberOf_Constant_Community	
+MemberOf_TypeAlias_Community	
+MemberOf_Module_Community	
+EntryPointOf_Function_Process	confidence
+EntryPointOf_Method_Process	confidence
+ParticipatesIn_Function_Process	depth
+ParticipatesIn_Method_Process	depth

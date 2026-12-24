@@ -25,6 +25,8 @@ pub enum Admission {
     /// The model is called.
     Review,
     NoPull,
+    /// The resolver merges it on its tests alone.
+    Unread,
     Spent,
     Reviewed,
 }
@@ -128,10 +130,12 @@ pub enum Trace {
 pub struct Request {
     /// One open pull request of an author the repository trusts has this head.
     pull_found: bool,
-    /// Fewer reviews were made than the budget allows, the one more of the label included.
-    budget_left: bool,
     /// The pull request has the label that asks for one more review.
     asked_again: bool,
+    /// It is an update of the dependencies that the resolver merges on its tests alone.
+    merges_unread: bool,
+    /// Fewer reviews were made than the budget allows, the one more of the label included, or nothing bounds them.
+    budget_left: bool,
     /// A review of this very head was made.
     head_reviewed: bool,
 }
@@ -142,6 +146,9 @@ pub fn admission(it: Request) -> Admission
 {
     if !it.pull_found {
         return Admission::NoPull;
+    }
+    if it.merges_unread && !it.asked_again {
+        return Admission::Unread;
     }
     if !it.budget_left {
         return Admission::Spent;

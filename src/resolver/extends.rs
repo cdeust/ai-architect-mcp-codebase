@@ -47,17 +47,10 @@ pub(super) fn resolve_extends(
         ("Trait", "Extends_Trait_Trait"),
     ] {
         let q = format!("MATCH (s:{label}) RETURN s.id, s.bases, s.language");
-        let qr = match store.execute_query(&q) {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
-            if row.len() < 3 {
-                continue;
-            }
+        for row in &store.held_rows(&q, Vec::new())? {
             let child_qn = &row[0];
             let bases_csv = &row[1];
-            if bases_csv.is_empty() || bases_csv == "Null(String)" {
+            if bases_csv.is_empty() {
                 continue;
             }
             let provider = crate::language_provider::provider_for(&row[2]);

@@ -37,6 +37,7 @@ use tree_sitter::Node;
 
 use super::conventions::{CallEntry, ImportEntry, LanguageConventions};
 use super::lang_spec::{LangSpec, RustFamilySpec};
+use super::rust_file::RustFile;
 use crate::parser::{node_field_text, node_text, qual, Language};
 
 /// One expanded leaf of a `use` tree: the full `::`-joined path, the alias (empty
@@ -136,6 +137,80 @@ impl RustConventions {
     // and issue #283 palier 3 `receiver_hint` plumbing — live in the sibling
     // `rust_call_site` module (a second `impl RustConventions` block there),
     // split out to keep this file under the §4.1 500-line cap.
+
+    /// Every site one accepted call node yields: its own, then one for each
+    /// function it passes by value, then one for each call its macro arguments
+    /// hold (`rust_macro_calls`).
+    pub(super) fn call_entries(
+        file: &RustFile,
+        call_node: Node,
+        caller_qn: &str,
+        callee: &str,
+    ) -> Vec<CallEntry> {
+        let mut entries = vec![Self::own_entry(file, call_node, caller_qn, callee)];
+        entries.extend(Self::by_value_entries(file, call_node, caller_qn));
+        entries.extend(super::rust_macro_calls::macro_argument_call_entries(
+            file,
+            call_node,
+            caller_qn,
+            &RUST_FAMILY,
+        ));
+        entries
+    }
+
+    fn own_entry(file: &RustFile, call_node: Node, caller_qn: &str, callee: &str) -> CallEntry {
+        if call_node.kind() == RUST_FAMILY.macro_invocation_kind {
+            return Self::macro_call_site(callee, call_node, caller_qn, file);
+        }
+        Self::call_site(callee, call_node, caller_qn, file)
+    }
+
+    fn by_value_entries(file: &RustFile, call_node: Node, caller_qn: &str) -> Vec<CallEntry> {
+        // A function passed *by value* (`queue.iter().map(process_order)`) is a
+        // real reference to that function, but the argument identifier is not
+        // itself a call node, so the DFS never emits a call site for it. Emit
+        // one per bare `identifier` / `scoped_identifier` argument that is NOT
+        // bound in the enclosing scope; `rust_scope` owns that rule, the defect
+        // it fixes, and the measurement behind it.
+        // source: issue #87 gap 3 (rs-D2).
+        //
+        // No node-kind guard is needed to keep this off macro invocations: a
+        // `macro_invocation` has no `arguments` field in the grammar (its payload
+        // is a `token_tree`), so the lookup below yields `None` for one. A guard
+        // would be unkillable code (§9).
+        let rf = &RUST_FAMILY;
+        let args = match call_node.child_by_field_name(rf.arguments_field) {
+            Some(a) => a,
+            None => return Vec::new(),
+        };
+        let mut cursor = args.walk();
+        let mut out = Vec::new();
+        for arg in args.children(&mut cursor) {
+            if !rf.fn_value_arg_kinds.contains(&arg.kind()) {
+                continue;
+            }
+            let callee = node_text(file, arg);
+            // A name bound in the enclosing scope is a value, not a function
+            // reference. source: ADR-9836.
+            if callee.is_empty() || super::rust_scope::bound_in_scope(file, call_node, &callee) {
+                continue;
+            }
+            // A by-value function-reference argument is never a method
+            // receiver (its callee is the function's own bare name, not
+            // `receiver.method`) — `receiver_hint: None`, not derived from
+            // `arg`, which would otherwise wrongly read as a self-receiving
+            // identifier (`rust_receiver::receiver_identifier`'s `identifier`
+            // arm) and attach a hint issue #283 palier 3 never intended here.
+            out.push(Self::call_site_spanning(
+                &callee,
+                arg,
+                arg.end_byte() as u64,
+                caller_qn,
+                None,
+            ));
+        }
+        out
+    }
 }
 
 impl LanguageConventions for RustConventions {
@@ -201,72 +276,10 @@ impl LanguageConventions for RustConventions {
         callee: &str,
         _seq: u64,
     ) -> CallEntry {
-        if call_node.kind() == RUST_FAMILY.macro_invocation_kind {
-            return Self::macro_call_site(callee, call_node, caller_qn, source);
-        }
-        Self::call_site(callee, call_node, caller_qn, source)
-    }
-
-    fn extra_call_entries(&self, source: &str, call_node: Node, caller_qn: &str) -> Vec<CallEntry> {
-        // A function passed *by value* (`queue.iter().map(process_order)`) is a
-        // real reference to that function, but the argument identifier is not
-        // itself a call node, so the DFS never emits a call site for it. Emit
-        // one per bare `identifier` / `scoped_identifier` argument that is NOT
-        // bound in the enclosing scope; `rust_scope` owns that rule, the defect
-        // it fixes, and the measurement behind it.
-        // source: issue #87 gap 3 (rs-D2).
-        //
-        // No node-kind guard is needed to keep this off macro invocations: a
-        // `macro_invocation` has no `arguments` field in the grammar (its payload
-        // is a `token_tree`), so the lookup below yields `None` for one. A guard
-        // would be unkillable code (§9).
-        let rf = &RUST_FAMILY;
-        let args = match call_node.child_by_field_name(rf.arguments_field) {
-            Some(a) => a,
-            None => return Vec::new(),
-        };
-        // A name bound in the enclosing scope is a value, not a function
-        // reference. source: ADR-9836.
-        let bound = super::rust_scope::bound_names_in_scope(source, call_node);
-        let mut cursor = args.walk();
-        let mut out = Vec::new();
-        for arg in args.children(&mut cursor) {
-            if !rf.fn_value_arg_kinds.contains(&arg.kind()) {
-                continue;
-            }
-            let callee = node_text(source, arg);
-            if callee.is_empty() || bound.contains(&callee) {
-                continue;
-            }
-            // A by-value function-reference argument is never a method
-            // receiver (its callee is the function's own bare name, not
-            // `receiver.method`) — `receiver_hint: None`, not derived from
-            // `arg`, which would otherwise wrongly read as a self-receiving
-            // identifier (`rust_receiver::receiver_identifier`'s `identifier`
-            // arm) and attach a hint issue #283 palier 3 never intended here.
-            out.push(Self::call_site_spanning(
-                &callee,
-                arg,
-                arg.end_byte() as u64,
-                caller_qn,
-                None,
-            ));
-        }
-        out
-    }
-
-    fn macro_argument_call_entries(
-        &self,
-        source: &str,
-        call_node: Node,
-        caller_qn: &str,
-    ) -> Vec<CallEntry> {
-        super::rust_macro_calls::macro_argument_call_entries(
-            source,
-            call_node,
-            caller_qn,
-            &RUST_FAMILY,
-        )
+        // The walkers shape a file's calls with one index of it (`call_entries`).
+        let root = std::iter::successors(Some(call_node), |n| n.parent()).last();
+        let file = RustFile::of(source, root.unwrap_or(call_node));
+        Self::own_entry(&file, call_node, caller_qn, callee)
     }
 
     fn import_ref_kind(&self, import_stmt: Node) -> &'static str {
