@@ -170,7 +170,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
   stands for, whatever became of its jobs. However many runs the other pull requests of the branch have, none of them
   stands for this one (`others_replace_nothing`), and the last run of all has none that does. A failure whose first step judged the change is always that of the change, whatever is
-  written on the job, and so is one of a step that asked, unless it is written that no service answered. A session that may
+  written on the job, and so is one of a step that asked, unless it is written that no service answered. The program that
+  writes the word for a command of a step (`scripts/ci_silence.py`) asks the table what a status is. A session that may
   write began as soon as its step did, whatever became of it, and its job then starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
   blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.

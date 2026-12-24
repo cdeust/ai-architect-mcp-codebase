@@ -135,8 +135,8 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     `admission` of `rattle/tested_run`: some job is not green, the tested commit is named, the proved one
     is, and they are one. An output that no job set is no commit, so two of them are not one. It was a
     comparison in shell, written three times. The two jobs `tag` hold a key of the repository, so they check nothing out: `admission`
-    comes before them, without a key and with the script of `main`. The resolver asks for `proof / proof` among
-    the jobs that succeeded.
+    comes before them, without a key and with the script of `main`, and gives them as a value the program that says when
+    GitHub did not answer (ADR-0061, point 8). The resolver asks for `proof / proof` among the jobs that succeeded.
 15. **One merge at a time, and none is lost.** The end of each Pipeline and of each review starts a resolver, and
     two could merge at once. The second would have judged by the tables that `main` had before
     the first. The job `resolve` is now alone in its group, reads the rules of `main` when its
@@ -256,7 +256,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     dependencies, beside a token that writes the release. That script then reads the history of a private
     repository with the token of its own step, which `gh` gives git when the server asks for one. In the run of a
     pull request, which has one commit, `unit-suite` and `e2e` take the revisions of the corpora so, in a step of
-    their own (`scripts/lib/pinned-corpora.sh`). No step that runs a command of `ci.json` is given a token, and
+    their own (`scripts/lib/pinned-corpora.sh`). A step of these says so when GitHub did not answer it (ADR-0061,
+    point 8). A commit that `main` does not have is no such silence.
+    No step that runs a command of `ci.json` is given a token, and
     the same test holds all this.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by

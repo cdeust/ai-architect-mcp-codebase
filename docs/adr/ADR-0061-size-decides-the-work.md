@@ -223,9 +223,9 @@ pins to that of `Cargo.lock`.
      words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
      while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
      seven jobs too. A text that nobody has seen leaves the job to a person, and so does an annotation without a text. The
-     steps of a composite action are one step for GitHub: that of `.github/actions/rattle-leg` compiles too, so its
-     failure waits for a person whatever it was. One message says both things, "Docker pull
-     failed with exit code 1": an image that is not there is asked for again as well. A step that judges the change and
+     steps of a composite action are one step for GitHub. That of `.github/actions/rattle-leg` compiles too, so
+     its failure is no loss, and its downloads say themselves that nobody answered (below). One message says both things,
+     "Docker pull failed with exit code 1": an image that is not there is asked for again as well. A step that judges the change and
      fails first makes the failure that of the change, whatever fails after it. The first loss starts again at once; in a
      run that was started again already it waits. In a run of a fork the names of the steps are those that its author
      chose, and GitHub asks for no new agreement when a run starts again: there a job is lost only when GitHub says so of
@@ -242,6 +242,41 @@ pins to that of `Cargo.lock`.
      the same words as a step, and when the server sent nothing for a minute, the limit that `scripts/ci_git.py` sets.
      The word counts on `main` alone, since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
      programs there, so `claude.yml` keeps the text of this one from before the session, in the runner.
+
+   *A step that asks a service with a command of its own* says the word too. `scripts/ci_silence.py` starts the command
+   and leaves it its input, its output and its exit code. When the command failed, the program reads what it wrote of its
+   errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts and tells a silence from
+   a refusal, for these commands, for the steps that only ask, and for the programs of the merge.
+   - The last status that a tool wrote decides before its words: a tool that asks more than once writes how each time
+     ended. A certificate that does not hold, a host key that is not known and a file that is not the one of its digest
+     are refusals, whatever the tool says of the network beside them. A person has to see them.
+   - Only a command that asks is started so. A build, a test or a judgement can write any text, and its failure is that
+     of the change. So a step that compiles takes its packages, its tools and its crates first, with commands that do
+     nothing else (`cargo fetch`).
+   - A step of a pull request writes the word as well, and nothing reads it there: the job waits for a person, or for the
+     next commit.
+   - The job `tag` has the key that writes tags, so it checks out nothing. `admission` gives it the program as a value.
+     A push that GitHub received whole and could not record ("Internal Server Error", "fatal error in commit_refs") is a
+     silence too. The next attempt finds the tags that this one pushed.
+   - The tests play each of these steps with a silence and a refusal of each of its calls. `test_ci_no_answer_of_a_step.py`
+     also reads the workflows, the actions and the scripts for the shell, and refuses a new command that asks a service
+     without the program.
+
+   Some steps ask and say nothing, so a person starts them again:
+   - *Every step of `release.yml`.* It runs on a tag, where the word does not count. A job of it that GitHub lost starts
+     again, as any other. What is there already is kept or replaced: the release of the tag is found, draft or public, an
+     asset of the same name is replaced, and no second release is made. `publish_verified_release` puts the release back
+     to a draft when it stops before its end. Two things ask for a person. The downloads that check a digest or an
+     attestation judge the release, and one text can hold both answers. The registry refuses a version that it has, so a
+     second attempt fails after a publication whose answer was lost, and somebody has to read what the registry serves.
+     A run that is started by hand for a tag takes the files of that tag, which can be older than the program.
+   - *`cargo audit`*, which writes one text when its server is down and when it is refused (measured on 24 December
+     2026 with 0.22.2). `cargo deny` reads the same advisories before it, and says the word.
+   - *The library that the build script of `lbug` downloads*, in the middle of a compilation. `build-cache.yml` keeps it
+     with what the crates were compiled to.
+   - *`pip` after a status 5xx*: it writes what it writes for a package that is not there.
+   - *The publication of the compiler*, when GitHub made the release public and its answer was lost: the next attempt
+     finds the release and stops at it, since nobody replaces a public one.
 
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the

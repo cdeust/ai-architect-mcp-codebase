@@ -75,7 +75,11 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
     answered. It starts again at once, and after a wait when the run was started again already.
   - What it asked did not answer: a notice `Claude session failure` that says `RATE_LIMIT` or
     `PROVIDER`, or `No answer`. It starts again after a wait as long as the run lasts, which
-    doubles each time. The log of the run `Job retry` says until when.
+    doubles each time. The log of the run `Job retry` says until when. This counts on `main`
+    alone. A step that asks a service with a command of its own (`apt-get`, `npm ci`, `cargo
+    fetch`, `gh`, `git fetch`) starts it with `scripts/ci_silence.py`, which writes `No answer`
+    when there was none. A new such step has to do the same. `release.yml` does not, and waits
+    for a person (ADR-0061, point 8).
 
   A session that may write in the repository (`claude.yml`) starts again only if it did not
   begin. Otherwise look at what it left, a branch or a pull request, then ask
