@@ -285,6 +285,16 @@ class JobContractTests(unittest.TestCase):
             permissions.split(), ["issues:", "write", "pull-requests:", "read"]
         )
 
+    def test_one_job_at_a_time_closes_the_issues_of_a_pull_request_and_none_is_cancelled(self):
+        """Two that read an issue before either wrote would both close it, or close one that was opened again between."""
+        lines = [line.strip() for line in self.job().splitlines()]
+        at = lines.index("concurrency:")
+        self.assertEqual(
+            lines[at + 1 : at + 4],
+            ["group: close-issues-${{ needs.resolve.outputs.pr_number }}", "queue: max", "runs-on: ubuntu-latest"],
+        )
+        self.assertNotIn("cancel-in-progress", self.job())
+
     def test_the_resolver_exposes_the_merged_pr_number(self):
         text = ENGINE.read_text(encoding="utf-8")
         self.assertIn("pr_number: ${{ steps.resolve.outputs.pr_number }}", text)
