@@ -5,7 +5,6 @@ fn loaded(candidates: Vec<Candidate>) -> DiffSymbols {
         known_files: HashSet::from(["m.rs".to_string()]),
         nested_files: HashSet::new(),
         by_file: HashMap::from([("m.rs".to_string(), candidates)]),
-        query_failed: false,
     }
 }
 
@@ -198,8 +197,7 @@ fn a_thousand_files_take_as_many_queries_as_one() {
         let paths: Vec<String> = (0..files).map(path).collect();
         let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
         store.count_queries(|| {
-            let loaded = DiffSymbols::load(&store, &paths);
-            assert!(!loaded.query_failed());
+            let loaded = DiffSymbols::load(&store, &paths).expect("read");
             assert_eq!(loaded.by_file.len(), files);
         })
     };

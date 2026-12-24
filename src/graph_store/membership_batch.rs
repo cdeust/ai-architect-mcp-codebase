@@ -26,18 +26,31 @@ pub(crate) struct Memberships {
 
 impl Memberships {
     /// `ids` restricts the answer; `None` reads the whole label.
-    pub(crate) fn load(store: &GraphStore, label: &str, ids: Option<&[String]>) -> Self {
+    pub(crate) fn load(
+        store: &GraphStore,
+        label: &str,
+        ids: Option<&[String]>,
+    ) -> Result<Self, String> {
         Self::load_by("n.id", store, label, ids)
     }
 
     /// The memberships of the symbols of these qualified names, by qualified name.
-    pub(crate) fn of_qualified_names(store: &GraphStore, label: &str, names: &[String]) -> Self {
+    pub(crate) fn of_qualified_names(
+        store: &GraphStore,
+        label: &str,
+        names: &[String],
+    ) -> Result<Self, String> {
         Self::load_by("n.qualified_name", store, label, Some(names))
     }
 
-    fn load_by(key: &str, store: &GraphStore, label: &str, keys: Option<&[String]>) -> Self {
+    fn load_by(
+        key: &str,
+        store: &GraphStore,
+        label: &str,
+        keys: Option<&[String]>,
+    ) -> Result<Self, String> {
         if keys.is_some_and(<[String]>::is_empty) {
-            return Self::default();
+            return Ok(Self::default());
         }
         let only = keys.map_or(String::new(), |_| format!("AND {key} IN $keys"));
         let mut out = Self::default();
@@ -45,7 +58,7 @@ impl Memberships {
             "MATCH (n:{label})-[:MemberOf_{label}_Community]->(c:Community) \
              WHERE c.id <> '' {only} RETURN {key}, c.id, c.name, c.member_count ORDER BY c.id"
         );
-        for row in rows(store, &query, keys) {
+        for row in rows(store, &query, keys)? {
             let [id, community, name, members] = row.as_slice() else {
                 continue;
             };
@@ -61,14 +74,14 @@ impl Memberships {
                 "MATCH (n:{label})-[:ParticipatesIn_{label}_Process]->(p:Process) \
                  WHERE p.name <> '' {only} RETURN {key}, p.name ORDER BY p.name"
             );
-            for row in rows(store, &query, keys) {
+            for row in rows(store, &query, keys)? {
                 if let [id, process] = row.as_slice() {
                     let names = out.processes.entry(id.clone()).or_default();
                     names.push(process.clone());
                 }
             }
         }
-        out
+        Ok(out)
     }
 
     pub(crate) fn community(&self, id: &str) -> Option<String> {
@@ -86,13 +99,13 @@ impl Memberships {
     }
 }
 
-fn rows(store: &GraphStore, query: &str, keys: Option<&[String]>) -> Vec<Vec<String>> {
+fn rows(
+    store: &GraphStore,
+    query: &str,
+    keys: Option<&[String]>,
+) -> Result<Vec<Vec<String>>, String> {
     let params = keys.map(|keys| ("keys", strings(keys)));
-    let params = params.into_iter().collect();
-    store
-        .query_prepared_params(query, params)
-        .map(|answer| answer.rows)
-        .unwrap_or_default()
+    store.held_rows(query, params.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -134,12 +147,13 @@ mod tests {
             .unwrap();
         let ids: Vec<String> = ["a", "b", "c", "d", "absent"].map(String::from).into();
         for loaded in [Some(ids.as_slice()), None] {
-            let batch = Memberships::load(&store, "Function", loaded);
+            let batch = Memberships::load(&store, "Function", loaded).unwrap();
             for id in &ids {
-                let single = community_of(&store, "Function", SymbolMatch::IdOrQualifiedName(id));
+                let single =
+                    community_of(&store, "Function", SymbolMatch::IdOrQualifiedName(id)).unwrap();
                 assert_eq!(batch.community(id), single.map(|c| c.id), "{id}");
                 let single = process_names(&store, "Function", SymbolMatch::IdOrQualifiedName(id));
-                assert_eq!(batch.processes(id), single, "{id}");
+                assert_eq!(Ok(batch.processes(id)), single, "{id}");
             }
         }
     }

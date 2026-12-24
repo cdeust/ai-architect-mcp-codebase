@@ -44,8 +44,8 @@ pub(super) enum ClaimVerdict {
     /// external name), so it is a warning, not a critical hallucination.
     /// A token whose name does exist (only its qualification failed) stays
     /// `Unscored`: the graph shows the PRD is talking about something real.
-    /// So does a token whose leaf is not an identifier, or whose existence
-    /// probe failed: neither proves anything is missing.
+    /// So does a token whose leaf is not an identifier: it proves nothing is
+    /// missing.
     Absent,
     /// Outside the structured-modify gate — not evaluated by this axis.
     Unscored,
@@ -57,9 +57,9 @@ pub(super) fn classify_unresolved(
 ) -> Result<Vec<ClaimVerdict>, String> {
     let open = resolved.iter().filter(|r| r.resolved.is_err());
     let tokens: Vec<&str> = open.map(|r| r.claim.token.as_str()).collect();
-    let names = names_held(store, tokens.iter().map(|token| leaf(token)).collect());
+    let names = names_held(store, tokens.iter().map(|token| leaf(token)).collect())?;
     let files = files_held(store, &tokens)?;
-    let verdict = |r| classify_one(r, names.as_ref(), &files);
+    let verdict = |r| classify_one(r, &names, &files);
     resolved.iter().map(verdict).collect()
 }
 
@@ -67,10 +67,10 @@ fn leaf(token: &str) -> &str {
     token.rsplit("::").next().unwrap_or(token)
 }
 
-/// `names` holds the leaf names the graph knows, and is `None` when a probe failed.
+/// `names` holds the leaf names the graph knows.
 fn classify_one(
     r: &ResolvedClaim,
-    names: Option<&HashSet<String>>,
+    names: &HashSet<String>,
     files: &HashSet<String>,
 ) -> Result<ClaimVerdict, String> {
     let claim = Claim {
@@ -92,16 +92,12 @@ fn classify_one(
 /// A bare or `A::B` token carries no file path, so the only question is whether any code symbol bears its leaf
 /// name. The extractor accepts any `[A-Za-z0-9_:]` run, so `Tool::` (an empty leaf) or `localhost:8080` reach
 /// here: neither is a symbol name (PR #487 review).
-fn classify_name(
-    r: &ResolvedClaim,
-    names: Option<&HashSet<String>>,
-) -> Result<ClaimVerdict, String> {
+fn classify_name(r: &ResolvedClaim, names: &HashSet<String>) -> Result<ClaimVerdict, String> {
     let leaf = leaf(&r.claim.token);
     let name = Name {
         is_a_name: is_identifier(leaf),
         has_a_near_name: !r.did_you_mean().is_empty(),
-        was_looked_up: names.is_some(),
-        is_known: names.is_some_and(|names| names.contains(leaf)),
+        is_known: names.contains(leaf),
     };
     Ok(match name.decide()? {
         Sight::Absent => ClaimVerdict::Absent,
@@ -193,24 +189,25 @@ fn is_identifier(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-// Those of `leaves` that name a code symbol, or `None` when a probe failed.
-// Deliberately NOT search::name_lookup's `did_you_mean` list: that one covers only
-// SEARCHABLE_LABELS and drops query errors, so a backticked enum variant or
-// struct field (Variant/Field nodes) would read as absent, and so would any
-// name whose lookup errored (PR #487 review). CFG_GATE_LABELS is the set of
-// labels that are named code symbols; every one has a `name` column, which
+// Those of `leaves` that name a code symbol. Deliberately NOT
+// search::name_lookup's `did_you_mean` list: that one covers only
+// SEARCHABLE_LABELS, so a backticked enum variant or struct field
+// (Variant/Field nodes) would read as absent (PR #487 review). A graph that
+// lacks one of the tables cannot say that a name is absent: an error, like
+// any other failed read. CFG_GATE_LABELS is the set of labels that are named
+// code symbols; every one has a `name` column, which
 // verdict_tests::test_names_held_probes_every_label_and_reports_failure
-// pins (a label without one would make every probe fail, i.e. `None`).
-fn names_held(store: &GraphStore, leaves: BTreeSet<&str>) -> Option<HashSet<String>> {
+// pins.
+fn names_held(store: &GraphStore, leaves: BTreeSet<&str>) -> Result<HashSet<String>, String> {
     let leaves: Vec<String> = leaves.into_iter().map(String::from).collect();
     let mut held = HashSet::new();
     for label in CFG_GATE_LABELS {
         let query = format!("MATCH (n:{label}) WHERE n.name IN $names RETURN DISTINCT n.name");
         let params = vec![("names", strings(&leaves))];
-        let found = store.query_prepared_params(&query, params).ok()?;
+        let found = store.query_prepared_params(&query, params)?;
         held.extend(found.rows.into_iter().flatten());
     }
-    Some(held)
+    Ok(held)
 }
 
 /// Those of the files the tokens may name that the graph holds. The paths come from PRD text, so they go to the

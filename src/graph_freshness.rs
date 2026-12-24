@@ -137,7 +137,13 @@ fn attach(response: &mut Value, graph_path: &Path) {
 /// before any graph was identified, so there is no graph whose freshness could
 /// be reported. A `graph_path` that does not exist or cannot be read yields the
 /// receipt's own `"unknown"` state rather than silence.
+///
+/// An answer that has its receipt keeps it: a tool that pages attaches it before
+/// it cuts the page, which counts every character of the answer.
 pub(crate) fn attach_from_arguments(response: &mut Value, arguments: &Value) {
+    if response.get(RESPONSE_KEY).is_some() {
+        return;
+    }
     let Some(graph_str) = arguments.get("graph_path").and_then(|v| v.as_str()) else {
         return;
     };

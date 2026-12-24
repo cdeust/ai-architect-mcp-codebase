@@ -149,7 +149,7 @@ fn run_scripted_pass(root: &Path, store: &GraphStore, script: &Path, log: &Path)
     let unresolved = collect_unresolved_callsites(store).expect("collect");
     assert_eq!(unresolved.len(), 2, "both sites start open");
     let node_index = build_node_position_index(store).expect("index");
-    let twins = TwinView::load(store);
+    let twins = TwinView::load(store).expect("twins");
     let target_map = crate::indexer::cargo_targets::TargetMap::Unknown {
         detail: "test fixture".into(),
     };

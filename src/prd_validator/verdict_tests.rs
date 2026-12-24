@@ -61,7 +61,7 @@ fn test_files_held_escapes_adversarial_path() {
     );
 }
 
-// source: PR #487 review. A failed probe must be `None` (-> `Unscored`), never
+// source: PR #487 review. A failed probe must be an error, never
 // "no match" (-> `Absent`): a store with no schema fails every query. Once the
 // schema exists, an empty answer also proves every CFG_GATE_LABELS table has the
 // `name` column the probe reads; a label without one would fail the query.
@@ -73,9 +73,9 @@ fn test_names_held_probes_every_label_and_reports_failure() {
         .expect("create temp dir");
     let store = GraphStore::open_or_create(&dir.path().join("testdb")).expect("open_or_create");
     let held = || names_held(&store, ["Anything"].into());
-    assert_eq!(held(), None, "no tables: probe fails");
+    assert!(held().is_err(), "no tables: probe fails");
     store.create_schema().expect("create_schema");
-    assert_eq!(held(), Some(HashSet::new()));
+    assert_eq!(held(), Ok(HashSet::new()));
 }
 
 /// A graph that does not answer has no gap to report: the question failed.
@@ -87,10 +87,10 @@ fn a_failed_read_of_the_files_is_an_error() {
     assert_eq!(unverifiable_reasons(&store, &["f"]), Ok(vec![None]));
 }
 
-// source: PR #487 review. `classify_one` must map a failed probe to
-// `Unscored`, never `Absent`: a store with no schema fails every probe.
+// source: PR #487 review. A name that was not looked up is not `Absent`: a
+// store with no schema fails every probe, and so does the question.
 #[test]
-fn test_classify_one_failed_probe_is_unscored_not_absent() {
+fn a_failed_probe_of_the_names_is_an_error() {
     let dir = tempfile::Builder::new()
         .prefix("prd_validator_classify_failed_probe")
         .tempdir()
@@ -106,8 +106,7 @@ fn test_classify_one_failed_probe_is_unscored_not_absent() {
         claim: &claim,
         resolved: Err(SymbolNotFound::default()),
     };
-    let verdicts = classify_unresolved(&store, &[r]);
-    assert_eq!(verdicts.unwrap(), [ClaimVerdict::Unscored]);
+    assert!(classify_unresolved(&store, &[r]).is_err());
 }
 
 #[test]

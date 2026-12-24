@@ -43,8 +43,6 @@ decision! {
         is_a_name,
         /// The search has a symbol to suggest.
         has_a_near_name,
-        /// The graph answered.
-        was_looked_up,
         is_known,
     }
     gives Sight

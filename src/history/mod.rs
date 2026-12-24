@@ -22,10 +22,11 @@ mod persist;
 
 use crate::decisions::git_history::{Extent, Kind, Range};
 use crate::decisions::Answer;
-use crate::git_diff::parse_unified_diff;
+use crate::git_diff::{parse_unified_diff, FileHunk};
 use crate::graph_store::GraphStore;
 use git_log::CommitMeta;
-use std::collections::{HashMap, HashSet};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// Symbol labels with line ranges that we attribute commits to. Mirrors the
@@ -120,15 +121,26 @@ pub fn index_history(
         return Ok(result);
     }
     let versions = collect_versions(store, codebase_path, batch)?;
+    in_one_transaction(store, || {
+        persist::write_batch(store, &commits, batch, &versions, &mut result)
+    })?;
+    Ok(result)
+}
+
+/// Keeps all that `work` writes, or nothing of it. The error is that of `work`: the engine ends the transaction itself
+/// on some of them, and then refuses the `ROLLBACK`, which says nothing of what went wrong.
+fn in_one_transaction(
+    store: &GraphStore,
+    work: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     store.execute_query("BEGIN TRANSACTION")?;
-    let written = persist::write_batch(store, &commits, batch, &versions, &mut result);
-    let end = if written.is_ok() {
-        "COMMIT"
-    } else {
-        "ROLLBACK"
-    };
-    store.execute_query(end)?;
-    written.map(|()| result)
+    match work() {
+        Ok(()) => store.execute_query("COMMIT").map(|_| ()),
+        Err(error) => match store.execute_query("ROLLBACK") {
+            Ok(_) => Err(error),
+            Err(undone) => Err(format!("{error} (then, on the rollback: {undone})")),
+        },
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +156,7 @@ fn collect_versions(
     let snapshot = Snapshot {
         prefix: git_log::repo_root_prefix(codebase)?,
         files: persist::held_files(store)?,
-        symbols: symbol_ranges(store),
+        symbols: symbol_ranges(store)?,
     };
     // Merge commits produce combined diffs the line parser does not model;
     // the commit + its lineage are still recorded, just not entity changes.
@@ -176,17 +188,37 @@ fn collect_versions(
     Ok(versions)
 }
 
+/// The parts of a patch by the file they change. git writes a file that changes type (a link that becomes a file) as
+/// two parts, the deletion and then the creation of one path; the file was there before and after, so it is modified.
+fn by_file(patch: &str) -> Result<BTreeMap<String, FileHunk>, String> {
+    let mut files: BTreeMap<String, FileHunk> = BTreeMap::new();
+    for part in parse_unified_diff(patch)? {
+        match files.entry(part.file_path.clone()) {
+            Entry::Vacant(first) => {
+                first.insert(part);
+            }
+            Entry::Occupied(mut before) => {
+                let file = before.get_mut();
+                file.is_new &= part.is_new;
+                file.is_deleted &= part.is_deleted;
+                file.changed_lines.extend(part.changed_lines);
+            }
+        }
+    }
+    Ok(files)
+}
+
 fn changed_entities(snapshot: &Snapshot, patch: &str) -> Result<Vec<ChangedEntity>, String> {
     let mut entities = Vec::new();
-    for hunk in parse_unified_diff(patch)? {
+    for (path, file) in by_file(patch)? {
         // Only attribute changes to entities that exist in the graph, so
         // Version nodes never dangle without a VersionOf target.
-        let file_id = strip_prefix(&hunk.file_path, &snapshot.prefix);
+        let file_id = strip_prefix(&path, &snapshot.prefix);
         let Some(file_id) = file_id.filter(|id| snapshot.files.contains(*id)) else {
             continue;
         };
-        let kind = hunk.kind()?;
-        let mut lines = hunk.changed_lines.clone();
+        let kind = file.kind()?;
+        let mut lines = file.changed_lines;
         lines.sort_unstable();
         entities.push(ChangedEntity {
             entity_id: file_id.to_string(),
@@ -241,26 +273,26 @@ fn overlapping(
 
 /// Every symbol with a line range, by the file that defines it. Functions/Structs/Enums/Traits are File-defined
 /// directly; Methods are reached through their container (Struct/Enum/Trait).
-fn symbol_ranges(store: &GraphStore) -> HashMap<String, Vec<SymRange>> {
+fn symbol_ranges(store: &GraphStore) -> Result<HashMap<String, Vec<SymRange>>, String> {
     let mut out = HashMap::new();
     let columns = "n.id, n.qualified_name, n.start_line, n.end_line";
     for label in SYMBOL_LABELS_WITH_LINES {
         let query =
             format!("MATCH (f:File)-[:Defines_File_{label}]->(n:{label}) RETURN f.path, {columns}");
-        push_ranges(store, &query, label, &mut out);
+        push_ranges(store, &query, label, &mut out)?;
     }
     for container in ["Struct", "Enum", "Trait"] {
         let query = format!(
             "MATCH (f:File)-[:Defines_File_{container}]->(c)\
              -[:HasMethod_{container}_Method]->(n:Method) RETURN DISTINCT f.path, {columns}"
         );
-        push_ranges(store, &query, "Method", &mut out);
+        push_ranges(store, &query, "Method", &mut out)?;
     }
     for ranges in out.values_mut() {
         let mut seen = HashSet::new();
         ranges.retain(|range: &SymRange| seen.insert(range.id.clone()));
     }
-    out
+    Ok(out)
 }
 
 fn push_ranges(
@@ -268,12 +300,8 @@ fn push_ranges(
     query: &str,
     label: &'static str,
     out: &mut HashMap<String, Vec<SymRange>>,
-) {
-    // A graph that lacks the table has no such symbol.
-    let rows = store
-        .execute_query(query)
-        .map_or(Vec::new(), |found| found.rows);
-    for row in rows {
+) -> Result<(), String> {
+    for row in store.held_rows(query, Vec::new())? {
         let [file, id, qn, start, end] = row.as_slice() else {
             continue;
         };
@@ -285,6 +313,7 @@ fn push_ranges(
             end: end.parse().unwrap_or(0),
         });
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -297,6 +326,28 @@ mod tests {
         assert_eq!(strip_prefix("sub/src/a.rs", "sub"), Some("src/a.rs"));
         assert_eq!(strip_prefix("other/a.rs", "sub"), None);
         assert_eq!(strip_prefix("subway/a.rs", "sub"), None);
+    }
+
+    /// The engine ends a transaction itself on some failures, and refuses the `ROLLBACK` that follows: the caller read
+    /// "no active transaction" in place of what went wrong.
+    #[test]
+    fn the_error_of_a_batch_is_the_one_given_and_nothing_of_it_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = GraphStore::open_or_create(&dir.path().join("graph")).unwrap();
+        store.create_schema().unwrap();
+        let write = |id: &str| {
+            let commit = format!("CREATE (:Commit {{id: '{id}'}})");
+            store.execute_query(&commit).map(|_| ())
+        };
+        let refused = in_one_transaction(&store, || write("a").and_then(|()| Err("mine".into())));
+        assert_eq!(refused, Err("mine".to_string()));
+        let twice = in_one_transaction(&store, || write("b").and_then(|()| write("b")));
+        let twice = twice.unwrap_err();
+        assert!(twice.contains("duplicated primary key"), "{twice}");
+        let held = |store: &GraphStore| store.execute_query("MATCH (c:Commit) RETURN c.id");
+        assert_eq!(held(&store).unwrap().rows.len(), 0);
+        in_one_transaction(&store, || write("c")).unwrap();
+        assert_eq!(held(&store).unwrap().rows, [["c"]]);
     }
 
     #[test]

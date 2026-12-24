@@ -112,67 +112,49 @@ impl GraphStore {
     }
 
     /// The crate evidence recorded by the last index pass; the default (nothing
-    /// known, no crate name, no owner) when none is recorded or it cannot be
-    /// read.
-    pub fn crate_evidence(&self) -> CrateEvidence {
-        let mut evidence: CrateEvidence = self
-            .marker_value(FACTS_MARKER_ID)
-            .ok()
-            .flatten()
-            .and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default();
-        evidence.owners = self.target_owners().into_iter().collect();
-        evidence.logical_modules = self.logical_modules();
-        evidence
+    /// known, no crate name, no owner) when none is recorded, or when another
+    /// release recorded it in a form that this one does not read.
+    pub fn crate_evidence(&self) -> Result<CrateEvidence, String> {
+        let recorded = self.marker_value(FACTS_MARKER_ID)?;
+        let recorded = recorded.and_then(|json| serde_json::from_str(&json).ok());
+        let mut evidence: CrateEvidence = recorded.unwrap_or_default();
+        evidence.owners = self.target_owners()?.into_iter().collect();
+        evidence.logical_modules = self.logical_modules()?;
+        Ok(evidence)
     }
 
     /// `File.module_path` of every file that has one, as segments after the
     /// crate entry file (`src/lib.rs::imp` is `imp`). Read-only: a graph
     /// without the column has none.
-    fn logical_modules(&self) -> BTreeMap<String, Vec<String>> {
-        if !self
-            .node_column_exists("File", "module_path")
-            .unwrap_or(false)
-        {
-            return BTreeMap::new();
+    fn logical_modules(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
+        if !self.node_column_exists("File", "module_path")? {
+            return Ok(BTreeMap::new());
         }
-        let Ok(rows) = self
-            .execute_query("MATCH (f:File) WHERE f.module_path <> '' RETURN f.id, f.module_path")
-        else {
-            return BTreeMap::new();
-        };
-        rows.rows
-            .into_iter()
-            .filter_map(|r| {
-                let entry = crate::language_provider::extract_file_prefix(&r[1])?;
-                let segments = r[1][entry.len()..]
-                    .split("::")
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string)
-                    .collect();
-                Some((r[0].clone(), segments))
-            })
-            .collect()
+        let placed = "MATCH (f:File) WHERE f.module_path <> '' RETURN f.id, f.module_path";
+        let rows = self.execute_query(placed)?.rows;
+        let modules = rows.into_iter().filter_map(|r| {
+            let entry = crate::language_provider::extract_file_prefix(&r[1])?;
+            let segments = r[1][entry.len()..]
+                .split("::")
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+            Some((r[0].clone(), segments))
+        });
+        Ok(modules.collect())
     }
 
     /// `File.target_owners` of every file that has one. Read-only: a graph
     /// without the column has none.
-    fn target_owners(&self) -> HashMap<String, BTreeSet<String>> {
-        if !self
-            .node_column_exists("File", "target_owners")
-            .unwrap_or(false)
-        {
-            return HashMap::new();
+    fn target_owners(&self) -> Result<HashMap<String, BTreeSet<String>>, String> {
+        if !self.node_column_exists("File", "target_owners")? {
+            return Ok(HashMap::new());
         }
-        let Ok(rows) = self.execute_query(
-            "MATCH (f:File) WHERE f.target_owners <> '' RETURN f.id, f.target_owners",
-        ) else {
-            return HashMap::new();
-        };
-        rows.rows
-            .into_iter()
+        let owned = "MATCH (f:File) WHERE f.target_owners <> '' RETURN f.id, f.target_owners";
+        let rows = self.execute_query(owned)?.rows.into_iter();
+        Ok(rows
             .filter_map(|r| Some((r[0].clone(), serde_json::from_str(&r[1]).ok()?)))
-            .collect()
+            .collect())
     }
 
     /// Records that this graph was completely written with the current crate
@@ -190,11 +172,8 @@ impl GraphStore {
     /// that an earlier pass rewrote as accepted, which no later pass can check
     /// again. Only a full reparse writes them as they are. Read-only.
     pub fn require_crate_evidence_metadata(&self) -> Result<(), String> {
-        let form = self
-            .marker_value(FORM_MARKER_ID)
-            .ok()
-            .flatten()
-            .and_then(|v| v.parse::<u32>().ok());
+        let form = self.marker_value(FORM_MARKER_ID)?;
+        let form = form.and_then(|v| v.parse::<u32>().ok());
         if form == Some(CRATE_EVIDENCE_FORM) {
             Ok(())
         } else {

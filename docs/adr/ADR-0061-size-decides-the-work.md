@@ -35,6 +35,14 @@ ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here
 4. **A gap is as large as its cause.** A file past what the parser reads is a gap of that file. It used to turn off the
    resolution of the imports of the whole repository, for Python and for TypeScript.
 5. **A run of the CI divides its work.** See "Time".
+6. **A read that fails is an error, never an empty answer.** A list cut at a constant and a list whose query failed look
+   the same to the reader: complete. More than fifty reads of the graph took a failed query for "nothing found". One of them
+   named a column that files and fields do not have, so `get_context` had never listed a file among the importers of a
+   symbol, nor a field among what uses it. A failed read now fails the call. One case is no failure: a graph that an
+   older version wrote lacks a table or a column, and that is asked for by name (`held_rows`, `node_columns_exist`).
+   A graph of another repository that does not answer is named in `sibling_graphs_skipped`, and the impact is then a
+   lower bound: whether it holds a caller is unknown. `tests/no_read_of_the_graph_is_thrown_away.rs` reads every source
+   and refuses a read whose error is dropped.
 
 ## Inventory
 
@@ -147,7 +155,7 @@ pins to that of `Cargo.lock`.
    and of every test.
 2. **The integration tests are one program.** `tests/suite.rs` declares each file and refuses one that is not declared.
 3. **`unit` is divided by the size of the suite.** One job compiles; `scripts/unit_shards.py` counts the tests and gives
-   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,904 tests,
+   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,920 tests,
    five runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the parts as
    one run, refuses a missing or doubled test, and holds the coverage to its floor. Cargo does not start these programs,
    so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a test graph reserved 8 TiB of

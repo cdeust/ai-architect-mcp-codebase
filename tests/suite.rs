@@ -79,6 +79,7 @@ mod macro_expansion_339_scope;
 mod multilang_integration;
 mod multilang_resolution;
 mod no_naive_cypher_escape;
+mod no_read_of_the_graph_is_thrown_away;
 mod parser_fidelity;
 mod parser_parse_bound;
 mod parser_public_api;

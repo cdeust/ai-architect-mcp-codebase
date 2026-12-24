@@ -30,7 +30,7 @@ struct Candidate {
 
 impl Corpus {
     pub(super) fn read(store: &GraphStore, options: &SearchOptions) -> Result<Self, String> {
-        let boosts = RankBoosts::load(store);
+        let boosts = RankBoosts::load(store)?;
         let mut out = Vec::new();
         for &label in SEARCHABLE_LABELS {
             let filter = options.label_filter.as_deref();
@@ -38,9 +38,9 @@ impl Corpus {
                 continue;
             }
             let (clause, has_lines) = return_clause(label);
-            let answer = store.execute_query(&format!("MATCH (n:{label}) RETURN {clause}"))?;
-            let memberships = Memberships::load(store, label, None);
-            for row in &answer.rows {
+            let nodes = format!("MATCH (n:{label}) RETURN {clause}");
+            let memberships = Memberships::load(store, label, None)?;
+            for row in &store.held_rows(&nodes, Vec::new())? {
                 let Some(node) = decode_row(row, has_lines) else {
                     continue;
                 };

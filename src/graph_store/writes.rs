@@ -209,7 +209,7 @@ impl GraphStore {
         Ok(true)
     }
 
-    /// True when node table `label` already declares `column` — the
+    /// True when node table `label` already declares `column` (a graph without the table does not) — the
     /// read-only half of `ensure_node_column`'s presence check, split out so
     /// a caller that must NEVER mutate (e.g. `get_impact`, which runs against
     /// `graph_cache::open_cached`'s shared, `readOnlyHint`-advertised handle)
@@ -222,13 +222,22 @@ impl GraphStore {
     /// without this gate takes the whole tool down on a graph indexed before
     /// the column existed, rather than degrading to "attribution unavailable".
     pub fn node_column_exists(&self, label: &str, column: &str) -> Result<bool, String> {
-        let info =
-            self.execute_query(&format!("CALL table_info({}) RETURN *", cypher_str(label)))?;
+        let info = format!("CALL table_info({}) RETURN *", cypher_str(label));
         // table_info columns are (property id, name, type, default, primary key).
-        Ok(info
-            .rows
+        Ok(self
+            .held_rows(&info, Vec::new())?
             .iter()
             .any(|row| row.get(1).is_some_and(|name| name == column)))
+    }
+
+    /// True when each of these labels declares its column.
+    pub(crate) fn node_columns_exist(&self, columns: &[(&str, &str)]) -> Result<bool, String> {
+        for (label, column) in columns {
+            if !self.node_column_exists(label, column)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Inserts one `FileContent` row: the file's zstd-compressed source

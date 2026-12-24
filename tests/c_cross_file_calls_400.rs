@@ -182,7 +182,7 @@ fn a_full_index_writes_the_body_kind_marker_and_tags_statics_and_macros() {
     );
     assert_eq!(row("shown")[1..], ["body".to_string(), String::new()]);
     assert!(
-        store.has_body_kind(),
+        store.has_body_kind().unwrap(),
         "a full index writes the body_kind marker"
     );
 }
@@ -195,7 +195,7 @@ fn a_graph_without_the_body_kind_marker_is_refused() {
     store
         .execute_query("MATCH (m:GraphMarker {id: 'body_kind_form'}) DELETE m")
         .expect("spoil the marker");
-    assert!(!store.has_body_kind());
+    assert!(!store.has_body_kind().unwrap());
     drop(store);
     let Err(refused) =
         indexer::index_codebase(&tmp.path().join("fixture"), &tmp.path().join("graph"))

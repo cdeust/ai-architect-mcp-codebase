@@ -23,6 +23,8 @@ fn main() { let _ = svc::run_a(); }
 "#;
 const F_SVC: &str = r#"
 use crate::helpers;
+use crate::helpers::Sanitizer;
+pub struct Service { pub tool: Sanitizer }
 pub fn run_a() -> String { helpers::sanitize("a") }
 pub fn run_b() -> String { helpers::sanitize("b") }
 "#;
@@ -341,6 +343,23 @@ fn get_context_returns_the_relationship_view_of_a_symbol() {
         !rel["called_by"].as_array().unwrap().is_empty(),
         "expected callers: {out}"
     );
+}
+
+/// A file and a field are nodes without a qualified name. The query asked for one, failed, and was read as an empty
+/// answer: no symbol of any graph had a file among its importers.
+#[test]
+fn get_context_lists_the_files_and_the_fields_that_depend_on_a_symbol() {
+    let f = build_fixture("context_files");
+    let out = run_get_context(&json!({
+        "graph_path": graph_arg(&f),
+        "qualified_name": "helpers.rs::Sanitizer",
+    }));
+    let rel = &out["relationships"];
+    let file = json!([{"qualified_name": "svc.rs", "name": "svc.rs", "kind": "File"}]);
+    assert_eq!(rel["imported_by"], file, "{out}");
+    let field =
+        json!([{"qualified_name": "svc.rs::Service::tool", "name": "tool", "kind": "Field"}]);
+    assert_eq!(rel["used_by"], field, "{out}");
 }
 
 #[test]

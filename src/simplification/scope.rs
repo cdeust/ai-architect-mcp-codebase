@@ -122,18 +122,16 @@ fn collect_graph_modified_callables(
 fn load_callable_fingerprints(store: &GraphStore) -> Result<CallableFingerprints, String> {
     let mut map: CallableFingerprints = BTreeMap::new();
     for label in [NODE_FUNCTION, NODE_METHOD] {
-        let with_unsafe = format!(
-            "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, n.is_unsafe"
-        );
-        let qr = match store.execute_query(&with_unsafe) {
-            Ok(res) => res,
-            Err(e) if e.contains("is_unsafe") || e.contains("Cannot find property") => store
-                .execute_query(&format!(
-                    "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, 'false'"
-                ))
-                .map_err(|e2| format!("simplification: callable fingerprints: {e2}"))?,
-            Err(e) => return Err(format!("simplification: callable fingerprints: {e}")),
+        let is_unsafe = match store.node_column_exists(label, "is_unsafe")? {
+            true => "n.is_unsafe",
+            false => "'false'",
         };
+        let callables = format!(
+            "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, {is_unsafe}"
+        );
+        let qr = store
+            .execute_query(&callables)
+            .map_err(|e| format!("simplification: callable fingerprints: {e}"))?;
         for row in &qr.rows {
             if row.len() >= 5 && !row[0].is_empty() {
                 map.entry(row[0].clone()).or_default().insert((

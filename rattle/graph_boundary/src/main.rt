@@ -82,7 +82,7 @@ pub fn change(it: Change) -> Boundary
 pub struct Impact {
     /// The graph says so of the symbol.
     is_lower: bool,
-    /// Another repository calls something of this name.
+    /// Another repository calls something of this name, or its graph did not answer.
     has_foreign_callers: bool,
     /// The coverage record is there, and has no gap.
     is_covered: bool,

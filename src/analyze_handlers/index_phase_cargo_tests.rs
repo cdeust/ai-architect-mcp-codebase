@@ -82,7 +82,7 @@ fn cargo_outcome(resp: &Value) -> Value {
         }
     }
     twins.sort();
-    let evidence = serde_json::to_value(store.crate_evidence()).expect("evidence");
+    let evidence = serde_json::to_value(store.crate_evidence().expect("read")).expect("evidence");
     // The shared outcome reader opens the persisted graph itself. Release this
     // owner after collecting the Cargo facts, before opening it again.
     drop(store);

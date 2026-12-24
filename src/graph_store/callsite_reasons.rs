@@ -226,7 +226,7 @@ impl GraphStore {
     /// graph carries never covers rows an incremental refresh left behind
     /// (issue #408).
     pub fn write_callsite_reason_marker(&self) -> Result<(), String> {
-        if !self.has_callsite_rows() {
+        if !self.has_callsite_rows()? {
             // A graph written before the marker table existed has no marker to
             // withdraw: the resolution that just ran must not fail on it (#414).
             if self.has_node_table(MARKER_TABLE)? {
@@ -250,19 +250,19 @@ impl GraphStore {
     }
 
     /// True when every row of the graph was written under the current parser
-    /// form. Read-only; a failed check counts as absent.
-    pub fn has_callsite_rows(&self) -> bool {
-        self.marker_form(ROWS_MARKER_ID) == Some(CALLSITE_ROWS_FORM)
+    /// form. Read-only.
+    pub fn has_callsite_rows(&self) -> Result<bool, String> {
+        Ok(self.marker_form(ROWS_MARKER_ID)? == Some(CALLSITE_ROWS_FORM))
     }
 
     /// True when the graph carries the current reason marker. Read-only.
-    pub fn has_callsite_reasons(&self) -> bool {
-        self.marker_form(MARKER_ID) == Some(CALLSITE_REASON_FORM)
+    pub fn has_callsite_reasons(&self) -> Result<bool, String> {
+        Ok(self.marker_form(MARKER_ID)? == Some(CALLSITE_REASON_FORM))
     }
 
-    /// A marker row read as a form number; a failed read counts as absent.
-    fn marker_form(&self, id: &str) -> Option<u32> {
-        self.marker_value(id).ok().flatten()?.parse().ok()
+    /// A marker row read as a form number.
+    fn marker_form(&self, id: &str) -> Result<Option<u32>, String> {
+        Ok(self.marker_value(id)?.and_then(|form| form.parse().ok()))
     }
 
     /// Every open call site counted by reason. Read-only: a graph without the
@@ -300,7 +300,7 @@ impl GraphStore {
         Ok(UnresolvedSiteSummary {
             total: by_reason.values().sum(),
             by_reason,
-            reasons_recorded: self.has_callsite_reasons(),
+            reasons_recorded: self.has_callsite_reasons()?,
         })
     }
 }

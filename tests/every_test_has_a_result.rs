@@ -23,7 +23,8 @@ fn rust_files(directory: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// The lines (from 1) that leave a test out: an `#[ignore]`, or a `return` of nothing in the body of a test.
+/// The lines (from 1) that leave a test out: an `#[ignore]`, on every platform or on one (`#[cfg_attr(…, ignore)]`), or a
+/// `return` of nothing in the body of a test.
 fn left_out(source: &str) -> Vec<usize> {
     let mut parser = Parser::new();
     let rust = tree_sitter_rust::LANGUAGE.into();
@@ -37,7 +38,7 @@ fn left_out(source: &str) -> Vec<usize> {
 fn walk(node: Node, source: &str, in_a_test: bool, lines: &mut Vec<usize>) {
     let text = &source[node.byte_range()];
     let leaves_out = match node.kind() {
-        "attribute_item" => text.starts_with("#[ignore"),
+        "attribute" => is_ignore(node, source),
         "return_expression" => {
             in_a_test && ["return", "return ()", "return Ok(())"].contains(&text)
         }
@@ -54,6 +55,31 @@ fn walk(node: Node, source: &str, in_a_test: bool, lines: &mut Vec<usize>) {
     for child in node.children(&mut node.walk()) {
         walk(child, source, in_a_test, lines);
     }
+}
+
+/// True for `ignore`, and for a `cfg_attr` that gives it: the condition comes first, and the attributes after it are
+/// read as tokens, where an identifier `ignore` is the attribute (a string or a comment is another kind of token).
+fn is_ignore(attribute: Node, source: &str) -> bool {
+    let is_named = |node: Node, name: &str| &source[node.byte_range()] == name;
+    let Some(path) = attribute.child(0) else {
+        return false;
+    };
+    is_named(path, "ignore")
+        || (is_named(path, "cfg_attr")
+            && attribute
+                .child_by_field_name("arguments")
+                .is_some_and(|tokens| {
+                    holds(tokens, &|node| {
+                        node.kind() == "identifier" && is_named(node, "ignore")
+                    })
+                }))
+}
+
+fn holds(node: Node, found: &dyn Fn(Node) -> bool) -> bool {
+    found(node)
+        || node
+            .children(&mut node.walk())
+            .any(|child| holds(child, found))
 }
 
 /// True where one of the attributes before the function is `#[test]`, or that of a test framework.
@@ -118,6 +144,15 @@ async fn with_a_result() -> Result<(), Error> {
     }
     run()
 }
+#[test]
+#[cfg_attr(windows, ignore)]
+fn on_some_platforms() {}
+#[test]
+#[cfg_attr(target_os = "macos", should_panic, ignore = "slow there")]
+fn with_a_reason() {}
+#[test]
+#[cfg_attr(windows, allow(dead_code), doc = "ignore")]
+fn not_left_out() {}
 "##;
-    assert_eq!(left_out(source), [10, 13, 15, 21]);
+    assert_eq!(left_out(source), [10, 13, 15, 21, 26, 29]);
 }

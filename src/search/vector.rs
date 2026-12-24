@@ -95,7 +95,7 @@ pub fn build_index(store: &GraphStore, index_dir: &Path) -> Result<usize, String
     crate::runtime_policy::check_write_allowed(index_dir)?;
     std::fs::create_dir_all(index_dir).map_err(|e| format!("create vector index dir: {e}"))?;
 
-    let raw_docs = collect_raw_docs(store);
+    let raw_docs = collect_raw_docs(store)?;
     if raw_docs.is_empty() {
         return Ok(0);
     }
@@ -121,15 +121,14 @@ pub fn build_index(store: &GraphStore, index_dir: &Path) -> Result<usize, String
     Ok(doc_count)
 }
 
-fn collect_raw_docs(store: &GraphStore) -> Vec<(String, String, String, String, Vec<String>)> {
+/// A symbol to index: qualified name, name, label, file path and terms.
+type RawDoc = (String, String, String, String, Vec<String>);
+
+fn collect_raw_docs(store: &GraphStore) -> Result<Vec<RawDoc>, String> {
     let mut raw_docs = Vec::new();
     for &label in SEARCHABLE_LABELS {
         let cypher = format!("MATCH (n:{label}) RETURN n.qualified_name, n.name, n.id");
-        let qr = match store.execute_query(&cypher) {
-            Ok(qr) => qr,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
+        for row in &store.held_rows(&cypher, Vec::new())? {
             if row.len() < 3 {
                 continue;
             }
@@ -147,7 +146,7 @@ fn collect_raw_docs(store: &GraphStore) -> Vec<(String, String, String, String, 
             ));
         }
     }
-    raw_docs
+    Ok(raw_docs)
 }
 
 /// The index read once, its documents reachable from each term: a query costs the documents that hold one of

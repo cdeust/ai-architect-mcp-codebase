@@ -25,8 +25,12 @@ tools() {
   cargo install cargo-llvm-cov --locked --version '^0.8' --root target/ci-tools
 }
 
-# Coverage writes one profile for each process, next to the programs.
+# Coverage writes one profile for each process, next to the programs. $1 is what writes them, and a profile's name
+# starts with it: the process number and the program are the same on two runners as soon as their numbers meet, and
+# `report` would then unpack one profile over the other. cargo-llvm-cov reads the name and merges every *.profraw of
+# target/ (cargo-llvm-cov 0.8.7, src/main.rs `LLVM_PROFILE_FILE_NAME`, src/report.rs `merge_profraw`).
 coverage() {
+  export LLVM_PROFILE_FILE_NAME="$1-%p-%m.profraw"
   rustup component add llvm-tools-preview
   local variables
   variables="$(cargo llvm-cov show-env --sh)"
@@ -35,7 +39,7 @@ coverage() {
 
 build() {
   tools
-  coverage
+  coverage all
   cargo llvm-cov clean --workspace --locked
   mkdir -p "$OUT/parts"
   cargo test --workspace --locked --no-run --message-format=json-render-diagnostics > "$OUT/build.json"
@@ -54,7 +58,7 @@ print("shards=" + json.dumps(list(range(1, len(shards) + 1))))' \
 # A failed shard still packs what it ran, for the log; its exit code is the tests'.
 run() {
   tar --zstd -xf "$OUT/tests.tar.zst"
-  coverage
+  coverage "shard-$1"
   pinned_corpora
   mkdir -p "$OUT/parts"
   local code=0
@@ -87,7 +91,7 @@ main() {
     '')
       if [ -n "${CI_UNIT_PARTS:-}" ]; then
         unpack
-        coverage
+        coverage report
       else
         build
         pinned_corpora

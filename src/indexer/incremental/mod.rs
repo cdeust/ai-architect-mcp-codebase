@@ -48,11 +48,8 @@
 //   * `edges`     — the inbound cross-file edge snapshot/re-link pair that
 //     keeps a resolved graph's edges into a changed file from being orphaned
 //     by its purge.
-// This file keeps the entry points (`index_incremental`, `full_manifest`,
-// whose snapshot both full paths take before indexing, and
-// `write_full_manifest`, which now only builds test fixtures) and
-// `apply_changes`, the shared core both `index_incremental` and
-// `bootstrap::fill_after_bootstrap` call.
+// Here: `index_incremental`, `full_manifest` (both full paths take its snapshot before indexing), `write_full_manifest`
+// (for test fixtures) and `apply_changes`, which `index_incremental` and `bootstrap::fill_after_bootstrap` share.
 
 use crate::graph_store::GraphStore;
 use std::collections::HashSet;
@@ -358,7 +355,7 @@ pub(super) fn apply_changes(
     // Read before the purge: an IaC reference of a file this pass does not
     // re-parse may move with this change set, and the reparsed-only IaC step
     // would leave it (`cross_links`, Codex review of #523).
-    let iac_redraw = cross_links::iac_references_stale(store, changes);
+    let iac_redraw = cross_links::iac_references_stale(store, changes)?;
 
     // ---- 1. Snapshot inbound cross-file edges into MODIFIED files' symbols --
     // (Deleted/renamed-old files are NOT snapshotted: their inbound edges must

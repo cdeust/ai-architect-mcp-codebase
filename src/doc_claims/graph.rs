@@ -75,7 +75,7 @@ fn leaf(subject: &str) -> &str {
 
 impl Graph {
     pub(super) fn load(store: &GraphStore, claims: &[Claim]) -> Result<Self, String> {
-        let symbols = load_symbols(store, claims);
+        let symbols = load_symbols(store, claims)?;
         let entries: HashMap<_, _> = COUNTED_ENTRIES
             .iter()
             .filter(|(kind, _)| claims.iter().any(|it| it.kind == *kind))
@@ -90,7 +90,7 @@ impl Graph {
             variants: Ok(HashMap::new()),
             entries,
         };
-        graph.load_file_nodes(store);
+        graph.load_file_nodes(store)?;
         graph.load_variants(store);
         graph.load_absences(store, claims)?;
         Ok(graph)
@@ -164,21 +164,20 @@ impl Graph {
     }
 
     /// Reads the files of the entry points.
-    fn load_file_nodes(&mut self, store: &GraphStore) {
+    fn load_file_nodes(&mut self, store: &GraphStore) -> Result<(), String> {
         let entries = self.entries.values().flatten().flatten();
         let paths: BTreeSet<String> = entries.map(|(id, _)| file_of(id).to_string()).collect();
         if paths.is_empty() {
-            return;
+            return Ok(());
         }
-        let is_missing = |column: &&str| !store.node_column_exists("File", column).unwrap_or(false);
-        self.missing_file_column = ["target_context", "cfg_gate"].into_iter().find(is_missing);
-        if self.missing_file_column.is_some() {
-            return;
+        for column in ["target_context", "cfg_gate"] {
+            if !store.node_column_exists("File", column)? {
+                self.missing_file_column = Some(column);
+                return Ok(());
+            }
         }
         let reading = "(f:File) WHERE f.id = name RETURN name, f.target_context, f.cfg_gate";
-        // A file whose node cannot be read counts for no claim, like one that
-        // the graph lacks.
-        for row in store.read_by_name(&paths, reading).unwrap_or_default() {
+        for row in store.read_by_name(&paths, reading)? {
             if let Ok([path, target_context, cfg_gate]) = <[String; 3]>::try_from(row) {
                 let node = FileNode {
                     target_context,
@@ -187,6 +186,7 @@ impl Graph {
                 self.file_nodes.insert(path, node);
             }
         }
+        Ok(())
     }
 
     /// Reads the variants of the enums that a claim could name.
@@ -214,7 +214,7 @@ impl Graph {
         }
         let names: Vec<&str> = subjects.iter().map(String::as_str).collect();
         let uncovered = unverifiable_reasons(store, &names)?.into_iter();
-        let resolved = resolve_qualified_names(store, &subjects).into_iter();
+        let resolved = resolve_qualified_names(store, &subjects)?.into_iter();
         let absences = uncovered
             .zip(resolved)
             .map(|(uncovered, resolved)| Absence {
@@ -247,7 +247,10 @@ fn group(rows: Vec<Vec<String>>) -> HashMap<String, Vec<String>> {
     grouped
 }
 
-fn load_symbols(store: &GraphStore, claims: &[Claim]) -> HashMap<&'static str, Table> {
+fn load_symbols(
+    store: &GraphStore,
+    claims: &[Claim],
+) -> Result<HashMap<&'static str, Table>, String> {
     let mut names: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
     for claim in claims {
         for label in labels_of(&claim.kind) {
@@ -256,18 +259,22 @@ fn load_symbols(store: &GraphStore, claims: &[Claim]) -> HashMap<&'static str, T
         }
     }
     let tables = names.into_iter();
-    let load = |(label, names)| (label, Table::load(store, label, &names));
+    let load = |(label, names)| Ok((label, Table::load(store, label, &names)?));
     tables.map(load).collect()
 }
 
 impl Table {
-    fn load(store: &GraphStore, label: &'static str, names: &BTreeSet<String>) -> Self {
+    fn load(
+        store: &GraphStore,
+        label: &'static str,
+        names: &BTreeSet<String>,
+    ) -> Result<Self, String> {
         let columns = format!(
             "n.id, coalesce(n.qualified_name, n.id), {}, {}, {}, {}",
-            column(store, label, "visibility", "''"),
-            column(store, label, "language", "''"),
-            column(store, label, "trait_name", "''"),
-            column(store, label, "start_line", "0"),
+            column(store, label, "visibility", "''")?,
+            column(store, label, "language", "''")?,
+            column(store, label, "trait_name", "''")?,
+            column(store, label, "start_line", "0")?,
         );
         let reading =
             format!("(n:{label}) WHERE n.name = name RETURN name, {columns} ORDER BY n.id");
@@ -278,18 +285,17 @@ impl Table {
             }
             by_name
         });
-        Self { columns, by_name }
+        Ok(Self { columns, by_name })
     }
 }
 
 /// A column of `label` as a RETURN expression: coalesced when the graph has
 /// it, the neutral literal when a graph written before it lacks it.
-fn column(store: &GraphStore, label: &str, name: &str, neutral: &str) -> String {
-    if store.node_column_exists(label, name).unwrap_or(false) {
-        format!("coalesce(n.{name}, {neutral})")
-    } else {
-        neutral.to_string()
-    }
+fn column(store: &GraphStore, label: &str, name: &str, neutral: &str) -> Result<String, String> {
+    Ok(match store.node_column_exists(label, name)? {
+        true => format!("coalesce(n.{name}, {neutral})"),
+        false => neutral.to_string(),
+    })
 }
 
 /// A row `[name, id, qualified_name, visibility, language, trait, start_line]`

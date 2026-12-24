@@ -5,7 +5,7 @@ use crate::{
     compiler_http::{self, Expected, IndexEvidence, Refusal},
     graph_store::{seal::seal_path, GraphStore},
     indexer::manifest::manifest_path,
-    response_budget::{page_answer, per_section_chars},
+    response_budget::{page_answer, MAX_RESPONSE_CHARS},
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -202,9 +202,13 @@ fn correlate(path: &Path, request: Request<'_>, offset: u64) -> Result<Value, &'
         "stage":3, "tool":"query_graph", "graph":"compiler-http", "status":"ok",
         "authority":AUTHORITY, "approval_binding":"none", "correlation":result,
     });
-    let budget = 2 * per_section_chars();
-    page_answer(&mut out, &["correlation.matches"], offset, budget)
-        .map_err(|_| "page_undecided")?;
+    page_answer(
+        &mut out,
+        &["correlation.matches"],
+        offset,
+        MAX_RESPONSE_CHARS,
+    )
+    .map_err(|_| "page_undecided")?;
     Ok(out)
 }
 

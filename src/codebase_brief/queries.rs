@@ -111,13 +111,14 @@ pub(super) fn collect_cochange_partners(
     files: &BTreeSet<String>,
 ) -> Result<Vec<BriefCochange>, String> {
     let wanted: Vec<String> = files.iter().cloned().collect();
-    let answer = store.query_prepared_params(
+    // An older graph has no such table: nothing is known to change together.
+    let rows = store.held_rows(
         "MATCH (f:File)-[r:FILE_CHANGES_WITH]-(g:File) WHERE f.id IN $files \
          RETURN f.id, g.id, r.cochange_count, r.coupling",
         vec![("files", strings(&wanted))],
     )?;
     let mut out = Vec::new();
-    for row in answer.rows {
+    for row in rows {
         let Ok([file, partner, count, coupling]) = <[String; 4]>::try_from(row) else {
             continue;
         };

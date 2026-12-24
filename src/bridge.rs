@@ -46,7 +46,7 @@ const DEF_LABELS: &[&str] = &[
 /// A deduplicated, sorted set of sibling graph paths to consult.
 ///
 /// Parsed from the optional `sibling_graphs` MCP argument. Missing paths are
-/// dropped into `skipped` rather than failing the whole query — a sibling
+/// named in `Bridged::skipped` rather than failing the whole query — a sibling
 /// service may legitimately be absent in some deployments, and a cross-repo
 /// query must degrade to the local answer instead of erroring out. The queried
 /// graph itself is never included (it would double-count local edges as
@@ -54,6 +54,14 @@ const DEF_LABELS: &[&str] = &[
 pub struct SiblingGraphs {
     paths: Vec<PathBuf>,
     /// Sibling paths that were requested but do not exist on disk.
+    absent: Vec<String>,
+}
+
+/// What the siblings answered.
+pub struct Bridged<T> {
+    pub found: Vec<T>,
+    /// The siblings that did not answer, sorted: absent, held by another request, or whose read failed. Nothing
+    /// is known of what they hold.
     pub skipped: Vec<String>,
 }
 
@@ -64,7 +72,7 @@ impl SiblingGraphs {
     /// (backward compatible).
     pub fn from_arg(arguments: &Value, self_graph: &Path) -> Self {
         let mut paths = Vec::new();
-        let mut skipped = Vec::new();
+        let mut absent = Vec::new();
         if let Some(arr) = arguments.get("sibling_graphs").and_then(|v| v.as_array()) {
             for v in arr {
                 let Some(s) = v.as_str() else { continue };
@@ -75,24 +83,45 @@ impl SiblingGraphs {
                 if p.exists() {
                     paths.push(p);
                 } else {
-                    skipped.push(s.to_string());
+                    absent.push(s.to_string());
                 }
             }
         }
         // Deterministic consultation order + idempotent de-duplication.
         paths.sort();
         paths.dedup();
-        skipped.sort();
-        skipped.dedup();
-        Self { paths, skipped }
+        absent.sort();
+        absent.dedup();
+        Self { paths, absent }
     }
 
+    /// True when the question names no other graph, present or not.
     pub fn is_empty(&self) -> bool {
-        self.paths.is_empty()
+        self.paths.is_empty() && self.absent.is_empty()
     }
 
     pub fn paths(&self) -> &[PathBuf] {
         &self.paths
+    }
+
+    /// What `read` finds in each sibling. One that refuses to open (`graph_handle_in_use`, `graph_cache_busy`,
+    /// issue #352) or whose read fails is skipped whole, and named with its error on stderr, the way the server
+    /// logs elsewhere.
+    fn ask<T>(&self, read: impl Fn(&GraphStore, &Path) -> Result<Vec<T>, String>) -> Bridged<T> {
+        let mut found = Vec::new();
+        let mut skipped = self.absent.clone();
+        for path in &self.paths {
+            match GraphStore::open_or_create(path).and_then(|store| read(&store, path)) {
+                Ok(rows) => found.extend(rows),
+                Err(error) => {
+                    let repo = path.display().to_string();
+                    eprintln!("[ap] bridge: skipped sibling graph {repo}: {error}");
+                    skipped.push(repo);
+                }
+            }
+        }
+        skipped.sort();
+        Bridged { found, skipped }
     }
 }
 
@@ -174,66 +203,69 @@ impl ForeignHit {
 // Forward resolution — an unresolved local ref defined in a sibling
 // ---------------------------------------------------------------------------
 
-/// Opens one sibling graph. A refusal (`graph_handle_in_use`, `graph_cache_busy`,
-/// issue #352) or any other failure skips that sibling, and says so on stderr
-/// with the path and the error, the way the server logs elsewhere.
-fn open_sibling(path: &Path) -> Option<GraphStore> {
-    match GraphStore::open_or_create(path) {
-        Ok(store) => Some(store),
-        Err(error) => {
-            eprintln!(
-                "[ap] bridge: skipped sibling graph {}: {error}",
-                path.display()
-            );
-            None
-        }
-    }
-}
-
 /// Finds definitions of `input` (a qualified name or bare symbol name) across
 /// the sibling graphs. Prefers an exact/stripped qualified-name match (the same
 /// forgiving lookup `get_symbol` uses); falls back to a bare-name match so a
 /// caller that only knows the callee's short name still resolves.
 ///
 /// Result order is total and tie-free: (repo, qualified_name, id).
-pub fn resolve_definition(siblings: &SiblingGraphs, input: &str) -> Vec<ForeignSymbol> {
-    resolve_definitions(siblings, &[input.to_string()]).remove(0)
+pub fn resolve_definition(siblings: &SiblingGraphs, input: &str) -> Bridged<ForeignSymbol> {
+    let mut answer = resolve_definitions(siblings, &[input.to_string()]);
+    Bridged {
+        found: answer.found.remove(0),
+        skipped: answer.skipped,
+    }
 }
 
 /// [`resolve_definition`] of each input, in order. Each sibling is opened once and read a fixed number of times,
 /// whatever the number of inputs.
-fn resolve_definitions(siblings: &SiblingGraphs, inputs: &[String]) -> Vec<Vec<ForeignSymbol>> {
+fn resolve_definitions(siblings: &SiblingGraphs, inputs: &[String]) -> Bridged<Vec<ForeignSymbol>> {
+    let answer = siblings.ask(|store, path| defined_in(store, path, inputs));
     let mut found: Vec<Vec<ForeignSymbol>> = inputs.iter().map(|_| Vec::new()).collect();
-    for path in siblings.paths() {
-        let Some(store) = open_sibling(path) else {
-            continue;
-        };
-        let repo = path.display().to_string();
-        let names = crate::search::resolve_qualified_names(&store, inputs);
-        let keys = inputs.iter().zip(names).map(|(input, name)| match name {
-            Ok(qualified_name) => ("qualified_name", qualified_name),
-            Err(_) => ("name", last_segment(input).to_string()),
-        });
-        let keys: Vec<(&str, String)> = keys.collect();
-        let defined =
-            ["qualified_name", "name"].map(|field| (field, defs_by(&store, field, &keys)));
-        for ((field, value), out) in keys.iter().zip(&mut found) {
-            let by_field = defined.iter().find(|(known, _)| known == field);
-            let rows = by_field.and_then(|(_, defs)| defs.get(value));
-            out.extend(rows.into_iter().flatten().map(|def| ForeignSymbol {
-                repo: repo.clone(),
-                label: def.label.to_string(),
-                qualified_name: def.qualified_name.clone(),
-                id: def.id.clone(),
-            }));
-        }
+    for (input, symbol) in answer.found {
+        found[input].push(symbol);
     }
     for symbols in &mut found {
         let order = |s: &ForeignSymbol| (s.repo.clone(), s.qualified_name.clone(), s.id.clone());
         symbols.sort_by_cached_key(order);
         symbols.dedup_by(|a, b| a.repo == b.repo && a.id == b.id);
     }
-    found
+    Bridged {
+        found,
+        skipped: answer.skipped,
+    }
+}
+
+/// What one sibling defines, each with the place in `inputs` of the name it answers.
+fn defined_in(
+    store: &GraphStore,
+    path: &Path,
+    inputs: &[String],
+) -> Result<Vec<(usize, ForeignSymbol)>, String> {
+    let repo = path.display().to_string();
+    let names = crate::search::resolve_qualified_names(store, inputs)?;
+    let keys = inputs.iter().zip(names).map(|(input, name)| match name {
+        Ok(qualified_name) => ("qualified_name", qualified_name),
+        Err(_) => ("name", last_segment(input).to_string()),
+    });
+    let keys: Vec<(&str, String)> = keys.collect();
+    let mut out = Vec::new();
+    for field in ["qualified_name", "name"] {
+        let defined = defs_by(store, field, &keys)?;
+        let asked = keys.iter().enumerate().filter(|(_, (by, _))| *by == field);
+        for (input, (_, value)) in asked {
+            for def in defined.get(value).into_iter().flatten() {
+                let symbol = ForeignSymbol {
+                    repo: repo.clone(),
+                    label: def.label.to_string(),
+                    qualified_name: def.qualified_name.clone(),
+                    id: def.id.clone(),
+                };
+                out.push((input, symbol));
+            }
+        }
+    }
+    Ok(out)
 }
 
 struct Definition {
@@ -247,22 +279,19 @@ fn defs_by(
     store: &GraphStore,
     field: &str,
     keys: &[(&str, String)],
-) -> HashMap<String, Vec<Definition>> {
+) -> Result<HashMap<String, Vec<Definition>>, String> {
     let values = keys.iter().filter(|(known, _)| *known == field);
     let values: Vec<String> = values.map(|(_, value)| value.clone()).collect();
     let mut defs: HashMap<String, Vec<Definition>> = HashMap::new();
     if values.is_empty() {
-        return defs;
+        return Ok(defs);
     }
     for label in DEF_LABELS {
         let query = format!(
             "MATCH (n:{label}) WHERE n.{field} IN $values RETURN n.{field}, n.id, n.qualified_name"
         );
         let values = vec![("values", graph_store::strings(&values))];
-        let Ok(answer) = store.query_prepared_params(&query, values) else {
-            continue;
-        };
-        for row in answer.rows {
+        for row in store.held_rows(&query, values)? {
             if let Ok([value, id, qualified_name]) = <[String; 3]>::try_from(row) {
                 defs.entry(value).or_default().push(Definition {
                     label,
@@ -272,7 +301,7 @@ fn defs_by(
             }
         }
     }
-    defs
+    Ok(defs)
 }
 
 // ---------------------------------------------------------------------------
@@ -289,22 +318,15 @@ fn defs_by(
 /// rather than a fuzzy name-broadcast.
 ///
 /// Result order is total and tie-free: (repo, caller_qn, callsite_id).
-pub fn foreign_callers(siblings: &SiblingGraphs, target_name: &str) -> Vec<ForeignCaller> {
-    let mut out = Vec::new();
+pub fn foreign_callers(siblings: &SiblingGraphs, target_name: &str) -> Bridged<ForeignCaller> {
     let short = last_segment(target_name);
-    if short.is_empty() {
-        return out;
-    }
-    for path in siblings.paths() {
-        let Some(store) = open_sibling(path) else {
-            continue;
-        };
-        if defines_name(&store, short) {
-            continue;
+    let mut answer = siblings.ask(|store, path| {
+        if short.is_empty() || defines_name(store, short)? {
+            return Ok(Vec::new());
         }
-        let repo = path.display().to_string();
-        collect_external_callsites(&store, &repo, short, &mut out);
-    }
+        external_callsites(store, &path.display().to_string(), short)
+    });
+    let out = &mut answer.found;
     out.sort_by(|a, b| {
         a.repo
             .cmp(&b.repo)
@@ -312,50 +334,40 @@ pub fn foreign_callers(siblings: &SiblingGraphs, target_name: &str) -> Vec<Forei
             .then_with(|| a.callsite_id.cmp(&b.callsite_id))
     });
     out.dedup_by(|a, b| a.repo == b.repo && a.callsite_id == b.callsite_id);
-    out
+    answer
 }
 
 /// True if `store` defines any symbol whose short name is `short`.
-fn defines_name(store: &GraphStore, short: &str) -> bool {
+fn defines_name(store: &GraphStore, short: &str) -> Result<bool, String> {
     let lit = graph_store::cypher_str(short);
     for label in DEF_LABELS {
         let cypher = format!("MATCH (n:{label}) WHERE n.name = {lit} RETURN n.id LIMIT 1");
-        if let Ok(qr) = store.execute_query(&cypher) {
-            if qr.rows.iter().any(|r| !r.is_empty()) {
-                return true;
-            }
+        if !store.held_rows(&cypher, Vec::new())?.is_empty() {
+            return Ok(true);
         }
     }
-    false
+    Ok(false)
 }
 
-/// Collects call sites in `store` whose callee short name equals `short`. The
+/// The call sites of `store` whose callee short name equals `short`. The
 /// full CallSite scan mirrors `resolver::resolve_calls` (CallSite carries no
 /// name index); the set is bounded by the sibling's call-site count.
-fn collect_external_callsites(
+fn external_callsites(
     store: &GraphStore,
     repo: &str,
     short: &str,
-    out: &mut Vec<ForeignCaller>,
-) {
-    let qr = match store.execute_query("MATCH (cs:CallSite) RETURN cs.id, cs.callee_name") {
-        Ok(q) => q,
-        Err(_) => return,
-    };
-    for row in &qr.rows {
-        if row.len() < 2 {
-            continue;
-        }
-        if last_segment(&row[1]) != short {
-            continue;
-        }
-        out.push(ForeignCaller {
+) -> Result<Vec<ForeignCaller>, String> {
+    let sites = "MATCH (cs:CallSite) RETURN cs.id, cs.callee_name";
+    let rows = store.held_rows(sites, Vec::new())?.into_iter();
+    let called = rows.filter(|row| row.len() >= 2 && last_segment(&row[1]) == short);
+    Ok(called
+        .map(|row| ForeignCaller {
             repo: repo.to_string(),
             caller_qn: crate::resolver::extract_caller_from_callsite_id(&row[0]),
             callee_name: row[1].clone(),
             callsite_id: row[0].clone(),
-        });
-    }
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------
@@ -364,13 +376,13 @@ fn collect_external_callsites(
 
 /// The given unresolved reference targets that a sibling can define, each once
 /// and in sorted order, with its first definition.
-pub fn cross_repo_resolvable(siblings: &SiblingGraphs, targets: &[String]) -> Vec<Value> {
+pub fn cross_repo_resolvable(siblings: &SiblingGraphs, targets: &[String]) -> Bridged<Value> {
     let unique: BTreeSet<&String> = targets.iter().collect();
     let unique: Vec<String> = unique.into_iter().cloned().collect();
     let definitions = resolve_definitions(siblings, &unique);
     let resolvable = unique
         .iter()
-        .zip(&definitions)
+        .zip(&definitions.found)
         .filter_map(|(target, defs)| {
             let first = defs.first()?;
             Some(json!({
@@ -380,7 +392,10 @@ pub fn cross_repo_resolvable(siblings: &SiblingGraphs, targets: &[String]) -> Ve
                 "label": first.label,
             }))
         });
-    resolvable.collect()
+    Bridged {
+        found: resolvable.collect(),
+        skipped: definitions.skipped,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -391,39 +406,33 @@ pub fn cross_repo_resolvable(siblings: &SiblingGraphs, targets: &[String]) -> Ve
 /// hits. Each sibling is searched with the same options as the local search;
 /// per-sibling result count is bounded by `limit`. The merged list carries a
 /// total order — (repo, score desc, qualified_name) — so it is cursor-stable.
-pub fn federated_search(siblings: &SiblingGraphs, query: &str, limit: usize) -> Vec<ForeignHit> {
-    let mut out = Vec::new();
+pub fn federated_search(
+    siblings: &SiblingGraphs,
+    query: &str,
+    limit: usize,
+) -> Bridged<ForeignHit> {
     let options = crate::search::SearchOptions {
         limit,
         label_filter: None,
         min_score: 0.01,
     };
-    for path in siblings.paths() {
-        let Some(store) = open_sibling(path) else {
-            continue;
-        };
+    let mut answer = siblings.ask(|store, path| {
         let index_dir = path
             .parent()
             .map(|p| p.join("search_index"))
             .filter(|p| p.exists());
-        let Ok(results) =
-            crate::search::search_graph(&store, query, &options, index_dir.as_deref())
-        else {
-            continue;
-        };
-        let repo = path.display().to_string();
-        for r in results {
-            out.push(ForeignHit {
-                repo: repo.clone(),
-                qualified_name: r.qualified_name,
-                name: r.name,
-                label: r.label,
-                file_path: r.file_path,
-                score: r.score,
-            });
-        }
-    }
-    out.sort_by(|a, b| {
+        let results = crate::search::search_graph(store, query, &options, index_dir.as_deref())?;
+        let hits = results.into_iter().map(|r| ForeignHit {
+            repo: path.display().to_string(),
+            qualified_name: r.qualified_name,
+            name: r.name,
+            label: r.label,
+            file_path: r.file_path,
+            score: r.score,
+        });
+        Ok(hits.collect())
+    });
+    answer.found.sort_by(|a, b| {
         a.repo
             .cmp(&b.repo)
             .then_with(|| {
@@ -433,7 +442,7 @@ pub fn federated_search(siblings: &SiblingGraphs, query: &str, limit: usize) -> 
             })
             .then_with(|| a.qualified_name.cmp(&b.qualified_name))
     });
-    out
+    answer
 }
 
 // ---------------------------------------------------------------------------

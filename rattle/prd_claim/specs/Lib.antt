@@ -16,9 +16,7 @@ claim it = cond it.is_resolved Resolved (cond it.backticked ByName (cond it.is_t
 
 abbrev pub name : Name → Sight
 name it =
-    cond it.is_a_name
-      (cond it.has_a_near_name Unscored (cond it.was_looked_up (cond it.is_known Unscored Absent) Unscored))
-      Unscored
+    cond it.is_a_name (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent)) Unscored
 
 abbrev pub file : Cited → Cover
 file it = cond it.names_a_file (cond it.has_no_parser NoParser (cond it.is_indexed Contradicted NotIndexed)) Contradicted
@@ -81,14 +79,13 @@ claim_section = record {
 }
 
 abbrev pub name_cells : Name → List Bool
-name_cells it = [ it.is_a_name, it.has_a_near_name, it.was_looked_up, it.is_known ]
+name_cells it = [ it.is_a_name, it.has_a_near_name, it.is_known ]
 
 abbrev pub name_of : (cells : List Bool) → Name
 name_of cells = record {
   is_a_name = get_or cells 0 false;
   has_a_near_name = get_or cells 1 false;
-  was_looked_up = get_or cells 2 false;
-  is_known = get_or cells 3 false;
+  is_known = get_or cells 2 false;
 }
 
 abbrev pub name_answer : (cells : List Bool) → List ℕ
@@ -97,8 +94,8 @@ name_answer cells = sight_name (name (name_of cells))
 abbrev pub name_section : Section
 name_section = record {
   name = ascii "name\t";
-  title = ascii "is_a_name\thas_a_near_name\twas_looked_up\tis_known\tanswer";
-  columns = 4;
+  title = ascii "is_a_name\thas_a_near_name\tis_known\tanswer";
+  columns = 3;
   answer = name_answer;
 }
 

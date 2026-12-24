@@ -225,7 +225,7 @@ fn an_import_hint_is_decided_by_the_latest_recorded_evidence() {
     );
     resolver::resolve_graph(&store).expect("resolve");
     assert_eq!(targets(&store, "x"), vec!["src/shapes.rs::Set::answer"]);
-    let recorded = store.crate_evidence();
+    let recorded = store.crate_evidence().expect("read");
     let mut renamed = recorded.clone();
     renamed.crate_names = std::collections::BTreeSet::from(["other".to_string()]);
     store

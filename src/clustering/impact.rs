@@ -115,7 +115,7 @@ pub struct ImpactResult {
 /// stay apart from `importers`: they are file-level References_File_File edges,
 /// not a code dependency.
 pub fn get_impact(store: &GraphStore, qualified_name: &str) -> Result<ImpactResult, String> {
-    let mut facts = ImpactFacts::load(store, &[qualified_name.to_string()]);
+    let mut facts = ImpactFacts::load(store, &[qualified_name.to_string()])?;
     let dependents = facts.take_dependents(qualified_name);
     let trust = epistemics(&facts, qualified_name, &dependents)?;
     let attribution = trust.attribution;
@@ -157,7 +157,7 @@ pub fn impact_digests(
     store: &GraphStore,
     names: &[String],
 ) -> Result<HashMap<String, ImpactDigest>, String> {
-    let mut facts = ImpactFacts::load(store, names);
+    let mut facts = ImpactFacts::load(store, names)?;
     let mut digests = HashMap::with_capacity(names.len());
     for name in names {
         if digests.contains_key(name) {
@@ -199,9 +199,9 @@ fn epistemics<'f>(
     target: &str,
     dependents: &Dependents,
 ) -> Result<Epistemics<'f>, String> {
-    let attribution = impact_reasons::unresolved_callsite_attribution(facts, target);
+    let attribution = impact_reasons::unresolved_callsite_attribution(facts, target)?;
     let twins = facts.twins(target);
-    let doubts = impact_reasons::Doubts::of(facts, target, &attribution, dependents, &twins);
+    let doubts = impact_reasons::Doubts::of(facts, target, &attribution, dependents, &twins)?;
     Ok(Epistemics {
         boundary: doubts.boundary()?,
         reasons: doubts.into_reasons(),

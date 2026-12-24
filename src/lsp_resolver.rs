@@ -91,7 +91,7 @@ pub fn resolve_with_lsp(
     if unresolved.is_empty() {
         return Ok(LspResolutionResult {
             macro_sites_count: macro_sites,
-            open_by_reason: open_by_reason(store),
+            open_by_reason: store.unresolved_site_summary()?.by_reason,
             ..nothing_to_resolve(start)
         });
     }
@@ -109,7 +109,7 @@ pub fn resolve_with_lsp(
         std::fs::canonicalize(codebase_path).unwrap_or_else(|_| codebase_path.to_path_buf());
     let node_index = build_node_position_index(store)?;
     // Issue #366: the twins the default build compiles out, read once.
-    let twins = crate::resolver::cfg_verdict::TwinView::load(store);
+    let twins = crate::resolver::cfg_verdict::TwinView::load(store)?;
     // Issue #284 (lot 5): discovered once per pass, never per file — the
     // same map every file's outside-target check reads. `TargetMap::Unknown`
     // (no Cargo.toml, `cargo` missing, or a workspace that fails to load —
@@ -132,18 +132,9 @@ pub fn resolve_with_lsp(
     let result = run_pass(store, client, &plan, &unresolved)?;
     Ok(LspResolutionResult {
         macro_sites_count: macro_sites,
-        open_by_reason: open_by_reason(store),
+        open_by_reason: store.unresolved_site_summary()?.by_reason,
         ..result
     })
-}
-
-/// Every call site still open, by its recorded reason (issue #393). A graph
-/// whose reasons cannot be read reports none rather than failing the pass.
-fn open_by_reason(store: &GraphStore) -> std::collections::BTreeMap<String, u64> {
-    store
-        .unresolved_site_summary()
-        .map(|summary| summary.by_reason)
-        .unwrap_or_default()
 }
 
 /// The result when no site is unresolved: no client was ever started, so

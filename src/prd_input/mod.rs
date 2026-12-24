@@ -150,7 +150,7 @@ pub fn prepare(args: &PrdInputArgs, prepared_at: String) -> Result<PrdInputOutco
     let (out_dir, summary, verified) = resolve_mode(args, &prepared_at)?;
 
     let store = GraphStore::open_or_create(&args.graph_path)?;
-    let stats = collect_graph_stats(&store);
+    let stats = collect_graph_stats(&store)?;
     let (found, search_backend) = resolve_and_match(&store, args, &summary)?;
     // Impacted communities/processes are derived ONLY from trustworthy
     // matches — folding in lexical-only candidates would leak the same
@@ -380,30 +380,14 @@ struct GraphStats {
     processes: u64,
 }
 
-fn collect_graph_stats(store: &GraphStore) -> GraphStats {
-    let nodes = store.node_count().unwrap_or(0);
-    let edges = store.edge_count().unwrap_or(0);
-    let communities = count_label(store, "Community");
-    let processes = count_label(store, "Process");
-    GraphStats {
-        nodes,
-        edges,
-        communities,
-        processes,
-    }
-}
-
-fn count_label(store: &GraphStore, label: &str) -> u64 {
-    let cypher = format!("MATCH (n:{label}) RETURN count(n)");
-    match store.execute_query(&cypher) {
-        Ok(qr) => qr
-            .rows
-            .first()
-            .and_then(|r| r.first())
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(0),
-        Err(_) => 0,
-    }
+fn collect_graph_stats(store: &GraphStore) -> Result<GraphStats, String> {
+    let totals = store.graph_counts()?;
+    Ok(GraphStats {
+        nodes: totals.nodes,
+        edges: totals.edges,
+        communities: store.count_label("Community")?,
+        processes: store.count_label("Process")?,
+    })
 }
 
 // ---------------------------------------------------------------------------

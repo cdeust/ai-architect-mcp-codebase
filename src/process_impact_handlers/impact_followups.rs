@@ -22,9 +22,12 @@ pub(crate) const COCHANGE_PARTNER_COLUMNS: &[&str] =
     &["file", "cochange_count", "coupling", "jaccard"];
 
 /// The FILE_CHANGES_WITH partners of `file` (issue #58), strongest coupling
-/// first, as homogeneous objects ready for the token surface. Best-effort: an
-/// empty graph or a graph mined without cochange yields an empty list.
-pub(crate) fn cochange_partners(store: &graph_store::GraphStore, file: &str) -> Vec<Value> {
+/// first, as homogeneous objects ready for the token surface. A graph mined
+/// without cochange yields an empty list.
+pub(crate) fn cochange_partners(
+    store: &graph_store::GraphStore,
+    file: &str,
+) -> Result<Vec<Value>, String> {
     // Undirected: FILE_CHANGES_WITH stores one edge per pair (a<b), so match both
     // directions to find every partner of `file`.
     let q = format!(
@@ -33,22 +36,16 @@ pub(crate) fn cochange_partners(store: &graph_store::GraphStore, file: &str) -> 
          ORDER BY r.coupling DESC, g.id",
         graph_store::cypher_str(file)
     );
-    let qr = match store.execute_query(&q) {
-        Ok(qr) => qr,
-        Err(_) => return Vec::new(),
-    };
-    qr.rows
-        .iter()
-        .filter(|row| row.len() >= 4)
-        .map(|row| {
-            json!({
-                "file": row[0],
-                "cochange_count": row[1].parse::<i64>().unwrap_or(0),
-                "coupling": row[2],
-                "jaccard": row[3],
-            })
+    let partner = |row: &Vec<String>| {
+        json!({
+            "file": row[0],
+            "cochange_count": row[1].parse::<i64>().unwrap_or(0),
+            "coupling": row[2],
+            "jaccard": row[3],
         })
-        .collect()
+    };
+    let rows = store.held_rows(&q, Vec::new())?;
+    Ok(rows.iter().map(partner).collect())
 }
 
 /// Issue #58: the symbol's FILE co-change partners are impact candidates the
@@ -96,15 +93,15 @@ pub(super) fn foreign_callers(arguments: &Value, graph_path: &Path, qn: &str) ->
     if siblings.is_empty() {
         return ForeignCallers(None);
     }
-    let found = bridge::foreign_callers(&siblings, bridge::last_segment(qn));
+    let answer = bridge::foreign_callers(&siblings, bridge::last_segment(qn));
     ForeignCallers(Some((
-        found.iter().map(|f| f.to_json()).collect(),
-        json!(siblings.skipped),
+        answer.found.iter().map(|f| f.to_json()).collect(),
+        answer.skipped,
     )))
 }
 
-/// The callers in sibling graphs and the graphs that could not be read. `None` without the argument.
-pub(super) struct ForeignCallers(Option<(Vec<Value>, Value)>);
+/// The callers in sibling graphs, and the graphs that did not answer. `None` without the argument.
+pub(super) struct ForeignCallers(Option<(Vec<Value>, Vec<String>)>);
 
 impl ForeignCallers {
     pub(super) fn handles(&self) -> Vec<Value> {
@@ -113,8 +110,11 @@ impl ForeignCallers {
             .map_or(Vec::new(), |(found, _)| found.clone())
     }
 
-    pub(super) fn found_some(&self) -> bool {
-        self.0.as_ref().is_some_and(|(found, _)| !found.is_empty())
+    /// A sibling holds a caller, or did not answer: either way the callers of this graph are not all of them.
+    pub(super) fn are_possible(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|(found, skipped)| !found.is_empty() || !skipped.is_empty())
     }
 
     /// `coverage_evidence` settles the boundary; the reason is written here.
@@ -124,8 +124,15 @@ impl ForeignCallers {
         };
         out["foreign_callers"] = json!(page.items("foreign_callers"));
         out["foreign_callers_total"] = json!(foreign.len());
-        if *skipped != json!([]) {
-            out["sibling_graphs_skipped"] = skipped.clone();
+        if !skipped.is_empty() {
+            out["sibling_graphs_skipped"] = json!(skipped);
+            if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
+                reasons.push(json!(format!(
+                    "{} sibling graph(s) did not answer (sibling_graphs_skipped); whether they hold a caller is \
+                     unknown",
+                    skipped.len()
+                )));
+            }
         }
         if !foreign.is_empty() {
             if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
@@ -211,6 +218,10 @@ fn outside_targets_step(impact: &clustering::ImpactResult, qn: &str) -> String {
         query = clustering::outside_target_sites_query(qn),
     )
 }
+
+#[cfg(test)]
+#[path = "impact_boundary_tests.rs"]
+mod boundary_tests;
 
 #[cfg(test)]
 mod impact_next_steps_tests {

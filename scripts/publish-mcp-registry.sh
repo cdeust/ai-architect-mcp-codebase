@@ -70,8 +70,6 @@ if [ -z "$TAG" ]; then
     exit 1
 fi
 
-# Normalise: strip leading 'v' for version comparisons, keep full tag for URLs.
-VERSION="${TAG#v}"
 MCPB_URL="https://github.com/cdeust/ai-architect-mcp-codebase/releases/download/${TAG}/ai-architect-mcp-codebase.mcpb"
 
 echo "==> Downloading ai-architect-mcp-codebase.mcpb from:"

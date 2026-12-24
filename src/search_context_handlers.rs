@@ -250,15 +250,18 @@ fn attach_foreign_results(
     if siblings.is_empty() {
         return Ok(());
     }
-    let hits = bridge::federated_search(&siblings, req.query, req.limit);
+    let bridge::Bridged {
+        found: hits,
+        skipped,
+    } = bridge::federated_search(&siblings, req.query, req.limit);
     let foreign_items: Vec<Value> = hits.iter().map(|h| h.to_json()).collect();
     let foreign_page =
         response_budget::bound_values(foreign_items, response_budget::per_section_chars())?;
     out["foreign_results"] = json!(foreign_page.items);
     out["foreign_results_total"] = json!(hits.len());
     out["foreign_results_paged"] = json!(false);
-    if !siblings.skipped.is_empty() {
-        out["sibling_graphs_skipped"] = json!(siblings.skipped);
+    if !skipped.is_empty() {
+        out["sibling_graphs_skipped"] = json!(skipped);
     }
     Ok(())
 }

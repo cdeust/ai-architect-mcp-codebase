@@ -155,7 +155,7 @@ impl Hybrid {
         Ok(Self {
             bm25: bm25.map(|dir| bm25::OpenIndex::open(&dir)).transpose()?,
             vector: vector.map(vector::OpenIndex::open).transpose()?,
-            boosts: RankBoosts::load(store),
+            boosts: RankBoosts::load(store)?,
         })
     }
 
@@ -196,7 +196,7 @@ impl Hybrid {
             .map(|query| self.ranking(query, options))
             .collect::<Result<Vec<_>, _>>()?;
         let keys = rankings.iter().flatten().map(|hit| hit.key.clone());
-        let bound = Bindings::load(store, keys.collect(), options);
+        let bound = Bindings::load(store, keys.collect(), options)?;
         Ok(rankings
             .iter()
             .map(|ranking| {

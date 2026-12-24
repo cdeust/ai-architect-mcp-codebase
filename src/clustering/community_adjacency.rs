@@ -80,11 +80,7 @@ pub(super) fn collect_symbol_nodes(store: &GraphStore) -> Result<SymbolNodeColle
         // `cluster_graph` calls on an unchanged graph must return the same
         // partition (Q12/Q13 ARI reproducibility requirement).
         let cypher = format!("MATCH (n:{label}) RETURN n.id ORDER BY n.id");
-        let qr = match store.execute_query(&cypher) {
-            Ok(q) => q,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
+        for row in &store.held_rows(&cypher, Vec::new())? {
             if row.is_empty() {
                 continue;
             }
@@ -121,11 +117,7 @@ pub(super) fn collect_weighted_edges(
             "MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) \
              RETURN a.id, b.id ORDER BY a.id, b.id"
         );
-        let qr = match store.execute_query(&cypher) {
-            Ok(q) => q,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
+        for row in &store.held_rows(&cypher, Vec::new())? {
             if row.len() < 2 {
                 continue;
             }

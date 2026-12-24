@@ -37,7 +37,7 @@ pub(super) fn get_impact_schema() -> Value {
                 "sibling_graphs": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. Adds a foreign_callers section — callers of this symbol that live in OTHER repos, repo-tagged and kept separate from the local callers (and from dependents_total) so blast radius distinguishes local from cross-repo impact. Foreign callers are name-matched without a shared linker (confidence 0.50) and make the blast radius a lower bound. Omit for single-repo impact."
+                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. Adds a foreign_callers section — callers of this symbol that live in OTHER repos, repo-tagged and kept separate from the local callers (and from dependents_total) so blast radius distinguishes local from cross-repo impact. Foreign callers are name-matched without a shared linker (confidence 0.50) and make the blast radius a lower bound. So does a graph that cannot be read, named in sibling_graphs_skipped. Omit for single-repo impact."
                 }
             }
         }
@@ -83,7 +83,7 @@ pub(super) fn search_codebase_schema() -> Value {
                 "sibling_graphs": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. Federates the query across them and returns a repo-tagged foreign_results section, kept separate from the primary cursored results so local pagination stays exact. Omit for single-repo search."
+                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. Federates the query across them and returns a repo-tagged foreign_results section, kept separate from the primary cursored results so local pagination stays exact. One that cannot be read is named in sibling_graphs_skipped. Omit for single-repo search."
                 }
             }
         }

@@ -38,14 +38,7 @@ pub(super) fn resolve_implements(
     // (A) Declared/derived trait names on Struct/Enum.
     for label in &["Struct", "Enum"] {
         let q = format!("MATCH (s:{label}) RETURN s.id, s.implements, s.language");
-        let qr = match store.execute_query(&q) {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
-            if row.len() < 3 {
-                continue;
-            }
+        for row in &store.held_rows(&q, Vec::new())? {
             let from_id = &row[0];
             let csv = &row[1];
             let provider = crate::language_provider::provider_for(&row[2]);

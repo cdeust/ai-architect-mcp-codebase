@@ -73,37 +73,38 @@ pub(super) struct RepoTypes {
     /// The structs and enums, by name and by qualified name.
     names: HashSet<String>,
     qualified_names: HashSet<String>,
-    /// The names a `type` alias or a `use .. as name` binds to another type; `None` when it could not be read,
+    /// The names a `type` alias or a `use .. as name` binds to another type; `None` when an older graph does not say,
     /// and then every name may be one (the site stays).
     aliases: Option<HashSet<String>>,
-    /// The types some impl of a `Deref` trait is written for; `None` when they could not be read, and then
+    /// The types some impl of a `Deref` trait is written for; `None` when an older graph does not say, and then
     /// every type may dereference (the site stays).
     deref_receivers: Option<HashSet<String>>,
 }
 
 impl RepoTypes {
-    pub(super) fn load(store: &GraphStore) -> Self {
-        let of_types = |column: &str| {
-            let labels = [NODE_STRUCT, NODE_ENUM].into_iter();
-            let of_label = |label| name_set(store, &format!("MATCH (n:{label}) RETURN n.{column}"));
-            labels.filter_map(of_label).flatten().collect()
+    pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
+        let of_types = |column| -> Result<HashSet<String>, String> {
+            let mut names = HashSet::new();
+            for label in [NODE_STRUCT, NODE_ENUM] {
+                names.extend(name_set(store, (label, column), "")?.into_iter().flatten());
+            }
+            Ok(names)
         };
-        let alias = name_set(store, "MATCH (n:TypeAlias) RETURN n.name");
-        let import = name_set(
-            store,
-            "MATCH (n:Import) WHERE n.alias <> '' RETURN DISTINCT n.alias",
-        );
-        let deref = format!(
-            "MATCH (m:{NODE_METHOD}) WHERE m.trait_name CONTAINS 'Deref' RETURN DISTINCT m.receiver_type"
-        );
-        RepoTypes {
-            names: of_types("name"),
-            qualified_names: of_types("qualified_name"),
+        let alias = name_set(store, ("TypeAlias", "name"), "")?;
+        let import = name_set(store, ("Import", "alias"), "")?;
+        let has_traits = store.node_column_exists(NODE_METHOD, "trait_name")?;
+        let deref = "WHERE n.trait_name CONTAINS 'Deref'";
+        Ok(RepoTypes {
+            names: of_types("name")?,
+            qualified_names: of_types("qualified_name")?,
             aliases: alias
                 .zip(import)
                 .map(|(a, b)| a.into_iter().chain(b).collect()),
-            deref_receivers: name_set(store, &deref),
-        }
+            deref_receivers: match has_traits {
+                true => name_set(store, (NODE_METHOD, "receiver_type"), deref)?,
+                false => None,
+            },
+        })
     }
 
     fn is_aliased(&self, name: &str) -> bool {

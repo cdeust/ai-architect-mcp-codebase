@@ -73,7 +73,7 @@ impl Retraction {
     pub(super) fn begin(store: &GraphStore) -> Result<Self, String> {
         let mut held = HashMap::new();
         let calls = load_static_call_rows(store, &mut held)?;
-        let edges = super::retract_edges::load_owned_rows(store, &mut held);
+        let edges = super::retract_edges::load_owned_rows(store, &mut held)?;
         reopen_static_sites(store, &calls, &edges)?;
         super::retract_edges::reopen_imports(store)?;
         Ok(Retraction { calls, edges, held })
@@ -133,7 +133,7 @@ fn load_static_call_rows(
     store: &GraphStore,
     held: &mut HashMap<RowKey, Decision>,
 ) -> Result<HashSet<RowKey>, String> {
-    Ok(load_rows(store, call_tables(), &method_list(), held))
+    load_rows(store, call_tables(), &method_list(), held)
 }
 
 /// The rows of `tables` whose `resolution_method` is one of `methods` (quoted
@@ -144,20 +144,14 @@ pub(super) fn load_rows<'a>(
     tables: impl Iterator<Item = &'a (&'static str, &'static str, &'static str)>,
     methods: &str,
     held: &mut HashMap<RowKey, Decision>,
-) -> HashSet<RowKey> {
+) -> Result<HashSet<RowKey>, String> {
     let mut rows = HashSet::new();
     for &(rel, from, to) in tables {
         let cypher = format!(
             "MATCH (a:{from})-[r:{rel}]->(b:{to}) WHERE r.resolution_method IN [{methods}] \
              RETURN a.id, b.id, r.confidence, r.resolution_method"
         );
-        let Ok(qr) = store.execute_query(&cypher) else {
-            continue;
-        };
-        for mut row in qr.rows {
-            if row.len() < 4 {
-                continue;
-            }
+        for mut row in store.held_rows(&cypher, Vec::new())? {
             let method = row.swap_remove(3);
             // An absent confidence reads as NaN, which no decision equals.
             let confidence = row[2].parse::<f64>().unwrap_or(f64::NAN);
@@ -167,7 +161,7 @@ pub(super) fn load_rows<'a>(
             rows.insert(key);
         }
     }
-    rows
+    Ok(rows)
 }
 
 /// Step 1: sets `is_resolved = false` on the sites of `owned`'s per-site rows
@@ -204,7 +198,7 @@ fn reopen_static_sites(
 /// trace the static pass leaves when it resolves a call to a type. A site
 /// another tier flagged without such a row keeps its flag
 /// (`tests/stale_resolved_flag_353.rs`). Empty when the graph holds
-/// language-server rows, or cannot say: that pass may resolve the same site to
+/// language-server rows: that pass may resolve the same site to
 /// a Trait without a per-site row, and only it can decide it again.
 fn type_resolved_sites(
     store: &GraphStore,
@@ -215,11 +209,7 @@ fn type_resolved_sites(
         .filter(|(rel, _, _)| rel.starts_with("Uses_"))
         .map(|(_, from, to)| (from.as_str(), symbol_name(to)))
         .collect();
-    if uses.is_empty()
-        || store
-            .count_edges_by_method("lsp-definition")
-            .map_or(true, |n| n > 0)
-    {
+    if uses.is_empty() || store.count_edges_by_method("lsp-definition")? > 0 {
         return Ok(Vec::new());
     }
     store.ensure_node_column("CallSite", "is_resolved", "BOOLEAN DEFAULT false")?;
@@ -321,16 +311,16 @@ fn carry_observed_count(
     caller: &str,
     to_id: &str,
 ) -> Result<bool, String> {
+    // `table_info` answers for a relationship table too. One without the column has no count to carry.
+    if !store.node_column_exists(rel, "observed_count")? {
+        return Ok(true);
+    }
     let qr = store.execute_query(&format!(
         "MATCH (a:{from})-[r:{rel}]->(b:{to}) WHERE a.id = {} AND b.id = {} \
          AND r.observed_count > 0 RETURN r.observed_count",
         cypher_str(caller),
         cypher_str(to_id),
-    ));
-    // A graph without the column has no count to carry.
-    let Ok(qr) = qr else {
-        return Ok(true);
-    };
+    ))?;
     let count: i64 = qr
         .rows
         .iter()

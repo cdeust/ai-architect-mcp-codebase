@@ -75,13 +75,13 @@ impl TraceTally {
         callee: &str,
         count: i64,
     ) -> Result<(), String> {
-        let from_label = callable_label(store, caller);
-        let to_label = callable_label(store, callee);
+        let from_label = callable_label(store, caller)?;
+        let to_label = callable_label(store, callee)?;
         let (Some(from_label), Some(to_label)) = (from_label, to_label) else {
-            if callable_label(store, caller).is_none() {
+            if from_label.is_none() {
                 self.unresolved.push(caller.to_string());
             }
-            if callable_label(store, callee).is_none() {
+            if to_label.is_none() {
                 self.unresolved.push(callee.to_string());
             }
             return Ok(());

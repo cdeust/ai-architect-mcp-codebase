@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Takes the merge that MERGE names into the checkout, from the history of main and from nowhere else (ADR-0062,
+# point 21). GitHub gives the run that follows a merge the commit that main had before it, and the jobs of
+# .github/workflows/pipeline-post-merge.yml test the merge. The checkout of the run has a commit of main; this adds the
+# history of main to it, and no other. A commit that main does not have is then unknown to git, whoever names it.
+set -euo pipefail
+
+take() {
+  [[ $MERGE =~ ^[0-9a-f]{40}$ ]] || { echo "::error::MERGE names no commit"; exit 1; }
+  # source: scripts/ci_git.py, the same limits: git that receives nothing for a minute fails.
+  git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+    fetch --quiet --no-tags --unshallow origin refs/heads/main
+  git checkout --quiet --detach "$MERGE"
+}
+
+# On one line, which bash reads whole: the checkout can replace this file while it runs.
+take; exit

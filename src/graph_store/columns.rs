@@ -333,6 +333,14 @@ pub(crate) fn node_column_types(label: &str) -> Result<ColTypes, String> {
     }
 }
 
+/// The column that names a node of `label` in a query: `qualified_name`, or `id` where the label has none.
+pub(crate) fn name_column(label: &str) -> &'static str {
+    match label_has_qualified_name(label) {
+        true => "qualified_name",
+        false => "id",
+    }
+}
+
 /// True when `label`'s node table declares `column`.
 ///
 /// The DDL is the single source of truth for this question. lbug raises a hard

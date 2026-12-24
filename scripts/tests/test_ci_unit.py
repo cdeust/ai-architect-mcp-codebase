@@ -36,7 +36,8 @@ for name in ran:
     print("test", name, "...", "FAILED" if name in failed else "ok")
 print("test result: %s. %d passed; %d failed; 0 ignored; 0 measured; 0 filtered out"
       % ("FAILED" if failed else "ok", len(ran) - len(failed), len(failed)))
-open(os.path.join(os.environ["PROFILES"], "%s-%d.profraw" % (os.path.basename(sys.argv[0]), os.getpid())), "w").close()
+# The number of a process says nothing between two machines: here it is the same on each, as it can be there.
+open(os.environ["LLVM_PROFILE_FILE"].replace("%p", "4242").replace("%m", os.path.basename(sys.argv[0])), "w").close()
 sys.exit(101 if failed else 0)
 """
 
@@ -50,7 +51,7 @@ if [ "$call" = "${FAIL_ON:-}" ]; then exit 2; fi
 CARGO = RECORD + """
 case "$*" in
   "install cargo-llvm-cov"*) mkdir -p target/ci-tools/bin; echo the tool > target/ci-tools/bin/cargo-llvm-cov ;;
-  "llvm-cov show-env --sh") echo "export SHOWN=1" ;;
+  "llvm-cov show-env --sh") echo "export LLVM_PROFILE_FILE='$PWD/target/${LLVM_PROFILE_FILE_NAME:-here-%p-%m.profraw}'" ;;
   "test --workspace --locked --no-run"*) cat built.json ;;
   "llvm-cov report --json"*) ls target/*.profraw | wc -l > profiles ;;
 esac
@@ -198,7 +199,6 @@ class StageTests(unittest.TestCase):
             "PATH": f"{self.tools}:{os.environ['PATH']}",
             "TOOL_LOG": str(self.base / "tools.log"),
             "GITHUB_OUTPUT": str(self.base / "output"),
-            "PROFILES": str(checkout / "target"),
         }
         environment.pop("RUSTUP_TOOLCHAIN", None)
         environment.update(variables)

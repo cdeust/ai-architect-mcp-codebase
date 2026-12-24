@@ -121,13 +121,8 @@ fn sites_typed_into(
 ) -> Result<HashSet<String>, String> {
     let mut uses: HashSet<(String, String)> = HashSet::new();
     for &(rel, _, _) in REL_TABLES.iter().filter(|(n, _, _)| n.starts_with("Uses_")) {
-        // A table an older graph lacks holds no row.
-        let Ok(qr) = store.execute_query(&format!(
-            "MATCH (a)-[r:{rel}]->(t) WHERE {target} RETURN a.id, t.id"
-        )) else {
-            continue;
-        };
-        for row in qr.rows.into_iter().filter(|r| r.len() >= 2) {
+        let typed = format!("MATCH (a)-[r:{rel}]->(t) WHERE {target} RETURN a.id, t.id");
+        for row in store.held_rows(&typed, Vec::new())? {
             uses.insert((row[0].clone(), symbol_name(&row[1]).to_string()));
         }
     }

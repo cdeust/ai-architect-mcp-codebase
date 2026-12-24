@@ -9,7 +9,7 @@
 use crate::common::needs;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::indexer::{self, IndexOptions};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -62,18 +62,54 @@ fn counted_by_the_indexer(root: &Path) -> BTreeMap<String, Counts> {
     found
 }
 
+/// Each file whose counts differ, whichever of the two names it. A file that one of them does not name holds nothing
+/// there: the index has no node of the five kinds for a file without a definition.
+fn differences(
+    expected: &BTreeMap<String, Counts>,
+    found: &BTreeMap<String, Counts>,
+) -> Vec<String> {
+    let files: BTreeSet<&String> = expected.keys().chain(found.keys()).collect();
+    let of =
+        |counts: &BTreeMap<String, Counts>, file| counts.get(file).copied().unwrap_or_default();
+    files
+        .into_iter()
+        .map(|file| (file, of(expected, file), of(found, file)))
+        .filter(|(_, ast, index)| ast != index)
+        .map(|(file, ast, index)| format!("{file}: ast {ast:?}, index {index:?}"))
+        .collect()
+}
+
+#[test]
+fn a_file_that_one_side_alone_names_is_a_difference_unless_it_holds_nothing() {
+    let counts = |files: &[(&str, Counts)]| {
+        let files = files
+            .iter()
+            .map(|(file, counts)| (file.to_string(), *counts));
+        files.collect::<BTreeMap<_, _>>()
+    };
+    let one = [0, 0, 1, 0, 0];
+    let ast = counts(&[
+        ("same", one),
+        ("empty", [0; 5]),
+        ("lost", one),
+        ("invented", [0; 5]),
+    ]);
+    let index = counts(&[("same", one), ("invented", one), ("unknown", one)]);
+    let named: Vec<String> = differences(&ast, &index);
+    let named: Vec<&str> = named
+        .iter()
+        .filter_map(|line| line.split(':').next())
+        .collect();
+    assert_eq!(named, ["invented", "lost", "unknown"]);
+}
+
 #[test]
 fn the_indexer_finds_in_each_python_file_what_pythons_own_parser_counts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts");
     let expected = counted_by_python(&root);
     assert!(!expected.is_empty(), "no Python file under {root:?}");
     let found = counted_by_the_indexer(&root);
-    let differ: Vec<String> = expected
-        .iter()
-        .filter(|(_, counts)| **counts != Counts::default())
-        .filter(|(file, counts)| found.get(*file) != Some(counts))
-        .map(|(file, counts)| format!("{file}: ast {counts:?}, index {:?}", found.get(file)))
-        .collect();
+    let differ = differences(&expected, &found);
     assert!(
         differ.is_empty(),
         "[imports, constants, functions, classes, methods] of {} of {} files:\n{}",

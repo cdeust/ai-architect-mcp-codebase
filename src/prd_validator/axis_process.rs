@@ -13,13 +13,15 @@ use serde_json::json;
 pub(super) fn processes_for_resolved(
     store: &GraphStore,
     resolved: &[ResolvedClaim],
-) -> Vec<(String, Vec<String>)> {
+) -> Result<Vec<(String, Vec<String>)>, String> {
     let names: Vec<String> = resolved
         .iter()
         .filter_map(|r| r.resolved_qn().cloned())
         .collect();
-    let held =
-        ["Function", "Method"].map(|label| Memberships::of_qualified_names(store, label, &names));
+    let held = [
+        Memberships::of_qualified_names(store, "Function", &names)?,
+        Memberships::of_qualified_names(store, "Method", &names)?,
+    ];
     let processes = |qn: String| {
         let mut out: Vec<String> = Vec::new();
         for name in held.iter().flat_map(|label| label.processes(&qn)) {
@@ -29,7 +31,7 @@ pub(super) fn processes_for_resolved(
         }
         (qn, out)
     };
-    names.into_iter().map(processes).collect()
+    Ok(names.into_iter().map(processes).collect())
 }
 
 pub(super) fn emit_process_impact(

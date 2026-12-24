@@ -134,11 +134,7 @@ fn index_symbol_docs(
     let mut doc_count = 0usize;
     for &label in SEARCHABLE_LABELS {
         let cypher = format!("MATCH (n:{label}) RETURN n.qualified_name, n.name, n.id");
-        let qr = match store.execute_query(&cypher) {
-            Ok(qr) => qr,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
+        for row in &store.held_rows(&cypher, Vec::new())? {
             if row.len() < 3 {
                 continue;
             }

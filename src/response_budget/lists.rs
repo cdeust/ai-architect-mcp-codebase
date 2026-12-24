@@ -44,7 +44,9 @@ impl ListsPage {
         });
         let ends: Vec<usize> = ends.collect();
         let page = bound_values_paged(entries, offset, char_budget)?;
-        for (at, item) in (offset as usize..).zip(page.items) {
+        for (index, item) in page.items.into_iter().enumerate() {
+            // An item is on the page, so `offset` is an index of the list.
+            let at = offset as usize + index;
             let list = ends.partition_point(|end| *end <= at);
             paged[list].items.push(item);
         }
@@ -73,10 +75,29 @@ impl ListsPage {
     /// The fields that lead to the next page.
     pub fn write_cursor(&self, out: &mut Value) {
         let order: Vec<&str> = self.lists.iter().map(|list| list.name).collect();
+        let cursor = Cursor {
+            order: &order,
+            offset: self.offset,
+            total_count: self.total_count,
+            next_offset: self.next_offset,
+        };
+        cursor.write(out);
+    }
+}
+
+struct Cursor<'a> {
+    order: &'a [&'a str],
+    offset: u64,
+    total_count: usize,
+    next_offset: Option<u64>,
+}
+
+impl Cursor<'_> {
+    fn write(&self, out: &mut Value) {
         out["offset"] = json!(self.offset);
         out["total_count"] = json!(self.total_count);
         out["truncated"] = json!(self.next_offset.is_some());
-        out["paged_lists"] = json!(order);
+        out["paged_lists"] = json!(self.order);
         if let Some(next) = self.next_offset {
             out["next_offset"] = json!(next);
         }
@@ -85,6 +106,9 @@ impl ListsPage {
 
 /// Leaves in `answer` the part of each list that falls on the page, and writes the cursor. A list is named by its
 /// path in the answer, `report.findings` for example. The lists are in the same order on every call.
+///
+/// postcondition: the whole answer, with its other fields and its cursor, serializes to `char_budget` characters at
+/// most, unless the page holds one item. So this is the last thing done to an answer.
 pub fn page_answer(
     answer: &mut Value,
     lists: &[&'static str],
@@ -96,7 +120,18 @@ pub fn page_answer(
         let list = at_path(answer, name).and_then(Value::as_array_mut);
         whole.push((*name, list.map(std::mem::take).unwrap_or_default()));
     }
-    let page = ListsPage::of(whole, offset, char_budget)?;
+    let total_count = whole.iter().map(|(_, items)| items.len()).sum();
+    let longest = Cursor {
+        order: lists,
+        offset,
+        total_count,
+        // The next page starts inside the lists.
+        next_offset: Some(total_count as u64),
+    };
+    let mut around = answer.clone();
+    longest.write(&mut around);
+    let room = char_budget.saturating_sub(around.to_string().len());
+    let page = ListsPage::of(whole, offset, room)?;
     for name in lists {
         if let Some(list) = at_path(answer, name) {
             *list = json!(page.items(name));
@@ -126,12 +161,18 @@ mod tests {
             page_answer(&mut answer, &["report.flags", "report.notes"], at, 300).unwrap();
             assert_eq!(answer["report"]["n"], 3);
             assert_eq!(answer["total_count"], 1_002);
+            assert!(answer.to_string().len() <= 300, "{answer}");
             flags.extend(answer["report"]["flags"].as_array().unwrap().clone());
             notes.extend(answer["report"]["notes"].as_array().unwrap().clone());
             offset = answer["next_offset"].as_u64();
         }
         assert_eq!(json!(flags), whole["report"]["flags"]);
         assert_eq!(json!(notes), whole["report"]["notes"]);
+        // An offset is the caller's: the largest that JSON gives is past the end, and no sum with it wraps.
+        let mut past = whole.clone();
+        page_answer(&mut past, &["report.flags"], u64::MAX, 300).unwrap();
+        assert_eq!(past["report"]["flags"], json!([]));
+        assert!(past.get("next_offset").is_none(), "{past}");
     }
 
     #[test]

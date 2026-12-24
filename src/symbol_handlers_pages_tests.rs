@@ -33,6 +33,25 @@ fn index_callers(graph: &Path) {
         .unwrap();
 }
 
+/// What the server sends for a call: one text, which a reader takes whole.
+fn sent(tool: &str, arguments: Value) -> Value {
+    let call = json!({ "name": tool, "arguments": arguments });
+    let envelope = crate::server::handle_tool_call(&call, crate::tool_profile::ToolProfile::Full);
+    let text = envelope["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.len() <= MAX_RESPONSE_CHARS,
+        "{} characters",
+        text.len()
+    );
+    let answer: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(
+        text,
+        answer.to_string(),
+        "a page is measured without indentation"
+    );
+    answer
+}
+
 #[test]
 fn a_symbol_with_thousands_of_callers_lists_each_of_them_once_over_its_pages() {
     let tmp = tempfile::tempdir().unwrap();
@@ -43,10 +62,11 @@ fn a_symbol_with_thousands_of_callers_lists_each_of_them_once_over_its_pages() {
     let mut offset = 0;
     let mut pages = 0;
     loop {
-        let page = do_get_symbol(&json!({
-            "graph_path": graph.to_str().unwrap(), "qualified_name": TARGET, "offset": offset
-        }))
-        .unwrap();
+        let page = sent(
+            "get_symbol",
+            json!({ "graph_path": graph, "qualified_name": TARGET, "offset": offset }),
+        );
+        assert!(page.get("graph_freshness").is_some(), "{page}");
         assert_eq!(page["total_count"], CALLERS, "{page}");
         let callers = page["edges_in"].as_array().unwrap();
         seen.extend(callers.iter().map(|edge| edge.to_string()));
@@ -95,7 +115,10 @@ fn the_pages_of_cluster_graph_together_hold_every_membership() {
 
     let (mut seen, mut offset, mut pages) = (Vec::new(), Some(0), 0);
     while let Some(at) = offset {
-        let page = run_cluster_graph(&json!({ "graph_path": graph, "offset": at }));
+        let page = sent(
+            "cluster_graph",
+            json!({ "graph_path": graph, "offset": at }),
+        );
         assert_eq!(
             (&page["status"], &page["total_memberships"]),
             (&json!("ok"), &json!(FUNCTIONS))

@@ -18,11 +18,11 @@ pub(super) struct RankBoosts {
 }
 
 impl RankBoosts {
-    pub(super) fn load(store: &GraphStore) -> Self {
-        RankBoosts {
-            community_sizes: load_community_sizes(store),
-            process_counts: load_process_counts(store),
-        }
+    pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
+        Ok(RankBoosts {
+            community_sizes: load_community_sizes(store)?,
+            process_counts: load_process_counts(store)?,
+        })
     }
 }
 
@@ -143,26 +143,24 @@ pub(super) fn parse_opt_u64(s: &str) -> Option<u64> {
     s.parse::<u64>().ok()
 }
 
-pub(crate) fn load_community_sizes(store: &GraphStore) -> HashMap<String, u64> {
+pub(crate) fn load_community_sizes(store: &GraphStore) -> Result<HashMap<String, u64>, String> {
     let mut sizes = HashMap::new();
     let cypher = "MATCH (c:Community) RETURN c.id, c.member_count";
-    if let Ok(qr) = store.execute_query(cypher) {
-        for row in &qr.rows {
-            // Same rule, third shape: an empty id keys nothing. Unreachable in
-            // practice now that `lookup_community` never returns one, but a
-            // dead "" entry in a boost table is the kind of inconsistency this
-            // sweep exists to remove.
-            if row.len() >= 2 && !row[0].is_empty() {
-                if let Ok(count) = row[1].parse::<u64>() {
-                    sizes.insert(row[0].clone(), count);
-                }
+    for row in &store.held_rows(cypher, Vec::new())? {
+        // Same rule, third shape: an empty id keys nothing. Unreachable in
+        // practice now that `lookup_community` never returns one, but a
+        // dead "" entry in a boost table is the kind of inconsistency this
+        // sweep exists to remove.
+        if row.len() >= 2 && !row[0].is_empty() {
+            if let Ok(count) = row[1].parse::<u64>() {
+                sizes.insert(row[0].clone(), count);
             }
         }
     }
-    sizes
+    Ok(sizes)
 }
 
-pub(super) fn load_process_counts(store: &GraphStore) -> HashMap<String, usize> {
+pub(super) fn load_process_counts(store: &GraphStore) -> Result<HashMap<String, usize>, String> {
     let mut counts: HashMap<String, usize> = HashMap::new();
     let labels = ["Function", "Method"];
     for label in labels {
@@ -170,17 +168,15 @@ pub(super) fn load_process_counts(store: &GraphStore) -> HashMap<String, usize> 
             "MATCH (n:{label})-[:ParticipatesIn_{label}_Process]->(p:Process) \
              RETURN n.qualified_name, count(p)"
         );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            for row in &qr.rows {
-                if row.len() >= 2 {
-                    if let Ok(c) = row[1].parse::<usize>() {
-                        counts.insert(row[0].clone(), c);
-                    }
+        for row in &store.held_rows(&cypher, Vec::new())? {
+            if row.len() >= 2 {
+                if let Ok(c) = row[1].parse::<usize>() {
+                    counts.insert(row[0].clone(), c);
                 }
             }
         }
     }
-    counts
+    Ok(counts)
 }
 
 #[cfg(test)]
@@ -271,7 +267,9 @@ mod tests {
             .expect("insert MemberOf");
 
         assert_eq!(
-            crate::graph_store::Memberships::load(&store, "Function", None).community(qn),
+            crate::graph_store::Memberships::load(&store, "Function", None)
+                .expect("read")
+                .community(qn),
             None,
             "an empty Community.id must read as no community, as it does on \
              the other two consumers of this traversal"

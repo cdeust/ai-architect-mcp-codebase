@@ -48,7 +48,7 @@ pub(super) fn resolve(refs: &References, store: &GraphStore) -> Result<Resolutio
             Err(reason) => out.unresolved.push(Unresolved::new(&request.token, reason)),
         }
     }
-    out.hits = as_hits(store, proven);
+    out.hits = as_hits(store, proven)?;
     Ok(out)
 }
 
@@ -243,15 +243,15 @@ fn callers(store: &GraphStore, names: &[String]) -> Result<HashMap<String, Vec<S
 fn as_hits(
     store: &GraphStore,
     proven: Vec<(Declaration, MatchMode)>,
-) -> Vec<(SearchResult, MatchMode)> {
+) -> Result<Vec<(SearchResult, MatchMode)>, String> {
     let mut ids: HashMap<&str, Vec<String>> = HashMap::new();
     for (d, _) in &proven {
         ids.entry(d.label).or_default().push(d.id.clone());
     }
     let memberships: HashMap<&str, Memberships> = ids
         .into_iter()
-        .map(|(label, ids)| (label, Memberships::load(store, label, Some(&ids))))
-        .collect();
+        .map(|(label, ids)| Ok((label, Memberships::load(store, label, Some(&ids))?)))
+        .collect::<Result<_, String>>()?;
     let hit = |d: Declaration| SearchResult {
         file_path: d.qn.split("::").next().unwrap_or_default().into(),
         community_id: memberships[d.label].community(&d.id),
@@ -264,5 +264,5 @@ fn as_hits(
         start_line: None,
         end_line: None,
     };
-    proven.into_iter().map(|(d, mode)| (hit(d), mode)).collect()
+    Ok(proven.into_iter().map(|(d, mode)| (hit(d), mode)).collect())
 }

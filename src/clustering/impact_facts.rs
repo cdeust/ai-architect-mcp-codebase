@@ -49,7 +49,7 @@ impl Dependents {
 pub(super) struct ImpactFacts<'a> {
     store: &'a GraphStore,
     /// The nodes each target names, as `(label, id)`, symbols before other kinds.
-    nodes: HashMap<String, Vec<(&'static str, String)>>,
+    nodes: NodesByTarget,
     memberships: HashMap<&'static str, Memberships>,
     dependents: HashMap<String, Dependents>,
     pub(super) code_context_basis: &'static str,
@@ -57,44 +57,47 @@ pub(super) struct ImpactFacts<'a> {
     twins: HashMap<String, Vec<TwinRow>>,
     /// `(receiver_type, trait_name)` of the targets that are Rust methods, by node id.
     rust_methods: HashMap<String, (String, String)>,
-    types: OnceCell<RepoTypes>,
-    reference_gap: OnceCell<Option<String>>,
+    types: OnceCell<Result<RepoTypes, String>>,
+    reference_gap: OnceCell<Result<Option<String>, String>>,
 }
 
 impl<'a> ImpactFacts<'a> {
-    pub(super) fn load(store: &'a GraphStore, targets: &[String]) -> Self {
+    pub(super) fn load(store: &'a GraphStore, targets: &[String]) -> Result<Self, String> {
         // An empty name identifies nothing.
         let targets: BTreeSet<String> = targets.iter().filter(|t| !t.is_empty()).cloned().collect();
-        let nodes = target_nodes(store, &targets);
+        let nodes = target_nodes(store, &targets)?;
         let ids = ids_by_label(&nodes);
-        let mut dependents = reverse_dependents(store, &nodes, &ids);
+        let mut dependents = reverse_dependents(store, &nodes, &ids)?;
         let callers = dependents.values_mut().flat_map(|d| &mut d.callers);
-        let code_context_basis = impact_context::attach(store, &mut callers.collect::<Vec<_>>());
+        let code_context_basis = impact_context::attach(store, &mut callers.collect::<Vec<_>>())?;
         let gated = targets.iter().filter(|t| has_cfg_gate(t));
         let plains: BTreeSet<String> = gated.map(|t| strip_cfg_gates(t)).collect();
         let twins = match plains.is_empty() {
             true => HashMap::new(),
-            false => store.cfg_twin_sets(&plains),
+            false => store.cfg_twin_sets(&plains)?,
         };
-        let of_label = |label: &&'static str| {
-            let ids = ids.get(*label)?;
-            Some((*label, Memberships::load(store, label, Some(ids))))
-        };
-        ImpactFacts {
+        let mut memberships = HashMap::new();
+        for &label in SYMBOL_LABELS {
+            if let Some(ids) = ids.get(label) {
+                memberships.insert(label, Memberships::load(store, label, Some(ids))?);
+            }
+        }
+        Ok(ImpactFacts {
             store,
-            memberships: SYMBOL_LABELS.iter().filter_map(of_label).collect(),
+            memberships,
             dependents,
             code_context_basis,
-            open_sites: OpenSites::load(store, targets.iter().map(|t| bare_name(t)).collect()),
+            open_sites: OpenSites::load(store, targets.iter().map(|t| bare_name(t)).collect())?,
             twins,
             rust_methods: ids
                 .get(NODE_METHOD)
                 .map(|ids| rust_methods(store, ids))
+                .transpose()?
                 .unwrap_or_default(),
             types: OnceCell::new(),
             reference_gap: OnceCell::new(),
             nodes,
-        }
+        })
     }
 
     fn nodes_of(&self, target: &str) -> &[(&'static str, String)] {
@@ -141,14 +144,21 @@ impl<'a> ImpactFacts<'a> {
     }
 
     /// Which open sites cannot be the target, or `None` when their spelling cannot tell.
-    pub(super) fn other_owner_filter(&self, target: &str) -> Option<OtherOwnerFilter<'_>> {
+    pub(super) fn other_owner_filter(
+        &self,
+        target: &str,
+    ) -> Result<Option<OtherOwnerFilter<'_>>, String> {
         let mut nodes = self.nodes_of(target).iter();
-        let (receiver, trait_name) = nodes.find_map(|(_, id)| self.rust_methods.get(id))?;
+        let method = nodes.find_map(|(_, id)| self.rust_methods.get(id));
+        let Some((receiver, trait_name)) = method else {
+            return Ok(None);
+        };
         let types = self.types.get_or_init(|| RepoTypes::load(self.store));
-        OtherOwnerFilter::new(types, receiver, trait_name)
+        let types = types.as_ref().map_err(String::clone)?;
+        Ok(OtherOwnerFilter::new(types, receiver, trait_name))
     }
 
-    pub(super) fn reference_gap(&self) -> Option<String> {
+    pub(super) fn reference_gap(&self) -> Result<Option<String>, String> {
         let gap = || missing_reference_indexing_reason(self.store);
         self.reference_gap.get_or_init(gap).clone()
     }
@@ -170,6 +180,9 @@ fn target_labels() -> Vec<&'static str> {
     labels
 }
 
+/// The nodes that each target names, as (label, id).
+type NodesByTarget = HashMap<String, Vec<(&'static str, String)>>;
+
 /// The tables of the five sections, each with its section's prefix.
 fn section_tables(
 ) -> impl Iterator<Item = (&'static str, (&'static str, &'static str, &'static str))> {
@@ -182,14 +195,11 @@ fn section_tables(
     })
 }
 
-fn target_nodes(
-    store: &GraphStore,
-    targets: &BTreeSet<String>,
-) -> HashMap<String, Vec<(&'static str, String)>> {
-    let mut nodes: HashMap<String, Vec<(&'static str, String)>> = HashMap::new();
+fn target_nodes(store: &GraphStore, targets: &BTreeSet<String>) -> Result<NodesByTarget, String> {
+    let mut nodes: NodesByTarget = HashMap::new();
     let wanted: Vec<String> = targets.iter().cloned().collect();
     if wanted.is_empty() {
-        return nodes;
+        return Ok(nodes);
     }
     for label in target_labels() {
         // lbug fails the whole query on a column the label does not declare.
@@ -200,10 +210,7 @@ fn target_nodes(
         let query =
             format!("MATCH (n:{label}) WHERE n.id IN $targets {by_name} RETURN n.id, {name}");
         let params = vec![("targets", strings(&wanted))];
-        let Ok(found) = store.query_prepared_params(&query, params) else {
-            continue;
-        };
-        for row in &found.rows {
+        for row in &store.held_rows(&query, params)? {
             let names: BTreeSet<&String> = row.iter().collect();
             for target in names.into_iter().filter(|name| targets.contains(*name)) {
                 let of_target = nodes.entry(target.clone()).or_default();
@@ -211,12 +218,10 @@ fn target_nodes(
             }
         }
     }
-    nodes
+    Ok(nodes)
 }
 
-fn ids_by_label(
-    nodes: &HashMap<String, Vec<(&'static str, String)>>,
-) -> HashMap<&'static str, Vec<String>> {
+fn ids_by_label(nodes: &NodesByTarget) -> HashMap<&'static str, Vec<String>> {
     let mut ids: HashMap<&'static str, BTreeSet<&String>> = HashMap::new();
     for (label, id) in nodes.values().flatten() {
         ids.entry(label).or_default().insert(id);
@@ -228,9 +233,9 @@ fn ids_by_label(
 /// Reverse-traverses every table of the five sections: the inverse of the forward "what does X reference?" walk.
 fn reverse_dependents(
     store: &GraphStore,
-    nodes: &HashMap<String, Vec<(&'static str, String)>>,
+    nodes: &NodesByTarget,
     ids: &HashMap<&'static str, Vec<String>>,
-) -> HashMap<String, Dependents> {
+) -> Result<HashMap<String, Dependents>, String> {
     let mut targets_of: HashMap<(&str, &str), Vec<&String>> = HashMap::new();
     for (target, named) in nodes {
         for (label, id) in named {
@@ -245,7 +250,7 @@ fn reverse_dependents(
         // Per-relation-type floor, used when an edge carries no stored confidence (older graphs, untyped edges), so
         // that a dependent is never silently treated as fully confident. source: epistemic module.
         let floor = epistemic::relation_confidence_floor(section);
-        for row in dependent_rows(store, (rel, from, to), ids) {
+        for row in dependent_rows(store, (rel, from, to), ids)? {
             for target in targets_of.get(&(to, row[0].as_str())).into_iter().flatten() {
                 let of_target = out.entry((*target).clone()).or_default();
                 of_target.section(section).push(ImpactNode {
@@ -258,7 +263,7 @@ fn reverse_dependents(
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// `[target id, dependent id, dependent name, edge confidence]` for one table.
@@ -266,7 +271,7 @@ fn dependent_rows(
     store: &GraphStore,
     (rel, from, to): (&str, &str, &str),
     ids: &[String],
-) -> Vec<Vec<String>> {
+) -> Result<Vec<Vec<String>>, String> {
     // The id is the traversal handle of a label without a `qualified_name` column (a File, an IaC resource): naming
     // the column would fail the whole query and hide manifest to File edges (issue #63).
     let name = match label_has_qualified_name(from) {
@@ -276,31 +281,36 @@ fn dependent_rows(
     let query = format!(
         "MATCH (a:{from})-[r:{rel}]->(b:{to}) WHERE b.id IN $ids RETURN b.id, a.id, {name}, r.confidence"
     );
-    let found = store.query_prepared_params(&query, vec![("ids", strings(ids))]);
-    let mut rows = found.map(|found| found.rows).unwrap_or_default();
-    rows.retain(|row| row.len() == 4);
-    rows
+    store.held_rows(&query, vec![("ids", strings(ids))])
 }
 
-fn rust_methods(store: &GraphStore, ids: &[String]) -> HashMap<String, (String, String)> {
+fn rust_methods(
+    store: &GraphStore,
+    ids: &[String],
+) -> Result<HashMap<String, (String, String)>, String> {
     let query = format!(
         "MATCH (m:{NODE_METHOD}) WHERE m.id IN $ids AND m.language = 'rust' \
          RETURN m.id, m.receiver_type, m.trait_name"
     );
-    let found = store.query_prepared_params(&query, vec![("ids", strings(ids))]);
-    let rows = found.map(|found| found.rows).unwrap_or_default();
     let mut methods = HashMap::new();
-    for row in rows {
+    for row in store.held_rows(&query, vec![("ids", strings(ids))])? {
         if let [id, receiver, trait_name] = row.as_slice() {
             methods.insert(id.clone(), (receiver.clone(), trait_name.clone()));
         }
     }
-    methods
+    Ok(methods)
 }
 
-/// The names `query` returns in its first column, or `None` when it fails.
-pub(super) fn name_set(store: &GraphStore, query: &str) -> Option<HashSet<String>> {
-    let rows = store.execute_query(query).ok()?.rows;
-    let names = rows.into_iter().filter_map(|row| row.into_iter().next());
-    Some(names.filter(|name| !name.is_empty()).collect())
+/// The names in `column` of the nodes `label` that `filter` keeps, or `None` when the graph has no such column.
+pub(super) fn name_set(
+    store: &GraphStore,
+    (label, column): (&str, &str),
+    filter: &str,
+) -> Result<Option<HashSet<String>>, String> {
+    if !store.node_column_exists(label, column)? {
+        return Ok(None);
+    }
+    let query = format!("MATCH (n:{label}) {filter} RETURN DISTINCT n.{column}");
+    let names = store.execute_query(&query)?.rows.into_iter().flatten();
+    Ok(Some(names.filter(|name| !name.is_empty()).collect()))
 }

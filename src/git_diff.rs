@@ -112,19 +112,6 @@ impl DiffAnalysis {
     pub(crate) fn is_lower_bound(&self) -> bool {
         self.epistemic == Boundary::LowerBound.as_str()
     }
-
-    /// Adds what a later step could not read, if anything. The answer is the one that knowing it at first would have
-    /// given (`rattle/graph_boundary`, `said_in_steps`).
-    pub(super) fn add_unread(&mut self, reason: Option<String>) -> Result<(), String> {
-        let change = Change {
-            some_symbol_is_lower: self.is_lower_bound(),
-            some_part_is_unread: reason.is_some(),
-            base_is_lower: false,
-        };
-        self.epistemic = change.decide()?.as_str();
-        self.epistemic_reasons.extend(reason);
-        Ok(())
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -257,18 +244,6 @@ fn compute_risk_score(symbols: &[ChangedSymbol], total_communities: u64) -> f64 
     (0.6 * avg_proc_ratio + 0.4 * community_ratio).min(1.0)
 }
 
-fn count_total_communities(store: &GraphStore) -> u64 {
-    let cypher = "MATCH (c:Community) RETURN count(c)";
-    if let Ok(qr) = store.execute_query(cypher) {
-        if let Some(row) = qr.rows.first() {
-            if let Some(val) = row.first() {
-                return val.parse().unwrap_or(0);
-            }
-        }
-    }
-    0
-}
-
 // ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
@@ -399,15 +374,7 @@ fn map_all_hunks(
 ) -> Result<Vec<String>, String> {
     let mut coverage_gaps: Vec<String> = Vec::new();
     let paths: Vec<&str> = hunks.iter().map(|h| h.file_path.as_str()).collect();
-    let loaded = symbols::DiffSymbols::load(store, &paths);
-    // One reason for the whole diff: the failed query is not any one file's.
-    if loaded.query_failed() {
-        coverage_gaps.push(
-            "a graph query failed while loading the changed files' symbols; \
-             the attribution may be incomplete"
-                .to_string(),
-        );
-    }
+    let loaded = symbols::DiffSymbols::load(store, &paths)?;
     for hunk in hunks {
         let (symbols, gap) = map_lines_to_symbols(&loaded, hunk)?;
         out.extend(symbols);
@@ -445,7 +412,7 @@ pub(super) fn build_analysis(
     let processes = all_symbols.iter().flat_map(|s| s.processes.iter().cloned());
     let processes: BTreeSet<String> = processes.collect();
 
-    let total_communities = count_total_communities(store);
+    let total_communities = store.count_label("Community")?;
     let risk_score = compute_risk_score(&all_symbols, total_communities);
     let (mean_dependency_confidence, mut epistemic_reasons) =
         assess_dependency_confidence(&impacts, &all_symbols);
@@ -852,26 +819,18 @@ mod tests {
         assert!(hunks[1].removal_gaps.is_empty());
     }
 
-    /// Claude review of PR #482: a failed symbol query yields one reason for
-    /// the whole diff, not one per file. A store with no schema fails every
-    /// query.
+    /// A diff whose symbols could not be read has no analysis: `exact` or `lower-bound`, it would speak of a graph
+    /// that nothing was read of. A store with no schema fails every query.
     #[test]
-    fn a_failed_query_is_one_diff_level_reason() {
+    fn a_failed_query_is_an_error() {
         let dir = tempfile::Builder::new()
             .prefix("git_diff_noschema")
             .tempdir()
             .unwrap();
         let store = GraphStore::open_or_create(&dir.path().join("db")).unwrap();
-        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,1 +1,1 @@\n-x\n+y\n\
-                    diff --git a/b.rs b/b.rs\n--- a/b.rs\n+++ b/b.rs\n@@ -1,1 +1,1 @@\n-x\n+y\n";
-        let result = analyze_diff(&store, diff).unwrap();
-        assert_eq!(result.epistemic, "lower-bound");
-        let failed: Vec<&String> = result
-            .epistemic_reasons
-            .iter()
-            .filter(|r| r.contains("a graph query failed"))
-            .collect();
-        assert_eq!(failed.len(), 1, "{:?}", result.epistemic_reasons);
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,1 +1,1 @@\n-x\n+y\n";
+        let failed = analyze_diff(&store, diff).unwrap_err();
+        assert!(failed.contains("Table File does not exist"), "{failed}");
     }
 
     #[test]

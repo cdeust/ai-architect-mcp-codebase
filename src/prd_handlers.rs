@@ -237,8 +237,7 @@ fn page_report(
     args: &Map<String, Value>,
 ) -> Result<(), String> {
     let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
-    let budget = 2 * response_budget::per_section_chars();
-    response_budget::page_answer(answer, lists, offset, budget)
+    response_budget::page_answer(answer, lists, offset, response_budget::MAX_RESPONSE_CHARS)
 }
 
 // ---------------------------------------------------------------------------

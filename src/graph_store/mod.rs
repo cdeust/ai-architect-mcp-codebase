@@ -21,12 +21,15 @@ mod config;
 mod counts;
 mod ddl;
 mod handles;
+mod held;
 mod http_contract;
 pub mod import_roots;
 pub(crate) mod java_facts;
 mod macro_reset;
 pub(crate) use columns::{callee_shape::*, hint_via::*};
-pub(crate) use columns::{RECEIVER_HINT_VIA_IMPORT_PREFIX, RECEIVER_HINT_VIA_RETURN_TYPE};
+pub(crate) use columns::{
+    name_column, RECEIVER_HINT_VIA_IMPORT_PREFIX, RECEIVER_HINT_VIA_RETURN_TYPE,
+};
 pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
 pub(crate) use symbol_name::symbol_name;
@@ -38,8 +41,8 @@ mod recovery;
 mod result_rows;
 mod ts_import_facts;
 pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
+use result_rows::drain_result;
 pub use result_rows::RowWindow;
-use result_rows::{count_result, drain_result};
 mod schema;
 pub mod seal;
 mod serialize;
@@ -323,7 +326,17 @@ impl GraphStore {
         // block cannot achieve this.
         #[cfg(test)]
         self.query_count.add_one();
-        let mut stmt = self.take_cached_stmt(cypher)?;
+        let stmt = self.take_cached_stmt(cypher)?;
+        self.read_with(cypher, stmt, params)
+    }
+
+    /// Runs `stmt`, the statement of `cypher`, and puts it back into the cache.
+    fn read_with(
+        &self,
+        cypher: &str,
+        mut stmt: PreparedStatement,
+        params: Vec<(&str, Value)>,
+    ) -> Result<QueryResult, String> {
         let outcome = match self.conn.execute(&mut stmt, params) {
             Ok(mut result) => drain_result(&mut result),
             Err(e) => Err(format!("execute [{cypher}]: {e}")),
@@ -334,18 +347,10 @@ impl GraphStore {
 
     /// Returns the total number of nodes across all node tables.
     pub fn node_count(&self) -> Result<u64, String> {
-        let mut total: u64 = 0;
-        for label in NODE_LABELS {
-            let cypher = format!("MATCH (n:{label}) RETURN count(n)");
-            match self.run(&cypher) {
-                Ok(mut r) => {
-                    total +=
-                        count_result(r.next()).map_err(|e| format!("count of {label}: {e}"))?;
-                }
-                Err(_) => continue,
-            }
-        }
-        Ok(total)
+        NODE_LABELS
+            .iter()
+            .map(|label| self.count_label(label))
+            .sum()
     }
 
     // -- private helpers ----------------------------------------------------
@@ -401,6 +406,12 @@ impl GraphStore {
     /// statement does, wherever the braces go. The borrow must END, which means
     /// the statement must leave.
     fn take_cached_stmt(&self, cypher: &str) -> Result<PreparedStatement, String> {
+        self.cached_or_prepared(cypher)
+            .map_err(|refusal| prepare_failed(cypher, &refusal))
+    }
+
+    /// [`Self::take_cached_stmt`], with the engine's own refusal.
+    fn cached_or_prepared(&self, cypher: &str) -> Result<PreparedStatement, lbug::Error> {
         // Takes the VALUE out and leaves the entry, so `return_cached_stmt`
         // reuses the existing key instead of allocating a new one.
         if let Some(slot) = self.stmt_cache.borrow_mut().get_mut(cypher) {
@@ -408,9 +419,7 @@ impl GraphStore {
                 return Ok(cached);
             }
         }
-        self.conn
-            .prepare(cypher)
-            .map_err(|e| format!("prepare failed [{cypher}]: {e}"))
+        self.conn.prepare(cypher)
     }
 
     /// Puts the statement back so the next call plans once and executes many.
@@ -428,6 +437,10 @@ impl GraphStore {
             }
         }
     }
+}
+
+fn prepare_failed(cypher: &str, refusal: &lbug::Error) -> String {
+    format!("prepare failed [{cypher}]: {refusal}")
 }
 
 #[cfg(test)]

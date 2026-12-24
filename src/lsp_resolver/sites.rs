@@ -9,7 +9,6 @@
 use crate::graph_store::{rust_macro_site_predicate, GraphStore};
 use crate::language_provider::extract_file_prefix_or_self;
 use crate::macro_expansion::rust::NO_CALL_MACROS;
-use lbug::Value;
 use std::collections::{BTreeMap, HashMap};
 
 /// One call site the static 3b resolver left unresolved, together with
@@ -144,6 +143,7 @@ pub(super) fn collect_unresolved_callsites(
          RETURN cs.id, cs.callee_name, cs.line, cs.col"
     ))?;
 
+    let labels = caller_labels(store)?;
     let mut sites = Vec::new();
     for row in &qr.rows {
         if row.len() < 4 {
@@ -155,12 +155,12 @@ pub(super) fn collect_unresolved_callsites(
         let col: u64 = row[3].parse().unwrap_or(0);
 
         let (file_path, caller_qn) = parse_callsite_id(cs_id);
-        let caller_label = determine_caller_label(store, &caller_qn);
+        let caller_label = labels.get(&caller_qn).copied().unwrap_or("Function");
 
         sites.push(UnresolvedCallSite {
             id: cs_id.clone(),
             caller_qn,
-            caller_label,
+            caller_label: caller_label.to_string(),
             callee_name: callee.clone(),
             file_path,
             line,
@@ -184,20 +184,16 @@ fn parse_callsite_id(cs_id: &str) -> (String, String) {
     (file_path, caller_qn)
 }
 
-fn determine_caller_label(store: &GraphStore, caller_qn: &str) -> String {
-    for label in &["Function", "Method"] {
-        // Bound, not interpolated: `caller_qn` is derived from an indexed file
-        // path. The text is constant per label, so the prepared statement is
-        // cached across every call site in the run.
-        let cypher = format!("MATCH (n:{label}) WHERE n.qualified_name = $v RETURN n.id");
-        let params = vec![("v", Value::String(caller_qn.to_string()))];
-        if let Ok(qr) = store.query_prepared_params(&cypher, params) {
-            if !qr.rows.is_empty() {
-                return label.to_string();
-            }
-        }
+/// The label of each callable, by qualified name, read once for all the sites. A name that a function and a method
+/// share is that of the function.
+fn caller_labels(store: &GraphStore) -> Result<HashMap<String, &'static str>, String> {
+    let mut labels = HashMap::new();
+    for label in ["Method", "Function"] {
+        let names = format!("MATCH (n:{label}) RETURN n.qualified_name");
+        let names = store.held_rows(&names, Vec::new())?;
+        labels.extend(names.into_iter().flatten().map(|name| (name, label)));
     }
-    "Function".to_string()
+    Ok(labels)
 }
 
 pub(super) fn group_by_file(

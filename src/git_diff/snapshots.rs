@@ -61,23 +61,19 @@ pub fn compare_snapshots(
             symbol.change_type = "deleted".to_string();
         }
     }
-    let unread = mark_one_sided(&mut head, base_store, "added", "the base");
-    head.add_unread(unread)?;
-    let unread = mark_one_sided(&mut base, head_store, "deleted", "the head");
-    base.add_unread(unread)?;
+    mark_one_sided(&mut head, base_store, "added")?;
+    mark_one_sided(&mut base, head_store, "deleted")?;
     Ok(SnapshotComparison { head, base })
 }
 
 /// A `modified` symbol of one side that the other graph does not hold (same
 /// label, same qualified name) was added (head side) or deleted (base side)
-/// inside a file both snapshots hold. When the lookup fails the symbol stays
-/// `modified`, which is still true of its lines, and the answer says how many.
+/// inside a file both snapshots hold.
 fn mark_one_sided(
     side: &mut DiffAnalysis,
     other: &GraphStore,
     one_sided: &str,
-    other_name: &str,
-) -> Option<String> {
+) -> Result<(), String> {
     let mut by_label: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for s in side
         .symbols_affected
@@ -90,33 +86,20 @@ fn mark_one_sided(
             .insert(s.qualified_name.clone());
     }
     let mut held: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut failed: BTreeSet<String> = BTreeSet::new();
     for (label, names) in &by_label {
-        match names_held(other, label, names) {
-            Ok(found) => held.extend(found.into_iter().map(|qn| (label.clone(), qn))),
-            Err(_) => {
-                failed.insert(label.clone());
-            }
-        }
+        let found = names_held(other, label, names)?.into_iter();
+        held.extend(found.map(|name| (label.clone(), name)));
     }
-    let mut unchecked = 0_usize;
     for s in side
         .symbols_affected
         .iter_mut()
         .filter(|s| s.change_type == "modified")
     {
-        if failed.contains(&s.label) {
-            unchecked += 1;
-        } else if !held.contains(&(s.label.clone(), s.qualified_name.clone())) {
+        if !held.contains(&(s.label.clone(), s.qualified_name.clone())) {
             s.change_type = one_sided.to_string();
         }
     }
-    (unchecked > 0).then(|| {
-        format!(
-            "{unchecked} modified symbol(s) could not be looked up in {other_name} \
-             graph (query failed); whether they exist on both sides is unknown"
-        )
-    })
+    Ok(())
 }
 
 /// The names of `names` that `store` holds as a `label` node.

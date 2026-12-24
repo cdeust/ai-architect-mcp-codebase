@@ -52,7 +52,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `admission` | some_job_not_green, names_tested, names_proved, same_commit | `pass`, `refuse_not_green`, `refuse_nothing_tested`, `refuse_nothing_proved`, `refuse_other_commit` | `ci_admission.py`, in the job `merge` and in the two jobs `admission`, before a tag | what became of the jobs before it, and the two commits that they name |
-| `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
+| `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `hold_not_open`, `hold_title`, `hold_label` | `ci_resolver.py` | the words that hold a merge |
 | `needs` | low_risk | `nothing`, `review` | `ci_resolver.py` | — |
 | `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
 | `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
@@ -153,7 +153,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 | `reference` | unsaid, some_fits, several_fit, asks_for_owner, has_no_owner, has_one_owner | `declaration`, `constant`, `no_declaration`, `several_declarations`, `several_files` | `prd_input/resolution.rs` | the declarations of the graph |
 | `mode` | was_verbatim, was_exact, is_verbatim, is_exact | `raised`, `unchanged` | `prd_input/matching.rs` | — |
 | `prd_claim` `claim` | is_resolved, backticked, is_there_already | `resolved`, `by_name`, `by_file`, `unscored` | `prd_validator/verdict.rs` | what a text claims |
-| `name` | is_a_name, has_a_near_name, was_looked_up, is_known | `absent`, `unscored` | `prd_validator/verdict.rs` | the names of the graph |
+| `name` | is_a_name, has_a_near_name, is_known | `absent`, `unscored` | `prd_validator/verdict.rs` | the names of the graph |
 | `file` | names_a_file, has_no_parser, is_indexed | `hallucinated`, `no_parser`, `not_indexed` | `prd_validator/verdict.rs` | the coverage record |
 | `graph_boundary` `symbol` | is_dispatched, has_a_guessed_edge, is_called_openly, is_an_unread_file, has_a_twin | `exact`, `lower-bound` | `clustering/impact_reasons.rs` | the confidence of an edge |
 | `change` | some_symbol_is_lower, some_part_is_unread, base_is_lower | `exact`, `lower-bound` | `git_diff.rs`, `detect_changes_page.rs` | the hunks of a diff |

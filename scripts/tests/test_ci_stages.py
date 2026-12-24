@@ -59,6 +59,10 @@ python3() {
 """
 
 FIXTURES = "scripts/tests/fixtures/moved_fn_bodies"
+# In the order in which the shell gives them, which its locale decides.
+SHELL_SCRIPTS = subprocess.run(
+    ["bash", "-c", "echo bin/*.sh launch.sh scripts/*.sh scripts/lib/*.sh"], cwd=ROOT, capture_output=True, text=True
+).stdout.strip()
 REGRESSION = [
     *(
         f"python3 -m unittest discover -s scripts/tests -p {pattern}"
@@ -72,6 +76,7 @@ REGRESSION = [
             "test_ci_start.py",
             "test_ci_admission.py",
             "test_ci_merge_receipt.py",
+            "test_ci_merged_commit.py",
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",
             "test_ci_docs_paths_contract.py",
@@ -110,11 +115,7 @@ REGRESSION = [
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
     "python3 -I scripts/proved_sources.py --check",
-    "shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh "
-    "scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh "
-    "scripts/ci_cache.sh scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh "
-    "scripts/lib/pinned-corpora.sh scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh "
-    "scripts/admit_rattle_toolchain.sh",
+    f"shellcheck -S warning -x {SHELL_SCRIPTS}",
     "cargo fmt --all --check [Z=]",
 ]
 

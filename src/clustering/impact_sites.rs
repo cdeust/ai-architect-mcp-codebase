@@ -51,24 +51,27 @@ impl OpenSites {
     /// The sites whose callee is one of `bares` under the three call shapes the parsers emit (see
     /// [`names_a_callee`]). Read-only: a column that the graph predates is read as empty, never added, because
     /// `get_impact` runs on the shared read handle (issue #284).
-    pub(super) fn load(store: &GraphStore, bares: Vec<String>) -> Self {
+    pub(super) fn load(store: &GraphStore, bares: Vec<String>) -> Result<Self, String> {
         if bares.is_empty() {
-            return Self::default();
+            return Ok(Self::default());
         }
-        let column = |name: &str| {
-            let has = store.node_column_exists(NODE_CALL_SITE, name);
-            has.unwrap_or(false).then(|| format!("cs.{name}"))
+        let or_empty = |name: &str| -> Result<String, String> {
+            let has = store.node_column_exists(NODE_CALL_SITE, name)?;
+            Ok(if has {
+                format!("cs.{name}")
+            } else {
+                "''".to_string()
+            })
         };
-        let or_empty = |name: &str| column(name).unwrap_or_else(|| "''".to_string());
         let query = format!(
             "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false AND {CALLEE_BARE_NAME} IN $bares \
              RETURN {}, cs.callee_name, {}, {}, cs.id, cs.line",
-            or_empty("unresolved_reason"),
-            or_empty("language"),
-            or_empty("receiver_hint"),
+            or_empty("unresolved_reason")?,
+            or_empty("language")?,
+            or_empty("receiver_hint")?,
         );
-        let found = store.query_prepared_params(&query, vec![("bares", strings(&bares))]);
-        Self::grouped(found.map(|found| found.rows).unwrap_or_default())
+        let found = store.held_rows(&query, vec![("bares", strings(&bares))])?;
+        Ok(Self::grouped(found))
     }
 
     fn grouped(rows: Vec<Vec<String>>) -> Self {

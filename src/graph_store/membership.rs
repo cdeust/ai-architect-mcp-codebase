@@ -131,27 +131,23 @@ pub fn community_of(
     store: &GraphStore,
     label: &str,
     symbol: SymbolMatch<'_>,
-) -> Option<CommunityRow> {
+) -> Result<Option<CommunityRow>, String> {
     let rel = format!("MemberOf_{label}_Community");
     let cypher = format!(
         "MATCH (n:{label})-[:{rel}]->(c:Community) WHERE ({}) AND c.id <> '' \
          RETURN c.id, c.name, c.member_count ORDER BY c.id LIMIT 1",
         symbol.predicate()
     );
-    let qr = store.query_prepared_params(&cypher, symbol.params()).ok()?;
-    let row = qr.rows.first()?;
-    if row.len() < 3 {
-        return None;
-    }
+    let rows = store.held_rows(&cypher, symbol.params())?;
     // No emptiness check here: I1 excluded empties from the candidate set, so a
     // row that reaches this point is eligible by construction. Re-checking
     // after the LIMIT is what produced the bug — it could only convert a bad
     // selection into `None`, never select correctly.
-    Some(CommunityRow {
+    Ok(rows.first().map(|row| CommunityRow {
         id: row[0].clone(),
         name: row[1].clone(),
         member_count: row[2].parse::<u64>().unwrap_or(0),
-    })
+    }))
 }
 
 /// Process names `symbol` participates in under `label`, via
@@ -160,38 +156,25 @@ pub fn community_of(
 /// Only `Function` and `Method` carry that table; every other label yields an
 /// empty list without touching the store, which is why callers need no label
 /// guard of their own.
-pub fn process_names(store: &GraphStore, label: &str, symbol: SymbolMatch<'_>) -> Vec<String> {
-    if !matches!(label, "Function" | "Method") {
-        return Vec::new();
-    }
-    let rel = format!("ParticipatesIn_{label}_Process");
-    first_column(
-        store,
-        &format!(
-            "MATCH (n:{label})-[:{rel}]->(p:Process) WHERE {} RETURN p.name",
-            symbol.predicate()
-        ),
-        symbol,
-    )
-}
-
-/// First column of every row, mapping a failed query to an empty list — a
-/// membership traversal against a label whose table an older graph never
-/// created is a miss, not an error the caller can act on.
 ///
 /// EMPTY VALUES ARE DROPPED, for the same reason `community_of` drops an empty
 /// `Community.id`: an identifier that is empty identifies nothing, whoever asks.
-fn first_column(store: &GraphStore, cypher: &str, symbol: SymbolMatch<'_>) -> Vec<String> {
-    match store.query_prepared_params(cypher, symbol.params()) {
-        Ok(qr) => qr
-            .rows
-            .iter()
-            .filter_map(|row| row.first())
-            .filter(|value| !value.is_empty())
-            .cloned()
-            .collect(),
-        Err(_) => Vec::new(),
+pub fn process_names(
+    store: &GraphStore,
+    label: &str,
+    symbol: SymbolMatch<'_>,
+) -> Result<Vec<String>, String> {
+    if !matches!(label, "Function" | "Method") {
+        return Ok(Vec::new());
     }
+    let rel = format!("ParticipatesIn_{label}_Process");
+    let cypher = format!(
+        "MATCH (n:{label})-[:{rel}]->(p:Process) WHERE {} RETURN p.name",
+        symbol.predicate()
+    );
+    let rows = store.held_rows(&cypher, symbol.params())?;
+    let names = rows.into_iter().flatten().filter(|name| !name.is_empty());
+    Ok(names.collect())
 }
 
 #[cfg(test)]
@@ -278,11 +261,13 @@ mod tests {
         add_community(&store, "", qn);
 
         assert!(
-            community_of(&store, "Function", SymbolMatch::IdOrQualifiedName(qn)).is_none(),
+            community_of(&store, "Function", SymbolMatch::IdOrQualifiedName(qn))
+                .is_ok_and(|c| c.is_none()),
             "an empty Community.id identifies no community, for EVERY consumer"
         );
         assert!(
-            community_of(&store, "Function", SymbolMatch::QualifiedName(qn)).is_none(),
+            community_of(&store, "Function", SymbolMatch::QualifiedName(qn))
+                .is_ok_and(|c| c.is_none()),
             "and on every match arm"
         );
     }
@@ -337,7 +322,11 @@ mod tests {
             .expect("ParticipatesIn");
 
         let names = process_names(&store, "Function", SymbolMatch::IdOrQualifiedName(qn));
-        assert!(names.is_empty(), "an empty Process.name names no process");
+        assert_eq!(
+            names,
+            Ok(Vec::new()),
+            "an empty Process.name names no process"
+        );
     }
 
     /// Inserts a Community and points `qn`'s MemberOf edge at it.
@@ -395,7 +384,7 @@ mod tests {
         ] {
             let got = community_of(&store, "Function", symbol);
             assert_eq!(
-                got.map(|c| c.id),
+                got.expect("read").map(|c| c.id),
                 Some("community::real".to_string()),
                 "a real community must win over a degenerate one, on every arm"
             );

@@ -105,8 +105,10 @@ The times are those of each test alone, with a load of 14 on 4 CPUs.
 - The twelve take 107 s of processor time together, and 84 s when they alone share this loaded machine. The plan spreads
   them over the five shards, two or three in each.
 - rustup installed the component in 1.9 s here (43 MB on disk).
-- The accuracy gate, on the release binary of this change: 0.905 for the whole, 0.960 for Rust (99 labels) and 0.849 for
-  TypeScript (25). It took 25 s, and 23 s the second time, with a load of 10 on 4 CPUs; its program took 33 s to compile
+- The accuracy gate, on the release binary of this change: 0.927 for the whole, 0.972 for Rust (99 labels) and 0.881 for
+  TypeScript (25). It said 0.905, 0.960 and 0.849 before three errors of the bench itself were corrected, on the same
+  answers of the server: it scored the first page of an answer as the whole of it, it counted a field among the callers
+  of its type, and one label left out a call that the source holds. A page or a step that fails ends it too. It took 25 s, and 23 s the second time, with a load of 10 on 4 CPUs; its program took 33 s to compile
   without a cache. The `e2e` job took 200 s and 303 s in the last two green runs (51243996852, 51179396327), `unit`
   1,640 s and 1,522 s. The jobs run side by side (ADR-0061), so the merge waits no longer than before.
 

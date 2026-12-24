@@ -9,11 +9,14 @@ use lbug::{LogicalType, Value};
 // facts: v2 binds lexical identity (#624), v3 adds module evaluation (#623).
 const TS_IMPORT_COVERAGE_ID: &str = "ts_import_coverage_v3";
 
+const COLUMNS: [(&str, &str); 2] = [
+    ("Method", "ts_import_target"),
+    ("File", "ts_module_imports"),
+];
+
 impl GraphStore {
     pub(crate) fn require_ts_import_columns(&self) -> Result<(), String> {
-        if self.node_column_exists("Method", "ts_import_target")?
-            && self.node_column_exists("File", "ts_module_imports")?
-        {
+        if self.node_columns_exist(&COLUMNS)? {
             Ok(())
         } else {
             Err("graph lacks TypeScript import receiver facts; full reindex required".to_owned())
@@ -68,21 +71,12 @@ impl GraphStore {
         Ok(())
     }
 
-    pub(crate) fn ts_import_unavailable_paths(&self) -> Option<HashSet<String>> {
-        self.require_ts_import_columns().ok()?;
-        let rows = self
-            .execute_query(&format!(
-                "MATCH (m:{MARKER_TABLE} {{id: '{TS_IMPORT_COVERAGE_ID}'}}) RETURN m.value"
-            ))
-            .ok()?
-            .rows;
-        let [row] = rows.as_slice() else {
-            return None;
-        };
-        let [value] = row.as_slice() else {
-            return None;
-        };
+    pub(crate) fn ts_import_unavailable_paths(&self) -> Result<Option<HashSet<String>>, String> {
+        if !self.node_columns_exist(&COLUMNS)? {
+            return Ok(None);
+        }
+        let witness = self.marker_value(TS_IMPORT_COVERAGE_ID)?;
         // Absent, invalid and the old boolean-only witness all fail closed.
-        serde_json::from_str(value).ok()
+        Ok(witness.and_then(|value| serde_json::from_str(&value).ok()))
     }
 }

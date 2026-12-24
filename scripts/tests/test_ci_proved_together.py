@@ -340,18 +340,21 @@ class TestedWithMainTests(Resolved):
 class ReadAgainTests(Resolved):
     def test_the_pull_request_is_read_again_once_its_review_is(self):
         # GitHub pins the head of a merge, and nothing else of the pull request.
+        # Where the merge only waits, the run is green: main is as it was, and a red run there says otherwise.
         side = {"repo": {"full_name": REPO}}
-        for now, why in (
-            ({"base": {**side, "ref": "other"}}, "PR base is not this main"),
-            ({"head": {**side, "sha": "e" * 40}}, "PR head advanced after testing"),
-            ({"labels": [{"name": "hold"}]}, "PR label holds merge"),
-            ({"title": "Do not merge: x"}, "PR title holds merge"),
-            ({"draft": True}, "PR is closed or draft"),
+        for now, exit_code, why in (
+            ({"base": {**side, "ref": "other"}}, 1, "PR base is not this main"),
+            ({"head": {**side, "sha": "e" * 40}}, 0, "PR head advanced after testing"),
+            ({"labels": [{"name": "hold"}]}, 0, "a label of this pull request says so"),
+            ({"title": "Do not merge: x"}, 0, "the title of this pull request says so"),
+            ({"draft": True}, 0, "this pull request is closed, or a draft"),
+            ({"state": "closed"}, 0, "this pull request is closed, or a draft"),
         ):
             merged = mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged"))
             with self.subTest(why), mock.patch.object(FakeGitHub, "meanwhile", now), merged:
-                with self.assertRaisesRegex(PostMergeError, why):
+                with self.assertRaisesRegex(PostMergeError, why) as caught:
                     self.resolve(Commits(brings=brought(CODE)))
+                self.assertEqual(run_main(caught.exception)[0], exit_code)
 
 
 class UnreadableTests(Resolved):

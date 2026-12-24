@@ -48,7 +48,7 @@ decision! {
     pub(crate) cells Impact in "graph_boundary.tsv" "impact" {
         /// The graph says so of the symbol.
         is_lower,
-        /// Another repository calls something of this name.
+        /// Another repository calls something of this name, or its graph did not answer.
         has_foreign_callers,
         /// The coverage record is there, and has no gap.
         is_covered,

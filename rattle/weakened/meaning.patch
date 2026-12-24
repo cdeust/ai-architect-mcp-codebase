@@ -368,17 +368,17 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/prd_claim/specs/Lib.antt
 +++ b/prd_claim/specs/Lib.antt
-@@ -19,3 +19,3 @@ name it =
-     cond it.is_a_name
--      (cond it.has_a_near_name Unscored (cond it.was_looked_up (cond it.is_known Unscored Absent) Unscored))
-+      (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent))
-       Unscored
+@@ -18,3 +18,3 @@
+ name it =
+-    cond it.is_a_name (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent)) Unscored
++    cond it.is_a_name (cond it.has_a_near_name Unscored Absent) Unscored
+ 
 --- a/prd_claim/src/main.rt
 +++ b/prd_claim/src/main.rt
-@@ -80,3 +80,3 @@ pub fn name(it: Name) -> Sight
+@@ -78,3 +78,3 @@ pub fn name(it: Name) -> Sight
  {
--    if it.is_a_name && !it.has_a_near_name && it.was_looked_up && !it.is_known {
-+    if it.is_a_name && !it.has_a_near_name && !it.is_known {
+-    if it.is_a_name && !it.has_a_near_name && !it.is_known {
++    if it.is_a_name && !it.has_a_near_name {
          Sight::Absent
 --- a/prd_reference/specs/Lib.antt
 +++ b/prd_reference/specs/Lib.antt

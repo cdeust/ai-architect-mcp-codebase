@@ -18,25 +18,18 @@ pub(crate) const CALLABLE_LABELS: &[&str] = &["Function", "Method"];
 
 /// The callable label ("Function"/"Method") of the node with id `qn`, or `None`
 /// if no such callable node exists.
-pub(crate) fn callable_label(store: &graph_store::GraphStore, qn: &str) -> Option<&'static str> {
+pub(crate) fn callable_label(
+    store: &graph_store::GraphStore,
+    qn: &str,
+) -> Result<Option<&'static str>, String> {
     for &label in CALLABLE_LABELS {
-        let q = format!(
-            "MATCH (n:{label}) WHERE n.id = {} RETURN count(n)",
-            graph_store::cypher_str(qn)
-        );
-        if let Ok(qr) = store.execute_query(&q) {
-            let n = qr
-                .rows
-                .first()
-                .and_then(|r| r.first())
-                .and_then(|c| c.parse::<u64>().ok())
-                .unwrap_or(0);
-            if n > 0 {
-                return Some(label);
-            }
+        let q = format!("MATCH (n:{label}) WHERE n.id = $id RETURN n.id");
+        let id = lbug::Value::String(qn.to_string());
+        if !store.held_rows(&q, vec![("id", id)])?.is_empty() {
+            return Ok(Some(label));
         }
     }
-    None
+    Ok(None)
 }
 
 /// Annotates an existing static Calls edge with a runtime `observed_count`
@@ -230,7 +223,9 @@ fn reindex_from_nothing(
     graph_dir: &Path,
     note: Option<Value>,
 ) -> BootstrapOutcome {
-    if let Err(e) = discard_graph(output_dir, graph_dir) {
+    // The sidecars go first: they vouch for the graph, and it stays in place where it cannot be removed.
+    let forgotten = forget_graph_sidecars(output_dir);
+    if let Err(e) = forgotten.and_then(|()| discard_graph(output_dir, graph_dir)) {
         eprintln!("[ap] could not discard the failed bootstrap's graph: {e}");
     }
     BootstrapOutcome::Reindex(note)
@@ -470,3 +465,33 @@ pub(crate) use counts::{count_fields, merge_fields, try_graph_counts};
 #[cfg(test)]
 #[path = "history_counts_tests.rs"]
 mod counts_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn is_held(graph: &Path) -> Result<(), String> {
+        Err(format!("{} is held", graph.display()))
+    }
+
+    /// The manifest of a snapshot that could not be filled made the next call trust a half-filled graph.
+    #[test]
+    fn a_failed_import_that_leaves_its_graph_leaves_nothing_that_vouches_for_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let graph = tmp.path().join("graph");
+        std::fs::create_dir(&graph).unwrap();
+        let sidecars = [
+            crate::indexer::manifest::manifest_path(tmp.path()),
+            tmp.path().join("meta.json"),
+            crate::indexer::coverage::coverage_path(tmp.path()),
+        ];
+        for sidecar in &sidecars {
+            std::fs::write(sidecar, "{}").unwrap();
+        }
+        graph_store::register_release_hook(is_held); // of this thread, and so of this test
+        let outcome = reindex_from_nothing(tmp.path(), &graph, None);
+        assert!(matches!(outcome, BootstrapOutcome::Reindex(None)));
+        assert!(graph.exists(), "the hook refuses its removal");
+        assert_eq!(sidecars.map(|sidecar| sidecar.exists()), [false; 3]);
+    }
+}

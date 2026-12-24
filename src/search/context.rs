@@ -59,7 +59,7 @@ pub fn get_context(
     // Layer 2: strip first path component and retry (src/foo::X → foo::X).
     // Layer 3: name-only fuzzy match — return top candidates.
     let resolved =
-        resolve_qualified_name(store, qualified_name).map_err(GetContextError::NotFound)?;
+        resolve_qualified_name(store, qualified_name)?.map_err(GetContextError::NotFound)?;
 
     let escaped = cypher_str(&resolved);
     let (label, name, file_path, start_line, end_line, visibility) =
@@ -67,21 +67,21 @@ pub fn get_context(
 
     let target = [resolved.clone()];
     let linked = |prefix: &str, direction: Direction| {
-        let mut found = related(store, &target, prefix, direction);
-        found.remove(&resolved).unwrap_or_default()
+        related(store, &target, prefix, direction)
+            .map(|mut found| found.remove(&resolved).unwrap_or_default())
     };
-    let community = find_community(store, &resolved);
-    let processes = find_processes(store, &resolved);
+    let community = find_community(store, &resolved)?;
+    let processes = find_processes(store, &resolved)?;
 
     Ok(SymbolContext {
-        imports: linked("Imports_", Direction::Out),
-        imported_by: linked("Imports_", Direction::In),
-        calls: linked("Calls_", Direction::Out),
-        called_by: linked("Calls_", Direction::In),
-        implements: linked("Implements_", Direction::Out),
-        implemented_by: linked("Implements_", Direction::In),
-        uses: linked("Uses_", Direction::Out),
-        used_by: linked("Uses_", Direction::In),
+        imports: linked("Imports_", Direction::Out)?,
+        imported_by: linked("Imports_", Direction::In)?,
+        calls: linked("Calls_", Direction::Out)?,
+        called_by: linked("Calls_", Direction::In)?,
+        implements: linked("Implements_", Direction::Out)?,
+        implemented_by: linked("Implements_", Direction::In)?,
+        uses: linked("Uses_", Direction::Out)?,
+        used_by: linked("Uses_", Direction::In)?,
         qualified_name: resolved,
         name,
         label,
@@ -121,10 +121,8 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
             "MATCH (n:{label}) WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
              RETURN {columns}"
         );
-        let Ok(qr) = store.execute_query(&cypher) else {
-            continue;
-        };
-        let Some(row) = qr.rows.first() else {
+        let rows = store.held_rows(&cypher, Vec::new())?;
+        let Some(row) = rows.first() else {
             continue;
         };
         if row.len() < 2 {
@@ -160,10 +158,14 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
 
 /// The community the target belongs to, through the shared membership
 /// traversal. Takes the RAW target — `membership` owns the escaping.
-fn find_community(store: &GraphStore, target: &str) -> Option<CommunityRow> {
-    SEARCHABLE_LABELS
-        .iter()
-        .find_map(|label| community_of(store, label, SymbolMatch::IdOrQualifiedName(target)))
+fn find_community(store: &GraphStore, target: &str) -> Result<Option<CommunityRow>, String> {
+    for label in SEARCHABLE_LABELS {
+        let found = community_of(store, label, SymbolMatch::IdOrQualifiedName(target))?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
 }
 
 /// The processes the target takes part in, tagged by role.
@@ -173,19 +175,19 @@ fn find_community(store: &GraphStore, target: &str) -> Option<CommunityRow> {
 /// module's own question and has no second copy to share with. Order is
 /// per label: every entry-point row first, then participant rows that are not
 /// already listed.
-fn find_processes(store: &GraphStore, target: &str) -> Vec<ProcessRef> {
+fn find_processes(store: &GraphStore, target: &str) -> Result<Vec<ProcessRef>, String> {
     let symbol = SymbolMatch::IdOrQualifiedName(target);
     let escaped = cypher_str(target);
     let mut procs: Vec<ProcessRef> = Vec::new();
 
     for label in ["Function", "Method"] {
-        for name in entry_point_processes(store, label, &escaped) {
+        for name in entry_point_processes(store, label, &escaped)? {
             procs.push(ProcessRef {
                 name,
                 role: "entry_point".to_string(),
             });
         }
-        for name in process_names(store, label, symbol) {
+        for name in process_names(store, label, symbol)? {
             if !procs.iter().any(|pr| pr.name == name) {
                 procs.push(ProcessRef {
                     name,
@@ -194,32 +196,28 @@ fn find_processes(store: &GraphStore, target: &str) -> Vec<ProcessRef> {
             }
         }
     }
-    procs
+    Ok(procs)
 }
 
 /// Process names the target is the declared entry point of, under `label`.
 /// `escaped` is an already-quoted Cypher literal built by the caller.
-fn entry_point_processes(store: &GraphStore, label: &str, escaped: &str) -> Vec<String> {
+fn entry_point_processes(
+    store: &GraphStore,
+    label: &str,
+    escaped: &str,
+) -> Result<Vec<String>, String> {
     let rel = format!("EntryPointOf_{label}_Process");
     let cypher = format!(
         "MATCH (n:{label})-[:{rel}]->(p:Process) \
          WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
          RETURN p.name"
     );
-    match store.execute_query(&cypher) {
-        Ok(qr) => qr
-            .rows
-            .iter()
-            .filter_map(|row| row.first())
-            // An empty `Process.name` names no process — the same rule
-            // `membership::first_column` applies to the ParticipatesIn half of
-            // this function. `EntryPointOf` has no second copy to share, so the
-            // rule is restated here rather than routed.
-            .filter(|name| !name.is_empty())
-            .cloned()
-            .collect(),
-        Err(_) => Vec::new(),
-    }
+    let rows = store.held_rows(&cypher, Vec::new())?.into_iter();
+    // An empty `Process.name` names no process — the same rule
+    // `membership::first_column` applies to the ParticipatesIn half of
+    // this function. `EntryPointOf` has no second copy to share, so the
+    // rule is restated here rather than routed.
+    Ok(rows.flatten().filter(|name| !name.is_empty()).collect())
 }
 
 #[cfg(test)]
@@ -253,6 +251,7 @@ mod tests {
         // stored `server.rs::handle_tool_call`.
         let (tmp, store) = fresh_store("src_prefix");
         let resolved = resolve_qualified_name(&store, "src/server.rs::handle_tool_call")
+            .expect("read")
             .expect("src/-prefixed qualified_name must resolve");
         assert_eq!(resolved, "server.rs::handle_tool_call");
 
@@ -346,7 +345,7 @@ mod tests {
             1
         );
         assert!(
-            find_processes(&store, qn).is_empty(),
+            find_processes(&store, qn).is_ok_and(|named| named.is_empty()),
             "an empty Process.name names no process, on the entry-point half too"
         );
     }

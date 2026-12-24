@@ -20,6 +20,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_start.py
   python3 -m unittest discover -s scripts/tests -p test_ci_admission.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merge_receipt.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_merged_commit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
   python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py
   python3 -m unittest discover -s scripts/tests -p test_ci_docs_paths_contract.py
@@ -91,12 +92,8 @@ main() {
   # The loops that the server compiles are the proved text (ADR-0062). No record
   # of a proof speaks for these copies, so this runs each time.
   python3 -I scripts/proved_sources.py --check
-  shellcheck -S warning -x bin/ensure-binary.sh bin/launch-plugin.sh launch.sh \
-    scripts/ci_unit.sh scripts/ci_regression.sh scripts/ci_e2e.sh scripts/ci_environment.sh \
-    scripts/ci_cache.sh \
-    scripts/run-codex-validators.sh scripts/run-supply-chain-audit.sh \
-    scripts/lib/pinned-corpora.sh scripts/lib/pinned-fetch.sh scripts/ci_rattle.sh scripts/rattle_bootstrap.sh \
-    scripts/admit_rattle_toolchain.sh
+  # Every script of these folders: a list of names leaves out the next one.
+  shellcheck -S warning -x bin/*.sh launch.sh scripts/*.sh scripts/lib/*.sh
   cargo fmt --all --check
 }
 

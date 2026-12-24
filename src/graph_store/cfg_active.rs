@@ -120,22 +120,17 @@ fn display_gate(own: &str, id: &str) -> String {
 impl GraphStore {
     /// `(label, id)` of every node whose id carries a twin suffix. A label the
     /// graph does not have is skipped.
-    pub fn cfg_twin_ids(&self) -> Vec<(String, String)> {
+    pub fn cfg_twin_ids(&self) -> Result<Vec<(String, String)>, String> {
         let mut out = Vec::new();
         for label in CFG_GATE_LABELS {
             let cypher = format!(
                 "MATCH (n:{label}) WHERE n.id CONTAINS {} RETURN n.id",
                 cypher_str(TWIN_MARK)
             );
-            if let Ok(rows) = self.execute_query(&cypher) {
-                out.extend(
-                    rows.rows
-                        .into_iter()
-                        .map(|r| (label.to_string(), r[0].clone())),
-                );
-            }
+            let rows = self.held_rows(&cypher, Vec::new())?.into_iter();
+            out.extend(rows.map(|r| (label.to_string(), r[0].clone())));
         }
-        out
+        Ok(out)
     }
 
     /// Adds `cfg_active` to every twin label that lacks it. A graph written by
@@ -311,65 +306,59 @@ impl GraphStore {
     /// twin suffix (issue #419): the parser records their gate in `cfg_gate`
     /// though the id does not spell it. Read-only: a label without the column
     /// contributes none.
-    pub fn gated_callable_ids(&self) -> std::collections::HashSet<String> {
+    pub fn gated_callable_ids(&self) -> Result<std::collections::HashSet<String>, String> {
         let mut out = std::collections::HashSet::new();
         for label in ["Function", "Method"] {
-            if !self.node_column_exists(label, "cfg_gate").unwrap_or(false) {
+            if !self.node_column_exists(label, "cfg_gate")? {
                 continue;
             }
             let cypher = format!(
                 "MATCH (n:{label}) WHERE n.cfg_gate <> '' AND NOT n.id CONTAINS {} RETURN n.id",
                 cypher_str(TWIN_MARK)
             );
-            if let Ok(rows) = self.execute_query(&cypher) {
-                out.extend(rows.rows.into_iter().map(|r| r[0].clone()));
-            }
+            let rows = self.held_rows(&cypher, Vec::new())?.into_iter();
+            out.extend(rows.map(|r| r[0].clone()));
         }
-        out
+        Ok(out)
     }
 
     /// `id -> cfg_active` of every twin node, normalized. Read-only: a label
     /// without the column contributes `unknown` for its twins.
-    pub fn cfg_active_by_id(&self) -> HashMap<String, String> {
+    pub fn cfg_active_by_id(&self) -> Result<HashMap<String, String>, String> {
         let mut out = HashMap::new();
         for label in CFG_GATE_LABELS {
-            let has_column = self
-                .node_column_exists(label, "cfg_active")
-                .unwrap_or(false);
+            let has_column = self.node_column_exists(label, "cfg_active")?;
             let column = if has_column { "n.cfg_active" } else { "''" };
             let cypher = format!(
                 "MATCH (n:{label}) WHERE n.id CONTAINS {} RETURN n.id, {column}",
                 cypher_str(TWIN_MARK)
             );
-            if let Ok(rows) = self.execute_query(&cypher) {
-                for row in rows.rows {
-                    out.insert(row[0].clone(), normalize(&row[1]));
-                }
+            for row in self.held_rows(&cypher, Vec::new())? {
+                out.insert(row[0].clone(), normalize(&row[1]));
             }
         }
-        out
+        Ok(out)
     }
 
     /// The twins of the item named `plain` (a qualified name without suffixes):
     /// every node whose id gives `plain` once the suffixes are stripped, by id.
     /// Empty when the item has no twin. Read-only.
-    pub fn cfg_twin_rows(&self, plain: &str) -> Vec<TwinRow> {
-        let plains = [plain.to_string()].into();
-        self.cfg_twin_sets(&plains)
-            .remove(plain)
-            .unwrap_or_default()
+    pub fn cfg_twin_rows(&self, plain: &str) -> Result<Vec<TwinRow>, String> {
+        let mut sets = self.cfg_twin_sets(&[plain.to_string()].into())?;
+        Ok(sets.remove(plain).unwrap_or_default())
     }
 
     /// [`Self::cfg_twin_rows`] of every item of `plains`, in one read of each label. An item without a twin has no
     /// entry.
-    pub fn cfg_twin_sets(&self, plains: &BTreeSet<String>) -> HashMap<String, Vec<TwinRow>> {
+    pub fn cfg_twin_sets(
+        &self,
+        plains: &BTreeSet<String>,
+    ) -> Result<HashMap<String, Vec<TwinRow>>, String> {
         let leaf = |plain: &String| plain.rsplit("::").next().unwrap_or(plain).to_string();
         let leaves: Vec<String> = plains.iter().map(leaf).collect();
         let mut out: HashMap<String, Vec<TwinRow>> = HashMap::new();
         for label in CFG_GATE_LABELS {
-            let has_active = self
-                .node_column_exists(label, "cfg_active")
-                .unwrap_or(false);
+            let has_active = self.node_column_exists(label, "cfg_active")?;
             let active = if has_active { "n.cfg_active" } else { "''" };
             let cypher = format!(
                 "MATCH (n:{label}) WHERE n.id CONTAINS {} AND n.name IN $leaves \
@@ -377,10 +366,7 @@ impl GraphStore {
                 cypher_str(TWIN_MARK)
             );
             let params = vec![("leaves", super::strings(&leaves))];
-            let Ok(rows) = self.query_prepared_params(&cypher, params) else {
-                continue;
-            };
-            for row in rows.rows {
+            for row in self.held_rows(&cypher, params)? {
                 let plain = strip_cfg_gates(&row[0]);
                 if plains.contains(&plain) {
                     out.entry(plain).or_default().push(TwinRow {
@@ -395,12 +381,12 @@ impl GraphStore {
         for twins in out.values_mut() {
             twins.sort_by(|a, b| a.id.cmp(&b.id));
         }
-        out
+        Ok(out)
     }
 
     /// Counts for `index_status`. Read-only.
-    pub fn cfg_twin_summary(&self) -> CfgTwinSummary {
-        let active = self.cfg_active_by_id();
+    pub fn cfg_twin_summary(&self) -> Result<CfgTwinSummary, String> {
+        let active = self.cfg_active_by_id()?;
         let mut summary = CfgTwinSummary {
             members: active.len() as u64,
             ..CfgTwinSummary::default()
@@ -432,26 +418,20 @@ impl GraphStore {
                 cfg_active: CFG_INACTIVE.to_string(),
             })
             .collect();
-        summary.unresolved_sites = self.count_cfg_twin_sites();
-        summary
+        summary.unresolved_sites = self.count_cfg_twin_sites()?;
+        Ok(summary)
     }
 
-    fn count_cfg_twin_sites(&self) -> u64 {
-        if !self
-            .node_column_exists("CallSite", "unresolved_reason")
-            .unwrap_or(false)
-        {
-            return 0;
+    fn count_cfg_twin_sites(&self) -> Result<u64, String> {
+        if !self.node_column_exists("CallSite", "unresolved_reason")? {
+            return Ok(0);
         }
         let cypher = format!(
             "MATCH (c:CallSite) WHERE c.is_resolved = false AND c.unresolved_reason = {} \
              RETURN count(c)",
             cypher_str(super::CALLSITE_UNRESOLVED_REASON_CFG_TWINS)
         );
-        self.execute_query(&cypher)
-            .ok()
-            .and_then(|q| q.rows.first().and_then(|r| r.first()?.parse().ok()))
-            .unwrap_or(0)
+        self.count(&cypher)
     }
 }
 

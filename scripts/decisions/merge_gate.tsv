@@ -1,20 +1,20 @@
 readiness	is_open	ready	title_holds	label_holds	answer
-readiness	0	0	0	0	refuse_not_open
-readiness	0	0	0	1	refuse_not_open
-readiness	0	0	1	0	refuse_not_open
-readiness	0	0	1	1	refuse_not_open
-readiness	0	1	0	0	refuse_not_open
-readiness	0	1	0	1	refuse_not_open
-readiness	0	1	1	0	refuse_not_open
-readiness	0	1	1	1	refuse_not_open
-readiness	1	0	0	0	refuse_not_open
-readiness	1	0	0	1	refuse_not_open
-readiness	1	0	1	0	refuse_not_open
-readiness	1	0	1	1	refuse_not_open
+readiness	0	0	0	0	hold_not_open
+readiness	0	0	0	1	hold_not_open
+readiness	0	0	1	0	hold_not_open
+readiness	0	0	1	1	hold_not_open
+readiness	0	1	0	0	hold_not_open
+readiness	0	1	0	1	hold_not_open
+readiness	0	1	1	0	hold_not_open
+readiness	0	1	1	1	hold_not_open
+readiness	1	0	0	0	hold_not_open
+readiness	1	0	0	1	hold_not_open
+readiness	1	0	1	0	hold_not_open
+readiness	1	0	1	1	hold_not_open
 readiness	1	1	0	0	pass
-readiness	1	1	0	1	refuse_label_holds
-readiness	1	1	1	0	refuse_title_holds
-readiness	1	1	1	1	refuse_title_holds
+readiness	1	1	0	1	hold_label
+readiness	1	1	1	0	hold_title
+readiness	1	1	1	1	hold_title
 needs	low_risk	answer
 needs	0	review
 needs	1	nothing

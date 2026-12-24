@@ -49,8 +49,6 @@ const CLASSIFIED: &[(&str, &str)] = &[
         "owner, for many symbols: the queries exclude an empty c.id and an \
          empty p.name",
     ),
-    // --- reads no identifier at all -----------------------------------------
-    ("git_diff.rs", "count(c) only — reads no identifier"),
     // --- raw reads, each guarded --------------------------------------------
     (
         "security_gates/facts.rs",

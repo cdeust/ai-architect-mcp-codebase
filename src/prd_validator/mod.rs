@@ -97,13 +97,13 @@ pub fn validate_prd(
     let prd_text = read_prd_text(prd_path)?;
     let (claims, scope_claims, mode, contract_missing) =
         load_claims(&prd_text, affected_symbols_path)?;
-    let resolved = resolve_claims(store, &claims);
+    let resolved = resolve_claims(store, &claims)?;
     let mut findings: Vec<ValidationFinding> = Vec::new();
     let verdicts = classify_unresolved(store, &resolved)?;
     emit_symbol_hallucination(&resolved, &verdicts, &mut findings);
-    let communities = communities_for_resolved(store, &resolved);
+    let communities = communities_for_resolved(store, &resolved)?;
     emit_community_consistency(&scope_claims, &communities, &mut findings);
-    let processes = processes_for_resolved(store, &resolved);
+    let processes = processes_for_resolved(store, &resolved)?;
     emit_process_impact(&scope_claims, &processes, &mut findings);
     emit_unresolved_info(
         &resolved,
@@ -391,14 +391,17 @@ impl ResolvedClaim<'_> {
     }
 }
 
-fn resolve_claims<'a>(store: &GraphStore, claims: &'a [SymbolClaim]) -> Vec<ResolvedClaim<'a>> {
+fn resolve_claims<'a>(
+    store: &GraphStore,
+    claims: &'a [SymbolClaim],
+) -> Result<Vec<ResolvedClaim<'a>>, String> {
     let tokens: Vec<String> = claims.iter().map(|claim| claim.token.clone()).collect();
-    let resolved = search::resolve_qualified_names(store, &tokens).into_iter();
-    claims
+    let resolved = search::resolve_qualified_names(store, &tokens)?.into_iter();
+    let claims = claims
         .iter()
         .zip(resolved)
-        .map(|(claim, resolved)| ResolvedClaim { claim, resolved })
-        .collect()
+        .map(|(claim, resolved)| ResolvedClaim { claim, resolved });
+    Ok(claims.collect())
 }
 
 // ---------------------------------------------------------------------------

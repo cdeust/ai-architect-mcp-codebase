@@ -1,7 +1,7 @@
 # Contributing to ai-architect-mcp-codebase
 
 Thanks for considering a contribution. This is a Rust MCP server with
-**30 tools, 2800+ tests, zero warnings, every constant sourced**. Every
+**30 tools, 2900+ tests, zero warnings, every constant sourced**. Every
 change is held to that bar.
 
 ---
@@ -21,7 +21,7 @@ architecture.
 
 ## Dev setup
 
-**Prerequisites:** Rust 1.95.0 — pinned by `rust-toolchain.toml`, so `rustup` installs and selects it for you The
+**Prerequisites:** Rust 1.95.0 — pinned by `rust-toolchain.toml`, so `rustup` installs and selects it for you. The
 build links the library that LadybugDB publishes; CMake is needed only on a system
 for which it publishes none.
 
@@ -30,7 +30,7 @@ git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
 cd ai-architect-mcp-codebase
 cargo build --release
 
-cargo test --release --workspace   # full test suite (2800+ tests, the README badge)
+cargo test --release --workspace   # full test suite (2900+ tests, the README badge)
 cargo clippy --release -- -D warnings   # zero warnings policy
 cargo fmt --check
 ```
@@ -129,7 +129,7 @@ is tested against published reference implementations. Changes here:
 ## Testing
 
 ```bash
-cargo test --workspace                  # full suite (2800+ tests, the README badge)
+cargo test --workspace                  # full suite (2900+ tests, the README badge)
 cargo test --release --workspace        # same suite, release profile
 cargo test --release --workspace -- --test-threads=1   # serial mode (debugging flakes)
 cargo bench                             # micro-benchmarks

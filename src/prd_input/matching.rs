@@ -180,7 +180,7 @@ fn classify(
     let (hits, terms) = lexical_hits(store, &refs.lexical(), index_dir);
     let lexical = hits.into_iter().map(|hit| (hit, MatchMode::Lexical));
     let best = best_of(resolution.hits.into_iter().chain(lexical))?;
-    let (matched, candidates) = enrich(store, best)
+    let (matched, candidates) = enrich(store, best)?
         .into_iter()
         .partition(|m| m.match_mode != MatchMode::Lexical);
     Ok(MatchOutcome {
@@ -257,12 +257,15 @@ fn is_code_symbol(hit: &search::SearchResult) -> bool {
 
 /// Adds the size of its community and its neighbours to each symbol. The neighbours come from the reader that
 /// `get_context` uses, so PRD consumers see what the search tools show.
-fn enrich(store: &GraphStore, hits: Vec<(search::SearchResult, MatchMode)>) -> Vec<MatchedSymbol> {
+fn enrich(
+    store: &GraphStore,
+    hits: Vec<(search::SearchResult, MatchMode)>,
+) -> Result<Vec<MatchedSymbol>, String> {
     let names: Vec<String> = hits.iter().map(|(h, _)| h.qualified_name.clone()).collect();
-    let mut calls = related(store, &names, "Calls_", Direction::Out);
-    let mut callers = related(store, &names, "Calls_", Direction::In);
-    let mut uses = related(store, &names, "Uses_", Direction::Out);
-    let sizes = search::community_sizes(store);
+    let mut calls = related(store, &names, "Calls_", Direction::Out)?;
+    let mut callers = related(store, &names, "Calls_", Direction::In)?;
+    let mut uses = related(store, &names, "Uses_", Direction::Out)?;
+    let sizes = search::community_sizes(store)?;
     let symbol = |(hit, match_mode): (search::SearchResult, MatchMode)| {
         let community = hit.community_id.as_ref();
         MatchedSymbol {
@@ -280,7 +283,7 @@ fn enrich(store: &GraphStore, hits: Vec<(search::SearchResult, MatchMode)>) -> V
             confidence: hit.score,
         }
     };
-    hits.into_iter().map(symbol).collect()
+    Ok(hits.into_iter().map(symbol).collect())
 }
 
 fn take_names(related: &mut HashMap<String, Vec<RelatedSymbol>>, symbol: &str) -> Vec<String> {

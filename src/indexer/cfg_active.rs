@@ -73,7 +73,7 @@ pub(super) fn write(
     file_cfg: &BTreeMap<String, FileCfg>,
 ) -> Result<usize, String> {
     let assignments: Vec<(String, String, &'static str)> = store
-        .cfg_twin_ids()
+        .cfg_twin_ids()?
         .into_iter()
         .map(|(label, id)| {
             let file = crate::language_provider::extract_file_prefix(&id);

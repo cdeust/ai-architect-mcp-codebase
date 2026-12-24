@@ -4,14 +4,19 @@
 use super::cfg_twins::MARKER_TABLE;
 use super::GraphStore;
 
+const OWNER_COLUMNS: [(&str, &str); 3] = [
+    ("Struct", "java_owner"),
+    ("Trait", "java_owner"),
+    ("Enum", "java_owner"),
+];
+const STATIC_COLUMN: [(&str, &str); 1] = [("Method", "java_static")];
+
 impl GraphStore {
     pub(crate) fn require_java_fact_columns(&self) -> Result<(), String> {
-        for label in ["Struct", "Trait", "Enum"] {
-            if !self.node_column_exists(label, "java_owner")? {
-                return Err("graph lacks Java owner facts; full reindex required".to_owned());
-            }
+        if !self.node_columns_exist(&OWNER_COLUMNS)? {
+            return Err("graph lacks Java owner facts; full reindex required".to_owned());
         }
-        if !self.node_column_exists("Method", "java_static")? {
+        if !self.node_columns_exist(&STATIC_COLUMN)? {
             return Err("graph lacks Java static facts; full reindex required".to_owned());
         }
         Ok(())
@@ -28,21 +33,15 @@ impl GraphStore {
 
     pub(crate) fn require_java_fact_form(&self) -> Result<(), String> {
         self.require_java_fact_columns()?;
-        if self.java_fact_marker("java_fact_form") {
+        if self.java_fact_marker("java_fact_form")? {
             Ok(())
         } else {
             Err("graph lacks the current Java fact form; full reindex required".to_owned())
         }
     }
 
-    fn java_fact_marker(&self, key: &str) -> bool {
-        self.execute_query(&format!(
-            "MATCH (m:{MARKER_TABLE} {{id: {}}}) RETURN m.value",
-            super::cypher_str(key)
-        ))
-        .ok()
-        .and_then(|q| q.rows.into_iter().next())
-        .is_some_and(|r| r.first().is_some_and(|v| v == "1"))
+    fn java_fact_marker(&self, key: &str) -> Result<bool, String> {
+        Ok(self.marker_value(key)?.is_some_and(|value| value == "1"))
     }
 
     pub(crate) fn set_java_fact_coverage(&self, complete: bool) -> Result<(), String> {
@@ -54,7 +53,10 @@ impl GraphStore {
         Ok(())
     }
 
-    pub(crate) fn has_complete_java_facts(&self) -> bool {
-        self.require_java_fact_form().is_ok() && self.java_fact_marker("java_fact_coverage")
+    pub(crate) fn has_complete_java_facts(&self) -> Result<bool, String> {
+        Ok(self.node_columns_exist(&OWNER_COLUMNS)?
+            && self.node_columns_exist(&STATIC_COLUMN)?
+            && self.java_fact_marker("java_fact_form")?
+            && self.java_fact_marker("java_fact_coverage")?)
     }
 }

@@ -82,7 +82,7 @@ pub(crate) fn do_get_impact(arguments: &Value) -> Result<Value, String> {
     // The resolver is `search::resolve_impact_target`, not the symbol-only
     // `resolve_qualified_name` the peer tools use, because this tool also
     // answers File-target fan-in (issue #205) — see that module.
-    let target = match search::resolve_impact_target(&store, qn) {
+    let target = match search::resolve_impact_target(&store, qn)? {
         Ok(t) => t,
         Err(nf) => return Ok(target_not_found_response(nf)),
     };
@@ -134,6 +134,7 @@ fn impact_response(
     let foreign = impact_followups::foreign_callers(arguments, graph_path, &target.key);
     let partners = target.file.as_deref();
     let partners = partners.map(|f| impact_followups::cochange_partners(store, f));
+    let partners = partners.transpose()?;
     let lists = lists_of(
         &impact,
         args,
@@ -155,7 +156,7 @@ fn impact_response(
     super::coverage_evidence::require_coverage_evidence(
         &mut out,
         graph_path,
-        foreign.found_some(),
+        foreign.are_possible(),
     )?;
     attach_callers_completeness(&mut out, &impact)?;
     Ok(out)

@@ -39,11 +39,11 @@ pub(super) struct UnresolvedCallsiteAttribution<'f> {
 pub(super) fn unresolved_callsite_attribution<'f>(
     facts: &'f ImpactFacts<'_>,
     target: &str,
-) -> UnresolvedCallsiteAttribution<'f> {
+) -> Result<UnresolvedCallsiteAttribution<'f>, String> {
     let naming = facts.open_sites.naming(&bare_name(target));
     let filter = match naming.is_empty() {
         true => None,
-        false => facts.other_owner_filter(target),
+        false => facts.other_owner_filter(target)?,
     };
     let another = |group: &&SiteGroup| filter.as_ref().is_some_and(|f| f.excludes(group));
     let (excluded, kept): (Vec<&SiteGroup>, Vec<&SiteGroup>) = naming.iter().partition(another);
@@ -63,7 +63,7 @@ pub(super) fn unresolved_callsite_attribution<'f>(
         let reason = crate::graph_store::callsite_reasons::reason_or_not_recorded(&group.reason);
         *by_reason.entry(reason).or_insert(0) += group.sites.len() as u64;
     }
-    UnresolvedCallsiteAttribution {
+    Ok(UnresolvedCallsiteAttribution {
         total: count(&kept),
         outside_targets: count(&outside),
         outside_target_files: outside_files.into_iter().collect(),
@@ -73,7 +73,7 @@ pub(super) fn unresolved_callsite_attribution<'f>(
         by_reason,
         excluded_other_owner: count(&excluded),
         kept,
-    }
+    })
 }
 
 /// A read-only `query_graph` statement that lists the unresolved call sites
@@ -120,15 +120,19 @@ impl Doubts {
         attribution: &UnresolvedCallsiteAttribution<'_>,
         deps: &Dependents,
         twins: &[crate::graph_store::TwinRow],
-    ) -> Self {
+    ) -> Result<Self, String> {
         let is_unread = deps.references.is_empty() && facts.is_file(target);
-        Self {
+        Ok(Self {
             dispatch: dynamic_dispatch_reason(facts, target, deps.implementors.len()),
             guessed_edge: heuristic_edge_reason(deps),
             open_calls: unresolved_callsite_reason(attribution),
-            unread_file: is_unread.then(|| facts.reference_gap()).flatten(),
+            unread_file: if is_unread {
+                facts.reference_gap()?
+            } else {
+                None
+            },
             twin: cfg_twin_reason(twins, attribution),
-        }
+        })
     }
 
     pub(super) fn boundary(&self) -> Result<Boundary, String> {
@@ -269,35 +273,25 @@ fn cfg_twin_reason(
 /// Returns `None` when there are no markdown/shell files in the graph at all
 /// (nothing to be blind to) or when at least one `References_File_File` edge
 /// exists anywhere (this graph WAS built with reference-edge indexing).
-pub(super) fn missing_reference_indexing_reason(store: &GraphStore) -> Option<String> {
-    let doc_script_count = store
-        .execute_query(
-            "MATCH (f:File) WHERE f.id ENDS WITH '.md' OR f.id ENDS WITH '.markdown' \
-             OR f.id ENDS WITH '.mdx' OR f.id ENDS WITH '.sh' OR f.id ENDS WITH '.bash' \
-             RETURN count(f)",
-        )
-        .ok()
-        .and_then(|qr| {
-            qr.rows
-                .first()
-                .and_then(|r| r.first())
-                .and_then(|c| c.parse::<i64>().ok())
-        })
-        .unwrap_or(0);
+pub(super) fn missing_reference_indexing_reason(
+    store: &GraphStore,
+) -> Result<Option<String>, String> {
+    let doc_script_count = store.count(
+        "MATCH (f:File) WHERE f.id ENDS WITH '.md' OR f.id ENDS WITH '.markdown' \
+         OR f.id ENDS WITH '.mdx' OR f.id ENDS WITH '.sh' OR f.id ENDS WITH '.bash' \
+         RETURN count(f)",
+    )?;
     if doc_script_count == 0 {
-        return None;
+        return Ok(None);
     }
-    let has_reference_edges = store
-        .execute_query("MATCH (:File)-[r:References_File_File]->(:File) RETURN r LIMIT 1")
-        .map(|qr| !qr.rows.is_empty())
-        .unwrap_or(false);
-    if has_reference_edges {
-        return None;
+    let edge = "MATCH (:File)-[r:References_File_File]->(:File) RETURN r LIMIT 1";
+    if !store.held_rows(edge, Vec::new())?.is_empty() {
+        return Ok(None);
     }
-    Some(format!(
+    Ok(Some(format!(
         "{doc_script_count} markdown/shell file(s) exist in this graph but it \
          contains zero References_File_File edges — either this graph predates \
          reference-edge indexing (issue #205) or these files are genuinely \
          unreferenced; code-only fan-in over a File target is a lower bound"
-    ))
+    )))
 }

@@ -19,7 +19,11 @@ use std::collections::{HashMap, HashSet};
 pub(super) struct Bindings(HashMap<String, SearchResult>);
 
 impl Bindings {
-    pub(super) fn load(store: &GraphStore, keys: HashSet<String>, options: &SearchOptions) -> Self {
+    pub(super) fn load(
+        store: &GraphStore,
+        keys: HashSet<String>,
+        options: &SearchOptions,
+    ) -> Result<Self, String> {
         let mut left = keys;
         let mut bound = HashMap::new();
         let wanted = |label: &str| {
@@ -27,12 +31,12 @@ impl Bindings {
             filter.is_none_or(|f| f.eq_ignore_ascii_case(label))
         };
         for label in SEARCHABLE_LABELS.iter().filter(|l| wanted(l)) {
-            bind_symbols(store, label, &mut left, &mut bound);
+            bind_symbols(store, label, &mut left, &mut bound)?;
         }
         if wanted(NODE_FILE) {
-            bind_files(store, &left, &mut bound);
+            bind_files(store, &left, &mut bound)?;
         }
-        Self(bound)
+        Ok(Self(bound))
     }
 
     /// The node of `key` with a score of zero: the ranking owns the score.
@@ -46,30 +50,28 @@ fn bind_symbols(
     label: &str,
     left: &mut HashSet<String>,
     bound: &mut HashMap<String, SearchResult>,
-) {
+) -> Result<(), String> {
     if left.is_empty() {
-        return;
+        return Ok(());
     }
     let keys: Vec<String> = left.iter().cloned().collect();
     let (clause, has_lines) = return_clause(label);
     let query =
         format!("MATCH (n:{label}) WHERE n.qualified_name IN $keys RETURN {clause} ORDER BY n.id");
-    let Ok(answer) = store.query_prepared_params(&query, vec![("keys", strings(&keys))]) else {
-        return;
-    };
-    let nodes: Vec<SymbolRow> = answer
-        .rows
+    let rows = store.held_rows(&query, vec![("keys", strings(&keys))])?;
+    let nodes: Vec<SymbolRow> = rows
         .iter()
         .filter_map(|row| decode_row(row, has_lines))
         // The first label that holds a key wins, then the first of its nodes.
         .filter(|node| left.remove(&node.qualified_name))
         .collect();
     let ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
-    let memberships = Memberships::load(store, label, Some(&ids));
+    let memberships = Memberships::load(store, label, Some(&ids))?;
     for node in nodes {
         let key = node.qualified_name.clone();
         bound.insert(key, symbol(node, label, &memberships));
     }
+    Ok(())
 }
 
 /// A symbol node as an unscored result.
@@ -93,16 +95,14 @@ fn bind_files(
     store: &GraphStore,
     keys: &HashSet<String>,
     bound: &mut HashMap<String, SearchResult>,
-) {
+) -> Result<(), String> {
     if keys.is_empty() {
-        return;
+        return Ok(());
     }
     let query = format!("MATCH (f:{NODE_FILE}) RETURN f.id, f.path, f.name ORDER BY f.id");
-    let Ok(answer) = store.execute_query(&query) else {
-        return;
-    };
+    let rows = store.held_rows(&query, Vec::new())?;
     let mut by_suffix: HashMap<&str, usize> = HashMap::new();
-    for (at, row) in answer.rows.iter().enumerate() {
+    for (at, row) in rows.iter().enumerate() {
         let id = row[0].as_str();
         if keys.contains(id) {
             bound.insert(id.to_string(), file(row));
@@ -116,8 +116,9 @@ fn bind_files(
     for (key, at) in by_suffix {
         bound
             .entry(key.to_string())
-            .or_insert_with(|| file(&answer.rows[at]));
+            .or_insert_with(|| file(&rows[at]));
     }
+    Ok(())
 }
 
 /// A file is in no community and no process, and has no line range.

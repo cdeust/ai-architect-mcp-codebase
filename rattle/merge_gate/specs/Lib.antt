@@ -114,9 +114,9 @@ merges it =
 
 abbrev pub step_name : Step → List ℕ
 step_name Pass = ascii "pass"
-step_name NotOpen = ascii "refuse_not_open"
-step_name TitleHolds = ascii "refuse_title_holds"
-step_name LabelHolds = ascii "refuse_label_holds"
+step_name NotOpen = ascii "hold_not_open"
+step_name TitleHolds = ascii "hold_title"
+step_name LabelHolds = ascii "hold_label"
 step_name OpenThread = ascii "hold_open_thread"
 step_name Unread = ascii "hold_unread"
 step_name Conflict = ascii "hold_conflict"

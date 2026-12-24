@@ -2,16 +2,11 @@
 //! logic, plus the relationship-table triples used by symbol edge lookups.
 //! Extracted from `main.rs` per issue #151 (Fowler: Extract Class).
 
-use crate::bridge;
-use crate::search;
+use crate::graph_store::{self, name_column};
+use crate::response_budget::{page_answer, MAX_RESPONSE_CHARS};
+use crate::{bridge, clustering, graph_cache, resolver, search};
 use serde_json::{json, Value};
 use std::path::Path;
-
-use crate::clustering;
-use crate::graph_cache;
-use crate::graph_store;
-use crate::resolver;
-use crate::response_budget::{page_answer, MAX_RESPONSE_CHARS};
 
 // ---------------------------------------------------------------------------
 // Stage 3a — get_symbol
@@ -33,12 +28,15 @@ pub(crate) fn run_get_symbol(arguments: &Value) -> Value {
 
 /// Issue #353: a symbol that is one of several twins under exclusive `#[cfg]` gates says so, and names the others
 /// with their gates and whether the default build compiles them.
-fn cfg_twins(store: &graph_store::GraphStore, qualified_name: &str) -> Option<Value> {
+fn cfg_twins(
+    store: &graph_store::GraphStore,
+    qualified_name: &str,
+) -> Result<Option<Value>, String> {
     if !graph_store::has_cfg_gate(qualified_name) {
-        return None;
+        return Ok(None);
     }
-    let twins = store.cfg_twin_rows(&graph_store::strip_cfg_gates(qualified_name));
-    (twins.len() > 1).then(|| twins.iter().map(graph_store::TwinRow::to_json).collect())
+    let twins = store.cfg_twin_rows(&graph_store::strip_cfg_gates(qualified_name))?;
+    Ok((twins.len() > 1).then(|| twins.iter().map(graph_store::TwinRow::to_json).collect()))
 }
 
 pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
@@ -65,7 +63,7 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
     // source: C-correctness bug 2 — three-layer lookup (exact → strip-path →
     // fuzzy). Resolves the natural `src/main.rs::foo` form to the stored
     // `main.rs::foo` and returns did_you_mean suggestions otherwise.
-    let resolved_qn = match search::resolve_qualified_name(&store, qn) {
+    let resolved_qn = match search::resolve_qualified_name(&store, qn)? {
         Ok(q) => q,
         Err(nf) => return Ok(unresolved_symbol_response(arguments, graph_path, qn, nf)),
     };
@@ -86,11 +84,12 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
             format!("trace blast radius before changing it: get_impact on '{resolved_qn}'"),
         ],
     });
-    if let Some(twins) = cfg_twins(&store, &resolved_qn) {
+    if let Some(twins) = cfg_twins(&store, &resolved_qn)? {
         out["cfg_twins"] = twins;
     }
-    let room = MAX_RESPONSE_CHARS;
-    page_answer(&mut out, &["edges_out", "edges_in"], offset, room)?;
+    crate::graph_freshness::attach_from_arguments(&mut out, arguments);
+    let edges = ["edges_out", "edges_in"];
+    page_answer(&mut out, &edges, offset, MAX_RESPONSE_CHARS)?;
     Ok(out)
 }
 
@@ -112,12 +111,11 @@ fn unresolved_symbol_response(
     nf: search::SymbolNotFound,
 ) -> Value {
     let siblings = bridge::SiblingGraphs::from_arg(arguments, graph_path);
-    let foreign = if siblings.is_empty() {
-        Vec::new()
-    } else {
-        bridge::resolve_definition(&siblings, qn)
-    };
-    if foreign.is_empty() {
+    let bridge::Bridged {
+        found: foreign,
+        skipped,
+    } = bridge::resolve_definition(&siblings, qn);
+    let mut out = if foreign.is_empty() {
         json!({
             "stage": 3,
             "status": "error",
@@ -143,7 +141,11 @@ fn unresolved_symbol_response(
                  to the `repo` of a foreign definition".to_string(),
             ],
         })
+    };
+    if !skipped.is_empty() {
+        out["sibling_graphs_skipped"] = json!(skipped);
     }
+    out
 }
 
 /// Searches all node tables for a node matching by qualified_name or id.
@@ -170,16 +172,12 @@ pub(crate) fn find_symbol_node(
     ];
     for label in labels {
         let cypher = format!(
-            "MATCH (n:{label}) WHERE n.qualified_name = {lit} \
-             OR n.id = {lit} RETURN n"
+            "MATCH (n:{label}) WHERE n.{} = {lit} OR n.id = {lit} RETURN n",
+            name_column(label)
         );
-        if let Ok(qr) = store.execute_query(&cypher) {
-            if !qr.rows.is_empty() {
-                return Ok(json!({
-                    "label": label,
-                    "data": qr.rows[0][0],
-                }));
-            }
+        let rows = store.held_rows(&cypher, Vec::new())?;
+        if let Some(data) = rows.first().and_then(|row| row.first()) {
+            return Ok(json!({ "label": label, "data": data }));
         }
     }
     Ok(Value::Null)
@@ -194,10 +192,11 @@ pub(crate) fn find_symbol_edges_out(
     for (rel, from_label, to_label) in rel_table_triples() {
         let cypher = format!(
             "MATCH (a:{from_label})-[r:{rel}]->(b:{to_label}) \
-             WHERE a.qualified_name = {lit} OR a.id = {lit} \
-             RETURN '{rel}' AS rel_type, b.id AS target_id"
+             WHERE a.{} = {lit} OR a.id = {lit} \
+             RETURN '{rel}' AS rel_type, b.id AS target_id",
+            name_column(from_label)
         );
-        collect_edge_rows(store, &cypher, &mut edges);
+        collect_edge_rows(store, &cypher, &mut edges)?;
     }
     edges.sort_by_cached_key(Value::to_string);
     Ok(edges)
@@ -212,10 +211,11 @@ pub(crate) fn find_symbol_edges_in(
     for (rel, from_label, to_label) in rel_table_triples() {
         let cypher = format!(
             "MATCH (a:{from_label})-[r:{rel}]->(b:{to_label}) \
-             WHERE b.qualified_name = {lit} OR b.id = {lit} \
-             RETURN '{rel}' AS rel_type, a.id AS source_id"
+             WHERE b.{} = {lit} OR b.id = {lit} \
+             RETURN '{rel}' AS rel_type, a.id AS source_id",
+            name_column(to_label)
         );
-        collect_edge_rows(store, &cypher, &mut edges);
+        collect_edge_rows(store, &cypher, &mut edges)?;
     }
     edges.sort_by_cached_key(Value::to_string);
     Ok(edges)
@@ -225,14 +225,13 @@ pub(crate) fn collect_edge_rows(
     store: &graph_store::GraphStore,
     cypher: &str,
     edges: &mut Vec<Value>,
-) {
-    if let Ok(qr) = store.execute_query(cypher) {
-        for row in &qr.rows {
-            if row.len() >= 2 {
-                edges.push(json!({"rel": row[0], "id": row[1]}));
-            }
+) -> Result<(), String> {
+    for row in &store.held_rows(cypher, Vec::new())? {
+        if row.len() >= 2 {
+            edges.push(json!({"rel": row[0], "id": row[1]}));
         }
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -324,13 +323,13 @@ fn attach_cross_repo_resolvable(
         .map(|u| u.target_text.clone())
         .collect();
     let resolvable = bridge::cross_repo_resolvable(&siblings, &targets);
-    out["cross_repo_resolvable"] = json!(resolvable.len());
-    out["cross_repo_definitions"] = json!(resolvable);
-    page_answer(out, &["cross_repo_definitions"], offset, MAX_RESPONSE_CHARS)?;
-    if !siblings.skipped.is_empty() {
-        out["sibling_graphs_skipped"] = json!(siblings.skipped);
+    out["cross_repo_resolvable"] = json!(resolvable.found.len());
+    out["cross_repo_definitions"] = json!(resolvable.found);
+    if !resolvable.skipped.is_empty() {
+        out["sibling_graphs_skipped"] = json!(resolvable.skipped);
     }
-    Ok(())
+    // Last: the page takes the room that the rest of the answer leaves.
+    page_answer(out, &["cross_repo_definitions"], offset, MAX_RESPONSE_CHARS)
 }
 
 // ---------------------------------------------------------------------------

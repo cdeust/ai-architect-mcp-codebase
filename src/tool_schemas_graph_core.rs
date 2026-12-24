@@ -90,7 +90,7 @@ pub(super) fn query_graph_schema() -> Value {
                     "type": "integer",
                     "minimum": 0,
                     "default": 0,
-                    "description": "Number of result rows to skip before filling the byte budget (cursor pagination). Page through a large result by re-calling with offset = the previous response's next_offset until next_offset is absent. IMPORTANT: paging is only cursor-safe when your query declares an ORDER BY — the response reports order_stable; without ORDER BY the row order is unspecified and pages may skip or duplicate rows."
+                    "description": "Number of result rows to skip before filling the byte budget (cursor pagination). Page through a large result by re-calling with offset = the previous response's next_offset until next_offset is absent. IMPORTANT: paging is only cursor-safe when your query declares an ORDER BY, or is a UNION, whose rows come in the order of their text — the response reports order_stable; without ORDER BY the row order is unspecified and pages may skip or duplicate rows."
                 },
                 "detail": detail_param(),
                 "format": {
@@ -131,7 +131,7 @@ pub(super) fn get_symbol_schema() -> Value {
                 "sibling_graphs": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. When the symbol is not defined in this graph, the bridge looks for its definition in these siblings and returns repo-tagged foreign_definitions (re-query the owning repo via the returned `repo`). Omit for single-repo lookups."
+                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. When the symbol is not defined in this graph, the bridge looks for its definition in these siblings and returns repo-tagged foreign_definitions (re-query the owning repo via the returned `repo`). One that cannot be read is named in sibling_graphs_skipped. Omit for single-repo lookups."
                 }
             }
         }
@@ -155,7 +155,7 @@ pub(super) fn resolve_graph_schema() -> Value {
                 "sibling_graphs": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. Reports cross_repo_resolvable — how many of this graph's unresolved references a sibling repo can define (a cross-service edge rather than a true third-party dependency) — and lists each in cross_repo_definitions, by pages. Omit for single-repo resolution."
+                    "description": "Optional cross-repo bridge: paths to sibling repo graph directories. Reports cross_repo_resolvable — how many of this graph's unresolved references a sibling repo can define (a cross-service edge rather than a true third-party dependency) — and lists each in cross_repo_definitions, by pages. One that cannot be read is named in sibling_graphs_skipped. Omit for single-repo resolution."
                 },
                 "offset": {
                     "type": "integer",

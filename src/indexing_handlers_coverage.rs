@@ -195,8 +195,10 @@ pub(crate) fn coverage_summary(report: &indexer::coverage::CoverageReport) -> Va
 /// default build compiles out: the same word, one level down, so an item under
 /// `#[cfg(feature = "x")]` is not invisible just because its file is compiled.
 /// Reads through the store the caller already opened (issue #379).
-pub(crate) fn cfg_twin_status(store: &crate::graph_store::GraphStore) -> Option<(Value, Value)> {
-    let s = store.cfg_twin_summary();
+pub(crate) fn cfg_twin_status(
+    store: &crate::graph_store::GraphStore,
+) -> Result<(Value, Value), String> {
+    let s = store.cfg_twin_summary()?;
     let examples: Vec<Value> = s
         .inactive_examples
         .iter()
@@ -212,25 +214,25 @@ pub(crate) fn cfg_twin_status(store: &crate::graph_store::GraphStore) -> Option<
         "profile": "default features; kani, miri, doc and doctest are false; options such as test and unix are unknown",
     });
     let items = json!({ "count": s.inactive, "examples": examples });
-    Some((twins, items))
+    Ok((twins, items))
 }
 
 /// Every open call site by its reason (issue #393): the total, each reason's
 /// count, how many no static resolver should resolve (`by_construction`) and how
 /// many name a resolver gap (`improvable`), and whether the graph recorded the
 /// reasons at all (`reasons_recorded`; an older graph reads `not_recorded`).
-pub(crate) fn unresolved_call_sites(store: &crate::graph_store::GraphStore) -> Value {
+pub(crate) fn unresolved_call_sites(
+    store: &crate::graph_store::GraphStore,
+) -> Result<Value, String> {
     use crate::graph_store::callsite_reasons::{BY_CONSTRUCTION, IMPROVABLE};
-    match store.unresolved_site_summary() {
-        Ok(s) => json!({
-            "total": s.total,
-            "by_reason": s.by_reason,
-            "by_construction": s.sum_of(&BY_CONSTRUCTION),
-            "improvable": s.sum_of(&IMPROVABLE),
-            "reasons_recorded": s.reasons_recorded,
-        }),
-        Err(e) => json!({ "error": e }),
-    }
+    let s = store.unresolved_site_summary()?;
+    Ok(json!({
+        "total": s.total,
+        "by_reason": s.by_reason,
+        "by_construction": s.sum_of(&BY_CONSTRUCTION),
+        "improvable": s.sum_of(&IMPROVABLE),
+        "reasons_recorded": s.reasons_recorded,
+    }))
 }
 
 /// Loads the coverage sidecar for a graph at `graph_dir` (its `output_dir` is the

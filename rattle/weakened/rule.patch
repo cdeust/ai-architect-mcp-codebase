@@ -177,10 +177,10 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/prd_claim/src/main.rt
 +++ b/prd_claim/src/main.rt
-@@ -80,3 +80,3 @@ pub fn name(it: Name) -> Sight
+@@ -78,3 +78,3 @@ pub fn name(it: Name) -> Sight
  {
--    if it.is_a_name && !it.has_a_near_name && it.was_looked_up && !it.is_known {
-+    if it.is_a_name && !it.has_a_near_name && !it.is_known {
+-    if it.is_a_name && !it.has_a_near_name && !it.is_known {
++    if it.is_a_name && !it.has_a_near_name {
          Sight::Absent
 --- a/prd_reference/src/main.rt
 +++ b/prd_reference/src/main.rt

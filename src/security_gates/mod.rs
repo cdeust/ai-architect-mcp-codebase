@@ -96,7 +96,7 @@ pub fn check_gates(
     store: &GraphStore,
     changed_symbols: &[String],
 ) -> Result<SecurityReport, String> {
-    let resolved = search::resolve_qualified_names(store, changed_symbols);
+    let resolved = search::resolve_qualified_names(store, changed_symbols)?;
     let known = resolved.iter().flatten().cloned().collect();
     let facts = facts::Facts::load(store, &known)?;
     let mut flags: Vec<SecurityFlag> = Vec::new();

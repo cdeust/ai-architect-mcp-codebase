@@ -138,12 +138,8 @@ pub(crate) fn handle_tool_call(params: &Value, profile: ToolProfile) -> Value {
     };
 
     let is_error = payload.get("status").and_then(Value::as_str) == Some("error");
-    let mut envelope = json!({
-        "content": [{
-            "type": "text",
-            "text": serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_string())
-        }]
-    });
+    // Written without indentation: the pages of `response_budget` are measured so, and a reader parses either form.
+    let mut envelope = json!({ "content": [{ "type": "text", "text": payload.to_string() }] });
     if is_error {
         envelope["isError"] = Value::Bool(true);
     }

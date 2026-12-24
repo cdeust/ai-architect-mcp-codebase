@@ -20,17 +20,17 @@ pub(super) const COMMUNITY_SPAN_CRITICAL_THRESHOLD: u64 = 3;
 pub(super) fn communities_for_resolved(
     store: &GraphStore,
     resolved: &[ResolvedClaim],
-) -> Vec<Option<String>> {
+) -> Result<Vec<Option<String>>, String> {
     let names: Vec<String> = resolved
         .iter()
         .filter_map(|r| r.resolved_qn().cloned())
         .collect();
     let labels = crate::clustering::SYMBOL_LABELS.iter();
-    let held: Vec<_> = labels
+    let held: Vec<Memberships> = labels
         .map(|label| Memberships::of_qualified_names(store, label, &names))
-        .collect();
+        .collect::<Result<_, _>>()?;
     let community = |qn: &String| held.iter().find_map(|label| label.community(qn));
-    names.iter().map(community).collect()
+    Ok(names.iter().map(community).collect())
 }
 
 pub(super) fn emit_community_consistency(

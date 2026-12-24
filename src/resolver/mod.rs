@@ -227,14 +227,7 @@ fn build_symbol_index(store: &GraphStore) -> Result<SymbolIndex, String> {
             "qualified_name"
         };
         let cypher = format!("MATCH (n:{label}) RETURN n.id, n.name, n.{qn_col}");
-        let qr = match store.execute_query(&cypher) {
-            Ok(q) => q,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
-            if row.len() < 3 {
-                continue;
-            }
+        for row in &store.held_rows(&cypher, Vec::new())? {
             let entry = SymbolEntry {
                 id: row[0].clone(),
                 label: label.to_string(),
@@ -311,13 +304,9 @@ fn load_existing_edges(store: &GraphStore) -> Result<HashSet<(String, String, St
             continue;
         }
         let cypher = format!("MATCH (a:{from_label})-[r:{rel}]->(b:{to_label}) RETURN a.id, b.id");
-        let qr = match store.execute_query(&cypher) {
-            Ok(q) => q,
-            Err(_) => continue,
-        };
-        for row in &qr.rows {
-            if row.len() >= 2 {
-                seen.insert((rel.to_string(), row[0].clone(), row[1].clone()));
+        for row in store.held_rows(&cypher, Vec::new())? {
+            if let Ok([source, target]) = <[String; 2]>::try_from(row) {
+                seen.insert((rel.to_string(), source, target));
             }
         }
     }

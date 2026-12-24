@@ -1,7 +1,6 @@
 -- What a blamed claim is, for any text. The build fails if an edit of `specs` breaks one.
 
-from Rattle.prd_claim.specs use Row, blames, is_blamed, name
-from Rattle.prd_claim.types use Absent, Name
+from Rattle.prd_claim.specs use Row, blames, is_blamed
 from Rattle.row_rules.specs use Among
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_is_found
 from std.Bool use Bool, false, true
@@ -9,18 +8,17 @@ from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- What the graph was asked and answered, for a claim that it contradicts.
+-- What the graph answered, for a claim that it contradicts.
 abbrev Grounds : Row → Type 0
 Grounds it =
-    (it.its_name.was_looked_up ≡ true) × (it.its_name.is_known ≡ false)
-      × (it.its_name.has_a_near_name ≡ false)
+    (it.its_name.is_known ≡ false) × (it.its_name.has_a_near_name ≡ false)
     ⊎ (it.said.is_there_already ≡ true)
       × ((it.its_file.is_indexed ≡ true) ⊎ (it.its_file.names_a_file ≡ false))
 
 grounds_of : (it : Row) → is_blamed it ≡ true → (it.said.is_resolved ≡ false) × Grounds it
 grounds_of it is = grind_qf
 
--- A text that is blamed has a claim that the graph lacks, and the graph was asked for it.
+-- A text that is blamed has a claim that the graph lacks.
 pub blame_has_grounds : (rows : List Row)
     → blames rows ≡ true
     → (it : Row) × Among it rows × (it.said.is_resolved ≡ false) × Grounds it
@@ -38,7 +36,3 @@ pub resolved_text_is_clean : (rows : List Row)
     → blames rows ≡ false
 resolved_text_is_clean rows resolved =
     none_is_found is_blamed rows (λ it among. resolved_is_clean it (resolved it among))
-
--- A question that failed says nothing of a name.
-pub silence_blames_nobody : (it : Name) → name it ≡ Absent → it.was_looked_up ≡ true
-silence_blames_nobody it is = grind_qf

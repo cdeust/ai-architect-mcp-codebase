@@ -1,7 +1,7 @@
 // corpora_tests.rs — unit tests for corpora.rs.
 //
 // Split out of corpora.rs (the 500-line file cap in coding-standards.md §4.1) via
-// #[path] inclusion, the same way runner.rs includes runner_tests.rs.
+// #[path] inclusion, the same way answers.rs includes answers_tests.rs.
 
 use super::*;
 use serde_json::json;

@@ -252,3 +252,39 @@ fn the_whole_history_is_read_at_once_or_in_batches() {
         "batches draw another spine"
     );
 }
+
+/// git writes a link that becomes a file as two parts of one patch, a deletion and a creation. Each gave a version of
+/// the file, the two had one id, and the engine refused the whole batch.
+#[cfg(unix)]
+#[test]
+fn a_link_that_becomes_a_file_is_one_change_of_it() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&repo, &["config", "user.name", "Test"]);
+    git(&repo, &["config", "user.email", "test@example.invalid"]);
+    let commit = |message: &str| {
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", message]);
+    };
+    let lib = repo.join("src/lib.rs");
+    std::fs::write(repo.join("src/other.rs"), LIB_V1).unwrap();
+    std::os::unix::fs::symlink("other.rs", &lib).unwrap();
+    commit("link");
+    std::fs::remove_file(&lib).unwrap();
+    std::fs::write(&lib, "pub fn alpha() -> i32 {\n    1\n}\n").unwrap();
+    commit("file");
+
+    let graph = tmp.path().join("graph");
+    indexer::index_codebase(&repo, &graph).expect("index_codebase");
+    let store = GraphStore::open_or_create(&graph).unwrap();
+    history::index_history(&store, &repo, None).expect("index_history");
+    let last = "MATCH (v:Version)-[:ChangedIn_Version_Commit]->(c:Commit {message: 'file'}) \
+                RETURN v.entity_id, v.change_type ORDER BY v.entity_id";
+    let changed = [
+        ["src/lib.rs", "modified"],
+        ["src/lib.rs::alpha", "modified"],
+    ];
+    assert_eq!(store.execute_query(last).unwrap().rows, changed);
+}

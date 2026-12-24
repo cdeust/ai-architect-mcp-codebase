@@ -7,23 +7,15 @@ claim	1	0	0	resolved
 claim	1	0	1	resolved
 claim	1	1	0	resolved
 claim	1	1	1	resolved
-name	is_a_name	has_a_near_name	was_looked_up	is_known	answer
-name	0	0	0	0	unscored
-name	0	0	0	1	unscored
-name	0	0	1	0	unscored
-name	0	0	1	1	unscored
-name	0	1	0	0	unscored
-name	0	1	0	1	unscored
-name	0	1	1	0	unscored
-name	0	1	1	1	unscored
-name	1	0	0	0	unscored
-name	1	0	0	1	unscored
-name	1	0	1	0	absent
-name	1	0	1	1	unscored
-name	1	1	0	0	unscored
-name	1	1	0	1	unscored
-name	1	1	1	0	unscored
-name	1	1	1	1	unscored
+name	is_a_name	has_a_near_name	is_known	answer
+name	0	0	0	unscored
+name	0	0	1	unscored
+name	0	1	0	unscored
+name	0	1	1	unscored
+name	1	0	0	absent
+name	1	0	1	unscored
+name	1	1	0	unscored
+name	1	1	1	unscored
 file	names_a_file	has_no_parser	is_indexed	answer
 file	0	0	0	hallucinated
 file	0	0	1	hallucinated

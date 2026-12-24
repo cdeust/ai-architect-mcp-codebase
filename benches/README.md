@@ -117,7 +117,9 @@ Workflow:
 4. Do not consult the pipeline's output while labeling.
 
 For Q4 (callers) and Q5 (callees), grep the codebase for the symbol name
-and inspect call sites by hand. For Q6 (implementors), grep for
+and inspect call sites by hand. A caller is a function or a method: a field that has
+the class for its type uses it and calls nothing. The harness reads every page of an
+answer before it scores it. For Q6 (implementors), grep for
 `impl <Trait>` / `implements <Interface>` / `extends <Class>`. For Q12
 (clustering), a coarse by-module partition (`parser/* → 0`, `search/* →
 1`, etc.) is acceptable as a first pass.
@@ -142,10 +144,6 @@ label set.
 ## Deferred
 
 - **LSP oracle tier** (§2.4): not implemented. Labels are hand-only today.
-- **Q12 adjusted-Rand clustering labels**: need a hand-partitioned module
-  map per corpus. Deferred for this pass.
-- **Q13 PRD validation labels**: need PRD fixtures paired with the graph.
-  Deferred.
 - **Swift / JavaScript sentinel corpora**: stubs not yet created.
 
 ## Pinned corpora and label policy

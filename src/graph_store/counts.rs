@@ -99,24 +99,38 @@ impl GraphStore {
         Ok(total)
     }
 
+    /// The number that a `RETURN count(…)` answers.
+    pub(crate) fn count(&self, cypher: &str) -> Result<u64, String> {
+        count_result(self.run(cypher)?.next()).map_err(|e| format!("{e} [{cypher}]"))
+    }
+
+    /// The nodes of `label`, none where the graph lacks its table.
+    pub(crate) fn count_label(&self, label: &str) -> Result<u64, String> {
+        self.held_count(&format!("MATCH (n:{label}) RETURN count(n)"))
+    }
+
+    fn held_count(&self, cypher: &str) -> Result<u64, String> {
+        let rows = self.held_rows(cypher, Vec::new())?;
+        let Some(count) = rows.first() else {
+            return Ok(0);
+        };
+        let count = count.first().and_then(|cell| cell.parse().ok());
+        count.ok_or_else(|| format!("no count in the answer [{cypher}]"))
+    }
+
     /// Names of the relationship tables the catalog holds.
     pub(crate) fn existing_rel_tables(&self) -> Result<std::collections::HashSet<String>, String> {
         let listed = self.execute_query("CALL show_tables() RETURN *")?;
         Ok(listed.rows.into_iter().flatten().collect())
     }
 
-    /// `(graph edges, per-site target rows)`. Query failures are skipped,
-    /// which accommodates tables absent from older schemas but can undercount
-    /// a damaged graph. If a query succeeds but returns no count or an invalid
-    /// count, return an error instead of reporting a partial total.
+    /// `(graph edges, per-site target rows)`. A table that an older graph lacks holds none; a table that cannot be
+    /// counted is an error, never a partial total.
     fn rel_row_counts(&self) -> Result<(u64, u64), String> {
         let (mut edges, mut targets) = (0_u64, 0_u64);
         for &(rel, from, _) in REL_TABLES {
             let cypher = format!("MATCH ()-[r:{rel}]->() RETURN count(r)");
-            let Ok(mut result) = self.run(&cypher) else {
-                continue;
-            };
-            let rows = count_result(result.next()).map_err(|e| format!("count of {rel}: {e}"))?;
+            let rows = self.held_count(&cypher)?;
             match rel_count_class(rel, from) {
                 RelCountClass::GraphEdge => edges += rows,
                 RelCountClass::CallSiteTarget => targets += rows,

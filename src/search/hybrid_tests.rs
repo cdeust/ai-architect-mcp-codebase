@@ -86,7 +86,7 @@ fn enrich_from_graph(
     boosts: &RankBoosts,
     options: &SearchOptions,
 ) -> Option<SearchResult> {
-    let bound = Bindings::load(store, [hit.key.clone()].into(), options);
+    let bound = Bindings::load(store, [hit.key.clone()].into(), options).expect("bindings");
     scored(&bound, hit, boosts, options)
 }
 
@@ -112,7 +112,7 @@ fn options(min_score: f64) -> SearchOptions {
 #[test]
 fn a_boosted_symbol_still_clears_the_production_threshold() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
 
     // The review's numbers, verbatim: raw 0.0095, small-community boost 0.002,
     // production threshold 0.01.
@@ -144,7 +144,7 @@ fn a_boosted_symbol_still_clears_the_production_threshold() {
 #[test]
 fn every_returned_result_satisfies_the_threshold_it_was_gated_on() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     let raw = 0.010_f64;
 
     for min_score in [0.0, 0.005, 0.0105, 0.02] {
@@ -172,7 +172,7 @@ fn every_returned_result_satisfies_the_threshold_it_was_gated_on() {
 #[test]
 fn the_community_boost_still_tilts_the_reported_score() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     let raw = 0.010_f64;
     let enriched = enrich_from_graph(&store, &hit("main.rs::alpha", raw), &boosts, &options(0.0))
         .expect("the symbol must enrich");
@@ -209,7 +209,7 @@ fn a_file_hit_resolves_through_the_shared_path_stripping_fallback() {
             ],
         )
         .expect("insert File");
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
 
     let enriched = enrich_from_graph(&store, &hit("docs/nested.md", 0.01), &boosts, &options(0.0))
         .expect("a stripped-path File key must still resolve");
@@ -225,7 +225,7 @@ fn a_file_hit_resolves_through_the_shared_path_stripping_fallback() {
 #[test]
 fn an_unbindable_key_is_dropped() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     assert!(enrich_from_graph(
         &store,
         &hit("no/such/thing.md", 0.01),
@@ -239,7 +239,7 @@ fn an_unbindable_key_is_dropped() {
 #[test]
 fn a_file_label_filter_excludes_symbol_hits() {
     let (_dir, store) = fixture();
-    let boosts = RankBoosts::load(&store);
+    let boosts = RankBoosts::load(&store).expect("boosts");
     let mut opts = options(0.0);
     opts.label_filter = Some(NODE_FILE.to_string());
 

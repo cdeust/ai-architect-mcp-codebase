@@ -43,10 +43,14 @@ impl SymbolNotFound {
 /// `SymbolNotFound` carrying suggestions when every layer misses.
 ///
 /// Used by both `get_context` and `get_symbol` so both tools share the
-/// same forgiving input surface.
-pub fn resolve_qualified_name(store: &GraphStore, input: &str) -> Result<String, SymbolNotFound> {
-    let mut answers = resolve_qualified_names(store, &[input.to_string()]);
-    answers.remove(0)
+/// same forgiving input surface. The outer error is a graph that could not be
+/// read, which says nothing of the symbol.
+pub fn resolve_qualified_name(
+    store: &GraphStore,
+    input: &str,
+) -> Result<Result<String, SymbolNotFound>, String> {
+    let mut answers = resolve_qualified_names(store, &[input.to_string()])?;
+    Ok(answers.remove(0))
 }
 
 /// [`resolve_qualified_name`] of each input, in order. The graph is read a fixed number of times, whatever their
@@ -54,7 +58,7 @@ pub fn resolve_qualified_name(store: &GraphStore, input: &str) -> Result<String,
 pub fn resolve_qualified_names(
     store: &GraphStore,
     inputs: &[String],
-) -> Vec<Result<String, SymbolNotFound>> {
+) -> Result<Vec<Result<String, SymbolNotFound>>, String> {
     let spellings = |input: &String| {
         // Layer 2 — strip first path component if the input has one.
         // Parser strips `src/` when building qualified_names, so callers who
@@ -62,11 +66,11 @@ pub fn resolve_qualified_names(
         let stripped = strip_leading_path_component(input);
         std::iter::once(input.clone()).chain(stripped)
     };
-    let exact = exact_matches(store, inputs.iter().flat_map(spellings).collect());
+    let exact = exact_matches(store, inputs.iter().flat_map(spellings).collect())?;
     let open = |input: &&String| !spellings(input).any(|name| exact.contains_key(&name));
     let missed: Vec<&String> = inputs.iter().filter(open).collect();
-    let twins = store.cfg_twin_sets(&missed.iter().copied().flat_map(spellings).collect());
-    let named = same_leaf(store, missed.iter().map(|input| leaf(input)).collect());
+    let twins = store.cfg_twin_sets(&missed.iter().copied().flat_map(spellings).collect())?;
+    let named = same_leaf(store, missed.iter().map(|input| leaf(input)).collect())?;
     let answer = |input: &String| {
         if let Some(qn) = spellings(input).find_map(|name| exact.get(&name)) {
             return Ok(qn.clone());
@@ -83,7 +87,7 @@ pub fn resolve_qualified_names(
         let candidates = named.get(leaf(input)).map_or(&[][..], Vec::as_slice);
         Err(SymbolNotFound::among(input, candidates))
     };
-    inputs.iter().map(answer).collect()
+    Ok(inputs.iter().map(answer).collect())
 }
 
 fn leaf(input: &str) -> &str {
@@ -121,7 +125,10 @@ pub(crate) fn strip_leading_path_component(input: &str) -> Option<String> {
 
 /// The qualified name behind each key that is one, or that is a node id. The first label that holds a key decides,
 /// then the first of its nodes.
-fn exact_matches(store: &GraphStore, keys: BTreeSet<String>) -> HashMap<String, String> {
+fn exact_matches(
+    store: &GraphStore,
+    keys: BTreeSet<String>,
+) -> Result<HashMap<String, String>, String> {
     let params = strings(&keys.iter().cloned().collect::<Vec<_>>());
     let mut out = HashMap::new();
     for label in SEARCHABLE_LABELS {
@@ -129,10 +136,7 @@ fn exact_matches(store: &GraphStore, keys: BTreeSet<String>) -> HashMap<String, 
             "MATCH (n:{label}) WHERE n.qualified_name IN $keys OR n.id IN $keys \
              RETURN n.id, n.qualified_name ORDER BY n.id"
         );
-        let Ok(found) = store.query_prepared_params(&query, vec![("keys", params.clone())]) else {
-            continue;
-        };
-        for row in found.rows {
+        for row in store.held_rows(&query, vec![("keys", params.clone())])? {
             let [id, qn] = <[String; 2]>::try_from(row).unwrap_or_default();
             for key in [&id, &qn] {
                 if keys.contains(key) && !out.contains_key(key) {
@@ -141,25 +145,24 @@ fn exact_matches(store: &GraphStore, keys: BTreeSet<String>) -> HashMap<String, 
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// The qualified names of the symbols of each name, in the order of `SEARCHABLE_LABELS` and then of their ids.
-fn same_leaf(store: &GraphStore, names: BTreeSet<&str>) -> HashMap<String, Vec<String>> {
+fn same_leaf(
+    store: &GraphStore,
+    names: BTreeSet<&str>,
+) -> Result<HashMap<String, Vec<String>>, String> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
     if names.is_empty() {
-        return out;
+        return Ok(out);
     }
     let names: Vec<String> = names.into_iter().map(String::from).collect();
     for label in SEARCHABLE_LABELS {
         let query = format!(
             "MATCH (n:{label}) WHERE n.name IN $names RETURN n.name, n.qualified_name ORDER BY n.id"
         );
-        let params = vec![("names", strings(&names))];
-        let Ok(found) = store.query_prepared_params(&query, params) else {
-            continue;
-        };
-        for row in found.rows {
+        for row in store.held_rows(&query, vec![("names", strings(&names))])? {
             let [name, qn] = <[String; 2]>::try_from(row).unwrap_or_default();
             let same = out.entry(name).or_default();
             // The rows of one qualified name follow each other.
@@ -168,7 +171,7 @@ fn same_leaf(store: &GraphStore, names: BTreeSet<&str>) -> HashMap<String, Vec<S
             }
         }
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]

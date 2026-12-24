@@ -69,8 +69,6 @@ pub(super) struct DiffSymbols {
     /// #482).
     nested_files: HashSet<String>,
     by_file: HashMap<String, Vec<Candidate>>,
-    /// Whether a graph query failed, so the candidates may be incomplete.
-    query_failed: bool,
 }
 
 /// The symbols of one file and how its changed lines distribute over them.
@@ -93,61 +91,53 @@ pub(super) struct FileAttribution {
 const ATTRIBUTION_BUDGET: usize = 64_000_000;
 
 impl DiffSymbols {
-    /// Whether a File or symbol query failed while loading, so some
-    /// candidates may be missing.
-    pub(super) fn query_failed(&self) -> bool {
-        self.query_failed
-    }
-
     /// Reads the Files at `paths` and every line-ranged symbol whose id starts
     /// with `<File.id>::`, one query per label.
-    pub(super) fn load(store: &GraphStore, paths: &[&str]) -> Self {
+    pub(super) fn load(store: &GraphStore, paths: &[&str]) -> Result<Self, String> {
         let mut loaded = DiffSymbols {
             known_files: HashSet::new(),
             nested_files: HashSet::new(),
             by_file: HashMap::new(),
-            query_failed: false,
         };
-        loaded.load_files(store, paths);
+        loaded.load_files(store, paths)?;
         let known = loaded.known_files.iter();
         let segments: BTreeSet<String> = known.map(|it| first_segment(it).to_string()).collect();
         for &label in LABELS_WITH_LINES {
-            loaded.load_label(store, label, &segments);
+            loaded.load_label(store, label, &segments)?;
         }
         // A scan has no order: without one here, the pages of `detect_changes` would repeat some symbols and miss
         // others (lbug hands the rows of a table over in a different order from one call to the next).
         for candidates in loaded.by_file.values_mut() {
             candidates.sort_by(|a, b| (a.start, a.end, &a.id).cmp(&(b.start, b.end, &b.id)));
         }
-        loaded
+        Ok(loaded)
     }
 
-    fn load_files(&mut self, store: &GraphStore, paths: &[&str]) {
+    fn load_files(&mut self, store: &GraphStore, paths: &[&str]) -> Result<(), String> {
         let paths: HashSet<&str> = paths.iter().copied().collect();
         let segments = paths.iter().map(|it| first_segment(it).to_string());
         let reading = "(f:File) WHERE split_part(f.id, '::', 1) = name RETURN f.id";
-        let Ok(rows) = store.read_by_name(&segments.collect(), reading) else {
-            self.query_failed = true;
-            return;
-        };
+        let rows = store.read_by_name(&segments.collect(), reading)?;
         let (known, nested) = rows
             .into_iter()
             .flatten()
             .partition(|id| paths.contains(id.as_str()));
         self.known_files = known;
         self.nested_files = nested;
+        Ok(())
     }
 
-    fn load_label(&mut self, store: &GraphStore, label: &'static str, segments: &BTreeSet<String>) {
+    fn load_label(
+        &mut self,
+        store: &GraphStore,
+        label: &'static str,
+        segments: &BTreeSet<String>,
+    ) -> Result<(), String> {
         let reading = format!(
             "(n:{label}) WHERE split_part(n.id, '::', 1) = name \
              RETURN n.id, n.name, n.qualified_name, n.start_line, n.end_line"
         );
-        let Ok(rows) = store.read_by_name(segments, &reading) else {
-            self.query_failed = true;
-            return;
-        };
-        for row in rows {
+        for row in store.read_by_name(segments, &reading)? {
             let Ok([id, name, qualified_name, start, end]) = <[String; 5]>::try_from(row) else {
                 continue;
             };
@@ -166,6 +156,7 @@ impl DiffSymbols {
                 overlap: 0,
             });
         }
+        Ok(())
     }
 
     /// The File that owns `id`, if the diff names it: the longest indexed one

@@ -1,11 +1,4 @@
-// runner_tests.rs — unit tests for runner.rs's scoring extraction.
-//
-// Split out of runner.rs (issue #218: runner.rs was 852 lines, over the
-// 500-line file cap in coding-standards.md §4.1) via #[path] inclusion so
-// the production dispatch/extraction code and its tests are physically
-// separate files while staying in the same module namespace.
-// #[allow(clippy::...)] not needed — this file is included as `mod tests`
-// from runner.rs's tail, identical to an inline #[cfg(test)] mod.
+// answers_tests.rs — tests of what is read in an answer (answers.rs), in its own file by the 500-line limit.
 
 use super::*;
 use serde_json::json;
@@ -21,7 +14,7 @@ use serde_json::json;
 fn test_get_context_callers_ignores_unrelated_calls_edges() {
     let payload = json!({
         "relationships": {
-            "called_by": [{"qualified_name": "mod.rs::run_wrapper"}],
+            "called_by": [{"qualified_name": "mod.rs::run_wrapper", "kind": "Function"}],
             "calls": [
                 {"qualified_name": "handler_util.rs::require_absolute"},
                 {"qualified_name": "handler_util.rs::parse_bool_arg"}
@@ -41,7 +34,8 @@ fn test_get_context_callers_ignores_unrelated_calls_edges() {
 /// graphed as `used_by`, not `called_by` — a q4 ("callers") label on a
 /// class/struct must still find its instantiation site. Verified live
 /// on `logger.ts::ConsoleLogger` (`calls`/`called_by` both empty,
-/// `used_by` holds `app.ts::App::constructor`).
+/// `used_by` holds `app.ts::App::constructor`). The field that has the class
+/// for its type is there too, and calls nothing.
 #[test]
 fn test_get_context_callers_includes_instantiation_via_used_by() {
     let payload = json!({
@@ -50,7 +44,10 @@ fn test_get_context_callers_includes_instantiation_via_used_by() {
             "implements": [], "implemented_by": [],
             "imports": [], "imported_by": [],
             "uses": [],
-            "used_by": [{"qualified_name": "app.ts::App::constructor"}]
+            "used_by": [
+                {"qualified_name": "app.ts::App::constructor", "kind": "Method"},
+                {"qualified_name": "app.ts::App::logger", "kind": "Field"}
+            ]
         }
     });
     let expected = json!({"callers": ["app.ts::App::constructor"]});

@@ -221,7 +221,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     caller names the merge, and the job takes the history of `main`, and no other branch, into its
     checkout before it looks for that name there. Git does not know a commit that `main` does not have.
     A test plays the step on a server that gives any commit by its name, as GitHub does, with a commit
-    of another branch (`test_rattle_workflows.py`).
+    of another branch (`test_rattle_workflows.py`). The other jobs of the pipelines took the commit that
+    `contract` named to them, and CodeQL said the same of each. In `pipeline.yml` they now take the commit
+    of the run; in `pipeline-post-merge.yml` they take the merge from the history of `main`, with
+    `scripts/ci_merged_commit.sh`. `test_ci_merged_commit.py` refuses a checkout that is given another ref.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of

@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::graph_store::{GraphStore, NODE_FUNCTION};
+use crate::response_budget;
 
 const N: usize = QUERY_GRAPH_ROW_LIMIT;
 
@@ -159,4 +160,78 @@ fn a_huge_offset_is_an_empty_page_not_an_engine_error() {
     assert_eq!(page["returned_count"], json!(0), "{page}");
     assert_eq!(page["truncated"], json!(false));
     assert!(page.get("next_offset").is_none());
+}
+
+/// Every row of `query`, page after page, and how many pages there were.
+fn walk(graph: &str, query: &str) -> (Vec<Value>, usize) {
+    let (mut rows, mut offset) = (Vec::new(), 0);
+    for pages in 1.. {
+        let page = query_page(graph, query, offset);
+        rows.extend(page["rows"].as_array().unwrap().iter().cloned());
+        match page.get("next_offset").and_then(Value::as_u64) {
+            Some(next) => offset = next,
+            None => return (rows, pages),
+        }
+    }
+    unreachable!("the pages have an end")
+}
+
+/// A clause after a UNION belongs to its last branch: a page that asked the engine to skip rows gave those of the
+/// first branch again, and left out as many of the last.
+#[test]
+fn the_pages_of_a_union_give_each_row_of_its_branches_once() {
+    let (_dir, graph) = seeded_graph("row_limit_union", 1);
+    let branch = |from: usize, to: usize| format!("UNWIND range({from}, {to}) AS i RETURN i");
+    let wide = |from, to| {
+        branch(from, to).replace(
+            "RETURN i",
+            "RETURN concat(repeat('x', 200), cast(i, 'STRING')) AS i",
+        )
+    };
+    for (keyword, first, last) in [
+        ("UNION ALL", branch(1, 40), branch(41, 3 * N)),
+        ("union all", wide(1, 2 * N), wide(2 * N + 1, 2 * N + 40)),
+        // Each row of the last branch is one of the first, then come the others.
+        ("UNION", branch(1, N + 1), branch(1, 3 * N)),
+    ] {
+        let query = format!("{first} {keyword} {last}");
+        let (rows, _) = walk(&graph, &query);
+        let ends = |row: &Value| row[0].as_str().unwrap().trim_start_matches('x').to_string();
+        let mut seen: Vec<usize> = rows.iter().map(|r| ends(r).parse().unwrap()).collect();
+        assert!(rows.is_sorted_by_key(|row| row[0].as_str()), "{query}");
+        seen.sort_unstable();
+        let end = seen.last().copied().unwrap_or_default();
+        assert!(
+            seen == (1..=end).collect::<Vec<_>>(),
+            "{query}: a row is missing or twice"
+        );
+        assert!(end > 2 * N, "{query}: {end}");
+    }
+    let second = query_page(
+        &graph,
+        &format!("{} UNION ALL {}", branch(1, 3), branch(4, 6)),
+        1,
+    );
+    assert_eq!(second["total_count"], json!(6), "{second}");
+    assert_eq!(second["returned_count"], json!(5));
+    assert_eq!(second["order_stable"], json!(true));
+}
+
+/// The rows are sent as arrays and as text: with the fields around them they went past what the host takes.
+#[test]
+fn a_page_of_wide_rows_is_an_answer_that_the_host_takes() {
+    let (_dir, graph) = seeded_graph("row_limit_wide", 1);
+    let wide = |width| format!("UNWIND range(1, 900) AS i RETURN i, repeat('\"', {width}) AS wide");
+    for width in (1..400).step_by(7) {
+        let sent = query_page(&graph, &wide(width), 0).to_string().len();
+        assert!(
+            sent <= response_budget::MAX_RESPONSE_CHARS,
+            "{width}: {sent}"
+        );
+    }
+    for width in [1, 90, 9_000] {
+        let (rows, pages) = walk(&graph, &wide(width));
+        assert_eq!(rows.len(), 900, "{width}");
+        assert!(pages > 1, "{width}");
+    }
 }

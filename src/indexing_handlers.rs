@@ -401,9 +401,9 @@ pub(crate) fn do_index_status(arguments: &Value) -> Result<Value, String> {
         .graph_counts()
         .map_err(|e| format!("counts unavailable for {graph_str}: {e}"))?;
     let mut coverage = coverage_summary_for_graph(graph_path);
-    let twins = crate::indexing_handlers_coverage::cfg_twin_status(&store);
-    if let (Some((_, items)), Some(gated)) = (&twins, coverage.get_mut("feature_gated")) {
-        gated["items"] = items.clone();
+    let (twins, items) = crate::indexing_handlers_coverage::cfg_twin_status(&store)?;
+    if let Some(gated) = coverage.get_mut("feature_gated") {
+        gated["items"] = items;
     }
     Ok(json!({
         "stage": 3,
@@ -414,8 +414,8 @@ pub(crate) fn do_index_status(arguments: &Value) -> Result<Value, String> {
         "edge_count": counts.edges,
         "call_site_target_count": counts.call_site_targets,
         "coverage": coverage,
-        "cfg_twins": twins.map(|(t, _)| t),
-        "unresolved_call_sites": crate::indexing_handlers_coverage::unresolved_call_sites(&store),
+        "cfg_twins": twins,
+        "unresolved_call_sites": crate::indexing_handlers_coverage::unresolved_call_sites(&store)?,
     }))
 }
 
