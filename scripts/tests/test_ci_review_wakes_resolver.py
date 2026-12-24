@@ -502,6 +502,16 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 api.spans, api.notes = [("2026-12-24T09:00:00Z", "2026-12-24T09:00:09Z")], {1: [note]}
                 self.assertEqual((self.resolved(review(), api, number=2), api.merges), ("7", [(7, 5)]))
 
+    def test_one_that_was_named_and_is_still_open_keeps_no_other_from_its_merge(self):
+        """Something holds it by now. The one that is ready on the same commit has no other run to come."""
+        for change, said in (({"conclusion": "failure"}, LAST_FAILED), ({"referenced_workflows": []}, SAYS_NONE)):
+            with self.subTest(said):
+                api = Github([pipeline(5, **change), pipeline(9, 8, head_branch="decoy")], [pull(), pull(8, head=head_of("decoy"))])
+                api.spans, api.notes = [("2026-12-24T10:00:00Z", "2026-12-24T10:00:09Z")], {1: [NAMES_7]}
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual((self.resolved(review(), api, number=2), api.merges), ("8", [(8, 9)]))
+                self.assertIn(said, out.getvalue())
+
     def test_a_merge_that_github_still_works_on_ends_the_run_until_it_is_made(self):
         """Its answers: 502, then `Merge already in progress` while the pull request is open, then it is merged."""
         theirs = pipeline(9, 8, head_branch="decoy")
@@ -819,6 +829,10 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 # The event is of the moment when the run ended: GitHub is asked for the run by its number.
                 api.request = lambda *_: pipeline()
                 self.held(pipeline(**change), api, said, waits=False)
+
+    def test_the_first_run_and_the_first_pull_request_of_a_repository_are_like_any_other(self):
+        api = Github([pipeline(1, 1)], [pull(1)])
+        self.assertEqual((self.resolved(pipeline(1, 1), api), api.merges), ("1", [(1, 1)]))
 
     def test_a_run_without_its_attempt_is_refused(self):
         for attempt in (0, None, True, "1"):

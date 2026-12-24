@@ -6,6 +6,7 @@ with a 502. Run 76 came for pull request 3 here, and run 77, the one that is pla
 
 import contextlib
 import io
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -178,6 +179,15 @@ class WhatAJobMergedMeanwhile(Played):
                 asked = f"/repos/{t.REPO}/commits?sha=main&since={SPAN[0]}" in api.asked
                 self.assertEqual((asked, api.merges), (cut, [] if cut else [7]))
                 self.assertEqual(isinstance(error, PostMergeError), cut)
+
+    def test_a_commit_of_another_time_costs_no_request(self):
+        """`since` has no end, so main gives every commit until now, and each has its pull requests to ask for."""
+        later = late_merge(number=4, merge_commit_sha="d" * 40, merged_at="2026-12-24T10:09:00Z")
+        api = self.github(t.merged(merged_at=LATE), later)
+        self.assertEqual(self.ends(t.review(), api, number=2)[0], ("7", t.MERGED, "true"))
+        asked = [path for path in api.asked if re.fullmatch(r".*/commits/[0-9a-f]{40}/pulls", path)]
+        self.assertIn(f"/repos/{t.REPO}/commits/{t.MERGED}/pulls", asked)
+        self.assertNotIn(f"/repos/{t.REPO}/commits/{'d' * 40}/pulls", asked)
 
     def test_a_job_without_steps_merged_nothing_and_said_nothing(self):
         """`steps` is optional in the answer of GitHub."""
