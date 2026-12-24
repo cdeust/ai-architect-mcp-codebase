@@ -28,7 +28,6 @@ Only the standard library.
 from __future__ import annotations
 
 import json
-import math
 import re
 from collections.abc import Callable
 from functools import cache
@@ -117,18 +116,17 @@ def reviews_in(rows: list[dict[str, int]]) -> set[Review]:
 
 def results_of(gh: Gh, repo: str, reviews: dict[Review, str]) -> dict[Review, dict[str, Any]]:
     """The result of each review that can be read, but for one that another result answers for, which nobody asks for.
-    An attempt that only published again kept the same answers: its result is the one of the review before it, and the
-    last that can be read counts."""
-    found, taken, later_one = {}, set(), None
+    It is the last one that names its attempt: a session run again, or the last job alone, answers with what the
+    attempts before found in the same input. One that had another input does not name it."""
+    found, taken = {}, set()
     kept = cache(lambda run: earlier_module.kept(gh, repo, run))
+    read = cache(lambda artifact, head: earlier_module.read(gh, repo, artifact, head))
     for review, head in reviews.items():
-        same_run = later_one is not None and later_one.run == review.run
-        until, later_one = (later_one.attempt if same_run else math.inf), review
         if review in taken:
             continue
-        for attempt in sorted((n for n in kept(review.run) if review.attempt <= n < until), reverse=True):
-            result = earlier_module.read(gh, repo, kept(review.run)[attempt], head)
-            if result is not None:
+        for _, artifact in sorted(kept(review.run).items(), reverse=True):
+            result = read(artifact, head)
+            if result is not None and review.attempt in result["attempts"]:
                 found[review] = result
                 taken |= reviews_in(result["taken"])
                 break
@@ -145,8 +143,8 @@ def gathered(gh: Gh, repo: str, reviews: dict[Review, str]) -> Before:
         for review in reviews
     }
     left = [(review, results[review]) for review in reviews if says[review] == decisions.OPEN]
-    # Two reviews of one run that are both open had the same input: the later one is a session run again. What it says of
-    # that input counts.
+    # Two reviews of one run that are both open had the same input: the later one is a session run again. What the
+    # newest says of that input counts.
     last_answers = {review.run: result["complete"] for review, result in reversed(left)}
     blockers = {json.dumps(one, sort_keys=True): one for _, result in left for one in result["blockers"]}
     return Before(

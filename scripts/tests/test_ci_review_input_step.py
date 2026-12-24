@@ -144,12 +144,13 @@ class EarlierTests(unittest.TestCase):
         blocker = {"file": "a", "line": 1, "title": "t", "description": "d"}
         names = ("path", "was", "status", "mode", "blob", "old_mode", "old_blob")
         file = {**dict.fromkeys(names, "a"), "shown": True}
-        whole = {"head": self.HEAD, "complete": True, "blockers": [blocker], "files": [file], **self.NAMED}
+        whole = {"attempts": [1, 2], "head": self.HEAD, "complete": True, "blockers": [blocker], "files": [file], **self.NAMED}
         self.assertTrue(self.ns.valid(whole, self.HEAD))
         for wrong in (
             [], {**whole, "files": None}, {key: whole[key] for key in whole if key != "files"},
             *({**whole, "files": [file, {**file, name: None}]} for name in file), {**whole, "files": [{**file, "shown": 1}]},
-            {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
+            *({**whole, "attempts": attempts} for attempts in (None, 1, ["1"], [True], [1, None])),
+            {key: whole[key] for key in whole if key != "attempts"}, {**whole, "head": "b" * 40}, {**whole, "complete": "true"}, {**whole, "blockers": None},
             {**whole, "blockers": ["x"]}, {**whole, "blockers": [{**blocker, "line": "1"}]},
             {**whole, "blockers": [{**blocker, "line": True}]}, {**whole, "blockers": [{"file": "a"}]},
             *({**whole, name: rows} for name in self.NAMED for rows in (None, [41], [{"run": 41}], [{"run": 41, "attempt": "1"}])),

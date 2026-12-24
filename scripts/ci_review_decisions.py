@@ -177,7 +177,7 @@ def verdict(
 
     input_complete  the sessions were given the whole pull request (`complete`)
     results_known   no earlier review lost its result: the Blockers it left open are known
-    all_answered    every part has an answer that satisfies the schema
+    all_answered    the session of every part, the last time it was started, gave an answer that satisfies the schema
     all_approve     every part was approved
     blocker_open    a Blocker was found, or one of an earlier review is not settled
     """

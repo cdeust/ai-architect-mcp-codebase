@@ -80,13 +80,13 @@ def named(*reviews):
     return [{"run": run, "attempt": attempt} for run, attempt in pairs]
 
 
-def kept(ns, origin, base, head, *blockers, complete=True, taken=(), told=()):
+def kept(ns, origin, base, head, *blockers, complete=True, taken=(), told=(), **more):
     """The result of a review of the whole of this head: its writer records what the sessions are shown of each file."""
     start = origin.git("merge-base", base, head)
     shown = ns.shown_module.compared(ns.Git(origin.bare), start, head)
     files = ns.later_module.recorded(shown, None)
     names = {"taken": named(*taken), "told": named(*told)}
-    return {"head": head, "complete": complete, "blockers": list(blockers), **names, "files": files}
+    return {"head": head, "complete": complete, "blockers": list(blockers), **names, "files": files, **more}
 
 
 def reviews(*made):
@@ -139,10 +139,11 @@ class FakeGh:
         raise AssertionError(f"an endpoint this input does not need: {path}")
 
     def artifacts(self):
-        """Each artifact of a result as GitHub lists it, after its run and before what it holds."""
+        """Each artifact of a result as GitHub lists it, after its run and before what it holds: the result of its own
+        attempt alone, unless it names others."""
         for number, (review, result) in enumerate(self.kept.items(), 1):
             run, attempt = named(review)[0].values()
-            yield run, {"id": number, "name": f"claude-review-result-{attempt}", "expired": False}, result
+            yield run, {"id": number, "name": f"claude-review-result-{attempt}", "expired": False}, {"attempts": [attempt], **result}
 
     def __call__(self, args):
         self.calls.append(args)
