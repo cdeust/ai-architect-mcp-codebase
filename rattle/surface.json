@@ -59,6 +59,7 @@
   "scripts/ci_tested_binary.py",
   "scripts/ci_unit.sh",
   "scripts/decisions",
+  "scripts/lib/pinned-corpora.sh",
   "scripts/lib/pinned-fetch.sh",
   "scripts/proof_inputs.py",
   "scripts/proof_record.py",
