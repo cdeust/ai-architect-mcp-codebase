@@ -94,8 +94,8 @@ def pipeline_jobs(run):
 
 class Github:
     """The pull requests and the runs of the Pipeline, filtered as GitHub filters them. `merges` are those merged, and
-    `spans` when the job that merges ran in each earlier attempt of the resolver's run, None if it did not. `fails` is what a request ends with. The
-    commit of a merge is made a second before GitHub writes when the pull request was merged."""
+    `spans` when the job that merges ran in each earlier attempt of the resolver's run, None if it did not. `fails` is
+    what a request ends with. The commit of a merge is made a second before the pull request says that it was merged."""
 
     def __init__(self, runs, pulls=None, filters=True):
         self.runs, self.pulls, self.filters = list(runs), [pull()] if pulls is None else list(pulls), filters
