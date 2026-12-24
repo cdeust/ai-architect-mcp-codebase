@@ -175,6 +175,11 @@ class CloseIssuesTests(unittest.TestCase):
                         github = Github((801, "OPEN", {"events": events, "comments": comments}))
                         self.assertEqual((github.run(), github.writes), (LEFT_OPEN, []))
 
+    def test_one_that_this_job_closed_stays_open_though_its_opening_is_not_listed_yet(self):
+        """It is open, and this job closed it since the merge: somebody opened it again, whatever the list has."""
+        github = Github((801, "OPEN", {"events": [event("labeled", at=BEFORE), event()]}))
+        self.assertEqual((github.run(), github.writes), (LEFT_OPEN, []))
+
     def test_an_issue_that_was_opened_again_since_the_merge_stays_open_whoever_did_it(self):
         """And whoever had closed it, before the merge or since. Who opens it again wants it open."""
         someone = {"login": "someone"}
