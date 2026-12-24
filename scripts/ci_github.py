@@ -288,6 +288,26 @@ class GitHub:
             page += 1
 
 
+class AfterItsEnd:
+    """GitHub, asked after the event that says that a run ended, at one of its attempts.
+
+    For a while it can still give that run as it was before: an attempt that goes on, or an earlier one. Such an answer
+    is older than the event, so it is none. To wait for the end that it promises would be to wait for the event that
+    is here already."""
+
+    def __init__(self, api, path: str, attempt: int):
+        self._api, self._path, self._attempt = api, path, attempt
+
+    def __getattr__(self, name):
+        return getattr(self._api, name)
+
+    def request(self, method, path, body=None):
+        answer = self._api.request(method, path, body)
+        if path == self._path and (answer["run_attempt"], answer["status"] == "completed") < (self._attempt, True):
+            raise Unanswered(f"GitHub {method} {path}: the run as it was before it ended")
+        return answer
+
+
 def require(condition, message):
     if not condition:
         raise PostMergeError(message)

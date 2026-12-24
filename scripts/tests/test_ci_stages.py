@@ -80,6 +80,7 @@ REGRESSION = [
             "test_ci_start.py",
             "test_ci_admission.py",
             "test_ci_merge_receipt.py",
+            "test_ci_earlier_attempts.py",
             "test_ci_merged_commit.py",
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",

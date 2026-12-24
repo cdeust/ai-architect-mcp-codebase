@@ -199,7 +199,7 @@ class ResolverTests(unittest.TestCase):
         tested = mock.patch.object(ci_resolver.MergeResult, "was_tested", return_value=[])
         reads = mock.patch.multiple(
             ci_resolver,
-            _woken_by=lambda *_: ci_resolver.Woken((source["head_sha"],), lambda _: True, False),
+            _woken_by=lambda event, repository, api: ci_resolver.Woken((source["head_sha"],), lambda _: True, False, api),
             _pull_requests=lambda *_: [{"number": 7, "merged_at": None, "head": {"sha": "a" * 40}}],
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (source, all_systems),

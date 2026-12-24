@@ -7,10 +7,12 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -104,6 +106,45 @@ class StepTests(unittest.TestCase):
                 self.assertEqual((code, said), (1, {}))
                 failed = "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited 128\n"
                 self.assertEqual(printed, failed + silence)
+
+    def test_a_machine_without_git_is_no_silence(self):
+        """No wait brings the program, so the job does not start again by itself."""
+        gh = fixture.FakeGh(self.origin, self.base, self.head)
+        with mock.patch.object(self.ns.Git, "__init__", self.nowhere):
+            code, said, printed, _ = self.step(gh)
+        self.assertEqual((code, said), (1, {}))
+        self.assertEqual(printed, "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited -1\n")
+
+    def test_a_machine_without_gh_is_no_silence_and_one_that_waits_for_it_is(self):
+        """What a program writes may hold a byte that is no text."""
+        late = subprocess.TimeoutExpired("gh", 60)
+        refused = mock.Mock(returncode=1, stderr=b"\xff gh: Not Found (HTTP 404)")
+        failed = mock.Mock(returncode=4, stderr=b"\xff gh: HTTP 502")
+        for ends, said in (
+            ({"side_effect": FileNotFoundError("gh")}, ("gh", -1, True)),
+            ({"side_effect": late}, ("gh", -1, False)),
+            ({"return_value": refused}, ("gh", 1, True)),
+            ({"return_value": failed}, ("gh", 4, False)),
+        ):
+            with self.subTest(said), mock.patch("subprocess.run", **ends) as ran:
+                with self.assertRaises(self.ns.Failed) as caught:
+                    self.ns.gh_api(["repos/o/r"])
+                self.assertEqual((caught.exception.program, caught.exception.code, caught.exception.answered), said)
+                ran.assert_called_once_with(["gh", "api", "repos/o/r"], capture_output=True, timeout=120)
+
+    def test_a_byte_that_is_no_text_hides_nothing_of_what_git_says(self):
+        """The name of a branch may hold one."""
+        git = SimpleNamespace(directory=self.tmp, env={})
+        for said, answered in (("The requested URL returned error: 503", False), ("couldn't find remote ref", True)):
+            ends = mock.Mock(returncode=128, stderr=b"\xff fatal: unable to access 'https://x/': " + said.encode())
+            with self.subTest(said), mock.patch("subprocess.run", return_value=ends):
+                with self.assertRaises(self.ns.Failed) as caught:
+                    self.ns.Git.run(git, "fetch")
+                self.assertEqual((caught.exception.code, caught.exception.answered), (128, answered))
+
+    @staticmethod
+    def nowhere(git, directory):
+        git.directory, git.env = directory, {"PATH": str(directory)}
 
     def test_the_output_file_must_sit_inside_the_runner_temp(self):
         with self.assertRaisesRegex(SystemExit, "outside RUNNER_TEMP"):

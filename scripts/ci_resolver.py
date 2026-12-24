@@ -25,9 +25,9 @@ import tempfile
 from typing import NamedTuple
 
 from ci_decisions import decide
-from ci_earlier_attempts import MERGER, Attempt, merged_before, nothing_says
+from ci_earlier_attempts import MERGER, Attempt, merged_before, names_its_merge, nothing_says
 from ci_git import Git
-from ci_github import BLAMES, SILENCE, GitHub, PostMergeError, Unanswered, full_sha, require
+from ci_github import BLAMES, SILENCE, AfterItsEnd, GitHub, PostMergeError, Unanswered, full_sha, require
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
 from ci_merge_result import MergeResult, is_proved, ran_on
 from ci_pipeline_run import PIPELINE, pipeline_of
@@ -50,6 +50,8 @@ class Woken(NamedTuple):
     heads: tuple[str, ...]
     is_own: Callable[[dict], bool]
     by_review: bool
+    # GitHub, asked from then on: it can still give that run as it was before its end.
+    api: AfterItsEnd
 
 
 def _identity(pr, repository, head):
@@ -86,45 +88,40 @@ def _woken_by(event, repository, api):
         completed=source.get("status") == "completed",
         succeeded=source.get("conclusion") == "success",
     )
+    run, attempt = source.get("id"), source.get("run_attempt")
+    require(type(run) is int and run > 0, "invalid source run ID")
+    require(type(attempt) is int and attempt > 0, "invalid source run attempt")
+    path = f"/repos/{repository}/actions/runs/{run}"
+    api = AfterItsEnd(api, path, attempt)
     if bound is not None:
         heads = tuple(dict.fromkeys(map(full_sha, (head_now(bound, repository, api), bound[1]))))
-        return Woken(heads, lambda pr: pr["head"]["ref"] == bound[0], by_review=True)
-    require(type(source.get("id")) is int and source["id"] > 0, "invalid source run ID")
+        return Woken(heads, lambda pr: pr["head"]["ref"] == bound[0], by_review=True, api=api)
     # Nothing says that an event holds the workflows that its run called.
-    told = ran_on(api.request("GET", f"/repos/{repository}/actions/runs/{source['id']}"), repository)
+    told = ran_on(api.request("GET", path), repository)
     head = full_sha(source.get("head_sha"))
-    return Woken((head,), lambda pr: told is not None and pr["number"] == told[0], by_review=False)
+    return Woken((head,), lambda pr: told is not None and pr["number"] == told[0], by_review=False, api=api)
 
 
-def _pull_requests(woken, attempt, repository, api):
+def _pull_requests(woken, attempt, repository):
     """The pull requests that a run which completed can let in: its own, then each other one that is open on the same
-    commit. Of one that is started again, that which it merged before it stopped, and no other.
+    commit. Of one that is started again, that which it merged before it stopped, and no other; none, and an error,
+    when nothing says whether it merged one while another is still open.
 
     GitHub keeps a check with the commit, whatever pull request it ran for, so one that was pending can have held them
     all. One that is merged is there for its own run alone, which may have to test the commit of the merge.
     source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit: those that are
     open and those that were merged, one whose branch is deleted too."""
-    ours = [
-        pr
+    ours = {
+        pr["number"]: pr
         for head in woken.heads
-        for pr in api.records(f"/repos/{repository}/commits/{head}/pulls")
+        for pr in woken.api.records(f"/repos/{repository}/commits/{head}/pulls")
         if pr["head"]["sha"] == head
         and (pr["head"].get("repo") or {}).get("full_name") == repository
         and pr["base"]["ref"] == "main"
-    ]
-    # A branch can have one that was merged and one that is open now. sorted() keeps the order of equals.
-    own = [pr["number"] for pr in sorted(filter(woken.is_own, ours), key=lambda pr: pr["state"] != "open")][:1]
-    made = merged_before(attempt, repository, api)
-    turns = {"alone": [], "first": [], "later": [], "left_out": []}
-    for number, pr in {**{pr["number"]: pr for pr in ours}, **made}.items():
-        turn = decide(
-            "after_merge",
-            "turn",
-            merged_here=number in made,
-            is_own=number in own,
-            is_open=pr["state"] == "open",
-        )
-        turns[turn].append(pr)
+    }
+    turns = _turns(woken, ours, merged_before(attempt, repository, woken.api))
+    if turns["unsure"]:
+        raise PostMergeError(_which_one(turns["unsure"], [pr for pr in ours.values() if pr["state"] == "open"]))
     looked_at = turns["alone"] or turns["first"] + turns["later"]
     require(all(type(pr["number"]) is int and pr["number"] > 0 for pr in looked_at), "invalid PR number")
     if not looked_at:
@@ -134,6 +131,45 @@ def _pull_requests(woken, attempt, repository, api):
             "into another branch, its branch moved on, or it was closed"
         )
     return looked_at
+
+
+def _turns(woken, ours, before):
+    """The pull requests of the run, by their number, and those that main got by its earlier attempts, by the turn that
+    each has. One that is known by its time alone is this run's own when the run came for it: for its head, or, of a
+    review, for its branch, which can have moved on since."""
+    # A branch can have one that was merged and one that is open now. sorted() keeps the order of equals.
+    own = [pr["number"] for pr in sorted(filter(woken.is_own, ours.values()), key=lambda pr: pr["state"] != "open")][:1]
+    came_for = {
+        number for number, pr in before.meanwhile.items()
+        if pr["head"]["sha"] in woken.heads or (woken.by_review and woken.is_own(pr))
+    }  # fmt: skip
+    merged_here = came_for | before.named.keys()
+    one_is_open = any(pr["state"] == "open" for pr in ours.values())
+    turns = {"alone": [], "unsure": [], "first": [], "later": [], "left_out": []}
+    for number, pr in {**ours, **before.meanwhile, **before.named}.items():
+        turn = decide(
+            "after_merge",
+            "turn",
+            merged_here=number in merged_here,
+            merged_meanwhile=number in before.meanwhile,
+            one_is_here=bool(merged_here),
+            one_is_open=one_is_open,
+            is_own=number in own,
+            is_open=pr["state"] == "open",
+        )
+        turns[turn].append(pr)
+    return turns
+
+
+def _which_one(merged, still_open):
+    """What a person reads when nothing says which of these the run was merging as it was cut, and does then."""
+    made, left = (", ".join(f"#{pr['number']}" for pr in some) for some in (merged, still_open))
+    return (
+        f"nothing says what an attempt of this run merged before it was cut: a job merged {made} meanwhile, for this "
+        f"run or, late, for another one. Still open: {left}. Start the last Pipeline of {left} again: its end judges "
+        f"it anew. The merge commit of {made} is tested by the run that asked for that merge; where there is none, "
+        f"start the last Pipeline of {made} again too"
+    )
 
 
 # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
@@ -222,6 +258,8 @@ def _merge(pr, api, repository):
             return True, _merged_meanwhile(exc, pr, api, repository)
         raise
     require(result.get("merged") is True, "GitHub did not confirm a completed merge")
+    # Before anything else can fail, and out of Python's hands at once: a later attempt finds the merge by this line.
+    print(names_its_merge(pr["number"]), flush=True)
     return False, full_sha(result.get("sha"))
 
 
@@ -313,7 +351,8 @@ def resolve(event, repository: str, api: GitHub, attempt: Attempt):
     What is wrong with one says nothing of the others, so they are judged too. From the merge on nothing else is: one
     that may have been made has to be tested, so what fails there ends the run."""
     woken, refused = _woken_by(event, repository, api), []
-    for listed in _pull_requests(woken, attempt, repository, api):
+    api = woken.api
+    for listed in _pull_requests(woken, attempt, repository):
         one = _try(listed, repository, api)
         comes = decide(
             "after_merge",

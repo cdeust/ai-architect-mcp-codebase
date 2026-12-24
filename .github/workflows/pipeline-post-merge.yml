@@ -84,6 +84,11 @@ jobs:
       !cancelled() && github.event_name == 'workflow_run'
       && needs.resolve.result == 'success'
       && needs.resolve.outputs.pr_number != ''
+    # One at a time for a pull request, and none is cancelled: several runs can come to one that was merged, and each
+    # reads what the one before it closed and wrote.
+    concurrency:
+      group: close-issues-${{ needs.resolve.outputs.pr_number }}
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5 # source: operational cap; a few API calls per merged PR.
     permissions:

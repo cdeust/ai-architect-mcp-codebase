@@ -990,6 +990,35 @@ class ASweep(unittest.TestCase):
             [line for done, line in told if not done], ["::error title=Job retry::run 1: CalledProcessError"]
         )
 
+    def test_what_somebody_waits_for_is_asked_with_the_whole_command(self):
+        """`gh` gives the first page of a list alone without --paginate, and more than is read without the filter."""
+        number = {"path": f"{REPO}/.github/workflows/rattle-proof.yml@{SHA}", "sha": SHA, "ref": "refs/pull/7/merge"}
+        a_request = run_of(path=".github/workflows/claude.yml", event="issue_comment", display_title="Claude Code for #7")
+        for run, asked, answer in (
+            (
+                of_a_pull(),
+                ["repos/o/r/pulls?state=open&head=o:claude%2Fx&per_page=100", "--paginate", "--jq", ".[] | {head: .head.sha}"],
+                {"head": SHA},
+            ),
+            (
+                of_a_pull(referenced_workflows=[number]),
+                ["repos/o/r/pulls/7", "--jq", "{state, head: .head.sha}"],
+                {"state": "open", "head": SHA},
+            ),
+            (a_request, ["repos/o/r/issues/7", "--jq", "{state}"], {"state": "open"}),
+        ):
+            for given, awaited in ((answer, True), ({}, False)):
+                with self.subTest(asked[0], awaited=awaited):
+                    gh = mock.Mock(return_value=json.dumps(given))
+                    is_open = AWAITED.subject_of(gh, REPO, run)
+                    self.assertEqual((is_open(), gh.mock_calls), (awaited, [mock.call(asked)]))
+        since = "branch=claude%2Fx&created=%3E%3D2026-12-20T00:00:00Z&per_page=100"
+        listing = f"repos/o/r/actions/workflows/pipeline.yml/runs?{since}"
+        gives = "{id, event, head_repository: .head_repository.full_name, referenced_workflows}"
+        gh = mock.Mock(return_value="")
+        self.assertFalse(AWAITED.replaced(gh, REPO, of_a_pull(path=".github/workflows/pipeline.yml")))
+        self.assertEqual(gh.mock_calls, [mock.call([listing, "--paginate", "--jq", f".workflow_runs[] | {gives}"])])
+
     def test_a_pull_request_without_its_head_is_said(self):
         for head in (None, SHA[:39], "main/../../x"):
             with self.subTest(head), self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a run without its commit$"):

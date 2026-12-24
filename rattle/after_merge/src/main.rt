@@ -3,7 +3,8 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
-//! tests it, or another run merged it, and a run that is started again looks at what it merged.
+//! tests it, or another run merged it, and a run that is started again looks at what it merged, or ends
+//! when nothing says what that was.
 //! `main` is proved to write `specs.table` and nothing else. `scripts/decisions/after_merge.tsv` is
 //! that output, and `scripts/ci_resolver.py` reads each decision from there.
 
@@ -20,6 +21,8 @@ pub enum Turn {
     /// Once those before it are held.
     Later,
     LeftOut,
+    /// Nothing says whether this run merged it, or was merging another one: it ends, and a person looks.
+    Unsure,
 }
 
 /// Whether GitHub made the merge that it announced.
@@ -50,8 +53,15 @@ pub enum After {
 /// made for one can let another in.
 #[derive(Clone, Copy)]
 pub struct Candidate {
-    /// This run merged it, in an attempt before this one.
+    /// This run merged it, in an attempt before this one, which named it, or which was cut as it merged one that the
+    /// run came for.
     merged_here: bool,
+    /// A job merged it while such an attempt ran that was cut: that one, or GitHub, late, for another run.
+    merged_meanwhile: bool,
+    /// Some pull request is one that this run merged.
+    one_is_here: bool,
+    /// Some pull request that this run can let in is open.
+    one_is_open: bool,
     /// The run that woke the resolver was made for it.
     is_own: bool,
     is_open: bool,
@@ -63,6 +73,12 @@ pub fn turn(it: Candidate) -> Turn
 {
     if it.merged_here {
         return Turn::Alone;
+    }
+    if it.merged_meanwhile {
+        if it.one_is_here {
+            return Turn::LeftOut;
+        }
+        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
     }
     if it.is_own {
         return Turn::First;
@@ -194,6 +210,7 @@ fn turn_name(it: Turn) -> &'static str
         Turn::First => "first",
         Turn::Later => "later",
         Turn::LeftOut => "left_out",
+        Turn::Unsure => "unsure",
     }
 }
 
@@ -278,7 +295,7 @@ struct TurnTable;
 impl Decision for TurnTable {
     ghost name = { specs.turn_section.name };
     ghost title = { specs.turn_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 6 };
     ghost answer = { specs.turn_answer };
 
     #[total]
@@ -288,20 +305,23 @@ impl Decision for TurnTable {
 
     #[total]
     fn title() -> &'static str {
-        "merged_here\tis_own\tis_open\tanswer"
+        "merged_here\tmerged_meanwhile\tone_is_here\tone_is_open\tis_own\tis_open\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        6
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         turn_name(turn(Candidate {
             merged_here: cells[0],
-            is_own: cells[1],
-            is_open: cells[2],
+            merged_meanwhile: cells[1],
+            one_is_here: cells[2],
+            one_is_open: cells[3],
+            is_own: cells[4],
+            is_open: cells[5],
         }))
     }
 }

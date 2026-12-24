@@ -147,13 +147,22 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    Pipeline, its reviews, its threads and `main` as they are then. It asks two things of its earlier attempts:
-    which pull request each named, and when a machine ran the job that merges. An attempt names one when nothing
-    said what came of its request to merge. GitHub may still make that merge, after the job has ended, and it is
-    known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). A job whose machine was
-    lost names none, hence the times. That job is alone in its group from then on, so what
-    `main` got meanwhile by the merge of a job (`merged_by`), it merged itself. An attempt whose job no machine
-    took merged nothing: GitHub gives such a job the time of its wait, in which another run can merge. It looks in `main`, and not at the head of
+    Pipeline, its reviews, its threads and `main` as they are then. GitHub can still give the run that woke it as it
+    was before its end. That answer is older than the event, and to wait for the end that it promises would be to wait
+    for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
+    `scripts/ci_github.py`). A later attempt under way is waited for. It asks two things of its earlier attempts:
+    which pull request each named, and when the job that merges ran in one that was cut. An attempt names the one
+    that it merged as soon as GitHub confirms it, and the one that it asked for when nothing said what came of that.
+    GitHub may still make that merge, after the job has ended, and it is
+    known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). An attempt that was
+    cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. That job is
+    alone in its group, so what `main` got meanwhile by the merge of a job (`merged_by`) it merged itself, or GitHub
+    made it late for an earlier run. It is this run's own when it has the head that the run came for, or the
+    branch of the review that woke it. Nothing says so of any other one. When a pull request of the run is still
+    open then, the run may have been merging that one: it ends red, names both and says what to start again
+    (`in_doubt_it_ends`, `unsure_is_in_doubt`). When none is open the merge is tested, for a second test does no
+    harm. An attempt in which the resolver ended wrote all that it had to say, and one in which it never began, or
+    whose job no machine took, merged nothing. It looks in `main`, and not at the head of
     the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
     still has to be tested and tagged, and its issues
     closed, so a run that is started again looks at that pull request alone, whichever woke it
@@ -436,7 +445,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 | What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
-| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main`, from the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `without_an_answer_it_stops`, `own_merge_is_tested`, `again_is_tested_or_covered`, `by_a_person_is_tested_or_covered` |
+| No merge commit is left untested, without a word, by a run that may have made it | Proved, any number of runs of `main`, from what its attempts wrote and the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `in_doubt_it_ends`, `without_an_answer_it_stops`, `own_merge_is_tested`, `again_is_tested_or_covered`, `by_a_person_is_tested_or_covered` |
 
 No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
 not decisions, and are not proved:
@@ -536,7 +545,8 @@ shows that the same files do run when the folder is on the path. `test_ci_low_ri
 `test_ci_platform_selection.py` have pull requests of 3001 and 3002 files for point 23.
 `test_ci_admission.py` runs the step of the three jobs of point 14, with a proof that is absent, of
 another commit, and of the right one. `test_ci_review_dictates_merge.py` has the reviews of before and
-after a change of the base, and `test_ci_merge_receipt.py` a run that merged and is started again.
+after a change of the base, `test_ci_merge_receipt.py` a run that merged and is started again, and
+`test_ci_earlier_attempts.py` one that was cut as it merged.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow

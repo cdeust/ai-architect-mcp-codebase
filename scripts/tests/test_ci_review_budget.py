@@ -380,6 +380,12 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
             runs.handed(lambda _: '{"name": null}', "o/r", FILE, 1)
 
+    def test_a_request_that_names_no_commit_or_no_branch_asks_github_nothing(self):
+        wrong = "main", HEAD[:39], f"{HEAD}\n", None
+        for branch, head in (*((BRANCH, head) for head in wrong), ("", HEAD), (None, HEAD)):
+            with self.subTest(branch=branch, head=head), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+                runs.pull_of(self.fail, "o/r", branch, head)
+
     def test_a_pull_request_of_another_branch_on_the_same_commit_takes_no_review_away(self):
         """Anyone who may write here can put a branch on the head of a pull request, and open one of that branch."""
         decoy = pull(number=8, head={"sha": HEAD, "ref": "decoy", "repo": {"full_name": "o/r"}})

@@ -302,17 +302,18 @@ pins to that of `Cargo.lock`.
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the
    comments of a review looks for the last ones that it posted under the same title, and posts those that are missing.
-   The job that closes the issues of a merge leaves alone one that it closed before and that a person has opened since,
-   and says so on one that it closed before it was cut. The one that publishes the compiler
-   (`scripts/publish_rattle_toolchain.sh`) removes the draft that a cut attempt left, and is done when the release is
-   public with its files. It makes the draft, uploads each file and publishes with one call of the API for each. `gh
-   release create` makes the same calls, and deletes the release when the answer to the last one is lost, although it is
-   public then (gh 2.89, `pkg/cmd/release/create/create.go`). One job is apart: the session of `claude.yml` may write in
-   the repository as it sees fit, a branch, a pull request, a comment. It starts again only when that session did not
-   begin, which the steps of the job say. That it used no tool is not enough: its action writes to the issue before the
-   session does, makes a branch of its own at each attempt, and does not show the session what was written after the
-   request. Once it began, a person looks at what is there. A test derives this list from the workflows (`ACTS`): each
-   session with a permission to write.
+   The job that closes the issues of a merge leaves alone one that was opened again since that merge, whoever did it
+   and whoever had closed it, and writes the comment that is missing on one that it closed before it was cut. It is
+   alone in a group for its pull request, so two runs that come to one merge do not both close and write. The one that
+   publishes the compiler (`scripts/publish_rattle_toolchain.sh`) removes the draft that a cut attempt left, and is
+   done when the release is public with its files. It makes the draft, uploads each file and publishes with one call of
+   the API for each. `gh release create` makes the same calls, and deletes the release when the answer to the last one
+   is lost, although it is public then (gh 2.89, `pkg/cmd/release/create/create.go`). One job is apart: the session of
+   `claude.yml` may write in the repository as it sees fit, a branch, a pull request, a comment. It starts again only
+   when that session did not begin, which the steps of the job say. That it used no tool is not enough: its action
+   writes to the issue before the session does, makes a branch of its own at each attempt, and does not show the
+   session what was written after the request. Once it began, a person looks at what is there. A test derives this list
+   from the workflows (`ACTS`): each session with a permission to write.
 
    A run that waits starts again once it has waited as long as it lasts already. The wait doubles, so a limit of any
    length is met without a number for it.

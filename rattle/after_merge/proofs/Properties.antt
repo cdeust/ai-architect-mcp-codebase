@@ -4,7 +4,7 @@ from Rattle.after_merge.specs use
     Resolved, after, comes_to, confirmation, covers, next_for, or_later, push, tried, turn
 from Rattle.after_merge.types use
     Alone, Candidate, Confirmation, Confirmed, Covered, GoesOn, LeftOut, Merged, Push, Stops, Takes, TestedAtMerge,
-    Tests, Tried
+    Tests, Tried, Unsure
 from Rattle.row_rules.specs use Among, each, is_over
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
 from std.Bool use Bool, false, true
@@ -16,13 +16,33 @@ from std.Path use ap, refl, ◌∙◌, ◌≡◌
 pub what_it_merged_comes_alone : (it : Candidate) → it.merged_here ≡ true → turn it ≡ Alone
 what_it_merged_comes_alone it is = grind_qf
 
-pub alone_was_merged_here : (it : Candidate) → turn it ≡ Alone → it.merged_here ≡ true
+-- One that is known by its time alone comes so too, unless it hides one that is known, or one that is still open.
+pub alone_was_merged_here : (it : Candidate)
+    → turn it ≡ Alone
+    → (it.merged_here ≡ true)
+      ⊎ (it.merged_meanwhile ≡ true) × (it.one_is_here ≡ false) × (it.one_is_open ≡ false)
 alone_was_merged_here it is = grind_qf
 
--- Only one that another run merged, and that this run was not made for, is left out.
+-- When one is still open, and nothing says which of them this run was merging, the run ends.
+pub in_doubt_it_ends : (it : Candidate)
+    → it.merged_meanwhile ≡ true
+    → it.one_is_here ≡ false
+    → it.merged_here ≡ false
+    → it.one_is_open ≡ true
+    → turn it ≡ Unsure
+in_doubt_it_ends it meanwhile none_known here is_open = grind_qf
+
+-- It ends so for no other reason.
+pub unsure_is_in_doubt : (it : Candidate)
+    → turn it ≡ Unsure
+    → (it.merged_here ≡ false) × (it.merged_meanwhile ≡ true) × (it.one_is_here ≡ false) × (it.one_is_open ≡ true)
+unsure_is_in_doubt it is = grind_qf
+
+-- Only one that another run merged is left out: this run was not made for it, or merged another one.
 pub none_that_is_open_is_left_out : (it : Candidate)
     → turn it ≡ LeftOut
-    → (it.merged_here ≡ false) × (it.is_own ≡ false) × (it.is_open ≡ false)
+    → (it.merged_here ≡ false)
+      × ((it.merged_meanwhile ≡ true) × (it.one_is_here ≡ true) ⊎ (it.is_own ≡ false) × (it.is_open ≡ false))
 none_that_is_open_is_left_out it is = grind_qf
 
 -- One that was not merged before goes on to the next when it is held,

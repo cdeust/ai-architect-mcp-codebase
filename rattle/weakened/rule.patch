@@ -49,17 +49,22 @@ Refused: verify_verdict/src/main.rt
          Change::Update
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -69,3 +69,3 @@
+@@ -80,3 +80,3 @@
+         }
+-        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
++        return if it.one_is_open { Turn::Alone } else { Turn::Alone };
+     }
+@@ -85,3 +85,3 @@
      }
 -    if it.is_open { Turn::Later } else { Turn::LeftOut }
 +    if it.is_open { Turn::LeftOut } else { Turn::LeftOut }
  }
-@@ -84,3 +84,3 @@
+@@ -100,3 +100,3 @@
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
-@@ -182,3 +182,3 @@
+@@ -198,3 +198,3 @@
      if !it.answered {
 -        return Comes::Stops;
 +        return Comes::GoesOn;

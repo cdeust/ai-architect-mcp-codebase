@@ -1,12 +1,68 @@
-turn	merged_here	is_own	is_open	answer
-turn	0	0	0	left_out
-turn	0	0	1	later
-turn	0	1	0	first
-turn	0	1	1	first
-turn	1	0	0	alone
-turn	1	0	1	alone
-turn	1	1	0	alone
-turn	1	1	1	alone
+turn	merged_here	merged_meanwhile	one_is_here	one_is_open	is_own	is_open	answer
+turn	0	0	0	0	0	0	left_out
+turn	0	0	0	0	0	1	later
+turn	0	0	0	0	1	0	first
+turn	0	0	0	0	1	1	first
+turn	0	0	0	1	0	0	left_out
+turn	0	0	0	1	0	1	later
+turn	0	0	0	1	1	0	first
+turn	0	0	0	1	1	1	first
+turn	0	0	1	0	0	0	left_out
+turn	0	0	1	0	0	1	later
+turn	0	0	1	0	1	0	first
+turn	0	0	1	0	1	1	first
+turn	0	0	1	1	0	0	left_out
+turn	0	0	1	1	0	1	later
+turn	0	0	1	1	1	0	first
+turn	0	0	1	1	1	1	first
+turn	0	1	0	0	0	0	alone
+turn	0	1	0	0	0	1	alone
+turn	0	1	0	0	1	0	alone
+turn	0	1	0	0	1	1	alone
+turn	0	1	0	1	0	0	unsure
+turn	0	1	0	1	0	1	unsure
+turn	0	1	0	1	1	0	unsure
+turn	0	1	0	1	1	1	unsure
+turn	0	1	1	0	0	0	left_out
+turn	0	1	1	0	0	1	left_out
+turn	0	1	1	0	1	0	left_out
+turn	0	1	1	0	1	1	left_out
+turn	0	1	1	1	0	0	left_out
+turn	0	1	1	1	0	1	left_out
+turn	0	1	1	1	1	0	left_out
+turn	0	1	1	1	1	1	left_out
+turn	1	0	0	0	0	0	alone
+turn	1	0	0	0	0	1	alone
+turn	1	0	0	0	1	0	alone
+turn	1	0	0	0	1	1	alone
+turn	1	0	0	1	0	0	alone
+turn	1	0	0	1	0	1	alone
+turn	1	0	0	1	1	0	alone
+turn	1	0	0	1	1	1	alone
+turn	1	0	1	0	0	0	alone
+turn	1	0	1	0	0	1	alone
+turn	1	0	1	0	1	0	alone
+turn	1	0	1	0	1	1	alone
+turn	1	0	1	1	0	0	alone
+turn	1	0	1	1	0	1	alone
+turn	1	0	1	1	1	0	alone
+turn	1	0	1	1	1	1	alone
+turn	1	1	0	0	0	0	alone
+turn	1	1	0	0	0	1	alone
+turn	1	1	0	0	1	0	alone
+turn	1	1	0	0	1	1	alone
+turn	1	1	0	1	0	0	alone
+turn	1	1	0	1	0	1	alone
+turn	1	1	0	1	1	0	alone
+turn	1	1	0	1	1	1	alone
+turn	1	1	1	0	0	0	alone
+turn	1	1	1	0	0	1	alone
+turn	1	1	1	0	1	0	alone
+turn	1	1	1	0	1	1	alone
+turn	1	1	1	1	0	0	alone
+turn	1	1	1	1	0	1	alone
+turn	1	1	1	1	1	0	alone
+turn	1	1	1	1	1	1	alone
 tried	was_merged	let_in	answered	merged	answer
 tried	0	0	0	0	go_on
 tried	0	0	0	1	go_on
