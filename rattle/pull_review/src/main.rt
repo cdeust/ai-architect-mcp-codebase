@@ -3,8 +3,8 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any number
 //! of parts, files and earlier reviews: an approval is of the whole pull request, a file counts as shown only when a
-//! review was given its whole change, and a Blocker is dropped by no review that was not given it. `main` is proved to
-//! write `specs.table` and nothing else. `scripts/decisions/pull_review.tsv` is that output, and the scripts read each
+//! review was given its whole change, a Blocker is dropped by no review that was not given it, and what the session of
+//! one part found is read by the next review whatever became of the others. `main` is proved to write `specs.table` and nothing else. `scripts/decisions/pull_review.tsv` is that output, and the scripts read each
 //! decision from there (docs/adr/ADR-0065-reviews-of-any-size-from-the-default-branch.md).
 
 #![targets("x86_64-linux")]
@@ -15,8 +15,9 @@ mod tables;
 mod words;
 
 use tables::{
-    AdmissionTable, CompleteTable, DisplayTable, ExplainedTable, LeavesTable, LossCarriedTable,
-    ReadingTable, ResumableTable, ScopeTable, SeenTable, StandingTable, VerdictTable,
+    AdmissionTable, AttemptTable, CompleteTable, DisplayTable, ExplainedTable, LeavesTable,
+    LossCarriedTable, ReadingTable, ResumableTable, ScopeTable, SeenTable, StandingTable,
+    VerdictTable,
 };
 
 /// What a request for a review comes to.
@@ -123,6 +124,17 @@ pub enum Trace {
     Left,
     /// It is there already, or the run is not to be found so.
     Kept,
+}
+
+/// What an attempt of a run is to the reviews after it.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    /// A review: it counts in the budget, and its result is read.
+    Entire,
+    /// No review, since a part has no answer, but what the others found is in its result, which is read.
+    InPart,
+    /// It gave no answer, and leaves nothing.
+    Idle,
 }
 
 /// What is known of a request for a review.
@@ -385,6 +397,25 @@ pub fn leaves(it: Naming) -> Trace
     if it.looked_for && !it.left_before { Trace::Left } else { Trace::Kept }
 }
 
+/// What is known of the sessions of an attempt of a run.
+#[derive(Clone, Copy)]
+pub struct Attempt {
+    /// A session that ran in this attempt ended in success.
+    answered_now: bool,
+    /// The session of every part did, in this attempt or in one before it.
+    every_part: bool,
+}
+
+#[total]
+pub fn attempt(it: Attempt) -> Weight
+    ensures { result ≡ specs.attempt it }
+{
+    if !it.answered_now {
+        return Weight::Idle;
+    }
+    if it.every_part { Weight::Entire } else { Weight::InPart }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -402,6 +433,7 @@ fn table() -> Vec<u8>
     push_table::<ResumableTable>(&mut text);
     push_table::<LossCarriedTable>(&mut text);
     push_table::<LeavesTable>(&mut text);
+    push_table::<AttemptTable>(&mut text);
     text
 }
 

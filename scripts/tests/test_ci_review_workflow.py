@@ -85,7 +85,7 @@ class OriginTests(ReviewCase):
     def test_one_review_at_a_time_for_a_head_branch_of_a_repository(self):
         for _, _, workflow, _, _, _, prefix in self.each():
             where = "${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}"
-            self.assertEqual(workflow["concurrency"], {"group": f"{prefix}-{where}", "cancel-in-progress": False})
+            self.assertEqual(workflow["concurrency"], {"group": f"{prefix}-{where}", "queue": "max"})
 
 
 class NamesTests(ReviewCase):
@@ -302,19 +302,16 @@ class HandOverTests(ReviewCase):
         self.assertEqual(handed["path"], "review-earlier/")
         self.assertEqual(job["permissions"]["actions"], "read")
 
-    def test_a_refused_pull_request_is_published_without_a_session(self):
-        ended = {
-            # The verdict asks for every session.
-            "claude-review.yml": "needs.review.result == 'success'",
-            # The findings of the sessions that answered are posted, and a part without an answer is named.
-            "claude-security-review.yml": "needs.security-review.outputs.present == 'true'",
+    def test_what_was_found_is_published_whatever_became_of_a_session(self):
+        """And a pull request that was refused, which has none."""
+        when = {
+            # Its result is what the next review is told: one that was cancelled has one too.
+            "claude-review.yml": "always() && needs.input.result == 'success'",
+            "claude-security-review.yml": "!cancelled() && needs.input.result == 'success' && "
+            "(needs.security-review.outputs.present == 'true' || needs.input.outputs.refused == 'true')",
         }
         for file, _, workflow, model, *_ in self.each():
-            condition = " ".join(workflow["jobs"]["publish"]["if"].split())
-            self.assertEqual(
-                condition,
-                f"!cancelled() && needs.input.result == 'success' && ({ended[file]} || needs.input.outputs.refused == 'true')",
-            )
+            self.assertEqual(" ".join(workflow["jobs"]["publish"]["if"].split()), when[file])
             self.assertEqual(workflow["jobs"]["publish"]["needs"], ["budget", "input", model])
 
 

@@ -2,7 +2,7 @@
 
 use super::{
     Account, Admission, Display, Input, Loss, Memory, Reading, Resumption, Scope, Standing, Trace,
-    Verdict,
+    Verdict, Weight,
 };
 
 #[total]
@@ -129,5 +129,16 @@ pub fn trace_name(it: Trace) -> &'static str
     match it {
         Trace::Left => "yes",
         Trace::Kept => "no",
+    }
+}
+
+#[total]
+pub fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Entire => "review",
+        Weight::InPart => "in part",
+        Weight::Idle => "nothing",
     }
 }

@@ -19,13 +19,14 @@ on:
 permissions: {}
 
 # One review admission at a time per head branch of a repository: the budget counts completed reviews, so two pushes
-# whose runs overlap would each be admitted as the same round (ADR-1119). A run in progress is never cancelled; of
-# the runs waiting behind it, GitHub keeps the newest, which is the head that matters. The key holds the repository
-# of the head, so a fork's branch of the same name waits in a group of its own.
-# source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
+# whose runs overlap would each be admitted as the same round (ADR-1119). A run in progress is never cancelled, and
+# neither is one that waits: without `queue: max` GitHub would keep the newest alone, which is that of an older head when
+# the request of that head ends last. A run whose head the branch has left asks no model. The key holds the repository of
+# the head, so a fork's branch of the same name waits in a group of its own.
+# source: docs.github.com, "Workflow syntax", `concurrency`
 concurrency:
   group: claude-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   budget:
@@ -275,11 +276,10 @@ jobs:
   publish:
     name: Claude review verdict of the diff from ${{ needs.input.outputs.base }}
     needs: [budget, input, review]
-    # Every part has its session, or the writer of the input refused the pull request and there is nothing to read.
-    if: >-
-      !cancelled()
-      && needs.input.result == 'success'
-      && (needs.review.result == 'success' || needs.input.outputs.refused == 'true')
+    # Whatever became of the sessions, one that failed, got no machine or was cancelled included: what the others found
+    # is published and kept for the next review, and a part without an answer gives no verdict. A pull request that the
+    # writer of the input refused has no session, and is told so.
+    if: always() && needs.input.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60 # finds a hang: a second for each comment.
     permissions:

@@ -1,15 +1,16 @@
 -- What the reviews of a pull request guarantee. The build fails if an edit of `specs` breaks one of these.
 
 from Rattle.pull_review.specs use
-    Part, Step, admission, answers_of, complete, display, explained, finds_blocker, given_with, is_against,
+    Part, Step, admission, answers_of, attempt, complete, display, explained, finds_blocker, given_with, is_against,
     is_approved, is_clear, is_cut, is_explained, is_owed, is_unanswered, is_unexplained, is_whole, leaves, loss_carried, negated,
     reading, recorded_after, records, resumable, scope, seen, shows_lines, standing, verdict
 from Rattle.pull_review.types use
-    Admission, Answer, Approve, Block, Bytes, Carried, Change, Complete, Earlier, Ended, Last, Left, Lost, Naming,
-    Open, Request, Resumable, Review, Shown, Since, Taken, Telling, Unread, Whole
+    Admission, Answer, Approve, Attempt, Block, Bytes, Carried, Change, Complete, Earlier, Ended, Entire, Idle, InPart, Last, Left, Lost,
+    Naming,
+    Open, Request, Resumable, Review, Shown, Since, Taken, Telling, Unread, Weight, Whole
 from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
-from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
-from std.Bool use Bool, false, false≢true, true
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, left_everywhere, somewhere_is_found
+from std.Bool use Bool, cond, false, false≢true, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
@@ -145,3 +146,47 @@ pub left_once : (it : Naming)
     → leaves it ≡ Left
     → (it.looked_for ≡ true) × (it.left_before ≡ false)
 left_once it is = grind_qf
+
+-- What GitHub says of the session of one part, as an attempt of a run lists it.
+pub record Session : Type 0 where
+  -- It ended in success, in this attempt or in one before it.
+  pub succeeded : Bool
+  -- It ran in this attempt.
+  pub ran_now : Bool
+
+abbrev pub answers_now : Session → Bool
+answers_now it = cond it.succeeded it.ran_now false
+
+abbrev pub is_missing : Session → Bool
+is_missing it = negated it.succeeded
+
+abbrev pub is_there : Session → Bool
+is_there it = it.succeeded
+
+abbrev pub attempt_with : (sessions : List Session) → Attempt
+attempt_with sessions = record {
+  answered_now = is_over 0 (each answers_now sessions);
+  every_part = negated (is_over 0 (each is_missing sessions));
+}
+
+abbrev pub is_read : Weight → Bool
+is_read it = elim it [ Entire ↦ true | InPart ↦ true | Idle ↦ false ]
+
+-- What one session found is read by the next review, whatever became of the others.
+pub answer_is_never_passed_over : (sessions : List Session)
+    → Somewhere answers_now sessions
+    → is_read (attempt (attempt_with sessions)) ≡ true
+answer_is_never_passed_over sessions somewhere = grind_qf (somewhere_is_found answers_now sessions somewhere)
+
+there_if_not_missing : (it : Session) → is_missing it ≡ false → is_missing it ≡ false → is_there it ≡ true
+there_if_not_missing it there _ = grind_qf
+
+-- It counts as a review only when the session of every part ended in success, one of them just now.
+pub review_is_of_every_part : (sessions : List Session)
+    → attempt (attempt_with sessions) ≡ Entire
+    → Somewhere answers_now sessions × Everywhere is_there sessions
+review_is_of_every_part sessions is =
+    let facts : (is_over 0 (each answers_now sessions) ≡ true) × (is_over 0 (each is_missing sessions) ≡ false) =
+      grind_qf in
+    (found_somewhere answers_now sessions facts.0,
+     left_everywhere is_missing is_missing is_there sessions there_if_not_missing facts.1 facts.1)

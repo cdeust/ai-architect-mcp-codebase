@@ -18,6 +18,9 @@ session sees bytes, or it is a cut, for a person to look at. A NUL byte is writt
 is: ripgrep, which the sessions search with, shows no line of a file that holds one. `head/` keeps the bytes as they
 are.
 
+A terminal control character that the pull request leaves in a file refuses it (ci_review_input.py). One that it takes
+out is written by its number in the diff, <U+001B>: its author can do nothing more about it.
+
 Only the standard library.
 
 Sources: https://git-scm.com/docs/gitattributes#_marking_files_as_binary
@@ -57,6 +60,7 @@ IMAGE = "not in the diff: an image or a font"
 REMOVED = "not in the diff: the pull request removes it, and the default branch has it"
 UNREAD = "not in the diff, and read by nobody: of no known type, with terminal control characters among its bytes"
 WITH_NUL = "in the diff, each NUL byte written ␀"
+WITH_CONTROL = "in the diff, each terminal control character it takes out written by its number, as <U+001B>"
 AS_TEXT = "in the diff, its bytes shown as text"
 SAME_BYTES = "in the diff: its name or its mode changes, and not its bytes, which the default branch has"
 
@@ -95,10 +99,25 @@ def on_a_line(path: str) -> str:
     return path if path.isprintable() else json.dumps(path)
 
 
+def without_removed(section: bytes) -> bytes:
+    """The diff of a file with each terminal control that the pull request takes out written by its number: of the lines
+    it removes, of the old name, and of the line of the version before with which git ends the head of a hunk. A line
+    that it adds or keeps is left as it is."""
+    text = git_module.text_of(section)
+    if not controls(text):
+        return section
+    lines = [
+        line if line[:1] in ("+", " ") else "".join(f"<U+{ord(one):04X}>" if one in CONTROL else one for one in line)
+        for line in text.split("\n")
+    ]
+    return "\n".join(lines).encode("utf-8", errors="surrogateescape")
+
+
 def clean(changes: list[Any], sections: list[bytes]) -> bool:
-    """Whether no name and no line of these starts a terminal control. A name is looked at as it is: the diff shows a
-    control byte of a name as an escape of printable characters."""
-    return not any(map(controls, paths(changes))) and not any(controls(git_module.text_of(one)) for one in sections)
+    """Whether no name and no line that these leave starts a terminal control. A name is looked at as it is: the diff
+    has it as `without_removed` writes it, or as git escapes it."""
+    left = [change.path for change in changes if change.status != "D"]
+    return not any(map(controls, left)) and not any(controls(git_module.text_of(one)) for one in sections)
 
 
 def known(path: str, mode: str, content: bytes) -> bool:
@@ -122,9 +141,7 @@ def images(git: Any, changes: list[Any]) -> set[Any]:
     """Those of these files whose versions are all an image or a font."""
     contents = git.blobs(list(dict.fromkeys(blob for change in changes for _, _, blob in versions(change))))
     return {
-        change
-        for change in changes
-        if all(known(path, mode, contents[blob]) for path, mode, blob in versions(change))
+        change for change in changes if all(known(path, mode, contents[blob]) for path, mode, blob in versions(change))
     }
 
 
@@ -149,11 +166,15 @@ def compared(git: Any, base: str, head: str) -> Compared:
         text, said = None, None
         if binary:
             image = change in known_ones
-            text, said = displayed(change, image, b"" if image else git.text(base, head, change))
+            lines = b"" if image else git.text(base, head, change)
+            # One that is removed whole is named: none of its lines is given.
+            text, said = displayed(change, image, lines if change.status == "D" else without_removed(lines))
         section = section if text is None else text
-        if said is None and NUL in section:
-            said = Unusual(change.path, WITH_NUL, decisions.SHOWN)
-        found.append(section.replace(NUL, SEEN_NUL))
+        shown = without_removed(section)
+        remarks = [WITH_NUL] * (NUL in section) + [WITH_CONTROL] * (shown != section)
+        if said is None and remarks:
+            said = Unusual(change.path, "; ".join(remarks), decisions.SHOWN)
+        found.append(shown.replace(NUL, SEEN_NUL))
         unusual += [said] if said else []
     return Compared(changes, found, unusual)
 

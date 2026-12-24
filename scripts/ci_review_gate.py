@@ -76,7 +76,8 @@ def _reviews_of(pr, head, repository, api):
     if asked:
         last = max(asked, key=lambda run: run["run_started_at"])
         runs = _left_by(left_for_request(REVIEW, last["id"], last["run_attempt"]), prefix, api)
-        awaited = not runs
+        # Any run can leave an artifact of this name: only a review of this head answers the request.
+        awaited = not any(reviewed(run) == (pr["head"]["ref"], head) for run in runs.values())
     return [*{**_left_by(filed(REVIEW, pr["number"]), prefix, api), **runs}.values()], awaited
 
 

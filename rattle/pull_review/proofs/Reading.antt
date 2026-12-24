@@ -4,21 +4,22 @@ from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.pull_review.specs use
     account_name, admission, admission_cells, admission_name, admission_of, admission_section,
-    complete, complete_cells, complete_of, complete_section, display, display_cells, display_name,
-    display_of, display_section, explained, explained_cells, explained_of, explained_section,
-    input_name, leaves, leaves_cells, leaves_of, leaves_section, loss_carried, loss_carried_cells,
-    loss_carried_of, loss_carried_section, loss_name, memory_name, reading, reading_cells,
-    reading_name, reading_of, reading_section, resumable, resumable_cells, resumable_of,
-    resumable_section, resumption_name, scope, scope_cells, scope_name, scope_of, scope_section,
-    seen, seen_cells, seen_of, seen_section, standing, standing_cells, standing_name, standing_of,
-    standing_section, table, trace_name, verdict, verdict_cells, verdict_name, verdict_of,
-    verdict_section
+    attempt, attempt_cells, attempt_of, attempt_section, complete, complete_cells, complete_of,
+    complete_section, display, display_cells, display_name, display_of, display_section, explained,
+    explained_cells, explained_of, explained_section, input_name, leaves, leaves_cells, leaves_of,
+    leaves_section, loss_carried, loss_carried_cells, loss_carried_of, loss_carried_section,
+    loss_name, memory_name, reading, reading_cells, reading_name, reading_of, reading_section,
+    resumable, resumable_cells, resumable_of, resumable_section, resumption_name, scope,
+    scope_cells, scope_name, scope_of, scope_section, seen, seen_cells, seen_of, seen_section,
+    standing, standing_cells, standing_name, standing_of, standing_section, table, trace_name,
+    verdict, verdict_cells, verdict_name, verdict_of, verdict_section, weight_name
 from Rattle.pull_review.types use
-    Account, Admission, Again, Answer, Answers, Approve, Block, Bytes, Carried, Change, Complete,
-    Cut, Display, Earlier, Ended, Explained, Given, Input, Kept, Last, Left, Loss, Lost, Memory,
-    Named, Naming, NoPull, Open, Partial, Pushed, Read, Reading, Recorded, Request, Restarted,
-    Resumable, Resumption, Review, Reviewed, Scope, Settled, Showing, Shown, Silent, Since, Spent,
-    Standing, Taken, Telling, Trace, Unexplained, Unread, Unrecorded, Verdict, Whole
+    Account, Admission, Again, Answer, Answers, Approve, Attempt, Block, Bytes, Carried, Change,
+    Complete, Cut, Display, Earlier, Ended, Entire, Explained, Given, Idle, InPart, Input, Kept,
+    Last, Left, Loss, Lost, Memory, Named, Naming, NoPull, Open, Partial, Pushed, Read, Reading,
+    Recorded, Request, Restarted, Resumable, Resumption, Review, Reviewed, Scope, Settled, Showing,
+    Shown, Silent, Since, Spent, Standing, Taken, Telling, Trace, Unexplained, Unread, Unrecorded,
+    Verdict, Weight, Whole
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -78,6 +79,11 @@ loss_name_fits Settled = refl
 trace_name_fits : (it : Trace) → is_in_line (trace_name it) ≡ true
 trace_name_fits Left = refl
 trace_name_fits Kept = refl
+
+weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
+weight_name_fits Entire = refl
+weight_name_fits InPart = refl
+weight_name_fits Idle = refl
 
 admission_fits : Fits admission_section
 admission_fits =
@@ -139,6 +145,11 @@ leaves_fits =
     (refl, refl, refl, λ (cells : List Bool).
       trace_name_fits (leaves (leaves_of cells)))
 
+attempt_fits : Fits attempt_section
+attempt_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      weight_name_fits (attempt (attempt_of cells)))
+
 pub reads_admission : (it : Request)
     → read admission_section.name (admission_cells it) table
       ≡ some (admission_name (admission it))
@@ -148,7 +159,7 @@ reads_admission it =
       admission_section
       [ standing_section, scope_section, reading_section, seen_section, display_section,
         complete_section, verdict_section, explained_section, resumable_section,
-        loss_carried_section, leaves_section ]
+        loss_carried_section, leaves_section, attempt_section ]
       (admission_cells it)
       tt
       admission_fits refl
@@ -161,8 +172,7 @@ reads_standing it =
       [ admission_section ]
       standing_section
       [ scope_section, reading_section, seen_section, display_section, complete_section,
-        verdict_section, explained_section, resumable_section, loss_carried_section, leaves_section
-        ]
+        verdict_section, explained_section, resumable_section, loss_carried_section, leaves_section, attempt_section ]
       (standing_cells it)
       ((refl, admission_fits), tt)
       standing_fits refl
@@ -175,7 +185,7 @@ reads_scope it =
       [ admission_section, standing_section ]
       scope_section
       [ reading_section, seen_section, display_section, complete_section, verdict_section,
-        explained_section, resumable_section, loss_carried_section, leaves_section ]
+        explained_section, resumable_section, loss_carried_section, leaves_section, attempt_section ]
       (scope_cells it)
       ((refl, admission_fits), ((refl, standing_fits), tt))
       scope_fits refl
@@ -188,7 +198,7 @@ reads_reading it =
       [ admission_section, standing_section, scope_section ]
       reading_section
       [ seen_section, display_section, complete_section, verdict_section, explained_section,
-        resumable_section, loss_carried_section, leaves_section ]
+        resumable_section, loss_carried_section, leaves_section, attempt_section ]
       (reading_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), tt)))
       reading_fits refl
@@ -201,7 +211,7 @@ reads_seen it =
       [ admission_section, standing_section, scope_section, reading_section ]
       seen_section
       [ display_section, complete_section, verdict_section, explained_section, resumable_section,
-        loss_carried_section, leaves_section ]
+        loss_carried_section, leaves_section, attempt_section ]
       (seen_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         tt))))
@@ -215,7 +225,7 @@ reads_display it =
       [ admission_section, standing_section, scope_section, reading_section, seen_section ]
       display_section
       [ complete_section, verdict_section, explained_section, resumable_section,
-        loss_carried_section, leaves_section ]
+        loss_carried_section, leaves_section, attempt_section ]
       (display_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), tt)))))
@@ -229,8 +239,7 @@ reads_complete it =
       [ admission_section, standing_section, scope_section, reading_section, seen_section,
         display_section ]
       complete_section
-      [ verdict_section, explained_section, resumable_section, loss_carried_section, leaves_section
-        ]
+      [ verdict_section, explained_section, resumable_section, loss_carried_section, leaves_section, attempt_section ]
       (complete_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), ((refl, display_fits), tt))))))
@@ -244,7 +253,7 @@ reads_verdict it =
       [ admission_section, standing_section, scope_section, reading_section, seen_section,
         display_section, complete_section ]
       verdict_section
-      [ explained_section, resumable_section, loss_carried_section, leaves_section ]
+      [ explained_section, resumable_section, loss_carried_section, leaves_section, attempt_section ]
       (verdict_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), tt)))))))
@@ -258,7 +267,7 @@ reads_explained it =
       [ admission_section, standing_section, scope_section, reading_section, seen_section,
         display_section, complete_section, verdict_section ]
       explained_section
-      [ resumable_section, loss_carried_section, leaves_section ]
+      [ resumable_section, loss_carried_section, leaves_section, attempt_section ]
       (explained_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
@@ -273,7 +282,7 @@ reads_resumable it =
       [ admission_section, standing_section, scope_section, reading_section, seen_section,
         display_section, complete_section, verdict_section, explained_section ]
       resumable_section
-      [ loss_carried_section, leaves_section ]
+      [ loss_carried_section, leaves_section, attempt_section ]
       (resumable_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
@@ -288,7 +297,7 @@ reads_loss_carried it =
       [ admission_section, standing_section, scope_section, reading_section, seen_section,
         display_section, complete_section, verdict_section, explained_section, resumable_section ]
       loss_carried_section
-      [ leaves_section ]
+      [ leaves_section, attempt_section ]
       (loss_carried_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
@@ -304,9 +313,26 @@ reads_leaves it =
         display_section, complete_section, verdict_section, explained_section, resumable_section,
         loss_carried_section ]
       leaves_section
-      []
+      [ attempt_section ]
       (leaves_cells it)
       ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
         ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
         ((refl, explained_fits), ((refl, resumable_fits), ((refl, loss_carried_fits), tt)))))))))))
       leaves_fits refl
+
+pub reads_attempt : (it : Attempt)
+    → read attempt_section.name (attempt_cells it) table
+      ≡ some (weight_name (attempt it))
+reads_attempt it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section, verdict_section, explained_section, resumable_section,
+        loss_carried_section, leaves_section ]
+      attempt_section
+      []
+      (attempt_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
+        ((refl, explained_fits), ((refl, resumable_fits), ((refl, loss_carried_fits), ((refl,
+        leaves_fits), tt))))))))))))
+      attempt_fits refl
