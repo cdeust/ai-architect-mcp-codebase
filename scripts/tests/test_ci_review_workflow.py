@@ -253,10 +253,16 @@ class HandOverTests(ReviewCase):
             for name, output in said.items():
                 self.assertEqual(env[name], "${{ needs.input.outputs.%s }}" % output, (file, name))
 
-    def test_the_publisher_is_told_how_the_sessions_ended_the_last_time_they_were_started(self):
-        publish = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
-        env = step(publish, "Publish the review")["env"]
+    def test_the_publisher_is_told_how_the_jobs_before_it_ended_the_last_time_they_were_started(self):
+        for file, _, workflow, *_ in self.each():
+            steps = workflow["jobs"]["publish"]["steps"]
+            env = next(one["env"] for one in steps if "post" in one.get("run", ""))
+            self.assertEqual(env["INPUT"], "${{ needs.input.result }}", file)
+        review = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
+        env = step(review, "Publish the review")["env"]
         self.assertEqual((env["SESSIONS"], env["ATTEMPT"]), ("${{ needs.review.result }}", "${{ github.run_attempt }}"))
+        self.assertEqual(step(review, "Take the answers of the sessions and the earlier Blockers")["if"],
+                         "needs.input.result == 'success'")
 
     def test_the_reviews_before_are_given_to_the_one_that_answers_for_them(self):
         for file, _, workflow, *_ in self.each():
@@ -311,9 +317,10 @@ class HandOverTests(ReviewCase):
         """And a pull request that was refused, which has none."""
         when = {
             # Its result is what the next review is told: one that was cancelled has one too.
-            "claude-review.yml": "always() && needs.input.result == 'success'",
-            "claude-security-review.yml": "!cancelled() && needs.input.result == 'success' && "
-            "(needs.security-review.outputs.present == 'true' || needs.input.outputs.refused == 'true')",
+            "claude-review.yml": "always() && needs.input.result != 'skipped'",
+            "claude-security-review.yml": "!cancelled() && needs.input.result != 'skipped' && "
+            "(needs.input.result != 'success' || needs.security-review.outputs.present == 'true' "
+            "|| needs.input.outputs.refused == 'true')",
         }
         for file, _, workflow, model, *_ in self.each():
             self.assertEqual(" ".join(workflow["jobs"]["publish"]["if"].split()), when[file])

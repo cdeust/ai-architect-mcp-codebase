@@ -88,7 +88,7 @@ class ChainTests(unittest.TestCase):
         env = {
             "PARTS": told["parts"], "INPUT_COMPLETE": told["complete"], "INPUT_CUT": told["cut"],
             "INPUT_REFUSED": told["refused"],
-            "SESSIONS": "failure" if failed else "success", "ATTEMPT": "1",
+            "INPUT": "success", "SESSIONS": "failure" if failed else "success", "ATTEMPT": "1",
             "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
@@ -128,7 +128,7 @@ class ChainTests(unittest.TestCase):
         self.assertEqual({one["path"]: one["shown"] for one in result["files"]}, {"data.sql": True})
         left = {**result, "files": []}
         names = {"taken": fixture.named(41), "told": []}
-        self.assertEqual((verdict, left), ("approve", {"head": second, "complete": True, "blockers": [], **names, "files": []}))
+        self.assertEqual((verdict, left), ("approve", {"attempts": [1], "head": second, "complete": True, "blockers": [], **names, "files": []}))
         self.assertIn("- `it panics`: `the call is gone`", text)
 
         verdict, _, _ = self.review(second, self.silent, {**result, "head": first, "blockers": [self.PANICS], "taken": []})

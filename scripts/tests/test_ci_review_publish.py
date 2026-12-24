@@ -61,7 +61,7 @@ class PublishCase(unittest.TestCase):
             "PARTS": json.dumps(list(range(1, len(reviews) + 1))) if parts is None else parts,
             "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "RUN_URL": RUN,
             "RESULT": str(work / "result.json"), "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": "false",
-            "SESSIONS": "success", "ATTEMPT": "1",
+            "INPUT": "success", "SESSIONS": "success", "ATTEMPT": "1",
             "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"), **more,
         }
         posted = []
@@ -77,12 +77,12 @@ class PublishCase(unittest.TestCase):
         self.result = json.loads(kept.read_text()) if kept.exists() else None
         return "".join(posted), posted
 
-    def notice(self, named="", again=f"\nStarted again, [this run]({RUN}) gives the whole review.\n"):
-        """What is said of a review with a part that has no answer to publish."""
-        return (
-            "### Claude review\n\nThe answers that can be published do not cover the whole pull request: this review "
-            "approves nothing, and the next one reads everything again. The job summary says why.\n"
-        ) + named + again
+    def notice(self, named="", again=f"\nStarted again, [this run]({RUN}) gives the whole review.\n", about="", why=""):
+        """What is said of a review that does not have the answer of every session."""
+        return "### Claude review\n\n" + (why or (
+            f"There is no answer that can be published{about}: this review approves nothing, and the next one reads "
+            "everything again. The job summary says why.\n"
+        )) + named + again
 
 
 class WholeCommentTests(PublishCase):
@@ -159,24 +159,32 @@ class VerdictTests(PublishCase):
         text, _ = self.publish(
             earlier=[{"id": 1, **blocker()}], parts="[]",
             INPUT_REFUSED="true", INPUT_COMPLETE="false", INPUT_CUT="the pull request carries terminal control bytes",
+            SESSIONS="skipped",
         )
         self.assertEqual(self.said["verdict"], "block")
         self.assertIn("review input refused", text)
-        self.assertIsNone(self.result, "no session answered: the reviews before it are still the last ones")
+        self.assertEqual(self.result["attempts"], [1], "it speaks for no attempt but its own")
         self.assertIn("still open", text)
 
     def test_a_part_without_a_valid_answer_gives_no_verdict(self):
         for answer in (None, "", "not json", "{}", review(extra=1), review("maybe"), review(summary=""), '{"a": NaN}'):
             with self.subTest(answer=str(answer)[:30]):
                 text, _ = self.publish(review(), answer)
-                self.assertEqual((text, self.said), (self.notice(), {}))
-                self.assertIn("part 2 of 2", self.summary)
+                self.assertEqual((text, self.said), (self.notice(about=" about part 2 of 2"), {}))
+                self.assertIn("part 2 of 2: ", self.summary)
+
+    def test_every_part_without_an_answer_is_named(self):
+        text, _ = self.publish(None, review(), "not json", None)
+        self.assertEqual(text, self.notice(about=" about part 1 of 4, part 3 of 4, part 4 of 4"))
+        no = "$: not JSON (JSONDecodeError)"
+        self.assertEqual(self.summary, "The output of the review was refused: "
+                         f"`part 1 of 4: {no}; part 3 of 4: {no}; part 4 of 4: {no}`.\n")
 
     def test_a_session_run_again_without_an_answer_is_not_given_the_one_before(self):
         for last in ("", "not json", review(summary="")):
             with self.subTest(last=str(last)[:30]):
                 text, _ = self.publish(review(), [review(), last])
-                self.assertEqual((text, self.said), (self.notice(), {}))
+                self.assertEqual((text, self.said), (self.notice(about=" about part 2 of 2"), {}))
                 self.assertIn("part 2 of 2", self.summary)
         self.publish(review(), [review(), "", review()])
         self.assertEqual(self.said, {"verdict": "approve"})
@@ -188,18 +196,38 @@ class VerdictTests(PublishCase):
             with self.subTest(ended=ended):
                 text, _ = self.publish(review(), review(blockers=[found]), SESSIONS=ended, ATTEMPT="2")
                 named = "\n**Blockers that the answers name**\n\n1. `src/lib.rs:3` `found first`\n\n   `d`\n"
-                self.assertEqual((text, self.said), (self.notice(named), {}))
-                self.assertIn("a session failed the last time it was started", self.summary)
-                self.assertIsNone(self.result, "no session answered: the review of the attempt before stands")
+                why = "A session failed the last time it was started: this review approves nothing.\n"
+                self.assertEqual((text, self.said, self.summary), (self.notice(named, why=why), {}, why))
+                # What was read before was read: the next review starts from there, with what is open.
+                self.assertEqual((self.result["complete"], self.result["blockers"]), (True, [found]))
+                self.assertEqual(self.result["attempts"], [1, 2])
 
     def test_an_attempt_in_which_one_session_answered_keeps_what_it_found(self):
         found = blocker(title="found now")
         self.publish(review(), [review(), review("block", blockers=[found])], SESSIONS="failure", ATTEMPT="2")
-        self.assertEqual((self.result["complete"], self.result["blockers"], self.said), (False, [found], {}))
+        self.assertEqual((self.result["complete"], self.result["blockers"], self.said), (True, [found], {}))
 
     def test_the_last_job_run_again_alone_keeps_the_result_once_more(self):
         self.publish(review("block", blockers=[blocker()]), ATTEMPT="2")
         self.assertEqual((self.result["complete"], self.result["blockers"]), (True, [blocker()]))
+        self.assertEqual(self.result["attempts"], [1, 2])
+
+    def test_a_result_names_the_attempts_whose_answers_it_holds(self):
+        self.publish(None, [review(), None, review()], SESSIONS="failure", ATTEMPT="8")
+        self.assertEqual(self.result["attempts"], [1, 3, 8])
+        self.publish(None, None, SESSIONS="failure", ATTEMPT="2")
+        self.assertEqual(self.result["attempts"], [2], "another input was read before: its result stands")
+
+    def test_an_input_that_was_not_written_is_said_and_gives_no_verdict(self):
+        why = "What the sessions were to read could not be written: no session read anything, and there is no review.\n"
+        for ended in ("failure", "cancelled", ""):
+            with self.subTest(ended=ended):
+                text, _ = self.publish(
+                    earlier=None, files=None, before=None, INPUT=ended, SESSIONS="skipped", PARTS="", INPUT_COMPLETE="",
+                    INPUT_REFUSED="",
+                )
+                self.assertEqual((text, self.said, self.summary), (self.notice(why=why), {}, why))
+                self.assertIsNone(self.result)
 
     def test_the_last_attempt_is_the_one_of_the_highest_number(self):
         self.publish([review(), *[review("block")] * 8, review()])
@@ -224,7 +252,7 @@ class VerdictTests(PublishCase):
 
     def test_a_part_without_a_valid_answer_does_not_hide_that_the_input_was_cut(self):
         text, _ = self.publish(review(), None, INPUT_COMPLETE="false", INPUT_CUT="GitHub lists 1 file more")
-        self.assertEqual((text, self.said), (self.notice(), {"verdict": "block"}))
+        self.assertEqual((text, self.said), (self.notice(about=" about part 2 of 2"), {"verdict": "block"}))
 
     def test_parts_nobody_said_give_no_verdict(self):
         for parts in ("", "[]", "[2]", "{}", "[1, 1]"):
@@ -252,6 +280,8 @@ class VerdictTests(PublishCase):
         self.assertEqual(self.result["told"], [*LOST["told"], *LOST["lost"]], "this review said it")
         self.publish(review(), None, before=LOST)
         self.assertEqual(self.result["told"], LOST["told"], "the notice of refused answers does not say it")
+        self.publish(review(), before=LOST, SESSIONS="failure")
+        self.assertEqual(self.result["told"], LOST["told"], "nor does the one of a session that failed")
         self.publish(review(), code=3, before=LOST)
         self.assertEqual(self.result["told"], LOST["told"], "GitHub refused the comment that says it")
 
@@ -317,7 +347,7 @@ class EarlierBlockerTests(PublishCase):
                 said = "\n**Blockers that the answers name**\n"
                 for rank, title in enumerate(("found by an attempt before", "found"), 1):
                     said += f"\n{rank}. `src/lib.rs:3` `{title}`\n\n   `d`\n"
-                self.assertEqual(text, self.notice(said))
+                self.assertEqual(text, self.notice(said, about=" about part 2 of 2"))
                 titles = [one["title"] for one in self.result["blockers"]]
                 self.assertEqual(titles, ["found by an attempt before", "found", "first", "second"])
                 self.assertIs(self.result["complete"], False)
@@ -334,7 +364,8 @@ class ResultTests(PublishCase):
         self.publish(review("block", blockers=[blocker(title="new")]), earlier=[{"id": 1, "part": 1, **blocker()}])
         self.assertEqual(
             self.result,
-            {"head": HEAD, "complete": True, "blockers": [blocker(title="new"), blocker()], "taken": [], "told": [], "files": []},
+            {"attempts": [1], "head": HEAD, "complete": True, "blockers": [blocker(title="new"), blocker()], "taken": [],
+             "told": [], "files": []},
         )
 
     def test_the_next_review_is_given_what_the_writer_of_the_input_says_was_shown(self):

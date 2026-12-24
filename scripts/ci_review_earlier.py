@@ -7,7 +7,10 @@ publishes a review keeps its result, whole, as the artifact `claude-review-resul
 default branch's file, bound to this pull request by its title, so no pull request writes what is read. Each attempt of
 a run has its own, and none is written over: what a later review was given stays what it was given.
 
-  {"head": <commit>,        the commit that review read
+  {"attempts": [<number>, …],
+                            the attempts of the run whose review it is the result of: the one that wrote it, and each
+                            one before it that answered the same input, whose answers it holds
+   "head": <commit>,        the commit that review read
    "complete": <bool>,      whether the next review can start from it: the pull request was read whole, by this review
                             or by those before it, and the Blockers below are all that is open
    "blockers": [{"file", "line", "title", "description"}, …],
@@ -59,6 +62,9 @@ def rows(value: Any, fields: dict[str, type]) -> bool:
 def valid(result: Any, head: str) -> bool:
     """Whether this is the result of the review of this commit, in the shape its publisher writes."""
     if not isinstance(result, dict) or result.get("head") != head or type(result.get("complete")) is not bool:
+        return False
+    attempts = result.get("attempts")
+    if not isinstance(attempts, list) or not all(type(attempt) is int for attempt in attempts):
         return False
     if not all(rows(result.get(name), REVIEW) for name in ("taken", "told")):
         return False
