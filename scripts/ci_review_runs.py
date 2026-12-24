@@ -17,7 +17,7 @@ delivery App, since no App opens a pull request here.
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run
-https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import ci_review_decisions as decisions
 from ci_github import Unanswered, silent
@@ -79,8 +80,9 @@ DEPENDABOT = ("dependabot[bot]", "Bot")
 # source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 APP = "claude[bot]"
 SHA = re.compile(r"[0-9a-f]{40}")
-# A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
-BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
+# A branch name holds no space and no control character of ASCII, and any other one of Unicode it can hold
+# (git check-ref-format), so the two values of a title are read back without doubt.
+BOUND = re.compile(r"(?P<branch>[^\x00-\x20\x7f]+) (?P<head>[0-9a-f]{40})")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
 # source: operational bound on one `gh api` call, far above its usual second.
@@ -108,7 +110,8 @@ def gh_api(args: list[str]) -> str:
 
 
 def rows(text: str) -> list[Record]:
-    found = [json.loads(line) for line in text.splitlines() if line.strip()]
+    # A title can hold U+2028 or U+0085. jq writes them as they are, and splitlines() would end a line there.
+    found = [json.loads(line) for line in text.split("\n") if line.strip()]
     if any(not isinstance(row, dict) for row in found):
         raise RunsError("protocol")
     return found
@@ -190,16 +193,22 @@ def is_candidate(pull: Record, repo: str, head: str) -> bool:
     )
 
 
-def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The pull request that a request for a review of this commit is of, or None (`decisions.found`)."""
-    if not isinstance(head, str) or not SHA.fullmatch(head):
+def open_pulls(owner: str, branch: str) -> str:
+    """Where GitHub gives the pull requests that are open from this branch of this owner: one at most into each branch.
+    Of a commit it gives those of every branch that has it, and who may write here can make another."""
+    return f"pulls?state=open&head={owner}:{quote(branch, safe='')}&per_page={PER_PAGE}"
+
+
+def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
+    """The pull request that a request for a review of this commit of this branch is of, or None (`decisions.found`)."""
+    if not isinstance(head, str) or not SHA.fullmatch(head) or not branch:
         raise RunsError("protocol")
     jq = (
         ".[] | {number, state, draft, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
         "author: .user.login, kind: .user.type, association: .author_association, labels: [.labels[].name]}"
     )
-    text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    text = gh([f"repos/{repo}/{open_pulls(repo.partition('/')[0], branch)}", "--paginate", "--jq", jq])
     pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
     ready = any(pull.get("draft") is False for pull in pulls)
     if not decisions.found(some=bool(pulls), several=len(pulls) > 1, ready=ready):

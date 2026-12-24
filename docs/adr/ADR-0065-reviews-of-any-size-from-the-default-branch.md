@@ -32,7 +32,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    `claude-review-request.yml`, which does nothing and holds nothing. Its end starts the
    reviews through `workflow_run`, which GitHub serves from the default branch only
    ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)).
-   Nothing of the request is believed but its head commit. The rest is read from the API.
+   Nothing of the request is believed but its branch and its head commit, which GitHub gives. The
+   rest is read from the API.
 2. **Git reads the change, once, before any model.** The job `input` fetches the head and
    its merge base, and writes the diff, the files and the description as data. It reads no
    `.gitattributes` of the pull request, so none can hide a file. It compares the files of
@@ -155,7 +156,25 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    repository and Dependabot. `claude[bot]` opens one when the owner asks for it with `@claude`.
    GitHub calls it a contributor, as it calls any stranger whose commit was merged. So it is known
    by its name, which no person's account can take. Dependabot is known by its name and the type of
-   its account. The pull request of anybody else on the same commit is as if it were not there.
+   its account. The pull request of anybody else is as if it were not there.
+17. **A pull request is known by its number, and a commit says nothing of it.** Another branch can be
+   put on the head of a pull request and have one of its own, and the same branch can have a second
+   one into another base. GitHub gives a run the open pull requests of its branch and those of its
+   commit alike
+   ([`pull_requests`](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)), so
+   that list is not read.
+   - A request for a review gives its branch and its commit. The review asks for the open pull
+     requests of that branch
+     ([`head`](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)): GitHub opens no
+     second one into `main` while the first is open.
+   - A Pipeline is that of the pull request whose number GitHub writes in it, in the `ref` of the
+     workflows that it called (`refs/pull/<number>/merge`; ADR-0062, point 18). It tested the merge of
+     that one, and the merge of another is another commit. The rule is proved: `whose` and `pipeline`
+     of `rattle/tested_run` (ADR-0064).
+   - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
+     there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
+     first, then each other one that is open on the commit, each by its own Pipeline and its own
+     reviews. One that is merged already is looked at for its own runs alone.
 
 ### Decisions, each a function of named facts
 
@@ -169,7 +188,7 @@ script holds a second rule.
 | --- | --- | --- |
 | `author` | `trusted`, `its_app`, `dependabot` | `admitted`, or `stranger` |
 | `candidate`, for a pull request | `is_open`, `this_head`, `from_here`, `into_default`, `into_here`, `admitted` | whether a review can be asked for it |
-| `found` | `some`, `several`, `ready` | whether the commit has one pull request to review |
+| `found` | `some`, `several`, `ready` | whether the branch has one pull request to review |
 | `admission` | `pull_found`, `asked_again`, `merges_unread`, `budget_left`, `head_reviewed` | `review`, or why no model is called |
 | `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
 | `reading`, for a file | `before_shown`, `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
@@ -380,6 +399,15 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   given to the next review. The security review said nothing when a machine was lost before it had looked for
   the credential. And no theorem said that the one candidate of a commit is found, which a rule that always
   says no would have passed: it is proved (`one_alone_and_ready_is_found`).
+- Found by the independent review of pull request 522 of ai-architect-mcp-spec, on 24 December 2026, and
+  played here. Two open pull requests on one commit, of two branches: neither had a review, since the
+  request was known by its commit alone, and the resolver refused both. Whoever may write here could hold
+  a pull request so. The successful Pipeline of a fork on that commit held it too, when it was the newest.
+  Known by its branch and its commit, the Pipeline of a second pull request of the same branch, into a
+  branch that stood on an older `main`, would have let the first one in though its own had failed
+  (`AnotherPullRequestTests` of `test_ci_proved_together.py`). And a path, or the name of a branch or of an
+  artifact, with U+2028 in it ended the reading of GitHub's answer: Python takes that character for the end
+  of a line.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 
@@ -393,6 +421,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **R** An open Blocker is lost with its run | The result is kept before anything is posted; a result that cannot be read blocks, until a published review says so |
 | **T** The resolver merges a change of the judge | It makes the merge with `main` as it is now, and leaves a change of what judges to the owner, but for a later version of an action that GitHub confirms (ADR-0063) |
 | **S** A verdict on another diff passes for this one | The input is written for `main` alone, and the verdict names the start of its diff |
+| **S** The Pipeline of another pull request passes for that of this one | GitHub names the pull request in the run, by its number, and `rattle/tested_run` proves that no other run counts |
+| **D** Another pull request on the same commit keeps this one from its review | A review is asked for by the branch, and only of what goes into `main` |
+| **D** Another pull request on the same commit keeps this one from its merge | GitHub refuses the merge while a required check of the other one runs or has failed on the commit: this is its rule, and no setting of it. When that check succeeds, the resolver judges every pull request that has the commit. After a failure, a push to the branch gives a commit of its own |
 | **E** A name in a pull request gives the runner a command | Names are JSON, and no line end is left in what the resolver prints |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |

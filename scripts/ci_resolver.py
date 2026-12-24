@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Resolve a completed PR Pipeline to its protected merge commit.
+"""Merge the pull requests that a run which completed can let in, each on a Pipeline of its own.
 
 The PR's required merge job validates eligibility. This workflow_run merges
 synchronously after that check completes, without polling or rule bypass.
+A commit can be the head of several pull requests, and GitHub keeps the runs of
+all of them with it: which run is that of a pull request is proved in
+rattle/tested_run (ADR-0064).
 The job `resolve` of .github/workflows/pipeline-post-merge.yml runs it from the
 files of the default branch, never from those of a pull request.
 Sources:
@@ -12,40 +15,58 @@ https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
+from typing import NamedTuple
 
 from ci_decisions import decide
 from ci_git import Git
 from ci_github import SILENCE, GitHub, PostMergeError, Unanswered, full_sha, require
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
-from ci_merge_result import MergeResult, is_proved
+from ci_merge_result import MergeResult, is_proved, ran_on
 from ci_review_gate import head_now, review_approves, reviewed
 from ci_steps import PASS, Held, step
 
 
-def _validate_run(run, repository):
-    require(isinstance(run, dict), "missing workflow_run")
-    step(
+PIPELINE = ".github/workflows/pipeline.yml"
+
+
+class Woken(NamedTuple):
+    """What the run that completed asks for: the pull requests of its commit, its own first."""
+
+    head: str
+    is_own: Callable[[dict], bool]
+    by_review: bool
+
+
+def _whose(run, pr, repository):
+    """Which pull request this run of the Pipeline tested, by the tables: "this" one, "another", or "unnamed" when
+    GitHub does not say. What GitHub was asked for is read again: a filter that it dropped would let another run in."""
+    told = ran_on(run, repository)
+    answer = decide(
         "tested_run",
         "run",
         by_pull_request=run.get("event") == "pull_request",
         completed=run.get("status") == "completed",
         succeeded=run.get("conclusion") == "success",
-        of_this_repository=run.get("head_repository", {}).get("full_name") == repository,
-        of_pipeline=run.get("path") == ".github/workflows/pipeline.yml" and run.get("name") == "Pipeline",
+        of_this_repository=(run.get("head_repository") or {}).get("full_name") == repository,
+        of_pipeline=run.get("path") == PIPELINE and run.get("name") == "Pipeline",
         outside_main=run.get("head_branch") not in (None, "", "main"),
     )
-    require(type(run.get("id")) is int and run["id"] > 0, "invalid source run ID")
-    require(
-        type(run.get("run_attempt")) is int and run["run_attempt"] > 0,
-        "invalid source run attempt",
+    return decide(
+        "tested_run",
+        "whose",
+        ran_well=answer == PASS,
+        same_branch=run.get("head_branch") == pr["head"]["ref"],
+        same_head=run.get("head_sha") == pr["head"]["sha"],
+        names_one=told is not None,
+        same_number=told is not None and told[0] == pr["number"],
     )
-    full_sha(run.get("head_sha"))
 
 
 # source: the matrix of the environment and install jobs of pipeline.yml.
@@ -127,86 +148,78 @@ def _effective_jobs(rows, run):
     return list(indexed.values())
 
 
-def _pipeline_of_review(review, repository, api):
-    """The successful Pipeline run of the head to merge when a review has completed.
+def _woken_by(event, repository, api):
+    """What the run that woke the resolver asks for. It judges nothing.
 
-    The review and the Pipeline finish in either order (ADR-1127). When the
-    review ends last, its completion wakes the resolver, which then needs the
-    Pipeline run of the same head: the newest one that succeeded. Without one
-    the merge is held, and the Pipeline's own completion will wake the resolver.
-    """
-    bound, found = reviewed(review), []
-
-    def pipeline_succeeded():
-        head = full_sha(head_now(bound, repository, api))
-        path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
-        listed = api.records(f"{path}?head_sha={head}&event=pull_request&status=success", "workflow_runs")
-        # Read again: a filter the API dropped would let the run of another head in.
-        found.extend(run for run in listed if run.get("head_sha") == head and type(run.get("id")) is int)
-        return bool(found)
-
+    The review and the Pipeline of a head finish in either order, so each wakes the resolver (ADR-1127). A review names
+    its branch and its commit, and a Pipeline has the number of its pull request, by what GitHub says of it."""
+    require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository), "invalid repository")
+    require(event.get("repository", {}).get("full_name") == repository, "event repository differs")
+    source = event.get("workflow_run")
+    require(isinstance(source, dict), "missing workflow_run")
+    # A run with a title has it as its name too, so the review is not known by the name of its workflow.
+    bound = reviewed(source)
     step(
         "tested_run",
         "wake",
-        of_a_review=bound is not None,
-        completed=review.get("status") == "completed",
-        succeeded=review.get("conclusion") == "success",
-        pipeline_succeeded=pipeline_succeeded,
+        of_a_pull_request=bound is not None
+        or (source.get("event") == "pull_request" and source.get("path") == PIPELINE),
+        completed=source.get("status") == "completed",
+        succeeded=source.get("conclusion") == "success",
     )
-    return max(found, key=lambda run: run["id"])
+    if bound is not None:
+        head = full_sha(head_now(bound, repository, api))
+        return Woken(head, lambda pr: pr["head"]["ref"] == bound[0], by_review=True)
+    require(type(source.get("id")) is int and source["id"] > 0, "invalid source run ID")
+    # Nothing says that an event holds the workflows that its run called.
+    told = ran_on(api.request("GET", f"/repos/{repository}/actions/runs/{source['id']}"), repository)
+    head = full_sha(source.get("head_sha"))
+    return Woken(head, lambda pr: told is not None and pr["number"] == told[0], by_review=False)
 
 
-def _source_run(event, repository, api):
-    require(
-        re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository),
-        "invalid repository",
-    )
-    require(
-        event.get("repository", {}).get("full_name") == repository,
-        "event repository differs",
-    )
-    source = event.get("workflow_run")
-    require(isinstance(source, dict), "missing workflow_run")
-    prefix = f"/repos/{repository}"
-    # A run with a title has it as its name too, so the review is known by its event.
-    woken_by_review = source.get("event") == "workflow_run"
-    if woken_by_review:
-        source = _pipeline_of_review(source, repository, api)
-    _validate_run(source, repository)
-    run = api.request("GET", f"{prefix}/actions/runs/{source['id']}")
-    _validate_run(run, repository)
-    require(
-        run["id"] == source["id"] and run["head_sha"] == source["head_sha"],
-        "source run identity changed",
-    )
-    require(
-        run.get("run_attempt") == source.get("run_attempt"),
-        "source run has a newer attempt",
-    )
-    run["woken_by_review"] = woken_by_review
-    jobs = _effective_jobs(
-        api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"), run
-    )
-    run["all_systems"] = _validate_jobs(jobs)
-    return run
+def _pull_requests(woken, repository, api):
+    """The numbers of the pull requests that a run which completed can let in: its own, then each other one that is open
+    on the same commit.
+
+    GitHub keeps a check with the commit, whatever pull request it ran for, so one that was pending can have held them
+    all. One that is merged is there for its own run alone, which may have to test the commit of the merge.
+    source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit: those that are
+    open and those that were merged, one whose branch is deleted too."""
+    ours = [
+        pr
+        for pr in api.records(f"/repos/{repository}/commits/{woken.head}/pulls")
+        if pr["head"]["sha"] == woken.head
+        and (pr["head"].get("repo") or {}).get("full_name") == repository
+        and pr["base"]["ref"] == "main"
+    ]
+    # A branch can have one that was merged and one that is open now. sorted() keeps the order of equals.
+    own = sorted(filter(woken.is_own, ours), key=lambda pr: pr["state"] != "open")[:1]
+    numbers = [pr["number"] for pr in own + [pr for pr in ours if pr not in own and pr["state"] == "open"]]
+    require(all(type(number) is int and number > 0 for number in numbers), "invalid PR number")
+    if not numbers:
+        # A new head has a Pipeline and a review of its own, and one that is opened again has a new Pipeline.
+        raise Held(
+            "merge held: no pull request of this repository into main has this head now. It is that of a fork, it goes "
+            "into another branch, its branch moved on, or it was closed"
+        )
+    return numbers
 
 
-def _pull_request(run, repository, api):
-    prefix = f"/repos/{repository}"
-    # PR association can be empty; accept only one exact same-repository head.
-    associations = run.get("pull_requests") or []
-    if not associations:
-        associations = [
-            pr
-            for pr in api.records(f"{prefix}/commits/{run['head_sha']}/pulls")
-            if decide("tested_run", "identity", **_identity(pr, repository, run["head_sha"])) == PASS
-        ]
-    require(len(associations) == 1, "source run must identify exactly one PR")
-    number = associations[0].get("number")
-    require(type(number) is int and number > 0, "invalid PR number")
-    pr = api.request("GET", f"{prefix}/pulls/{number}")
-    _pr_identity(pr, repository, run["head_sha"])
-    return number, pr
+def _pipeline_of(pr, repository, api):
+    """The newest successful Pipeline of this pull request, and whether it tested the three systems.
+
+    Without one the merge is held, and its own completion wakes the resolver. Another pull request can have the same
+    commit: that of another branch, of a stranger, or of this branch into another base. Its Pipeline tested another
+    merge."""
+    path = f"/repos/{repository}/actions/workflows/pipeline.yml/runs"
+    listed = api.records(f"{path}?head_sha={pr['head']['sha']}&event=pull_request&status=success", "workflow_runs")
+    runs = [(run, _whose(run, pr, repository)) for run in listed]
+    whose = [word for _, word in runs]
+    step("tested_run", "pipeline", some_this="this" in whose, some_unnamed="unnamed" in whose)
+    run = max((run for run, word in runs if word == "this"), key=lambda one: one["id"])
+    require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "invalid source run attempt")
+    jobs = api.records(f"/repos/{repository}/actions/runs/{run['id']}/jobs?filter=all", "jobs")
+    return run, _validate_jobs(_effective_jobs(jobs, run))
 
 
 # source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
@@ -315,28 +328,42 @@ AFTER = {
 
 
 def resolve(event, repository: str, api: GitHub, started_again: bool):
-    run = _source_run(event, repository, api)
-    number, pr = _pull_request(run, repository, api)
+    """Merges a pull request that the run which woke this one can let in, unless something holds each of them, and says
+    who tests it. One merge, for main is another one after it: whatever else has the commit is then judged anew."""
+    woken, held = _woken_by(event, repository, api), []
+    for number in _pull_requests(woken, repository, api):
+        try:
+            return _resolve_one(number, woken, repository, api, started_again)
+        except Held as exc:
+            held.append((number, exc))
+    raise held[0][1] if len(held) == 1 else Held("; ".join(f"#{number}: {exc}" for number, exc in held))
+
+
+def _resolve_one(number, woken, repository, api, started_again):
+    path = f"/repos/{repository}/pulls/{number}"
+    pr = api.request("GET", path)
+    _pr_identity(pr, repository, woken.head)
+    run, all_systems = _pipeline_of(pr, repository, api)
     already_merged = pr.get("merged") is True
     with tempfile.TemporaryDirectory() as folder:
         merge = MergeResult(run, repository, lambda: Git(folder, repository, api.token))
         step(
             "tested_run",
             "coverage",
-            all_systems=run["all_systems"],
+            all_systems=all_systems,
             documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
         )
         if already_merged:
             sha = full_sha(pr.get("merge_commit_sha"))
         else:
             sha = _merge_open_pr(pr, merge, api, repository)
-    _confirm_pr_merge(f"/repos/{repository}/pulls/{number}", pr, sha, api)
+    _confirm_pr_merge(path, pr, sha, api)
     after = decide(
         "after_merge",
         "after",
         merged_before=already_merged,
         push_covers=lambda: _has_push_pipeline(repository, sha, api),
-        woken_by_review=run["woken_by_review"],
+        woken_by_review=woken.by_review,
         started_again=started_again,
     )
     run_tests, reason = AFTER[after]

@@ -25,7 +25,7 @@ import re
 from typing import Any, NamedTuple
 
 from ci_decisions import decide
-from ci_github import PostMergeError, Unanswered, full_sha
+from ci_github import PostMergeError, Refused, full_sha
 
 SAME = "same"
 DIFFERENT = "different"
@@ -44,6 +44,9 @@ PINNED = re.compile(
 )
 # What a line gives to run, in any other form, but for a workflow or an action of this repository itself.
 RUN = re.compile(r"\s*(?:-\s+)?[\"']?uses[\"']?\s*:\s*[\"']?(?!\./)(?P<what>[^\s\"'#]+)")
+# How GitHub says that a repository has no such tag, or that there is none of that name.
+# source: https://docs.github.com/en/rest/commits/commits#get-a-commit, "HTTP response status codes"
+NOT_THERE = (404, 422)
 # The commit that GitHub names for a request, or None and why there is none.
 Ask = Callable[[str], tuple[str | None, str]]
 
@@ -173,14 +176,17 @@ def _places(change: Change, name: str) -> list[Place]:
 
 def _asked_of(api: Any) -> Ask:
     """How a script that merges asks GitHub for a commit. Of a version that GitHub does not know the owner decides; when
-    GitHub does not answer nothing is known, and the run ends in red."""
+    GitHub does not answer, or refuses to say, nothing is known, and the run ends in red."""
 
     def ask(path: str) -> tuple[str | None, str]:
         try:
             answer = api.request("GET", f"/{path}")
+        except Refused as exc:
+            if exc.status not in NOT_THERE:
+                raise
+            return None, str(exc)
+        try:
             return full_sha(answer.get("sha") if isinstance(answer, dict) else None), ""
-        except Unanswered:
-            raise
         except PostMergeError as exc:
             return None, str(exc)
 

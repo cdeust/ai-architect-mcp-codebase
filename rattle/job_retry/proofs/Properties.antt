@@ -64,19 +64,18 @@ pub a_silent_stop_is_its_own : (it : Stop)
     → fault it ≡ OfJob
 a_silent_stop_is_its_own it stopped kept = grind_qf
 
--- One that was lost failed, and its failure is not its own.
+-- One that was lost ended badly, by a failure or cut by GitHub, and not by its own fault.
 pub a_lost_job_was_lost : (it : Job)
     → job it ≡ Lost
-    → (it.passed ≡ false) × (it.failed ≡ true) × (it.was_lost ≡ true)
+    → (it.passed ≡ false) × (cond it.failed true it.cancelled ≡ true) × (it.was_lost ≡ true)
 a_lost_job_was_lost it is = grind_qf
 
--- A session that may write began, unless it is known that its step did not, or that it did nothing.
-pub an_unknown_session_began : (it : Session)
+-- A session that may write began as soon as its step did, whatever became of it.
+pub a_session_that_was_reached_began : (it : Session)
     → it.may_write ≡ true
     → it.was_reached ≡ true
-    → it.did_nothing ≡ false
     → work it ≡ Begun
-an_unknown_session_began it writes reached unsaid = grind_qf
+a_session_that_was_reached_began it writes reached = grind_qf
 
 -- What it began is not done twice: whatever the cause, such a job starts again only if no machine ran
 -- it.
@@ -332,8 +331,38 @@ a_first_loss_waits_for_nothing it first is =
 
 -- ---- Whether somebody waits
 
-pub nobody_waits_for_a_closed_pull : (it : Run)
-    → it.of_pull_request ≡ true
-    → it.on_open_pull ≡ false
+nobody_waits_for_a_closed_subject : (it : Run)
+    → it.has_subject ≡ true
+    → it.subject_open ≡ false
     → is_awaited it ≡ false
-nobody_waits_for_a_closed_pull it is closed = grind_qf
+nobody_waits_for_a_closed_subject it is closed = grind_qf
+
+nobody_waits_for_a_replaced_run : (it : Run) → it.replaced ≡ true → is_awaited it ≡ false
+nobody_waits_for_a_replaced_run it is = grind_qf
+
+-- Nothing is started for a pull request or an issue that is closed, whatever became of the jobs.
+pub what_is_closed_starts_nothing : (ends : Ends) (it : Ended)
+    → it.run.has_subject ≡ true
+    → it.run.subject_open ≡ false
+    → does ends it ≡ Start
+    → ⊥
+what_is_closed_starts_nothing ends it is closed starts =
+    let quiet = nobody_waits_for_a_closed_subject it.run is closed in
+    absurd (false≢true (sym quiet ∙ (started_run_has_a_cause ends it starts).0))
+
+-- Nor does an older run ever cancel the one that stands for it.
+pub what_is_replaced_starts_nothing : (ends : Ends) (it : Ended)
+    → it.run.replaced ≡ true
+    → does ends it ≡ Start
+    → ⊥
+what_is_replaced_starts_nothing ends it is starts =
+    let quiet = nobody_waits_for_a_replaced_run it.run is in
+    absurd (false≢true (sym quiet ∙ (started_run_has_a_cause ends it starts).0))
+
+-- A run of this repository that is for no one of them is waited for until another stands for it.
+pub what_is_of_main_is_awaited : (it : Run)
+    → it.has_subject ≡ false
+    → it.of_this_repository ≡ true
+    → it.replaced ≡ false
+    → is_awaited it ≡ true
+what_is_of_main_is_awaited it free ours last = grind_qf

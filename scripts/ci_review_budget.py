@@ -4,10 +4,10 @@
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
 branch (ADR-0065): the request that started them is a file of the pull request, so nothing of it is believed but the
-head commit GitHub gives in the event. From that commit this script reads, by the API, the one open pull request of
-this repository whose head it is and whose author the repository trusts, or its app (ci_review_runs.py, `pull_of`),
-then the runs of the review that GitHub binds to its branch. It reads metadata only: no comment, and the content of no
-file.
+branch and the head commit GitHub gives in the event. From these this script reads, by the API, the one open pull
+request of that branch of this repository whose head it is and whose author the repository trusts, or its app
+(ci_review_runs.py, `pull_of`), then the runs of the review that GitHub binds to its branch. It reads metadata only: no
+comment, and the content of no file.
 
 A review counts when the session of every part of the pull request handed its answer over, in any attempt: runs that
 skipped the model do not count, nor do reviews of the workflow that preceded this one (ADR-1129). The run itself is not
@@ -54,10 +54,11 @@ REVIEWS = runs_module.REVIEWS
 
 
 class Asked(NamedTuple):
-    """One attempt of a run of a review, and the head it was started for."""
+    """One attempt of a run of a review, and the branch and the head it was started for."""
 
     repo: str
     file: str
+    branch: str
     head: str
     run_id: int
     attempt: int
@@ -67,7 +68,7 @@ def reason(file: str, why: str) -> str:
     """Why no model is called, for the reader of the run."""
     cap, label = REVIEWS[file]["cap"], REVIEWS[file]["label"]
     if why == decisions.NO_PULL:
-        return "no open pull request of this repository by an author it trusts has this head"
+        return "the branch has no open pull request into main, by an author this repository trusts, with this head"
     if why == decisions.UNREAD:
         return "a minor or patch update of the dependencies merges on its tests alone (ADR-0058, ADR-0063)"
     if why == decisions.REVIEWED:
@@ -160,7 +161,7 @@ def budget(gh, this: Asked) -> Record:
     """The decision for one attempt of one run, whose own jobs say nothing yet. An attempt in which a part has no answer
     is handed over as the reviews are, for what the other parts found, and spends none of the budget."""
     repo, file = this.repo, this.file
-    pull = runs_module.pull_of(gh, repo, this.head)
+    pull = runs_module.pull_of(gh, repo, this.branch, this.head)
     if pull is None:
         return decide(this, None, [], lambda: False)
     runs = [run for run in runs_module.review_runs(gh, repo, file, pull["number"]) if run["branch"] == pull["branch"]]
@@ -191,7 +192,8 @@ def main() -> int:
     file = env["REVIEW_FILE"]
     if file not in REVIEWS:
         raise SystemExit("REVIEW_FILE names no review")
-    this = Asked(env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]), int(env["RUN_ATTEMPT"]))
+    head = env["HEAD_BRANCH"], env["HEAD_SHA"]
+    this = Asked(env["GH_REPO"], file, *head, int(env["RUN_ID"]), int(env["RUN_ATTEMPT"]))
     request = int(env["REQUEST_ID"]), int(env["REQUEST_ATTEMPT"])
     result = budget(runs_module.gh_api, this)
     result |= leaves(runs_module.gh_api, this, result, request)

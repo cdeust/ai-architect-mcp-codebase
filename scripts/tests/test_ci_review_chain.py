@@ -172,7 +172,7 @@ class ChainTests(unittest.TestCase):
         budget = github.ci_review_budget
         said = budget.budget(
             github.FakeGitHub([github.pull(head=head)], [github.run(41, first)], jobs),
-            budget.Asked("o/r", github.FILE, second, 99, 1),
+            budget.Asked("o/r", github.FILE, github.BRANCH, second, 99, 1),
         )
         self.assertEqual((said["skip"], said["round"]), ("false", 1), "it spends no round")
         verdict, text, result = self.review(second, self.silent, result, reviews=said["reviews"])

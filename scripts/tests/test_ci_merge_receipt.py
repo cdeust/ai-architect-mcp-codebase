@@ -77,13 +77,52 @@ def answering(part, change):
 class WhatTheEventDoesNotSayTests(Refused):
     """The event is of the moment when the run ended. The resolver asks GitHub how things are now."""
 
-    def test_a_run_that_has_a_newer_attempt_is_refused(self):
-        self.refused("source run has a newer attempt", request=answering("/actions/runs/", {"run_attempt": 2}))
+    def test_a_run_that_was_started_again_since_is_no_success(self):
+        records = GITHUB.records
 
-    def test_a_run_that_github_gives_as_another_is_refused(self):
-        for other in ({"id": 6}, {"head_sha": "d" * 40}):
-            with self.subTest(other):
-                self.refused("source run identity changed", request=answering("/actions/runs/", other))
+        def none_that_succeeded(api, path, key=None):
+            return [] if "&status=success" in path else records(api, path, key)
+
+        self.refused("Pipeline has not succeeded on this head", held=True, records=none_that_succeeded)
+
+    def test_the_jobs_are_those_of_this_run_and_the_last_of_each_name(self):
+        records = GITHUB.records
+        for number, (change, said) in enumerate((
+            *(({"run_attempt": attempt}, "invalid job attempt") for attempt in (0, 2, None, True)),
+            *(({"id": identity}, "invalid or duplicate job identity") for identity in (0, None, True, 1)),
+            ({"run_id": 1}, "job source identity differs"),
+            ({"head_sha": "d" * 40}, "job source identity differs"),
+            ({"name": None}, "invalid job name"),
+            ({"name": "contract"}, "duplicate job name in one attempt"),
+        )):  # fmt: skip
+
+            def listed(api, path, key=None, change=change):
+                rows = records(api, path, key)
+                return [*rows[:1], {**rows[1], **change}, *rows[2:]] if path.endswith("/jobs?filter=all") else rows
+
+            with self.subTest(change):
+                self.refused(said, records=listed)
+
+    def test_a_job_that_ran_again_says_what_its_last_attempt_did(self):
+        records = GITHUB.records
+        for earlier, last in (("failure", "success"), ("success", "failure")):
+            for order in (1, -1):
+
+                def listed(api, path, key=None, ends=(earlier, last), order=order):
+                    rows = records(api, path, key)
+                    if "&status=success" in path:
+                        return [{**run, "run_attempt": 2} for run in rows]
+                    if not path.endswith("/5/jobs?filter=all"):
+                        return rows
+                    first = {**rows[0], "conclusion": ends[0]}
+                    return [*[first, {**first, "id": 99, "run_attempt": 2, "conclusion": ends[1]}][::order], *rows[1:]]
+
+                with self.subTest(last=last, order=order):
+                    if last == "failure":
+                        self.refused("requires completed contract", records=listed)
+                    else:
+                        with mock.patch.object(GITHUB, "records", listed):
+                            self.assertEqual(len(self.resolve(Commits(brings=played.brought(CODE)))[0].puts), 1)
 
     def test_a_title_that_holds_the_merge_holds_it(self):
         never = mock.Mock(side_effect=AssertionError("it was merged"))
@@ -104,7 +143,7 @@ class AfterTheMergeTests(unittest.TestCase):
 
         def listed(api, path, key=None):
             if "/workflows/pipeline.yml/runs" in path:
-                return [self.pipeline] if "event=pull_request" in path else self.pushes
+                return records(api, path, key) if "event=pull_request" in path else self.pushes
             return records(api, path, key)
 
         lists = mock.patch.object(GITHUB, "records", listed)

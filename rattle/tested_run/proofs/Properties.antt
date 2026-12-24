@@ -1,18 +1,20 @@
 -- What was tested, whatever the number of jobs. The build fails if an edit of `specs` breaks one.
 
 from Rattle.row_rules.specs use Among
-from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts, none_is_found
 from Rattle.tested_run.specs use
-    Candidate, Judged, admission, admission_of_run, coverage, covered_by, fails, finds, identity,
-    is_red, is_tested, job, matrices, passes, run, waits, wake
-from Rattle.tested_run.types use Admission, All, Identity, Job, Matrices, Run, Wake
+    Candidate, Found, Judged, admission, admission_of_run, coverage, covered_by, fails, finds, identity,
+    is_red, is_tested, is_this, is_unnamed, job, listed, matrices, passes, pipeline, run, runs_of, waits, whose
+from Rattle.tested_run.types use
+    Admission, All, Another, Identity, Job, Listed, Matrices, NoPipeline, Run, Runs, This
 from std.Bool use Bool, false, true
+from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use refl, ◌≡◌
 
 parts : (it : Candidate)
     → is_tested it ≡ true
-    → (passes (run it.tested) ≡ true) × (finds fails it.jobs ≡ false)
+    → (passes (pipeline (runs_of it.runs)) ≡ true) × (finds fails it.jobs ≡ false)
       × (passes (coverage (covered_by it)) ≡ true) × (passes (identity it.identity) ≡ true)
 parts it is = grind_qf
 
@@ -22,14 +24,103 @@ passed_run : (it : Run)
       × (it.of_this_repository ≡ true) × (it.of_pipeline ≡ true) × (it.outside_main ≡ true)
 passed_run it is = grind_qf
 
--- The run is a successful one of this repository's own pipeline.
-pub tested_by_this_pipeline : (it : Candidate)
+-- ---- Which run
+
+-- It succeeded, on the branch and the head of the pull request, and GitHub says that it ran for it.
+abbrev pub IsOfThis : Listed → Type 0
+IsOfThis it =
+    (it.ran_well ≡ true) × (it.same_branch ≡ true) × (it.same_head ≡ true) × (it.names_one ≡ true)
+    × (it.same_number ≡ true)
+
+pub this_is_all : (it : Listed) → whose it ≡ This → IsOfThis it
+this_is_all it is = grind_qf
+
+pub all_is_this : (it : Listed) → IsOfThis it → whose it ≡ This
+all_is_this it (a, b, c, d, e) = grind_qf
+
+-- One that GitHub says ran for another pull request is that one's, whatever else is the same.
+pub named_for_another : (it : Listed)
+    → it.names_one ≡ true
+    → it.same_number ≡ false
+    → whose it ≡ Another
+named_for_another it named other = grind_qf
+
+counted_is_this : (it : Found) → is_this it ≡ true → IsOfThis (listed it)
+counted_is_this it is = grind_qf
+
+another_is_not_this : (it : Found) → whose (listed it) ≡ Another → is_this it ≡ false
+another_is_not_this it is = grind_qf
+
+another_is_not_unnamed : (it : Found) → whose (listed it) ≡ Another → is_unnamed it ≡ false
+another_is_not_unnamed it is = grind_qf
+
+neither_is_another : (it : Found)
+    → is_this it ≡ false
+    → is_unnamed it ≡ false
+    → whose (listed it) ≡ Another
+neither_is_another it this unnamed = grind_qf
+
+rests_on_this : (it : Runs) → passes (pipeline it) ≡ true → it.some_this ≡ true
+rests_on_this it is = grind_qf
+
+none_is_waited_for : (it : Runs)
+    → it.some_this ≡ false
+    → it.some_unnamed ≡ false
+    → pipeline it ≡ NoPipeline
+none_is_waited_for it this unnamed = grind_qf
+
+waited_for_has_none : (it : Runs)
+    → pipeline it ≡ NoPipeline
+    → (it.some_this ≡ false) × (it.some_unnamed ≡ false)
+waited_for_has_none it is = grind_qf
+
+-- The run is a successful one of this repository's own pipeline, made for this very pull request, wherever it is in the
+-- list of those that the commit has.
+pub tested_by_its_own_pipeline : (it : Candidate)
     → is_tested it ≡ true
-    → (it.tested.succeeded ≡ true) × (it.tested.of_this_repository ≡ true)
-      × (it.tested.of_pipeline ≡ true)
-tested_by_this_pipeline it is =
-    let (_, _, succeeded, here, pipeline, _) = passed_run it.tested (parts it is).0 in
-    (succeeded, here, pipeline)
+    → (one : Found) × Among one it.runs × IsOfThis (listed one)
+      × (one.ran.succeeded ≡ true) × (one.ran.of_this_repository ≡ true) × (one.ran.of_pipeline ≡ true)
+tested_by_its_own_pipeline it is =
+    let (one, among, counts) =
+        found_is_some_row is_this it.runs (rests_on_this (runs_of it.runs) (parts it is).0) in
+    let its = counted_is_this one counts in
+    let (_, _, succeeded, here, of_it, _) = passed_run one.ran its.0 in
+    (one, among, its, succeeded, here, of_it)
+
+-- However many runs of others succeeded on its commit, a pull request waits for one of its own.
+pub the_runs_of_others_merge_nothing : (rows : List Found)
+    → ((one : Found) → Among one rows → (one.names_one ≡ true) × (one.same_number ≡ false))
+    → pipeline (runs_of rows) ≡ NoPipeline
+the_runs_of_others_merge_nothing rows others =
+    let theirs : (one : Found) → Among one rows → whose (listed one) ≡ Another =
+        λ one among. named_for_another (listed one) (others one among).0 (others one among).1 in
+    none_is_waited_for (runs_of rows)
+      (none_is_found is_this rows (λ one among. another_is_not_this one (theirs one among)))
+      (none_is_found is_unnamed rows (λ one among. another_is_not_unnamed one (theirs one among)))
+
+-- And it waits for one only when no run is its own, nor one that may be.
+pub it_waits_only_for_a_run : (rows : List Found) (one : Found)
+    → pipeline (runs_of rows) ≡ NoPipeline
+    → Among one rows
+    → whose (listed one) ≡ Another
+it_waits_only_for_a_run rows one is among =
+    let (this, unnamed) = waited_for_has_none (runs_of rows) is in
+    neither_is_another one
+      (none_counts is_this rows one this among)
+      (none_counts is_unnamed rows one unnamed among)
+
+waiting_has_none : (it : Runs) → waits (pipeline it) ≡ true → it.some_this ≡ false
+waiting_has_none it is = grind_qf
+
+-- Whatever makes it wait, no run of its own is there.
+pub its_own_run_ends_the_wait : (rows : List Found) (one : Found)
+    → waits (pipeline (runs_of rows)) ≡ true
+    → Among one rows
+    → is_this one ≡ false
+its_own_run_ends_the_wait rows one is among =
+    none_counts is_this rows one (waiting_has_none (runs_of rows) is) among
+
+-- ---- What it ran
 
 not_failed : (it : Job)
     → fails it ≡ false
@@ -79,12 +170,7 @@ tested_is_the_head it is = same it.identity (parts it is).3
 
 -- ---- Waiting, and what is wrong
 
--- A run waits only for one that is still to come: that of the pipeline, or that of a newer head.
-pub wake_waits_for_the_pipeline : (it : Wake)
-    → waits (wake it) ≡ true
-    → (it.of_a_review ≡ true) × (it.succeeded ≡ true) × (it.pipeline_succeeded ≡ false)
-wake_waits_for_the_pipeline it is = grind_qf
-
+-- A pull request whose head is a newer one waits for the run of that one.
 pub new_head_waits : (it : Identity)
     → waits (identity it) ≡ true
     → (it.from_here ≡ true) × (it.to_here ≡ true) × (it.to_main ≡ true) × (it.same_head ≡ false)

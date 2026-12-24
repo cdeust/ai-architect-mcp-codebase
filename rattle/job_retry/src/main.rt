@@ -115,7 +115,7 @@ pub fn fault(it: Stop) -> Fault
     if theirs { Fault::Theirs } else { Fault::OfJob }
 }
 
-/// Whether a job did, or may have done, what a second attempt would do again.
+/// Whether a job may have done what a second attempt would do again.
 #[derive(Clone, Copy)]
 pub enum Work {
     Untouched,
@@ -128,17 +128,16 @@ pub struct Session {
     /// The job has one, which may write in the repository as it sees fit. What another job writes is
     /// the same at each attempt, and it looks for what is there already.
     may_write: bool,
-    /// The step of the session began.
+    /// The step of the session began, or nobody says that it did not. That it used no tool would not
+    /// tell that it did nothing: the action writes to the request before the session does.
     was_reached: bool,
-    /// The job wrote that the session used no tool.
-    did_nothing: bool,
 }
 
 #[total]
 pub fn work(it: Session) -> Work
     ensures { result ≡ specs.work it }
 {
-    if it.may_write && it.was_reached && !it.did_nothing { Work::Begun } else { Work::Untouched }
+    if it.may_write && it.was_reached { Work::Begun } else { Work::Untouched }
 }
 
 /// What GitHub says of a job of the last attempt.
@@ -171,10 +170,10 @@ pub fn job(it: Job) -> Kind
     if it.cancelled && it.has_no_runner && it.has_no_step && it.no_machine {
         return Kind::Queued;
     }
-    if !it.failed {
+    if !it.failed && !it.cancelled {
         return Kind::Broken;
     }
-    if it.only_waited {
+    if it.failed && it.only_waited {
         return Kind::Waited;
     }
     if it.work_begun {
@@ -183,7 +182,7 @@ pub fn job(it: Job) -> Kind
     if it.was_lost {
         return Kind::Lost;
     }
-    if it.says_unreached { Kind::Unanswered } else { Kind::Broken }
+    if it.failed && it.says_unreached { Kind::Unanswered } else { Kind::Broken }
 }
 
 /// What is known of the jobs of a run.
@@ -223,7 +222,7 @@ pub struct Moment {
     has_cause: bool,
     /// Its cause is `Silence` or `Outage`: it waits as long as it lasted.
     waits: bool,
-    /// A pull request is open on the head it speaks of, or it speaks of none.
+    /// Its interest is `Awaited`.
     awaited: bool,
     wait_over: bool,
     /// GitHub will not run it again at the moment it would start.
@@ -263,20 +262,24 @@ pub fn request(it: Failed) -> Request
 /// Whose run it is.
 #[derive(Clone, Copy)]
 pub struct Run {
-    /// It is of a pull request, or a review of one.
-    of_pull_request: bool,
-    /// A pull request that is open has the commit it speaks of as its head.
-    on_open_pull: bool,
+    /// It is for a pull request or for an issue: a run of its head, a review of it, a session it asks
+    /// for.
+    has_subject: bool,
     /// Its commit is in this repository, not in a fork.
     of_this_repository: bool,
+    /// A newer run stands for it: the workflow lets the last of two cancel the other. Started again it
+    /// would be the last.
+    replaced: bool,
+    /// That pull request, with that commit as its head, or that issue is open.
+    subject_open: bool,
 }
 
 #[total]
 pub fn run(it: Run) -> Interest
     ensures { result ≡ specs.run it }
 {
-    let waits = if it.of_pull_request { it.on_open_pull } else { it.of_this_repository };
-    if waits { Interest::Awaited } else { Interest::Unwanted }
+    let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
+    if waits && !it.replaced { Interest::Awaited } else { Interest::Unwanted }
 }
 
 /// What an answer of GitHub that is not the one asked for says.

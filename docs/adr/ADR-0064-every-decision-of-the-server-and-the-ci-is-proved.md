@@ -46,7 +46,9 @@ by the script that the table names, and a test fails when one is asked by none.
 | Program, section | Facts | Answers | Taken in | Input |
 | --- | --- | --- | --- | --- |
 | `tested_run` `run` | by_pull_request, completed, succeeded, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_not_successful`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_resolver.py` | the run, as GitHub gives it |
-| `wake` | of_a_review, completed, succeeded, pipeline_succeeded | `pass`, `refuse_not_successful`, `hold_no_pipeline` | `ci_resolver.py` | the run that woke the resolver |
+| `wake` | of_a_pull_request, completed, succeeded | `pass`, `refuse_not_successful` | `ci_resolver.py` | the run that woke the resolver |
+| `whose` | ran_well, same_branch, same_head, names_one, same_number | `this`, `unnamed`, `another` | `ci_resolver.py` | the workflows that a run called, as GitHub keeps them |
+| `pipeline` | some_this, some_unnamed | `pass`, `hold_says_none`, `hold_no_pipeline` | `ci_resolver.py` | the runs that GitHub lists for the commit |
 | `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_resolver.py` | the names of the jobs |
 | `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_resolver.py` | the list of required jobs |
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
@@ -100,10 +102,10 @@ by the script that the table names, and a test fails when one is asked by none.
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
 | `job_retry` `fault` | has_failed_step, of_this_repository, first_asked, service_silent, machine_lost | `theirs`, `own` | `ci_job_retry.py` | the steps of the job, its annotations and the workflow files |
-| `work` | may_write, was_reached, did_nothing | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job, its steps and its annotations |
+| `work` | may_write, was_reached | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job and its steps |
 | `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken` | `ci_job_retry.py` | the annotations of the job |
 | `cause` | of_main, ran_again, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | what each job of the last attempt came to |
-| `run` | of_pull_request, on_open_pull, of_this_repository | `awaited`, `unwanted` | `ci_job_retry.py` | the head of a pull request, and the one that a review names |
+| `run` | has_subject, of_this_repository, replaced, subject_open | `awaited`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
 | `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed | `start`, `wait`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
 | `reply` | blames_request, asks_to_wait | `said`, `silent` | `ci_github.py` | the status and the message of an answer of GitHub |
@@ -111,7 +113,9 @@ by the script that the table names, and a test fails when one is asked by none.
 What is proved of them, for any number of runs, jobs, comments, threads, files, artifacts and tests:
 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
-  job is there once and succeeded. Each thread that a person of the repository opened is resolved, and nobody else can hold
+  job is there once and succeeded. That run was made for this very pull request, which GitHub names in it by its number:
+  however many runs of others succeeded on the commit, it waits for one of its own (`tested_by_its_own_pipeline`,
+  `the_runs_of_others_merge_nothing`), and never while there is one (`its_own_run_ends_the_wait`). Each thread that a person of the repository opened is resolved, and nobody else can hold
   a merge by opening one. What merges without a low risk was approved by the reviews. A missing part never merges. What a
   merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is
   enough, and neither of them waits (ADR-0062, point 16).
@@ -148,9 +152,10 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   recorded it.
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
-  over and GitHub still runs it. A failure whose first step judged the change is always that of the change, whatever is
-  written on the job, and so is one of a step that asked, unless it is written that no service answered. A job whose
-  session may have begun to write starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
+  over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
+  stands for, whatever became of its jobs. A failure whose first step judged the change is always that of the change, whatever is
+  written on the job, and so is one of a step that asked, unless it is written that no service answered. A session that may
+  write began as soon as its step did, whatever became of it, and its job then starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
   blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
   A first loss waits for nothing; another one, and a job without an answer, wait until the run is twice as old as when it

@@ -116,8 +116,8 @@ def binary(data: bytes) -> bool:
 def gh_api(args: list[str]) -> bytes:
     try:
         done = subprocess.run(["gh", "api", *args], capture_output=True, timeout=GH_TIMEOUT_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
-        raise Failed("gh", -1) from None
+    except (OSError, subprocess.TimeoutExpired) as failed:
+        raise Failed("gh", -1, answered=isinstance(failed, OSError)) from None
     if done.returncode != 0:
         raise Failed("gh", done.returncode, answered=not silent(done.stderr.decode("utf-8", errors="replace")))
     return done.stdout
@@ -157,7 +157,8 @@ def listed_files(gh: Gh, repo: str, pr: int) -> list[dict]:
             ".[] | {filename, previous_filename}",
         ]
     ).decode()
-    files = [json.loads(line) for line in text.splitlines() if line.strip()]
+    # A path can hold U+2028. jq writes it as it is, and splitlines() would end a line there.
+    files = [json.loads(line) for line in text.split("\n") if line.strip()]
     if any(not isinstance(file, dict) or not isinstance(file.get("filename"), str) for file in files):
         raise SystemExit("the files of the pull request do not have the documented shape")
     return files

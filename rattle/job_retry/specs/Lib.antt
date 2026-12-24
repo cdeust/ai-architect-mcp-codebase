@@ -23,12 +23,12 @@ fault it =
       (cond it.machine_lost Theirs OfJob)
 
 abbrev pub work : Session → Work
-work it =
-    cond it.may_write (cond it.was_reached (cond it.did_nothing Untouched Begun) Untouched)
-      Untouched
+work it = cond it.may_write (cond it.was_reached Begun Untouched) Untouched
 
 abbrev pub job : Job → Kind
-job it = cond it.passed Done (cond ran_nowhere Queued (cond it.failed by_word Broken)) where
+job it =
+    cond it.passed Done
+      (cond ran_nowhere Queued (cond it.failed by_word (cond it.cancelled by_machine Broken))) where
   ran_nowhere : Bool
   ran_nowhere =
       cond it.cancelled (cond it.has_no_runner (cond it.has_no_step it.no_machine false) false)
@@ -38,6 +38,8 @@ job it = cond it.passed Done (cond ran_nowhere Queued (cond it.failed by_word Br
       cond it.only_waited Waited
         (cond it.work_begun Broken
           (cond it.was_lost Lost (cond it.says_unreached Unanswered Broken)))
+  by_machine : Kind
+  by_machine = cond it.work_begun Broken (cond it.was_lost Lost Broken)
 
 abbrev pub cause : Stopped → Cause
 cause it =
@@ -57,9 +59,9 @@ abbrev pub request : Failed → Request
 request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
 
 abbrev pub run : Run → Interest
-run it = cond waits Awaited Unwanted where
+run it = cond it.replaced Unwanted (cond waits Awaited Unwanted) where
   waits : Bool
-  waits = cond it.of_pull_request it.on_open_pull it.of_this_repository
+  waits = cond it.has_subject it.subject_open it.of_this_repository
 
 -- What an answer of GitHub that is not the one asked for says of what was asked.
 abbrev pub reply : Reply → Word
@@ -241,13 +243,12 @@ fault_section = record {
 }
 
 abbrev pub work_cells : Session → List Bool
-work_cells it = [ it.may_write, it.was_reached, it.did_nothing ]
+work_cells it = [ it.may_write, it.was_reached ]
 
 abbrev pub work_of : (cells : List Bool) → Session
 work_of cells = record {
   may_write = get_or cells 0 false;
   was_reached = get_or cells 1 false;
-  did_nothing = get_or cells 2 false;
 }
 
 abbrev pub work_answer : (cells : List Bool) → List ℕ
@@ -256,8 +257,8 @@ work_answer cells = work_name (work (work_of cells))
 abbrev pub work_section : Section
 work_section = record {
   name = ascii "work\t";
-  title = ascii "may_write\twas_reached\tdid_nothing\tanswer";
-  columns = 3;
+  title = ascii "may_write\twas_reached\tanswer";
+  columns = 2;
   answer = work_answer;
 }
 
@@ -316,13 +317,14 @@ cause_section = record {
 }
 
 abbrev pub run_cells : Run → List Bool
-run_cells it = [ it.of_pull_request, it.on_open_pull, it.of_this_repository ]
+run_cells it = [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open ]
 
 abbrev pub run_of : (cells : List Bool) → Run
 run_of cells = record {
-  of_pull_request = get_or cells 0 false;
-  on_open_pull = get_or cells 1 false;
-  of_this_repository = get_or cells 2 false;
+  has_subject = get_or cells 0 false;
+  of_this_repository = get_or cells 1 false;
+  replaced = get_or cells 2 false;
+  subject_open = get_or cells 3 false;
 }
 
 abbrev pub run_answer : (cells : List Bool) → List ℕ
@@ -331,8 +333,8 @@ run_answer cells = interest_name (run (run_of cells))
 abbrev pub run_section : Section
 run_section = record {
   name = ascii "run\t";
-  title = ascii "of_pull_request\ton_open_pull\tof_this_repository\tanswer";
-  columns = 3;
+  title = ascii "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer";
+  columns = 4;
   answer = run_answer;
 }
 

@@ -146,8 +146,8 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    reviews, its threads and `main` as they are then. It refuses only a run of the Pipeline that has
-    a newer attempt. It cannot tell a merge of its own earlier attempt from one of another run, so
+    Pipeline, its reviews, its threads and `main` as they are then: a Pipeline that was started again
+    since counts once it has succeeded. It cannot tell a merge of its own earlier attempt from one of another run, so
     it tests the merge commit again unless a run of `main` does: a commit can be tested twice, and
     none goes untested because the run that merged it stopped before the tests. In architect-os a
     merge job that is started again merges nothing, by design, and only a new run of its resolver does.
@@ -188,7 +188,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     run that tested it. GitHub tells the two apart: a call with `./` has the commit of the run in
     `path` and `refs/pull/<number>/merge` in `ref`, a call of a digest has no `ref`, and a call of a
     branch has its name in `path`. So every call of the run has to be of the first kind, and of one
-    commit. Otherwise the merge waits and the notice gives the cause.
+    commit. Otherwise the merge waits and the notice gives the cause. The number says for which pull
+    request the run was made, so this one word gives the pull request and the commit together (ADR-0065,
+    point 17).
 19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files

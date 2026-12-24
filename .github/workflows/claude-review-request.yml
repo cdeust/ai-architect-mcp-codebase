@@ -3,12 +3,14 @@ name: Claude review request
 # The one file of the Claude reviews that GitHub takes from the pull request (ADR-0065). It asks for nothing and
 # holds nothing: no permission, no secret, no checkout, a job that only ends. Its completion starts claude-review.yml
 # and claude-security-review.yml on `workflow_run`, which GitHub serves from the default branch with the default
-# branch's files; they believe one thing of this run, the head commit GitHub gives in the event, and read the pull
-# request again by the API. A pull request that changes this file changes when its reviews are asked for, never what
-# they read nor the rules they run under; one that removes it gets no review, and no merge.
+# branch's files; they believe two things of this run, the head branch and the head commit that GitHub gives in the
+# event, and read the pull request again by the API. A pull request that changes this file changes when its reviews are
+# asked for, never what they read nor the rules they run under; one that removes it gets no review, and no merge.
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 on:
   pull_request:
+    # A review is of what goes into the default branch. The same branch can have another pull request, into another one.
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}

@@ -4,9 +4,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -116,6 +120,81 @@ class PinTests(unittest.TestCase):
 
     def test_a_release_restores_no_cache(self):
         self.assertNotIn("actions/cache", (ROOT / ".github/workflows/release.yml").read_text())
+
+
+# The releases of a repository. A draft has no tag in git, so a second one of the same name can be made.
+# source: https://github.com/cli/cli, pkg/cmd/release/create/create.go: a release with files is made as a draft, gets
+# them, and is published.
+RELEASES = """import json, os, re, subprocess, sys
+place, args = os.environ["PLACE"], sys.argv[1:]
+kept = json.loads(open(place).read())
+cut = False
+if args[:3] == ["api", "--method", "DELETE"]:
+    kept = [one for one in kept if args[3] != f"repos/owner/server/releases/{one['id']}"]
+elif args[0] == "api":
+    assert args[1:3] == ["repos/owner/server/releases?per_page=100", "--paginate"], args
+    done = subprocess.run(["jq", "-r", args[args.index("--jq") + 1]], input=json.dumps(kept), text=True)
+    sys.exit(done.returncode)
+else:
+    assert args[:2] == ["release", "create"], args
+    tag, files = args[2], [one for one in args[3:] if one.startswith("release/")]
+    if any(one["tag_name"] == tag and not one["draft"] for one in kept):
+        sys.exit("a release with the same tag name already exists: " + tag)
+    cut = os.environ["CUT"] == "1"
+    kept.append({"id": 100 + len(kept), "tag_name": tag, "draft": cut, "files": files[:1] if cut else files})
+open(place, "w").write(json.dumps(kept))
+sys.exit("the machine is lost" if cut else 0)
+"""
+
+
+@unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+class PublicationTests(unittest.TestCase):
+    """The job that publishes, started again after it was cut (scripts/ci_job_retry.py)."""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        workflow = yaml.safe_load((ROOT / ".github/workflows/rattle-toolchain.yml").read_text())
+        [self.step] = [
+            step for job in workflow["jobs"].values() for step in job["steps"] if step.get("name") == "Publish the prerelease"
+        ]
+        (self.folder / "release").mkdir()
+        for name in ("SHA256SUMS", "rattle"):
+            (self.folder / "release" / name).write_text("x\n")
+        gh = self.folder / "gh"
+        gh.write_text(f"#!{sys.executable}\n{RELEASES}")
+        gh.chmod(0o755)
+
+    def publish(self, *before, cut=False):
+        place = self.folder / "kept.json"
+        if before:
+            place.write_text(json.dumps(before))
+        env = {
+            "PATH": f"{self.folder}:{os.environ['PATH']}", "PLACE": str(place), "CUT": str(int(cut)), "GH_TOKEN": "t",
+            "GITHUB_REPOSITORY": "owner/server", "GITHUB_SHA": COMMIT, "GITHUB_RUN_ID": "1", "TAG": "rattle-aaa",
+            "GITHUB_STEP_SUMMARY": str(self.folder / "summary"),
+        }  # fmt: skip
+        # How GitHub starts a step of bash.
+        # source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+        command = ["bash", "-e", "-c", self.step["run"]]
+        done = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, text=True)
+        return done.returncode, json.loads(place.read_text())
+
+    def test_a_publication_that_was_cut_leaves_one_release_once_it_runs_again(self):
+        others = (
+            {"id": 1, "tag_name": "rattle-bbb", "draft": True},
+            {"id": 2, "tag_name": "v1.0.0", "draft": False},
+        )
+        code, kept = self.publish(*others, cut=True)
+        self.assertEqual((code, [one["draft"] for one in kept]), (1, [True, False, True]))
+        code, kept = self.publish()
+        self.assertEqual((code, kept[:2]), (0, list(others)))
+        [made] = kept[2:]
+        self.assertEqual((made["tag_name"], made["draft"]), ("rattle-aaa", False))
+        self.assertEqual(made["files"], ["release/SHA256SUMS", "release/rattle"])
+
+    def test_a_release_that_is_public_is_not_touched(self):
+        public = {"id": 1, "tag_name": "rattle-aaa", "draft": False}
+        self.assertEqual(self.publish(public), (1, [public]))
 
 
 if __name__ == "__main__":

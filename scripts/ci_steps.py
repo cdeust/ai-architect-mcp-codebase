@@ -20,16 +20,15 @@ NEW_HEAD = (
 )
 # `{about}` is what the caller names: a job, the threads that are open, files, or why there was no answer.
 WORDS = {
-    ("tested_run", "run"): {
-        "refuse_other_event": "source event is not pull_request",
-        "refuse_not_successful": "source Pipeline did not complete successfully",
-        "refuse_other_repository": "source head repository differs",
-        "refuse_other_workflow": "source workflow differs",
-        "refuse_other_branch": "source must be a PR branch outside main",
-    },
     ("tested_run", "wake"): {
-        "refuse_not_successful": "source review did not complete successfully",
+        "refuse_not_successful": "source run is no Pipeline of a pull request, and no review of one, that completed "
+        "successfully",
+    },
+    ("tested_run", "pipeline"): {
         "hold_no_pipeline": "merge held: Pipeline has not succeeded on this head",
+        "hold_says_none": "merge held: GitHub does not say which pull request the Pipeline of this head tested, "
+        "since that Pipeline called a workflow that is not of its own commit, or none. "
+        "Push to the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
     },
     ("tested_run", "job"): {
         "refuse_not_once": "source merge gate requires exactly one {about} job",

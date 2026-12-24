@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_input_fixture as fixture  # noqa: E402
+from ci_github import SILENCE  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
@@ -96,10 +97,13 @@ class StepTests(unittest.TestCase):
         self.assertEqual((code, said), (1, {}))
         self.assertEqual(printed, "::error title=Claude review input::CI_REVIEW_GH_FAILED: gh exited 1\n")
         gh = fixture.FakeGh(self.origin, self.base, self.head)
-        code, said, printed, _ = self.step(gh, GITHUB_SERVER_URL=f"file://{self.tmp}/nowhere")
-        self.assertEqual((code, said), (1, {}))
-        self.assertRegex(printed, r"^::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited \d+\n"
-                         r"::notice title=No answer::GITHUB\n$")
+        # The first is not there, whatever the wait. Nothing listens on the port of the second.
+        for server, silence in ((f"file://{self.tmp}/nowhere", ""), ("http://127.0.0.1:9", SILENCE + "\n")):
+            with self.subTest(server):
+                code, said, printed, _ = self.step(gh, GITHUB_SERVER_URL=server)
+                self.assertEqual((code, said), (1, {}))
+                failed = "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited 128\n"
+                self.assertEqual(printed, failed + silence)
 
     def test_the_output_file_must_sit_inside_the_runner_temp(self):
         with self.assertRaisesRegex(SystemExit, "outside RUNNER_TEMP"):

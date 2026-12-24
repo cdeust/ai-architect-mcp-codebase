@@ -48,6 +48,8 @@ SILENT = (
     "gh: Moved (HTTP 399)",
     "GraphQL: API rate limit already exceeded for user ID 7.",
     "GraphQL: Something went wrong while executing your query on 2026-12-24T10:00:00Z.",
+    "GraphQL: was submitted too quickly (addComment)",
+    "gh: Required status check \"merge\" is expected. (HTTP 405)",
     "HTTP 429: too many requests, asked for HTTP 404 (https://api.github.com/graphql)\nHTTP 504",
     "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
     "",
@@ -87,18 +89,23 @@ class WhatTheApiSays(unittest.TestCase):
         with mock.patch.object(github, "urlopen", side_effect=answer), self.assertRaises(github.PostMergeError) as it:
             github.GitHub("t").request("GET", "/x")
         self.assertEqual(str(it.exception), f"GitHub GET /x: HTTP {status}")
+        if type(it.exception) is github.Refused:
+            self.assertEqual(it.exception.status, status)
         return type(it.exception)
 
     def test_a_refusal_is_an_answer_and_a_limit_is_none(self):
         no_right, limit = b"Resource not accessible by integration", b"API rate limit exceeded for installation ID 7."
         moved = b"Base branch was modified. Review and try the merge again."
         for status, message, raised in (
-            (401, b"Bad credentials", github.PostMergeError),
-            (403, no_right, github.PostMergeError),
-            (404, b"Not Found", github.PostMergeError),
-            (405, b"Pull Request is not mergeable", github.PostMergeError),
+            (401, b"Bad credentials", github.Refused),
+            (403, no_right, github.Refused),
+            (404, b"Not Found", github.Refused),
+            (405, b"Pull Request is not mergeable", github.Refused),
             (403, limit, github.Unanswered),
             (405, moved, github.Unanswered),
+            (405, b"Required status check 'merge' is expected.", github.Unanswered),
+            (403, b"You have exceeded a secondary rate limit.", github.Unanswered),
+            (403, b"was submitted too quickly", github.Unanswered),
             (429, b"", github.Unanswered),
             (502, b"Server Error", github.Unanswered),
         ):
@@ -107,7 +114,7 @@ class WhatTheApiSays(unittest.TestCase):
 
     def test_a_body_that_is_not_read_says_nothing(self):
         for body in (b"", b"<html>rate limit</html>", b'["rate limit"]', b"{}", b'"rate limit"', b"\xff"):
-            for status, raised in ((403, github.PostMergeError), (502, github.Unanswered)):
+            for status, raised in ((403, github.Refused), (502, github.Unanswered)):
                 with self.subTest(body, status=status):
                     self.assertIs(self.asked(status, body), raised)
 
@@ -131,7 +138,7 @@ class AProgramOfTheReviews(unittest.TestCase):
         (self.folder / "output").write_text("")
         given = {"PATH": self.gh_that_says(message), "RUNNER_TEMP": str(self.folder), "GH_TOKEN": "t"}
         given |= {"GITHUB_OUTPUT": str(self.folder / "output"), "GITHUB_REPOSITORY": "o/r", "GH_REPO": "o/r"}
-        given |= {"HEAD_SHA": "a" * 40, "GITHUB_SERVER_URL": "https://github.com", "PR": "7"} | env
+        given |= {"HEAD_BRANCH": "feat/x", "HEAD_SHA": "a" * 40, "GITHUB_SERVER_URL": "https://github.com", "PR": "7"} | env
         command = [sys.executable, "-I", str(ROOT / "scripts/ci_start.py"), f"scripts/{program[0]}", *program[1:]]
         done = subprocess.run(command, cwd=self.folder, env=given, capture_output=True, text=True)
         return done.returncode, [line for line in done.stdout.splitlines() if line == github.SILENCE]
@@ -200,7 +207,7 @@ if kept["posts"] == kept["lost"]:
 
     def test_the_comment_whose_answer_was_lost_is_not_posted_again(self):
         self.place.write_text(json.dumps({"there": [], "asked": [], "posts": 0, "lost": 2}))
-        bodies = ("Part 1 of 3.\n\none é\n", "Part 2 of 3.\n\ntwo\n", "Part 3 of 3.\n\nthree\n")
+        bodies = tuple(f"## Of this head\n\nPart {part} of 3.\n\nWhat é it says.\u2028\n" for part in (1, 2, 3))
         code, kept = self.post("1", *bodies)
         self.assertEqual((code, len(kept["there"]), kept["asked"]), (3, 2, []))
         code, kept = self.post("2", *bodies)
@@ -221,7 +228,9 @@ class TheResolver(unittest.TestCase):
 
         for raised, said in (
             (github.Unanswered("GitHub GET /x: HTTP 502"), github.SILENCE + "\n"),
-            (ci_git.GitFailed("git fetch exited 128"), github.SILENCE + "\n"),
+            (ci_git.GitUnanswered("git fetch exited 128"), github.SILENCE + "\n"),
+            (ci_git.GitFailed("git fetch exited 128"), ""),
+            (github.Refused("GitHub GET /x: HTTP 404", 404), ""),
             (github.PostMergeError("source run must identify exactly one PR"), ""),
             (ValueError("not JSON"), ""),
         ):

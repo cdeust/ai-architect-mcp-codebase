@@ -4,7 +4,8 @@ name: PR Review
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the managed settings, the scripts and the publisher all come from that one commit, on a
 # re-run too. The request that starts it (claude-review-request.yml) is a file of the pull request, so nothing of it
-# is believed but the head commit of the event; the job `budget` reads the pull request again by the API.
+# is believed but the head branch and the head commit of the event; the job `budget` reads the pull request again by
+# the API.
 # The title of a run binds it to what it reviews: scripts/ci_review_runs.py and the resolver of
 # pipeline-post-merge.yml read it. A run with a title has that title as its `name` too, so nothing may look for the
 # name of this workflow in a run.
@@ -64,6 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVIEW_FILE: claude-review.yml
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}

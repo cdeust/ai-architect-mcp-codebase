@@ -75,22 +75,32 @@ class ReviewThreadTests(unittest.TestCase):
         ci_merge_policy._no_open_thread(7, REPO, api)
 
     def test_an_answer_without_threads_does_not_merge(self):
-        for answer in ({"errors": [{"message": "x"}]}, {"data": None}, {"data": {"repository": None}}):
+        refusal = {"errors": [{"message": "Resource not accessible by integration"}]}
+        limit = {"errors": [{"message": "API rate limit already exceeded for user ID 7."}], "data": None}
+        lost = {"errors": [{"message": "Something went wrong while executing your query on 2026-12-24."}]}
+        for answer, silent in (
+            (refusal, False), (limit, True), (lost, True), ({"data": None}, True), ({"data": {"repository": None}}, True),
+        ):  # fmt: skip
             with self.subTest(answer=answer):
                 api = FakeApi()
                 api.request = lambda *_, answer=answer: answer
-                # The resolver says that GitHub was silent, and asks again later.
-                self.assertIsInstance(self.held(api, "GitHub returned no review threads"), Unanswered)
+                # The resolver says when GitHub was silent, and asks again later. A refusal waits for a person.
+                error = self.held(api, "GitHub returned no review threads")
+                self.assertEqual(isinstance(error, Unanswered), silent)
 
     def test_an_answer_that_lacks_a_part_of_the_threads_does_not_merge(self):
         api = FakeApi([thread(resolved=True)])
         whole = api.request("POST", "/graphql", {"variables": {"after": None}})
-        for errors, holds in (([{"message": "x"}], True), ([], False), (None, False)):
+        limit = {"message": "API rate limit already exceeded for user ID 7."}
+        for errors, holds, silent in (
+            ([{"message": "x"}], True, False), ([{}], True, False), ([{"message": "x"}, limit], True, True),
+            ([], False, None), (None, False, None),
+        ):  # fmt: skip
             with self.subTest(errors=errors):
                 api.request = lambda *_, errors=errors: {**whole, "errors": errors}
                 if holds:
-                    error = self.held(api, "GitHub returned a part of the review threads")
-                    self.assertIsInstance(error, Unanswered)
+                    error = self.held(api, "GitHub returned a part of review threads")
+                    self.assertEqual(isinstance(error, Unanswered), silent)
                 else:
                     ci_merge_policy._no_open_thread(7, REPO, api)
 

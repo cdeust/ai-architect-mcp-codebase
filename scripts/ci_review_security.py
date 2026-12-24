@@ -44,18 +44,19 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / ".github/claude-security-review/findings.schema.json"
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
 COMMENT_MAX = 65_536
+TITLE = "### Claude security review\n\n"
 HEADER = (
-    "### Claude security review\n\nAdvisory: these findings block no merge "
+    f"{TITLE}Advisory: these findings block no merge "
     '(docs/agent-guidance.md, "CI contract for agents and routines").\n'
 )
 REFUSED = (
-    "### Claude security review\n\nThe review returned an output that failed validation; "
+    f"{TITLE}The review returned an output that failed validation; "
     "nothing of it is published. The job summary says why.\n"
 )
 # Every session failed, or was skipped, or the input could not be written: the job `publish` still runs, with nothing
 # to validate.
 NO_ANSWER = (
-    "### Claude security review\n\nNo answer of the review reached this job, "
+    f"{TITLE}No answer of the review reached this job, "
     "so this pull request has no security review.\n"
 )
 FAILED = (
@@ -64,7 +65,7 @@ FAILED = (
 # The comment of a pull request the writer of the input refused (terminal control characters): no model ran and
 # nothing of the pull request is quoted.
 REFUSED_INPUT = (
-    "### Claude security review\n\nreview input refused: the pull request carries terminal control bytes; "
+    f"{TITLE}review input refused: the pull request carries terminal control bytes; "
     "strip them; no review was made.\n"
 )
 NOTHING = "\nNo security finding passed the filter.\n"
@@ -276,14 +277,17 @@ def pieces(line: str, room: int) -> Iterator[str]:
 
 def comments(text: str, last: str = "", each: str = "") -> list[str]:
     """The text in as many comments as GitHub needs, cut between two lines. `last` ends the last one, unbroken, and
-    `each` ends every one. More than one says its place among them."""
-    room = COMMENT_MAX - len(each) - len(place(len(text), len(text)))
+    `each` ends every one. Each begins with the title of the text, and says its place when there are several."""
+    title, gap, body = text.partition("\n\n")
+    title += gap
+    room = COMMENT_MAX - len(title) - len(each) - len(place(len(text), len(text)))
     held = [""]
-    for line in [*(piece for line in re.findall(r".*\n|.+$", text) for piece in pieces(line, room)), last]:
+    for line in [*(piece for line in re.findall(r".*\n|.+$", body) for piece in pieces(line, room)), last]:
         if len(held[-1]) + len(line) > room:
             held.append("")
         held[-1] += line
-    return [(place(rank, len(held)) if len(held) > 1 else "") + part + each for rank, part in enumerate(held, start=1)]
+    places = [place(rank, len(held)) if len(held) > 1 else "" for rank in range(1, len(held) + 1)]
+    return [title + where + part + each for where, part in zip(places, held)]
 
 
 def place(rank: int, count: int) -> str:
@@ -357,16 +361,11 @@ def summary(line: str) -> None:
 
 
 def post(*bodies: str) -> int:
-    """Posts each comment, in order. The first one GitHub does not take ends it.
-
-    A job that got no answer starts again (scripts/ci_job_retry.py), and what it posted before stays, the comment whose
-    answer was lost too. So an attempt after the first posts only what is not there. The text of a comment names its
-    run: none of another run is the same."""
+    """Posts each comment, in order. The first one GitHub does not take ends it. An attempt after the first goes on
+    where the one before stopped."""
     try:
-        there = posted() if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1" else set()
-        for body in bodies:
-            if body.strip() not in there:
-                post_one(body)
+        for body in bodies[taken(bodies) :]:
+            post_one(body)
     except NotTaken as refused:
         summary(f"The findings could not be posted ({refused}).")
         return 3
@@ -377,11 +376,27 @@ class NotTaken(Exception):
     """GitHub refused a call, or did not answer it."""
 
 
-def posted() -> set[str]:
-    """The comments of this workflow's author on the pull request."""
+def taken(bodies: tuple[str, ...]) -> int:
+    """How many of these comments, from the first one, are the last of this review on the pull request.
+
+    A job that got no answer starts again (scripts/ci_job_retry.py), and what it posted before stays, the comment whose
+    answer was lost too. One that is there and is not the last word of the review is posted again: another attempt said
+    something else after it. A text names its run, so that of another one is never the same."""
+    if os.environ.get("GITHUB_RUN_ATTEMPT", "1") == "1":
+        return 0
+    wanted, title = [body.strip() for body in bodies], bodies[0].partition("\n")[0]
+    there = [one for one in posted() if one.partition("\n")[0] == title]
+    return max(count for count in range(len(wanted) + 1) if there[len(there) - count :] == wanted[:count])
+
+
+def posted() -> list[str]:
+    """The comments of this workflow's author on the pull request, the oldest first.
+    source: https://docs.github.com/en/rest/issues/comments#list-issue-comments, "ordered by ascending ID" """
     listing = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{os.environ['PR']}/comments?per_page=100"
     mine = '.[] | select(.user.login == "github-actions[bot]") | .body | tojson'
-    return {json.loads(line).strip() for line in gh("api", listing, "--paginate", "--jq", mine).splitlines()}
+    # A text can hold U+2028. jq writes it as it is, and splitlines() would end a line there.
+    said = gh("api", listing, "--paginate", "--jq", mine).split("\n")
+    return [json.loads(line).strip() for line in said if line]
 
 
 def post_one(body: str) -> None:
@@ -433,11 +448,12 @@ def main(*arguments: str) -> int:
         if not os.environ.get("PR", "").isdigit():
             summary("The findings were not posted: PR is not a number.")
             return 2
+        run_url = os.environ.get("RUN_URL", "")
+        link = f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""
         # Only the writer's own word, `true`, says that no model ran.
         if os.environ.get("INPUT_REFUSED") == "true":
             summary("review input refused: the pull request carries terminal control bytes")
-            return post(REFUSED_INPUT)
-        run_url = os.environ.get("RUN_URL", "")
+            return post(REFUSED_INPUT + link)
         try:
             if os.environ.get("INPUT") != "success":
                 raise NoAnswer()
@@ -445,10 +461,10 @@ def main(*arguments: str) -> int:
             text = render(found, run_url, missing_of(unread, os.environ))
         except NoAnswer:
             summary("No answer of the review reached this job.")
-            return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))
+            return post(NO_ANSWER + link)
         except Refused as error:
             summary(f"The review was not published: `{error}`.")
-            return post(REFUSED)
+            return post(REFUSED + link)
         return post(*comments(text))
     sys.stderr.write("usage: ci_review_security.py render | post\n")
     return 2

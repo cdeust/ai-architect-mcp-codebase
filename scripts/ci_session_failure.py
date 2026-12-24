@@ -2,10 +2,9 @@
 """Say, in one fixed word, why the Claude session of a job failed.
 
 The trace of the action can hold prompts and tool output, and the log of a public repository is public. It is read here,
-on the runner, and three facts alone reach the log: a category, the HTTP status of the refused request, and whether the
-session used no tool. Every job that runs a session ends with this one program, and scripts/ci_job_retry.py reads the
-category: it runs the job again when the model was what failed (ADR-0061). It reads the last fact too: a session that
-may write in the repository is not run again once it used a tool, because it could do its work twice.
+on the runner, and two facts alone reach the log: a category, and the HTTP status of the refused request. Every job that
+runs a session ends with this one program, and scripts/ci_job_retry.py reads the category: it runs the job again when
+the model was what failed (ADR-0061).
 
 Taken from cdeust/architect-os .github/claude/failure.py. Only the standard library, and no module beside it: a job
 whose session writes in its checkout keeps this text from before the session (claude.yml).
@@ -92,26 +91,6 @@ def classify(messages: Any) -> tuple[str, int | None]:
     return "UNCLASSIFIED", status
 
 
-def used_no_tool(messages: Any) -> bool:
-    """Whether the trace shows a session that used no tool. One without the result that ends it, or that this program
-    cannot read, does not."""
-    if not isinstance(messages, list) or not all(isinstance(message, dict) for message in messages):
-        return False
-    if all(message.get("type") != "result" for message in messages):
-        return False
-    for message in messages:
-        if message.get("type") != "assistant":
-            continue
-        answer = message.get("message")
-        blocks = answer.get("content") if isinstance(answer, dict) else None
-        # A tool of the session, or one of the API's own: `tool_use`, `server_tool_use`, `mcp_tool_use`.
-        if not isinstance(blocks, list) or any(
-            not isinstance(block, dict) or str(block.get("type")).endswith("tool_use") for block in blocks
-        ):
-            return False
-    return True
-
-
 def main() -> None:
     try:
         trace = Path(os.environ["RUNNER_TEMP"]) / "claude-execution-output.json"
@@ -122,8 +101,6 @@ def main() -> None:
     print(f"::notice title=Claude session failure::{category}")
     if status is not None:
         print(f"::notice title=Claude session status::{status}")
-    if used_no_tool(messages):
-        print("::notice title=Claude session work::NONE")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,8 @@ name: Claude security review
 # .github/claude-security-review/).
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the review files and the scripts all come from that one commit. Nothing of the request
-# (claude-review-request.yml, a file of the pull request) is believed but the head commit of the event.
+# (claude-review-request.yml, a file of the pull request) is believed but the head branch and the head commit of the
+# event.
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Claude security review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
@@ -60,6 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVIEW_FILE: claude-security-review.yml
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}

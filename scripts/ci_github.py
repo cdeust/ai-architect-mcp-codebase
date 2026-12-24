@@ -1,4 +1,5 @@
-"""The GitHub REST client of the scripts that decide a merge (ci_resolver.py, ci_merge_policy.py).
+"""The GitHub REST client of the scripts that decide a merge (ci_resolver.py, ci_merge_policy.py), and the words by
+which every script tells a refusal from a silence.
 
 Standard library only: the jobs that run them install nothing. A script here never prints a header or the body of
 a refused answer.
@@ -9,6 +10,7 @@ from __future__ import annotations
 from http.client import HTTPException
 import json
 import re
+from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -21,6 +23,14 @@ CALL_SECONDS = 60
 
 class PostMergeError(Exception):
     """The event cannot authorize a protected merge or a tested commit."""
+
+
+class Refused(PostMergeError):
+    """GitHub answered no, with this status."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class Unanswered(PostMergeError):
@@ -36,28 +46,66 @@ SILENCE = "::notice title=No answer::GITHUB"
 # source: RFC 9110, sections 15.5 ("the client seems to have erred") and 15.5.9; RFC 6585, section 4
 BLAMES = range(400, 500)
 LATER = (408, 429)
-# What GitHub writes when it refuses for now: past a limit it answers 403 as well as 429, and 405 to a merge when main
-# moved under it.
+# What GitHub writes when it refuses for now: past a limit it answers 403 as well as 429, or says that comments come too
+# quickly, and it answers 405 to a merge when main moved under it, or when a check that main requires has not ended.
 # source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit;
-# https://docs.trunk.io/merge-queue/reference/github-api-failures
-FOR_NOW = re.compile(r"rate limit|rate_limit|Base branch was modified", re.IGNORECASE)
-# `gh` ends its message with the status of the answer, as in "gh: Not Found (HTTP 404)", and has none without an answer.
+# https://docs.trunk.io/merge-queue/reference/github-api-failures; https://github.com/renovatebot/renovate,
+# lib/modules/platform/github/index.ts, `Required status check ".+" is expected`
+FOR_NOW = re.compile(
+    r"rate limit|rate_limit|submitted too quickly|Base branch was modified|Required status check .* is expected",
+    re.IGNORECASE,
+)
+# `gh` ends its message with the status of the answer, as in "gh: Not Found (HTTP 404)". Before a message of GitHub that
+# it gives without a status it writes one of these two words, and none before a failure of the network.
+# source: https://github.com/cli/cli, pkg/cmd/api/api.go, parseErrorResponse; https://github.com/cli/go-gh,
+# pkg/api/errors.go, GraphQLError
 STATUS = re.compile(r"\bHTTP (\d{3})\b")
-# GraphQL answers its errors with the status 200, and `gh` writes them so. This one is a failure of GitHub.
-# source: https://github.com/cli/go-gh, pkg/api/errors.go, GraphQLError; https://github.com/octokit/plugin-retry.js,
-# src/wrap-request.ts
-GRAPHQL = "GraphQL: "
+SAID = re.compile(r"^gh: |\bGraphQL: ", re.MULTILINE)
+# The error of GraphQL that is a failure of GitHub.
+# source: https://github.com/octokit/plugin-retry.js, src/wrap-request.ts
 BROKE = "Something went wrong while executing your query"
+# What a tool that asked a service for something writes when none answered it, and not when it was refused: the network
+# failed, the status is 5xx or 429, or the tool gave up after its last attempt. The image of an action has one message
+# for both, so one that is not there is asked for again too, until GitHub's own end.
+# source: the annotations of the seven jobs that were lost so from 24 November to 24 December 2026, 138688353540 of this
+# repository, 138678334331 and 155583601185 of cdeust/ai-architect-mcp-spec, 149208933733, 155416347138 and 155424470322
+# of cdeust/architect-os, and the machine of ci_job_retry.py. The rest is what the tools wrote when they were run on
+# 24 December 2026 against a server that failed so: git 2.43 with curl 8.5, and actions/checkout, download-artifact,
+# upload-artifact and attest at the commits that the workflows name; https://github.com/curl/curl, lib/vtls/gtls.c;
+# https://nodejs.org/api/errors.html#common-system-errors; https://github.com/actions/runner,
+# src/Runner.Worker/ActionManager.cs; ourostack/desk#688 and UOR-Foundation/prismpm#500 for the store of the artifacts.
+NO_SERVICE = re.compile(
+    r"Failed to connect|Could(?:n't connect| not resolve host)|Connection (?:reset|refused|died)|timed out"
+    # The server went silent past the limit that ci_git.py sets, and actions/checkout.
+    r"|Operation too slow"
+    r"|Request timeout|early EOF|hung up unexpectedly|Empty reply from server|was not closed cleanly"
+    r"|SSL_ERROR_SYSCALL|GnuTLS recv error|gnutls_handshake\(\) failed|Failure when receiving data from the peer"
+    r"|\b(?:ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE)\b"
+    r"|(?:returned error|response|status|request|HTTP):? \(?(?:429|5\d\d)\b"
+    # One attempt is that of an archive that is not there.
+    r"|after (?:[2-9]|\d{2,}) (?:attempts|retries)"
+    r"|Upload progress stalled|The server is busy|Ingress is over the account limit"
+    r"|Operation could not be completed within the specified time"
+    # Alone, or with the status of the service that signs: it writes a refusal so too, "- (400) Bad Request".
+    r"|error (?:retrieving identity token|creating (?:signing certificate|tlog entry|timestamp))"
+    r"(?=\s*(?:\n|$| - \((?:429|5\d\d)\)))"
+    r"|Docker pull failed|Failed to resolve action download info|Can't use 'tar -xzf' extract archive file"
+)
 
 
-def is_silent(status: int | None, message: str, of_graphql: bool = False) -> bool:
+def no_service(text: str) -> bool:
+    """Whether this text of a tool says that no service answered it."""
+    return NO_SERVICE.search(text) is not None
+
+
+def is_silent(status: int | None, message: str, said: bool = False) -> bool:
     """Whether an answer other than the one asked for says nothing of what was asked. Of a refusal, a wait changes
-    nothing: the credential is wrong, the permission is missing, the thing is not there. The message decides nothing
-    but that, and no caller prints it."""
+    nothing: the credential is wrong, the permission is missing, the thing is not there. `said`: GitHub gave the message
+    without a status. The message decides nothing but that, and no caller prints it."""
     word = decide(
         "job_retry",
         "reply",
-        blames_request=status in BLAMES if status is not None else of_graphql and BROKE not in message,
+        blames_request=status in BLAMES if status is not None else said and BROKE not in message,
         asks_to_wait=status in LATER or FOR_NOW.search(message) is not None,
     )
     return word == "silent"
@@ -66,7 +114,20 @@ def is_silent(status: int | None, message: str, of_graphql: bool = False) -> boo
 def silent(message: str) -> bool:
     """Whether a call of `gh` that failed with this message had no answer about what it asked for."""
     statuses = STATUS.findall(message)
-    return is_silent(int(statuses[-1]) if statuses else None, message, GRAPHQL in message)
+    return is_silent(int(statuses[-1]) if statuses else None, message, SAID.search(message) is not None)
+
+
+def data_of(answer: Any, what: str) -> Any:
+    """The data of an answer of GraphQL. It gives its errors with the status 200, and can give a part of the data beside
+    them: what is missing could be what was looked for, so nothing is read of such an answer. One without data and
+    without an error says nothing.
+    source: https://spec.graphql.org/October2021/#sec-Errors, "partial data" """
+    errors, data = answer.get("errors"), answer.get("data")
+    if data and not errors:
+        return data
+    messages = [str(error.get("message")) for error in errors or ()]
+    kind = Unanswered if any(is_silent(None, one, said=True) for one in messages or [BROKE]) else PostMergeError
+    raise kind(f"GitHub returned {'a part of' if data else 'no'} {what}")
 
 
 def told(refused: HTTPError) -> str:
@@ -99,8 +160,8 @@ class GitHub:
                 return json.load(response)
         except HTTPError as exc:
             # Never print headers or the untrusted response body.
-            kind = Unanswered if is_silent(exc.code, told(exc)) else PostMergeError
-            raise kind(f"GitHub {method} {path}: HTTP {exc.code}") from exc
+            said = f"GitHub {method} {path}: HTTP {exc.code}"
+            raise (Unanswered(said) if is_silent(exc.code, told(exc)) else Refused(said, exc.code)) from exc
         except (OSError, HTTPException, ValueError) as exc:
             raise Unanswered(f"GitHub {method} {path}: unreadable response") from exc
 

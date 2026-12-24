@@ -4,9 +4,10 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.tested_run.types use
-    Admission, All, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
-    Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce, NotSuccessful,
-    OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, Step, Systems, Unlike, Wake
+    Admission, All, Another, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
+    Listed, Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce, NotSuccessful,
+    OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, Runs, SaysNone, Step, Systems, This,
+    Unlike, Unnamed, Wake, Whose
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -25,9 +26,18 @@ run it =
 
 abbrev pub wake : Wake → Step
 wake it =
-    cond it.of_a_review
-      (cond it.completed (cond it.succeeded (cond it.pipeline_succeeded Pass NoPipeline) NotSuccessful) NotSuccessful)
-      NotSuccessful
+    cond it.of_a_pull_request (cond it.completed (cond it.succeeded Pass NotSuccessful) NotSuccessful) NotSuccessful
+
+abbrev pub whose : Listed → Whose
+whose it =
+    cond it.ran_well
+      (cond it.same_branch
+        (cond it.same_head (cond it.names_one (cond it.same_number This Another) Unnamed) Another)
+        Another)
+      Another
+
+abbrev pub pipeline : Runs → Step
+pipeline it = cond it.some_this Pass (cond it.some_unnamed SaysNone NoPipeline)
 
 abbrev pub matrices : Matrices → Systems
 matrices it =
@@ -68,6 +78,7 @@ passes it = elim it [
   | NotOnce ↦ false
   | NotCovered ↦ false
   | NoPipeline ↦ false
+  | SaysNone ↦ false
   | HeadAdvanced ↦ false
   | NotGreen ↦ false
   | NothingTested ↦ false
@@ -87,6 +98,7 @@ waits it = elim it [
   | NotOnce ↦ false
   | NotCovered ↦ false
   | NoPipeline ↦ true
+  | SaysNone ↦ true
   | HeadAdvanced ↦ true
   | NotGreen ↦ false
   | NothingTested ↦ false
@@ -111,8 +123,35 @@ both a b = cond a b false
 abbrev pub fails : Job → Bool
 fails it = cond (passes (job it)) false true
 
+-- A run of the head, and which pull request GitHub names in it.
+pub record Found : Type 0 where
+  pub ran : Run
+  pub same_branch : Bool
+  pub same_head : Bool
+  pub names_one : Bool
+  pub same_number : Bool
+
+abbrev pub listed : Found → Listed
+listed it = record {
+  ran_well = passes (run it.ran);
+  same_branch = it.same_branch;
+  same_head = it.same_head;
+  names_one = it.names_one;
+  same_number = it.same_number;
+}
+
+abbrev pub is_this : Found → Bool
+is_this it = elim (whose (listed it)) [ Another ↦ false | Unnamed ↦ false | This ↦ true ]
+
+abbrev pub is_unnamed : Found → Bool
+is_unnamed it = elim (whose (listed it)) [ Another ↦ false | Unnamed ↦ true | This ↦ false ]
+
+abbrev pub runs_of : List Found → Runs
+runs_of rows = record { some_this = finds is_this rows; some_unnamed = finds is_unnamed rows; }
+
 pub record Candidate : Type 0 where
-  pub tested : Run
+  -- Those that GitHub lists for the head.
+  pub runs : List Found
   pub systems : Matrices
   -- Those that the merge requires.
   pub jobs : List Job
@@ -126,7 +165,7 @@ covered_by it =
 -- The resolver asks these one after the other, and ends at the first that does not pass.
 abbrev pub is_tested : Candidate → Bool
 is_tested it =
-    both (passes (run it.tested))
+    both (passes (pipeline (runs_of it.runs)))
       (both (is_exact (matrices it.systems))
         (both (cond (finds fails it.jobs) false true)
           (both (passes (coverage (covered_by it))) (passes (identity it.identity)))))
@@ -162,11 +201,17 @@ step_name OtherBranch = ascii "refuse_other_branch"
 step_name NotOnce = ascii "refuse_not_once"
 step_name NotCovered = ascii "refuse_not_covered"
 step_name NoPipeline = ascii "hold_no_pipeline"
+step_name SaysNone = ascii "hold_says_none"
 step_name HeadAdvanced = ascii "hold_head_advanced"
 step_name NotGreen = ascii "refuse_not_green"
 step_name NothingTested = ascii "refuse_nothing_tested"
 step_name NothingProved = ascii "refuse_nothing_proved"
 step_name OtherCommit = ascii "refuse_other_commit"
+
+abbrev pub whose_name : Whose → List ℕ
+whose_name Another = ascii "another"
+whose_name Unnamed = ascii "unnamed"
+whose_name This = ascii "this"
 
 abbrev pub systems_name : Systems → List ℕ
 systems_name All = ascii "all"
@@ -202,14 +247,13 @@ run_section = record {
 }
 
 abbrev pub wake_cells : Wake → List Bool
-wake_cells it = [ it.of_a_review, it.completed, it.succeeded, it.pipeline_succeeded ]
+wake_cells it = [ it.of_a_pull_request, it.completed, it.succeeded ]
 
 abbrev pub wake_of : (cells : List Bool) → Wake
 wake_of cells = record {
-  of_a_review = get_or cells 0 false;
+  of_a_pull_request = get_or cells 0 false;
   completed = get_or cells 1 false;
   succeeded = get_or cells 2 false;
-  pipeline_succeeded = get_or cells 3 false;
 }
 
 abbrev pub wake_answer : (cells : List Bool) → List ℕ
@@ -218,9 +262,52 @@ wake_answer cells = step_name (wake (wake_of cells))
 abbrev pub wake_section : Section
 wake_section = record {
   name = ascii "wake\t";
-  title = ascii "of_a_review\tcompleted\tsucceeded\tpipeline_succeeded\tanswer";
-  columns = 4;
+  title = ascii "of_a_pull_request\tcompleted\tsucceeded\tanswer";
+  columns = 3;
   answer = wake_answer;
+}
+
+abbrev pub whose_cells : Listed → List Bool
+whose_cells it = [ it.ran_well, it.same_branch, it.same_head, it.names_one, it.same_number ]
+
+abbrev pub whose_of : (cells : List Bool) → Listed
+whose_of cells = record {
+  ran_well = get_or cells 0 false;
+  same_branch = get_or cells 1 false;
+  same_head = get_or cells 2 false;
+  names_one = get_or cells 3 false;
+  same_number = get_or cells 4 false;
+}
+
+abbrev pub whose_answer : (cells : List Bool) → List ℕ
+whose_answer cells = whose_name (whose (whose_of cells))
+
+abbrev pub whose_section : Section
+whose_section = record {
+  name = ascii "whose\t";
+  title = ascii "ran_well\tsame_branch\tsame_head\tnames_one\tsame_number\tanswer";
+  columns = 5;
+  answer = whose_answer;
+}
+
+abbrev pub pipeline_cells : Runs → List Bool
+pipeline_cells it = [ it.some_this, it.some_unnamed ]
+
+abbrev pub pipeline_of : (cells : List Bool) → Runs
+pipeline_of cells = record {
+  some_this = get_or cells 0 false;
+  some_unnamed = get_or cells 1 false;
+}
+
+abbrev pub pipeline_answer : (cells : List Bool) → List ℕ
+pipeline_answer cells = step_name (pipeline (pipeline_of cells))
+
+abbrev pub pipeline_section : Section
+pipeline_section = record {
+  name = ascii "pipeline\t";
+  title = ascii "some_this\tsome_unnamed\tanswer";
+  columns = 2;
+  answer = pipeline_answer;
 }
 
 abbrev pub matrices_cells : Matrices → List Bool
@@ -333,5 +420,5 @@ admission_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ run_section, wake_section, matrices_section, job_section, coverage_section, identity_section,
-        admission_section ]
+      [ run_section, wake_section, whose_section, pipeline_section, matrices_section, job_section,
+        coverage_section, identity_section, admission_section ]

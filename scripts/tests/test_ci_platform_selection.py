@@ -190,18 +190,20 @@ class ResolverTests(unittest.TestCase):
     def resolve(self, all_systems, documentation):
         """resolve() with its GitHub reads replaced; merged records a merge."""
         merged = []
-        source = {"head_sha": "a" * 40, "all_systems": all_systems, "woken_by_review": False}
+        source = {"head_sha": "a" * 40}
         tested = mock.patch.object(ci_resolver.MergeResult, "was_tested", return_value=[])
         reads = mock.patch.multiple(
             ci_resolver,
-            _source_run=lambda *_: source,
-            _pull_request=lambda *_: (7, self.pr),
+            _woken_by=lambda *_: ci_resolver.Woken(source["head_sha"], lambda _: True, False),
+            _pull_requests=lambda *_: [7],
+            _pr_identity=lambda *_: None,
+            _pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
             _merge_open_pr=lambda *_: merged.append(True) or "b" * 40,
             _confirm_pr_merge=lambda *_: None,
         )
         with reads, tested:
-            return ci_resolver.resolve({}, REPO, None, False), merged
+            return ci_resolver.resolve({}, REPO, mock.Mock(request=lambda *_: self.pr), False), merged
 
     def test_a_reduced_matrix_merges_only_a_documentation_only_pull_request(self):
         result, merged = self.resolve(all_systems=False, documentation=True)

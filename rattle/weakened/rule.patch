@@ -138,7 +138,7 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -211,3 +211,3 @@
+@@ -210,3 +210,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
@@ -249,12 +249,22 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
+@@ -86,3 +86,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -225,3 +225,3 @@ pub fn admission(it: Admission) -> Step
+@@ -142,3 +142,3 @@
+     }
+-    if it.same_number { Whose::This } else { Whose::Another }
++    if it.same_number { Whose::This } else { Whose::This }
+ }
+@@ -161,3 +161,3 @@
+     }
+-    if it.some_unnamed { Step::SaysNone } else { Step::NoPipeline }
++    if it.some_unnamed { Step::Pass } else { Step::NoPipeline }
+ }
+@@ -281,3 +281,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

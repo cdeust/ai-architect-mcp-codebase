@@ -48,7 +48,7 @@ pub struct WorkTable;
 impl Decision for WorkTable {
     ghost name = { specs.work_section.name };
     ghost title = { specs.work_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 2 };
     ghost answer = { specs.work_answer };
 
     #[total]
@@ -58,12 +58,12 @@ impl Decision for WorkTable {
 
     #[total]
     fn title() -> &'static str {
-        "may_write\twas_reached\tdid_nothing\tanswer"
+        "may_write\twas_reached\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        2
     }
 
     #[total]
@@ -71,7 +71,6 @@ impl Decision for WorkTable {
         work_name(work(Session {
             may_write: cells[0],
             was_reached: cells[1],
-            did_nothing: cells[2],
         }))
     }
 }
@@ -156,7 +155,7 @@ pub struct RunTable;
 impl Decision for RunTable {
     ghost name = { specs.run_section.name };
     ghost title = { specs.run_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.run_answer };
 
     #[total]
@@ -166,20 +165,21 @@ impl Decision for RunTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_pull_request\ton_open_pull\tof_this_repository\tanswer"
+        "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         interest_name(run(Run {
-            of_pull_request: cells[0],
-            on_open_pull: cells[1],
-            of_this_repository: cells[2],
+            has_subject: cells[0],
+            of_this_repository: cells[1],
+            replaced: cells[2],
+            subject_open: cells[3],
         }))
     }
 }

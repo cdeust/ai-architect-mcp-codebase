@@ -31,15 +31,11 @@ fault	1	1	1	0	0	own
 fault	1	1	1	0	1	own
 fault	1	1	1	1	0	theirs
 fault	1	1	1	1	1	theirs
-work	may_write	was_reached	did_nothing	answer
-work	0	0	0	untouched
-work	0	0	1	untouched
-work	0	1	0	untouched
-work	0	1	1	untouched
-work	1	0	0	untouched
-work	1	0	1	untouched
-work	1	1	0	begun
-work	1	1	1	untouched
+work	may_write	was_reached	answer
+work	0	0	untouched
+work	0	1	untouched
+work	1	0	untouched
+work	1	1	begun
 job	passed	failed	only_waited	cancelled	has_no_runner	has_no_step	no_machine	was_lost	says_unreached	work_begun	answer
 job	0	0	0	0	0	0	0	0	0	0	broken
 job	0	0	0	0	0	0	0	0	0	1	broken
@@ -109,57 +105,57 @@ job	0	0	0	1	0	0	0	0	0	0	broken
 job	0	0	0	1	0	0	0	0	0	1	broken
 job	0	0	0	1	0	0	0	0	1	0	broken
 job	0	0	0	1	0	0	0	0	1	1	broken
-job	0	0	0	1	0	0	0	1	0	0	broken
+job	0	0	0	1	0	0	0	1	0	0	lost
 job	0	0	0	1	0	0	0	1	0	1	broken
-job	0	0	0	1	0	0	0	1	1	0	broken
+job	0	0	0	1	0	0	0	1	1	0	lost
 job	0	0	0	1	0	0	0	1	1	1	broken
 job	0	0	0	1	0	0	1	0	0	0	broken
 job	0	0	0	1	0	0	1	0	0	1	broken
 job	0	0	0	1	0	0	1	0	1	0	broken
 job	0	0	0	1	0	0	1	0	1	1	broken
-job	0	0	0	1	0	0	1	1	0	0	broken
+job	0	0	0	1	0	0	1	1	0	0	lost
 job	0	0	0	1	0	0	1	1	0	1	broken
-job	0	0	0	1	0	0	1	1	1	0	broken
+job	0	0	0	1	0	0	1	1	1	0	lost
 job	0	0	0	1	0	0	1	1	1	1	broken
 job	0	0	0	1	0	1	0	0	0	0	broken
 job	0	0	0	1	0	1	0	0	0	1	broken
 job	0	0	0	1	0	1	0	0	1	0	broken
 job	0	0	0	1	0	1	0	0	1	1	broken
-job	0	0	0	1	0	1	0	1	0	0	broken
+job	0	0	0	1	0	1	0	1	0	0	lost
 job	0	0	0	1	0	1	0	1	0	1	broken
-job	0	0	0	1	0	1	0	1	1	0	broken
+job	0	0	0	1	0	1	0	1	1	0	lost
 job	0	0	0	1	0	1	0	1	1	1	broken
 job	0	0	0	1	0	1	1	0	0	0	broken
 job	0	0	0	1	0	1	1	0	0	1	broken
 job	0	0	0	1	0	1	1	0	1	0	broken
 job	0	0	0	1	0	1	1	0	1	1	broken
-job	0	0	0	1	0	1	1	1	0	0	broken
+job	0	0	0	1	0	1	1	1	0	0	lost
 job	0	0	0	1	0	1	1	1	0	1	broken
-job	0	0	0	1	0	1	1	1	1	0	broken
+job	0	0	0	1	0	1	1	1	1	0	lost
 job	0	0	0	1	0	1	1	1	1	1	broken
 job	0	0	0	1	1	0	0	0	0	0	broken
 job	0	0	0	1	1	0	0	0	0	1	broken
 job	0	0	0	1	1	0	0	0	1	0	broken
 job	0	0	0	1	1	0	0	0	1	1	broken
-job	0	0	0	1	1	0	0	1	0	0	broken
+job	0	0	0	1	1	0	0	1	0	0	lost
 job	0	0	0	1	1	0	0	1	0	1	broken
-job	0	0	0	1	1	0	0	1	1	0	broken
+job	0	0	0	1	1	0	0	1	1	0	lost
 job	0	0	0	1	1	0	0	1	1	1	broken
 job	0	0	0	1	1	0	1	0	0	0	broken
 job	0	0	0	1	1	0	1	0	0	1	broken
 job	0	0	0	1	1	0	1	0	1	0	broken
 job	0	0	0	1	1	0	1	0	1	1	broken
-job	0	0	0	1	1	0	1	1	0	0	broken
+job	0	0	0	1	1	0	1	1	0	0	lost
 job	0	0	0	1	1	0	1	1	0	1	broken
-job	0	0	0	1	1	0	1	1	1	0	broken
+job	0	0	0	1	1	0	1	1	1	0	lost
 job	0	0	0	1	1	0	1	1	1	1	broken
 job	0	0	0	1	1	1	0	0	0	0	broken
 job	0	0	0	1	1	1	0	0	0	1	broken
 job	0	0	0	1	1	1	0	0	1	0	broken
 job	0	0	0	1	1	1	0	0	1	1	broken
-job	0	0	0	1	1	1	0	1	0	0	broken
+job	0	0	0	1	1	1	0	1	0	0	lost
 job	0	0	0	1	1	1	0	1	0	1	broken
-job	0	0	0	1	1	1	0	1	1	0	broken
+job	0	0	0	1	1	1	0	1	1	0	lost
 job	0	0	0	1	1	1	0	1	1	1	broken
 job	0	0	0	1	1	1	1	0	0	0	queued
 job	0	0	0	1	1	1	1	0	0	1	queued
@@ -237,57 +233,57 @@ job	0	0	1	1	0	0	0	0	0	0	broken
 job	0	0	1	1	0	0	0	0	0	1	broken
 job	0	0	1	1	0	0	0	0	1	0	broken
 job	0	0	1	1	0	0	0	0	1	1	broken
-job	0	0	1	1	0	0	0	1	0	0	broken
+job	0	0	1	1	0	0	0	1	0	0	lost
 job	0	0	1	1	0	0	0	1	0	1	broken
-job	0	0	1	1	0	0	0	1	1	0	broken
+job	0	0	1	1	0	0	0	1	1	0	lost
 job	0	0	1	1	0	0	0	1	1	1	broken
 job	0	0	1	1	0	0	1	0	0	0	broken
 job	0	0	1	1	0	0	1	0	0	1	broken
 job	0	0	1	1	0	0	1	0	1	0	broken
 job	0	0	1	1	0	0	1	0	1	1	broken
-job	0	0	1	1	0	0	1	1	0	0	broken
+job	0	0	1	1	0	0	1	1	0	0	lost
 job	0	0	1	1	0	0	1	1	0	1	broken
-job	0	0	1	1	0	0	1	1	1	0	broken
+job	0	0	1	1	0	0	1	1	1	0	lost
 job	0	0	1	1	0	0	1	1	1	1	broken
 job	0	0	1	1	0	1	0	0	0	0	broken
 job	0	0	1	1	0	1	0	0	0	1	broken
 job	0	0	1	1	0	1	0	0	1	0	broken
 job	0	0	1	1	0	1	0	0	1	1	broken
-job	0	0	1	1	0	1	0	1	0	0	broken
+job	0	0	1	1	0	1	0	1	0	0	lost
 job	0	0	1	1	0	1	0	1	0	1	broken
-job	0	0	1	1	0	1	0	1	1	0	broken
+job	0	0	1	1	0	1	0	1	1	0	lost
 job	0	0	1	1	0	1	0	1	1	1	broken
 job	0	0	1	1	0	1	1	0	0	0	broken
 job	0	0	1	1	0	1	1	0	0	1	broken
 job	0	0	1	1	0	1	1	0	1	0	broken
 job	0	0	1	1	0	1	1	0	1	1	broken
-job	0	0	1	1	0	1	1	1	0	0	broken
+job	0	0	1	1	0	1	1	1	0	0	lost
 job	0	0	1	1	0	1	1	1	0	1	broken
-job	0	0	1	1	0	1	1	1	1	0	broken
+job	0	0	1	1	0	1	1	1	1	0	lost
 job	0	0	1	1	0	1	1	1	1	1	broken
 job	0	0	1	1	1	0	0	0	0	0	broken
 job	0	0	1	1	1	0	0	0	0	1	broken
 job	0	0	1	1	1	0	0	0	1	0	broken
 job	0	0	1	1	1	0	0	0	1	1	broken
-job	0	0	1	1	1	0	0	1	0	0	broken
+job	0	0	1	1	1	0	0	1	0	0	lost
 job	0	0	1	1	1	0	0	1	0	1	broken
-job	0	0	1	1	1	0	0	1	1	0	broken
+job	0	0	1	1	1	0	0	1	1	0	lost
 job	0	0	1	1	1	0	0	1	1	1	broken
 job	0	0	1	1	1	0	1	0	0	0	broken
 job	0	0	1	1	1	0	1	0	0	1	broken
 job	0	0	1	1	1	0	1	0	1	0	broken
 job	0	0	1	1	1	0	1	0	1	1	broken
-job	0	0	1	1	1	0	1	1	0	0	broken
+job	0	0	1	1	1	0	1	1	0	0	lost
 job	0	0	1	1	1	0	1	1	0	1	broken
-job	0	0	1	1	1	0	1	1	1	0	broken
+job	0	0	1	1	1	0	1	1	1	0	lost
 job	0	0	1	1	1	0	1	1	1	1	broken
 job	0	0	1	1	1	1	0	0	0	0	broken
 job	0	0	1	1	1	1	0	0	0	1	broken
 job	0	0	1	1	1	1	0	0	1	0	broken
 job	0	0	1	1	1	1	0	0	1	1	broken
-job	0	0	1	1	1	1	0	1	0	0	broken
+job	0	0	1	1	1	1	0	1	0	0	lost
 job	0	0	1	1	1	1	0	1	0	1	broken
-job	0	0	1	1	1	1	0	1	1	0	broken
+job	0	0	1	1	1	1	0	1	1	0	lost
 job	0	0	1	1	1	1	0	1	1	1	broken
 job	0	0	1	1	1	1	1	0	0	0	queued
 job	0	0	1	1	1	1	1	0	0	1	queued
@@ -1098,15 +1094,23 @@ cause	1	1	1	0	0	machine
 cause	1	1	1	0	1	machine
 cause	1	1	1	1	0	machine
 cause	1	1	1	1	1	machine
-run	of_pull_request	on_open_pull	of_this_repository	answer
-run	0	0	0	unwanted
-run	0	0	1	awaited
-run	0	1	0	unwanted
-run	0	1	1	awaited
-run	1	0	0	unwanted
-run	1	0	1	unwanted
-run	1	1	0	awaited
-run	1	1	1	awaited
+run	has_subject	of_this_repository	replaced	subject_open	answer
+run	0	0	0	0	unwanted
+run	0	0	0	1	unwanted
+run	0	0	1	0	unwanted
+run	0	0	1	1	unwanted
+run	0	1	0	0	awaited
+run	0	1	0	1	awaited
+run	0	1	1	0	unwanted
+run	0	1	1	1	unwanted
+run	1	0	0	0	unwanted
+run	1	0	0	1	awaited
+run	1	0	1	0	unwanted
+run	1	0	1	1	unwanted
+run	1	1	0	0	unwanted
+run	1	1	0	1	awaited
+run	1	1	1	0	unwanted
+run	1	1	1	1	unwanted
 turn	ended_since	wait_ended_since	has_cause	waits	awaited	wait_over	closed	answer
 turn	0	0	0	0	0	0	0	leave
 turn	0	0	0	0	0	0	1	leave

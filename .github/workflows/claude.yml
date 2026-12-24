@@ -1,4 +1,6 @@
 name: Claude Code
+# job-retry.yml reads for which issue, or pull request, a run is: once that one is closed, none is started again.
+run-name: "Claude Code for #${{ github.event.issue.number }}"
 
 # source: https://github.com/anthropics/claude-code-action/blob/8041f1d17e0e7d2f2cfe35002962e9f26237c0bb/.github/workflows/claude.yml
 # Cortex uses its existing OAuth account and owner-authored default-branch events.
@@ -49,7 +51,7 @@ jobs:
       - name: Keep the program that says why a session failed
         id: kept
         run: printf 'program=%s\n' "$(base64 --wrap=0 scripts/ci_session_failure.py)" >> "$GITHUB_OUTPUT"
-      # job-retry.yml knows the session by this name: once it used a tool, it is not run again (ACTS).
+      # job-retry.yml knows the session by this name: once it began, the job is not run again (ACTS).
       - name: Answer the request
         id: claude
         uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # main of 2026-12-24, Claude Code 2.1.358; no release tag holds it yet

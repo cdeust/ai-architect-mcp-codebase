@@ -1,0 +1,103 @@
+"""Whether somebody waits for a run that failed, so that ci_job_retry.py may start it again (ADR-0061).
+
+A run of a pull request is waited for while that one is open on its head, a fork's too. A review runs on main and names
+the branch and the head it reads: it is waited for while the pull request of that branch is open on that head. A request
+to Claude names its issue, or its pull request, and is waited for while that one is open. Any other run is waited for
+when it is of this repository's own commits: main, a release tag.
+
+A pull request is known by its branch and its head: another branch can be put on the same commit, and what becomes of
+its pull request says nothing of this one.
+
+Where a workflow lets a newer run cancel the older one of the same branch, the older one is waited for no more. Started
+again, it would cancel the newer one, which stands for both.
+
+Sources: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
+https://docs.github.com/en/rest/issues/issues#get-an-issue
+https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import quote
+
+import ci_review_runs as reviews
+from ci_decisions import decide
+from ci_review_runs import Gh, Record, rows
+
+WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
+PULL_REQUEST = "pull_request"
+# The workflow of the requests to Claude, and the title that it gives to a run: the number is that of an issue or of a
+# pull request, which GitHub counts together.
+REQUESTS = "claude.yml"
+ASKED = re.compile(r"Claude Code for #(\d+)")
+# How a workflow says that a newer run cancels the older one of the same branch, for every event or for a pull request
+# alone. test_ci_job_retry.py holds the workflows to these.
+CANCELS = re.compile(r"^  cancel-in-progress: (.+)$", re.MULTILINE)
+CANCELLED = {"true": True, "${{ github.event_name == 'pull_request' }}": False}
+
+
+def of_this(repo: str, run: Record) -> bool:
+    """True for a run of files that someone who may write in this repository wrote, and not of a fork's."""
+    return run.get("head_repository") == repo
+
+
+def open_pull(gh: Gh, repo: str, owner: str, branch: str, head: str) -> bool:
+    """True when a pull request that is open from this branch of this owner has this head."""
+    if not reviews.SHA.fullmatch(head):
+        raise reviews.RunsError("a run without its commit")
+    asked = [f"repos/{repo}/{reviews.open_pulls(owner, branch)}", "--paginate", "--jq", ".[] | {head: .head.sha}"]
+    return {"head": head} in rows(gh(asked))
+
+
+def open_issue(gh: Gh, repo: str, number: str) -> bool:
+    return rows(gh([f"repos/{repo}/issues/{number}", "--jq", "{state}"])) == [{"state": "open"}]
+
+
+def subject_of(gh: Gh, repo: str, run: Record) -> Callable[[], bool] | None:
+    """How to ask whether the pull request or the issue that the run is for is open; None for a run that is for none."""
+    file, title = str(run.get("path")).rpartition("/")[2], str(run.get("display_title"))
+    if run.get("event") == PULL_REQUEST:
+        # GitHub names no repository for a fork that is gone, and its pull request cannot be tested again.
+        owner = str(run.get("head_repository")).partition("/")[0]
+        return lambda: open_pull(gh, repo, owner, str(run.get("head_branch")), str(run.get("head_sha")))
+    if file == REQUESTS:
+        asked = ASKED.fullmatch(title)
+        return lambda: asked is not None and open_issue(gh, repo, asked[1])
+    # Only a pull request of this repository is reviewed.
+    bound = reviews.bound_to(file, title) if file in reviews.REVIEWS else None
+    return (lambda: open_pull(gh, repo, repo.partition("/")[0], *bound)) if bound else None
+
+
+def replaced(gh: Gh, repo: str, run: Record) -> bool:
+    """True when a newer run stands for this one: the workflow lets it cancel the older one of the same branch."""
+    path, on_pull = WORKFLOWS / str(run.get("path")).rpartition("/")[2], run.get("event") == PULL_REQUEST
+    says = CANCELS.search(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if says is None or says[1] == "false" or not (on_pull or CANCELLED[says[1]]):
+        return False
+    since = f"branch={quote(str(run.get('head_branch')), safe='')}&created=%3E%3D{run.get('created_at')}"
+    query = f"repos/{repo}/actions/workflows/{path.name}/runs?{since}&per_page={reviews.PER_PAGE}"
+    jq = ".workflow_runs[] | {id, event, head_repository: .head_repository.full_name}"
+    return any(
+        newer["id"] > run["id"]
+        and newer["head_repository"] == run.get("head_repository")
+        and (newer["event"] == PULL_REQUEST) == on_pull
+        for newer in rows(gh([query, "--paginate", "--jq", jq]))
+    )
+
+
+def awaited(gh: Gh, repo: str, run: Record) -> bool:
+    """True when somebody waits for this run."""
+    is_open = subject_of(gh, repo, run)
+    interest = decide(
+        "job_retry",
+        "run",
+        has_subject=is_open is not None,
+        of_this_repository=of_this(repo, run),
+        replaced=lambda: replaced(gh, repo, run),
+        subject_open=is_open or False,
+    )
+    return interest == "awaited"

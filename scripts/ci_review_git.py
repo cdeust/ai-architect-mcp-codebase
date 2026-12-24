@@ -22,6 +22,8 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
+from ci_github import no_service
+
 # source: git's object model: the mode of a file that is neither a program (100755) nor a link (120000), the one of a
 # submodule, the one a diff gives to a side without the file, and the tree that holds nothing.
 PLAIN_MODE = "100644"
@@ -31,9 +33,10 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 class Failed(Exception):
-    """gh or git failed; only the program, its exit code and whether GitHub `answered` are kept."""
+    """gh or git failed; only the program, its exit code and whether GitHub `answered` are kept. A program that is not
+    there asked nothing, and no wait brings it."""
 
-    def __init__(self, program: str, code: int, answered: bool = False) -> None:
+    def __init__(self, program: str, code: int, answered: bool) -> None:
         super().__init__(program, code)
         self.program = program
         self.code = code
@@ -78,9 +81,10 @@ class Git:
         try:
             done = subprocess.run(command, input=given, capture_output=True, env={**self.env, **more})
         except OSError:
-            raise Failed("git", -1) from None
+            raise Failed("git", -1, answered=True) from None
         if done.returncode != 0:
-            raise Failed("git", done.returncode)
+            silent = no_service(done.stderr.decode("utf-8", errors="replace"))
+            raise Failed("git", done.returncode, answered=not silent)
         return done.stdout
 
     def fetch(self, server: str, repo: str, token: str, commits: list[str]) -> None:

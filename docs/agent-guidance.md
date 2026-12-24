@@ -62,12 +62,14 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
     `release.yml`'s `publish_verified_release` and by the next `install` run
     after the release.
 - **A run can be red though nothing is wrong with the change.** `job-retry.yml` starts such a
-  job again, with the ones that depend on it, on `main`, on a tag and on the head of an open
-  pull request. Do not start it by hand, and do not look for a cause in the change. Its
+  job again, with the ones that depend on it, on `main`, on a tag, on the head of an open
+  pull request and for a request to Claude whose issue is open. It leaves a run that a newer one
+  of the same branch stands for. Do not start it by hand, and do not look for a cause in the change. Its
   annotations, or the step that failed, say which of the three it is:
   - GitHub had no machine: it looks for a quarter of an hour or more, then cancels the job
     ("The job was not acquired by Runner"). It starts again as soon as the run ends.
-  - GitHub lost the job: "The hosted runner lost communication with the server", or a first
+  - GitHub lost the job: "The hosted runner lost communication with the server", "The runner has
+    received a shutdown signal", "GitHub Actions has encountered an internal error", or a first
     failed step that only asks for something (a checkout, an artifact) and wrote that no service
     answered. It starts again at once, and after a wait when the run was started again already.
   - What it asked did not answer: a notice `Claude session failure` that says `RATE_LIMIT` or
@@ -75,7 +77,7 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
     doubles each time. The log of the run `Job retry` says until when.
 
   A session that may write in the repository (`claude.yml`) starts again only if it did not
-  begin or used no tool. Otherwise look at what it left, a branch or a pull request, then ask
+  begin. Otherwise look at what it left, a branch or a pull request, then ask
   again in a new comment.
 
   A job that failed for the change is not started again, unless it depends on one that is:

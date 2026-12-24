@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import re
+import subprocess
 import sys
 import unittest
 
@@ -25,6 +26,7 @@ BUDGET_SAYS = {"pr", "skip", "round", "cap", "reviews", "filed", "answers"}
 INPUT_SAYS = {"base", "complete", "cut", "refused", "parts"}
 SECRET = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
 HEAD = "${{ github.event.workflow_run.head_sha }}"
+BRANCH = "${{ github.event.workflow_run.head_branch }}"
 
 
 def step(job, name):
@@ -41,7 +43,9 @@ class ReviewCase(unittest.TestCase):
 class OriginTests(ReviewCase):
     def test_the_request_is_a_file_of_the_pull_request_that_holds_nothing(self):
         request = yaml.safe_load((WORKFLOWS / "claude-review-request.yml").read_text())
-        self.assertEqual(request[True], {"pull_request": {"types": ["opened", "synchronize", "reopened", "ready_for_review"]}})
+        # The same branch can have a second pull request, into another base: the review is of the one into main.
+        types = ["opened", "synchronize", "reopened", "ready_for_review"]
+        self.assertEqual(request[True], {"pull_request": {"branches": ["main"], "types": types}})
         self.assertEqual(request["permissions"], {})
         self.assertEqual(list(request["jobs"]), ["request"])
         self.assertEqual([one["run"] for one in request["jobs"]["request"]["steps"]], ["true"])
@@ -62,11 +66,11 @@ class OriginTests(ReviewCase):
                     [{"ref": "${{ github.sha }}", "fetch-depth": 1, "persist-credentials": False}],
                 )
 
-    def test_nothing_of_the_request_is_believed_but_its_head_and_its_repository(self):
+    def test_nothing_of_the_request_is_believed_but_its_head_its_branch_and_its_repository(self):
         read = {
             "github.event.workflow_run.event",
             "github.event.workflow_run.head_repository.full_name",
-            "github.event.workflow_run.head_branch",  # the title and the concurrency group: no script reads it
+            "github.event.workflow_run.head_branch",
             "github.event.workflow_run.head_sha",
             # Two numbers that GitHub gives: the name by which the resolver finds the run that answers the request.
             "github.event.workflow_run.id",
@@ -74,7 +78,10 @@ class OriginTests(ReviewCase):
         }
         for _, text, workflow, *_ in self.each():
             self.assertEqual(set(re.findall(r"github\.event\.[\w.]+", text)), read)
-            self.assertNotIn("head_branch", json.dumps(workflow["jobs"]))
+            # Its author chose the name of the branch. One script reads it, to ask GitHub for the pull request.
+            steps = [one for job in workflow["jobs"].values() for one in job["steps"] if "head_branch" in json.dumps(one)]
+            self.assertEqual([one["id"] for one in steps], ["count"])
+            self.assertEqual(json.dumps(workflow["jobs"]).count("head_branch"), 1)
 
     def test_no_expression_is_inside_a_script(self):
         for _, _, workflow, *_ in self.each():
@@ -95,8 +102,15 @@ class NamesTests(ReviewCase):
         runs = ci_review_runs
         for file, _, workflow, model, name, *_ in self.each():
             said = runs.REVIEWS[file]
-            title = workflow["run-name"].replace("${{ github.event.workflow_run.head_branch }}", "feat/x").replace(HEAD, "a" * 40)
+            title = workflow["run-name"].replace(BRANCH, "feat/x").replace(HEAD, "a" * 40)
             self.assertEqual(runs.bound_to(file, title), ("feat/x", "a" * 40))
+            # What git takes for the name of a branch: any character but a space and a control of ASCII.
+            for branch in ("a\u00a0b", "a\u0085b", "a\u2028b", "a\u3000b", "é#(x)"):
+                done = subprocess.run(["git", "check-ref-format", "--branch", branch], capture_output=True)
+                self.assertEqual(done.returncode, 0, ascii(branch))
+                self.assertEqual(runs.bound_to(file, title.replace("feat/x", branch)), (branch, "a" * 40))
+            for other in ("feat x", "feat\nx", "feat\x7fx", ""):
+                self.assertIsNone(runs.bound_to(file, title.replace("feat/x", other)), ascii(other))
             job = workflow["jobs"][model]
             self.assertEqual(job["name"], said["job"] + " (${{ matrix.part }} of ${{ strategy.job-total }})")
             self.assertEqual(step(job, name)["uses"].split("@")[0], "anthropics/claude-code-action")
@@ -109,7 +123,7 @@ class NamesTests(ReviewCase):
             count = next(one for one in budget["steps"] if one.get("id") == "count")
             self.assertEqual(count["run"], "python3 -I scripts/ci_start.py scripts/ci_review_budget.py")
             env = count["env"]
-            self.assertEqual((env["REVIEW_FILE"], env["HEAD_SHA"]), (file, HEAD))
+            self.assertEqual((env["REVIEW_FILE"], env["HEAD_BRANCH"], env["HEAD_SHA"]), (file, BRANCH, HEAD))
             asked = env["REQUEST_ID"], env["REQUEST_ATTEMPT"]
             self.assertEqual(asked, ("${{ github.event.workflow_run.id }}", "${{ github.event.workflow_run.run_attempt }}"))
             this = env["RUN_ID"], env["RUN_ATTEMPT"]

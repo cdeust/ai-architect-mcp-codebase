@@ -246,14 +246,14 @@ Refused: verify_verdict/proofs/Properties.antt
      {
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -45,3 +45,3 @@
+@@ -47,3 +47,3 @@
        (cond it.some_lost (cond it.ran_again Outage Loss)
 -        (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause))
 +        (cond it.some_unanswered Silence NoCause))
  
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -211,3 +211,3 @@
+@@ -210,3 +210,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
@@ -513,24 +513,44 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/tested_run/specs/Lib.antt
 +++ b/tested_run/specs/Lib.antt
-@@ -22,3 +22,3 @@ run it =
+@@ -23,3 +23,3 @@
        cond it.of_this_repository
 -        (cond it.of_pipeline (cond it.outside_main Pass OtherBranch) OtherWorkflow)
 +        (cond it.of_pipeline (cond it.outside_main Pass Pass) OtherWorkflow)
          OtherRepository
-@@ -54,3 +54,3 @@ admission it =
+@@ -34,3 +34,3 @@
+       (cond it.same_branch
+-        (cond it.same_head (cond it.names_one (cond it.same_number This Another) Unnamed) Another)
++        (cond it.same_head (cond it.names_one (cond it.same_number This This) Unnamed) Another)
+         Another)
+@@ -39,3 +39,3 @@
+ abbrev pub pipeline : Runs → Step
+-pipeline it = cond it.some_this Pass (cond it.some_unnamed SaysNone NoPipeline)
++pipeline it = cond it.some_this Pass (cond it.some_unnamed Pass NoPipeline)
+ 
+@@ -64,3 +64,3 @@
      cond it.some_job_not_green NotGreen
 -      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
 +      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass Pass) NothingProved)
          NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
+@@ -86,3 +86,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -225,3 +225,3 @@ pub fn admission(it: Admission) -> Step
+@@ -142,3 +142,3 @@
+     }
+-    if it.same_number { Whose::This } else { Whose::Another }
++    if it.same_number { Whose::This } else { Whose::This }
+ }
+@@ -161,3 +161,3 @@
+     }
+-    if it.some_unnamed { Step::SaysNone } else { Step::NoPipeline }
++    if it.some_unnamed { Step::Pass } else { Step::NoPipeline }
+ }
+@@ -281,3 +281,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

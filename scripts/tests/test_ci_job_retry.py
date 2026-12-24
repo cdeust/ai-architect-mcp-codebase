@@ -11,20 +11,24 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 sys.path.insert(0, str(ROOT / "scripts"))
+import ci_github  # noqa: E402
 import ci_job_retry as RETRY  # noqa: E402, N812
+import ci_run_awaited as AWAITED  # noqa: E402, N812
 
 REPO = "o/r"
 SHA = "a" * 40
 NOTE = "The job was not acquired by Runner of type hosted even after multiple attempts"
 LOST = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner"
+# The jobs 89677208160 and four others of this repository, 25 July 2026.
+CUT = "GitHub Actions has encountered an internal error when running your job."
 SESSION = "Claude session failure"
-IDLE = ("Claude session work", "NONE")
 # What the steps of the seven jobs that GitHub lost from 24 November to 24 December 2026 wrote (ADR-0061).
 SEEN = (
     "Docker pull failed with exit code 1",
@@ -41,6 +45,10 @@ DOWN = SEEN[-1]
 REFUSED = (
     "Unable to resolve action `actions/checkout@" + "5" * 40 + "`, unable to find version `" + "5" * 40 + "`",
     "An action could not be found at the URI 'https://codeload.github.com/o/r/tar.gz/x' (1F40:3E8)",
+    "Failed to download archive 'https://codeload.github.com/o/r/tar.gz/x' after 1 attempts.",
+    "InternalError: error creating signing certificate - (400) Bad Request",
+    "InternalError: error creating tlog entry - (409) Conflict",
+    'missing "id-token" permission. Please add "permissions: id-token: write" to your workflow.',
     "No files were found with the provided path: reports/timeout-503.json. No artifacts will be uploaded.",
     "Failed to CreateArtifact: Received non-retryable error: Failed request: (409) Conflict: an artifact with this "
     "name already exists on the workflow run",
@@ -80,6 +88,16 @@ def review_of(head="b" * 40, **changed):
     """A run of the review of that head: GitHub files it under the default branch."""
     named = {"path": ".github/workflows/claude-review.yml", "display_title": f"PR Review claude/x {head}"}
     return run_of(**{**named, **changed})
+
+
+def pull(head="b" * 40, branch="claude/x", owner="o", state="open"):
+    """A pull request, as the fake keeps it."""
+    return {"head": head, "branch": branch, "owner": owner, "state": state}
+
+
+def of_a_pull(**changed):
+    """A run of a pull request of this repository."""
+    return run_of(**{"event": "pull_request", "head_branch": "claude/x", **changed})
 
 
 def job_of(**changed):
@@ -124,8 +142,8 @@ class GitHub:
     """Answers what `gh api` would; `asked` keeps the calls, `started` what was asked to run again. `before` holds the
     jobs of the earlier attempts, which the list of every attempt gives too."""
 
-    def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=()):
-        self.runs, self.jobs, self.pulls, self.last = runs, jobs, pulls, last
+    def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=(), issues=None):
+        self.runs, self.jobs, self.pulls, self.last, self.issues = runs, jobs, pulls, last, issues or {}
         self.refused, self.before, self.asked, self.started = refused, list(before), [], []
 
     def __call__(self, arguments):
@@ -146,15 +164,29 @@ class GitHub:
             since, until = re.search(r"created=([^.]+)\.\.([^&]+)", path).groups()
             found = [run for run in self.runs if since <= run["created_at"] <= until]
             return [len(found)] if "per_page=1&" in path + "&" else found
-        if path.startswith("commits/"):
-            return list(self.pulls)
+        if path.startswith("pulls?"):
+            owner, branch = re.fullmatch(r"pulls\?state=open&head=([\w-]+):([^&]+)&per_page=100", path).groups()
+            asked = {"state": "open", "owner": owner, "branch": unquote(branch)}
+            return [{"head": pull["head"]} for pull in self.pulls if asked.items() <= pull.items()]
+        if path.startswith("issues/"):
+            return [{"state": self.issues[path.removeprefix("issues/")]}]
+        if path.startswith("actions/workflows/"):
+            return self.newer(path)
         if path.startswith("check-runs/"):
             job = next(job for job in [*self.before, *self.jobs] if str(job["id"]) == path.split("/")[1])
             notes = [(job["title"], job["note"])] if job["note"] else []
             return [{"title": title, "message": message} for title, message in [*notes, *job.get("more", ())]]
-        number = int(path.split("/")[2])
+        number = int(re.fullmatch(r"actions/runs/(\d+)/jobs\?filter=\w+&per_page=100", path)[1])
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
         return [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
+
+    def newer(self, path):
+        """The runs of a workflow on a branch since a moment, the last one first."""
+        asked = r"actions/workflows/([\w.-]+)/runs\?branch=([^&]+)&created=%3E%3D([^&]+)&per_page=100"
+        file, branch, since = re.fullmatch(asked, path).groups()
+        wanted = {"path": f".github/workflows/{file}", "head_branch": unquote(branch)}
+        found = [run for run in self.runs if wanted.items() <= run.items() and run["created_at"] >= since]
+        return [{key: run[key] for key in ("id", "event", "head_repository")} for run in reversed(found)]
 
 
 class Machines(GitHub):
@@ -319,18 +351,41 @@ class AJobNoMachineRan(unittest.TestCase):
                 self.assertEqual(github.asked.count("check-runs/420/annotations"), 1)
 
     def test_on_a_pull_request_it_starts_again_while_that_head_is_open(self):
-        run = run_of(event="pull_request", head_repository="fork/r")
-        cases = [
-            ([{"state": "open", "head": SHA}], ["jobs/410/rerun"]),
-            ([{"state": "closed", "head": SHA}], []),
-            ([{"state": "open", "head": "b" * 40}], []),
-            ([], []),
-        ]
-        for pulls, started in cases:
-            with self.subTest(pulls=pulls):
-                github = GitHub([run], [job_of()], pulls)
-                swept(github)
-                self.assertEqual(github.started, started)
+        for owner in ("fork", "o"):
+            run = of_a_pull(head_repository=f"{owner}/r", head_branch="fix/#7 é")
+            this = {"head": SHA, "branch": "fix/#7 é", "owner": owner}
+            for pulls, started in (
+                ([pull(**this)], ["jobs/410/rerun"]),
+                ([pull(**this, state="closed")], []),
+                ([pull(**{**this, "head": "b" * 40})], []),
+                # Another branch on the same commit, and the same name in another fork.
+                ([pull(**{**this, "branch": "claude/x"}), pull(**{**this, "owner": "other"})], []),
+                ([], []),
+            ):
+                with self.subTest(owner, pulls=pulls):
+                    github = GitHub([run], [job_of()], pulls)
+                    self.assertEqual([done for done, _ in swept(github)], [True] * len(started))
+                    self.assertEqual(github.started, started)
+
+    def test_a_run_that_is_for_no_pull_request_asks_for_none(self):
+        # Main, a tag, a schedule: GitHub answers an error for a pull request of nothing, and the sweep would be red.
+        for changed in ({}, {"event": "push", "head_branch": "v0.17.0"}, {"event": "schedule"}):
+            with self.subTest(changed):
+                github = GitHub([run_of(**changed)], [job_of()])
+                self.assertEqual([done for done, _ in swept(github)], [True])
+                self.assertEqual(github.started, ["jobs/410/rerun"])
+                self.assertEqual([path for path in github.asked if "pulls" in path or "issues" in path], [])
+
+    def test_a_run_that_says_no_commit_is_named_and_stops_no_other(self):
+        runs = [of_a_pull(head_sha=None), run_of(id=42)]
+        github = GitHub(runs, [job_of(), job_of(id=420, run=42)])
+        self.assertEqual(
+            swept(github),
+            [
+                (False, "::error title=Job retry::run 41: RunsError"),
+                (True, "run 42: GitHub gave a job no machine: attempt 2 started"),
+            ],
+        )
 
     def test_a_review_starts_again_while_the_head_it_names_is_open(self):
         # GitHub files the review under the default branch: its own commit says nothing of the pull request.
@@ -338,14 +393,19 @@ class AJobNoMachineRan(unittest.TestCase):
         security = {"path": ".github/workflows/claude-security-review.yml"}
         security["display_title"] = f"Claude security review claude/x {head}"
         for run in (review_of(head), review_of(head, **security)):
-            for state, sha, started in (("open", head, 1), ("closed", head, 0), ("open", SHA, 0)):
-                with self.subTest(run["display_title"], state=state, sha=sha):
-                    github = GitHub([run], [job_of()], [{"state": state, "head": sha}])
+            for one, started in (
+                (pull(head), 1),
+                (pull(head, state="closed"), 0),
+                (pull(SHA), 0),
+                (pull(head, "claude/y"), 0),
+                (pull(head, owner="fork"), 0),
+            ):
+                with self.subTest(run["display_title"], pull=one):
+                    github = GitHub([run], [job_of()], [one])
                     swept(github)
                     self.assertEqual(len(github.started), started)
-                    self.assertIn(f"commits/{head}/pulls?per_page=100", github.asked)
         # One whose files are those of a fork starts for a machine, and never for a word that its jobs write.
-        pulls = [{"state": "open", "head": head}]
+        pulls = [pull(head)]
         for job, told in ((job_of(), 1), (silent(), 0)):
             github = GitHub([review_of(head, head_repository="fork/r")], [job], pulls)
             # No wait is announced for the second either.
@@ -378,6 +438,8 @@ class AJobThatGitHubLost(unittest.TestCase):
     def test_it_starts_again_at_once_the_first_time(self):
         whole = {
             "a machine lost in the middle of a step": lost(),
+            "a machine that was shut down": lost(note="The runner has received a shutdown signal. This can happen when"),
+            "a job that GitHub cut itself": ran(410, "cancelled", note=CUT, steps=0),
             "a machine lost while it asked": lost(410, "Take the input of the review", more=[(None, DOWN)]),
             "the set-up of the job": unserved(410, "Set up job"),
             "a checkout without a name": unserved(410, f"Run {CHECKOUT}"),
@@ -394,10 +456,10 @@ class AJobThatGitHubLost(unittest.TestCase):
 
     def test_in_a_run_of_a_fork_no_name_of_a_step_says_that_a_job_was_lost(self):
         # Its author wrote the names, and GitHub asks nobody to agree again when a run starts again.
-        run = run_of(event="pull_request", head_repository="fork/r")
-        pulls = [{"state": "open", "head": SHA}]
+        run = of_a_pull(head_repository="fork/r")
+        pulls = [pull(SHA), pull(SHA, owner="fork")]
         for step in ("Set up job", "Pull ghcr.io/ossf/scorecard-action:v2.6.0", "Hand the answer over"):
-            for where, started in ((run, []), (run_of(event="pull_request"), ["jobs/410/rerun"])):
+            for where, started in ((run, []), (of_a_pull(), ["jobs/410/rerun"])):
                 with self.subTest(step, of=where["head_repository"]):
                     github = GitHub([where], [unserved(410, step)], pulls)
                     swept(github)
@@ -416,6 +478,7 @@ class AJobThatGitHubLost(unittest.TestCase):
             "a step whose name holds that of one that asks": unserved(410, "Pull the image", "Set up job"),
             "one that says no step and no loss": ran(410, "failure", note="Process completed with exit code 1."),
             "one that ran past its time on a machine lost": lost(conclusion="timed_out"),
+            "one that ran past its time and was cut": ran(410, "timed_out", note=CUT),
         }.items():
             with self.subTest(what):
                 github = GitHub([run_of()], [job])
@@ -441,9 +504,19 @@ class AJobThatGitHubLost(unittest.TestCase):
             *("The requested URL returned error: 429", "Unexpected HTTP response: 502", "Failed request: (503) No"),
             *("Unexpected status 500", "HTTP 504", "Failed to download archive 'x' after 3 attempts."),
             *("Docker pull failed with exit code 1", "Failed to resolve action download info."),
+            *("Can't use 'tar -xzf' extract archive file: /x.tar.gz", "Artifact download failed after 5 retries."),
+            *("Empty reply from server", "HTTP/2 stream 1 was not closed cleanly: CANCEL (err 8)"),
+            *("OpenSSL SSL_read: SSL_ERROR_SYSCALL, errno 0", "GnuTLS recv error (-110): cut", "Upload progress stalled."),
+            *("gnutls_handshake() failed: cut", "Connection died, tried 5 times before giving up"),
+            *("Failure when receiving data from the peer", "The server is busy.\nRequestId:1", "x after 12 attempts"),
+            *("Ingress is over the account limit.", "Operation could not be completed within the specified time.\nR"),
+            *("InternalError: error creating signing certificate", "InternalError: error retrieving identity token"),
+            *("InternalError: error creating tlog entry\n", "InternalError: error creating timestamp"),
+            *(f"error creating signing certificate - ({status}) x" for status in (429, 500, 503)),
         ):
             with self.subTest(message):
                 self.assertTrue(RETRY.Notes(lambda _, message=message: [{"message": message}], {}, list).no_service())
+                self.assertIs(ci_github.no_service(message), True)
 
     def test_it_waits_as_long_as_the_run_lasts_when_the_run_was_started_again_already(self):
         # Created at 00:00 and ended at 01:00: it starts again at 02:00.
@@ -488,27 +561,45 @@ class ASessionThatMayWrite(unittest.TestCase):
         """That job as the one of claude.yml."""
         return {**job, "workflow_name": "Claude Code", "name": "claude", **changed}
 
-    def started(self, job, now="02:00:00"):
-        run = run_of(path=".github/workflows/claude.yml", event="issue_comment")
-        github = GitHub([run], [job], last="2026-12-20T00:59:59Z")
-        swept(github, now)
+    def started(self, job, now="02:00:00", issue="open", **changed):
+        named = {"path": ".github/workflows/claude.yml", "display_title": "Claude Code for #7"}
+        run = run_of(**{**named, "event": "issue_comment", **changed})
+        github = GitHub([run], [job], last="2026-12-20T00:59:59Z", issues={"7": issue})
+        self.assertEqual({done for done, _ in swept(github, now)} - {True}, set())
         return github.started
 
-    def test_it_starts_again_only_when_it_did_not_begin_or_used_no_tool(self):
+    def test_it_starts_again_only_when_it_did_not_begin(self):
         again = ["jobs/410/rerun"]
         refused = {**silent(410, "RATE_LIMIT"), "failed": [self.STEP], "reached": ["Set up job", self.STEP]}
         at_checkout, at_session = ["Set up job", f"Run {CHECKOUT}"], ["Set up job", f"Run {CHECKOUT}", self.STEP]
         for what, job, started in (
             ("no machine", job_of(), again),
-            ("a limit before any tool", {**refused, "more": [IDLE]}, again),
-            ("a limit after a tool", refused, []),
-            ("another word of that title", {**refused, "more": [(IDLE[0], "SOME")]}, []),
+            # Its action wrote to the issue before the model refused, and the person may have asked again.
+            ("a limit of the model", refused, []),
             ("a checkout without an answer", unserved(410, f"Run {CHECKOUT}"), again),
             ("a machine lost before it", lost(reached=at_checkout), again),
             ("a machine lost in it", lost(reached=at_session), []),
+            ("a machine lost, and no step is said", lost(reached=[], steps=0), []),
+            ("one that GitHub cut, and no step is said", ran(410, "cancelled", note=CUT, reached=[], steps=0), []),
         ):
             with self.subTest(what):
                 self.assertEqual(self.started(self.of_it(job)), started)
+
+    def test_a_request_that_is_closed_is_not_done(self):
+        jobs = (job_of(), unserved(410, f"Run {CHECKOUT}"), lost(reached=["Set up job", f"Run {CHECKOUT}"]))
+        for job in map(self.of_it, jobs):
+            self.assertEqual(self.started(job), ["jobs/410/rerun"])
+            self.assertEqual(self.started(job, issue="closed"), [])
+            # One whose title does not say for what it is: nobody knows whether that is open.
+            for title in ("Claude Code", "fix the bug", "Claude Code for #7 #8"):
+                self.assertEqual(self.started(job, display_title=title), [])
+
+    def test_the_title_is_the_one_that_the_workflow_gives(self):
+        flow = yaml.safe_load((WORKFLOWS / AWAITED.REQUESTS).read_text(encoding="utf-8"))
+        title = flow["run-name"].replace("${{ github.event.issue.number }}", "661")
+        self.assertEqual(AWAITED.ASKED.fullmatch(title)[1], "661")
+        # The two events that hold an issue, and that GitHub serves with the file of the default branch.
+        self.assertEqual(set(flow[True]), {"issue_comment", "issues"})
 
     def test_another_job_and_another_workflow_have_no_such_session(self):
         lost_in_it = lost(reached=["Set up job", self.STEP])
@@ -532,14 +623,73 @@ class ASessionThatMayWrite(unittest.TestCase):
         self.assertEqual(found, RETRY.ACTS)
         self.assertEqual(found[("Claude Code", "claude")], self.STEP)
 
-    def test_the_word_is_the_one_that_the_program_writes(self):
-        self.assertEqual(RETRY.IDLE, IDLE)
-        program = (ROOT / "scripts/ci_session_failure.py").read_text(encoding="utf-8")
-        self.assertIn("::notice title={}::{}".format(*IDLE), program)
+
+class ARunThatANewerOneStandsFor(unittest.TestCase):
+    """The workflow lets the newer one cancel the older: started again, the older would cancel the newer."""
+
+    def started(self, older, *others):
+        github = GitHub([older, *others], [job_of()], [pull(SHA), pull(SHA, owner="fork"), pull(SHA, "main", "fork")])
+        self.assertEqual({done for done, _ in swept(github)} - {True}, set())
+        return github.started
+
+    def test_the_older_one_is_left_alone(self):
+        on_main = {"path": ".github/workflows/codeql.yml", "event": "push", "display_title": "a commit"}
+        later = {"id": 42, "conclusion": "success", "created_at": "2026-12-20T00:30:00Z"}
+        again = ["jobs/410/rerun"]
+        for what, older, newer, started in (
+            ("no other run", on_main, None, again),
+            ("a push after it", on_main, {}, []),
+            ("the weekly run after it", on_main, {"event": "schedule"}, []),
+            ("an older one", on_main, {"id": 40}, again),
+            ("a push of a tag", on_main, {"head_branch": "v1"}, again),
+            ("the main of a fork", on_main, {"event": "pull_request", "head_repository": "fork/r"}, again),
+            ("another workflow", on_main, {"path": ".github/workflows/fuzz.yml"}, again),
+        ):
+            with self.subTest(what):
+                others = [] if newer is None else [run_of(**{**on_main, **later, **newer})]
+                self.assertEqual(self.started(run_of(**older), *others), started)
+
+    def test_so_is_that_of_a_pull_request_opened_again(self):
+        later = {"id": 42, "conclusion": "success", "created_at": "2026-12-20T00:30:00Z"}
+        for file, newer, started in (
+            ("codeql.yml", {}, []),
+            # It cancels the older one of a pull request, and nothing on main.
+            ("pipeline.yml", {}, []),
+            ("pipeline.yml", {"event": "push"}, ["jobs/410/rerun"]),
+            ("pipeline.yml", {"head_repository": "fork/r"}, ["jobs/410/rerun"]),
+            # Each run of it has its turn.
+            ("claude-review-request.yml", {}, ["jobs/410/rerun"]),
+        ):
+            with self.subTest(file, newer=newer):
+                path = {"path": f".github/workflows/{file}"}
+                self.assertEqual(self.started(of_a_pull(**path), of_a_pull(**{**path, **later, **newer})), started)
+
+    def test_a_workflow_that_cancels_nothing_on_main_runs_for_each_commit(self):
+        later = {"id": 42, "conclusion": "success", "created_at": "2026-12-20T00:30:00Z"}
+        for file in ("pipeline.yml", "pipeline-after-merge.yml", "rattle-toolchain.yml", "gone.yml"):
+            with self.subTest(file):
+                path = {"path": f".github/workflows/{file}", "event": "push"}
+                self.assertEqual(self.started(run_of(**path), run_of(**{**path, **later})), ["jobs/410/rerun"])
+
+    def test_every_workflow_says_it_in_a_form_that_is_read(self):
+        found = {}
+        for path in WORKFLOWS.glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            whole = yaml.safe_load(text).get("concurrency") or {}
+            says = whole.get("cancel-in-progress", False)
+            read = AWAITED.CANCELS.search(text)
+            self.assertEqual(read[1] if read else "false", {True: "true", False: "false"}.get(says, says), path.name)
+            if says:
+                self.assertIn(read[1], AWAITED.CANCELLED, path.name)
+                found[path.name] = whole["group"]
+        # The group is that of the branch, or of the pull request, which is what is asked of GitHub.
+        for name, group in found.items():
+            self.assertTrue(re.search(r"github\.ref }}|github\.event\.pull_request\.number", group), name)
+        self.assertLessEqual({"codeql.yml", "fuzz.yml", "pipeline.yml"}, set(found))
 
 
 class AJobThatGotNoAnswer(unittest.TestCase):
-    PULLS = [{"state": "open", "head": "b" * 40}]
+    PULLS = [pull()]
 
     def test_every_part_without_an_answer_starts_again_together_once_the_wait_is_over(self):
         jobs = [silent(1), silent(2, "PROVIDER"), ran(3), ran(4, name="Claude review verdict of the diff from " + SHA)]
@@ -576,10 +726,10 @@ class AJobThatGotNoAnswer(unittest.TestCase):
                 self.assertEqual((swept(github), github.started), ([], []))
 
     def test_a_job_of_a_pull_request_that_writes_the_word_starts_nothing(self):
-        pulls = [{"state": "open", "head": SHA}]
+        pulls = [pull(SHA), pull(SHA, "main")]
         for run in (
-            run_of(event="pull_request", head_branch="claude/x"),
-            run_of(event="pull_request"),  # the `main` of a fork, or of this repository
+            of_a_pull(),
+            of_a_pull(head_branch="main"),  # the `main` of a fork, or of this repository
             run_of(event="push", head_branch="v0.17.0"),
         ):
             with self.subTest(event=run["event"], branch=run["head_branch"]):
@@ -738,6 +888,17 @@ class ASweep(unittest.TestCase):
         self.assertEqual(github.started, ["jobs/410/rerun"])
         self.assertLess(len(github.asked), 40)
 
+    def test_a_name_that_holds_what_python_takes_for_the_end_of_a_line_stops_nothing(self):
+        # Anyone names the branch of a pull request, and the steps of its jobs.
+        for end in ("\u2028", "\u2029", "\u0085", "\u001c"):
+            with self.subTest(ascii(end)):
+                name = f"a{end}b"
+                named = run_of(id=1, head_branch=name, display_title=name)
+                failed = {**ran(10, "failure", name), "run_id": 1, "name": name}
+                github = GitHub([named, run_of()], [failed, job_of()])
+                swept(github)
+                self.assertEqual(github.started, ["jobs/410/rerun"])
+
     def test_a_run_github_refuses_holds_back_no_other_and_the_sweep_fails(self):
         runs = [run_of(id=number) for number in range(1, 1001)]
         jobs = [job_of(id=number * 10, run=number) for number in range(1, 1001)]
@@ -750,24 +911,24 @@ class ASweep(unittest.TestCase):
 
     def test_a_pull_request_without_its_head_is_said(self):
         for head in (None, SHA[:39], "main/../../x"):
-            with self.subTest(head), self.assertRaisesRegex(RETRY.ProtocolError, "^a run without its commit$"):
-                RETRY.head_of(run_of(event="pull_request", head_sha=head))
+            with self.subTest(head), self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a run without its commit$"):
+                AWAITED.awaited(self.fail, REPO, of_a_pull(head_sha=head))
 
     def test_a_shape_github_does_not_document_is_an_error_of_that_run(self):
-        whole = run_of(id=42, event="pull_request")
+        whole = of_a_pull(id=42)
         named = job_of(id=420, run=42)
         nameless = {name: value for name, value in named.items() if name != "name"}
         for what, broken, job, kind in (
-            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}, named, "ProtocolError"),
-            ("a head cut short", {**whole, "head_sha": SHA[:39]}, named, "ProtocolError"),
-            ("no head", {**whole, "head_sha": None}, named, "ProtocolError"),
-            ("no date", {**whole, "updated_at": None}, named, "ProtocolError"),
+            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}, named, "RunsError"),
+            ("a head cut short", {**whole, "head_sha": SHA[:39]}, named, "RunsError"),
+            ("no head", {**whole, "head_sha": None}, named, "RunsError"),
+            ("no date", {**whole, "updated_at": None}, named, "RunsError"),
             ("a date in words", {**whole, "updated_at": "yesterday"}, named, "ValueError"),
             ("a job without a name", whole, nameless, "KeyError"),
         ):
             with self.subTest(what):
                 jobs = [job, job_of()]
-                github = GitHub([broken, run_of()], jobs, [{"state": "open", "head": broken["head_sha"]}])
+                github = GitHub([broken, run_of()], jobs, [pull(broken["head_sha"])])
                 told = swept(github)
                 self.assertEqual(github.started, ["jobs/410/rerun"])
                 error = (False, f"::error title=Job retry::run 42: {kind}")
