@@ -49,6 +49,8 @@ except ImportError as e:
     )
     sys.exit(2)
 
+from zera_units import human, human_ms
+
 
 # ---------------------------------------------------------------------------
 # Build the canonical graph the same way Rust does. (Mirror of GraphState::new.)
@@ -153,22 +155,6 @@ def to_wire(value) -> tuple[bytes, bytes]:
     """Return (raw_json_bytes, zstd_compressed_bytes)."""
     raw = json.dumps(value, separators=(",", ":")).encode()
     return raw, _ZSTD.compress(raw)
-
-
-def human(n: int) -> str:
-    n = float(n)
-    for u in ("B", "KB", "MB", "GB"):
-        if n < 1024 or u == "GB":
-            return f"{n:.2f} {u}" if u != "B" else f"{int(n)} B"
-        n /= 1024
-
-
-def human_ms(ms: float) -> str:
-    if ms < 1:
-        return f"{ms*1000:.0f} µs"
-    if ms < 1000:
-        return f"{ms:.2f} ms"
-    return f"{ms/1000:.2f} s"
 
 
 # ---------------------------------------------------------------------------
