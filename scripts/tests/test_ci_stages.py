@@ -94,6 +94,7 @@ REGRESSION = [
             "test_rattle_workflows.py",
             "test_decision_surface.py",
             "test_rattle_toolchain.py",
+            "test_release_publication.py",
             "test_ci_job_retry.py",
             "test_ci_session_failure.py",
             "test_ci_no_answer*.py",
@@ -134,6 +135,10 @@ FETCH = (
     f" fetch --quiet --depth 1 origin {PINNED}"
 )
 BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
+PIP = (
+    'log="$(mktemp)"; python3 -m pip install --disable-pip-version-check --log "$log" PyYAML==6.0.3'
+    ' || { grep "Could not fetch URL" "$log" >&2; exit 1; }'
+)
 E2E = [
     f"{ASKS} sudo sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config",
     f"{ASKS} cargo fetch --locked",
@@ -146,7 +151,7 @@ E2E = [
     f"python3 scripts/check_index_cost.py {BINARY}",
     LOOK,
     f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]",
-    f"{ASKS} python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
+    f"{ASKS} sh -c {PIP}",
     f"bash scripts/run-codex-validators.sh {PLUGIN} {PLUGIN}/skills/understand-codebase "
     f"{PLUGIN}/skills/impact-analysis {PLUGIN}/skills/validate-change-plan",
     "cargo clippy --release --locked --workspace --all-targets -- -D warnings [Z=1]",

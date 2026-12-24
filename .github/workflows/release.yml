@@ -650,14 +650,16 @@ jobs:
           VERIFIED_INVENTORY_SHA: ${{ needs.verify_staged_assets.outputs.inventory_sha }}
         run: |
           set -Eeuo pipefail
-          gh release edit "$TAG" --repo "$REPOSITORY" --draft=false
           rollback_required=yes
           rollback() {
             if [ "$rollback_required" = yes ]; then
-              gh release edit "$TAG" --repo "$REPOSITORY" --draft=true
+              gh release edit "$TAG" --repo "$REPOSITORY" --draft=true ||
+                echo "::error::$TAG may still be public: nobody verified it, put it back to a draft"
             fi
           }
+          # Set before the release is made public: GitHub may do that and its answer be lost.
           trap rollback ERR INT TERM
+          gh release edit "$TAG" --repo "$REPOSITORY" --draft=false
           BASE="https://github.com/${REPOSITORY}/releases/download/${TAG}"
           verify_public_asset() {
             local ASSET=$1
