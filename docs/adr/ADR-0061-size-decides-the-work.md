@@ -262,7 +262,8 @@ pins to that of `Cargo.lock`.
      of them does not compile.
    - A step of a pull request writes the word as well, and nothing reads it there: the job waits for a person, or for the
      next commit.
-   - The job `tag` has the key that writes tags, so it checks out nothing. `admission` gives it the program as a value.
+   - The job `tag` has the key that writes tags, so it checks out nothing. `admission` gives it as a value this program
+     and the one that publishes the tags (`scripts/ci_release_tags.py`).
      A push that GitHub received whole and could not record ("Internal Server Error", "fatal error in commit_refs") is a
      silence too. The next attempt finds the tags that this one pushed. After a push that failed the job asks which tags
      are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
@@ -273,15 +274,17 @@ pins to that of `Cargo.lock`.
      before the word that asks. A tool with another name has to be added to it. The same test names the actions that are
      not GitHub's.
 
-   Some steps ask and say nothing, so a person starts them again:
-   - *Every step of `release.yml`.* It runs on a tag, where the word does not count. A job of it that GitHub lost starts
-     again, as any other. What is there already is kept or replaced: the release of the tag is found, draft or public,
-     an asset of the same name is replaced, and no second release is made. `publish_verified_release` puts the release
-     back to a draft when it stops before its end, also when GitHub made it public and that answer was lost. If it
-     cannot, it says so. Two things ask for a person. The downloads that check a digest or an attestation judge the
-     release, and one text can hold both answers. The registry refuses a version that it has, so a second attempt fails
-     after a publication whose answer was lost, and somebody has to read what the registry serves. A run that is started
-     by hand for a tag takes the files of that tag, which can be older than the program.
+   Some steps ask, and a person starts them again:
+   - *Every step of `release.yml`.* It runs on a tag, where the word does not count. The script that verifies the draft
+     (`scripts/verify_staged_release.sh`) writes it for what it downloads, so the log says that nobody answered. A job
+     of the workflow that GitHub lost starts again, as any other. What is there already is kept or replaced: the release of the
+     tag is found, draft or public, an asset of the same name is replaced, and no second release is made.
+     `publish_verified_release` puts the release back to a draft when it stops before its end, also when GitHub made it
+     public and that answer was lost. If it cannot, it says so. Two things ask for a person. The downloads that check a
+     digest or an attestation judge the release, and one text can hold both answers. The registry refuses a version
+     that it has, so a second attempt fails after a publication whose answer was lost, and somebody has to read what
+     the registry serves. A run that is started by hand for a tag takes the files of that tag, which can be older than
+     the program.
    - *`cargo audit`*, which writes one text when its server is down and when it is refused (measured on 24 December
      2026 with 0.22.2). `cargo deny` reads the same advisories before it, and says the word.
    - *The library that the build script of `lbug` downloads*, in the middle of a compilation. `build-cache.yml` keeps it

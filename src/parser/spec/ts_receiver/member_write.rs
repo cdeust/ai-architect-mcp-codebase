@@ -13,7 +13,8 @@
 //! update_expression.argument; unary_expression.argument/operator;
 //! for_in_statement.left; assignment_pattern.left; pair_pattern.value.
 
-use super::{is_field_of, operand, text, Frame, Span, TARGET_WRAPPER_KINDS};
+use super::pass::Frame;
+use super::syntax::{is_field_of, operand, text, Span, TARGET_WRAPPER_KINDS};
 use std::{borrow::Cow, collections::HashMap};
 use tree_sitter::Node;
 

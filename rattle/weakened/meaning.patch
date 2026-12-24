@@ -449,7 +449,7 @@ Refused: verify_verdict/proofs/Properties.antt
          Receipt::Kept
 --- a/pull_review/specs/Lib.antt
 +++ b/pull_review/specs/Lib.antt
-@@ -56,3 +56,3 @@ verdict it =
+@@ -57,3 +57,3 @@ verdict it =
        (cond it.results_known
 -        (cond it.all_answered (cond it.all_approve (cond it.blocker_open Block Approve) Block) Silent)
 +        (cond it.all_answered (cond it.all_approve Approve Block) Silent)

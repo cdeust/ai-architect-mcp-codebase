@@ -11,8 +11,11 @@
 //! asserts its reason code, and every write asserts the file on disk — a
 //! response that says `verified: true` while no receipt was persisted is the
 //! exact shape of the bug this stage exists to prevent.
-use super::*;
+use super::{abort::*, append::*, finalize::*, start::*, *};
+use crate::handler_util::*;
+use crate::verification_core::*;
 use std::fs;
+use std::path::Path;
 
 const NOW: &str = "2026-07-28T00:00:00Z";
 

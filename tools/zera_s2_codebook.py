@@ -29,7 +29,6 @@ Output:
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import os
 import sys
@@ -48,6 +47,8 @@ except ImportError as e:
         file=sys.stderr,
     )
     sys.exit(2)
+
+from zera_units import human, human_ms
 
 
 # ---------------------------------------------------------------------------
@@ -153,22 +154,6 @@ def to_wire(value) -> tuple[bytes, bytes]:
     """Return (raw_json_bytes, zstd_compressed_bytes)."""
     raw = json.dumps(value, separators=(",", ":")).encode()
     return raw, _ZSTD.compress(raw)
-
-
-def human(n: int) -> str:
-    n = float(n)
-    for u in ("B", "KB", "MB", "GB"):
-        if n < 1024 or u == "GB":
-            return f"{n:.2f} {u}" if u != "B" else f"{int(n)} B"
-        n /= 1024
-
-
-def human_ms(ms: float) -> str:
-    if ms < 1:
-        return f"{ms*1000:.0f} µs"
-    if ms < 1000:
-        return f"{ms:.2f} ms"
-    return f"{ms/1000:.2f} s"
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +290,8 @@ def main() -> int:
         f"  HELLO frame:         {human(len(hello_zstd))}\n"
         f"  CODEBOOK frame:      {human(len(cb_zstd))}\n"
         f"  encoded payload:     {human(len(enc_zstd))}\n"
-        f"  ZERA cold total:     {human(wire_total_cold)}  ({ratio_raw:.1f}× vs raw JSON, {ratio_zstd:.2f}× vs zstd-JSON)\n"
+        f"  ZERA cold total:     {human(wire_total_cold)}  "
+        f"({ratio_raw:.1f}× vs raw JSON, {ratio_zstd:.2f}× vs zstd-JSON)\n"
         f"  ZERA warm total:     {human(wire_total_warm)} (codebook cached)\n"
         f"\n"
         f"SERVER-AMORTIZED (hidden from user):\n"
@@ -323,8 +309,7 @@ def main() -> int:
         f"\n"
         f"USER-FACING WAIT (warm session, codebook cached):\n"
         f"  net + decode:                  {human_ms(user_wait_warm_ms)}\n"
-        f"\n"
-        f"VERDICT (cold ≤ {target_ms} ms target): {verdict}\n"
+        f"\nVERDICT (cold ≤ {target_ms} ms target): {verdict}\n"
         f"\n"
         f"report:                {out_dir / 'codebook.html'}"
     )
@@ -463,7 +448,7 @@ exactly what a fresh client would experience on first connect to a
 server that already has its graph_id and codebook held in memory.
 </p>
 </body></html>
-"""
+"""  # noqa: E501  (the page's own lines)
     out.write_text(html, encoding="utf-8")
 
 

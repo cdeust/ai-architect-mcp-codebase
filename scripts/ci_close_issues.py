@@ -1,8 +1,8 @@
 """Close the open issues that GitHub links to a pull request that the resolver merged.
 
-The job `close-issues` of .github/workflows/pipeline-post-merge.yml starts it, from a commit of main. When GitHub does
-not answer, the job says so and starts again (ADR-0061, point 8): it does the rest then, and nothing twice. An issue
-that somebody opened again since stays open.
+The job `close-issues` of .github/workflows/pipeline-post-merge.yml starts it, from main as the resolver is. When GitHub
+does not answer, the job says so and starts again (ADR-0061, point 8): it does the rest then, and nothing twice. An
+issue that somebody opened again since stays open.
 
 Sources:
 https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences; `mergedBy` may be null)

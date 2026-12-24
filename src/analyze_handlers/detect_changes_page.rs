@@ -35,7 +35,7 @@ pub(super) fn response(
         // Epistemic qualification of risk_score: the mean confidence of the
         // reverse-dependency edges the risk rests on, and whether any changed
         // symbol's blast radius is a lower bound (true risk may exceed score).
-        // source: git_diff::assess_dependency_confidence.
+        // source: git_diff::risk::assess_dependency_confidence.
         "mean_dependency_confidence": format!("{:.2}", analysis.mean_dependency_confidence),
         "epistemic": change.decide()?.as_str(),
         "next_steps": next_steps(analysis, base_side),

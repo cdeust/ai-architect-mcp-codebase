@@ -255,32 +255,23 @@ class CloseIssuesTests(unittest.TestCase):
 
 
 class JobContractTests(unittest.TestCase):
-    def job(self):
-        text = ENGINE.read_text(encoding="utf-8")
-        return re.search(
-            r"\n  close-issues:\n(.*?)\n  # ci\.json first", text, re.S
-        ).group(1)
+    def setUp(self):
+        self.job = yaml.safe_load(ENGINE.read_text(encoding="utf-8"))["jobs"]["close-issues"]
 
     def test_the_job_runs_after_a_successful_resolve_only(self):
-        body = self.job()
-        self.assertIn("needs: resolve", body)
-        self.assertIn("needs.resolve.result == 'success'", body)
+        self.assertEqual(self.job["needs"], "resolve")
+        self.assertIn("needs.resolve.result == 'success'", self.job["if"])
 
     def test_the_job_can_write_issues_and_nothing_else(self):
-        permissions = re.search(r"permissions:\n((?:      \S.*\n)+)", self.job()).group(
-            1
-        )
-        self.assertEqual(
-            permissions.split(), ["contents:", "read", "issues:", "write", "pull-requests:", "read"]
-        )
+        self.assertEqual(self.job["permissions"], {"contents": "read", "issues": "write", "pull-requests": "read"})
 
-    def test_the_job_starts_the_program_of_the_commit_of_its_run(self):
-        """That commit is of main: a pull request does not say what closes issues."""
-        checkout, close = yaml.safe_load(ENGINE.read_text(encoding="utf-8"))["jobs"]["close-issues"]["steps"]
-        given = {"ref": "${{ github.sha }}", "sparse-checkout": "scripts", "persist-credentials": False}
+    def test_the_program_is_the_one_of_main_as_the_resolver_is(self):
+        """A pull request does not say what closes issues."""
+        checkout, close = self.job["steps"]
+        given = {"ref": "refs/heads/main", "sparse-checkout": "scripts", "persist-credentials": False}
         self.assertEqual(checkout["with"], given)
         self.assertEqual(close["run"], "python3 -I scripts/ci_start.py scripts/ci_close_issues.py")
-        self.assertEqual(sorted(close["env"]), ["GH_TOKEN", "PR_NUMBER"])
+        self.assertEqual({*close["env"]}, {"GH_TOKEN", "PR_NUMBER"})
 
     def test_the_resolver_exposes_the_merged_pr_number(self):
         text = ENGINE.read_text(encoding="utf-8")

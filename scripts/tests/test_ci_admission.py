@@ -45,8 +45,8 @@ class WorkflowTests(unittest.TestCase):
                 job = jobs(workflow)[name]
                 self.assertEqual(job["needs"], TESTED)
                 checkout, ask, *hands_over = job["steps"]
-                # The job that tags has no checkout: this one gives it a program (test_ci_no_answer_of_a_step.py).
-                self.assertEqual([step["id"] for step in hands_over], ["silence"] if name == "admission" else [])
+                # The job that tags has no checkout: this one gives it its programs (test_ci_release_tags.py).
+                self.assertEqual([step["id"] for step in hands_over], ["programs"] if name == "admission" else [])
                 self.assertEqual(job["permissions"], {"contents": "read"})
                 # A job that did not succeed would leave it out, and a job that is left out counts as passed.
                 self.assertIn("always() && !cancelled()", " ".join(job["if"].split()))

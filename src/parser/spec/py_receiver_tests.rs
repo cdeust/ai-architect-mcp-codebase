@@ -2,6 +2,8 @@
 // (issue #444): one case per rule of the module header, each declining form
 // with the reason it declines.
 
+use super::facts::FUNCTION_KINDS;
+use super::read::{READ_FIELDS, READ_PARENT_KINDS};
 use super::*;
 
 /// The hint of the first call spelled `callee` in `src`.

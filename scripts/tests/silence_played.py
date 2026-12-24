@@ -7,6 +7,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import unittest
 
 import yaml
 
@@ -16,6 +18,10 @@ SILENCE = "::notice title=No answer::GITHUB"
 ASKS = "python3 -I scripts/ci_start.py scripts/ci_silence.py"
 PROGRAM = ("ci_start.py", "ci_silence.py", "ci_github.py", "ci_decisions.py", "decisions/job_retry.tsv")
 BASH = shutil.which("bash")
+# The two workflows that have the same stages, a commit, and what stands before a call that only asks (Plays.holds).
+PIPELINES = ("pipeline", "pipeline-post-merge")
+COMMIT = "a" * 40
+ASK = "asks: "
 
 # What each tool wrote when nobody answered it and when it was refused, in that order.
 # source: the measures that scripts/ci_github.py names
@@ -131,3 +137,33 @@ esac
         done = subprocess.run(command, cwd=cwd or self.place, env=given | env, capture_output=True, text=True)
         said = SILENCE in [*done.stdout.splitlines(), *done.stderr.splitlines()]
         return done.returncode, said, self.log.read_text().splitlines(), done.stderr
+
+
+def shell(text):
+    """How GitHub starts a step of bash in these workflows.
+    source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell"""
+    return [BASH, "--noprofile", "--norc", "-eo", "pipefail", "-c", text]
+
+
+class Plays(unittest.TestCase):
+    def setUp(self):
+        self.place = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.played = Played(self.place)
+
+    def holds(self, command, calls, does=None, **how):
+        """`calls`: each call of the command in order, `asks: ` before the ones that only ask. `does`: what a call does
+        that is not nothing. One that ends with a code of its own is a question, and no is an answer to it."""
+        does, plain = does or {}, [call.removeprefix(ASK) for call in calls]
+        good = {call: does.get(call, "") for call in plain}
+        code, said, made, why = self.played.run(command, good, **how)
+        self.assertEqual((code, said, made), (0, False, plain), why)
+        for index, call in enumerate(plain):
+            asks, words = calls[index] != call, SAID.get(call.split()[0], SAID["git"])
+            if good[call].startswith("exit "):
+                continue
+            for text, silent in zip(words, (asks, False)):
+                with self.subTest(call, says=text):
+                    code, said, made, why = self.played.run(command, good | {call: failing(text)}, **how)
+                    self.assertEqual((code != 0, said, made), (True, silent, plain[: index + 1]), why)
+                    if asks:
+                        self.assertIn(text, why)

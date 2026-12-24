@@ -78,20 +78,7 @@ jobs:
       - name: Verify tag matches the plugin version
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          VERSION=$(python3 -I -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-            || { echo "plugin version $VERSION is not stable SemVer" >&2; exit 1; }
-          if [ "$TAG" = "v$VERSION" ]; then
-            :
-          elif [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-rc[0-9]+$ ]] \
-            && [ "${BASH_REMATCH[1]}" = "$VERSION" ]; then
-            :
-          else
-            echo "tag $TAG does not match plugin version $VERSION" >&2
-            exit 1
-          fi
+        run: bash scripts/check_release_tag.sh
 
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
@@ -551,87 +538,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          MANIFEST_VERSION=$(python3 -I -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
-          [[ "$MANIFEST_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-            || { echo "plugin version $MANIFEST_VERSION is not stable SemVer" >&2; exit 1; }
-          if [ "$TAG" = "v$MANIFEST_VERSION" ]; then
-            :
-          elif [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-rc[0-9]+$ ]] \
-            && [ "${BASH_REMATCH[1]}" = "$MANIFEST_VERSION" ]; then
-            :
-          else
-            echo "tag $TAG does not match plugin version $MANIFEST_VERSION" >&2
-            exit 1
-          fi
-          mkdir -p release-assets
-          cd release-assets
-          for TARGET in macos-aarch64 linux-x86_64 linux-aarch64 windows-x86_64; do
-            ASSET="ai-architect-mcp-codebase-${TARGET}.tar.gz"
-            gh release download "$TAG" --repo "$REPOSITORY" \
-              --pattern "$ASSET" --pattern "$ASSET.sha256" --pattern "$ASSET.sigstore.json"
-            sha256sum --check "$ASSET.sha256"
-            gh attestation verify "$ASSET" --repo "$REPOSITORY" \
-              --signer-workflow "$REPOSITORY/.github/workflows/release.yml" \
-              --source-ref "refs/tags/$TAG" \
-              --bundle "$ASSET.sigstore.json"
-          done
-          gh release download "$TAG" --repo "$REPOSITORY" \
-            --pattern 'ai-architect-mcp-codebase.mcpb' \
-            --pattern 'ai-architect-mcp-codebase.mcpb.sha256' \
-            --pattern 'ai-architect-mcp-codebase.mcpb.sigstore.json' \
-            --pattern 'ai-architect-mcp-codebase.cdx.json' \
-            --pattern 'ai-architect-mcp-codebase.cdx.json.sha256' \
-            --pattern 'ai-architect-mcp-codebase.cdx.json.sigstore.json' \
-            --pattern 'mcp-contract.json' \
-            --pattern 'mcp-contract.json.sha256' \
-            --pattern 'mcp-contract.json.sigstore.json'
-          sha256sum --check ai-architect-mcp-codebase.mcpb.sha256
-          sha256sum --check ai-architect-mcp-codebase.cdx.json.sha256
-          sha256sum --check mcp-contract.json.sha256
-          gh attestation verify ai-architect-mcp-codebase.mcpb --repo "$REPOSITORY" \
-            --signer-workflow "$REPOSITORY/.github/workflows/release.yml" \
-            --source-ref "refs/tags/$TAG" \
-            --bundle ai-architect-mcp-codebase.mcpb.sigstore.json
-          gh attestation verify ai-architect-mcp-codebase.cdx.json --repo "$REPOSITORY" \
-            --signer-workflow "$REPOSITORY/.github/workflows/release.yml" \
-            --source-ref "refs/tags/$TAG" \
-            --bundle ai-architect-mcp-codebase.cdx.json.sigstore.json
-          gh attestation verify mcp-contract.json --repo "$REPOSITORY" \
-            --signer-workflow "$REPOSITORY/.github/workflows/release.yml" \
-            --source-ref "refs/tags/$TAG" \
-            --bundle mcp-contract.json.sigstore.json
-
-          EXPECTED=$(printf '%s\n' \
-            ai-architect-mcp-codebase-macos-aarch64.tar.gz \
-            ai-architect-mcp-codebase-macos-aarch64.tar.gz.sha256 \
-            ai-architect-mcp-codebase-macos-aarch64.tar.gz.sigstore.json \
-            ai-architect-mcp-codebase-linux-x86_64.tar.gz \
-            ai-architect-mcp-codebase-linux-x86_64.tar.gz.sha256 \
-            ai-architect-mcp-codebase-linux-x86_64.tar.gz.sigstore.json \
-            ai-architect-mcp-codebase-linux-aarch64.tar.gz \
-            ai-architect-mcp-codebase-linux-aarch64.tar.gz.sha256 \
-            ai-architect-mcp-codebase-linux-aarch64.tar.gz.sigstore.json \
-            ai-architect-mcp-codebase-windows-x86_64.tar.gz \
-            ai-architect-mcp-codebase-windows-x86_64.tar.gz.sha256 \
-            ai-architect-mcp-codebase-windows-x86_64.tar.gz.sigstore.json \
-            ai-architect-mcp-codebase.cdx.json \
-            ai-architect-mcp-codebase.cdx.json.sha256 \
-            ai-architect-mcp-codebase.cdx.json.sigstore.json \
-            ai-architect-mcp-codebase.mcpb \
-            ai-architect-mcp-codebase.mcpb.sha256 \
-            ai-architect-mcp-codebase.mcpb.sigstore.json \
-            mcp-contract.json \
-            mcp-contract.json.sha256 \
-            mcp-contract.json.sigstore.json | sort)
-          ACTUAL=$(gh release view "$TAG" --repo "$REPOSITORY" --json assets \
-            --jq '.assets[].name' | sort)
-          test "$ACTUAL" = "$EXPECTED"
-          CHECKSUMS=$(python3 -I -c 'import glob,json; print(json.dumps({line.split()[1].lstrip("*"): line.split()[0] for path in glob.glob("*.sha256") for line in open(path)}))')
-          echo "checksums=$CHECKSUMS" >> "$GITHUB_OUTPUT"
-          INVENTORY_SHA=$(printf '%s\n' "$EXPECTED" | sha256sum | awk '{print $1}')
-          echo "inventory_sha=$INVENTORY_SHA" >> "$GITHUB_OUTPUT"
+        run: bash scripts/verify_staged_release.sh
 
   publish_verified_release:
     name: publish verified release

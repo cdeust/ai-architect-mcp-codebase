@@ -24,6 +24,7 @@ LISTS = {"JUDGES", "MEMORY"}  # where the resolver keeps the names it holds
 # Named by them, and holding no merge: why, for each.
 HELD_BY_THE_PROOF = "scripts/proof_inputs.py, which is held, refuses any other text of it: a change of one changes both"
 ASIDE = {
+    ".claude-plugin/plugin.json": "the version that the contract reads, which the pull request of a release changes",
     "ci.json": "the tests of a pull request, which a pull request may change for itself; the two lists that the resolver "
     "reads in it are compared by their value",
     "manifest.json": "the name that the record of a proof has too: nothing here reads the one of the repository",
@@ -32,9 +33,9 @@ ASIDE = {
     "rattle/MODULE.bazel.lock": HELD_BY_THE_PROOF,
     "rattle/decision_table/specs/Lib.antt": HELD_BY_THE_PROOF,
 }
-# Of a workflow with one of these jobs, those that merge or say that the merge may be made. The others test, or write
-# with a key of the repository, and those that write are read as well.
-DECIDING = ("resolve", "proof", "merge")
+# The jobs that run the commands of ci.json and nothing else that judges: a pull request may change for itself what it
+# is tested with. What the others start is no part of ci.json, so it is main's.
+TESTING = {"unit-build", "unit-suite", "regression", "e2e", "environment", "install"}
 
 
 def tracked():
@@ -64,11 +65,6 @@ def listens(path):
     return set(wakes["workflow_run"]["workflows"]) if "workflow_run" in wakes else set()
 
 
-def writes(job):
-    """Whether a job has a permission to write of its own."""
-    return "write" in strings(job.get("permissions", {}))
-
-
 def runs_the_model(path):
     return any("anthropics/claude-code-action@" in text for text in strings(workflow(path)[0]))
 
@@ -86,14 +82,9 @@ def heard(files):
 
 
 def in_text(text, files):
-    """The files of the repository that a command or a prompt names by their whole path, outside of a comment.
-
-    A Python program written in the text is read as a program: what its docstrings speak of is not what it reads."""
-    said, *programs = re.split(r"<<'PY'\n(.*?)\nPY\b", text, flags=re.DOTALL)
-    said = "\n".join([said, *programs[1::2]])
-    said = "\n".join(line for line in said.splitlines() if not line.lstrip().startswith("#"))
-    found = {word.removeprefix("./").rstrip(".") for word in re.findall(r"[\w./-]+", said)} & files
-    return found.union(*(in_program("", program, files) for program in programs[::2]))
+    """The files of the repository that a command or a prompt names by their whole path, outside of a comment."""
+    said = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    return {word.removeprefix("./").rstrip(".") for word in re.findall(r"[\w./-]+", said)} & files
 
 
 def assigned(node):
@@ -144,8 +135,7 @@ def judges(aside=ASIDE):
         found.add(path)
         if path.startswith(WORKFLOWS):
             jobs = workflow(path)[0]["jobs"]
-            decide = jobs.keys() & set(DECIDING)
-            read = [job for name, job in jobs.items() if not decide or name in decide or writes(job)]
+            read = [jobs[name] for name in jobs.keys() - TESTING]
             left |= {file for text in strings(read) for file in in_text(text, files)} - found
         elif path.endswith(".py"):
             left |= in_program(path, (ROOT / path).read_text(), files) - found

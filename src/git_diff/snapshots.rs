@@ -8,9 +8,9 @@
 // (`head..base`) names the same files with the sides swapped, so its
 // new-side lines are the base snapshot's and a deleted file is new there.
 
-use super::{
-    build_analysis, git_diff_text, merge_by_path, parse_unified_diff, DiffAnalysis, FileHunk,
-};
+use super::command::git_diff_text;
+use super::merge::merge_by_path;
+use super::{build_analysis, parse_unified_diff, DiffAnalysis, FileHunk};
 use crate::graph_store::GraphStore;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
