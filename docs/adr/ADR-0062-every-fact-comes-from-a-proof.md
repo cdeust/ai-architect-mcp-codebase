@@ -150,8 +150,8 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     was before its end, or its jobs, or a list of the runs where it is not yet. That answer is older than the event, and
     to wait for the end that it promises would be to wait for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
     `scripts/ci_github.py`). A later attempt under way is waited for. It asks two things of its earlier attempts:
-    which pull request each named, and when the job that merges ran in one that may have named another. An attempt names the one
-    whose merge it asks for right before it asks, and takes the name back when GitHub refuses that merge.
+    which pull request each named, and when the job that merges ran in one that may have named another. An attempt
+    names the one whose merge it asks for right before it asks, and takes the name back when GitHub refuses that merge.
     Its process can be killed while GitHub makes the merge, and GitHub may make it after the job has ended: it is
     known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). An attempt that was
     cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. So may one that

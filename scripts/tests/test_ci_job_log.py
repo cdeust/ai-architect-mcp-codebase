@@ -202,25 +202,33 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
                     steps = [before] if before[0] == "Set up job" else [SET_UP, before]
                     fails = ("Hand the answer over", "failure", 1, note(ABSENT))
                     self.assertFalse(self.started(Played(*steps, fails)))
+                    # Words that are no annotation of the step, on the line that has one in the log of the other.
+                    self.assertFalse(self.started(Played(*steps, (*fails[:3], TIMEOUT, fails[3]))))
                     self.assertTrue(self.started(Played(*steps, ("Hand the answer over", "failure", 90, note(LATE)))))
             ends = (f"Post {CHECKOUT}", "success", asked)
             self.assertFalse(self.started(Played(SET_UP, ("Hand the answer over", "failure", note(ABSENT), 1), ends)))
 
     def test_one_that_the_same_step_recovered_from_starts_nothing(self):
         """Its last attempt had an answer, and that is why it failed."""
-        down, git = note(DOWN, shows="fatal: "), note(GIT)
+        down, gone, git = note(DOWN, shows="fatal: "), note(GONE, shows="fatal: "), note(GIT)
         for what, did, starts in (
             ("silent to the end", (down, GIT, WAITS, 16, down, git), True),
-            ("answered in the end", (down, GIT, WAITS, 16, note(GONE, shows="fatal: "), git), False),
-            ("answered at first", (note(GONE, shows="fatal: "), GIT, WAITS, 16, down, git), True),
+            ("answered in the end", (down, GIT, WAITS, 16, gone, git), False),
+            ("answered at the third attempt", (down, GIT, WAITS, 16, down, GIT, WAITS, 16, gone, git), False),
+            ("answered at first", (gone, GIT, WAITS, 16, down, git), True),
             ("one attempt", (300, down, note(PROMISED, shows="fatal: "), git), True),
+            ("a message of two lines", (9, note(f"{TIMEOUT}\n    at the network")), True),
         ):
             with self.subTest(what):
                 self.assertIs(self.started(Played(SET_UP, (CHECKOUT, "failure", *did))), starts)
         back = note("Back off 12.5 seconds before retry.", "warning")
         for last, starts in (("Failed to download action 'x'. Error: Connection reset by peer", True), (GONE, False)):
             tries = [note("Failed to download action 'x'. Error: HTTP 503", "warning"), back, 12]
-            self.assertIs(self.started(Played(("Set up job", "failure", *tries, note(last)))), starts)
+            job = Played(("Set up job", "failure", *tries, note(last)), ("Complete job", "success"))
+            self.assertIs(self.started(job), starts)
+        # One line for both: what the attempt before got, and that another one follows.
+        both = note(f"{TIMEOUT}. Retrying in 12 seconds", "warning")
+        self.assertFalse(self.started(Played(("Set up job", "failure", both, 12, note(GONE)))))
 
     def test_when_nobody_can_say_whose_it_is_nothing_starts(self):
         silent = ("Hand the answer over", "failure", note(LATE))
@@ -228,6 +236,10 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
         # The step before it ended in the second when it wrote this, and could have written it.
         self.assertFalse(self.started(Played(SET_UP, (*silent, 9))))
         self.assertFalse(self.started(Played(SET_UP, (CHECKOUT, "success"), silent)))
+        # Nor when the machine was lost at a step that began in that second, and has no end.
+        lost = Played(SET_UP, silent, (f"Post {CHECKOUT}", None))
+        lost.steps[2]["completed_at"] = None
+        self.assertFalse(self.started(lost))
         # GitHub keeps a log for a time.
         self.assertFalse(self.started(Played(SET_UP, (*silent[:2], 9, silent[2])), log=False))
         moved = Played(SET_UP, (*silent[:2], 9, silent[2]))
