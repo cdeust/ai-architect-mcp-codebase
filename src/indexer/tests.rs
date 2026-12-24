@@ -1,7 +1,10 @@
 // indexer tests — moved verbatim from indexer/mod.rs (Fowler "Move") to keep
 // the pipeline entry point under the §4.1 file cap. No behavior change.
 
+use super::walk::{collect_source_files, WalkOptions};
 use super::*;
+use crate::graph_store::GraphStore;
+use std::path::Path;
 
 #[test]
 fn test_index_own_project() {

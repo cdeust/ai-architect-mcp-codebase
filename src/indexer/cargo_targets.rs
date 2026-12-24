@@ -181,7 +181,7 @@ impl TargetMap {
 /// `cargo` 1.95.0) — `cargo metadata --manifest-path <p>/Cargo.toml` reports
 /// every `targets[].src_path` (and `workspace_root`) prefixed with `<p>`
 /// EXACTLY as given, symlinks unresolved. Canonicalizing `root` here while
-/// the indexer's own `relative_path` (mod.rs) strips the RAW `codebase_path`
+/// the indexer's own `relative_path` (path_identity.rs) strips the RAW `codebase_path`
 /// argument would silently diverge on any root that sits behind a symlink —
 /// macOS's `/tmp` → `/private/tmp` is the common case, and it is exactly the
 /// layout `tests/coverage_honesty.rs`'s fixtures use (`tempfile::tempdir()`).

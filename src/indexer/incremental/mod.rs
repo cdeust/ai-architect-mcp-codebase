@@ -60,7 +60,7 @@ use super::coverage::FileCoverage;
 use super::manifest::{self, FileManifest};
 use super::persist::ParseOutcome;
 use super::walk::{ParsePolicy, WalkOptions};
-use super::{light_link, IncrementalResult, IndexOptions};
+use super::{java_fact_coverage::java_facts_complete, light_link, IncrementalResult, IndexOptions};
 use std::collections::BTreeMap;
 
 mod bootstrap;
@@ -275,7 +275,7 @@ fn refresh(
     let scope_kept = settings_match && coverage_saved;
     plan.next_manifest.scope = scope_kept.then_some(scope);
     manifest::save(manifest_path, &plan.next_manifest)?;
-    store.set_java_fact_coverage(scope_kept && super::java_facts_complete(options, &cov.report))?;
+    store.set_java_fact_coverage(scope_kept && java_facts_complete(options, &cov.report))?;
     let python_coverage = match scope_kept {
         true => super::python_import_coverage::unavailable_paths(options, &cov.report)?,
         false => None,
@@ -435,7 +435,7 @@ pub(super) fn apply_changes(
         .collect();
     if !reparsed_files.is_empty() {
         match light_link::link_file_imports_for(store, codebase, &reparsed_files, &all_files) {
-            Ok(pass) => super::record_unlinked(&mut collector, pass),
+            Ok(pass) => super::pass_coverage::record_unlinked(&mut collector, pass),
             Err(e) => eprintln!("incremental: light-link pass skipped: {e}"),
         }
     }
@@ -456,7 +456,7 @@ pub(super) fn apply_changes(
     // layer instead.
     if !iac_redraw && !reparsed_files.is_empty() {
         match super::iac::run_iac_pass_for(store, codebase, &reparsed_files, &all_files) {
-            Ok(gaps) => super::fold_iac_gaps(&mut collector, gaps),
+            Ok(gaps) => super::pass_coverage::fold_iac_gaps(&mut collector, gaps),
             Err(e) => eprintln!("incremental: IaC pass skipped: {e}"),
         }
     }
@@ -471,7 +471,7 @@ pub(super) fn apply_changes(
     // is not the one a full index draws.
     if iac_redraw {
         let gaps = cross_links::redraw_iac(store, codebase, &all_files, &reparsed_set)?;
-        super::fold_iac_gaps(&mut collector, gaps);
+        super::pass_coverage::fold_iac_gaps(&mut collector, gaps);
     }
 
     Ok((reparsed_set.len() as u64, collector.into_files()))

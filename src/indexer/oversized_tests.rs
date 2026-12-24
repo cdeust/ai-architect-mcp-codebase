@@ -1,6 +1,7 @@
 //! A file past the bound of one file is a gap of that file alone (ADR-0061).
 
 use super::*;
+use crate::graph_store::GraphStore;
 
 /// Past the bound of one file, what a document links to is unknown: the coverage report names the document, and the
 /// others keep their links (ADR-0061).
