@@ -18,7 +18,7 @@
 // which lists every compiled target's `src_path` for the workspace (or single
 // crate) rooted at the given manifest. Precedent for shelling out to a fixed,
 // argument-injection-safe command from this indexer: `git` in
-// `src/git_diff.rs` (`git diff`) and `src/indexer/incremental.rs`
+// `src/git_diff/command.rs` (`git diff`) and `src/indexer/incremental/bootstrap.rs`
 // (`git_output`, `git diff --name-status` / `git ls-files`). `--no-deps`
 // excludes the resolved dependency graph (this module only cares about the
 // analyzed crate's OWN targets); `--offline` forbids any network access, so a

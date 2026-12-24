@@ -256,7 +256,7 @@ Putting a rule in a table asks for every combination. These had been left out, o
   epistemic of a context is a dispatch surface, the twins of a `cfg` in `name_lookup.rs`.
   `settlement`, `proof` and `work` are such tables because a theorem joins each to the step before it: what holds a merge,
   and what is left unproved or built again.
-- **An order of reasons.** `coverage_gap` in `git_diff.rs` and `missing_evidence_reason` give the first cause that
+- **An order of reasons.** `coverage_gap` in `git_diff/coverage.rs` and `missing_evidence_reason` give the first cause that
   applies. Whether there is a cause is the decision, and it is in `graph_boundary`.
 - **Sums and counts,** such as `skipped_by_reason` or the time left before a deadline. What is done with them is decided by
   a table.
