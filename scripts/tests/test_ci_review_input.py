@@ -1,0 +1,146 @@
+"""What a review reads of a pull request of any size, written from real commits (ADR-0065)."""
+
+from pathlib import Path
+import json
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import review_input_fixture as fixture  # noqa: E402
+
+
+class FirstReviewTests(fixture.InputCase):
+    def test_a_pull_request_past_every_bound_of_github_is_given_whole(self):
+        # GitHub presents no diff over 300 files or 20,000 lines; this one has 1,000 files and 61,000 lines.
+        base = self.origin.commit({"README.md": "one\n"})
+        files = {f"src/m{number:04d}.rs": f"fn f{number}() {{}}\n" for number in range(1000)}
+        files["big.sql"] = "".join(f"insert {number:06d};\n" for number in range(60_000))
+        head = self.origin.commit(files)
+        written = self.write(fixture.FakeGh(self.origin, base, head), head)
+        self.assertEqual(self.ns.said(written), {
+            "base": base, "complete": "true", "cut": "", "refused": "false",
+            "parts": json.dumps(list(range(1, written.parts + 1))),
+        })
+        self.assertGreater(written.parts, 1)
+        whole = (self.out / "pr.diff").read_bytes()
+        added = [line for line in whole.splitlines() if line[:1] == b"+" and line[:4] != b"+++ "]
+        self.assertEqual(len(added), 61_000)
+        given = [line for part in self.parts() for line in part.splitlines() if line[:1] == b"+" and line[:4] != b"+++ "]
+        self.assertEqual(given, added)
+        self.assertEqual(self.text("files.txt").split(), sorted(files))
+        index = json.loads(self.text("head/index.json"))
+        self.assertEqual({entry["path"] for entry in index}, set(files))
+        for entry in index[:3]:
+            self.assertEqual((self.tmp / entry["file"]).read_text(), files[entry["path"]])
+
+    def test_the_attributes_of_the_pull_request_hide_nothing(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"a.rs": "two\n", ".gitattributes": "*.rs -diff\n* binary\n"})
+        self.write(fixture.FakeGh(self.origin, base, head), head)
+        self.assertIn("+two\n", self.text("pr.diff"))
+        self.assertNotIn("Binary files", self.text("pr.diff"))
+
+    def test_the_diff_starts_where_the_head_left_its_base(self):
+        start = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"b.rs": "mine\n"})
+        self.origin.git("checkout", "--quiet", "--detach", start)
+        moved = self.origin.commit({"c.rs": "theirs\n"})
+        written = self.write(fixture.FakeGh(self.origin, moved, head), head)
+        self.assertEqual(self.text("files.txt"), "b.rs\n")
+        self.assertEqual(self.ns.said(written)["base"], start)
+
+    def test_no_file_of_the_head_has_its_own_name(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        loaded = {"CLAUDE.md": "x\n", ".claude/settings.json": "{}\n", ".mcp.json": "{}\n", "bin.dat": b"\xff\x00\x01"}
+        head = self.origin.commit(loaded, removed=["a.rs"])
+        self.write(fixture.FakeGh(self.origin, base, head), head)
+        names = {str(file.relative_to(self.out)) for file in self.out.rglob("*") if file.is_file()}
+        self.assertEqual(names, {
+            "pull.md", "pr.diff", "files.txt", "binary.txt", "head/index.json", "head/0001", "head/0002", "head/0003", "head/0004",
+            "parts/1.diff", "parts/1.txt", "parts/1.json",
+        })
+        index = {entry["path"]: entry for entry in json.loads(self.text("head/index.json"))}
+        self.assertEqual((index["a.rs"]["file"], index["a.rs"]["status"]), (None, "removed"))
+        self.assertEqual((self.tmp / index["bin.dat"]["file"]).read_bytes(), b"\xff\x00\x01")
+
+    def test_the_description_is_given_as_data(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"a.rs": "two\n"})
+        self.write(fixture.FakeGh(self.origin, base, head, title="fix: x", body="It says\nso."), head)
+        self.assertEqual(self.text("pull.md"), "# fix: x\n\nIt says\nso.\n")
+        self.write(fixture.FakeGh(self.origin, base, head, title="fix: x", body=None), head)
+        self.assertEqual(self.text("pull.md"), "# fix: x\n")
+
+    def test_a_file_only_one_of_the_two_has_is_a_cut(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"a.rs": "two\n", "b.rs": "new\n"})
+        gh = fixture.FakeGh(self.origin, base, head)
+        gh.only = {"a.rs"}
+        said = self.ns.said(self.write(gh, head))
+        self.assertEqual((said["complete"], said["refused"]), ("false", "false"))
+        self.assertEqual(said["cut"], "the diff and the list of github differ in 1 file")
+
+    def test_past_the_end_of_the_list_of_github_the_diff_may_hold_more(self):
+        change = self.ns.git_module.Change
+        listed = [{"filename": f"f{number}"} for number in range(3000)]
+        held = [change(f"f{number}", f"f{number}", "M", "100644", "1", "100644", "0") for number in range(3500)]
+        self.assertEqual(self.ns.differing(listed, held), 0)
+        self.assertEqual(self.ns.differing(listed, held[1:]), 1)
+        self.assertEqual(self.ns.differing(listed[:2999], held), 501)
+
+    def test_a_head_that_moved_ends_the_step(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"a.rs": "two\n"})
+        other = self.origin.commit({"a.rs": "three\n"})
+        # It is read three times: before, for its description, and after.
+        for heads in ((other,), (head, head, other)):
+            with self.subTest(heads=len(heads)), self.assertRaisesRegex(SystemExit, "head of the pull request"):
+                self.write(fixture.FakeGh(self.origin, base, *heads), head)
+
+    def test_a_pull_request_that_goes_elsewhere_ends_the_step(self):
+        # Its head, but for one line, is already in the branch it was sent to for the time of the review.
+        base = self.origin.commit({"a.rs": "one\n"})
+        most = self.origin.commit({"a.rs": "a defect\n", "b.rs": "new\n"})
+        head = self.origin.commit({"c.rs": "fine\n"})
+        away, main = ("other", most), ("main", base)
+        for branches in ([away], [away, main], [main, main, away]):
+            gh = fixture.FakeGh(self.origin, base, head)
+            gh.branches = list(branches)
+            with self.subTest(branches=branches), self.assertRaisesRegex(SystemExit, "to the default branch"):
+                self.write(gh, head)
+        # Sent there and back between two readings, while its files were listed: the diff is the one into main, and the
+        # list of GitHub differs from it.
+        gh = fixture.FakeGh(self.origin, base, head)
+        gh.only = {"c.rs"}
+        said = self.ns.said(self.write(gh, head))
+        self.assertEqual((said["base"], said["complete"]), (base, "false"))
+
+
+class ControlTests(fixture.InputCase):
+    def refused(self, base, files, **pull):
+        self.origin.git("checkout", "--quiet", "--detach", base)
+        head = self.origin.commit(files)
+        written = self.write(fixture.FakeGh(self.origin, base, head, **pull), head)
+        self.assertEqual(self.ns.said(written), {
+            "base": base, "complete": "false", "cut": self.ns.ESCAPES, "refused": "true", "parts": "[]",
+        })
+        self.assertEqual({file.name for file in self.out.rglob("*") if file.is_file()}, {"pr.diff", "files.txt"})
+        self.assertEqual((self.out / "pr.diff").read_bytes(), self.ns.REFUSED_DIFF)
+
+    def test_a_terminal_control_anywhere_refuses_the_whole(self):
+        base = self.origin.commit({"a.rs": "one\n", "old.txt": "x\x1b[2Jy\n" + "k\n" * 40})
+        self.refused(base, {"a.rs": "tw\x1b[31mo\n"})
+        self.refused(base, {"a.rs": "tw\u009bo\n"})
+        self.refused(base, {"n\x1bame.rs": "two\n"})
+        self.refused(base, {"a.rs": "two\n"}, body="see \x1b]0;here")
+        # In the file, away from the lines the pull request changes: the session would read it under head/.
+        self.refused(base, {"old.txt": "x\x1b[2Jy\n" + "k\n" * 39 + "changed\n"})
+
+    def test_letters_that_hold_the_byte_of_a_control_are_text(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"a.rs": "ě ś ⚛ 本\n", "b.dat": b"\xff\x9b\n"})
+        self.assertEqual(self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))["complete"], "true")
+
+
+if __name__ == "__main__":
+    unittest.main()

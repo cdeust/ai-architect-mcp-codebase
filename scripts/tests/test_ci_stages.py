@@ -212,7 +212,7 @@ class RegressionStageTests(unittest.TestCase):
             else:
                 named |= {Path(word).name for word in words[3:]}
         pipeline = (WORKFLOWS / "pipeline.yml").read_text()
-        patterns += re.findall(r"unittest discover -s scripts/tests -p (\S+)", pipeline)
+        named |= {*re.findall(r"run: python3 -I scripts/tests/(test_\w+\.py)", pipeline)}
         files = sorted(path.name for path in (SCRIPTS / "tests").glob("test_*.py"))
         self.assertGreater(len(files), 20)
         unrun = [f for f in files if f not in named and not any(fnmatch(f, p) for p in patterns)]

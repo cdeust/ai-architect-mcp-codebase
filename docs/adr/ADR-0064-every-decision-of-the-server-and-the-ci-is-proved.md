@@ -42,18 +42,29 @@ by the script that the table names, and a test fails when one is asked by none.
 | Program, section | Facts | Answers | Taken in | Input |
 | --- | --- | --- | --- | --- |
 | `tested_run` `run` | by_pull_request, completed, succeeded, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_not_successful`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_resolver.py` | the run, as GitHub gives it |
-| `wake` | of_the_review, by_pull_request, completed, succeeded, of_this_repository, pipeline_succeeded | `pass`, `refuse_not_successful`, `refuse_other_repository`, `hold_no_pipeline` | `ci_resolver.py` | the run that woke the resolver |
+| `wake` | of_a_review, completed, succeeded, pipeline_succeeded | `pass`, `refuse_not_successful`, `hold_no_pipeline` | `ci_resolver.py` | the run that woke the resolver |
 | `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_resolver.py` | the names of the jobs |
 | `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_resolver.py` | the list of required jobs |
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `admission` | some_job_not_green, names_tested, names_proved, same_commit | `pass`, `refuse_not_green`, `refuse_nothing_tested`, `refuse_nothing_proved`, `refuse_other_commit` | `ci_admission.py`, in the job `merge` and in the two jobs `admission`, before a tag | what became of the jobs before it, and the two commits that they name |
 | `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `refuse_not_open`, `refuse_title_holds`, `refuse_label_holds` | `ci_resolver.py` | the words that hold a merge |
-| `needs` | low_risk | `nothing`, `posted` | `ci_resolver.py` | — |
-| `review_run` | same_head, succeeded, same_base, reviewed | `counts`, `passed_over` | `ci_merge_policy.py` | the runs of the head, and the events of the pull request |
-| `comment` | by_claude, by_a_bot, of_a_review, has_a_verdict | `counts`, `passed_over` | `ci_merge_policy.py` | the author and the text of a comment |
-| `posted_review` | some_review, some_verdict, latest_approves | `pass`, `hold_no_review`, `hold_no_verdict`, `hold_blocked` | `ci_merge_policy.py` | — |
+| `needs` | low_risk | `nothing`, `review` | `ci_resolver.py` | — |
 | `together` | read, merges, of_main, keeps_judges, by_mains_judges, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_owner`, `hold_other_judges`, `hold_stale` | `ci_merge_result.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, what `ci_judges.py` names of the files that differ, and what `rattle/surface.json` lists of the three trees |
+| `pull_review` `admission` | pull_found, budget_left, asked_again, head_reviewed | `review`, `no pull request`, `budget spent`, `head reviewed` | `ci_review_budget.py` | the open pull requests, their labels and their runs |
+| `standing` | taken_up, readable, loss_told | `taken`, `open`, `lost` | `ci_review_later.py` | the results that the reviews kept |
+| `scope` | result_whole, results_known, pushed_known, pushed_shown, head_moved | `since`, `whole` | `ci_review_later.py` | what git gives between two heads |
+| `reading` | before_shown, same_change, same_base, modified_since, pushed_shown | `read`, `pushed`, `whole` | `ci_review_later.py` | the versions of a file that a review compared |
+| `seen` | given_whole, lines_shown | `yes`, `no` | `ci_review_later.py` | — |
+| `display` | known_type, readable, removed | `shown`, `named`, `cut` | `ci_review_shown.py` | the first bytes, the name and the mode of a file |
+| `complete` | lists_agree, files_shown, controls_found | `yes`, `no` | `ci_review_input.py` | the files that git and GitHub list |
+| `verdict` | input_complete, results_known, all_answered, all_approve, blocker_open | `approve`, `block`, `none` | `scripts/ci_review_publish.py` | what the sessions answered |
+| `explained` | approves, names_blocker, earlier_open | `yes`, `no` | `scripts/ci_review_publish.py` | the answer about one part |
+| `resumable` | input_complete, all_answered, all_explained | `yes`, `no` | `scripts/ci_review_publish.py` | — |
+| `loss_carried` | results_known, loss_said | `yes`, `no` | `scripts/ci_review_publish.py` | — |
+| `leaves` | looked_for, left_before | `yes`, `no` | `ci_review_budget.py` | the artifacts of the attempts before |
+| `review_hold` `passed_over` | budget_skipped, budget_ended_well, input_skipped | `yes`, `no` | `ci_review_gate.py` | the jobs of an attempt |
+| `review_hold` | awaited, running, made, answered, same_base, approves, others_approve | `pass`, `hold_awaited`, `hold_running`, `hold_unmade`, `hold_unanswered`, `hold_moved`, `hold_blocked`, `hold_others` | `ci_review_gate.py` | the runs of the reviews, and the steps that GitHub writes of them |
 | `after_merge` `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
 | `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | — |
@@ -72,10 +83,15 @@ by the script that the table names, and a test fails when one is asked by none.
 What is proved of them, for any number of runs, jobs, comments, files and records:
 
 - **A merge.** What merges was tested by this repository's own pipeline, on the very commit that merges, and each required
-  job is there once and succeeded. What merges without a low risk was approved, by a comment of Claude's own account that
-  links a review of this head against the base that the pull request has. A missing part never merges. What a merge gives `main` of the files that decide is what the
-  run judged, or what `main` has already. Each of the two is enough, and neither of them waits (ADR-0062, point 16).
+  job is there once and succeeded. What merges without a low risk was approved by the reviews. A missing part never merges.
+  What a merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is
+  enough, and neither of them waits (ADR-0062, point 16).
   Its run was judged by the files of `main`, and it changes none of them: a change of a judge is the owner's (point 22).
+- **A review (ADR-0065).** An approval is of the whole pull request: every part was answered and approved, none has a
+  Blocker, whatever their number, and the input was whole. A file is recorded as shown only when a review was given its
+  whole change with its lines. A result that can be read stays open until a review that was given it takes it up, and one
+  that is lost blocks. The merge is free only when the last review that was asked for has ended, is of the change as it
+  merges now, and approves it, as each other one does that no review was given since.
 - **An admission.** A commit is said to be ready, or tagged, only when every job before that step succeeded and the proof
   is of the very commit that they tested. A commit that nobody named is never enough (point 14).
 - **The tests of a merge commit.** It goes untested by a run only if a run of `main` tests it, or if another run merged it:
@@ -110,8 +126,8 @@ What is proved of them, for any number of runs, jobs, comments, files and record
 
 The proof and its times are in ADR-0062.
 
-**The answers.** The tests that say which merge is made, held or refused expect what they expected before. Two things
-are new: the merge asks for the job `proof / proof`, and it waits when nobody judged what it gives `main`
+**The answers.** The tests that say which merge is made, held or refused expect what they expected before, but for what
+ADR-0065 changes in the reviews. Two things are new: the merge asks for the job `proof / proof`, and it waits when nobody judged what it gives `main`
 (ADR-0062, points 14 and 16). Some of the tests read the source of the resolver in the workflow, or knew a held merge by
 the first words of its message. They now call the function, read the table, and look at the type of the error.
 

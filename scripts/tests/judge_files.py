@@ -57,11 +57,26 @@ def workflow(path):
     return document, document.get("on", document.get(True))
 
 
+def listens(path):
+    """The names of the workflows whose completion starts this one."""
+    wakes = workflow(path)[1]
+    return set(wakes["workflow_run"]["workflows"]) if "workflow_run" in wakes else set()
+
+
+def runs_the_model(path):
+    return any("anthropics/claude-code-action@" in text for text in strings(workflow(path)[0]))
+
+
 def heard(files):
-    """The workflows whose completion wakes the merge: the tests of a pull request, and its review."""
-    names = workflow(MERGES)[1]["workflow_run"]["workflows"]
+    """The workflows whose completion wakes the merge: the tests of a pull request, and its review. With them the
+    security review, whose word is for whoever merges, and what asks for the reviews."""
     flows = {path for path in files if path.startswith(WORKFLOWS) and path.endswith((".yml", ".yaml"))}
-    return {path for path in flows if workflow(path)[0].get("name") in names}
+    # Claude also answers a comment that names it (claude.yml). Nobody waits for that before a merge.
+    found, names = {path for path in flows if runs_the_model(path) and listens(path)}, listens(MERGES)
+    named = {path: workflow(path)[0].get("name") for path in flows}
+    while more := {path for path in flows - found if named[path] in names.union(*map(listens, found))}:
+        found |= more
+    return found
 
 
 def in_text(text, files):

@@ -82,7 +82,7 @@ tested_is_the_head it is = same it.identity (parts it is).3
 -- A run waits only for one that is still to come: that of the pipeline, or that of a newer head.
 pub wake_waits_for_the_pipeline : (it : Wake)
     → waits (wake it) ≡ true
-    → (it.succeeded ≡ true) × (it.of_this_repository ≡ true) × (it.pipeline_succeeded ≡ false)
+    → (it.of_a_review ≡ true) × (it.succeeded ≡ true) × (it.pipeline_succeeded ≡ false)
 wake_waits_for_the_pipeline it is = grind_qf
 
 pub new_head_waits : (it : Identity)

@@ -11,20 +11,26 @@ import json
 
 from ci_merge_policy import DOCS_KEY, LOW_RISK_KEY
 
-# What judges a pull request: its review with every file that it loads or names, what Claude Code reads in its working
-# directory, the merge chain with the tables that it reads, and what asks for the proof and makes it. A name that ends in
-# "/" is a folder. Each other one is the start of a name, without the end of a script: Python takes a folder of the same
-# name, or a compiled file, before the script. scripts/tests/test_ci_judges.py finds the files in the workflows and in
-# the programs that they start, and fails when one is not held.
+# What judges a pull request: its two reviews with every file that they load or name, what Claude Code reads in its
+# working directory, the merge chain with the tables that it reads, and what asks for the proof and makes it. A name
+# that ends in "/" is a folder. Each other one is the start of a name, without the end of a script: Python takes a
+# folder of the same name, or a compiled file, before the script. scripts/tests/test_ci_judges.py finds the files in the
+# workflows and in the programs that they start, and fails when one is not held.
 JUDGES = (
-    ".github/workflows/claude-review.yml",
+    ".github/claude-review/",
+    ".github/claude-security-review/",
+    ".github/workflows/claude-",
     ".github/workflows/pipeline-after-merge.yml",
     ".github/workflows/pipeline-post-merge.yml",
     ".github/workflows/pipeline.yml",
     ".github/workflows/rattle-proof.yml",
     ".github/workflows/rattle-record.yml",
     "CONTRIBUTING.md",
+    "SECURITY.md",
+    "benches/README.md",
+    "docs/ASSURANCE-CASE.md",
     "docs/agent-guidance.md",
+    "docs/security.md",
     "rattle/surface.json",
     "scripts/ci_admission",
     "scripts/ci_decisions",
@@ -35,7 +41,7 @@ JUDGES = (
     "scripts/ci_merge_result",
     "scripts/ci_rattle.sh",
     "scripts/ci_resolver",
-    "scripts/ci_review_budget",
+    "scripts/ci_review_",
     "scripts/ci_start",
     "scripts/ci_steps",
     "scripts/decisions/",

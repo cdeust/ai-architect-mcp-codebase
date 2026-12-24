@@ -164,20 +164,23 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 17. **One list says which files decide.** `rattle/surface.json` has `rattle/`, the folders of
     tables, each reader of a table, each program that asks one, and the workflows that call the
     proof and that merge. It also has what these take their facts from in the repository: `ci.json`,
-    whose lists say which update is of low risk and which path is documentation, and the workflow of the
-    review with the script that it starts, whose run is the evidence of a verdict. Two pull requests, one
-    that changes such a policy and one that changes a decision, are so judged together as well. A tree is
-    compared by its own list, which is in `rattle/` and so on the
-    list itself. A test reads every file of the repository outside the documents and the tests, and
-    refuses the list if it lacks a file that names the programs, a table or a reader, that a script of
-    the list names, or that a workflow of the list starts, or if it has one that does none of it
-    (`test_decision_surface.py`).
+    whose lists say which update is of low risk and which path is documentation, and the workflows
+    of the reviews with the scripts that they start, whose runs are the evidence of a verdict. Two
+    pull requests, one that changes such a policy and one that changes a decision, are so judged
+    together as well. A tree is compared by its own list, which is in `rattle/` and so on the list
+    itself. A test reads every file of the repository outside the documents and the tests, and
+    refuses the list if it lacks a file that names the programs, a table or a reader, that a script
+    of the list names (a workflow by its file name), or that a workflow of the list starts, or if it
+    has one that does none of it (`test_decision_surface.py`).
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
-    The second parent of that commit has to be the tested head. Nothing that runs in the Pipeline
-    can write this. If GitHub names no such commit, or two, the merge waits and the notice gives the
-    cause.
+    The second parent of that commit has to be the tested head. No step of a run can write this. The
+    Pipeline of another branch can still call the proof of a commit that it chooses, and pass for a
+    run that tested it. GitHub tells the two apart: a call with `./` has the commit of the run in
+    `path` and `refs/pull/<number>/merge` in `ref`, a call of a digest has no `ref`, and a call of a
+    branch has its name in `path`. So every call of the run has to be of the first kind, and of one
+    commit. Otherwise the merge waits and the notice gives the cause.
 19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files
@@ -194,7 +197,10 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     still counted: `main` could get the commits of that branch, which the review had not been shown. A
     review now counts only if its run was created after the last event of the pull request whose name
     speaks of its base (`base_ref_changed`; GitHub has it for six pull requests of architect-os in
-    December 2026). It is the fact `same_base` of the section `review_run`.
+    December 2026). Since the review by parts (ADR-0065) the review says it itself: GitHub writes in the
+    name of its last job the commit that its difference starts from, and the last review counts only if
+    the difference to `main` still starts there. A new base that leaves the difference as it was asks for
+    no new review. It is the fact `same_base` of the section `review_hold`.
 21. **No caller chooses the commit that is judged.** The job took its name as an input, and checked out
     what it was given. The callers gave the right one, and the job did not know it: a run in the context
     of `main` writes the caches that its other runs read, and CodeQL said that this one would run any
@@ -218,28 +224,36 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
     whose files judged it. The first run of a new judge has nothing of `main` to be held against, and
     that is why a person merges it.
     What judges is one list, in `scripts/ci_judges.py`: the workflows that test, prove, review and
-    merge, the scripts and the tables that they read, the list of point 17, what Claude Code reads by
-    itself in any folder, the documents that this sends it to, and the two lists of `ci.json` that the
-    resolver reads. The commands of `ci.json` are what a pull request tests itself with, and are not on it.
-    A test follows the workflows and the imports of their programs, and refuses the list if it lacks a
-    file that it finds or has one that it doesn't (`test_ci_judges.py`). A script is held by the start
-    of its name: Python would take a folder of that name before the script. A compiled file in a folder
-    `__pycache__` is held wherever it is: Python runs it in place of the source beside it, and the file itself can say
-    that the two are not to be compared.
+    merge, the scripts and the tables that they read, the prompts, the shapes and the settings of
+    the reviews (ADR-0065), the list of point 17, what Claude Code reads by itself in any folder,
+    the documents that these send it to, and the two lists of `ci.json` that the resolver reads. The
+    security review is on it as well. It holds no merge, and a change of it that the resolver merged
+    would change what it says of every later pull request. The commands of `ci.json` are what a pull
+    request tests itself with, and are not on it. A test follows the workflows and the imports of
+    their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
+    (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of
+    that name before the script. A compiled file in a folder `__pycache__` is held wherever it is:
+    Python runs it in place of the source beside it, and the file itself can say that the two are
+    not to be compared.
     No new file can stand for a module that a judge loads. Python looks for some that it doesn't have
     (`subprocess` asks for `msvcrt` on every system), so a folder on its path can answer, even the last one.
     `python3 -I` leaves out the folder of a program and the working directory, and
-    `scripts/ci_start.py` starts the programs of the merge: it finds the scripts named `ci_` or `proof_`
-    by their name, from their text, and nothing else of the folder. The programs that a workflow holds in its
-    own text start with `-I` too: a new `hashlib.py` at the top of the repository made the one that reads
-    `ci.json` end green without a word. `test_ci_start.py` plants such files and runs each program.
+    `scripts/ci_start.py` starts the programs of the merge and of the reviews: it finds the scripts named
+    `ci_` or `proof_` by their name, from their text, and nothing else of the folder. The programs that a
+    workflow holds in its own text start with `-I` too: a new `hashlib.py` at the top of the repository made
+    the one that reads `ci.json` end green without a word. The guard against a comparison with `main` starts as a file,
+    not through `unittest discover`, which puts the folder of the tests first on the path whatever `-I` says.
+    `test_ci_start.py` plants such files and runs each program.
     `main` may have changed what judges since the run. The run stays good, as it does for any other
-    file: its judges were those of `main`, and no pull request waits because `main` moved (point 15).
+    file: its judges were those of `main`. One case waits: `main` and the pull request each changed
+    what decides, and the merge has a set that no run judged (`hold_stale`, point 16).
 23. **What a pull request changes is read from git, whole.** GitHub's API lists 3000 files of a pull
     request at most, and the policy that merges a low-risk update without a review had lost what said
     that the list was cut. No table asks now whether a list is whole: `git diff-tree` compares two trees
     and gives every path, with a file that moves at both of its places. For the policy they are `main`
-    as it is and the merge, so what counts is what `main` would get. For the systems that a run may leave
+    as it is and the merge, so what counts is what `main` would get. It is asked again of the merge
+    made just before the request: `main` can have moved since the first answer, and a change of code that
+    it took back would then come with an update that nobody reviewed. For the systems that a run may leave
     out they are the commit that it tested and its base, in the run and again in the resolver.
 
 ### What was not chosen
@@ -343,7 +357,7 @@ table" this record replaces; ADR-0064 (the decisions that the programs of the CI
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
-| What merges was reviewed against the base that it has | Proved, any number of reviews | `merge_gate`: `approval_read_this_change` |
+| What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
 | No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main` | `after_merge`: `own_merge_is_tested`, `again_is_tested_or_covered` |
 | The nine facts of the verdict | Not proved yet: they have tests of examples, as before | the second part of this record |
 
@@ -368,12 +382,12 @@ Measured on 23 December 2026 in a Linux container with 4 CPUs that other work wa
 well, so the times are upper bounds.
 
 **The proof.** The inputs of this commit were proved with the functions of `scripts/ci_rattle.sh`,
-called one after another: the seven programs and their two libraries hold, the seven tables are
+called one after another: the nine programs and their two libraries hold, the nine tables are
 the committed files byte for byte, and each of the five weakened sets is refused in every file
 that it names. Most theorems came from the disk cache of earlier builds on this
 machine, so its times say nothing about a first proof. One program took 12 min 33 s on
 `ubuntu-latest`, a machine that did nothing else (run 51151197640), most of it for Rattle's own
-libraries. What seven take there is not known before the first run of this change.
+libraries. What nine take there is not known before the first run of this change.
 The proof found a fault that the tests of `scripts/tests/` did not: a file of the theorems of
 `verify_verdict` was missing from the first version of this change.
 
@@ -414,7 +428,9 @@ after a change of the base, and `test_ci_merge_receipt.py` a run that merged and
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow
 calls another with `./`, names the commit cbe6ee19 for it, here in its second attempt. The parents
 of that commit are 71765c94, a commit of `main`, and 05dfcb76, the head of the run. Git makes the same
-tree from the two.
+tree from the two. The two other forms are in GitHub's description of its API (npm `@octokit/openapi`
+24.0.0, the example `workflow-run`): `…/report.yml@v2` with `refs/tags/v2`, and `…/secure.yml@<digest>`
+without a `ref`. Run 51466351641 of this repository has the form of a call with `./`.
 
 **The time of point 16.** The commits and trees of this repository without the contents of files are
 1.7 MB: git fetched them from GitHub in 0.5 s, and made the merge in 0.2 s.
@@ -451,10 +467,10 @@ proved.
   digests of files that anybody can read here, and nothing else.
 - A change of an input proves everything in its pull request, once more after the merge, and
   once in the schedule. The proof runs beside the tests, so nothing waits for it but the merge.
-- `pipeline.yml` and `pipeline-post-merge.yml` come from a template of zetetic-team-subagents.
-  The job `proof`, the checks of point 14 and the group of point 15 have to be in it as well, or a
-  new rendering removes them, and `scripts/tests/test_ci_rattle.py` and
-  `test_ci_held_merge_is_not_a_failure.py` fail.
+- The three files `pipeline*.yml` were first rendered from a template of zetetic-team-subagents, which has
+  been behind them since ADR-1133. They are this repository's own, and say so. Rendering them again would
+  remove the job `proof`, the checks of point 14 and the group of point 15, and
+  `scripts/tests/test_ci_rattle.py` and `test_ci_held_merge_is_not_a_failure.py` would fail.
 - A Pipeline that ran before this change has no job `proof`. The resolver doesn't merge on it: the
   pull request needs a new run, which its next push starts.
 - What proves a pull request runs in its own version, as every check does. One that rewrites it can

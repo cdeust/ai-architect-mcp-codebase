@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from functools import cache
 import json
+import re
 
 from ci_decisions import decide
 from ci_git import GitFailed
@@ -45,20 +46,34 @@ class MergeResult:
         """What turns a fact into a decision in a commit or a tree (rattle/surface.json)."""
         return surface_of(lambda *command: self.git().run(*command).stdout, of)
 
+    def _tested(self):
+        """The commit that the run tested, as GitHub keeps it, whatever the jobs of the run say.
+
+        GitHub keeps with a run the commit that it took each called workflow from. The Pipeline calls the proof with
+        `./`, so from its own commit: GitHub then has that commit in `path`, and the merge of the pull request in `ref`.
+        Any step can leave an artifact, and none can write this. The Pipeline of another branch, though, can call the
+        proof of a commit that it chooses. A call of a digest has no `ref`, and one of a branch, or of the merge of
+        another pull request, has its name in `path`: with one of these, nothing says what the run tested.
+        source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `referenced_workflows`, with
+        the example `workflow-run` of the same description (npm @octokit/openapi 24.0.0)
+        """
+        rows = self.run.get("referenced_workflows") or ()
+        commits = {full_sha(row["sha"]) for row in rows}
+        ours = re.escape(f"{self.repository}/.github/workflows/")
+        its_own = all(
+            re.fullmatch(f"{ours}[^/@]+@{row['sha']}", row["path"])
+            and re.fullmatch(r"refs/pull/[0-9]+/merge", row.get("ref") or "")
+            for row in rows
+        )
+        proved = [commit for commit in commits if any(row["path"] == f"{self.repository}/{PROOF}@{commit}" for row in rows)]
+        require(its_own and len(commits) == 1 and proved, "GitHub names no commit for the proof of this run")
+        return proved[0]
+
     def _judged(self):
         """The commit that the run judged, brought here, and its base: it is the merge of the tested head into the
-        branch that the pull request went into then.
-
-        GitHub keeps with a run the commit that it took each called workflow from. The Pipeline calls the proof from its
-        own commit, and its job `merge` refuses the proof of another one. Any step can leave an artifact, and none can
-        write this. The event of the run names the base of today, not the one of then.
-        source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `referenced_workflows`
+        branch that the pull request went into then. The event of the run names the base of today, not the one of then.
         """
-        called = f"{self.repository}/{PROOF}@"
-        rows = self.run.get("referenced_workflows") or ()
-        found = {row["sha"] for row in rows if row["path"].startswith(called)}
-        require(len(found) == 1, "GitHub names no commit for the proof of this run")
-        commit, git = full_sha(found.pop()), self.git()
+        commit, git = self._tested(), self.git()
         git.run("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", commit)
         parents = git.run("rev-parse", f"{commit}^@").stdout.decode().split()
         head = self.run["head_sha"]

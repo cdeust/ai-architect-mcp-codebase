@@ -5,6 +5,8 @@ Refused: dependency_update/src/main.rt
 Refused: documentation_only/src/main.rt
 Refused: merge_gate/src/main.rt
 Refused: proof_record/src/main.rt
+Refused: pull_review/src/main.rt
+Refused: review_hold/src/main.rt
 Refused: tested_run/src/main.rt
 Refused: verify_verdict/src/main.rt
 
@@ -30,12 +32,12 @@ Refused: verify_verdict/src/main.rt
          Kind::Documentation
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -202,3 +202,3 @@ pub fn together(it: Together) -> Step
+@@ -119,3 +119,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;
      }
-@@ -206,3 +206,3 @@ pub fn together(it: Together) -> Step
+@@ -123,3 +123,3 @@ pub fn together(it: Together) -> Step
      if !it.keeps_judges {
 -        return Step::OfTheOwner;
 +        return Step::Pass;
@@ -47,6 +49,20 @@ Refused: verify_verdict/src/main.rt
 -    if it.files && it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface {
 +    if it.files && it.builds && it.toolchain && it.modules && it.weakened && it.surface {
          Export::Exported
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -311,3 +311,3 @@ pub fn verdict(it: Answers) -> Verdict
+     }
+-    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
++    if it.all_approve { Verdict::Approve } else { Verdict::Block }
+ }
+--- a/review_hold/src/main.rt
++++ b/review_hold/src/main.rt
+@@ -88,3 +88,3 @@ pub fn review_hold(it: Reviews) -> Hold
+     if it.awaited {
+-        return Hold::Awaited;
++        return Hold::Free;
+     }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
 @@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
@@ -54,7 +70,7 @@ Refused: verify_verdict/src/main.rt
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -229,3 +229,3 @@ pub fn admission(it: Admission) -> Step
+@@ -225,3 +225,3 @@ pub fn admission(it: Admission) -> Step
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

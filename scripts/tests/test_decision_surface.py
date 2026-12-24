@@ -29,6 +29,9 @@ IMPORT = re.compile(r"^\s*(?:from|import) +(\w+)|run_path\(str\(HERE / \"(\w+)\.
 SOURCED = re.compile(r"^\s*(?:source|\.) +\"?\$\{?here\}?/([\w./-]+)", re.M)
 DATA = re.compile(r"\bscripts/[\w./-]+\.json\b")
 STARTED = re.compile(r"(?<![\w./-])scripts/[\w./-]+\.(?:py|sh)\b")
+# GitHub's own address of a workflow: `/repos/{repository}/actions/workflows/claude-review.yml/runs`.
+ASKED = re.compile(r"/workflows/([\w.-]+\.yml)\b")
+WORKFLOWS = ".github/workflows/"
 USES = re.compile(r"\buses: +\./(\S+)")
 
 
@@ -62,15 +65,18 @@ SAME_NAME = {"manifest.json": "the manifest of a proof, in the record that scrip
 
 
 def says(code):
-    """What a program in Python writes as a whole text: the path of a file that it reads, or whose word it takes."""
-    return {it.value for it in ast.walk(ast.parse(code)) if isinstance(it, ast.Constant) and isinstance(it.value, str)}
+    """What a program in Python writes as a whole text: the path of a file that it reads, or whose word it takes. A
+    workflow has its name for one, alone or in the address that GitHub gives its runs."""
+    said = {it.value for it in ast.walk(ast.parse(code)) if isinstance(it, ast.Constant) and isinstance(it.value, str)}
+    flows = {name for text in said for name in (text, *ASKED.findall(text)) if name.endswith(".yml")}
+    return said | {WORKFLOWS + name for name in flows}
 
 
 def needs(path, code):
     """What a file of the list takes from others. A script: those that it imports or sources, its data, and each file
     that it names, such as the policy that it reads or the workflow whose run it takes as evidence. A workflow: the
     scripts that it starts."""
-    if path.startswith(".github/workflows/"):
+    if path.startswith(WORKFLOWS):
         yield from STARTED.findall(code)
     if path.endswith(".py"):
         yield from says(code) - {*SAME_NAME}
@@ -159,6 +165,13 @@ class SurfaceTests(unittest.TestCase):
                 ".github/workflows/new.yml": "  - run: python3 -I scripts/new.py\n",
                 "scripts/new.py": "it = 1\n",
             },
+            "a workflow whose runs a reader asks GitHub for, and one that it knows by its name": {
+                "scripts/ci_resolver.py": f"{self.files['scripts/ci_resolver.py']}\n"
+                'ASKED = f"{prefix}/workflows/new.yml/runs?head_sha={head}"\nKNOWN = {"other.yml": 3}\n',
+                ".github/workflows/new.yml": "  - run: python3 -I scripts/new.py\n",
+                ".github/workflows/other.yml": "  - run: echo\n",
+                "scripts/new.py": "it = 1\n",
+            },
             "what a reader sources": {
                 "scripts/ci_rattle.sh": f'source "$here/lib/new.sh"\n{self.files["scripts/ci_rattle.sh"]}',
                 "scripts/lib/new.sh": "",
@@ -169,8 +182,9 @@ class SurfaceTests(unittest.TestCase):
                 self.assertEqual({*deciding(self.files | files)} - {*self.listed}, {*files} - {*self.listed})
 
     def test_the_policy_and_the_evidence_of_a_merge_are_on_the_list(self):
-        policy = ("ci.json", ".github/workflows/claude-review.yml", "scripts/ci_review_budget.py", "scripts/ci_judges.py")
-        self.assertLessEqual({*policy}, {*self.listed})
+        flows = (".github/workflows/claude-review.yml", ".github/workflows/claude-review-request.yml")
+        programs = (f"scripts/ci_{name}.py" for name in ("judges", "review_answer", "review_budget"))
+        self.assertLessEqual({"ci.json", *flows, *programs}, {*self.listed})
 
     def test_a_name_that_is_left_out_is_still_the_name_of_two_files(self):
         said = set().union(*(says(self.files[path]) for path in self.listed if path.endswith(".py")))

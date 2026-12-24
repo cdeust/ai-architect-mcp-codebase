@@ -54,11 +54,17 @@ def changed(*paths, by="main"):
     return {path: f"changed by {by}\n{TEXT}" for path in paths}
 
 
+def called(commit, workflow=WORKFLOW, ref="refs/pull/7/merge"):
+    """What GitHub keeps of a workflow that a run called with `./`, at the commit of the run."""
+    return [{"path": f"{REPOSITORY}/{workflow}@{commit}", "sha": commit, "ref": ref}]
+
+
 class Commits:
     """Main, a pull request into it, and the commit that the run of its head judged.
 
-    The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, None for a
-    file that it removes. Main takes each of `before`, and then the run judges the merge. Main takes the first of
+    The pull request leaves main at a commit with FILES, and `brings` what it changes: the text of each path, with its
+    mode before it when that is not the one of a plain file, None for a file that it removes. Main takes each of
+    `before`, and then the run judges the merge. Main takes the first of
     `since` before the resolver reads it, and the next ones each time that it moves. With `beside`, the run was of a
     pull request into another branch: one that left main with these changes.
     """
@@ -78,7 +84,7 @@ class Commits:
         if beside is not None:
             self.commit(BESIDE, beside)
         self.judged, self.later = self.merge("main" if beside is None else BESIDE, self.head), list(since)
-        self.kept = [{"path": f"{REPOSITORY}/{WORKFLOW}@{self.judged}", "sha": self.judged}]
+        self.kept = called(self.judged)
         self.move()
 
     def commit(self, branch, changes):
@@ -88,9 +94,10 @@ class Commits:
         there = git(self.bare, "for-each-ref", "--format=%(refname)").split()
         parent = f"refs/heads/{branch}" if f"refs/heads/{branch}" in there else "refs/heads/main"
         said += [f"from {parent}^0\n"] if parent in there else []
-        for path, text in dict(changes).items():
+        for path, what in dict(changes).items():
+            mode, text = what if isinstance(what, tuple) else ("100644", what)
             size = len((text or "").encode())
-            said.append(f"D {path}\n" if text is None else f"M 100644 inline {path}\ndata {size}\n{text}\n")
+            said.append(f"D {path}\n" if text is None else f"M {mode} inline {path}\ndata {size}\n{text}\n")
         git(self.bare, "fast-import", "--quiet", given="".join(said).encode())
         return git(self.bare, "rev-parse", branch)
 

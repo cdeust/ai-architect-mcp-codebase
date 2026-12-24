@@ -1,6 +1,7 @@
-"""What lets a pull request merge: the review of its head, or a low-risk dependency update; and what it touches.
+"""What lets a pull request merge without a review: a low-risk dependency update; and what it touches.
 
-The resolver (ci_resolver.py) asks these questions with its own client, from the files of the default branch.
+The other way is the review of its head (ci_review_gate.py). The resolver (ci_resolver.py) asks these questions with its
+own client, from the files of the default branch.
 """
 
 from __future__ import annotations
@@ -12,89 +13,9 @@ import re
 
 from ci_decisions import decide
 from ci_github import PostMergeError, require
-from ci_steps import step
 
 # What a table answers of a row that is evidence.
 COUNTS = "counts"
-
-
-def _ran_the_review(run, prefix, api):
-    """True when this run's `Claude review` job executed the `PR Review` step."""
-    jobs = api.records(f"{prefix}/actions/runs/{run['id']}/jobs", "jobs")
-    return any(
-        job.get("name") == "Claude review"
-        and any(
-            step.get("name") == "PR Review" and step.get("conclusion") == "success"
-            for step in job.get("steps") or []
-        )
-        for job in jobs
-    )
-
-
-def _based_since(number, prefix, api):
-    """When something last happened to the base of the pull request, empty when nothing did. GitHub has several events
-    for it, `base_ref_changed` among them, and the name of each has the word.
-    source: https://docs.github.com/en/rest/using-the-rest-api/issue-event-types"""
-    events = api.records(f"{prefix}/issues/{number}/events")
-    return max((event["created_at"] for event in events if "base" in event["event"]), default="")
-
-
-def _review_approves(number, head, repository, api):
-    """The Claude review of this exact head decides the merge (ADR-1121).
-
-    A verdict counts only when its comment links the run id of a claude-review.yml
-    run of this head whose `PR Review` step succeeded. A review of an older head
-    links another run, and a run that skipped the review (past the cap) has no
-    such step, so neither can approve a newer head. A review reads what the head
-    changes in the base, so one that started before the base was changed read
-    another difference and counts no more. The latest verdict wins.
-    """
-    prefix = f"/repos/{repository}"
-    based_since = cache(lambda: _based_since(number, prefix, api))
-
-    def counts(run):
-        weight = decide(
-            "merge_gate",
-            "review_run",
-            same_head=run.get("head_sha") == head,
-            succeeded=run.get("conclusion") == "success",
-            same_base=lambda: run["created_at"] > based_since(),
-            reviewed=lambda: _ran_the_review(run, prefix, api),
-        )
-        return weight == COUNTS
-
-    path = f"{prefix}/actions/workflows/claude-review.yml/runs?head_sha={head}"
-    links = [f"/actions/runs/{run['id']}" for run in api.records(path, "workflow_runs") if counts(run)]
-    verdicts = []
-
-    def some_verdict():
-        for comment in api.records(f"{prefix}/issues/{number}/comments"):
-            verdicts.extend(_verdict_of(comment, links))
-        return bool(verdicts)
-
-    step(
-        "merge_gate",
-        "posted_review",
-        some_review=bool(links),
-        some_verdict=some_verdict,
-        latest_approves=lambda: max(verdicts)[1] == "approve",
-    )
-
-
-def _verdict_of(comment, links):
-    """The verdict of a comment of the review with its date, when the comment counts."""
-    user = comment.get("user") or {}
-    body = comment.get("body") or ""
-    found = re.findall(r"^Verdict: (approve|block)\s*$", body, re.M)
-    weight = decide(
-        "merge_gate",
-        "comment",
-        by_claude=user.get("login") == "claude[bot]",
-        by_a_bot=user.get("type") == "Bot",
-        of_a_review=any(re.search(re.escape(link) + r"(?!\d)", body) for link in links),
-        has_a_verdict=bool(found),
-    )
-    return [(comment["updated_at"], found[-1])] if weight == COUNTS else []
 
 
 # The ci.json key that names the files a low-risk dependency update may touch

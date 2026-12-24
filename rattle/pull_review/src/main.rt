@@ -1,0 +1,407 @@
+//! What the Claude reviews of a pull request read, say and leave to the next one, decided for every combination of
+//! what the scripts find.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any number
+//! of parts, files and earlier reviews: an approval is of the whole pull request, a file counts as shown only when a
+//! review was given its whole change, and a Blocker is dropped by no review that was not given it. `main` is proved to
+//! write `specs.table` and nothing else. `scripts/decisions/pull_review.tsv` is that output, and the scripts read each
+//! decision from there (docs/adr/ADR-0065-reviews-of-any-size-from-the-default-branch.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{print, push_table};
+
+mod tables;
+mod words;
+
+use tables::{
+    AdmissionTable, CompleteTable, DisplayTable, ExplainedTable, LeavesTable, LossCarriedTable,
+    ReadingTable, ResumableTable, ScopeTable, SeenTable, StandingTable, VerdictTable,
+};
+
+/// What a request for a review comes to.
+#[derive(Clone, Copy)]
+pub enum Admission {
+    /// The model is called.
+    Review,
+    NoPull,
+    Spent,
+    Reviewed,
+}
+
+/// What the result of an earlier review is to a later one.
+#[derive(Clone, Copy)]
+pub enum Standing {
+    /// A review between them has answered for it.
+    Taken,
+    /// The Blockers it leaves are given to the later one.
+    Open,
+    /// Nobody knows them, and the later review blocks.
+    Lost,
+}
+
+/// What a review reads.
+#[derive(Clone, Copy)]
+pub enum Scope {
+    /// What the last review has not read, file by file.
+    Since,
+    /// The pull request again.
+    Again,
+}
+
+/// What a review that starts from the last one reads of a file.
+#[derive(Clone, Copy)]
+pub enum Reading {
+    /// Nothing more.
+    Read,
+    /// What was pushed after that review.
+    Pushed,
+    /// Its whole change.
+    Whole,
+}
+
+/// Whether the lines of a file are recorded as shown.
+#[derive(Clone, Copy)]
+pub enum Memory {
+    Recorded,
+    Unrecorded,
+}
+
+/// What the sessions are given of a file that git takes for binary.
+#[derive(Clone, Copy)]
+pub enum Display {
+    /// Its lines are in the diff.
+    Shown,
+    /// It is said to them that its lines are not in the diff.
+    Named,
+    /// Nobody reads it, which blocks.
+    Cut,
+}
+
+/// Whether the sessions are given the whole pull request.
+#[derive(Clone, Copy)]
+pub enum Input {
+    Complete,
+    Partial,
+}
+
+/// What the review says of the pull request.
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Approve,
+    Block,
+    /// The merge waits for a verdict.
+    Silent,
+}
+
+/// Whether the answer about a part says all that it holds against it.
+#[derive(Clone, Copy)]
+pub enum Account {
+    Explained,
+    Unexplained,
+}
+
+/// Whether the next review may start from this one.
+#[derive(Clone, Copy)]
+pub enum Resumption {
+    Resumable,
+    Restarted,
+}
+
+/// Whether the next review is told of a result that is lost.
+#[derive(Clone, Copy)]
+pub enum Loss {
+    Carried,
+    Settled,
+}
+
+/// Whether a run leaves an artifact by which it is found.
+#[derive(Clone, Copy)]
+pub enum Trace {
+    Left,
+    /// It is there already, or the run is not to be found so.
+    Kept,
+}
+
+/// What is known of a request for a review.
+#[derive(Clone, Copy)]
+pub struct Request {
+    /// One open pull request of an author the repository trusts has this head.
+    pull_found: bool,
+    /// Fewer reviews were made than the budget allows, the one more of the label included.
+    budget_left: bool,
+    /// The pull request has the label that asks for one more review.
+    asked_again: bool,
+    /// A review of this very head was made.
+    head_reviewed: bool,
+}
+
+#[total]
+pub fn admission(it: Request) -> Admission
+    ensures { result ≡ specs.admission it }
+{
+    if !it.pull_found {
+        return Admission::NoPull;
+    }
+    if !it.budget_left {
+        return Admission::Spent;
+    }
+    if it.head_reviewed && !it.asked_again { Admission::Reviewed } else { Admission::Review }
+}
+
+/// What is known of the result of an earlier review.
+#[derive(Clone, Copy)]
+pub struct Earlier {
+    /// The result of another review says that it was given this one's: it settled each Blocker or kept it open.
+    taken_up: bool,
+    readable: bool,
+    /// A review whose result can be read has said, in a published comment, that this one is lost.
+    loss_told: bool,
+}
+
+#[total]
+pub fn standing(it: Earlier) -> Standing
+    ensures { result ≡ specs.standing it }
+{
+    if it.taken_up {
+        return Standing::Taken;
+    }
+    if it.readable {
+        return Standing::Open;
+    }
+    if it.loss_told { Standing::Taken } else { Standing::Lost }
+}
+
+/// What is known of the last review, beside the head.
+#[derive(Clone, Copy)]
+pub struct Last {
+    /// Every result that is `Open` is of a review that had read the whole pull request, itself or with those before it, and there is one.
+    result_whole: bool,
+    /// No result is `Lost`.
+    results_known: bool,
+    /// Git gives the diff from the commit it read to the head.
+    pushed_known: bool,
+    /// That diff can be shown: no terminal control, and no `Cut` of a file the pull request does not change any more.
+    pushed_shown: bool,
+    /// The head is another commit than the one it read.
+    head_moved: bool,
+}
+
+#[total]
+pub fn scope(it: Last) -> Scope
+    ensures { result ≡ specs.scope it }
+{
+    if it.result_whole && it.results_known && it.pushed_known && it.pushed_shown && it.head_moved {
+        Scope::Since
+    } else {
+        Scope::Again
+    }
+}
+
+/// What is known of the change of a file, beside the one the last review was given.
+#[derive(Clone, Copy)]
+pub struct Change {
+    /// Its lines are recorded as shown by the last review.
+    before_shown: bool,
+    /// That change is this very one: the same two versions, under the same two names.
+    same_change: bool,
+    /// That change starts from the same version, under the same name.
+    same_base: bool,
+    /// The file is there at both heads, and what was pushed modified it.
+    modified_since: bool,
+    /// The diff of what was pushed shows its lines: it is neither `Named` nor `Cut`.
+    pushed_shown: bool,
+}
+
+#[total]
+pub fn reading(it: Change) -> Reading
+    ensures { result ≡ specs.reading it }
+{
+    if !it.before_shown {
+        return Reading::Whole;
+    }
+    if it.same_change {
+        return Reading::Read;
+    }
+    if it.same_base && it.modified_since && it.pushed_shown { Reading::Pushed } else { Reading::Whole }
+}
+
+/// What the sessions of a review were given of a file.
+#[derive(Clone, Copy)]
+pub struct Showing {
+    /// They were given its whole change (`Whole`).
+    given_whole: bool,
+    /// The diff of the whole change shows its lines: it is neither `Named` nor `Cut`.
+    lines_shown: bool,
+}
+
+#[total]
+pub fn seen(it: Showing) -> Memory
+    ensures { result ≡ specs.seen it }
+{
+    if it.lines_shown || !it.given_whole { Memory::Recorded } else { Memory::Unrecorded }
+}
+
+/// What is known of a file that git takes for binary.
+#[derive(Clone, Copy)]
+pub struct Bytes {
+    /// Each of its versions is an image or a font, by its first bytes and by its name, in a plain file.
+    known_type: bool,
+    /// Its lines, shown as text, hold no terminal control.
+    readable: bool,
+    /// The pull request removes it: the default branch, where the sessions work, has its content.
+    removed: bool,
+}
+
+#[total]
+pub fn display(it: Bytes) -> Display
+    ensures { result ≡ specs.display it }
+{
+    if it.known_type {
+        return Display::Named;
+    }
+    if it.readable {
+        return Display::Shown;
+    }
+    if it.removed { Display::Named } else { Display::Cut }
+}
+
+/// What is known of the input that was written.
+#[derive(Clone, Copy)]
+pub struct Given {
+    /// The diff and the list of files of GitHub name the same files.
+    lists_agree: bool,
+    /// No file is a `Cut`.
+    files_shown: bool,
+    /// The pull request holds terminal controls, and nothing of it is given.
+    controls_found: bool,
+}
+
+#[total]
+pub fn complete(it: Given) -> Input
+    ensures { result ≡ specs.complete it }
+{
+    if it.lists_agree && it.files_shown && !it.controls_found { Input::Complete } else { Input::Partial }
+}
+
+/// What is known of a review once its sessions ended.
+#[derive(Clone, Copy)]
+pub struct Answers {
+    /// The sessions were given the whole pull request.
+    input_complete: bool,
+    /// No earlier review lost its result: the Blockers it left open are known.
+    results_known: bool,
+    /// Every part has an answer that satisfies the schema.
+    all_answered: bool,
+    /// Every part was approved.
+    all_approve: bool,
+    /// A Blocker was found, or one of an earlier review is not settled.
+    blocker_open: bool,
+}
+
+#[total]
+pub fn verdict(it: Answers) -> Verdict
+    ensures { result ≡ specs.verdict it }
+{
+    if !it.input_complete || !it.results_known {
+        return Verdict::Block;
+    }
+    if !it.all_answered {
+        return Verdict::Silent;
+    }
+    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
+}
+
+/// What a session handed over about its part.
+#[derive(Clone, Copy)]
+pub struct Answer {
+    approves: bool,
+    names_blocker: bool,
+    /// It was given an earlier Blocker and did not settle it.
+    earlier_open: bool,
+}
+
+#[total]
+pub fn explained(it: Answer) -> Account
+    ensures { result ≡ specs.explained it }
+{
+    if it.approves || it.names_blocker || it.earlier_open { Account::Explained } else { Account::Unexplained }
+}
+
+/// What is known of a review that is published.
+#[derive(Clone, Copy)]
+pub struct Ended {
+    /// The sessions were given the whole pull request, themselves or with the reviews before.
+    input_complete: bool,
+    /// Every part has an answer that satisfies the schema.
+    all_answered: bool,
+    /// Every part says all that it holds against it.
+    all_explained: bool,
+}
+
+#[total]
+pub fn resumable(it: Ended) -> Resumption
+    ensures { result ≡ specs.resumable it }
+{
+    if it.input_complete && it.all_answered && it.all_explained { Resumption::Resumable } else { Resumption::Restarted }
+}
+
+/// What this review said of the results before it.
+#[derive(Clone, Copy)]
+pub struct Telling {
+    /// No earlier review lost its result.
+    results_known: bool,
+    /// This review was published, and so said which results are lost and what to do.
+    loss_said: bool,
+}
+
+#[total]
+pub fn loss_carried(it: Telling) -> Loss
+    ensures { result ≡ specs.loss_carried it }
+{
+    if it.results_known || it.loss_said { Loss::Settled } else { Loss::Carried }
+}
+
+/// What is known of a run and of a name by which the next reader may look for it.
+#[derive(Clone, Copy)]
+pub struct Naming {
+    /// The run is to be found by this name: that of the request it answers, or that of the pull request it goes on to review.
+    looked_for: bool,
+    /// An earlier attempt of the run left an artifact of this name.
+    left_before: bool,
+}
+
+#[total]
+pub fn leaves(it: Naming) -> Trace
+    ensures { result ≡ specs.leaves it }
+{
+    if it.looked_for && !it.left_before { Trace::Left } else { Trace::Kept }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<AdmissionTable>(&mut text);
+    push_table::<StandingTable>(&mut text);
+    push_table::<ScopeTable>(&mut text);
+    push_table::<ReadingTable>(&mut text);
+    push_table::<SeenTable>(&mut text);
+    push_table::<DisplayTable>(&mut text);
+    push_table::<CompleteTable>(&mut text);
+    push_table::<VerdictTable>(&mut text);
+    push_table::<ExplainedTable>(&mut text);
+    push_table::<ResumableTable>(&mut text);
+    push_table::<LossCarriedTable>(&mut text);
+    push_table::<LeavesTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

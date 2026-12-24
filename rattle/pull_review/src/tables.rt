@@ -1,0 +1,413 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Answer, Answers, Bytes, Change, Earlier, Ended, Given, Last, Naming, Request, Showing, Telling,
+    admission, complete, display, explained, leaves, loss_carried, reading, resumable, scope, seen,
+    standing, verdict,
+};
+use super::words::{
+    account_name, admission_name, display_name, input_name, loss_name, memory_name, reading_name,
+    resumption_name, scope_name, standing_name, trace_name, verdict_name,
+};
+
+pub struct AdmissionTable;
+
+impl Decision for AdmissionTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "admission\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "pull_found\tbudget_left\tasked_again\thead_reviewed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        admission_name(admission(Request {
+            pull_found: cells[0],
+            budget_left: cells[1],
+            asked_again: cells[2],
+            head_reviewed: cells[3],
+        }))
+    }
+}
+
+pub struct StandingTable;
+
+impl Decision for StandingTable {
+    ghost name = { specs.standing_section.name };
+    ghost title = { specs.standing_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.standing_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "standing\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "taken_up\treadable\tloss_told\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        standing_name(standing(Earlier {
+            taken_up: cells[0],
+            readable: cells[1],
+            loss_told: cells[2],
+        }))
+    }
+}
+
+pub struct ScopeTable;
+
+impl Decision for ScopeTable {
+    ghost name = { specs.scope_section.name };
+    ghost title = { specs.scope_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.scope_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "scope\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "result_whole\tresults_known\tpushed_known\tpushed_shown\thead_moved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        scope_name(scope(Last {
+            result_whole: cells[0],
+            results_known: cells[1],
+            pushed_known: cells[2],
+            pushed_shown: cells[3],
+            head_moved: cells[4],
+        }))
+    }
+}
+
+pub struct ReadingTable;
+
+impl Decision for ReadingTable {
+    ghost name = { specs.reading_section.name };
+    ghost title = { specs.reading_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.reading_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reading\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "before_shown\tsame_change\tsame_base\tmodified_since\tpushed_shown\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reading_name(reading(Change {
+            before_shown: cells[0],
+            same_change: cells[1],
+            same_base: cells[2],
+            modified_since: cells[3],
+            pushed_shown: cells[4],
+        }))
+    }
+}
+
+pub struct SeenTable;
+
+impl Decision for SeenTable {
+    ghost name = { specs.seen_section.name };
+    ghost title = { specs.seen_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.seen_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "seen\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "given_whole\tlines_shown\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        memory_name(seen(Showing {
+            given_whole: cells[0],
+            lines_shown: cells[1],
+        }))
+    }
+}
+
+pub struct DisplayTable;
+
+impl Decision for DisplayTable {
+    ghost name = { specs.display_section.name };
+    ghost title = { specs.display_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.display_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "display\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known_type\treadable\tremoved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        display_name(display(Bytes {
+            known_type: cells[0],
+            readable: cells[1],
+            removed: cells[2],
+        }))
+    }
+}
+
+pub struct CompleteTable;
+
+impl Decision for CompleteTable {
+    ghost name = { specs.complete_section.name };
+    ghost title = { specs.complete_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.complete_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "complete\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "lists_agree\tfiles_shown\tcontrols_found\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        input_name(complete(Given {
+            lists_agree: cells[0],
+            files_shown: cells[1],
+            controls_found: cells[2],
+        }))
+    }
+}
+
+pub struct VerdictTable;
+
+impl Decision for VerdictTable {
+    ghost name = { specs.verdict_section.name };
+    ghost title = { specs.verdict_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.verdict_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "verdict\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "input_complete\tresults_known\tall_answered\tall_approve\tblocker_open\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(verdict(Answers {
+            input_complete: cells[0],
+            results_known: cells[1],
+            all_answered: cells[2],
+            all_approve: cells[3],
+            blocker_open: cells[4],
+        }))
+    }
+}
+
+pub struct ExplainedTable;
+
+impl Decision for ExplainedTable {
+    ghost name = { specs.explained_section.name };
+    ghost title = { specs.explained_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.explained_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "explained\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "approves\tnames_blocker\tearlier_open\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        account_name(explained(Answer {
+            approves: cells[0],
+            names_blocker: cells[1],
+            earlier_open: cells[2],
+        }))
+    }
+}
+
+pub struct ResumableTable;
+
+impl Decision for ResumableTable {
+    ghost name = { specs.resumable_section.name };
+    ghost title = { specs.resumable_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.resumable_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "resumable\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "input_complete\tall_answered\tall_explained\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        resumption_name(resumable(Ended {
+            input_complete: cells[0],
+            all_answered: cells[1],
+            all_explained: cells[2],
+        }))
+    }
+}
+
+pub struct LossCarriedTable;
+
+impl Decision for LossCarriedTable {
+    ghost name = { specs.loss_carried_section.name };
+    ghost title = { specs.loss_carried_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.loss_carried_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "loss_carried\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "results_known\tloss_said\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        loss_name(loss_carried(Telling {
+            results_known: cells[0],
+            loss_said: cells[1],
+        }))
+    }
+}
+
+pub struct LeavesTable;
+
+impl Decision for LeavesTable {
+    ghost name = { specs.leaves_section.name };
+    ghost title = { specs.leaves_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.leaves_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "leaves\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "looked_for\tleft_before\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        trace_name(leaves(Naming {
+            looked_for: cells[0],
+            left_before: cells[1],
+        }))
+    }
+}

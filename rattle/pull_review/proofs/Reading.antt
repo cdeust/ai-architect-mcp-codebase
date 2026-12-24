@@ -1,0 +1,311 @@
+-- The scripts of the reviews get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.pull_review.specs use
+    account_name, admission, admission_cells, admission_name, admission_of, admission_section,
+    complete, complete_cells, complete_of, complete_section, display, display_cells, display_name,
+    display_of, display_section, explained, explained_cells, explained_of, explained_section,
+    input_name, leaves, leaves_cells, leaves_of, leaves_section, loss_carried, loss_carried_cells,
+    loss_carried_of, loss_carried_section, loss_name, memory_name, reading, reading_cells,
+    reading_name, reading_of, reading_section, resumable, resumable_cells, resumable_of,
+    resumable_section, resumption_name, scope, scope_cells, scope_name, scope_of, scope_section,
+    seen, seen_cells, seen_of, seen_section, standing, standing_cells, standing_name, standing_of,
+    standing_section, table, trace_name, verdict, verdict_cells, verdict_name, verdict_of,
+    verdict_section
+from Rattle.pull_review.types use
+    Account, Admission, Again, Answer, Answers, Approve, Block, Bytes, Carried, Change, Complete,
+    Cut, Display, Earlier, Ended, Explained, Given, Input, Kept, Last, Left, Loss, Lost, Memory,
+    Named, Naming, NoPull, Open, Partial, Pushed, Read, Reading, Recorded, Request, Restarted,
+    Resumable, Resumption, Review, Reviewed, Scope, Settled, Showing, Shown, Silent, Since, Spent,
+    Standing, Taken, Telling, Trace, Unexplained, Unrecorded, Verdict, Whole
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+admission_name_fits : (it : Admission) → is_in_line (admission_name it) ≡ true
+admission_name_fits Review = refl
+admission_name_fits NoPull = refl
+admission_name_fits Spent = refl
+admission_name_fits Reviewed = refl
+
+standing_name_fits : (it : Standing) → is_in_line (standing_name it) ≡ true
+standing_name_fits Taken = refl
+standing_name_fits Open = refl
+standing_name_fits Lost = refl
+
+scope_name_fits : (it : Scope) → is_in_line (scope_name it) ≡ true
+scope_name_fits Since = refl
+scope_name_fits Again = refl
+
+reading_name_fits : (it : Reading) → is_in_line (reading_name it) ≡ true
+reading_name_fits Read = refl
+reading_name_fits Pushed = refl
+reading_name_fits Whole = refl
+
+memory_name_fits : (it : Memory) → is_in_line (memory_name it) ≡ true
+memory_name_fits Recorded = refl
+memory_name_fits Unrecorded = refl
+
+display_name_fits : (it : Display) → is_in_line (display_name it) ≡ true
+display_name_fits Shown = refl
+display_name_fits Named = refl
+display_name_fits Cut = refl
+
+input_name_fits : (it : Input) → is_in_line (input_name it) ≡ true
+input_name_fits Complete = refl
+input_name_fits Partial = refl
+
+verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
+verdict_name_fits Approve = refl
+verdict_name_fits Block = refl
+verdict_name_fits Silent = refl
+
+account_name_fits : (it : Account) → is_in_line (account_name it) ≡ true
+account_name_fits Explained = refl
+account_name_fits Unexplained = refl
+
+resumption_name_fits : (it : Resumption) → is_in_line (resumption_name it) ≡ true
+resumption_name_fits Resumable = refl
+resumption_name_fits Restarted = refl
+
+loss_name_fits : (it : Loss) → is_in_line (loss_name it) ≡ true
+loss_name_fits Carried = refl
+loss_name_fits Settled = refl
+
+trace_name_fits : (it : Trace) → is_in_line (trace_name it) ≡ true
+trace_name_fits Left = refl
+trace_name_fits Kept = refl
+
+admission_fits : Fits admission_section
+admission_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      admission_name_fits (admission (admission_of cells)))
+
+standing_fits : Fits standing_section
+standing_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      standing_name_fits (standing (standing_of cells)))
+
+scope_fits : Fits scope_section
+scope_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      scope_name_fits (scope (scope_of cells)))
+
+reading_fits : Fits reading_section
+reading_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reading_name_fits (reading (reading_of cells)))
+
+seen_fits : Fits seen_section
+seen_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      memory_name_fits (seen (seen_of cells)))
+
+display_fits : Fits display_section
+display_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      display_name_fits (display (display_of cells)))
+
+complete_fits : Fits complete_section
+complete_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      input_name_fits (complete (complete_of cells)))
+
+verdict_fits : Fits verdict_section
+verdict_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdict_name_fits (verdict (verdict_of cells)))
+
+explained_fits : Fits explained_section
+explained_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      account_name_fits (explained (explained_of cells)))
+
+resumable_fits : Fits resumable_section
+resumable_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      resumption_name_fits (resumable (resumable_of cells)))
+
+loss_carried_fits : Fits loss_carried_section
+loss_carried_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      loss_name_fits (loss_carried (loss_carried_of cells)))
+
+leaves_fits : Fits leaves_section
+leaves_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      trace_name_fits (leaves (leaves_of cells)))
+
+pub reads_admission : (it : Request)
+    → read admission_section.name (admission_cells it) table
+      ≡ some (admission_name (admission it))
+reads_admission it =
+    reads_back
+      []
+      admission_section
+      [ standing_section, scope_section, reading_section, seen_section, display_section,
+        complete_section, verdict_section, explained_section, resumable_section,
+        loss_carried_section, leaves_section ]
+      (admission_cells it)
+      tt
+      admission_fits refl
+
+pub reads_standing : (it : Earlier)
+    → read standing_section.name (standing_cells it) table
+      ≡ some (standing_name (standing it))
+reads_standing it =
+    reads_back
+      [ admission_section ]
+      standing_section
+      [ scope_section, reading_section, seen_section, display_section, complete_section,
+        verdict_section, explained_section, resumable_section, loss_carried_section, leaves_section
+        ]
+      (standing_cells it)
+      ((refl, admission_fits), tt)
+      standing_fits refl
+
+pub reads_scope : (it : Last)
+    → read scope_section.name (scope_cells it) table
+      ≡ some (scope_name (scope it))
+reads_scope it =
+    reads_back
+      [ admission_section, standing_section ]
+      scope_section
+      [ reading_section, seen_section, display_section, complete_section, verdict_section,
+        explained_section, resumable_section, loss_carried_section, leaves_section ]
+      (scope_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), tt))
+      scope_fits refl
+
+pub reads_reading : (it : Change)
+    → read reading_section.name (reading_cells it) table
+      ≡ some (reading_name (reading it))
+reads_reading it =
+    reads_back
+      [ admission_section, standing_section, scope_section ]
+      reading_section
+      [ seen_section, display_section, complete_section, verdict_section, explained_section,
+        resumable_section, loss_carried_section, leaves_section ]
+      (reading_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), tt)))
+      reading_fits refl
+
+pub reads_seen : (it : Showing)
+    → read seen_section.name (seen_cells it) table
+      ≡ some (memory_name (seen it))
+reads_seen it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section ]
+      seen_section
+      [ display_section, complete_section, verdict_section, explained_section, resumable_section,
+        loss_carried_section, leaves_section ]
+      (seen_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        tt))))
+      seen_fits refl
+
+pub reads_display : (it : Bytes)
+    → read display_section.name (display_cells it) table
+      ≡ some (display_name (display it))
+reads_display it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section ]
+      display_section
+      [ complete_section, verdict_section, explained_section, resumable_section,
+        loss_carried_section, leaves_section ]
+      (display_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), tt)))))
+      display_fits refl
+
+pub reads_complete : (it : Given)
+    → read complete_section.name (complete_cells it) table
+      ≡ some (input_name (complete it))
+reads_complete it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section ]
+      complete_section
+      [ verdict_section, explained_section, resumable_section, loss_carried_section, leaves_section
+        ]
+      (complete_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), tt))))))
+      complete_fits refl
+
+pub reads_verdict : (it : Answers)
+    → read verdict_section.name (verdict_cells it) table
+      ≡ some (verdict_name (verdict it))
+reads_verdict it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section ]
+      verdict_section
+      [ explained_section, resumable_section, loss_carried_section, leaves_section ]
+      (verdict_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), tt)))))))
+      verdict_fits refl
+
+pub reads_explained : (it : Answer)
+    → read explained_section.name (explained_cells it) table
+      ≡ some (account_name (explained it))
+reads_explained it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section, verdict_section ]
+      explained_section
+      [ resumable_section, loss_carried_section, leaves_section ]
+      (explained_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
+        tt))))))))
+      explained_fits refl
+
+pub reads_resumable : (it : Ended)
+    → read resumable_section.name (resumable_cells it) table
+      ≡ some (resumption_name (resumable it))
+reads_resumable it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section, verdict_section, explained_section ]
+      resumable_section
+      [ loss_carried_section, leaves_section ]
+      (resumable_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
+        ((refl, explained_fits), tt)))))))))
+      resumable_fits refl
+
+pub reads_loss_carried : (it : Telling)
+    → read loss_carried_section.name (loss_carried_cells it) table
+      ≡ some (loss_name (loss_carried it))
+reads_loss_carried it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section, verdict_section, explained_section, resumable_section ]
+      loss_carried_section
+      [ leaves_section ]
+      (loss_carried_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
+        ((refl, explained_fits), ((refl, resumable_fits), tt))))))))))
+      loss_carried_fits refl
+
+pub reads_leaves : (it : Naming)
+    → read leaves_section.name (leaves_cells it) table
+      ≡ some (trace_name (leaves it))
+reads_leaves it =
+    reads_back
+      [ admission_section, standing_section, scope_section, reading_section, seen_section,
+        display_section, complete_section, verdict_section, explained_section, resumable_section,
+        loss_carried_section ]
+      leaves_section
+      []
+      (leaves_cells it)
+      ((refl, admission_fits), ((refl, standing_fits), ((refl, scope_fits), ((refl, reading_fits),
+        ((refl, seen_fits), ((refl, display_fits), ((refl, complete_fits), ((refl, verdict_fits),
+        ((refl, explained_fits), ((refl, resumable_fits), ((refl, loss_carried_fits), tt)))))))))))
+      leaves_fits refl

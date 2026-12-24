@@ -48,7 +48,7 @@ pub struct WakeTable;
 impl Decision for WakeTable {
     ghost name = { specs.wake_section.name };
     ghost title = { specs.wake_section.title };
-    ghost columns = { 6 };
+    ghost columns = { 4 };
     ghost answer = { specs.wake_answer };
 
     #[total]
@@ -58,23 +58,21 @@ impl Decision for WakeTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_the_review\tby_pull_request\tcompleted\tsucceeded\tof_this_repository\tpipeline_succeeded\tanswer"
+        "of_a_review\tcompleted\tsucceeded\tpipeline_succeeded\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        6
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         step_name(wake(Wake {
-            of_the_review: cells[0],
-            by_pull_request: cells[1],
-            completed: cells[2],
-            succeeded: cells[3],
-            of_this_repository: cells[4],
-            pipeline_succeeded: cells[5],
+            of_a_review: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+            pipeline_succeeded: cells[3],
         }))
     }
 }

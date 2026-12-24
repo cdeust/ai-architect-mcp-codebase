@@ -100,22 +100,33 @@ source of truth for CI. Where the prompt of a routine is less restrictive, this 
 wins: the prompt was written before the contract, and the repository's own standards
 apply. It never widens what a prompt allows.
 
-1. **The review verdict decides the merge.** The `PR Review` workflow posts a comment by
-   `claude[bot]` that ends with `Verdict: approve` or `Verdict: block`. The resolver merges
-   a pull request whose last verdict covers its head, reads approve, and whose required
-   checks are green. Two cases differ: a Dependabot update the resolver classes as low risk
-   (one commit signed by GitHub, minor or patch only, dependency manifests and lock
-   files only, nothing under `.github/`) merges on green required checks without a
-   review, and a title that contains "do not merge" is never merged. A pull request that
-   changes what judges pull requests waits for the owner, who merges it by hand
-   (ADR-0062, point 22). No agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
-   when a pull request is opened ready, becomes ready or is reopened, never on a push, it
-   reads the diff and posts its findings in one
-   comment of `github-actions[bot]`, which the resolver never reads. Treat a finding as a
+1. **The review verdict decides the merge.** The `PR Review` workflow runs from the files of
+   the default branch (ADR-0065) and ends with the step `Verdict approve` or `Verdict block`.
+   The resolver reads that step, and never a comment: the comments of the review, posted by
+   `github-actions[bot]`, are for readers. It merges a pull request whose last review covers
+   its head and approves, and whose required checks are green; a last review without a verdict
+   holds it, and so does a run started again that finds something after it. The review has no
+   size limit: a large diff is reviewed in parts, and each part must be approved. Two cases
+   differ: a Dependabot update the resolver classes as low risk (one commit signed by GitHub,
+   minor or patch only, dependency manifests and lock files only, nothing under `.github/`)
+   merges on green required checks without a review, and a title that contains "do not merge"
+   is never merged. A pull request that changes what judges pull requests waits for the owner,
+   who merges it by hand (ADR-0062, point 22). That is the merge chain and both reviews with
+   every file they load, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/` in any
+   folder, the documents they name (this file, `CONTRIBUTING.md`, `SECURITY.md`,
+   `docs/ASSURANCE-CASE.md`, `docs/security.md`, `benches/README.md`) and the keys
+   `low_risk_files` and `docs_paths` of `ci.json`; `scripts/ci_judges.py` has the list. No
+   agent merges by hand or enables auto-merge. The `Claude security review` is advisory:
+   once for each pull request, it reads the diff and posts its findings as
+   `github-actions[bot]`, which the resolver never reads. Treat a finding as a
    report to verify; it holds no merge.
-2. **Three reviews per pull request.** The budget counts the successful review runs of
-   the pull request, so a push to an open pull request spends one. The `claude-rereview`
-   label grants a fourth; it is the owner's to set, and the next push uses it. Push once
+2. **Three reviews per pull request.** The budget counts the review runs of the pull request
+   whose every part ran the model, so a push to an open pull request spends one. The same
+   head is not reviewed twice. The `claude-rereview` label grants one more review, of the
+   same head too; it is the owner's to set, and the next push or a re-run uses it. A later
+   review reads what the last one has not read of each file, and answers for the Blockers the
+   reviews before left open. When the result of an earlier review cannot be read, the review blocks, names
+   that run and says what to do. Push once
    per verdict, with every blocker of that verdict fixed, and never while a `PR Review`
    run is in progress on the pull request: the review would land on a commit that is no
    longer the head.
@@ -147,7 +158,7 @@ apply. It never widens what a prompt allows.
 6. **No comment after an approve.** No reply to the notes, no summary, no acknowledgement.
    Notes marked "no action before merge" go to a follow-up pull request after the merge.
    Before an approve, comment only with a pushed fix, a hold, or the continuation line
-   of rule 3. Never write a line that begins with `Verdict:`: that line is the review's.
+   of rule 3. Never write a line that begins with `Verdict:`: a reader would take it for the review's.
 7. **Owner decisions are left alone:** a pull request on the branch
    `ci/budget-counts-contract-reviews`, anything labelled `hold` or `do-not-merge`, a draft.
 8. **The work is verified before the pull request exists** (Cortex ADR-1132). Before

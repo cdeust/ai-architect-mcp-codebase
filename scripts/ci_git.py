@@ -72,6 +72,11 @@ class Git:
             "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{self.TIP}", head
         )
 
+    def start(self, head):
+        """Where the diff of a pull request into main starts: the commit its head left main at."""
+        self.fetch(head)
+        return self.run("merge-base", self.TIP, head).stdout.decode().strip()
+
     def merged(self, head):
         """The tree of the merge of a head into main as it is now, None when they conflict: the one
         the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed

@@ -23,11 +23,22 @@ import judge_files  # noqa: E402
 RAN = 'import os\nwith open(os.environ["PLANTED"], "a") as ran:\n    ran.write(__name__ + "\\n")\n'
 START = re.compile(r"python3 -I scripts/ci_start\.py (scripts/\w+\.py)")
 INLINE = re.compile(r"python3((?: -\S+)*) -(?: [^\n]*?)?<<'(\w+)'[^\n]*\n(.*?)\n\2\b", re.DOTALL)
-# What each program needs to come to its own end, and what it says there. The resolver has no event, and asks nothing.
+# What each program needs to come to its own end, and what it says there. None has what it needs to ask GitHub: the
+# resolver has no event, the programs of the reviews no pull request.
 ENDS = {
     "scripts/ci_resolver.py": ({}, 1, "post-merge: resolver requires workflow_run"),
     "scripts/ci_admission.py": ({"NEEDS": "{}"}, 1, "refused: "),
     "scripts/ci_platforms.py": ({"EVENT_NAME": "push"}, 0, "platforms: ubuntu-latest, macos-latest, windows-latest"),
+    "scripts/ci_review_budget.py": ({"REVIEW_FILE": "none"}, 1, "REVIEW_FILE names no review"),
+    "scripts/ci_review_input.py": ({"RUNNER_TEMP": "/none"}, 1, "GITHUB_OUTPUT is outside RUNNER_TEMP"),
+    "scripts/ci_review_parts.py": ({}, 1, "usage: ci_review_parts.py take <part>"),
+    "scripts/ci_review_answer.py": (
+        {"EXECUTION_FILE": "ci.json", "RUNNER_TEMP": ".", "PART": "1", "ATTEMPT": "1"},
+        0,
+        "the session gave no structured output",
+    ),
+    "scripts/ci_review_publish.py": ({}, 2, "usage: ci_review_publish.py post"),
+    "scripts/ci_review_security.py": ({}, 2, "usage: ci_review_security.py render | post"),
 }
 
 
@@ -59,9 +70,8 @@ FILES = [path for path in sorted(judge_files.tracked()) if re.match(r"\.github/w
 class Planted(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        shutil.copytree(
-            ROOT / "scripts", self.folder / "scripts", ignore=shutil.ignore_patterns("tests", "__pycache__")
-        )
+        for folder in ("scripts", ".github"):
+            shutil.copytree(ROOT / folder, self.folder / folder, ignore=shutil.ignore_patterns("tests", "__pycache__"))
         (self.folder / "ci.json").write_text("{}")
 
     def plant(self, *paths):
@@ -91,7 +101,7 @@ class ProgramTests(Planted):
     def test_no_planted_file_runs_in_a_program_of_the_merge(self):
         started = {name for path in FILES for text in commands(path) for name in START.findall(text)}
         self.assertEqual(started, {*ENDS})
-        judges = [Path(name).stem for name in ci_judges.JUDGES if name.startswith("scripts/ci_")]
+        judges = [Path(name).stem for name in judge_files.tracked() if re.match(r"scripts/(?:ci|proof)_\w+\.py$", name)]
         self.plant("scripts/msvcrt.py", "scripts/json.py", "scripts/subprocess.py", "json.py", "ci_git.py")
         self.plant(*(f"scripts/{name}/__init__.py" for name in judges))
         for name in judges:
@@ -146,6 +156,21 @@ class CommandTests(Planted):
                     if judges or re.match(r"(?:-\w+ )*-c? ", options):
                         with self.subTest(path, options=options[:60]):
                             self.assertRegex(options, r"\A-I ")
+
+    def test_the_guard_against_a_comparison_with_main_loads_no_file_beside_it(self):
+        guard = "scripts/tests/test_no_main_comparison.py"
+        started = [line for path in FILES for text in commands(path) for line in text.splitlines() if guard in line]
+        self.assertEqual({*started}, {f"python3 -I {guard} -v"})
+        (self.folder / guard).parent.mkdir()
+        shutil.copy(ROOT / guard, self.folder / guard)
+        beside = [f"scripts/tests/{name}.py" for name in ("unittest", "argparse", "pathlib", "re", "msvcrt")]
+        self.plant(*beside, "unittest.py", "scripts/unittest.py")
+        ended, said, ran = self.run_here(*started[0].split())
+        self.assertEqual((ended, ran), (0, []), said)
+        self.assertRegex(said, r"Ran [1-9]\d* tests? ")
+        name = Path(guard).name
+        discovered = self.run_here("python3", "-I", "-m", "unittest", "discover", "-s", "scripts/tests", "-p", name)
+        self.assertTrue(discovered[2], "what the start above is held against: discovery looks beside the test first")
 
     def test_the_command_that_is_looked_for_is_found_in_every_form(self):
         for text, options in (

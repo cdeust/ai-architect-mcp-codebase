@@ -117,13 +117,13 @@ class AfterTheMergeTests(unittest.TestCase):
             return played.ci_resolver.resolve(event, played.REPO, self.api, started_again)["run_tests"] == "true"
 
     def test_a_review_that_ends_after_the_merge_tests_nothing_again(self):
-        review = {**self.pipeline, "name": "PR Review", "path": ".github/workflows/claude-review.yml"}
+        review = played.review(self.commits)
         self.assertEqual([self.is_tested(run) for run in (self.pipeline, review, self.pipeline)], [True, False, True])
         self.assertEqual(len(self.api.puts), 1)
 
     def test_a_review_that_merged_and_is_started_again_tests_its_merge(self):
         # Its first attempt can have ended in red once GitHub had made the merge, before any test ran.
-        review = {**self.pipeline, "name": "PR Review", "path": ".github/workflows/claude-review.yml"}
+        review = played.review(self.commits)
         self.assertTrue(self.is_tested(review))
         self.assertTrue(self.is_tested(review, started_again=True))
         self.assertEqual(len(self.api.puts), 1)

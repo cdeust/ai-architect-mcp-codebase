@@ -1,0 +1,221 @@
+//! What the reviews of a pull request say of its merge, decided for every combination of what the resolver finds.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: the merge is
+//! free only when each review that decides for the head has ended, is of the change as it merges now, and approves it.
+//! What a pull request changes of its judges is decided by `merge_gate`. `main` is proved to write `specs.table` and
+//! nothing else. `scripts/decisions/review_hold.tsv` is that output, and `scripts/ci_review_gate.py` reads each decision
+//! from there (docs/adr/ADR-0065-reviews-of-any-size-from-the-default-branch.md). An answer that begins with `hold_`
+//! ends the run in green: what it waits for wakes the resolver again.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether an attempt of a run made no review on purpose.
+#[derive(Clone, Copy)]
+pub enum Attempt {
+    /// It says nothing of the head.
+    PassedOver,
+    Counted,
+}
+
+/// Why the reviews hold the merge.
+#[derive(Clone, Copy)]
+pub enum Hold {
+    /// They do not.
+    Free,
+    /// The last request for one of this head has no run that answers it.
+    Awaited,
+    /// One of this head has not ended.
+    Running,
+    /// None was made of this head.
+    Unmade,
+    /// The last one of this head gave no verdict.
+    Unanswered,
+    /// It read the head from another base.
+    Moved,
+    /// It blocks.
+    Blocked,
+    /// One of another head, made since, does not approve.
+    OthersBlock,
+}
+
+/// What GitHub says of the jobs of an attempt of a run.
+#[derive(Clone, Copy)]
+pub struct Jobs {
+    /// GitHub skipped the job of the budget: a fork asked, or no pull request.
+    budget_skipped: bool,
+    /// That job ended in success.
+    budget_ended_well: bool,
+    /// The job after it was skipped, which the budget decides.
+    input_skipped: bool,
+}
+
+#[total]
+pub fn passed_over(it: Jobs) -> Attempt
+    ensures { result ≡ specs.passed_over it }
+{
+    if it.budget_skipped || (it.budget_ended_well && it.input_skipped) {
+        Attempt::PassedOver
+    } else {
+        Attempt::Counted
+    }
+}
+
+/// What the runs of the reviews say, beside the head that is to be merged.
+#[derive(Clone, Copy)]
+pub struct Reviews {
+    /// The last request for a review of this head has no run that answers it: it waits for a machine, got none, or failed at once.
+    awaited: bool,
+    /// A review of this head has not ended.
+    running: bool,
+    /// A run of this head was not `PassedOver`.
+    made: bool,
+    /// The last review of this head gave a verdict, and so did each other one of this head that no review was given since.
+    answered: bool,
+    /// They read the change from the commit where the head leaves the default branch now.
+    same_base: bool,
+    /// Their verdict is `Approve`.
+    approves: bool,
+    /// So is that of each review of another head that no review was given since.
+    others_approve: bool,
+}
+
+#[total]
+pub fn review_hold(it: Reviews) -> Hold
+    ensures { result ≡ specs.review_hold it }
+{
+    if it.awaited {
+        return Hold::Awaited;
+    }
+    if it.running {
+        return Hold::Running;
+    }
+    if !it.made {
+        return Hold::Unmade;
+    }
+    if !it.answered {
+        return Hold::Unanswered;
+    }
+    if !it.same_base {
+        return Hold::Moved;
+    }
+    if !it.approves {
+        return Hold::Blocked;
+    }
+    if it.others_approve { Hold::Free } else { Hold::OthersBlock }
+}
+
+#[total]
+fn attempt_name(it: Attempt) -> &'static str
+    ensures { result.now ≡ specs.attempt_name it }
+{
+    match it {
+        Attempt::PassedOver => "yes",
+        Attempt::Counted => "no",
+    }
+}
+
+#[total]
+fn hold_name(it: Hold) -> &'static str
+    ensures { result.now ≡ specs.hold_name it }
+{
+    match it {
+        Hold::Free => "pass",
+        Hold::Awaited => "hold_awaited",
+        Hold::Running => "hold_running",
+        Hold::Unmade => "hold_unmade",
+        Hold::Unanswered => "hold_unanswered",
+        Hold::Moved => "hold_moved",
+        Hold::Blocked => "hold_blocked",
+        Hold::OthersBlock => "hold_others",
+    }
+}
+
+struct PassedOverTable;
+
+impl Decision for PassedOverTable {
+    ghost name = { specs.passed_over_section.name };
+    ghost title = { specs.passed_over_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.passed_over_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "passed_over\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "budget_skipped\tbudget_ended_well\tinput_skipped\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        attempt_name(passed_over(Jobs {
+            budget_skipped: cells[0],
+            budget_ended_well: cells[1],
+            input_skipped: cells[2],
+        }))
+    }
+}
+
+struct ReviewHoldTable;
+
+impl Decision for ReviewHoldTable {
+    ghost name = { specs.review_hold_section.name };
+    ghost title = { specs.review_hold_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.review_hold_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "review_hold\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "awaited\trunning\tmade\tanswered\tsame_base\tapproves\tothers_approve\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        hold_name(review_hold(Reviews {
+            awaited: cells[0],
+            running: cells[1],
+            made: cells[2],
+            answered: cells[3],
+            same_base: cells[4],
+            approves: cells[5],
+            others_approve: cells[6],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<PassedOverTable>(&mut text);
+    push_table::<ReviewHoldTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

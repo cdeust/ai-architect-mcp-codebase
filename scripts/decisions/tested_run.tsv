@@ -63,71 +63,23 @@ run	1	1	1	1	0	0	refuse_other_workflow
 run	1	1	1	1	0	1	refuse_other_workflow
 run	1	1	1	1	1	0	refuse_other_branch
 run	1	1	1	1	1	1	pass
-wake	of_the_review	by_pull_request	completed	succeeded	of_this_repository	pipeline_succeeded	answer
-wake	0	0	0	0	0	0	refuse_not_successful
-wake	0	0	0	0	0	1	refuse_not_successful
-wake	0	0	0	0	1	0	refuse_not_successful
-wake	0	0	0	0	1	1	refuse_not_successful
-wake	0	0	0	1	0	0	refuse_not_successful
-wake	0	0	0	1	0	1	refuse_not_successful
-wake	0	0	0	1	1	0	refuse_not_successful
-wake	0	0	0	1	1	1	refuse_not_successful
-wake	0	0	1	0	0	0	refuse_not_successful
-wake	0	0	1	0	0	1	refuse_not_successful
-wake	0	0	1	0	1	0	refuse_not_successful
-wake	0	0	1	0	1	1	refuse_not_successful
-wake	0	0	1	1	0	0	refuse_not_successful
-wake	0	0	1	1	0	1	refuse_not_successful
-wake	0	0	1	1	1	0	refuse_not_successful
-wake	0	0	1	1	1	1	refuse_not_successful
-wake	0	1	0	0	0	0	refuse_not_successful
-wake	0	1	0	0	0	1	refuse_not_successful
-wake	0	1	0	0	1	0	refuse_not_successful
-wake	0	1	0	0	1	1	refuse_not_successful
-wake	0	1	0	1	0	0	refuse_not_successful
-wake	0	1	0	1	0	1	refuse_not_successful
-wake	0	1	0	1	1	0	refuse_not_successful
-wake	0	1	0	1	1	1	refuse_not_successful
-wake	0	1	1	0	0	0	refuse_not_successful
-wake	0	1	1	0	0	1	refuse_not_successful
-wake	0	1	1	0	1	0	refuse_not_successful
-wake	0	1	1	0	1	1	refuse_not_successful
-wake	0	1	1	1	0	0	refuse_not_successful
-wake	0	1	1	1	0	1	refuse_not_successful
-wake	0	1	1	1	1	0	refuse_not_successful
-wake	0	1	1	1	1	1	refuse_not_successful
-wake	1	0	0	0	0	0	refuse_not_successful
-wake	1	0	0	0	0	1	refuse_not_successful
-wake	1	0	0	0	1	0	refuse_not_successful
-wake	1	0	0	0	1	1	refuse_not_successful
-wake	1	0	0	1	0	0	refuse_not_successful
-wake	1	0	0	1	0	1	refuse_not_successful
-wake	1	0	0	1	1	0	refuse_not_successful
-wake	1	0	0	1	1	1	refuse_not_successful
-wake	1	0	1	0	0	0	refuse_not_successful
-wake	1	0	1	0	0	1	refuse_not_successful
-wake	1	0	1	0	1	0	refuse_not_successful
-wake	1	0	1	0	1	1	refuse_not_successful
-wake	1	0	1	1	0	0	refuse_not_successful
-wake	1	0	1	1	0	1	refuse_not_successful
-wake	1	0	1	1	1	0	refuse_not_successful
-wake	1	0	1	1	1	1	refuse_not_successful
-wake	1	1	0	0	0	0	refuse_not_successful
-wake	1	1	0	0	0	1	refuse_not_successful
-wake	1	1	0	0	1	0	refuse_not_successful
-wake	1	1	0	0	1	1	refuse_not_successful
-wake	1	1	0	1	0	0	refuse_not_successful
-wake	1	1	0	1	0	1	refuse_not_successful
-wake	1	1	0	1	1	0	refuse_not_successful
-wake	1	1	0	1	1	1	refuse_not_successful
-wake	1	1	1	0	0	0	refuse_not_successful
-wake	1	1	1	0	0	1	refuse_not_successful
-wake	1	1	1	0	1	0	refuse_not_successful
-wake	1	1	1	0	1	1	refuse_not_successful
-wake	1	1	1	1	0	0	refuse_other_repository
-wake	1	1	1	1	0	1	refuse_other_repository
-wake	1	1	1	1	1	0	hold_no_pipeline
-wake	1	1	1	1	1	1	pass
+wake	of_a_review	completed	succeeded	pipeline_succeeded	answer
+wake	0	0	0	0	refuse_not_successful
+wake	0	0	0	1	refuse_not_successful
+wake	0	0	1	0	refuse_not_successful
+wake	0	0	1	1	refuse_not_successful
+wake	0	1	0	0	refuse_not_successful
+wake	0	1	0	1	refuse_not_successful
+wake	0	1	1	0	refuse_not_successful
+wake	0	1	1	1	refuse_not_successful
+wake	1	0	0	0	refuse_not_successful
+wake	1	0	0	1	refuse_not_successful
+wake	1	0	1	0	refuse_not_successful
+wake	1	0	1	1	refuse_not_successful
+wake	1	1	0	0	refuse_not_successful
+wake	1	1	0	1	refuse_not_successful
+wake	1	1	1	0	hold_no_pipeline
+wake	1	1	1	1	pass
 matrices	environment_full	environment_linux	install_full	install_linux	answer
 matrices	0	0	0	0	environment_inexact
 matrices	0	0	0	1	environment_inexact

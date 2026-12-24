@@ -33,6 +33,7 @@ from proved_commits import (  # noqa: E402
     SERVER_TABLE,
     TABLE,
     Commits,
+    called,
     changed,
     git,
     told,
@@ -54,6 +55,7 @@ STALE = "neither those of main nor those that its run judged"
 CONFLICT = "this pull request and main as it is now conflict"
 ELSEWHERE = "which is no commit of main"
 MERGED = "c" * 40
+BRANCH = "of-the-pull-request"
 PIPELINE, REVIEW = 5, 6
 JOBS = ["contract", "unit", "regression", "proof / proof", "e2e", "merge"] + [
     f"{kind} ({system})"
@@ -70,40 +72,50 @@ def pipeline(commits):
     return {
         "id": PIPELINE, "run_attempt": 1, "name": "Pipeline", "path": ".github/workflows/pipeline.yml",
         "event": "pull_request", "status": "completed", "conclusion": "success", "head_sha": commits.head,
-        "head_branch": "of-the-pull-request", "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
+        "head_branch": BRANCH, "head_repository": {"full_name": REPO}, "pull_requests": [{"number": 7}],
         "referenced_workflows": commits.kept,
+    }  # fmt: skip
+
+
+def review(commits):
+    """The run of claude-review.yml that read this head."""
+    title = f"PR Review {BRANCH} {commits.head}"
+    return {
+        "id": REVIEW, "run_attempt": 1, "name": title, "display_title": title, "event": "workflow_run",
+        "path": ".github/workflows/claude-review.yml", "status": "completed", "conclusion": "success",
+        "head_branch": "main", "head_sha": "f" * 40, "run_started_at": "2026-12-23T00:00:00Z",
     }  # fmt: skip
 
 
 class FakeGitHub:
     """One repository whose pull request 7 passed its Pipeline and has the verdict of its review, or no review. Main
-    moves once GitHub is asked for the comments."""
+    moves once GitHub is asked for the reviews, and the pull request then is what `meanwhile` says."""
 
     token = "the token of the resolver"
+    meanwhile = {}
 
     def __init__(self, commits, reviewed=True):
-        self.commits, self.reviewed, self.puts, self.events = commits, reviewed, [], []
+        self.commits, self.reviewed, self.puts = commits, reviewed, []
         side = {"repo": {"full_name": REPO}}
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
             "user": {"login": "someone", "type": "User"},
-            "head": {**side, "sha": commits.head}, "base": {**side, "ref": "main"},
+            "head": {**side, "sha": commits.head, "ref": BRANCH}, "base": {**side, "ref": "main"},
         }  # fmt: skip
 
     def records(self, path, key=None):
-        if path.endswith("/comments"):
+        if path.endswith("/actions/artifacts?name=claude-review-of-7"):
             self.commits.move()
-            body = f"https://github.com/{REPO}/actions/runs/{REVIEW}\n\nVerdict: approve\n"
-            by_claude = {"login": "claude[bot]", "type": "Bot"}
-            return [{"user": by_claude, "body": body, "updated_at": "2026-12-23T00:00:00Z"}]
-        if path.endswith("/issues/7/events"):
-            return self.events
+            self.pull = self.pull | self.meanwhile
+            return [{"workflow_run": {"id": REVIEW}}] if self.reviewed else []
+        if "/workflows/claude-review-request.yml/runs" in path:
+            return []
+        if "/pulls?state=open" in path:
+            return [] if self.pull["merged"] else [self.pull]
         if f"/actions/runs/{REVIEW}/jobs" in path:
-            return [{"name": "Claude review", "steps": [{"name": "PR Review", "conclusion": "success"}]}]
-        if "/workflows/claude-review.yml/runs" in path:
-            created = "2026-12-22T23:00:00Z"
-            run = {"id": REVIEW, "head_sha": self.commits.head, "conclusion": "success", "created_at": created}
-            return [run] if self.reviewed else []
+            left = git(self.commits.bare, "merge-base", "main", self.commits.head)
+            approves = [{"name": "Verdict approve", "conclusion": "success"}]
+            return [{"name": f"Claude review verdict of the diff from {left}", "run_attempt": 1, "steps": approves}]
         ended = {"status": "completed", "conclusion": "success"}
         of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
         return [{"id": number, "name": name, **of, **ended} for number, name in enumerate(JOBS, start=1)]
@@ -113,6 +125,8 @@ class FakeGitHub:
             return self.merge(path, body)
         if path.endswith(f"/actions/runs/{PIPELINE}"):
             return pipeline(self.commits)
+        if path.endswith(f"/actions/runs/{REVIEW}"):
+            return review(self.commits)
         if path.endswith("/pulls/7"):
             return self.pull
         raise PostMergeError(f"GitHub {method} {path}: HTTP 404")
@@ -216,6 +230,8 @@ class JudgedTogetherTests(Resolved):
             with self.subTest(path):
                 self.waits(CONFLICT, brings=brought(path), since=[changed(path)])
         self.waits(CONFLICT, brings=brought(CODE), since=[{CODE: None}])
+        # The attributes of a branch say how git merges. With this one, two changes of one line would be no conflict.
+        self.waits(CONFLICT, brings=brought(CODE) | {".gitattributes": "* merge=union\n"}, since=[changed(CODE)])
 
     def test_main_that_moves_while_github_answers_the_rest_holds_the_merge(self):
         self.waits(STALE, brings=brought(RULE), since=[{}, changed(OTHER_RULE)])
@@ -280,8 +296,38 @@ class TestedWithMainTests(Resolved):
         self.waits(ELSEWHERE, commits)
         commits.head = commits.merge(commits.head, "main")
         commits.judged = commits.merge("main", commits.head)
-        commits.kept = [{**commits.kept[0], "sha": commits.judged}]
+        commits.kept = called(commits.judged)
         self.assertEqual(self.resolve(commits)[1]["tested_sha"], MERGED)
+
+    def test_the_change_that_a_review_reads_starts_where_the_head_left_main(self):
+        commits = Commits(brings=brought(CODE))
+        first, left = commits.head, git(commits.bare, "rev-parse", "main")
+        head = commits.commit(BRANCH, {CODE: FILES[CODE]} | brought(PAGE))
+        with commits.served(), tempfile.TemporaryDirectory() as folder:
+            asked = Git(folder, REPO, "the token of the resolver")
+            self.assertEqual(asked.start(head), left)
+            commits.commit("main", changed(READER))
+            self.assertEqual(asked.start(head), left)
+            # A review read a change that takes nothing back. From here on the head takes the first commit back.
+            commits.take(first)
+            self.assertEqual(asked.start(head), first)
+
+
+class ReadAgainTests(Resolved):
+    def test_the_pull_request_is_read_again_once_its_review_is(self):
+        # GitHub pins the head of a merge, and nothing else of the pull request.
+        side = {"repo": {"full_name": REPO}}
+        for now, why in (
+            ({"base": {**side, "ref": "other"}}, "PR base is not this main"),
+            ({"head": {**side, "sha": "e" * 40}}, "PR head advanced after testing"),
+            ({"labels": [{"name": "hold"}]}, "PR label holds merge"),
+            ({"title": "Do not merge: x"}, "PR title holds merge"),
+            ({"draft": True}, "PR is closed or draft"),
+        ):
+            merged = mock.patch.object(FakeGitHub, "merge", side_effect=AssertionError("it was merged"))
+            with self.subTest(why), mock.patch.object(FakeGitHub, "meanwhile", now), merged:
+                with self.assertRaisesRegex(PostMergeError, why):
+                    self.resolve(Commits(brings=brought(CODE)))
 
 
 class UnreadableTests(Resolved):
@@ -307,7 +353,19 @@ class UnreadableTests(Resolved):
             "no workflow was called": [],
             "another file was": [{**row, "path": f"{REPO}/.github/workflows/other.yml@{commits.judged}"}],
             "the same file of another repository was": [{**row, "path": f"other/repository/{WORKFLOW}@main"}],
-            "the proof was called at two commits": [row, {**row, "sha": commits.head}],
+            "the proof was called at two commits": [row, *called(commits.head)],
+            # The Pipeline of another branch names its jobs as it likes, and calls the proof of the commit that it likes.
+            "the proof was called at a digest": [{"path": row["path"], "sha": row["sha"]}],
+            "it was called at a digest too": [{"path": row["path"], "sha": row["sha"]}, row],
+            "the proof was called at a branch": [
+                {"path": f"{REPO}/{WORKFLOW}@next", "sha": commits.judged, "ref": "refs/heads/next"}
+            ],
+            # What it calls so calls the proof with `./`.
+            "a workflow of another pull request called it": [
+                {"path": f"{REPO}/.github/workflows/around.yml@refs/pull/8/merge", "sha": commits.judged, "ref": "refs/pull/8/merge"},
+                *called(commits.judged, ref="refs/pull/8/merge"),
+            ],
+            "a workflow of a branch called it": called(commits.judged, ref="refs/heads/next"),
         }
         for name, commits.kept in others.items():
             with self.subTest(name):
@@ -326,9 +384,9 @@ class UnreadableTests(Resolved):
         }
         for name, sha in others.items():
             with self.subTest(name):
-                commits.kept = [{**commits.kept[0], "sha": sha}]
+                commits.kept = called(sha)
                 self.unread(f"{sha}, which this run judged, is not the merge of its head", commits)
-        commits.kept = [{**commits.kept[0], "sha": "d" * 40}]
+        commits.kept = called("d" * 40)
         self.fails("git fetch exited 128", commits)
 
     def test_a_pull_request_that_leaves_the_decisions_of_main_as_they_are_needs_the_record_too(self):

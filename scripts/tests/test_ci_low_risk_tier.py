@@ -55,13 +55,13 @@ def pull(login="dependabot[bot]", kind="Bot"):
 class FakeApi:
     token = "the token of the resolver"
 
-    def __init__(self, commits):
-        self.commits, self.puts = commits, []
+    def __init__(self, commits, pr=None, main_moves=None):
+        self.commits, self.pr, self.puts, self.main_moves = commits, pr, [], main_moves
 
     def records(self, path, key=None):
         # GitHub's list of the files of a pull request stops at 3000, so nothing may ask for it.
         assert not path.endswith("/files"), path
-        # No review run, and no comment: the reviewed path holds.
+        # No run of the review: the reviewed path holds.
         return self.commits if path.endswith("/commits") else []
 
     def request(self, method, path, body=None):
@@ -71,6 +71,10 @@ class FakeApi:
         if path == "/graphql":
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
+        if (method, path) == ("GET", f"/repos/{REPO}/pulls/7"):
+            # It is read again once the merge was judged, and main can have moved by then.
+            self.main_moves()
+            return self.pr
         if method == "GET":
             raise ci_resolver.PostMergeError(f"GitHub {method} {path}: HTTP 404")
         self.puts.append((method, path, body))
@@ -84,12 +88,15 @@ class LowRiskTierTests(unittest.TestCase):
 
     def merge(self, commits=None, pr=None, **history):
         """What the resolver asks GitHub to merge, of a pull request that brings these files."""
-        served, api = Commits(**history), FakeApi([commit()] if commits is None else commits)
+        served, side = Commits(**history), {"repo": {"full_name": REPO}}
+        head = {**side, "ref": "dependabot/cargo/x-1.2.3", "sha": served.head}
+        pr = {**(pr or pull()), "head": head, "base": {**side, "ref": "main"}}
+        api = FakeApi([commit()] if commits is None else commits, pr, served.move)
         run = {"head_sha": served.head, "referenced_workflows": served.kept}
         with served.served(), tempfile.TemporaryDirectory() as folder:
             merge = MergeResult(run, REPO, lambda: Git(folder, REPO, api.token))
             try:
-                self.assertEqual(resolver()["_merge_open_pr"](pr or pull(), merge, api, REPO), "c" * 40)
+                self.assertEqual(resolver()["_merge_open_pr"](pr, merge, api, REPO), "c" * 40)
             except resolver()["PostMergeError"]:
                 self.assertEqual(api.puts, [])
                 raise
@@ -167,6 +174,8 @@ class LowRiskTierTests(unittest.TestCase):
         code = changed(CODE, by="the pull request")
         self.merge(brings={**LOCK, **code}, before=[code])
         self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{CODE: FILES[CODE]}])
+        # Main takes it back while GitHub answers the rest.
+        self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{}, {CODE: FILES[CODE]}])
 
     def test_a_hold_label_still_holds_a_low_risk_pr(self):
         with self.assertRaisesRegex(resolver()["PostMergeError"], "PR label holds merge"):

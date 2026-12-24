@@ -137,7 +137,7 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
         self.assertIn("build_codebase_brief", gone)
         code, lines, _ = run(REPO.overlay({test_path: gone}), [])
         self.assertEqual(code, 2)
-        self.assertEqual(lines, [f"EVIDENCE_MISSING_NAME capabilities[0].test:fn build_codebase_brief_answers_deterministically_over_stdio"])
+        self.assertEqual(lines, ["EVIDENCE_MISSING_NAME capabilities[0].test:fn build_codebase_brief_answers_deterministically_over_stdio"])
         for cap in SLICE["capabilities"]:
             self.assertRegex(cap["test"]["symbol"], r"^(fn|def) \w+$")
 
@@ -147,7 +147,7 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
         gone = source.replace("fn check_output_outside_repo", "fn renamed_guard")
         code, lines, written = run(REPO.overlay({code_path: gone}), ["--write"])
         self.assertEqual((code, written), (2, {}))
-        self.assertEqual(lines, [f"EVIDENCE_MISSING_NAME capabilities[2].code:fn check_output_outside_repo"])
+        self.assertEqual(lines, ["EVIDENCE_MISSING_NAME capabilities[2].code:fn check_output_outside_repo"])
 
     def test_the_readme_lists_each_capability_with_its_code_and_test(self) -> None:
         block = cd.render_block(PICTURE, SLICE)

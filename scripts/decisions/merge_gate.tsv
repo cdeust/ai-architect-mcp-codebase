@@ -16,51 +16,8 @@ readiness	1	1	0	1	refuse_label_holds
 readiness	1	1	1	0	refuse_title_holds
 readiness	1	1	1	1	refuse_title_holds
 needs	low_risk	answer
-needs	0	posted
+needs	0	review
 needs	1	nothing
-review_run	same_head	succeeded	same_base	reviewed	answer
-review_run	0	0	0	0	passed_over
-review_run	0	0	0	1	passed_over
-review_run	0	0	1	0	passed_over
-review_run	0	0	1	1	passed_over
-review_run	0	1	0	0	passed_over
-review_run	0	1	0	1	passed_over
-review_run	0	1	1	0	passed_over
-review_run	0	1	1	1	passed_over
-review_run	1	0	0	0	passed_over
-review_run	1	0	0	1	passed_over
-review_run	1	0	1	0	passed_over
-review_run	1	0	1	1	passed_over
-review_run	1	1	0	0	passed_over
-review_run	1	1	0	1	passed_over
-review_run	1	1	1	0	passed_over
-review_run	1	1	1	1	counts
-comment	by_claude	by_a_bot	of_a_review	has_a_verdict	answer
-comment	0	0	0	0	passed_over
-comment	0	0	0	1	passed_over
-comment	0	0	1	0	passed_over
-comment	0	0	1	1	passed_over
-comment	0	1	0	0	passed_over
-comment	0	1	0	1	passed_over
-comment	0	1	1	0	passed_over
-comment	0	1	1	1	passed_over
-comment	1	0	0	0	passed_over
-comment	1	0	0	1	passed_over
-comment	1	0	1	0	passed_over
-comment	1	0	1	1	passed_over
-comment	1	1	0	0	passed_over
-comment	1	1	0	1	passed_over
-comment	1	1	1	0	passed_over
-comment	1	1	1	1	counts
-posted_review	some_review	some_verdict	latest_approves	answer
-posted_review	0	0	0	hold_no_review
-posted_review	0	0	1	hold_no_review
-posted_review	0	1	0	hold_no_review
-posted_review	0	1	1	hold_no_review
-posted_review	1	0	0	hold_no_verdict
-posted_review	1	0	1	hold_no_verdict
-posted_review	1	1	0	hold_blocked
-posted_review	1	1	1	pass
 together	read	merges	of_main	keeps_judges	by_mains_judges	is_mains	is_judged	answer
 together	0	0	0	0	0	0	0	hold_unread
 together	0	0	0	0	0	0	1	hold_unread
