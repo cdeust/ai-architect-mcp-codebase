@@ -352,7 +352,13 @@ class ManifestTests(unittest.TestCase):
         # What the script starts or reads from its own folder.
         script = (ROOT / "scripts/ci_rattle.sh").read_text()
         started = set(re.findall(r"\$here/([\w./-]+)", script))
-        self.assertEqual(started, {"lib/pinned-fetch.sh", "proof_inputs.py"})
+        self.assertEqual(started, {"lib/pinned-fetch.sh", "proof_inputs.py", "ci_start.py", "ci_silence.py"})
+        started |= set(re.findall(r"\$pinned_scripts/([\w.-]+)", (ROOT / "scripts/lib/pinned-fetch.sh").read_text()))
+        # And what the program that asks for it loads (scripts/ci_silence.py).
+        for name in ("ci_silence.py", "ci_github.py"):
+            loaded = re.findall(r"^from (ci_\w+) import", (ROOT / "scripts" / name).read_text(), re.MULTILINE)
+            self.assertTrue(loaded, name)
+            started |= {f"{it}.py" for it in loaded}
         self.assertLessEqual({f"scripts/{name}" for name in started}, set(proof_inputs.FILES))
         # What judges is all that these and the question read.
         for name in ("proof_record.py", "proof_inputs.py"):

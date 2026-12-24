@@ -79,21 +79,42 @@ BROKE = "Something went wrong while executing your query"
 # What a tool that asked a service for something writes when none answered it, and not when it was refused: the network
 # failed, the status is 5xx or 429, or the tool gave up after its last attempt. The image of an action has one message
 # for both, so one that is not there is asked for again too, until GitHub's own end.
-# source: the annotations of the seven jobs that were lost so from 24 November to 24 December 2026, 138688353540 of this
-# repository, 138678334331 and 155583601185 of cdeust/ai-architect-mcp-spec, 149208933733, 155416347138 and 155424470322
-# of cdeust/architect-os, and the machine of ci_job_retry.py. The rest is what the tools wrote when they were run on
-# 24 December 2026 against a server that failed so: git 2.43 with curl 8.5, and actions/checkout, download-artifact,
-# upload-artifact and attest at the commits that the workflows name; https://github.com/curl/curl, lib/vtls/gtls.c;
-# https://nodejs.org/api/errors.html#common-system-errors; https://github.com/actions/runner,
-# src/Runner.Worker/ActionManager.cs; ourostack/desk#688 and UOR-Foundation/prismpm#500 for the store of the artifacts.
+# sources, read or measured on 24 December 2026:
+# - the annotations of the seven jobs that were lost so from 24 November to 24 December 2026, 138688353540 of this
+#   repository, 138678334331 and 155583601185 of cdeust/ai-architect-mcp-spec, 149208933733, 155416347138 and
+#   155424470322 of cdeust/architect-os, and the machine of ci_job_retry.py;
+# - what these tools wrote against a server on the same machine that refused the connection, closed or reset it before
+#   its answer, cut its answer, went silent, or answered 503, 429, 404 and 403: git 2.43.0 by ssh, by http, and by https
+#   with OpenSSL and with GnuTLS, curl 8.5, cargo and rustup of Rust 1.97, npm 10.9, pip, apt 2.8, gh 2.89, and
+#   actions/checkout, download-artifact, upload-artifact and attest at the commits that the workflows name;
+# - for what was not measured, the messages in https://github.com/curl/curl, lib/connect.c, lib/strerror.c, lib/http2.c
+#   and lib/vtls/gtls.c; https://github.com/Debian/apt, methods/connect.cc; strerror(3) and gai_strerror(3);
+#   https://nodejs.org/api/errors.html#common-system-errors; https://github.com/golang/go, src/net/net.go and
+#   src/net/http/transport.go; https://github.com/cli/cli, internal/ghcmd/cmd.go, printError;
+#   https://github.com/actions/toolkit, packages/artifact/src/internal/shared/errors.ts, NetworkError;
+#   https://github.com/actions/runner, src/Runner.Worker/ActionManager.cs, and .NET's "Response status code does not
+#   indicate success: 503";
+#   ourostack/desk#688 and UOR-Foundation/prismpm#500 for the store of the artifacts;
+# - what GitHub writes to a git push that it received whole and could not record: descope/pulumi-descope#311 and
+#   coc-plugin/coc-vscode-loader#319.
 NO_SERVICE = re.compile(
-    r"Failed to connect|Could(?:n't connect| not resolve host)|Connection (?:reset|refused|died)|timed out"
-    # The server went silent past the limit that ci_git.py sets, and actions/checkout.
-    r"|Operation too slow"
+    r"Failed to connect|Could(?:n't| not) connect to|Could not resolve (?:host|proxy|')|Unable to connect to \S+:"
+    r"|[Cc]onnection (?:reset|refused|closed|died|timeout)|Connection failed \[IP: |timed out"
+    r"|Temporary failure (?:resolving|in name resolution)|failed to lookup address information"
+    r"|[Nn]etwork is unreachable|[Nn]o route to host|[Bb]roken pipe|socket hang up|network timeout at: "
+    # gh, which is written in Go.
+    r"|error connecting to |TLS handshake timeout|i/o timeout|\": (?:unexpected )?EOF\b"
+    # The server went silent past the limit that ci_git.py sets, or cargo, and actions/checkout.
+    r"|Operation too slow|transfer too slow"
     r"|Request timeout|early EOF|hung up unexpectedly|Empty reply from server|was not closed cleanly"
-    r"|SSL_ERROR_SYSCALL|GnuTLS recv error|gnutls_handshake\(\) failed|Failure when receiving data from the peer"
-    r"|\b(?:ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE)\b"
-    r"|(?:returned error|response|status|request|HTTP):? \(?(?:429|5\d\d)\b"
+    r"|transfer closed|Transferred a partial file|end of file before message length reached"
+    r"|SSL_ERROR_SYSCALL|unexpected eof while reading|non-properly terminated|GnuTLS recv error"
+    r"|gnutls_handshake\(\) failed|Failure when receiving data from the peer"
+    r"|\b(?:ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|E(?:HOST|NET)UNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)\b"
+    r"|(?:response|status|request|blob storage|success):? \(?(?:429|5\d\d)\b"
+    # apt, which gives its status alone, before the address that it asked.
+    r"|\b(?:429|5\d\d)  .*\[IP: "
+    r"|remote: (?:Internal Server Error|fatal error in commit_refs)"
     # One attempt is that of an archive that is not there.
     r"|after (?:[2-9]|\d{2,}) (?:attempts|retries)"
     r"|Upload progress stalled|The server is busy|Ingress is over the account limit"
@@ -103,28 +124,45 @@ NO_SERVICE = re.compile(
     r"(?=\s*(?:\n|$| - \((?:429|5\d\d)\)))"
     r"|Docker pull failed|Failed to resolve action download info|Can't use 'tar -xzf' extract archive file"
 )
+# How curl and git, cargo, rustup and npm give the status of an answer that they did not want.
+# source: the measures above; https://github.com/npm/cli, lib/utils/error-message.js
+STATUS_OF_A_TOOL = re.compile(
+    r"(?:\bHTTP |returned error: |tunnel failed, response |, got |status code: |^npm error (?:code E)?)([45]\d\d)\b",
+    re.MULTILINE,
+)
+# What a tool writes when it looked at who answered, or at what came, and refused it. That is no silence, whatever the
+# tool says of the network beside it: a person has to see it, and nothing asks for the same thing again.
+# source: curl, git, ssh, cargo, rustup, npm, pip, apt and gh against a server with a certificate that nobody signed,
+# and with a file that was not the one of its digest, 24 December 2026
+DISTRUST = re.compile(
+    r"certificate (?:problem|verif)|CERTIFICATE_VERIFY_FAILED|peer certificate|x509: |Host key verification failed"
+    r"|checksum|EINTEGRITY|Hash Sum mismatch|is not signed"
+)
 
 
 def no_service(text: str) -> bool:
-    """Whether this text of a tool says that no service answered it."""
-    return NO_SERVICE.search(text) is not None
+    """Whether this text of a tool other than `gh api` says that no service answered it. The last status in it decides
+    before its words: a tool that asks more than once writes how each time ended."""
+    statuses = STATUS_OF_A_TOOL.findall(text)
+    return is_silent(int(statuses[-1]) if statuses else None, text, NO_SERVICE.search(text) is None)
 
 
 def is_silent(status: int | None, message: str, said: bool = False) -> bool:
     """Whether an answer other than the one asked for says nothing of what was asked. Of a refusal, a wait changes
-    nothing: the credential is wrong, the permission is missing, the thing is not there. `said`: GitHub gave the message
-    without a status. The message decides nothing but that, and no caller prints it."""
+    nothing: the credential is wrong, the permission is missing, the thing is not there. `said`: there is no status, and
+    the message is that of an answer. The message decides nothing but that, and no caller prints it."""
+    distrusted = DISTRUST.search(message) is not None
     word = decide(
         "job_retry",
         "reply",
-        blames_request=status in BLAMES if status is not None else said and BROKE not in message,
-        asks_to_wait=status in LATER or FOR_NOW.search(message) is not None,
+        blames_request=distrusted or (status in BLAMES if status is not None else said and BROKE not in message),
+        asks_to_wait=not distrusted and (status in LATER or FOR_NOW.search(message) is not None),
     )
     return word == "silent"
 
 
 def silent(message: str) -> bool:
-    """Whether a call of `gh` that failed with this message had no answer about what it asked for."""
+    """Whether a call of `gh api` that failed with this message had no answer about what it asked for."""
     statuses = STATUS.findall(message)
     return is_silent(int(statuses[-1]) if statuses else None, message, SAID.search(message) is not None)
 
@@ -176,7 +214,8 @@ class GitHub:
             status = None if IN_PROGRESS in why else exc.code
             raise (Unanswered if is_silent(exc.code, why) else Refused)(said, status) from exc
         except (OSError, HTTPException, ValueError) as exc:
-            raise Unanswered(f"GitHub {method} {path}: unreadable response") from exc
+            kind = Unanswered if is_silent(None, str(exc)) else PostMergeError
+            raise kind(f"GitHub {method} {path}: unreadable response") from exc
 
     def records(self, path: str, key: str | None = None):
         # Pagination only, not retries or polling. REST per_page maximum is 100.
