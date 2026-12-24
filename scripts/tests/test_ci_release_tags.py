@@ -131,9 +131,9 @@ class TheTagsOfARelease(Plays):
         return self.git("commit-tree", "-m", message, self.git("write-tree"))
 
     def tags(self):
-        """The tags of the server with the commit of each."""
-        rows = self.git("for-each-ref", "--format=%(refname:short) %(*objectname)", "refs/tags").splitlines()
-        return dict(row.split() for row in rows)
+        """The tags of the server, with the commit and the message of each."""
+        rows = self.git("for-each-ref", "--format=%(refname:short) %(*objectname) %(contents:subject)", "refs/tags")
+        return {tag: (commit, says) for tag, commit, says in (row.split(" ", 2) for row in rows.splitlines())}
 
     def answers(self, name, body):
         """What the server does with a push: a hook of git."""
@@ -169,7 +169,7 @@ class TheTagsOfARelease(Plays):
         return (self.played.temp / "STEP_SUMMARY").read_text().splitlines()
 
     def published(self):
-        self.assertEqual(self.tags(), dict.fromkeys(self.TAGS, self.commit))
+        self.assertEqual(self.tags(), {tag: (self.commit, f"Release {tag}") for tag in self.TAGS})
 
     def test_the_two_steps_are_the_same_in_the_two_workflows(self):
         jobs = [yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text())["jobs"]["tag"] for name in PIPELINES]
@@ -197,7 +197,8 @@ class TheTagsOfARelease(Plays):
         self.assertEqual((code, said, asked), (1, False, self.LIST), why)
         self.assertIn(f"Local unpublished tag points elsewhere: {self.TAGS[1]}", why)
         self.assertEqual(self.attempt()[:2], (0, False))
-        self.assertEqual(self.tags(), {self.TAGS[0]: self.old, self.TAGS[1]: self.commit})
+        there, made = self.TAGS
+        self.assertEqual(self.tags(), {there: (self.old, "older"), made: (self.commit, f"Release {made}")})
         said = [f"Published {self.TAGS[1]} at {self.commit}", f"Existing {self.TAGS[0]}: target preserved"]
         self.assertEqual(self.summary(), said)
 
