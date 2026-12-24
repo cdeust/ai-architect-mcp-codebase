@@ -246,14 +246,14 @@ Refused: verify_verdict/proofs/Properties.antt
      {
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -37,3 +37,3 @@
+@@ -45,3 +45,3 @@
        (cond it.some_lost (cond it.ran_again Outage Loss)
 -        (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause))
 +        (cond it.some_unanswered Silence NoCause))
  
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -174,3 +174,3 @@
+@@ -211,3 +211,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }

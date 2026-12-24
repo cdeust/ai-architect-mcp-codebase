@@ -7,12 +7,14 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -23,11 +25,29 @@ import ci_review_runs as runs  # noqa: E402
 import ci_review_security as security  # noqa: E402
 
 # What `gh` writes when GitHub refuses, and when no answer about the thing comes back.
-REFUSED = ("gh: Not Found (HTTP 404)", "gh: Reference exists (HTTP 422)", "gh: Conflict (HTTP 409)")
+REFUSED = (
+    "gh: Not Found (HTTP 404)",
+    "gh: Reference exists (HTTP 422)",
+    "gh: Conflict (HTTP 409)",
+    "gh: Problems parsing JSON (HTTP 400)",
+    "gh: Bad credentials (HTTP 401)",
+    "gh: Resource not accessible by integration (HTTP 403)",
+    "gh: Pull Request is not mergeable (HTTP 405)",
+    "HTTP 499: no name (https://api.github.com/x)",
+    "GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)",
+    "GraphQL: Resource not accessible by integration (addComment)",
+)
 SILENT = (
     "gh: HTTP 502",
     "gh: Server Error (HTTP 500)",
-    "gh: API rate limit exceeded (HTTP 403)",
+    "gh: API rate limit exceeded for installation ID 7. (HTTP 403)",
+    "gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)",
+    "gh: Base branch was modified. Review and try the merge again. (HTTP 405)",
+    "gh: HTTP 408",
+    "gh: Too Many Requests (HTTP 429)",
+    "gh: Moved (HTTP 399)",
+    "GraphQL: API rate limit already exceeded for user ID 7.",
+    "GraphQL: Something went wrong while executing your query on 2026-12-24T10:00:00Z.",
     "HTTP 429: too many requests, asked for HTTP 404 (https://api.github.com/graphql)\nHTTP 504",
     "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
     "",
@@ -56,6 +76,40 @@ class WhatGhSays(unittest.TestCase):
         with mock.patch("subprocess.run", side_effect=late), self.assertRaises(review_input.Failed) as caught:
             review_input.gh_api(["repos/o/r"])
         self.assertEqual((caught.exception.program, caught.exception.answered), ("gh", False))
+
+
+class WhatTheApiSays(unittest.TestCase):
+    """The same, for the programs that ask it without `gh`."""
+
+    def asked(self, status, body):
+        """What a request raises that is answered so."""
+        answer = HTTPError("https://api.github.com/x", status, "x", None, io.BytesIO(body))
+        with mock.patch.object(github, "urlopen", side_effect=answer), self.assertRaises(github.PostMergeError) as it:
+            github.GitHub("t").request("GET", "/x")
+        self.assertEqual(str(it.exception), f"GitHub GET /x: HTTP {status}")
+        return type(it.exception)
+
+    def test_a_refusal_is_an_answer_and_a_limit_is_none(self):
+        no_right, limit = b"Resource not accessible by integration", b"API rate limit exceeded for installation ID 7."
+        moved = b"Base branch was modified. Review and try the merge again."
+        for status, message, raised in (
+            (401, b"Bad credentials", github.PostMergeError),
+            (403, no_right, github.PostMergeError),
+            (404, b"Not Found", github.PostMergeError),
+            (405, b"Pull Request is not mergeable", github.PostMergeError),
+            (403, limit, github.Unanswered),
+            (405, moved, github.Unanswered),
+            (429, b"", github.Unanswered),
+            (502, b"Server Error", github.Unanswered),
+        ):
+            with self.subTest(status, message=message):
+                self.assertIs(self.asked(status, b'{"message": "%s"}' % message), raised)
+
+    def test_a_body_that_is_not_read_says_nothing(self):
+        for body in (b"", b"<html>rate limit</html>", b'["rate limit"]', b"{}", b'"rate limit"', b"\xff"):
+            for status, raised in ((403, github.PostMergeError), (502, github.Unanswered)):
+                with self.subTest(body, status=status):
+                    self.assertIs(self.asked(status, body), raised)
 
 
 class AProgramOfTheReviews(unittest.TestCase):
@@ -98,6 +152,66 @@ class AProgramOfTheReviews(unittest.TestCase):
             with self.subTest(message), mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
                 self.assertEqual(security.post("text"), 3)
                 self.assertEqual(out.getvalue(), said)
+
+    def test_and_what_waits_for_gh_past_its_time(self):
+        late, out = subprocess.TimeoutExpired("gh", 60), io.StringIO()
+        env = {"GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": os.devnull}
+        with mock.patch.dict(os.environ, env), mock.patch("subprocess.run", side_effect=late):
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(security.post("text"), 3)
+        self.assertEqual(out.getvalue(), github.SILENCE + "\n")
+
+
+class ACommentPostedOnce(unittest.TestCase):
+    """The job starts again when an answer was lost: what GitHub took before stays, and is not posted twice."""
+
+    GH = """import json, os, sys
+folder = os.environ["GH_CONFIG_DIR"]
+place = {place!r}
+kept = json.loads(open(place).read())
+if sys.argv[1] == "api":
+    kept["asked"].append(sys.argv[2:])
+    open(place, "w").write(json.dumps(kept))
+    import subprocess
+    answer = [{{"user": {{"login": who}}, "body": body}} for who, body in kept["there"]]
+    filter = sys.argv[sys.argv.index("--jq") + 1]
+    sys.exit(subprocess.run(["{jq}", "-r", filter], input=json.dumps(answer), text=True).returncode)
+kept["there"].append(["github-actions[bot]", open(sys.argv[-1]).read()])
+kept["posts"] += 1
+open(place, "w").write(json.dumps(kept))
+if kept["posts"] == kept["lost"]:
+    sys.stderr.write("gh: HTTP 502")
+    sys.exit(1)
+"""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.place, gh = self.folder / "kept.json", self.folder / "gh"
+        jq = shutil.which("jq")
+        gh.write_text(f"#!{sys.executable}\n" + self.GH.format(place=str(self.place), jq=jq), encoding="utf-8")
+        gh.chmod(0o755)
+
+    def post(self, attempt, *bodies):
+        env = {"GH_TOKEN": "t", "PR": "7", "GITHUB_REPOSITORY": "o/r", "GITHUB_STEP_SUMMARY": os.devnull}
+        env |= {"PATH": str(self.folder), "GITHUB_RUN_ATTEMPT": attempt}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+            code = security.post(*bodies)
+        return code, json.loads(self.place.read_text())
+
+    def test_the_comment_whose_answer_was_lost_is_not_posted_again(self):
+        self.place.write_text(json.dumps({"there": [], "asked": [], "posts": 0, "lost": 2}))
+        bodies = ("Part 1 of 3.\n\none é\n", "Part 2 of 3.\n\ntwo\n", "Part 3 of 3.\n\nthree\n")
+        code, kept = self.post("1", *bodies)
+        self.assertEqual((code, len(kept["there"]), kept["asked"]), (3, 2, []))
+        code, kept = self.post("2", *bodies)
+        self.assertEqual((code, [body for _, body in kept["there"]]), (0, list(bodies)))
+        self.assertEqual(kept["asked"][0][0], "repos/o/r/issues/7/comments?per_page=100")
+        self.assertIn("--paginate", kept["asked"][0])
+
+    def test_the_same_text_of_another_author_does_not_count(self):
+        self.place.write_text(json.dumps({"there": [["someone", "text\n"]], "asked": [], "posts": 0, "lost": 0}))
+        code, kept = self.post("2", "text\n")
+        self.assertEqual((code, kept["posts"]), (0, 1))
 
 
 class TheResolver(unittest.TestCase):

@@ -138,7 +138,7 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -174,3 +174,3 @@
+@@ -211,3 +211,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }

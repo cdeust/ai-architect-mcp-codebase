@@ -215,18 +215,34 @@ pins to that of `Cargo.lock`.
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of
    `architect-os`).
    - *GitHub lost the job.* Its machine went away in the middle of a step, or its first step that failed is one that only
-     asks for something: a checkout, an artifact, a signature, the image of an action. Seven jobs ended so. The step that
-     fails is a fact that GitHub gives, and the names come from the workflow files, so there is no list to keep. A step
-     that judges the change and fails first makes the failure that of the change, whatever fails after it. The first loss
-     starts again at once; in a run that was started again already it waits. In a run of a fork the names of the steps
-     are those that its author chose, and GitHub asks for no new agreement when a run starts again: there a job is lost
-     only when GitHub says so of its machine.
+     asks for something (a checkout, an artifact, a signature, the image of an action) and wrote that no service answered.
+     Seven jobs ended so. The step that fails is a fact that GitHub gives, and the names come from the workflow files, so
+     there is no list to keep. What such a step writes tells a silence from a refusal: a version of an action that is not
+     there, or a file to send that no step made, is a failure of the change, and asking again would not cure it. The
+     words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
+     while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
+     seven jobs too. A text that nobody has seen leaves the job to a person. One message says both things, "Docker pull
+     failed with exit code 1": an image that is not there is asked for again as well. A step that judges the change and
+     fails first makes the failure that of the change, whatever fails after it. The first loss starts again at once; in a
+     run that was started again already it waits. In a run of a fork the names of the steps are those that its author
+     chose, and GitHub asks for no new agreement when a run starts again: there a job is lost only when GitHub says so of
+     its machine.
    - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
      Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word:
      `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was silent
-     (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none. The word counts on `main` alone,
-     since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
+     (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or an error
+     of GraphQL, such as a wrong credential or a missing permission. Three of them ask to come back, and count as a
+     silence: a limit, which GitHub answers with 403 as well as 429, a request that took too long, and a merge under which
+     `main` moved. The word counts on `main` alone, since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
      programs there, so `claude.yml` keeps the text of this one from before the session, in the runner.
+
+   Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
+   there already or stop at it: a merge that was made, a tag, a release. A job that posts the comments of a review did not,
+   so from its second attempt it reads the comments of the pull request and posts only the missing ones. One job is apart:
+   the session of `claude.yml` may write in the repository as it sees fit, a branch, a pull request, a comment. It starts
+   again only when that session did not begin, which the steps of the job say, or used no tool, which
+   `scripts/ci_session_failure.py` reads in its trace. Without that, or when its machine was lost in the session, a person
+   looks at what is there. A test derives this list from the workflows (`ACTS`): each session with a permission to write.
 
    A run that waits starts again once it has waited as long as it lasts already. The wait doubles, so a limit of any
    length is met without a number for it. A review runs on `main` and names a head: it is started again only while that

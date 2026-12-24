@@ -24,6 +24,35 @@ SHA = "a" * 40
 NOTE = "The job was not acquired by Runner of type hosted even after multiple attempts"
 LOST = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner"
 SESSION = "Claude session failure"
+IDLE = ("Claude session work", "NONE")
+# What the steps of the seven jobs that GitHub lost from 24 November to 24 December 2026 wrote (ADR-0061).
+SEEN = (
+    "Docker pull failed with exit code 1",
+    "could not fetch 889692fa0a302fd7b533c4a3da9d10af918aad9a from promisor remote\nunable to access "
+    "'https://github.com/o/r/': Connection timed out after 300025 milliseconds",
+    "Failed to CreateArtifact: Failed to make request after 5 attempts: Request timeout: /twirp/github.actions",
+    "unable to access 'https://github.com/o/r/': Failed to connect to github.com port 443 after 19 ms: Couldn't "
+    "connect to server",
+    "unable to access 'https://github.com/o/r/': The requested URL returned error: 503",
+)
+DOWN = SEEN[-1]
+# What they write when what they ask for is not there, or may not be had, from the sources of the runner and of the
+# actions at the commits that the workflows name.
+REFUSED = (
+    "Unable to resolve action `actions/checkout@" + "5" * 40 + "`, unable to find version `" + "5" * 40 + "`",
+    "An action could not be found at the URI 'https://codeload.github.com/o/r/tar.gz/x' (1F40:3E8)",
+    "No files were found with the provided path: reports/timeout-503.json. No artifacts will be uploaded.",
+    "Failed to CreateArtifact: Received non-retryable error: Failed request: (409) Conflict: an artifact with this "
+    "name already exists on the workflow run",
+    "Unable to download artifact(s): Artifact not found for name: review",
+    "A branch or tag with the name 'claude/fix-error-503' could not be found",
+    "couldn't find remote ref refs/pull/7/merge",
+    "remote error: upload-pack: not our ref " + SHA,
+    "unable to access 'https://github.com/o/r/': The requested URL returned error: 403",
+    "The process '/usr/bin/git' failed with exit code 128",
+    "Resource not accessible by integration",
+    "Process completed with exit code 1.",
+)
 
 
 def at(time):
@@ -56,14 +85,19 @@ def review_of(head="b" * 40, **changed):
 def job_of(**changed):
     job = {"id": 410, "workflow_name": "Pipeline", "name": "environment", "conclusion": "cancelled"}
     job |= {"runner_id": 0, "steps": 0, "completed_at": "2026-12-20T00:50:00Z"}
-    job |= {"failed": [], "note": NOTE, "title": None}
+    job |= {"failed": [], "reached": [], "note": NOTE, "title": None}
     return {**job, **changed}
 
 
 def ran(identity, conclusion="success", *failed, **changed):
     """A job a machine ran, which failed at the steps of `failed`."""
     job = {"id": identity, "name": "unit", "conclusion": conclusion, "runner_id": 7, "steps": 3, "failed": list(failed)}
-    return job_of(**{**job, **changed})
+    return job_of(**{**job, "reached": ["Set up job", *failed], **changed})
+
+
+def unserved(identity, *failed, **changed):
+    """A job that failed at the steps of `failed`, the first because a service did not answer."""
+    return ran(identity, "failure", *failed, **{"note": DOWN, **changed})
 
 
 ASKS = "Require the test jobs of this run"
@@ -116,7 +150,8 @@ class GitHub:
             return list(self.pulls)
         if path.startswith("check-runs/"):
             job = next(job for job in [*self.before, *self.jobs] if str(job["id"]) == path.split("/")[1])
-            return [{"title": job["title"], "message": job["note"]}] if job["note"] else []
+            notes = [(job["title"], job["note"])] if job["note"] else []
+            return [{"title": title, "message": message} for title, message in [*notes, *job.get("more", ())]]
         number = int(path.split("/")[2])
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
         return [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
@@ -343,13 +378,13 @@ class AJobThatGitHubLost(unittest.TestCase):
     def test_it_starts_again_at_once_the_first_time(self):
         whole = {
             "a machine lost in the middle of a step": lost(),
-            "a machine lost while it asked for something": lost(410, "Take the input of the review"),
-            "the set-up of the job": ran(410, "failure", "Set up job"),
-            "a checkout without a name": ran(410, "failure", f"Run {CHECKOUT}"),
-            "an artifact handed over": ran(410, "failure", "Hand the answer over"),
-            "the image of an action": ran(410, "failure", "Pull ghcr.io/ossf/scorecard-action:v2.6.0"),
-            "the end of a checkout": ran(410, "failure", "Post Checkout the default branch's commit of this run"),
-            "one that asked, and one that failed for it": ran(410, "failure", "Hand the answer over", "Run the shard"),
+            "a machine lost while it asked": lost(410, "Take the input of the review", more=[(None, DOWN)]),
+            "the set-up of the job": unserved(410, "Set up job"),
+            "a checkout without a name": unserved(410, f"Run {CHECKOUT}"),
+            "an artifact handed over": unserved(410, "Hand the answer over"),
+            "the image of an action": unserved(410, "Pull ghcr.io/ossf/scorecard-action:v2.6.0", note=SEEN[0]),
+            "the end of a checkout": unserved(410, "Post Checkout the default branch's commit of this run"),
+            "one that asked, and one that failed for it": unserved(410, "Hand the answer over", "Run the shard"),
         }
         for what, job in whole.items():
             with self.subTest(what):
@@ -364,11 +399,11 @@ class AJobThatGitHubLost(unittest.TestCase):
         for step in ("Set up job", "Pull ghcr.io/ossf/scorecard-action:v2.6.0", "Hand the answer over"):
             for where, started in ((run, []), (run_of(event="pull_request"), ["jobs/410/rerun"])):
                 with self.subTest(step, of=where["head_repository"]):
-                    github = GitHub([where], [ran(410, "failure", step)], pulls)
+                    github = GitHub([where], [unserved(410, step)], pulls)
                     swept(github)
                     self.assertEqual(github.started, started)
         # What GitHub says of its machine counts there too, beside no step that failed.
-        for job, started in ((lost(), ["jobs/410/rerun"]), (lost(410, "Set up job"), [])):
+        for job, started in ((lost(), ["jobs/410/rerun"]), (lost(410, "Set up job", more=[(None, DOWN)]), [])):
             github = GitHub([run], [job], pulls)
             swept(github)
             self.assertEqual(github.started, started)
@@ -376,15 +411,39 @@ class AJobThatGitHubLost(unittest.TestCase):
     def test_a_failure_of_the_commit_stays_one(self):
         for what, job in {
             "a test that failed": ran(410, "failure", "Run the shard"),
-            "a test that failed before an artifact": ran(410, "failure", "Run the shard", "Hand the answer over"),
+            "a test that failed before an artifact": unserved(410, "Run the shard", "Hand the answer over"),
             "a test that failed on a machine lost after it": lost(410, "Run the shard"),
-            "a step whose name holds that of one that asks": ran(410, "failure", "Pull the image", "Set up job"),
+            "a step whose name holds that of one that asks": unserved(410, "Pull the image", "Set up job"),
             "one that says no step and no loss": ran(410, "failure", note="Process completed with exit code 1."),
             "one that ran past its time on a machine lost": lost(conclusion="timed_out"),
         }.items():
             with self.subTest(what):
                 github = GitHub([run_of()], [job])
                 self.assertEqual((swept(github), github.started), ([], []))
+
+    def test_a_step_that_asked_was_lost_only_when_no_service_answered(self):
+        said = [(message, ["jobs/410/rerun"]) for message in SEEN] + [(message, []) for message in REFUSED]
+        # Neither the address of GitHub nor the title of a note is a word on the service.
+        said += [("https://www.githubstatus.com", []), (None, [])]
+        for message, started in said:
+            with self.subTest(message):
+                github = GitHub([run_of()], [unserved(410, "Set up job", note=message, title="timed out")])
+                swept(github)
+                self.assertEqual(github.started, started)
+
+    def test_each_word_of_a_service_that_did_not_answer_counts_by_itself(self):
+        for message in (
+            *("Failed to connect to x", "Couldn't connect to x", "Could not resolve host: github.com"),
+            *("Recv failure: Connection reset by peer", "Connection refused", "Action 'x' download has timed out."),
+            *("Request timeout: /twirp", "early EOF", "the remote end hung up unexpectedly", "read ECONNRESET"),
+            *("connect ECONNREFUSED 140.82.121.3:443", "write ECONNABORTED", "connect ETIMEDOUT", "write EPIPE"),
+            *("getaddrinfo ENOTFOUND api.github.com", "getaddrinfo EAI_AGAIN api.github.com"),
+            *("The requested URL returned error: 429", "Unexpected HTTP response: 502", "Failed request: (503) No"),
+            *("Unexpected status 500", "HTTP 504", "Failed to download archive 'x' after 3 attempts."),
+            *("Docker pull failed with exit code 1", "Failed to resolve action download info."),
+        ):
+            with self.subTest(message):
+                self.assertTrue(RETRY.Notes(lambda _, message=message: [{"message": message}], {}, list).no_service())
 
     def test_it_waits_as_long_as_the_run_lasts_when_the_run_was_started_again_already(self):
         # Created at 00:00 and ended at 01:00: it starts again at 02:00.
@@ -418,6 +477,65 @@ class AJobThatGitHubLost(unittest.TestCase):
                 for step in job.get("steps", []):
                     if not step.get("uses", "").startswith("actions/"):
                         self.assertFalse(RETRY.asks(step.get("name", "Run it")), f"{path.name}: {step.get('name')}")
+
+
+class ASessionThatMayWrite(unittest.TestCase):
+    """What it did a second one would do again: a branch, a pull request, a comment."""
+
+    STEP = "Answer the request"
+
+    def of_it(self, job, **changed):
+        """That job as the one of claude.yml."""
+        return {**job, "workflow_name": "Claude Code", "name": "claude", **changed}
+
+    def started(self, job, now="02:00:00"):
+        run = run_of(path=".github/workflows/claude.yml", event="issue_comment")
+        github = GitHub([run], [job], last="2026-12-20T00:59:59Z")
+        swept(github, now)
+        return github.started
+
+    def test_it_starts_again_only_when_it_did_not_begin_or_used_no_tool(self):
+        again = ["jobs/410/rerun"]
+        refused = {**silent(410, "RATE_LIMIT"), "failed": [self.STEP], "reached": ["Set up job", self.STEP]}
+        at_checkout, at_session = ["Set up job", f"Run {CHECKOUT}"], ["Set up job", f"Run {CHECKOUT}", self.STEP]
+        for what, job, started in (
+            ("no machine", job_of(), again),
+            ("a limit before any tool", {**refused, "more": [IDLE]}, again),
+            ("a limit after a tool", refused, []),
+            ("another word of that title", {**refused, "more": [(IDLE[0], "SOME")]}, []),
+            ("a checkout without an answer", unserved(410, f"Run {CHECKOUT}"), again),
+            ("a machine lost before it", lost(reached=at_checkout), again),
+            ("a machine lost in it", lost(reached=at_session), []),
+        ):
+            with self.subTest(what):
+                self.assertEqual(self.started(self.of_it(job)), started)
+
+    def test_another_job_and_another_workflow_have_no_such_session(self):
+        lost_in_it = lost(reached=["Set up job", self.STEP])
+        for names in ({"name": "unit"}, {"workflow_name": "Pipeline"}):
+            self.assertEqual(self.started(self.of_it(lost_in_it, **names)), ["jobs/410/rerun"])
+
+    def test_the_table_names_each_session_with_a_permission_to_write(self):
+        found = {}
+        for path in WORKFLOWS.glob("*.yml"):
+            flow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for identity, job in flow["jobs"].items():
+                rights = job.get("permissions", flow.get("permissions"))
+                # `write-all` in one word, or one right at a time; the token of an identity writes nothing here.
+                writes = rights != {} and (
+                    not isinstance(rights, dict)
+                    or any(right == "write" for name, right in rights.items() if name != "id-token")
+                )
+                for step in job.get("steps", []):
+                    if writes and step.get("uses", "").startswith("anthropics/"):
+                        found[flow["name"], job.get("name", identity)] = step["name"]
+        self.assertEqual(found, RETRY.ACTS)
+        self.assertEqual(found[("Claude Code", "claude")], self.STEP)
+
+    def test_the_word_is_the_one_that_the_program_writes(self):
+        self.assertEqual(RETRY.IDLE, IDLE)
+        program = (ROOT / "scripts/ci_session_failure.py").read_text(encoding="utf-8")
+        self.assertIn("::notice title={}::{}".format(*IDLE), program)
 
 
 class AJobThatGotNoAnswer(unittest.TestCase):
@@ -504,10 +622,19 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
         want = {"id": 410, "workflow_name": "Pipeline", "name": "merge", "conclusion": "failure", "runner_id": 7}
         want["completed_at"] = "2026-12-20T00:50:00Z"
         steps = [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}]
+        steps += [{"name": "Decide", "status": "completed", "conclusion": "skipped"}]
         found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"]})
-        self.assertEqual(found, [{**want, "steps": 2, "failed": [ASKS]}])
+        self.assertEqual(found, [{**want, "steps": 3, "failed": [ASKS], "reached": ["Set up job", ASKS]}])
         unread = RETRY.Notes(lambda _: self.fail("it failed for the others"), found[0], list)
         self.assertEqual(RETRY.kind_of(found[0], unread, True), "waited")
+
+    def test_the_steps_that_a_lost_machine_had_reached_are_told(self):
+        # The run 51539066578 of architect-os.
+        steps = [{"name": "Set up job", "status": "completed", "conclusion": "success"}]
+        steps += [{"name": "Run it", "status": "in_progress", "conclusion": None}]
+        steps += [{"name": "Send it", "status": "pending", "conclusion": None}]
+        found = self.read({"id": 410, "name": "unit", "conclusion": "failure", "runner_id": 7, "steps": steps})
+        self.assertEqual((found[0]["failed"], found[0]["reached"]), ([], ["Set up job", "Run it"]))
 
     def test_one_that_no_machine_ran_may_have_no_list_of_steps(self):
         # `steps` is optional in the schema of a job.
@@ -515,7 +642,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
         for answer in (job, {**job, "steps": None}, {**job, "steps": []}):
             with self.subTest(answer):
                 found = self.read(answer)
-                self.assertEqual([(one["steps"], one["failed"]) for one in found], [(0, [])])
+                self.assertEqual([(one["steps"], one["failed"], one["reached"]) for one in found], [(0, [], [])])
                 kind = seen({**found[0], "workflow_name": "Pipeline"}, {"title": None, "message": NOTE})
                 self.assertEqual(kind, "queued")
 

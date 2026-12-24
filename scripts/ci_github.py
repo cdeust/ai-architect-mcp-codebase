@@ -12,6 +12,8 @@ import re
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from ci_decisions import decide
+
 
 # source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
 CALL_SECONDS = 60
@@ -30,18 +32,49 @@ class Unanswered(PostMergeError):
 SILENCE = "::notice title=No answer::GITHUB"
 
 
-# What GitHub answers of a thing that is not there, or that no name of this form can be; it knows no more after a wait.
-# source: https://docs.github.com/en/rest/commits/commits#get-a-commit, "HTTP response status codes": the others there
-# are 200, 500 and 503; .../rest/using-the-rest-api/rate-limits-for-the-rest-api: 403 and 429
-SAID = (404, 409, 422)
+# The statuses that say that the request is at fault, and the two of them that say to send it again later.
+# source: RFC 9110, sections 15.5 ("the client seems to have erred") and 15.5.9; RFC 6585, section 4
+BLAMES = range(400, 500)
+LATER = (408, 429)
+# What GitHub writes when it refuses for now: past a limit it answers 403 as well as 429, and 405 to a merge when main
+# moved under it.
+# source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit;
+# https://docs.trunk.io/merge-queue/reference/github-api-failures
+FOR_NOW = re.compile(r"rate limit|rate_limit|Base branch was modified", re.IGNORECASE)
 # `gh` ends its message with the status of the answer, as in "gh: Not Found (HTTP 404)", and has none without an answer.
 STATUS = re.compile(r"\bHTTP (\d{3})\b")
+# GraphQL answers its errors with the status 200, and `gh` writes them so. This one is a failure of GitHub.
+# source: https://github.com/cli/go-gh, pkg/api/errors.go, GraphQLError; https://github.com/octokit/plugin-retry.js,
+# src/wrap-request.ts
+GRAPHQL = "GraphQL: "
+BROKE = "Something went wrong while executing your query"
+
+
+def is_silent(status: int | None, message: str, of_graphql: bool = False) -> bool:
+    """Whether an answer other than the one asked for says nothing of what was asked. Of a refusal, a wait changes
+    nothing: the credential is wrong, the permission is missing, the thing is not there. The message decides nothing
+    but that, and no caller prints it."""
+    word = decide(
+        "job_retry",
+        "reply",
+        blames_request=status in BLAMES if status is not None else of_graphql and BROKE not in message,
+        asks_to_wait=status in LATER or FOR_NOW.search(message) is not None,
+    )
+    return word == "silent"
 
 
 def silent(message: str) -> bool:
     """Whether a call of `gh` that failed with this message had no answer about what it asked for."""
     statuses = STATUS.findall(message)
-    return not statuses or int(statuses[-1]) not in SAID
+    return is_silent(int(statuses[-1]) if statuses else None, message, GRAPHQL in message)
+
+
+def told(refused: HTTPError) -> str:
+    """What the body of a refused answer says, for is_silent alone."""
+    try:
+        return str(json.loads(refused.read())["message"])
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        return ""
 
 
 class GitHub:
@@ -66,7 +99,7 @@ class GitHub:
                 return json.load(response)
         except HTTPError as exc:
             # Never print headers or the untrusted response body.
-            kind = PostMergeError if exc.code in SAID else Unanswered
+            kind = Unanswered if is_silent(exc.code, told(exc)) else PostMergeError
             raise kind(f"GitHub {method} {path}: HTTP {exc.code}") from exc
         except (OSError, HTTPException, ValueError) as exc:
             raise Unanswered(f"GitHub {method} {path}: unreadable response") from exc

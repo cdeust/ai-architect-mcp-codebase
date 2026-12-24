@@ -4,9 +4,10 @@ from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.job_retry.types use
-    AllFailed, Awaited, Broken, Cause, Done, Failed, Fault, Interest, Job, Kind, Leave, Loss, Lost,
-    Machine, Silence, Moment, NoCause, OfJob, OneJob, Outage, Person, Queued, Request, Run, Start,
-    Stop, Stopped, Theirs, Turn, Unanswered, Unwanted, Wait, Waited
+    AllFailed, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Interest, Job, Kind, Leave, Loss,
+    Lost, Machine, Silence, Moment, NoCause, OfJob, OneJob, Outage, Person, Queued, Reply, Request,
+    Run, Said, Session, Silent, Start, Stop, Stopped, Theirs, Turn, Unanswered, Untouched, Unwanted,
+    Wait, Waited, Word, Work
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -17,8 +18,14 @@ from std.Option use Option, none, some
 abbrev pub fault : Stop → Fault
 fault it =
     cond it.has_failed_step
-      (cond it.of_this_repository (cond it.first_asked Theirs OfJob) OfJob)
+      (cond it.of_this_repository (cond it.first_asked (cond it.service_silent Theirs OfJob) OfJob)
+        OfJob)
       (cond it.machine_lost Theirs OfJob)
+
+abbrev pub work : Session → Work
+work it =
+    cond it.may_write (cond it.was_reached (cond it.did_nothing Untouched Begun) Untouched)
+      Untouched
 
 abbrev pub job : Job → Kind
 job it = cond it.passed Done (cond ran_nowhere Queued (cond it.failed by_word Broken)) where
@@ -29,7 +36,8 @@ job it = cond it.passed Done (cond ran_nowhere Queued (cond it.failed by_word Br
   by_word : Kind
   by_word =
       cond it.only_waited Waited
-        (cond it.was_lost Lost (cond it.says_unreached Unanswered Broken))
+        (cond it.work_begun Broken
+          (cond it.was_lost Lost (cond it.says_unreached Unanswered Broken)))
 
 abbrev pub cause : Stopped → Cause
 cause it =
@@ -52,6 +60,10 @@ abbrev pub run : Run → Interest
 run it = cond waits Awaited Unwanted where
   waits : Bool
   waits = cond it.of_pull_request it.on_open_pull it.of_this_repository
+
+-- What an answer of GitHub that is not the one asked for says of what was asked.
+abbrev pub reply : Reply → Word
+reply it = cond it.blames_request (cond it.asks_to_wait Silent Said) Silent
 
 -- ---- A whole run, of any number of jobs
 
@@ -167,6 +179,14 @@ abbrev pub fault_name : Fault → List ℕ
 fault_name Theirs = ascii "theirs"
 fault_name OfJob = ascii "own"
 
+abbrev pub work_name : Work → List ℕ
+work_name Untouched = ascii "untouched"
+work_name Begun = ascii "begun"
+
+abbrev pub word_name : Word → List ℕ
+word_name Said = ascii "said"
+word_name Silent = ascii "silent"
+
 abbrev pub kind_name : Kind → List ℕ
 kind_name Done = ascii "done"
 kind_name Waited = ascii "waited"
@@ -198,14 +218,15 @@ interest_name Unwanted = ascii "unwanted"
 
 abbrev pub fault_cells : Stop → List Bool
 fault_cells it =
-    [ it.has_failed_step, it.of_this_repository, it.first_asked, it.machine_lost ]
+    [ it.has_failed_step, it.of_this_repository, it.first_asked, it.service_silent, it.machine_lost ]
 
 abbrev pub fault_of : (cells : List Bool) → Stop
 fault_of cells = record {
   has_failed_step = get_or cells 0 false;
   of_this_repository = get_or cells 1 false;
   first_asked = get_or cells 2 false;
-  machine_lost = get_or cells 3 false;
+  service_silent = get_or cells 3 false;
+  machine_lost = get_or cells 4 false;
 }
 
 abbrev pub fault_answer : (cells : List Bool) → List ℕ
@@ -214,15 +235,36 @@ fault_answer cells = fault_name (fault (fault_of cells))
 abbrev pub fault_section : Section
 fault_section = record {
   name = ascii "fault\t";
-  title = ascii "has_failed_step\tof_this_repository\tfirst_asked\tmachine_lost\tanswer";
-  columns = 4;
+  title = ascii "has_failed_step\tof_this_repository\tfirst_asked\tservice_silent\tmachine_lost\tanswer";
+  columns = 5;
   answer = fault_answer;
+}
+
+abbrev pub work_cells : Session → List Bool
+work_cells it = [ it.may_write, it.was_reached, it.did_nothing ]
+
+abbrev pub work_of : (cells : List Bool) → Session
+work_of cells = record {
+  may_write = get_or cells 0 false;
+  was_reached = get_or cells 1 false;
+  did_nothing = get_or cells 2 false;
+}
+
+abbrev pub work_answer : (cells : List Bool) → List ℕ
+work_answer cells = work_name (work (work_of cells))
+
+abbrev pub work_section : Section
+work_section = record {
+  name = ascii "work\t";
+  title = ascii "may_write\twas_reached\tdid_nothing\tanswer";
+  columns = 3;
+  answer = work_answer;
 }
 
 abbrev pub job_cells : Job → List Bool
 job_cells it =
     [ it.passed, it.failed, it.only_waited, it.cancelled, it.has_no_runner, it.has_no_step,
-      it.no_machine, it.was_lost, it.says_unreached ]
+      it.no_machine, it.was_lost, it.says_unreached, it.work_begun ]
 
 abbrev pub job_of : (cells : List Bool) → Job
 job_of cells = record {
@@ -235,6 +277,7 @@ job_of cells = record {
   no_machine = get_or cells 6 false;
   was_lost = get_or cells 7 false;
   says_unreached = get_or cells 8 false;
+  work_begun = get_or cells 9 false;
 }
 
 abbrev pub job_answer : (cells : List Bool) → List ℕ
@@ -243,8 +286,8 @@ job_answer cells = kind_name (job (job_of cells))
 abbrev pub job_section : Section
 job_section = record {
   name = ascii "job\t";
-  title = ascii "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_unreached\tanswer";
-  columns = 9;
+  title = ascii "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_unreached\twork_begun\tanswer";
+  columns = 10;
   answer = job_answer;
 }
 
@@ -340,7 +383,28 @@ request_section = record {
   answer = request_answer;
 }
 
+abbrev pub reply_cells : Reply → List Bool
+reply_cells it = [ it.blames_request, it.asks_to_wait ]
+
+abbrev pub reply_of : (cells : List Bool) → Reply
+reply_of cells = record {
+  blames_request = get_or cells 0 false;
+  asks_to_wait = get_or cells 1 false;
+}
+
+abbrev pub reply_answer : (cells : List Bool) → List ℕ
+reply_answer cells = word_name (reply (reply_of cells))
+
+abbrev pub reply_section : Section
+reply_section = record {
+  name = ascii "reply\t";
+  title = ascii "blames_request\tasks_to_wait\tanswer";
+  columns = 2;
+  answer = reply_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ fault_section, job_section, cause_section, run_section, turn_section, request_section ]
+      [ fault_section, work_section, job_section, cause_section, run_section, turn_section,
+        request_section, reply_section ]

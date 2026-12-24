@@ -35,7 +35,16 @@ def result(status=None, **changed):
     return {"type": "result", "subtype": "success", "is_error": True, "api_error_status": status, **changed}
 
 
+IDLE = "::notice title=Claude session work::NONE\n"
+
+
 def written(trace):
+    """What the program writes of the end of that trace, without a word on what the session did."""
+    out, err = whole(trace)
+    return out.replace(IDLE, ""), err
+
+
+def whole(trace):
     """What the program writes of that trace, a text or messages; None when the action left no file."""
     with tempfile.TemporaryDirectory() as temp:
         if trace is not None:
@@ -121,8 +130,32 @@ class AFailedSession(unittest.TestCase):
                 self.assertEqual(written(trace), notices("UNAVAILABLE"))
 
     def test_the_log_holds_the_two_notices_and_nothing_of_the_trace(self):
-        out, err = written([said("invalid_request"), result(400, result=SECRET, errors=[SECRET])])
+        out, err = whole([said("invalid_request"), result(400, result=SECRET, errors=[SECRET])])
         self.assertEqual((out, err), notices("REQUEST", 400))
+
+    def test_a_session_that_used_no_tool_is_said_to_have_done_nothing(self):
+        def answered(*blocks):
+            return {"type": "assistant", "message": {"content": [{"type": kind, "text": SECRET} for kind in blocks]}}
+
+        text, tool = answered("text", "thinking"), answered("text", "tool_use")
+        user = {"type": "user", "message": {"content": [{"type": "tool_result"}]}}
+        for what, trace, idle in (
+            ("refused before any message", [{"type": "system", "subtype": "init"}, result(429)], True),
+            ("stopped after a text", [text, result(429)], True),
+            ("stopped after a tool", [text, tool, user, result(429)], False),
+            ("stopped after a tool, then a text", [tool, user, text, result(429)], False),
+            ("a tool that the API runs", [answered("server_tool_use"), result(429)], False),
+            ("no end", [text], False),
+            ("nothing", [], False),
+            ("no list of messages", {"type": "result"}, False),
+            ("a message of no known shape", ["x", text, result(429)], False),
+            ("an answer of no known shape", [said(), result(429)], False),
+            ("a content of no known shape", [{"type": "assistant", "message": {"content": SECRET}}, result()], False),
+            ("a block of no known shape", [{"type": "assistant", "message": {"content": [SECRET]}}, result()], False),
+            ("no trace", None, False),
+        ):
+            with self.subTest(what):
+                self.assertEqual(whole(trace)[0].count(IDLE), int(idle))
 
     def test_a_session_that_writes_in_its_checkout_changes_nothing_of_the_program(self):
         # claude.yml keeps the text before the session, and runs what it kept. In between, the session wrote one of its
@@ -149,7 +182,8 @@ class AFailedSession(unittest.TestCase):
                 path.write_text("raise SystemExit('of the session')", encoding="utf-8")
             name, _, kept = outputs.read_text(encoding="utf-8").rstrip("\n").partition("=")
             self.assertEqual(name, "program")
-            self.assertEqual(run(say, PROGRAM=kept), notices("RATE_LIMIT", 429))
+            out, err = notices("RATE_LIMIT", 429)
+            self.assertEqual(run(say, PROGRAM=kept), (out + IDLE, err))
 
     def test_each_error_that_the_sdk_names_has_its_word(self):
         # The list of its type SDKAssistantMessageError, without `unknown`.

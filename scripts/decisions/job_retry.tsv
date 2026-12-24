@@ -1,533 +1,1070 @@
-fault	has_failed_step	of_this_repository	first_asked	machine_lost	answer
-fault	0	0	0	0	own
-fault	0	0	0	1	theirs
-fault	0	0	1	0	own
-fault	0	0	1	1	theirs
-fault	0	1	0	0	own
-fault	0	1	0	1	theirs
-fault	0	1	1	0	own
-fault	0	1	1	1	theirs
-fault	1	0	0	0	own
-fault	1	0	0	1	own
-fault	1	0	1	0	own
-fault	1	0	1	1	own
-fault	1	1	0	0	own
-fault	1	1	0	1	own
-fault	1	1	1	0	theirs
-fault	1	1	1	1	theirs
-job	passed	failed	only_waited	cancelled	has_no_runner	has_no_step	no_machine	was_lost	says_unreached	answer
-job	0	0	0	0	0	0	0	0	0	broken
-job	0	0	0	0	0	0	0	0	1	broken
-job	0	0	0	0	0	0	0	1	0	broken
-job	0	0	0	0	0	0	0	1	1	broken
-job	0	0	0	0	0	0	1	0	0	broken
-job	0	0	0	0	0	0	1	0	1	broken
-job	0	0	0	0	0	0	1	1	0	broken
-job	0	0	0	0	0	0	1	1	1	broken
-job	0	0	0	0	0	1	0	0	0	broken
-job	0	0	0	0	0	1	0	0	1	broken
-job	0	0	0	0	0	1	0	1	0	broken
-job	0	0	0	0	0	1	0	1	1	broken
-job	0	0	0	0	0	1	1	0	0	broken
-job	0	0	0	0	0	1	1	0	1	broken
-job	0	0	0	0	0	1	1	1	0	broken
-job	0	0	0	0	0	1	1	1	1	broken
-job	0	0	0	0	1	0	0	0	0	broken
-job	0	0	0	0	1	0	0	0	1	broken
-job	0	0	0	0	1	0	0	1	0	broken
-job	0	0	0	0	1	0	0	1	1	broken
-job	0	0	0	0	1	0	1	0	0	broken
-job	0	0	0	0	1	0	1	0	1	broken
-job	0	0	0	0	1	0	1	1	0	broken
-job	0	0	0	0	1	0	1	1	1	broken
-job	0	0	0	0	1	1	0	0	0	broken
-job	0	0	0	0	1	1	0	0	1	broken
-job	0	0	0	0	1	1	0	1	0	broken
-job	0	0	0	0	1	1	0	1	1	broken
-job	0	0	0	0	1	1	1	0	0	broken
-job	0	0	0	0	1	1	1	0	1	broken
-job	0	0	0	0	1	1	1	1	0	broken
-job	0	0	0	0	1	1	1	1	1	broken
-job	0	0	0	1	0	0	0	0	0	broken
-job	0	0	0	1	0	0	0	0	1	broken
-job	0	0	0	1	0	0	0	1	0	broken
-job	0	0	0	1	0	0	0	1	1	broken
-job	0	0	0	1	0	0	1	0	0	broken
-job	0	0	0	1	0	0	1	0	1	broken
-job	0	0	0	1	0	0	1	1	0	broken
-job	0	0	0	1	0	0	1	1	1	broken
-job	0	0	0	1	0	1	0	0	0	broken
-job	0	0	0	1	0	1	0	0	1	broken
-job	0	0	0	1	0	1	0	1	0	broken
-job	0	0	0	1	0	1	0	1	1	broken
-job	0	0	0	1	0	1	1	0	0	broken
-job	0	0	0	1	0	1	1	0	1	broken
-job	0	0	0	1	0	1	1	1	0	broken
-job	0	0	0	1	0	1	1	1	1	broken
-job	0	0	0	1	1	0	0	0	0	broken
-job	0	0	0	1	1	0	0	0	1	broken
-job	0	0	0	1	1	0	0	1	0	broken
-job	0	0	0	1	1	0	0	1	1	broken
-job	0	0	0	1	1	0	1	0	0	broken
-job	0	0	0	1	1	0	1	0	1	broken
-job	0	0	0	1	1	0	1	1	0	broken
-job	0	0	0	1	1	0	1	1	1	broken
-job	0	0	0	1	1	1	0	0	0	broken
-job	0	0	0	1	1	1	0	0	1	broken
-job	0	0	0	1	1	1	0	1	0	broken
-job	0	0	0	1	1	1	0	1	1	broken
-job	0	0	0	1	1	1	1	0	0	queued
-job	0	0	0	1	1	1	1	0	1	queued
-job	0	0	0	1	1	1	1	1	0	queued
-job	0	0	0	1	1	1	1	1	1	queued
-job	0	0	1	0	0	0	0	0	0	broken
-job	0	0	1	0	0	0	0	0	1	broken
-job	0	0	1	0	0	0	0	1	0	broken
-job	0	0	1	0	0	0	0	1	1	broken
-job	0	0	1	0	0	0	1	0	0	broken
-job	0	0	1	0	0	0	1	0	1	broken
-job	0	0	1	0	0	0	1	1	0	broken
-job	0	0	1	0	0	0	1	1	1	broken
-job	0	0	1	0	0	1	0	0	0	broken
-job	0	0	1	0	0	1	0	0	1	broken
-job	0	0	1	0	0	1	0	1	0	broken
-job	0	0	1	0	0	1	0	1	1	broken
-job	0	0	1	0	0	1	1	0	0	broken
-job	0	0	1	0	0	1	1	0	1	broken
-job	0	0	1	0	0	1	1	1	0	broken
-job	0	0	1	0	0	1	1	1	1	broken
-job	0	0	1	0	1	0	0	0	0	broken
-job	0	0	1	0	1	0	0	0	1	broken
-job	0	0	1	0	1	0	0	1	0	broken
-job	0	0	1	0	1	0	0	1	1	broken
-job	0	0	1	0	1	0	1	0	0	broken
-job	0	0	1	0	1	0	1	0	1	broken
-job	0	0	1	0	1	0	1	1	0	broken
-job	0	0	1	0	1	0	1	1	1	broken
-job	0	0	1	0	1	1	0	0	0	broken
-job	0	0	1	0	1	1	0	0	1	broken
-job	0	0	1	0	1	1	0	1	0	broken
-job	0	0	1	0	1	1	0	1	1	broken
-job	0	0	1	0	1	1	1	0	0	broken
-job	0	0	1	0	1	1	1	0	1	broken
-job	0	0	1	0	1	1	1	1	0	broken
-job	0	0	1	0	1	1	1	1	1	broken
-job	0	0	1	1	0	0	0	0	0	broken
-job	0	0	1	1	0	0	0	0	1	broken
-job	0	0	1	1	0	0	0	1	0	broken
-job	0	0	1	1	0	0	0	1	1	broken
-job	0	0	1	1	0	0	1	0	0	broken
-job	0	0	1	1	0	0	1	0	1	broken
-job	0	0	1	1	0	0	1	1	0	broken
-job	0	0	1	1	0	0	1	1	1	broken
-job	0	0	1	1	0	1	0	0	0	broken
-job	0	0	1	1	0	1	0	0	1	broken
-job	0	0	1	1	0	1	0	1	0	broken
-job	0	0	1	1	0	1	0	1	1	broken
-job	0	0	1	1	0	1	1	0	0	broken
-job	0	0	1	1	0	1	1	0	1	broken
-job	0	0	1	1	0	1	1	1	0	broken
-job	0	0	1	1	0	1	1	1	1	broken
-job	0	0	1	1	1	0	0	0	0	broken
-job	0	0	1	1	1	0	0	0	1	broken
-job	0	0	1	1	1	0	0	1	0	broken
-job	0	0	1	1	1	0	0	1	1	broken
-job	0	0	1	1	1	0	1	0	0	broken
-job	0	0	1	1	1	0	1	0	1	broken
-job	0	0	1	1	1	0	1	1	0	broken
-job	0	0	1	1	1	0	1	1	1	broken
-job	0	0	1	1	1	1	0	0	0	broken
-job	0	0	1	1	1	1	0	0	1	broken
-job	0	0	1	1	1	1	0	1	0	broken
-job	0	0	1	1	1	1	0	1	1	broken
-job	0	0	1	1	1	1	1	0	0	queued
-job	0	0	1	1	1	1	1	0	1	queued
-job	0	0	1	1	1	1	1	1	0	queued
-job	0	0	1	1	1	1	1	1	1	queued
-job	0	1	0	0	0	0	0	0	0	broken
-job	0	1	0	0	0	0	0	0	1	unanswered
-job	0	1	0	0	0	0	0	1	0	lost
-job	0	1	0	0	0	0	0	1	1	lost
-job	0	1	0	0	0	0	1	0	0	broken
-job	0	1	0	0	0	0	1	0	1	unanswered
-job	0	1	0	0	0	0	1	1	0	lost
-job	0	1	0	0	0	0	1	1	1	lost
-job	0	1	0	0	0	1	0	0	0	broken
-job	0	1	0	0	0	1	0	0	1	unanswered
-job	0	1	0	0	0	1	0	1	0	lost
-job	0	1	0	0	0	1	0	1	1	lost
-job	0	1	0	0	0	1	1	0	0	broken
-job	0	1	0	0	0	1	1	0	1	unanswered
-job	0	1	0	0	0	1	1	1	0	lost
-job	0	1	0	0	0	1	1	1	1	lost
-job	0	1	0	0	1	0	0	0	0	broken
-job	0	1	0	0	1	0	0	0	1	unanswered
-job	0	1	0	0	1	0	0	1	0	lost
-job	0	1	0	0	1	0	0	1	1	lost
-job	0	1	0	0	1	0	1	0	0	broken
-job	0	1	0	0	1	0	1	0	1	unanswered
-job	0	1	0	0	1	0	1	1	0	lost
-job	0	1	0	0	1	0	1	1	1	lost
-job	0	1	0	0	1	1	0	0	0	broken
-job	0	1	0	0	1	1	0	0	1	unanswered
-job	0	1	0	0	1	1	0	1	0	lost
-job	0	1	0	0	1	1	0	1	1	lost
-job	0	1	0	0	1	1	1	0	0	broken
-job	0	1	0	0	1	1	1	0	1	unanswered
-job	0	1	0	0	1	1	1	1	0	lost
-job	0	1	0	0	1	1	1	1	1	lost
-job	0	1	0	1	0	0	0	0	0	broken
-job	0	1	0	1	0	0	0	0	1	unanswered
-job	0	1	0	1	0	0	0	1	0	lost
-job	0	1	0	1	0	0	0	1	1	lost
-job	0	1	0	1	0	0	1	0	0	broken
-job	0	1	0	1	0	0	1	0	1	unanswered
-job	0	1	0	1	0	0	1	1	0	lost
-job	0	1	0	1	0	0	1	1	1	lost
-job	0	1	0	1	0	1	0	0	0	broken
-job	0	1	0	1	0	1	0	0	1	unanswered
-job	0	1	0	1	0	1	0	1	0	lost
-job	0	1	0	1	0	1	0	1	1	lost
-job	0	1	0	1	0	1	1	0	0	broken
-job	0	1	0	1	0	1	1	0	1	unanswered
-job	0	1	0	1	0	1	1	1	0	lost
-job	0	1	0	1	0	1	1	1	1	lost
-job	0	1	0	1	1	0	0	0	0	broken
-job	0	1	0	1	1	0	0	0	1	unanswered
-job	0	1	0	1	1	0	0	1	0	lost
-job	0	1	0	1	1	0	0	1	1	lost
-job	0	1	0	1	1	0	1	0	0	broken
-job	0	1	0	1	1	0	1	0	1	unanswered
-job	0	1	0	1	1	0	1	1	0	lost
-job	0	1	0	1	1	0	1	1	1	lost
-job	0	1	0	1	1	1	0	0	0	broken
-job	0	1	0	1	1	1	0	0	1	unanswered
-job	0	1	0	1	1	1	0	1	0	lost
-job	0	1	0	1	1	1	0	1	1	lost
-job	0	1	0	1	1	1	1	0	0	queued
-job	0	1	0	1	1	1	1	0	1	queued
-job	0	1	0	1	1	1	1	1	0	queued
-job	0	1	0	1	1	1	1	1	1	queued
-job	0	1	1	0	0	0	0	0	0	waited
-job	0	1	1	0	0	0	0	0	1	waited
-job	0	1	1	0	0	0	0	1	0	waited
-job	0	1	1	0	0	0	0	1	1	waited
-job	0	1	1	0	0	0	1	0	0	waited
-job	0	1	1	0	0	0	1	0	1	waited
-job	0	1	1	0	0	0	1	1	0	waited
-job	0	1	1	0	0	0	1	1	1	waited
-job	0	1	1	0	0	1	0	0	0	waited
-job	0	1	1	0	0	1	0	0	1	waited
-job	0	1	1	0	0	1	0	1	0	waited
-job	0	1	1	0	0	1	0	1	1	waited
-job	0	1	1	0	0	1	1	0	0	waited
-job	0	1	1	0	0	1	1	0	1	waited
-job	0	1	1	0	0	1	1	1	0	waited
-job	0	1	1	0	0	1	1	1	1	waited
-job	0	1	1	0	1	0	0	0	0	waited
-job	0	1	1	0	1	0	0	0	1	waited
-job	0	1	1	0	1	0	0	1	0	waited
-job	0	1	1	0	1	0	0	1	1	waited
-job	0	1	1	0	1	0	1	0	0	waited
-job	0	1	1	0	1	0	1	0	1	waited
-job	0	1	1	0	1	0	1	1	0	waited
-job	0	1	1	0	1	0	1	1	1	waited
-job	0	1	1	0	1	1	0	0	0	waited
-job	0	1	1	0	1	1	0	0	1	waited
-job	0	1	1	0	1	1	0	1	0	waited
-job	0	1	1	0	1	1	0	1	1	waited
-job	0	1	1	0	1	1	1	0	0	waited
-job	0	1	1	0	1	1	1	0	1	waited
-job	0	1	1	0	1	1	1	1	0	waited
-job	0	1	1	0	1	1	1	1	1	waited
-job	0	1	1	1	0	0	0	0	0	waited
-job	0	1	1	1	0	0	0	0	1	waited
-job	0	1	1	1	0	0	0	1	0	waited
-job	0	1	1	1	0	0	0	1	1	waited
-job	0	1	1	1	0	0	1	0	0	waited
-job	0	1	1	1	0	0	1	0	1	waited
-job	0	1	1	1	0	0	1	1	0	waited
-job	0	1	1	1	0	0	1	1	1	waited
-job	0	1	1	1	0	1	0	0	0	waited
-job	0	1	1	1	0	1	0	0	1	waited
-job	0	1	1	1	0	1	0	1	0	waited
-job	0	1	1	1	0	1	0	1	1	waited
-job	0	1	1	1	0	1	1	0	0	waited
-job	0	1	1	1	0	1	1	0	1	waited
-job	0	1	1	1	0	1	1	1	0	waited
-job	0	1	1	1	0	1	1	1	1	waited
-job	0	1	1	1	1	0	0	0	0	waited
-job	0	1	1	1	1	0	0	0	1	waited
-job	0	1	1	1	1	0	0	1	0	waited
-job	0	1	1	1	1	0	0	1	1	waited
-job	0	1	1	1	1	0	1	0	0	waited
-job	0	1	1	1	1	0	1	0	1	waited
-job	0	1	1	1	1	0	1	1	0	waited
-job	0	1	1	1	1	0	1	1	1	waited
-job	0	1	1	1	1	1	0	0	0	waited
-job	0	1	1	1	1	1	0	0	1	waited
-job	0	1	1	1	1	1	0	1	0	waited
-job	0	1	1	1	1	1	0	1	1	waited
-job	0	1	1	1	1	1	1	0	0	queued
-job	0	1	1	1	1	1	1	0	1	queued
-job	0	1	1	1	1	1	1	1	0	queued
-job	0	1	1	1	1	1	1	1	1	queued
-job	1	0	0	0	0	0	0	0	0	done
-job	1	0	0	0	0	0	0	0	1	done
-job	1	0	0	0	0	0	0	1	0	done
-job	1	0	0	0	0	0	0	1	1	done
-job	1	0	0	0	0	0	1	0	0	done
-job	1	0	0	0	0	0	1	0	1	done
-job	1	0	0	0	0	0	1	1	0	done
-job	1	0	0	0	0	0	1	1	1	done
-job	1	0	0	0	0	1	0	0	0	done
-job	1	0	0	0	0	1	0	0	1	done
-job	1	0	0	0	0	1	0	1	0	done
-job	1	0	0	0	0	1	0	1	1	done
-job	1	0	0	0	0	1	1	0	0	done
-job	1	0	0	0	0	1	1	0	1	done
-job	1	0	0	0	0	1	1	1	0	done
-job	1	0	0	0	0	1	1	1	1	done
-job	1	0	0	0	1	0	0	0	0	done
-job	1	0	0	0	1	0	0	0	1	done
-job	1	0	0	0	1	0	0	1	0	done
-job	1	0	0	0	1	0	0	1	1	done
-job	1	0	0	0	1	0	1	0	0	done
-job	1	0	0	0	1	0	1	0	1	done
-job	1	0	0	0	1	0	1	1	0	done
-job	1	0	0	0	1	0	1	1	1	done
-job	1	0	0	0	1	1	0	0	0	done
-job	1	0	0	0	1	1	0	0	1	done
-job	1	0	0	0	1	1	0	1	0	done
-job	1	0	0	0	1	1	0	1	1	done
-job	1	0	0	0	1	1	1	0	0	done
-job	1	0	0	0	1	1	1	0	1	done
-job	1	0	0	0	1	1	1	1	0	done
-job	1	0	0	0	1	1	1	1	1	done
-job	1	0	0	1	0	0	0	0	0	done
-job	1	0	0	1	0	0	0	0	1	done
-job	1	0	0	1	0	0	0	1	0	done
-job	1	0	0	1	0	0	0	1	1	done
-job	1	0	0	1	0	0	1	0	0	done
-job	1	0	0	1	0	0	1	0	1	done
-job	1	0	0	1	0	0	1	1	0	done
-job	1	0	0	1	0	0	1	1	1	done
-job	1	0	0	1	0	1	0	0	0	done
-job	1	0	0	1	0	1	0	0	1	done
-job	1	0	0	1	0	1	0	1	0	done
-job	1	0	0	1	0	1	0	1	1	done
-job	1	0	0	1	0	1	1	0	0	done
-job	1	0	0	1	0	1	1	0	1	done
-job	1	0	0	1	0	1	1	1	0	done
-job	1	0	0	1	0	1	1	1	1	done
-job	1	0	0	1	1	0	0	0	0	done
-job	1	0	0	1	1	0	0	0	1	done
-job	1	0	0	1	1	0	0	1	0	done
-job	1	0	0	1	1	0	0	1	1	done
-job	1	0	0	1	1	0	1	0	0	done
-job	1	0	0	1	1	0	1	0	1	done
-job	1	0	0	1	1	0	1	1	0	done
-job	1	0	0	1	1	0	1	1	1	done
-job	1	0	0	1	1	1	0	0	0	done
-job	1	0	0	1	1	1	0	0	1	done
-job	1	0	0	1	1	1	0	1	0	done
-job	1	0	0	1	1	1	0	1	1	done
-job	1	0	0	1	1	1	1	0	0	done
-job	1	0	0	1	1	1	1	0	1	done
-job	1	0	0	1	1	1	1	1	0	done
-job	1	0	0	1	1	1	1	1	1	done
-job	1	0	1	0	0	0	0	0	0	done
-job	1	0	1	0	0	0	0	0	1	done
-job	1	0	1	0	0	0	0	1	0	done
-job	1	0	1	0	0	0	0	1	1	done
-job	1	0	1	0	0	0	1	0	0	done
-job	1	0	1	0	0	0	1	0	1	done
-job	1	0	1	0	0	0	1	1	0	done
-job	1	0	1	0	0	0	1	1	1	done
-job	1	0	1	0	0	1	0	0	0	done
-job	1	0	1	0	0	1	0	0	1	done
-job	1	0	1	0	0	1	0	1	0	done
-job	1	0	1	0	0	1	0	1	1	done
-job	1	0	1	0	0	1	1	0	0	done
-job	1	0	1	0	0	1	1	0	1	done
-job	1	0	1	0	0	1	1	1	0	done
-job	1	0	1	0	0	1	1	1	1	done
-job	1	0	1	0	1	0	0	0	0	done
-job	1	0	1	0	1	0	0	0	1	done
-job	1	0	1	0	1	0	0	1	0	done
-job	1	0	1	0	1	0	0	1	1	done
-job	1	0	1	0	1	0	1	0	0	done
-job	1	0	1	0	1	0	1	0	1	done
-job	1	0	1	0	1	0	1	1	0	done
-job	1	0	1	0	1	0	1	1	1	done
-job	1	0	1	0	1	1	0	0	0	done
-job	1	0	1	0	1	1	0	0	1	done
-job	1	0	1	0	1	1	0	1	0	done
-job	1	0	1	0	1	1	0	1	1	done
-job	1	0	1	0	1	1	1	0	0	done
-job	1	0	1	0	1	1	1	0	1	done
-job	1	0	1	0	1	1	1	1	0	done
-job	1	0	1	0	1	1	1	1	1	done
-job	1	0	1	1	0	0	0	0	0	done
-job	1	0	1	1	0	0	0	0	1	done
-job	1	0	1	1	0	0	0	1	0	done
-job	1	0	1	1	0	0	0	1	1	done
-job	1	0	1	1	0	0	1	0	0	done
-job	1	0	1	1	0	0	1	0	1	done
-job	1	0	1	1	0	0	1	1	0	done
-job	1	0	1	1	0	0	1	1	1	done
-job	1	0	1	1	0	1	0	0	0	done
-job	1	0	1	1	0	1	0	0	1	done
-job	1	0	1	1	0	1	0	1	0	done
-job	1	0	1	1	0	1	0	1	1	done
-job	1	0	1	1	0	1	1	0	0	done
-job	1	0	1	1	0	1	1	0	1	done
-job	1	0	1	1	0	1	1	1	0	done
-job	1	0	1	1	0	1	1	1	1	done
-job	1	0	1	1	1	0	0	0	0	done
-job	1	0	1	1	1	0	0	0	1	done
-job	1	0	1	1	1	0	0	1	0	done
-job	1	0	1	1	1	0	0	1	1	done
-job	1	0	1	1	1	0	1	0	0	done
-job	1	0	1	1	1	0	1	0	1	done
-job	1	0	1	1	1	0	1	1	0	done
-job	1	0	1	1	1	0	1	1	1	done
-job	1	0	1	1	1	1	0	0	0	done
-job	1	0	1	1	1	1	0	0	1	done
-job	1	0	1	1	1	1	0	1	0	done
-job	1	0	1	1	1	1	0	1	1	done
-job	1	0	1	1	1	1	1	0	0	done
-job	1	0	1	1	1	1	1	0	1	done
-job	1	0	1	1	1	1	1	1	0	done
-job	1	0	1	1	1	1	1	1	1	done
-job	1	1	0	0	0	0	0	0	0	done
-job	1	1	0	0	0	0	0	0	1	done
-job	1	1	0	0	0	0	0	1	0	done
-job	1	1	0	0	0	0	0	1	1	done
-job	1	1	0	0	0	0	1	0	0	done
-job	1	1	0	0	0	0	1	0	1	done
-job	1	1	0	0	0	0	1	1	0	done
-job	1	1	0	0	0	0	1	1	1	done
-job	1	1	0	0	0	1	0	0	0	done
-job	1	1	0	0	0	1	0	0	1	done
-job	1	1	0	0	0	1	0	1	0	done
-job	1	1	0	0	0	1	0	1	1	done
-job	1	1	0	0	0	1	1	0	0	done
-job	1	1	0	0	0	1	1	0	1	done
-job	1	1	0	0	0	1	1	1	0	done
-job	1	1	0	0	0	1	1	1	1	done
-job	1	1	0	0	1	0	0	0	0	done
-job	1	1	0	0	1	0	0	0	1	done
-job	1	1	0	0	1	0	0	1	0	done
-job	1	1	0	0	1	0	0	1	1	done
-job	1	1	0	0	1	0	1	0	0	done
-job	1	1	0	0	1	0	1	0	1	done
-job	1	1	0	0	1	0	1	1	0	done
-job	1	1	0	0	1	0	1	1	1	done
-job	1	1	0	0	1	1	0	0	0	done
-job	1	1	0	0	1	1	0	0	1	done
-job	1	1	0	0	1	1	0	1	0	done
-job	1	1	0	0	1	1	0	1	1	done
-job	1	1	0	0	1	1	1	0	0	done
-job	1	1	0	0	1	1	1	0	1	done
-job	1	1	0	0	1	1	1	1	0	done
-job	1	1	0	0	1	1	1	1	1	done
-job	1	1	0	1	0	0	0	0	0	done
-job	1	1	0	1	0	0	0	0	1	done
-job	1	1	0	1	0	0	0	1	0	done
-job	1	1	0	1	0	0	0	1	1	done
-job	1	1	0	1	0	0	1	0	0	done
-job	1	1	0	1	0	0	1	0	1	done
-job	1	1	0	1	0	0	1	1	0	done
-job	1	1	0	1	0	0	1	1	1	done
-job	1	1	0	1	0	1	0	0	0	done
-job	1	1	0	1	0	1	0	0	1	done
-job	1	1	0	1	0	1	0	1	0	done
-job	1	1	0	1	0	1	0	1	1	done
-job	1	1	0	1	0	1	1	0	0	done
-job	1	1	0	1	0	1	1	0	1	done
-job	1	1	0	1	0	1	1	1	0	done
-job	1	1	0	1	0	1	1	1	1	done
-job	1	1	0	1	1	0	0	0	0	done
-job	1	1	0	1	1	0	0	0	1	done
-job	1	1	0	1	1	0	0	1	0	done
-job	1	1	0	1	1	0	0	1	1	done
-job	1	1	0	1	1	0	1	0	0	done
-job	1	1	0	1	1	0	1	0	1	done
-job	1	1	0	1	1	0	1	1	0	done
-job	1	1	0	1	1	0	1	1	1	done
-job	1	1	0	1	1	1	0	0	0	done
-job	1	1	0	1	1	1	0	0	1	done
-job	1	1	0	1	1	1	0	1	0	done
-job	1	1	0	1	1	1	0	1	1	done
-job	1	1	0	1	1	1	1	0	0	done
-job	1	1	0	1	1	1	1	0	1	done
-job	1	1	0	1	1	1	1	1	0	done
-job	1	1	0	1	1	1	1	1	1	done
-job	1	1	1	0	0	0	0	0	0	done
-job	1	1	1	0	0	0	0	0	1	done
-job	1	1	1	0	0	0	0	1	0	done
-job	1	1	1	0	0	0	0	1	1	done
-job	1	1	1	0	0	0	1	0	0	done
-job	1	1	1	0	0	0	1	0	1	done
-job	1	1	1	0	0	0	1	1	0	done
-job	1	1	1	0	0	0	1	1	1	done
-job	1	1	1	0	0	1	0	0	0	done
-job	1	1	1	0	0	1	0	0	1	done
-job	1	1	1	0	0	1	0	1	0	done
-job	1	1	1	0	0	1	0	1	1	done
-job	1	1	1	0	0	1	1	0	0	done
-job	1	1	1	0	0	1	1	0	1	done
-job	1	1	1	0	0	1	1	1	0	done
-job	1	1	1	0	0	1	1	1	1	done
-job	1	1	1	0	1	0	0	0	0	done
-job	1	1	1	0	1	0	0	0	1	done
-job	1	1	1	0	1	0	0	1	0	done
-job	1	1	1	0	1	0	0	1	1	done
-job	1	1	1	0	1	0	1	0	0	done
-job	1	1	1	0	1	0	1	0	1	done
-job	1	1	1	0	1	0	1	1	0	done
-job	1	1	1	0	1	0	1	1	1	done
-job	1	1	1	0	1	1	0	0	0	done
-job	1	1	1	0	1	1	0	0	1	done
-job	1	1	1	0	1	1	0	1	0	done
-job	1	1	1	0	1	1	0	1	1	done
-job	1	1	1	0	1	1	1	0	0	done
-job	1	1	1	0	1	1	1	0	1	done
-job	1	1	1	0	1	1	1	1	0	done
-job	1	1	1	0	1	1	1	1	1	done
-job	1	1	1	1	0	0	0	0	0	done
-job	1	1	1	1	0	0	0	0	1	done
-job	1	1	1	1	0	0	0	1	0	done
-job	1	1	1	1	0	0	0	1	1	done
-job	1	1	1	1	0	0	1	0	0	done
-job	1	1	1	1	0	0	1	0	1	done
-job	1	1	1	1	0	0	1	1	0	done
-job	1	1	1	1	0	0	1	1	1	done
-job	1	1	1	1	0	1	0	0	0	done
-job	1	1	1	1	0	1	0	0	1	done
-job	1	1	1	1	0	1	0	1	0	done
-job	1	1	1	1	0	1	0	1	1	done
-job	1	1	1	1	0	1	1	0	0	done
-job	1	1	1	1	0	1	1	0	1	done
-job	1	1	1	1	0	1	1	1	0	done
-job	1	1	1	1	0	1	1	1	1	done
-job	1	1	1	1	1	0	0	0	0	done
-job	1	1	1	1	1	0	0	0	1	done
-job	1	1	1	1	1	0	0	1	0	done
-job	1	1	1	1	1	0	0	1	1	done
-job	1	1	1	1	1	0	1	0	0	done
-job	1	1	1	1	1	0	1	0	1	done
-job	1	1	1	1	1	0	1	1	0	done
-job	1	1	1	1	1	0	1	1	1	done
-job	1	1	1	1	1	1	0	0	0	done
-job	1	1	1	1	1	1	0	0	1	done
-job	1	1	1	1	1	1	0	1	0	done
-job	1	1	1	1	1	1	0	1	1	done
-job	1	1	1	1	1	1	1	0	0	done
-job	1	1	1	1	1	1	1	0	1	done
-job	1	1	1	1	1	1	1	1	0	done
-job	1	1	1	1	1	1	1	1	1	done
+fault	has_failed_step	of_this_repository	first_asked	service_silent	machine_lost	answer
+fault	0	0	0	0	0	own
+fault	0	0	0	0	1	theirs
+fault	0	0	0	1	0	own
+fault	0	0	0	1	1	theirs
+fault	0	0	1	0	0	own
+fault	0	0	1	0	1	theirs
+fault	0	0	1	1	0	own
+fault	0	0	1	1	1	theirs
+fault	0	1	0	0	0	own
+fault	0	1	0	0	1	theirs
+fault	0	1	0	1	0	own
+fault	0	1	0	1	1	theirs
+fault	0	1	1	0	0	own
+fault	0	1	1	0	1	theirs
+fault	0	1	1	1	0	own
+fault	0	1	1	1	1	theirs
+fault	1	0	0	0	0	own
+fault	1	0	0	0	1	own
+fault	1	0	0	1	0	own
+fault	1	0	0	1	1	own
+fault	1	0	1	0	0	own
+fault	1	0	1	0	1	own
+fault	1	0	1	1	0	own
+fault	1	0	1	1	1	own
+fault	1	1	0	0	0	own
+fault	1	1	0	0	1	own
+fault	1	1	0	1	0	own
+fault	1	1	0	1	1	own
+fault	1	1	1	0	0	own
+fault	1	1	1	0	1	own
+fault	1	1	1	1	0	theirs
+fault	1	1	1	1	1	theirs
+work	may_write	was_reached	did_nothing	answer
+work	0	0	0	untouched
+work	0	0	1	untouched
+work	0	1	0	untouched
+work	0	1	1	untouched
+work	1	0	0	untouched
+work	1	0	1	untouched
+work	1	1	0	begun
+work	1	1	1	untouched
+job	passed	failed	only_waited	cancelled	has_no_runner	has_no_step	no_machine	was_lost	says_unreached	work_begun	answer
+job	0	0	0	0	0	0	0	0	0	0	broken
+job	0	0	0	0	0	0	0	0	0	1	broken
+job	0	0	0	0	0	0	0	0	1	0	broken
+job	0	0	0	0	0	0	0	0	1	1	broken
+job	0	0	0	0	0	0	0	1	0	0	broken
+job	0	0	0	0	0	0	0	1	0	1	broken
+job	0	0	0	0	0	0	0	1	1	0	broken
+job	0	0	0	0	0	0	0	1	1	1	broken
+job	0	0	0	0	0	0	1	0	0	0	broken
+job	0	0	0	0	0	0	1	0	0	1	broken
+job	0	0	0	0	0	0	1	0	1	0	broken
+job	0	0	0	0	0	0	1	0	1	1	broken
+job	0	0	0	0	0	0	1	1	0	0	broken
+job	0	0	0	0	0	0	1	1	0	1	broken
+job	0	0	0	0	0	0	1	1	1	0	broken
+job	0	0	0	0	0	0	1	1	1	1	broken
+job	0	0	0	0	0	1	0	0	0	0	broken
+job	0	0	0	0	0	1	0	0	0	1	broken
+job	0	0	0	0	0	1	0	0	1	0	broken
+job	0	0	0	0	0	1	0	0	1	1	broken
+job	0	0	0	0	0	1	0	1	0	0	broken
+job	0	0	0	0	0	1	0	1	0	1	broken
+job	0	0	0	0	0	1	0	1	1	0	broken
+job	0	0	0	0	0	1	0	1	1	1	broken
+job	0	0	0	0	0	1	1	0	0	0	broken
+job	0	0	0	0	0	1	1	0	0	1	broken
+job	0	0	0	0	0	1	1	0	1	0	broken
+job	0	0	0	0	0	1	1	0	1	1	broken
+job	0	0	0	0	0	1	1	1	0	0	broken
+job	0	0	0	0	0	1	1	1	0	1	broken
+job	0	0	0	0	0	1	1	1	1	0	broken
+job	0	0	0	0	0	1	1	1	1	1	broken
+job	0	0	0	0	1	0	0	0	0	0	broken
+job	0	0	0	0	1	0	0	0	0	1	broken
+job	0	0	0	0	1	0	0	0	1	0	broken
+job	0	0	0	0	1	0	0	0	1	1	broken
+job	0	0	0	0	1	0	0	1	0	0	broken
+job	0	0	0	0	1	0	0	1	0	1	broken
+job	0	0	0	0	1	0	0	1	1	0	broken
+job	0	0	0	0	1	0	0	1	1	1	broken
+job	0	0	0	0	1	0	1	0	0	0	broken
+job	0	0	0	0	1	0	1	0	0	1	broken
+job	0	0	0	0	1	0	1	0	1	0	broken
+job	0	0	0	0	1	0	1	0	1	1	broken
+job	0	0	0	0	1	0	1	1	0	0	broken
+job	0	0	0	0	1	0	1	1	0	1	broken
+job	0	0	0	0	1	0	1	1	1	0	broken
+job	0	0	0	0	1	0	1	1	1	1	broken
+job	0	0	0	0	1	1	0	0	0	0	broken
+job	0	0	0	0	1	1	0	0	0	1	broken
+job	0	0	0	0	1	1	0	0	1	0	broken
+job	0	0	0	0	1	1	0	0	1	1	broken
+job	0	0	0	0	1	1	0	1	0	0	broken
+job	0	0	0	0	1	1	0	1	0	1	broken
+job	0	0	0	0	1	1	0	1	1	0	broken
+job	0	0	0	0	1	1	0	1	1	1	broken
+job	0	0	0	0	1	1	1	0	0	0	broken
+job	0	0	0	0	1	1	1	0	0	1	broken
+job	0	0	0	0	1	1	1	0	1	0	broken
+job	0	0	0	0	1	1	1	0	1	1	broken
+job	0	0	0	0	1	1	1	1	0	0	broken
+job	0	0	0	0	1	1	1	1	0	1	broken
+job	0	0	0	0	1	1	1	1	1	0	broken
+job	0	0	0	0	1	1	1	1	1	1	broken
+job	0	0	0	1	0	0	0	0	0	0	broken
+job	0	0	0	1	0	0	0	0	0	1	broken
+job	0	0	0	1	0	0	0	0	1	0	broken
+job	0	0	0	1	0	0	0	0	1	1	broken
+job	0	0	0	1	0	0	0	1	0	0	broken
+job	0	0	0	1	0	0	0	1	0	1	broken
+job	0	0	0	1	0	0	0	1	1	0	broken
+job	0	0	0	1	0	0	0	1	1	1	broken
+job	0	0	0	1	0	0	1	0	0	0	broken
+job	0	0	0	1	0	0	1	0	0	1	broken
+job	0	0	0	1	0	0	1	0	1	0	broken
+job	0	0	0	1	0	0	1	0	1	1	broken
+job	0	0	0	1	0	0	1	1	0	0	broken
+job	0	0	0	1	0	0	1	1	0	1	broken
+job	0	0	0	1	0	0	1	1	1	0	broken
+job	0	0	0	1	0	0	1	1	1	1	broken
+job	0	0	0	1	0	1	0	0	0	0	broken
+job	0	0	0	1	0	1	0	0	0	1	broken
+job	0	0	0	1	0	1	0	0	1	0	broken
+job	0	0	0	1	0	1	0	0	1	1	broken
+job	0	0	0	1	0	1	0	1	0	0	broken
+job	0	0	0	1	0	1	0	1	0	1	broken
+job	0	0	0	1	0	1	0	1	1	0	broken
+job	0	0	0	1	0	1	0	1	1	1	broken
+job	0	0	0	1	0	1	1	0	0	0	broken
+job	0	0	0	1	0	1	1	0	0	1	broken
+job	0	0	0	1	0	1	1	0	1	0	broken
+job	0	0	0	1	0	1	1	0	1	1	broken
+job	0	0	0	1	0	1	1	1	0	0	broken
+job	0	0	0	1	0	1	1	1	0	1	broken
+job	0	0	0	1	0	1	1	1	1	0	broken
+job	0	0	0	1	0	1	1	1	1	1	broken
+job	0	0	0	1	1	0	0	0	0	0	broken
+job	0	0	0	1	1	0	0	0	0	1	broken
+job	0	0	0	1	1	0	0	0	1	0	broken
+job	0	0	0	1	1	0	0	0	1	1	broken
+job	0	0	0	1	1	0	0	1	0	0	broken
+job	0	0	0	1	1	0	0	1	0	1	broken
+job	0	0	0	1	1	0	0	1	1	0	broken
+job	0	0	0	1	1	0	0	1	1	1	broken
+job	0	0	0	1	1	0	1	0	0	0	broken
+job	0	0	0	1	1	0	1	0	0	1	broken
+job	0	0	0	1	1	0	1	0	1	0	broken
+job	0	0	0	1	1	0	1	0	1	1	broken
+job	0	0	0	1	1	0	1	1	0	0	broken
+job	0	0	0	1	1	0	1	1	0	1	broken
+job	0	0	0	1	1	0	1	1	1	0	broken
+job	0	0	0	1	1	0	1	1	1	1	broken
+job	0	0	0	1	1	1	0	0	0	0	broken
+job	0	0	0	1	1	1	0	0	0	1	broken
+job	0	0	0	1	1	1	0	0	1	0	broken
+job	0	0	0	1	1	1	0	0	1	1	broken
+job	0	0	0	1	1	1	0	1	0	0	broken
+job	0	0	0	1	1	1	0	1	0	1	broken
+job	0	0	0	1	1	1	0	1	1	0	broken
+job	0	0	0	1	1	1	0	1	1	1	broken
+job	0	0	0	1	1	1	1	0	0	0	queued
+job	0	0	0	1	1	1	1	0	0	1	queued
+job	0	0	0	1	1	1	1	0	1	0	queued
+job	0	0	0	1	1	1	1	0	1	1	queued
+job	0	0	0	1	1	1	1	1	0	0	queued
+job	0	0	0	1	1	1	1	1	0	1	queued
+job	0	0	0	1	1	1	1	1	1	0	queued
+job	0	0	0	1	1	1	1	1	1	1	queued
+job	0	0	1	0	0	0	0	0	0	0	broken
+job	0	0	1	0	0	0	0	0	0	1	broken
+job	0	0	1	0	0	0	0	0	1	0	broken
+job	0	0	1	0	0	0	0	0	1	1	broken
+job	0	0	1	0	0	0	0	1	0	0	broken
+job	0	0	1	0	0	0	0	1	0	1	broken
+job	0	0	1	0	0	0	0	1	1	0	broken
+job	0	0	1	0	0	0	0	1	1	1	broken
+job	0	0	1	0	0	0	1	0	0	0	broken
+job	0	0	1	0	0	0	1	0	0	1	broken
+job	0	0	1	0	0	0	1	0	1	0	broken
+job	0	0	1	0	0	0	1	0	1	1	broken
+job	0	0	1	0	0	0	1	1	0	0	broken
+job	0	0	1	0	0	0	1	1	0	1	broken
+job	0	0	1	0	0	0	1	1	1	0	broken
+job	0	0	1	0	0	0	1	1	1	1	broken
+job	0	0	1	0	0	1	0	0	0	0	broken
+job	0	0	1	0	0	1	0	0	0	1	broken
+job	0	0	1	0	0	1	0	0	1	0	broken
+job	0	0	1	0	0	1	0	0	1	1	broken
+job	0	0	1	0	0	1	0	1	0	0	broken
+job	0	0	1	0	0	1	0	1	0	1	broken
+job	0	0	1	0	0	1	0	1	1	0	broken
+job	0	0	1	0	0	1	0	1	1	1	broken
+job	0	0	1	0	0	1	1	0	0	0	broken
+job	0	0	1	0	0	1	1	0	0	1	broken
+job	0	0	1	0	0	1	1	0	1	0	broken
+job	0	0	1	0	0	1	1	0	1	1	broken
+job	0	0	1	0	0	1	1	1	0	0	broken
+job	0	0	1	0	0	1	1	1	0	1	broken
+job	0	0	1	0	0	1	1	1	1	0	broken
+job	0	0	1	0	0	1	1	1	1	1	broken
+job	0	0	1	0	1	0	0	0	0	0	broken
+job	0	0	1	0	1	0	0	0	0	1	broken
+job	0	0	1	0	1	0	0	0	1	0	broken
+job	0	0	1	0	1	0	0	0	1	1	broken
+job	0	0	1	0	1	0	0	1	0	0	broken
+job	0	0	1	0	1	0	0	1	0	1	broken
+job	0	0	1	0	1	0	0	1	1	0	broken
+job	0	0	1	0	1	0	0	1	1	1	broken
+job	0	0	1	0	1	0	1	0	0	0	broken
+job	0	0	1	0	1	0	1	0	0	1	broken
+job	0	0	1	0	1	0	1	0	1	0	broken
+job	0	0	1	0	1	0	1	0	1	1	broken
+job	0	0	1	0	1	0	1	1	0	0	broken
+job	0	0	1	0	1	0	1	1	0	1	broken
+job	0	0	1	0	1	0	1	1	1	0	broken
+job	0	0	1	0	1	0	1	1	1	1	broken
+job	0	0	1	0	1	1	0	0	0	0	broken
+job	0	0	1	0	1	1	0	0	0	1	broken
+job	0	0	1	0	1	1	0	0	1	0	broken
+job	0	0	1	0	1	1	0	0	1	1	broken
+job	0	0	1	0	1	1	0	1	0	0	broken
+job	0	0	1	0	1	1	0	1	0	1	broken
+job	0	0	1	0	1	1	0	1	1	0	broken
+job	0	0	1	0	1	1	0	1	1	1	broken
+job	0	0	1	0	1	1	1	0	0	0	broken
+job	0	0	1	0	1	1	1	0	0	1	broken
+job	0	0	1	0	1	1	1	0	1	0	broken
+job	0	0	1	0	1	1	1	0	1	1	broken
+job	0	0	1	0	1	1	1	1	0	0	broken
+job	0	0	1	0	1	1	1	1	0	1	broken
+job	0	0	1	0	1	1	1	1	1	0	broken
+job	0	0	1	0	1	1	1	1	1	1	broken
+job	0	0	1	1	0	0	0	0	0	0	broken
+job	0	0	1	1	0	0	0	0	0	1	broken
+job	0	0	1	1	0	0	0	0	1	0	broken
+job	0	0	1	1	0	0	0	0	1	1	broken
+job	0	0	1	1	0	0	0	1	0	0	broken
+job	0	0	1	1	0	0	0	1	0	1	broken
+job	0	0	1	1	0	0	0	1	1	0	broken
+job	0	0	1	1	0	0	0	1	1	1	broken
+job	0	0	1	1	0	0	1	0	0	0	broken
+job	0	0	1	1	0	0	1	0	0	1	broken
+job	0	0	1	1	0	0	1	0	1	0	broken
+job	0	0	1	1	0	0	1	0	1	1	broken
+job	0	0	1	1	0	0	1	1	0	0	broken
+job	0	0	1	1	0	0	1	1	0	1	broken
+job	0	0	1	1	0	0	1	1	1	0	broken
+job	0	0	1	1	0	0	1	1	1	1	broken
+job	0	0	1	1	0	1	0	0	0	0	broken
+job	0	0	1	1	0	1	0	0	0	1	broken
+job	0	0	1	1	0	1	0	0	1	0	broken
+job	0	0	1	1	0	1	0	0	1	1	broken
+job	0	0	1	1	0	1	0	1	0	0	broken
+job	0	0	1	1	0	1	0	1	0	1	broken
+job	0	0	1	1	0	1	0	1	1	0	broken
+job	0	0	1	1	0	1	0	1	1	1	broken
+job	0	0	1	1	0	1	1	0	0	0	broken
+job	0	0	1	1	0	1	1	0	0	1	broken
+job	0	0	1	1	0	1	1	0	1	0	broken
+job	0	0	1	1	0	1	1	0	1	1	broken
+job	0	0	1	1	0	1	1	1	0	0	broken
+job	0	0	1	1	0	1	1	1	0	1	broken
+job	0	0	1	1	0	1	1	1	1	0	broken
+job	0	0	1	1	0	1	1	1	1	1	broken
+job	0	0	1	1	1	0	0	0	0	0	broken
+job	0	0	1	1	1	0	0	0	0	1	broken
+job	0	0	1	1	1	0	0	0	1	0	broken
+job	0	0	1	1	1	0	0	0	1	1	broken
+job	0	0	1	1	1	0	0	1	0	0	broken
+job	0	0	1	1	1	0	0	1	0	1	broken
+job	0	0	1	1	1	0	0	1	1	0	broken
+job	0	0	1	1	1	0	0	1	1	1	broken
+job	0	0	1	1	1	0	1	0	0	0	broken
+job	0	0	1	1	1	0	1	0	0	1	broken
+job	0	0	1	1	1	0	1	0	1	0	broken
+job	0	0	1	1	1	0	1	0	1	1	broken
+job	0	0	1	1	1	0	1	1	0	0	broken
+job	0	0	1	1	1	0	1	1	0	1	broken
+job	0	0	1	1	1	0	1	1	1	0	broken
+job	0	0	1	1	1	0	1	1	1	1	broken
+job	0	0	1	1	1	1	0	0	0	0	broken
+job	0	0	1	1	1	1	0	0	0	1	broken
+job	0	0	1	1	1	1	0	0	1	0	broken
+job	0	0	1	1	1	1	0	0	1	1	broken
+job	0	0	1	1	1	1	0	1	0	0	broken
+job	0	0	1	1	1	1	0	1	0	1	broken
+job	0	0	1	1	1	1	0	1	1	0	broken
+job	0	0	1	1	1	1	0	1	1	1	broken
+job	0	0	1	1	1	1	1	0	0	0	queued
+job	0	0	1	1	1	1	1	0	0	1	queued
+job	0	0	1	1	1	1	1	0	1	0	queued
+job	0	0	1	1	1	1	1	0	1	1	queued
+job	0	0	1	1	1	1	1	1	0	0	queued
+job	0	0	1	1	1	1	1	1	0	1	queued
+job	0	0	1	1	1	1	1	1	1	0	queued
+job	0	0	1	1	1	1	1	1	1	1	queued
+job	0	1	0	0	0	0	0	0	0	0	broken
+job	0	1	0	0	0	0	0	0	0	1	broken
+job	0	1	0	0	0	0	0	0	1	0	unanswered
+job	0	1	0	0	0	0	0	0	1	1	broken
+job	0	1	0	0	0	0	0	1	0	0	lost
+job	0	1	0	0	0	0	0	1	0	1	broken
+job	0	1	0	0	0	0	0	1	1	0	lost
+job	0	1	0	0	0	0	0	1	1	1	broken
+job	0	1	0	0	0	0	1	0	0	0	broken
+job	0	1	0	0	0	0	1	0	0	1	broken
+job	0	1	0	0	0	0	1	0	1	0	unanswered
+job	0	1	0	0	0	0	1	0	1	1	broken
+job	0	1	0	0	0	0	1	1	0	0	lost
+job	0	1	0	0	0	0	1	1	0	1	broken
+job	0	1	0	0	0	0	1	1	1	0	lost
+job	0	1	0	0	0	0	1	1	1	1	broken
+job	0	1	0	0	0	1	0	0	0	0	broken
+job	0	1	0	0	0	1	0	0	0	1	broken
+job	0	1	0	0	0	1	0	0	1	0	unanswered
+job	0	1	0	0	0	1	0	0	1	1	broken
+job	0	1	0	0	0	1	0	1	0	0	lost
+job	0	1	0	0	0	1	0	1	0	1	broken
+job	0	1	0	0	0	1	0	1	1	0	lost
+job	0	1	0	0	0	1	0	1	1	1	broken
+job	0	1	0	0	0	1	1	0	0	0	broken
+job	0	1	0	0	0	1	1	0	0	1	broken
+job	0	1	0	0	0	1	1	0	1	0	unanswered
+job	0	1	0	0	0	1	1	0	1	1	broken
+job	0	1	0	0	0	1	1	1	0	0	lost
+job	0	1	0	0	0	1	1	1	0	1	broken
+job	0	1	0	0	0	1	1	1	1	0	lost
+job	0	1	0	0	0	1	1	1	1	1	broken
+job	0	1	0	0	1	0	0	0	0	0	broken
+job	0	1	0	0	1	0	0	0	0	1	broken
+job	0	1	0	0	1	0	0	0	1	0	unanswered
+job	0	1	0	0	1	0	0	0	1	1	broken
+job	0	1	0	0	1	0	0	1	0	0	lost
+job	0	1	0	0	1	0	0	1	0	1	broken
+job	0	1	0	0	1	0	0	1	1	0	lost
+job	0	1	0	0	1	0	0	1	1	1	broken
+job	0	1	0	0	1	0	1	0	0	0	broken
+job	0	1	0	0	1	0	1	0	0	1	broken
+job	0	1	0	0	1	0	1	0	1	0	unanswered
+job	0	1	0	0	1	0	1	0	1	1	broken
+job	0	1	0	0	1	0	1	1	0	0	lost
+job	0	1	0	0	1	0	1	1	0	1	broken
+job	0	1	0	0	1	0	1	1	1	0	lost
+job	0	1	0	0	1	0	1	1	1	1	broken
+job	0	1	0	0	1	1	0	0	0	0	broken
+job	0	1	0	0	1	1	0	0	0	1	broken
+job	0	1	0	0	1	1	0	0	1	0	unanswered
+job	0	1	0	0	1	1	0	0	1	1	broken
+job	0	1	0	0	1	1	0	1	0	0	lost
+job	0	1	0	0	1	1	0	1	0	1	broken
+job	0	1	0	0	1	1	0	1	1	0	lost
+job	0	1	0	0	1	1	0	1	1	1	broken
+job	0	1	0	0	1	1	1	0	0	0	broken
+job	0	1	0	0	1	1	1	0	0	1	broken
+job	0	1	0	0	1	1	1	0	1	0	unanswered
+job	0	1	0	0	1	1	1	0	1	1	broken
+job	0	1	0	0	1	1	1	1	0	0	lost
+job	0	1	0	0	1	1	1	1	0	1	broken
+job	0	1	0	0	1	1	1	1	1	0	lost
+job	0	1	0	0	1	1	1	1	1	1	broken
+job	0	1	0	1	0	0	0	0	0	0	broken
+job	0	1	0	1	0	0	0	0	0	1	broken
+job	0	1	0	1	0	0	0	0	1	0	unanswered
+job	0	1	0	1	0	0	0	0	1	1	broken
+job	0	1	0	1	0	0	0	1	0	0	lost
+job	0	1	0	1	0	0	0	1	0	1	broken
+job	0	1	0	1	0	0	0	1	1	0	lost
+job	0	1	0	1	0	0	0	1	1	1	broken
+job	0	1	0	1	0	0	1	0	0	0	broken
+job	0	1	0	1	0	0	1	0	0	1	broken
+job	0	1	0	1	0	0	1	0	1	0	unanswered
+job	0	1	0	1	0	0	1	0	1	1	broken
+job	0	1	0	1	0	0	1	1	0	0	lost
+job	0	1	0	1	0	0	1	1	0	1	broken
+job	0	1	0	1	0	0	1	1	1	0	lost
+job	0	1	0	1	0	0	1	1	1	1	broken
+job	0	1	0	1	0	1	0	0	0	0	broken
+job	0	1	0	1	0	1	0	0	0	1	broken
+job	0	1	0	1	0	1	0	0	1	0	unanswered
+job	0	1	0	1	0	1	0	0	1	1	broken
+job	0	1	0	1	0	1	0	1	0	0	lost
+job	0	1	0	1	0	1	0	1	0	1	broken
+job	0	1	0	1	0	1	0	1	1	0	lost
+job	0	1	0	1	0	1	0	1	1	1	broken
+job	0	1	0	1	0	1	1	0	0	0	broken
+job	0	1	0	1	0	1	1	0	0	1	broken
+job	0	1	0	1	0	1	1	0	1	0	unanswered
+job	0	1	0	1	0	1	1	0	1	1	broken
+job	0	1	0	1	0	1	1	1	0	0	lost
+job	0	1	0	1	0	1	1	1	0	1	broken
+job	0	1	0	1	0	1	1	1	1	0	lost
+job	0	1	0	1	0	1	1	1	1	1	broken
+job	0	1	0	1	1	0	0	0	0	0	broken
+job	0	1	0	1	1	0	0	0	0	1	broken
+job	0	1	0	1	1	0	0	0	1	0	unanswered
+job	0	1	0	1	1	0	0	0	1	1	broken
+job	0	1	0	1	1	0	0	1	0	0	lost
+job	0	1	0	1	1	0	0	1	0	1	broken
+job	0	1	0	1	1	0	0	1	1	0	lost
+job	0	1	0	1	1	0	0	1	1	1	broken
+job	0	1	0	1	1	0	1	0	0	0	broken
+job	0	1	0	1	1	0	1	0	0	1	broken
+job	0	1	0	1	1	0	1	0	1	0	unanswered
+job	0	1	0	1	1	0	1	0	1	1	broken
+job	0	1	0	1	1	0	1	1	0	0	lost
+job	0	1	0	1	1	0	1	1	0	1	broken
+job	0	1	0	1	1	0	1	1	1	0	lost
+job	0	1	0	1	1	0	1	1	1	1	broken
+job	0	1	0	1	1	1	0	0	0	0	broken
+job	0	1	0	1	1	1	0	0	0	1	broken
+job	0	1	0	1	1	1	0	0	1	0	unanswered
+job	0	1	0	1	1	1	0	0	1	1	broken
+job	0	1	0	1	1	1	0	1	0	0	lost
+job	0	1	0	1	1	1	0	1	0	1	broken
+job	0	1	0	1	1	1	0	1	1	0	lost
+job	0	1	0	1	1	1	0	1	1	1	broken
+job	0	1	0	1	1	1	1	0	0	0	queued
+job	0	1	0	1	1	1	1	0	0	1	queued
+job	0	1	0	1	1	1	1	0	1	0	queued
+job	0	1	0	1	1	1	1	0	1	1	queued
+job	0	1	0	1	1	1	1	1	0	0	queued
+job	0	1	0	1	1	1	1	1	0	1	queued
+job	0	1	0	1	1	1	1	1	1	0	queued
+job	0	1	0	1	1	1	1	1	1	1	queued
+job	0	1	1	0	0	0	0	0	0	0	waited
+job	0	1	1	0	0	0	0	0	0	1	waited
+job	0	1	1	0	0	0	0	0	1	0	waited
+job	0	1	1	0	0	0	0	0	1	1	waited
+job	0	1	1	0	0	0	0	1	0	0	waited
+job	0	1	1	0	0	0	0	1	0	1	waited
+job	0	1	1	0	0	0	0	1	1	0	waited
+job	0	1	1	0	0	0	0	1	1	1	waited
+job	0	1	1	0	0	0	1	0	0	0	waited
+job	0	1	1	0	0	0	1	0	0	1	waited
+job	0	1	1	0	0	0	1	0	1	0	waited
+job	0	1	1	0	0	0	1	0	1	1	waited
+job	0	1	1	0	0	0	1	1	0	0	waited
+job	0	1	1	0	0	0	1	1	0	1	waited
+job	0	1	1	0	0	0	1	1	1	0	waited
+job	0	1	1	0	0	0	1	1	1	1	waited
+job	0	1	1	0	0	1	0	0	0	0	waited
+job	0	1	1	0	0	1	0	0	0	1	waited
+job	0	1	1	0	0	1	0	0	1	0	waited
+job	0	1	1	0	0	1	0	0	1	1	waited
+job	0	1	1	0	0	1	0	1	0	0	waited
+job	0	1	1	0	0	1	0	1	0	1	waited
+job	0	1	1	0	0	1	0	1	1	0	waited
+job	0	1	1	0	0	1	0	1	1	1	waited
+job	0	1	1	0	0	1	1	0	0	0	waited
+job	0	1	1	0	0	1	1	0	0	1	waited
+job	0	1	1	0	0	1	1	0	1	0	waited
+job	0	1	1	0	0	1	1	0	1	1	waited
+job	0	1	1	0	0	1	1	1	0	0	waited
+job	0	1	1	0	0	1	1	1	0	1	waited
+job	0	1	1	0	0	1	1	1	1	0	waited
+job	0	1	1	0	0	1	1	1	1	1	waited
+job	0	1	1	0	1	0	0	0	0	0	waited
+job	0	1	1	0	1	0	0	0	0	1	waited
+job	0	1	1	0	1	0	0	0	1	0	waited
+job	0	1	1	0	1	0	0	0	1	1	waited
+job	0	1	1	0	1	0	0	1	0	0	waited
+job	0	1	1	0	1	0	0	1	0	1	waited
+job	0	1	1	0	1	0	0	1	1	0	waited
+job	0	1	1	0	1	0	0	1	1	1	waited
+job	0	1	1	0	1	0	1	0	0	0	waited
+job	0	1	1	0	1	0	1	0	0	1	waited
+job	0	1	1	0	1	0	1	0	1	0	waited
+job	0	1	1	0	1	0	1	0	1	1	waited
+job	0	1	1	0	1	0	1	1	0	0	waited
+job	0	1	1	0	1	0	1	1	0	1	waited
+job	0	1	1	0	1	0	1	1	1	0	waited
+job	0	1	1	0	1	0	1	1	1	1	waited
+job	0	1	1	0	1	1	0	0	0	0	waited
+job	0	1	1	0	1	1	0	0	0	1	waited
+job	0	1	1	0	1	1	0	0	1	0	waited
+job	0	1	1	0	1	1	0	0	1	1	waited
+job	0	1	1	0	1	1	0	1	0	0	waited
+job	0	1	1	0	1	1	0	1	0	1	waited
+job	0	1	1	0	1	1	0	1	1	0	waited
+job	0	1	1	0	1	1	0	1	1	1	waited
+job	0	1	1	0	1	1	1	0	0	0	waited
+job	0	1	1	0	1	1	1	0	0	1	waited
+job	0	1	1	0	1	1	1	0	1	0	waited
+job	0	1	1	0	1	1	1	0	1	1	waited
+job	0	1	1	0	1	1	1	1	0	0	waited
+job	0	1	1	0	1	1	1	1	0	1	waited
+job	0	1	1	0	1	1	1	1	1	0	waited
+job	0	1	1	0	1	1	1	1	1	1	waited
+job	0	1	1	1	0	0	0	0	0	0	waited
+job	0	1	1	1	0	0	0	0	0	1	waited
+job	0	1	1	1	0	0	0	0	1	0	waited
+job	0	1	1	1	0	0	0	0	1	1	waited
+job	0	1	1	1	0	0	0	1	0	0	waited
+job	0	1	1	1	0	0	0	1	0	1	waited
+job	0	1	1	1	0	0	0	1	1	0	waited
+job	0	1	1	1	0	0	0	1	1	1	waited
+job	0	1	1	1	0	0	1	0	0	0	waited
+job	0	1	1	1	0	0	1	0	0	1	waited
+job	0	1	1	1	0	0	1	0	1	0	waited
+job	0	1	1	1	0	0	1	0	1	1	waited
+job	0	1	1	1	0	0	1	1	0	0	waited
+job	0	1	1	1	0	0	1	1	0	1	waited
+job	0	1	1	1	0	0	1	1	1	0	waited
+job	0	1	1	1	0	0	1	1	1	1	waited
+job	0	1	1	1	0	1	0	0	0	0	waited
+job	0	1	1	1	0	1	0	0	0	1	waited
+job	0	1	1	1	0	1	0	0	1	0	waited
+job	0	1	1	1	0	1	0	0	1	1	waited
+job	0	1	1	1	0	1	0	1	0	0	waited
+job	0	1	1	1	0	1	0	1	0	1	waited
+job	0	1	1	1	0	1	0	1	1	0	waited
+job	0	1	1	1	0	1	0	1	1	1	waited
+job	0	1	1	1	0	1	1	0	0	0	waited
+job	0	1	1	1	0	1	1	0	0	1	waited
+job	0	1	1	1	0	1	1	0	1	0	waited
+job	0	1	1	1	0	1	1	0	1	1	waited
+job	0	1	1	1	0	1	1	1	0	0	waited
+job	0	1	1	1	0	1	1	1	0	1	waited
+job	0	1	1	1	0	1	1	1	1	0	waited
+job	0	1	1	1	0	1	1	1	1	1	waited
+job	0	1	1	1	1	0	0	0	0	0	waited
+job	0	1	1	1	1	0	0	0	0	1	waited
+job	0	1	1	1	1	0	0	0	1	0	waited
+job	0	1	1	1	1	0	0	0	1	1	waited
+job	0	1	1	1	1	0	0	1	0	0	waited
+job	0	1	1	1	1	0	0	1	0	1	waited
+job	0	1	1	1	1	0	0	1	1	0	waited
+job	0	1	1	1	1	0	0	1	1	1	waited
+job	0	1	1	1	1	0	1	0	0	0	waited
+job	0	1	1	1	1	0	1	0	0	1	waited
+job	0	1	1	1	1	0	1	0	1	0	waited
+job	0	1	1	1	1	0	1	0	1	1	waited
+job	0	1	1	1	1	0	1	1	0	0	waited
+job	0	1	1	1	1	0	1	1	0	1	waited
+job	0	1	1	1	1	0	1	1	1	0	waited
+job	0	1	1	1	1	0	1	1	1	1	waited
+job	0	1	1	1	1	1	0	0	0	0	waited
+job	0	1	1	1	1	1	0	0	0	1	waited
+job	0	1	1	1	1	1	0	0	1	0	waited
+job	0	1	1	1	1	1	0	0	1	1	waited
+job	0	1	1	1	1	1	0	1	0	0	waited
+job	0	1	1	1	1	1	0	1	0	1	waited
+job	0	1	1	1	1	1	0	1	1	0	waited
+job	0	1	1	1	1	1	0	1	1	1	waited
+job	0	1	1	1	1	1	1	0	0	0	queued
+job	0	1	1	1	1	1	1	0	0	1	queued
+job	0	1	1	1	1	1	1	0	1	0	queued
+job	0	1	1	1	1	1	1	0	1	1	queued
+job	0	1	1	1	1	1	1	1	0	0	queued
+job	0	1	1	1	1	1	1	1	0	1	queued
+job	0	1	1	1	1	1	1	1	1	0	queued
+job	0	1	1	1	1	1	1	1	1	1	queued
+job	1	0	0	0	0	0	0	0	0	0	done
+job	1	0	0	0	0	0	0	0	0	1	done
+job	1	0	0	0	0	0	0	0	1	0	done
+job	1	0	0	0	0	0	0	0	1	1	done
+job	1	0	0	0	0	0	0	1	0	0	done
+job	1	0	0	0	0	0	0	1	0	1	done
+job	1	0	0	0	0	0	0	1	1	0	done
+job	1	0	0	0	0	0	0	1	1	1	done
+job	1	0	0	0	0	0	1	0	0	0	done
+job	1	0	0	0	0	0	1	0	0	1	done
+job	1	0	0	0	0	0	1	0	1	0	done
+job	1	0	0	0	0	0	1	0	1	1	done
+job	1	0	0	0	0	0	1	1	0	0	done
+job	1	0	0	0	0	0	1	1	0	1	done
+job	1	0	0	0	0	0	1	1	1	0	done
+job	1	0	0	0	0	0	1	1	1	1	done
+job	1	0	0	0	0	1	0	0	0	0	done
+job	1	0	0	0	0	1	0	0	0	1	done
+job	1	0	0	0	0	1	0	0	1	0	done
+job	1	0	0	0	0	1	0	0	1	1	done
+job	1	0	0	0	0	1	0	1	0	0	done
+job	1	0	0	0	0	1	0	1	0	1	done
+job	1	0	0	0	0	1	0	1	1	0	done
+job	1	0	0	0	0	1	0	1	1	1	done
+job	1	0	0	0	0	1	1	0	0	0	done
+job	1	0	0	0	0	1	1	0	0	1	done
+job	1	0	0	0	0	1	1	0	1	0	done
+job	1	0	0	0	0	1	1	0	1	1	done
+job	1	0	0	0	0	1	1	1	0	0	done
+job	1	0	0	0	0	1	1	1	0	1	done
+job	1	0	0	0	0	1	1	1	1	0	done
+job	1	0	0	0	0	1	1	1	1	1	done
+job	1	0	0	0	1	0	0	0	0	0	done
+job	1	0	0	0	1	0	0	0	0	1	done
+job	1	0	0	0	1	0	0	0	1	0	done
+job	1	0	0	0	1	0	0	0	1	1	done
+job	1	0	0	0	1	0	0	1	0	0	done
+job	1	0	0	0	1	0	0	1	0	1	done
+job	1	0	0	0	1	0	0	1	1	0	done
+job	1	0	0	0	1	0	0	1	1	1	done
+job	1	0	0	0	1	0	1	0	0	0	done
+job	1	0	0	0	1	0	1	0	0	1	done
+job	1	0	0	0	1	0	1	0	1	0	done
+job	1	0	0	0	1	0	1	0	1	1	done
+job	1	0	0	0	1	0	1	1	0	0	done
+job	1	0	0	0	1	0	1	1	0	1	done
+job	1	0	0	0	1	0	1	1	1	0	done
+job	1	0	0	0	1	0	1	1	1	1	done
+job	1	0	0	0	1	1	0	0	0	0	done
+job	1	0	0	0	1	1	0	0	0	1	done
+job	1	0	0	0	1	1	0	0	1	0	done
+job	1	0	0	0	1	1	0	0	1	1	done
+job	1	0	0	0	1	1	0	1	0	0	done
+job	1	0	0	0	1	1	0	1	0	1	done
+job	1	0	0	0	1	1	0	1	1	0	done
+job	1	0	0	0	1	1	0	1	1	1	done
+job	1	0	0	0	1	1	1	0	0	0	done
+job	1	0	0	0	1	1	1	0	0	1	done
+job	1	0	0	0	1	1	1	0	1	0	done
+job	1	0	0	0	1	1	1	0	1	1	done
+job	1	0	0	0	1	1	1	1	0	0	done
+job	1	0	0	0	1	1	1	1	0	1	done
+job	1	0	0	0	1	1	1	1	1	0	done
+job	1	0	0	0	1	1	1	1	1	1	done
+job	1	0	0	1	0	0	0	0	0	0	done
+job	1	0	0	1	0	0	0	0	0	1	done
+job	1	0	0	1	0	0	0	0	1	0	done
+job	1	0	0	1	0	0	0	0	1	1	done
+job	1	0	0	1	0	0	0	1	0	0	done
+job	1	0	0	1	0	0	0	1	0	1	done
+job	1	0	0	1	0	0	0	1	1	0	done
+job	1	0	0	1	0	0	0	1	1	1	done
+job	1	0	0	1	0	0	1	0	0	0	done
+job	1	0	0	1	0	0	1	0	0	1	done
+job	1	0	0	1	0	0	1	0	1	0	done
+job	1	0	0	1	0	0	1	0	1	1	done
+job	1	0	0	1	0	0	1	1	0	0	done
+job	1	0	0	1	0	0	1	1	0	1	done
+job	1	0	0	1	0	0	1	1	1	0	done
+job	1	0	0	1	0	0	1	1	1	1	done
+job	1	0	0	1	0	1	0	0	0	0	done
+job	1	0	0	1	0	1	0	0	0	1	done
+job	1	0	0	1	0	1	0	0	1	0	done
+job	1	0	0	1	0	1	0	0	1	1	done
+job	1	0	0	1	0	1	0	1	0	0	done
+job	1	0	0	1	0	1	0	1	0	1	done
+job	1	0	0	1	0	1	0	1	1	0	done
+job	1	0	0	1	0	1	0	1	1	1	done
+job	1	0	0	1	0	1	1	0	0	0	done
+job	1	0	0	1	0	1	1	0	0	1	done
+job	1	0	0	1	0	1	1	0	1	0	done
+job	1	0	0	1	0	1	1	0	1	1	done
+job	1	0	0	1	0	1	1	1	0	0	done
+job	1	0	0	1	0	1	1	1	0	1	done
+job	1	0	0	1	0	1	1	1	1	0	done
+job	1	0	0	1	0	1	1	1	1	1	done
+job	1	0	0	1	1	0	0	0	0	0	done
+job	1	0	0	1	1	0	0	0	0	1	done
+job	1	0	0	1	1	0	0	0	1	0	done
+job	1	0	0	1	1	0	0	0	1	1	done
+job	1	0	0	1	1	0	0	1	0	0	done
+job	1	0	0	1	1	0	0	1	0	1	done
+job	1	0	0	1	1	0	0	1	1	0	done
+job	1	0	0	1	1	0	0	1	1	1	done
+job	1	0	0	1	1	0	1	0	0	0	done
+job	1	0	0	1	1	0	1	0	0	1	done
+job	1	0	0	1	1	0	1	0	1	0	done
+job	1	0	0	1	1	0	1	0	1	1	done
+job	1	0	0	1	1	0	1	1	0	0	done
+job	1	0	0	1	1	0	1	1	0	1	done
+job	1	0	0	1	1	0	1	1	1	0	done
+job	1	0	0	1	1	0	1	1	1	1	done
+job	1	0	0	1	1	1	0	0	0	0	done
+job	1	0	0	1	1	1	0	0	0	1	done
+job	1	0	0	1	1	1	0	0	1	0	done
+job	1	0	0	1	1	1	0	0	1	1	done
+job	1	0	0	1	1	1	0	1	0	0	done
+job	1	0	0	1	1	1	0	1	0	1	done
+job	1	0	0	1	1	1	0	1	1	0	done
+job	1	0	0	1	1	1	0	1	1	1	done
+job	1	0	0	1	1	1	1	0	0	0	done
+job	1	0	0	1	1	1	1	0	0	1	done
+job	1	0	0	1	1	1	1	0	1	0	done
+job	1	0	0	1	1	1	1	0	1	1	done
+job	1	0	0	1	1	1	1	1	0	0	done
+job	1	0	0	1	1	1	1	1	0	1	done
+job	1	0	0	1	1	1	1	1	1	0	done
+job	1	0	0	1	1	1	1	1	1	1	done
+job	1	0	1	0	0	0	0	0	0	0	done
+job	1	0	1	0	0	0	0	0	0	1	done
+job	1	0	1	0	0	0	0	0	1	0	done
+job	1	0	1	0	0	0	0	0	1	1	done
+job	1	0	1	0	0	0	0	1	0	0	done
+job	1	0	1	0	0	0	0	1	0	1	done
+job	1	0	1	0	0	0	0	1	1	0	done
+job	1	0	1	0	0	0	0	1	1	1	done
+job	1	0	1	0	0	0	1	0	0	0	done
+job	1	0	1	0	0	0	1	0	0	1	done
+job	1	0	1	0	0	0	1	0	1	0	done
+job	1	0	1	0	0	0	1	0	1	1	done
+job	1	0	1	0	0	0	1	1	0	0	done
+job	1	0	1	0	0	0	1	1	0	1	done
+job	1	0	1	0	0	0	1	1	1	0	done
+job	1	0	1	0	0	0	1	1	1	1	done
+job	1	0	1	0	0	1	0	0	0	0	done
+job	1	0	1	0	0	1	0	0	0	1	done
+job	1	0	1	0	0	1	0	0	1	0	done
+job	1	0	1	0	0	1	0	0	1	1	done
+job	1	0	1	0	0	1	0	1	0	0	done
+job	1	0	1	0	0	1	0	1	0	1	done
+job	1	0	1	0	0	1	0	1	1	0	done
+job	1	0	1	0	0	1	0	1	1	1	done
+job	1	0	1	0	0	1	1	0	0	0	done
+job	1	0	1	0	0	1	1	0	0	1	done
+job	1	0	1	0	0	1	1	0	1	0	done
+job	1	0	1	0	0	1	1	0	1	1	done
+job	1	0	1	0	0	1	1	1	0	0	done
+job	1	0	1	0	0	1	1	1	0	1	done
+job	1	0	1	0	0	1	1	1	1	0	done
+job	1	0	1	0	0	1	1	1	1	1	done
+job	1	0	1	0	1	0	0	0	0	0	done
+job	1	0	1	0	1	0	0	0	0	1	done
+job	1	0	1	0	1	0	0	0	1	0	done
+job	1	0	1	0	1	0	0	0	1	1	done
+job	1	0	1	0	1	0	0	1	0	0	done
+job	1	0	1	0	1	0	0	1	0	1	done
+job	1	0	1	0	1	0	0	1	1	0	done
+job	1	0	1	0	1	0	0	1	1	1	done
+job	1	0	1	0	1	0	1	0	0	0	done
+job	1	0	1	0	1	0	1	0	0	1	done
+job	1	0	1	0	1	0	1	0	1	0	done
+job	1	0	1	0	1	0	1	0	1	1	done
+job	1	0	1	0	1	0	1	1	0	0	done
+job	1	0	1	0	1	0	1	1	0	1	done
+job	1	0	1	0	1	0	1	1	1	0	done
+job	1	0	1	0	1	0	1	1	1	1	done
+job	1	0	1	0	1	1	0	0	0	0	done
+job	1	0	1	0	1	1	0	0	0	1	done
+job	1	0	1	0	1	1	0	0	1	0	done
+job	1	0	1	0	1	1	0	0	1	1	done
+job	1	0	1	0	1	1	0	1	0	0	done
+job	1	0	1	0	1	1	0	1	0	1	done
+job	1	0	1	0	1	1	0	1	1	0	done
+job	1	0	1	0	1	1	0	1	1	1	done
+job	1	0	1	0	1	1	1	0	0	0	done
+job	1	0	1	0	1	1	1	0	0	1	done
+job	1	0	1	0	1	1	1	0	1	0	done
+job	1	0	1	0	1	1	1	0	1	1	done
+job	1	0	1	0	1	1	1	1	0	0	done
+job	1	0	1	0	1	1	1	1	0	1	done
+job	1	0	1	0	1	1	1	1	1	0	done
+job	1	0	1	0	1	1	1	1	1	1	done
+job	1	0	1	1	0	0	0	0	0	0	done
+job	1	0	1	1	0	0	0	0	0	1	done
+job	1	0	1	1	0	0	0	0	1	0	done
+job	1	0	1	1	0	0	0	0	1	1	done
+job	1	0	1	1	0	0	0	1	0	0	done
+job	1	0	1	1	0	0	0	1	0	1	done
+job	1	0	1	1	0	0	0	1	1	0	done
+job	1	0	1	1	0	0	0	1	1	1	done
+job	1	0	1	1	0	0	1	0	0	0	done
+job	1	0	1	1	0	0	1	0	0	1	done
+job	1	0	1	1	0	0	1	0	1	0	done
+job	1	0	1	1	0	0	1	0	1	1	done
+job	1	0	1	1	0	0	1	1	0	0	done
+job	1	0	1	1	0	0	1	1	0	1	done
+job	1	0	1	1	0	0	1	1	1	0	done
+job	1	0	1	1	0	0	1	1	1	1	done
+job	1	0	1	1	0	1	0	0	0	0	done
+job	1	0	1	1	0	1	0	0	0	1	done
+job	1	0	1	1	0	1	0	0	1	0	done
+job	1	0	1	1	0	1	0	0	1	1	done
+job	1	0	1	1	0	1	0	1	0	0	done
+job	1	0	1	1	0	1	0	1	0	1	done
+job	1	0	1	1	0	1	0	1	1	0	done
+job	1	0	1	1	0	1	0	1	1	1	done
+job	1	0	1	1	0	1	1	0	0	0	done
+job	1	0	1	1	0	1	1	0	0	1	done
+job	1	0	1	1	0	1	1	0	1	0	done
+job	1	0	1	1	0	1	1	0	1	1	done
+job	1	0	1	1	0	1	1	1	0	0	done
+job	1	0	1	1	0	1	1	1	0	1	done
+job	1	0	1	1	0	1	1	1	1	0	done
+job	1	0	1	1	0	1	1	1	1	1	done
+job	1	0	1	1	1	0	0	0	0	0	done
+job	1	0	1	1	1	0	0	0	0	1	done
+job	1	0	1	1	1	0	0	0	1	0	done
+job	1	0	1	1	1	0	0	0	1	1	done
+job	1	0	1	1	1	0	0	1	0	0	done
+job	1	0	1	1	1	0	0	1	0	1	done
+job	1	0	1	1	1	0	0	1	1	0	done
+job	1	0	1	1	1	0	0	1	1	1	done
+job	1	0	1	1	1	0	1	0	0	0	done
+job	1	0	1	1	1	0	1	0	0	1	done
+job	1	0	1	1	1	0	1	0	1	0	done
+job	1	0	1	1	1	0	1	0	1	1	done
+job	1	0	1	1	1	0	1	1	0	0	done
+job	1	0	1	1	1	0	1	1	0	1	done
+job	1	0	1	1	1	0	1	1	1	0	done
+job	1	0	1	1	1	0	1	1	1	1	done
+job	1	0	1	1	1	1	0	0	0	0	done
+job	1	0	1	1	1	1	0	0	0	1	done
+job	1	0	1	1	1	1	0	0	1	0	done
+job	1	0	1	1	1	1	0	0	1	1	done
+job	1	0	1	1	1	1	0	1	0	0	done
+job	1	0	1	1	1	1	0	1	0	1	done
+job	1	0	1	1	1	1	0	1	1	0	done
+job	1	0	1	1	1	1	0	1	1	1	done
+job	1	0	1	1	1	1	1	0	0	0	done
+job	1	0	1	1	1	1	1	0	0	1	done
+job	1	0	1	1	1	1	1	0	1	0	done
+job	1	0	1	1	1	1	1	0	1	1	done
+job	1	0	1	1	1	1	1	1	0	0	done
+job	1	0	1	1	1	1	1	1	0	1	done
+job	1	0	1	1	1	1	1	1	1	0	done
+job	1	0	1	1	1	1	1	1	1	1	done
+job	1	1	0	0	0	0	0	0	0	0	done
+job	1	1	0	0	0	0	0	0	0	1	done
+job	1	1	0	0	0	0	0	0	1	0	done
+job	1	1	0	0	0	0	0	0	1	1	done
+job	1	1	0	0	0	0	0	1	0	0	done
+job	1	1	0	0	0	0	0	1	0	1	done
+job	1	1	0	0	0	0	0	1	1	0	done
+job	1	1	0	0	0	0	0	1	1	1	done
+job	1	1	0	0	0	0	1	0	0	0	done
+job	1	1	0	0	0	0	1	0	0	1	done
+job	1	1	0	0	0	0	1	0	1	0	done
+job	1	1	0	0	0	0	1	0	1	1	done
+job	1	1	0	0	0	0	1	1	0	0	done
+job	1	1	0	0	0	0	1	1	0	1	done
+job	1	1	0	0	0	0	1	1	1	0	done
+job	1	1	0	0	0	0	1	1	1	1	done
+job	1	1	0	0	0	1	0	0	0	0	done
+job	1	1	0	0	0	1	0	0	0	1	done
+job	1	1	0	0	0	1	0	0	1	0	done
+job	1	1	0	0	0	1	0	0	1	1	done
+job	1	1	0	0	0	1	0	1	0	0	done
+job	1	1	0	0	0	1	0	1	0	1	done
+job	1	1	0	0	0	1	0	1	1	0	done
+job	1	1	0	0	0	1	0	1	1	1	done
+job	1	1	0	0	0	1	1	0	0	0	done
+job	1	1	0	0	0	1	1	0	0	1	done
+job	1	1	0	0	0	1	1	0	1	0	done
+job	1	1	0	0	0	1	1	0	1	1	done
+job	1	1	0	0	0	1	1	1	0	0	done
+job	1	1	0	0	0	1	1	1	0	1	done
+job	1	1	0	0	0	1	1	1	1	0	done
+job	1	1	0	0	0	1	1	1	1	1	done
+job	1	1	0	0	1	0	0	0	0	0	done
+job	1	1	0	0	1	0	0	0	0	1	done
+job	1	1	0	0	1	0	0	0	1	0	done
+job	1	1	0	0	1	0	0	0	1	1	done
+job	1	1	0	0	1	0	0	1	0	0	done
+job	1	1	0	0	1	0	0	1	0	1	done
+job	1	1	0	0	1	0	0	1	1	0	done
+job	1	1	0	0	1	0	0	1	1	1	done
+job	1	1	0	0	1	0	1	0	0	0	done
+job	1	1	0	0	1	0	1	0	0	1	done
+job	1	1	0	0	1	0	1	0	1	0	done
+job	1	1	0	0	1	0	1	0	1	1	done
+job	1	1	0	0	1	0	1	1	0	0	done
+job	1	1	0	0	1	0	1	1	0	1	done
+job	1	1	0	0	1	0	1	1	1	0	done
+job	1	1	0	0	1	0	1	1	1	1	done
+job	1	1	0	0	1	1	0	0	0	0	done
+job	1	1	0	0	1	1	0	0	0	1	done
+job	1	1	0	0	1	1	0	0	1	0	done
+job	1	1	0	0	1	1	0	0	1	1	done
+job	1	1	0	0	1	1	0	1	0	0	done
+job	1	1	0	0	1	1	0	1	0	1	done
+job	1	1	0	0	1	1	0	1	1	0	done
+job	1	1	0	0	1	1	0	1	1	1	done
+job	1	1	0	0	1	1	1	0	0	0	done
+job	1	1	0	0	1	1	1	0	0	1	done
+job	1	1	0	0	1	1	1	0	1	0	done
+job	1	1	0	0	1	1	1	0	1	1	done
+job	1	1	0	0	1	1	1	1	0	0	done
+job	1	1	0	0	1	1	1	1	0	1	done
+job	1	1	0	0	1	1	1	1	1	0	done
+job	1	1	0	0	1	1	1	1	1	1	done
+job	1	1	0	1	0	0	0	0	0	0	done
+job	1	1	0	1	0	0	0	0	0	1	done
+job	1	1	0	1	0	0	0	0	1	0	done
+job	1	1	0	1	0	0	0	0	1	1	done
+job	1	1	0	1	0	0	0	1	0	0	done
+job	1	1	0	1	0	0	0	1	0	1	done
+job	1	1	0	1	0	0	0	1	1	0	done
+job	1	1	0	1	0	0	0	1	1	1	done
+job	1	1	0	1	0	0	1	0	0	0	done
+job	1	1	0	1	0	0	1	0	0	1	done
+job	1	1	0	1	0	0	1	0	1	0	done
+job	1	1	0	1	0	0	1	0	1	1	done
+job	1	1	0	1	0	0	1	1	0	0	done
+job	1	1	0	1	0	0	1	1	0	1	done
+job	1	1	0	1	0	0	1	1	1	0	done
+job	1	1	0	1	0	0	1	1	1	1	done
+job	1	1	0	1	0	1	0	0	0	0	done
+job	1	1	0	1	0	1	0	0	0	1	done
+job	1	1	0	1	0	1	0	0	1	0	done
+job	1	1	0	1	0	1	0	0	1	1	done
+job	1	1	0	1	0	1	0	1	0	0	done
+job	1	1	0	1	0	1	0	1	0	1	done
+job	1	1	0	1	0	1	0	1	1	0	done
+job	1	1	0	1	0	1	0	1	1	1	done
+job	1	1	0	1	0	1	1	0	0	0	done
+job	1	1	0	1	0	1	1	0	0	1	done
+job	1	1	0	1	0	1	1	0	1	0	done
+job	1	1	0	1	0	1	1	0	1	1	done
+job	1	1	0	1	0	1	1	1	0	0	done
+job	1	1	0	1	0	1	1	1	0	1	done
+job	1	1	0	1	0	1	1	1	1	0	done
+job	1	1	0	1	0	1	1	1	1	1	done
+job	1	1	0	1	1	0	0	0	0	0	done
+job	1	1	0	1	1	0	0	0	0	1	done
+job	1	1	0	1	1	0	0	0	1	0	done
+job	1	1	0	1	1	0	0	0	1	1	done
+job	1	1	0	1	1	0	0	1	0	0	done
+job	1	1	0	1	1	0	0	1	0	1	done
+job	1	1	0	1	1	0	0	1	1	0	done
+job	1	1	0	1	1	0	0	1	1	1	done
+job	1	1	0	1	1	0	1	0	0	0	done
+job	1	1	0	1	1	0	1	0	0	1	done
+job	1	1	0	1	1	0	1	0	1	0	done
+job	1	1	0	1	1	0	1	0	1	1	done
+job	1	1	0	1	1	0	1	1	0	0	done
+job	1	1	0	1	1	0	1	1	0	1	done
+job	1	1	0	1	1	0	1	1	1	0	done
+job	1	1	0	1	1	0	1	1	1	1	done
+job	1	1	0	1	1	1	0	0	0	0	done
+job	1	1	0	1	1	1	0	0	0	1	done
+job	1	1	0	1	1	1	0	0	1	0	done
+job	1	1	0	1	1	1	0	0	1	1	done
+job	1	1	0	1	1	1	0	1	0	0	done
+job	1	1	0	1	1	1	0	1	0	1	done
+job	1	1	0	1	1	1	0	1	1	0	done
+job	1	1	0	1	1	1	0	1	1	1	done
+job	1	1	0	1	1	1	1	0	0	0	done
+job	1	1	0	1	1	1	1	0	0	1	done
+job	1	1	0	1	1	1	1	0	1	0	done
+job	1	1	0	1	1	1	1	0	1	1	done
+job	1	1	0	1	1	1	1	1	0	0	done
+job	1	1	0	1	1	1	1	1	0	1	done
+job	1	1	0	1	1	1	1	1	1	0	done
+job	1	1	0	1	1	1	1	1	1	1	done
+job	1	1	1	0	0	0	0	0	0	0	done
+job	1	1	1	0	0	0	0	0	0	1	done
+job	1	1	1	0	0	0	0	0	1	0	done
+job	1	1	1	0	0	0	0	0	1	1	done
+job	1	1	1	0	0	0	0	1	0	0	done
+job	1	1	1	0	0	0	0	1	0	1	done
+job	1	1	1	0	0	0	0	1	1	0	done
+job	1	1	1	0	0	0	0	1	1	1	done
+job	1	1	1	0	0	0	1	0	0	0	done
+job	1	1	1	0	0	0	1	0	0	1	done
+job	1	1	1	0	0	0	1	0	1	0	done
+job	1	1	1	0	0	0	1	0	1	1	done
+job	1	1	1	0	0	0	1	1	0	0	done
+job	1	1	1	0	0	0	1	1	0	1	done
+job	1	1	1	0	0	0	1	1	1	0	done
+job	1	1	1	0	0	0	1	1	1	1	done
+job	1	1	1	0	0	1	0	0	0	0	done
+job	1	1	1	0	0	1	0	0	0	1	done
+job	1	1	1	0	0	1	0	0	1	0	done
+job	1	1	1	0	0	1	0	0	1	1	done
+job	1	1	1	0	0	1	0	1	0	0	done
+job	1	1	1	0	0	1	0	1	0	1	done
+job	1	1	1	0	0	1	0	1	1	0	done
+job	1	1	1	0	0	1	0	1	1	1	done
+job	1	1	1	0	0	1	1	0	0	0	done
+job	1	1	1	0	0	1	1	0	0	1	done
+job	1	1	1	0	0	1	1	0	1	0	done
+job	1	1	1	0	0	1	1	0	1	1	done
+job	1	1	1	0	0	1	1	1	0	0	done
+job	1	1	1	0	0	1	1	1	0	1	done
+job	1	1	1	0	0	1	1	1	1	0	done
+job	1	1	1	0	0	1	1	1	1	1	done
+job	1	1	1	0	1	0	0	0	0	0	done
+job	1	1	1	0	1	0	0	0	0	1	done
+job	1	1	1	0	1	0	0	0	1	0	done
+job	1	1	1	0	1	0	0	0	1	1	done
+job	1	1	1	0	1	0	0	1	0	0	done
+job	1	1	1	0	1	0	0	1	0	1	done
+job	1	1	1	0	1	0	0	1	1	0	done
+job	1	1	1	0	1	0	0	1	1	1	done
+job	1	1	1	0	1	0	1	0	0	0	done
+job	1	1	1	0	1	0	1	0	0	1	done
+job	1	1	1	0	1	0	1	0	1	0	done
+job	1	1	1	0	1	0	1	0	1	1	done
+job	1	1	1	0	1	0	1	1	0	0	done
+job	1	1	1	0	1	0	1	1	0	1	done
+job	1	1	1	0	1	0	1	1	1	0	done
+job	1	1	1	0	1	0	1	1	1	1	done
+job	1	1	1	0	1	1	0	0	0	0	done
+job	1	1	1	0	1	1	0	0	0	1	done
+job	1	1	1	0	1	1	0	0	1	0	done
+job	1	1	1	0	1	1	0	0	1	1	done
+job	1	1	1	0	1	1	0	1	0	0	done
+job	1	1	1	0	1	1	0	1	0	1	done
+job	1	1	1	0	1	1	0	1	1	0	done
+job	1	1	1	0	1	1	0	1	1	1	done
+job	1	1	1	0	1	1	1	0	0	0	done
+job	1	1	1	0	1	1	1	0	0	1	done
+job	1	1	1	0	1	1	1	0	1	0	done
+job	1	1	1	0	1	1	1	0	1	1	done
+job	1	1	1	0	1	1	1	1	0	0	done
+job	1	1	1	0	1	1	1	1	0	1	done
+job	1	1	1	0	1	1	1	1	1	0	done
+job	1	1	1	0	1	1	1	1	1	1	done
+job	1	1	1	1	0	0	0	0	0	0	done
+job	1	1	1	1	0	0	0	0	0	1	done
+job	1	1	1	1	0	0	0	0	1	0	done
+job	1	1	1	1	0	0	0	0	1	1	done
+job	1	1	1	1	0	0	0	1	0	0	done
+job	1	1	1	1	0	0	0	1	0	1	done
+job	1	1	1	1	0	0	0	1	1	0	done
+job	1	1	1	1	0	0	0	1	1	1	done
+job	1	1	1	1	0	0	1	0	0	0	done
+job	1	1	1	1	0	0	1	0	0	1	done
+job	1	1	1	1	0	0	1	0	1	0	done
+job	1	1	1	1	0	0	1	0	1	1	done
+job	1	1	1	1	0	0	1	1	0	0	done
+job	1	1	1	1	0	0	1	1	0	1	done
+job	1	1	1	1	0	0	1	1	1	0	done
+job	1	1	1	1	0	0	1	1	1	1	done
+job	1	1	1	1	0	1	0	0	0	0	done
+job	1	1	1	1	0	1	0	0	0	1	done
+job	1	1	1	1	0	1	0	0	1	0	done
+job	1	1	1	1	0	1	0	0	1	1	done
+job	1	1	1	1	0	1	0	1	0	0	done
+job	1	1	1	1	0	1	0	1	0	1	done
+job	1	1	1	1	0	1	0	1	1	0	done
+job	1	1	1	1	0	1	0	1	1	1	done
+job	1	1	1	1	0	1	1	0	0	0	done
+job	1	1	1	1	0	1	1	0	0	1	done
+job	1	1	1	1	0	1	1	0	1	0	done
+job	1	1	1	1	0	1	1	0	1	1	done
+job	1	1	1	1	0	1	1	1	0	0	done
+job	1	1	1	1	0	1	1	1	0	1	done
+job	1	1	1	1	0	1	1	1	1	0	done
+job	1	1	1	1	0	1	1	1	1	1	done
+job	1	1	1	1	1	0	0	0	0	0	done
+job	1	1	1	1	1	0	0	0	0	1	done
+job	1	1	1	1	1	0	0	0	1	0	done
+job	1	1	1	1	1	0	0	0	1	1	done
+job	1	1	1	1	1	0	0	1	0	0	done
+job	1	1	1	1	1	0	0	1	0	1	done
+job	1	1	1	1	1	0	0	1	1	0	done
+job	1	1	1	1	1	0	0	1	1	1	done
+job	1	1	1	1	1	0	1	0	0	0	done
+job	1	1	1	1	1	0	1	0	0	1	done
+job	1	1	1	1	1	0	1	0	1	0	done
+job	1	1	1	1	1	0	1	0	1	1	done
+job	1	1	1	1	1	0	1	1	0	0	done
+job	1	1	1	1	1	0	1	1	0	1	done
+job	1	1	1	1	1	0	1	1	1	0	done
+job	1	1	1	1	1	0	1	1	1	1	done
+job	1	1	1	1	1	1	0	0	0	0	done
+job	1	1	1	1	1	1	0	0	0	1	done
+job	1	1	1	1	1	1	0	0	1	0	done
+job	1	1	1	1	1	1	0	0	1	1	done
+job	1	1	1	1	1	1	0	1	0	0	done
+job	1	1	1	1	1	1	0	1	0	1	done
+job	1	1	1	1	1	1	0	1	1	0	done
+job	1	1	1	1	1	1	0	1	1	1	done
+job	1	1	1	1	1	1	1	0	0	0	done
+job	1	1	1	1	1	1	1	0	0	1	done
+job	1	1	1	1	1	1	1	0	1	0	done
+job	1	1	1	1	1	1	1	0	1	1	done
+job	1	1	1	1	1	1	1	1	0	0	done
+job	1	1	1	1	1	1	1	1	0	1	done
+job	1	1	1	1	1	1	1	1	1	0	done
+job	1	1	1	1	1	1	1	1	1	1	done
 cause	of_main	ran_again	some_queued	some_lost	some_unanswered	answer
 cause	0	0	0	0	0	none
 cause	0	0	0	0	1	none
@@ -704,3 +1241,8 @@ request	0	0	one_job
 request	0	1	one_job
 request	1	0	all_failed
 request	1	1	one_job
+reply	blames_request	asks_to_wait	answer
+reply	0	0	silent
+reply	0	1	silent
+reply	1	0	said
+reply	1	1	silent

@@ -357,37 +357,68 @@ def summary(line: str) -> None:
 
 
 def post(*bodies: str) -> int:
-    """Posts each comment, in order. The first one GitHub refuses ends it."""
-    return next((code for code in map(post_one, bodies) if code != 0), 0)
+    """Posts each comment, in order. The first one GitHub does not take ends it.
+
+    A job that got no answer starts again (scripts/ci_job_retry.py), and what it posted before stays, the comment whose
+    answer was lost too. So an attempt after the first posts only what is not there. The text of a comment names its
+    run: none of another run is the same."""
+    try:
+        there = posted() if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1" else set()
+        for body in bodies:
+            if body.strip() not in there:
+                post_one(body)
+    except NotTaken as refused:
+        summary(f"The findings could not be posted ({refused}).")
+        return 3
+    return 0
 
 
-def post_one(body: str) -> int:
-    pr = os.environ["PR"]
+class NotTaken(Exception):
+    """GitHub refused a call, or did not answer it."""
+
+
+def posted() -> set[str]:
+    """The comments of this workflow's author on the pull request."""
+    listing = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{os.environ['PR']}/comments?per_page=100"
+    mine = '.[] | select(.user.login == "github-actions[bot]") | .body | tojson'
+    return {json.loads(line).strip() for line in gh("api", listing, "--paginate", "--jq", mine).splitlines()}
+
+
+def post_one(body: str) -> None:
     with tempfile.TemporaryDirectory() as scratch:
         file = Path(scratch) / "body.md"
         file.write_text(body, encoding="utf-8")
+        gh("pr", "comment", os.environ["PR"], "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file))
+
+
+def gh(*arguments: str) -> str:
+    """What `gh` writes. When it fails for want of an answer the job says so, and starts again."""
+    with tempfile.TemporaryDirectory() as config:
         # A closed environment: the token, the path, and a config directory of its own.
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "GH_TOKEN": os.environ["GH_TOKEN"],
-            "GH_CONFIG_DIR": scratch,
+            "GH_CONFIG_DIR": config,
             "GH_PROMPT_DISABLED": "1",
         }
-        done = subprocess.run(
-            ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)],
-            env=env,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=GH_TIMEOUT_SECONDS,
-            check=False,
-        )
+        try:
+            done = subprocess.run(
+                ["gh", *arguments],
+                env=env,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=GH_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            print(SILENCE)
+            raise NotTaken("gh was silent") from None
     if done.returncode != 0:
-        summary("The findings could not be posted (gh exited with %d)." % done.returncode)
         if silent(done.stderr):
             print(SILENCE)
-        return 3
-    return 0
+        raise NotTaken("gh exited with %d" % done.returncode)
+    return done.stdout
 
 
 def main(*arguments: str) -> int:

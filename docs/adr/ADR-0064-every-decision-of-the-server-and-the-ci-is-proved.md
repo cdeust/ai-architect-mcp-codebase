@@ -99,12 +99,14 @@ by the script that the table names, and a test fails when one is asked by none.
 | `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
-| `job_retry` `fault` | has_failed_step, of_this_repository, first_asked, machine_lost | `theirs`, `own` | `ci_job_retry.py` | the steps of the job, its annotations and the workflow files |
-| `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken` | `ci_job_retry.py` | the annotations of the job |
+| `job_retry` `fault` | has_failed_step, of_this_repository, first_asked, service_silent, machine_lost | `theirs`, `own` | `ci_job_retry.py` | the steps of the job, its annotations and the workflow files |
+| `work` | may_write, was_reached, did_nothing | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job, its steps and its annotations |
+| `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken` | `ci_job_retry.py` | the annotations of the job |
 | `cause` | of_main, ran_again, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | what each job of the last attempt came to |
 | `run` | of_pull_request, on_open_pull, of_this_repository | `awaited`, `unwanted` | `ci_job_retry.py` | the head of a pull request, and the one that a review names |
 | `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed | `start`, `wait`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
+| `reply` | blames_request, asks_to_wait | `said`, `silent` | `ci_github.py` | the status and the message of an answer of GitHub |
 
 What is proved of them, for any number of runs, jobs, comments, threads, files, artifacts and tests:
 
@@ -147,7 +149,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. A failure whose first step judged the change is always that of the change, whatever is
-  written on the job. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
+  written on the job, and so is one of a step that asked, unless it is written that no service answered. A job whose
+  session may have begun to write starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
+  blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
   A first loss waits for nothing; another one, and a job without an answer, wait until the run is twice as old as when it
   ended. No such job is forgotten: if nothing is asked for a run that somebody waits for, there is none.

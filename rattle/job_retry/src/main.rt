@@ -1,14 +1,15 @@
 //! Which jobs of a run that failed are started again, and when, decided for every combination of
 //! what GitHub says of them.
 //!
-//! `fault` says whose failure that of a job is, `job` what the job came to, `cause` why the run
-//! starts again, `run` whether anyone waits for it, `turn` when it starts, and `request` what is
-//! asked of GitHub. Every decision is proved to be what `specs` says. `proofs/Properties.antt` says
-//! what they amount to for a run of any number of jobs: only a job that no machine ran to its end,
-//! or that got no answer from what it asked, starts anything, a failure of the code never does, and
-//! none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
-//! `scripts/decisions/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` reads each
-//! decision from there.
+//! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be
+//! done twice, `job` what it came to, `cause` why the run starts again, `run` whether anyone waits
+//! for it, `turn` when it starts, and `request` what is asked of GitHub. `reply` tells a refusal of
+//! GitHub from a silence. Every decision is proved to be what `specs` says. `proofs/Properties.antt`
+//! says what they amount to for a run of any number of jobs: only a job that no machine ran to its
+//! end, or that got no answer from what it asked, starts anything, a failure of the code never does,
+//! and none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` and
+//! `scripts/ci_github.py` read each decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -16,7 +17,9 @@ use decision_table::{print, push_table};
 
 mod tables;
 
-use tables::{CauseTable, FaultTable, JobTable, RequestTable, RunTable, TurnTable};
+use tables::{
+    CauseTable, FaultTable, JobTable, ReplyTable, RequestTable, RunTable, TurnTable, WorkTable,
+};
 
 /// What a job of the last attempt of a run came to.
 #[derive(Clone, Copy)]
@@ -93,6 +96,9 @@ pub struct Stop {
     /// The first of them only asks a service for something and says nothing of the commit: what
     /// fails after it may fail for it.
     first_asked: bool,
+    /// It is written on the job that a service did not answer. Without that, what was asked for is
+    /// not there, or may not be had, and asking again changes nothing.
+    service_silent: bool,
     /// GitHub wrote on the job that it lost the machine.
     machine_lost: bool,
 }
@@ -102,11 +108,37 @@ pub fn fault(it: Stop) -> Fault
     ensures { result ≡ specs.fault it }
 {
     let theirs = if it.has_failed_step {
-        it.of_this_repository && it.first_asked
+        it.of_this_repository && it.first_asked && it.service_silent
     } else {
         it.machine_lost
     };
     if theirs { Fault::Theirs } else { Fault::OfJob }
+}
+
+/// Whether a job did, or may have done, what a second attempt would do again.
+#[derive(Clone, Copy)]
+pub enum Work {
+    Untouched,
+    Begun,
+}
+
+/// What is known of the session of a job.
+#[derive(Clone, Copy)]
+pub struct Session {
+    /// The job has one, which may write in the repository as it sees fit. What another job writes is
+    /// the same at each attempt, and it looks for what is there already.
+    may_write: bool,
+    /// The step of the session began.
+    was_reached: bool,
+    /// The job wrote that the session used no tool.
+    did_nothing: bool,
+}
+
+#[total]
+pub fn work(it: Session) -> Work
+    ensures { result ≡ specs.work it }
+{
+    if it.may_write && it.was_reached && !it.did_nothing { Work::Begun } else { Work::Untouched }
 }
 
 /// What GitHub says of a job of the last attempt.
@@ -125,6 +157,8 @@ pub struct Job {
     was_lost: bool,
     /// It wrote that the model, or GitHub, did not answer it.
     says_unreached: bool,
+    /// Its work is `Begun`.
+    work_begun: bool,
 }
 
 #[total]
@@ -142,6 +176,9 @@ pub fn job(it: Job) -> Kind
     }
     if it.only_waited {
         return Kind::Waited;
+    }
+    if it.work_begun {
+        return Kind::Broken;
     }
     if it.was_lost {
         return Kind::Lost;
@@ -242,6 +279,50 @@ pub fn run(it: Run) -> Interest
     if waits { Interest::Awaited } else { Interest::Unwanted }
 }
 
+/// What an answer of GitHub that is not the one asked for says.
+#[derive(Clone, Copy)]
+pub enum Word {
+    /// The request is refused: a wait changes nothing.
+    Said,
+    /// Nothing about what was asked.
+    Silent,
+}
+
+#[derive(Clone, Copy)]
+pub struct Reply {
+    /// Its status, or the error of GraphQL, is about the request.
+    blames_request: bool,
+    /// It asks to come back later.
+    asks_to_wait: bool,
+}
+
+#[total]
+pub fn reply(it: Reply) -> Word
+    ensures { result ≡ specs.reply it }
+{
+    if it.blames_request && !it.asks_to_wait { Word::Said } else { Word::Silent }
+}
+
+#[total]
+fn word_name(it: Word) -> &'static str
+    ensures { result.now ≡ specs.word_name it }
+{
+    match it {
+        Word::Said => "said",
+        Word::Silent => "silent",
+    }
+}
+
+#[total]
+fn work_name(it: Work) -> &'static str
+    ensures { result.now ≡ specs.work_name it }
+{
+    match it {
+        Work::Untouched => "untouched",
+        Work::Begun => "begun",
+    }
+}
+
 #[total]
 fn fault_name(it: Fault) -> &'static str
     ensures { result.now ≡ specs.fault_name it }
@@ -317,11 +398,13 @@ fn table() -> Vec<u8>
 {
     let mut text = Vec::new();
     push_table::<FaultTable>(&mut text);
+    push_table::<WorkTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<CauseTable>(&mut text);
     push_table::<RunTable>(&mut text);
     push_table::<TurnTable>(&mut text);
     push_table::<RequestTable>(&mut text);
+    push_table::<ReplyTable>(&mut text);
     text
 }
 

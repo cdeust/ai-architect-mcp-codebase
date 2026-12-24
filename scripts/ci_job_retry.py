@@ -7,14 +7,19 @@ A job that failed for what it judged is never started again. Three others are, a
   and says so in an annotation (NO_MACHINE). From 16 to 23 December 2026 that alone made 16 runs red here. It starts
   again at once: it waited already, and a place in the queue costs nothing.
 - GitHub lost it: its machine in the middle of a step, said in an annotation (LOST), or its first step that failed is
-  one that only asks for something, a checkout, an artifact, a signature, an image (asking_steps). Of the 87 runs that
-  failed from 24 November to 24 December 2026 one was, of 478 of cdeust/architect-os four, of 376 of
-  cdeust/ai-architect-mcp-spec two. It starts again at once the first time. In a run that was started again already it
-  waits: a service that is down is not asked without an end.
+  one that only asks for something, a checkout, an artifact, a signature, an image (asking_steps), and says that no
+  service answered (NO_SERVICE). Of the 87 runs that failed from 24 November to 24 December 2026 one was, of 478 of
+  cdeust/architect-os four, of 376 of cdeust/ai-architect-mcp-spec two. It starts again at once the first time. In a run
+  that was started again already it waits: a service that is down is not asked without an end. A step that asked for
+  what is not there, a version of an action or a file to send, failed for the commit.
 - What it asked did not answer: the model, when the account has reached its limit or the API is overloaded, or GitHub
   itself. The job says it in one fixed word (scripts/ci_session_failure.py, scripts/ci_github.py, UNREACHED). In the
   same month 22 reviews of ai-architect-mcp-spec ended so, and 8 here at the same hours, for the model; one merge there
   and one in architect-os, for GitHub (HTTP 502). It waits.
+
+Nothing is done twice. A job writes the same at each attempt, and takes what is there already or stops at it. One is
+apart: its session may write in the repository as it sees fit (ACTS). It starts again only when that session did not
+begin, or used no tool.
 
 A run that waits starts again once it has waited as long as it already lasts, from its creation to its last end. The
 wait doubles, so a limit of any length is met without a number for it. This program sets no end to it: GitHub does,
@@ -80,6 +85,19 @@ NO_MACHINE = "The job was not acquired by Runner"
 # And of a job whose machine it lost, read on the run 51539066578 of architect-os, 24 December 2026: "The hosted runner
 # lost communication with the server."
 LOST = "The hosted runner "
+# What the steps that ask write when no service answered, and not when it refused: the network, a status 5xx or 429, or
+# an action that gave up after its last attempt. The image of an action has one message for both, so one that is not
+# there is asked for again too, until GitHub's own end.
+# source: the annotations of the seven jobs that were lost so from 24 November to 24 December 2026, 138688353540 of this
+# repository, 138678334331 and 155583601185 of cdeust/ai-architect-mcp-spec, 149208933733, 155416347138 and 155424470322
+# of cdeust/architect-os, and the machine below; https://nodejs.org/api/errors.html#common-system-errors;
+# https://github.com/actions/runner, src/Runner.Worker/ActionManager.cs: "Failed to resolve action download info."
+NO_SERVICE = re.compile(
+    r"Failed to connect|Could(?:n't connect| not resolve host)|Connection (?:reset|refused)|timed out|Request timeout"
+    r"|early EOF|hung up unexpectedly|\b(?:ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE)\b"
+    r"|(?:returned error|response|status|request|HTTP):? \(?(?:429|5\d\d)\b"
+    r"|after \d+ attempts|Docker pull failed|Failed to resolve action download info"
+)
 # The step GitHub adds to a job before the others: it takes the actions from their repositories.
 SET_UP = "Set up job"
 # And the one it adds for an action that runs in a container, read on the run 45462430211 of this repository: "Pull
@@ -102,6 +120,11 @@ AGGREGATES = {
     ("Pipeline", "admission"): ADMITTED,
     ("Pipeline after merge", "pipeline / admission"): ADMITTED,
 }
+# The jobs whose session may write in the repository, by workflow and by name, and the step of that session. The same
+# test holds it to the workflows.
+ACTS = {("Claude Code", "claude"): "Answer the request"}
+# What such a job writes when its session used no tool (scripts/ci_session_failure.py).
+IDLE = ("Claude session work", "NONE")
 # What is said of a run, by the cause for which it starts again, and the jobs that have this cause.
 CAUSES = {
     "machine": ("GitHub gave a job no machine", "queued"),
@@ -189,6 +212,9 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, response schema
     fields = "id, workflow_name, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
     fields += ', failed: [.steps[]? | select(.conclusion == "failure") | .name]'
+    # When a machine is lost, the step it was at stays `in_progress` and the later ones `pending`, read on the run
+    # 51539066578 of architect-os.
+    fields += ', reached: [.steps[]? | select(.status != "pending" and .conclusion != "skipped") | .name]'
     endpoint = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter={attempts}&per_page={PER_PAGE}"
     found = rows(gh([endpoint, "--paginate", "--jq", f".jobs[] | {{{fields}}}"]))
     if any(type(job.get("id")) is not int for job in found):
@@ -251,9 +277,13 @@ class Notes:
         """True when GitHub wrote on the job a line that begins so."""
         return any(str(note.get("message")).startswith(start) for note in self.all())
 
-    def unreached(self) -> bool:
-        """True when the job wrote that it got no answer."""
-        return any((note.get("title"), note.get("message")) in UNREACHED for note in self.all())
+    def no_service(self) -> bool:
+        """True when it is written on the job that a service did not answer one of its steps."""
+        return any(NO_SERVICE.search(str(note.get("message"))) for note in self.all())
+
+    def says(self, *words: tuple[str, str]) -> bool:
+        """True when the job wrote one of these words, under its title."""
+        return any((note.get("title"), note.get("message")) in words for note in self.all())
 
 
 def of_this(repo: str, run: Record) -> bool:
@@ -270,9 +300,23 @@ def lost(job: Record, notes: Notes, ours: bool) -> bool:
         has_failed_step=bool(failed),
         of_this_repository=ours,
         first_asked=bool(failed) and asks(failed[0]),
+        service_silent=notes.no_service,
         machine_lost=lambda: notes.begin(LOST),
     )
     return fault == "theirs"
+
+
+def begun(job: Record, notes: Notes) -> bool:
+    """True when the job did, or may have done, what a second attempt would do again."""
+    session = ACTS.get((job["workflow_name"], job["name"]))
+    work = decide(
+        "job_retry",
+        "work",
+        may_write=session is not None,
+        was_reached=session in job["reached"],
+        did_nothing=lambda: notes.says(IDLE),
+    )
+    return work == "begun"
 
 
 def kind_of(job: Record, notes: Notes, ours: bool) -> str:
@@ -289,7 +333,8 @@ def kind_of(job: Record, notes: Notes, ours: bool) -> str:
         # A job that a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells.
         no_machine=lambda: notes.begin(NO_MACHINE),
         was_lost=lambda: lost(job, notes, ours),
-        says_unreached=notes.unreached,
+        says_unreached=lambda: notes.says(*UNREACHED),
+        work_begun=lambda: begun(job, notes),
     )
 
 

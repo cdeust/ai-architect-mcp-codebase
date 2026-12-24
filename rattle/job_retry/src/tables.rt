@@ -3,8 +3,9 @@
 use decision_table::Decision;
 
 use super::{
-    Failed, Job, Moment, Run, Stop, Stopped, cause, cause_name, fault, fault_name, interest_name,
-    job, kind_name, request, request_name, run, turn, turn_name,
+    Failed, Job, Moment, Reply, Run, Session, Stop, Stopped, cause, cause_name, fault, fault_name,
+    interest_name, job, kind_name, reply, request, request_name, run, turn, turn_name, word_name,
+    work, work_name,
 };
 
 pub struct FaultTable;
@@ -12,7 +13,7 @@ pub struct FaultTable;
 impl Decision for FaultTable {
     ghost name = { specs.fault_section.name };
     ghost title = { specs.fault_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.fault_answer };
 
     #[total]
@@ -22,12 +23,12 @@ impl Decision for FaultTable {
 
     #[total]
     fn title() -> &'static str {
-        "has_failed_step\tof_this_repository\tfirst_asked\tmachine_lost\tanswer"
+        "has_failed_step\tof_this_repository\tfirst_asked\tservice_silent\tmachine_lost\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -36,7 +37,41 @@ impl Decision for FaultTable {
             has_failed_step: cells[0],
             of_this_repository: cells[1],
             first_asked: cells[2],
-            machine_lost: cells[3],
+            service_silent: cells[3],
+            machine_lost: cells[4],
+        }))
+    }
+}
+
+pub struct WorkTable;
+
+impl Decision for WorkTable {
+    ghost name = { specs.work_section.name };
+    ghost title = { specs.work_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.work_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "work\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "may_write\twas_reached\tdid_nothing\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        work_name(work(Session {
+            may_write: cells[0],
+            was_reached: cells[1],
+            did_nothing: cells[2],
         }))
     }
 }
@@ -46,7 +81,7 @@ pub struct JobTable;
 impl Decision for JobTable {
     ghost name = { specs.job_section.name };
     ghost title = { specs.job_section.title };
-    ghost columns = { 9 };
+    ghost columns = { 10 };
     ghost answer = { specs.job_answer };
 
     #[total]
@@ -56,12 +91,12 @@ impl Decision for JobTable {
 
     #[total]
     fn title() -> &'static str {
-        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_unreached\tanswer"
+        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_unreached\twork_begun\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        9
+        10
     }
 
     #[total]
@@ -76,6 +111,7 @@ impl Decision for JobTable {
             no_machine: cells[6],
             was_lost: cells[7],
             says_unreached: cells[8],
+            work_begun: cells[9],
         }))
     }
 }
@@ -213,6 +249,38 @@ impl Decision for RequestTable {
         request_name(request(Failed {
             several: cells[0],
             some_other: cells[1],
+        }))
+    }
+}
+
+pub struct ReplyTable;
+
+impl Decision for ReplyTable {
+    ghost name = { specs.reply_section.name };
+    ghost title = { specs.reply_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.reply_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reply\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "blames_request\tasks_to_wait\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        word_name(reply(Reply {
+            blames_request: cells[0],
+            asks_to_wait: cells[1],
         }))
     }
 }
