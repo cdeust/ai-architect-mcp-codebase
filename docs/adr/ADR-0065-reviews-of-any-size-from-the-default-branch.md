@@ -40,7 +40,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    font is named instead, unless its mode makes it a program or a link. A file that can be
    neither shown nor recognised blocks the review. A terminal control character that the pull
    request leaves in a file, a name or its description refuses it. One that it takes out is
-   written by its number, `<U+001B>`: its author can do nothing more about it.
+   written by its number, `<U+001B>`: its author can do nothing more about it. The job writes in its
+   checkout of the default branch. A file committed where it writes would stop every later review,
+   so `test_ci_review_folders.py` refuses one, for each folder that a workflow writes.
 3. **The diff is divided, and one session answers for each part.** The sessions run side by
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part. The Read tool gives a session nothing of
