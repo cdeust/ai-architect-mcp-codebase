@@ -85,13 +85,13 @@ class OriginTests(ReviewCase):
     def test_one_review_at_a_time_for_a_head_branch_of_a_repository(self):
         for _, _, workflow, _, _, _, prefix in self.each():
             where = "${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}"
-            self.assertEqual(workflow["concurrency"], {"group": f"{prefix}-{where}", "cancel-in-progress": False})
+            self.assertEqual(workflow["concurrency"], {"group": f"{prefix}-{where}", "queue": "max"})
 
 
 class NamesTests(ReviewCase):
     """The names the scripts look for are those the workflows write."""
 
-    def test_the_title_the_job_and_the_step_of_each_review(self):
+    def test_the_title_the_job_and_the_step_that_hands_the_answer_over_of_each_review(self):
         runs = ci_review_runs
         for file, _, workflow, model, name, *_ in self.each():
             said = runs.REVIEWS[file]
@@ -99,7 +99,8 @@ class NamesTests(ReviewCase):
             self.assertEqual(runs.bound_to(file, title), ("feat/x", "a" * 40))
             job = workflow["jobs"][model]
             self.assertEqual(job["name"], said["job"] + " (${{ matrix.part }} of ${{ strategy.job-total }})")
-            self.assertEqual((said["step"], step(job, name)["uses"].split("@")[0]), (name, "anthropics/claude-code-action"))
+            self.assertEqual(step(job, name)["uses"].split("@")[0], "anthropics/claude-code-action")
+            self.assertEqual(step(job, runs.HANDS_OVER)["uses"].split("@")[0], "actions/upload-artifact")
 
     def test_the_budget_counts_the_file_it_runs_in(self):
         for file, _, workflow, *_ in self.each():
@@ -253,6 +254,17 @@ class HandOverTests(ReviewCase):
             for name, output in said.items():
                 self.assertEqual(env[name], "${{ needs.input.outputs.%s }}" % output, (file, name))
 
+    def test_the_publisher_is_told_how_the_jobs_before_it_ended_the_last_time_they_were_started(self):
+        for file, _, workflow, *_ in self.each():
+            steps = workflow["jobs"]["publish"]["steps"]
+            env = next(one["env"] for one in steps if "post" in one.get("run", ""))
+            self.assertEqual(env["INPUT"], "${{ needs.input.result }}", file)
+        review = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
+        env = step(review, "Publish the review")["env"]
+        self.assertEqual((env["SESSIONS"], env["ATTEMPT"]), ("${{ needs.review.result }}", "${{ github.run_attempt }}"))
+        self.assertEqual(step(review, "Take the answers of the sessions and the earlier Blockers")["if"],
+                         "needs.input.result == 'success'")
+
     def test_the_reviews_before_are_given_to_the_one_that_answers_for_them(self):
         for file, _, workflow, *_ in self.each():
             env = step(workflow["jobs"]["input"], "Write what the reviewers read")["env"]
@@ -302,19 +314,17 @@ class HandOverTests(ReviewCase):
         self.assertEqual(handed["path"], "review-earlier/")
         self.assertEqual(job["permissions"]["actions"], "read")
 
-    def test_a_refused_pull_request_is_published_without_a_session(self):
-        ended = {
-            # The verdict asks for every session.
-            "claude-review.yml": "needs.review.result == 'success'",
-            # The findings of the sessions that answered are posted, and a part without an answer is named.
-            "claude-security-review.yml": "needs.security-review.outputs.present == 'true'",
+    def test_what_was_found_is_published_whatever_became_of_a_session(self):
+        """And a pull request that was refused, which has none."""
+        when = {
+            # Its result is what the next review is told: one that was cancelled has one too.
+            "claude-review.yml": "always() && needs.input.result != 'skipped'",
+            "claude-security-review.yml": "!cancelled() && needs.input.result != 'skipped' && "
+            "(needs.input.result != 'success' || needs.security-review.outputs.present == 'true' "
+            "|| needs.input.outputs.refused == 'true')",
         }
         for file, _, workflow, model, *_ in self.each():
-            condition = " ".join(workflow["jobs"]["publish"]["if"].split())
-            self.assertEqual(
-                condition,
-                f"!cancelled() && needs.input.result == 'success' && ({ended[file]} || needs.input.outputs.refused == 'true')",
-            )
+            self.assertEqual(" ".join(workflow["jobs"]["publish"]["if"].split()), when[file])
             self.assertEqual(workflow["jobs"]["publish"]["needs"], ["budget", "input", model])
 
 

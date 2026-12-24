@@ -10,8 +10,8 @@ script
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
   - refuses an answer that holds the shape of a credential;
   - writes the result of the review, for the next one, to RESULT (scripts/ci_review_earlier.py), whatever became of the
-    answers, unless no session was asked: when they are refused, or when GitHub refuses the comment, the Blockers that
-    are open stay known, and so do the earlier reviews whose result is lost, which nobody was told of;
+    answers: when they are refused, or when GitHub refuses the comment, the Blockers that are open stay known, and so
+    do the earlier reviews whose result is lost, which nobody was told of;
   - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT.
 
 The review of a pull request is the sum of those of its parts (scripts/ci_review_parts.py): every Blocker and every
@@ -31,9 +31,11 @@ for the value written here (`Verdict approve`, `Verdict block`).
                        (scripts/ci_review_answer.py), with two files of the writer of the input: `earlier.json`, the
                        Blockers left open by the reviews before, `reviews.json`, which of those this one answers for and
                        which are lost, and `files.json`, what the sessions were shown of each file; then PR, HEAD_SHA,
-                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY. An answer refused,
-                       or a part without one, posts a fixed notice and gives no verdict; exit 0, 2 when PR is not a
-                       number (nothing posted), or 3 when gh fails (no verdict)
+                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, RUN_URL, RESULT, GITHUB_REPOSITORY, ATTEMPT, the
+                       attempt of the run, and INPUT and SESSIONS, how GitHub says that the job which writes the input
+                       and the sessions ended the last time they were started. An answer refused, a part without one or
+                       a session that failed posts a notice with the Blockers that the answers name, and gives no
+                       verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
 Adapted from cdeust/architect-os .github/claude-review/publish.py. Only the standard library.
 """
@@ -56,9 +58,15 @@ SCHEMA = json.loads((ROOT / ".github/claude-review/review.schema.json").read_tex
 Refused = shared.Refused
 span = shared.span
 TITLE = "### Claude review\n\n"
-REFUSED = TITLE + (
-    "The review returned an output that failed validation; nothing of it is published, and it approves nothing. "
-    "The job summary says why.\n"
+# Why a review approves nothing, by what is missing. The words are the program's own: nothing of an answer is here.
+NO_ANSWER = (
+    "There is no answer that can be published{}: this review approves nothing, and the next one reads everything "
+    "again. The job summary says why.\n"
+)
+FAILED = "A session failed the last time it was started: this review approves nothing.\n"
+NO_INPUT = (
+    "What the sessions were to read could not be written this time, so no session read anything: the log of the job that "
+    "writes it says why. When the pull request has a newer commit, its own run judges that one.\n"
 )
 # No model ran, and nothing of the pull request is quoted.
 REFUSED_INPUT = (
@@ -66,6 +74,14 @@ REFUSED_INPUT = (
 )
 SHA = re.compile(r"[0-9a-f]{40}")
 incomplete = shared.incomplete
+
+
+class Unanswered(Refused):
+    """The last answer about these parts is missing or refused, each for its reason."""
+
+    def __init__(self, reasons: dict[str, str]) -> None:
+        super().__init__("; ".join(f"{where}: {why}" if where else why for where, why in reasons.items()))
+        self.parts = ", ".join(reasons)  # empty for the whole one, which has no place
 
 
 def parse(raw: str) -> dict[str, Any]:
@@ -148,13 +164,15 @@ def review_of(env) -> dict[str, Any]:
     earlier = earlier_of(env)
     if env.get("INPUT_REFUSED") == "true":
         return merged([], earlier)
-    reviews = []
+    reviews, missing = [], {}
     for where, attempts in shared.answers(env):
         try:
             review = parse(attempts[-1])
             reviews.append({**review, "before": found_in(attempts[:-1], review["blockers"])})
         except Refused as error:
-            raise Refused(f"{where}: {error}" if where else str(error)) from None
+            missing[where] = str(error)
+    if missing:
+        raise Unanswered(missing)
     return merged(reviews, earlier)
 
 
@@ -176,11 +194,12 @@ def lost(env) -> list[dict[str, int]] | None:
 
 
 def verdict_of(review: dict[str, Any] | None, env) -> str:
-    """The verdict of the review, or of a review whose answers were refused (None)."""
+    """The verdict of the review, or of a review whose answers were refused (None). Every part has its answer when the
+    session of each gave a valid one the last time it was started."""
     return decisions.verdict(
         input_complete=incomplete(env) is None,
         results_known=lost(env) == [],
-        all_answered=review is not None,
+        all_answered=review is not None and not shared.failed(env),
         all_approve=review is not None and review["approve"],
         blocker_open=review is not None and bool(review["open"] or review["blockers"] or review["before"]),
     )
@@ -198,8 +217,9 @@ def unknown(env) -> str:
     return (
         f"\nThe result of an earlier review cannot be read ({links}): the Blockers it left open are not known, so "
         "this review read the whole pull request again, and blocks.\n\nTo go on, run the last job of that run "
-        "(`Claude review verdict of the diff from …`) again, which gives its result, then all the jobs of this run. Or "
-        "ask for one more review with the label `claude-rereview`: it starts from this one.\n"
+        "(`Claude review verdict of the diff from …`) again, which gives its result when GitHub still has its answers, "
+        "then all the jobs of this run. Or ask for one more review with the label `claude-rereview`: it starts from "
+        "this one.\n"
     )
 
 
@@ -252,18 +272,30 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     return text, f"\n[View job run]({run_url})\nVerdict: {verdict_of(review, env)}\n"
 
 
+def attempts_of(env) -> list[int]:
+    """The attempts of this run whose review this result is that of: its own, and each one that answered the same input,
+    whose answers are here. An attempt that had another input is not here, and keeps the result it has."""
+    try:
+        files = shared.files_of(env).values()
+    except Refused:
+        files = []
+    return sorted({int(env["ATTEMPT"])}.union(*files))
+
+
 def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any]:
-    """What the next review is given of this one: the commit it read, what the sessions were shown of each file, the
-    Blockers still open, whether it can start from there, the earlier reviews it answers for, and those said to be
-    lost, which this one says once it is `posted`.
+    """What the next review is given of this one: the attempts it is the result of, the commit it read, what the
+    sessions were shown of each file, the Blockers still open, whether it can start from there, the earlier reviews it
+    answers for, and those said to be lost, which this one says once its text is `posted`.
 
     Of a review whose answers were refused (None), every Blocker it was given is still open, and so is each one that a
     part which did answer has found. The result is not `complete`: the next review reads all the parts again."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
     before = reviews_before(env)
-    carried = decisions.loss_carried(results_known=not before["lost"], loss_said=posted and review is not None)
+    said = posted and review is not None and not shared.failed(env)
+    carried = decisions.loss_carried(results_known=not before["lost"], loss_said=said)
     still = review["blockers"] + review["before"] + review["open"] if review else found_beside(env) + earlier_of(env)
     return {
+        "attempts": attempts_of(env),
         "head": env["HEAD_SHA"],
         "complete": decisions.resumable(
             input_complete=incomplete(env) is None,
@@ -277,6 +309,19 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     }
 
 
+def notice(why: str, env) -> tuple[str, str]:
+    """What is said of a review that does not have the answer of every session: why, the Blockers that the answers
+    name, which the next review is given too, and where to start the sessions again."""
+    named = listed("Blockers that the answers name", found_beside(env), 1)
+    return TITLE + why + named, linked("Started again, [this run]({}) gives the whole review.", env)
+
+
+def linked(text: str, env) -> str:
+    """The last line of a comment, with the link of the run; nothing when that is not what the workflow writes."""
+    run_url = env.get("RUN_URL", "")
+    return f"\n{text.format(run_url)}\n" if shared.RUN_URL.fullmatch(run_url) else ""
+
+
 def tell(env, **outputs: str) -> None:
     """Writes outputs of the step: `verdict`, and `result`, where the result for the next review is."""
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -284,22 +329,24 @@ def tell(env, **outputs: str) -> None:
 
 
 def answered(env) -> tuple[dict[str, Any] | None, str, str]:
-    """The review, its text and its last lines; no review, and the fixed notice, when an answer is refused."""
+    """The review, its text and its last lines. The notice in place of the text when a session failed, and no review
+    either when an answer is missing or refused."""
     try:
         review = review_of(env)
-        return (review, *render(review, env))
+        text, last = render(review, env)
     except Refused as error:
         shared.summary(f"The output of the review was refused: `{error}`.")
-        return None, REFUSED, ""
+        parts = error.parts if isinstance(error, Unanswered) else ""
+        return (None, *notice(NO_ANSWER.format(f" about {parts}" if parts else ""), env))
+    if shared.failed(env):
+        shared.summary(FAILED.rstrip())
+        text, last = notice(FAILED, env)
+    return review, text, last
 
 
 def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
     """Writes the result for the next review; whether there is one. There is none when the writer of the input did not
-    hand its lists over, or did not say which results are known: the next review finds none, and says so. There is none
-    of an input that was refused either: no session read anything, so this attempt is no review, and its result would be
-    taken for the one of the review an attempt before it made."""
-    if env.get("INPUT_REFUSED") == "true":
-        return False
+    hand its lists over, or did not say which results are known: the next review finds none, and says so."""
     try:
         result = result_of(review, env, posted)
     except Refused:
@@ -309,6 +356,9 @@ def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
 
 
 def publish(env) -> int:
+    if env.get("INPUT") != "success":
+        shared.summary(NO_INPUT.rstrip())
+        return shared.post(TITLE + NO_INPUT + linked("[View job run]({})", env))
     review, text, last = answered(env)
     if keep(review, env, posted=False):  # before anything that can fail
         tell(env, result=env["RESULT"])

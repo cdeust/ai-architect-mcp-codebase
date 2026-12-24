@@ -420,6 +420,10 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         forged = run(101, event="pull_request", head_branch=BRANCH)
         self.held([forged], {101: [verdict_job("approve")]}, "no Claude review ran")
         self.check([run(), forged], {100: [verdict_job("approve")], 101: [verdict_job("block")]})
+        # Nor does it answer the last request, whose review has no machine yet.
+        left = {101: "claude-review-asked-by-900-1"}
+        api = FakeApi([run(), forged], {100: [verdict_job("approve")]}, left=left, requests=[asking(900)])
+        self.assertIn("has no review yet", self.hold_of(api))
 
     def test_an_artifact_that_names_no_run_is_refused(self):
         for given in (None, {}, {"id": None}):
@@ -465,7 +469,8 @@ class ReviewDictatesMergeTests(unittest.TestCase):
             if path.name not in ("ci_review_input.py", "ci_review_later.py"):
                 with self.subTest(path.name):
                     self.assertNotIn("/comments", path.read_text())
-                    self.assertNotIn("claude[bot]", path.read_text())
+                    # The one file that names the app asks who opened the pull request.
+                    self.assertEqual("claude[bot]" in path.read_text(), path.name == "ci_review_runs.py")
 
 
 if __name__ == "__main__":

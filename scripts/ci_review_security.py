@@ -17,11 +17,11 @@ as GitHub needs for the whole answer (ADR-0065).
                        reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
   ci_review_security.py post
                        reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (scripts/ci_review_answer.py), then PR, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
-                       GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose JSON is refused, or that
-                       has none, is named, and the findings of the others are posted; when every one is refused, or
-                       none was given, a fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is
-                       not a number (nothing posted), or 3 when gh fails
+                       (scripts/ci_review_answer.py), then PR, INPUT and SESSIONS, how GitHub says that the job
+                       which writes the input and the sessions ended, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the comments with
+                       gh. A part whose JSON is refused, or that has none, is named, and the findings of the others
+                       are posted; when every one is refused, or none was given, a fixed notice is. The reason goes to
+                       GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -50,10 +50,14 @@ REFUSED = (
     "### Claude security review\n\nThe review returned an output that failed validation; "
     "nothing of it is published. The job summary says why.\n"
 )
-# Every session failed, or was skipped: the job `publish` still runs, with nothing to validate.
+# Every session failed, or was skipped, or the input could not be written: the job `publish` still runs, with nothing
+# to validate.
 NO_ANSWER = (
     "### Claude security review\n\nNo answer of the review reached this job, "
     "so this pull request has no security review.\n"
+)
+FAILED = (
+    "\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n"
 )
 # The comment of a pull request the writer of the input refused (terminal control characters): no model ran and
 # nothing of the pull request is quoted.
@@ -61,6 +65,8 @@ REFUSED_INPUT = (
     "### Claude security review\n\nreview input refused: the pull request carries terminal control bytes; "
     "strip them; no review was made.\n"
 )
+NOTHING = "\nNo security finding passed the filter.\n"
+NOTHING_IN_IT = "\nNo security finding passed the filter in the answers that there are.\n"
 # source: operational bound on one `gh` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 60
 
@@ -192,7 +198,7 @@ def parse(raw: str) -> list[dict[str, Any]]:
 
 
 class NoAnswer(Exception):
-    """No session handed an answer over."""
+    """No session handed an answer over, or there was nothing for them to read."""
 
 
 def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
@@ -218,16 +224,13 @@ def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
     return found, unread
 
 
-def render(
-    findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[str] = (), cut: str | None = None
-) -> str:
+def render(findings: list[dict[str, Any]], run_url: str = "", missing: str = "") -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
-    for where in unread:
-        parts.append(f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n")
+    parts.append(missing)
     if not findings:
-        parts.append("\nNo security finding passed the filter.\n")
+        parts.append(NOTHING_IN_IT if missing else NOTHING)
     for index, finding in enumerate(findings, start=1):
         parts.append(
             f"\n**{index}. {finding['severity']}** {span(finding['category'])} "
@@ -236,7 +239,6 @@ def render(
             f"- Exploit scenario: {span(finding['exploit_scenario'])}\n"
             f"- Recommendation: {span(finding['recommendation'])}\n"
         )
-    parts.append(not_whole(cut))
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
     if CREDENTIAL.search(body):
@@ -244,17 +246,27 @@ def render(
     return body
 
 
+def failed(env: Any) -> bool:
+    """Whether a session failed the last time it was started. It handed nothing over, so what it answered before is
+    still the last answer about its part: that was read, and is no word of the session that failed."""
+    return env.get("INPUT_REFUSED") != "true" and env.get("SESSIONS") != "success"
+
+
+def missing_of(unread: Iterable[str], env: Any) -> str:
+    """What this review lacks, for its reader: the parts without an answer, a session that failed and what was cut of
+    the input. Empty when it is whole."""
+    named = [f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n" for where in unread]
+    return "".join([*named, FAILED * failed(env), not_whole(incomplete(env))])
+
+
 def pieces(line: str, room: int) -> Iterator[str]:
-    """A line, in pieces of at most `room` characters. A code span is closed where it is cut and opened again after, and
-    no cut leaves two backticks side by side, which Markdown reads as another span. Outside a span, the cut comes after
-    the last one, or at `room` where there is none."""
+    """A line, in pieces of at most `room` characters, three or more. A code span is closed where it is cut and opened
+    again after, and no cut leaves two backticks side by side, which Markdown reads as another span."""
     while len(line) > room:
-        at = room - 1
-        while "`" in line[at - 1 : at + 1]:
-            at -= 1
-        inside = "`" if line.count("`", 0, at) % 2 else ""
-        if not inside:
-            at = line.rfind("`", 0, at) + 1 or room
+        for at in range(room, 0, -1):
+            inside = "`" if line.count("`", 0, at) % 2 else ""
+            if not inside or (at < room and "`" not in line[at - 1 : at + 1]):
+                break
         yield line[:at] + inside
         line = inside + line[at:]
     yield line
@@ -281,11 +293,9 @@ def handed(file: Path) -> str:
     return file.read_text(encoding="utf-8") if file.is_file() else ""
 
 
-def answers(env: Any) -> list[tuple[str, list[str]]]:
-    """What the sessions answered about each part of the pull request, in order, with the place of the part, empty when
-    it is the whole one. PARTS is what the writer of the input said (scripts/ci_review_input.py), so a part without an
-    answer is here, with an empty one. A session can be started again on the input it had: its answers come by attempt,
-    and the last one is that of the last attempt (scripts/ci_review_answer.py)."""
+def files_of(env: Any) -> dict[int, dict[int, Path]]:
+    """The file of each answer to this input, by part, then by attempt (scripts/ci_review_answer.py). PARTS is what the
+    writer of the input said (scripts/ci_review_input.py), so a part without an answer is here, with none."""
     try:
         parts = json.loads(env.get("PARTS", ""))
     except ValueError:
@@ -297,9 +307,17 @@ def answers(env: Any) -> list[tuple[str, list[str]]]:
         part, _, attempt = file.stem.partition("-")
         if part.isdecimal() and attempt.isdecimal() and int(part) in held:
             held[int(part)][int(attempt)] = file
+    return held
+
+
+def answers(env: Any) -> list[tuple[str, list[str]]]:
+    """What the sessions answered about each part of the pull request, in order, with the place of the part, empty when
+    it is the whole one. A part without an answer has an empty one. A session can be started again on the input it had:
+    its answers come by attempt, and the last one is that of the last attempt (scripts/ci_review_answer.py)."""
+    held = files_of(env)
     return [
         (
-            f"part {part} of {len(parts)}" if len(parts) > 1 else "",
+            f"part {part} of {len(held)}" if len(held) > 1 else "",
             [handed(attempts[number]) for number in sorted(attempts)] or [""],
         )
         for part, attempts in held.items()
@@ -385,8 +403,10 @@ def main(*arguments: str) -> int:
             return post(REFUSED_INPUT)
         run_url = os.environ.get("RUN_URL", "")
         try:
+            if os.environ.get("INPUT") != "success":
+                raise NoAnswer()
             found, unread = findings_of(os.environ)
-            text = render(found, run_url, unread, incomplete(os.environ))
+            text = render(found, run_url, missing_of(unread, os.environ))
         except NoAnswer:
             summary("No answer of the review reached this job.")
             return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))

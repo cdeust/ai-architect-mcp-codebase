@@ -43,26 +43,26 @@ decision! {
 }
 
 decision! {
-    /// Where a page of the prepared input comes from, or why there is none.
+    /// Where a page of a costly result comes from, or why there is none: the prepared input, or the clusters of a graph.
     pub(crate) answers Source {
-        /// The graph is read, and the whole input is kept for the pages after this one.
+        /// The result is made, and kept whole for the pages after this one.
         Prepare = "prepare",
-        /// The input that the first page kept.
+        /// The result that the first page kept.
         Kept = "kept",
         Missing = "missing",
-        /// It comes from another graph.
-        OtherGraph = "other_graph",
+        /// It was made for another request: from another graph, or at another resolution.
+        OtherRequest = "other_request",
     }
 }
 
 decision! {
-    /// A request for a page of the prepared input.
+    /// A request for a page of such a result.
     pub(crate) cells Request in "paging.tsv" "source" {
         /// It asks for the first page.
         begins,
-        /// An earlier call kept an input here, and it can be read.
+        /// An earlier call kept a result here, and it can be read.
         some_kept,
-        of_this_graph,
+        of_this_request,
     }
     gives Source
 }

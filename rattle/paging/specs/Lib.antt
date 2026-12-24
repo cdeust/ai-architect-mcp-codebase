@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.paging.types use
-    End, Entry, Kept, Last, Later, Missing, More, OtherGraph, Placed, Prepare, Request, Rest, Room,
+    End, Entry, Kept, Last, Later, Missing, More, OtherRequest, Placed, Prepare, Request, Rest, Room,
     Source
 from Prim.Native.Nat use suc, zero, ◌+◌
 from native.Bool use leb
@@ -19,7 +19,7 @@ abbrev pub end : Rest → End
 end it = cond it.some_left More (cond it.engine_stopped More Last)
 
 abbrev pub source : Request → Source
-source it = cond it.begins Prepare (cond it.some_kept (cond it.of_this_graph Kept OtherGraph) Missing)
+source it = cond it.begins Prepare (cond it.some_kept (cond it.of_this_request Kept OtherRequest) Missing)
 
 -- ---- The pages of a list, of any length
 
@@ -62,7 +62,7 @@ abbrev pub source_name : Source → List ℕ
 source_name Prepare = ascii "prepare"
 source_name Kept = ascii "kept"
 source_name Missing = ascii "missing"
-source_name OtherGraph = ascii "other_graph"
+source_name OtherRequest = ascii "other_request"
 
 abbrev pub entry_cells : Entry → List Bool
 entry_cells it = [ it.is_first, it.fits ]
@@ -105,13 +105,13 @@ end_section = record {
 }
 
 abbrev pub source_cells : Request → List Bool
-source_cells it = [ it.begins, it.some_kept, it.of_this_graph ]
+source_cells it = [ it.begins, it.some_kept, it.of_this_request ]
 
 abbrev pub source_of : (cells : List Bool) → Request
 source_of cells = record {
   begins = get_or cells 0 false;
   some_kept = get_or cells 1 false;
-  of_this_graph = get_or cells 2 false;
+  of_this_request = get_or cells 2 false;
 }
 
 abbrev pub source_answer : (cells : List Bool) → List ℕ
@@ -120,7 +120,7 @@ source_answer cells = source_name (source (source_of cells))
 abbrev pub source_section : Section
 source_section = record {
   name = ascii "source\t";
-  title = ascii "begins\tsome_kept\tof_this_graph\tanswer";
+  title = ascii "begins\tsome_kept\tof_this_request\tanswer";
   columns = 3;
   answer = source_answer;
 }

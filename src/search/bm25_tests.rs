@@ -27,6 +27,9 @@ fn bm25_ties_at_cutoff_do_not_depend_on_document_address() {
     writer.commit().unwrap();
     let hits = query_index(tmp.path(), "find", 1).unwrap();
     assert_eq!(hits[0].qualified_name, "a.rs::find");
+    // A caller can ask for any number: the engine is never asked to reserve room for it.
+    let found = |limit| query_index(tmp.path(), "find", limit).unwrap().len();
+    assert_eq!([0, 1, 2, 3, usize::MAX].map(found), [0, 1, 2, 2, 2]);
 }
 
 #[test]

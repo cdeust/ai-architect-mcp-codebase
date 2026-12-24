@@ -97,5 +97,5 @@ something_left_is_announced it some = grind_qf
 -- A page after the first is a page of what the first one kept, and never of a graph read again.
 pub later_pages_are_of_the_first : (it : Request)
     → source it ≡ Kept
-    → (it.begins ≡ false) × (it.some_kept ≡ true) × (it.of_this_graph ≡ true)
+    → (it.begins ≡ false) × (it.some_kept ≡ true) × (it.of_this_request ≡ true)
 later_pages_are_of_the_first it is = grind_qf

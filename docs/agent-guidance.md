@@ -151,7 +151,7 @@ apply. It never widens what a prompt allows.
    Treat a finding as a report to verify; it holds no merge.
 2. **Three reviews per pull request,** but for Dependabot's, which no number bounds since it
    answers no review (ADR-0063). The budget counts the review runs of the pull request whose
-   every part ran the model, so a push to an open pull request spends one. The same head is
+   every part handed an answer over, so a push to an open pull request spends one. The same head is
    not reviewed twice. The `claude-rereview` label grants one more review, of the same head
    too; it is the owner's to set, and the next push or a re-run uses it. A later review reads
    what the last one has not read of each file, and answers for the Blockers the reviews

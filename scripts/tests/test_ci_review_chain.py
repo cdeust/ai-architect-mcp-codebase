@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_input_fixture as fixture  # noqa: E402
 import ci_review_answer  # noqa: E402
 import ci_review_publish  # noqa: E402
+import test_ci_review_budget as github  # noqa: E402
 
 ROOT = fixture.ROOT
 
@@ -40,15 +41,17 @@ class ChainTests(unittest.TestCase):
         (work / "output").unlink(missing_ok=True)
         return dict(line.split("=", 1) for line in text.splitlines())
 
-    def review(self, head, answer, *before):
+    def review(self, head, answer, *before, failed=(), reviews=None):
         """One run of the workflow, after those before it: each a result, or the head of a run that kept none. `answer`
-        is given the directory a session reads, and returns its review."""
+        is given the directory a session reads, and returns its review. The jobs of the parts of `failed` hand nothing
+        over. `reviews` is what the budget says of the runs before, when it is asked."""
         work = Path(tempfile.mkdtemp(dir=self.tmp))
         env = {
             "RUNNER_TEMP": str(work), "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"),
             "GH_REPO": fixture.REPO, "PR": str(fixture.PR), "HEAD_SHA": head, "HEAD_FILES": "1", "GH_TOKEN": "t",
             "GITHUB_SERVER_URL": self.origin.server,
-            "REVIEWS": fixture.reviews(*zip((one if isinstance(one, str) else one["head"] for one in before), range(41, 99))),
+            "REVIEWS": reviews
+            or fixture.reviews(*zip((one if isinstance(one, str) else one["head"] for one in before), range(41, 99))),
         }
         gh = fixture.FakeGh(self.origin, self.base, head)
         gh.kept = {run: one for run, one in enumerate(before, 41) if not isinstance(one, str)}
@@ -58,9 +61,10 @@ class ChainTests(unittest.TestCase):
             told = self.outputs(work)
             answers = work / "model-answer"
             for part in json.loads(told["parts"]):
-                self.session(work, part, answer)
+                if part not in failed:
+                    self.session(work, part, answer)
             shutil.copytree(work / "review-earlier", answers, dirs_exist_ok=True)
-            return self.publish(work, told, answers)
+            return self.publish(work, told, answers, failed)
 
     def session(self, work, part, answer):
         """The job `review` of one part, on its own runner."""
@@ -78,12 +82,13 @@ class ChainTests(unittest.TestCase):
         (work / "model-answer").mkdir(exist_ok=True)
         shutil.copy(runner / f"model-answer/{part}-1.json", work / "model-answer")
 
-    def publish(self, work, told, answers):
+    def publish(self, work, told, answers, failed):
         posted = []
         post = mock.patch.object(ci_review_publish.shared, "post", lambda *bodies: posted.extend(bodies) or 0)
         env = {
             "PARTS": told["parts"], "INPUT_COMPLETE": told["complete"], "INPUT_CUT": told["cut"],
             "INPUT_REFUSED": told["refused"],
+            "INPUT": "success", "SESSIONS": "failure" if failed else "success", "ATTEMPT": "1",
             "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }
@@ -123,7 +128,7 @@ class ChainTests(unittest.TestCase):
         self.assertEqual({one["path"]: one["shown"] for one in result["files"]}, {"data.sql": True})
         left = {**result, "files": []}
         names = {"taken": fixture.named(41), "told": []}
-        self.assertEqual((verdict, left), ("approve", {"head": second, "complete": True, "blockers": [], **names, "files": []}))
+        self.assertEqual((verdict, left), ("approve", {"attempts": [1], "head": second, "complete": True, "blockers": [], **names, "files": []}))
         self.assertIn("- `it panics`: `the call is gone`", text)
 
         verdict, _, _ = self.review(second, self.silent, {**result, "head": first, "blockers": [self.PANICS], "taken": []})
@@ -147,6 +152,33 @@ class ChainTests(unittest.TestCase):
         verdict, text, _ = self.review(third, self.silent, result, again)
         self.assertEqual(verdict, "block")
         self.assertIn("still open**\n\n1. `src/lib.rs:1` `it panics`", text)
+
+    def test_a_part_whose_job_failed_loses_nothing_that_the_others_found(self):
+        """Part 1 finds a Blocker and the job of part 2 fails: no verdict, no review counted, and the next one is given
+        the Blocker."""
+        first = self.origin.commit({
+            "src/lib.rs": "pub fn a() { panic!() }\n",
+            "zdata.sql": "".join(f"insert {number:06d};\n" for number in range(60_000)),
+        })
+        found = {"verdict": "block", "summary": "read", "settled": [], "blockers": [self.PANICS], "notes": []}
+        verdict, text, result = self.review(first, lambda given: found, failed=(2,))
+        self.assertEqual((verdict, result["complete"], result["blockers"]), (None, False, [self.PANICS]))
+        self.assertIn("this review approves nothing", text)
+        self.assertIn("1. `src/lib.rs:1` `it panics`", text)
+
+        second = self.origin.commit({"src/other.rs": "pub fn b() {}\n"})
+        head = {"sha": second, "ref": github.BRANCH, "repo": {"full_name": "o/r"}}
+        jobs = {41: [github.session(1, 2), github.session(2, 2, "failure")]}
+        budget = github.ci_review_budget
+        said = budget.budget(
+            github.FakeGitHub([github.pull(head=head)], [github.run(41, first)], jobs),
+            budget.Asked("o/r", github.FILE, second, 99, 1),
+        )
+        self.assertEqual((said["skip"], said["round"]), ("false", 1), "it spends no round")
+        verdict, text, result = self.review(second, self.silent, result, reviews=said["reviews"])
+        self.assertEqual(verdict, "block")
+        self.assertIn("still open**\n\n1. `src/lib.rs:1` `it panics`", text)
+        self.assertEqual((result["complete"], result["taken"]), (True, fixture.named(41)))
 
     def test_a_review_that_kept_no_result_blocks_the_next_one_and_not_the_one_after(self):
         first = self.origin.commit({"src/lib.rs": "pub fn a() { 1 }\n"})

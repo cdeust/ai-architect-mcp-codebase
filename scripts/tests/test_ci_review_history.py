@@ -22,13 +22,21 @@ import ci_review_publish as publisher  # noqa: E402
 import test_ci_review_budget as github  # noqa: E402
 
 HEAD = "a" * 40
-# What becomes of a review: what its session answers, whether its comment is posted, whether its result is kept.
+# Of the two parts, the first is given the earlier Blockers, and its session is the one that finds any. What becomes of an
+# attempt: what that session answers, whether its comment is posted, whether its result is kept.
 FINDS, SETTLES, SILENT = "finds one more", "settles what it was given", "finds nothing and settles nothing"
 REFUSED, UNPOSTED, GONE = "its answer is refused", "GitHub refuses its comment", "its result is not kept"
 FATES = (FINDS, SETTLES, SILENT, REFUSED, UNPOSTED, GONE)
-# What makes one: a new run, all the jobs of a run again, or one session again. The last job alone makes none, nor does
-# an input that is refused, for the control bytes a pull request may get at any time in its description.
-NEW, ALL, SESSION, PUBLISHER, BARRED = "new run", "all again", "session again", "publisher again", "its input is refused"
+# A session can fail too, for want of a machine or of the model, and then hands nothing over: each that was started, or
+# that of the second part alone. The last job runs all the same, or is lost with it.
+FAILED = "what is started fails"
+HALF, HALF_GONE = "finds one more, the other part fails", "finds one more, the other part and the last job fail"
+# What makes one: a new run, all the jobs of a run again, or one session again, of the first part or of the other. The
+# last job alone makes none, nor does an input that is refused, for the control bytes a pull request may get at any time
+# in its description, nor an attempt in which no session answers.
+NEW, ALL, SESSION, OTHER = "new run", "all again", "session again", "session of the other part again"
+PUBLISHER, BARRED = "last job again", "its input is refused"
+APPROVES = {"verdict": "approve", "summary": "s", "notes": [], "settled": [], "blockers": []}
 
 
 class History:
@@ -54,7 +62,7 @@ class History:
     def lost(self, late):
         """The reviews without a result of which no comment says so. One that was posted `late`, after another review was
         given its result, may not be read again: the loss is then said once more."""
-        told = [one for one in self.made.values() if one["readable"] and one["posted"] and (late or not one["late"])]
+        told = [one for one in self.made.values() if one["readable"] and (one["posted"] or (late and one["late"]))]
         return set(self.made) - self.readable() - set().union(*(one["missing"] for one in told))
 
     def whole(self):
@@ -90,84 +98,101 @@ class HistoryCase(unittest.TestCase):
             return self.later.gathered(None, "o/r", self.later.reviews_of({"REVIEWS": reviews}))
 
     def publish(self, history, run, posted):
-        """The last job of the newest attempt of a run: what it keeps of the answer the run has to its input."""
-        before, answer = history.inputs[run]["before"], history.inputs[run]["answer"]
-        answers = [("", [json.dumps(one) for one in history.inputs[run]["answers"]])]
+        """The last job of the newest attempt of a run: the verdict and the comment it gives, and the result it keeps."""
+        its, folder = history.inputs[run], Path(tempfile.mkdtemp(dir=self.result.parent))
+        for part, answers in its["answers"].items():
+            for attempt, answer in answers.items():
+                (folder / f"{part}-{attempt}.json").write_text(json.dumps(answer))
+        before = its["before"]
         handed = {"earlier": [{**one, "part": 1} for one in before.blockers], "reviews": before.named(), "files": []}
+        for name, value in handed.items():
+            (folder / f"{name}.json").write_text(json.dumps(value))
         env = {
-            "ANSWERS": "answers", "PARTS": "[]" if answer == BARRED else "[1]", "HEAD_SHA": HEAD, "INPUT_COMPLETE": "true",
-            "INPUT_CUT": "", "INPUT_REFUSED": json.dumps(answer == BARRED), "RESULT": str(self.result),
-            "RUN_URL": "https://github.com/o/r/actions/runs/7",
+            "ANSWERS": str(folder), "PARTS": "[]" if its["barred"] else "[1, 2]", "HEAD_SHA": HEAD, "INPUT": "success",
+            "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": json.dumps(its["barred"]),
+            "SESSIONS": "failure" if its["failed"] else "success", "ATTEMPT": str(history.attempts[run]),
+            "RESULT": str(self.result), "RUN_URL": f"https://github.com/o/r/actions/runs/{run}",
         }
-        with mock.patch.multiple(
-            publisher.shared, handed=lambda file: json.dumps(handed[file.stem]), answers=lambda env: answers
-        ):
-            try:
-                review = publisher.review_of(env)
-            except publisher.Refused:
-                review = None
-            kept = publisher.keep(review, env, posted=posted)
-            history.verdict = publisher.verdict_of(review, env)
-            history.comment = review and publisher.render(review, env)[0]
-        if kept:
-            result = json.loads(self.result.read_text())
-            self.assertTrue(self.later.earlier_module.valid(result, HEAD))
-            history.results[run, history.attempts[run]] = result
+        review, text, _ = publisher.answered(env)
+        self.assertTrue(publisher.keep(review, env, posted=posted))
+        result = json.loads(self.result.read_text())
+        self.assertTrue(self.later.earlier_module.valid(result, HEAD))
+        history.results[run, history.attempts[run]] = result
+        return publisher.verdict_of(review, env), text
+
+    def answer(self, its, fate, title):
+        """What the session of the first part answers."""
+        if fate == REFUSED:
+            return {}
+        given = its["before"].blockers
+        settled = [{"id": one["id"], "why": "w"} for one in given] if fate == SETTLES else []
+        found = [{"file": "f", "line": 1, "title": title, "description": "d"}] if fate in (FINDS, HALF, HALF_GONE) else []
+        blocks = found or len(settled) < len(given)
+        return {**APPROVES, "verdict": "block" if blocks else "approve", "settled": settled, "blockers": found}
+
+    def says(self, its):
+        """What the answers to an input amount to, those of every attempt: the last one about each part counts, and what
+        one before found stays, which nobody told the session after it."""
+        last = {part: answers[max(answers)] if answers else {} for part, answers in its["answers"].items()}
+        whole = all(last.values())
+        found = {one["title"] for answer in its["answers"][1].values() for one in answer.get("blockers", [])}
+        given = {one["id"]: one["title"] for one in its["before"].blockers}
+        settled = {given[one["id"]] for one in last[1]["settled"]} if whole else set()
+        return {"found": found, "settled": settled, "holds": found | (set(given.values()) - settled), "whole": whole}
 
     def play(self, history, run, how, fate):
         """The history after one more attempt of a run."""
         history = copy.deepcopy(history)
         attempt = history.attempts[run] = history.attempts.get(run, 0) + 1
-        if how == PUBLISHER:  # of the answers the run has: it makes no review, and may give the result one lost
-            self.publish(history, run, posted=True)
-            answer = history.inputs[run]["answer"]
-            if answer != BARRED:
-                review = max(one for one in history.made if one[0] == run)
-                history.made[review]["readable"] = True
-                history.made[review]["posted"] |= answer != {}
-                history.made[review]["late"] |= review in history.answered_for()
-            return history
-        if how != SESSION:
-            seen = {"given": history.readable(), "missing": set(history.made) - history.readable()}
-            history.inputs[run] = {"before": self.given(history), "number": len(history.made), "answers": [], **seen}
+        if how in (NEW, ALL):
+            history.inputs[run] = {
+                "before": self.given(history), "barred": fate == BARRED, "answers": {1: {}, 2: {}}, "failed": set(),
+                "reviews": [], "given": history.readable(), "missing": set(history.made) - history.readable(),
+                "number": len(history.made),
+            }
         its = history.inputs[run]
-        if fate == BARRED:
-            its["answer"] = BARRED
-            self.publish(history, run, posted=True)
+        started = () if its["barred"] else {SESSION: (1,), OTHER: (2,), PUBLISHER: ()}.get(how, (1, 2))
+        for part in started:
+            its["failed"].discard(part)
+            if fate == FAILED or (part == 2 and fate in (HALF, HALF_GONE)):
+                its["failed"].add(part)
+            else:
+                title = f"found by run {run}, attempt {attempt}"
+                its["answers"][part][attempt] = self.answer(its, fate, title) if part == 1 else APPROVES
+        says, answered = self.says(its), any(attempt in answers for answers in its["answers"].values())
+        if answered:
+            its["reviews"].append((run, attempt))
+            history.made[run, attempt] = {
+                **says, "given": its["given"], "missing": its["missing"], "input": (run, its["number"]),
+                "readable": False, "posted": False, "late": False,
+            }
+        if fate in (GONE, HALF_GONE):
             return history
-        given = {one["title"] for one in its["before"].blockers}
-        title = f"found by run {run}, attempt {attempt}"
-        found = {title} if fate == FINDS else set()
-        settled = given if fate == SETTLES else set()
-        its["answer"] = {} if fate == REFUSED else {
-            "verdict": "block" if found or given - settled else "approve", "summary": "s", "notes": [],
-            "settled": [{"id": one["id"], "why": "w"} for one in its["before"].blockers if one["title"] in settled],
-            "blockers": [{"file": "f", "line": 1, "title": one, "description": "d"} for one in found],
-        }
-        its["answers"].append(its["answer"])
-        # What the attempts before found of the same input: the session of this one was not told of it.
-        since = {one["title"] for answer in its["answers"] for one in answer.get("blockers", [])}
-        posted = fate not in (REFUSED, UNPOSTED)
-        if fate != GONE:
-            self.publish(history, run, posted)
-            holds = since | (given - settled)
-            blocks = its["before"].lost or (holds and fate != REFUSED)
-            self.assertEqual(history.verdict, "block" if blocks else "none" if fate == REFUSED else "approve")
-            self.assertTrue(fate == REFUSED or all(title in history.comment for title in holds))
-        history.made[run, attempt] = {
-            "found": found, "settled": settled, "holds": since | (given - settled), "given": its["given"],
-            "missing": its["missing"], "input": (run, its["number"]), "whole": fate != REFUSED, "readable": fate != GONE,
-            "posted": posted, "late": False,
-        }
+        ends = says["whole"] and not its["failed"]
+        posted = ends and not its["barred"] and fate != UNPOSTED
+        verdict, text = self.publish(history, run, fate != UNPOSTED)
+        if not its["barred"]:
+            expected = "block" if its["before"].lost else "none" if not ends else "block" if says["holds"] else "approve"
+            self.assertEqual(verdict, expected)
+            self.assertTrue(all(title in text for title in (says["holds"] if ends else says["found"])))
+        # The result is that of each review of this input. One that was taken up already may not be read again.
+        for review in its["reviews"]:
+            made, late = history.made[review], review in history.answered_for()
+            made |= {"late": made["late"] or posted} if late else {**says, "posted": made["posted"] or posted}
+            made["readable"] = True
         return history
 
     def moves(self, history):
         """All that can be done next."""
         runs = sorted(history.attempts)
         whole = [(len(runs) + 1, NEW), *((run, ALL) for run in runs)]
-        sessions = [(run, SESSION) for run in runs if history.inputs[run]["answer"] != BARRED]
-        moves = [(*one, fate) for one in whole + sessions for fate in FATES]
-        return [*moves, *((*one, BARRED) for one in whole), *((run, PUBLISHER, "") for run in runs)]
+        read = [run for run in runs if not history.inputs[run]["barred"]]
+        return [
+            *((*one, fate) for one in whole for fate in (*FATES, FAILED, HALF, HALF_GONE, BARRED)),
+            *((run, SESSION, fate) for run in read for fate in (*FATES, FAILED)),
+            *((run, OTHER, fate) for run in read for fate in (SILENT, GONE, FAILED)),
+            *((run, PUBLISHER, "") for run in runs),
+        ]
 
     def check(self, history, said):
         before = self.given(history)
@@ -187,7 +212,7 @@ class HistoryTests(HistoryCase):
             known = [((*said, move), self.play(history, *move)) for said, history in known for move in self.moves(history)]
             for said, history in known:
                 self.check(history, said)
-        self.assertGreater(len(known), 3000)
+        self.assertGreater(len(known), 11_000)
 
     def test_long_histories(self):
         for seed in range(60):
@@ -210,7 +235,7 @@ class StartedAgainTests(fixture.InputCase):
         out = ns.budget(github.FakeGitHub([pull], runs, jobs), ns.Asked("o/r", github.FILE, head, 99, 1))
         gh = fixture.FakeGh(self.origin, self.start, head)
         gh.kept = kept
-        self.write(gh, head, REVIEWS=out["reviews"])
+        self.last = self.write(gh, head, REVIEWS=out["reviews"]).last
         return [one["title"] for one in json.loads(self.text("parts/1.json"))]
 
     def test_a_blocker_stays_open_whatever_run_answers_last(self):
@@ -229,12 +254,36 @@ class StartedAgainTests(fixture.InputCase):
             2: [github.session(at="2026-12-02T02:00:00Z")],
         }
         second = result(blocker, taken=[1])
-        self.assertEqual(self.earlier(jobs, {1: result(), (1, 2): result(), 2: second}, head), ["of run 2"])
-        found = self.earlier(jobs, {1: result(), (1, 2): result(again), 2: second}, head)
+        both = {"attempts": [1, 2]}
+        self.assertEqual(self.earlier(jobs, {1: result(), (1, 2): result(**both), 2: second}, head), ["of run 2"])
+        found = self.earlier(jobs, {1: result(), (1, 2): result(again, **both), 2: second}, head)
         self.assertEqual(sorted(found), [again["title"], "of run 2"])
-        # The first attempt found one, and the second does not see it: nobody that was given it has settled it.
+        # That session again, whose model answers and whose answer never leaves its machine, and no last job after it: it
+        # told nobody anything, so nothing is lost, and the review starts from the first attempt.
+        unheard = github.session(attempt=2, at="2026-12-02T03:00:00Z", outcome="failure")
+        found = self.earlier({1: [jobs[1][0], unheard]}, {1: result()}, head)
+        self.assertEqual((found, self.last.before.lost, self.last.why), ([], [], ""))
+        # The first attempt found one. The second had another input, so its result does not speak for the first.
         first = {1: result(again), (1, 2): result()}
         self.assertEqual(self.earlier({1: jobs[1]}, first, head), [again["title"]])
+
+    def test_what_a_part_found_is_known_when_the_last_job_was_lost_with_the_other_part(self):
+        """Part 1 names a Blocker, the job of part 2 fails, and the last job gets no machine. What is started next is the
+        last job alone, or with the session of part 2: the result it keeps is that of the first attempt too."""
+        self.start = self.origin.commit({"a.rs": "one\n"})
+        self.reviewed = self.origin.commit({"a.rs": "two\n"})
+        head = self.origin.commit({"a.rs": "three\n"})
+        blocker = {"file": "a.rs", "line": 1, "title": "of part 1", "description": "d"}
+        first = [github.session(1, 2), github.session(2, 2, "failure")]
+        again = [github.session(1, 2, attempt=2), github.session(2, 2, "failure", attempt=2)]
+        ran = [github.session(1, 2, attempt=2), github.session(2, 2, attempt=2, at="2026-12-02T03:00:00Z")]
+        for name, second, complete in (("the last job alone", again, False), ("part 2 too", ran, True)):
+            with self.subTest(name):
+                left = fixture.kept(
+                    self.ns, self.origin, self.start, self.reviewed, blocker, complete=complete, attempts=[1, 2]
+                )
+                self.assertEqual(self.earlier({1: [*first, *second]}, {(1, 2): left}, head), ["of part 1"])
+                self.assertEqual(self.last.before.lost, [])
 
 
 if __name__ == "__main__":

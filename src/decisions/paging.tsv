@@ -8,10 +8,10 @@ end	0	0	last
 end	0	1	more
 end	1	0	more
 end	1	1	more
-source	begins	some_kept	of_this_graph	answer
+source	begins	some_kept	of_this_request	answer
 source	0	0	0	missing
 source	0	0	1	missing
-source	0	1	0	other_graph
+source	0	1	0	other_request
 source	0	1	1	kept
 source	1	0	0	prepare
 source	1	0	1	prepare

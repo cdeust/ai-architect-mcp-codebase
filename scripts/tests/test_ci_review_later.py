@@ -255,18 +255,17 @@ class LeftToReadTests(LaterCase):
 
 class WholeAgainTests(LaterCase):
     def test_the_whole_is_read_again_when_the_last_review_cannot_be_continued(self):
-        self.base = self.start = self.origin.commit({"tool.bin": b"\x00\x1b"})
+        self.base = self.start = self.origin.commit({"tool.bin": b"\x00\x1b", "log.txt": "x\x1b\n"})
         self.first = self.origin.commit({"b.rs": "b\nb\n"})
         head = self.origin.commit({"b.rs": "b\nc\n"})
-        controls = self.origin.commit({"b.rs": "x\x1b\n"})
-        cleaned = self.origin.commit({"b.rs": "b\nc\n"})
-        without = self.origin.commit({"b.rs": "b\nd\n"}, removed=["tool.bin"])
-        back = self.origin.commit({"tool.bin": b"\x00\x1b"})
+        without = self.origin.commit({"b.rs": "b\nd\n"}, removed=["tool.bin", "log.txt"])
+        lines = self.origin.commit({"log.txt": "x\x1b\n"})
+        back = self.origin.commit({"tool.bin": b"\x00\x1b"}, removed=["log.txt"])
         why = self.ns.later_module.WHOLE_AGAIN
         cases = {
             "a result of an input that was cut": (head, self.result(self.BLOCKER, complete=False), "result_whole"),
             "the same head": (self.first, self.result(self.BLOCKER), "head_moved"),
-            "a diff that cannot be shown": (cleaned, self.result(head=controls), "pushed_shown"),
+            "a line put back that cannot be shown": (lines, self.result(head=without), "pushed_shown"),
             "a file put back that cannot be shown": (back, self.result(head=without), "pushed_shown"),
             "a commit git no longer holds": (head, {**self.result(self.BLOCKER), "head": "e" * 40}, "pushed_known"),
         }

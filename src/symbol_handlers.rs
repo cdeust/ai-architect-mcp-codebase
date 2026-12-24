@@ -1,10 +1,10 @@
-//! Stage 3a-3c — `get_symbol` / `resolve_graph` / `cluster_graph` handler
+//! Stage 3a-3b — `get_symbol` / `resolve_graph` handler
 //! logic, plus the relationship-table triples used by symbol edge lookups.
 //! Extracted from `main.rs` per issue #151 (Fowler: Extract Class).
 
 use crate::graph_store::{self, name_column};
 use crate::response_budget::{page_answer, MAX_RESPONSE_CHARS};
-use crate::{bridge, clustering, graph_cache, resolver, search};
+use crate::{bridge, graph_cache, resolver, search};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -326,63 +326,6 @@ fn attach_cross_repo_resolvable(
     }
     // Last: the page takes the room that the rest of the answer leaves.
     page_answer(out, &["cross_repo_definitions"], offset, MAX_RESPONSE_CHARS)
-}
-
-// ---------------------------------------------------------------------------
-// Stage 3c — cluster_graph
-// ---------------------------------------------------------------------------
-
-pub(crate) fn run_cluster_graph(arguments: &Value) -> Value {
-    match do_cluster_graph(arguments) {
-        Ok(v) => v,
-        Err(msg) => json!({
-            "stage": 3, "status": "error", "reason": "cluster_failed", "message": msg
-        }),
-    }
-}
-
-pub(crate) fn do_cluster_graph(arguments: &Value) -> Result<Value, String> {
-    let args = arguments.as_object().ok_or("arguments must be an object")?;
-    let graph_str = args
-        .get("graph_path")
-        .and_then(|v| v.as_str())
-        .ok_or("missing required field 'graph_path'")?;
-    let gamma = args
-        .get("resolution_param")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(1.0);
-
-    let graph_path = Path::new(graph_str);
-    if !graph_path.exists() {
-        return Err(format!("graph_path does not exist: {graph_str}"));
-    }
-
-    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
-
-    let store = graph_store::GraphStore::open_or_create(graph_path)?;
-    let mut body = json!({ "stage": 3, "status": "ok", "tool": "cluster_graph" });
-    // A later page reads what the first call persisted: clustering again would
-    // cost the whole pass for each page.
-    if offset == 0 {
-        let result = clustering::cluster_graph(&store, gamma)?;
-        body["community_count"] = json!(result.communities);
-        body["modularity"] = json!(format!("{:.6}", result.modularity));
-        body["process_count"] = json!(result.processes);
-        body["elapsed_ms"] = json!(result.elapsed_ms);
-    }
-    let memberships = clustering::collect_cluster_memberships(&store)?;
-    let clusters = memberships.iter().map(|m| {
-        json!({
-            "qualified_name": m.qualified_name,
-            "community_id": m.community_id,
-            "qn": m.qualified_name,
-            "cluster_id": m.cluster_id,
-        })
-    });
-    body["clusters"] = clusters.collect();
-    body["total_memberships"] = json!(memberships.len());
-    page_answer(&mut body, &["clusters"], offset, MAX_RESPONSE_CHARS)?;
-    Ok(body)
 }
 
 /// A relationship table as (table name, from label, to label).

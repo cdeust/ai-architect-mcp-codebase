@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/Rust-1.95.0_pinned-dea584.svg" alt="Rust 1.95.0, pinned by rust-toolchain.toml">
   <img src="https://img.shields.io/badge/Tools-30-orange" alt="30 MCP tools">
   <img src="https://img.shields.io/badge/Tests-2900+_passing-brightgreen" alt="2900+ tests">
-  <img src="https://img.shields.io/badge/Coverage-94%25-brightgreen" alt="94% line coverage">
+  <img src="https://img.shields.io/badge/Coverage-95%25-brightgreen" alt="95% line coverage">
   <a href="https://www.bestpractices.dev/projects/13845"><img src="https://www.bestpractices.dev/projects/13845/badge" alt="OpenSSF Best Practices"></a>
   <img src="https://img.shields.io/badge/Languages-11-blueviolet" alt="11 languages">
 </p>

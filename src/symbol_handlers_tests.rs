@@ -1,6 +1,6 @@
 //! Stage 3a–3c handlers — `get_symbol`, `resolve_graph`, `cluster_graph`.
 //!
-//! `symbol_handlers.rs` had 0% line coverage (issue #169) while being the body
+//! `symbol_handlers.rs` (`cluster_graph` was in it then) had 0% line coverage (issue #169) while being the body
 //! behind three advertised MCP tools. Two kinds of path are covered here and
 //! both matter: the argument-validation arms, which are what a misconfigured
 //! agent actually hits, and the graph-backed happy paths against a real
@@ -12,6 +12,7 @@
 //! tells it the call was malformed, and swapping the two sends it down the
 //! wrong recovery path.
 use super::*;
+use crate::cluster_handlers::{do_cluster_graph, run_cluster_graph};
 use crate::indexer;
 use std::fs;
 
@@ -51,7 +52,7 @@ fn build_fixture(tag: &str) -> (crate::test_support::TestTempDir, std::path::Pat
     indexer::index_codebase(&src, &graph_dir).expect("index");
     let store = graph_store::GraphStore::open_or_create(&graph_dir).unwrap();
     resolver::resolve_graph(&store).expect("resolve");
-    clustering::cluster_graph(&store, 1.0).expect("cluster");
+    crate::clustering::cluster_graph(&store, 1.0).expect("cluster");
     // Drop the handle so the read-path cache opens its own; the embedded DB is
     // single-writer and tests share a process.
     drop(store);

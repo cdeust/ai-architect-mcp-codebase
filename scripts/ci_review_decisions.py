@@ -2,10 +2,13 @@
 """The decisions of the Claude reviews of a pull request, each a function of named facts and of nothing else (ADR-0065).
 
 The scripts that call them find the facts; nothing here reads anything but the table, asks GitHub or keeps a state.
-Every fact is a boolean, so each decision is a finite table: rattle/pull_review is proved to print it, and
-`decisions/pull_review.tsv` is what it printed (ADR-0064). A function here says what its facts mean; what it answers is
-said by the table alone.
+Every fact is a boolean, so each decision is a finite table: rattle/review_request is proved to print the first three,
+rattle/pull_review the others, and `decisions/` has what they printed (ADR-0064). A function here says what its facts
+mean; what it answers is said by the table alone.
 
+  author        whether a pull request of this author can start a model    (ci_review_runs.py)
+  candidate     whether a review can be asked for a pull request           (ci_review_runs.py)
+  found         whether the head of a request has one to review            (ci_review_runs.py)
   admission     whether a request for a review calls the model             (ci_review_budget.py)
   standing      what the result of an earlier review is to a later one     (ci_review_later.py)
   scope         whether a later review starts from the last one            (ci_review_later.py)
@@ -18,6 +21,7 @@ said by the table alone.
   resumable     whether the next review may start from this one            (ci_review_publish.py)
   loss_carried  whether the next review is told of a result that is lost   (ci_review_publish.py)
   leaves        whether a run leaves an artifact by which it is found      (ci_review_budget.py)
+  attempt       what an attempt of a run is to the reviews after it        (ci_review_budget.py)
 
 Only the standard library.
 """
@@ -29,6 +33,8 @@ from collections.abc import Callable, Iterator
 from itertools import product
 
 from ci_decisions import decide
+
+ADMITTED = "admitted"
 
 REVIEW = "review"
 NO_PULL = "no pull request"
@@ -49,6 +55,8 @@ SHOWN = "shown"
 NAMED = "named"
 CUT = "cut"
 
+NOTHING = "nothing"
+
 APPROVE = "approve"
 BLOCK = "block"
 NONE = "none"
@@ -62,12 +70,49 @@ def _says(name: str, **facts: Fact) -> str:
     return decide("pull_review", name, **facts)
 
 
+def author(*, trusted: bool, its_app: bool, dependabot: bool) -> str:
+    """`admitted` may start a model by opening a pull request, a `stranger` may not. GitHub says each fact, and no text
+    of the pull request does.
+
+    trusted     the owner, a member or a collaborator of the repository
+    its_app     the app that opens the pull request asked for with `@claude`
+    dependabot  the account of Dependabot, which works on what the default branch tells it
+    """
+    return decide("review_request", "author", **locals())
+
+
+def candidate(
+    *, is_open: bool, this_head: bool, from_here: bool, into_default: bool, into_here: bool, admitted: bool
+) -> bool:
+    """Whether a review can be asked for this pull request. One that is no candidate is as if it were not there.
+
+    is_open       it is neither merged nor closed
+    this_head     its head is the commit of the request
+    from_here     its branch is in this repository, and in no fork
+    into_default  it goes to a branch of the name of the default one
+    into_here     that branch is in this repository
+    admitted      its author is `admitted` (`author`)
+    """
+    return decide("review_request", "candidate", **locals()) == "candidate"
+
+
+def found(*, some: bool, several: bool, ready: bool) -> bool:
+    """Whether the head of a request has one pull request to review. With two candidates, the review would not know of
+    which one it speaks. The pull request of a stranger is none, so it can neither get a review nor take one away.
+
+    some     a pull request on this head is a `candidate`
+    several  more than one is
+    ready    one of them is no draft
+    """
+    return decide("review_request", "found", **locals()) == "one"
+
+
 def admission(
     *, pull_found: bool, asked_again: bool, merges_unread: Fact, budget_left: bool, head_reviewed: bool
 ) -> str:
     """`review` calls the model; every other word says why no model is called.
 
-    pull_found     one open pull request of an author the repository trusts has this head
+    pull_found     the head has one pull request to review (`found`)
     asked_again    the pull request has the label that asks for one more review
     merges_unread  it is an update of the dependencies that the resolver merges on its tests alone
     budget_left    fewer reviews were made than the budget allows, the one more of the label included, or nothing
@@ -174,7 +219,7 @@ def verdict(
 
     input_complete  the sessions were given the whole pull request (`complete`)
     results_known   no earlier review lost its result: the Blockers it left open are known
-    all_answered    every part has an answer that satisfies the schema
+    all_answered    the session of every part, the last time it was started, gave an answer that satisfies the schema
     all_approve     every part was approved
     blocker_open    a Blocker was found, or one of an earlier review is not settled
     """
@@ -211,6 +256,17 @@ def leaves(*, looked_for: bool, left_before: bool) -> bool:
                  name the run if it then failed
     """
     return _says("leaves", **locals()) == "yes"
+
+
+def attempt(*, answered_now: bool, every_part: bool) -> str:
+    """What an attempt of a run is to the reviews after it. `review`: it counts in the budget, and its result is read.
+    `in part`: a part has no answer, so it is no review and nothing counts, but what the others found is in its result,
+    which is read. `nothing`: it gave no answer.
+
+    answered_now  the answer of a session that ran in this attempt was heard
+    every_part    the session of every part handed its answer over and ended well, in this attempt or in one before it
+    """
+    return _says("attempt", **locals())
 
 
 def rows(decision: Callable[..., object]) -> Iterator[tuple[dict[str, bool], object]]:

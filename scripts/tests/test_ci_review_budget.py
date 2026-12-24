@@ -51,16 +51,18 @@ def run(run_id, head, branch=BRANCH, title="PR Review", file=FILE, **changes):
     return {**row, **changes}
 
 
-def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="PR Review", at="2026-12-02T00:00:00Z"):
-    steps = [{"name": "Checkout", "conclusion": "success"}, {"name": step, "conclusion": outcome}]
+def session(part=1, count=1, outcome="success", attempt=1, name="Claude review", step="Hand the answer over", at="2026-12-02T00:00:00Z"):
+    steps = [{"name": "PR Review", "conclusion": "success"}, {"name": step, "conclusion": outcome}]
     return {"name": f"{name} ({part} of {count})", "run_attempt": attempt, "started_at": at, "steps": steps}
 
 
 class FakeGitHub:
-    """Each run left an artifact named after pull request 7, but those of `left`, which says what the others left."""
+    """Each run left an artifact named after pull request 7, but those of `left`, which says what the others left.
+    `answers` names those that a run holds of its sessions."""
 
-    def __init__(self, pulls=(), runs=(), jobs=None, left=None):
+    def __init__(self, pulls=(), runs=(), jobs=None, left=None, answers=None):
         self.pulls, self.runs, self.jobs, self.asked = list(pulls), {row["id"]: row for row in runs}, jobs or {}, []
+        self.answers = answers or {}
         self.left = {**{row["id"]: f"{Path(row['path']).stem}-of-7" for row in runs}, **(left or {})}
 
     def artifacts(self, name):
@@ -76,6 +78,9 @@ class FakeGitHub:
             assert parse_qs(url.query)["filter"] == ["all"], "a review paid in an earlier attempt is paid"
             jobs = self.jobs.get(int(url.path.split("/")[-2]), [session()])
             return {"jobs": [{"name": "Claude review budget", "run_attempt": 1, "steps": []}, *jobs]}
+        if url.path.endswith("/artifacts") and "/actions/runs/" in url.path:
+            assert "--paginate" in args and parse_qs(url.query)["per_page"] == ["100"]
+            return {"artifacts": [{"name": name} for name in self.answers.get(int(url.path.split("/")[-2]), ())]}
         if url.path.endswith("/actions/artifacts"):
             assert "--paginate" in args and parse_qs(url.query)["per_page"] == ["100"]
             return self.artifacts(*parse_qs(url.query)["name"])
@@ -130,20 +135,34 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual((out["skip"], out["round"]), ("false", 1))
 
     def test_a_review_counts_when_every_part_ran_the_model_in_some_attempt(self):
+        """One in which a part gave no answer spends no round, and what the others found is read all the same."""
         jobs = {
-            1: [session(1, 2), session(2, 2, "failure"), session(2, 2, attempt=2)],  # its second part was run again
+            # Its second part was run again.
+            1: [
+                *(session(1, 2, attempt=attempt) for attempt in (1, 2)), session(2, 2, "failure"),
+                session(2, 2, attempt=2, at="2026-12-02T01:00:00Z"),
+            ],
             2: [session(1, 2), session(2, 2, "failure")],
             3: [session(1, 1, "skipped")],
             4: [],  # past the cap: no session
         }
         runs = [run(1, "1" * 40), run(2, "2" * 40), run(3, "3" * 40), run(4, "4" * 40)]
         out = self.budget(FakeGitHub([pull()], runs, jobs))
-        self.assertEqual((out["round"], [one["run"] for one in json.loads(out["reviews"])]), (2, [1]))
+        self.assertEqual((out["round"], out["why"]), (2, "review"))
+        read = [(one["run"], one["attempt"]) for one in json.loads(out["reviews"])]
+        self.assertEqual(read, [(1, 1), (1, 2), (2, 1)])
 
-    def reviews(self, jobs, runs=1, **this):
+    def test_a_head_with_a_part_that_nobody_answered_for_is_not_reviewed(self):
+        github = FakeGitHub([pull()], [run(1, HEAD)], {1: [session(1, 2), session(2, 2, "failure")]})
+        out = self.budget(github)
+        self.assertEqual((out["skip"], out["round"]), ("false", 1))
+        self.assertEqual(json.loads(out["reviews"]), [{"head": HEAD, "run": 1, "attempt": 1}])
+
+    def reviews(self, jobs, runs=1, answers=(), **this):
         """The run and the attempt of each review handed over, for runs that each did these jobs."""
-        rows = [run(number, OLD, run_attempt=3) for number in range(1, runs + 1)]
-        out = self.budget(FakeGitHub([pull()], rows, dict.fromkeys(range(1, runs + 1), jobs)), **this)
+        rows, numbers = [run(number, OLD, run_attempt=3) for number in range(1, runs + 1)], range(1, runs + 1)
+        github = FakeGitHub([pull()], rows, dict.fromkeys(numbers, jobs), answers=dict.fromkeys(numbers, answers))
+        out = self.budget(github, **this)
         return out["round"], sorted((one["run"], one["attempt"]) for one in json.loads(out["reviews"]))
 
     def test_each_attempt_that_made_a_review_is_handed_over_and_its_run_counts_once(self):
@@ -155,15 +174,40 @@ class BudgetTests(unittest.TestCase):
             ("only the publisher was run again", [*first, *kept], [1]),
             ("all was run again, and no session was asked", [*first, session(outcome="skipped", attempt=2, at=at[3])], [1]),
             ("a session was run again, and failed", [*first, kept[0], session(2, 2, "failure", attempt=2, at=at[3])], [1]),
-            ("it failed, then answered", [first[0], session(2, 2, "failure", at=at[1]), kept[0], session(2, 2, attempt=2, at=at[3])], [2]),
+            ("it failed, then answered", [first[0], session(2, 2, "failure", at=at[1]), kept[0], session(2, 2, attempt=2, at=at[3])], [1, 2]),
             # The second time, what was left to read had another size.
             ("in other parts", [*first, session(1, 1, attempt=2, at=at[3])], [1, 2]),
-            ("in other parts, one without an answer", [*first, session(1, 3, attempt=2, at=at[3]), session(2, 3, "failure", attempt=2, at=at[3])], [1]),
+            ("in other parts, one without an answer", [*first, session(1, 3, attempt=2, at=at[3]), session(2, 3, "failure", attempt=2, at=at[3])], [1, 2]),
+            ("no session of it answered", [*first, session(1, 1, "failure", attempt=2, at=at[3])], [1]),
             ("three times", [*first, session(1, 1, attempt=3, at=at[5]), session(1, 1, attempt=2, at=at[4])], [1, 2, 3]),
         ):
             with self.subTest(name):
                 self.assertEqual(self.reviews(jobs), (2, [(1, attempt) for attempt in attempts]))
         self.assertEqual(self.reviews([*first, session(1, 1, attempt=2, at=at[3])], runs=2), (3, [(1, 1), (1, 2), (2, 1), (2, 2)]))
+
+    def test_a_session_that_is_cut_once_its_answer_is_there_was_heard(self):
+        """The last job takes the answers by their names, whatever became of the job that left them: a Blocker of such a
+        session was published, so the next review has to be given it. The session failed, so its attempt is no review."""
+        at = [f"2026-12-02T0{hour}:00:00Z" for hour in range(4)]
+        cut, other = session(1, 2, "failure", at=at[0]), session(2, 2, "failure", at=at[1])
+        name = "claude-review-answer-5001-{}-{}".format
+        self.assertEqual(self.reviews([cut, other], answers=[name(1, 1)]), (1, [(1, 1)]))
+        # The other part is run again and answers. The first one is listed again as it was, and still failed.
+        again = [session(1, 2, "failure", attempt=2, at=at[0]), session(2, 2, attempt=2, at=at[3])]
+        self.assertEqual(self.reviews([cut, other, *again], answers=[name(1, 1), name(2, 2)]), (1, [(1, 1), (1, 2)]))
+        for left in (
+            [], [name(3, 1)], [name(1, 2)], ["claude-review-answer-5001-earlier"], ["claude-review-input-5001-1-1"],
+            [name(1, 1) + "-1"], ["claude-security-review-answer-5001-1-1"], ["x" + name(1, 1)],
+        ):
+            with self.subTest(left=left):
+                self.assertEqual(self.reviews([cut, other], answers=left), (1, []))
+
+    def test_the_answers_are_asked_for_only_when_a_session_did_not_end_well(self):
+        for outcome, asked in (("success", False), ("failure", True)):
+            github = FakeGitHub([pull()], [run(1, OLD)], {1: [session(outcome=outcome)]})
+            self.budget(github)
+            with self.subTest(outcome):
+                self.assertEqual("actions/runs/1/artifacts" in github.asked, asked)
 
     def test_an_attempt_is_handed_what_those_before_it_found_and_not_itself(self):
         jobs = [session(attempt=number, at=f"2026-12-02T0{number}:00:00Z") for number in (1, 2, 3)]
@@ -191,7 +235,7 @@ class BudgetTests(unittest.TestCase):
         file = "claude-security-review.yml"
         self.assertEqual(self.budget(FakeGitHub([pull()]), file)["skip"], "false")
         done = run(1, OLD, title="Claude security review", file=file)
-        jobs = {1: [session(name="Claude security review", step="Security review")]}
+        jobs = {1: [session(name="Claude security review", step="Hand the answer over")]}
         out = self.budget(FakeGitHub([pull(labels=[{"name": "claude-rereview"}])], [done], jobs), file)
         self.assertEqual((out["skip"], out["cap"]), ("true", 1))
 
@@ -274,12 +318,42 @@ class BudgetTests(unittest.TestCase):
         github = FakeGitHub([pull()])
         for given in (None, {"id": None}, {"id": "1"}):
             github.artifacts = lambda name, given=given: {"artifacts": [{"id": 5001, "workflow_run": given}]}
-            with self.subTest(given=given), self.assertRaises(self.ns.runs_module.RunsError):
+            with self.subTest(given=given), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
                 self.budget(github)
         github = FakeGitHub([pull()], [run(1, OLD)])
         github.runs[1] = run(2, OLD)
-        with self.assertRaises(self.ns.runs_module.RunsError):
+        with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
             self.budget(github)
+
+    def test_a_call_goes_through_gh_api(self):
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout="{}\n")) as called:
+            self.assertEqual(runs.gh_api(["repos/o/r"]), "{}\n")
+        asked = mock.call(["gh", "api", "repos/o/r"], capture_output=True, text=True, check=True, timeout=60)
+        self.assertEqual(called.call_args, asked)
+
+    def test_an_answer_of_another_shape_is_a_protocol_error(self):
+        with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+            runs.rows('{}\n[]\n')
+        self.assertEqual(runs.rows('{"a": 1}\n\n{}\n'), [{"a": 1}, {}])
+        for change in ({"number": "7"}, {"labels": None}, {"branch": None}):
+            row = {"state": "open", "draft": False, "head": HEAD, "branch": BRANCH, "repo": "o/r", "base": "main",
+                   "base_repo": "o/r", "author": "someone", "association": "OWNER", "labels": [], "number": 7, **change}
+            with self.subTest(change), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+                runs.pull_of(lambda args, row=row: json.dumps(row), "o/r", HEAD)
+        good = {"name": "Claude review (1 of 1)", "run_attempt": 1, "started_at": "2026-12-02T00:00:00Z", "answered": True}
+        for change in ({"run_attempt": None}, {"answered": None}, {"started_at": None}):
+            answer = json.dumps({**good, **change})
+            with self.subTest(change), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+                runs.sessions(lambda args, answer=answer: answer, "o/r", FILE, {"id": 1})
+        waits = json.dumps({**good, "answered": False, "started_at": None})
+        unheard = {1: [{**json.loads(waits), "heard": False}]}
+        self.assertEqual(runs.sessions(lambda args: waits, "o/r", FILE, {"id": 1}), unheard)
+        # Its answer is there, and GitHub does not say when it started.
+        left = json.dumps({"name": "claude-review-answer-5001-1-1"})
+        with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+            runs.sessions(lambda args: left if "/artifacts?" in args[0] else waits, "o/r", FILE, {"id": 1})
+        with self.assertRaisesRegex(runs.RunsError, "^protocol$"):
+            runs.handed(lambda _: '{"name": null}', "o/r", FILE, 1)
 
     def test_a_failure_of_the_api_is_not_swallowed(self):
         def broken(args):
@@ -304,6 +378,13 @@ class PullRequestTests(unittest.TestCase):
     def test_one_of_dependabot_is_reviewed_as_every_other(self):
         self.assertEqual(self.found(updates())["number"], 7)
 
+    def test_the_app_that_answers_a_mention_is_reviewed(self):
+        """GitHub calls it a contributor: cdeust/ai-architect-mcp-spec#145, which it opened."""
+        by_app = {"user": {"login": "claude[bot]"}, "author_association": "CONTRIBUTOR"}
+        self.assertEqual(self.found(pull(**by_app))["number"], 7)
+        self.assertIsNone(self.found(pull(**{**by_app, "user": {"login": "claude"}})))
+        self.assertIsNone(self.found(pull(**by_app, draft=True)))
+
     def test_any_other_starts_no_review(self):
         fork = {"sha": HEAD, "ref": BRANCH, "repo": {"full_name": "someone/r"}}
         for change in (
@@ -314,6 +395,7 @@ class PullRequestTests(unittest.TestCase):
             {"user": {"login": "other[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR"},
             {"user": {"login": "dependabot[bot]", "type": "Bot"}, "author_association": "CONTRIBUTOR", "head": fork},
             {"base": {"ref": "release", "repo": {"full_name": "o/r"}}},
+            {"base": {"ref": "main", "repo": {"full_name": "someone/r"}}},
             {"head": {"sha": OLD, "ref": BRANCH, "repo": {"full_name": "o/r"}}},
         ):
             with self.subTest(change=str(change)[:60]):
@@ -323,10 +405,14 @@ class PullRequestTests(unittest.TestCase):
 
     def test_a_stranger_on_the_same_head_takes_no_review_away(self):
         self.assertEqual(self.found(pull(number=8, author_association="NONE"), pull())["number"], 7)
+        self.assertIsNone(self.found(pull(number=8, author_association="NONE"), pull(draft=True)))
+
+    def test_a_draft_beside_another_pull_request_is_not_the_one(self):
+        self.assertIsNone(self.found(pull(draft=True), pull(number=8)))
 
     def test_a_head_that_is_no_commit_is_a_protocol_error(self):
         for head in ("", "main", HEAD + "\n", None):
-            with self.subTest(head=head), self.assertRaises(runs.RunsError):
+            with self.subTest(head=head), self.assertRaisesRegex(runs.RunsError, "^protocol$"):
                 runs.pull_of(FakeGitHub(), "o/r", head)
 
 

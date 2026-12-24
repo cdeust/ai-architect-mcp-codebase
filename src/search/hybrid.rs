@@ -54,7 +54,8 @@ const MIXED_CORPUS_HEADROOM: usize = 2;
 
 /// The candidate pool each retriever is asked for before any escalation.
 fn base_fetch_limit(options: &SearchOptions) -> usize {
-    options.limit * OVERFETCH_FACTOR * MIXED_CORPUS_HEADROOM
+    let target = options.limit.saturating_mul(OVERFETCH_FACTOR);
+    target.saturating_mul(MIXED_CORPUS_HEADROOM)
 }
 
 /// One retriever hit, reduced to what ranking and filtering need.
@@ -101,7 +102,7 @@ fn retrieve_ranked<F>(fetch: F, options: &SearchOptions) -> Result<Vec<rrf::Rank
 where
     F: Fn(usize) -> Result<Vec<Candidate>, String>,
 {
-    let target = options.limit * OVERFETCH_FACTOR;
+    let target = options.limit.saturating_mul(OVERFETCH_FACTOR);
     let mut fetch_limit = base_fetch_limit(options);
     loop {
         let hits = fetch(fetch_limit)?;
@@ -118,7 +119,7 @@ where
         if kept.len() >= target || exhausted {
             return Ok(as_ranking(kept));
         }
-        fetch_limit *= 2;
+        fetch_limit = fetch_limit.saturating_mul(2);
     }
 }
 
@@ -181,7 +182,7 @@ impl Hybrid {
             )?);
         }
         let lists: Vec<&[rrf::RankedEntry]> = lists.iter().map(Vec::as_slice).collect();
-        Ok(rrf::fuse(&lists, options.limit * 2))
+        Ok(rrf::fuse(&lists, options.limit.saturating_mul(2)))
     }
 
     /// The results of each query, in the order of `queries`.

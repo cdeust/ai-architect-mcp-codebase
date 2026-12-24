@@ -21,8 +21,8 @@ ADR-0063, whose decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are twenty, two of
-   them for ADR-0065 and one for ADR-0063: thirty in all.
+   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are twenty-one, three
+   of them for ADR-0065 and one for ADR-0063: thirty-one in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
@@ -57,6 +57,9 @@ by the script that the table names, and a test fails when one is asked by none.
 | `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
 | `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
 | `together` | read, merges, of_main, keeps_judges, updates_alone, by_mains_judges, by_updated_judges, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_owner`, `hold_other_judges`, `hold_stale` | `ci_merge_result.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, what `ci_judges.py` names of the files that differ, what `action_update` says of the lines that differ there, and what `rattle/surface.json` lists of the three trees |
+| `review_request` `author` | trusted, its_app, dependabot | `admitted`, `stranger` | `ci_review_runs.py` | the author of a pull request, as GitHub names it |
+| `candidate` | is_open, this_head, from_here, into_default, into_here, admitted | `candidate`, `passed over` | `ci_review_runs.py` | the pull requests that GitHub lists for a commit |
+| `found` | some, several, ready | `one`, `none` | `ci_review_runs.py` | — |
 | `pull_review` `admission` | pull_found, asked_again, merges_unread, budget_left, head_reviewed | `review`, `no pull request`, `merges unread`, `budget spent`, `head reviewed` | `ci_review_budget.py` | the open pull requests, their labels and their runs |
 | `standing` | taken_up, readable, loss_told | `taken`, `open`, `lost` | `ci_review_later.py` | the results that the reviews kept |
 | `scope` | result_whole, results_known, pushed_known, pushed_shown, head_moved | `since`, `whole` | `ci_review_later.py` | what git gives between two heads |
@@ -69,6 +72,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `resumable` | input_complete, all_answered, all_explained | `yes`, `no` | `scripts/ci_review_publish.py` | — |
 | `loss_carried` | results_known, loss_said | `yes`, `no` | `scripts/ci_review_publish.py` | — |
 | `leaves` | looked_for, left_before | `yes`, `no` | `ci_review_budget.py` | the artifacts of the attempts before |
+| `attempt` | answered_now, every_part | `review`, `in part`, `nothing` | `ci_review_budget.py` | the sessions of an attempt, and when each started |
 | `review_hold` `passed_over` | budget_skipped, budget_ended_well, input_skipped | `yes`, `no` | `ci_review_gate.py` | the jobs of an attempt |
 | `review_hold` | awaited, running, made, answered, same_base, approves, others_approve | `pass`, `hold_awaited`, `hold_running`, `hold_unmade`, `hold_unanswered`, `hold_moved`, `hold_blocked`, `hold_others` | `ci_review_gate.py` | the runs of the reviews, and the steps that GitHub writes of them |
 | `action_update` `pin` | answered, same_commit | `unknown`, `same`, `different` | `ci_action_pins.py` | the commit that GitHub gives for a tag |
@@ -108,6 +112,10 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   enough, and neither of them waits (ADR-0062, point 16).
   Its run was judged by the files of `main`, and it changes none of them: a change of a judge is the owner's (point 22).
   A later version of an action is no such change, on either side, and it waits for nobody (ADR-0063).
+- **A request for a review (ADR-0065).** A review starts for one pull request alone: open, no draft, from a branch of this
+  repository to its default one, by a person the repository trusts, by its app or by Dependabot. No other author starts one.
+  The pull requests of the others, whatever their number and wherever they stand in the list, change nothing of the answer:
+  they neither get a review nor take one away.
 - **A review (ADR-0065).** An approval is of the whole pull request: every part was answered and approved, none has a
   Blocker, whatever their number, and the input was whole. A file is recorded as shown only when a review was given its
   whole change with its lines. A result that can be read stays open until a review that was given it takes it up, and one
@@ -145,7 +153,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 | `absent_element` | names_element, declared, in_first_release, readable_without | `older_graph`, `error` | `graph_store/held.rs` | the words of the engine, the tables of this release and `first_release.tsv` |
 | `paging` `entry` | is_first, fits | `placed`, `later` | `response_budget.rs` | the size of an entry |
 | `end` | some_left, engine_stopped | `more`, `last` | `response_budget.rs`, `query_handlers.rs` | the rows of the engine |
-| `source` | begins, some_kept, of_this_graph | `prepare`, `kept`, `missing`, `other_graph` | `prd_input/page.rs` | the artifact of the first page |
+| `source` | begins, some_kept, of_this_request | `prepare`, `kept`, `missing`, `other_request` | `prd_input/page.rs`, `cluster_handlers.rs` | the artifact of the first page, the clusters of the graph |
 | `prd_reference` `word` | verbatim, explicit, is_long_enough, is_empty, is_a_path, is_a_name | `skipped`, `plain`, `path`, `name`, `not_a_name` | `prd_input/references.rs` | the spelling of a name |
 | `path` | is_a_file, has_a_slash, one_file_has_the_name, several_files_have_the_name, is_a_directory | `file`, `named_file`, `directory`, `several_files`, `no_path` | `prd_input/paths.rs` | the files of the graph |
 | `scope` | is_a_file, is_a_directory, is_an_ending | `in_file`, `below`, `in_nothing`, `unbound` | `prd_input/paths.rs` | — |
@@ -242,9 +250,9 @@ Putting a rule in a table asks for every combination. These had been left out, o
 
 Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
 
-**The proof.** `bazel build //...` proved the thirty programs, each table is what its program prints, byte for
-byte, and the checker refused the five weakened sets at each of the 100 places that they name. The theorem of each new
-program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
+**The proof.** `bazel build //...` proved the thirty-one programs, each table is what its program prints, byte for
+byte, and the checker refused the five weakened sets at each of the 103 places that they name (`review_request` is of
+24 December). The theorem of each new program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
 about 4 min of the four of a runner. A weakened set of all the programs took 3 to 5 min.
 
 `scripts/ci_rattle.sh` did not run here with nothing kept: it proves Rattle's own libraries again, 29 min of the 32 that

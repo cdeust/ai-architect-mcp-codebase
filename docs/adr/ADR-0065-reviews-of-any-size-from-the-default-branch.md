@@ -38,7 +38,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    `.gitattributes` of the pull request, so none can hide a file. It compares the files of
    the diff with GitHub's list. A file git takes for binary is shown as text. An image or a
    font is named instead, unless its mode makes it a program or a link. A file that can be
-   neither shown nor recognised blocks the review.
+   neither shown nor recognised blocks the review. A terminal control character that the pull
+   request leaves in a file, a name or its description refuses it. One that it takes out is
+   written by its number, `<U+001B>`: its author can do nothing more about it.
 3. **The diff is divided, and one session answers for each part.** The sessions run side by
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part. The Read tool gives a session nothing of
@@ -49,8 +51,15 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    They return JSON, which `scripts/ci_review_answer.py` hands over as a file. A session that ends
    without an answer hands an empty file over.
 5. **A job without a model publishes.** It sums the answers, posts as many comments as
-   needed, and ends with the step `Verdict approve` or `Verdict block`. The programs of the reviews
-   are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
+   needed, and ends with the step `Verdict approve` or `Verdict block`. It runs whatever became of
+   the jobs before it. When a session failed, got no machine or was cancelled, there is no verdict:
+   the comment names the parts without an answer and the Blockers of the others, and the next review
+   is given those. When the input could not be written, the comment says that no session read
+   anything this time, and that the run of a newer commit judges that one. The security review
+   says too when a session of it failed: the findings of the others are not the whole.
+   GitHub tells this job how the others ended the last time they were started. A session
+   that is started again and fails hands nothing over, and its approval of the attempt before does
+   not count. The programs of the reviews are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
    no new file answers for a module that they load (ADR-0062, point 22).
 6. **The resolver reads that step, and no comment.** It takes only a run of the default branch's
    file whose title names the branch and the head of the pull request. The last review of a head
@@ -106,10 +115,16 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 13. **A result names the reviews it answers for, and no order of time stands in for that.** A
    run can be started again at any time, whole or one session of it. It then answers last, and
    still for the input it had. So a review is one attempt of one run, and each attempt keeps its
-   own result. An attempt whose input was refused asked no session, so it keeps none: its result
-   would be taken for the one of the attempt before. A result names the reviews its input came
-   from (`taken`), and those it said to be lost (`told`). The next review is given the Blockers
-   of every result that no other one names, and its own result names them all. A Blocker leaves
+   own result. An attempt has answered when the answer of a session of it is among the artifacts of
+   the run, where the last job takes it. What a model found and no other job received was said to
+   nobody, so nothing is lost with it. A session can be cut once its answer is there: it failed, so
+   there is no verdict, and what it found was published and is given to the next review. A result names the attempts whose answers it holds (`attempts`): its own, and each one
+   before it that answered the same input. The result of a review is the last one that names its
+   attempt. So the last job, started again alone or with one session, gives a lost result back, and
+   an attempt that had another input speaks for no other. A result also names the reviews its input
+   came from (`taken`), and those that its comment said to be lost (`told`). Each result of a
+   review keeps its own account of that: a comment that was posted stays posted, whatever the
+   attempt after it could say. The next review is given the Blockers of every result that no other one names, and its own result names them all. A Blocker leaves
    the list only when a session that was given it says why it is settled. The resolver asks the
    same of the merge: a review that ended after the last budget had listed the others is known
    to no review, so it must approve too. When such a review read an older head, its end wakes
@@ -125,20 +140,34 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    request of the head, which GitHub files under that head, and waits until a run has left its
    name. So a review that waits for a machine, that got none, or that failed at once holds the
    merge, and no older approval stands in for it. A name says where to look, and no more: any run
-   can leave one, so the title, the event, the branch and the file still say what is a review. An
+   can leave one, so the title, the event, the branch and the file still say what is a review, and
+   whether the last request has its own. An
    attempt never takes the place of an artifact that one before it left: GitHub deletes the first
    before it writes the second.
+15. **Every review that is asked for has its run.** One runs at a time for a branch, and the others
+   wait, up to 100 (`queue: max`). GitHub would otherwise keep the last one that came alone. That
+   one can be of an older head, whose request ended later, and the newer head would then have no
+   review. A run whose head the branch has left asks no model.
+16. **Who opens a pull request says whether a model can start for it**, and a proved table says who
+   (`author`, `candidate` and `found` below): the owner, a member, a collaborator, the app of the
+   repository and Dependabot. `claude[bot]` opens one when the owner asks for it with `@claude`.
+   GitHub calls it a contributor, as it calls any stranger whose commit was merged. So it is known
+   by its name, which no person's account can take. Dependabot is known by its name and the type of
+   its account. The pull request of anybody else on the same commit is as if it were not there.
 
 ### Decisions, each a function of named facts
 
-The facts are booleans, so each decision is a finite table. Three programs proved with Rattle
-print them (ADR-0064): `rattle/pull_review` all but the last five, which the scripts read
-through `scripts/ci_review_decisions.py`, `rattle/review_hold` the two that hold the merge and
-`rattle/action_update` the last three, about the pins (ADR-0063), which the resolver reads. No
+The facts are booleans, so each decision is a finite table. Four programs proved with Rattle
+print them (ADR-0064): `rattle/review_request` the first three and `rattle/pull_review` those that
+follow, but for the last five. The scripts read both through `scripts/ci_review_decisions.py`.
+`rattle/review_hold` prints the two that hold the merge and `rattle/action_update` the last three, about the pins (ADR-0063), which the resolver reads. No
 script holds a second rule.
 
 | Decision | Facts | Says |
 | --- | --- | --- |
+| `author` | `trusted`, `its_app`, `dependabot` | `admitted`, or `stranger` |
+| `candidate`, for a pull request | `is_open`, `this_head`, `from_here`, `into_default`, `into_here`, `admitted` | whether a review can be asked for it |
+| `found` | `some`, `several`, `ready` | whether the commit has one pull request to review |
 | `admission` | `pull_found`, `asked_again`, `merges_unread`, `budget_left`, `head_reviewed` | `review`, or why no model is called |
 | `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
 | `reading`, for a file | `before_shown`, `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
@@ -150,6 +179,7 @@ script holds a second rule.
 | `resumable` | `input_complete`, `all_answered`, `all_explained` | whether the next review may start from this one |
 | `loss_carried` | `results_known`, `loss_said` | whether the next review is told which results are lost |
 | `leaves`, for a name | `looked_for`, `left_before` | whether the run leaves an artifact of this name |
+| `attempt`, for an attempt of a run | `answered_now`, `every_part` | `review` (it counts, and is read), `in part` (it is read) or `nothing` |
 | `standing`, for an earlier review | `taken_up`, `readable`, `loss_told` | `taken` (another review answers for it), `open` or `lost` |
 | `passed_over`, for an attempt of a run | `budget_skipped`, `budget_ended_well`, `input_skipped` | whether it made no review on purpose |
 | `review_hold` | `awaited`, `running`, `made`, `answered`, `same_base`, `approves`, `others_approve` | `pass`, or why the merge waits |
@@ -157,8 +187,8 @@ script holds a second rule.
 | `difference`, for a line of a workflow that judges | `pins`, `same_action`, `later`, `of_the_version` | `update` of an action, or `rewrite` |
 | `differences` | `some_rewrite` | whether the lines are updates of actions alone |
 
-What follows from them. The theorems of `proofs/Properties.antt` of the three programs say it for any
-number of parts, files and reviews, where it follows from the decisions alone; the tests named
+What follows from them. The theorems of `proofs/Properties.antt` of the four programs say it for any
+number of pull requests, parts, files and reviews, where it follows from the decisions alone; the tests named
 below say the rest, on real histories:
 
 - An input that is not whole gives `block`, whatever the sessions answer. So does an earlier
@@ -170,11 +200,13 @@ below say the rest, on real histories:
   pushed is given only when it shows its lines, and only on top of a change whose lines were
   shown. An image that becomes a script is read whole, down to the lines nobody touched.
   An image that nothing changed is named again to each review, in one line.
-- A result that is lost blocks until one published review has said so.
+- A result that is lost blocks until one published review has said so. It may be said twice: when the
+  last job of the review that said it is started again after another review took that one up, nobody
+  reads its new result, and the next review says the loss once more. It is never said to nobody.
 - A part that blocks without naming why sends the next review back to the whole. The
   Blocker of another part does not hide it.
 - A part without an answer gives no verdict, and nothing merges. A session started again that ends
-  without one is such a part, whatever its first attempt answered.
+  without one, or that fails, is such a part, whatever its first attempt answered.
   What the other parts found is not lost: the next review reads everything again, and is given
   each Blocker that a valid answer named.
 - A Blocker of an earlier review stays open until the session that was given it says, with
@@ -193,7 +225,8 @@ below say the rest, on real histories:
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
-- A review counts in the budget when every part ran the model, in one attempt or another.
+- A review counts in the budget when every part handed its answer over, in one attempt or another. One that
+  misses a part spends nothing of it, and what its other parts found is given to the next review.
 
 ### Bounds
 
@@ -207,6 +240,7 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 | 256 jobs for a matrix | B | Past it, a part holds twice as much, and again |
 | 65,536 characters for a comment | B | The text goes on in another comment, cut between two lines |
 | 128 KiB for one environment variable | B | An answer goes by a file |
+| 100 runs that wait in one group | B | For one branch. Past it, GitHub refuses the run, and its request then holds the merge (point 14) |
 | 1,000 runs for one search | B | No run is searched among those of the others: each is found by name (point 14) |
 | 512 KiB for a part | C | Divides the work and refuses nothing; the size architect-os measured for one session |
 | 25,000 tokens for one call of Read | B | A line of more than 24 KiB, which can have as many tokens as bytes, is written as several |
@@ -304,6 +338,34 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   last review could not show: its input was not whole, and nothing starts from it.
 - The same review suspected `.gitattributes` of the pull request (`-diff`, `binary`). That
   was already closed: git reads the attributes of the empty tree. A test holds it.
+- Independent reviews of the same files in ai-architect-mcp-spec (its pull request 522) found six
+  more on 24 December 2026, each with a test here that fails without its fix. The job of one part
+  failed, the last job did not run, and the Blocker of another part was in no comment and no result.
+  Any run could leave the name that says that the last request has its review, and so end the wait
+  for it: only a review of the head answers now. No review ran for a pull request opened by
+  `claude[bot]`. The run of an older head could take the place of a newer one's among those that
+  wait. The comment said nothing of a session that failed. And a pull request that took a terminal
+  control character out of a file was refused for it, so nothing could ever clean `main`.
+- The last job that runs whatever became of the sessions opened others, found the same day before any
+  merge, by an automated security review, by the model of the histories and by a second reading of the
+  independent reviewer. A session approved, was started again and lost its machine; no file said so,
+  and the approval of the attempt before gave `approve`. The last job is now told how the sessions
+  ended. All the jobs of a run were started again and every session failed; the last job kept an empty
+  result for that attempt, which was read in place of the one before it, and its Blockers were lost.
+  Part 1 named a Blocker, and part 2 and the last job got no machine; started again, together or the
+  last job alone, they gave a result that was not read as that of the first attempt, and the next
+  review blocked for a loss that was none. Inside one run, an order of time still said what a result
+  answers for: it now names the attempts whose answers it holds. The comment named one part without an
+  answer and not the others, and said nothing when the input could not be written. One session was
+  started again, its model ended well and the upload of its answer failed: the budget counted an attempt
+  that answered, the last job named it in its result, and the loss was in no comment. The budget now
+  looks at the step that hands the answer over, not at the one that ran the model. A comment said which
+  earlier review was lost, and the attempt after it said nothing: only the last result was asked, so the
+  next review blocked for the same loss once more. And when the head had moved while the input was
+  written, the comment promised a whole review to who would start the run again, which that run refuses
+  each time. The model had one part and no session that fails, so it could play none of the first four.
+  It has two now, and each session can fail, alone or with the last job. Its account of what was said to
+  be lost was the last comment's alone, as in the code: it now holds every comment that was posted.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 
@@ -320,8 +382,10 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **E** A name in a pull request gives the runner a command | Names are JSON, and no line end is left in what the resolver prints |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
+| **R** A Blocker is lost because another part failed | The last job runs whatever became of the sessions, and keeps what the others found |
+| **S** An older approval passes for a session that failed since | GitHub says how the sessions ended the last time; anything but `success` for all gives no verdict |
 | **I** The diff makes the model leak a credential | No shell, no web, no read outside the checkout; an answer with the shape of a credential is withheld |
-| **D** A pull request uses up the subscription | Only the owner's collaborators and Dependabot start a review, once for a head; three times for a branch, but for one of Dependabot (ADR-0063) |
+| **D** A pull request uses up the subscription | Only the owner's collaborators, the app they ask and Dependabot start a review, once for a head; three times for a branch, but for one of Dependabot (ADR-0063) |
 | **E** A session writes to the repository | No session has a permission that writes; the job that posts has no model |
 
 ## Proofs
@@ -332,9 +396,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   change of mode, a script pushed over an image, an image made a script, 2,000 files left
   to read, 200 reviews without a result, a record that says something else than the
   scripts of today would show, and results that name each other in every way.
-- `test_ci_review_history.py`: every history of three attempts of any runs, 3,515 of them, and
-  60 of fifteen drawn at random, with six ends for a review, a last job run again and an input
-  that is refused. What the next review is given is held to an account kept apart, which reads
+- `test_ci_review_history.py`: every history of three attempts of any runs, 11,090 of them, and
+  60 of fifteen drawn at random, of two parts, with six ends for a review, sessions that fail, a last job run
+  again and an input that is refused. What the next review is given is held to an account kept apart, which reads
   no result, and so is the verdict of each attempt. The history of the last finding is played with the budget, git and the input.
 - `test_ci_review_every_line.py`: 576 files at two reviews, one for each combination of six
   kinds in the pull request (absent, two images, an image that is a program, a script with a
@@ -348,9 +412,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   findings are all posted, each comment within GitHub's limit.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
-- The theorems of `rattle/pull_review`, `rattle/review_hold` and `rattle/action_update`, proved again in the job `proof`. Three
+- The theorems of `rattle/review_request`, `rattle/pull_review`, `rattle/review_hold` and `rattle/action_update`, proved again in the job `proof`. Three
   weakened sets change a rule of each, and Rattle has to refuse them.
-- `test_ci_review_decisions.py`: every row of the twelve tables of the scripts, against the rules
+- `test_ci_review_decisions.py`: every row of the fifteen tables of the scripts, against the rules
   written a second way. `test_ci_review_dictates_merge.py`: every row of `passed_over` and `review_hold`, forged
   runs, 40 runs after an approval, 40 attempts passed over after a block, every history of four
   attempts of a head and of three attempts of two heads, and

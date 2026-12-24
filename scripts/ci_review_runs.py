@@ -29,20 +29,21 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+import ci_review_decisions as decisions
+
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
 
 # The default branch, whose files a `workflow_run` run takes and to which a reviewed pull request goes.
 MAIN = "main"
 EVENT = "workflow_run"
-# What each review writes, by the name of its workflow file: the first words of its title, the job and the step that
-# run the model, how many reviews a pull request may have, how many one of Dependabot, and the label that allows one
-# more. The tests pin the names against the workflows.
+# What each review writes, by the name of its workflow file: the first words of its title, the job that runs the model,
+# how many reviews a pull request may have, how many one of Dependabot, and the label that allows one more. The tests
+# pin the names against the workflows.
 REVIEWS: dict[str, Record] = {
     "claude-review.yml": {
         "title": "PR Review",
         "job": "Claude review",
-        "step": "PR Review",
         # source: owner decision 2026-11-04 after Cortex PR 856: 20 automatic Claude reviews, 22 comments saying
         # "nothing blocks merge", Codex converged in 3 (ADR-1119).
         "cap": 3,
@@ -54,13 +55,15 @@ REVIEWS: dict[str, Record] = {
     "claude-security-review.yml": {
         "title": "Claude security review",
         "job": "Claude security review",
-        "step": "Security review",
         # source: one review per pull request, as the upstream action does (anthropics/claude-code-security-review).
         "cap": 1,
         "dependabot_cap": 1,
         "label": None,
     },
 }
+# The step of that job by which the answer reaches the others. A session that ended before it has told nobody anything,
+# whatever its model had found.
+HANDS_OVER = "Hand the answer over"
 # Who the repository trusts to start a model call by opening a pull request: the relation GitHub computes between the
 # author and the repository, which no text of the pull request writes. Any other value starts no review.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
@@ -69,6 +72,11 @@ TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # (#629, #639). It is known by its account, which GitHub gives and nobody else can have, and which works on what
 # `.github/dependabot.yml` of the default branch says (ADR-0063).
 DEPENDABOT = ("dependabot[bot]", "Bot")
+# The app that opens the pull request asked for with `@claude`, which only who may write here can do
+# (.github/workflows/claude.yml). GitHub gives its author the relation of a stranger whose commit was merged,
+# CONTRIBUTOR (cdeust/ai-architect-mcp-spec#145). No account can take the name: that of a person holds letters, digits and hyphens.
+# source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
+APP = "claude[bot]"
 SHA = re.compile(r"[0-9a-f]{40}")
 # A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
 BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
@@ -161,26 +169,23 @@ def is_dependabot(pull: Record) -> bool:
     return (pull.get("author"), pull.get("kind")) == DEPENDABOT
 
 
-def reviewable(pull: Record, repo: str, head: str) -> bool:
-    """Whether this pull request may start a review: open, into the default branch, its head in this repository (never
-    a fork), by an author the repository trusts or by Dependabot."""
-    return (
-        pull.get("state") == "open"
-        and pull.get("head") == head
-        and pull.get("repo") == repo
-        and pull.get("base") == MAIN
-        and pull.get("base_repo") == repo
-        and (pull.get("association") in TRUSTED or is_dependabot(pull))
+def is_candidate(pull: Record, repo: str, head: str) -> bool:
+    """Whether a review can be asked for this pull request, by what GitHub says of it and of its author."""
+    author = decisions.author(
+        trusted=pull.get("association") in TRUSTED, its_app=pull.get("author") == APP, dependabot=is_dependabot(pull)
+    )
+    return decisions.candidate(
+        is_open=pull.get("state") == "open",
+        this_head=pull.get("head") == head,
+        from_here=pull.get("repo") == repo,
+        into_default=pull.get("base") == MAIN,
+        into_here=pull.get("base_repo") == repo,
+        admitted=author == decisions.ADMITTED,
     )
 
 
 def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The one reviewable pull request whose head is this commit, or None; None too for a draft.
-
-    A pull request of another author on the same head is not counted, so it can neither get a review nor take one from
-    a trusted pull request. None too when two reviewable pull requests share the head: the review would not know which
-    one it speaks of.
-    """
+    """The pull request that a request for a review of this commit is of, or None (`decisions.found`)."""
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
     jq = (
@@ -189,12 +194,11 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         "author: .user.login, kind: .user.type, association: .author_association, labels: [.labels[].name]}"
     )
     text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    pulls = [pull for pull in rows(text) if reviewable(pull, repo, head)]
-    if len(pulls) != 1:
+    pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
+    ready = any(pull.get("draft") is False for pull in pulls)
+    if not decisions.found(some=bool(pulls), several=len(pulls) > 1, ready=ready):
         return None
     pull = pulls[0]
-    if pull.get("draft") is not False:
-        return None
     named = type(pull.get("number")) is int and isinstance(pull.get("branch"), str)
     if not named or not isinstance(pull.get("labels"), list):
         raise RunsError("protocol")
@@ -207,32 +211,44 @@ def of_job(file: str) -> str:
     return f'.name | startswith("{REVIEWS[file]["job"]} (")'
 
 
-def reviews_made(gh: Gh, repo: str, file: str, run: Record) -> list[int]:
-    """The attempts of this run that made a review: the model step of each part of the pull request had ended in
-    success, and one of them, at least, ran in that attempt.
+def handed(gh: Gh, repo: str, file: str, run_id: int) -> set[tuple[str, int]]:
+    """The answers that this run left, each by the number of its part and by its attempt: the artifacts that the job
+    which publishes takes, whatever became of the job that left them."""
+    jq = '.artifacts[] | {name}'
+    text = gh([f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    answer = re.compile(re.escape(file.removesuffix(".yml")) + r"-answer-[0-9]+-([0-9]+)-([0-9]+)")
+    names = [row.get("name") for row in rows(text)]
+    if not all(isinstance(name, str) for name in names):
+        raise RunsError("protocol")
+    return {(one[1], int(one[2])) for one in map(answer.fullmatch, names) if one}
 
-    `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
-    attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review,
-    and a part without its review leaves the pull request without one. An attempt lists the jobs it did not run again
-    too, with the times of the attempt that did: one whose sessions are all older gives no other answer.
+
+def sessions(gh: Gh, repo: str, file: str, run: Record) -> dict[int, list[Record]]:
+    """The sessions that each attempt of this run lists, one for each part of the pull request: whether it handed its
+    answer over and ended well (`answered`), whether its answer was heard (`heard`), and when it started. A job can be
+    cut once its answer is there: the session failed, and what it found was published all the same.
+
+    `filter=all` gives the jobs of every attempt: an answer given in a first attempt is given, whatever a later attempt
+    of the same run did. An attempt lists the jobs it did not run again too, with the times of the attempt that did.
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run; run 51194495549 of
     cdeust/architect-os, whose three attempts list twenty jobs each.
     """
-    success = f'any(.steps[]?; .name == "{REVIEWS[file]["step"]}" and .conclusion == "success")'
-    jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, ran: {success}}}"
+    success = f'any(.steps[]?; .name == "{HANDS_OVER}" and .conclusion == "success")'
+    jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, answered: {success}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    jobs = rows(text)
-    if any(type(job.get("run_attempt")) is not int or type(job.get("ran")) is not bool for job in jobs):
-        raise RunsError("protocol")
-    if any(job["ran"] and not isinstance(job.get("started_at"), str) for job in jobs):
-        raise RunsError("protocol")
-    made, last = [], ""
-    for attempt in sorted({job["run_attempt"] for job in jobs}):
-        listed = [job for job in jobs if job["run_attempt"] == attempt]
-        if all(job["ran"] for job in listed) and max(job["started_at"] for job in listed) > last:
-            last = max(job["started_at"] for job in listed)
-            made.append(attempt)
-    return made
+    listed: dict[int, list[Record]] = {}
+    for job in rows(text):
+        if type(job.get("run_attempt")) is not int or type(job.get("answered")) is not bool:
+            raise RunsError("protocol")
+        listed.setdefault(job["run_attempt"], []).append(job)
+    jobs = [job for attempt in listed.values() for job in attempt]
+    left = set() if all(job["answered"] for job in jobs) else handed(gh, repo, file, run["id"])
+    for job in jobs:
+        part = job["name"].partition("(")[2].partition(" ")[0]
+        job["heard"] = job["answered"] or (part, job["run_attempt"]) in left
+        if job["heard"] and not isinstance(job.get("started_at"), str):
+            raise RunsError("protocol")
+    return dict(sorted(listed.items()))
 
 
 def output_file(env) -> str:

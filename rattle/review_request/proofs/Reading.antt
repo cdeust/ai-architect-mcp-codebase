@@ -1,0 +1,78 @@
+-- The scripts' reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.review_request.specs use
+    author, author_cells, author_name, author_of, author_section, candidacy_name, candidate,
+    candidate_cells, candidate_of, candidate_section, found, found_cells, found_name, found_of,
+    found_section, table
+from Rattle.review_request.types use
+    Admitted, Author, Candidacy, Candidate, Found, Head, Nothing, One, Opener, PassedOver, Pull,
+    Stranger
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+author_name_fits : (it : Author) → is_in_line (author_name it) ≡ true
+author_name_fits Admitted = refl
+author_name_fits Stranger = refl
+
+candidacy_name_fits : (it : Candidacy) → is_in_line (candidacy_name it) ≡ true
+candidacy_name_fits Candidate = refl
+candidacy_name_fits PassedOver = refl
+
+found_name_fits : (it : Found) → is_in_line (found_name it) ≡ true
+found_name_fits One = refl
+found_name_fits Nothing = refl
+
+author_fits : Fits author_section
+author_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      author_name_fits (author (author_of cells)))
+
+candidate_fits : Fits candidate_section
+candidate_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      candidacy_name_fits (candidate (candidate_of cells)))
+
+found_fits : Fits found_section
+found_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      found_name_fits (found (found_of cells)))
+
+pub reads_author : (it : Opener)
+    → read author_section.name (author_cells it) table
+      ≡ some (author_name (author it))
+reads_author it =
+    reads_back
+      []
+      author_section
+      [ candidate_section, found_section ]
+      (author_cells it)
+      tt
+      author_fits refl
+
+pub reads_candidate : (it : Pull)
+    → read candidate_section.name (candidate_cells it) table
+      ≡ some (candidacy_name (candidate it))
+reads_candidate it =
+    reads_back
+      [ author_section ]
+      candidate_section
+      [ found_section ]
+      (candidate_cells it)
+      ((refl, author_fits), tt)
+      candidate_fits refl
+
+pub reads_found : (it : Head)
+    → read found_section.name (found_cells it) table
+      ≡ some (found_name (found it))
+reads_found it =
+    reads_back
+      [ author_section, candidate_section ]
+      found_section
+      []
+      (found_cells it)
+      ((refl, author_fits), ((refl, candidate_fits), tt))
+      found_fits refl

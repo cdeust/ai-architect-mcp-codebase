@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::work_time;
 
 fn loaded(candidates: Vec<Candidate>) -> DiffSymbols {
     DiffSymbols {
@@ -110,9 +111,8 @@ fn many_changed_lines_over_many_symbols_stay_fast() {
         .map(|l| function(&format!("m.rs::T{l}"), l, l))
         .collect();
     let lines: Vec<u64> = (1..=n).collect();
-    let started = std::time::Instant::now();
-    let a = loaded(c).attribute(&hunk(&lines, &[]));
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    let (a, worked) = work_time(|| loaded(c).attribute(&hunk(&lines, &[])));
+    assert!(worked < std::time::Duration::from_secs(10));
     assert!(!a.budget_exceeded);
     assert_eq!(a.unattributed_lines, 0);
     assert!(a.candidates.iter().all(|c| c.overlap == 1));
@@ -147,9 +147,8 @@ fn a_huge_identifier_over_many_lines_is_charged_once() {
     let lines = 500_000u64;
     let c = vec![function(&id, 1, lines)];
     let changed: Vec<u64> = (1..=lines).collect();
-    let started = std::time::Instant::now();
-    let a = loaded(c).attribute(&hunk(&changed, &[]));
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    let (a, worked) = work_time(|| loaded(c).attribute(&hunk(&changed, &[])));
+    assert!(worked < std::time::Duration::from_secs(10));
     assert!(!a.budget_exceeded);
     assert_eq!(a.candidates[0].overlap, lines);
 }
@@ -162,11 +161,11 @@ fn nested_owner_lookup_is_linear() {
     let mut d = loaded(Vec::new());
     d.known_files = HashSet::from(["a.rs".to_string()]);
     d.nested_files = (0..n).map(|k| format!("a.rs::{k}.rs")).collect();
-    let started = std::time::Instant::now();
     let is_owned = |k: &i32| d.owning_file(&format!("a.rs::{k}.rs::f")).is_some();
-    assert_eq!((0..n).filter(is_owned).count(), 0);
+    let (owned, worked) = work_time(|| (0..n).filter(is_owned).count());
+    assert_eq!(owned, 0);
     assert_eq!(d.owning_file("a.rs::wide"), Some("a.rs"));
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(worked < std::time::Duration::from_secs(10));
 }
 
 /// A diff of a thousand files costs one read of each table, not one for each
@@ -202,4 +201,33 @@ fn a_thousand_files_take_as_many_queries_as_one() {
         })
     };
     assert_eq!(count(1_000), count(1));
+}
+
+/// `d:::f` is of `d:` when the graph has that file, and of `d` when it does not.
+#[test]
+fn a_file_whose_name_ends_with_a_colon_is_known_and_keeps_its_symbols() {
+    let owners = |files: &[&str], asked: &[&str]| {
+        let dir = tempfile::tempdir().expect("a directory");
+        let store = GraphStore::open_or_create(&dir.path().join("graph")).expect("a store");
+        store.create_schema().expect("a schema");
+        let text = crate::graph_store::cypher_str;
+        for file in files {
+            let id = text(file);
+            store
+                .execute_query(&format!("CREATE (:File {{id: {id}, path: {id}}})"))
+                .expect("a file");
+        }
+        let row = "{id: 'd:::f', qualified_name: 'd:::f', start_line: 1, end_line: 2}";
+        store
+            .execute_query(&format!("CREATE (:Function {row})"))
+            .expect("a function");
+        let loaded = DiffSymbols::load(&store, asked).expect("read");
+        let known = asked.iter().filter(|it| loaded.known_files.contains(**it));
+        let mut owners: Vec<String> = loaded.by_file.into_keys().collect();
+        owners.sort();
+        (known.count(), owners)
+    };
+    assert_eq!(owners(&["d", "d:"], &["d:"]), (1, vec!["d:".to_string()]));
+    assert_eq!(owners(&["d", "d:"], &["d"]), (1, vec![]));
+    assert_eq!(owners(&["d"], &["d"]), (1, vec!["d".to_string()]));
 }

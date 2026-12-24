@@ -25,6 +25,7 @@ Refused: prd_reference/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
 Refused: review_hold/proofs/Lib.antt
+Refused: review_request/proofs/Lib.antt
 Refused: security_gates/proofs/Lib.antt
 Refused: source_file/proofs/Lib.antt
 Refused: test_shards/proofs/Lib.antt
@@ -185,7 +186,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/paging/src/main.rt
 +++ b/paging/src/main.rt
-@@ -242,3 +242,4 @@ fn main() -> u8
+@@ -243,3 +243,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -193,7 +194,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/prd_claim/src/main.rt
 +++ b/prd_claim/src/main.rt
-@@ -258,3 +258,4 @@ fn main() -> u8
+@@ -255,3 +255,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -217,7 +218,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -412,3 +412,4 @@ fn main() -> u8
+@@ -444,3 +444,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -231,9 +232,17 @@ Refused: verify_verdict/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -247,3 +247,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
-@@ -365,3 +365,4 @@ fn main() -> u8
+@@ -371,3 +371,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

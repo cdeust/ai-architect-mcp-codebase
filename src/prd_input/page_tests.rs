@@ -67,3 +67,36 @@ fn a_text_larger_than_its_share_leaves_room_for_the_entries() {
     assert_eq!(page.prd_context["finding_summary_total_bytes"], 400_000);
     assert_eq!(page.next_offset, None);
 }
+
+/// The title repeats a text of the caller too, and a control character is six bytes long in the answer.
+#[test]
+fn the_texts_of_the_caller_share_one_section_whatever_they_hold() {
+    let mut context = context(10, 1);
+    context["finding_title"] = "\u{1}".repeat(100_000).into();
+    context["finding_summary"] = "\"".repeat(100_000).into();
+    context["relevance_category"] = "feature".into();
+    let page = page(&context, 0).unwrap();
+    let answer = &page.prd_context;
+    assert!(answer.to_string().len() <= MAX_RESPONSE_CHARS);
+    assert_eq!(answer["finding_title_total_bytes"], 100_000);
+    assert_eq!(answer["finding_summary_total_bytes"], 100_000);
+    assert_eq!(answer["relevance_category"], "feature");
+    assert_eq!(answer.get("relevance_category_total_bytes"), None);
+    // Each has the same room in the answer, and uses it whole.
+    let room = |name: &str| answer[name].to_string().len();
+    let (title, summary) = (room("finding_title"), room("finding_summary"));
+    assert!(title.abs_diff(summary) < 6, "{title} {summary}");
+    assert!(title + summary > per_section_chars() - 20);
+}
+
+/// What a text is said to take is what the writer of the answer makes of it.
+#[test]
+fn a_character_takes_what_the_answer_writes_for_it() {
+    for it in (0..=0xff)
+        .filter_map(char::from_u32)
+        .chain(['é', '€', '😀'])
+    {
+        let written = Value::from(it.to_string()).to_string();
+        assert_eq!(written_char(it), written.len() - 2, "{it:?}");
+    }
+}

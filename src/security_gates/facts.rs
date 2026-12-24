@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::clustering::SYMBOL_LABELS;
-use crate::graph_store::{extended_names, first_segment, GraphStore, NODE_FUNCTION, NODE_METHOD};
+use crate::graph_store::{extended_names, segment_in, GraphStore, NODE_FUNCTION, NODE_METHOD};
 
 use super::AUTH_CRITICAL_PATTERNS;
 
@@ -269,10 +269,7 @@ fn unresolved_imports(
     // longest file decides.
     let ids: Vec<String> = store
         .read_by_name(
-            &files
-                .iter()
-                .map(|it| first_segment(it).to_string())
-                .collect(),
+            &files.iter().map(|it| segment_in(it)).collect(),
             "(i:Import) WHERE split_part(i.id, '::', 1) = name \
              AND (i.is_resolved = false OR i.is_resolved IS NULL) RETURN i.id",
         )

@@ -6,7 +6,7 @@ from Rattle.paging.specs use
     end, end_cells, end_name, end_of, end_section, entry, entry_cells, entry_of, entry_section,
     room_name, source, source_cells, source_name, source_of, source_section, table
 from Rattle.paging.types use
-    End, Entry, Kept, Last, Later, Missing, More, OtherGraph, Placed, Prepare, Request, Rest, Room,
+    End, Entry, Kept, Last, Later, Missing, More, OtherRequest, Placed, Prepare, Request, Rest, Room,
     Source
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
@@ -25,7 +25,7 @@ source_name_fits : (it : Source) → is_in_line (source_name it) ≡ true
 source_name_fits Prepare = refl
 source_name_fits Kept = refl
 source_name_fits Missing = refl
-source_name_fits OtherGraph = refl
+source_name_fits OtherRequest = refl
 
 entry_fits : Fits entry_section
 entry_fits =

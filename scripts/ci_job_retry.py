@@ -250,13 +250,14 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str 
 
 
 def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
-    """What was done for each run, and whether it could be: a run GitHub refuses to answer for stops no other one."""
+    """What was done for each run, and whether it could be: a run GitHub refuses to answer for, or answers in a form this
+    program cannot read, stops no other one. It is named, and the sweep fails, so the next one reads it again."""
     since = now - REOPENED
     last = last_sweep(gh, repo) or since
     for run in failed_runs(gh, repo, since, now):
         try:
             done = retry(gh, repo, run, last, now)
-        except (ProtocolError, subprocess.SubprocessError) as error:
+        except Exception as error:  # any: one kind left out would stop every later sweep at the same run
             yield False, f"::error title=Job retry::run {run['id']}: {type(error).__name__}"
         else:
             if done:

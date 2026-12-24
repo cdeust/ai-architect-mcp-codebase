@@ -1,0 +1,104 @@
+-- What the reviews rest on. The build fails if an edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use suc, ℕ, ◌<◌
+from Rattle.review_request.specs use
+    Listed, author, candidate, found, head_of, is_candidate, is_ready
+from Rattle.review_request.types use
+    Admitted, Candidate, Head, Nothing, One, Opener, PassedOver, Pull, Stranger
+from Rattle.row_rules.specs use Somewhere, count, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, over_is_more, under_is_no_more
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+-- Each of the three that the repository knows is admitted,
+pub trusted_is_admitted : (it : Opener) → it.trusted ≡ true → author it ≡ Admitted
+trusted_is_admitted it is = grind_qf
+
+pub its_app_is_admitted : (it : Opener) → it.its_app ≡ true → author it ≡ Admitted
+its_app_is_admitted it is = grind_qf
+
+pub dependabot_is_admitted : (it : Opener) → it.dependabot ≡ true → author it ≡ Admitted
+dependabot_is_admitted it is = grind_qf
+
+-- and nobody else is: a person without a role here, or another bot.
+pub anybody_else_is_a_stranger : (it : Opener)
+    → it.trusted ≡ false
+    → it.its_app ≡ false
+    → it.dependabot ≡ false
+    → author it ≡ Stranger
+anybody_else_is_a_stranger it trusted app dependabot = grind_qf
+
+-- A candidate satisfies every condition, and what does is one.
+pub candidate_is_all : (it : Pull)
+    → candidate it ≡ Candidate
+    → (it.is_open ≡ true) × (it.this_head ≡ true) × (it.from_here ≡ true) × (it.into_default ≡ true)
+      × (it.into_here ≡ true) × (it.admitted ≡ true)
+candidate_is_all it is = grind_qf
+
+pub all_is_candidate : (it : Pull)
+    → it.is_open ≡ true
+    → it.this_head ≡ true
+    → it.from_here ≡ true
+    → it.into_default ≡ true
+    → it.into_here ≡ true
+    → it.admitted ≡ true
+    → candidate it ≡ Candidate
+all_is_candidate it a b c d e f = grind_qf
+
+-- What is found is of a pull request that is there: one is a candidate and no draft, and no other one is a candidate.
+pub one_is_alone_and_ready : (pulls : List Listed)
+    → found (head_of pulls) ≡ One
+    → Somewhere is_ready pulls × (0 < count (each is_candidate pulls))
+      × (1 < count (each is_candidate pulls) → ⊥)
+one_is_alone_and_ready pulls is =
+    let facts : (is_over 0 (each is_candidate pulls) ≡ true)
+        × (is_over 1 (each is_candidate pulls) ≡ false) × (is_over 0 (each is_ready pulls) ≡ true) =
+      grind_qf in
+    (found_somewhere is_ready pulls facts.2,
+     over_is_more 0 (each is_candidate pulls) facts.0,
+     under_is_no_more 1 (each is_candidate pulls) facts.1)
+
+-- A row that does not count changes no count, wherever it is.
+uncounted : {A : Type 0} (rule : A → Bool) (before : List A) (row : A) (after : List A)
+    → rule row ≡ false
+    → count (each rule (before ++ row ∷ after)) ≡ count (each rule (before ++ after))
+uncounted rule [] row after is = ap (λ counts. count (counts ∷ each rule after)) is
+uncounted rule (first ∷ later) row after is =
+    ap (λ others. cond (rule first) (suc others) others) (uncounted rule later row after is)
+
+over_without : {A : Type 0}
+      (rule : A → Bool) (limit : ℕ) (before : List A) (row : A) (after : List A)
+    → rule row ≡ false
+    → is_over limit (each rule (before ++ row ∷ after)) ≡ is_over limit (each rule (before ++ after))
+over_without rule limit before row after is =
+    ap (λ counted. ltb limit counted) (uncounted rule before row after is)
+
+no_candidate_is_ready : (it : Listed) → is_candidate it ≡ false → is_ready it ≡ false
+no_candidate_is_ready it is = grind_qf
+
+no_stranger_is_candidate : (it : Listed) → it.facts.admitted ≡ false → is_candidate it ≡ false
+no_stranger_is_candidate it is = grind_qf
+
+abbrev head : (some several ready : Bool) → Head
+head some several ready = record { some = some; several = several; ready = ready }
+
+-- So the pull request of a stranger on the same commit gets no review, and takes none from another one: whatever the
+-- others are and wherever it stands among them, what is found is what is found without it.
+pub a_stranger_changes_nothing : (before : List Listed) (it : Listed) (after : List Listed)
+    → it.facts.admitted ≡ false
+    → found (head_of (before ++ it ∷ after)) ≡ found (head_of (before ++ after))
+a_stranger_changes_nothing before it after stranger =
+    let passed : is_candidate it ≡ false = no_stranger_is_candidate it stranger in
+    let unready : is_ready it ≡ false = no_candidate_is_ready it passed in
+    ap (λ some. found (head some
+          (is_over 1 (each is_candidate (before ++ it ∷ after)))
+          (is_over 0 (each is_ready (before ++ it ∷ after)))))
+      (over_without is_candidate 0 before it after passed)
+    ∙ ap (λ several. found (head (is_over 0 (each is_candidate (before ++ after))) several
+          (is_over 0 (each is_ready (before ++ it ∷ after)))))
+      (over_without is_candidate 1 before it after passed)
+    ∙ ap (λ ready. found (head (is_over 0 (each is_candidate (before ++ after)))
+          (is_over 1 (each is_candidate (before ++ after))) ready))
+      (over_without is_ready 0 before it after unready)

@@ -3,13 +3,13 @@
 use decision_table::Decision;
 
 use super::{
-    Answer, Answers, Bytes, Change, Earlier, Ended, Given, Last, Naming, Request, Showing, Telling,
-    admission, complete, display, explained, leaves, loss_carried, reading, resumable, scope, seen,
-    standing, verdict,
+    Answer, Answers, Attempt, Bytes, Change, Earlier, Ended, Given, Last, Naming, Request, Showing,
+    Telling, admission, attempt, complete, display, explained, leaves, loss_carried, reading,
+    resumable, scope, seen, standing, verdict,
 };
 use super::words::{
     account_name, admission_name, display_name, input_name, loss_name, memory_name, reading_name,
-    resumption_name, scope_name, standing_name, trace_name, verdict_name,
+    resumption_name, scope_name, standing_name, trace_name, verdict_name, weight_name,
 };
 
 pub struct AdmissionTable;
@@ -409,6 +409,38 @@ impl Decision for LeavesTable {
         trace_name(leaves(Naming {
             looked_for: cells[0],
             left_before: cells[1],
+        }))
+    }
+}
+
+pub struct AttemptTable;
+
+impl Decision for AttemptTable {
+    ghost name = { specs.attempt_section.name };
+    ghost title = { specs.attempt_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.attempt_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "attempt\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered_now\tevery_part\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(attempt(Attempt {
+            answered_now: cells[0],
+            every_part: cells[1],
         }))
     }
 }

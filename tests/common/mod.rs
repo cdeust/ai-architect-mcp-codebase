@@ -15,6 +15,9 @@ mod needs;
 pub use needs::needs;
 #[cfg(unix)]
 pub use needs::without_roots_access;
+#[path = "../../src/test_support/work_time.rs"]
+mod work_time;
+pub use work_time::work_time;
 
 use std::ops::Deref;
 use std::path::Path;

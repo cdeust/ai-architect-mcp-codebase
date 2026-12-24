@@ -4,7 +4,9 @@
 //! of zstd can expand to a document that fills the memory. A size of its own would be a guess: too small, it refuses
 //! the manifest of a large repository. Something says what it can hold, though: the graph it accompanies. Every
 //! walked file has a `File` node, a skipped one too, so a name that the graph does not hold contradicts it. Each
-//! name is checked as it is read, and what this process keeps is bounded by the graph (ADR-0061).
+//! name is checked as it is read, so the number of entries is bounded by the graph (ADR-0061). The texts inside an
+//! entry are not: the bytes that the unpacking of an artifact lets through bound them (`artifact`, 64 MiB unless
+//! `AP_ARTIFACT_MAX_BYTES` says more).
 //!
 //! A manifest that this server wrote is read by [`manifest::load`], whatever its size. [`adopt`] is the only way from
 //! one to the other.

@@ -1,0 +1,133 @@
+-- Which pull request a request for a Claude review is of.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.review_request.types use
+    Admitted, Author, Candidacy, Candidate, Found, Head, Nothing, One, Opener, PassedOver, Pull,
+    Stranger
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub author : Opener → Author
+author it = cond it.trusted Admitted (cond it.its_app Admitted (cond it.dependabot Admitted Stranger))
+
+abbrev pub candidate : Pull → Candidacy
+candidate it =
+    cond it.is_open
+      (cond it.this_head
+        (cond it.from_here
+          (cond it.into_default (cond it.into_here (cond it.admitted Candidate PassedOver) PassedOver) PassedOver)
+          PassedOver)
+        PassedOver)
+      PassedOver
+
+-- With two candidates, a review would not know of which one it speaks.
+abbrev pub found : Head → Found
+found it = cond it.some (cond it.several Nothing (cond it.ready One Nothing)) Nothing
+
+-- A pull request as GitHub lists it: what makes it a candidate, and whether it is a draft.
+pub record Listed : Type 0 where
+  pub facts : Pull
+  pub ready : Bool
+
+abbrev pub is_candidate : Listed → Bool
+is_candidate it = elim (candidate it.facts) [ Candidate ↦ true | PassedOver ↦ false ]
+
+abbrev pub is_ready : Listed → Bool
+is_ready it = cond (is_candidate it) it.ready false
+
+abbrev pub head_of : (pulls : List Listed) → Head
+head_of pulls = record {
+  some = is_over 0 (each is_candidate pulls);
+  several = is_over 1 (each is_candidate pulls);
+  ready = is_over 0 (each is_ready pulls);
+}
+
+-- ---- The table
+
+abbrev pub author_name : Author → List ℕ
+author_name Admitted = ascii "admitted"
+author_name Stranger = ascii "stranger"
+
+abbrev pub candidacy_name : Candidacy → List ℕ
+candidacy_name Candidate = ascii "candidate"
+candidacy_name PassedOver = ascii "passed over"
+
+abbrev pub found_name : Found → List ℕ
+found_name One = ascii "one"
+found_name Nothing = ascii "none"
+
+abbrev pub author_cells : Opener → List Bool
+author_cells it = [ it.trusted, it.its_app, it.dependabot ]
+
+abbrev pub author_of : (cells : List Bool) → Opener
+author_of cells = record {
+  trusted = get_or cells 0 false;
+  its_app = get_or cells 1 false;
+  dependabot = get_or cells 2 false;
+}
+
+abbrev pub author_answer : (cells : List Bool) → List ℕ
+author_answer cells = author_name (author (author_of cells))
+
+abbrev pub author_section : Section
+author_section = record {
+  name = ascii "author\t";
+  title = ascii "trusted\tits_app\tdependabot\tanswer";
+  columns = 3;
+  answer = author_answer;
+}
+
+abbrev pub candidate_cells : Pull → List Bool
+candidate_cells it =
+    [ it.is_open, it.this_head, it.from_here, it.into_default, it.into_here, it.admitted ]
+
+abbrev pub candidate_of : (cells : List Bool) → Pull
+candidate_of cells = record {
+  is_open = get_or cells 0 false;
+  this_head = get_or cells 1 false;
+  from_here = get_or cells 2 false;
+  into_default = get_or cells 3 false;
+  into_here = get_or cells 4 false;
+  admitted = get_or cells 5 false;
+}
+
+abbrev pub candidate_answer : (cells : List Bool) → List ℕ
+candidate_answer cells = candidacy_name (candidate (candidate_of cells))
+
+abbrev pub candidate_section : Section
+candidate_section = record {
+  name = ascii "candidate\t";
+  title = ascii "is_open\tthis_head\tfrom_here\tinto_default\tinto_here\tadmitted\tanswer";
+  columns = 6;
+  answer = candidate_answer;
+}
+
+abbrev pub found_cells : Head → List Bool
+found_cells it = [ it.some, it.several, it.ready ]
+
+abbrev pub found_of : (cells : List Bool) → Head
+found_of cells = record {
+  some = get_or cells 0 false;
+  several = get_or cells 1 false;
+  ready = get_or cells 2 false;
+}
+
+abbrev pub found_answer : (cells : List Bool) → List ℕ
+found_answer cells = found_name (found (found_of cells))
+
+abbrev pub found_section : Section
+found_section = record {
+  name = ascii "found\t";
+  title = ascii "some\tseveral\tready\tanswer";
+  columns = 3;
+  answer = found_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ author_section, candidate_section, found_section ]

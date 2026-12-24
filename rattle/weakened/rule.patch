@@ -26,6 +26,7 @@ Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: review_hold/src/main.rt
+Refused: review_request/src/main.rt
 Refused: security_gates/src/main.rt
 Refused: source_file/src/main.rt
 Refused: test_shards/src/main.rt
@@ -48,7 +49,7 @@ Refused: verify_verdict/src/main.rt
          Change::Update
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) ->
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
@@ -206,7 +207,7 @@ Refused: verify_verdict/src/main.rt
          Export::Exported
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -318,3 +318,3 @@ pub fn verdict(it: Answers) -> Verdict
+@@ -330,3 +330,3 @@ pub fn verdict(it: Answers) -> Verdict
      }
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
@@ -218,6 +219,13 @@ Refused: verify_verdict/src/main.rt
 -        return Hold::Awaited;
 +        return Hold::Free;
      }
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -51,3 +51,3 @@ pub fn author(it: Opener) -> Author
+ {
+-    if it.trusted || it.its_app || it.dependabot { Author::Admitted } else { Author::Stranger }
++    if !it.trusted || it.its_app || it.dependabot { Author::Admitted } else { Author::Stranger }
+ }
 --- a/security_gates/src/main.rt
 +++ b/security_gates/src/main.rt
 @@ -71,3 +71,3 @@ pub fn unsafe_symbol(it: Marks) -> Finding

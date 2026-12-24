@@ -43,13 +43,15 @@ pub(crate) fn extended_names(name: &str) -> impl DoubleEndedIterator<Item = &str
         .map(|(end, _)| &name[..end])
 }
 
-/// What the ids of a file begin with, up to their first `::`. That is the path
-/// of the file, but for one that itself holds `::` or ends with a colon.
-pub(crate) fn first_segment(file: &str) -> &str {
-    let end = file.find("::");
-    let end = end.unwrap_or(file.strip_suffix(':').unwrap_or(file).len());
-    &file[..end]
+/// What the ids of all that `file` holds begin with, up to their first `::`: `split_part(id, '::', 1)` in the engine.
+/// That is the path of the file, but for one that itself holds `::` or ends with a colon.
+pub(crate) fn segment_in(file: &str) -> String {
+    let within = format!("{file}::");
+    within.split("::").next().unwrap_or_default().to_string()
 }
+
+/// [`segment_in`] of the file `f`, as the engine computes it.
+pub(crate) const SEGMENT_IN_FILE: &str = "split_part(concat(f.id, '::'), '::', 1)";
 
 /// How many queries a store has run, so that a test can tell whether an answer
 /// over more symbols asks for more of them.
@@ -88,14 +90,15 @@ mod tests {
 
     /// The engine splits the ids: both sides must split them in the same way.
     #[test]
-    fn the_first_segment_is_the_one_that_the_engine_reads() {
+    fn the_segment_of_a_file_is_the_one_that_the_engine_reads() {
         let dir = tempfile::tempdir().expect("a directory");
         let store = GraphStore::open_or_create(&dir.path().join("graph")).expect("a store");
         for file in ["src/a.rs", "a.rs::b.rs", "c:", "d::", "e::f:", "é.rs"] {
-            let id = crate::graph_store::cypher_str(&format!("{file}::item"));
-            let query = format!("RETURN split_part({id}, '::', 1)");
+            let item = crate::graph_store::cypher_str(&format!("{file}::item"));
+            let of_a_file = SEGMENT_IN_FILE.replace("f.id", &crate::graph_store::cypher_str(file));
+            let query = format!("RETURN split_part({item}, '::', 1), {of_a_file}");
             let split = store.execute_query(&query).expect("a segment").rows;
-            assert_eq!(split, [[first_segment(file)]], "{file}");
+            assert_eq!(split, [[segment_in(file), segment_in(file)]], "{file}");
         }
     }
 
