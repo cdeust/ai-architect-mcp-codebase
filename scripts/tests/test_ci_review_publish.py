@@ -61,6 +61,7 @@ class PublishCase(unittest.TestCase):
             "PARTS": json.dumps(list(range(1, len(reviews) + 1))) if parts is None else parts,
             "ANSWERS": str(work), "PR": "7", "HEAD_SHA": HEAD, "RUN_URL": RUN,
             "RESULT": str(work / "result.json"), "INPUT_COMPLETE": "true", "INPUT_CUT": "", "INPUT_REFUSED": "false",
+            "SESSIONS": "success", "ATTEMPT": "1",
             "GITHUB_OUTPUT": str(work / "output"), "GITHUB_STEP_SUMMARY": str(work / "summary"), **more,
         }
         posted = []
@@ -179,6 +180,26 @@ class VerdictTests(PublishCase):
                 self.assertIn("part 2 of 2", self.summary)
         self.publish(review(), [review(), "", review()])
         self.assertEqual(self.said, {"verdict": "approve"})
+
+    def test_the_approval_of_a_session_stands_for_no_later_start_of_it(self):
+        """A session is run again, and its machine is lost before it hands anything over: only GitHub says it failed."""
+        found = blocker(title="found first")
+        for ended in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(ended=ended):
+                text, _ = self.publish(review(), review(blockers=[found]), SESSIONS=ended, ATTEMPT="2")
+                named = "\n**Blockers that the answers name**\n\n1. `src/lib.rs:3` `found first`\n\n   `d`\n"
+                self.assertEqual((text, self.said), (self.notice(named), {}))
+                self.assertIn("a session failed the last time it was started", self.summary)
+                self.assertIsNone(self.result, "no session answered: the review of the attempt before stands")
+
+    def test_an_attempt_in_which_one_session_answered_keeps_what_it_found(self):
+        found = blocker(title="found now")
+        self.publish(review(), [review(), review("block", blockers=[found])], SESSIONS="failure", ATTEMPT="2")
+        self.assertEqual((self.result["complete"], self.result["blockers"], self.said), (False, [found], {}))
+
+    def test_the_last_job_run_again_alone_keeps_the_result_once_more(self):
+        self.publish(review("block", blockers=[blocker()]), ATTEMPT="2")
+        self.assertEqual((self.result["complete"], self.result["blockers"]), (True, [blocker()]))
 
     def test_the_last_attempt_is_the_one_of_the_highest_number(self):
         self.publish([review(), *[review("block")] * 8, review()])

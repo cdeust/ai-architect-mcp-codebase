@@ -64,7 +64,7 @@ class ChainTests(unittest.TestCase):
                 if part not in failed:
                     self.session(work, part, answer)
             shutil.copytree(work / "review-earlier", answers, dirs_exist_ok=True)
-            return self.publish(work, told, answers)
+            return self.publish(work, told, answers, failed)
 
     def session(self, work, part, answer):
         """The job `review` of one part, on its own runner."""
@@ -82,12 +82,13 @@ class ChainTests(unittest.TestCase):
         (work / "model-answer").mkdir(exist_ok=True)
         shutil.copy(runner / f"model-answer/{part}-1.json", work / "model-answer")
 
-    def publish(self, work, told, answers):
+    def publish(self, work, told, answers, failed):
         posted = []
         post = mock.patch.object(ci_review_publish.shared, "post", lambda *bodies: posted.extend(bodies) or 0)
         env = {
             "PARTS": told["parts"], "INPUT_COMPLETE": told["complete"], "INPUT_CUT": told["cut"],
             "INPUT_REFUSED": told["refused"],
+            "SESSIONS": "failure" if failed else "success", "ATTEMPT": "1",
             "ANSWERS": str(answers), "RESULT": str(work / "result.json"),
             "RUN_URL": "https://github.com/o/r/actions/runs/7",
         }

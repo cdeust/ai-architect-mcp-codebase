@@ -29,6 +29,8 @@ FATES = (FINDS, SETTLES, SILENT, REFUSED, UNPOSTED, GONE)
 # What makes one: a new run, all the jobs of a run again, or one session again. The last job alone makes none, nor does
 # an input that is refused, for the control bytes a pull request may get at any time in its description.
 NEW, ALL, SESSION, PUBLISHER, BARRED = "new run", "all again", "session again", "publisher again", "its input is refused"
+# Nor does a session that fails, for want of a machine or of the model: it hands nothing over, and the last job runs.
+FAILED = "its session fails"
 
 
 class History:
@@ -92,27 +94,34 @@ class HistoryCase(unittest.TestCase):
     def publish(self, history, run, posted):
         """The last job of the newest attempt of a run: what it keeps of the answer the run has to its input."""
         before, answer = history.inputs[run]["before"], history.inputs[run]["answer"]
-        answers = [("", [json.dumps(one) for one in history.inputs[run]["answers"]])]
         handed = {"earlier": [{**one, "part": 1} for one in before.blockers], "reviews": before.named(), "files": []}
         env = {
-            "ANSWERS": "answers", "PARTS": "[]" if answer == BARRED else "[1]", "HEAD_SHA": HEAD, "INPUT_COMPLETE": "true",
+            "PARTS": "[]" if answer == BARRED else "[1]", "HEAD_SHA": HEAD, "INPUT_COMPLETE": "true",
             "INPUT_CUT": "", "INPUT_REFUSED": json.dumps(answer == BARRED), "RESULT": str(self.result),
-            "RUN_URL": "https://github.com/o/r/actions/runs/7",
+            "RUN_URL": "https://github.com/o/r/actions/runs/7", "SESSIONS": history.inputs[run]["ended"],
+            "ATTEMPT": str(history.attempts[run]), "ANSWERS": str(self.answers(history, run)),
         }
-        with mock.patch.multiple(
-            publisher.shared, handed=lambda file: json.dumps(handed[file.stem]), answers=lambda env: answers
-        ):
-            try:
-                review = publisher.review_of(env)
-            except publisher.Refused:
-                review = None
-            kept = publisher.keep(review, env, posted=posted)
-            history.verdict = publisher.verdict_of(review, env)
-            history.comment = review and publisher.render(review, env)[0]
+        for name, value in handed.items():
+            (Path(env["ANSWERS"]) / f"{name}.json").write_text(json.dumps(value))
+        try:
+            review = publisher.review_of(env)
+        except publisher.Refused:
+            review = None
+        kept = publisher.keep(review, env, posted=posted)
+        history.verdict = publisher.verdict_of(review, env)
+        history.comment = review and publisher.render(review, env)[0]
         if kept:
             result = json.loads(self.result.read_text())
             self.assertTrue(self.later.earlier_module.valid(result, HEAD))
             history.results[run, history.attempts[run]] = result
+
+    def answers(self, history, run):
+        """The answers a run has to its input, each in a file named by its part and its attempt."""
+        folder = Path(tempfile.mkdtemp(dir=self.result.parent))
+        its = history.inputs[run]
+        for attempt, answer in zip(its["by"], its["answers"], strict=True):
+            (folder / f"1-{attempt}.json").write_text(json.dumps(answer))
+        return folder
 
     def play(self, history, run, how, fate):
         """The history after one more attempt of a run."""
@@ -121,7 +130,7 @@ class HistoryCase(unittest.TestCase):
         if how == PUBLISHER:  # of the answers the run has: it makes no review, and may give the result one lost
             self.publish(history, run, posted=True)
             answer = history.inputs[run]["answer"]
-            if answer != BARRED:
+            if answer != BARRED and history.inputs[run]["ended"] == "success":
                 review = max(one for one in history.made if one[0] == run)
                 history.made[review]["readable"] = True
                 history.made[review]["posted"] |= answer != {}
@@ -129,11 +138,14 @@ class HistoryCase(unittest.TestCase):
             return history
         if how != SESSION:
             seen = {"given": history.readable(), "missing": set(history.made) - history.readable()}
-            history.inputs[run] = {"before": self.given(history), "number": len(history.made), "answers": [], **seen}
+            history.inputs[run] = {"before": self.given(history), "number": len(history.made), "answers": [], "by": [], **seen}
         its = history.inputs[run]
-        if fate == BARRED:
-            its["answer"] = BARRED
+        its["ended"] = "failure" if fate == FAILED else "success"
+        if fate in (BARRED, FAILED):
+            its["answer"] = BARRED if fate == BARRED else {}
             self.publish(history, run, posted=True)
+            if fate == FAILED:
+                self.assertEqual(history.verdict, "block" if its["before"].lost else "none")
             return history
         given = {one["title"] for one in its["before"].blockers}
         title = f"found by run {run}, attempt {attempt}"
@@ -145,6 +157,7 @@ class HistoryCase(unittest.TestCase):
             "blockers": [{"file": "f", "line": 1, "title": one, "description": "d"} for one in found],
         }
         its["answers"].append(its["answer"])
+        its["by"].append(attempt)
         # What the attempts before found of the same input: the session of this one was not told of it.
         since = {one["title"] for answer in its["answers"] for one in answer.get("blockers", [])}
         posted = fate not in (REFUSED, UNPOSTED)
@@ -166,7 +179,7 @@ class HistoryCase(unittest.TestCase):
         runs = sorted(history.attempts)
         whole = [(len(runs) + 1, NEW), *((run, ALL) for run in runs)]
         sessions = [(run, SESSION) for run in runs if history.inputs[run]["answer"] != BARRED]
-        moves = [(*one, fate) for one in whole + sessions for fate in FATES]
+        moves = [(*one, fate) for one in whole + sessions for fate in (*FATES, FAILED)]
         return [*moves, *((*one, BARRED) for one in whole), *((run, PUBLISHER, "") for run in runs)]
 
     def check(self, history, said):
@@ -187,7 +200,7 @@ class HistoryTests(HistoryCase):
             known = [((*said, move), self.play(history, *move)) for said, history in known for move in self.moves(history)]
             for said, history in known:
                 self.check(history, said)
-        self.assertGreater(len(known), 3000)
+        self.assertGreater(len(known), 5000)
 
     def test_long_histories(self):
         for seed in range(60):

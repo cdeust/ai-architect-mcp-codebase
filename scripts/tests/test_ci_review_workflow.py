@@ -253,6 +253,11 @@ class HandOverTests(ReviewCase):
             for name, output in said.items():
                 self.assertEqual(env[name], "${{ needs.input.outputs.%s }}" % output, (file, name))
 
+    def test_the_publisher_is_told_how_the_sessions_ended_the_last_time_they_were_started(self):
+        publish = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())["jobs"]["publish"]
+        env = step(publish, "Publish the review")["env"]
+        self.assertEqual((env["SESSIONS"], env["ATTEMPT"]), ("${{ needs.review.result }}", "${{ github.run_attempt }}"))
+
     def test_the_reviews_before_are_given_to_the_one_that_answers_for_them(self):
         for file, _, workflow, *_ in self.each():
             env = step(workflow["jobs"]["input"], "Write what the reviewers read")["env"]

@@ -144,7 +144,8 @@ def found_beside(env) -> list[dict[str, Any]]:
 
 
 def review_of(env) -> dict[str, Any]:
-    """The review the sessions handed over, whole: a part whose last answer is missing or refused refuses it."""
+    """The review the sessions handed over, whole: a part whose last answer is missing or refused refuses it, and so
+    does a session that failed the last time it was started, whatever it answered before."""
     earlier = earlier_of(env)
     if env.get("INPUT_REFUSED") == "true":
         return merged([], earlier)
@@ -155,6 +156,8 @@ def review_of(env) -> dict[str, Any]:
             reviews.append({**review, "before": found_in(attempts[:-1], review["blockers"])})
         except Refused as error:
             raise Refused(f"{where}: {error}" if where else str(error)) from None
+    if env.get("SESSIONS") != "success":
+        raise Refused("a session failed the last time it was started")
     return merged(reviews, earlier)
 
 
@@ -301,12 +304,18 @@ def answered(env) -> tuple[dict[str, Any] | None, str, str]:
         return (None, *notice(env))
 
 
+def nothing_answered(env) -> bool:
+    """Whether a session failed and none handed an answer over in this attempt. When every session succeeded, the last
+    job was run again alone, on the answers the run had."""
+    return env.get("SESSIONS") != "success" and not any(Path(env["ANSWERS"]).glob(f"*-{env['ATTEMPT']}.json"))
+
+
 def keep(review: dict[str, Any] | None, env, posted: bool) -> bool:
     """Writes the result for the next review; whether there is one. There is none when the writer of the input did not
     hand its lists over, or did not say which results are known: the next review finds none, and says so. There is none
-    of an input that was refused either: no session read anything, so this attempt is no review, and its result would be
-    taken for the one of the review an attempt before it made."""
-    if env.get("INPUT_REFUSED") == "true":
+    of an input that was refused either, nor of an attempt in which no session answered: it is no review, and its result
+    would be taken for the one of the review an attempt before it made."""
+    if env.get("INPUT_REFUSED") == "true" or nothing_answered(env):
         return False
     try:
         result = result_of(review, env, posted)
