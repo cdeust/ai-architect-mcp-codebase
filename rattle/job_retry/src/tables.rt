@@ -120,7 +120,7 @@ pub struct CauseTable;
 impl Decision for CauseTable {
     ghost name = { specs.cause_section.name };
     ghost title = { specs.cause_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 7 };
     ghost answer = { specs.cause_answer };
 
     #[total]
@@ -130,12 +130,12 @@ impl Decision for CauseTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_main\tran_again\tsome_queued\tsome_lost\tsome_unanswered\tanswer"
+        "of_main\tran_again\tended_cancelled\tsome_halted\tsome_queued\tsome_lost\tsome_unanswered\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        7
     }
 
     #[total]
@@ -143,9 +143,11 @@ impl Decision for CauseTable {
         cause_name(cause(Stopped {
             of_main: cells[0],
             ran_again: cells[1],
-            some_queued: cells[2],
-            some_lost: cells[3],
-            some_unanswered: cells[4],
+            ended_cancelled: cells[2],
+            some_halted: cells[3],
+            some_queued: cells[4],
+            some_lost: cells[5],
+            some_unanswered: cells[6],
         }))
     }
 }

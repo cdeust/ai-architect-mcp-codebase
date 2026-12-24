@@ -4,8 +4,8 @@ from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Interest, Job, Kind, Leave,
-    Loss, Lost, Machine, Silence, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
+    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Interest, Job, Kind,
+    Leave, Loss, Lost, Machine, Silence, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
     Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Start, Stop, Stopped, Theirs, Turn,
     Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
 from Rattle.row_rules.specs use each, is_over
@@ -39,13 +39,14 @@ job it =
         (cond it.work_begun Broken
           (cond it.was_lost Lost (cond it.says_unreached Unanswered Broken)))
   by_machine : Kind
-  by_machine = cond it.work_begun Broken (cond it.was_lost Lost Broken)
+  by_machine = cond it.was_lost (cond it.work_begun Broken Lost) Halted
 
 abbrev pub cause : Stopped → Cause
 cause it =
-    cond it.some_queued Machine
-      (cond it.some_lost (cond it.ran_again Outage Loss)
-        (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause))
+    cond (cond it.ended_cancelled it.some_halted false) NoCause
+      (cond it.some_queued Machine
+        (cond it.some_lost (cond it.ran_again Outage Loss)
+          (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause)))
 
 abbrev pub turn : Moment → Turn
 turn it =
@@ -79,23 +80,35 @@ reply it = cond it.blames_request (cond it.asks_to_wait Silent Said) Silent
 abbrev pub starts_kind : Cause → Kind → Bool
 starts_kind Machine it =
     elim it
-      [ Done ↦ false | Waited ↦ false | Queued ↦ true | Lost ↦ false | Unanswered ↦ false | Broken ↦ false ]
+      [ Done ↦ false | Waited ↦ false
+      | Queued ↦ true | Lost ↦ false | Unanswered ↦ false | Halted ↦ false | Broken ↦ false ]
 starts_kind Loss it =
     elim it
-      [ Done ↦ false | Waited ↦ false | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Broken ↦ false ]
+      [ Done ↦ false | Waited ↦ false
+      | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Halted ↦ false | Broken ↦ false ]
 starts_kind Outage it =
     elim it
-      [ Done ↦ false | Waited ↦ false | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Broken ↦ false ]
+      [ Done ↦ false | Waited ↦ false
+      | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Halted ↦ false | Broken ↦ false ]
 starts_kind Silence it =
     elim it
-      [ Done ↦ false | Waited ↦ false | Queued ↦ false | Lost ↦ false | Unanswered ↦ true | Broken ↦ false ]
+      [ Done ↦ false | Waited ↦ false
+      | Queued ↦ false | Lost ↦ false | Unanswered ↦ true | Halted ↦ false | Broken ↦ false ]
 starts_kind NoCause it = false
 
 -- Which ones failed by themselves, whatever for.
 abbrev pub stands_alone : Kind → Bool
 stands_alone it =
     elim it
-      [ Done ↦ false | Waited ↦ false | Queued ↦ true | Lost ↦ true | Unanswered ↦ true | Broken ↦ true ]
+      [ Done ↦ false | Waited ↦ false
+      | Queued ↦ true | Lost ↦ true | Unanswered ↦ true | Halted ↦ true | Broken ↦ true ]
+
+-- Which ones say that somebody cancelled the run.
+abbrev pub is_halted : Job → Bool
+is_halted one =
+    elim (job one)
+      [ Done ↦ false | Waited ↦ false
+      | Queued ↦ false | Lost ↦ false | Unanswered ↦ false | Halted ↦ true | Broken ↦ false ]
 
 abbrev pub is_for : Cause → Job → Bool
 is_for why one = starts_kind why (job one)
@@ -111,6 +124,8 @@ pub record Ended : Type 0 where
   pub run : Run
   -- The jobs of its last attempt.
   pub jobs : List Job
+  -- What GitHub says of its last attempt.
+  pub cancelled : Bool
   pub of_main : Bool
   pub attempts : ℕ
   pub ended : ℕ
@@ -133,10 +148,17 @@ abbrev pub stopped_of : Ended → Stopped
 stopped_of it = record {
   of_main = it.of_main;
   ran_again = ltb 1 it.attempts;
+  ended_cancelled = it.cancelled;
+  some_halted = finds is_halted it.jobs;
   some_queued = finds (is_for Machine) it.jobs;
   some_lost = finds (is_for Loss) it.jobs;
   some_unanswered = finds (is_for Silence) it.jobs;
 }
+
+-- Somebody cancelled the run: GitHub says that it ended so, and one of its jobs was cancelled without a
+-- word of GitHub on a fault of its own.
+abbrev pub is_called_off : Ended → Bool
+is_called_off it = cond it.cancelled (finds is_halted it.jobs) false
 
 abbrev pub why : Ended → Cause
 why it = cause (stopped_of it)
@@ -204,6 +226,7 @@ kind_name Waited = ascii "waited"
 kind_name Queued = ascii "queued"
 kind_name Lost = ascii "lost"
 kind_name Unanswered = ascii "unanswered"
+kind_name Halted = ascii "halted"
 kind_name Broken = ascii "broken"
 
 abbrev pub cause_name : Cause → List ℕ
@@ -307,15 +330,18 @@ job_section = record {
 
 abbrev pub cause_cells : Stopped → List Bool
 cause_cells it =
-    [ it.of_main, it.ran_again, it.some_queued, it.some_lost, it.some_unanswered ]
+    [ it.of_main, it.ran_again, it.ended_cancelled, it.some_halted, it.some_queued, it.some_lost,
+      it.some_unanswered ]
 
 abbrev pub cause_of : (cells : List Bool) → Stopped
 cause_of cells = record {
   of_main = get_or cells 0 false;
   ran_again = get_or cells 1 false;
-  some_queued = get_or cells 2 false;
-  some_lost = get_or cells 3 false;
-  some_unanswered = get_or cells 4 false;
+  ended_cancelled = get_or cells 2 false;
+  some_halted = get_or cells 3 false;
+  some_queued = get_or cells 4 false;
+  some_lost = get_or cells 5 false;
+  some_unanswered = get_or cells 6 false;
 }
 
 abbrev pub cause_answer : (cells : List Bool) → List ℕ
@@ -324,8 +350,8 @@ cause_answer cells = cause_name (cause (cause_of cells))
 abbrev pub cause_section : Section
 cause_section = record {
   name = ascii "cause\t";
-  title = ascii "of_main\tran_again\tsome_queued\tsome_lost\tsome_unanswered\tanswer";
-  columns = 5;
+  title = ascii "of_main\tran_again\tended_cancelled\tsome_halted\tsome_queued\tsome_lost\tsome_unanswered\tanswer";
+  columns = 7;
   answer = cause_answer;
 }
 

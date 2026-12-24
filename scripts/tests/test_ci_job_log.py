@@ -151,8 +151,9 @@ class GitHub:
     def answer(self, path):
         if path.startswith("actions/workflows/job-retry.yml/runs?"):
             return {"workflow_runs": [{"created_at": "2026-12-20T00:59:59Z"}]}
-        if path.startswith("actions/runs?status=failure&"):
-            return {"total_count": 1, "workflow_runs": [self.run]}
+        if ended := re.match(r"actions/runs\?status=(failure|cancelled)&created=[^&]+&per_page=(?:1|100)$", path):
+            found = [self.run] if self.run["conclusion"] == ended[1] else []
+            return {"total_count": len(found), "workflow_runs": found}
         if found := re.fullmatch(r"check-runs/(\d+)/annotations", path):
             return self.jobs[int(found[1])].annotations if int(found[1]) == self.original else []
         [which] = re.fullmatch(r"actions/runs/41/jobs\?filter=(latest|all)&per_page=100", path).groups()

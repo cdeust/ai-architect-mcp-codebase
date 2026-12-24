@@ -36,7 +36,10 @@ itself says counts.
 GitHub takes one request for a run that has ended, for one job with those that depend on it, or for every failed one. So
 the jobs that start again start together when each other one passed, or is one of the jobs that wait for the others and
 refuse to go on without them (AGGREGATES). Beside any other failure they start one at a time, the one that has waited
-longest first, and the end of each attempt wakes this program for the next.
+longest first, and the end of each attempt wakes this program for the next. GitHub calls an attempt cancelled, and not
+failed, when it copied a job without a machine that still waits for its turn (attempt 2 of the run 51537229102 of this
+repository). It says the same of one that a person or a newer run cancelled. That one is left as it is: a job of it was
+cancelled, and GitHub does not say that it had no machine for that job or lost it.
 
 Who starts it (job-retry.yml): the completion of each run, and a schedule for the waits that end while nothing runs. The
 schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median. What it reads
@@ -160,23 +163,35 @@ def written(time: datetime) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Record]:
-    """Every failed run created in the period. GitHub counts a run with a job it had no machine for as failed."""
-    query = f"repos/{repo}/actions/runs?status=failure&created={written(since)}..{written(until)}"
+def runs_of(gh: Gh, asked: str, since: datetime, until: datetime) -> list[Record]:
+    """Every run created in the period that GitHub gives for this question. One may be there twice."""
+    query = f"{asked}&created={written(since)}..{written(until)}"
     count = int(gh([f"{query}&per_page=1", "--jq", ".total_count"]))
     if count > SEARCH and until - since > timedelta(seconds=1):
         middle = since + (until - since) // 2
-        # The two halves share a second, so a run may be read twice: it is kept once.
-        halves = [(since, middle), (middle, until)]
-        found = [run for half in halves for run in failed_runs(gh, repo, *half)]
-        return list({run["id"]: run for run in found}.values())
+        # The two halves share a second.
+        return [*runs_of(gh, asked, since, middle), *runs_of(gh, asked, middle, until)]
     fields = "id, path, event, conclusion, run_attempt, created_at, updated_at, display_title, head_branch, head_sha"
     fields += ", head_repository: .head_repository.full_name, referenced_workflows"
     found = rows(gh([f"{query}&per_page={PER_PAGE}", "--paginate", "--jq", f".workflow_runs[] | {{{fields}}}"]))
     if any(type(run.get("id")) is not int or type(run.get("run_attempt")) is not int for run in found):
         raise reviews.RunsError("a run without its number")
+    return found
+
+
+def ended_badly(run: Record) -> bool:
+    """True for a run that failed, and for one that ended cancelled when it was started again. A first attempt copies no
+    job: it ends so because one of its own was cancelled, and starts nothing."""
+    end = run.get("conclusion")
+    return end == "failure" or (end == "cancelled" and run["run_attempt"] > 1)
+
+
+def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Record]:
+    """Every run created in the period that ended badly. One with a job that had no machine is a failed one."""
+    asked = [f"repos/{repo}/actions/runs?status={end}" for end in ("failure", "cancelled")]
+    found = {run["id"]: run for one in asked for run in runs_of(gh, one, since, until)}
     # Read again: a filter the API dropped would let a run in that did not fail.
-    return [run for run in found if run.get("conclusion") == "failure"]
+    return [run for run in found.values() if ended_badly(run)]
 
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
@@ -201,7 +216,8 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     found = rows(gh([endpoint, "--paginate", "--jq", f".jobs[] | {{{fields}}}"]))
     if any(type(job.get("id")) is not int for job in found):
         raise reviews.RunsError("a job without its number")
-    return [{**job, "file": file_of(run)} for job in found]
+    # A job that no machine ran has the number 0, and its copy none: 159279558257 and 159296886824 of this repository.
+    return [{**job, "file": file_of(run), "runner_id": job["runner_id"] or 0} for job in found]
 
 
 def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
@@ -243,9 +259,9 @@ def asks(step: str) -> bool:
 class Notes:
     """The annotations of one job of the last attempt, read once and only when they are asked for.
 
-    An attempt lists the jobs it did not run too, each a copy with another id, the times, the machine and the steps of
-    the original and none of its annotations (run 51194495549 of architect-os, attempts 1 and 2, read on 24 December
-    2026). The original has them.
+    An attempt lists the jobs it did not run too, each a copy with another id, the end, the machine and the steps of the
+    original and none of its annotations (run 51194495549 of architect-os, attempts 1 and 2, read on 24 December 2026).
+    The original has them.
     """
 
     SAME = ("name", "completed_at", "conclusion", "runner_id", "steps")
@@ -348,6 +364,8 @@ def again_of(gh: Gh, repo: str, run: Record) -> Again:
         "cause",
         of_main=of_main(repo, run),
         ran_again=run["run_attempt"] > 1,
+        ended_cancelled=run["conclusion"] == "cancelled",
+        some_halted="halted" in some,
         some_queued="queued" in some,
         some_lost="lost" in some,
         some_unanswered="unanswered" in some,

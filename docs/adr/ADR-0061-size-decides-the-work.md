@@ -202,7 +202,13 @@ pins to that of `Cargo.lock`.
    reads the annotation of the job, and starts it and the jobs that depend on it as soon as the run ends, if somebody
    waits for the run (below). Several start together when nothing else is wrong with the run; beside a
    job that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's
-   request for more than one job starts every failed job, and a test that failed on its merits must stay failed. A job
+   request for more than one job starts every failed job, and a test that failed on its merits must stay failed. The
+   next attempt copies a job without a machine that still waits for its turn: the copy is `cancelled`, with no number of
+   a machine where the original has 0, and GitHub calls the attempt `cancelled` though other jobs failed in it (run
+   51537229102, attempt 2). So an attempt that ended so is read as well. GitHub says the same of one that a person or a
+   newer run cancelled, and that one is left as it is. A job tells them apart: it was cancelled, and GitHub does not say
+   that it had no machine for it or lost it (`halted`). A first attempt that ended `cancelled` is not read: it copied no
+   job, so one of its own was cancelled. A job
    that failed only because it asks for the others does not count. It is known by the file of its workflow, its name and
    the step that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. No
    name of a workflow is read: GitHub gives the title of a run as that name, in the run and in each of its jobs, when the
@@ -228,9 +234,10 @@ pins to that of `Cargo.lock`.
      attempt after which it succeeds as a `failure`. So `scripts/ci_job_log.py` finds each one again in the log of the
      job, where its number is that of the line in the log of its step, and compares the time of that line with those of
      the steps. Only what the step wrote after it asked for the last time counts: a silence at first and a refusal in the
-     end is a refusal. When nobody can say which step wrote it, nothing starts: the log is gone (GitHub answers 404 for
-     the job 149208933733 of `architect-os`, two weeks old), the line is not where its number says, or two steps ran in
-     that one second. The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
+     end is a refusal. Nothing starts when nobody can
+     say which step wrote it: the log is gone, the line is not where its number says, or two steps ran in that one
+     second. The
+     words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
      while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
      seven jobs too. A text that nobody has seen leaves the job to a person, and so does an annotation without a text. The
      steps of a composite action are one step for GitHub: that of `.github/actions/rattle-leg` compiles too, so its

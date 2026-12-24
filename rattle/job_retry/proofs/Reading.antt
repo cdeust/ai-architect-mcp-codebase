@@ -11,7 +11,7 @@ from Rattle.job_retry.specs use
     run_cells, run_of, run_section, table, turn, turn_cells, turn_name, turn_of, turn_section,
     word_name, work, work_cells, work_name, work_of, work_section
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Interest, Job, Kind,
+    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Interest, Job, Kind,
     Leave, Loss, Lost, Machine, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
     Queued, Reply, Request, Run, Said, Session, Silence, Silent, StandsIn, Start, Stop, Stopped,
     Theirs, Turn, Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
@@ -34,6 +34,7 @@ kind_name_fits Waited = refl
 kind_name_fits Queued = refl
 kind_name_fits Lost = refl
 kind_name_fits Unanswered = refl
+kind_name_fits Halted = refl
 kind_name_fits Broken = refl
 
 cause_name_fits : (it : Cause) → is_in_line (cause_name it) ≡ true

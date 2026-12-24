@@ -106,8 +106,8 @@ by the script that the table names, and a test fails when one is asked by none.
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
 | `job_retry` `fault` | has_failed_step, of_this_repository, first_asked, service_silent, machine_lost | `theirs`, `own` | `ci_job_retry.py` | the steps of the job, its annotations and the workflow files |
 | `work` | may_write, was_reached | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job and its steps |
-| `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken` | `ci_job_retry.py` | the annotations of the job |
-| `cause` | of_main, ran_again, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | what each job of the last attempt came to |
+| `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken`, `halted` | `ci_job_retry.py` | the annotations of the job |
+| `cause` | of_main, ran_again, ended_cancelled, some_halted, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | how GitHub says that the run ended, and what each job of its last attempt came to |
 | `newer` | began_later, same_repository, same_event, of_another | `stands_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, and the number of the pull request that GitHub writes in each |
 | `run` | has_subject, of_this_repository, replaced, subject_open | `awaited`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
 | `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed | `start`, `wait`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
@@ -183,7 +183,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
   A first loss waits for nothing; another one, and a job without an answer, wait until the run is twice as old as when it
-  ended. No such job is forgotten: if nothing is asked for a run that somebody waits for, there is none.
+  ended. Nothing starts in a run that ended cancelled with a job that somebody cancelled. In any other, no such job is
+  forgotten: if nothing is asked for a run that somebody waits for, there is none. A job without a machine starts as soon
+  as such a run ends, whatever else is in it and whatever attempt it is.
 
 ### The server (`src/decisions/`)
 

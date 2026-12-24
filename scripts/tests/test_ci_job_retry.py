@@ -205,9 +205,10 @@ class GitHub:
         if path.startswith("actions/workflows/job-retry.yml/runs"):
             return [{"created_at": self.last}] if self.last else []
         if path.startswith("actions/runs?"):
-            since, until = re.search(r"created=([^.]+)\.\.([^&]+)", path).groups()
-            found = [run for run in self.runs if since <= run["created_at"] <= until]
-            return [len(found)] if "per_page=1&" in path + "&" else found
+            asked = r"actions/runs\?status=(failure|cancelled)&created=([^.&]+)\.\.([^&]+)&per_page=(1|100)"
+            ended, since, until, page = re.fullmatch(asked, path).groups()
+            found = [run for run in self.runs if run["conclusion"] == ended and since <= run["created_at"] <= until]
+            return [len(found)] if page == "1" else found
         if path.startswith("pulls?"):
             owner, branch = re.fullmatch(r"pulls\?state=open&head=([\w-]+):([^&]+)&per_page=100", path).groups()
             asked = {"state": "open", "owner": owner, "branch": unquote(branch)}
@@ -243,7 +244,9 @@ class GitHub:
 
 class Machines(GitHub):
     """A GitHub that starts the job it is asked for: the next attempt holds that job as `later` says it ends, and a copy
-    of each other one, with another id and without its annotations."""
+    of each other one, with another id and without its annotations. The copy of one that had no machine has `null` for
+    the 0 of the original, and GitHub ends an attempt with a copy of a cancelled job `cancelled`, whatever failed beside
+    it (attempt 2 of the run 51537229102 of this repository)."""
 
     def __init__(self, run, jobs, later):
         super().__init__([run], jobs)
@@ -255,13 +258,17 @@ class Machines(GitHub):
             run, identity = self.runs[0], int(arguments[0].split("/")[-2])
             self.before += self.jobs
             turn = 1000 * run["run_attempt"]
+            copied = {"note": None, "title": None}
             self.jobs = [
-                self.later.pop(0) if job["id"] == identity else {**job, "id": turn + job["id"], "note": None}
+                self.later.pop(0)
+                if job["id"] == identity
+                else {**job, **copied, "id": turn + job["id"], "runner_id": job["runner_id"] or None}
                 for job in self.jobs
             ]
             run["run_attempt"] += 1
-            bad = any(job["conclusion"] != "success" for job in self.jobs)
-            run["conclusion"] = "failure" if bad else "success"
+            copies = {job["conclusion"] for job in self.jobs if job["id"] > turn}
+            bad = {job["conclusion"] for job in self.jobs} - {"success"}
+            run["conclusion"] = "cancelled" if "cancelled" in copies else "failure" if bad else "success"
         return answer
 
 
@@ -327,9 +334,7 @@ class AJobNoMachineRan(unittest.TestCase):
         for run in (run_of(), run_of(event="push"), run_of(event="workflow_dispatch")):
             with self.subTest(event=run["event"]):
                 github = GitHub([run], [job_of(), ran(411)])
-                self.assertEqual(
-                    swept(github), [(True, "run 41: GitHub gave a job no machine: attempt 2 started")]
-                )
+                self.assertEqual(swept(github), [(True, "run 41: GitHub gave a job no machine: attempt 2 started")])
                 self.assertEqual(github.started, ["jobs/410/rerun"])
 
     def test_two_of_them_start_again_together(self):
@@ -501,7 +506,9 @@ class AJobThatGitHubLost(unittest.TestCase):
     def test_it_starts_again_at_once_the_first_time(self):
         whole = {
             "a machine lost in the middle of a step": lost(),
-            "a machine that was shut down": lost(note="The runner has received a shutdown signal. This can happen when"),
+            "a machine that was shut down": lost(
+                note="The runner has received a shutdown signal. This can happen when"
+            ),
             "a job that GitHub cut itself": ran(410, "cancelled", note=CUT, steps=0),
             "a machine lost while it asked": lost(410, "Take the input of the review", more=[(None, DOWN)]),
             "the set-up of the job": unserved(410, "Set up job"),
@@ -569,7 +576,11 @@ class AJobThatGitHubLost(unittest.TestCase):
             *("Docker pull failed with exit code 1", "Failed to resolve action download info."),
             *("Can't use 'tar -xzf' extract archive file: /x.tar.gz", "Artifact download failed after 5 retries."),
             *("Empty reply from server", "HTTP/2 stream 1 was not closed cleanly: CANCEL (err 8)"),
-            *("OpenSSL SSL_read: SSL_ERROR_SYSCALL, errno 0", "GnuTLS recv error (-110): cut", "Upload progress stalled."),
+            *(
+                "OpenSSL SSL_read: SSL_ERROR_SYSCALL, errno 0",
+                "GnuTLS recv error (-110): cut",
+                "Upload progress stalled.",
+            ),
             *("gnutls_handshake() failed: cut", "Connection died, tried 5 times before giving up"),
             *("Failure when receiving data from the peer", "The server is busy.\nRequestId:1", "x after 12 attempts"),
             *("Ingress is over the account limit.", "Operation could not be completed within the specified time.\nR"),
@@ -734,7 +745,11 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
     def of(number, identity, merge=SHA):
         """A Pipeline of this pull request, on this merge of it, or one in which GitHub names none."""
         calls = [
-            {"path": f"{REPO}/.github/workflows/rattle-proof.yml@{merge}", "sha": merge, "ref": f"refs/pull/{number}/merge"}
+            {
+                "path": f"{REPO}/.github/workflows/rattle-proof.yml@{merge}",
+                "sha": merge,
+                "ref": f"refs/pull/{number}/merge",
+            }
         ]
         path = {"path": ".github/workflows/pipeline.yml", "referenced_workflows": calls if number else []}
         return of_a_pull(**path, id=identity, conclusion="failure" if identity == 41 else "success")
@@ -961,9 +976,7 @@ class ARunAsTheApiGivesIt(unittest.TestCase):
 
     def test_an_annotation_has_what_it_says_and_its_place(self):
         want = {"title": SESSION, "message": "RATE_LIMIT", "path": ".github", "start_line": 12}
-        found = self.read(
-            [{**want, "annotation_level": "notice"}], lambda gh: RETRY.notes_of(gh, REPO, {"id": 410})
-        )
+        found = self.read([{**want, "annotation_level": "notice"}], lambda gh: RETRY.notes_of(gh, REPO, {"id": 410}))
         self.assertEqual(found, [want])
 
 
@@ -1042,11 +1055,18 @@ class ASweep(unittest.TestCase):
     def test_what_somebody_waits_for_is_asked_with_the_whole_command(self):
         """`gh` gives the first page of a list alone without --paginate, and more than is read without the filter."""
         number = {"path": f"{REPO}/.github/workflows/rattle-proof.yml@{SHA}", "sha": SHA, "ref": "refs/pull/7/merge"}
-        a_request = run_of(path=".github/workflows/claude.yml", event="issue_comment", display_title="Claude Code for #7")
+        a_request = run_of(
+            path=".github/workflows/claude.yml", event="issue_comment", display_title="Claude Code for #7"
+        )
         for run, asked, answer in (
             (
                 of_a_pull(),
-                ["repos/o/r/pulls?state=open&head=o:claude%2Fx&per_page=100", "--paginate", "--jq", ".[] | {head: .head.sha}"],
+                [
+                    "repos/o/r/pulls?state=open&head=o:claude%2Fx&per_page=100",
+                    "--paginate",
+                    "--jq",
+                    ".[] | {head: .head.sha}",
+                ],
                 {"head": SHA},
             ),
             (
