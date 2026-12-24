@@ -42,7 +42,7 @@ pub(super) fn resolve_implements(
             let from_id = &row[0];
             let csv = &row[1];
             let provider = crate::language_provider::provider_for(&row[2]);
-            if csv.is_empty() || csv == "Null(String)" {
+            if csv.is_empty() {
                 continue;
             }
             for raw in csv.split(',') {

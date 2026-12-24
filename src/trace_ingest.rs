@@ -87,12 +87,12 @@ impl TraceTally {
             return Ok(());
         };
         let static_table = format!("Calls_{from_label}_{to_label}");
-        if annotate_static_call(store, &static_table, caller, callee, count)? {
+        if annotate_static_call(store, &static_table, (caller, callee), count)? {
             self.matched += 1;
             return Ok(());
         }
         let observed_table = format!("OBSERVED_CALLS_{from_label}_{to_label}");
-        upsert_observed_call(store, &observed_table, caller, callee, count)?;
+        upsert_observed_call(store, &observed_table, (caller, callee), count)?;
         self.unmatched_created += 1;
         self.divergences.push(json!({
             "caller": caller, "callee": callee, "observed_count": count

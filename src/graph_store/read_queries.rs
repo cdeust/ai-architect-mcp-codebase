@@ -1,6 +1,7 @@
 //! Database-side guards for read-only graph statements.
 use super::{
     result_rows::{drain_result, drain_window, RowPage, RowWindow},
+    unordered_page::Census,
     GraphStore, QueryResult,
 };
 use lbug::Value;
@@ -69,7 +70,19 @@ impl GraphStore {
         window: RowWindow,
         timeout_ms: u64,
     ) -> Result<RowPage, String> {
-        self.run_read_only(cypher, Vec::new(), timeout_ms, |r| drain_window(r, window))
+        if window.in_order {
+            return self.run_read_only(cypher, Vec::new(), timeout_ms, |r| drain_window(r, window));
+        }
+        let (columns, census) = self.run_read_only(cypher, Vec::new(), timeout_ms, |r| {
+            Ok((r.get_column_names(), Census::counted(r, window)?))
+        })?;
+        let seen = census.seen();
+        let rows = census
+            .page(|part| self.run_read_only(cypher, Vec::new(), timeout_ms, |r| part.rows_of(r)))?;
+        Ok(RowPage {
+            result: QueryResult { columns, rows },
+            seen,
+        })
     }
 
     /// Every row of the statement, under the same guards.

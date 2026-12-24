@@ -311,6 +311,6 @@ pub(super) fn name_set(
         return Ok(None);
     }
     let query = format!("MATCH (n:{label}) {filter} RETURN DISTINCT n.{column}");
-    let names = store.execute_query(&query)?.rows.into_iter().flatten();
+    let names = store.held_rows(&query, Vec::new())?.into_iter().flatten();
     Ok(Some(names.filter(|name| !name.is_empty()).collect()))
 }

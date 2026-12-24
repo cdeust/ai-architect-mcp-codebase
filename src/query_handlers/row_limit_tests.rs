@@ -198,7 +198,7 @@ fn the_pages_of_a_union_give_each_row_of_its_branches_once() {
         let (rows, _) = walk(&graph, &query);
         let ends = |row: &Value| row[0].as_str().unwrap().trim_start_matches('x').to_string();
         let mut seen: Vec<usize> = rows.iter().map(|r| ends(r).parse().unwrap()).collect();
-        assert!(rows.is_sorted_by_key(|row| row[0].as_str()), "{query}");
+        assert_eq!(rows, walk(&graph, &query).0, "{query}: another order");
         seen.sort_unstable();
         let end = seen.last().copied().unwrap_or_default();
         assert!(

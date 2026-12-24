@@ -50,17 +50,19 @@ fn unresolved_imports_are_scoped_by_full_file_identity_and_status() {
 }
 
 #[test]
-fn broken_import_schema_is_not_treated_as_no_security_risk() {
+fn an_import_check_that_did_not_run_is_said_and_is_no_clean_assessment() {
     let root = tempfile::tempdir().unwrap();
     let store = fixture(root.path());
     store
         .execute_query("ALTER TABLE Import DROP is_resolved")
         .unwrap();
-    let error = match security_gates::check_gates(&store, &["src/lib.rs::risky".into()]) {
-        Ok(_) => panic!("an unavailable import check must fail explicitly"),
-        Err(error) => error,
-    };
-    assert!(error.contains("unresolved imports"), "{error}");
+    let report = security_gates::check_gates(&store, &["src/lib.rs::risky".into()]).unwrap();
+    let mut flags = report.flags.iter();
+    let flag = flags.find(|f| f.gate == "unresolved_imports").unwrap();
+    assert_eq!(flag.severity, "info");
+    assert_eq!(flag.details["skipped"], true);
+    assert_eq!(flag.details["reason"], "graph_missing_is_resolved");
+    assert!(!report.assessment_complete());
 }
 
 #[test]

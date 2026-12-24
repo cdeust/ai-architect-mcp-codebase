@@ -34,7 +34,9 @@ public_api_change it = cond it.declared_pub (cond it.defined_by_file Warning Not
 abbrev pub unresolved_imports : Imports → Finding
 unresolved_imports it =
     cond it.file_known
-      (cond it.several_unresolved Critical (cond it.some_unresolved Warning Nothing))
+      (cond it.marks_recorded
+        (cond it.several_unresolved Critical (cond it.some_unresolved Warning Nothing))
+        MarksNotRecorded)
       FileUnknown
 
 -- S5
@@ -63,13 +65,16 @@ pub record Touched : Type 0 where
   pub marks : Marks
   pub surface : Surface
   pub file_known : Bool
+  -- Whether the graph says which imports are resolved.
+  pub imports_recorded : Bool
   -- Each import of its file, and whether it is still open.
   pub open_imports : List Bool
   pub coverage : Coverage
 
-abbrev pub imports : (file_known : Bool) → (open_imports : List Bool) → Imports
-imports file_known open_imports = record {
+abbrev pub imports : (file_known : Bool) → (recorded : Bool) → (open_imports : List Bool) → Imports
+imports file_known recorded open_imports = record {
   file_known = file_known;
+  marks_recorded = recorded;
   some_unresolved = is_over 0 open_imports;
   several_unresolved = is_over 1 open_imports;
 }
@@ -79,7 +84,8 @@ findings it =
     input_unresolved it.input
     ∷ cond it.input.found
         [ auth_critical_touch it.neighbours, unsafe_symbol it.marks, public_api_change it.surface,
-          unresolved_imports (imports it.file_known it.open_imports), test_coverage_gap it.coverage ]
+          unresolved_imports (imports it.file_known it.imports_recorded it.open_imports),
+          test_coverage_gap it.coverage ]
         []
 
 abbrev pub fails : Touched → Bool
@@ -91,7 +97,7 @@ IsGrave it =
     (it.input.found ≡ true)
     × ((it.neighbours.shares_community ≡ true)
       ⊎ (unsafe_symbol it.marks ≡ Critical)
-      ⊎ ((it.file_known ≡ true) × (1 < count it.open_imports)))
+      ⊎ ((it.file_known ≡ true) × (it.imports_recorded ≡ true) × (1 < count it.open_imports)))
 
 -- ---- The table
 
@@ -166,13 +172,15 @@ public_api_change_section = record {
 }
 
 abbrev pub unresolved_imports_cells : Imports → List Bool
-unresolved_imports_cells it = [ it.file_known, it.some_unresolved, it.several_unresolved ]
+unresolved_imports_cells it =
+    [ it.file_known, it.marks_recorded, it.some_unresolved, it.several_unresolved ]
 
 abbrev pub unresolved_imports_of : (cells : List Bool) → Imports
 unresolved_imports_of cells = record {
   file_known = get_or cells 0 false;
-  some_unresolved = get_or cells 1 false;
-  several_unresolved = get_or cells 2 false;
+  marks_recorded = get_or cells 1 false;
+  some_unresolved = get_or cells 2 false;
+  several_unresolved = get_or cells 3 false;
 }
 
 abbrev pub unresolved_imports_answer : (cells : List Bool) → List ℕ
@@ -181,8 +189,8 @@ unresolved_imports_answer cells = finding_name (unresolved_imports (unresolved_i
 abbrev pub unresolved_imports_section : Section
 unresolved_imports_section = record {
   name = ascii "unresolved_imports\t";
-  title = ascii "file_known\tsome_unresolved\tseveral_unresolved\tfinding";
-  columns = 3;
+  title = ascii "file_known\tmarks_recorded\tsome_unresolved\tseveral_unresolved\tfinding";
+  columns = 4;
   answer = unresolved_imports_answer;
 }
 

@@ -165,7 +165,7 @@ fn c_str_binds_through_the_receiver_class_and_stays_open_for_an_unknown_one() {
     let bound: Vec<&String> = rows
         .iter()
         .map(|r| &r[1])
-        .filter(|t| !t.starts_with("Null("))
+        .filter(|t| !t.is_empty())
         .collect();
     assert_eq!(
         bound.len(),

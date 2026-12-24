@@ -23,15 +23,23 @@ public_api_change	0	0	none
 public_api_change	0	1	none
 public_api_change	1	0	none
 public_api_change	1	1	warning
-unresolved_imports	file_known	some_unresolved	several_unresolved	finding
-unresolved_imports	0	0	0	info:file_unknown
-unresolved_imports	0	0	1	info:file_unknown
-unresolved_imports	0	1	0	info:file_unknown
-unresolved_imports	0	1	1	info:file_unknown
-unresolved_imports	1	0	0	none
-unresolved_imports	1	0	1	critical
-unresolved_imports	1	1	0	warning
-unresolved_imports	1	1	1	critical
+unresolved_imports	file_known	marks_recorded	some_unresolved	several_unresolved	finding
+unresolved_imports	0	0	0	0	info:file_unknown
+unresolved_imports	0	0	0	1	info:file_unknown
+unresolved_imports	0	0	1	0	info:file_unknown
+unresolved_imports	0	0	1	1	info:file_unknown
+unresolved_imports	0	1	0	0	info:file_unknown
+unresolved_imports	0	1	0	1	info:file_unknown
+unresolved_imports	0	1	1	0	info:file_unknown
+unresolved_imports	0	1	1	1	info:file_unknown
+unresolved_imports	1	0	0	0	info:marks_not_recorded
+unresolved_imports	1	0	0	1	info:marks_not_recorded
+unresolved_imports	1	0	1	0	info:marks_not_recorded
+unresolved_imports	1	0	1	1	info:marks_not_recorded
+unresolved_imports	1	1	0	0	none
+unresolved_imports	1	1	0	1	critical
+unresolved_imports	1	1	1	0	warning
+unresolved_imports	1	1	1	1	critical
 test_coverage_gap	reached_by_test	finding
 test_coverage_gap	0	warning
 test_coverage_gap	1	none

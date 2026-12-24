@@ -208,9 +208,9 @@ fn collect_nodes(store: &GraphStore) -> Result<NodeSet, String> {
     let mut out: NodeSet = BTreeMap::new();
     for label in DIFFABLE_LABELS {
         let cypher = format!("MATCH (n:{label}) RETURN n.qualified_name");
-        let qr = store.execute_query(&cypher)?;
+        let rows = store.held_rows(&cypher, Vec::new())?;
         let entry = out.entry((*label).into()).or_default();
-        for row in &qr.rows {
+        for row in &rows {
             if let Some(qn) = row.first() {
                 if !qn.is_empty() {
                     entry.insert(qn.clone());
@@ -245,8 +245,8 @@ fn collect_edges(store: &GraphStore) -> Result<EdgeSet, String> {
             "MATCH (a:{from_label})-[:{rel}]->(b:{to_label}) \
              RETURN a.qualified_name, b.qualified_name"
         );
-        let qr = store.execute_query(&cypher)?;
-        for row in &qr.rows {
+        let rows = store.held_rows(&cypher, Vec::new())?;
+        for row in &rows {
             if row.len() < 2 {
                 continue;
             }
@@ -357,18 +357,20 @@ fn compute_dangling(
 /// `is_resolved` (resolver/imports.rs). Count false or unattempted NULL flags;
 /// neither successful imports nor failed queries are evidence of a gap.
 /// Source: promise-audit F02, resolved-to-unresolved compiler-backed fixture.
+///
+/// A graph that does not say which imports are resolved is refused: next to one that does, each of its imports would
+/// read as a resolution lost or won. So would the edges that a later resolver finds.
 fn count_unresolved(store: &GraphStore) -> Result<u64, String> {
-    let qr = store.execute_query(
+    if !store.records_resolved_imports()? {
+        return Err(
+            "a graph lacks the `is_resolved` column of its imports, so its resolution cannot be \
+             compared: re-index it with a current server"
+                .into(),
+        );
+    }
+    store.count(
         "MATCH (i:Import) WHERE i.is_resolved = false OR i.is_resolved IS NULL RETURN count(i)",
-    )?;
-    let count = qr
-        .rows
-        .first()
-        .and_then(|r| r.first())
-        .ok_or("semantic diff: unresolved count query returned no count")?;
-    count
-        .parse::<u64>()
-        .map_err(|e| format!("semantic diff: invalid unresolved count: {e}"))
+    )
 }
 
 // ---------------------------------------------------------------------------

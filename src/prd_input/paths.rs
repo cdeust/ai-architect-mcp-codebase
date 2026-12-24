@@ -144,10 +144,7 @@ impl Files {
         }
         let exact: HashSet<&str> = cited.iter().map(String::as_str).collect();
         let below: HashSet<String> = cited.iter().map(|path| directory(path)).collect();
-        for row in store
-            .execute_query("MATCH (f:File) RETURN f.path, f.name")?
-            .rows
-        {
+        for row in store.held_rows("MATCH (f:File) RETURN f.path, f.name", Vec::new())? {
             let [path, name] = row.as_slice() else {
                 continue;
             };

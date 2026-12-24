@@ -39,7 +39,7 @@ use crate::decisions::god_node::{Page as Answer, Symbol as Measured};
 use crate::graph_store::{GraphStore, REL_TABLES};
 
 use super::communities::{
-    cell, membership_tables, provenance_of, read_members, relation_of, Member,
+    cell, edge_ends, membership_tables, provenance_of, read_members, relation_of, Member,
 };
 use super::skeleton::{Edge, Page, PageKind, Provenance, Symbol};
 
@@ -245,12 +245,8 @@ fn read_edges(store: &GraphStore, members: &Members) -> Result<Incident, String>
             continue;
         };
         let relation = relation_of(rel);
-        let rows = store
-            .execute_query(&format!(
-                "MATCH (a:{from})-[:{rel}]->(b:{to}) RETURN a.id, b.id ORDER BY a.id, b.id"
-            ))
-            .map_err(|e| format!("wiki: read {rel}: {e}"))?;
-        for row in &rows.rows {
+        let rows = edge_ends(store, (rel, from, to))?;
+        for row in &rows {
             let (source, target) = (cell(row, 0), cell(row, 1));
             if !members.contains_key(&source) || !members.contains_key(&target) {
                 continue;

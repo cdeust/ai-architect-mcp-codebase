@@ -7,7 +7,8 @@
 
 use std::collections::HashSet;
 
-use crate::graph_store::{cypher_str, GraphStore, REL_TABLES};
+use super::stale_sites::IN_FILES;
+use crate::graph_store::{cypher_str, strings, GraphStore, REL_TABLES};
 
 /// One captured inbound edge whose target sits in a modified file and whose
 /// source sits elsewhere, saved so the purge does not orphan it.
@@ -51,14 +52,9 @@ pub(super) fn snapshot_inbound_edges(
     if changed_rels.is_empty() {
         return Ok(saved);
     }
-    // One `starts_with(t.id, 'p1') OR starts_with(t.id, 'p2') …` predicate covers
-    // every changed file at once, so the scan costs one query per resolution
-    // table instead of one per (table × file).
-    let target_predicate = changed_rels
-        .iter()
-        .map(|rel| format!("starts_with(t.id, {})", cypher_str(&format!("{rel}::"))))
-        .collect::<Vec<_>>()
-        .join(" OR ");
+    // One predicate covers every changed file at once, so the scan costs one query
+    // per resolution table instead of one per (table × file).
+    let changed: Vec<String> = changed_rels.iter().map(ToString::to_string).collect();
 
     for &(name, _from, to) in REL_TABLES.iter() {
         if !is_resolution_table(name) {
@@ -70,10 +66,10 @@ pub(super) fn snapshot_inbound_edges(
             continue;
         }
         let cypher = format!(
-            "MATCH (s)-[r:{name}]->(t) WHERE {target_predicate} \
+            "MATCH (s)-[r:{name}]->(t) WHERE {IN_FILES} \
              RETURN s.id, t.id, r.confidence, r.resolution_method"
         );
-        let qr = store.execute_query(&cypher)?;
+        let qr = store.query_prepared_params(&cypher, vec![("files", strings(&changed))])?;
         for row in qr.rows {
             if row.len() < 2 {
                 continue;

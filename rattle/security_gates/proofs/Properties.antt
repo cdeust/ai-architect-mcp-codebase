@@ -52,23 +52,30 @@ pub not_public_wherever_it_is : (it : Surface)
 not_public_wherever_it_is it hidden = grind_qf
 
 -- No open import is nothing, one is a warning, and more are critical.
-pub critical_imports_are_open : (file_known : Bool) (open_imports : List Bool)
-    → unresolved_imports (imports file_known open_imports) ≡ Critical
-    → (file_known ≡ true) × (1 < count open_imports)
-critical_imports_are_open file_known open_imports is = grind_qf (over_is_more 1 open_imports)
+pub critical_imports_are_open : (file_known : Bool) (recorded : Bool) (open_imports : List Bool)
+    → unresolved_imports (imports file_known recorded open_imports) ≡ Critical
+    → (file_known ≡ true) × (recorded ≡ true) × (1 < count open_imports)
+critical_imports_are_open file_known recorded open_imports is =
+    grind_qf (over_is_more 1 open_imports)
 
-pub open_imports_are_critical : (file_known : Bool) (open_imports : List Bool)
+pub open_imports_are_critical : (file_known : Bool) (recorded : Bool) (open_imports : List Bool)
     → file_known ≡ true
+    → recorded ≡ true
     → 1 < count open_imports
-    → unresolved_imports (imports file_known open_imports) ≡ Critical
-open_imports_are_critical file_known open_imports known more =
+    → unresolved_imports (imports file_known recorded open_imports) ≡ Critical
+open_imports_are_critical file_known recorded open_imports known marked more =
     grind_qf (under_is_no_more 1 open_imports)
 
-pub no_finding_is_no_open_import : (open_imports : List Bool)
-    → unresolved_imports (imports true open_imports) ≡ Nothing
-    → count open_imports ≡ 0
-no_finding_is_no_open_import open_imports is =
+-- A graph that doesn't say which imports are resolved has no finding on them, and doesn't pass for a clean one.
+pub no_finding_is_no_open_import : (recorded : Bool) (open_imports : List Bool)
+    → unresolved_imports (imports true recorded open_imports) ≡ Nothing
+    → (recorded ≡ true) × (count open_imports ≡ 0)
+no_finding_is_no_open_import recorded open_imports is =
     grind_qf (under_is_no_more 0 open_imports, under_is_no_more 1 open_imports)
+
+pub unrecorded_whatever_the_imports : (open_imports : List Bool)
+    → unresolved_imports (imports true false open_imports) ≡ MarksNotRecorded
+unrecorded_whatever_the_imports open_imports = grind_qf
 
 -- The gates fail on a symbol exactly when it has one of the three grave findings.
 pub failing_is_grave : (it : Touched) → fails it ≡ true → IsGrave it
@@ -78,14 +85,16 @@ failing_is_grave it failing =
       → it.input.found ≡ found
       → Somewhere is_critical (findings it)
       → IsGrave it
-  by_found false absent somewhere = grind_qf (critical_imports_are_open it.file_known it.open_imports)
-  by_found true is somewhere = grind_qf (critical_imports_are_open it.file_known it.open_imports)
+  by_found false absent somewhere =
+      grind_qf (critical_imports_are_open it.file_known it.imports_recorded it.open_imports)
+  by_found true is somewhere =
+      grind_qf (critical_imports_are_open it.file_known it.imports_recorded it.open_imports)
 
 pub grave_fails : (it : Touched) → IsGrave it → fails it ≡ true
 grave_fails it grave =
     somewhere_is_found is_critical (findings it) somewhere where
   somewhere : Somewhere is_critical (findings it)
-  somewhere = grind_qf (open_imports_are_critical it.file_known it.open_imports)
+  somewhere = grind_qf (open_imports_are_critical it.file_known it.imports_recorded it.open_imports)
 
 -- The fact, over any number of symbols: the gates fail exactly when they fail on some symbol.
 pub found_is_some_symbol : (symbols : List Touched)

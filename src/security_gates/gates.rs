@@ -152,6 +152,7 @@ fn unresolved_imports(facts: &Facts, symbol: &str) -> Result<Option<SecurityFlag
     let count = count.copied().unwrap_or_default();
     let imports = Imports {
         file_known: file_path.is_some(),
+        marks_recorded: facts.records_imports,
         some_unresolved: count > 0,
         several_unresolved: count > 1,
     };
@@ -160,6 +161,12 @@ fn unresolved_imports(facts: &Facts, symbol: &str) -> Result<Option<SecurityFlag
         Finding::FileUnknown => (
             "unresolved-import check unavailable: source file not identified".to_string(),
             json!({ "skipped": true, "reason": "source_file_unavailable" }),
+        ),
+        Finding::MarksNotRecorded => (
+            "unresolved-import check skipped: graph lacks the `is_resolved` column of its imports \
+             (re-index with a current server)"
+                .to_string(),
+            json!({ "skipped": true, "reason": "graph_missing_is_resolved" }),
         ),
         _ => (
             format!("{count} unresolved import(s) in the changed symbol's file"),

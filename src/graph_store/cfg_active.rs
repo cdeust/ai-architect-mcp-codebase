@@ -358,11 +358,9 @@ impl GraphStore {
         let leaves: Vec<String> = plains.iter().map(leaf).collect();
         let mut out: HashMap<String, Vec<TwinRow>> = HashMap::new();
         for label in CFG_GATE_LABELS {
-            let has_active = self.node_column_exists(label, "cfg_active")?;
-            let active = if has_active { "n.cfg_active" } else { "''" };
             let cypher = format!(
                 "MATCH (n:{label}) WHERE n.id CONTAINS {} AND n.name IN $leaves \
-                 RETURN n.id, n.cfg_gate, {active} ORDER BY n.id",
+                 RETURN n.id, n.cfg_gate, n.cfg_active ORDER BY n.id",
                 cypher_str(TWIN_MARK)
             );
             let params = vec![("leaves", super::strings(&leaves))];

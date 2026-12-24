@@ -215,8 +215,10 @@ pub(crate) fn unwrap_cypher_string(s: &str) -> String {
     }
 }
 
+/// The text of a value; an unset one has none.
 pub(crate) fn value_to_string(v: &Value) -> String {
     match v {
+        Value::Null(_) => String::new(),
         Value::String(s) => s.clone(),
         Value::Bool(b) => b.to_string(),
         Value::Int64(n) => n.to_string(),

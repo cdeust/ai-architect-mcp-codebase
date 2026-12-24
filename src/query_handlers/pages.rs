@@ -42,7 +42,7 @@ pub(super) fn run_gated_cypher(
         let window = RowWindow {
             skip,
             max_chars,
-            by_text: is_union(query),
+            in_order: !is_union(query),
         };
         store.execute_read_only_page(cypher, window, READ_QUERY_TIMEOUT_MS)
     };
@@ -94,8 +94,8 @@ const ENGINE_ROWS: u64 = i64::MAX as u64 / 2;
 /// last page of a large result reads no more rows than the first.
 /// A statement with its own LIMIT or SKIP keeps it, and the rows before the page are passed over here. So does a
 /// UNION, which is run as it is: what is added at its end would bound its last branch, not its result. An ORDER BY there
-/// orders the last branch alone, so nothing a caller writes gives the rows of a UNION an order; they get that of their
-/// text here (`RowWindow::by_text`).
+/// orders the last branch alone, so nothing a caller writes gives the rows of a UNION an order; they get one here
+/// (`RowWindow::in_order`).
 /// source: `oC_RegularQuery` of LadybugDB v0.24.0, src/antlr4/Cypher.g4.
 fn page_statement(query: &str, offset: u64) -> PageStatement {
     if is_union(query) {

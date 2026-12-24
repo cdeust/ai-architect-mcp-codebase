@@ -101,12 +101,7 @@ impl CppClasses {
         let rows = store.held_rows(bases, Vec::new())?;
         for row in rows.iter().filter(|r| r[2] == "cpp") {
             let path = path_without_file(&row[0]).to_string();
-            let bases = if row[1] == "Null(String)" {
-                ""
-            } else {
-                &row[1]
-            };
-            let bases: Vec<String> = split_outside_generics(bases, ',')
+            let bases: Vec<String> = split_outside_generics(&row[1], ',')
                 .into_iter()
                 .map(class_path)
                 .filter(|b| !b.is_empty())
@@ -150,7 +145,7 @@ impl CppClasses {
             let rows = store.held_rows(query, Vec::new())?;
             for row in rows.iter().filter(|r| r[2] == "cpp") {
                 let target = class_path(&row[1]);
-                if row[1] == "Null(String)" || target.is_empty() {
+                if target.is_empty() {
                     continue;
                 }
                 let path = path_without_file(&row[0]).to_string();

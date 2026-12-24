@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::git_provenance::is_hex_sha;
+use crate::graph_store::callsite_reasons::OPEN_SITE;
 use crate::graph_store::{
     label_declares_column, strings, GraphStore, NODE_CALL_SITE, NODE_COMMUNITY, NODE_CONSTANT,
     NODE_ENUM, NODE_FILE, NODE_FUNCTION, NODE_METHOD, NODE_MODULE, NODE_PROCESS, NODE_STRUCT,
@@ -34,7 +35,7 @@ pub(super) fn collect_inventory(
 ) -> Result<BriefInventory, String> {
     let mut node_counts = BTreeMap::new();
     for label in INVENTORY_NODE_LABELS {
-        let count = count_query(store, &format!("MATCH (n:{label}) RETURN count(n)"))?;
+        let count = store.count(&format!("MATCH (n:{label}) RETURN count(n)"))?;
         node_counts.insert((*label).to_string(), count);
     }
 
@@ -42,19 +43,18 @@ pub(super) fn collect_inventory(
     for &(rel, from, to) in REL_TABLES {
         let q = format!("MATCH (:{from})-[r:{rel}]->(:{to}) RETURN count(r)");
         if rel.starts_with("Calls_") {
-            edge_counts.calls += count_query(store, &q)?;
+            edge_counts.calls += store.count(&q)?;
         } else if rel.starts_with("Imports_") {
-            edge_counts.imports += count_query(store, &q)?;
+            edge_counts.imports += store.count(&q)?;
         } else if rel.starts_with("Defines_") {
-            edge_counts.defines += count_query(store, &q)?;
+            edge_counts.defines += store.count(&q)?;
         } else if rel == "FILE_CHANGES_WITH" {
-            edge_counts.file_changes_with += count_query(store, &q)?;
+            edge_counts.file_changes_with += store.count(&q)?;
         }
     }
-    edge_counts.unresolved_call_sites = count_query(
-        store,
-        &format!("MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false RETURN count(cs)"),
-    )?;
+    edge_counts.unresolved_call_sites = store.count(&format!(
+        "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} RETURN count(cs)"
+    ))?;
 
     Ok(BriefInventory {
         files_indexed,
@@ -71,14 +71,17 @@ pub(super) fn collect_unresolved_samples(
 ) -> Result<Vec<BriefUnresolvedSite>, String> {
     let shortest = r#"{"callee":"f","file":"f","line":1}"#.len();
     let rows = store
-        .execute_query(&format!(
-            "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false \
+        .held_rows(
+            &format!(
+                "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} \
              RETURN cs.id, cs.callee_name, cs.line ORDER BY cs.id LIMIT {}",
-            budget_bytes / shortest
-        ))
+                budget_bytes / shortest
+            ),
+            Vec::new(),
+        )
         .map_err(|e| format!("codebase_brief: read unresolved call sites: {e}"))?;
     let mut out = Vec::new();
-    for row in &rows.rows {
+    for row in &rows {
         let id = row.first().map(String::as_str).unwrap_or("");
         let callee = row.get(1).map(String::as_str).unwrap_or("").trim();
         let line = row
@@ -188,16 +191,4 @@ pub(super) fn read_meta_commit_sha(output_dir: &Path) -> Option<String> {
     } else {
         None
     }
-}
-
-fn count_query(store: &GraphStore, cypher: &str) -> Result<u64, String> {
-    let qr = store
-        .execute_query(cypher)
-        .map_err(|e| format!("codebase_brief: count query failed: {e}"))?;
-    Ok(qr
-        .rows
-        .first()
-        .and_then(|r| r.first())
-        .and_then(|s| s.trim().parse::<u64>().ok())
-        .unwrap_or(0))
 }

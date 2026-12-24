@@ -29,8 +29,7 @@ impl GraphStore {
         }
         let names: Vec<String> = names.iter().cloned().collect();
         let query = format!("UNWIND $names AS name MATCH {reading}");
-        let found = self.query_prepared_params(&query, vec![("names", strings(&names))])?;
-        Ok(found.rows)
+        self.held_rows(&query, vec![("names", strings(&names))])
     }
 }
 

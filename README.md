@@ -455,9 +455,9 @@ falls back to a lookup by bare name.
 (`limit_injected: true`). `truncated` is true whenever more rows exist after
 the page, and `next_offset` reads the next one. When the row bound cut the
 result, `total_count` is a lower bound. Paging is stable only when the query
-declares `ORDER BY` or is a `UNION`, whose rows come in the order of their
-text; `order_stable` reports it. The tool's JSON Schema description has the
-full contract.
+declares `ORDER BY` or is a `UNION`, whose rows come in an order that is
+the same on every call; `order_stable` reports it. The tool's JSON Schema
+description has the full contract.
 
 ### Pages of a long answer
 

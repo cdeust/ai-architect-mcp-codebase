@@ -101,12 +101,13 @@ impl UnresolvedSiteSummary {
     }
 }
 
-/// The reason a site carries, or `not_recorded` when the cell is empty or the
-/// engine's NULL sentinel (`Null(String)`, how lbug renders an unset STRING
-/// cell; see `resolver::extends`). Issue #445: a site with no reason written
-/// was counted under the literal `Null(String)`.
+/// The Cypher filter, on `cs`, of a site that no pass resolved. The flag is not set in a graph that an earlier release
+/// wrote: such a site is open too.
+pub(crate) const OPEN_SITE: &str = "(cs.is_resolved IS NULL OR cs.is_resolved = false)";
+
+/// The reason a site carries, or `not_recorded` when it has none (issue #445).
 pub(crate) fn reason_or_not_recorded(reason: &str) -> String {
-    if reason.is_empty() || reason == "Null(String)" {
+    if reason.is_empty() {
         REASON_NOT_RECORDED.to_string()
     } else {
         reason.to_string()
@@ -268,35 +269,19 @@ impl GraphStore {
     /// Every open call site counted by reason. Read-only: a graph without the
     /// reason column counts every open site `not_recorded`.
     pub fn unresolved_site_summary(&self) -> Result<UnresolvedSiteSummary, String> {
-        let open = "cs.is_resolved IS NULL OR cs.is_resolved = false";
-        let has_column = self.node_column_exists("CallSite", "unresolved_reason")?;
-        let by_reason = if has_column {
-            let rows = self.execute_query(&format!(
-                "MATCH (cs:CallSite) WHERE {open} \
-                 RETURN cs.unresolved_reason, count(cs)"
-            ))?;
-            let mut by_reason = BTreeMap::new();
-            for row in rows.rows.iter().filter(|r| r.len() >= 2) {
-                let n: u64 = row[1].parse().unwrap_or(0);
+        let by_reason =
+            format!("MATCH (cs:CallSite) WHERE {OPEN_SITE} RETURN cs.unresolved_reason, count(cs)");
+        let rows = self.held_rows(&by_reason, Vec::new())?;
+        let mut by_reason: BTreeMap<String, u64> = BTreeMap::new();
+        for row in rows.iter().filter(|row| row.len() >= 2) {
+            let count = row[1].parse::<u64>();
+            let count = count.map_err(|e| format!("no count of call sites: {e}"))?;
+            if count > 0 {
                 *by_reason
                     .entry(reason_or_not_recorded(&row[0]))
-                    .or_insert(0) += n;
+                    .or_default() += count;
             }
-            by_reason
-        } else {
-            let rows = self.execute_query(&format!(
-                "MATCH (cs:CallSite) WHERE {open} RETURN count(cs)"
-            ))?;
-            let n: u64 = rows
-                .rows
-                .first()
-                .and_then(|r| r.first())
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
-            BTreeMap::from([(REASON_NOT_RECORDED.to_string(), n)])
-        };
-        let by_reason: BTreeMap<String, u64> =
-            by_reason.into_iter().filter(|(_, n)| *n > 0).collect();
+        }
         Ok(UnresolvedSiteSummary {
             total: by_reason.values().sum(),
             by_reason,
@@ -314,7 +299,6 @@ mod reason_tests {
     #[test]
     fn reason_or_not_recorded_maps_empty_and_null_and_keeps_reasons() {
         assert_eq!(reason_or_not_recorded(""), REASON_NOT_RECORDED);
-        assert_eq!(reason_or_not_recorded("Null(String)"), REASON_NOT_RECORDED);
         assert_eq!(reason_or_not_recorded(REASON_NOT_FOUND), REASON_NOT_FOUND);
     }
 }

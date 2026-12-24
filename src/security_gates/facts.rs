@@ -43,7 +43,9 @@ pub(super) struct Facts {
     pub(super) test_processes: HashMap<String, u64>,
     /// The file whose imports the symbol uses, one of a module's functions too.
     pub(super) import_files: HashMap<String, String>,
-    /// By file.
+    /// Whether the graph has the column that says which imports are resolved.
+    pub(super) records_imports: bool,
+    /// By file. Empty when the graph doesn't say which they are.
     pub(super) unresolved_imports: HashMap<String, u64>,
 }
 
@@ -64,7 +66,11 @@ impl Facts {
             false => HashMap::new(),
         };
         let import_files = import_files(store, symbols)?;
-        let files = import_files.values().cloned().collect();
+        let records_imports = store.records_resolved_imports()?;
+        let unresolved_imports = match records_imports {
+            true => unresolved_imports(store, &import_files.values().cloned().collect())?,
+            false => HashMap::new(),
+        };
         Ok(Self {
             auth_communities,
             communities,
@@ -74,7 +80,8 @@ impl Facts {
             visibilities: reader.visibilities()?,
             defining_files: reader.defining_files()?,
             test_processes: reader.test_processes()?,
-            unresolved_imports: unresolved_imports(store, &files)?,
+            records_imports,
+            unresolved_imports,
             import_files,
         })
     }
@@ -128,9 +135,9 @@ impl Reader<'_> {
             );
             let rows = self
                 .store
-                .execute_query(&query)
+                .held_rows(&query, Vec::new())
                 .map_err(|error| format!("checking auth-critical communities: {error}"))?;
-            for row in rows.rows {
+            for row in rows {
                 // The patterns are in lower case (stages/stage-8.md §4 S1).
                 let name = row[0].to_ascii_lowercase();
                 let is_auth = AUTH_CRITICAL_PATTERNS.iter().any(|it| name.contains(it));

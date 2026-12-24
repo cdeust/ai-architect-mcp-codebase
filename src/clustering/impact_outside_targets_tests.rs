@@ -115,11 +115,9 @@ fn get_impact_does_not_count_an_unattributed_callsite_as_outside_targets() {
 /// exception a query naming a missing property would otherwise raise
 /// (`clustering::impact_reasons::unresolved_callsite_attribution`'s
 /// `node_column_exists` gate).
-/// A store whose `CallSite`/`Function` tables predate this lot: no
-/// `unresolved_reason` column at all (`create_schema` then a manual
-/// `CallSite` override would conflict with the PRIMARY KEY constraint on
-/// redefinition, so this builds the minimum legacy schema by hand), carrying
-/// one `Function` at `target_qn` and one unresolved `CallSite` naming it.
+/// A store whose `CallSite` table predates this lot: no `unresolved_reason`
+/// column at all, carrying one `Function` at `target_qn` and one unresolved
+/// `CallSite` naming it.
 /// Split out of the test body so the test itself stays under the §4.2
 /// function-length cap.
 fn legacy_store_with_one_unresolved_site(target_qn: &str) -> (tempfile::TempDir, GraphStore) {
@@ -128,19 +126,10 @@ fn legacy_store_with_one_unresolved_site(target_qn: &str) -> (tempfile::TempDir,
         .tempdir()
         .expect("create temp dir");
     let store = GraphStore::open_or_create(&dir.path().join("testdb")).expect("open_or_create");
+    store.create_schema().expect("schema");
     store
-        .execute_query(
-            "CREATE NODE TABLE CallSite(id STRING, callee_name STRING, line INT64, \
-             col INT64, is_resolved BOOLEAN, language STRING, PRIMARY KEY(id))",
-        )
+        .execute_query("ALTER TABLE CallSite DROP unresolved_reason")
         .expect("legacy CallSite table");
-    store
-        .execute_query(
-            "CREATE NODE TABLE Function(id STRING, name STRING, qualified_name STRING, \
-             start_line INT64, end_line INT64, visibility STRING, is_async BOOLEAN, \
-             language STRING, PRIMARY KEY(id))",
-        )
-        .expect("Function table");
     store
         .insert_node(
             NODE_FUNCTION,

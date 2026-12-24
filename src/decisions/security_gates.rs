@@ -58,6 +58,8 @@ decision! {
     /// What the graph says of the imports of the symbol's file.
     pub(crate) cells Imports in "security_gates.tsv" "unresolved_imports" {
         file_known,
+        /// The graph has the column that says which imports are resolved.
+        marks_recorded,
         /// At least one.
         some_unresolved,
         /// More than one.

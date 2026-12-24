@@ -10,8 +10,7 @@ use super::qualified_name::file_path_of;
 use super::{related, resolve_qualified_name, Direction, RelatedSymbol};
 use super::{SymbolNotFound, SEARCHABLE_LABELS};
 use crate::graph_store::{
-    community_of, cypher_str, label_declares_column, process_names, CommunityRow, GraphStore,
-    SymbolMatch,
+    community_of, label_declares_column, process_names, CommunityRow, GraphStore, SymbolMatch,
 };
 
 pub struct SymbolContext {
@@ -61,9 +60,8 @@ pub fn get_context(
     let resolved =
         resolve_qualified_name(store, qualified_name)?.map_err(GetContextError::NotFound)?;
 
-    let escaped = cypher_str(&resolved);
     let (label, name, file_path, start_line, end_line, visibility) =
-        find_node_details(store, &escaped)?;
+        find_node_details(store, &resolved)?;
 
     let target = [resolved.clone()];
     let linked = |prefix: &str, direction: Direction| {
@@ -106,7 +104,7 @@ type NodeDetails = (
     Option<String>,
 );
 
-fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, String> {
+fn find_node_details(store: &GraphStore, symbol: &str) -> Result<NodeDetails, String> {
     for &label in SEARCHABLE_LABELS {
         let has_lines = label_declares_column(label, "start_line");
         let has_visibility = label_declares_column(label, "visibility");
@@ -118,10 +116,10 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
             columns.push_str(", n.visibility");
         }
         let cypher = format!(
-            "MATCH (n:{label}) WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
+            "MATCH (n:{label}) WHERE n.qualified_name = $symbol OR n.id = $symbol \
              RETURN {columns}"
         );
-        let rows = store.held_rows(&cypher, Vec::new())?;
+        let rows = store.held_rows(&cypher, vec![("symbol", symbol.into())])?;
         let Some(row) = rows.first() else {
             continue;
         };
@@ -153,7 +151,7 @@ fn find_node_details(store: &GraphStore, escaped: &str) -> Result<NodeDetails, S
             visibility,
         ));
     }
-    Err(format!("symbol not found: {escaped}"))
+    Err(format!("symbol not found: {symbol}"))
 }
 
 /// The community the target belongs to, through the shared membership
@@ -177,11 +175,10 @@ fn find_community(store: &GraphStore, target: &str) -> Result<Option<CommunityRo
 /// already listed.
 fn find_processes(store: &GraphStore, target: &str) -> Result<Vec<ProcessRef>, String> {
     let symbol = SymbolMatch::IdOrQualifiedName(target);
-    let escaped = cypher_str(target);
     let mut procs: Vec<ProcessRef> = Vec::new();
 
     for label in ["Function", "Method"] {
-        for name in entry_point_processes(store, label, &escaped)? {
+        for name in entry_point_processes(store, label, target)? {
             procs.push(ProcessRef {
                 name,
                 role: "entry_point".to_string(),
@@ -200,19 +197,20 @@ fn find_processes(store: &GraphStore, target: &str) -> Result<Vec<ProcessRef>, S
 }
 
 /// Process names the target is the declared entry point of, under `label`.
-/// `escaped` is an already-quoted Cypher literal built by the caller.
 fn entry_point_processes(
     store: &GraphStore,
     label: &str,
-    escaped: &str,
+    symbol: &str,
 ) -> Result<Vec<String>, String> {
     let rel = format!("EntryPointOf_{label}_Process");
     let cypher = format!(
         "MATCH (n:{label})-[:{rel}]->(p:Process) \
-         WHERE n.qualified_name = {escaped} OR n.id = {escaped} \
+         WHERE n.qualified_name = $symbol OR n.id = $symbol \
          RETURN p.name"
     );
-    let rows = store.held_rows(&cypher, Vec::new())?.into_iter();
+    let rows = store
+        .held_rows(&cypher, vec![("symbol", symbol.into())])?
+        .into_iter();
     // An empty `Process.name` names no process — the same rule
     // `membership::first_column` applies to the ParticipatesIn half of
     // this function. `EntryPointOf` has no second copy to share, so the

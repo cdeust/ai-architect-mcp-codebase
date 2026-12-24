@@ -68,6 +68,17 @@ pub(super) fn provenance_of(rel: &str) -> Option<Provenance> {
     }
 }
 
+/// The two ends of each edge of a table of `REL_TABLES`, in one order for every read.
+pub(super) fn edge_ends(
+    store: &GraphStore,
+    (rel, from, to): (&str, &str, &str),
+) -> Result<Vec<Vec<String>>, String> {
+    let ends = format!("MATCH (a:{from})-[:{rel}]->(b:{to}) RETURN a.id, b.id ORDER BY a.id, b.id");
+    store
+        .held_rows(&ends, Vec::new())
+        .map_err(|e| format!("wiki: read {rel}: {e}"))
+}
+
 /// The relation name an edge table carries: `Calls_Function_Method` -> `Calls`.
 pub(super) fn relation_of(rel: &str) -> &str {
     rel.split('_').next().unwrap_or(rel)
@@ -95,9 +106,12 @@ pub(super) fn anchor(id: &str, start_line: &str) -> Option<Location> {
 pub fn community_pages(store: &GraphStore) -> Result<CommunityPages, String> {
     let mut pages: BTreeMap<String, Page> = BTreeMap::new();
     let communities = store
-        .execute_query("MATCH (c:Community) RETURN c.id, c.name ORDER BY c.id")
+        .held_rows(
+            "MATCH (c:Community) RETURN c.id, c.name ORDER BY c.id",
+            Vec::new(),
+        )
         .map_err(|e| format!("wiki: read communities: {e}"))?;
-    for row in &communities.rows {
+    for row in &communities {
         let (id, name) = (cell(row, 0), cell(row, 1));
         // An empty id identifies no community (tests/community_process_id_audit.rs).
         if id.is_empty() {
@@ -170,12 +184,8 @@ fn read_edges(
             continue;
         };
         let relation = relation_of(rel);
-        let rows = store
-            .execute_query(&format!(
-                "MATCH (a:{from})-[:{rel}]->(b:{to}) RETURN a.id, b.id ORDER BY a.id, b.id"
-            ))
-            .map_err(|e| format!("wiki: read {rel}: {e}"))?;
-        for row in &rows.rows {
+        let rows = edge_ends(store, (rel, from, to))?;
+        for row in &rows {
             let (source, target) = (cell(row, 0), cell(row, 1));
             // A source in no community has no page to be listed on.
             let Some(member) = members.get(&source) else {
@@ -214,12 +224,15 @@ pub(super) fn read_members(store: &GraphStore) -> Result<BTreeMap<String, Member
             "''"
         };
         let rows = store
-            .execute_query(&format!(
-                "MATCH (n:{label})-[:{rel}]->(c:Community) \
+            .held_rows(
+                &format!(
+                    "MATCH (n:{label})-[:{rel}]->(c:Community) \
                  RETURN n.id, n.name, {line}, c.id ORDER BY n.id"
-            ))
+                ),
+                Vec::new(),
+            )
             .map_err(|e| format!("wiki: read {rel}: {e}"))?;
-        for row in &rows.rows {
+        for row in &rows {
             let (id, name, community) = (cell(row, 0), cell(row, 1), cell(row, 3));
             // An empty node or community id identifies nothing: such a row is
             // no membership, so its symbol is in no community.

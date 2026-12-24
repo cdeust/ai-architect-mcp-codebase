@@ -21,7 +21,7 @@ mod config;
 mod counts;
 mod ddl;
 mod handles;
-mod held;
+pub(crate) mod held;
 mod http_contract;
 pub mod import_roots;
 pub(crate) mod java_facts;
@@ -40,6 +40,7 @@ mod read_queries;
 mod recovery;
 mod result_rows;
 mod ts_import_facts;
+mod unordered_page;
 pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
 use result_rows::drain_result;
 pub use result_rows::RowWindow;
@@ -291,15 +292,10 @@ impl GraphStore {
 
     /// Executes an arbitrary Cypher query and returns columns + rows.
     ///
-    /// Intentionally UNBOUNDED. This is a shared internal primitive: 70+ callers
-    /// (resolvers, the indexer dedup pass, `node_count`/`edge_count`, history
-    /// persist) require the complete result set, and silently `.take(n)`-ing
-    /// here would corrupt graph resolution rather than just trim a response.
-    /// Per the bounded-I/O plan the host-cap bound belongs at the MCP response
-    /// boundary, not on this primitive — see `crate::response_budget` and the
-    /// LIMIT injection in `do_query_graph`, the byte-budget caps in
-    /// `do_get_impact` / `do_get_processes`, and the per-relation LIMITs in
-    /// `search::find_related_out` / `find_related_in`.
+    /// The rows are all of them: the resolvers and the indexer need the whole
+    /// answer, and a part of it would be a wrong graph. An MCP answer is cut
+    /// into pages where it is made (`crate::response_budget`), and
+    /// `query_graph` reads only the page asked for (`execute_read_only_page`).
     pub fn execute_query(&self, cypher: &str) -> Result<QueryResult, String> {
         drain_result(&mut self.run(cypher)?)
     }
@@ -324,25 +320,40 @@ impl GraphStore {
         // Take / use / return, so no borrow of the cache is alive across
         // `execute` + `drain_result`. See `take_cached_stmt` for why a scoped
         // block cannot achieve this.
-        #[cfg(test)]
-        self.query_count.add_one();
-        let stmt = self.take_cached_stmt(cypher)?;
-        self.read_with(cypher, stmt, params)
+        self.read_prepared(cypher, params)
+            .map_err(|refused| refused.error)
     }
 
-    /// Runs `stmt`, the statement of `cypher`, and puts it back into the cache.
-    fn read_with(
+    /// [`Self::query_prepared_params`], with what the engine itself said of a statement that it refused.
+    fn read_prepared(
         &self,
         cypher: &str,
-        mut stmt: PreparedStatement,
         params: Vec<(&str, Value)>,
-    ) -> Result<QueryResult, String> {
+    ) -> Result<QueryResult, Refused> {
+        #[cfg(test)]
+        self.query_count.add_one();
+        let mut stmt = self.cached_or_prepared(cypher).map_err(|e| Refused {
+            engine: e.to_string(),
+            error: prepare_failed(cypher, &e),
+        })?;
         let outcome = match self.conn.execute(&mut stmt, params) {
-            Ok(mut result) => drain_result(&mut result),
-            Err(e) => Err(format!("execute [{cypher}]: {e}")),
+            Ok(mut result) => drain_result(&mut result).map_err(|error| Refused {
+                engine: String::new(),
+                error,
+            }),
+            Err(e) => Err(Refused {
+                engine: e.to_string(),
+                error: format!("execute [{cypher}]: {e}"),
+            }),
         };
         self.return_cached_stmt(cypher, stmt);
         outcome
+    }
+
+    /// The statements that this graph keeps prepared.
+    #[cfg(test)]
+    pub(crate) fn statements_kept(&self) -> usize {
+        self.stmt_cache.borrow().len()
     }
 
     /// Returns the total number of nodes across all node tables.
@@ -437,6 +448,14 @@ impl GraphStore {
             }
         }
     }
+}
+
+/// A read that failed.
+struct Refused {
+    /// The engine's own words, which quote no statement. Empty for a row that could not be read.
+    engine: String,
+    /// What a caller is told.
+    error: String,
 }
 
 fn prepare_failed(cypher: &str, refusal: &lbug::Error) -> String {

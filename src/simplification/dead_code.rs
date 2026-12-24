@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::decisions::dead_symbol::{Access, Declaration, Life, Symbol};
 use crate::decisions::{over_limit, select, Selection};
+use crate::graph_store::callsite_reasons::OPEN_SITE;
 use crate::graph_store::{
     label_declares_column, GraphStore, NODE_CALL_SITE, NODE_FUNCTION, NODE_METHOD, REL_TABLES,
 };
@@ -250,13 +251,16 @@ fn load_referenced(store: &GraphStore, symbols: &BTreeSet<Key>) -> Result<BTreeS
 
 fn load_open_callee_names(store: &GraphStore) -> Result<BTreeSet<String>, String> {
     let qr = store
-        .execute_query(&format!(
-            "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false OR cs.is_resolved IS NULL \
+        .held_rows(
+            &format!(
+                "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} \
              RETURN DISTINCT cs.callee_name"
-        ))
+            ),
+            Vec::new(),
+        )
         .map_err(|e| format!("simplification: read open call sites: {e}"))?;
     let mut names = BTreeSet::new();
-    for row in &qr.rows {
+    for row in &qr {
         if let Some(raw) = row.first() {
             let trimmed = raw.trim();
             if !trimmed.is_empty() {

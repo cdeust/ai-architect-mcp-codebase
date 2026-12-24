@@ -130,9 +130,9 @@ fn load_callable_fingerprints(store: &GraphStore) -> Result<CallableFingerprints
             "MATCH (n:{label}) RETURN n.qualified_name, n.visibility, n.start_line, n.end_line, {is_unsafe}"
         );
         let qr = store
-            .execute_query(&callables)
+            .held_rows(&callables, Vec::new())
             .map_err(|e| format!("simplification: callable fingerprints: {e}"))?;
-        for row in &qr.rows {
+        for row in &qr {
             if row.len() >= 5 && !row[0].is_empty() {
                 map.entry(row[0].clone()).or_default().insert((
                     row[1].clone(),

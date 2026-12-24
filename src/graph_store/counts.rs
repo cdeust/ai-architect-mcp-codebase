@@ -99,17 +99,13 @@ impl GraphStore {
         Ok(total)
     }
 
-    /// The number that a `RETURN count(…)` answers.
-    pub(crate) fn count(&self, cypher: &str) -> Result<u64, String> {
-        count_result(self.run(cypher)?.next()).map_err(|e| format!("{e} [{cypher}]"))
-    }
-
     /// The nodes of `label`, none where the graph lacks its table.
     pub(crate) fn count_label(&self, label: &str) -> Result<u64, String> {
-        self.held_count(&format!("MATCH (n:{label}) RETURN count(n)"))
+        self.count(&format!("MATCH (n:{label}) RETURN count(n)"))
     }
 
-    fn held_count(&self, cypher: &str) -> Result<u64, String> {
+    /// The number that a `RETURN count(…)` answers, as [`Self::held_rows`] reads the graph.
+    pub(crate) fn count(&self, cypher: &str) -> Result<u64, String> {
         let rows = self.held_rows(cypher, Vec::new())?;
         let Some(count) = rows.first() else {
             return Ok(0);
@@ -130,7 +126,7 @@ impl GraphStore {
         let (mut edges, mut targets) = (0_u64, 0_u64);
         for &(rel, from, _) in REL_TABLES {
             let cypher = format!("MATCH ()-[r:{rel}]->() RETURN count(r)");
-            let rows = self.held_count(&cypher)?;
+            let rows = self.count(&cypher)?;
             match rel_count_class(rel, from) {
                 RelCountClass::GraphEdge => edges += rows,
                 RelCountClass::CallSiteTarget => targets += rows,

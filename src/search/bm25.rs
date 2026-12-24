@@ -188,11 +188,11 @@ fn index_file_docs(
 ) -> Result<usize, String> {
     let cypher = format!("MATCH (n:{NODE_FILE}) RETURN n.path, n.name, n.extension");
     let qr = store
-        .execute_query(&cypher)
+        .held_rows(&cypher, Vec::new())
         .map_err(|e| format!("bm25 doc pass: query {NODE_FILE} nodes: {e}"))?;
 
     let mut doc_count = 0usize;
-    for row in &qr.rows {
+    for row in &qr {
         if row.len() < 3 {
             continue;
         }

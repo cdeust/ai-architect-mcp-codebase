@@ -339,10 +339,10 @@ pub fn foreign_callers(siblings: &SiblingGraphs, target_name: &str) -> Bridged<F
 
 /// True if `store` defines any symbol whose short name is `short`.
 fn defines_name(store: &GraphStore, short: &str) -> Result<bool, String> {
-    let lit = graph_store::cypher_str(short);
     for label in DEF_LABELS {
-        let cypher = format!("MATCH (n:{label}) WHERE n.name = {lit} RETURN n.id LIMIT 1");
-        if !store.held_rows(&cypher, Vec::new())?.is_empty() {
+        let cypher = format!("MATCH (n:{label}) WHERE n.name = $name RETURN n.id LIMIT 1");
+        let named = store.held_rows(&cypher, vec![("name", short.into())])?;
+        if !named.is_empty() {
             return Ok(true);
         }
     }

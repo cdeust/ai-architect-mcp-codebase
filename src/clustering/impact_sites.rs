@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::graph_store::callsite_reasons::reason_or_not_recorded;
+use crate::graph_store::callsite_reasons::{reason_or_not_recorded, OPEN_SITE};
 use crate::graph_store::{cypher_str, strings, GraphStore, NODE_CALL_SITE};
 use crate::language_provider::extract_file_prefix_or_self;
 
@@ -55,20 +55,9 @@ impl OpenSites {
         if bares.is_empty() {
             return Ok(Self::default());
         }
-        let or_empty = |name: &str| -> Result<String, String> {
-            let has = store.node_column_exists(NODE_CALL_SITE, name)?;
-            Ok(if has {
-                format!("cs.{name}")
-            } else {
-                "''".to_string()
-            })
-        };
         let query = format!(
-            "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false AND {CALLEE_BARE_NAME} IN $bares \
-             RETURN {}, cs.callee_name, {}, {}, cs.id, cs.line",
-            or_empty("unresolved_reason")?,
-            or_empty("language")?,
-            or_empty("receiver_hint")?,
+            "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} AND {CALLEE_BARE_NAME} IN $bares \
+             RETURN cs.unresolved_reason, cs.callee_name, cs.language, cs.receiver_hint, cs.id, cs.line"
         );
         let found = store.held_rows(&query, vec![("bares", strings(&bares))])?;
         Ok(Self::grouped(found))
@@ -112,7 +101,7 @@ const CALLEE_BARE_NAME: &str = "regexp_replace(cs.callee_name, '(?s)^.*([.]|::)'
 /// query `get_impact`'s `next_steps` hands out, so both select the same sites.
 pub(super) fn names_a_callee(bare: &str) -> String {
     let bare = cypher_str(bare);
-    format!("cs.is_resolved = false AND {CALLEE_BARE_NAME} = {bare}")
+    format!("{OPEN_SITE} AND {CALLEE_BARE_NAME} = {bare}")
 }
 
 /// The sites of `groups` by file, line and id: one order on every call, so `get_impact` can page them.

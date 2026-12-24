@@ -91,6 +91,8 @@ pub fn public_api_change(it: Surface) -> Finding
 #[derive(Clone, Copy)]
 pub struct Imports {
     file_known: bool,
+    /// The graph has the column that says which imports are resolved.
+    marks_recorded: bool,
     /// At least one.
     some_unresolved: bool,
     /// More than one.
@@ -103,6 +105,9 @@ pub fn unresolved_imports(it: Imports) -> Finding
 {
     if !it.file_known {
         return Finding::FileUnknown;
+    }
+    if !it.marks_recorded {
+        return Finding::MarksNotRecorded;
     }
     if it.several_unresolved {
         return Finding::Critical;
@@ -254,7 +259,7 @@ struct ImportsTable;
 impl Decision for ImportsTable {
     ghost name = { specs.unresolved_imports_section.name };
     ghost title = { specs.unresolved_imports_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.unresolved_imports_answer };
 
     #[total]
@@ -264,20 +269,21 @@ impl Decision for ImportsTable {
 
     #[total]
     fn title() -> &'static str {
-        "file_known\tsome_unresolved\tseveral_unresolved\tfinding"
+        "file_known\tmarks_recorded\tsome_unresolved\tseveral_unresolved\tfinding"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         finding_name(unresolved_imports(Imports {
             file_known: cells[0],
-            some_unresolved: cells[1],
-            several_unresolved: cells[2],
+            marks_recorded: cells[1],
+            some_unresolved: cells[2],
+            several_unresolved: cells[3],
         }))
     }
 }

@@ -30,12 +30,9 @@ pub(crate) fn cochange_partners(
 ) -> Result<Vec<Value>, String> {
     // Undirected: FILE_CHANGES_WITH stores one edge per pair (a<b), so match both
     // directions to find every partner of `file`.
-    let q = format!(
-        "MATCH (f:File)-[r:FILE_CHANGES_WITH]-(g:File) WHERE f.id = {} \
-         RETURN g.id, r.cochange_count, r.coupling, r.jaccard \
-         ORDER BY r.coupling DESC, g.id",
-        graph_store::cypher_str(file)
-    );
+    let q = "MATCH (f:File)-[r:FILE_CHANGES_WITH]-(g:File) WHERE f.id = $file \
+             RETURN g.id, r.cochange_count, r.coupling, r.jaccard \
+             ORDER BY r.coupling DESC, g.id";
     let partner = |row: &Vec<String>| {
         json!({
             "file": row[0],
@@ -44,7 +41,7 @@ pub(crate) fn cochange_partners(
             "jaccard": row[3],
         })
     };
-    let rows = store.held_rows(&q, Vec::new())?;
+    let rows = store.held_rows(q, vec![("file", file.into())])?;
     Ok(rows.iter().map(partner).collect())
 }
 

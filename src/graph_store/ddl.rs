@@ -6,7 +6,7 @@
 
 use super::*;
 
-const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
+pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // source: stages/stage-3.md §schema
         (NODE_DIRECTORY, "id STRING, path STRING, name STRING"),
         // source: stages/stage-3.md §10.5 — `parse_errors` records the count of

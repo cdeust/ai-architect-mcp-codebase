@@ -68,17 +68,13 @@ pub(crate) fn do_get_symbol(arguments: &Value) -> Result<Value, String> {
         Err(nf) => return Ok(unresolved_symbol_response(arguments, graph_path, qn, nf)),
     };
 
-    // source: M1 fix — centralized cypher_str escapes both `\` and `'`.
-    // Returns the string already wrapped in single quotes.
-    let escaped = graph_store::cypher_str(&resolved_qn);
-
     let mut out = json!({
         "stage": 3,
         "status": "ok",
         "tool": "get_symbol",
-        "node": find_symbol_node(&store, &escaped)?,
-        "edges_out": find_symbol_edges_out(&store, &escaped)?,
-        "edges_in": find_symbol_edges_in(&store, &escaped)?,
+        "node": find_symbol_node(&store, &resolved_qn)?,
+        "edges_out": find_symbol_edges_out(&store, &resolved_qn)?,
+        "edges_in": find_symbol_edges_in(&store, &resolved_qn)?,
         "next_steps": [
             format!("see relationship context: get_context on '{resolved_qn}'"),
             format!("trace blast radius before changing it: get_impact on '{resolved_qn}'"),
@@ -149,10 +145,9 @@ fn unresolved_symbol_response(
 }
 
 /// Searches all node tables for a node matching by qualified_name or id.
-/// `lit` must be a Cypher-quoted literal produced by `graph_store::cypher_str`.
 pub(crate) fn find_symbol_node(
     store: &graph_store::GraphStore,
-    lit: &str,
+    symbol: &str,
 ) -> Result<Value, String> {
     let labels = [
         "Function",
@@ -172,10 +167,10 @@ pub(crate) fn find_symbol_node(
     ];
     for label in labels {
         let cypher = format!(
-            "MATCH (n:{label}) WHERE n.{} = {lit} OR n.id = {lit} RETURN n",
+            "MATCH (n:{label}) WHERE n.{} = $symbol OR n.id = $symbol RETURN n",
             name_column(label)
         );
-        let rows = store.held_rows(&cypher, Vec::new())?;
+        let rows = store.held_rows(&cypher, vec![("symbol", symbol.into())])?;
         if let Some(data) = rows.first().and_then(|row| row.first()) {
             return Ok(json!({ "label": label, "data": data }));
         }
@@ -186,17 +181,17 @@ pub(crate) fn find_symbol_node(
 /// Queries outgoing edges across all relationship tables, in the order that the pages of `get_symbol` follow.
 pub(crate) fn find_symbol_edges_out(
     store: &graph_store::GraphStore,
-    lit: &str,
+    symbol: &str,
 ) -> Result<Vec<Value>, String> {
     let mut edges = Vec::new();
     for (rel, from_label, to_label) in rel_table_triples() {
         let cypher = format!(
             "MATCH (a:{from_label})-[r:{rel}]->(b:{to_label}) \
-             WHERE a.{} = {lit} OR a.id = {lit} \
+             WHERE a.{} = $symbol OR a.id = $symbol \
              RETURN '{rel}' AS rel_type, b.id AS target_id",
             name_column(from_label)
         );
-        collect_edge_rows(store, &cypher, &mut edges)?;
+        collect_edge_rows(store, &cypher, symbol, &mut edges)?;
     }
     edges.sort_by_cached_key(Value::to_string);
     Ok(edges)
@@ -205,17 +200,17 @@ pub(crate) fn find_symbol_edges_out(
 /// Queries incoming edges across all relationship tables.
 pub(crate) fn find_symbol_edges_in(
     store: &graph_store::GraphStore,
-    lit: &str,
+    symbol: &str,
 ) -> Result<Vec<Value>, String> {
     let mut edges = Vec::new();
     for (rel, from_label, to_label) in rel_table_triples() {
         let cypher = format!(
             "MATCH (a:{from_label})-[r:{rel}]->(b:{to_label}) \
-             WHERE b.{} = {lit} OR b.id = {lit} \
+             WHERE b.{} = $symbol OR b.id = $symbol \
              RETURN '{rel}' AS rel_type, a.id AS source_id",
             name_column(to_label)
         );
-        collect_edge_rows(store, &cypher, &mut edges)?;
+        collect_edge_rows(store, &cypher, symbol, &mut edges)?;
     }
     edges.sort_by_cached_key(Value::to_string);
     Ok(edges)
@@ -224,9 +219,10 @@ pub(crate) fn find_symbol_edges_in(
 pub(crate) fn collect_edge_rows(
     store: &graph_store::GraphStore,
     cypher: &str,
+    symbol: &str,
     edges: &mut Vec<Value>,
 ) -> Result<(), String> {
-    for row in &store.held_rows(cypher, Vec::new())? {
+    for row in &store.held_rows(cypher, vec![("symbol", symbol.into())])? {
         if row.len() >= 2 {
             edges.push(json!({"rel": row[0], "id": row[1]}));
         }

@@ -46,7 +46,7 @@ fn sites_in(store: &GraphStore, file: &str) -> Vec<(String, String, String)> {
         .into_iter()
         .map(|r| {
             // An OPTIONAL MATCH with no target reads back as a null.
-            let target = if r[1].starts_with("Null(") {
+            let target = if r[1].is_empty() {
                 String::new()
             } else {
                 r[1].clone()

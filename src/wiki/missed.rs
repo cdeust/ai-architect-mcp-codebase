@@ -23,6 +23,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::graph_store::callsite_reasons::OPEN_SITE;
 use crate::graph_store::{GraphStore, NODE_CALL_SITE, REL_TABLES};
 
 use super::communities::{anchor, cell};
@@ -79,13 +80,16 @@ pub fn attribute_missed(
 /// gives it a `file:line` and a callee name.
 fn open_sites(store: &GraphStore) -> Result<BTreeMap<String, Option<CoverageGap>>, String> {
     let rows = store
-        .execute_query(&format!(
-            "MATCH (cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false \
+        .held_rows(
+            &format!(
+                "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} \
              RETURN cs.id, cs.callee_name, cs.line ORDER BY cs.id"
-        ))
+            ),
+            Vec::new(),
+        )
         .map_err(|e| format!("wiki: read unresolved call sites: {e}"))?;
     let mut sites = BTreeMap::new();
-    for row in &rows.rows {
+    for row in &rows {
         let (id, name) = (cell(row, 0), cell(row, 1));
         // An empty id identifies no site.
         if id.is_empty() {
@@ -114,12 +118,15 @@ fn site_definers(
             continue;
         }
         let rows = store
-            .execute_query(&format!(
-                "MATCH (d:{from})-[:{rel}]->(cs:{NODE_CALL_SITE}) WHERE cs.is_resolved = false \
+            .held_rows(
+                &format!(
+                    "MATCH (d:{from})-[:{rel}]->(cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} \
                  RETURN cs.id, d.id ORDER BY cs.id, d.id"
-            ))
+                ),
+                Vec::new(),
+            )
             .map_err(|e| format!("wiki: read {rel}: {e}"))?;
-        for row in &rows.rows {
+        for row in &rows {
             let (site, definer) = (cell(row, 0), cell(row, 1));
             if definer.is_empty() || !sites.contains_key(&site) {
                 continue;

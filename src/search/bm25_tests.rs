@@ -256,8 +256,7 @@ fn a_long_document_is_found_by_its_last_words() {
 /// so a wholly broken doc pass was indistinguishable from a repository with no
 /// docs in it.
 ///
-/// A store with no schema is the cheapest way to make that query fail for real
-/// (`MATCH (n:File)` is a hard Binder error when the table does not exist).
+/// Without a column that every release has written, the query fails for real.
 /// This test fails on the pre-fix code, which returns `Ok(0)`.
 #[test]
 fn a_broken_file_query_surfaces_instead_of_reporting_zero_docs() {
@@ -267,8 +266,10 @@ fn a_broken_file_query_surfaces_instead_of_reporting_zero_docs() {
         .expect("tempdir");
     let root = tmp.path().join("repo");
     fs::create_dir_all(&root).expect("mk repo");
-    // Deliberately NO create_schema: the File table does not exist.
     let store = GraphStore::open_or_create(&tmp.path().join("db")).expect("open store");
+    store.create_schema().expect("schema");
+    let damage = "ALTER TABLE File DROP path";
+    store.execute_query(damage).expect("damage");
 
     let index_dir = tmp.path().join("bm25_index");
     let err = build_index(&store, &index_dir, &root)

@@ -32,87 +32,59 @@ pub(crate) fn callable_label(
     Ok(None)
 }
 
+/// The endpoints of the edges of `table` (`<kind><from>_<to>`) between two callables, as a pattern on bound names.
+fn between(table: &str, kind: &str) -> Result<String, String> {
+    let labels = table.strip_prefix(kind).and_then(|s| s.split_once('_'));
+    let (from, to) = labels.ok_or_else(|| format!("bad {kind} table {table}"))?;
+    Ok(format!(
+        "MATCH (x:{from})-[r:{table}]->(y:{to}) WHERE x.id = $caller AND y.id = $callee"
+    ))
+}
+
+/// Adds `count` to the calls observed on each of `edges` from `caller` to `callee`. False when there is none.
+fn add_observed(
+    store: &graph_store::GraphStore,
+    edges: &str,
+    (caller, callee): (&str, &str),
+    count: i64,
+) -> Result<bool, String> {
+    let text = |name: &str| lbug::Value::String(name.to_string());
+    let bound = vec![
+        ("caller", text(caller)),
+        ("callee", text(callee)),
+        ("count", lbug::Value::Int64(count)),
+    ];
+    let set = format!(
+        "{edges} SET r.observed_count = coalesce(r.observed_count, 0) + $count RETURN x.id"
+    );
+    Ok(!store.query_prepared_params(&set, bound)?.rows.is_empty())
+}
+
 /// Annotates an existing static Calls edge with a runtime `observed_count`
 /// (accumulating). Returns `true` if such an edge existed (and was annotated),
 /// `false` if none exists (so the caller creates an OBSERVED_CALLS edge instead).
 pub(crate) fn annotate_static_call(
     store: &graph_store::GraphStore,
     table: &str,
-    caller: &str,
-    callee: &str,
+    ends: (&str, &str),
     count: i64,
 ) -> Result<bool, String> {
-    let (from_label, to_label) = table
-        .strip_prefix("Calls_")
-        .and_then(|s| s.split_once('_'))
-        .ok_or_else(|| format!("bad calls table {table}"))?;
-    let a = graph_store::cypher_str(caller);
-    let b = graph_store::cypher_str(callee);
-    let set = format!(
-        "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-         WHERE x.id = {a} AND y.id = {b} \
-         SET r.observed_count = coalesce(r.observed_count, 0) + {count}"
-    );
-    // SET on zero matches is a no-op; detect existence separately so we know
-    // whether to fall through to an OBSERVED_CALLS edge.
-    let exists_q = format!(
-        "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-         WHERE x.id = {a} AND y.id = {b} RETURN count(r)"
-    );
-    let exists = store
-        .execute_query(&exists_q)?
-        .rows
-        .first()
-        .and_then(|r| r.first())
-        .and_then(|c| c.parse::<u64>().ok())
-        .map(|n| n > 0)
-        .unwrap_or(false);
-    if exists {
-        store.execute_query(&set)?;
-    }
-    Ok(exists)
+    add_observed(store, &between(table, "Calls_")?, ends, count)
 }
 
 /// Creates or accumulates an OBSERVED_CALLS edge (the runtime-only divergence).
 pub(crate) fn upsert_observed_call(
     store: &graph_store::GraphStore,
     table: &str,
-    caller: &str,
-    callee: &str,
+    ends: (&str, &str),
     count: i64,
 ) -> Result<(), String> {
-    let (from_label, to_label) = table
-        .strip_prefix("OBSERVED_CALLS_")
-        .and_then(|s| s.split_once('_'))
-        .ok_or_else(|| format!("bad observed table {table}"))?;
-    let a = graph_store::cypher_str(caller);
-    let b = graph_store::cypher_str(callee);
-    let exists_q = format!(
-        "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-         WHERE x.id = {a} AND y.id = {b} RETURN count(r)"
-    );
-    let exists = store
-        .execute_query(&exists_q)?
-        .rows
-        .first()
-        .and_then(|r| r.first())
-        .and_then(|c| c.parse::<u64>().ok())
-        .map(|n| n > 0)
-        .unwrap_or(false);
-    if exists {
-        let set = format!(
-            "MATCH (x:{from_label})-[r:{table}]->(y:{to_label}) \
-             WHERE x.id = {a} AND y.id = {b} \
-             SET r.observed_count = coalesce(r.observed_count, 0) + {count}"
-        );
-        store.execute_query(&set)?;
-    } else {
-        store.insert_edge(
-            table,
-            caller,
-            callee,
-            &[("observed_count", &count.to_string())],
-        )?;
+    if !add_observed(store, &between(table, "OBSERVED_CALLS_")?, ends, count)? {
+        let observed = [("observed_count", count.to_string())];
+        let observed = observed
+            .each_ref()
+            .map(|(name, value)| (*name, value.as_str()));
+        store.insert_edge(table, ends.0, ends.1, &observed)?;
     }
     Ok(())
 }

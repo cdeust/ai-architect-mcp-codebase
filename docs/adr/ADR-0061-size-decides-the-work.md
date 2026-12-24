@@ -39,10 +39,25 @@ ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here
    the same to the reader: complete. More than fifty reads of the graph took a failed query for "nothing found". One of them
    named a column that files and fields do not have, so `get_context` had never listed a file among the importers of a
    symbol, nor a field among what uses it. A failed read now fails the call. One case is no failure: a graph that an
-   older version wrote lacks a table or a column, and that is asked for by name (`held_rows`, `node_columns_exist`).
+   earlier release wrote lacks the tables and the columns that came after it. Such a table holds no row and such a column
+   no value, at one place for every read (`held_rows`). What release 0.0.1 already wrote is not tolerated
+   (`src/graph_store/first_release.tsv`): every release has it, so a graph without it is damaged. Nor is a name that no
+   release has. A fact whose absence is an answer of its own asks for the column (`node_column_exists`).
+   A test takes a graph back to the tables and the columns of release 0.0.1 and calls every tool that reads one.
+   Before, 11 of them failed there. Each answers now, but the two that compare two graphs, which ask for that one to
+   be indexed again: what a later resolver finds is no change of the code. A call site without the mark that says that
+   it is resolved counts as open, since a caller that the graph does not show is what `get_impact` warns of. An import
+   without it counts as nothing: `check_security_gates` says that the check did not run (`info:marks_not_recorded`),
+   where a count of every import would be a false alarm.
    A graph of another repository that does not answer is named in `sibling_graphs_skipped`, and the impact is then a
    lower bound: whether it holds a caller is unknown. `tests/no_read_of_the_graph_is_thrown_away.rs` reads every source
    and refuses a read whose error is dropped.
+7. **What the server keeps does not grow with what it is asked.** A graph stays open between two calls with the
+   statements that it prepared. A statement that spelled the name asked for was a new one for each name: 154 more for
+   each symbol, for as long as the process ran. The names are bound now, and a test asks every reading tool about four
+   symbols and counts the same statements after each. The pages of a `UNION`, which has no order, are cut from an order
+   of digests: a first reading counts the rows by share, a second one keeps those of the page. A result of any size
+   takes the memory of one page, where all its rows were held and sorted.
 
 ## Inventory
 
@@ -155,7 +170,7 @@ pins to that of `Cargo.lock`.
    and of every test.
 2. **The integration tests are one program.** `tests/suite.rs` declares each file and refuses one that is not declared.
 3. **`unit` is divided by the size of the suite.** One job compiles; `scripts/unit_shards.py` counts the tests and gives
-   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,920 tests,
+   one runner for each 700, so ten times the tests take ten times the runners and the same time. Today: 2,929 tests,
    five runners. The count was 4,217 because the binary repeated the tests of the library. A last job reads the parts as
    one run, refuses a missing or doubled test, and holds the coverage to its floor. Cargo does not start these programs,
    so the script gives them the `[env]` of `.cargo/config.toml` itself. Without it a test graph reserved 8 TiB of

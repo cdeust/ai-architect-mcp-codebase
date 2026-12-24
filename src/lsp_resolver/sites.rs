@@ -410,11 +410,9 @@ mod tests {
             .expect("tempdir");
         let store = GraphStore::open_or_create(&dir.path().join("db")).expect("open");
         // A CallSite table as an older build wrote it: no `is_resolved`.
+        store.create_schema().expect("schema");
         store
-            .execute_query(
-                "CREATE NODE TABLE CallSite(id STRING, callee_name STRING, \
-                 line INT64, col INT64, language STRING, PRIMARY KEY(id))",
-            )
+            .execute_query("ALTER TABLE CallSite DROP is_resolved")
             .expect("legacy CallSite table");
         insert_site(&store, "src/a.rs::caller::call@3:1", None);
 
@@ -441,12 +439,9 @@ mod tests {
         let store = GraphStore::open_or_create(&dir.path().join("db")).expect("open");
         // A CallSite table as a build before this lot wrote it: `is_resolved`
         // present, `unresolved_reason` absent.
+        store.create_schema().expect("schema");
         store
-            .execute_query(
-                "CREATE NODE TABLE CallSite(id STRING, callee_name STRING, \
-                 line INT64, col INT64, is_resolved BOOLEAN, language STRING, \
-                 PRIMARY KEY(id))",
-            )
+            .execute_query("ALTER TABLE CallSite DROP unresolved_reason")
             .expect("legacy CallSite table");
         insert_site(&store, "src/a.rs::caller::call@3:1", None);
 

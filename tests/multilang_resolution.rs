@@ -195,7 +195,6 @@ fn registry_covers_all_ten_languages() {
 fn unknown_language_falls_back_to_default() {
     assert_eq!(provider_for("brainfuck").language(), "unknown");
     assert_eq!(provider_for("").language(), "unknown");
-    assert_eq!(provider_for("Null(String)").language(), "unknown");
 }
 
 #[test]
