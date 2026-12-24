@@ -31,9 +31,10 @@ fidelity work outranks new languages and new tools.
 The files are done. No code file is over this project's own limit of 500
 lines: the composition root and the graph store were split first
 ([#151](https://github.com/cdeust/ai-architect-mcp-codebase/issues/151)), then
-the older files that were left. `scripts/check_file_lengths.py` holds the limit
-in the `regression` stage and tolerates no file (CONTRIBUTING.md §4.1 says
-what it covers).
+the older files that were left, then the programs that the workflows held in
+their own text. `scripts/check_file_lengths.py` holds the limit in the
+`regression` stage and tolerates no file, and no step of a workflow over 50
+lines (CONTRIBUTING.md §4.1 says what it covers).
 
 The functions are left. Their limit is 50 lines and no stage measures it. On
 2026-12-24, 95 functions that are no test were over it: 80 in Rust, 13 in

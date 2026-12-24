@@ -86,17 +86,21 @@ from [zetetic coding standards](https://github.com/cdeust/zetetic-team-subagents
   - **Code is covered, in whatever folder:** every file that git tracks whose
     extension is that of a language, and every script that begins with `#!`.
     An extension that the check does not know is refused until someone writes
-    there whether it is code.
+    there whether it is code, and so is the name of a file without one, such
+    as `Makefile`.
   - **A test is exempt:** what is under a folder named `tests` or `fixtures`,
-    `*_tests.rs` and `tests.rs`. A test file is as long as its cases, and a
-    fixture as the file that it stands for.
+    `*_tests.rs`, `tests.rs` and the corpus of the fuzzer. A test file is as
+    long as its cases, and a fixture as the file that it stands for.
   - **What has no modules is not covered:** documents, images, data, tables,
-    lock files, patches and settings. The workflows of `.github/workflows/`
-    are settings here: GitHub reads a workflow from one file, and its jobs
-    name each other in it. The code that they run belongs in `scripts/`,
-    which is covered.
+    lock files, patches and settings.
+  - **A workflow is settings, and what its steps run is code.** The jobs, their
+    conditions and their permissions have no limit. The text of a `run:` has 50
+    lines at most, as a function, and those of one file 500 together. A longer
+    program, and any that a step would hand to Python with `<<`, is a file of
+    `scripts/`: there its tests load it, two workflows share it, and the check
+    of its language reads it.
 
-  No stage of the CI measures a function: the review holds that limit.
+  No stage of the CI measures another function: the review holds that limit.
 - **No `Box<dyn Trait>`** when an enum dispatch table works. Reflection
   for control flow is refused per §7.
 - **`Result<T, E>` over panics** at every public API boundary.
