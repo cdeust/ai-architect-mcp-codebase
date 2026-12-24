@@ -351,11 +351,13 @@ class ReviewWakesResolverTests(unittest.TestCase):
         first one, which was merged, tested and has closed its issues."""
         both = [merged(), pull(8, base="release/1.0")]
         self.held(pipeline(9, 8), Github([pipeline(5)], both), NOBODY)
-        for waker, tested in ((pipeline(5), "true"), (review(), "false")):
+        whys = "Test the confirmed protected merge commit", "Another run merged it, and tests the merge commit"
+        for waker, tested, why in ((pipeline(5), "true", whys[0]), (review(), "false", whys[1])):
             with self.subTest(waker["name"]):
                 api = Github([pipeline(5), pipeline(9, 8)], both)
                 self.assertEqual(self.resolved(waker, api), "7")
-                self.assertEqual((self.given["tested_sha"], self.given["run_tests"], api.merges), (MERGED, tested, []))
+                whole = {"tested_sha": MERGED, "run_tests": tested, "pr_number": "7", "reason": why}
+                self.assertEqual((self.given, api.merges), (whole, []))
 
     def test_a_merge_by_a_person_is_tested_unless_a_run_of_main_does(self):
         """Its push starts a run of main. A person or a newer push can cancel that run, and a message of the commit can
@@ -369,6 +371,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
                         api.pushes = pushes
                         self.assertEqual((self.resolved(waker, api), api.merges), ("7", []))
                         self.assertEqual((self.given["tested_sha"], self.given["run_tests"]), (MERGED, tested))
+                        covered = self.given["reason"] == "An exact-SHA main push Pipeline already exists"
+                        self.assertEqual(covered, tested == "false")
 
     def test_a_run_that_is_started_again_tests_what_it_merged_whoever_woke_it(self):
         """The run of pull request 8 merged 7, which waited for its check alone, and stopped before it said so."""
@@ -565,6 +569,11 @@ class ReviewWakesResolverTests(unittest.TestCase):
         api = Github([pipeline(5)])
         self.resolved(review(), api)
         self.assertNotIn(f"/repos/{REPO}/actions/runs/77/jobs?filter=all", api.asked)
+
+    def test_a_merge_after_no_refusal_says_none(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.resolved(pipeline(1, 1), Github([], [pull(1)])), "1")
+        self.assertEqual(out.getvalue(), "")
 
     def test_what_is_wrong_with_one_does_not_keep_the_others_from_their_merge(self):
         """The Pipeline of 8 ends last, and 7 waited for it alone: no other run would come for 7."""
