@@ -47,6 +47,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_smoke_claude_plugin.py
   python3 -m unittest discover -s scripts/tests -p test_install_release_state.py
   python3 -m unittest discover -s scripts/tests -p test_check_sbom_identity.py
+  python3 -m unittest discover -s scripts/tests -p test_verify_staged_release.py
   python3 -m unittest discover -s scripts/tests -p test_claude_bootstrap_platforms.py
   python3 -m unittest discover -s scripts/tests -p test_discovery_nudge_hooks.py
   # The marketplace-pin gate's logic, offline (its live check stays in

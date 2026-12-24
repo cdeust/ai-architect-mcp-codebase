@@ -103,6 +103,7 @@ REGRESSION = [
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",
+            "test_verify_staged_release.py",
             "test_claude_bootstrap_platforms.py",
             "test_discovery_nudge_hooks.py",
             "test_check_marketplace_pins*.py",
