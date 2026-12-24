@@ -3,7 +3,9 @@
 The words are in docs/diagrams/codebase-change.json, the jobs in the workflows.
 Each job of each workflow stands once in the data: one that is new, gone or
 renamed is refused by its name, so the picture cannot forget it. When a workflow
-runs, on which systems, and what the last job waits for are read, not told.
+runs, on which systems, and what the last job waits for are read, not told. The
+condition of a job is copied in the data: when it changes, its step is refused
+until a person has read its words again.
 """
 
 from __future__ import annotations
@@ -11,19 +13,30 @@ from __future__ import annotations
 from diagram_markdown import Block, figure, folded, link, markdown_text
 from diagram_sources import Refused, Repo, is_text, shape_reasons
 from diagram_story import Lists, Rows, description, evidence, read_story, render
-from diagram_workflows import FOLDER, Unread, Workflow, how_often, read_workflows
+from diagram_workflows import FOLDER, Unread, Workflow, how_often, read_workflows, told
 
 DATA = "docs/diagrams/codebase-change.json"
 PICTURE = "docs/diagrams/codebase-change.svg"
 README = "README.md"
-OWN = ("starts", "gate", "matrices", "names", "runs")
-# What a reader is told of a workflow without a schedule, by the first of its events that stands here.
+OWN = ("starts", "gate", "matrices", "names", "conditions", "runs")
+BY_HAND = "workflow_dispatch"
+# What a reader is told of an event, by its name and by what narrows it. A push that nothing narrows is not here.
 EVENTS = {
-    "push": "On main.",
-    "issue_comment": "On a comment.",
-    "workflow_run": "After another run.",
-    "workflow_dispatch": "By hand.",
+    ("pull_request",): "on a pull request",
+    ("pull_request", "branches"): "on a pull request",
+    ("pull_request", "paths"): "on a pull request that changes its files",
+    ("push", "branches"): "on main",
+    ("push", "branches", "paths"): "on main when its files change",
+    ("workflow_run",): "after another run",
+    ("issue_comment",): "on a comment",
+    ("issues",): "on an issue",
+    ("branch_protection_rule",): "when the rules of a branch change",
+    ("workflow_call",): "when another workflow calls it",
 }
+# The events that a change meets, and those of a clock, before the others.
+FIRST = ("pull_request", "push", "schedule")
+# The keys under an event that a reader is not told of: which kind of the event, and what a caller gives.
+NOT_TOLD = {"types", "workflows", "inputs", "outputs", "secrets"}
 
 
 def _placed(runs: dict[str, list[dict]]) -> list[tuple[str, str, str]]:
@@ -51,6 +64,18 @@ def _place_reasons(data: dict, workflows: dict[str, Workflow]) -> list[str]:
         *(f"JOB_GONE {name}:{job}" for name, job in placed if (name, job) not in held),
         *(f"JOB_TWICE {name}:{job}" for name, job in sorted(set(placed)) if placed.count((name, job)) > 1),
         *(f"EVENT_GONE {name}:{event}" for name, event in data["starts"].items() if event not in events.get(name, ())),
+    ]
+
+
+def _condition_reasons(data: dict, workflows: dict[str, Workflow]) -> list[str]:
+    """Why a job runs when the data does not say: its words were read with another condition."""
+    held = {(name, job): told(given) for name, workflow in workflows.items() for job, given in workflow.jobs.items()}
+    said = {(name, job): [text] for name, jobs in data["conditions"].items() for job, text in jobs.items()}
+    return [
+        f"CONDITION_CHANGED {name}:{job}: read the words of its step in {DATA} again, then copy what it says now: "
+        f"{' and '.join(held.get((name, job), [])) or 'nothing'}"
+        for name, job in sorted({*said, *(place for place, each in held.items() if each)})
+        if held.get((name, job)) != said.get((name, job))
     ]
 
 
@@ -85,14 +110,21 @@ def _machines(data: dict, workflows: dict[str, Workflow]) -> dict[str, str]:
     return said
 
 
-def _when(workflow: Workflow) -> str:
-    """When a workflow runs, from its events and its schedule."""
-    often = ["on a pull request"] if "pull_request" in workflow.events else []
-    often += [how_often(cron) for cron in workflow.crons]
-    if not often:
-        return next(says for event, says in EVENTS.items() if event in workflow.events)
-    said = " and ".join(often)
-    return f"{said[0].upper()}{said[1:]}."
+def _when(name: str, workflow: Workflow) -> str:
+    """When a workflow runs, from all its events. That a person can start it is told apart, unless nothing else can."""
+    said = []
+    for event in sorted(workflow.events, key=lambda each: FIRST.index(each) if each in FIRST else len(FIRST)):
+        narrowed = {key: values for key, values in workflow.filters[event].items() if key not in NOT_TOLD}
+        words = EVENTS.get((event, *sorted(narrowed)))
+        if event == "schedule":
+            said += map(how_often, workflow.crons)
+        elif event != BY_HAND and (words is None or narrowed.get("branches", ("main",)) != ("main",)):
+            raise Refused([f"EVENT_WITHOUT_WORDS {name}:{event}: {narrowed or 'nothing narrows it'}"])
+        elif event != BY_HAND:
+            said.append(words)
+    *others, last = said or ["by hand"]
+    text = f"{', '.join(others)} and {last}" if others else last
+    return f"{text[0].upper()}{text[1:]}"
 
 
 def _data_reasons(data: dict) -> list[str]:
@@ -109,13 +141,15 @@ def _data_reasons(data: dict) -> list[str]:
 def _rows(data: dict) -> dict[str, Rows]:
     """The lists of the cards; a workflow beside the way of a change is given with when it runs."""
     rows = {name: [(row["name"], row["says"]) for row in given] for name, given in data["runs"].items()}
-    return rows | {"beside": [(name, f"{{when_{index}}} {says}") for index, (name, says) in enumerate(rows["beside"])]}
+    return rows | {"beside": [(name, f"{{when_{index}}}. {says}") for index, (name, says) in enumerate(rows["beside"])]}
 
 
 def _times(data: dict, workflows: dict[str, Workflow]) -> dict[str, str]:
-    """When each workflow beside the way of a change runs, under the name that `_rows` gives it."""
-    return {
-        f"when_{index}": _when(workflows[next(iter(row["jobs"]))]) for index, row in enumerate(data["runs"]["beside"])
+    """When each workflow beside the way of a change runs, under the name that `_rows` gives it; and those by hand."""
+    beside = [(row["name"], next(iter(row["jobs"]))) for row in data["runs"]["beside"]]
+    *others, last = [title for title, name in beside if BY_HAND in workflows[name].events]
+    return {f"when_{index}": _when(name, workflows[name]) for index, (_, name) in enumerate(beside)} | {
+        "by_hand": f"{', '.join(others)} and {last}"
     }
 
 
@@ -123,6 +157,7 @@ def _lists(repo: Repo, data: dict) -> Lists:
     try:
         workflows = read_workflows(repo)
         reasons = _data_reasons(data) or _place_reasons(data, workflows) or _gate_reasons(data, workflows)
+        reasons = reasons or _condition_reasons(data, workflows)
         if reasons:
             raise Refused(reasons)
         return Lists(_rows(data), _machines(data, workflows) | _times(data, workflows))

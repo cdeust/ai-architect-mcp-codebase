@@ -16,6 +16,8 @@ COMMAND = "python3 scripts/codebase_diagrams.py --write"
 LINE_BREAK = re.compile(r"\r\n|[\r\n\u2028\u2029]")
 # What a language writes before a name that it declares.
 KEYWORD = re.compile(r"^(?:pub )?(?:fn|def|struct|enum|const) ")
+# What stands before the sentences that no program can hold to the code.
+PLAIN = "These sentences explain a word or tell what others do. A person reads them, and no test holds them:"
 MARKDOWN_ACTIVE = re.compile(r"[\\|`*_~\[\]<>&$#]")
 
 
@@ -43,14 +45,17 @@ def link(path: str, says: str, document: str) -> str:
     return f"[{says}]({'../' * document.count('/')}{path})"
 
 
-def claim_table(claims: list[dict], document: str) -> list[str]:
-    """The claims of a picture, each with the name in the code that does it and the test that holds it."""
+def claim_table(claims: list[dict], plain: list[str], document: str) -> list[str]:
+    """Each sentence with the code that does it and the tests that hold it; then those that a person reads."""
 
-    def name(entry: dict) -> str:
-        return link(entry["path"], f"`{KEYWORD.sub('', entry['symbol'])}`", document)
+    def names(claim: dict, kind: str) -> str:
+        entries = [claim[kind], *(pair[kind] for pair in claim.get("also", []))]
+        links = [link(each["path"], f"`{KEYWORD.sub('', each['symbol'])}`", document) for each in entries]
+        return " · ".join(dict.fromkeys(links))
 
-    rows = [f"| {markdown_text(each['claim'])} | {name(each['code'])} | {name(each['test'])} |" for each in claims]
-    return ["| What the picture says | Code | Test |", "| --- | --- | --- |", *rows]
+    rows = [f"| {markdown_text(each['claim'])} | {names(each, 'code')} | {names(each, 'test')} |" for each in claims]
+    read = ["", f"{PLAIN} {' '.join(map(markdown_text, plain))}"] if plain else []
+    return ["| What the picture says | Code | Test |", "| --- | --- | --- |", *rows, *read]
 
 
 def folded(summary: str, lines: list[str]) -> list[str]:

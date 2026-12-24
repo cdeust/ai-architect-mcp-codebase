@@ -4,6 +4,8 @@ docs/diagrams/codebase-inside.json gives each module its group and its words. Th
 modules, their files, the tools each one answers and every use are read from
 `src/` (diagram_rust, diagram_server). A module that no group holds, and one that
 is gone, are refused by name; a use that appears or goes makes the picture stale.
+Each sentence of the picture, the words of a module that it shows too, names the
+code and the test that hold it (diagram_evidence).
 The same reading writes the tree of README.md and the table of docs/architecture.md.
 """
 
@@ -12,7 +14,8 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from diagram_cards import PAPER, Card, View, card, closing, listed, named, panel, picture, prose, space, terms, FLUSH
-from diagram_markdown import Block, figure, markdown_text
+from diagram_evidence import claim_reasons, sentence_reasons
+from diagram_markdown import Block, claim_table, figure, folded, markdown_text
 from diagram_rust import Crate, Unread, read_crate
 from diagram_server import read_tools
 from diagram_sources import Refused, Repo, Words, load_json, shape_reasons
@@ -21,8 +24,8 @@ DATA = "docs/diagrams/codebase-inside.json"
 PICTURE = "docs/diagrams/codebase-inside.svg"
 README = "README.md"
 ARCHITECTURE = "docs/architecture.md"
-KEYS = ("version", "about", "title", "lead", "closing", "groups", "facts", "folders")
-GROUP_KEYS = ("id", "name", "title", "says", "colour", "shown", "modules")
+KEYS = ("version", "about", "title", "lead", "closing", "groups", "facts", "folders", "holds")
+GROUP_KEYS = ("id", "name", "title", "says", "colour", "shown", "modules", "holds")
 # How many siblings the tree of README.md writes on one line, so that a line stays on a phone.
 ON_A_LINE = 3
 
@@ -55,15 +58,25 @@ def _place(groups: list[dict], crate: Crate) -> tuple[dict[str, int], list[str]]
     ]
 
 
+def _held_reasons(repo: Repo, data: dict) -> list[str]:
+    """Why a sentence of the picture has no claim, or a claim no code or no test."""
+    parts = [("lead", data, [data["lead"], data["closing"]])]
+    for group in data["groups"]:
+        shown = [group["modules"][name] for name in group["shown"] if name in group["modules"]]
+        parts.append((group["id"], group, [group["says"], *shown]))
+    return [
+        reason
+        for where, part, texts in parts
+        for reason in [*claim_reasons(repo, part["holds"], f"{where}.holds"), *sentence_reasons(texts, part, where)]
+    ]
+
+
 def read_inside(repo: Repo) -> Inside:
     """The data with what the code says; raises Refused with every reason."""
     data = load_json(repo, DATA)
-    shape = shape_reasons(data, KEYS, (), DATA)
-    shape += (
-        []
-        if shape
-        else [r for i, g in enumerate(data["groups"]) for r in shape_reasons(g, GROUP_KEYS, (), f"groups[{i}]")]
-    )
+    shape = shape_reasons(data, KEYS, ("plain",), DATA)
+    for index, group in enumerate([] if shape else data["groups"]):
+        shape += shape_reasons(group, GROUP_KEYS, ("plain",), f"groups[{index}]")
     if shape:
         raise Refused(shape)
     try:
@@ -71,6 +84,7 @@ def read_inside(repo: Repo) -> Inside:
     except Unread as unread:
         raise Refused([str(unread)]) from None
     number, reasons = _place(data["groups"], crate)
+    reasons += _held_reasons(repo, data)
     if reasons:
         raise Refused(reasons)
     tools = read_tools(repo, crate)
@@ -81,6 +95,10 @@ def read_inside(repo: Repo) -> Inside:
         group["title"] = words.fill(group["title"], f"{group['id']}.title")
         group["says"] = words.fill(group["says"], f"{group['id']}.says")
         said |= {name: words.fill(text, f"modules.{name}") for name, text in group["modules"].items()}
+    for part in (data, *data["groups"]):
+        for claim in part["holds"]:
+            claim["claim"] = words.fill(claim["claim"], "holds")
+        part["plain"] = [words.fill(each, "plain") for each in part.get("plain", [])]
     data |= {key: said.pop(key) for key in ("title", "lead", "closing")}
     said |= {f"{name}/": words.fill(text, f"folders.{name}") for name, text in data["folders"].items()}
     if words.finish():
@@ -193,6 +211,16 @@ def _module_rows(inside: Inside, index: int) -> list[str]:
     return rows
 
 
+def _evidence(inside: Inside) -> list[str]:
+    """What holds each sentence of the picture, as a part of the document that a reader opens."""
+    parts = [inside.data, *inside.data["groups"]]
+    claims = [claim for part in parts for claim in part["holds"]]
+    plain = [each for part in parts for each in part["plain"]]
+    return folded(
+        "What holds this picture: the code and the test behind each sentence", claim_table(claims, plain, ARCHITECTURE)
+    )
+
+
 def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
     """The picture by its path, and the blocks of the documents that show it."""
     inside = read_inside(repo)
@@ -213,6 +241,8 @@ def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
             "| Module | What it does | Tools it answers | Modules it uses |",
             "| --- | --- | --- | --- |",
             *(row for index in range(len(inside.data["groups"])) for row in _module_rows(inside, index)),
+            "",
+            *_evidence(inside),
         ],
     )
     return {PICTURE: _svg(inside)}, [tree, table]

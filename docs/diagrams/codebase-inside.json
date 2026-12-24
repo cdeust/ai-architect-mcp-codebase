@@ -1,9 +1,27 @@
 {
   "version": 1,
-  "about": "What the picture of the inside of the server says in words. scripts/codebase_diagrams.py reads the modules, the files, the tools and who uses whom from src/, and refuses a module that no group holds. No text here writes a number.",
+  "about": "What the picture of the inside of the server says in words. scripts/codebase_diagrams.py reads the modules, the files, the tools and who uses whom from src/, and refuses a module that no group holds. No text here writes a number. Each sentence that the picture shows, the words of a module too, stands in `holds` with its code and its test, or in `plain`. The words of the other modules go to README.md and docs/architecture.md alone: a person reads those.",
   "title": "What is inside the server?",
   "lead": "The server is one program of {modules} modules, in {groups} groups. A request comes in at the top. The last line of a card names the cards it uses.",
   "closing": "The table in docs/architecture.md gives one line to each module: what it does, the tools it answers and the modules it uses.",
+  "plain": ["A request comes in at the top."],
+  "holds": [
+    {
+      "claim": "The server is one program of {modules} modules, in {groups} groups.",
+      "code": { "path": "scripts/diagram_inside.py", "symbol": "def _place" },
+      "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_new_module_is_refused_by_its_name_until_it_has_a_group" }
+    },
+    {
+      "claim": "The last line of a card names the cards it uses.",
+      "code": { "path": "scripts/diagram_inside.py", "symbol": "def group_uses" },
+      "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_new_use_between_groups_asks_for_a_new_drawing" }
+    },
+    {
+      "claim": "The table in docs/architecture.md gives one line to each module: what it does, the tools it answers and the modules it uses.",
+      "code": { "path": "scripts/diagram_inside.py", "symbol": "def _module_rows" },
+      "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_the_table_has_one_line_for_each_module_and_its_tools" }
+    }
+  ],
   "groups": [
     {
       "id": "door",
@@ -12,6 +30,20 @@
       "says": "The assistant starts the program, writes one request per line and reads the answer the same way.",
       "colour": "accentInk",
       "shown": ["server", "tool_profile"],
+      "holds": [
+        {
+          "claim": "The assistant starts the program, writes one request per line and reads the answer the same way.",
+          "code": { "path": "src/server.rs", "symbol": "fn serve_stdio" },
+          "test": { "path": "src/stdio_lifecycle_tests.rs", "symbol": "fn oversized_frame_returns_invalid_request_32600_and_resyncs_next_frame" }
+        },
+        { "claim": "takes each request and hands it to the tool it names", "code": { "path": "src/server.rs", "symbol": "fn dispatch_tool" }, "test": { "path": "src/query_handlers_tests.rs", "symbol": "fn test_health_check_count_reflects_core_profile" } },
+        {
+          "claim": "the short list of tools and the full one",
+          "code": { "path": "src/tool_profile.rs", "symbol": "CORE_TOOL_NAMES" },
+          "test": { "path": "src/tool_profile.rs", "symbol": "fn core_profile_registers_exactly_the_core_tools" },
+          "also": [{ "code": { "path": "src/tool_profile.rs", "symbol": "CORE_TOOL_NAMES" }, "test": { "path": "src/tool_profile.rs", "symbol": "fn full_profile_registers_exactly_all_tools" } }]
+        }
+      ],
       "modules": {
         "server": "takes each request and hands it to the tool it names",
         "tool_profile": "the short list of tools and the full one",
@@ -30,6 +62,32 @@
       "says": "A handler checks what a tool was given, asks the cards below, and writes the answer.",
       "colour": "accentInk",
       "shown": ["analyze_handlers", "process_impact_handlers", "search_context_handlers"],
+      "holds": [
+        {
+          "claim": "A handler checks what a tool was given, asks the cards below, and writes the answer.",
+          "code": { "path": "src/symbol_handlers.rs", "symbol": "fn do_get_symbol" },
+          "test": { "path": "src/prd_handlers_tests.rs", "symbol": "fn check_security_gates_validates_its_arguments" },
+          "also": [{ "code": { "path": "src/symbol_handlers.rs", "symbol": "fn do_get_symbol" }, "test": { "path": "src/symbol_handlers_tests.rs", "symbol": "fn get_symbol_returns_the_node_and_its_edges" } }]
+        },
+        {
+          "claim": "builds the graph of a repository in one call, and says what a change touches",
+          "code": { "path": "src/analyze_handlers.rs", "symbol": "fn do_analyze_codebase" },
+          "test": { "path": "src/analyze_handlers/index_phase_tests.rs", "symbol": "fn a_second_call_on_an_unchanged_tree_reparses_nothing" },
+          "also": [{ "code": { "path": "src/analyze_handlers.rs", "symbol": "fn do_detect_changes" }, "test": { "path": "tests/detect_changes_methods_446.rs", "symbol": "fn modified_nested_symbols_are_reported_as_themselves_not_their_container" } }]
+        },
+        {
+          "claim": "who depends on a symbol, and the paths that reach it",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
+          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production" },
+          "also": [{ "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" }, "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_reports_process_participation" } }]
+        },
+        {
+          "claim": "searches the graph, and adds the git history to it",
+          "code": { "path": "src/search_context_handlers.rs", "symbol": "fn do_search_codebase" },
+          "test": { "path": "src/search_context_handlers_tests.rs", "symbol": "fn search_returns_ranked_hits_with_their_paging_metadata" },
+          "also": [{ "code": { "path": "src/search_context_handlers.rs", "symbol": "fn do_index_history" }, "test": { "path": "src/search_context_handlers_tests.rs", "symbol": "fn index_history_folds_commits_into_the_graph" } }]
+        }
+      ],
       "modules": {
         "analyze_handlers": "builds the graph of a repository in one call, and says what a change touches",
         "process_impact_handlers": "who depends on a symbol, and the paths that reach it",
@@ -63,9 +121,50 @@
       "says": "These modules compare what someone changed or wrote with the graph. A rule decides, never a model.",
       "colour": "github",
       "shown": ["simplification", "security_gates", "prd_validator"],
+      "holds": [
+        {
+          "claim": "These modules compare what someone changed or wrote with the graph.",
+          "code": { "path": "src/simplification/mod.rs", "symbol": "fn verify" },
+          "test": { "path": "src/simplification/tests.rs", "symbol": "fn clean_change_returns_pass_verdict" },
+          "also": [{ "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "validate_prd_against_graph" }, "test": { "path": "tests/stage6_integration.rs", "symbol": "fn test_hallucinated_symbol_produces_critical_finding" } }]
+        },
+        {
+          "claim": "A rule decides, never a model.",
+          "code": { "path": "src/decisions/mod.rs", "symbol": "mod security_gates" },
+          "test": { "path": "src/decisions/tests.rs", "symbol": "fn every_verdict_is_that_of_its_findings" },
+          "also": [{ "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_opens_a_connection_is_refused" } }]
+        },
+        {
+          "claim": "the verdict on a change: pass, simplify or block",
+          "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str", "quotes": ["\"pass\"", "\"simplify_recommended\"", "\"block\""] },
+          "test": { "path": "src/simplification/tests.rs", "symbol": "fn complex_nested_function_triggers_simplify_recommended" },
+          "also": [
+            {
+              "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str", "quotes": ["\"pass\"", "\"simplify_recommended\"", "\"block\""] },
+              "test": { "path": "src/simplification/tests.rs", "symbol": "fn contradicted_doc_claim_returns_block_verdict" }
+            }
+          ]
+        },
+        {
+          "claim": "flags a change close to a login, of a public name, without a test or with an import that is not found",
+          "code": { "path": "src/security_gates/mod.rs", "symbol": "fn check_gates" },
+          "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s1_auth_critical_community_flag" },
+          "also": [
+            { "code": { "path": "src/security_gates/mod.rs", "symbol": "fn check_gates" }, "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s3_public_api_warning" } },
+            { "code": { "path": "src/security_gates/mod.rs", "symbol": "fn check_gates" }, "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s5_test_coverage_gap" } },
+            { "code": { "path": "src/security_gates/mod.rs", "symbol": "fn check_gates" }, "test": { "path": "tests/security_import_contract.rs", "symbol": "fn unresolved_imports_are_scoped_by_full_file_identity_and_status" } }
+          ]
+        },
+        {
+          "claim": "checks each claim of a requirements document",
+          "code": { "path": "src/prd_validator/mod.rs", "symbol": "fn validate_prd" },
+          "test": { "path": "tests/stage6_integration.rs", "symbol": "fn test_hallucinated_symbol_produces_critical_finding" },
+          "also": [{ "code": { "path": "src/prd_validator/mod.rs", "symbol": "fn validate_prd" }, "test": { "path": "tests/stage6_integration.rs", "symbol": "fn test_process_impact_contradiction_fires" } }]
+        }
+      ],
       "modules": {
         "simplification": "the verdict on a change: pass, simplify or block",
-        "security_gates": "flags a change of access rights, of a public name, or without a test",
+        "security_gates": "flags a change close to a login, of a public name, without a test or with an import that is not found",
         "prd_validator": "checks each claim of a requirements document",
         "semantic_diff": "compares the graph before a change with the graph after it",
         "git_diff": "reads a diff and finds the symbols it changes",
@@ -80,6 +179,32 @@
       "says": "Search, neighbours, history: each module reads the graph for one kind of question.",
       "colour": "github",
       "shown": ["search", "clustering", "epistemic"],
+      "holds": [
+        {
+          "claim": "Search, neighbours, history: each module reads the graph for one kind of question.",
+          "code": { "path": "src/search/mod.rs", "symbol": "fn search_graph" },
+          "test": { "path": "tests/stage3d_integration.rs", "symbol": "fn test_search_exact_name" },
+          "also": [{ "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" }, "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_reports_community_membership" } }]
+        },
+        {
+          "claim": "finds symbols and documents from words",
+          "code": { "path": "src/search/mod.rs", "symbol": "fn search_graph" },
+          "test": { "path": "tests/stage3d_hybrid_search.rs", "symbol": "fn test_hybrid_bm25_keyword_search" },
+          "also": [{ "code": { "path": "src/search/mod.rs", "symbol": "fn search_graph" }, "test": { "path": "tests/stage3d_hybrid_search.rs", "symbol": "fn test_search_graph_finds_markdown_prose_via_file_content" } }]
+        },
+        {
+          "claim": "finds the parts of the code that work together, and what depends on a symbol",
+          "code": { "path": "src/clustering/community_louvain.rs", "symbol": "fn louvain" },
+          "test": { "path": "src/clustering/community_tests.rs", "symbol": "fn test_louvain_two_cliques" },
+          "also": [{ "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" }, "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_finds_a_caller_of_a_target_whose_id_is_not_its_qualified_name" } }]
+        },
+        {
+          "claim": "says when a count is only a lower bound",
+          "code": { "path": "src/epistemic.rs", "symbol": "fn is_heuristic_edge" },
+          "test": { "path": "tests/stage3c_epistemic.rs", "symbol": "fn test_get_impact_reports_lower_bound_for_interface" },
+          "also": [{ "code": { "path": "src/epistemic.rs", "symbol": "fn is_heuristic_edge" }, "test": { "path": "tests/stage3c_epistemic.rs", "symbol": "fn test_get_impact_reports_exact_for_concrete_leaf" } }]
+        }
+      ],
       "modules": {
         "search": "finds symbols and documents from words",
         "clustering": "finds the parts of the code that work together, and what depends on a symbol",
@@ -98,6 +223,33 @@
       "says": "A call names a function. These modules find which one it is, and draw no link when they cannot tell.",
       "colour": "isolated",
       "shown": ["resolver", "ambiguity_policy", "lsp_resolver"],
+      "plain": ["A call names a function."],
+      "holds": [
+        {
+          "claim": "These modules find which one it is, and draw no link when they cannot tell.",
+          "code": { "path": "src/resolver/mod.rs", "symbol": "fn resolve_graph" },
+          "test": { "path": "tests/stage3b_integration.rs", "symbol": "fn test_resolution_pipeline" },
+          "also": [{ "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Resolution::Ambiguous"] }, "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn ambiguous_case_is_distinguishable_from_not_found" } }]
+        },
+        {
+          "claim": "links each call, import and type to its definition",
+          "code": { "path": "src/resolver/mod.rs", "symbol": "fn resolve_graph" },
+          "test": { "path": "tests/stage3b_integration.rs", "symbol": "fn test_resolution_pipeline" },
+          "also": [{ "code": { "path": "src/resolver/mod.rs", "symbol": "fn resolve_graph" }, "test": { "path": "tests/stage3b_integration.rs", "symbol": "fn test_field_type_uses_resolution" } }]
+        },
+        {
+          "claim": "says which candidate wins, and when none does",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve" },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn confidence_is_monotone_in_evidence_strength" },
+          "also": [{ "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Resolution::Ambiguous"] }, "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn ambiguous_case_is_distinguishable_from_not_found" } }]
+        },
+        {
+          "claim": "asks a language server about what is left, only when you want it",
+          "code": { "path": "src/lsp_resolver.rs", "symbol": "fn resolve_with_lsp" },
+          "test": { "path": "src/lsp_resolver/edges_tests.rs", "symbol": "fn lsp_definition_inserts_calls_edge_via_relative_key" },
+          "also": [{ "code": { "path": "src/analyze_handlers.rs", "symbol": "enable_lsp" }, "test": { "path": "tests/analyze_lsp_status.rs", "symbol": "fn disabled_lsp_is_distinct_from_a_failed_request" } }]
+        }
+      ],
       "modules": {
         "resolver": "links each call, import and type to its definition",
         "ambiguity_policy": "says which candidate wins, and when none does",
@@ -115,6 +267,26 @@
       "says": "One module walks the folders, another reads the text of each file as the code it is.",
       "colour": "isolated",
       "shown": ["indexer", "parser"],
+      "holds": [
+        {
+          "claim": "One module walks the folders, another reads the text of each file as the code it is.",
+          "code": { "path": "src/indexer/walk.rs", "symbol": "fn collect_source_files" },
+          "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn a_file_at_any_depth_is_collected" },
+          "also": [{ "code": { "path": "src/parser/mod.rs", "symbol": "fn parse_file" }, "test": { "path": "src/parser/spec/registry.rs", "symbol": "fn every_language_resolves_a_grammar" } }]
+        },
+        {
+          "claim": "walks the repository and stores what the parser finds",
+          "code": { "path": "src/indexer/walk.rs", "symbol": "fn collect_source_files" },
+          "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn a_file_at_any_depth_is_collected" },
+          "also": [{ "code": { "path": "src/indexer/mod.rs", "symbol": "fn index_codebase" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } }]
+        },
+        {
+          "claim": "finds the functions, types, calls and imports of a file, one rule book per language",
+          "code": { "path": "src/parser/mod.rs", "symbol": "fn parse_file" },
+          "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" },
+          "also": [{ "code": { "path": "src/parser/spec/registry.rs", "symbol": "fn lang_spec" }, "test": { "path": "src/parser/spec/registry.rs", "symbol": "fn every_language_resolves_a_grammar" } }]
+        }
+      ],
       "modules": {
         "indexer": "walks the repository and stores what the parser finds",
         "parser": "finds the functions, types, calls and imports of a file, one rule book per language",
@@ -131,6 +303,16 @@
       "says": "Symbols and links are stored in a database, in the folder that you choose.",
       "colour": "isolated",
       "shown": ["graph_store", "graph_freshness"],
+      "holds": [
+        {
+          "claim": "Symbols and links are stored in a database, in the folder that you choose.",
+          "code": { "path": "src/graph_store/schema.rs", "symbol": "NODE_CALL_SITE" },
+          "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" },
+          "also": [{ "code": { "path": "src/runtime_policy.rs", "symbol": "fn check_output_outside_repo" }, "test": { "path": "src/runtime_policy.rs", "symbol": "fn state_dir_confines_writes_and_rejects_symlink_escape" } }]
+        },
+        { "claim": "opens the database, writes the graph into it and reads it back", "code": { "path": "src/graph_store/mod.rs", "symbol": "GraphStore" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } },
+        { "claim": "says when the files are newer than the graph", "code": { "path": "src/graph_freshness.rs", "symbol": "fn check" }, "test": { "path": "src/graph_freshness_tests.rs", "symbol": "fn stale_when_a_manifested_file_changes_on_disk" } }
+      ],
       "modules": {
         "graph_store": "opens the database, writes the graph into it and reads it back",
         "graph_freshness": "says when the files are newer than the graph",
@@ -146,9 +328,20 @@
       "says": "Each rule is a line of a table, and a program that is proved prints the table.",
       "colour": "ready",
       "shown": ["decisions"],
-      "modules": {
-        "decisions": "{tables} tables of rules, read when a check asks"
-      }
+      "holds": [
+        {
+          "claim": "Each rule is a line of a table, and a program that is proved prints the table.",
+          "code": { "path": "scripts/ci_rattle.sh", "symbol": "compare_tables()" },
+          "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_proved_programs_that_print_their_tables_pass" }
+        },
+        {
+          "claim": "{tables} tables of rules, read by the modules that decide",
+          "code": { "path": "src/decisions/mod.rs", "symbol": "mod security_gates" },
+          "test": { "path": "src/decisions/tests.rs", "symbol": "fn every_row_of_every_table_is_read" },
+          "also": [{ "code": { "path": "scripts/diagram_sources.py", "symbol": "def read_fact" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_the_number_of_tables_is_that_of_the_folder" } }]
+        }
+      ],
+      "modules": { "decisions": "{tables} tables of rules, read by the modules that decide" }
     },
     {
       "id": "shared",
@@ -157,18 +350,35 @@
       "says": "Limits that hold for the whole program, whatever the tool.",
       "colour": "host",
       "shown": ["runtime_policy", "response_budget"],
+      "holds": [
+        {
+          "claim": "Limits that hold for the whole program, whatever the tool.",
+          "code": { "path": "src/runtime_policy.rs", "symbol": "fn check_output_outside_repo" },
+          "test": { "path": "src/runtime_policy.rs", "symbol": "fn read_only_repo_blocks_output_inside_repo_without_state_dir" },
+          "also": [{ "code": { "path": "src/response_budget.rs", "symbol": "next_offset" }, "test": { "path": "src/response_budget.rs", "symbol": "fn paging_reconstructs_full_list_no_dupes_no_gaps" } }]
+        },
+        {
+          "claim": "refuses to write inside the repository when it is told to only read it",
+          "code": { "path": "src/runtime_policy.rs", "symbol": "fn check_output_outside_repo" },
+          "test": { "path": "src/runtime_policy.rs", "symbol": "fn read_only_repo_blocks_output_inside_repo_without_state_dir" }
+        },
+        {
+          "claim": "gives a long answer page by page, and says that more follows",
+          "code": { "path": "src/response_budget.rs", "symbol": "next_offset" },
+          "test": { "path": "src/response_budget.rs", "symbol": "fn paging_reconstructs_full_list_no_dupes_no_gaps" },
+          "also": [{ "code": { "path": "src/response_budget.rs", "symbol": "next_offset" }, "test": { "path": "src/response_budget.rs", "symbol": "fn over_budget_truncates_and_flags" } }]
+        }
+      ],
       "modules": {
         "runtime_policy": "refuses to write inside the repository when it is told to only read it",
-        "response_budget": "cuts an answer that an assistant could not take, and says so",
+        "response_budget": "gives a long answer page by page, and says that more follows",
         "token_surface": "writes long lists in a shorter form",
         "atomic_file": "writes a file whole or not at all",
         "input_document": "reads a document of the caller, up to a limit"
       }
     }
   ],
-  "facts": {
-    "tables": { "folder": "src/decisions", "files": "*.tsv" }
-  },
+  "facts": { "tables": { "folder": "src/decisions", "files": "*.tsv" } },
   "folders": {
     "tests": "tests of the whole server, one file per subject",
     "benches": "how right the answers are, against labels written by hand",

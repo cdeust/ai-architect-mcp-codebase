@@ -1,10 +1,10 @@
-"""What the pictures of this repository are held to: its files, the numbers they write, and the names they declare.
+"""What the pictures of this repository are made from: its files, their data, and the numbers that the code writes.
 
-A picture says something of the code in one of three ways, and each one is read
-here. A number is written in no text: the text holds `{name}`, and the value is
-the one that a file writes after the words the data names. A claim names the code
-that does it and a test that holds it, and is refused once either is gone. What is
-a list in the code (modules, tools, jobs) is read by a reader of its own.
+A picture says something of the code in one of three ways. A number is written in
+no text: the text holds `{name}`, and the value is the one that a file writes
+after the words the data names (here). A sentence names the code that does what it
+says and a test that holds it (diagram_evidence). What is a list in the code
+(modules, tools, jobs) is read by a reader of its own.
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ NUMBER_IN_TEXT = re.compile(
 NAMES_WITH_DIGITS = re.compile(r"\bSHA-256\b")
 WRITTEN_NUMBER = re.compile(r"\s*([\d][\w.]*(?:\s*(?:\*|<<)\s*[\d][\w.]*)*)")
 OPERATORS = {ast.Mult: operator.mul, ast.LShift: operator.lshift}
-COMMENT = re.compile(r"^\s*(?://|#(?!\[)).*$", re.M)
 
 
 class Refused(Exception):
@@ -86,63 +85,12 @@ def shape_reasons(value, required: tuple[str, ...], optional: tuple[str, ...], w
     return []
 
 
-# ---------------------------------------------------------------- a claim and what holds it
-
-
-def _declares(text: str, symbol: str) -> bool:
-    """Whether a line that is no comment holds the whole name: `fn read` is not in `fn read_all`."""
-    start = r"(?<!\w)" if re.match(r"\w", symbol) else ""
-    end = r"(?!\w)" if re.search(r"\w\Z", symbol) else ""
-    return re.search(f"{start}{re.escape(symbol)}{end}", COMMENT.sub("", text)) is not None
-
-
-def _is_test(text: str, symbol: str) -> bool:
-    """Whether the file declares this function as a test that its runner starts."""
-    name = re.escape(symbol)
-    if symbol.startswith("fn "):
-        return re.search(rf"#\[test\]\s*(?:#\[[^\]]*\]\s*)*{name}\(", text) is not None
-    return symbol.startswith("def test_") and re.search(rf"^\s*{name}\(", text, re.M) is not None
-
-
 def body_of(text: str, function: str) -> str:
     """The text of the one function `function` ("fn name" or "def name"), up to the line where its indent ends."""
     match = re.search(
-        rf"^([ \t]*)[^\n]*\b{re.escape(function)}\([^\n]*\n(?:\1[ \t}}\])][^\n]*\n|[ \t]*\n)*", text, re.M
+        rf"^([ \t]*)[^\n]*\b{re.escape(function)}(?:<[^\n]*?>)?\([^\n]*\n(?:\1[ \t}}\])][^\n]*\n|[ \t]*\n)*", text, re.M
     )
     return match.group(0) if match else ""
-
-
-def evidence_reasons(repo: Repo, entry, kind: str, where: str) -> list[str]:
-    """Why the `code` or the `test` of a claim does not hold it.
-
-    Its file is gone, it no longer declares the name, or the function of that name lost a text of `quotes`.
-    """
-    if shape_reasons(entry, ("path", "symbol"), ("quotes",), where) or not is_text(entry["symbol"]):
-        return [f"DATA_BAD_SHAPE {where}"]
-    path, symbol = entry["path"], entry["symbol"]
-    if not isinstance(path, str) or not SAFE_PATH.fullmatch(path) or ".." in path.split("/"):
-        return [f"DATA_BAD_PATH {where}"]
-    text = repo.read(path)
-    if text is None:
-        return [f"EVIDENCE_MISSING_FILE {where}:{path}"]
-    if not (_is_test(text, symbol) if kind == "test" else _declares(text, symbol)):
-        return [f"EVIDENCE_MISSING_NAME {where}:{symbol}"]
-    body = body_of(text, symbol) if entry.get("quotes") else ""
-    return [f"EVIDENCE_MISSING_QUOTE {where}:{quote}" for quote in entry.get("quotes", []) if quote not in body]
-
-
-def claim_reasons(repo: Repo, claims, where: str) -> list[str]:
-    """Why a list of claims is refused. Each one says something, and names the code and the test that hold it."""
-    if not isinstance(claims, list) or not claims:
-        return [f"DATA_NOT_LIST {where}"]
-    reasons: list[str] = []
-    for index, claim in enumerate(claims):
-        at = f"{where}[{index}]"
-        shape = shape_reasons(claim, ("claim", "code", "test"), (), at)
-        reasons += shape
-        for kind in () if shape else ("code", "test"):
-            reasons += evidence_reasons(repo, claim[kind], kind, f"{at}.{kind}")
-    return reasons
 
 
 # ---------------------------------------------------------------- the numbers a text takes from the code

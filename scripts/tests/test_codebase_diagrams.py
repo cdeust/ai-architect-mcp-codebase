@@ -29,6 +29,7 @@ PICTURE = REPO.read(loop.SHARED_PATH)
 SLICE = json.loads(REPO.read(loop.SLICE_PATH))
 BLOCKS = [block for view in cd.VIEWS for block in view.draw(REPO)[1]]
 WRITTEN = [
+    "assets/banner.svg",
     "docs/diagrams/codebase-answer.svg",
     "docs/diagrams/codebase-playbook.svg",
     "docs/diagrams/codebase-inside.svg",
@@ -252,10 +253,8 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
         code, lines, _ = run(REPO.overlay({test_path: gone}), [])
         self.assertEqual(code, 2)
         name = "fn build_codebase_brief_answers_deterministically_over_stdio"
-        self.assertEqual(
-            lines,
-            [f"EVIDENCE_MISSING_NAME {where}.test:{name}" for where in ("capabilities[0]", "requirements.holds[0]")],
-        )
+        places = ("banner.holds[2]", "capabilities[0]", "requirements.holds[2]")
+        self.assertEqual(lines, [f"EVIDENCE_MISSING_NAME {where}.test:{name}" for where in places])
         for cap in SLICE["capabilities"]:
             self.assertRegex(cap["test"]["symbol"], r"^(fn|def) \w+$")
 
@@ -265,12 +264,15 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
         gone = source.replace("fn check_output_outside_repo", "fn renamed_guard")
         code, lines, written = run(REPO.overlay({code_path: gone}), ["--write"])
         self.assertEqual((code, written), (2, {}))
+        places = (
+            "capabilities[2]",
+            "graph.holds[2]",
+            "graph.holds[0].also[0]",
+            "shared.holds[0]",
+            "shared.holds[1]",
+        )
         self.assertEqual(
-            lines,
-            [
-                f"EVIDENCE_MISSING_NAME {where}.code:fn check_output_outside_repo"
-                for where in ("capabilities[2]", "graph.holds[1]")
-            ],
+            lines, [f"EVIDENCE_MISSING_NAME {where}.code:fn check_output_outside_repo" for where in places]
         )
 
     def test_the_readme_lists_each_capability_with_its_code_and_test(self) -> None:

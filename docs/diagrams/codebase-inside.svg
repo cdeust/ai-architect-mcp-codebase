@@ -87,8 +87,8 @@ label = 19 mono
 <text x="162" y="1396" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">simplification</text>
 <text x="162" y="1423" data-type-role="brick-text" font-size="20" fill="#4b4038">the verdict on a change: pass, simplify or block</text>
 <text x="162" y="1458" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">security_gates</text>
-<text x="162" y="1485" data-type-role="brick-text" font-size="20" fill="#4b4038">flags a change of access rights, of a public name, or</text>
-<text x="162" y="1512" data-type-role="brick-text" font-size="20" fill="#4b4038">without a test</text>
+<text x="162" y="1485" data-type-role="brick-text" font-size="20" fill="#4b4038">flags a change close to a login, of a public name,</text>
+<text x="162" y="1512" data-type-role="brick-text" font-size="20" fill="#4b4038">without a test or with an import that is not found</text>
 <text x="162" y="1547" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">prd_validator</text>
 <text x="162" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">checks each claim of a requirements document</text>
 <text x="146" y="1622" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Uses</text>
@@ -203,7 +203,7 @@ label = 19 mono
 <text x="146" y="3666" data-type-role="brick-text" font-size="20" fill="#4b4038">prints the table.</text>
 <rect x="146" y="3686" width="526" height="74" rx="10" fill="#ffffff"/>
 <text x="162" y="3716" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">decisions</text>
-<text x="162" y="3743" data-type-role="brick-text" font-size="20" fill="#4b4038">18 tables of rules, read when a check asks</text>
+<text x="162" y="3743" data-type-role="brick-text" font-size="20" fill="#4b4038">18 tables of rules, read by the modules that decide</text>
 <text x="146" y="3791" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Uses</text>
 <text x="209.8" y="3791" data-type-role="brick-text" font-size="20" fill="#4b4038">3 Checks</text>
 </g>
@@ -225,8 +225,8 @@ label = 19 mono
 <text x="162" y="4079" data-type-role="brick-text" font-size="20" fill="#4b4038">refuses to write inside the repository when it is told to</text>
 <text x="162" y="4106" data-type-role="brick-text" font-size="20" fill="#4b4038">only read it</text>
 <text x="162" y="4141" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">response_budget</text>
-<text x="162" y="4168" data-type-role="brick-text" font-size="20" fill="#4b4038">cuts an answer that an assistant could not take, and</text>
-<text x="162" y="4195" data-type-role="brick-text" font-size="20" fill="#4b4038">says so</text>
+<text x="162" y="4168" data-type-role="brick-text" font-size="20" fill="#4b4038">gives a long answer page by page, and says that more</text>
+<text x="162" y="4195" data-type-role="brick-text" font-size="20" fill="#4b4038">follows</text>
 <text x="146" y="4243" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Uses</text>
 <text x="209.8" y="4243" data-type-role="brick-text" font-size="20" fill="#4b4038">6 Reading, 8 Rules</text>
 </g>

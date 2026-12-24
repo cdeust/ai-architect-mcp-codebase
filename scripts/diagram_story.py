@@ -2,8 +2,9 @@
 
 The words are data (a file of docs/diagrams/). What the code says is not: a
 number comes from a fact, a list from a reader that the view brings under a name,
-and each card names in `holds` the code that does what it says and the test that
-proves it. A card without them is refused, and so is a list that nobody shows.
+and each sentence stands in `holds` with the code that does what it says and the
+test that proves it (diagram_evidence). A sentence without them is refused, and so
+is a list that nobody shows.
 """
 
 from __future__ import annotations
@@ -28,12 +29,15 @@ from diagram_cards import (
     tally,
     terms,
 )
+from diagram_evidence import claim_reasons, sentence_reasons
 from diagram_markdown import claim_table, folded
-from diagram_sources import Refused, Repo, Words, claim_reasons, load_json, shape_reasons
+from diagram_sources import Refused, Repo, Words, load_json, shape_reasons
 
-KEYS = ("version", "about", "kicker", "title", "lead", "facts", "cards")
+KEYS = ("version", "about", "kicker", "title", "lead", "facts", "holds", "cards")
 CARD_KEYS = ("id", "tag", "title", "says", "colour", "holds")
-CARD_OPTIONS = ("aside", "rows", "terms", "tally", "shows", "stops", "status")
+CARD_OPTIONS = ("aside", "rows", "terms", "tally", "shows", "stops", "status", "plain")
+CLOSING_KEYS = ("title", "says")
+CLOSING_OPTIONS = ("shows", "rows", "holds", "plain")
 Rows = list[tuple[str, str]]
 
 
@@ -42,8 +46,8 @@ class Story(NamedTuple):
 
     where: str
     data: dict
-    foot: dict | None
     claims: list[dict]
+    plain: list[str]
 
 
 class Lists(NamedTuple):
@@ -57,30 +61,56 @@ def _fill_rows(rows: Rows, words: Words, where: str) -> Rows:
     return [(words.fill(name, where), words.fill(says, where)) for name, says in rows]
 
 
-def _fill_card(given: dict, words: Words, lists: Lists) -> list[str]:
-    """Put the values in the texts of a card, and give the lists it asks for that no reader has."""
-    where = given["id"]
-    for key in ("tag", "title", "says", "aside", "stops"):
-        if key in given:
-            given[key] = words.fill(given[key], f"{where}.{key}")
-    given["rows"] = [*lists.rows.get(given.get("shows"), []), *given.get("rows", [])]
-    for key in ("rows", "terms"):
-        given[key] = _fill_rows(given.get(key, []), words, f"{where}.{key}")
-    given["tally"] = [
-        (words.fill(name, f"{where}.tally"), words.fill(f"{{{count}}}", f"{where}.tally"))
-        for name, count in given.get("tally", [])
+def _parts(data: dict) -> list[tuple[str, dict, list[str]]]:
+    """Every part of the picture that says something: its name, what holds it, and its texts as the data writes them."""
+    lead = [("lead", data, [data["lead"]])]
+    foot = [("closing", data["closing"], [data["closing"]["says"]])] if "closing" in data else []
+    cards = [
+        (given["id"], given, [given["says"], *([f"Stops if {given['stops']}"] if "stops" in given else [])])
+        for given in data["cards"]
     ]
-    for claim in given["holds"]:
+    return [
+        (where, part, [*texts, *(says for key in ("rows", "terms") for _, says in part.get(key, []))])
+        for where, part, texts in [*lead, *cards, *foot]
+    ]
+
+
+def _with_lists(data: dict, lists: Lists) -> list[str]:
+    """Put each list where the data asks for it, before the rows that stand there; give those that nothing names."""
+    asking = [*data["cards"], *([data["closing"]] if "closing" in data else [])]
+    asked = {part["shows"]: part.get("id", "closing") for part in asking if "shows" in part}
+    for part in asking:
+        part["rows"] = [*lists.rows.get(part.get("shows"), []), *part.get("rows", [])]
+    return [f"LIST_UNKNOWN {where}:{name}" for name, where in asked.items() if name not in lists.rows] + [
+        f"LIST_NOT_SHOWN {name}" for name in lists.rows if name not in asked
+    ]
+
+
+def _fill(part: dict, words: Words, where: str) -> None:
+    """Put the values in the texts of a part of the picture, and in those of its claims."""
+    for key in ("tag", "title", "says", "aside", "stops"):
+        if key in part:
+            part[key] = words.fill(part[key], f"{where}.{key}")
+    for key in ("rows", "terms"):
+        part[key] = _fill_rows(part.get(key, []), words, f"{where}.{key}")
+    part["tally"] = [
+        (words.fill(name, f"{where}.tally"), words.fill(f"{{{count}}}", f"{where}.tally"))
+        for name, count in part.get("tally", [])
+    ]
+    for claim in part.get("holds", []):
         claim["claim"] = words.fill(claim["claim"], f"{where}.holds")
-    asked = given.get("shows")
-    return [f"LIST_UNKNOWN {where}:{asked}"] if asked is not None and asked not in lists.rows else []
+    part["plain"] = [words.fill(each, f"{where}.plain") for each in part.get("plain", [])]
 
 
 def _shape(data: dict, where: str, own: tuple[str, ...]) -> list[str]:
-    reasons = shape_reasons(data, (*KEYS, *own), ("legend", "closing"), where)
+    reasons = shape_reasons(data, (*KEYS, *own), ("legend", "closing", "plain"), where)
     for index, given in enumerate(data["cards"] if not reasons else []):
         reasons += shape_reasons(given, CARD_KEYS, CARD_OPTIONS, f"cards[{index}]")
-    return reasons
+    return reasons + (
+        shape_reasons(data["closing"], CLOSING_KEYS, CLOSING_OPTIONS, "closing")
+        if not reasons and "closing" in data
+        else []
+    )
 
 
 def read_story(repo: Repo, where: str, own: tuple[str, ...], read_lists: Callable[[dict], Lists]) -> Story:
@@ -92,28 +122,21 @@ def read_story(repo: Repo, where: str, own: tuple[str, ...], read_lists: Callabl
     if _shape(data, where, own):
         raise Refused(_shape(data, where, own))
     lists = read_lists(data)
-    reasons = [
-        reason for given in data["cards"] for reason in claim_reasons(repo, given["holds"], f"{given['id']}.holds")
-    ]
+    reasons = _with_lists(data, lists)
+    for name, part, texts in _parts(data):
+        reasons += claim_reasons(repo, part["holds"], f"{name}.holds") if "holds" in part else []
+        reasons += sentence_reasons(texts, part, name)
     if reasons:
         raise Refused(reasons)
     words = Words(repo, data["facts"], lists.numbers)
-    for key in ("title", "lead"):
-        data[key] = words.fill(data[key], key)
-    for given in data["cards"]:
-        reasons += _fill_card(given, words, lists)
-    foot = data.get("closing")
-    if foot:
-        foot = {
-            "title": words.fill(foot["title"], "closing"),
-            "says": words.fill(foot["says"], "closing"),
-            "rows": _fill_rows([*lists.rows.get(foot.get("shows"), []), *foot.get("rows", [])], words, "closing"),
-        }
-    shown = {given.get("shows") for given in data["cards"]} | {(data.get("closing") or {}).get("shows")}
-    reasons += [f"LIST_NOT_SHOWN {name}" for name in lists.rows if name not in shown] + words.finish()
-    if reasons:
-        raise Refused(reasons)
-    return Story(where, data, foot, [claim for given in data["cards"] for claim in given["holds"]])
+    parts = [(name, part) for name, part, _ in _parts(data)]
+    for name, part in parts:
+        _fill(part, words, name)
+    data["lead"] = words.fill(data["lead"], "lead")
+    if words.finish():
+        raise Refused(words.finish())
+    claims = [claim for _, part in parts for claim in part.get("holds", [])]
+    return Story(where, data, claims, [each for _, part in parts for each in part["plain"]])
 
 
 def _pieces(given: dict, ink: str) -> list[Piece]:
@@ -147,21 +170,27 @@ def _card(given: dict, number: int) -> Piece:
     )
 
 
-def sentence(title: str) -> str:
-    """A title as a voice reads it, with a stop before what follows."""
-    return title if title.endswith(("?", ".")) else f"{title}."
+def sentence(text: str) -> str:
+    """A text as a voice reads it, with a stop before what follows."""
+    return text if text.endswith((".", "?", "!", ":")) else f"{text}."
+
+
+def _said(part: dict) -> list[str]:
+    """What a part of the picture says, sentence after sentence."""
+    rows = [f"{name}: {says}" for name, says in [*part.get("terms", []), *part["rows"], *part.get("tally", [])]]
+    return [part["says"], *map(sentence, rows), *([f"Stops if {part['stops']}"] if "stops" in part else [])]
 
 
 def description(story: Story) -> str:
-    """The picture in words, for a reader who does not see it: every card, with its lists and what stops it."""
-
-    def said(number: int, given: dict) -> str:
-        rows = [f"{name}: {says}" for name, says in [*given["terms"], *given["rows"], *given["tally"]]]
-        parts = [f"{number}. {given['title']}: {given['says']}", "; ".join(rows) + ("." if rows else "")]
-        return " ".join(part for part in [*parts, f"Stops if {given['stops']}" if "stops" in given else ""] if part)
-
-    cards = [said(index + 1, given) for index, given in enumerate(story.data["cards"])]
-    return " ".join([sentence(story.data["title"]), story.data["lead"], *cards])
+    """The picture in words, for a reader who does not see it: every card with its status, and what closes it."""
+    data = story.data
+    said = [sentence(data["title"]), data["lead"]]
+    for index, given in enumerate(data["cards"]):
+        status = f" ({given['status']})" if "status" in given else ""
+        said += [f"{index + 1}. {given['title']}{status}:", *_said(given)]
+    if "closing" in data:
+        said += [sentence(data["closing"]["title"]), *_said(data["closing"])]
+    return " ".join(said)
 
 
 def render(story: Story) -> str:
@@ -176,14 +205,16 @@ def render(story: Story) -> str:
         tuple(map(tuple, data.get("legend", []))),
     )
     parts = [_card(given, index + 1) for index, given in enumerate(data["cards"])]
-    if story.foot:
-        rows = [terms(story.foot["rows"], "closing", FLUSH), space(20)] if story.foot["rows"] else [space(16)]
-        parts.append(closing(story.foot["title"], [prose(story.foot["says"], "closing", FLUSH), space(10), *rows]))
+    foot = data.get("closing")
+    if foot:
+        rows = [terms(foot["rows"], "closing", FLUSH), space(20)] if foot["rows"] else [space(16)]
+        parts.append(closing(foot["title"], [prose(foot["says"], "closing", FLUSH), space(10), *rows]))
     return picture(view, parts)
 
 
 def evidence(story: Story, document: str) -> list[str]:
-    """What holds each claim of the picture, as a part of the document that a reader opens."""
+    """What holds each sentence of the picture, as a part of the document that a reader opens."""
     return folded(
-        "What holds this picture: the code and the test behind each step", claim_table(story.claims, document)
+        "What holds this picture: the code and the test behind each sentence",
+        claim_table(story.claims, story.plain, document),
     )

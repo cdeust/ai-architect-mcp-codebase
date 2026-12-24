@@ -54,7 +54,7 @@ SDK). The layer rules and coding standards are in
 | `handler_util` | what the handlers share: dates, safe names, errors |  | `atomic_file`, `indexer`, `parser` |
 | **3 Checks** | Judge a change or a document | | |
 | `simplification` | the verdict on a change: pass, simplify or block |  | `doc_claims`, `git_diff`, `graph_store`, `indexer`, `language_provider`, `parser`, `security_gates`, `semantic_diff`, `wiki`, `decisions` |
-| `security_gates` | flags a change of access rights, of a public name, or without a test |  | `atomic_file`, `clustering`, `graph_store`, `prd_validator`, `search`, `decisions` |
+| `security_gates` | flags a change close to a login, of a public name, without a test or with an import that is not found |  | `atomic_file`, `clustering`, `graph_store`, `prd_validator`, `search`, `decisions` |
 | `prd_validator` | checks each claim of a requirements document |  | `atomic_file`, `clustering`, `graph_store`, `input_document`, `language_provider`, `search`, `decisions` |
 | `semantic_diff` | compares the graph before a change with the graph after it |  | `atomic_file`, `graph_store`, `decisions` |
 | `git_diff` | reads a diff and finds the symbols it changes |  | `clustering`, `graph_store`, `decisions` |
@@ -91,13 +91,57 @@ SDK). The layer rules and coding standards are in
 | `artifact` | a compressed copy of the graph that a team can share |  | `atomic_file`, `git_provenance`, `graph_store`, `indexer`, `runtime_policy` |
 | `write_diagnostics` | says which file could not be written, as when the disk is full |  | `runtime_policy` |
 | **8 Rules** | Look the answer up | | |
-| `decisions` | 18 tables of rules, read when a check asks |  | `simplification` |
+| `decisions` | 18 tables of rules, read by the modules that decide |  | `simplification` |
 | **9 Shared** | Keep every module within bounds | | |
 | `runtime_policy` | refuses to write inside the repository when it is told to only read it |  |  |
-| `response_budget` | cuts an answer that an assistant could not take, and says so |  | `decisions` |
+| `response_budget` | gives a long answer page by page, and says that more follows |  | `decisions` |
 | `token_surface` | writes long lists in a shorter form |  |  |
 | `atomic_file` | writes a file whole or not at all |  | `runtime_policy` |
 | `input_document` | reads a document of the caller, up to a limit |  | `indexer` |
+
+<details>
+<summary>What holds this picture: the code and the test behind each sentence</summary>
+
+| What the picture says | Code | Test |
+| --- | --- | --- |
+| The server is one program of 70 modules, in 9 groups. | [`_place`](../scripts/diagram_inside.py) | [`test_a_new_module_is_refused_by_its_name_until_it_has_a_group`](../scripts/tests/test_diagram_views.py) |
+| The last line of a card names the cards it uses. | [`group_uses`](../scripts/diagram_inside.py) | [`test_a_new_use_between_groups_asks_for_a_new_drawing`](../scripts/tests/test_diagram_views.py) |
+| The table in docs/architecture.md gives one line to each module: what it does, the tools it answers and the modules it uses. | [`_module_rows`](../scripts/diagram_inside.py) | [`test_the_table_has_one_line_for_each_module_and_its_tools`](../scripts/tests/test_diagram_views.py) |
+| The assistant starts the program, writes one request per line and reads the answer the same way. | [`serve_stdio`](../src/server.rs) | [`oversized_frame_returns_invalid_request_32600_and_resyncs_next_frame`](../src/stdio_lifecycle_tests.rs) |
+| takes each request and hands it to the tool it names | [`dispatch_tool`](../src/server.rs) | [`test_health_check_count_reflects_core_profile`](../src/query_handlers_tests.rs) |
+| the short list of tools and the full one | [`CORE_TOOL_NAMES`](../src/tool_profile.rs) | [`core_profile_registers_exactly_the_core_tools`](../src/tool_profile.rs) · [`full_profile_registers_exactly_all_tools`](../src/tool_profile.rs) |
+| A handler checks what a tool was given, asks the cards below, and writes the answer. | [`do_get_symbol`](../src/symbol_handlers.rs) | [`check_security_gates_validates_its_arguments`](../src/prd_handlers_tests.rs) · [`get_symbol_returns_the_node_and_its_edges`](../src/symbol_handlers_tests.rs) |
+| builds the graph of a repository in one call, and says what a change touches | [`do_analyze_codebase`](../src/analyze_handlers.rs) · [`do_detect_changes`](../src/analyze_handlers.rs) | [`a_second_call_on_an_unchanged_tree_reparses_nothing`](../src/analyze_handlers/index_phase_tests.rs) · [`modified_nested_symbols_are_reported_as_themselves_not_their_container`](../tests/detect_changes_methods_446.rs) |
+| who depends on a symbol, and the paths that reach it | [`do_get_impact`](../src/process_impact_handlers/impact.rs) | [`every_test_bench_and_example_caller_is_told_apart_from_production`](../tests/code_context_stdio_354.rs) · [`get_impact_reports_process_participation`](../src/clustering/impact_tests.rs) |
+| searches the graph, and adds the git history to it | [`do_search_codebase`](../src/search_context_handlers.rs) · [`do_index_history`](../src/search_context_handlers.rs) | [`search_returns_ranked_hits_with_their_paging_metadata`](../src/search_context_handlers_tests.rs) · [`index_history_folds_commits_into_the_graph`](../src/search_context_handlers_tests.rs) |
+| These modules compare what someone changed or wrote with the graph. | [`verify`](../src/simplification/mod.rs) · [`validate_prd_against_graph`](../src/tool_schemas_prd_security.rs) | [`clean_change_returns_pass_verdict`](../src/simplification/tests.rs) · [`test_hallucinated_symbol_produces_critical_finding`](../tests/stage6_integration.rs) |
+| A rule decides, never a model. | [`mod security_gates`](../src/decisions/mod.rs) · [`_reach_reasons`](../scripts/diagram_answer.py) | [`every_verdict_is_that_of_its_findings`](../src/decisions/tests.rs) · [`test_a_server_that_opens_a_connection_is_refused`](../scripts/tests/test_diagram_views.py) |
+| the verdict on a change: pass, simplify or block | [`as_str`](../src/simplification/schema.rs) | [`complex_nested_function_triggers_simplify_recommended`](../src/simplification/tests.rs) · [`contradicted_doc_claim_returns_block_verdict`](../src/simplification/tests.rs) |
+| flags a change close to a login, of a public name, without a test or with an import that is not found | [`check_gates`](../src/security_gates/mod.rs) | [`test_s1_auth_critical_community_flag`](../tests/stage8_integration.rs) · [`test_s3_public_api_warning`](../tests/stage8_integration.rs) · [`test_s5_test_coverage_gap`](../tests/stage8_integration.rs) · [`unresolved_imports_are_scoped_by_full_file_identity_and_status`](../tests/security_import_contract.rs) |
+| checks each claim of a requirements document | [`validate_prd`](../src/prd_validator/mod.rs) | [`test_hallucinated_symbol_produces_critical_finding`](../tests/stage6_integration.rs) · [`test_process_impact_contradiction_fires`](../tests/stage6_integration.rs) |
+| Search, neighbours, history: each module reads the graph for one kind of question. | [`search_graph`](../src/search/mod.rs) · [`get_impact`](../src/clustering/impact.rs) | [`test_search_exact_name`](../tests/stage3d_integration.rs) · [`get_impact_reports_community_membership`](../src/clustering/impact_tests.rs) |
+| finds symbols and documents from words | [`search_graph`](../src/search/mod.rs) | [`test_hybrid_bm25_keyword_search`](../tests/stage3d_hybrid_search.rs) · [`test_search_graph_finds_markdown_prose_via_file_content`](../tests/stage3d_hybrid_search.rs) |
+| finds the parts of the code that work together, and what depends on a symbol | [`louvain`](../src/clustering/community_louvain.rs) · [`get_impact`](../src/clustering/impact.rs) | [`test_louvain_two_cliques`](../src/clustering/community_tests.rs) · [`get_impact_finds_a_caller_of_a_target_whose_id_is_not_its_qualified_name`](../src/clustering/impact_tests.rs) |
+| says when a count is only a lower bound | [`is_heuristic_edge`](../src/epistemic.rs) | [`test_get_impact_reports_lower_bound_for_interface`](../tests/stage3c_epistemic.rs) · [`test_get_impact_reports_exact_for_concrete_leaf`](../tests/stage3c_epistemic.rs) |
+| These modules find which one it is, and draw no link when they cannot tell. | [`resolve_graph`](../src/resolver/mod.rs) · [`resolve`](../src/ambiguity_policy.rs) | [`test_resolution_pipeline`](../tests/stage3b_integration.rs) · [`ambiguous_case_is_distinguishable_from_not_found`](../src/ambiguity_policy.rs) |
+| links each call, import and type to its definition | [`resolve_graph`](../src/resolver/mod.rs) | [`test_resolution_pipeline`](../tests/stage3b_integration.rs) · [`test_field_type_uses_resolution`](../tests/stage3b_integration.rs) |
+| says which candidate wins, and when none does | [`resolve`](../src/ambiguity_policy.rs) | [`confidence_is_monotone_in_evidence_strength`](../src/ambiguity_policy.rs) · [`ambiguous_case_is_distinguishable_from_not_found`](../src/ambiguity_policy.rs) |
+| asks a language server about what is left, only when you want it | [`resolve_with_lsp`](../src/lsp_resolver.rs) · [`enable_lsp`](../src/analyze_handlers.rs) | [`lsp_definition_inserts_calls_edge_via_relative_key`](../src/lsp_resolver/edges_tests.rs) · [`disabled_lsp_is_distinct_from_a_failed_request`](../tests/analyze_lsp_status.rs) |
+| One module walks the folders, another reads the text of each file as the code it is. | [`collect_source_files`](../src/indexer/walk.rs) · [`parse_file`](../src/parser/mod.rs) | [`a_file_at_any_depth_is_collected`](../src/indexer/walk/tests.rs) · [`every_language_resolves_a_grammar`](../src/parser/spec/registry.rs) |
+| walks the repository and stores what the parser finds | [`collect_source_files`](../src/indexer/walk.rs) · [`index_codebase`](../src/indexer/mod.rs) | [`a_file_at_any_depth_is_collected`](../src/indexer/walk/tests.rs) · [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) |
+| finds the functions, types, calls and imports of a file, one rule book per language | [`parse_file`](../src/parser/mod.rs) · [`lang_spec`](../src/parser/spec/registry.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) · [`every_language_resolves_a_grammar`](../src/parser/spec/registry.rs) |
+| Symbols and links are stored in a database, in the folder that you choose. | [`NODE_CALL_SITE`](../src/graph_store/schema.rs) · [`check_output_outside_repo`](../src/runtime_policy.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) · [`state_dir_confines_writes_and_rejects_symlink_escape`](../src/runtime_policy.rs) |
+| opens the database, writes the graph into it and reads it back | [`GraphStore`](../src/graph_store/mod.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) |
+| says when the files are newer than the graph | [`check`](../src/graph_freshness.rs) | [`stale_when_a_manifested_file_changes_on_disk`](../src/graph_freshness_tests.rs) |
+| Each rule is a line of a table, and a program that is proved prints the table. | [`compare_tables()`](../scripts/ci_rattle.sh) | [`test_proved_programs_that_print_their_tables_pass`](../scripts/tests/test_ci_rattle.py) |
+| 18 tables of rules, read by the modules that decide | [`mod security_gates`](../src/decisions/mod.rs) · [`read_fact`](../scripts/diagram_sources.py) | [`every_row_of_every_table_is_read`](../src/decisions/tests.rs) · [`test_the_number_of_tables_is_that_of_the_folder`](../scripts/tests/test_diagram_views.py) |
+| Limits that hold for the whole program, whatever the tool. | [`check_output_outside_repo`](../src/runtime_policy.rs) · [`next_offset`](../src/response_budget.rs) | [`read_only_repo_blocks_output_inside_repo_without_state_dir`](../src/runtime_policy.rs) · [`paging_reconstructs_full_list_no_dupes_no_gaps`](../src/response_budget.rs) |
+| refuses to write inside the repository when it is told to only read it | [`check_output_outside_repo`](../src/runtime_policy.rs) | [`read_only_repo_blocks_output_inside_repo_without_state_dir`](../src/runtime_policy.rs) |
+| gives a long answer page by page, and says that more follows | [`next_offset`](../src/response_budget.rs) | [`paging_reconstructs_full_list_no_dupes_no_gaps`](../src/response_budget.rs) · [`over_budget_truncates_and_flags`](../src/response_budget.rs) |
+
+These sentences explain a word or tell what others do. A person reads them, and no test holds them: A request comes in at the top. A call names a function.
+
+</details>
 <!-- codebase-modules:end -->
 
 No tool calls a language model. Each tool takes structured JSON arguments,

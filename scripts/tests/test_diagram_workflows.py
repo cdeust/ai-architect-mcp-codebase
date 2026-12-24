@@ -39,16 +39,31 @@ class WhatAParserReads(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(workflow.events, listed(events))
                 self.assertEqual(workflow.crons, tuple(each["cron"] for each in schedule))
+                self.assertEqual(workflow.filters, self.narrowed(events))
                 self.assertEqual(list(workflow.jobs), list(parsed["jobs"]))
             for job, held in parsed["jobs"].items():
                 with self.subTest(workflow=name, job=job):
                     said = workflow.jobs[job]
                     self.assertEqual(said.needs, listed(held.get("needs")))
                     self.assertEqual(said.uses, held.get("uses", ""))
+                    self.assertEqual((said.condition, said.may_fail), self.when(held))
                     self.assertEqual(
-                        said.steps, tuple(step["name"] for step in held.get("steps", []) if "name" in step)
+                        [(step.name, step.condition, step.may_fail) for step in said.steps],
+                        [(step.get("name", ""), *self.when(step)) for step in held.get("steps", [])],
                     )
                     self.compare_matrix(said.matrix, held.get("strategy", {}).get("matrix", {}))
+
+    def when(self, held: dict) -> tuple[str, str]:
+        """The condition on one line, and `continue-on-error` as YAML writes it."""
+        may_fail = held.get("continue-on-error", "")
+        return " ".join(str(held.get("if", "")).split()), str(may_fail).lower()
+
+    def narrowed(self, events) -> dict:
+        given = events if isinstance(events, dict) else dict.fromkeys(listed(events))
+        return {
+            event: {key: listed(value) for key, value in held.items()} if isinstance(held, dict) else {}
+            for event, held in given.items()
+        }
 
     def compare_matrix(self, said: dict, matrix: dict) -> None:
         values = {

@@ -6,9 +6,9 @@ diagram:architecture there) and holds its drawing to its data; this repository
 and ai-architect-mcp-spec each hold a copy, byte for byte, and draw none. The look
 of the pictures drawn here, docs/diagrams/paper-look.json, is shared the same way.
 docs/diagrams/shared-data.sha256 records the SHA-256 of both in the format
-`shasum -a 256 -c` reads; a copy that differs from its record is refused. No
-check reads the other repository: a new version is copied by hand, with its
-digest.
+`shasum -a 256 -c` reads; a copy that differs from its record is refused. Once a
+week the job shared-pictures of marketplace-pins.yml compares both with those of
+the other repositories; a person copies a new version here, with its digest.
 
 The block shows that picture, under the description it holds, then what main gives
 the loop, from docs/diagrams/codebase-slice.json: each capability with the code
@@ -21,8 +21,9 @@ import hashlib
 import re
 from html import unescape
 
+from diagram_evidence import evidence_reasons
 from diagram_markdown import Block, figure, markdown_text
-from diagram_sources import Refused, Repo, evidence_reasons, is_text, load_json
+from diagram_sources import Refused, Repo, is_text, load_json
 
 FOLDER = "docs/diagrams"
 SHARED_NAME = "three-repositories.svg"

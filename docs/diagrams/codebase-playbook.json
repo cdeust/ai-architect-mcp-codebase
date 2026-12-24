@@ -1,22 +1,13 @@
 {
   "version": 1,
-  "about": "Which practices of the playbook this server serves for the people who use it. How this repository is run is another picture, codebase-change.svg. Each practice of figure 3 stands once in `playbook.practices`: with the cards that show it, or with the reason why it is not here. The names, the columns and the pages are those of the PDF named by its SHA-256, as cdeust/ai-architect-mcp-spec records them in docs/diagrams/spec-slice.json. scripts/codebase_diagrams.py refuses a card whose code or test is gone.",
+  "about": "Which practices of the playbook this server serves for the people who use it. How this repository is run is another picture, codebase-change.svg. Each practice of figure 3 stands once in `playbook.practices`: with the cards that show it, or with the reason why it is not here. The names, the columns and the pages are those of the PDF named by its SHA-256, as cdeust/ai-architect-mcp-spec records them in docs/diagrams/spec-slice.json. Each sentence stands in `holds` with its code and its test, or in `plain` when it explains a word or tells what another program does: a person reads those.",
   "kicker": "AI-ARCHITECT-MCP-CODEBASE · IN THE PLAYBOOK",
   "title": "What Codebase does of the playbook",
   "lead": "Anthropic's playbook for work with AI names the practices of a team. These are the ones that this server helps with.",
-  "legend": [
-    ["ready", "In main, with a test that proves it."],
-    ["gap", "A part that is missing, and what it is."]
-  ],
-  "facts": {
-    "brief": { "path": "src/codebase_brief/schema.rs", "after": "DEFAULT_MAX_BYTES: usize = ", "unit": "KiB" }
-  },
+  "legend": [["ready", "In main, with a test that proves it."], ["gap", "A part that is missing, and what it is."]],
+  "facts": { "brief": { "path": "src/codebase_brief/schema.rs", "after": "DEFAULT_MAX_BYTES: usize = ", "unit": "KiB" } },
   "unsafe_check": { "path": "src/security_gates/coverage.rs", "constant": "UNSAFE_CHECKED_LANGUAGES", "gap": "unsafe" },
-  "skills": {
-    "understand-codebase": "Draws the map of a repository that you do not know.",
-    "impact-analysis": "Finds what a change touches.",
-    "validate-change-plan": "Compares each statement of a plan with the code."
-  },
+  "skills": { "understand-codebase": "Draws the map of a repository that you do not know.", "impact-analysis": "Finds what a change touches.", "validate-change-plan": "Compares each statement of a plan with the code." },
   "playbook": {
     "title": "The AI-Native SDLC Playbook",
     "figure": "figure 3, p. 9",
@@ -33,10 +24,18 @@
       { "title": "Evals", "column": "Test", "page": 34, "outside": "They test prompts. This server calls no language model." },
       { "title": "PR review", "column": "Deploy", "page": 37, "cards": ["review"] },
       { "title": "Hooks", "column": "Deploy", "page": 40, "cards": ["hooks"] },
-      { "title": "CI/CD", "column": "Deploy", "page": 44, "outside": "architect-os builds, tests and merges your change." },
+      { "title": "CI/CD", "column": "Deploy", "page": 44, "outside": "architect-os builds and tests your change and opens the pull request. It is merged once you approve." },
       { "title": "Closing the loop", "column": "Maintain", "page": 48, "outside": "The server sees code only, not how it does in production." }
     ]
   },
+  "plain": ["Anthropic's playbook for work with AI names the practices of a team."],
+  "holds": [
+    {
+      "claim": "These are the ones that this server helps with.",
+      "code": { "path": "scripts/diagram_playbook.py", "symbol": "def _practice_reasons" },
+      "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_practice_without_a_place_is_refused" }
+    }
+  ],
   "cards": [
     {
       "id": "requirements",
@@ -46,18 +45,30 @@
       "aside": "{page_requirements}",
       "status": "ready",
       "colour": "ready",
-      "rows": [
-        ["Brief", "A short account of the code for one request, of {brief} unless you ask for more. The same code gives the same brief."],
-        ["Names of a specification", "Each name it gives is looked up in the map. One that does not exist is reported."]
-      ],
+      "rows": [["Brief", "A short account of the code for one request, of {brief} unless you ask for more. The same code gives the same brief."], ["Names of a specification", "Each name it gives is looked up in the map. One that does not exist is reported."]],
       "holds": [
         {
-          "claim": "The same graph and the same request give the same brief.",
+          "claim": "Before anyone writes what to build, the server says what is there.",
+          "code": { "path": "src/brief_handlers.rs", "symbol": "fn run_build_codebase_brief" },
+          "test": { "path": "src/brief_handlers_tests.rs", "symbol": "fn handler_returns_brief_with_freshness_and_writes_no_files" }
+        },
+        {
+          "claim": "A short account of the code for one request, of {brief} unless you ask for more.",
+          "code": { "path": "src/brief_handlers.rs", "symbol": "DEFAULT_MAX_BYTES" },
+          "test": { "path": "src/codebase_brief/tests.rs", "symbol": "fn the_budget_is_shared_between_the_lists_and_is_their_only_bound", "quotes": ["DEFAULT_MAX_BYTES"] }
+        },
+        {
+          "claim": "The same code gives the same brief.",
           "code": { "path": "src/tool_schemas_brief.rs", "symbol": "build_codebase_brief" },
           "test": { "path": "tests/codebase_brief_stdio.rs", "symbol": "fn build_codebase_brief_answers_deterministically_over_stdio" }
         },
         {
-          "claim": "A name in a specification that the code does not have is reported.",
+          "claim": "Each name it gives is looked up in the map.",
+          "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "validate_prd_against_graph" },
+          "test": { "path": "tests/stage6_integration.rs", "symbol": "fn test_structured_add_of_new_symbol_stays_ok" }
+        },
+        {
+          "claim": "One that does not exist is reported.",
           "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "validate_prd_against_graph" },
           "test": { "path": "tests/stage6_integration.rs", "symbol": "fn test_hallucinated_symbol_produces_critical_finding" }
         }
@@ -71,12 +82,22 @@
       "aside": "{page_plan}",
       "status": "ready",
       "colour": "ready",
-      "rows": [
-        ["Impact", "Give a function: get the code that calls it, imports it or uses it. The answer says when calls are left open."]
-      ],
+      "rows": [["Impact", "Give a function: get the code that calls it, and the groups and paths it is in. The answer says when calls are left open."]],
+      "plain": ["A plan names what it will change."],
       "holds": [
         {
-          "claim": "The impact of a function names the calls that stay open.",
+          "claim": "The server says what that touches.",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
+          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production" }
+        },
+        {
+          "claim": "Give a function: get the code that calls it, and the groups and paths it is in.",
+          "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" },
+          "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_reports_community_membership" },
+          "also": [{ "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" }, "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_reports_process_participation" } }]
+        },
+        {
+          "claim": "The answer says when calls are left open.",
           "code": { "path": "src/tool_schemas_graph_core.rs", "symbol": "get_impact" },
           "test": { "path": "tests/impact_outside_targets_stdio_318.rs", "symbol": "fn get_impact_points_at_outside_target_sites_even_with_resolved_callers" }
         }
@@ -91,10 +112,22 @@
       "status": "ready",
       "colour": "ready",
       "shows": "skills",
+      "plain": ["A skill is a method that the agent opens when it needs it."],
       "holds": [
+        { "claim": "The plugin brings these:", "code": { "path": "scripts/sync_portable_skills.py", "symbol": "SKILLS" }, "test": { "path": "tests/distribution_metadata.rs", "symbol": "fn generated_codex_skills_match_the_canonical_gemini_sources" } },
         {
-          "claim": "The skills are the same in the plugin of Claude Code and in that of Codex.",
-          "code": { "path": "scripts/sync_portable_skills.py", "symbol": "SKILLS" },
+          "claim": "Draws the map of a repository that you do not know.",
+          "code": { "path": "skills/understand-codebase/SKILL.md", "symbol": "name: understand-codebase", "quotes": ["map of an unfamiliar repository"] },
+          "test": { "path": "tests/distribution_metadata.rs", "symbol": "fn generated_codex_skills_match_the_canonical_gemini_sources" }
+        },
+        {
+          "claim": "Finds what a change touches.",
+          "code": { "path": "skills/impact-analysis/SKILL.md", "symbol": "name: impact-analysis", "quotes": ["blast radius of a proposed or actual code change"] },
+          "test": { "path": "tests/distribution_metadata.rs", "symbol": "fn generated_codex_skills_match_the_canonical_gemini_sources" }
+        },
+        {
+          "claim": "Compares each statement of a plan with the code.",
+          "code": { "path": "skills/validate-change-plan/SKILL.md", "symbol": "name: validate-change-plan", "quotes": ["Return one row per plan claim with the evidence"] },
           "test": { "path": "tests/distribution_metadata.rs", "symbol": "fn generated_codex_skills_match_the_canonical_gemini_sources" }
         }
       ]
@@ -103,29 +136,39 @@
       "id": "feedback",
       "tag": "Test",
       "title": "Feedback loop",
-      "says": "The agent checks its own change before a person reads it, as often as it wants.",
+      "says": "The agent can check its own change before a person reads it.",
       "aside": "{page_feedback}",
       "status": "ready",
       "colour": "ready",
-      "rows": [
-        ["Verdict", "Compares the map before and after the change: pass, simplify or block."],
-        ["Security", "Looks at each changed function: is it public, untested, near a login?"]
-      ],
+      "rows": [["Verdict", "The map before the change is compared with the map after it. The answer is pass, simplify or block."], ["Security", "The server looks at each changed function: is it public, untested, near a login?"]],
       "holds": [
         {
-          "claim": "The same change gets the same verdict.",
+          "claim": "The agent can check its own change before a person reads it.",
           "code": { "path": "src/tool_schemas_verify.rs", "symbol": "verify_codebase_changes" },
           "test": { "path": "tests/codebase_verify_stdio.rs", "symbol": "fn verify_codebase_changes_answers_deterministically_over_stdio" }
         },
         {
-          "claim": "The verdict is pass, simplify or block, and a rule that is proved gives it.",
-          "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str", "quotes": ["\"pass\"", "\"simplify_recommended\"", "\"block\""] },
-          "test": { "path": "src/simplification/tests.rs", "symbol": "fn complex_nested_function_triggers_simplify_recommended" }
+          "claim": "The map before the change is compared with the map after it.",
+          "code": { "path": "src/simplification/mod.rs", "symbol": "fn verify" },
+          "test": { "path": "src/simplification/tests.rs", "symbol": "fn structural_ast_clone_and_dead_private_symbol_trigger_simplify_recommended" }
         },
         {
-          "claim": "A changed function that no test calls is flagged.",
+          "claim": "The answer is pass, simplify or block.",
+          "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str", "quotes": ["\"pass\"", "\"simplify_recommended\"", "\"block\""] },
+          "test": { "path": "src/simplification/tests.rs", "symbol": "fn clean_change_returns_pass_verdict" },
+          "also": [
+            { "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str" }, "test": { "path": "src/simplification/tests.rs", "symbol": "fn complex_nested_function_triggers_simplify_recommended" } },
+            { "code": { "path": "src/simplification/schema.rs", "symbol": "fn as_str" }, "test": { "path": "src/simplification/tests.rs", "symbol": "fn contradicted_doc_claim_returns_block_verdict" } }
+          ]
+        },
+        {
+          "claim": "The server looks at each changed function: is it public, untested, near a login?",
           "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "check_security_gates" },
-          "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s5_test_coverage_gap" }
+          "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s3_public_api_warning" },
+          "also": [
+            { "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "check_security_gates" }, "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s5_test_coverage_gap" } },
+            { "code": { "path": "src/tool_schemas_prd_security.rs", "symbol": "check_security_gates" }, "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s1_auth_critical_community_flag" } }
+          ]
         }
       ]
     },
@@ -137,9 +180,15 @@
       "aside": "{page_unsafe}",
       "status": "gap",
       "colour": "gap",
+      "plain": ["Unsafe code is code that the compiler does not check."],
       "holds": [
         {
-          "claim": "The answer names the languages where unsafe code was not looked for.",
+          "claim": "The server looks for it in {unsafe_checked} only.",
+          "code": { "path": "src/security_gates/coverage.rs", "symbol": "UNSAFE_CHECKED_LANGUAGES" },
+          "test": { "path": "tests/stage8_integration.rs", "symbol": "fn test_s2_flags_rust_unsafe_fn_and_unsafe_block_and_passes_safe_rust" }
+        },
+        {
+          "claim": "For another language, the answer says that it did not look.",
           "code": { "path": "src/security_gates/coverage.rs", "symbol": "UNSAFE_CHECKED_LANGUAGES" },
           "test": { "path": "tests/stage8_integration.rs", "symbol": "fn the_unsafe_check_states_the_languages_it_did_not_check" }
         }
@@ -149,18 +198,27 @@
       "id": "review",
       "tag": "Deploy",
       "title": "Review of a pull request",
-      "says": "A reviewer sees lines. The server says which functions they belong to, and who depends on them.",
+      "says": "A reviewer sees lines. The server says which functions they belong to.",
       "aside": "{page_review}",
       "status": "ready",
       "colour": "ready",
-      "rows": [
-        ["Changed lines", "Give a branch or a diff: get the functions it changes, what depends on them, and a score of the risk."]
-      ],
+      "rows": [["Changed lines", "Give a branch or a diff: get the functions it changes, the groups and paths they are in, and a score of the risk. get_impact then says who depends on each."]],
+      "plain": ["A reviewer sees lines."],
       "holds": [
         {
-          "claim": "A changed line is given to the function that holds it.",
+          "claim": "The server says which functions they belong to.",
           "code": { "path": "src/tool_schemas_graph_analysis.rs", "symbol": "detect_changes" },
           "test": { "path": "tests/detect_changes_methods_446.rs", "symbol": "fn modified_nested_symbols_are_reported_as_themselves_not_their_container" }
+        },
+        {
+          "claim": "Give a branch or a diff: get the functions it changes, the groups and paths they are in, and a score of the risk.",
+          "code": { "path": "src/analyze_handlers/detect_changes_page.rs", "symbol": "fn response", "quotes": ["\"risk_score\"", "\"symbols_affected\"", "\"communities_affected\"", "\"processes_affected\""] },
+          "test": { "path": "src/analyze_handlers/detect_changes_page.rs", "symbol": "fn the_pages_of_a_huge_change_hold_every_symbol_once", "quotes": ["\"risk_score\", \"communities_affected\", \"processes_affected\""] }
+        },
+        {
+          "claim": "get_impact then says who depends on each.",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
+          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production" }
         }
       ]
     },
@@ -172,14 +230,25 @@
       "aside": "{page_hooks}",
       "status": "ready",
       "colour": "ready",
-      "rows": [
-        ["Reminder", "When a session or a subagent starts, it is told that the map is there. It reminds. It blocks nothing."]
-      ],
+      "rows": [["Reminder", "When a session or a subagent starts, it is told which tools of the server to use, and to draw the map first if there is none. It reminds, and blocks nothing."]],
+      "plain": ["A hook is a command that Claude Code runs by itself at a given moment."],
       "holds": [
         {
-          "claim": "The reminder is given at the start of a session and of a subagent, and nowhere else.",
+          "claim": "When a session or a subagent starts, it is told which tools of the server to use, and to draw the map first if there is none.",
           "code": { "path": "hooks/hooks.json", "symbol": "SubagentStart" },
-          "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_only_the_two_nudge_events_are_registered" }
+          "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_only_the_two_nudge_events_are_registered" },
+          "also": [
+            {
+              "code": { "path": "hooks/discovery-nudge.sh", "symbol": "If the repository is not indexed yet, call analyze_codebase on it first" },
+              "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_text_names_exactly_the_core_tools" }
+            }
+          ]
+        },
+        {
+          "claim": "It reminds, and blocks nothing.",
+          "code": { "path": "hooks/discovery-nudge.sh", "symbol": "exit 0" },
+          "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_missing_or_unknown_mode" },
+          "also": [{ "code": { "path": "hooks/discovery-nudge.sh", "symbol": "trap '' PIPE" }, "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_reader_gone_away" } }]
         }
       ]
     }
@@ -187,6 +256,27 @@
   "closing": {
     "title": "Practices that are done elsewhere",
     "says": "They are in the playbook too. This server leaves them to others.",
-    "shows": "outside"
+    "shows": "outside",
+    "plain": [
+      "They are in the playbook too.",
+      "This server leaves them to others.",
+      "Spec asks you what your request leaves open.",
+      "It is your own file.",
+      "The server does not write it.",
+      "You define them.",
+      "They test prompts.",
+      "architect-os builds and tests your change and opens the pull request.",
+      "It is merged once you approve.",
+      "The server sees code only, not how it does in production."
+    ],
+    "holds": [
+      { "claim": "The reminder above reaches each of them.", "code": { "path": "hooks/hooks.json", "symbol": "SubagentStart" }, "test": { "path": "scripts/tests/test_discovery_nudge_hooks.py", "symbol": "def test_subagent_start_matches_every_subagent" } },
+      {
+        "claim": "This server calls no language model.",
+        "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" },
+        "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_opens_a_connection_is_refused" },
+        "also": [{ "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_starts_another_program_is_refused" } }]
+      }
+    ]
   }
 }

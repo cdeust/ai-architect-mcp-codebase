@@ -90,3 +90,28 @@ jobs:
             fi
           done
           exit "$status"
+
+  # The drawing of the three repositories is the one of architect-os, and the look of the pictures that of Spec: a copy
+  # that nobody took again is told here once a week. The digests of docs/diagrams/shared-data.sha256 say only that
+  # nobody edited the copies.
+  shared-pictures:
+    name: byte-identical with the pictures of the other repositories
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the shared files with those of the other repositories
+        run: |
+          status=0
+          for held in architect-os/main/docs/diagrams/three-repositories.svg \
+                      ai-architect-mcp-spec/main/docs/diagrams/paper-look.json; do
+            file="docs/diagrams/${held##*/}"
+            curl -fsSL "https://raw.githubusercontent.com/cdeust/$held" -o "$RUNNER_TEMP/there"
+            if ! cmp "$RUNNER_TEMP/there" "$file"; then
+              echo "::error::$file is not the one of $held: copy it, and write its digest again"
+              status=1
+            fi
+          done
+          exit "$status"

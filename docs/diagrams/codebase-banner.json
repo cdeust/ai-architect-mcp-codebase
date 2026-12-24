@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "about": "What the banner of README.md says in words. scripts/codebase_diagrams.py counts the tools and reads the languages in src/. No text here writes a number. Each sentence stands in `holds` with its code and its test.",
+  "kicker": "AI-ARCHITECT-MCP-CODEBASE · MCP SERVER",
+  "title": "Ask how your code fits together",
+  "lead": "An AI assistant asks who uses a function, or what a change touches. This server answers from a map of your code.",
+  "rows": [["{tools} tools", "The assistant calls one, and reads the answer."], ["{languages} languages", "{language_names}."], ["On your computer", "The map is a folder on your disk. The server opens no connection."]],
+  "holds": [
+    {
+      "claim": "An AI assistant asks who uses a function, or what a change touches.",
+      "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
+      "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production" },
+      "also": [{ "code": { "path": "src/analyze_handlers.rs", "symbol": "fn do_detect_changes" }, "test": { "path": "tests/detect_changes_methods_446.rs", "symbol": "fn modified_nested_symbols_are_reported_as_themselves_not_their_container" } }]
+    },
+    { "claim": "This server answers from a map of your code.", "code": { "path": "src/symbol_handlers.rs", "symbol": "fn do_get_symbol" }, "test": { "path": "src/symbol_handlers_tests.rs", "symbol": "fn get_symbol_returns_the_node_and_its_edges" } },
+    { "claim": "The assistant calls one, and reads the answer.", "code": { "path": "src/server.rs", "symbol": "fn dispatch_tool" }, "test": { "path": "tests/codebase_brief_stdio.rs", "symbol": "fn build_codebase_brief_answers_deterministically_over_stdio" } },
+    { "claim": "The map is a folder on your disk.", "code": { "path": "src/graph_store/mod.rs", "symbol": "GraphStore" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } },
+    { "claim": "The server opens no connection.", "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_opens_a_connection_is_refused" } }
+  ]
+}

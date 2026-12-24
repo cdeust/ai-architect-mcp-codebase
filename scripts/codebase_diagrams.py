@@ -9,6 +9,7 @@ not one of the two forms above.
 
 Each view has its words in docs/diagrams/ and reads the rest where the code holds it:
 
+    diagram_banner     what this server is, at the top of README.md: how many tools, which languages
     diagram_loop       this repository in architect-os's loop, from a picture that is shared
     diagram_answer     from a repository on a disk to an answer: the languages, the tools, one real answer
     diagram_playbook   the practices of the playbook that this server helps with, and what is missing
@@ -16,9 +17,12 @@ Each view has its words in docs/diagrams/ and reads the rest where the code hold
     diagram_change     from a pull request to a release: the jobs of .github/workflows
 
 A module, a tool, a language, a skill or a job that joins, leaves or is renamed is
-refused by its name until the words follow it. A number is read, never written. A
-claim whose code or test is gone is refused, and so is a picture that a phone would
-not show well. Standard library only.
+refused by its name until the words follow it. A number is read, never written.
+Each sentence names the code that does what it says and the test that holds it, or
+is listed as one that a person reads. It is refused when one of the two is gone,
+when that test is switched off, or when the condition of a job is no longer the one
+it was written for. So is a picture that a phone would not show well. That a
+sentence is well said is not checked: a person reads it. Standard library only.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import diagram_answer  # noqa: E402  (imports follow the path)
+import diagram_banner  # noqa: E402
 import diagram_change  # noqa: E402
 import diagram_inside  # noqa: E402
 import diagram_loop  # noqa: E402
@@ -41,7 +46,7 @@ from diagram_markdown import COMMAND, Block, with_block  # noqa: E402
 from diagram_sources import Refused, Repo  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-VIEWS = (diagram_loop, diagram_answer, diagram_playbook, diagram_inside, diagram_change)
+VIEWS = (diagram_banner, diagram_loop, diagram_answer, diagram_playbook, diagram_inside, diagram_change)
 
 
 @lru_cache(maxsize=None)
