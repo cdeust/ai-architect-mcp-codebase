@@ -289,6 +289,30 @@ def not_answered(errors: str) -> bool:
     return bool(OUT_OF_TIME.search(errors) or (NOT_DOWNLOADED.search(errors) and no_service(errors)))
 
 
+def launched(*, installed: bool) -> subprocess.CompletedProcess[str]:
+    """The shipped launcher after the requests of this smoke. When github.com
+    did not answer it, the run says so."""
+    server = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"][
+        "ai-architect"
+    ]
+    environment = {**os.environ, "CLAUDE_PLUGIN_ROOT": ROOT.as_posix()}
+    environment.pop("AP_PROFILE", None)
+    environment["AI_ARCHITECT_SOURCE_CHECKOUT"] = "0" if installed else "1"
+    run = subprocess.run(
+        launcher_command(server, ROOT, windows=os.name == "nt"),
+        env=environment,
+        cwd=ROOT,
+        input="\n".join(map(json.dumps, smoke_requests())) + "\n",
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    if run.returncode and not_answered(run.stderr):
+        print(SILENCE, flush=True)
+    return run
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -303,25 +327,7 @@ def main() -> None:
     released = not args.installed or release_published(version)
     if released:
         expected = expected_tools(ROOT, version, installed=args.installed)
-    server = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"][
-        "ai-architect"
-    ]
-    requests = smoke_requests()
-    environment = {**os.environ, "CLAUDE_PLUGIN_ROOT": ROOT.as_posix()}
-    environment.pop("AP_PROFILE", None)
-    environment["AI_ARCHITECT_SOURCE_CHECKOUT"] = "0" if args.installed else "1"
-    run = subprocess.run(
-        launcher_command(server, ROOT, windows=os.name == "nt"),
-        env=environment,
-        cwd=ROOT,
-        input="\n".join(map(json.dumps, requests)) + "\n",
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=False,
-    )
-    if run.returncode and not_answered(run.stderr):
-        print(SILENCE, flush=True)
+    run = launched(installed=args.installed)
     if not released:
         check_unreleased(ROOT, version, run)
         return
