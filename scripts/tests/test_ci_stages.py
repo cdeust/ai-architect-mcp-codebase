@@ -84,6 +84,7 @@ REGRESSION = [
             "test_no_main_comparison_guard.py",
             "test_check_index_cost.py",
             "test_codebase_diagrams.py",
+            "test_diagram_*.py",
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_ci_rattle.py",

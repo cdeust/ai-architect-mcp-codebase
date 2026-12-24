@@ -258,6 +258,41 @@ fn abort_is_legal_from_every_non_terminal_state() {
 }
 
 #[test]
+fn the_moves_of_the_specification_are_those_of_can_transition() {
+    let calls = [
+        ("agent_question", TransitionEvent::AgentQuestion),
+        ("user_answer", TransitionEvent::UserAnswer),
+        ("finalize_verification", TransitionEvent::Finalize),
+        ("abort_verification", TransitionEvent::Abort),
+        ("start_verification", TransitionEvent::Start),
+    ];
+    let mut legal = vec!["| (no session) | `start_verification` | `open` |".to_string()];
+    for from in [
+        SessionState::Open,
+        SessionState::WaitingForUser,
+        SessionState::WaitingForAgent,
+        SessionState::Finalized,
+        SessionState::Aborted,
+    ] {
+        for (call, event) in calls {
+            if let Ok(to) = can_transition(from, event) {
+                let (from, to) = (from.as_str(), to.as_str());
+                legal.push(format!("| `{from}` | `{call}` | `{to}` |"));
+            }
+        }
+    }
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("stages/stage-2.md");
+    let document = fs::read_to_string(path).expect("the specification of stage 2");
+    let written: Vec<&str> = document
+        .lines()
+        .skip_while(|line| *line != "| From | Call | To |")
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .collect();
+    assert_eq!(written, legal);
+}
+
+#[test]
 fn stage2_err_carries_the_code_and_message_verbatim() {
     let err = stage2_err("some_code", "some message");
     assert_eq!(err, ("some_code".to_string(), "some message".to_string()));

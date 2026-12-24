@@ -10,6 +10,7 @@ which claim drifted sends a maintainer back to the diff to guess.
 
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -404,6 +405,29 @@ class MainInputArms(unittest.TestCase):
             readme = root / "README.md"
             readme.write_text(complete_readme(tools=99))
             self.assertEqual(gate.main(["--readme", str(readme), "--src", str(src)]), 1)
+
+
+class TheGuidesNameFilesThatExist(unittest.TestCase):
+    """CONTRIBUTING.md sent a new contributor to three files of src/handlers/, a folder that is gone."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+    NAMED = re.compile(r"`((?:src|scripts|tests)/[\w./*-]+\.(?:rs|py|sh))`")
+
+    def absent(self, text: str) -> list[str]:
+        """The files that a text names, a `*` standing for any name, and that this repository does not hold."""
+        return [name for name in self.NAMED.findall(text) if not any(self.ROOT.glob(name))]
+
+    def test_each_file_of_the_code_that_a_guide_names_is_there(self):
+        for guide in ("CONTRIBUTING.md", "docs/ROADMAP.md"):
+            text = (self.ROOT / guide).read_text(encoding="utf-8")
+            self.assertEqual((guide, self.absent(text)), (guide, []))
+            self.assertGreater(len(self.NAMED.findall(text)), 2)
+
+    def test_a_file_that_is_gone_is_named(self):
+        self.assertEqual(
+            self.absent("See `src/handlers/get_impact.rs`, `src/server.rs` and `src/tool_schemas*.rs`."),
+            ["src/handlers/get_impact.rs"],
+        )
 
 
 if __name__ == "__main__":
