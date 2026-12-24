@@ -111,15 +111,17 @@ class MergeReceiptTests(Refused):
                     _, result = self.resolve(Commits(brings=played.brought(CODE)))
                     self.assertEqual((result["tested_sha"], result["run_tests"]), ("e" * 40, tests))
 
-    def test_what_is_read_after_a_refusal_says_no_more_than_that(self):
-        """GitHub made no merge, whatever the pull request is by then, or if nothing says what it is."""
+    def test_what_is_read_after_a_refusal_says_whether_someone_merged_it(self):
+        """The refusal stays the answer of one that nobody merged into main. When nothing says that, or by which commit
+        it was merged, the error has no status, as when a request to merge got no answer."""
         elsewhere = {"base": {"repo": {"full_name": played.REPO}, "ref": "release/1"}}
-        request, refused = GITHUB.request, "GitHub PUT: HTTP 405"
-        for now, why, kind in (
-            (elsewhere, "PR base is not this main", ci_github.Refused),
-            ({"merged": True, "merge_commit_sha": None}, "SHA", ci_github.Refused),
-            (ci_github.Refused("GitHub GET: HTTP 403", 403), "GitHub GET: HTTP 403", ci_github.Refused),
-            (Unanswered("GitHub GET: HTTP 502", 502), "GitHub GET: HTTP 502", Unanswered),
+        request, refused, unnamed = GITHUB.request, "GitHub PUT: HTTP 405", "GitHub did not return a full commit SHA"
+        for now, why, kind, status in (
+            (elsewhere, f"{refused}, and then: PR base is not this main", ci_github.Refused, 405),
+            ({"merged": True, "merge_commit_sha": None}, unnamed, PostMergeError, None),
+            (ci_github.Refused("GET: HTTP 403", 403), f"{refused}, and then: GET: HTTP 403", PostMergeError, None),
+            (Unanswered("GET: HTTP 502", 502), f"{refused}, and then: GET: HTTP 502", Unanswered, None),
+            (OSError("cut"), f"{refused}, and then: cut", PostMergeError, None),
         ):
 
             def merge(api, path, body, now=now):
@@ -136,8 +138,8 @@ class MergeReceiptTests(Refused):
             with self.subTest(why), mock.patch.multiple(GITHUB, merge=merge, request=asked):
                 with self.assertRaises(PostMergeError) as caught:
                     self.resolve(Commits(brings=played.brought(CODE)))
-                self.assertRegex(str(caught.exception), f"^{refused}, and then: .*{why}")
-                self.assertEqual((type(caught.exception), caught.exception.status), (kind, 405))
+                self.assertEqual(str(caught.exception), why)
+                self.assertEqual((type(caught.exception), getattr(caught.exception, "status", None)), (kind, status))
 
     def test_another_refusal_of_the_merge_is_not_a_head_that_moved(self):
         def merge(api, path, body):

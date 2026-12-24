@@ -487,12 +487,17 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 [error] = fails.values()
                 self.assertEqual(out.getvalue(), f"::notice title=Not merged::{error}\n")
 
-    def test_what_is_read_after_a_refusal_does_not_keep_the_others_from_their_merge(self):
-        """GitHub said that it made no merge of 8. What 8 is by then takes nothing from that."""
+    def test_one_that_was_refused_and_may_have_been_merged_by_another_is_the_last(self):
+        """One that is of another branch by now was not merged into main."""
         theirs, silence = pipeline(9, 8, head_branch="decoy"), Unanswered("HTTP 502", 502)
-        elsewhere = {"base": {"ref": "release/1", "repo": HERE}}
+        unnamed = {"state": "closed", "merged": True, "merged_at": "2026-12-24T10:00:05Z"}
         for code in (405, 409):
-            for change, error, why in ((elsewhere, None, "PR base is not this main"), ({}, silence, "HTTP 502")):
+            for change, error, ends, asks in (
+                ({"base": {"ref": "release/1", "repo": HERE}}, None, "7", [8, 7]),
+                (unnamed, None, "GitHub did not return a full commit SHA", [8]),
+                ({}, silence, f"HTTP {code}, and then: HTTP 502", [8]),
+                ({}, Refused("HTTP 403", 403), f"HTTP {code}, and then: HTTP 403", [8]),
+            ):
                 api = Github([pipeline(5), theirs], [pull(8, head=head_of("decoy")), pull()])
                 request, asked = api.request, []
 
@@ -508,9 +513,11 @@ class ReviewWakesResolverTests(unittest.TestCase):
                     raise Refused(f"HTTP {code}", code)
 
                 api.request = answers
-                with self.subTest(code, why=why), contextlib.redirect_stdout(io.StringIO()) as out:
-                    self.assertEqual((self.resolved(theirs, api, merging=ci_resolver._merge), asked), ("7", [8, 7]))
-                    self.assertRegex(out.getvalue(), f"^::notice title=Not merged::HTTP {code}, and then: {why}")
+                with self.subTest(code, ends=ends), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual((self.resolved(theirs, api, merging=ci_resolver._merge), asked), (ends, asks))
+                    said = f"::notice title=Not merged::HTTP {code}, and then: PR base is not this main\n"
+                    self.assertEqual(out.getvalue(), said if ends == "7" else "")
+                    self.assertTrue(ends == "7" or self.waits is False)
 
     def test_a_merge_that_may_have_been_made_is_the_last(self):
         for error in (Unanswered("HTTP 502", 502), Unanswered("unreadable response"), PostMergeError("not confirmed")):
@@ -711,7 +718,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         for merged, woken_by_review in ((True, False), (False, True), (False, False)):
             with self.subTest(merged=merged, woken_by_review=woken_by_review):
                 self.assertEqual(self.after(merged, False, woken_by_review)["run_tests"], "true")
-        # Merged once this run had begun: nothing says that the one which merged it was the Pipeline's.
+        # Merged once this run had listed it: nothing says that the run which merged it was one of the resolver.
         self.assertEqual(self.after(True, False, True, listed=False)["run_tests"], "true")
         self.assertEqual(self.after(True, True, True, listed=False)["run_tests"], "false")
 

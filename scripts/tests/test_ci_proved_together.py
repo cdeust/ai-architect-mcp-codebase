@@ -41,7 +41,7 @@ from proved_commits import (  # noqa: E402
 from proved_commits import REPOSITORY as REPO  # noqa: E402
 from test_ci_held_merge_is_not_a_failure import run_main  # noqa: E402
 import ci_resolver  # noqa: E402
-from ci_git import Git, GitUnanswered  # noqa: E402
+from ci_git import Git, GitFailed, GitUnanswered  # noqa: E402
 from ci_github import PostMergeError, Unanswered  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proof_inputs import LIST, WORKFLOW  # noqa: E402
@@ -502,6 +502,16 @@ class UnreadableTests(Resolved):
             # The run says so, and starts again.
             with self.assertRaisesRegex(GitUnanswered, "git fetch exited 128"):
                 asked.fetch("d" * 40)
+
+    def test_a_git_that_writes_a_byte_that_is_no_text_is_read_all_the_same(self):
+        with tempfile.TemporaryDirectory() as folder:
+            asked = Git(folder, REPO, "the token of the resolver")
+            for said, kind in ((b"\xff: Could not resolve host: x", GitUnanswered), (b"\xff: not a tree", GitFailed)):
+                done = mock.Mock(returncode=128, stderr=said)
+                with self.subTest(said), mock.patch("ci_git.subprocess.run", return_value=done):
+                    with self.assertRaises(PostMergeError) as caught:
+                        asked.run("fetch")
+                    self.assertIs(type(caught.exception), kind)
 
     def test_a_main_that_git_does_not_have_is_no_answer(self):
         commits = Commits(brings=brought(CODE))

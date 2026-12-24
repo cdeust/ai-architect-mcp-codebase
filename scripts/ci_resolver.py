@@ -271,19 +271,23 @@ def _merged_meanwhile(refusal, pr, api, repository):
     """The commit of a merge that someone made since the pull request was read, which GitHub refuses to make again.
 
     Without one, some of what changed since is no failure: a new head waits for its own Pipeline, and one that is closed
-    or a draft for the one of its return. Whatever else this reading comes to, GitHub said that it made no merge: that
-    stays its answer, and the next pull request is judged."""
+    or a draft for the one of its return. One that is of another branch than main by now leaves the refusal as it is.
+    When nothing says whether it was merged, or by which commit, the run stops, as after a request without an answer: an
+    error without a status says so."""
     try:
         now = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
+    except FAILURES as fault:
+        kind = Unanswered if isinstance(fault, Unanswered) else PostMergeError
+        raise kind(f"{refusal}, and then: {fault}") from fault
+    try:
         _pr_identity(now, repository, pr["head"]["sha"])
-        if now.get("merged") is True:
-            return full_sha(now.get("merge_commit_sha"))
-        _open_for_merge(now)
     except Held:
         raise
-    except FAILURES as fault:
-        kind = Unanswered if isinstance(fault, Unanswered) else type(refusal)
-        raise kind(f"{refusal}, and then: {fault}", refusal.status) from fault
+    except PostMergeError as other:
+        raise type(refusal)(f"{refusal}, and then: {other}", refusal.status) from other
+    if now.get("merged") is True:
+        return full_sha(now.get("merge_commit_sha"))
+    _open_for_merge(now)
     raise refusal
 
 
@@ -310,7 +314,7 @@ AFTER = {
     "tests": ("true", "Test the confirmed protected merge commit"),
     "covered": ("false", "An exact-SHA main push Pipeline already exists"),
     # Another run merged this PR, woken by the Pipeline or by an earlier review, and tests the merge commit.
-    "tested_at_merge": ("false", "Already merged when the review completed"),
+    "tested_at_merge": ("false", "Already merged when this run began"),
 }
 
 
@@ -369,7 +373,7 @@ def resolve(event, repository: str, api: GitHub, attempt: Attempt):
             continue
         if refused:
             print(f"::notice title=Not merged::{_one_line(_together(refused))}")
-        # What was merged while this run looked at it was not when the review completed: nobody is known to test it.
+        # What this run finds merged after it listed the pull requests is not known to be tested by who merged it.
         by_review = woken.by_review and listed["merged_at"] is not None
         return _next(one.pr, one.sha, Wake(one.was_merged, by_review, attempt.number > 1), repository, api)
     raise _together(refused)
@@ -412,7 +416,8 @@ class Wake(NamedTuple):
     """How this run found the merge that it confirms."""
 
     merged_before: bool
-    # The end of a review woke it, and the merge was made by then.
+    # The end of a review woke it, and the pull request was merged when it listed them: by a run of this job before it,
+    # which tests the commit, or by a person, whose push does.
     by_review: bool
     started_again: bool
 

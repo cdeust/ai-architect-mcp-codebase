@@ -180,6 +180,34 @@ class NoJobIsToldWhatToTestTests(unittest.TestCase):
                     self.assertEqual(set(step["env"]), {"MERGE", "GH_TOKEN"})
                     self.assertNotIn("GH_TOKEN", jobs[name].get("env", {}))
 
+    def test_no_command_of_the_repository_is_given_a_token(self):
+        """Neither by its step, nor by its job or the whole workflow, under any name."""
+        held = re.compile(r"github\.token|secrets\.")
+        for name in ("pipeline.yml", "pipeline-post-merge.yml"):
+            flow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+            commands = [
+                (job_name, job, step)
+                for job_name, job in flow["jobs"].items()
+                for step in job.get("steps", ())
+                if "CI_COMMAND" in step.get("env", {})
+            ]
+            self.assertGreater(len(commands), 5)
+            for job_name, job, step in commands:
+                with self.subTest(name, job=job_name):
+                    self.assertNotRegex(str([flow.get("env"), job.get("env"), step]), held)
+
+    def test_no_other_program_merges_a_pull_request(self):
+        """The merge of a job starts no run of main. The resolver tests what it merges, and takes for its own the merge
+        that a job made while it ran (ADR-0062, point 15)."""
+        asks = re.compile(r"\}/merge\b|\bpr merge\b|auto-?merge|mergePullRequest|merge_method", re.IGNORECASE)
+        files = [*(ROOT / ".github").rglob("*"), *(ROOT / "scripts").glob("*"), *(ROOT / "scripts/lib").glob("*")]
+        merging = [
+            path.relative_to(ROOT).as_posix() for path in files
+            if path.is_file() and path.suffix in (".yml", ".yaml", ".py", ".sh", ".mjs", ".js")
+            and any(asks.search(line.split("#")[0]) for line in path.read_text(encoding="utf-8").splitlines())
+        ]  # fmt: skip
+        self.assertEqual(merging, ["scripts/ci_resolver.py"])
+
     def test_no_checkout_keeps_the_token_of_its_job(self):
         """By default it writes the token in a file that git reads, where every later program of the job can read it: one
         that the pull request wrote, or the build script of a dependency in a job that writes a release.

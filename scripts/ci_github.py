@@ -127,15 +127,14 @@ def silent(message: str) -> bool:
 
 
 def data_of(answer: Any, what: str) -> Any:
-    """The data of an answer of GraphQL. It gives its errors with the status 200, and can give a part of the data beside
-    them: what is missing could be what was looked for, so nothing is read of such an answer. One without data and
-    without an error says nothing.
+    """The data of an answer of GraphQL, None if it has none. It gives its errors with the status 200, and can give a
+    part of the data beside them: what is missing could be what was looked for, so nothing is read of such an answer.
     source: https://spec.graphql.org/October2021/#sec-Errors, "partial data" """
     errors, data = answer.get("errors"), answer.get("data")
-    if data and not errors:
+    if not errors:
         return data
-    messages = [str(error.get("message")) for error in errors or ()]
-    kind = Unanswered if any(is_silent(None, one, said=True) for one in messages or [BROKE]) else PostMergeError
+    messages = [str(error.get("message")) for error in errors]
+    kind = Unanswered if any(is_silent(None, one, said=True) for one in messages) else PostMergeError
     raise kind(f"GitHub returned {'a part of' if data else 'no'} {what}")
 
 

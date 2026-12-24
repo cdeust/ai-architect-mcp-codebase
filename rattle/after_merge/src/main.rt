@@ -123,7 +123,7 @@ pub struct Merged {
     merged_before: bool,
     /// Some run of a push counts.
     push_covers: bool,
-    /// The end of the review woke the resolver, and the merge was made by then.
+    /// The end of the review woke the resolver, and the merge was made when it listed the pull requests.
     woken_by_review: bool,
     /// This run was started again: an attempt before this one may have made the merge.
     started_again: bool,

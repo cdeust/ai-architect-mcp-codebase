@@ -879,6 +879,21 @@ class ARunAsTheApiGivesIt(unittest.TestCase):
         found = self.read(answer, lambda gh: RETRY.failed_runs(gh, REPO, at("00:00:00"), at("02:00:00")))
         self.assertEqual(found, [self.RUN])
 
+    def test_one_without_its_number_is_an_error(self):
+        """Nothing can be asked about it, nor started again."""
+        since, until = at("00:00:00"), at("02:00:00")
+        for lacks in ("id", "run_attempt"):
+            for value in (None, "41"):
+                with self.subTest(lacks, value=value):
+                    given = {**self.RUN, "head_repository": {"full_name": REPO}, lacks: value}
+                    answer = {"total_count": 1, "workflow_runs": [given]}
+                    with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a run without its number$"):
+                        self.read(answer, lambda gh: RETRY.failed_runs(gh, REPO, since, until))
+        with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a job without its number$"):
+            self.read({"jobs": [{**job_of(id=None), "steps": []}]}, lambda gh: RETRY.jobs_of(gh, REPO, self.RUN, "all"))
+        with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^not a date$"):
+            RETRY.moment(None)
+
     def test_an_annotation_has_its_title_and_its_message(self):
         given = [{"title": SESSION, "message": "RATE_LIMIT", "annotation_level": "notice", "path": ".github"}]
         found = self.read(given, lambda gh: RETRY.notes_of(gh, REPO, {"id": 410}))
