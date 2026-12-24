@@ -7,11 +7,12 @@ A job that failed for what it judged is never started again. Three others are, a
   and says so in an annotation (NO_MACHINE). From 16 to 23 December 2026 that alone made 16 runs red here. It starts
   again at once: it waited already, and a place in the queue costs nothing.
 - GitHub lost it: its machine in the middle of a step, said in an annotation (LOST), or its first step that failed is
-  one that only asks for something, a checkout, an artifact, a signature, an image (asking_steps), and says that no
-  service answered (`no_service`). Of the 87 runs that failed from 24 November to 24 December 2026 one was, of 478 of
-  cdeust/architect-os four, of 376 of cdeust/ai-architect-mcp-spec two. It starts again at once the first time. In a run
-  that was started again already it waits: a service that is down is not asked without an end. A step that asked for
-  what is not there, a version of an action or a file to send, failed for the commit.
+  one that only asks for something, a checkout, an artifact, a signature, an image (asking_steps), and wrote at its last
+  attempt that no service answered (`no_service`, scripts/ci_job_log.py). Of the 87 runs that failed from 24 November to
+  24 December 2026 one was, of 478 of cdeust/architect-os four, of 376 of cdeust/ai-architect-mcp-spec two. It starts
+  again at once the first time. In a run that was started again already it waits: a service that is down is not asked
+  without an end. A step that asked for what is not there, a version of an action or a file to send, failed for the
+  commit.
 - What it asked did not answer: the model, when the account has reached its limit or the API is overloaded, or GitHub
   itself. The job says it in one fixed word (scripts/ci_session_failure.py, scripts/ci_github.py, UNREACHED). In the
   same month 22 reviews of ai-architect-mcp-spec ended so, and 8 here at the same hours, for the model; one merge there
@@ -69,7 +70,8 @@ from typing import Any, NamedTuple
 
 import ci_review_runs as reviews
 from ci_decisions import decide
-from ci_github import no_service
+from ci_github import STATUS, no_service
+from ci_job_log import last_words
 from ci_review_runs import Gh, Record, rows
 from ci_run_awaited import PULL_REQUEST, awaited, file_of, of_this
 
@@ -143,10 +145,9 @@ CALL_SECONDS = 60
 
 def gh_api(arguments: list[str]) -> str:
     command = ["gh", "api", *arguments]
-    done = subprocess.run(
-        command, capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=CALL_SECONDS
-    )
-    return done.stdout
+    # Bytes: a log holds a CR alone, which Python takes for the end of a line of a text.
+    done = subprocess.run(command, capture_output=True, check=True, timeout=CALL_SECONDS)
+    return done.stdout.decode("utf-8", errors="replace")
 
 
 def moment(text: Any) -> datetime:
@@ -194,6 +195,8 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     # When a machine is lost, the step it was at stays `in_progress` and the later ones `pending`, read on the run
     # 51539066578 of architect-os.
     fields += ', reached: [.steps[]? | select(.status != "pending" and .conclusion != "skipped") | .name]'
+    fields += ', ran: [.steps[]? | select(.started_at != null and .conclusion != "skipped")'
+    fields += " | {conclusion, started_at, completed_at}]"
     endpoint = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter={attempts}&per_page={PER_PAGE}"
     found = rows(gh([endpoint, "--paginate", "--jq", f".jobs[] | {{{fields}}}"]))
     if any(type(job.get("id")) is not int for job in found):
@@ -202,7 +205,18 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
 
 
 def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
-    return rows(gh([f"repos/{repo}/check-runs/{job['id']}/annotations", "--jq", ".[] | {title, message}"]))
+    fields = "{title, message, path, start_line}"
+    return rows(gh([f"repos/{repo}/check-runs/{job['id']}/annotations", "--jq", f".[] | {fields}"]))
+
+
+def log_of(gh: Gh, repo: str, job: Record) -> str | None:
+    """The log of the job, None when GitHub has it no more (job 149208933733 of architect-os, HTTP 404)."""
+    try:
+        return gh([f"repos/{repo}/actions/jobs/{job['id']}/logs"])
+    except subprocess.CalledProcessError as error:
+        if STATUS.findall((error.stderr or b"").decode("utf-8", errors="replace"))[-1:] == ["404"]:
+            return None
+        raise
 
 
 @cache
@@ -236,20 +250,21 @@ class Notes:
 
     SAME = ("name", "completed_at", "conclusion", "runner_id", "steps")
 
-    def __init__(
-        self, read: Callable[[Record], list[Record]], job: Record, earlier: Callable[[], list[Record]]
-    ) -> None:
-        self.read, self.job, self.earlier = read, job, earlier
+    def __init__(self, gh: Gh, repo: str, job: Record, earlier: Callable[[], list[Record]]) -> None:
+        self.gh, self.repo, self.earlier = gh, repo, earlier
+        # The one that has the annotations, once they are read.
+        self.job = job
         self.found: list[Record] | None = None
 
     def all(self) -> list[Record]:
         if self.found is None:
-            self.found = self.read(self.job) or [
-                note
-                for one in self.earlier()
-                if one["id"] != self.job["id"] and all(one[key] == self.job[key] for key in self.SAME)
-                for note in self.read(one)
-            ]
+            job = self.job
+            self.found = notes_of(self.gh, self.repo, job)
+            for one in () if self.found else self.earlier():
+                if one["id"] != job["id"] and all(one[key] == job[key] for key in self.SAME):
+                    self.job, self.found = one, notes_of(self.gh, self.repo, one)
+                    if self.found:
+                        break
         return self.found
 
     def begin(self, start: str | tuple[str, ...]) -> bool:
@@ -257,8 +272,13 @@ class Notes:
         return any(str(note.get("message")).startswith(start) for note in self.all())
 
     def no_service(self) -> bool:
-        """True when it is written on the job that a service did not answer one of its steps."""
-        return any(no_service(str(note.get("message"))) for note in self.all())
+        """True when the first step that failed wrote, at its last attempt, that a service did not answer it. A step
+        that went on wrote so too, and the job has the lines of both: its log tells whose they are, and is read when one
+        of them says so."""
+        if not any(no_service(str(note.get("message"))) for note in self.all()):
+            return False
+        words = last_words(self.all(), self.job["ran"], log_of(self.gh, self.repo, self.job))
+        return any(map(no_service, words))
 
     def says(self, *words: tuple[str, str]) -> bool:
         """True when the job wrote one of these words, under its title."""
@@ -321,7 +341,7 @@ def again_of(gh: Gh, repo: str, run: Record) -> Again:
     earlier = cache(lambda: jobs_of(gh, repo, run, "all") if run["run_attempt"] > 1 else [])
     found = jobs_of(gh, repo, run, "latest")
     ours = of_this(repo, run)
-    kinds = [(kind_of(job, Notes(lambda one: notes_of(gh, repo, one), job, earlier), ours), job) for job in found]
+    kinds = [(kind_of(job, Notes(gh, repo, job, earlier), ours), job) for job in found]
     some = {kind for kind, _ in kinds}
     cause = decide(
         "job_retry",

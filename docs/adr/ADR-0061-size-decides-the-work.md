@@ -218,11 +218,19 @@ pins to that of `Cargo.lock`.
    `architect-os`).
    - *GitHub lost the job.* Its machine went away or was shut down in the middle of a step, GitHub cancelled it for an
      "internal error" of its own, or its first step that failed is one that only
-     asks for something (a checkout, an artifact, a signature, the image of an action) and wrote that no service answered.
+     asks for something (a checkout, an artifact, a signature, the image of an action) and wrote, at its last attempt,
+     that no service answered.
      Seven jobs ended so in that month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives, and the names come from the workflow files, so
      there is no list to keep. What such a step writes tells a silence from a refusal: a version of an action that is not
      there, or a file to send that no step made, is a failure of the change, and asking again would not cure it. The
-     words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
+     words count for the step that wrote them alone. A step that went on after a silence wrote so too, and GitHub gives
+     the annotations of a job together, without their step. Their level does not say it: actions/checkout writes an
+     attempt after which it succeeds as a `failure`. So `scripts/ci_job_log.py` finds each one again in the log of the
+     job, where its number is that of the line in the log of its step, and compares the time of that line with those of
+     the steps. Only what the step wrote after it asked for the last time counts: a silence at first and a refusal in the
+     end is a refusal. When nobody can say which step wrote it, nothing starts: the log is gone (GitHub answers 404 for
+     the job 149208933733 of `architect-os`, two weeks old), the line is not where its number says, or two steps ran in
+     that one second. The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
      while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
      seven jobs too. A text that nobody has seen leaves the job to a person, and so does an annotation without a text. The
      steps of a composite action are one step for GitHub: that of `.github/actions/rattle-leg` compiles too, so its

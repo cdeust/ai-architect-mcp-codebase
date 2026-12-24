@@ -19,9 +19,11 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "tests"))
 import ci_github  # noqa: E402
 import ci_job_retry as RETRY  # noqa: E402, N812
 import ci_run_awaited as AWAITED  # noqa: E402, N812
+from job_logs import Played, note as written  # noqa: E402
 
 REPO = "o/r"
 SHA = "a" * 40
@@ -33,8 +35,7 @@ SESSION = "Claude session failure"
 # What the steps of the seven jobs that GitHub lost from 24 November to 24 December 2026 wrote (ADR-0061).
 SEEN = (
     "Docker pull failed with exit code 1",
-    "could not fetch 889692fa0a302fd7b533c4a3da9d10af918aad9a from promisor remote\nunable to access "
-    "'https://github.com/o/r/': Connection timed out after 300025 milliseconds",
+    "unable to access 'https://github.com/o/r/': Connection timed out after 300025 milliseconds",
     "Failed to CreateArtifact: Failed to make request after 5 attempts: Request timeout: /twirp/github.actions",
     "unable to access 'https://github.com/o/r/': Failed to connect to github.com port 443 after 19 ms: Couldn't "
     "connect to server",
@@ -160,6 +161,24 @@ def silent(identity=410, word="RATE_LIMIT", **changed):
     return ran(identity, "failure", "PR Review", **{"note": word, "title": SESSION, **changed})
 
 
+def played(job):
+    """What the steps of the job did, each for two seconds: the first that failed, or else the last, wrote at its end
+    what is noted, the last note first, and the others nothing. What GitHub says itself of the job is in no log."""
+    notes = [(job["title"], job["note"])] if job["note"] else []
+    notes = [written(str(message), title=title or "") for title, message in reversed([*notes, *job.get("more", ())])]
+    said = [note for note in notes if note["message"] in (NOTE, LOST, CUT) or not job["reached"]]
+    writes = next(iter(job["failed"]), job["reached"][-1] if job["reached"] else None)
+    ends = {name: "failure" for name in job["failed"]}
+    steps = [
+        (name, ends.get(name, "success"), 2, *(note for note in notes if name == writes and note not in said))
+        for name in dict.fromkeys(job["reached"])
+    ]
+    found = Played(*steps)
+    places = {"path": ".github", "start_line": 1, "annotation_level": "failure"}
+    found.annotations += [{"title": note["title"], "message": note["message"], **places} for note in said]
+    return found
+
+
 class GitHub:
     """Answers what `gh api` would; `asked` keeps the calls, `started` what was asked to run again. `before` holds the
     jobs of the earlier attempts, which the list of every attempt gives too."""
@@ -171,6 +190,9 @@ class GitHub:
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
         self.asked.append(path)
+        if log := re.fullmatch(r"actions/jobs/(\d+)/logs", path):
+            assert len(arguments) == 1, arguments
+            return played(self.job(log[1])).log
         if "POST" in arguments:
             assert arguments[1:] == ["--method", "POST"], arguments
             if path in self.refused:
@@ -199,14 +221,15 @@ class GitHub:
         if path.startswith("actions/workflows/"):
             return self.newer(path, jq)
         if path.startswith("check-runs/"):
-            job = next(job for job in [*self.before, *self.jobs] if str(job["id"]) == path.split("/")[1])
-            notes = [(job["title"], job["note"])] if job["note"] else []
-            return [{"title": title, "message": message} for title, message in [*notes, *job.get("more", ())]]
+            return played(self.job(path.split("/")[1])).annotations
         number = int(re.fullmatch(r"actions/runs/(\d+)/jobs\?filter=\w+&per_page=100", path)[1])
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
         [run] = [run for run in self.runs if run["id"] == number]
         found = [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
-        return [{**job, "workflow_name": named_by_github(run)} for job in found]
+        return [{**job, "workflow_name": named_by_github(run), "ran": played(job).steps} for job in found]
+
+    def job(self, identity):
+        return next(job for job in [*self.before, *self.jobs] if str(job["id"]) == identity)
 
     def newer(self, path, jq):
         """The runs of a workflow on a branch since a moment, the last one first, each with the fields asked for."""
@@ -291,7 +314,12 @@ def swept(github, now="01:00:09"):
 
 def seen(job, *notes):
     """What the program makes of one job alone, on which GitHub or a session wrote these notes."""
-    return RETRY.kind_of(job, RETRY.Notes(lambda _: list(notes), job, list), True)
+
+    def answers(arguments):
+        assert arguments[0] == f"repos/{REPO}/check-runs/{job['id']}/annotations", arguments
+        return "\n".join(map(json.dumps, notes))
+
+    return RETRY.kind_of(job, RETRY.Notes(answers, REPO, job, list), True)
 
 
 class AJobNoMachineRan(unittest.TestCase):
@@ -550,7 +578,6 @@ class AJobThatGitHubLost(unittest.TestCase):
             *(f"error creating signing certificate - ({status}) x" for status in (429, 500, 503)),
         ):
             with self.subTest(message):
-                self.assertTrue(RETRY.Notes(lambda _, message=message: [{"message": message}], {}, list).no_service())
                 self.assertIs(ci_github.no_service(message), True)
 
     def test_it_waits_as_long_as_the_run_lasts_when_the_run_was_started_again_already(self):
@@ -851,21 +878,26 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
     def test_it_has_the_fields_the_program_reads(self):
         want = {"id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7}
         want["completed_at"] = "2026-12-20T00:50:00Z"
-        steps = [{"name": "Set up job", "conclusion": "success"}, {"name": ASKS, "conclusion": "failure"}]
-        steps += [{"name": "Decide", "status": "completed", "conclusion": "skipped"}]
+        times = {"started_at": "2026-12-20T00:49:58Z", "completed_at": "2026-12-20T00:50:00Z"}
+        steps = [{"name": "Set up job", "conclusion": "success", **times}]
+        steps += [{"name": ASKS, "conclusion": "failure", **times}]
+        steps += [{"name": "Decide", "status": "completed", "conclusion": "skipped", **times}]
         found = self.read({**want, "steps": steps, "labels": ["ubuntu-latest"], "workflow_name": "a title"})
-        file = {"file": "pipeline.yml"}
-        self.assertEqual(found, [{**want, **file, "steps": 3, "failed": [ASKS], "reached": ["Set up job", ASKS]}])
-        unread = RETRY.Notes(lambda _: self.fail("it failed for the others"), found[0], list)
+        ran = [{"conclusion": "success", **times}, {"conclusion": "failure", **times}]
+        want |= {"file": "pipeline.yml", "steps": 3, "failed": [ASKS], "reached": ["Set up job", ASKS], "ran": ran}
+        self.assertEqual(found, [want])
+        unread = RETRY.Notes(lambda _: self.fail("it failed for the others"), REPO, found[0], list)
         self.assertEqual(RETRY.kind_of(found[0], unread, True), "waited")
 
     def test_the_steps_that_a_lost_machine_had_reached_are_told(self):
         # The run 51539066578 of architect-os.
-        steps = [{"name": "Set up job", "status": "completed", "conclusion": "success"}]
-        steps += [{"name": "Run it", "status": "in_progress", "conclusion": None}]
+        began = {"started_at": "2026-12-20T00:49:58Z"}
+        steps = [{"name": "Set up job", "status": "completed", "conclusion": "success", **began}]
+        steps += [{"name": "Run it", "status": "in_progress", "conclusion": None, **began, "completed_at": None}]
         steps += [{"name": "Send it", "status": "pending", "conclusion": None}]
         found = self.read({"id": 410, "name": "unit", "conclusion": "failure", "runner_id": 7, "steps": steps})
         self.assertEqual((found[0]["failed"], found[0]["reached"]), ([], ["Set up job", "Run it"]))
+        self.assertEqual([step["conclusion"] for step in found[0]["ran"]], ["success", None])
 
     def test_one_that_no_machine_ran_may_have_no_list_of_steps(self):
         # `steps` is optional in the schema of a job.
@@ -927,10 +959,12 @@ class ARunAsTheApiGivesIt(unittest.TestCase):
         with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^not a date$"):
             RETRY.moment(None)
 
-    def test_an_annotation_has_its_title_and_its_message(self):
-        given = [{"title": SESSION, "message": "RATE_LIMIT", "annotation_level": "notice", "path": ".github"}]
-        found = self.read(given, lambda gh: RETRY.notes_of(gh, REPO, {"id": 410}))
-        self.assertEqual(found, [{"title": SESSION, "message": "RATE_LIMIT"}])
+    def test_an_annotation_has_what_it_says_and_its_place(self):
+        want = {"title": SESSION, "message": "RATE_LIMIT", "path": ".github", "start_line": 12}
+        found = self.read(
+            [{**want, "annotation_level": "notice"}], lambda gh: RETRY.notes_of(gh, REPO, {"id": 410})
+        )
+        self.assertEqual(found, [want])
 
 
 class ASweep(unittest.TestCase):

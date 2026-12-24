@@ -93,6 +93,7 @@ REGRESSION = [
             "test_decision_surface.py",
             "test_rattle_toolchain.py",
             "test_ci_job_retry.py",
+            "test_ci_job_log.py",
             "test_ci_session_failure.py",
             "test_ci_no_answer.py",
             "test_ci_tested_binary.py",

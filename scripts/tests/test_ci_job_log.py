@@ -1,0 +1,266 @@
+"""A silence counts for the step that failed alone, by what the log of the job says (scripts/ci_job_log.py, ADR-0061).
+
+The jobs of GitHub are here as it gave them, with the lines of the log that hold no annotation, begin no step and tell
+of no new attempt left out."""
+
+import json
+import re
+import subprocess
+import sys
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
+import ci_job_retry as RETRY  # noqa: E402, N812
+from job_logs import Played, note  # noqa: E402
+
+REPO = "o/r"
+CHECKOUT = "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+TIMEOUT = "connect ETIMEDOUT 140.82.121.3:443"
+DOWN = "unable to access 'https://github.com/o/r/': The requested URL returned error: 503"
+GONE = "couldn't find remote ref refs/pull/7/merge"
+ABSENT = "No files were found with the provided path: build. No artifacts will be uploaded."
+LATE = "Failed to CreateArtifact: Failed to make request after 5 attempts: Request timeout: /twirp/github.actions"
+GIT = "The process '/usr/bin/git' failed with exit code 128"
+WAITS = "Waiting 16 seconds before trying again"
+SET_UP = ("Set up job", "success", 1)
+
+
+class Recorded:
+    """A job of GitHub: its steps, with the seconds of a day at which each began and ended, the lines of its log that
+    say something, each by its number and its second, and the number that each annotation has in the log of its step."""
+
+    def __init__(self, day, steps, lines, notes):
+        self.steps = [
+            {"name": name, "conclusion": end, "started_at": f"{day}T{began}Z", "completed_at": f"{day}T{ended}Z"}
+            for name, end, began, ended in steps
+        ]
+        self.annotations = [
+            {"title": "", "message": message, "path": ".github", "start_line": number} for number, message in notes
+        ]
+        log, last = [], None
+        for number, second, text in lines:
+            log += [f"{day}T{last or second}.0000000Z ..."] * (number - 1 - len(log))
+            log.append(f"{day}T{second}.0000000Z {text}")
+            last = second
+        self.log = "\ufeff" + "\r\n".join([*log, ""])
+
+
+HOST = "unable to access 'https://github.com/cdeust/{}/': "
+CLOSED = "Failed to connect to github.com port 443 after 19 ms: Couldn't connect to server"
+REFUSED = HOST.format("architect-os") + CLOSED
+SLOW = HOST.format("ai-architect-mcp-spec") + "Connection timed out after 300025 milliseconds"
+PROMISED = "could not fetch 889692fa0a302fd7b533c4a3da9d10af918aad9a from promisor remote"
+PULLED = "Docker pull failed with exit code 1"
+BACK = f"{PULLED}, back off {{}} seconds before retry."
+RUNNER = "Current runner version: '2.338.2'"
+RECORDED = {
+    "155583601185 of cdeust/ai-architect-mcp-spec": Recorded(
+        "2026-12-19",
+        [
+            ("Set up job", "success", "01:22:52", "01:22:52"),
+            ("Checkout the resolver's receipt policy", "failure", "01:22:52", "01:27:53"),
+            ("Post Checkout the resolver's receipt policy", "success", "01:27:53", "01:27:53"),
+            ("Complete job", "success", "01:27:53", "01:27:53"),
+        ],
+        [
+            (1, "01:22:52", RUNNER),
+            (37, "01:22:52", f"##[group]{CHECKOUT}"),
+            (123, "01:27:53", f"##[error]fatal: {SLOW}"),
+            (124, "01:27:53", f"##[error]fatal: {PROMISED}"),
+            (153, "01:27:53", f"##[error]{GIT}"),
+            (154, "01:27:53", "Post job cleanup."),
+        ],
+        [(117, GIT), (88, PROMISED), (87, SLOW)],
+    ),
+    "155416347138 of cdeust/architect-os": Recorded(
+        "2026-12-18",
+        [
+            ("Set up job", "success", "19:55:38", "19:55:39"),
+            ("Require all producers", "success", "19:55:39", "19:55:39"),
+            ("Checkout", "failure", "19:55:39", "19:56:13"),
+            ("Post Checkout", "success", "19:56:13", "19:56:14"),
+            ("Complete job", "success", "19:56:14", "19:56:14"),
+        ],
+        [
+            (1, "19:55:38", RUNNER),
+            (37, "19:55:39", '##[group]Run test "$CUCUMBER_RESULT" = success'),
+            (46, "19:55:39", "##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"),
+            (116, "19:55:39", f"##[error]fatal: {REFUSED}"),
+            (118, "19:55:39", WAITS),
+            (120, "19:55:55", f"##[error]fatal: {REFUSED}"),
+            (122, "19:55:55", "Waiting 18 seconds before trying again"),
+            (124, "19:56:13", f"##[error]fatal: {REFUSED}"),
+            (153, "19:56:13", f"##[error]{GIT}"),
+            (154, "19:56:13", "Post job cleanup."),
+        ],
+        [(108, GIT), (79, REFUSED), (75, REFUSED), (71, REFUSED)],
+    ),
+    "138688353540 of this repository": Recorded(
+        "2026-11-24",
+        [
+            ("Set up job", "success", "18:42:38", "18:42:39"),
+            ("Pull ghcr.io/ossf/scorecard-action:v2.6.0", "failure", "18:42:39", "18:42:56"),
+            ("Complete job", "success", "18:42:56", "18:42:56"),
+        ],
+        [
+            (1, "18:42:38", RUNNER),
+            (37, "18:42:39", "##[group]Pull down action image 'ghcr.io/ossf/scorecard-action:v2.6.0'"),
+            (41, "18:42:40", f"##[warning]{BACK.format('6.508')}"),
+            (45, "18:42:47", f"##[warning]{BACK.format('8.735')}"),
+            (50, "18:42:56", f"##[error]{PULLED}"),
+        ],
+        [(14, PULLED), (9, BACK.format("8.735")), (5, BACK.format("6.508"))],
+    ),
+}
+
+
+class GitHub:
+    """One run of the default branch that failed, with this job alone, each answer read with the filter of the program
+    by jq itself. `earlier` is the job that this one is the copy of."""
+
+    def __init__(self, job, log=True, earlier=None):
+        self.jobs, self.has_log, self.asked, self.started = {410: job}, log, [], []
+        if earlier is not None:
+            self.jobs[409] = earlier
+        self.run = {
+            "id": 41, "path": ".github/workflows/pipeline-after-merge.yml", "event": "workflow_run",
+            "head_sha": "a" * 40, "conclusion": "failure", "run_attempt": len(self.jobs),
+            "created_at": "2026-12-20T00:00:00Z",
+            "updated_at": "2026-12-20T01:00:00Z", "display_title": "x", "head_branch": "main",
+            "head_repository": {"full_name": REPO}, "referenced_workflows": [],
+        }  # fmt: skip
+
+    def __call__(self, arguments):
+        path, *options = arguments
+        path = path.removeprefix(f"repos/{REPO}/")
+        self.asked.append(path)
+        if options[:2] == ["--method", "POST"]:
+            self.started.append(path)
+            return ""
+        if found := re.fullmatch(r"actions/jobs/(\d+)/logs", path):
+            assert not options, options
+            if not self.has_log:
+                raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: HTTP 404\n")
+            return self.jobs[int(found[1])].log
+        command = ["jq", "-c", options[options.index("--jq") + 1]]
+        text = json.dumps(self.answer(path))
+        return subprocess.run(command, input=text, capture_output=True, text=True, check=True).stdout
+
+    def answer(self, path):
+        if path.startswith("actions/workflows/job-retry.yml/runs?"):
+            return {"workflow_runs": [{"created_at": "2026-12-20T00:59:59Z"}]}
+        if path.startswith("actions/runs?status=failure&"):
+            return {"total_count": 1, "workflow_runs": [self.run]}
+        if found := re.fullmatch(r"check-runs/(\d+)/annotations", path):
+            return self.jobs[int(found[1])].annotations if int(found[1]) in (409, 410 * (len(self.jobs) == 1)) else []
+        [which] = re.fullmatch(r"actions/runs/41/jobs\?filter=(latest|all)&per_page=100", path).groups()
+        same = {"name": "unit", "workflow_name": "Pipeline after merge", "conclusion": "failure", "runner_id": 7}
+        same["completed_at"] = "2026-12-20T00:50:00Z"
+        listed = {"latest": [410], "all": list(self.jobs)}[which]
+        return {"jobs": [{**same, "id": number, "steps": self.jobs[number].steps} for number in listed]}
+
+
+def reads_the_log(github):
+    return [path for path in github.asked if path.endswith("/logs")]
+
+
+class ASilenceOfTheStepThatFailed(unittest.TestCase):
+    def setUp(self):
+        # The names of the steps of these jobs: those of two are in other repositories.
+        names = {step["name"] for job in RECORDED.values() for step in job.steps if step["conclusion"] == "failure"}
+        asking = RETRY.asking_steps() | names
+        RETRY.asking_steps, before = lambda: asking, RETRY.asking_steps
+        self.addCleanup(setattr, RETRY, "asking_steps", before)
+
+    def started(self, job, **how):
+        github = GitHub(job, **how)
+        told = list(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        self.assertEqual({done for done, _ in told} - {True}, set())
+        self.assertEqual(len(told), len(github.started))
+        self.github = github
+        return bool(github.started)
+
+    def test_the_jobs_that_github_lost_start_again(self):
+        for name, job in RECORDED.items():
+            with self.subTest(name):
+                self.assertTrue(self.started(job))
+                self.assertEqual(reads_the_log(self.github), ["actions/jobs/410/logs"])
+
+    def test_one_that_another_step_recovered_from_starts_nothing(self):
+        """The step went on, whatever level its line has, and the one that failed did so for the change."""
+        for level in ("warning", "error"):
+            asked = note(TIMEOUT, level)
+            for what, before in {
+                "a step": (CHECKOUT, "success", asked, 9),
+                "a step in the second when the other one began": (CHECKOUT, "success", asked),
+                "the step that takes the actions": ("Set up job", "success", asked, 9),
+            }.items():
+                with self.subTest(what, level=level):
+                    steps = [before] if before[0] == "Set up job" else [SET_UP, before]
+                    fails = ("Hand the answer over", "failure", 1, note(ABSENT))
+                    self.assertFalse(self.started(Played(*steps, fails)))
+                    self.assertTrue(self.started(Played(*steps, ("Hand the answer over", "failure", 90, note(LATE)))))
+            ends = (f"Post {CHECKOUT}", "success", asked)
+            self.assertFalse(self.started(Played(SET_UP, ("Hand the answer over", "failure", note(ABSENT), 1), ends)))
+
+    def test_one_that_the_same_step_recovered_from_starts_nothing(self):
+        """Its last attempt had an answer, and that is why it failed."""
+        down, git = note(DOWN, shows="fatal: "), note(GIT)
+        for what, did, starts in (
+            ("silent to the end", (down, GIT, WAITS, 16, down, git), True),
+            ("answered in the end", (down, GIT, WAITS, 16, note(GONE, shows="fatal: "), git), False),
+            ("answered at first", (note(GONE, shows="fatal: "), GIT, WAITS, 16, down, git), True),
+            ("one attempt", (300, down, note(PROMISED, shows="fatal: "), git), True),
+        ):
+            with self.subTest(what):
+                self.assertIs(self.started(Played(SET_UP, (CHECKOUT, "failure", *did))), starts)
+        back = note("Back off 12.5 seconds before retry.", "warning")
+        for last, starts in (("Failed to download action 'x'. Error: Connection reset by peer", True), (GONE, False)):
+            tries = [note("Failed to download action 'x'. Error: HTTP 503", "warning"), back, 12]
+            self.assertIs(self.started(Played(("Set up job", "failure", *tries, note(last)))), starts)
+
+    def test_when_nobody_can_say_whose_it_is_nothing_starts(self):
+        silent = ("Hand the answer over", "failure", note(LATE))
+        self.assertTrue(self.started(Played(SET_UP, (*silent[:2], 9, silent[2]))))
+        # The step before it ended in the second when it wrote this, and could have written it.
+        self.assertFalse(self.started(Played(SET_UP, (*silent, 9))))
+        self.assertFalse(self.started(Played(SET_UP, (CHECKOUT, "success"), silent)))
+        # GitHub keeps a log for a time.
+        self.assertFalse(self.started(Played(SET_UP, (*silent[:2], 9, silent[2])), log=False))
+        moved = Played(SET_UP, (*silent[:2], 9, silent[2]))
+        for change in ({"start_line": 1}, {"path": "src/lib.rs"}, {"message": LATE + "."}, {"start_line": 99}):
+            with self.subTest(change):
+                moved.annotations[0] = {**Played(SET_UP, (*silent[:2], 9, silent[2])).annotations[0], **change}
+                self.assertFalse(self.started(moved))
+
+    def test_the_log_is_read_for_a_silence_alone(self):
+        self.assertFalse(self.started(Played(SET_UP, ("Hand the answer over", "failure", 9, note(ABSENT)))))
+        self.assertEqual(reads_the_log(self.github), [])
+
+    def test_a_job_that_was_only_copied_has_the_log_of_its_original(self):
+        job = RECORDED["155416347138 of cdeust/architect-os"]
+        # A run that was started again already waits first, and says so.
+        github = GitHub(job, earlier=job)
+        now = datetime.fromisoformat("2026-12-20T01:00:09+00:00")
+        [(done, told)] = RETRY.sweep(github, REPO, now)
+        self.assertEqual((done, told), (True, "run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z"))
+        self.assertEqual(reads_the_log(github), ["actions/jobs/409/logs"])
+
+    def test_a_log_that_github_does_not_give_for_now_is_no_answer(self):
+        """The run is named, and the next sweep reads it again."""
+        github = GitHub(RECORDED["138688353540 of this repository"])
+
+        def fails(arguments):
+            if arguments[0].endswith("/logs"):
+                raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: HTTP 502\n")
+            return github(arguments)
+
+        told = list(RETRY.sweep(fails, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        self.assertEqual(told, [(False, "::error title=Job retry::run 41: CalledProcessError")])
+
+
+if __name__ == "__main__":
+    unittest.main()
