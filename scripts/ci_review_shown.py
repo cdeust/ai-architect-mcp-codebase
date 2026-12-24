@@ -169,11 +169,11 @@ def compared(git: Any, base: str, head: str) -> Compared:
             lines = b"" if image else git.text(base, head, change)
             # One that is removed whole is named: none of its lines is given.
             text, said = displayed(change, image, lines if change.status == "D" else without_removed(lines))
-        section = section if text is None else text
+        section = section if text is None else lines
         shown = without_removed(section)
         remarks = [WITH_NUL] * (NUL in section) + [WITH_CONTROL] * (shown != section)
-        if said is None and remarks:
-            said = Unusual(change.path, "; ".join(remarks), decisions.SHOWN)
+        if remarks and (said is None or said.shows == decisions.SHOWN):
+            said = Unusual(change.path, "; ".join([*([said.said] if said else []), *remarks]), decisions.SHOWN)
         found.append(shown.replace(NUL, SEEN_NUL))
         unusual += [said] if said else []
     return Compared(changes, found, unusual)

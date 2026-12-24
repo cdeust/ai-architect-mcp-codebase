@@ -147,7 +147,7 @@ def made_by(attempts: dict[int, list[Record]]) -> dict[int, str]:
     session of an attempt before is listed again with the time it had, so it answers once."""
     made, last = {}, ""
     for attempt, sessions in attempts.items():
-        answered = [one["started_at"] for one in sessions if one["answered"] and one["started_at"] > last]
+        answered = [one["started_at"] for one in sessions if one["heard"] and one["started_at"] > last]
         says = decisions.attempt(
             answered_now=bool(answered), every_part=all(one["answered"] for one in sessions)
         )

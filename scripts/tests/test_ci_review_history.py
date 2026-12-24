@@ -258,10 +258,10 @@ class StartedAgainTests(fixture.InputCase):
         self.assertEqual(self.earlier(jobs, {1: result(), (1, 2): result(**both), 2: second}, head), ["of run 2"])
         found = self.earlier(jobs, {1: result(), (1, 2): result(again, **both), 2: second}, head)
         self.assertEqual(sorted(found), [again["title"], "of run 2"])
-        # That session again, whose model answers and whose answer never leaves its machine: it told nobody anything, so
-        # nothing is lost, and the review starts from the first attempt.
+        # That session again, whose model answers and whose answer never leaves its machine, and no last job after it: it
+        # told nobody anything, so nothing is lost, and the review starts from the first attempt.
         unheard = github.session(attempt=2, at="2026-12-02T03:00:00Z", outcome="failure")
-        found = self.earlier({1: [jobs[1][0], unheard]}, {1: result(), (1, 2): result(**both)}, head)
+        found = self.earlier({1: [jobs[1][0], unheard]}, {1: result()}, head)
         self.assertEqual((found, self.last.before.lost, self.last.why), ([], [], ""))
         # The first attempt found one. The second had another input, so its result does not speak for the first.
         first = {1: result(again), (1, 2): result()}

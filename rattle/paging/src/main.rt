@@ -36,7 +36,7 @@ pub enum Source {
     /// The input that the first page kept.
     Kept,
     Missing,
-    /// It comes from another graph.
+    /// What is kept is of another graph, or of clusters made with another resolution.
     OtherRequest,
 }
 

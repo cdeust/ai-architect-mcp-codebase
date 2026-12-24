@@ -50,7 +50,11 @@ pub(crate) fn do_cluster_graph(arguments: &Value) -> Result<Value, String> {
         }
         Source::Kept => {}
         Source::Missing => return missing("the graph has no clusters"),
-        Source::OtherRequest => return missing("the clusters are of another resolution_param"),
+        Source::OtherRequest => {
+            return missing(
+                "the clusters are of another resolution_param, or the graph does not say of which",
+            )
+        }
     }
     let memberships = clustering::collect_cluster_memberships(&store)?;
     body["clusters"] = memberships.iter().map(cluster_row).collect();

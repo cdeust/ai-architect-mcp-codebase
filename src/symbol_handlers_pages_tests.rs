@@ -159,7 +159,17 @@ fn a_page_of_other_clusters_or_of_none_is_refused() {
         assert_eq!(call(0, Some(resolution)), ok);
         assert_eq!(call(1, Some(resolution)), ok);
         assert_eq!(call(1, None), ok);
-        let of_another = refused("the clusters are of another resolution_param");
+        let of_another = refused(
+            "the clusters are of another resolution_param, or the graph does not say of which",
+        );
         assert_eq!(call(1, Some(2.5)), of_another);
+        // One cluster that does not say its resolution is enough: it may be of another one.
+        let untold = "MATCH (c:Community) WITH c LIMIT 1 SET c.resolution_param = NULL";
+        GraphStore::open_or_create(&graph)
+            .unwrap()
+            .execute_query(untold)
+            .unwrap();
+        assert_eq!(call(1, Some(resolution)), of_another);
+        assert_eq!(call(1, None), ok);
     }
 }

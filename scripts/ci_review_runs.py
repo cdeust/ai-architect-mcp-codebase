@@ -29,6 +29,8 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+import ci_review_decisions as decisions
+
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
 
@@ -167,26 +169,23 @@ def is_dependabot(pull: Record) -> bool:
     return (pull.get("author"), pull.get("kind")) == DEPENDABOT
 
 
-def reviewable(pull: Record, repo: str, head: str) -> bool:
-    """Whether this pull request may start a review: open, into the default branch, its head in this repository (never
-    a fork), by an author the repository trusts, by its app or by Dependabot."""
-    return (
-        pull.get("state") == "open"
-        and pull.get("head") == head
-        and pull.get("repo") == repo
-        and pull.get("base") == MAIN
-        and pull.get("base_repo") == repo
-        and (pull.get("association") in TRUSTED or pull.get("author") == APP or is_dependabot(pull))
+def is_candidate(pull: Record, repo: str, head: str) -> bool:
+    """Whether a review can be asked for this pull request, by what GitHub says of it and of its author."""
+    author = decisions.author(
+        trusted=pull.get("association") in TRUSTED, its_app=pull.get("author") == APP, dependabot=is_dependabot(pull)
+    )
+    return decisions.candidate(
+        is_open=pull.get("state") == "open",
+        this_head=pull.get("head") == head,
+        from_here=pull.get("repo") == repo,
+        into_default=pull.get("base") == MAIN,
+        into_here=pull.get("base_repo") == repo,
+        admitted=author == decisions.ADMITTED,
     )
 
 
 def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The one reviewable pull request whose head is this commit, or None; None too for a draft.
-
-    A pull request of another author on the same head is not counted, so it can neither get a review nor take one from
-    a trusted pull request. None too when two reviewable pull requests share the head: the review would not know which
-    one it speaks of.
-    """
+    """The pull request that a request for a review of this commit is of, or None (`decisions.found`)."""
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
     jq = (
@@ -195,12 +194,11 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         "author: .user.login, kind: .user.type, association: .author_association, labels: [.labels[].name]}"
     )
     text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    pulls = [pull for pull in rows(text) if reviewable(pull, repo, head)]
-    if len(pulls) != 1:
+    pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
+    ready = any(pull.get("draft") is False for pull in pulls)
+    if not decisions.found(some=bool(pulls), several=len(pulls) > 1, ready=ready):
         return None
     pull = pulls[0]
-    if pull.get("draft") is not False:
-        return None
     named = type(pull.get("number")) is int and isinstance(pull.get("branch"), str)
     if not named or not isinstance(pull.get("labels"), list):
         raise RunsError("protocol")
@@ -213,9 +211,22 @@ def of_job(file: str) -> str:
     return f'.name | startswith("{REVIEWS[file]["job"]} (")'
 
 
+def handed(gh: Gh, repo: str, file: str, run_id: int) -> set[tuple[str, int]]:
+    """The answers that this run left, each by the number of its part and by its attempt: the artifacts that the job
+    which publishes takes, whatever became of the job that left them."""
+    jq = '.artifacts[] | {name}'
+    text = gh([f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    answer = re.compile(re.escape(file.removesuffix(".yml")) + r"-answer-[0-9]+-([0-9]+)-([0-9]+)")
+    names = [row.get("name") for row in rows(text)]
+    if not all(isinstance(name, str) for name in names):
+        raise RunsError("protocol")
+    return {(one[1], int(one[2])) for one in map(answer.fullmatch, names) if one}
+
+
 def sessions(gh: Gh, repo: str, file: str, run: Record) -> dict[int, list[Record]]:
     """The sessions that each attempt of this run lists, one for each part of the pull request: whether it handed its
-    answer over (`answered`), and when it started.
+    answer over and ended well (`answered`), whether its answer was heard (`heard`), and when it started. A job can be
+    cut once its answer is there: the session failed, and what it found was published all the same.
 
     `filter=all` gives the jobs of every attempt: an answer given in a first attempt is given, whatever a later attempt
     of the same run did. An attempt lists the jobs it did not run again too, with the times of the attempt that did.
@@ -229,9 +240,14 @@ def sessions(gh: Gh, repo: str, file: str, run: Record) -> dict[int, list[Record
     for job in rows(text):
         if type(job.get("run_attempt")) is not int or type(job.get("answered")) is not bool:
             raise RunsError("protocol")
-        if job["answered"] and not isinstance(job.get("started_at"), str):
-            raise RunsError("protocol")
         listed.setdefault(job["run_attempt"], []).append(job)
+    jobs = [job for attempt in listed.values() for job in attempt]
+    left = set() if all(job["answered"] for job in jobs) else handed(gh, repo, file, run["id"])
+    for job in jobs:
+        part = job["name"].partition("(")[2].partition(" ")[0]
+        job["heard"] = job["answered"] or (part, job["run_attempt"]) in left
+        if job["heard"] and not isinstance(job.get("started_at"), str):
+            raise RunsError("protocol")
     return dict(sorted(listed.items()))
 
 

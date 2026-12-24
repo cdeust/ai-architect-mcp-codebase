@@ -55,7 +55,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    the jobs before it. When a session failed, got no machine or was cancelled, there is no verdict:
    the comment names the parts without an answer and the Blockers of the others, and the next review
    is given those. When the input could not be written, the comment says that no session read
-   anything this time, and that a newer commit has a review of its own.
+   anything this time, and that the run of a newer commit judges that one. The security review
+   says too when a session of it failed: the findings of the others are not the whole.
    GitHub tells this job how the others ended the last time they were started. A session
    that is started again and fails hands nothing over, and its approval of the attempt before does
    not count. The programs of the reviews are all in `scripts/`, and `scripts/ci_start.py` starts them as it starts those of the merge, so
@@ -114,9 +115,10 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
 13. **A result names the reviews it answers for, and no order of time stands in for that.** A
    run can be started again at any time, whole or one session of it. It then answers last, and
    still for the input it had. So a review is one attempt of one run, and each attempt keeps its
-   own result. An attempt has answered when a session of it handed its answer over: what a model
-   found and no other job received was said to nobody, so nothing is lost with it, and its session
-   failed. A result names the attempts whose answers it holds (`attempts`): its own, and each one
+   own result. An attempt has answered when the answer of a session of it is among the artifacts of
+   the run, where the last job takes it. What a model found and no other job received was said to
+   nobody, so nothing is lost with it. A session can be cut once its answer is there: it failed, so
+   there is no verdict, and what it found was published and is given to the next review. A result names the attempts whose answers it holds (`attempts`): its own, and each one
    before it that answered the same input. The result of a review is the last one that names its
    attempt. So the last job, started again alone or with one session, gives a lost result back, and
    an attempt that had another input speaks for no other. A result also names the reviews its input
@@ -146,20 +148,26 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    wait, up to 100 (`queue: max`). GitHub would otherwise keep the last one that came alone. That
    one can be of an older head, whose request ended later, and the newer head would then have no
    review. A run whose head the branch has left asks no model.
-16. **The app's pull requests are reviewed.** `claude[bot]` can open one when the owner asks for it
-   with `@claude`. GitHub calls it a contributor, as it calls any stranger whose commit was merged.
-   So it is known by its name, which no person's account can take.
+16. **Who opens a pull request says whether a model can start for it**, and a proved table says who
+   (`author`, `candidate` and `found` below): the owner, a member, a collaborator, the app of the
+   repository and Dependabot. `claude[bot]` opens one when the owner asks for it with `@claude`.
+   GitHub calls it a contributor, as it calls any stranger whose commit was merged. So it is known
+   by its name, which no person's account can take. Dependabot is known by its name and the type of
+   its account. The pull request of anybody else on the same commit is as if it were not there.
 
 ### Decisions, each a function of named facts
 
-The facts are booleans, so each decision is a finite table. Three programs proved with Rattle
-print them (ADR-0064): `rattle/pull_review` all but the last five, which the scripts read
-through `scripts/ci_review_decisions.py`, `rattle/review_hold` the two that hold the merge and
-`rattle/action_update` the last three, about the pins (ADR-0063), which the resolver reads. No
+The facts are booleans, so each decision is a finite table. Four programs proved with Rattle
+print them (ADR-0064): `rattle/review_request` the first three and `rattle/pull_review` those that
+follow, but for the last five. The scripts read both through `scripts/ci_review_decisions.py`.
+`rattle/review_hold` prints the two that hold the merge and `rattle/action_update` the last three, about the pins (ADR-0063), which the resolver reads. No
 script holds a second rule.
 
 | Decision | Facts | Says |
 | --- | --- | --- |
+| `author` | `trusted`, `its_app`, `dependabot` | `admitted`, or `stranger` |
+| `candidate`, for a pull request | `is_open`, `this_head`, `from_here`, `into_default`, `into_here`, `admitted` | whether a review can be asked for it |
+| `found` | `some`, `several`, `ready` | whether the commit has one pull request to review |
 | `admission` | `pull_found`, `asked_again`, `merges_unread`, `budget_left`, `head_reviewed` | `review`, or why no model is called |
 | `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
 | `reading`, for a file | `before_shown`, `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
@@ -179,8 +187,8 @@ script holds a second rule.
 | `difference`, for a line of a workflow that judges | `pins`, `same_action`, `later`, `of_the_version` | `update` of an action, or `rewrite` |
 | `differences` | `some_rewrite` | whether the lines are updates of actions alone |
 
-What follows from them. The theorems of `proofs/Properties.antt` of the three programs say it for any
-number of parts, files and reviews, where it follows from the decisions alone; the tests named
+What follows from them. The theorems of `proofs/Properties.antt` of the four programs say it for any
+number of pull requests, parts, files and reviews, where it follows from the decisions alone; the tests named
 below say the rest, on real histories:
 
 - An input that is not whole gives `block`, whatever the sessions answer. So does an earlier
@@ -192,7 +200,9 @@ below say the rest, on real histories:
   pushed is given only when it shows its lines, and only on top of a change whose lines were
   shown. An image that becomes a script is read whole, down to the lines nobody touched.
   An image that nothing changed is named again to each review, in one line.
-- A result that is lost blocks until one published review has said so.
+- A result that is lost blocks until one published review has said so. It may be said twice: when the
+  last job of the review that said it is started again after another review took that one up, nobody
+  reads its new result, and the next review says the loss once more. It is never said to nobody.
 - A part that blocks without naming why sends the next review back to the whole. The
   Blocker of another part does not hide it.
 - A part without an answer gives no verdict, and nothing merges. A session started again that ends
@@ -402,9 +412,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   findings are all posted, each comment within GitHub's limit.
 - `test_ci_review_chain.py`: several reviews of one pull request, from the input to the
   verdict, with only the answers of the model made up.
-- The theorems of `rattle/pull_review`, `rattle/review_hold` and `rattle/action_update`, proved again in the job `proof`. Three
+- The theorems of `rattle/review_request`, `rattle/pull_review`, `rattle/review_hold` and `rattle/action_update`, proved again in the job `proof`. Three
   weakened sets change a rule of each, and Rattle has to refuse them.
-- `test_ci_review_decisions.py`: every row of the twelve tables of the scripts, against the rules
+- `test_ci_review_decisions.py`: every row of the fifteen tables of the scripts, against the rules
   written a second way. `test_ci_review_dictates_merge.py`: every row of `passed_over` and `review_hold`, forged
   runs, 40 runs after an approval, 40 attempts passed over after a block, every history of four
   attempts of a head and of three attempts of two heads, and

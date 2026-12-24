@@ -17,8 +17,8 @@ as GitHub needs for the whole answer (ADR-0065).
                        reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
   ci_review_security.py post
                        reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (scripts/ci_review_answer.py), then PR, INPUT, how the job that writes the input ended,
-                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the comments with
+                       (scripts/ci_review_answer.py), then PR, INPUT and SESSIONS, how GitHub says that the job
+                       which writes the input and the sessions ended, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the comments with
                        gh. A part whose JSON is refused, or that has none, is named, and the findings of the others
                        are posted; when every one is refused, or none was given, a fixed notice is. The reason goes to
                        GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails
@@ -56,12 +56,17 @@ NO_ANSWER = (
     "### Claude security review\n\nNo answer of the review reached this job, "
     "so this pull request has no security review.\n"
 )
+FAILED = (
+    "\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n"
+)
 # The comment of a pull request the writer of the input refused (terminal control characters): no model ran and
 # nothing of the pull request is quoted.
 REFUSED_INPUT = (
     "### Claude security review\n\nreview input refused: the pull request carries terminal control bytes; "
     "strip them; no review was made.\n"
 )
+NOTHING = "\nNo security finding passed the filter.\n"
+NOTHING_IN_IT = "\nNo security finding passed the filter in the answers that there are.\n"
 # source: operational bound on one `gh` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 60
 
@@ -219,16 +224,13 @@ def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
     return found, unread
 
 
-def render(
-    findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[str] = (), cut: str | None = None
-) -> str:
+def render(findings: list[dict[str, Any]], run_url: str = "", missing: str = "") -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
-    for where in unread:
-        parts.append(f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n")
+    parts.append(missing)
     if not findings:
-        parts.append("\nNo security finding passed the filter.\n")
+        parts.append(NOTHING_IN_IT if missing else NOTHING)
     for index, finding in enumerate(findings, start=1):
         parts.append(
             f"\n**{index}. {finding['severity']}** {span(finding['category'])} "
@@ -237,12 +239,24 @@ def render(
             f"- Exploit scenario: {span(finding['exploit_scenario'])}\n"
             f"- Recommendation: {span(finding['recommendation'])}\n"
         )
-    parts.append(not_whole(cut))
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
     if CREDENTIAL.search(body):
         raise Refused("the answer holds the shape of a credential")
     return body
+
+
+def failed(env: Any) -> bool:
+    """Whether a session failed the last time it was started. It handed nothing over, so what it answered before is
+    still the last answer about its part: that was read, and is no word of the session that failed."""
+    return env.get("INPUT_REFUSED") != "true" and env.get("SESSIONS") != "success"
+
+
+def missing_of(unread: Iterable[str], env: Any) -> str:
+    """What this review lacks, for its reader: the parts without an answer, a session that failed and what was cut of
+    the input. Empty when it is whole."""
+    named = [f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n" for where in unread]
+    return "".join([*named, FAILED * failed(env), not_whole(incomplete(env))])
 
 
 def pieces(line: str, room: int) -> Iterator[str]:
@@ -392,7 +406,7 @@ def main(*arguments: str) -> int:
             if os.environ.get("INPUT") != "success":
                 raise NoAnswer()
             found, unread = findings_of(os.environ)
-            text = render(found, run_url, unread, incomplete(os.environ))
+            text = render(found, run_url, missing_of(unread, os.environ))
         except NoAnswer:
             summary("No answer of the review reached this job.")
             return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))

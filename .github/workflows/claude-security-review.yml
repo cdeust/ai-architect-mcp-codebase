@@ -192,7 +192,7 @@ jobs:
         run: echo "json=$(jq -c . .github/claude-security-review/findings.schema.json)" >> "$GITHUB_OUTPUT"
       # Claude Code refuses to start under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 on Linux without bubblewrap (run
       # 45771449067 of cdeust/architect-os), and the action installs it only when allowed_non_write_users is set, in a
-      # step that may fail (action.yml at 92108e37, "Install subprocess isolation dependencies"). This step installs
+      # step that may fail (action.yml at a1c1ca95, "Install subprocess isolation dependencies"). This step installs
       # what that one installs and sets the sysctl that one sets: by default Ubuntu 24.04 gives an unprivileged program
       # no user namespace, and this is the way the action itself allows it. Then it creates a namespace, since a version
       # printed proves none. A runner where a line fails stops here, with the reason, before the model is called: the
@@ -213,7 +213,7 @@ jobs:
       - name: Security review
         id: engine
         if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'
-        uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
+        uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # main of 2026-12-24, Claude Code 2.1.358; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
         with:
@@ -304,6 +304,7 @@ jobs:
       - name: Post the findings
         env:
           INPUT: ${{ needs.input.result }}
+          SESSIONS: ${{ needs.security-review.result }}
           PARTS: ${{ needs.input.outputs.parts }}
           ANSWERS: ${{ runner.temp }}/model-answer
           GH_TOKEN: ${{ github.token }}

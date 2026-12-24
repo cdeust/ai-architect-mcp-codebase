@@ -66,7 +66,7 @@ NO_ANSWER = (
 FAILED = "A session failed the last time it was started: this review approves nothing.\n"
 NO_INPUT = (
     "What the sessions were to read could not be written this time, so no session read anything: the log of the job that "
-    "writes it says why. When the pull request has a newer commit, that one has a review of its own.\n"
+    "writes it says why. When the pull request has a newer commit, its own run judges that one.\n"
 )
 # No model ran, and nothing of the pull request is quoted.
 REFUSED_INPUT = (
@@ -176,12 +176,6 @@ def review_of(env) -> dict[str, Any]:
     return merged(reviews, earlier)
 
 
-def failed(env) -> bool:
-    """Whether a session failed the last time it was started. It handed nothing over, so what it answered before is
-    still the last answer about its part: that was read, and is no word of the session that failed."""
-    return env.get("INPUT_REFUSED") != "true" and env.get("SESSIONS") != "success"
-
-
 def reviews_before(env) -> dict[str, list[dict[str, int]]]:
     """The earlier reviews by what this one is to them (scripts/ci_review_later.py, `Before`): `taken`, those it answers
     for; `lost`, those whose result cannot be read; `told`, those of which a review before said so."""
@@ -205,7 +199,7 @@ def verdict_of(review: dict[str, Any] | None, env) -> str:
     return decisions.verdict(
         input_complete=incomplete(env) is None,
         results_known=lost(env) == [],
-        all_answered=review is not None and not failed(env),
+        all_answered=review is not None and not shared.failed(env),
         all_approve=review is not None and review["approve"],
         blocker_open=review is not None and bool(review["open"] or review["blockers"] or review["before"]),
     )
@@ -297,7 +291,7 @@ def result_of(review: dict[str, Any] | None, env, posted: bool) -> dict[str, Any
     part which did answer has found. The result is not `complete`: the next review reads all the parts again."""
     fields = SCHEMA["properties"]["blockers"]["items"]["required"]
     before = reviews_before(env)
-    said = posted and review is not None and not failed(env)
+    said = posted and review is not None and not shared.failed(env)
     carried = decisions.loss_carried(results_known=not before["lost"], loss_said=said)
     still = review["blockers"] + review["before"] + review["open"] if review else found_beside(env) + earlier_of(env)
     return {
@@ -344,7 +338,7 @@ def answered(env) -> tuple[dict[str, Any] | None, str, str]:
         shared.summary(f"The output of the review was refused: `{error}`.")
         parts = error.parts if isinstance(error, Unanswered) else ""
         return (None, *notice(NO_ANSWER.format(f" about {parts}" if parts else ""), env))
-    if failed(env):
+    if shared.failed(env):
         shared.summary(FAILED.rstrip())
         text, last = notice(FAILED, env)
     return review, text, last

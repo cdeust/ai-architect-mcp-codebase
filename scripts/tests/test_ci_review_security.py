@@ -85,7 +85,7 @@ class PublishTests(unittest.TestCase):
                     if one is not None:
                         (Path(tmp) / f"{part}-{attempt}.json").write_text(one)
             env = {"PR": "7", "PARTS": json.dumps(list(range(1, len(answers) + 1))), "ANSWERS": tmp,
-                   "INPUT": "success", "GITHUB_STEP_SUMMARY": f"{tmp}/summary", **more}
+                   "INPUT": "success", "SESSIONS": "success", "GITHUB_STEP_SUMMARY": f"{tmp}/summary", **more}
             with mock.patch.dict(os.environ, env), post:
                 self.assertEqual(publisher.main("post"), 0)
         return posted
@@ -123,6 +123,22 @@ class PublishTests(unittest.TestCase):
         text = "".join(self.post(["", answer(first)], answer()))
         self.assertNotIn("No answer", text)
 
+    def test_a_session_that_failed_is_said_beside_what_was_answered(self):
+        """Its answer of the attempt before is still here, and says nothing of the session that failed since."""
+        failed = "\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n"
+        for ended in ("failure", "cancelled", ""):
+            with self.subTest(ended):
+                text = "".join(self.post(answer(), SESSIONS=ended))
+                self.assertIn(failed, text)
+                self.assertIn("\nNo security finding passed the filter in the answers that there are.\n", text)
+                text = "".join(self.post(answer(finding(category="first")), SESSIONS=ended))
+                self.assertIn(failed, text)
+                self.assertIn("**1. HIGH** `first`", text)
+        self.assertNotIn("failed", "".join(self.post(answer())))
+        # Each thing that is missing is a paragraph of its own.
+        named = "\nNo answer could be published for part 1 of 2 of the pull request: its files are not reviewed.\n"
+        self.assertIn(named + failed, "".join(self.post(None, answer(), SESSIONS="failure")))
+
     def test_a_thousand_findings_are_all_posted(self):
         many = [finding(category=f"kind {number:04d}", description="d" * 400) for number in range(1000)]
         posted = self.post(answer(*many[:400]), answer(*many[400:]))
@@ -157,7 +173,7 @@ class PublishTests(unittest.TestCase):
             ({}, publisher.UNSAID),
         ):
             with self.subTest(**env):
-                body = publisher.render([], cut=publisher.incomplete(env))
+                body = publisher.render([], missing=publisher.missing_of([], {"SESSIONS": "success", **env}))
                 self.assertEqual("review input incomplete" in body, said is not None)
                 self.assertIn(f"review input incomplete: {said}\n" if said else "No security finding", body)
 

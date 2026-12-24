@@ -188,11 +188,20 @@ class ControlTests(fixture.InputCase):
             self.assertFalse(self.ns.shown_module.controls(text))
         removed = "each terminal control character it takes out written by its number, as <U+001B>"
         self.assertIn(f"a.txt: in the diff, {removed}\n", self.text("binary.txt"))
+        self.assertIn(f"tool.sh: in the diff, each NUL byte written ␀; in the diff, {removed}\n", self.text("binary.txt"))
         # A NUL byte past the first 8,000, which leaves the file a text for git.
         base = self.origin.commit({"long.txt": "k\n" * 5000 + "\0\x1b7\n"})
         head = self.origin.commit({"long.txt": "k\n" * 5000 + "\0\n"})
         self.write(fixture.FakeGh(self.origin, base, head), head)
         self.assertIn(f"long.txt: in the diff, each NUL byte written ␀; in the diff, {removed}\n", self.text("binary.txt"))
+        # A NUL byte away from the change: git takes the file for a binary, and none is in the lines that are shown.
+        base = self.origin.commit({"far.sh": "\0\n" + "k\n" * 9 + "\x1b[0m\n", "plain.rs": "one\n"})
+        head = self.origin.commit({"far.sh": "\0\n" + "k\n" * 9 + "run\n", "plain.rs": "two\n"})
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual((said["complete"], said["refused"]), ("true", "false"))
+        self.assertIn("\n-<U+001B>[0m\n+run\n", self.text("pr.diff"))
+        # Nothing is said of a file that is plain text.
+        self.assertEqual(self.text("binary.txt"), f"far.sh: in the diff, its bytes shown as text; in the diff, {removed}\n")
 
     def test_a_file_whose_name_holds_a_control_can_be_renamed_and_removed(self):
         """Git writes ESC in a name as an escape, and a C1 control as it is."""

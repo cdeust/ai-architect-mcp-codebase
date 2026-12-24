@@ -38,8 +38,10 @@ pub(crate) fn page_request(
     offset: u64,
     resolution: Option<f64>,
 ) -> Result<Request, String> {
-    // `:?` writes every number as Cypher reads it, 1e300 too.
-    let others = resolution.map(|it| format!("WHERE c.resolution_param <> {it:?}"));
+    // `:?` writes every number as Cypher reads it, 1e300 too. Clusters that do not say their resolution are not known to
+    // be of this one, and `<>` alone leaves them out.
+    let others = resolution
+        .map(|it| format!("WHERE c.resolution_param IS NULL OR c.resolution_param <> {it:?}"));
     let clustered = store.has_node_table("Community")?;
     let some = |condition: &str| -> Result<bool, String> {
         let query = format!("MATCH (c:Community) {condition} RETURN c.id LIMIT 1");

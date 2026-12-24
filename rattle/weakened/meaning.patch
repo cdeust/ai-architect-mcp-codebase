@@ -31,6 +31,7 @@ Refused: prd_reference/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: review_hold/proofs/Properties.antt
+Refused: review_request/proofs/Properties.antt
 Refused: security_gates/proofs/Properties.antt
 Refused: source_file/proofs/Properties.antt
 Refused: test_shards/proofs/Certificate.antt
@@ -39,7 +40,7 @@ Refused: verify_verdict/proofs/Properties.antt
 
 --- a/absent_element/specs/Lib.antt
 +++ b/absent_element/specs/Lib.antt
-@@ -16,3 +16,3 @@ abbrev pub absence : Refusal → Absence
+@@ -16,3 +16,3 @@ absence it =
        (cond it.declared
 -        (cond it.in_first_release Failed (cond it.readable_without OlderGraph Failed))
 +        (cond it.readable_without OlderGraph Failed)
@@ -74,7 +75,7 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) ->
+@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
@@ -190,7 +191,7 @@ Refused: verify_verdict/proofs/Properties.antt
          }
 --- a/documentation_only/specs/Lib.antt
 +++ b/documentation_only/specs/Lib.antt
-@@ -18,3 +18,3 @@ part it = cond it.ends_badly NotPortable
+@@ -18,3 +18,3 @@ part it = cond it.ends_badly NotPortable (cond it.has_a_reserved_character NotPo
  abbrev pub path : Path → Kind
 -path it = cond it.in_the_documentation (cond it.some_part_not_portable Code Documentation) Code
 +path it = cond it.in_the_documentation Documentation Code
@@ -383,7 +384,7 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/prd_claim/specs/Lib.antt
 +++ b/prd_claim/specs/Lib.antt
-@@ -18,3 +18,3 @@
+@@ -18,3 +18,3 @@ abbrev pub name : Name → Sight
  name it =
 -    cond it.is_a_name (cond it.has_a_near_name Unscored (cond it.is_known Unscored Absent)) Unscored
 +    cond it.is_a_name (cond it.has_a_near_name Unscored Absent) Unscored
@@ -421,21 +422,21 @@ Refused: verify_verdict/proofs/Properties.antt
        PassedOver
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -111,3 +111,3 @@ pub fn receipt(it: Attestation) -> Recei
+@@ -111,3 +111,3 @@ pub fn receipt(it: Attestation) -> Receipt
  {
 -    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files {
 +    if it.this_kind && it.this_run && it.these_commits && it.same_files {
          Receipt::Kept
 --- a/pull_review/specs/Lib.antt
 +++ b/pull_review/specs/Lib.antt
-@@ -55,3 +55,3 @@ verdict it =
+@@ -56,3 +56,3 @@ verdict it =
        (cond it.results_known
 -        (cond it.all_answered (cond it.all_approve (cond it.blocker_open Block Approve) Block) Silent)
 +        (cond it.all_answered (cond it.all_approve Approve Block) Silent)
          Block)
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -318,3 +318,3 @@ pub fn verdict(it: Answers) -> Verdict
+@@ -330,3 +330,3 @@ pub fn verdict(it: Answers) -> Verdict
      }
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
@@ -454,6 +455,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -        return Hold::Awaited;
 +        return Hold::Free;
      }
+--- a/review_request/specs/Lib.antt
++++ b/review_request/specs/Lib.antt
+@@ -14,3 +14,3 @@ from std.List use List, [], ◌∷◌
+ abbrev pub author : Opener → Author
+-author it = cond it.trusted Admitted (cond it.its_app Admitted (cond it.dependabot Admitted Stranger))
++author it = cond it.trusted (cond it.its_app Admitted (cond it.dependabot Admitted Stranger)) Admitted
+ 
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -51,3 +51,3 @@ pub fn author(it: Opener) -> Author
+ {
+-    if it.trusted || it.its_app || it.dependabot { Author::Admitted } else { Author::Stranger }
++    if !it.trusted || it.its_app || it.dependabot { Author::Admitted } else { Author::Stranger }
+ }
 --- a/security_gates/specs/Lib.antt
 +++ b/security_gates/specs/Lib.antt
 @@ -24,3 +24,3 @@ unsafe_symbol it =

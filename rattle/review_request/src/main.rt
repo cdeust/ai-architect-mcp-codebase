@@ -1,0 +1,249 @@
+//! Which pull request a request for a Claude review is of, decided for every combination of what GitHub says of the pull
+//! requests that have the head commit.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of pull requests: only an author that the repository knows gets a review, and the pull request of anybody
+//! else changes nothing for the others. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/review_request.tsv` is that output, and `scripts/ci_review_runs.py` reads each decision from
+//! there, through `scripts/ci_review_decisions.py`.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the author of a pull request is to the reviews.
+#[derive(Clone, Copy)]
+pub enum Author {
+    /// It may start a model by opening a pull request.
+    Admitted,
+    Stranger,
+}
+
+/// Whether a pull request can be the one that a review is asked for.
+#[derive(Clone, Copy)]
+pub enum Candidacy {
+    Candidate,
+    /// As if it were not there.
+    PassedOver,
+}
+
+/// What a head commit gives to review.
+#[derive(Clone, Copy)]
+pub enum Found {
+    One,
+    Nothing,
+}
+
+/// What GitHub says of the author. No text of the pull request says it.
+#[derive(Clone, Copy)]
+pub struct Opener {
+    /// The owner, a member or a collaborator.
+    trusted: bool,
+    /// The app that opens what the owner asked for with `@claude`.
+    its_app: bool,
+    /// The account of Dependabot, which works on what the default branch tells it.
+    dependabot: bool,
+}
+
+#[total]
+pub fn author(it: Opener) -> Author
+    ensures { result ≡ specs.author it }
+{
+    if it.trusted || it.its_app || it.dependabot { Author::Admitted } else { Author::Stranger }
+}
+
+/// A pull request that has the commit.
+#[derive(Clone, Copy)]
+pub struct Pull {
+    is_open: bool,
+    /// Its head is the commit now.
+    this_head: bool,
+    /// Its branch is in this repository, and in no fork.
+    from_here: bool,
+    /// It goes to a branch of the name of the default one.
+    into_default: bool,
+    /// That branch is in this repository.
+    into_here: bool,
+    /// Its author is `Admitted`.
+    admitted: bool,
+}
+
+#[total]
+pub fn candidate(it: Pull) -> Candidacy
+    ensures { result ≡ specs.candidate it }
+{
+    if it.is_open && it.this_head && it.from_here && it.into_default && it.into_here && it.admitted {
+        Candidacy::Candidate
+    } else {
+        Candidacy::PassedOver
+    }
+}
+
+/// The candidates that have the commit.
+#[derive(Clone, Copy)]
+pub struct Head {
+    /// There is one at least.
+    some: bool,
+    /// There is more than one.
+    several: bool,
+    /// One of them is no draft.
+    ready: bool,
+}
+
+#[total]
+pub fn found(it: Head) -> Found
+    ensures { result ≡ specs.found it }
+{
+    if it.some && !it.several && it.ready { Found::One } else { Found::Nothing }
+}
+
+#[total]
+fn author_name(it: Author) -> &'static str
+    ensures { result.now ≡ specs.author_name it }
+{
+    match it {
+        Author::Admitted => "admitted",
+        Author::Stranger => "stranger",
+    }
+}
+
+#[total]
+fn candidacy_name(it: Candidacy) -> &'static str
+    ensures { result.now ≡ specs.candidacy_name it }
+{
+    match it {
+        Candidacy::Candidate => "candidate",
+        Candidacy::PassedOver => "passed over",
+    }
+}
+
+#[total]
+fn found_name(it: Found) -> &'static str
+    ensures { result.now ≡ specs.found_name it }
+{
+    match it {
+        Found::One => "one",
+        Found::Nothing => "none",
+    }
+}
+
+struct AuthorTable;
+
+impl Decision for AuthorTable {
+    ghost name = { specs.author_section.name };
+    ghost title = { specs.author_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.author_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "author\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "trusted\tits_app\tdependabot\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        author_name(author(Opener {
+            trusted: cells[0],
+            its_app: cells[1],
+            dependabot: cells[2],
+        }))
+    }
+}
+
+struct CandidateTable;
+
+impl Decision for CandidateTable {
+    ghost name = { specs.candidate_section.name };
+    ghost title = { specs.candidate_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.candidate_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "candidate\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_open\tthis_head\tfrom_here\tinto_default\tinto_here\tadmitted\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        candidacy_name(candidate(Pull {
+            is_open: cells[0],
+            this_head: cells[1],
+            from_here: cells[2],
+            into_default: cells[3],
+            into_here: cells[4],
+            admitted: cells[5],
+        }))
+    }
+}
+
+struct FoundTable;
+
+impl Decision for FoundTable {
+    ghost name = { specs.found_section.name };
+    ghost title = { specs.found_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.found_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "found\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some\tseveral\tready\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        found_name(found(Head {
+            some: cells[0],
+            several: cells[1],
+            ready: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<AuthorTable>(&mut text);
+    push_table::<CandidateTable>(&mut text);
+    push_table::<FoundTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

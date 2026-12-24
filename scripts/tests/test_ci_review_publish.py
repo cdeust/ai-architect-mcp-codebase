@@ -221,7 +221,7 @@ class VerdictTests(PublishCase):
     def test_an_input_that_was_not_written_is_said_and_gives_no_verdict(self):
         why = (
             "What the sessions were to read could not be written this time, so no session read anything: the log of the "
-            "job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n"
+            "job that writes it says why. When the pull request has a newer commit, its own run judges that one.\n"
         )
         for ended in ("failure", "cancelled", ""):
             with self.subTest(ended=ended):
