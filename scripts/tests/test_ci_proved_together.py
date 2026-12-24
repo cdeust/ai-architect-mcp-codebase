@@ -459,7 +459,7 @@ class TheJobsOfTheRunThatWokeItTests(Resolved):
                 with self.subTest(name, by=by.__name__):
                     error, puts = self.woken(by, attempt, *jobs)
                     self.assertEqual((type(error), puts), (Unanswered, []))
-                    said = f"/actions/runs/{REVIEW if by is review else PIPELINE}/jobs?filter=all: the jobs as they were"
+                    said = f"/actions/runs/{REVIEW if by is review else PIPELINE}/jobs?filter=all: as it was before the run ended"
                     self.assertIn(said, str(error))
 
     def test_the_jobs_as_they_ended_merge(self):

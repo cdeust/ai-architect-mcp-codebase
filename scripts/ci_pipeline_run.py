@@ -6,7 +6,7 @@ Both are in the proved tables of rattle/tested_run (ADR-0064). ci_resolver.py as
 from __future__ import annotations
 
 from ci_decisions import decide
-from ci_github import require
+from ci_github import require, runs_of
 from ci_merge_result import ran_on
 from ci_steps import PASS, step
 
@@ -122,15 +122,12 @@ def pipeline_of(pr, repository, api):
     succeeded stands in for none that failed or still runs. Without one the merge is held, and its own completion wakes
     the resolver. Another pull request can have the same commit: that of another branch, of a stranger, or of this
     branch into another base. Its Pipeline tested another merge."""
-    runs = f"/repos/{repository}/actions"
-    listed = api.records(
-        f"{runs}/workflows/pipeline.yml/runs?head_sha={pr['head']['sha']}&event=pull_request", "workflow_runs"
-    )
+    listed = api.records(runs_of(repository, "pipeline.yml", pr["head"]["sha"]), "workflow_runs")
     newest_first = sorted(listed, key=lambda run: run["id"], reverse=True)
     last = next((run["id"] for run in newest_first if _whose(run, pr, repository) != "another"), None)
     run, whose, jobs = {}, None, []
     if last is not None:
-        run, jobs = _as_it_ended(f"{runs}/runs/{last}", api)
+        run, jobs = _as_it_ended(f"/repos/{repository}/actions/runs/{last}", api)
         whose = _whose(run, pr, repository)
     step(
         "tested_run",

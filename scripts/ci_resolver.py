@@ -35,7 +35,7 @@ from ci_earlier_attempts import (
     was_refused,
 )
 from ci_git import Git
-from ci_github import BLAMES, SILENCE, AfterItsEnd, GitHub, PostMergeError, Unanswered, full_sha, require
+from ci_github import BLAMES, SILENCE, AfterItsEnd, GitHub, PostMergeError, Unanswered, full_sha, require, runs_of
 from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
 from ci_merge_result import MergeResult, is_proved, ran_on
 from ci_pipeline_run import PIPELINE, pipeline_of
@@ -100,13 +100,14 @@ def _woken_by(event, repository, api):
     require(type(run) is int and run > 0, "invalid source run ID")
     require(type(attempt) is int and attempt > 0, "invalid source run attempt")
     path = f"/repos/{repository}/actions/runs/{run}"
-    api = AfterItsEnd(api, path, attempt)
     if bound is not None:
+        api = AfterItsEnd(api, path, attempt)
         heads = tuple(dict.fromkeys(map(full_sha, (head_now(bound, repository, api), bound[1]))))
         return Woken(heads, lambda pr: pr["head"]["ref"] == bound[0], by_review=True, api=api)
+    head = full_sha(source.get("head_sha"))
+    api = AfterItsEnd(api, path, attempt, runs_of(repository, "pipeline.yml", head))
     # Nothing says that an event holds the workflows that its run called.
     told = ran_on(api.request("GET", path), repository)
-    head = full_sha(source.get("head_sha"))
     return Woken((head,), lambda pr: told is not None and pr["number"] == told[0], by_review=False, api=api)
 
 

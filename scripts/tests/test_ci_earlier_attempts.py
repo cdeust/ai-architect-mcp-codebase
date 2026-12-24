@@ -431,6 +431,27 @@ class WhatIsOlderThanTheEvent(Played):
                     # Nothing is asked for what such an answer says.
                     self.assertEqual(len(api.asked) == 1, name == "from the first request on")
 
+    def test_a_list_of_the_runs_without_the_one_that_ended_is_no_answer(self):
+        """What it gives as the last one is another, or none. To wait for a run of this head would be to wait for the
+        end that is here."""
+        ended, failed = t.pipeline(59), t.pipeline(9, conclusion="failure")
+        listed = f"/repos/{t.REPO}/actions/workflows/pipeline.yml/runs?head_sha={t.HEAD}&event=pull_request"
+        for before in ([], [failed], [t.pipeline(9)]):
+            for waker in (ended, t.review()):
+                with self.subTest(before=[run["conclusion"] for run in before], waker=waker["name"]):
+                    api = Github([*before, ended])
+                    records = api.records
+                    api.records = lambda path, key=None, records=records: [
+                        row for row in records(path, key) if path != listed or row["id"] != 59
+                    ]
+                    end, _ = self.ends(waker, api)
+                    if waker is ended:
+                        said = f"GitHub GET {listed}: as it was before the run ended"
+                        self.assertEqual((type(end), str(end), api.merges), (Unanswered, said, []))
+                    else:
+                        # A review knows of no Pipeline: the end of that one asks again.
+                        self.assertEqual(isinstance(end, Held), before != [t.pipeline(9)])
+
     def test_a_later_attempt_is_waited_for(self):
         ended = t.pipeline(5)
         for now, said in (
