@@ -36,8 +36,8 @@ whose it =
 abbrev pub pipeline : Last → Step
 pipeline it =
     cond it.is_there
-      (cond it.completed (cond it.names_this (cond it.succeeded Pass LastFailed) SaysNone) StillRuns)
-      NoPipeline
+      (cond it.completed (cond it.succeeded Pass LastFailed) StillRuns)
+      (cond it.one_is_unnamed SaysNone NoPipeline)
 
 abbrev pub matrices : Matrices → Systems
 matrices it =
@@ -149,21 +149,27 @@ listed it = record {
 abbrev pub is_this : Found → Bool
 is_this it = elim (whose (listed it)) [ Another ↦ false | Unnamed ↦ false | This ↦ true ]
 
-abbrev pub is_another : Found → Bool
-is_another it = elim (whose (listed it)) [ Another ↦ true | Unnamed ↦ false | This ↦ false ]
+abbrev pub is_unnamed : Found → Bool
+is_unnamed it = elim (whose (listed it)) [ Another ↦ false | Unnamed ↦ true | This ↦ false ]
 
-abbrev pub said_by : Found → Last
-said_by it = record {
+abbrev pub is_not_this : Found → Bool
+is_not_this it = cond (is_this it) false true
+
+abbrev pub said_by : Bool → Found → Last
+said_by unnamed it = record {
   is_there = true;
   completed = it.completed;
-  names_this = is_this it;
   succeeded = it.succeeded;
+  one_is_unnamed = unnamed;
 }
 
--- Of runs that are given with the newest first, the first that is not another's. What is older says nothing.
+-- Of runs that are given with the newest first, the first that is this one's. What is older says nothing.
+abbrev pub newest : Bool → List Found → Last
+newest unnamed [] = record { is_there = false; completed = false; succeeded = false; one_is_unnamed = unnamed; }
+newest unnamed (one ∷ older) = cond (is_this one) (said_by unnamed one) (newest unnamed older)
+
 abbrev pub last_of : List Found → Last
-last_of [] = record { is_there = false; completed = false; names_this = false; succeeded = false; }
-last_of (one ∷ older) = cond (is_another one) (last_of older) (said_by one)
+last_of rows = newest (finds is_unnamed rows) rows
 
 pub record Candidate : Type 0 where
   -- Those that GitHub lists for the head, the newest first.
@@ -306,14 +312,14 @@ whose_section = record {
 }
 
 abbrev pub pipeline_cells : Last → List Bool
-pipeline_cells it = [ it.is_there, it.completed, it.names_this, it.succeeded ]
+pipeline_cells it = [ it.is_there, it.completed, it.succeeded, it.one_is_unnamed ]
 
 abbrev pub pipeline_of : (cells : List Bool) → Last
 pipeline_of cells = record {
   is_there = get_or cells 0 false;
   completed = get_or cells 1 false;
-  names_this = get_or cells 2 false;
-  succeeded = get_or cells 3 false;
+  succeeded = get_or cells 2 false;
+  one_is_unnamed = get_or cells 3 false;
 }
 
 abbrev pub pipeline_answer : (cells : List Bool) → List ℕ
@@ -322,7 +328,7 @@ pipeline_answer cells = step_name (pipeline (pipeline_of cells))
 abbrev pub pipeline_section : Section
 pipeline_section = record {
   name = ascii "pipeline\t";
-  title = ascii "is_there\tcompleted\tnames_this\tsucceeded\tanswer";
+  title = ascii "is_there\tcompleted\tsucceeded\tone_is_unnamed\tanswer";
   columns = 4;
   answer = pipeline_answer;
 }

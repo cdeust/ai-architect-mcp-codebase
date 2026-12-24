@@ -151,7 +151,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         with self.assertRaises(Held) as caught:
             gate.review_approves(PR, HEAD, FakeApi([], {}), SimpleNamespace(start={HEAD: BASE}.get))
         self.assertEqual(str(caught.exception), unmade + spent)
-        facts = {"is_there": True, "completed": True, "names_this": False, "succeeded": True}
+        facts = {"is_there": False, "completed": True, "succeeded": True, "one_is_unnamed": True}
         with self.assertRaises(Held) as caught:
             step("tested_run", "pipeline", **facts)
         self.assertEqual(str(caught.exception), says_none + spent)

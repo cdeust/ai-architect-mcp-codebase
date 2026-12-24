@@ -553,9 +553,9 @@ Refused: verify_verdict/proofs/Properties.antt
          Another)
 @@ -38,3 +38,3 @@
      cond it.is_there
--      (cond it.completed (cond it.names_this (cond it.succeeded Pass LastFailed) SaysNone) StillRuns)
-+      (cond it.completed (cond it.names_this (cond it.succeeded Pass Pass) SaysNone) StillRuns)
-       NoPipeline
+-      (cond it.completed (cond it.succeeded Pass LastFailed) StillRuns)
++      (cond it.completed (cond it.succeeded Pass Pass) StillRuns)
+       (cond it.one_is_unnamed SaysNone NoPipeline)
 @@ -64,3 +64,3 @@
      cond it.some_job_not_green NotGreen
 -      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
@@ -563,22 +563,22 @@ Refused: verify_verdict/proofs/Properties.antt
          NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -85,3 +85,3 @@
+@@ -86,3 +86,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -143,3 +143,3 @@
+@@ -144,3 +144,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -170,3 +170,3 @@
+@@ -172,3 +172,3 @@
      }
 -    if it.succeeded { Step::Pass } else { Step::LastFailed }
 +    if it.succeeded { Step::Pass } else { Step::Pass }
  }
-@@ -290,3 +290,3 @@
+@@ -292,3 +292,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

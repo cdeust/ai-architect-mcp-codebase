@@ -121,21 +121,28 @@ def pipeline_of(pr, repository, api):
     A pull request that is opened again has a new one, on a merge with main as it is then, so an older one that
     succeeded stands in for none that failed or still runs. Without one the merge is held, and its own completion wakes
     the resolver. Another pull request can have the same commit: that of another branch, of a stranger, or of this
-    branch into another base. Its Pipeline tested another merge."""
+    branch into another base. Its Pipeline tested another merge.
+
+    GitHub names no pull request in a run whose file calls no proof of its own commit, or that did not start. Such a
+    run lets nothing in, and keeps nothing from a run that names this one: nothing would say when that wait ends. If it
+    is of this one, GitHub did not start it, or its file is at fault: main has that file, or this one changes it, and
+    then a person merges it (ci_judges.py). GitHub names the pull request of any other run from the queue on (run
+    51668489566)."""
     listed = api.records(runs_of(repository, "pipeline.yml", pr["head"]["sha"]), "workflow_runs")
     newest_first = sorted(listed, key=lambda run: run["id"], reverse=True)
-    last = next((run["id"] for run in newest_first if _whose(run, pr, repository) != "another"), None)
-    run, whose, jobs = {}, None, []
+    whose = {run["id"]: _whose(run, pr, repository) for run in newest_first}
+    last = next((identity for identity, which in whose.items() if which == "this"), None)
+    run, jobs = {}, []
     if last is not None:
         run, jobs = _as_it_ended(f"/repos/{repository}/actions/runs/{last}", api)
-        whose = _whose(run, pr, repository)
+        whose[last] = _whose(run, pr, repository)
     step(
         "tested_run",
         "pipeline",
-        is_there=whose is not None,
+        is_there=whose.get(last) == "this",
         completed=run.get("status") == "completed",
-        names_this=whose == "this",
         succeeded=run.get("conclusion") == "success",
+        one_is_unnamed="unnamed" in whose.values(),
     )
     require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "invalid source run attempt")
     require(run["id"] == last, "source run identity changed")

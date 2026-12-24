@@ -48,7 +48,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `tested_run` `run` | by_pull_request, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_pipeline_run.py` | the run, as GitHub gives it |
 | `wake` | of_a_pull_request, completed, succeeded | `pass`, `refuse_not_successful` | `ci_resolver.py` | the run that woke the resolver |
 | `whose` | ran_here, same_branch, same_head, names_one, same_number | `this`, `unnamed`, `another` | `ci_pipeline_run.py` | the workflows that a run called, as GitHub keeps them |
-| `pipeline` | is_there, completed, names_this, succeeded | `pass`, `hold_no_pipeline`, `hold_still_runs`, `hold_says_none`, `hold_last_failed` | `ci_pipeline_run.py` | the last run of the commit that is not another pull request's |
+| `pipeline` | is_there, completed, succeeded, one_is_unnamed | `pass`, `hold_no_pipeline`, `hold_still_runs`, `hold_says_none`, `hold_last_failed` | `ci_pipeline_run.py` | the last run of the commit that is this pull request's, and whether another one names none |
 | `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_pipeline_run.py` | the names of the jobs |
 | `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_pipeline_run.py` | the list of required jobs |
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
@@ -121,7 +121,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   `the_runs_of_others_merge_nothing`). Its last run decides, whatever became of those before
   (`the_last_one_decides`): after one that failed, or that has not ended, an older success merges nothing
   (`after_a_failure_nothing_merges`), and one that succeeded ends the wait (`its_own_run_ends_the_wait`). A run in which
-  GitHub names no pull request may be its own, so it holds the merge until a newer one is named. Each thread that a
+  GitHub names no pull request merges nothing by itself (`an_unnamed_run_merges_nothing`), and hides no run that is this
+  one's (ADR-0065, point 17). Each thread that a
   person of the repository opened is resolved, and nobody else can hold a merge by opening one. What merges without a low risk was approved by the reviews. A missing part never merges. What a
   merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is
   enough, and neither of them waits (ADR-0062, point 16).

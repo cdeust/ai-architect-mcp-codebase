@@ -264,22 +264,22 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -85,3 +85,3 @@
+@@ -86,3 +86,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -143,3 +143,3 @@
+@@ -144,3 +144,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -170,3 +170,3 @@
+@@ -172,3 +172,3 @@
      }
 -    if it.succeeded { Step::Pass } else { Step::LastFailed }
 +    if it.succeeded { Step::Pass } else { Step::Pass }
  }
-@@ -290,3 +290,3 @@
+@@ -292,3 +292,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

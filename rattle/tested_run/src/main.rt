@@ -35,11 +35,12 @@ pub enum Step {
     NotOnce,
     NotCovered,
     NoPipeline,
-    /// The last run has not ended, and its end wakes the resolver.
+    /// The last run has not ended. When it succeeds, that wakes the resolver.
     StillRuns,
     /// It ended without success. An older one that succeeded does not stand in for it.
     LastFailed,
-    /// The run does not say which pull request it is of. A new head has a run that does.
+    /// No run of the head says that it is of this pull request, and one does not say of which it is.
+    /// A new head has a run that does.
     SaysNone,
     HeadAdvanced,
     NotGreen,
@@ -144,15 +145,19 @@ pub fn whose(it: Listed) -> Whose
     if it.same_number { Whose::This } else { Whose::Another }
 }
 
-/// The last run of the head that is not `Another`: the newest, for each new run is of a later merge.
+/// The last run of the head that is `This`: the newest, for each new run is of a later merge.
+///
+/// One that is `Unnamed` lets nothing in, and keeps nothing from the run that is this one's. It did
+/// not start, or its file calls no proof of its own commit. That file is the one of the merge: main
+/// has it, or the pull request changes what judges it, and then a person merges it.
 #[derive(Clone, Copy)]
 pub struct Last {
     /// There is one.
     is_there: bool,
     completed: bool,
-    /// It is `This`.
-    names_this: bool,
     succeeded: bool,
+    /// Another run of the head is `Unnamed`.
+    one_is_unnamed: bool,
 }
 
 #[total]
@@ -160,13 +165,10 @@ pub fn pipeline(it: Last) -> Step
     ensures { result ≡ specs.pipeline it }
 {
     if !it.is_there {
-        return Step::NoPipeline;
+        return if it.one_is_unnamed { Step::SaysNone } else { Step::NoPipeline };
     }
     if !it.completed {
         return Step::StillRuns;
-    }
-    if !it.names_this {
-        return Step::SaysNone;
     }
     if it.succeeded { Step::Pass } else { Step::LastFailed }
 }
