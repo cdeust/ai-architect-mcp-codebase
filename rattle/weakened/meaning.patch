@@ -253,7 +253,7 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -170,3 +170,3 @@
+@@ -174,3 +174,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
