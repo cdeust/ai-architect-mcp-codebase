@@ -38,7 +38,7 @@
 
 use std::collections::BTreeSet;
 
-use super::java::JAVA_SPEC_LEGACY;
+use super::java_hand_written::JAVA_SPEC_LEGACY;
 use super::lang_spec::LangSpec;
 use super::parse_with_spec;
 use crate::parser::{parse_file, ExtractedNode, ExtractedRef, Language, ParseResult};

@@ -25,6 +25,7 @@ mod declarative_rules;
 mod families;
 mod go;
 mod java;
+mod java_inheritance;
 mod kotlin;
 mod kotlin_conventions;
 mod lang_spec;
@@ -96,6 +97,8 @@ mod guard;
 mod guard_grammar;
 #[cfg(test)]
 mod java_declarative_parity_tests;
+#[cfg(test)]
+mod java_hand_written;
 #[cfg(test)]
 mod java_parity_tests;
 #[cfg(test)]
