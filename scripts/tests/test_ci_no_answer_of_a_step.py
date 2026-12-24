@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -84,6 +85,20 @@ class StepsThatAsk(Plays):
         calls = [call.partition(" [")[0].replace(f"{ASKS} ", ASK) for call in E2E]
         calls.insert(calls.index(LOOK) + 1, FETCH.replace(f"{ASKS} ", ASK))
         self.holds([BASH, "scripts/ci_e2e.sh"], calls, {LOOK: "exit 1"})
+
+    def test_what_pip_says_in_its_log_alone(self):
+        """Beside the command it says of an index that does not answer that no version matches, as of one that has
+        none."""
+        [asked] = [call for call in E2E if " pip " in call]
+        shown, _, logged = SAID["pip"][0].partition("\n")
+        pip = "python3 -m pip install --disable-pip-version-check --log <place>/pip.log PyYAML==6.0.3"
+        for log, silent in ((logged, True), ("Found link https://pypi.org/a", False)):
+            does = f"printf '%s\\n' {shlex.quote(log)} > {self.place}/pip.log; {failing(shown)}"
+            known = {"mktemp ": f"echo {self.place}/pip.log", pip: does}
+            start = shlex.join([*shlex.split(ASKS), "sh", "-c", asked.partition(" sh -c ")[2]])
+            code, said, calls, why = self.played.run(shell(start), known)
+            self.assertEqual((code, said, calls), (1, silent, [*known]), why)
+            self.assertIn(shown, why)
 
     def test_the_tools_of_the_stage_of_the_tests(self):
         calls = [
@@ -196,6 +211,19 @@ class StepsThatAsk(Plays):
             run = run.replace("/etc/apt/sources.list.d/ubuntu.sources", f"{self.place}/ubuntu.sources")
             self.holds(shell(run), calls)
 
+    def test_the_compiler_of_a_job_that_has_no_stage(self):
+        """The version is the one of rust-toolchain.toml, but for the search of the fuzzer."""
+        version = re.search(r'^channel = "(.+)"$', (ROOT / "rust-toolchain.toml").read_text(), re.MULTILINE)[1]
+        install, last = f"{ASK}rustup toolchain install", "--no-self-update"
+        windows = f"{version} --profile minimal --target x86_64-pc-windows-msvc"
+        for file, job, name, given in (
+            ("fuzz", "fuzz", "Install nightly toolchain", "nightly --profile minimal"),
+            ("supply-chain-audit", "audit", "Install pinned Rust toolchain", f"{version} --profile minimal"),
+            ("windows-build", "windows-build", "Install Rust toolchain (pinned)", windows),
+        ):
+            with self.subTest(file):
+                self.holds(shell(step_of(f"workflows/{file}.yml", job, name)), [f"{install} {given} {last}"])
+
     def test_the_search_of_the_fuzzer(self):
         for name, call in (
             ("Install Linux build deps", APT),
@@ -239,7 +267,7 @@ class StepsThatAsk(Plays):
             f"{ASK}cargo fetch --locked",
             "timeout --kill-after=60 315m bash scripts/rattle_bootstrap.sh <place>/upstream",
         ]
-        self.holds(shell(step_of(leg, None, "build")), calls, PREVIOUS="")
+        self.holds(shell(step_of(leg, None, "build")), calls, RESUME="false")
 
     def test_the_admission_of_the_compiler(self):
         compare = f"gh api repos/anthropics/rattle/compare/{COMMIT}...main --jq .status"
@@ -258,12 +286,22 @@ class EveryStepThatAsks(unittest.TestCase):
     """The texts of the workflows, of the actions and of the scripts for the shell, whole: a new command that asks is
     found here before its first silence."""
 
+    # What stands between a tool and its first word: its options, each with its value.
+    OPTIONS = r"""(?:[-+]\S+ (?:'[^']*' |"[^"]*" |[^\s'"-]\S* )?)*"""
+    # A tool that asks whatever it is told, but for what it says of itself, then the words that make the others ask.
     COMMANDS = re.compile(
-        r"(?<![\w./-])(?:gh (?:api|release|attestation|pr|run|workflow|issue)\b|apt-get(?= )"
-        r"""|curl(?= ["'$-])|npm (?:ci|install)\b"""
-        r"|rustup (?:component|target|toolchain|update)\b|cargo (?:\+\w+ )?(?:install|fetch)\b|pip install\b"
-        r"|docker (?:pull|run|build)\b|mcp-publisher publish\b"
-        r"""|git (?:-\S+ (?:'[^']*' |"[^"]*" |[^\s'"]\S* )?)*(?:fetch|clone|push|ls-remote|pull|submodule)\b)"""
+        r"(?<![\w./-])(?:(?:curl|wget|npx|pipx|uvx|mcp-publisher) (?!--?(?:help|version)\b)"
+        r"|gh (?!auth\b|help\b|-)|(?:"
+        r"apt(?:-get)? %(update|install|(?:dist-|full-)?upgrade|download|source|build-dep)"
+        r"|npm %(ci|clean-install|i|install|add|update|exec|audit|publish|view|search)"
+        r"|(?:pnpm|yarn) %(i|install|add|update|up|dlx|audit|publish)"
+        r"|pip3? %(install|download|wheel|index)|uv %(sync|lock|add|run|build|publish|pip|tool|python)"
+        r"|rustup %(component|default|install|self|target|toolchain|update)"
+        r"|cargo %(add|audit|binstall|fetch|generate-lockfile|info|install|publish|search|update|vendor|yank)"
+        r"|go %(get|install)|(?:brew|choco|winget) %(install|update|upgrade)|cosign %(sign|verify)\S*"
+        r"|docker %(build|buildx|login|pull|push|run)"
+        r"|git %(clone|fetch|ls-remote|pull|push|submodule|remote update)"
+        r")(?![\w-]))".replace("%(", f"{OPTIONS}(?:")
     )
     # What the shell takes for one command: a quote is a part of it, whatever it holds.
     ONE = re.compile(r"""(?:'[^']*'|"[^"]*"|[^'"&|;])+""")
@@ -290,9 +328,80 @@ class EveryStepThatAsks(unittest.TestCase):
                 for start in starts:
                     self.assertRegex(start, r"^python3 -I \S+/ci_start\.py\"? \S+/ci_silence\.py\"?(?: gh api)?$", name)
         self.assertEqual({name for name, lines in found.items() if lines}, WAIT)
-        # What the search has to reach: a step, an action, a script and a library.
+        # What the texts have to hold: a step, an action, a script and a library that ask.
         reached = {"workflows/pipeline.yml", "actions/rattle-leg/action.yml", "scripts/ci_unit.sh"}
         self.assertLessEqual(reached | {"scripts/lib/pinned-fetch.sh"}, set(found))
+
+    def test_an_action_of_somebody_else_is_one_that_the_decision_names(self):
+        """Nothing here reads what it writes. A session of Claude has its program (scripts/ci_session_failure.py)."""
+        found = set()
+        for path in [*WORKFLOWS.glob("*.yml"), *ROOT.glob(".github/actions/*/action.yml")]:
+            if path.relative_to(ROOT / ".github").as_posix() not in WAIT:
+                found |= set(re.findall(r"^[ -]*uses: ([\w-]+/[\w-]+)", path.read_text(), re.MULTILINE))
+        named = {"github/codeql-action", "ossf/scorecard-action"}
+        others = {name for name in found if not name.startswith("actions/")}
+        self.assertEqual(others - named, {"anthropics/claude-code-action"})
+        decision = (ROOT / "docs/adr/ADR-0061-size-decides-the-work.md").read_text()
+        self.assertEqual([name for name in named if f"`{name}`" not in decision or name not in others], [])
+
+    def test_a_command_that_asks_is_known_however_it_is_written(self):
+        for command in """curl https://x.example
+curl -fsSL "$url" -o file
+STATUS="$(curl --silent https://x.example)"
+wget -q https://x.example
+pip install a
+pip3 install a
+python3 -m pip install --quiet a
+python3 -m pip --disable-pip-version-check download a
+pipx install a
+uvx a
+uv tool install a
+sudo apt install -y a
+sudo apt-get -qq update
+sudo apt-get -o Dir::Etc::sourceparts=/dev/null install a
+npx --yes a
+npm --prefix folder ci
+npm i a
+pnpm --dir folder add a
+pnpm dlx a
+cargo +nightly install a
+cargo --locked fetch
+cargo update -p a
+cargo publish --dry-run
+rustup default stable
+rustup --quiet toolchain install stable
+gh repo clone o/r
+gh api meta
+gh "${words[@]}"
+docker run --rm image
+brew install a
+git clone https://x.example/r
+git -C folder -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch origin
+git -C "$folder" push origin main
+git remote update
+mcp-publisher login github-oidc""".splitlines():
+            with self.subTest(command):
+                self.assertRegex(command, self.COMMANDS)
+
+    def test_a_command_that_asks_nobody_is_not_taken_for_one(self):
+        for command in """curl --version
+gh --version
+git -c 'credential.helper=!gh auth git-credential' checkout main
+git remote get-url origin
+npm run install-hooks
+npm test
+cargo build --locked
+cargo +nightly test
+cargo metadata --offline
+rustup show
+apt-cache policy a
+apt=("${asks[@]}" sudo)
+docker inspect image
+bash scripts/curl-like.sh
+./bin/npx a
+sha256sum curl.tar.gz""".splitlines():
+            with self.subTest(command):
+                self.assertNotRegex(command, self.COMMANDS)
 
 
 class TheJobThatTags(Plays):
@@ -480,6 +589,30 @@ class TheTagsOfARelease(Plays):
                     self.assertIn(text, why)
         self.assertEqual(self.attempt()[0], 0)
         self.published()
+
+    def test_a_push_that_failed_and_a_question_after_it_that_failed_too(self):
+        """Both are written. Nobody answered only when nobody answered either."""
+        silence, refusal = self.SILENCES[0], self.REFUSALS[0]
+        for pushed, listed, silent in (
+            (silence, silence, True),
+            (silence, self.REFUSALS[1], False),
+            (refusal, silence, False),
+            (refusal, self.REFUSALS[2], False),
+        ):
+            with self.subTest(pushed=pushed, listed=listed):
+                code, said, asked, why = self.attempt((self.PUSH, pushed), (self.LIST_AGAIN, listed))
+                self.assertEqual((code, said, asked, self.tags()), (1, silent, self.LIST_AGAIN, {}), why)
+                self.assertLess(-1, why.find(pushed))
+                self.assertLess(why.find(pushed), why.rfind(listed))
+
+    def test_a_push_that_a_rule_refused_is_said_when_nobody_answers_after_it(self):
+        rule = "GH013: Repository rule violations found for refs/tags/v1.2.3."
+        self.answers("pre-receive", f"echo 'error: {rule}' >&2; exit 1")
+        for silence in self.SILENCES:
+            with self.subTest(silence):
+                code, said, asked, why = self.attempt((self.LIST_AGAIN, silence))
+                self.assertEqual((code, said, asked, self.tags()), (1, False, self.LIST_AGAIN, {}), why)
+                self.assertIn(f"remote: error: {rule}", why)
 
     def test_a_push_that_the_server_received_and_did_not_record(self):
         # source: descope/pulumi-descope#311 and coc-plugin/coc-vscode-loader#319, and the rules of a repository:

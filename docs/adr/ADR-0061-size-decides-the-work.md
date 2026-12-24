@@ -215,80 +215,101 @@ pins to that of `Cargo.lock`.
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of
    `architect-os`).
    - *GitHub lost the job.* Its machine went away or was shut down in the middle of a step, GitHub cancelled it for an
-     "internal error" of its own, or its first step that failed is one that only
-     asks for something (a checkout, an artifact, a signature, the image of an action) and wrote that no service answered.
-     Seven jobs ended so in that month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives, and the names come from the workflow files, so
-     there is no list to keep. What such a step writes tells a silence from a refusal: a version of an action that is not
-     there, or a file to send that no step made, is a failure of the change, and asking again would not cure it. The
-     words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
-     while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
-     seven jobs too. A text that nobody has seen leaves the job to a person, and so does an annotation without a text. The
-     steps of a composite action are one step for GitHub. That of `.github/actions/rattle-leg` compiles too, so
-     its failure is no loss, and its downloads say themselves that nobody answered (below). One message says both things,
-     "Docker pull failed with exit code 1": an image that is not there is asked for again as well. A step that judges the change and
-     fails first makes the failure that of the change, whatever fails after it. The first loss starts again at once; in a
-     run that was started again already it waits. In a run of a fork the names of the steps are those that its author
-     chose, and GitHub asks for no new agreement when a run starts again: there a job is lost only when GitHub says so of
-     its machine.
+     "internal error" of its own, or its first step that failed is one that only asks for something (a checkout, an
+     artifact, a signature, the image of an action) and wrote that no service answered. Seven jobs ended so in that
+     month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives, and the names
+     come from the workflow files, so there is no list to keep. What such a step writes tells a silence from a refusal:
+     a version of an action that is not there, or a file to send that no step made, is a failure of the change, and
+     asking again would not cure it. The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each
+     action refuses in words of its own, while the network, a status 5xx and an action that gives up after its last
+     attempt read the same everywhere, in the seven jobs too. A text that nobody has seen leaves the job to a person,
+     and so does an annotation without a text. The steps of a composite action are one step for GitHub. That of
+     `.github/actions/rattle-leg` compiles too, so its failure is no loss. The commands in it that ask say themselves
+     that nobody answered (below), and the jobs that use it take and leave its artifact in steps of their own. One
+     message says both things, "Docker pull failed with exit code 1": an image that is not there is asked for again as
+     well. A step that judges the change and fails first makes the failure that of the change, whatever fails after it.
+     The first loss starts again at once; in a run that was started again already it waits. In a run of a fork the names
+     of the steps are those that its author chose, and GitHub asks for no new agreement when a run starts again: there a
+     job is lost only when GitHub says so of its machine.
    - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
      Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word:
-     `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was silent
-     (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or an error
-     of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
+     `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was
+     silent (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or
+     an error of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
-     too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required check has not
-     ended. So does an error of GraphQL
-     that says that GitHub itself failed. A failure of git is a silence when git writes that no service answered it, by
-     the same words as a step, and when the server sent nothing for a minute, the limit that `scripts/ci_git.py` sets.
-     The word counts on `main` alone, since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
-     programs there, so `claude.yml` keeps the text of this one from before the session, in the runner.
+     too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
+     check has not ended. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
+     when git writes that no service answered it, by the same words as a step, and when the server sent nothing for a
+     minute, the limit that `scripts/ci_git.py` sets. The word counts on `main` alone. A job of a pull request is what
+     its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left before it goes on. A
+     session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of this one from
+     before the session, in the runner.
 
    *A step that asks a service with a command of its own* says the word too. `scripts/ci_silence.py` starts the command
    and leaves it its input, its output and its exit code. When the command failed, the program reads what it wrote of its
    errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts and tells a silence from
    a refusal, for these commands, for the steps that only ask, and for the programs of the merge.
-   - The last status that a tool wrote decides before its words: a tool that asks more than once writes how each time
-     ended. A certificate that does not hold, a host key that is not known and a file that is not the one of its digest
-     are refusals, whatever the tool says of the network beside them. A person has to see them.
+   - What ended the command decides. A tool that asks more than once writes how each time ended, so the last status
+     decides before the words, and a warning that comes before another attempt is not read.
+   - Some words are a refusal whatever the tool says of the network beside them, and a person has to see them: a
+     certificate that does not hold, a host key that is not known, a file that is not the one of its digest, a rule of
+     the repository that refuses a push, what the server said before it closed the connection, and a crate or a package
+     that came and does not build.
    - Only a command that asks is started so. A build, a test or a judgement can write any text, and its failure is that
      of the change. So a step that compiles takes its packages, its tools and its crates first, with commands that do
-     nothing else (`cargo fetch`).
+     nothing else (`cargo fetch`), and a proof the modules of Bazel (`--nobuild`). `cargo install` does both. It is
+     started so for two tools that no change names, `cargo-llvm-cov` and `cargo-fuzz`, and cargo says by itself when one
+     of them does not compile.
    - A step of a pull request writes the word as well, and nothing reads it there: the job waits for a person, or for the
      next commit.
    - The job `tag` has the key that writes tags, so it checks out nothing. `admission` gives it the program as a value.
      A push that GitHub received whole and could not record ("Internal Server Error", "fatal error in commit_refs") is a
-     silence too. The next attempt finds the tags that this one pushed.
-   - The tests play each of these steps with a silence and a refusal of each of its calls. `test_ci_no_answer_of_a_step.py`
-     also reads the workflows, the actions and the scripts for the shell, and refuses a new command that asks a service
-     without the program.
+     silence too. The next attempt finds the tags that this one pushed. After a push that failed the job asks which tags
+     are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
+     gets no answer.
+   - The tests play each of these steps with a silence and a refusal of each of its calls.
+     `test_ci_no_answer_of_a_step.py` also reads the workflows, the actions and the scripts for the shell, and refuses a
+     command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option
+     before the word that asks. A tool with another name has to be added to it. The same test names the actions that are
+     not GitHub's.
 
    Some steps ask and say nothing, so a person starts them again:
    - *Every step of `release.yml`.* It runs on a tag, where the word does not count. A job of it that GitHub lost starts
-     again, as any other. What is there already is kept or replaced: the release of the tag is found, draft or public, an
-     asset of the same name is replaced, and no second release is made. `publish_verified_release` puts the release back
-     to a draft when it stops before its end. Two things ask for a person. The downloads that check a digest or an
-     attestation judge the release, and one text can hold both answers. The registry refuses a version that it has, so a
-     second attempt fails after a publication whose answer was lost, and somebody has to read what the registry serves.
-     A run that is started by hand for a tag takes the files of that tag, which can be older than the program.
+     again, as any other. What is there already is kept or replaced: the release of the tag is found, draft or public,
+     an asset of the same name is replaced, and no second release is made. `publish_verified_release` puts the release
+     back to a draft when it stops before its end, also when GitHub made it public and that answer was lost. If it
+     cannot, it says so. Two things ask for a person. The downloads that check a digest or an attestation judge the
+     release, and one text can hold both answers. The registry refuses a version that it has, so a second attempt fails
+     after a publication whose answer was lost, and somebody has to read what the registry serves. A run that is started
+     by hand for a tag takes the files of that tag, which can be older than the program.
    - *`cargo audit`*, which writes one text when its server is down and when it is refused (measured on 24 December
      2026 with 0.22.2). `cargo deny` reads the same advisories before it, and says the word.
    - *The library that the build script of `lbug` downloads*, in the middle of a compilation. `build-cache.yml` keeps it
      with what the crates were compiled to.
-   - *`pip` after a status 5xx*: it writes what it writes for a package that is not there.
-   - *The publication of the compiler*, when GitHub made the release public and its answer was lost: the next attempt
-     finds the release and stops at it, since nobody replaces a public one.
+   - *An action of somebody else*: `github/codeql-action` and `ossf/scorecard-action`. Each scans too, so a failure
+     of its step is not known to be a silence.
+   - *`scripts/check_marketplace_pins.py`*, which judges what it reads. Its text is that of the repository Cortex, and
+     `marketplace-pins.yml` compares the two, so nothing is added to it here.
+   - *The provenance of the binary*, which the launcher checks with `gh attestation verify`: it has one message for
+     a signature that does not hold and for a service that did not answer.
+   - *An answer that was cut and had not said its length.* The tool takes it for whole, and it is then a file with
+     another digest or a text that cannot be read.
+   - *A compiler that is public with other files* than those that this run built: a public release is never changed.
 
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the
-   comments of a review looks for the last ones that it posted under the same title, and posts those that are missing. The
-   job that closes the issues of a merge leaves alone one that it closed before and that a person has opened since, and
-   says so on one that it closed before it was cut. The one that publishes the compiler removes the draft that a cut
-   attempt left: `gh release create` makes a draft, uploads to it, then publishes it. One job is apart: the session of
-   `claude.yml` may write in the repository as it sees fit, a branch, a pull request, a comment. It starts again only
-   when that session did not begin, which the steps of the job say. That it used no tool is not enough: its action writes
-   to the issue before the session does, makes a branch of its own at each attempt, and does not show the session what
-   was written after the request. Once it began, a person looks at what is there. A test derives this list from the
-   workflows (`ACTS`): each session with a permission to write.
+   comments of a review looks for the last ones that it posted under the same title, and posts those that are missing.
+   The job that closes the issues of a merge leaves alone one that it closed before and that a person has opened since,
+   and says so on one that it closed before it was cut. The one that publishes the compiler
+   (`scripts/publish_rattle_toolchain.sh`) removes the draft that a cut attempt left, and is done when the release is
+   public with its files. It makes the draft, uploads each file and publishes with one call of the API for each. `gh
+   release create` makes the same calls, and deletes the release when the answer to the last one is lost, although it is
+   public then (gh 2.89, `pkg/cmd/release/create/create.go`). One job is apart: the session of `claude.yml` may write in
+   the repository as it sees fit, a branch, a pull request, a comment. It starts again only when that session did not
+   begin, which the steps of the job say. That it used no tool is not enough: its action writes to the issue before the
+   session does, makes a branch of its own at each attempt, and does not show the session what was written after the
+   request. Once it began, a person looks at what is there. A test derives this list from the workflows (`ACTS`): each
+   session with a permission to write.
 
    A run that waits starts again once it has waited as long as it lasts already. The wait doubles, so a limit of any
    length is met without a number for it.
