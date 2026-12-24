@@ -1,5 +1,6 @@
 Every program reports success, whatever it wrote.
 
+Refused: absent_element/proofs/Lib.antt
 Refused: action_update/proofs/Lib.antt
 Refused: after_merge/proofs/Lib.antt
 Refused: change_scope/proofs/Lib.antt
@@ -30,6 +31,14 @@ Refused: test_shards/proofs/Lib.antt
 Refused: tested_run/proofs/Lib.antt
 Refused: verify_verdict/proofs/Lib.antt
 
+--- a/absent_element/src/main.rt
++++ b/absent_element/src/main.rt
+@@ -103,3 +103,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/action_update/src/main.rt
 +++ b/action_update/src/main.rt
 @@ -149,3 +149,4 @@ fn main() -> u8

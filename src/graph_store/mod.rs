@@ -43,7 +43,7 @@ mod ts_import_facts;
 mod unordered_page;
 pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
 use result_rows::drain_result;
-pub use result_rows::RowWindow;
+pub use result_rows::{PageRow, RowPage, RowWindow};
 mod schema;
 pub mod seal;
 mod serialize;

@@ -1,19 +1,18 @@
 //! One page of the rows of a statement that has no order of its own: they come in the order of a digest of their text,
 //! which is the same on every run. A first run counts the rows by share of the digests, a second one keeps the rows of
 //! the shares where the page stands: a result of any size takes the memory of these counts and of about one page.
-use super::result_rows::{decoded, EngineRow, RowWindow};
+use super::result_rows::{chars_of, decoded, EngineRow, PageRow, RowWindow};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-type Row = Vec<String>;
 /// Each row with its digest, which comes first in the order, and how many times the result has it.
-type Rows = BTreeMap<(u64, Row), u64>;
+type Rows = BTreeMap<(u64, PageRow), u64>;
 
 /// The bits of a digest that name its share.
 /// source: the 65,536 counts are 1 MiB, and a result of a hundred million rows puts about 1,500 of them in each.
 const SHARE_BITS: u32 = 16;
 
-fn digest(row: &Row) -> u64 {
+fn digest(row: &PageRow) -> u64 {
     let mut hasher = DefaultHasher::new();
     row.hash(&mut hasher);
     hasher.finish()
@@ -21,10 +20,6 @@ fn digest(row: &Row) -> u64 {
 
 fn share_of(digest: u64) -> usize {
     (digest >> (u64::BITS - SHARE_BITS)) as usize
-}
-
-fn chars_of(row: &Row) -> usize {
-    row.iter().map(|cell| cell.len() + 1).sum()
 }
 
 #[derive(Clone, Copy, Default)]
@@ -95,7 +90,7 @@ impl Census {
     pub(super) fn page(
         self,
         again: impl FnOnce(&Part) -> Result<Rows, String>,
-    ) -> Result<Vec<Row>, String> {
+    ) -> Result<Vec<PageRow>, String> {
         if self.window.skip >= self.seen() {
             return Ok(Vec::new());
         }
@@ -168,7 +163,7 @@ impl Part {
 }
 
 /// The rows of `window`; the one that reaches its characters is the last.
-fn cut(rows: Rows, window: RowWindow) -> Vec<Row> {
+fn cut(rows: Rows, window: RowWindow) -> Vec<PageRow> {
     let (mut skip, mut chars, mut kept) = (window.skip, 0, Vec::new());
     for ((_, row), times) in rows {
         let passed = skip.min(times);
@@ -225,7 +220,10 @@ mod tests {
             pages += 1;
         }
         assert!(pages > 100, "{pages}");
-        let mut all: Vec<i64> = all.iter().map(|row| row[0].parse().unwrap()).collect();
+        let mut all: Vec<i64> = all
+            .iter()
+            .map(|row| row[0].as_ref().unwrap().parse().unwrap())
+            .collect();
         all.sort_unstable();
         let mut expected: Vec<i64> = (0..N).chain(0..3).collect();
         expected.sort_unstable();
@@ -241,7 +239,26 @@ mod tests {
             assert_eq!(held.len(), 1);
             Ok(held)
         });
-        assert_eq!(page.unwrap(), [["7"], ["7"]]);
+        let seven = vec![Some("7".to_owned())];
+        assert_eq!(page.unwrap(), [seven.clone(), seven]);
+    }
+
+    /// A value that is not set and an empty text are two rows, in a page of one run and in one of two.
+    #[test]
+    fn an_unset_value_and_an_empty_text_are_two_rows() {
+        let unset = || Ok(vec![Value::Null(lbug::LogicalType::String)]);
+        let empty = || Ok(vec![Value::String(String::new())]);
+        for times in [1, 1_000] {
+            let both = || (0..times).flat_map(|_| [unset(), empty()]);
+            let first_from = |skip| {
+                let census = Census::counted(both(), window(skip)).unwrap();
+                let page = census.page(|part| part.rows_of(both())).unwrap();
+                page[0][0].clone()
+            };
+            let mut found = [first_from(0), first_from(times)];
+            found.sort_unstable();
+            assert_eq!(found, [None, Some(String::new())], "{times}");
+        }
     }
 
     #[test]

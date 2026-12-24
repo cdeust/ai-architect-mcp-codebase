@@ -18,10 +18,20 @@ pub struct RowWindow {
     pub in_order: bool,
 }
 
+/// The text of each value, None for one that is not set: an empty text is another answer.
+pub type PageRow = Vec<Option<String>>;
+
 /// The rows of one page, and how many rows the statement returned in all.
 pub struct RowPage {
-    pub result: QueryResult,
+    pub columns: Vec<String>,
+    pub rows: Vec<PageRow>,
     pub seen: u64,
+}
+
+/// The characters of a row and of what separates its cells.
+pub(super) fn chars_of(row: &PageRow) -> usize {
+    let cells = row.iter().map(|cell| cell.as_deref().unwrap_or("NULL"));
+    cells.map(|cell| cell.len() + 1).sum()
 }
 
 /// Drains all rows for internal trusted queries (resolver/clustering/indexer scans).
@@ -39,7 +49,8 @@ pub(super) fn drain_window(
     let columns = result.get_column_names();
     let (rows, seen) = collect_window(result, window)?;
     Ok(RowPage {
-        result: QueryResult { columns, rows },
+        columns,
+        rows,
         seen,
     })
 }
@@ -49,25 +60,29 @@ fn texts(row: &[Value]) -> Vec<String> {
 }
 
 fn collect_rows(rows: impl IntoIterator<Item = EngineRow>) -> Result<Vec<Vec<String>>, String> {
-    rows.into_iter().map(decoded).collect()
+    let texts = |row: EngineRow| row.map(|row| texts(&row)).map_err(|_| ROW_ERROR.to_owned());
+    rows.into_iter().map(texts).collect()
 }
 
-/// The text of a row's values.
-pub(super) fn decoded(row: EngineRow) -> Result<Vec<String>, String> {
-    row.map(|row| texts(&row)).map_err(|_| ROW_ERROR.to_owned())
+/// The row of a page.
+pub(super) fn decoded(row: EngineRow) -> Result<PageRow, String> {
+    let cell = |value: &Value| (!matches!(value, Value::Null(_))).then(|| value_to_string(value));
+    row.map(|row| row.iter().map(cell).collect())
+        .map_err(|_| ROW_ERROR.to_owned())
 }
 
 fn collect_window(
     rows: impl IntoIterator<Item = EngineRow>,
     window: RowWindow,
-) -> Result<(Vec<Vec<String>>, u64), String> {
+) -> Result<(Vec<PageRow>, u64), String> {
     let (mut kept, mut chars, mut seen) = (Vec::new(), 0, 0);
     for row in rows {
-        let row = row.map_err(|_| ROW_ERROR)?;
         if seen >= window.skip && chars <= window.max_chars {
-            let cells = texts(&row);
-            chars += cells.iter().map(|c| c.len() + 1).sum::<usize>();
+            let cells = decoded(row)?;
+            chars += chars_of(&cells);
             kept.push(cells);
+        } else if row.is_err() {
+            return Err(ROW_ERROR.to_owned());
         }
         seen += 1;
     }
@@ -150,7 +165,8 @@ mod tests {
         };
         let (kept, seen) = collect_window(rows(), window(150_000, 20)).unwrap();
         assert_eq!(seen, 200_000);
-        assert_eq!(kept, [["150000"], ["150001"], ["150002"]]);
+        let ids = ["150000", "150001", "150002"].map(|id| vec![Some(id.to_owned())]);
+        assert_eq!(kept, ids);
         let (kept, seen) = collect_window(rows(), window(u64::MAX, 20)).unwrap();
         assert_eq!((kept.len(), seen), (0, 200_000));
         let broken = (0..3).map(|i| match i {

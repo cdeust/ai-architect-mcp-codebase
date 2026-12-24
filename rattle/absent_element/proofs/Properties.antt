@@ -1,0 +1,34 @@
+-- What the decision guarantees. The build fails if an edit of `specs.absence` breaks one of these.
+
+from Rattle.absent_element.specs use absence
+from Rattle.absent_element.types use Failed, OlderGraph, Refusal
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+-- A refusal is read as "nothing there" only for a named element that came after the first release.
+pub tolerated_only_when_newer : (it : Refusal)
+    → absence it ≡ OlderGraph
+    → (it.names_element ≡ true) × (it.declared ≡ true) × (it.in_first_release ≡ false)
+      × (it.readable_without ≡ true)
+tolerated_only_when_newer it older = grind_qf
+
+pub newer_is_tolerated : (it : Refusal)
+    → it.names_element ≡ true
+    → it.declared ≡ true
+    → it.in_first_release ≡ false
+    → it.readable_without ≡ true
+    → absence it ≡ OlderGraph
+newer_is_tolerated it names declared newer readable = grind_qf
+
+-- A graph that lacks what every release gave is damaged, whatever else is known.
+pub what_every_release_gave_is_an_error : (it : Refusal)
+    → it.in_first_release ≡ true
+    → absence it ≡ Failed
+what_every_release_gave_is_an_error it first = grind_qf
+
+-- So is a name that no release gave: a statement that is wrong finds an error, not an empty answer.
+pub what_no_release_gave_is_an_error : (it : Refusal) → it.declared ≡ false → absence it ≡ Failed
+what_no_release_gave_is_an_error it unknown = grind_qf
+
+pub any_other_refusal_is_an_error : (it : Refusal) → it.names_element ≡ false → absence it ≡ Failed
+any_other_refusal_is_an_error it unnamed = grind_qf

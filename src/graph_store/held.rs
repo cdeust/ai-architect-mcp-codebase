@@ -3,6 +3,7 @@
 //! an error for the caller, who would otherwise answer "nothing calls it" where the graph was not read (ADR-0061).
 use super::ddl::NODE_TABLE_SCHEMAS;
 use super::{edge_column_types, GraphStore, REL_TABLES};
+use crate::decisions::absent_element::{Absence, Refusal};
 use lbug::Value;
 
 /// What the first release wrote, a table and its columns on each line. Every release since has all of it, so that a graph
@@ -17,22 +18,21 @@ fn first_columns(table: &str) -> Option<&'static str> {
     tables.find(|(name, _)| *name == table).map(|it| it.1)
 }
 
-fn is_newer_table(table: &str) -> bool {
-    let is_node = NODE_TABLE_SCHEMAS.iter().any(|it| it.0 == table);
-    (is_node || REL_TABLES.iter().any(|it| it.0 == table)) && first_columns(table).is_none()
+/// Whether this release gives a graph this table.
+fn declares_table(table: &str) -> bool {
+    NODE_TABLE_SCHEMAS.iter().any(|it| it.0 == table) || REL_TABLES.iter().any(|it| it.0 == table)
 }
 
 /// Whether this release gives `table` this column.
-fn is_declared(table: &str, column: &str) -> bool {
+fn declares_column(table: &str, column: &str) -> bool {
     let mut nodes = NODE_TABLE_SCHEMAS.iter().filter(|it| it.0 == table);
     let is_column = |typed: &str| typed.split_whitespace().next() == Some(column);
     nodes.any(|it| it.1.split(',').any(is_column))
         || edge_column_types(table).iter().any(|it| it.0 == column)
 }
 
-fn is_newer_column(table: &str, column: &str) -> bool {
-    let first = first_columns(table).unwrap_or_default();
-    is_declared(table, column) && !first.split(' ').any(|it| it == column)
+fn first_had_column(table: &str, column: &str) -> bool {
+    first_columns(table).is_some_and(|it| it.split(' ').any(|it| it == column))
 }
 
 /// The table that a refusal says is absent, in the engine's own words, before this crate adds the statement to them: a
@@ -66,13 +66,9 @@ fn table_of<'a>(cypher: &'a str, variable: &str) -> Option<&'a str> {
     rest.split(|c| !is_word(c)).next()
 }
 
-/// `cypher` with null in the place of this property, as Cypher reads a property that is not set. None for a column that no
-/// release gave the table, and for one that they all did.
+/// `cypher` with null in the place of this property, as Cypher reads a property that is not set. None where the property
+/// is written in no place that this finds, as in the map of a pattern: the same statement would be refused again.
 fn without_property(cypher: &str, variable: &str, property: &str) -> Option<String> {
-    let table = table_of(cypher, variable)?;
-    if !is_newer_column(table, property) {
-        return None;
-    }
     let (name, mut out, mut rest) = (format!("{variable}.{property}"), String::new(), cypher);
     while let Some((before, after)) = rest.split_once(&name) {
         out.push_str(before);
@@ -80,7 +76,43 @@ fn without_property(cypher: &str, variable: &str, property: &str) -> Option<Stri
         out.push_str(if whole { "NULL" } else { &name });
         rest = after;
     }
-    Some(out + rest)
+    let found = out + rest;
+    (found != cypher).then_some(found)
+}
+
+/// What is read in the place of a statement that the engine refused.
+enum Without {
+    /// It read a table that the graph is older than.
+    NoRows,
+    /// The statement without a column that the graph is older than.
+    Statement(String),
+}
+
+/// None where the graph was not read: `rattle/absent_element` proves which refusals those are.
+fn read_without(cypher: &str, engine: &str) -> Result<Option<Without>, String> {
+    let (refusal, without) = if let Some(table) = absent_table(engine) {
+        let refusal = Refusal {
+            names_element: true,
+            declared: declares_table(table),
+            in_first_release: first_columns(table).is_some(),
+            readable_without: true,
+        };
+        (refusal, Some(Without::NoRows))
+    } else if let Some((variable, property)) = absent_property(engine) {
+        let table = table_of(cypher, variable).unwrap_or_default();
+        let without = without_property(cypher, variable, property);
+        let refusal = Refusal {
+            names_element: true,
+            declared: declares_column(table, property),
+            in_first_release: first_had_column(table, property),
+            readable_without: without.is_some(),
+        };
+        (refusal, without.map(Without::Statement))
+    } else {
+        (Refusal::default(), None)
+    };
+    let is_older = refusal.decide()? == Absence::OlderGraph;
+    Ok(without.filter(|_| is_older))
 }
 
 impl GraphStore {
@@ -104,12 +136,10 @@ impl GraphStore {
                 Ok(found) => return Ok(found.rows),
                 Err(refused) => refused,
             };
-            if absent_table(&refused.engine).is_some_and(is_newer_table) {
-                return Ok(Vec::new());
+            match read_without(&cypher, &refused.engine)?.ok_or(refused.error)? {
+                Without::NoRows => return Ok(Vec::new()),
+                Without::Statement(without) => cypher = without.into(),
             }
-            let without = absent_property(&refused.engine)
-                .and_then(|(variable, property)| without_property(&cypher, variable, property));
-            cypher = without.ok_or(refused.error)?.into();
         }
     }
 }
@@ -185,6 +215,10 @@ mod tests {
                 "Process does not exist",
             ),
             ("MATCH (f:File) RETURN f.zz", "Cannot find property zz"),
+            (
+                "MATCH (f:File {cfg_gate: 'x'}) RETURN f.id",
+                "Cannot find property cfg_gate",
+            ),
             ("MATCH (n:Zz) RETURN n.id", "Table Zz does not exist"),
             ("MATCH (f:File RETURN f.id", "Parser exception"),
             (
@@ -213,9 +247,42 @@ mod tests {
         );
         let edge = "MATCH ()-[r:Calls_Function_Method]->() RETURN r.observed_count";
         assert!(without_property(edge, "r", "observed_count").is_some());
-        assert_eq!(without_property(edge, "r", "confidence"), None);
-        let unlabelled = "MATCH (n) RETURN n.cfg_gate";
-        assert_eq!(without_property(unlabelled, "n", "cfg_gate"), None);
+        assert_eq!(without_property(edge, "r", "zz"), None);
+    }
+
+    #[test]
+    fn a_column_is_read_as_unset_only_where_it_is_newer_than_the_graph_can_be() {
+        for (query, variable, property, is_tolerated) in [
+            ("MATCH (n:File) RETURN n.cfg_gate", "n", "cfg_gate", true),
+            (
+                "MATCH ()-[r:Calls_Function_Method]->() RETURN r.observed_count",
+                "r",
+                "observed_count",
+                true,
+            ),
+            // The first release wrote it.
+            (
+                "MATCH ()-[r:Calls_Function_Method]->() RETURN r.confidence",
+                "r",
+                "confidence",
+                false,
+            ),
+            // No release did, for this table or for any.
+            (
+                "MATCH (n:Process) RETURN n.cfg_gate",
+                "n",
+                "cfg_gate",
+                false,
+            ),
+            ("MATCH (n:File) RETURN n.zz", "n", "zz", false),
+            // Of which table is not said.
+            ("MATCH (n) RETURN n.cfg_gate", "n", "cfg_gate", false),
+        ] {
+            let engine =
+                format!("Binder exception: Cannot find property {property} for {variable}.");
+            let without = read_without(query, &engine).expect("a row of the table");
+            assert_eq!(without.is_some(), is_tolerated, "{query}");
+        }
     }
 
     /// The rule above holds for as long as no release takes away what the first one wrote.
@@ -229,7 +296,7 @@ mod tests {
                 "{table}"
             );
             for column in columns.split_whitespace() {
-                assert!(is_declared(table, column), "{table}.{column}");
+                assert!(declares_column(table, column), "{table}.{column}");
             }
         }
     }

@@ -78,6 +78,7 @@
   "src/epistemic.rs",
   "src/git_diff.rs",
   "src/git_diff/parse.rs",
+  "src/graph_store/held.rs",
   "src/history/mod.rs",
   "src/history/persist.rs",
   "src/indexer/python_import_coverage.rs",

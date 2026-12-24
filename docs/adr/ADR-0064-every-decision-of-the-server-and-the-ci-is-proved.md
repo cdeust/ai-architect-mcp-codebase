@@ -21,8 +21,8 @@ ADR-0063, whose decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are nineteen, two of
-   them for ADR-0065 and one for ADR-0063: twenty-nine in all.
+   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are twenty, two of
+   them for ADR-0065 and one for ADR-0063: thirty in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
@@ -142,6 +142,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 
 | Program, section | Facts | Answers | Taken in | Input |
 | --- | --- | --- | --- | --- |
+| `absent_element` | names_element, declared, in_first_release, readable_without | `older_graph`, `error` | `graph_store/held.rs` | the words of the engine, the tables of this release and `first_release.tsv` |
 | `paging` `entry` | is_first, fits | `placed`, `later` | `response_budget.rs` | the size of an entry |
 | `end` | some_left, engine_stopped | `more`, `last` | `response_budget.rs`, `query_handlers.rs` | the rows of the engine |
 | `source` | begins, some_kept, of_this_graph | `prepare`, `kept`, `missing`, `other_graph` | `prd_input/page.rs` | the artifact of the first page |
@@ -241,8 +242,8 @@ Putting a rule in a table asks for every combination. These had been left out, o
 
 Measured on 23 December 2026 in the container of ADR-0062, with other builds on the same four processors.
 
-**The proof.** `bazel build //...` proved the twenty-nine programs, each table is what its program prints, byte for
-byte, and the checker refused the five weakened sets at each of the 97 places that they name. The theorem of each new
+**The proof.** `bazel build //...` proved the thirty programs, each table is what its program prints, byte for
+byte, and the checker refused the five weakened sets at each of the 100 places that they name. The theorem of each new
 program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
 about 4 min of the four of a runner. A weakened set of all the programs took 3 to 5 min.
 
@@ -259,7 +260,7 @@ error.
 
 - A change of one of these rules starts in `rattle/`: specification, code, theorems, then the printed table. An edit of a
   table alone is refused by the job `proof`, and so is a table without a program.
-- The job has two and a half times the programs of ADR-0062 to prove when one of its inputs changes. It runs beside the
+- The job has three times the programs of ADR-0062 to prove when one of its inputs changes. It runs beside the
   tests, and only then: the record of the scheduled run on `main` that proved the same files spares it.
 - `scripts/decisions/` is an input of the merge. The resolver reads it from `main`, like its own programs, and never from the
   pull request.

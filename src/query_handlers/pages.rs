@@ -3,7 +3,7 @@
 use super::{declares, has_order_by_clause, inject_limit_if_absent, is_union};
 use crate::decisions::paging::{End, Rest};
 use crate::graph_cache;
-use crate::graph_store::{QueryResult, RowWindow, READ_QUERY_TIMEOUT_MS};
+use crate::graph_store::{PageRow, RowPage, RowWindow, READ_QUERY_TIMEOUT_MS};
 use crate::response_budget;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -58,7 +58,7 @@ pub(super) fn run_gated_cypher(
         before + page.seen - u64::from(row_limit_reached)
     };
     if row_limit_reached {
-        page.result.rows.truncate(QUERY_GRAPH_ROW_LIMIT);
+        page.rows.truncate(QUERY_GRAPH_ROW_LIMIT);
     }
     let meta = QueryPageMeta {
         offset,
@@ -71,7 +71,7 @@ pub(super) fn run_gated_cypher(
         row_limit_reached,
         total,
     };
-    paged_query_response(&page.result, meta)
+    paged_query_response(&page, meta)
 }
 
 /// What one page asks the engine, and the rows of its answer that come before the page.
@@ -170,14 +170,12 @@ const PAGE_ROW_CHARS: usize = response_budget::MAX_RESPONSE_CHARS / 2;
 /// row window and `total_count` counts only the rows up to it, a lower bound.
 /// A caller-declared LIMIT is the caller's own bound: nothing past it is
 /// reported as truncated.
-fn paged_query_response(qr: &QueryResult, meta: QueryPageMeta) -> Result<Value, String> {
-    let rows = qr.rows.iter();
-    let rows = rows.map(|row| Value::Array(row.iter().map(|c| json!(c)).collect()));
-    let rows: Vec<Value> = rows.collect();
+fn paged_query_response(page: &RowPage, meta: QueryPageMeta) -> Result<Value, String> {
+    let rows: Vec<Value> = page.rows.iter().map(|row| json!(row)).collect();
     // What the page has besides its rows, with the longest numbers it can have.
-    let around = envelope(qr, &meta, 0, Some(meta.total)).to_string().len();
-    // The text of a row has the characters of its array or fewer: a line feed is two there, as the brackets are, and
-    // ` | ` is as long as `","`.
+    let around = envelope(page, &meta, 0, Some(meta.total)).to_string().len();
+    // The text of a row has the characters of its array or fewer: a line feed is two there, as the brackets are,
+    // ` | ` is as long as `","`, and `NULL` as `null`.
     let room = response_budget::MAX_RESPONSE_CHARS.saturating_sub(around) / 2;
     let rows = response_budget::bound_values(rows, room)?.items;
     let next = meta.offset.saturating_add(rows.len() as u64);
@@ -186,19 +184,19 @@ fn paged_query_response(qr: &QueryResult, meta: QueryPageMeta) -> Result<Value, 
         engine_stopped: meta.row_limit_reached,
     };
     let more = rest.decide()? == End::More;
-    let mut out = envelope(qr, &meta, rows.len(), more.then_some(next));
+    let mut out = envelope(page, &meta, rows.len(), more.then_some(next));
     out["rows"] = json!(rows);
     Ok(out)
 }
 
 /// The page of the first `count` rows, without the arrays.
-fn envelope(qr: &QueryResult, meta: &QueryPageMeta, count: usize, next: Option<u64>) -> Value {
+fn envelope(page: &RowPage, meta: &QueryPageMeta, count: usize, next: Option<u64>) -> Value {
     let mut out = json!({
         "stage": 3,
         "status": "ok",
         "tool": "query_graph",
-        "columns": qr.columns,
-        "result": format_query_result(&qr.columns, &qr.rows[..count]),
+        "columns": page.columns,
+        "result": format_query_result(&page.columns, &page.rows[..count]),
         "elapsed_ms": meta.elapsed_ms,
         "total_count": meta.total,
         "returned_count": count,
@@ -219,11 +217,16 @@ fn envelope(qr: &QueryResult, meta: &QueryPageMeta, count: usize, next: Option<u
     out
 }
 
-pub(crate) fn format_query_result(columns: &[String], rows: &[Vec<String>]) -> String {
+/// The rows as text, for a reader: `rows` alone tells a value that is not set from the text `NULL`.
+fn format_query_result(columns: &[String], rows: &[PageRow]) -> String {
     let mut out = columns.join(" | ");
     for row in rows {
+        let cells: Vec<&str> = row
+            .iter()
+            .map(|it| it.as_deref().unwrap_or("NULL"))
+            .collect();
         out.push('\n');
-        out.push_str(&row.join(" | "));
+        out.push_str(&cells.join(" | "));
     }
     out
 }

@@ -5,9 +5,9 @@ use std::path::Path;
 use super::table::{Answer, Table};
 use super::verify_verdict::Findings;
 use super::{
-    change_scope, cloned, complexity, dangling_reference, dead_symbol, doc_claims, git_history,
-    god_node, graph_boundary, language_server, new_cycle, over_limit, paging, prd_claim,
-    prd_reference, security_gates, select, source_file,
+    absent_element, change_scope, cloned, complexity, dangling_reference, dead_symbol, doc_claims,
+    git_history, god_node, graph_boundary, language_server, new_cycle, over_limit, paging,
+    prd_claim, prd_reference, security_gates, select, source_file,
 };
 use crate::simplification::VerifyVerdict;
 
@@ -83,6 +83,7 @@ fn sections_of_the_verdict() -> BTreeSet<(String, String)> {
 /// What the other tools answer (ADR-0064).
 fn sections_of_the_answers() -> BTreeSet<(String, String)> {
     BTreeSet::from([
+        read_whole(absent_element::Refusal::table()),
         read_whole(graph_boundary::Symbol::table()),
         read_whole(graph_boundary::Change::table()),
         read_whole(graph_boundary::Impact::table()),
@@ -141,7 +142,12 @@ fn sections_of_the_files() -> BTreeSet<(String, String)> {
     found
 }
 
-const HAVE_ONE_SECTION: [&str; 3] = ["change_scope.tsv", "dangling_reference.tsv", "god_node.tsv"];
+const HAVE_ONE_SECTION: [&str; 4] = [
+    "absent_element.tsv",
+    "change_scope.tsv",
+    "dangling_reference.tsv",
+    "god_node.tsv",
+];
 
 #[test]
 fn every_row_of_every_table_is_read() {

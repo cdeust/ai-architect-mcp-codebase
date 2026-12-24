@@ -80,7 +80,8 @@ impl GraphStore {
         let rows = census
             .page(|part| self.run_read_only(cypher, Vec::new(), timeout_ms, |r| part.rows_of(r)))?;
         Ok(RowPage {
-            result: QueryResult { columns, rows },
+            columns,
+            rows,
             seen,
         })
     }

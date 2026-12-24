@@ -1,5 +1,6 @@
 Every program decides one case wrongly, and a level of a function never ends. The code is no longer what `specs` say.
 
+Refused: absent_element/src/main.rt
 Refused: action_update/src/main.rt
 Refused: after_merge/src/main.rt
 Refused: change_scope/src/main.rt
@@ -31,6 +32,13 @@ Refused: test_shards/src/main.rt
 Refused: tested_run/src/main.rt
 Refused: verify_verdict/src/main.rt
 
+--- a/absent_element/src/main.rt
++++ b/absent_element/src/main.rt
+@@ -38,3 +38,3 @@ pub fn absence(it: Refusal) -> Absence
+ {
+-    if it.names_element && it.declared && !it.in_first_release && it.readable_without {
++    if it.names_element && it.declared && it.readable_without {
+         Absence::OlderGraph
 --- a/action_update/src/main.rt
 +++ b/action_update/src/main.rt
 @@ -81,3 +81,3 @@ pub fn difference(it: Difference) -> Change

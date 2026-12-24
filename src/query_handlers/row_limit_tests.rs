@@ -45,6 +45,19 @@ fn an_injected_limit_that_cuts_the_result_reports_truncated() {
     assert!(page.get("next_offset").is_none());
 }
 
+/// `{}` in place of null, or an empty text for both, would answer that a value was recorded.
+#[test]
+fn a_value_that_is_not_set_is_null_and_an_empty_text_is_a_text() {
+    let (_dir, graph) = seeded_graph("row_unset", 1);
+    let one = "MATCH (n:Function) RETURN n.id, '' AS empty, n.return_type AS unset";
+    for query in [one.to_owned(), format!("{one} UNION ALL {one}")] {
+        let page = query_page(&graph, &query, 0);
+        assert_eq!(page["rows"][0], json!(["f0000", "", null]), "{page}");
+        let text = page["result"].as_str().unwrap();
+        assert!(text.contains("f0000 |  | NULL"), "{text}");
+    }
+}
+
 /// An offset past 100,000 and a result of more than 100,501 rows were both refused.
 #[test]
 fn a_result_of_a_quarter_of_a_million_rows_is_read_to_its_end() {

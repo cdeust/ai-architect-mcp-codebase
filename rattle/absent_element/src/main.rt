@@ -1,0 +1,105 @@
+//! Whether a read that the engine refused, for an element that the graph lacks, is a read of an older graph or a failure,
+//! decided for every combination of what is known of the refusal.
+//!
+//! `absence` is proved to be `specs.absence`. `proofs/Properties.antt` says what it amounts to: a refusal is tolerated
+//! exactly when the element came after the first release.
+//! `main` is proved to write `specs.table` and nothing else. `src/decisions/absent_element.tsv` is that output, and the
+//! server reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the refusal of a read is.
+#[derive(Clone, Copy)]
+pub enum Absence {
+    /// The graph is older than the element: it holds nothing of it.
+    OlderGraph,
+    /// The graph was not read, and the caller must know it.
+    Failed,
+}
+
+/// What is known of one refusal.
+#[derive(Clone, Copy)]
+pub struct Refusal {
+    /// The engine says that the graph lacks a table or a column, and which one.
+    names_element: bool,
+    /// This release gives the element to a graph.
+    declared: bool,
+    /// So did the first release, and each one since: no age explains that a graph lacks it.
+    in_first_release: bool,
+    /// The read can be made without the element.
+    readable_without: bool,
+}
+
+#[total]
+pub fn absence(it: Refusal) -> Absence
+    ensures { result ≡ specs.absence it }
+{
+    if it.names_element && it.declared && !it.in_first_release && it.readable_without {
+        Absence::OlderGraph
+    } else {
+        Absence::Failed
+    }
+}
+
+#[total]
+fn absence_name(it: Absence) -> &'static str
+    ensures { result.now ≡ specs.absence_name it }
+{
+    match it {
+        Absence::OlderGraph => "older_graph",
+        Absence::Failed => "error",
+    }
+}
+
+struct RefusalTable;
+
+impl Decision for RefusalTable {
+    ghost name = { specs.absence_section.name };
+    ghost title = { specs.absence_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.absence_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        ""
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "names_element\tdeclared\tin_first_release\treadable_without\tabsence"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        absence_name(absence(Refusal {
+            names_element: cells[0],
+            declared: cells[1],
+            in_first_release: cells[2],
+            readable_without: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<RefusalTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

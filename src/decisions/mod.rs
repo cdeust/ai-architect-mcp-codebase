@@ -11,6 +11,7 @@
 //! of any number, `rows` and `complexity::measures`, are the proved text itself:
 //! `scripts/proved_sources.py` copies it here without its contracts.
 
+pub(crate) mod absent_element;
 pub(crate) mod change_scope;
 pub(crate) mod cloned;
 pub(crate) mod complexity;

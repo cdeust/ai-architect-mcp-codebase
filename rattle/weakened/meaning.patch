@@ -1,6 +1,7 @@
 Every program decides a case wrongly, a level of a function never ends, and `specs` say the same. What the
 decisions are for no longer holds.
 
+Refused: absent_element/proofs/Properties.antt
 Refused: action_update/proofs/Properties.antt
 Refused: after_merge/proofs/Properties.antt
 Refused: change_scope/proofs/Properties.antt
@@ -36,6 +37,20 @@ Refused: test_shards/proofs/Certificate.antt
 Refused: tested_run/proofs/Properties.antt
 Refused: verify_verdict/proofs/Properties.antt
 
+--- a/absent_element/specs/Lib.antt
++++ b/absent_element/specs/Lib.antt
+@@ -16,3 +16,3 @@ abbrev pub absence : Refusal → Absence
+       (cond it.declared
+-        (cond it.in_first_release Failed (cond it.readable_without OlderGraph Failed))
++        (cond it.readable_without OlderGraph Failed)
+         Failed)
+--- a/absent_element/src/main.rt
++++ b/absent_element/src/main.rt
+@@ -38,3 +38,3 @@ pub fn absence(it: Refusal) -> Absence
+ {
+-    if it.names_element && it.declared && !it.in_first_release && it.readable_without {
++    if it.names_element && it.declared && it.readable_without {
+         Absence::OlderGraph
 --- a/action_update/specs/Lib.antt
 +++ b/action_update/specs/Lib.antt
 @@ -18,3 +18,3 @@ abbrev pub difference : Difference → Change

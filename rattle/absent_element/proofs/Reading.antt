@@ -1,0 +1,22 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.absent_element.specs use
+    absence, absence_cells, absence_name, absence_of, absence_section, table
+from Rattle.absent_element.types use Absence, Failed, OlderGraph, Refusal
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+absence_name_fits : (it : Absence) → is_in_line (absence_name it) ≡ true
+absence_name_fits OlderGraph = refl
+absence_name_fits Failed = refl
+
+absence_fits : Fits absence_section
+absence_fits = (refl, refl, refl, λ (cells : List Bool). absence_name_fits (absence (absence_of cells)))
+
+pub reads_absence : (it : Refusal)
+    → read absence_section.name (absence_cells it) table ≡ some (absence_name (absence it))
+reads_absence it = reads_back [] absence_section [] (absence_cells it) tt absence_fits refl

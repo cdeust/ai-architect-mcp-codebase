@@ -42,7 +42,8 @@ ADR-0060 (every cited reference is answered); ADR-0064 (the decisions named here
    earlier release wrote lacks the tables and the columns that came after it. Such a table holds no row and such a column
    no value, at one place for every read (`held_rows`). What release 0.0.1 already wrote is not tolerated
    (`src/graph_store/first_release.tsv`): every release has it, so a graph without it is damaged. Nor is a name that no
-   release has. A fact whose absence is an answer of its own asks for the column (`node_column_exists`).
+   release has. `rattle/absent_element` proves this rule (ADR-0064). A fact whose absence is an answer of its own asks
+   for the column (`node_column_exists`).
    A test takes a graph back to the tables and the columns of release 0.0.1 and calls every tool that reads one.
    Before, 11 of them failed there. Each answers now, but the two that compare two graphs, which ask for that one to
    be indexed again: what a later resolver finds is no change of the code. A call site without the mark that says that
