@@ -32,35 +32,20 @@ pub start_only_if : (ends : Ends) (it : Ended)
       × (cond (moment_of ends it).waits (moment_of ends it).wait_over true ≡ true)
 start_only_if ends it is = turn_starts_if (moment_of ends it) (judged_if_started ends it is).1
 
-due_is_not_left : (jobs : Listed) (it : Moment)
+not_left_if : (jobs : Listed) (it : Moment)
     → it.has_cause ≡ true
     → jobs.awaited ≡ it.awaited
     → it.awaited ≡ true
-    → jobs.ended_since ≡ it.ended_since
-    → jobs.by_number ≡ it.by_number
-    → cond it.ended_since true it.by_number ≡ true
     → or_turn (listed jobs) (turn it) ≡ Leave
     → ⊥
-due_is_not_left jobs it has for_both awaited same_end same_wake ended is = grind_qf
+not_left_if jobs it has for_both awaited is = grind_qf
 
--- A run that ended since the last sweep and has a cause starts, says until when it waits, or for what, or
--- asks for a person.
+-- A run that a sweep looks into and that has a cause starts, says until when it waits, or for what, or asks for a
+-- person.
 pub an_ended_run_is_dealt_with : (ends : Ends) (it : Ended)
     → is_cause (why it) ≡ true
     → is_awaited it.run ≡ true
-    → (moment_of ends it).ended_since ≡ true
     → does ends it ≡ Leave
     → ⊥
-an_ended_run_is_dealt_with ends it has awaited ended is =
-    due_is_not_left (listed_of ends it) (moment_of ends it) has refl awaited refl refl grind_qf is
-
--- So does a run that is read by its number, whatever the lists of GitHub had for the sweeps before: one whose end
--- started this sweep, and one that the last sweep left, by each after it until it starts or nobody waits for it.
-pub what_is_read_by_its_number_is_dealt_with : (ends : Ends) (it : Ended)
-    → is_cause (why it) ≡ true
-    → is_awaited it.run ≡ true
-    → it.by_number ≡ true
-    → does ends it ≡ Leave
-    → ⊥
-what_is_read_by_its_number_is_dealt_with ends it has awaited known is =
-    due_is_not_left (listed_of ends it) (moment_of ends it) has refl awaited refl refl grind_qf is
+an_ended_run_is_dealt_with ends it has awaited is =
+    not_left_if (listed_of ends it) (moment_of ends it) has refl awaited is

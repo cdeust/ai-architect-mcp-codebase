@@ -1,4 +1,4 @@
--- What a sweep does for a run, by when it ended and by the jobs that GitHub lists for it. The table and the theorems of
+-- What a sweep does for a run that it looks into, by the jobs that GitHub lists for it. The table and the theorems of
 -- the program name these.
 
 from Prim.Native.Nat use ℕ
@@ -16,20 +16,13 @@ is_whole it =
 
 -- What is done for the run before its jobs are judged: nothing here when they are to be.
 abbrev pub listed : Listed → Option Turn
-listed it = cond is_due (cond (is_whole it) none unknown) (some Leave) where
-  is_due : Bool
-  is_due = cond (cond it.ended_since true it.by_number) true it.wait_ended_since
+listed it = cond (is_whole it) none unknown where
   unknown : Option Turn
   unknown = cond it.awaited (cond it.time_is_over none (some Hold)) (some Leave)
 
 abbrev pub turn : Moment → Turn
 turn it =
-    cond is_due (cond it.awaited (cond it.unlisted Person (cond it.has_cause started Leave)) Leave)
-      Leave where
-  is_due : Bool
-  is_due =
-      cond (cond it.ended_since true it.by_number) true
-        (cond (cond it.waits true it.unlisted) it.wait_ended_since false)
+    cond it.awaited (cond it.unlisted Person (cond it.has_cause started Leave)) Leave where
   alone : Turn
   alone = cond it.held Hold Start
   now : Turn
@@ -60,19 +53,14 @@ stage_name none = judge
 stage_name (some it) = turn_name it
 
 abbrev pub listed_cells : Listed → List Bool
-listed_cells it =
-    [ it.ended_since, it.by_number, it.wait_ended_since, it.some_unpassed, it.some_unsettled,
-      it.awaited, it.time_is_over ]
+listed_cells it = [ it.some_unpassed, it.some_unsettled, it.awaited, it.time_is_over ]
 
 abbrev pub listed_from : (cells : List Bool) → Listed
 listed_from cells = record {
-  ended_since = get_or cells 0 false;
-  by_number = get_or cells 1 false;
-  wait_ended_since = get_or cells 2 false;
-  some_unpassed = get_or cells 3 false;
-  some_unsettled = get_or cells 4 false;
-  awaited = get_or cells 5 false;
-  time_is_over = get_or cells 6 false;
+  some_unpassed = get_or cells 0 false;
+  some_unsettled = get_or cells 1 false;
+  awaited = get_or cells 2 false;
+  time_is_over = get_or cells 3 false;
 }
 
 abbrev pub listed_answer : (cells : List Bool) → List ℕ
@@ -81,28 +69,24 @@ listed_answer cells = stage_name (listed (listed_from cells))
 abbrev pub listed_section : Section
 listed_section = record {
   name = ascii "listed\t";
-  title = ascii "ended_since\tby_number\twait_ended_since\tsome_unpassed\tsome_unsettled\tawaited\ttime_is_over\tanswer";
-  columns = 7;
+  title = ascii "some_unpassed\tsome_unsettled\tawaited\ttime_is_over\tanswer";
+  columns = 4;
   answer = listed_answer;
 }
 
 abbrev pub turn_cells : Moment → List Bool
 turn_cells it =
-    [ it.ended_since, it.by_number, it.wait_ended_since, it.has_cause, it.unlisted, it.waits,
-      it.awaited, it.wait_over, it.closed, it.held ]
+    [ it.has_cause, it.unlisted, it.waits, it.awaited, it.wait_over, it.closed, it.held ]
 
 abbrev pub turn_of : (cells : List Bool) → Moment
 turn_of cells = record {
-  ended_since = get_or cells 0 false;
-  by_number = get_or cells 1 false;
-  wait_ended_since = get_or cells 2 false;
-  has_cause = get_or cells 3 false;
-  unlisted = get_or cells 4 false;
-  waits = get_or cells 5 false;
-  awaited = get_or cells 6 false;
-  wait_over = get_or cells 7 false;
-  closed = get_or cells 8 false;
-  held = get_or cells 9 false;
+  has_cause = get_or cells 0 false;
+  unlisted = get_or cells 1 false;
+  waits = get_or cells 2 false;
+  awaited = get_or cells 3 false;
+  wait_over = get_or cells 4 false;
+  closed = get_or cells 5 false;
+  held = get_or cells 6 false;
 }
 
 abbrev pub turn_answer : (cells : List Bool) → List ℕ
@@ -111,7 +95,7 @@ turn_answer cells = turn_name (turn (turn_of cells))
 abbrev pub turn_section : Section
 turn_section = record {
   name = ascii "turn\t";
-  title = ascii "ended_since\tby_number\twait_ended_since\thas_cause\tunlisted\twaits\tawaited\twait_over\tclosed\theld\tanswer";
-  columns = 10;
+  title = ascii "has_cause\tunlisted\twaits\tawaited\twait_over\tclosed\theld\tanswer";
+  columns = 7;
   answer = turn_answer;
 }

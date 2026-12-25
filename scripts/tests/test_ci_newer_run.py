@@ -13,14 +13,16 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
+import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
-from test_ci_job_retry import LEAVES, NONE, REPO, SHA, GitHub  # noqa: E402
+from test_ci_job_retry import LEAVES, NONE, PAST, REPO, SHA, GitHub, shown  # noqa: E402
 from test_ci_job_retry import job_of, lost, of_a_pull, pull, ran, run_of  # noqa: E402
 
 PIPELINE = ".github/workflows/pipeline.yml"
 CODEQL = ".github/workflows/codeql.yml"
 NO_MACHINE = "run 5: GitHub gave a job no machine: "
 AGAIN = ["jobs/410/rerun"]
+TWO = "2026-12-20T02:00:00Z"
 
 
 def pipeline_of(number, identity, ended="success", **changed):
@@ -41,13 +43,18 @@ class Sweeps(GitHub):
     def sweep(self, now, day=20, woken_by=None):
         """What the sweep that begins at that time says, started by the end of that attempt of that run."""
         self.now = datetime.fromisoformat(f"2026-12-{day}T{now}+00:00")
-        told = list(RETRY.sweep(self, REPO, self.now, RETRY.Woken(self.own, woken_by)))
+        ended = {woken_by[0]: PAST.End(woken_by[1], self.end_of(woken_by[0]))} if woken_by else {}
+        told = list(RETRY.sweep(self, REPO, self.now, RETRY.Woken(self.own, ended)))
         lines = [line for _, line in told]
         self.ended = {done for done, _ in told}
         self.last, self.ended_as = f"2026-12-{day}T{now}Z", "success" if self.ended == {True} else "failure"
         found = (re.fullmatch(r"::(?:notice|error) title=(.+?)::(.+)", line) for line in lines)
         self.said = [{"title": note[1], "message": note[2], "path": ".github"} for note in found if note]
-        return lines
+        return [shown(line) for line in lines]
+
+    def end_of(self, identity):
+        """The time that the event of that end gives."""
+        return next((ENDED.moment(run["updated_at"]) for run in self.runs if run["id"] == identity), self.now)
 
     def change(self, identity, **changed):
         [run] = [run for run in self.runs if run["id"] == identity]
@@ -204,10 +211,10 @@ class ARunThatWaitsForAnother(unittest.TestCase):
         """The run lost a job for the second time: it waits as long as it lasted, and then for the other one."""
         github = Sweeps(pipeline_of(7, 5, "failure", run_attempt=2), pipeline_of(None, 9, None), jobs=[lost(run=5)])
         lost_again = "run 5: GitHub lost a job again: "
-        self.assertEqual(github.sweep("01:00:09"), [lost_again + "runs again after 2026-12-20T02:00:00Z", NONE])
+        self.assertEqual(github.sweep("01:00:09"), [lost_again + f"runs again after {TWO}", f"{LEAVES}5/2/after/{TWO}"])
         waits = lost_again + "waits for the end of run 9, which may be of the same pull request"
         for now in ("02:00:09", "02:10:00"):
-            self.assertEqual(github.sweep(now), [waits, f"{LEAVES}5/2"])
+            self.assertEqual(github.sweep(now), [waits, f"{LEAVES}5/2/after/{TWO}"])
         github.change(9, conclusion="success")
         self.assertEqual(github.sweep("02:20:00"), [lost_again + "attempt 3 started", NONE])
 

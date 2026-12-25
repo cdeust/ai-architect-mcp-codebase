@@ -43,9 +43,9 @@ jobs:
     if: >-
       github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure' ||
       (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt > 1)
-    # One sweep at a time: the next one reads the runs that this one leaves to it, and knows by that word that this one
-    # has ended. Each that waits has its turn: the run whose end started it can be missing for some seconds from the
-    # lists that any other sweep reads. Without `queue: max` GitHub cancels the one that waits when a newer one comes.
+    # One sweep at a time: the next one reads what this one left and dealt with, and knows by that line that this one has
+    # ended. Each that waits has its turn: the run whose end started it can be missing for some seconds from the lists
+    # that any other sweep reads. Without `queue: max` GitHub cancels the one that waits when a newer one comes.
     # The group is the job's: a run of this file that skips its job takes no place.
     # source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency
     concurrency:
@@ -57,7 +57,7 @@ jobs:
       # Read the runs and their jobs, and run a job again.
       actions: write
       # Read the annotations of a job: what GitHub says of its machine, a session of the model, and the sweeps before
-      # this one which runs they left to it.
+      # this one what they did.
       checks: read
       # Find the pull request that a run speaks of.
       pull-requests: read
@@ -75,7 +75,8 @@ jobs:
           # This sweep, which the lists of the sweeps have too.
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          # The run whose end started this one. The schedule has none.
+          # The run whose end started this one, and when it ended. The schedule has none.
           ENDED_RUN: ${{ github.event.workflow_run.id }}
           ENDED_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          ENDED_AT: ${{ github.event.workflow_run.updated_at }}
         run: python3 -I scripts/ci_start.py scripts/ci_job_retry.py

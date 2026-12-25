@@ -118,11 +118,11 @@ by the script that the table names, and a test fails when one is asked by none.
 | `run` | has_subject, of_this_repository, replaced, subject_open, may_be_replaced | `awaited`, `held`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
 | `given` | is_gone, before_its_end, too_old | `judge`, `hold`, `person`, `leave` | `ci_job_retry.py` | the run by its number, and the attempt that ended |
 | `entry` | of_another, without_end, passed, without_original, was_queued, without_word | `judge`, `unsettled` | `ci_job_retry.py` | the attempt, the end, the conclusion, the machine and the annotations of a job that GitHub lists |
-| `listed` | ended_since, by_number, wait_ended_since, some_unpassed, some_unsettled, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, and the hour that GitHub has to list them |
-| `turn` | ended_since, by_number, wait_ended_since, has_cause, unlisted, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
+| `listed` | some_unpassed, some_unsettled, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, and the hour that GitHub has to list them |
+| `turn` | has_cause, unlisted, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
-| `earlier` | is_gone, was_skipped, has_told, long_ended, too_old, was_passed_on | `read`, `pass_on`, `nothing`, `recent`, `all` | `ci_ended_runs.py` | the sweep before, by the lists and by its attempt, and the annotations of its job |
-| `unseen` | long_unlisted | `pass_on`, `all` | `ci_ended_runs.py` | a number between those of two sweeps that no list has |
+| `earlier` | was_skipped, still_waits, too_old, has_told, too_many, never_tells | `read`, `before`, `all` | `ci_past_sweeps.py` | the sweep before, by the lists and by its attempt, and the annotations of its job |
+| `look` | was_left, waits_on, was_dealt_with, ended_since | `now`, `later`, `never` | `ci_job_retry.py` | the line of the sweep that is read, and the end of a run by the lists, by its number or by the event |
 | `no_answer` `reply` | refused, blames_request, asks_later, known, for_now, forbids, gives_a_time, spent | `said`, `silent` | `ci_no_answer.py`, `ci_github.py` | the status, the message and the headers of an answer, or what a tool wrote |
 
 What is proved of them, for any number of runs, jobs, comments, threads, files, artifacts and tests:
@@ -207,13 +207,12 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   stands for this one (`others_replace_nothing`), and the last run of all has none that does. A newer run of which GitHub
   does not say for which pull request it is stands for none either. While it goes on the older one waits, so a run that
   starts stops no later one that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
-  (`what_ended_unknown_replaces_nothing`). A sweep leaves the number of each run that it holds to the next one, however
-  many there are (`what_is_held_is_left`), and when each sweep hears of the one before it, in whatever state GitHub
-  gives that one, none is lost (`what_is_held_is_never_lost`): the word of a sweep is read, or the sweep is named to the
-  next one, or the lists are read further back (`what_is_told_is_read`, `what_is_let_go_never_began`,
-  `what_is_read_from_its_hour_was_passed_on`, `what_no_list_has_is_not_let_go`). A run that is read by its
-  number, as the one whose end woke the sweep, is not left because a sweep before began after its end
-  (`what_is_read_by_its_number_is_dealt_with`). It is looked into only when GitHub gives it as it ended
+  (`what_ended_unknown_replaces_nothing`). Whichever line of a sweep before each sweep reads, a run that ended is dealt
+  with or left to the next one (`no_end_is_lost`, `what_is_left_is_dealt_with_or_left`), as long as GitHub lists it within
+  an hour. One that a sweep dealt with is not looked into again by those that read on from its line
+  (`what_was_dealt_with_is_not_looked_into_again`). A line that is there is read (`what_is_told_is_read`), and without one
+  the sweep before is (`what_was_not_told_sends_to_the_one_before`). A run that is read by its number is looked into only
+  when GitHub gives it as it ended
   (`what_is_looked_into_had_ended`): an older answer is asked for again, until GitHub runs the run again no more and a
   person is told (`an_older_answer_is_asked_again`, `an_end_that_never_comes_is_told`). The
   job for which a run starts is of the attempt that ended, and GitHub lists it as it ended
@@ -224,7 +223,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   (`what_is_to_come_is_held`) and the next sweep looks at it again (`what_is_to_come_is_looked_at_again`), but not
   without an end (`what_never_comes_is_let_go`). After it, every failed job is asked for at once only when each is listed
   as it ended (`all_failed_were_listed_as_they_ended`), and a person is told when none of those that are listed so has a
-  cause (`what_never_comes_is_told`, `what_is_late_is_told`). Nobody is told of one that nobody waits for
+  cause (`what_never_comes_is_told`). Nobody is told of one that nobody waits for
   (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled (`what_is_called_off_is_told_to_nobody`). GitHub
   still runs again whatever starts, at the moment at which it starts (`what_starts_is_not_refused`), and a person is told
   of what is too old (`what_is_too_old_is_told`). A failure

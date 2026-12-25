@@ -18,8 +18,9 @@ AGAIN = ["jobs/410/rerun"]
 STARTED = "run 41: GitHub gave a job no machine: attempt 2 started"
 TO_COME = "run 41: GitHub does not list the jobs of attempt {} as they ended yet: the next sweep looks at it again"
 NEVER = "run 41: GitHub did not list the jobs of attempt {} as they ended within 1:00:00: a person looks at it"
-# The last line of a sweep that holds the run 41.
+# The last line of a sweep that holds the run 41, and that of one after which it waits, or waited, until then.
 HELD = f"{LEAVES}41/1"
+UNTIL = "/after/2026-12-20T{}Z"
 
 
 def waiting(**changed):
@@ -95,10 +96,10 @@ class WhatIsNoListOfTheAttempt(unittest.TestCase):
         for given in EARLIER.values():
             github = Sweeps(run_of(), jobs=[silent()], pulls=[])
             until = "run 41: a job got no answer: runs again after 2026-12-20T02:00:00Z"
-            self.assertEqual(github.sweep("01:00:09"), [until, NONE])
+            self.assertEqual(github.sweep("01:00:09"), [until, HELD + UNTIL.format("02:00:00")])
             github.jobs = given
             for now in ("02:00:09", "02:59:59"):
-                self.assertEqual(github.sweep(now), [TO_COME.format(1), HELD])
+                self.assertEqual(github.sweep(now), [TO_COME.format(1), HELD + UNTIL.format("02:00:00")])
             github.jobs = [silent()]
             told = ["run 41: a job got no answer: attempt 2 started", NONE]
             self.assertEqual((github.sweep("03:10:00"), github.started), (told, AGAIN))
@@ -130,18 +131,19 @@ class WhatIsNoListOfTheAttempt(unittest.TestCase):
 
     def test_a_job_that_ended_badly_without_a_word_is_none_of_the_commit_yet(self):
         """GitHub writes on each why it ended so. Judged before that, one that it lost would be one that failed."""
-        for name, told, started in (
-            ("lost", lost(), "GitHub lost a job: attempt 2 started"),
-            ("cut", lost(conclusion="cancelled"), "GitHub lost a job: attempt 2 started"),
-            ("no answer", silent(), "a job got no answer: runs again after 2026-12-20T02:00:00Z"),
-            ("the commit", ran(410, "failure", "Run the shard", note="Process completed with exit code 1."), None),
+        waits = HELD + UNTIL.format("02:00:00")
+        for name, told, started, left in (
+            ("lost", lost(), "GitHub lost a job: attempt 2 started", NONE),
+            ("cut", lost(conclusion="cancelled"), "GitHub lost a job: attempt 2 started", NONE),
+            ("no answer", silent(), "a job got no answer: runs again after 2026-12-20T02:00:00Z", waits),
+            ("commit", ran(410, "failure", "Run it", note="Process completed with exit code 1."), None, NONE),
         ):
             with self.subTest(name):
                 github = Sweeps(run_of(), jobs=[{**told, "note": None}], pulls=[])
                 self.assertEqual(github.sweep("01:00:09"), [TO_COME.format(1), HELD])
                 github.jobs = [told]
                 lines = [f"run 41: {started}"] if started else []
-                self.assertEqual(github.sweep("01:10:00"), [*lines, NONE])
+                self.assertEqual(github.sweep("01:10:00"), [*lines, left])
 
     def test_what_is_written_on_the_original_of_a_copy_is_its_word(self):
         """A copy has nothing on it. It is of the attempt that made it, with the number of the machine."""
@@ -149,7 +151,7 @@ class WhatIsNoListOfTheAttempt(unittest.TestCase):
         github = Sweeps(again, jobs=[{**lost(420), "note": None}], pulls=[])
         github.before = [lost()]
         until = "run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z"
-        self.assertEqual(github.sweep("01:00:09"), [until, NONE])
+        self.assertEqual(github.sweep("01:00:09"), [until, f"{LEAVES}41/2{UNTIL.format('02:00:00')}"])
 
 
 class ACopyOfAJob(unittest.TestCase):
@@ -208,9 +210,9 @@ class ACopyOfAJob(unittest.TestCase):
 
 
 class HowLongItIsHeld(unittest.TestCase):
-    """GitHub has an hour, from the end of the run and once more from that of its wait."""
+    """GitHub has an hour, from the end of the run, and from the end of its wait for one that waited."""
 
-    def test_a_run_that_never_has_such_a_list_is_let_go_and_the_log_says_so(self):
+    def test_a_run_that_never_has_such_a_list_is_let_go_and_the_log_says_so_once(self):
         """However often a sweep comes, none is red, and none after that reads it."""
         for name, given in EARLIER.items():
             if name == BESIDE:
@@ -222,11 +224,8 @@ class HowLongItIsHeld(unittest.TestCase):
                     ("01:59:59", TO_COME, HELD),
                     ("02:00:00", NEVER, NONE),
                     ("02:17:00", None, NONE),
-                    ("03:59:59", None, NONE),
-                    ("04:00:00", TO_COME, HELD),
-                    ("04:59:59", TO_COME, HELD),
-                    ("05:00:00", NEVER, NONE),
-                    ("06:17:00", None, NONE),
+                    ("04:00:00", None, NONE),
+                    ("05:00:00", None, NONE),
                 ):
                     lines = [told.format(1)] if told else []
                     self.assertEqual(github.sweep(now), [*lines, left], now)
@@ -256,10 +255,11 @@ class HowLongItIsHeld(unittest.TestCase):
         """That wait has its end, and GitHub has an hour again to list them all."""
         github = Sweeps(run_of(**LONG), jobs=[silent(), waiting(id=412)], pulls=[])
         until = "run 41: a job got no answer: runs again after 2026-12-20T04:00:00Z"
+        waits = HELD + UNTIL.format("04:00:00")
         for now, told, left in (
             ("01:00:09", TO_COME.format(1), HELD),
-            ("02:00:00", until, NONE),
-            ("04:00:00", TO_COME.format(1), HELD),
+            ("02:00:00", until, waits),
+            ("04:00:00", TO_COME.format(1), waits),
             ("05:00:00", "run 41: a job got no answer: attempt 2 started", NONE),
         ):
             self.assertEqual(github.sweep(now), [told, left], now)

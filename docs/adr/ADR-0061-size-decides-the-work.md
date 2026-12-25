@@ -218,71 +218,55 @@ pins to that of `Cargo.lock`.
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
    workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
-   looked into when it ended, when its wait ends, and by each sweep while it is held: until another run ends, or until
-   GitHub gives it and its jobs as they ended.
+   looked into once for each end of it, when its wait is over, and by each sweep while it is held: until another run
+   ends, or until GitHub gives it and its jobs as they ended.
 
    *The run whose end wakes a sweep is read by its number*, since 25 December. The run 51703929510 ended at 02:08:20;
    its own endpoint gave it as ended at 02:08:21, and the list of the runs had it at 02:08:25, not yet at 02:08:23. A
-   sweep that read the list in between succeeded without it, and every later one passed it over: it had ended before the
-   last that succeeded. The event now gives the number and the attempt, and no sweep before stands for that run
-   (`by_number`, theorem `what_is_read_by_its_number_is_dealt_with`). Each sweep that waits has its turn (`queue: max`):
-   GitHub cancels it otherwise when a newer one comes, and its run would be left to the lists.
+   sweep that read the list in between succeeded without it, and every later one passed it over. The event now gives the
+   number, the attempt and the time of that end. Each sweep that waits has its turn (`queue: max`): GitHub cancels it
+   otherwise when a newer one comes, and its run would be left to the lists.
 
-   *What a sweep leaves, the next one reads by its number too*, since 25 December. Each sweep writes on its own job, in an
-   annotation, the number and the attempt of each run that it holds, or that it could not deal with, or that there is
-   none (`READS_AGAIN`). The next one reads each of these by its number, whatever the lists have. So no run that is held
-   is lost, however many runs there are and however many sweeps hold it (`what_is_held_is_left`,
-   `what_is_held_is_never_lost`). A sweep looks in the lists from when the last one began, and no further back for a run
-   that is held: a list can still give as failed a run that was started since, and GitHub refuses a second request for
-   it. GitHub lists a run by the time at which it was created, so a sweep asks for those of the 30 days before the last
-   one began. One that ended since, and that GitHub runs again no more, is named to a person (`what_is_too_old_is_told`).
+   *Each sweep tells the next one what it left and what it dealt with*, since 25 December. It does so in the last line
+   that it writes, an annotation of its own job (`READS_AGAIN`, `scripts/ci_past_sweeps.py`): when it looked, each run
+   that waits, that it holds or that it could not deal with, and each end that it or one before it dealt with. The next
+   one reads each run that was left by its number, a run that waits when its wait is over, whatever the lists have. In
+   the lists it looks at what ended since an hour before the last one looked, but for the ends that the line names. So a
+   run is found though a list lacked it for an hour after its end, and nobody is told of it twice though a list has it
+   all the time. GitHub lists a run by the time at which it was created, and lets one go on for 35 days, so a sweep asks
+   for those of 35 days more (`LASTS`). One that GitHub runs again no more is named to a person
+   (`what_is_too_old_is_told`).
 
-   The last sweep can have ended red: it dealt with every other run, and it names the one that it could not deal with.
-   So a failure of GitHub for one run makes the next sweep read that run again, and nothing else. A sweep without that
-   line stopped before its end, or its word was lost. The runner cuts a message after 4,096 characters, about 290 runs.
-   A sweep that leaves more says so and ends red without the line.
-
-   The last sweep is a run of this file on `main`, by one of its two events, that ended, and each of these facts is read
-   again on what GitHub gives. Of several it is the one that ended last: a person can start one again, which keeps the
-   time at which it was made. The log has the words of an error that this program found, such as "a run without its
-   commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a command.
-
-   *What a sweep wrote is read however late GitHub says that it has ended*, since 25 December (section `earlier`). The
-   next sweep begins some seconds after that end, and a list, or the sweep's own number, can still give it as under way.
-   But sweeps go one at a time, so one that wrote its line before another began has ended, and the line is the last
-   thing that it writes. Each that the lists give as not ended is therefore looked at. One in progress is read by the
-   number of its attempt, and its line, once there, is its word (`what_is_told_is_read`). One without its line, though
-   GitHub may give it as ended, is named in the line of this sweep, and the next one reads it then
-   (`what_can_still_be_told_is_passed_on`). Meanwhile this sweep reads the one before it, and looks in the lists since
-   then. One that waits is asked nothing, since a hundred can. Only a sweep that GitHub skipped is let go
-   (`what_is_let_go_never_began`). A sweep that a person starts again hides what its attempt before wrote, so that one
-   is read too.
-
-   A line that is not there an hour after the end of the sweep does not come. When another sweep named that one, it
-   looked at all that was left to it, but for a run that no list had yet: the lists are read again, from an hour before
-   that one was made (`what_is_read_from_its_hour_was_passed_on`). Else all that GitHub still runs again is read, once:
-   for a sweep that nobody named, for one that GitHub has no more or made 30 days ago, and when no sweep is known. That
-   is 30 days of runs, and the token of a job has a
+   *Without a whole line, that of the sweep before is read* (section `earlier`). Sweeps go one at a time, so one that
+   wrote its line has ended, and the line is read whatever GitHub says of that end (`what_is_told_is_read`). One can have
+   none: GitHub cancelled the sweep, lost its machine, or does not give what it wrote, for now or for good. The one
+   before it looked earlier, so this sweep looks further back and passes nothing over. What the sweep without a line told
+   a person is told again (`what_was_not_told_sends_to_the_one_before`). All that GitHub still runs again is looked at
+   only when no line can be there (`what_sends_to_every_run_has_a_reason`): after fifty sweeps without one, thirty days
+   back, or after five that succeeded without one, as those before this rule did. That is 30 days of runs, and the token
+   of a job has a
    [limit of requests for each hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
-   So it is done once for all the sweeps before this rule, which wrote no line.
 
-   The program does not need to know which of them wait. GitHub writes that a job which waits for its group is
-   `pending`, and the three repositories had no such run on 25 December, so nobody saw one. The states are asked in the
-   order in which a run goes through them, and one that goes on meanwhile is in a later answer. Two answers can be of
-   two ages, so one more has the last hundred runs in whatever state. A sweep that no list has shows all the same:
-   GitHub numbers the runs of a workflow one after the other, and the lists of the three repositories lacked none of the
-   numbers between two runs on 25 December. A number that is missing is named to the next sweep, until a list has it. An
-   hour after the run with the next number was made, it is as a sweep that is gone (section `unseen`). GitHub does not
-   promise the order in which the sweeps of a group go, so one that overtook another is looked at too. A sweep accounts
-   for each number before its own, and for each that the lists had for an hour when it began: each other one is read.
+   It is proved over any number of runs and of sweeps, whichever line each of them reads, that a run which ended is dealt
+   with or left to the next sweep (`no_end_is_lost`, `what_is_left_is_dealt_with_or_left`), and that a sweep which reads
+   on from the line of one that dealt with it does not look into it again
+   (`what_was_dealt_with_is_not_looked_into_again`). It asks one thing of GitHub: what it lists or writes at all, it does
+   within an hour. The longest that was seen is five seconds.
 
-   So `what_is_held_is_never_lost` rests on no delay between the end of a sweep and the next one. It asks one thing of
-   GitHub: what it lists or writes at all, it does within an hour. The longest that was seen is five seconds.
+   A person can start an old sweep again. It has the same end of the same run then, and the last line says that this one
+   was dealt with. The sweep keeps its place among the runs of the file, and the next one reads the last hundred of them.
+   So with fifty or more after it (`FAR`) it does nothing, and says again what it read. The runner cuts a message after
+   4,096 characters. The oldest of the ends that were dealt with give way first, and the next sweep looks into such a run
+   again. A sweep that leaves more than a line can name, about 280 runs, says so and ends red without the line.
 
-   Three bounds stay. A run that waits as long as it lasted is not held: it is found in the lists when its wait ends. A
-   run that itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a run for which GitHub
-   never gives an answer that this program can read makes each sweep red, until a person deletes it: nobody can tell
-   what became of it.
+   The last sweep is a run of this file on `main`, by one of its two events, and each of these facts is read again on
+   what GitHub gives. Of several it is the one that ended last. The log has the words of an error that this program found,
+   such as "a run without its commit", and only the kind of any other: its words can be GitHub's, and a line of a log can
+   be a command.
+
+   Two bounds stay. A run that ended more than 35 days after it was created, and whose end woke no sweep, is named to
+   nobody. And a run for which GitHub never gives an answer that this program can read makes each sweep red, until a
+   person deletes it: nobody can tell what became of it.
 
    *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
    an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
@@ -311,19 +295,17 @@ pins to that of `Cargo.lock`.
    Some runs never have such a list. On 25 December, of the 2,028 runs of the three repositories that a sweep looks
    into, 2,014 had each job of the attempt that ended with its end. Ten had no job: the run 30157313780 is one, whose
    first two attempts have two jobs and the third none. Four had one still in the queue, as the run 43089411736. So
-   GitHub has an hour to give the list, from the end of the run and once more from the end of its wait (`LISTED`). Six
+   GitHub has an hour to give the list, from the end of the run, or of its wait for one that waited (`LISTED`). Six
    runs that were watched as they ended had theirs within five seconds, and an hour is far more.
 
    After the hour the jobs that are listed as they ended are judged. One that has a cause starts, whatever became of the
    one that never ends (`what_starts_was_listed_as_it_ended`). It starts alone: the request for every failed job is made
    only when each job is listed as it ended (`all_failed_were_listed_as_they_ended`), for it could start one of which
-   nothing is known. When none has a cause, the log says that a person looks at the run (`what_never_comes_is_told`,
-   `what_is_late_is_told`), and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is told of a run that
-   nobody waits for (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled
-   (`what_is_called_off_is_told_to_nobody`). A run that lasted more than an hour can be named twice, once after each of
-   the two hours: no sweep knows what the one at the end of the run read, and a list that was whole then can be worse at
-   the end of the wait. One thing is not known: nobody has tried whether GitHub starts a job of a run that has another
-   one in the queue for good. If it refuses, each sweep is red and names the run, until GitHub runs it again no more.
+   nothing is known. When none has a cause, the log says that a person looks at the run (`what_never_comes_is_told`),
+   and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is told of a run that nobody waits for
+   (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled (`what_is_called_off_is_told_to_nobody`). One
+   thing is not known: nobody has tried whether GitHub starts a job of a run that has another one in the queue for good.
+   If it refuses, each sweep is red and names the run, until GitHub runs it again no more.
 
    A copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
    jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not

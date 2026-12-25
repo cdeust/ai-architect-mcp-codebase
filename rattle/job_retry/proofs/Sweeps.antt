@@ -1,18 +1,15 @@
 -- What is done for a run that is read by its number, and what a sweep leaves to the next one. The build fails if an edit
 -- of `specs` breaks one of these.
 
-from Prim.Native.Nat use ℕ
-from Rattle.job_retry.crate.proofs.Earlier use what_is_let_go_never_began, what_no_list_has_is_not_let_go
-from Rattle.job_retry.specs use earlier, given, or_turn, unseen
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.job_retry.specs use given, look, or_turn
 from Rattle.job_retry.specs.Sweeps use
-    Asks, Dealt_with, Does, Follow, Looks_at, Seen, Settles, Sweep, Sweeps, Takes, Waits, Waits_in, also,
-    last_of, leaves, nobody
+    Attempt, Dealt_with, Deed, Does, Follows, Has_room, Names, Past, Reads, Starts, Sweep, after, end_of, is_left,
+    is_settled, left, settled, unheard, untouched
 from Rattle.job_retry.types use
-    Everything, Given, Heard, Hold, Idle, Passed, Person, Recent, Turn, earlier-Earlier as Earlier,
-    earlier-Taken as Taken, earlier-Unseen as Unseen
-from Rattle.row_rules.specs use Among
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+    Given, Hold, Later, Never, Now, Person, Turn, earlier-End as End, earlier-Look as Look
+from native.Bool use leb, leb-eq-true_iff
+from std.Bool use Bool, cond, false, false≢true, true
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use none
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -41,132 +38,192 @@ pub an_end_that_never_comes_is_told : (it : Given) (later : Turn)
     → or_turn (given it) later ≡ Person
 an_end_that_never_comes_is_told it later there early old = grind_qf
 
--- ---- What a sweep leaves
-
-put_first : (number : ℕ) (first : Seen) (later : List Seen)
-    → number ≡ first.number
-    → first.holds ≡ true
-    → Among number (leaves (first ∷ later))
-put_first number first later is holds =
-    subst (λ (this : Bool). Among number (cond this (first.number ∷ leaves later) (leaves later)))
-      (sym holds) (inl is)
-
-put_later : (number : ℕ) (first : Seen) (later : List Seen)
-    → Among number (leaves later)
-    → Among number (leaves (first ∷ later))
-put_later number first later among = by_first first.holds where
-  by_first : (this : Bool) → Among number (cond this (first.number ∷ leaves later) (leaves later))
-  by_first true = inr among
-  by_first false = among
-
--- It writes the number of each run that it holds, however many there are.
-pub what_is_held_is_left : (rows : List Seen) (one : Seen)
-    → Among one rows
-    → one.holds ≡ true
-    → Among one.number (leaves rows)
-what_is_held_is_left [] one among _ = absurd among
-what_is_held_is_left (first ∷ later) one (inl is) holds =
-    put_first one.number first later (ap (λ (it : Seen). it.number) is)
-      (ap (λ (it : Seen). it.holds) (sym is) ∙ holds)
-what_is_held_is_left (first ∷ later) one (inr among) holds =
-    put_later one.number first later (what_is_held_is_left later one among holds)
-
 -- ---- After any number of sweeps
 
-nothing_waits : (number : ℕ) (rows : List Seen) (unread : Sweeps)
-    → rows ≡ []
-    → unread ≡ nobody
-    → Waits number (also rows unread nobody)
-    → ⊥
-nothing_waits number rows unread no_row nobody_else (inl left) =
-    subst (λ (it : List Seen). Among number (leaves it)) no_row left
-nothing_waits number rows unread no_row nobody_else (inr (inl below)) =
-    subst (λ (it : Sweeps). Waits number it) nobody_else below
-nothing_waits number rows unread no_row nobody_else (inr (inr beside)) = beside
+settled_or_left : (this : Deed) → (this ≡ untouched → ⊥) → (is_settled this ≡ true) ⊎ (is_left this ≡ true)
+settled_or_left settled _ = inl refl
+settled_or_left left _ = inr refl
+settled_or_left untouched touched = absurd (touched refl)
 
-settled_or_left : (number : ℕ) (next : Sweep)
-    → Looks_at number next.rows
-    → Settles number next ⊎ Waits_in number next
-settled_or_left number next (one, among, is) = by_answer one.holds refl where
-  by_answer : (this : Bool) → one.holds ≡ this → Settles number next ⊎ Waits_in number next
-  by_answer true holds =
-      inr (inl (subst (λ (it : ℕ). Among it (leaves next.rows)) is
-        (what_is_held_is_left next.rows one among holds)))
-  by_answer false holds = inl (one, among, is, holds)
+by_look : (this : Look) (deed : Deed)
+    → (this ≡ Never → ⊥)
+    → Does this deed
+    → (is_settled deed ≡ true) ⊎ (is_left deed ≡ true)
+by_look Now deed _ does = settled_or_left deed does
+by_look Later deed _ does = inr (ap is_left does)
+by_look Never deed looked _ = absurd (looked refl)
 
-by_word : (number : ℕ) (next : Sweep) (rows : List Seen) (unread : Sweeps) (word : Taken)
-    → Waits number (also rows unread nobody)
-    → (word ≡ Idle → (rows ≡ []) × (unread ≡ nobody))
-    → Does next word rows unread (Takes next unread)
-    → (Takes next unread → Waits number unread → Settles number next ⊎ Waits_in number next)
-    → Settles number next ⊎ Waits_in number next
-by_word number next rows unread Heard (inl left) _ (reads, _) _ =
-    settled_or_left number next (reads number left)
-by_word number next rows unread Heard (inr (inl below)) _ (_, for_each) rest = rest for_each below
-by_word number next rows unread Heard (inr (inr beside)) _ _ _ = absurd beside
-by_word number next rows unread Passed waits _ found _ = by_name (found number waits) where
-  by_name : Looks_at number next.rows ⊎ Waits number next.unread
-      → Settles number next ⊎ Waits_in number next
-  by_name (inl looks) = settled_or_left number next looks
-  by_name (inr named) = inr (inr (inl named))
-by_word number next rows unread Idle waits nothing _ _ =
-    let none_there = nothing refl in
-    absurd (nothing_waits number rows unread none_there.0 none_there.1 waits)
-by_word number next rows unread Recent waits _ all _ = settled_or_left number next (all number waits)
-by_word number next rows unread Everything waits _ all _ = settled_or_left number next (all number waits)
+left_is_looked_at : (it : End) → it.was_left ≡ true → look it ≡ Never → ⊥
+left_is_looked_at it was is = grind_qf
 
-by_answer : (number : ℕ) (next : Sweep) (rows : List Seen) (unread : Sweeps)
-    → Waits number (also rows unread nobody)
-    → Asks next rows unread (Takes next unread)
-    → (Takes next unread → Waits number unread → Settles number next ⊎ Waits_in number next)
-    → Settles number next ⊎ Waits_in number next
-by_answer number next rows unread waits (inl (it, is_so, does)) rest =
-    by_word number next rows unread (earlier it) waits
-      (λ is. is_so (what_is_let_go_never_began it is)) does rest
-by_answer number next rows unread waits (inr (it, does)) rest =
-    by_word number next rows unread (unseen it) waits
-      (λ is. absurd (what_no_list_has_is_not_let_go it is)) does rest
+new_is_looked_at : (it : End) → it.was_dealt_with ≡ false → it.ended_since ≡ true → look it ≡ Never → ⊥
+new_is_looked_at it undealt since is = grind_qf
 
--- A run that waits in a sweep which the next one hears of is settled by it, or waits in it.
-one_step : (number : ℕ) (next : Sweep) (before : Sweeps)
-    → Waits number before
-    → Takes next before
-    → Settles number next ⊎ Waits_in number next
-one_step number next nobody waits _ = absurd waits
-one_step number next (also rows unread later) (inl left) (asks, _) =
-    by_answer number next rows unread (inl left) asks
-      (λ for_each below. one_step number next unread below for_each)
-one_step number next (also rows unread later) (inr (inl below)) (asks, _) =
-    by_answer number next rows unread (inr (inl below)) asks
-      (λ for_each its. one_step number next unread its for_each)
-one_step number next (also rows unread later) (inr (inr beside)) (_, others) =
-    one_step number next later beside others
+-- What a sweep names as dealt with was dealt with, by it or by one before.
+named_was_dealt_with : (hour : ℕ) (next : Sweep) (already : Bool) (one : Attempt)
+    → Names hour next already one
+    → next.names one ≡ true
+    → (is_settled (next.deed one) ≡ true) ⊎ (already ≡ true)
+named_was_dealt_with hour next already one writes is =
+    by_deed (is_settled (next.deed one)) (writes.is_true is) where
+  by_deed : (done : Bool) → cond done true already ≡ true → (done ≡ true) ⊎ (already ≡ true)
+  by_deed true _ = inl refl
+  by_deed false is = inr is
 
-one_more : (number : ℕ) (next : Sweep) (later : List Sweep) (end : Sweep)
-    → Dealt_with number later ⊎ Waits_in number end
-    → Dealt_with number (next ∷ later) ⊎ Waits_in number end
-one_more number next later end (inl (sweep, among, settles)) = inl (sweep, inr among, settles)
-one_more number next later end (inr waits) = inr waits
+names_are_true : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
+    → Follows hour age next before one
+    → next.names one ≡ true
+    → Dealt_with one next before
+names_are_true hour age one next unheard starts is =
+    by_word (named_was_dealt_with hour next false one starts.writes is) where
+  by_word : (is_settled (next.deed one) ≡ true) ⊎ (false ≡ true) → is_settled (next.deed one) ≡ true
+  by_word (inl done) = done
+  by_word (inr never) = absurd (false≢true never)
+names_are_true hour age one next (after last before) (_, reads, follows) is =
+    by_word (named_was_dealt_with hour next (last.names one) one reads.writes is)
+      (names_are_true hour age one last before follows) where
+  by_word : (is_settled (next.deed one) ≡ true) ⊎ (last.names one ≡ true)
+      → (last.names one ≡ true → Dealt_with one last before)
+      → (is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before
+  by_word (inl done) _ = inl done
+  by_word (inr named) true_there = inr (true_there named)
 
-after_each : (number : ℕ) (first : Sweep) (later : List Sweep)
-    → Waits_in number first
-    → Follow first later
-    → Dealt_with number later ⊎ Waits_in number (last_of first later)
-after_each number first [] waits _ = inr waits
-after_each number first (next ∷ later) waits (takes, follow) =
-    by_end (one_step number next (also first.rows first.unread nobody) waits takes)
-      (λ still. after_each number next later still follow) where
-  by_end : Settles number next ⊎ Waits_in number next
-      → (Waits_in number next → Dealt_with number later ⊎ Waits_in number (last_of next later))
-      → Dealt_with number (next ∷ later) ⊎ Waits_in number (last_of next later)
-  by_end (inl settles) _ = inl (next, inl refl, settles)
-  by_end (inr still) rest = one_more number next later (last_of next later) (rest still)
+looked_at : (hour : ℕ) (next last : Sweep) (one : Attempt) (reads : Reads hour next last one)
+    → reads.hears ≡ true
+    → (look (end_of hour last reads.waits_on one) ≡ Never → ⊥)
+    → (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
+looked_at hour next last one reads heard new =
+    by_look (look (end_of hour last reads.waits_on one)) (next.deed one) new
+      (subst (λ (this : Bool). Does (cond this (look (end_of hour last reads.waits_on one)) Never) (next.deed one))
+        heard reads.asks)
 
--- When each sweep hears of the one before it, a run that is held is lost by none, however late GitHub says that one of
--- them has ended: some later sweep looked at it and did not hold it, or it waits for the next one.
-pub what_is_held_is_never_lost : (number : ℕ) (first : Sweep) (later : List Sweep)
-    → Among number (leaves first.rows)
-    → Follow first later
-    → Dealt_with number later ⊎ Waits_in number (last_of first later)
-what_is_held_is_never_lost number first later left follow =
-    after_each number first later (inl left) follow
+-- An end that waits in the line which a sweep reads is dealt with by it, or waits in its own line,
+pub what_is_left_is_dealt_with_or_left : (hour : ℕ) (next last : Sweep) (one : Attempt)
+    → Reads hour next last one
+    → is_left (last.deed one) ≡ true
+    → (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
+what_is_left_is_dealt_with_or_left hour next last one reads was =
+    looked_at hour next last one reads (reads.of_left was)
+      (left_is_looked_at (end_of hour last reads.waits_on one) was)
+
+-- and no end is lost, whichever sweep before is the one whose line is read: GitHub can have cancelled those after it,
+-- lost their machine, refused what they wrote or given it late. Once GitHub had its hour to list an end, each sweep
+-- finds it dealt with, deals with it, or leaves it to the next one.
+pub no_end_is_lost : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
+    → Follows hour age next before one
+    → one.listed ≤ one.came + hour
+    → one.came + hour ≤ next.looked
+    → next.looked ≤ one.came + age
+    → Dealt_with one next before ⊎ (is_left (next.deed one) ≡ true)
+no_end_is_lost hour age one next unheard starts listed later young =
+    settled_or_left (next.deed one) (starts.looks (grind) young)
+no_end_is_lost hour age one next (after last before) (in_order, reads, follows) listed later young =
+    by_time (leb last.looked (one.came + hour)) refl
+      (no_end_is_lost hour age one last before follows listed) where
+  heard : reads.hears ≡ true
+  heard = reads.of_lists grind
+  here : (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  here (inl done) = inl (inl done)
+  here (inr still) = inr still
+  by_last : Dealt_with one last before ⊎ (is_left (last.deed one) ≡ true)
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  by_last (inl done) = inl (inr done)
+  by_last (inr was) = here (what_is_left_is_dealt_with_or_left hour next last one reads was)
+  by_name : (named : Bool) → last.names one ≡ named → leb last.looked (one.came + hour) ≡ true
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  by_name true named _ = inl (inr (names_are_true hour age one last before follows named))
+  by_name false unnamed since =
+      here (looked_at hour next last one reads heard
+        (new_is_looked_at (end_of hour last reads.waits_on one) unnamed since))
+  by_time : (since : Bool) → leb last.looked (one.came + hour) ≡ since
+      → (one.came + hour ≤ last.looked
+          → last.looked ≤ one.came + age
+          → Dealt_with one last before ⊎ (is_left (last.deed one) ≡ true))
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  by_time true since _ = by_name (last.names one) refl since
+  by_time false before_that found_there = by_last (found_there grind grind)
+
+-- ---- Nothing twice
+
+-- What is known of an end that was dealt with, when the next sweep reads the line of the last one.
+abbrev Known : (hour : ℕ) → Sweep → Attempt → Type 0
+Known hour last one =
+    (is_left (last.deed one) ≡ false) × ((last.names one ≡ true) ⊎ (one.came + hour < last.looked))
+
+known_is_passed_over : (it : End)
+    → it.was_left ≡ false
+    → (it.was_dealt_with ≡ true) ⊎ (it.ended_since ≡ false)
+    → look it ≡ Never
+known_is_passed_over it unleft (inl dealt) = grind_qf
+known_is_passed_over it unleft (inr old) = grind_qf
+
+never_heard : (heard : Bool) → cond heard Never Never ≡ Never
+never_heard true = refl
+never_heard false = refl
+
+known_is_untouched : (hour : ℕ) (next last : Sweep) (one : Attempt)
+    → Reads hour next last one
+    → Known hour last one
+    → next.deed one ≡ untouched
+known_is_untouched hour next last one reads (unleft, why) =
+    subst (λ (this : Look). Does this (next.deed one))
+      (ap (λ (this : Look). cond reads.hears this Never) (known_is_passed_over (end_of hour last reads.waits_on one) unleft (by_why why))
+        ∙ never_heard reads.hears)
+      reads.asks where
+  by_why : (last.names one ≡ true) ⊎ (one.came + hour < last.looked)
+      → (last.names one ≡ true) ⊎ (leb last.looked (one.came + hour) ≡ false)
+  by_why (inl named) = inl named
+  by_why (inr old) = inr grind_qf
+
+named_or_old : (hour : ℕ) (next : Sweep) (already : Bool) (one : Attempt)
+    → Names hour next already one
+    → next.drops one ≡ false
+    → cond (is_settled (next.deed one)) true already ≡ true
+    → (next.names one ≡ true) ⊎ (one.came + hour < next.looked)
+named_or_old hour next already one writes room done = by_time (leb next.looked (one.came + hour)) refl where
+  by_time : (young : Bool) → leb next.looked (one.came + hour) ≡ young
+      → (next.names one ≡ true) ⊎ (one.came + hour < next.looked)
+  by_time true young = inl (writes.names_each young room done)
+  by_time false old = inr grind_qf
+
+settled_is_not_left : (this : Deed) → is_settled this ≡ true → is_left this ≡ false
+settled_is_not_left settled _ = refl
+settled_is_not_left left is = absurd (false≢true is)
+settled_is_not_left untouched is = absurd (false≢true is)
+
+still_known : (hour : ℕ) (next last : Sweep) (one : Attempt)
+    → last.looked ≤ next.looked
+    → Reads hour next last one
+    → next.drops one ≡ false
+    → Known hour last one
+    → Known hour next one
+still_known hour next last one in_order reads room known =
+    (ap is_left (known_is_untouched hour next last one reads known), by_last known.1) where
+  by_last : (last.names one ≡ true) ⊎ (one.came + hour < last.looked)
+      → (next.names one ≡ true) ⊎ (one.came + hour < next.looked)
+  by_last (inl named) = named_or_old hour next (last.names one) one reads.writes room grind_qf
+  by_last (inr old) = inr grind
+
+known_after : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
+    → Follows hour age next before one
+    → Has_room one next before
+    → Dealt_with one next before
+    → Known hour next one
+known_after hour age one next unheard starts room done =
+    (settled_is_not_left (next.deed one) done, named_or_old hour next false one starts.writes room grind_qf)
+known_after hour age one next (after last before) (in_order, reads, follows) (room, rest) (inl done) =
+    (settled_is_not_left (next.deed one) done, named_or_old hour next (last.names one) one reads.writes room grind_qf)
+known_after hour age one next (after last before) (in_order, reads, follows) (room, rest) (inr done) =
+    still_known hour next last one in_order reads room (known_after hour age one last before follows rest done)
+
+-- An end that a sweep dealt with is not looked into by one that goes on from its line, however often the lists give it
+-- and whoever starts a sweep again: no person is told twice, and no job is asked for twice. The line has room for about
+-- a hundred ends of one hour.
+pub what_was_dealt_with_is_not_looked_into_again : (hour age : ℕ) (one : Attempt) (next last : Sweep) (before : Past)
+    → Follows hour age next (after last before) one
+    → Has_room one last before
+    → Dealt_with one last before
+    → next.deed one ≡ untouched
+what_was_dealt_with_is_not_looked_into_again hour age one next last before (_, reads, follows) room done =
+    known_is_untouched hour next last one reads (known_after hour age one last before follows room done)

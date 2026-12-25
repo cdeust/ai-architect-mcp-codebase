@@ -230,7 +230,7 @@ pub struct ListedTable;
 impl Decision for ListedTable {
     ghost name = { specs.listed_section.name };
     ghost title = { specs.listed_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 4 };
     ghost answer = { specs.listed_answer };
 
     #[total]
@@ -240,24 +240,21 @@ impl Decision for ListedTable {
 
     #[total]
     fn title() -> &'static str {
-        "ended_since\tby_number\twait_ended_since\tsome_unpassed\tsome_unsettled\tawaited\ttime_is_over\tanswer"
+        "some_unpassed\tsome_unsettled\tawaited\ttime_is_over\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        7
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         stage_name(listed(Listed {
-            ended_since: cells[0],
-            by_number: cells[1],
-            wait_ended_since: cells[2],
-            some_unpassed: cells[3],
-            some_unsettled: cells[4],
-            awaited: cells[5],
-            time_is_over: cells[6],
+            some_unpassed: cells[0],
+            some_unsettled: cells[1],
+            awaited: cells[2],
+            time_is_over: cells[3],
         }))
     }
 }
@@ -267,7 +264,7 @@ pub struct TurnTable;
 impl Decision for TurnTable {
     ghost name = { specs.turn_section.name };
     ghost title = { specs.turn_section.title };
-    ghost columns = { 10 };
+    ghost columns = { 7 };
     ghost answer = { specs.turn_answer };
 
     #[total]
@@ -277,27 +274,24 @@ impl Decision for TurnTable {
 
     #[total]
     fn title() -> &'static str {
-        "ended_since\tby_number\twait_ended_since\thas_cause\tunlisted\twaits\tawaited\twait_over\tclosed\theld\tanswer"
+        "has_cause\tunlisted\twaits\tawaited\twait_over\tclosed\theld\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        10
+        7
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         turn_name(turn(Moment {
-            ended_since: cells[0],
-            by_number: cells[1],
-            wait_ended_since: cells[2],
-            has_cause: cells[3],
-            unlisted: cells[4],
-            waits: cells[5],
-            awaited: cells[6],
-            wait_over: cells[7],
-            closed: cells[8],
-            held: cells[9],
+            has_cause: cells[0],
+            unlisted: cells[1],
+            waits: cells[2],
+            awaited: cells[3],
+            wait_over: cells[4],
+            closed: cells[5],
+            held: cells[6],
         }))
     }
 }

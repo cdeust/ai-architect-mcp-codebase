@@ -170,18 +170,15 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/job_retry/src/earlier.rt
 +++ b/job_retry/src/earlier.rt
-@@ -55,5 +55,5 @@
-     if it.long_ended {
--        if it.was_passed_on { Taken::Recent } else { Taken::Everything }
-+        if it.was_passed_on { Taken::Recent } else { Taken::Recent }
-     } else {
--        Taken::Passed
-+        Taken::Idle
+@@ -46,3 +46,3 @@
      }
-@@ -73,3 +73,3 @@
- {
--    if it.long_unlisted { Taken::Everything } else { Taken::Passed }
-+    if it.long_unlisted { Taken::Idle } else { Taken::Passed }
+-    let ends_it = it.too_old || it.too_many || it.never_tells;
++    let ends_it = it.too_old || it.too_many || !it.has_told;
+     if ends_it { Taken::Everything } else { Taken::Before }
+@@ -80,3 +80,3 @@
+     }
+-    if !it.was_dealt_with && it.ended_since { Look::Now } else { Look::Never }
++    if it.ended_since { Look::Now } else { Look::Never }
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
@@ -210,21 +207,16 @@ Refused: verify_verdict/src/main.rt
 -    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -323,3 +320,3 @@
-     }
+@@ -314,3 +311,3 @@
+ {
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -329,3 +326,3 @@
+@@ -320,3 +317,3 @@
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
  }
-@@ -358,3 +355,3 @@
- {
--    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
-+    let due = it.ended_since || (it.waits || it.unlisted) && it.wait_ended_since;
-     if !due || !it.has_cause && !it.unlisted || !it.awaited {
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome

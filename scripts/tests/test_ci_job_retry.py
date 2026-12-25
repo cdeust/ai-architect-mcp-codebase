@@ -1,7 +1,6 @@
 """A job that got no machine or no answer runs again, against a GitHub in memory (scripts/ci_job_retry.py, ADR-0061)."""
 
 import copy
-import itertools
 import json
 import os
 import re
@@ -25,6 +24,7 @@ import ci_github  # noqa: E402
 import ci_ended_jobs as JOBS  # noqa: E402, N812
 import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
+import ci_past_sweeps as PAST  # noqa: E402, N812
 import ci_run_awaited as AWAITED  # noqa: E402, N812
 from job_logs import Played, note as written  # noqa: E402
 
@@ -49,7 +49,7 @@ DOWN = SEEN[-1]
 SWEEP = 7000001
 HERE = 7999999
 # The sweep that asks, by no end of a run.
-ALONE = RETRY.Woken((HERE, 1), None)
+ALONE = RETRY.Woken((HERE, 1), {})
 # What they write when what they ask for is not there, or may not be had, from the sources of the runner and of the
 # actions at the commits that the workflows name.
 REFUSED = (
@@ -82,6 +82,17 @@ REFUSED = (
 # The line by which a sweep leaves the runs that it holds to the next one, and that of a sweep that holds none.
 LEAVES = "::notice title=Next sweep reads again::"
 NONE = f"{LEAVES}none"
+
+
+def word(left="none", looked="00:59:59", dealt="none", day=20):
+    """What a sweep that looked then says to the next one."""
+    return f"{left}; looked at 2026-12-{day}T{looked}Z; dealt with {dealt}"
+
+
+def shown(line):
+    """A line of a sweep. Of the last one it is what the sweep left, without when it looked and what it dealt with
+    (test_ci_job_retry_before.py)."""
+    return line.partition(";")[0] if line.startswith(LEAVES) else line
 
 
 def at(time):
@@ -202,10 +213,6 @@ def played(job):
 
 
 NOT_FOUND = subprocess.CalledProcessError(1, "gh", stderr=b"gh: Not Found (HTTP 404)")
-# What the list of the runs of a workflow can be asked for.
-# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
-STATES = {"requested", "waiting", "pending", "queued", "in_progress", "completed", "success", "failure", "cancelled"}
-STATES |= {"skipped", "neutral", "stale", "timed_out", "action_required"}
 
 
 class GitHub:
@@ -223,8 +230,6 @@ class GitHub:
         # The state in which GitHub still gives a sweep that has ended, in the lists, and by its number too when it is
         # one of `behind`; the sweeps that are gone, and are in the lists alone; and those that no list has yet.
         self.late, self.behind, self.gone, self.unseen = {}, set(), set(), set()
-        # The filters of the list of the sweeps that it does not apply.
-        self.drops = ()
         # The runs that the lists do not have yet: GitHub gives each by its number before.
         self.unlisted = set()
         # Each attempt that was started again already, by its run.
@@ -304,17 +309,16 @@ class GitHub:
 
     def all_sweeps(self):
         """Each attempt of the runs of this workflow as it is: the last one, those that others made, and the one that
-        asks. GitHub numbers the runs one after the other, whoever made them."""
+        asks."""
         ours = {"event": "schedule", "head_branch": "main", "head_repository": REPO}
         now = f"{self.now:%Y-%m-%dT%H:%M:%SZ}" if self.now else "2026-12-20T00:59:59Z"
         own = {"id": self.own[0], "run_attempt": self.own[1], "conclusion": None}
         held = [*self.forged, {"created_at": now, **ours, **own}]
         if self.last:
             held.append({"id": SWEEP, "created_at": self.last, **ours, "conclusion": self.ended_as, "said": self.said})
-        places = {number: place for place, number in enumerate(sorted({run["id"] for run in held}), 1)}
         whole = {"run_attempt": 1, "said": None}
         whole = [{"updated_at": run["created_at"], "run_started_at": run["created_at"], **whole} for run in held]
-        return [{**more, "run_number": places[run["id"]], **run} for more, run in zip(whole, held)]
+        return [{**more, **run} for more, run in zip(whole, held)]
 
     def given(self, run, late):
         """How GitHub gives this run of the workflow: one that has ended can be late, and then has no end."""
@@ -323,19 +327,11 @@ class GitHub:
         return {**ended, **run, **({"status": state, "conclusion": None} if state else {})}
 
     def sweeps(self, asked):
-        """The runs of this workflow, the last one first: all of them, page after page, or as GitHub picks them by
-        branch, by event and by status: what it calls so is the state of a run, or its end. A run is there as its last
-        attempt."""
-        by, page = asked.keys() - {"per_page", "page"}, int(asked.get("page", 1))
-        assert "per_page" in asked and by in (set(), {"status", "branch", "event"}), asked
-        assert not by or asked["status"] in STATES, asked
+        """The runs of this workflow, the last one first, page after page. A run is there as its last attempt."""
+        assert asked.keys() == {"per_page", "page"}, asked
         last = {run["id"]: run for run in sorted(self.all_sweeps(), key=lambda run: run["run_attempt"])}
         found = [self.given(run, True) for run in last.values() if run["id"] not in self.unseen]
-        if "status" in by - set(self.drops):
-            found = [run for run in found if asked["status"] in (run["status"], run["conclusion"])]
-        for key, name in (("branch", "head_branch"), ("event", "event")):
-            found = [run for run in found if key not in by - set(self.drops) or run[name] == asked[key]]
-        size = int(asked["per_page"])
+        size, page = int(asked["per_page"]), int(asked["page"])
         return sorted(found, key=lambda run: run["id"], reverse=True)[size * (page - 1) : size * page]
 
     def of_a_sweep(self, kind, number, attempt, more):
@@ -347,8 +343,9 @@ class GitHub:
         [run] = found
         if kind == "check-runs":
             assert more == "/annotations?per_page=100", more
-            nothing = [{"title": "Next sweep reads again", "message": "none"}] if run["conclusion"] else []
-            return nothing if run["said"] is None else run["said"]
+            told = {"title": "Next sweep reads again", "message": word(looked=run["run_started_at"][11:19])}
+            told["message"] = told["message"].replace("2026-12-20", run["run_started_at"][:10])
+            return ([told] if run["conclusion"] else []) if run["said"] is None else run["said"]
         if more is None:
             return [self.given(run, run["id"] in self.behind)]
         assert more == "/jobs?per_page=100", more
@@ -761,14 +758,15 @@ class AJobThatGitHubLost(unittest.TestCase):
     def test_it_waits_as_long_as_the_run_lasts_when_the_run_was_started_again_already(self):
         # Created at 00:00 and ended at 01:00: it starts again at 02:00.
         run = run_of(run_attempt=2)
-        for now, last, told in (
-            ("01:00:09", "00:59:59", ["run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z"]),
-            ("01:59:59", "01:30:00", []),
-            ("02:00:00", "01:30:00", ["run 41: GitHub lost a job again: attempt 3 started"]),
-            ("02:30:00", "02:00:00", []),
+        until = "41/2/after/2026-12-20T02:00:00Z"
+        for now, left, told in (
+            ("01:00:09", "none", ["run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z"]),
+            ("01:59:59", until, []),
+            ("02:00:00", until, ["run 41: GitHub lost a job again: attempt 3 started"]),
         ):
             with self.subTest(now=now):
-                github = GitHub([run], [lost()], last=f"2026-12-20T{last}Z")
+                github = GitHub([run], [lost()])
+                github.said = [{"title": "Next sweep reads again", "message": word(left)}]
                 self.assertEqual([line for _, line in swept(github, now)], told)
                 self.assertEqual(len(github.started), len([line for line in told if "started" in line]))
 
@@ -1111,7 +1109,7 @@ class ACallOfGh(unittest.TestCase):
 
 
 class ARunAsTheApiGivesIt(unittest.TestCase):
-    RUN = run_of(id=41, run_attempt=2)
+    RUN = run_of(id=41, run_attempt=2, status="completed")
 
     @staticmethod
     def read(answer, ask):
@@ -1162,25 +1160,34 @@ class ARunAsTheApiGivesIt(unittest.TestCase):
 
 class ASweep(unittest.TestCase):
     def test_a_run_the_last_sweep_saw_is_not_read_again(self):
-        # GitHub gives its times to the second: a run that ended in that one second may be new to this sweep.
-        for last, looked in (("01:17:00", 0), ("01:00:01", 0), ("01:00:00", 1), ("00:59:59", 1)):
-            with self.subTest(last=last):
-                github = GitHub([run_of()], [job_of()], last=f"2026-12-20T{last}Z")
-                self.assertEqual(len(swept(github, "01:47:00")), looked)
+        """It ended at 01:00. A list of GitHub can lack it for an hour, so it is new to this sweep when the last one
+        looked before 02:00 and does not say that it dealt with it, or with a later attempt of it."""
+        for last, dealt, looked in (
+            ("02:17:00", "none", 0),
+            ("02:00:01", "none", 0),
+            ("02:00:00", "none", 1),
+            ("00:59:59", "none", 1),
+            ("01:30:00", "41/1/2026-12-20T01:00:00Z", 0),
+            ("01:30:00", "41/2/2026-12-20T01:20:00Z", 0),
+            ("01:30:00", "41/0/2026-12-20T00:30:00Z", 1),
+            ("01:30:00", "42/1/2026-12-20T01:00:00Z", 1),
+        ):
+            with self.subTest(last=last, dealt=dealt):
+                github = GitHub([run_of()], [job_of()])
+                github.said = [{"title": "Next sweep reads again", "message": word(looked=last, dealt=dealt)}]
+                self.assertEqual(len(swept(github, "02:47:00")), looked)
                 self.assertEqual(len([path for path in github.asked if "/jobs?" in path]), looked)
 
     def test_a_run_is_read_when_it_ended_and_when_its_wait_ends_and_never_between(self):
-        # Created at 00:00 and ended at 01:00, so a wait would end at 02:00: that second is of the sweep it ends in.
-        for last, now, looked in (
-            ("01:00:01", "01:59:59", 0),
-            ("01:00:01", "02:00:00", 1),
-            ("01:59:59", "02:00:01", 1),
-            ("02:00:00", "02:17:00", 0),
-        ):
-            with self.subTest(last=last, now=now):
-                github = GitHub([run_of()], [ran(410, "failure", "Run the shard")], last=f"2026-12-20T{last}Z")
-                self.assertEqual(swept(github, now), [])
-                self.assertEqual(len([path for path in github.asked if "/jobs?" in path]), looked)
+        """Not even by its number, and the lists have it all the time. The end of a later attempt ends the wait."""
+        until = "41/1/after/2026-12-20T02:00:00Z"
+        for now, attempt, asked in (("01:59:59", 1, 0), ("02:00:00", 1, 2), ("01:59:59", 2, 2)):
+            with self.subTest(now, attempt=attempt):
+                github = GitHub([run_of(run_attempt=attempt)], [ran(410, "failure", "Run the shard")])
+                github.said = [{"title": "Next sweep reads again", "message": word(until)}]
+                told = list(RETRY.sweep(github, REPO, at(now), ALONE))
+                self.assertEqual([shown(line) for _, line in told], [LEAVES + ("none" if asked else until)])
+                self.assertEqual(len([path for path in github.asked if re.match("actions/runs/41", path)]), asked)
 
     def test_a_run_started_again_in_the_second_two_sweeps_share_is_not_started_twice(self):
         github = Machines(run_of(), [job_of()], [ran(411)])
@@ -1189,8 +1196,8 @@ class ASweep(unittest.TestCase):
 
     def test_a_run_of_this_workflow_that_a_pull_request_made_is_no_sweep(self):
         # Its author chose when it began and what it wrote. No more is a run of this repository that did not sweep, or
-        # that has not ended. A filter that GitHub drops lets no other one in.
-        begun = {"id": SWEEP + 1, "created_at": "2026-12-20T01:30:00Z", "head_branch": "main", "head_repository": REPO}
+        # that has not ended.
+        begun = {"id": SWEEP + 1, "created_at": "2026-12-20T02:30:00Z", "head_branch": "main", "head_repository": REPO}
         begun |= {"conclusion": "success"}
         others = (
             {"event": "pull_request", "head_repository": "someone/fork"},
@@ -1202,26 +1209,26 @@ class ASweep(unittest.TestCase):
             {"event": "schedule", "conclusion": "skipped"},
             {"event": "workflow_run", "conclusion": None},
         )
-        for made, dropped in itertools.product(others, ((), ("event",), ("branch",), ("status",))):
-            with self.subTest(made=made, dropped=dropped):
+        for made in others:
+            with self.subTest(made=made):
                 github = GitHub([run_of()], [job_of()])
-                github.forged, github.drops = [{**begun, **made}], dropped
-                swept(github, "01:47:00")
+                github.forged = [{**begun, **made}]
+                swept(github, "02:47:00")
                 self.assertEqual(github.started, ["jobs/410/rerun"])
 
     def test_the_last_sweep_is_the_newest_of_its_two_events(self):
         for event in ("schedule", "workflow_run"):
             with self.subTest(event=event):
                 github = GitHub([run_of()], [job_of()], last="2026-12-19T00:00:00Z")
-                newer = {"id": SWEEP + 1, "created_at": "2026-12-20T01:30:00Z", "event": event}
+                newer = {"id": SWEEP + 1, "created_at": "2026-12-20T02:30:00Z", "event": event}
                 newer |= {"conclusion": "success"}
                 github.forged = [{**newer, "head_branch": "main", "head_repository": REPO}]
-                self.assertEqual(swept(github, "01:47:00"), [])
+                self.assertEqual(swept(github, "02:47:00"), [])
                 self.assertEqual(github.started, [])
 
     def test_the_events_of_a_sweep_are_those_of_its_file(self):
         document = yaml.safe_load((ROOT / ".github/workflows/job-retry.yml").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(document[True]), sorted(ENDED.OWN_EVENTS))
+        self.assertEqual(sorted(document[True]), sorted(PAST.OWN_EVENTS))
 
     def test_the_first_sweep_reads_the_whole_period(self):
         github = GitHub([run_of(created_at="2026-11-25T00:00:00Z")], [job_of()], last=None)
