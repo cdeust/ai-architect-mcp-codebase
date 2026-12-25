@@ -71,8 +71,8 @@ def written(notes: list[Record], lines: list[Line]) -> dict[int, dict[int, str]]
 
 
 def last_words(notes: list[Record], steps: list[Record], log: str | None) -> list[str]:
-    """The messages that the first step that failed wrote at its last attempt, in their order. `steps` are those of the
-    job that ran, each with its conclusion and its two times, and `log` is that of the job, None when it is gone."""
+    """The messages that the first step that failed wrote at its last attempt. `steps` are those of the job that ran,
+    each with its conclusion and its two times, and `log` is that of the job, None when it is gone."""
     lines = lines_of(log or "")
     fails = next((number for number, step in enumerate(steps) if step["conclusion"] == "failure"), None)
 
@@ -94,4 +94,4 @@ def last_words(notes: list[Record], steps: list[Record], log: str | None) -> lis
     # after it, whose own lines GitHub did not keep or are not where their number says.
     begun = (number for number in range(first, len(lines)) if AGAIN.search(lines[number].text))
     asked_again = max((number for number in begun if fails in ran(first, number)), default=first)
-    return [said[number] for number in sorted(said) if number > asked_again]
+    return [message for number, message in said.items() if number > asked_again]
