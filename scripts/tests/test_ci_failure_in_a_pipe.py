@@ -11,18 +11,21 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shell_read import marks_of  # noqa: E402
+
 GITHUB = ROOT / ".github"
 BASH = shutil.which("bash")
 # What GitHub starts, by the shell that the step has.
 STARTS = {None: [BASH, "-e"], "bash": [BASH, "--noprofile", "--norc", "-eo", "pipefail"]}
-# What a text quotes, and what follows a mark of comment, is no pipe. `||` is none either.
-QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"|(?m:(?<!\S)#.*$)")
+# `||` is no pipe.
 PIPE = re.compile(r"(?<!\|)\|(?!\|)")
 
 
@@ -51,7 +54,7 @@ def steps():
 
 def hides(step, shell):
     """Whether a program of a pipe can fail unseen. A step that runs after a failure alone hides none: its job is red."""
-    piped = PIPE.search(QUOTED.sub("", step["run"]))
+    piped = PIPE.search(marks_of(step["run"]))
     sets = re.search(r"^\s*set -\w*o pipefail", step["run"], re.M)
     return bool(piped and shell != "bash" and not sets and "failure()" not in str(step.get("if")))
 
@@ -71,6 +74,13 @@ class PipeTests(unittest.TestCase):
             ("set -euo pipefail\nmake | tail -5", None, False),
             ("make || true", None, False),
             ("grep 'a|b' \"c|d\" file # e | f", None, False),
+            # A command between quotes is one, and what is quoted inside it is none.
+            ('last="$(make | tail -1)"', None, True),
+            ('echo "made: $(make \"a b\" | tail -1) of $n"', None, True),
+            ('last="$(grep \'a|b\' "c|d" file)"', None, False),
+            ('last="$(make | tail -1)"', "bash", False),
+            ("echo it\\'s | tail -1", None, True),
+            ('echo "it\'s" | tail -1', None, True),
         ):
             with self.subTest(run, shell=shell):
                 self.assertEqual(hides({"run": run}, shell), hidden)

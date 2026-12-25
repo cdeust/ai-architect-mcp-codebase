@@ -326,6 +326,9 @@ pins to that of `Cargo.lock`.
      command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option
      before the word that asks. A tool with another name has to be added to it. The same test names the actions that are
      not GitHub's.
+   - The word counts whichever step of the job wrote it, so a step that went on after a silence would start the job again
+     for what a later one judged. None does: that test refuses a command of this kind before `||`, `&&` or `&`, or as a
+     condition, and `continue-on-error` on any step or job.
 
    Some steps ask, and a person starts them again:
    - *Every step of `release.yml`.* It runs on a tag, where the word does not count. The script that verifies the draft

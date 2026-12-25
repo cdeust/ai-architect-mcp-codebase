@@ -315,7 +315,8 @@ class Notes:
         return no_service("\n".join(words))
 
     def says(self, *words: tuple[str, str]) -> bool:
-        """True when the job wrote one of these words, under its title."""
+        """True when the job wrote one of these words, under its title, in any of its steps: each that writes one fails
+        (test_ci_no_answer_of_a_step.py)."""
         return any((note.get("title"), note.get("message")) in words for note in self.all())
 
 

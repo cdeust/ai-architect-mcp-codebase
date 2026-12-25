@@ -20,6 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(Path(__file__).resolve().parent)]
 import check_index_cost  # noqa: E402
+from shell_read import marks_of  # noqa: E402
 from silence_played import ASK, BASH, COMMIT, PIPELINES, SAID, Plays, failing, shell, step_of  # noqa: E402
 from test_ci_stages import ASKS, E2E, FETCH, LOOK  # noqa: E402
 
@@ -281,8 +282,20 @@ class EveryStepThatAsks(unittest.TestCase):
     ONE = re.compile(r"""(?:'[^']*'|"[^"]*"|[^'"&|;])+""")
     STARTED = re.compile(r'ci_start\.py"? \S+ci_silence\.py|"\$\{(?:asks|ASKS)\[@\]\}"')
 
-    def test_each_is_started_by_the_program_that_judges_it(self):
-        found, texts = {}, {}
+    # What starts the program: its files, a function of scripts/lib that does, or an array that holds one of these.
+    FILES = re.compile(r"ci_start\.py[^\n]*?ci_silence\.py|\bpinned_(?:fetch|corpora)\b(?!\()")
+    HOLDS = re.compile(r"^\s*(?:readonly |local )*(\w+)=\(")
+    # Where the shell goes on whatever became of the command: before `||` or `&`, before `&&` unless the list is alone
+    # in a shell of its own, as a condition, and as a value that is declared in the same command.
+    # source: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html, `set -e`
+    GOES_ON = re.compile(r"\|\||(?<![&>])&(?![&>\d])")
+    ASKED_FOR_ITS_CODE = re.compile(r"(?:^|[;(&|]|\b(?:then|do|else)\b)\s*(?:if|elif|while|until|!)\s[^;]*$")
+    DECLARED = re.compile(r"\b(?:local|export|readonly|declare)\s[^;]*\$\([^)]*$")
+
+    @staticmethod
+    def texts():
+        """What each workflow, action and script for the shell runs, by its file."""
+        texts = {}
         for path in [*WORKFLOWS.glob("*.yml"), *ROOT.glob(".github/actions/*/action.yml")]:
             held = yaml.safe_load(path.read_text())
             parts = held["jobs"].values() if "jobs" in held else [held["runs"]]
@@ -290,6 +303,85 @@ class EveryStepThatAsks(unittest.TestCase):
             texts[path.relative_to(ROOT / ".github").as_posix()] = text
         for path in [path for folder in ("scripts", "scripts/lib", "bin") for path in ROOT.glob(f"{folder}/*.sh")]:
             texts[path.relative_to(ROOT).as_posix()] = path.read_text()
+        return texts
+
+    def unheeded(self, text):
+        """The commands that start the program and whose failure is not that of the script."""
+        starts, found = [self.FILES.pattern], []
+        for line in marks_of(text).splitlines():
+            start = re.search("|".join(starts), line)
+            if start is None:
+                continue
+            if array := self.HOLDS.match(line):
+                starts.append(rf'"\$\{{{array[1]}\[@\]\}}"')
+                continue
+            before, after = line[: start.start()], line[start.end() :]
+            alone = re.fullmatch(r"\s*\(.*\)", line)
+            if (
+                self.GOES_ON.search(after)
+                or ("&&" in after and not alone)
+                or self.ASKED_FOR_ITS_CODE.search(before)
+                or self.DECLARED.search(before)
+            ):
+                found.append(line.strip())
+        return found
+
+    def test_the_step_fails_when_nobody_answered(self):
+        """job-retry.yml counts the word whichever step of a job that failed wrote it. From one that went on, it would
+        start the job again for what another step judged."""
+        reached = set()
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertEqual(self.unheeded(text), [])
+                if self.FILES.search(marks_of(text)):
+                    reached.add(name)
+                    if name.startswith("scripts/") and not name.startswith("scripts/lib/"):
+                        self.assertRegex(text, r"(?m)^set -euo pipefail$")
+                    self.assertNotRegex(text, r"set \+\w*e")
+        self.assertGreater(len(reached), 20)
+        for path in [*WORKFLOWS.glob("*.yml"), *ROOT.glob(".github/actions/*/action.yml")]:
+            held = yaml.safe_load(path.read_text())
+            for part in held["jobs"].values() if "jobs" in held else [held["runs"]]:
+                for one in (part, *part.get("steps", ())):
+                    self.assertNotIn("continue-on-error", one, path.name)
+
+    def test_a_step_that_goes_on_is_known_however_it_is_written(self):
+        asks = "python3 -I scripts/ci_start.py scripts/ci_silence.py"
+        held = 'asks=(python3 "$h/ci_start.py" "$h/ci_silence.py")\n'
+        for text in (
+            f"{asks} curl a || true",
+            f"# It's one.\n{asks} curl a || true",
+            f"{asks} \\\n  curl a \\\n  || echo none",
+            f"{asks} curl a && {asks} curl b",
+            f"{asks} curl a &",
+            f"if {asks} curl a; then echo b; fi",
+            f"until {asks} curl a; do sleep 1; done",
+            f"true; ! {asks} curl a",
+            'pinned_fetch "$url" "$sha" file || exit 0',
+            f'local a="$({asks} curl a)"',
+            f'{held}"${{asks[@]}}" curl a || true',
+            f'{held}apt=("${{asks[@]}}" sudo apt-get)\n"${{apt[@]}}" update || true',
+            f'{held}export A="$("${{asks[@]}}" gh api a)"',
+        ):
+            with self.subTest(text):
+                self.assertEqual(len(self.unheeded(text)), 1)
+        for text in (
+            f"{asks} curl a",
+            f"{asks} curl a > file 2>&1",
+            f"[ -e a ] || {asks} curl a",
+            f"({asks} curl a && {asks} curl b)",
+            f"{asks} sh -c 'a || b && c &'",
+            f'{asks} gh api "a || b"',
+            f"# It's one.\n{asks} curl a # || it's none",
+            f'a="$({asks} gh api a | sort)"',
+            f"if [ -e a ]; then {asks} curl a; fi",
+            f"# {asks} curl a || true",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.unheeded(text), [])
+
+    def test_each_is_started_by_the_program_that_judges_it(self):
+        found, texts = {}, self.texts()
         for name, text in texts.items():
             lines = [line.strip() for line in re.sub(r"\\\n\s*", "", text).splitlines()]
             asking = [line for line in lines if self.COMMANDS.search(line) and not line.startswith(("#", "echo "))]
