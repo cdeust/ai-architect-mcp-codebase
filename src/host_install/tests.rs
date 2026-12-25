@@ -1,4 +1,3 @@
-use super::claude_hook::HOOK_MATCHER;
 use super::*;
 use serde_json::{json, Value};
 

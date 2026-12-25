@@ -26,7 +26,7 @@ mod claude_hook;
 mod codex_toml;
 mod json_config;
 
-pub use claude_hook::{merge_hook_install, merge_hook_uninstall};
+pub use claude_hook::{merge_hook_install, merge_hook_uninstall, HOOK_MATCHER};
 use codex_toml::{merge_install_toml, merge_uninstall_toml};
 use json_config::{merge_install_json, merge_uninstall_json};
 

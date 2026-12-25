@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 /// The matcher our hook registers under `hooks.PreToolUse` in Claude Code's
 /// settings.json.
-pub(super) const HOOK_MATCHER: &str = "Grep|Glob";
+pub const HOOK_MATCHER: &str = "Grep|Glob";
 
 /// True when `command` is one of ours (ends with the `hook-augment` subcommand).
 fn is_our_hook_command(command: &str) -> bool {
