@@ -315,19 +315,23 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/job_retry/specs/Earlier.antt
 +++ b/job_retry/specs/Earlier.antt
-@@ -17,3 +17,3 @@
+@@ -17,6 +17,6 @@
    untold : Taken
 -  untold = cond (cond it.too_old true (cond it.too_many true it.never_tells)) Everything Before
 +  untold = cond (cond it.too_old true (cond it.too_many true true)) Everything Before
  
-@@ -22,3 +22,3 @@
+ abbrev pub duty : Behind → Duty
+-duty it = cond it.has_line (cond it.many_since Yields Works) Works
++duty it = cond it.many_since Yields Works
+ 
+@@ -25,3 +25,3 @@
      cond it.was_left (cond it.waits_on Later Now)
 -      (cond it.was_dealt_with Never (cond it.ended_since Now Never))
 +      (cond it.ended_since Now Never)
  
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -65,8 +65,5 @@
+@@ -66,8 +66,5 @@
  cause it =
 -    cond (cond it.ended_cancelled it.some_halted false) NoCause
 -      (cond it.some_queued Machine
@@ -339,7 +343,7 @@ Refused: verify_verdict/proofs/Properties.antt
 +      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
-@@ -222,3 +219,3 @@
+@@ -223,3 +220,3 @@
  again_at it =
 -    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
 +    cond (is_waiting (why it)) (wait_end it) it.now
@@ -384,7 +388,12 @@ Refused: verify_verdict/proofs/Properties.antt
 -    let ends_it = it.too_old || it.too_many || it.never_tells;
 +    let ends_it = it.too_old || it.too_many || !it.has_told;
      if ends_it { Taken::Everything } else { Taken::Before }
-@@ -80,3 +80,3 @@
+@@ -72,3 +72,3 @@
+ {
+-    if it.has_line && it.many_since { Duty::Yields } else { Duty::Works }
++    if it.many_since { Duty::Yields } else { Duty::Works }
+ }
+@@ -105,3 +105,3 @@
      }
 -    if !it.was_dealt_with && it.ended_since { Look::Now } else { Look::Never }
 +    if it.ended_since { Look::Now } else { Look::Never }

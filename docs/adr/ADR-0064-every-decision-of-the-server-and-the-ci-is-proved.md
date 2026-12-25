@@ -124,6 +124,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `earlier` | was_skipped, still_waits, too_old, has_told, too_many, never_tells | `read`, `before`, `all` | `ci_past_sweeps.py` | the sweep before, by the lists and by its attempt, and the annotations of its job |
 | `look` | was_left, waits_on, was_dealt_with, ended_since | `now`, `later`, `never` | `ci_job_retry.py` | the line of the sweep that is read, and the end of a run by the lists, by its number or by the event |
 | `refused` | was_refused, too_long | `fail`, `hold`, `person` | `ci_job_retry.py` | the line of the sweep that is read, and whether GitHub gave an answer about the run |
+| `duty` | has_line, many_since | `works`, `yields` | `ci_job_retry.py` | the line of the sweep that is read, and the runs of the file since |
 | `no_answer` `reply` | refused, blames_request, asks_later, known, for_now, forbids, gives_a_time, spent | `said`, `silent` | `ci_no_answer.py`, `ci_github.py` | the status, the message and the headers of an answer, or what a tool wrote |
 
 What is proved of them, for any number of runs, jobs, comments, threads, files, artifacts and tests:
@@ -213,8 +214,10 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   an hour and the first of these sweeps, which found no line, looked within thirty days of that end. One that a sweep
   dealt with is not looked into again by those that read on from its line
   (`what_was_dealt_with_is_not_looked_into_again`). A line that is there is read (`what_is_told_is_read`), and without one
-  the sweep before is (`what_was_not_told_sends_to_the_one_before`). A run that is read by its number is looked into only
-  when GitHub gives it as it ended
+  the sweep before is (`what_was_not_told_sends_to_the_one_before`). A sweep with many runs of its file after it does
+  nothing, for the next one may not read its line, and only when the line of another says what is left
+  (`one_with_many_after_it_yields`, `what_yields_has_a_line_and_many_after_it`).
+  A run that is read by its number is looked into only when GitHub gives it as it ended
   (`what_is_looked_into_had_ended`): an older answer is asked for again, until GitHub runs the run again no more and a
   person is told (`an_older_answer_is_asked_again`, `an_end_that_never_comes_is_told`). One about which GitHub never
   gives an answer is told to a person too (`what_is_refused_for_good_is_told`), and after the first sweep one more at most is

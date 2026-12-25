@@ -4,8 +4,8 @@
 //! what it came to, `cause` why the run starts again, `newer` whether another run stands for it, or may, `run`
 //! whether anyone waits for it, `given` whether GitHub gives it as it ended, `entry` whether it lists a job so,
 //! `listed` whether its jobs can be judged, `turn` when it starts, `request` what is asked of GitHub, `earlier` which
-//! sweep before this one is read, `look` whether this one looks into a run, and `refused` what it does for one about
-//! which GitHub gives no answer.
+//! sweep before this one is read, `look` whether this one looks into a run, `refused` what it does for one about which
+//! GitHub gives no answer, and `duty` whether it does anything.
 //! Every decision is proved to be what `specs` says.
 //! `proofs/Properties.antt` says what they amount to for a run of any number of jobs: only a job that no machine
 //! ran to its end, or that got no answer from what it asked, starts anything, a failure of the code never does, and
@@ -29,7 +29,7 @@ mod refused;
 mod tables;
 
 use awaited::{NewerTable, RunTable};
-use earlier::{EarlierTable, LookTable};
+use earlier::{DutyTable, EarlierTable, LookTable};
 use refused::RefusedTable;
 use tables::{
     CauseTable, EntryTable, FaultTable, GivenTable, JobTable, ListedTable, RequestTable, TurnTable,
@@ -397,6 +397,7 @@ fn table() -> Vec<u8>
     push_table::<EarlierTable>(&mut text);
     push_table::<LookTable>(&mut text);
     push_table::<RefusedTable>(&mut text);
+    push_table::<DutyTable>(&mut text);
     text
 }
 

@@ -2000,3 +2000,8 @@ refused	0	0	fail
 refused	0	1	person
 refused	1	0	hold
 refused	1	1	person
+duty	has_line	many_since	answer
+duty	0	0	works
+duty	0	1	works
+duty	1	0	works
+duty	1	1	yields

@@ -1,4 +1,4 @@
-//! Which sweep before this one says what is left to do, and which runs this one looks into then.
+//! Which sweep before this one says what is left to do, whether this one does it, and which runs it looks into then.
 
 use decision_table::Decision;
 
@@ -48,6 +48,31 @@ pub fn earlier(it: Earlier) -> Taken
     if ends_it { Taken::Everything } else { Taken::Before }
 }
 
+/// Whether this sweep does its work.
+#[derive(Clone, Copy)]
+pub enum Duty {
+    Works,
+    /// It says again what it read, and leaves everything to the next sweep.
+    Yields,
+}
+
+/// The runs of this program beside this one. A person can start an old sweep again: it keeps its place among them, and
+/// the next one reads those that were made last, so it can pass over what this one says.
+#[derive(Clone, Copy)]
+pub struct Behind {
+    /// It read the line of a sweep before it, and the next one can read that line too.
+    has_line: bool,
+    /// So many were made after it that the next one may not read its own.
+    many_since: bool,
+}
+
+#[total]
+pub fn duty(it: Behind) -> Duty
+    ensures { result ≡ specs.duty it }
+{
+    if it.has_line && it.many_since { Duty::Yields } else { Duty::Works }
+}
+
 /// Whether this sweep looks into a run that ended badly.
 #[derive(Clone, Copy)]
 pub enum Look {
@@ -89,6 +114,16 @@ fn taken_name(it: Taken) -> &'static str
         Taken::Heard => "read",
         Taken::Before => "before",
         Taken::Everything => "all",
+    }
+}
+
+#[total]
+fn duty_name(it: Duty) -> &'static str
+    ensures { result.now ≡ specs.duty_name it }
+{
+    match it {
+        Duty::Works => "works",
+        Duty::Yields => "yields",
     }
 }
 
@@ -169,6 +204,38 @@ impl Decision for LookTable {
             waits_on: cells[1],
             was_dealt_with: cells[2],
             ended_since: cells[3],
+        }))
+    }
+}
+
+pub struct DutyTable;
+
+impl Decision for DutyTable {
+    ghost name = { specs.duty_section.name };
+    ghost title = { specs.duty_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.duty_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "duty\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_line\tmany_since\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        duty_name(duty(Behind {
+            has_line: cells[0],
+            many_since: cells[1],
         }))
     }
 }

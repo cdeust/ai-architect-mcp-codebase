@@ -17,8 +17,9 @@ pub from Rattle.job_retry.specs.Awaited use
     interest_name, is_awaited, is_held, may_stand_in, newer, newer_answer, newer_cells, newer_of,
     newer_section, place_name, run, run_answer, run_cells, run_of, run_section, stands_in
 pub from Rattle.job_retry.specs.Earlier use
-    earlier, earlier_answer, earlier_cells, earlier_from, earlier_section, look, look_answer,
-    look_cells, look_from, look_name, look_section, taken_name
+    duty, duty_answer, duty_cells, duty_from, duty_name, duty_section, earlier, earlier_answer,
+    earlier_cells, earlier_from, earlier_section, look, look_answer, look_cells, look_from,
+    look_name, look_section, taken_name
 pub from Rattle.job_retry.specs.Refused use
     deal_name, refused, refused_answer, refused_cells, refused_from, refused_section
 pub from Rattle.job_retry.specs.Turns use
@@ -408,4 +409,4 @@ table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
         given_section, entry_section, listed_section, turn_section, request_section, earlier_section,
-        look_section, refused_section ]
+        look_section, refused_section, duty_section ]

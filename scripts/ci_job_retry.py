@@ -58,10 +58,10 @@ GitHub can also give no answer about a run that this program can read, for a whi
 and the sweep fails. The next ones read the run again and are no failure. After as long as GitHub starts a run again,
 one more fails, a person is told, and no sweep reads the run any more.
 
-Which runs a sweep looks into, whether each and its jobs are given as they ended, what a job came to, why a run starts
-again, whether somebody waits for it, when it starts, and what is asked for it are proved decisions (rattle/job_retry,
-ADR-0064): this program reads the facts, and the answers from their table. scripts/ci_ended_jobs.py reads what GitHub
-says of each job.
+Whether a sweep does its work, which runs it looks into, whether each and its jobs are given as they ended, what a job
+came to, why a run starts again, whether somebody waits for it, when it starts, and what is asked for it are proved
+decisions (rattle/job_retry, ADR-0064): this program reads the facts, and the answers from their table.
+scripts/ci_ended_jobs.py reads what GitHub says of each job.
 
 Ported from architect-os (docs/design/journal/426.md and 445.md there), and from the same program of
 ai-architect-mcp-spec (docs/design/work-follows-its-input.md there), which keeps a job that failed for the others apart
@@ -441,7 +441,8 @@ def sweep(gh: Gh, repo: str, now: datetime, this: Woken) -> Iterator[tuple[bool,
     past = Past(gh, repo, this.own, now)
     last = past.last_word()
     yield from ((True, line) for line in past.said)
-    if last and past.made_since >= FAR:
+    duty = decide("job_retry", "duty", has_line=last is not None, many_since=past.made_since >= FAR)
+    if duty == "yields":
         yield True, OLD
         yield True, leaves(last)
         return

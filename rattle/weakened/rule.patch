@@ -176,7 +176,12 @@ Refused: verify_verdict/src/main.rt
 -    let ends_it = it.too_old || it.too_many || it.never_tells;
 +    let ends_it = it.too_old || it.too_many || !it.has_told;
      if ends_it { Taken::Everything } else { Taken::Before }
-@@ -80,3 +80,3 @@
+@@ -72,3 +72,3 @@
+ {
+-    if it.has_line && it.many_since { Duty::Yields } else { Duty::Works }
++    if it.many_since { Duty::Yields } else { Duty::Works }
+ }
+@@ -105,3 +105,3 @@
      }
 -    if !it.was_dealt_with && it.ended_since { Look::Now } else { Look::Never }
 +    if it.ended_since { Look::Now } else { Look::Never }

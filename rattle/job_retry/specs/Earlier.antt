@@ -1,11 +1,11 @@
--- Which sweep before this one says what is left to do, and which runs this one looks into then. The table and the
--- theorems of the program name these.
+-- Which sweep before this one says what is left to do, whether this one does it, and which runs it looks into then. The
+-- table and the theorems of the program name these.
 
 from Prim.Native.Nat use ℕ
 from Rattle.decision_table.specs use Section, ascii
 from Rattle.job_retry.types use
-    Before, Everything, Heard, Later, Never, Now, earlier-Earlier as Earlier, earlier-End as End,
-    earlier-Look as Look, earlier-Taken as Taken
+    Before, Everything, Heard, Later, Never, Now, Works, Yields, earlier-Behind as Behind, earlier-Duty as Duty,
+    earlier-Earlier as Earlier, earlier-End as End, earlier-Look as Look, earlier-Taken as Taken
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -16,6 +16,9 @@ earlier it =
       (cond it.has_told Heard untold) where
   untold : Taken
   untold = cond (cond it.too_old true (cond it.too_many true it.never_tells)) Everything Before
+
+abbrev pub duty : Behind → Duty
+duty it = cond it.has_line (cond it.many_since Yields Works) Works
 
 abbrev pub look : End → Look
 look it =
@@ -28,6 +31,10 @@ abbrev pub taken_name : Taken → List ℕ
 taken_name Heard = ascii "read"
 taken_name Before = ascii "before"
 taken_name Everything = ascii "all"
+
+abbrev pub duty_name : Duty → List ℕ
+duty_name Works = ascii "works"
+duty_name Yields = ascii "yields"
 
 abbrev pub look_name : Look → List ℕ
 look_name Now = ascii "now"
@@ -79,4 +86,21 @@ look_section = record {
   title = ascii "was_left\twaits_on\twas_dealt_with\tended_since\tanswer";
   columns = 4;
   answer = look_answer;
+}
+
+abbrev pub duty_cells : Behind → List Bool
+duty_cells it = [ it.has_line, it.many_since ]
+
+abbrev pub duty_from : (cells : List Bool) → Behind
+duty_from cells = record { has_line = get_or cells 0 false; many_since = get_or cells 1 false; }
+
+abbrev pub duty_answer : (cells : List Bool) → List ℕ
+duty_answer cells = duty_name (duty (duty_from cells))
+
+abbrev pub duty_section : Section
+duty_section = record {
+  name = ascii "duty\t";
+  title = ascii "has_line\tmany_since\tanswer";
+  columns = 2;
+  answer = duty_answer;
 }
