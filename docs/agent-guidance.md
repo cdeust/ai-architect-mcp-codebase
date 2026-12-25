@@ -82,7 +82,9 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
     alone. A step that asks a service with a command of its own (`apt-get`, `npm ci`, `cargo
     fetch`, `gh`, `git fetch`) starts it with `scripts/ci_silence.py`, which writes `No answer`
     when there was none. A new such step has to do the same, and take what it asks for before it
-    builds. A refusal keeps the job red for a person: look at the last error in the log. The steps of
+    builds. A host that `SERVICES` of `scripts/ci_github.py` does not name is added there: a name
+    that was not found is a silence for those alone. A new word of `NO_SERVICE` needs evidence that
+    no refusal has it, and its two cases in `test_ci_evidence_of_a_silence.py`. A refusal keeps the job red for a person: look at the last error in the log. The steps of
     `release.yml` and a few others wait for a person (ADR-0061, point 8, lists them).
 
   A session that may write in the repository (`claude.yml`) starts again only if it did not

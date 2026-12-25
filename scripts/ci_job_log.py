@@ -9,8 +9,10 @@ those that ended it. So an annotation is found again in the log of the job:
 - a step wrote the lines that came while it ran. GitHub gives its first and its last second: two steps can share one.
 
 What the step wrote before it asked again says how an attempt ended, and not how the step did: only what comes after
-counts. When the log is gone, when a line is not where its number says, or when the times allow more than one step,
-nobody knows who wrote it, and nothing is returned.
+counts. The step that pulls the image of an action annotates that it failed, whatever docker says, and docker says why
+in the log alone: there nothing but docker writes, so its lines count beside the annotation. When the log is gone, when
+a line is not where its number says, or when the times allow more than one step, nobody knows who wrote it, and nothing
+is returned.
 
 source: read on 24 December 2026 in the logs of 320 jobs that failed in this repository, architect-os,
 ai-architect-mcp-spec and Cortex. Each annotation that a log holds was at the line that its number says, and a step had
@@ -34,6 +36,12 @@ OF_NO_FILE = ".github"
 # How the log of a step begins that only asks for something: an action of GitHub, its end, and the image of an action.
 # The one that takes the actions is the first of all, so it begins the log of the job.
 BEGINS = re.compile(r"##\[group\](?:Run actions/|Pull down action image )|Post job cleanup\.")
+# The one whose log has the lines of docker, how its annotation begins, and how what the runner writes among those lines
+# does: the command, which names an image that the change can choose, and the marks of a group and of an annotation.
+# source: https://github.com/actions/runner, src/Runner.Worker/ActionManager.cs, lines 928 to 963
+PULLS = "##[group]Pull down action image "
+NOT_PULLED = "Docker pull failed with exit code "
+OF_THE_RUNNER = "##["
 # What such a step writes between two attempts.
 # source: https://github.com/actions/checkout, src/retry-helper.ts; https://github.com/actions/runner,
 # src/Runner.Worker/ActionManager.cs; npm @actions/artifact 6.3.1, lib/internal/shared/artifact-twirp-client.js
@@ -71,9 +79,9 @@ def written(notes: list[Record], lines: list[Line]) -> dict[int, dict[int, str]]
 
 
 def last_words(notes: list[Record], steps: list[Record], log: str | None) -> list[str]:
-    """The messages that the first step that failed wrote at its last attempt, in the order in which it wrote them:
-    GitHub gives the last one first. `steps` are those of the job that ran, each with its conclusion and its two times,
-    and `log` is that of the job, None when it is gone."""
+    """What the first step that failed wrote at its last attempt, in the order in which it wrote it, though GitHub gives
+    the last message first: its messages, and the lines of docker where it pulled an image. `steps` are those of the
+    job that ran, each with its conclusion and its two times, and `log` is that of the job, None when it is gone."""
     lines = lines_of(log or "")
     fails = next((number for number, step in enumerate(steps) if step["conclusion"] == "failure"), None)
 
@@ -95,4 +103,7 @@ def last_words(notes: list[Record], steps: list[Record], log: str | None) -> lis
     # after it, whose own lines GitHub did not keep or are not where their number says.
     begun = (number for number in range(first, len(lines)) if AGAIN.search(lines[number].text))
     asked_again = max((number for number in begun if fails in ran(first, number)), default=first)
+    if lines[first].text.startswith(PULLS):
+        after = enumerate(lines[asked_again + 1 : max(said)], asked_again + 1)
+        said = {number: line.text for number, line in after if not line.text.startswith(OF_THE_RUNNER)} | said
     return [message for number, message in sorted(said.items()) if number > asked_again]

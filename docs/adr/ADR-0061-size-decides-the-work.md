@@ -239,13 +239,14 @@ pins to that of `Cargo.lock`.
      number says, or two steps ran in that one second. GitHub has a log no more when it answers 410, for one past its
      time (the job 105359430004 of this repository, of September), and when it answers 404 (the job 149208933733 of
      `architect-os`, two weeks old). The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each
-     action refuses in words of its own, while the network, a status 5xx and an action that gives up after its last
-     attempt read the same everywhere, in the seven jobs too. A text that nobody has seen leaves the job to a person,
-     and so does an annotation without a text. The steps of a composite action are one step for GitHub. That of
-     `.github/actions/rattle-leg` compiles too, so its failure is no loss. The commands in it that ask say themselves
-     that nobody answered (below), and the jobs that use it take and leave its artifact in steps of their own. One
-     message says both things, "Docker pull failed with exit code 1": an image that is not there is asked for again as
-     well. A step that judges the change and fails first makes the failure that of the change, whatever fails after it.
+     action refuses in words of its own, while the network and a status 5xx read the same everywhere, in the seven jobs
+     too. A text that ends every failure is no evidence of a silence: the reason beside it is, or nothing starts
+     (*The words of a silence*, below). A text that nobody has seen leaves the job to a person, and so does an annotation
+     without a text. The steps of a composite action are one step for GitHub. That of `.github/actions/rattle-leg`
+     compiles too, so its failure is no loss. The commands in it that ask say themselves that nobody answered (below),
+     and the jobs that use it take and leave its artifact in steps of their own. The step that pulls the image of an
+     action annotates "Docker pull failed with exit code 1", and docker says why in the log alone: nothing but docker
+     writes there, so its lines after the last attempt count beside the annotation. A step that judges the change and fails first makes the failure that of the change, whatever fails after it.
      The first loss starts again at once; in a run that was started again already it waits. In a run of a fork the names
      of the steps are those that its author chose, and GitHub asks for no new agreement when a run starts again: there a
      job is lost only when GitHub says so of its machine.
@@ -263,6 +264,40 @@ pins to that of `Cargo.lock`.
      session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of this one from
      before the session, in the runner.
 
+   *The words of a silence.* The review of pull request 661 found that "Failed to resolve action download info" is
+   written for an action that is not there, for a private one and for one that a policy refuses. Each word of
+   `NO_SERVICE` was then looked for in the source of the program that writes it, or measured against a server that
+   refuses, on 24 and 25 December 2026. `scripts/ci_github.py` names the files and the commits. These are the words that
+   a refusal is written with too. `test_ci_evidence_of_a_silence.py` holds each one twice: the refusal, which starts
+   nothing, and the silence, which starts the job again.
+
+   | Text | What else is written so | What counts for a silence |
+   |---|---|---|
+   | "Failed to resolve action download info", of the runner | An action or a version that is not there, a private one, a policy that refuses it: the runner's own comment lists them, and only a 422 has a message of its own | The reason that the runner annotates just before: the text of a status 500, 502, 503, 504 or 429 alone ("Service Unavailable"), a rate limit, or one of .NET for a request that was not answered. "Not Found" and "Forbidden" are not |
+   | "Failed to download archive … after N attempts", "… after N retries" | Any status but 403 and 404 is asked for three times, 401, 410 and 422 too; the store of an artifact is asked five times after any error, and the reason is written nowhere | The reason beside it, as above. "Artifact download failed after 5 retries" alone starts nothing |
+   | "Can't use 'tar -xzf' extract archive file" | A disk that is full, or a page of HTML in place of an archive | What tar says in the same line: an archive that ended before its end |
+   | "Docker pull failed with exit code N" | Every reason of docker: an image or a tag that is not there, one that is not public | What docker says after the last attempt: a status 5xx or 429, a limit, a time that ran out, a connection that failed, or a registry that gave the index of the image and then has not what the index names |
+   | "Could not resolve host", "Unknown host", `ENOTFOUND`, "error connecting to", "Name or service not known (…)" | A name that does not exist, which a change can write | The name is that of a service that the steps ask (`SERVICES`). "Temporary failure in name resolution" and `EAI_AGAIN` count for any name: the server of names says so itself. A proxy has no such name |
+   | A status 5xx | 501 and 505 refuse the method and the version of the request (RFC 9110, 15.6.2 and 15.6.6) | Every other one |
+   | "gnutls_handshake() failed", "GnuTLS recv error" | An alert: the server refuses the handshake (-12) | An error of the pull or push function, and the numbers -9, -54 and -110 |
+   | curl's (56) and (92), "was not closed cleanly", "http2 error" | An alert of TLS that comes with the first answer, as "certificate required"; an end of HTTP/2 that asks for HTTP/1.1 or for another cipher (RFC 9113, section 7) | Anything else, and the alert "internal error", which is the server's own |
+   | "Broken pipe", `EPIPE` | A local program that ended: "write /dev/stdout: broken pipe" | The words by which ssh, curl and Go say it of a connection. Node has one text for both, so `EPIPE` alone counts for nothing |
+   | "Received disconnect from … :11" | A server that ends the session because of who asks: 11 says only that it ended it (RFC 4253, section 11.1) | 7, 10 and 12: no such service, a connection that was lost, too many of them |
+   | "hung up unexpectedly" | A push that is bigger than the server admits | The same words without "pack exceeds maximum allowed size" |
+   | "expected 'packfile'" | The answer has another line there, and git shows it: ", received …" | The answer ended there |
+   | "error creating signing certificate", "… tlog entry", "… timestamp" | A refusal, with its status: " - (400) Bad Request" | The text alone, which is that of a connection that failed, or a status 5xx or 429 |
+
+   The others are written when no whole answer came: a connection that was refused, reset or closed, a time that ran
+   out, an answer that ended early, and the statuses above. A refusal can stand beside one of them, and it decides
+   (below). "error retrieving identity token" is one of them: without the permission the action writes another text.
+
+   One case stays that no text tells apart. The jobs 138688353540 of this repository and 138678334331 of
+   `ai-architect-mcp-spec` failed on 24 November because `ghcr.io` gave the index of an image and answered "not found"
+   for the image that the index names. It had given it the day before, and gives it today. A registry whose owner deleted
+   that image answers the same, for good. The two answers of the registry do not agree, so it counts as a silence: the
+   job starts again, waits each time as long as its run has lasted, and ends by GitHub's own limits. An image or a tag
+   that is not there is refused before that, in other words, and starts nothing.
+
    *A step that asks a service with a command of its own* says the word too. `scripts/ci_silence.py` starts the command
    and leaves it its input, its output and its exit code. When the command failed, the program reads what it wrote of its
    errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts and tells a silence from
@@ -271,8 +306,8 @@ pins to that of `Cargo.lock`.
      decides before the words, and a warning that comes before another attempt is not read.
    - Some words are a refusal whatever the tool says of the network beside them, and a person has to see them: a
      certificate that does not hold, a host key that is not known, a file that is not the one of its digest, a rule of
-     the repository that refuses a push, what the server said before it closed the connection, and a crate or a package
-     that came and does not build.
+     the repository that refuses a push, what the server said before it closed the connection, an alert of TLS, and a
+     crate or a package that came and does not build.
    - Only a command that asks is started so. A build, a test or a judgement can write any text, and its failure is that
      of the change. So a step that compiles takes its packages, its tools and its crates first, with commands that do
      nothing else (`cargo fetch`), and a proof the modules of Bazel (`--nobuild`). `cargo install` does both. It is

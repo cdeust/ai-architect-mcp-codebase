@@ -56,6 +56,11 @@ SLOW = HOST.format("ai-architect-mcp-spec") + "Connection timed out after 300025
 PROMISED = "could not fetch 889692fa0a302fd7b533c4a3da9d10af918aad9a from promisor remote"
 PULLED = "Docker pull failed with exit code 1"
 BACK = f"{PULLED}, back off {{}} seconds before retry."
+RESOLVED = "v2.6.0: Pulling from ossf/scorecard-action"
+NOT_SERVED = (
+    "failed to copy: httpReadSeeker: failed open: content at https://ghcr.io/v2/ossf/scorecard-action/manifests/sha256:"
+    "7a62770a1e88f3bcaed20cbf9a57206c6531eb77653e415ca3c3c6e8d140877b not found: not found"
+)
 RUNNER = "Current runner version: '2.338.2'"
 RECORDED = {
     "155583601185 of cdeust/ai-architect-mcp-spec": Recorded(
@@ -109,8 +114,14 @@ RECORDED = {
         [
             (1, "18:42:38", RUNNER),
             (37, "18:42:39", "##[group]Pull down action image 'ghcr.io/ossf/scorecard-action:v2.6.0'"),
+            (39, "18:42:40", RESOLVED),
+            (40, "18:42:40", NOT_SERVED),
             (41, "18:42:40", f"##[warning]{BACK.format('6.508')}"),
+            (43, "18:42:47", RESOLVED),
+            (44, "18:42:47", NOT_SERVED),
             (45, "18:42:47", f"##[warning]{BACK.format('8.735')}"),
+            (47, "18:42:56", RESOLVED),
+            (48, "18:42:56", NOT_SERVED),
             (50, "18:42:56", f"##[error]{PULLED}"),
         ],
         [(14, PULLED), (9, BACK.format("8.735")), (5, BACK.format("6.508"))],

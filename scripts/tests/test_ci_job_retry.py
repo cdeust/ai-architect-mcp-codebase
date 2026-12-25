@@ -32,9 +32,9 @@ LOST = "The hosted runner lost communication with the server. Anything in your w
 # The jobs 89677208160 and four others of this repository, 25 July 2026.
 CUT = "GitHub Actions has encountered an internal error when running your job."
 SESSION = "Claude session failure"
-# What the steps of the seven jobs that GitHub lost from 24 November to 24 December 2026 wrote (ADR-0061).
+# What the steps of the seven jobs that GitHub lost from 24 November to 24 December 2026 wrote (ADR-0061), but for the
+# two that docker ended: the log alone has why (test_ci_job_log.py).
 SEEN = (
-    "Docker pull failed with exit code 1",
     "unable to access 'https://github.com/o/r/': Connection timed out after 300025 milliseconds",
     "Failed to CreateArtifact: Failed to make request after 5 attempts: Request timeout: /twirp/github.actions",
     "unable to access 'https://github.com/o/r/': Failed to connect to github.com port 443 after 19 ms: Couldn't "
@@ -50,6 +50,12 @@ REFUSED = (
     "Unable to resolve action `actions/checkout@" + "5" * 40 + "`, unable to find version `" + "5" * 40 + "`",
     "An action could not be found at the URI 'https://codeload.github.com/o/r/tar.gz/x' (1F40:3E8)",
     "Failed to download archive 'https://codeload.github.com/o/r/tar.gz/x' after 1 attempts.",
+    # The runner ends so whatever stopped it, and says what did beside it (test_ci_evidence_of_a_silence.py).
+    "Failed to download archive 'https://codeload.github.com/o/r/tar.gz/x' after 3 attempts.",
+    "Failed to resolve action download info.",
+    "Docker pull failed with exit code 1",
+    "Can't use 'tar -xzf' extract archive file: /x.tar.gz",
+    "Unable to download artifact(s): Artifact download failed after 5 retries.",
     "InternalError: error creating signing certificate - (400) Bad Request",
     "InternalError: error creating tlog entry - (409) Conflict",
     'missing "id-token" permission. Please add "permissions: id-token: write" to your workflow.',
@@ -526,7 +532,7 @@ class AJobThatGitHubLost(unittest.TestCase):
             "the set-up of the job": unserved(410, "Set up job"),
             "a checkout without a name": unserved(410, f"Run {CHECKOUT}"),
             "an artifact handed over": unserved(410, "Hand the answer over"),
-            "the image of an action": unserved(410, "Pull ghcr.io/ossf/scorecard-action:v2.6.0", note=SEEN[0]),
+            "the image of an action": unserved(410, "Pull ghcr.io/ossf/scorecard-action:v2.6.0"),
             "the end of a checkout": unserved(410, "Post Checkout the default branch's commit of this run"),
             "one that asked, and one that failed for it": unserved(410, "Hand the answer over", "Run the shard"),
         }
@@ -599,20 +605,18 @@ class AJobThatGitHubLost(unittest.TestCase):
             *("Failed to connect to x", "Couldn't connect to x", "Could not resolve host: github.com"),
             *("Recv failure: Connection reset by peer", "Connection refused", "Action 'x' download has timed out."),
             *("Request timeout: /twirp", "early EOF", "the remote end hung up unexpectedly", "read ECONNRESET"),
-            *("connect ECONNREFUSED 140.82.121.3:443", "write ECONNABORTED", "connect ETIMEDOUT", "write EPIPE"),
+            *("connect ECONNREFUSED 140.82.121.3:443", "write ECONNABORTED", "connect ETIMEDOUT"),
             *("getaddrinfo ENOTFOUND api.github.com", "getaddrinfo EAI_AGAIN api.github.com"),
             *("The requested URL returned error: 429", "Unexpected HTTP response: 502", "Failed request: (503) No"),
-            *("Unexpected status 500", "HTTP 504", "Failed to download archive 'x' after 3 attempts."),
-            *("Docker pull failed with exit code 1", "Failed to resolve action download info."),
-            *("Can't use 'tar -xzf' extract archive file: /x.tar.gz", "Artifact download failed after 5 retries."),
+            *("Unexpected status 500", "HTTP 504"),
             *("Empty reply from server", "HTTP/2 stream 1 was not closed cleanly: CANCEL (err 8)"),
             *(
                 "OpenSSL SSL_read: SSL_ERROR_SYSCALL, errno 0",
                 "GnuTLS recv error (-110): cut",
                 "Upload progress stalled.",
             ),
-            *("gnutls_handshake() failed: cut", "Connection died, tried 5 times before giving up"),
-            *("Failure when receiving data from the peer", "The server is busy.\nRequestId:1", "x after 12 attempts"),
+            *("gnutls_handshake() failed: Error in the pull function.", "Connection died, tried 5 times"),
+            *("Failure when receiving data from the peer", "The server is busy.\nRequestId:1"),
             *("Ingress is over the account limit.", "Operation could not be completed within the specified time.\nR"),
             *("InternalError: error creating signing certificate", "InternalError: error retrieving identity token"),
             *("InternalError: error creating tlog entry\n", "InternalError: error creating timestamp"),

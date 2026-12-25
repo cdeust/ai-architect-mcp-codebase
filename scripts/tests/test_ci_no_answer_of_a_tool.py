@@ -30,12 +30,12 @@ ARCHIVE = (
 )
 
 # source: for the texts with a port of 127.0.0.1, the tool itself against a server there on 24 December 2026; for the
-# others, the file or the report that scripts/ci_github.py names beside NO_SERVICE
+# others, the file or the report that scripts/ci_github.py names beside NO_SERVICE. The words that a refusal is written
+# with too are in test_ci_evidence_of_a_silence.py, each beside its refusal.
 SILENT = {
     "curl": (
         "curl: (7) Failed to connect to 127.0.0.1 port 1 after 0 ms: Couldn't connect to server",
-        "curl: (6) Could not resolve host: nowhere.invalid",
-        "curl: (5) Could not resolve proxy: nowhere.invalid",
+        "curl: (6) Could not resolve host: github.com",
         "curl: (52) Empty reply from server",
         "curl: (56) Recv failure: Connection reset by peer",
         "curl: (18) transfer closed with 997 bytes remaining to read",
@@ -60,7 +60,6 @@ SILENT = {
         "client_loop: send disconnect: Broken pipe\nfatal: the remote end hung up unexpectedly",
         "remote: Internal Server Error\n ! [remote rejected] v1.2.3 -> v1.2.3 (Internal Server Error)",
         "remote: fatal error in commit_refs\n ! [remote rejected] v1.2.3 -> v1.2.3 (failure)",
-        "fatal: unable to access 'https://a/x/': Could not resolve proxy: nowhere.invalid",
         "fatal: unable to access 'https://a/x/': Operation too slow. Less than 1 bytes/sec transferred",
         "fatal: unable to access 'http://127.0.0.1:8400/x/': transfer closed with 997 bytes remaining to read",
         "fatal: unable to access 'https://127.0.0.1:7613/x/': Error in the HTTP2 framing layer",
@@ -70,7 +69,6 @@ SILENT = {
         "fatal: the remote end hung up upon initial contact",
         "Received disconnect from 127.0.0.1 port 7808:7: by the test\nDisconnected from 127.0.0.1 port 7808",
         "Received disconnect from 127.0.0.1 port 7805:10: by the test\nDisconnected from 127.0.0.1 port 7805",
-        "Received disconnect from 127.0.0.1 port 7804:11: by the test\nDisconnected from 127.0.0.1 port 7804",
         "Received disconnect from 127.0.0.1 port 7807:12: by the test\nDisconnected from 127.0.0.1 port 7807",
         # The answer had not said its length, and ended early.
         "fatal: expected flush after capabilities",
@@ -81,7 +79,7 @@ SILENT = {
     ),
     "cargo": (
         "  [7] Could not connect to server (Failed to connect to 127.0.0.1 port 1 after 0 ms)",
-        "  [6] Could not resolve hostname (Could not resolve host: nowhere.invalid)",
+        "  [6] Could not resolve hostname (Could not resolve host: static.crates.io)",
         "  [56] Failure when receiving data from the peer (Proxy CONNECT aborted)",
         "  [18] Transferred a partial file (end of response with 997 bytes missing)",
         "  transfer too slow: failed to transfer more than 10 bytes in 30s",
@@ -109,7 +107,8 @@ SILENT = {
     ),
     "npm": (
         "npm error code ECONNREFUSED\nnpm error FetchError: request to http://127.0.0.1:1/left-pad failed",
-        "npm error code ENOTFOUND\nnpm error network request to http://nowhere.invalid/left-pad failed",
+        "npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org/left-pad failed, reason:"
+        " getaddrinfo ENOTFOUND registry.npmjs.org",
         "npm error code EHOSTUNREACH",
         "npm error code ENETUNREACH",
         "npm error network request to http://127.0.0.1:7002/left-pad failed, reason: socket hang up",
@@ -137,7 +136,8 @@ SILENT = {
     "apt": (
         "W: Failed to fetch http://127.0.0.1:1/ubuntu/dists/noble/InRelease  Could not connect to 127.0.0.1:1"
         " (127.0.0.1). - connect (111: Connection refused)\nE: Unable to locate package bubblewrap",
-        "W: Failed to fetch http://nowhere.invalid/ubuntu/dists/noble/InRelease  Could not resolve 'nowhere.invalid'",
+        "W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  Could not resolve"
+        " 'archive.ubuntu.com'",
         "W: Failed to fetch http://127.0.0.1:7002/ubuntu/dists/noble/InRelease  Connection failed [IP: 127.0.0.1 7002]",
         "E: Failed to fetch http://127.0.0.1:7001/ubuntu/dists/noble/main/binary-amd64/Packages  503"
         "  Service Unavailable [IP: 127.0.0.1 7001]",
@@ -155,7 +155,7 @@ SILENT = {
         'Post "https://uploads.github.com/repos/o/r/releases/1/assets?name=a": EOF',
         'Get "https://api.github.com/meta": net/http: TLS handshake timeout',
         'Get "https://api.github.com/meta": dial tcp 127.0.0.1:443: i/o timeout',
-        "error connecting to nowhere.invalid\ncheck your internet connection or https://githubstatus.com",
+        "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
         "HTTP 502: Bad Gateway (https://api.github.com/repos/o/r/releases)",
         'Head "https://api.github.com/repos/o/r": stream error: stream ID 1; CANCEL; received from peer',
         'Post "https://api.github.com/repos/o/r/releases": http2: server sent GOAWAY and closed the connection;'
@@ -176,7 +176,7 @@ SILENT = {
         f"{REGISTRY}: Connection reset",
         f"{REGISTRY}: Premature EOF",
         f"{REGISTRY}: java.net.SocketTimeoutException: Read timed out",
-        f"{ARCHIVE}: Unknown host: nowhere.invalid",
+        f"{ARCHIVE}: Unknown host: github.com",
         f"{ARCHIVE}: GET returned 503 Said\nERROR: Build did NOT complete successfully",
     ),
     # source: the messages of bin/ensure-binary.sh, after what curl wrote before them
@@ -223,6 +223,18 @@ REFUSED = {
         "curl: (22) The requested URL returned error: 404\nai-architect-mcp-codebase: FATAL: release checksum"
         " unavailable",
     ),
+    # Or for its proxy, which the machines of GitHub have not. Their resolver says the same of a time without an answer.
+    "a name of no service that the steps ask": (
+        "curl: (6) Could not resolve host: nowhere.invalid",
+        "curl: (5) Could not resolve proxy: nowhere.invalid",
+        "fatal: unable to access 'https://a/x/': Could not resolve proxy: nowhere.invalid",
+        "  [6] Could not resolve hostname (Could not resolve host: nowhere.invalid)",
+        "npm error code ENOTFOUND\nnpm error network request to http://nowhere.invalid/left-pad failed, reason:"
+        " getaddrinfo ENOTFOUND nowhere.invalid",
+        "W: Failed to fetch http://nowhere.invalid/ubuntu/dists/noble/InRelease  Could not resolve 'nowhere.invalid'",
+        "error connecting to nowhere.invalid\ncheck your internet connection or https://githubstatus.com",
+        f"{ARCHIVE}: Unknown host: nowhere.invalid",
+    ),
     "a module that is not there, or no right to it": (
         f"{REGISTRY}: GET returned 403 Said",
         f"{ARCHIVE}: GET returned 404 Said",
@@ -247,6 +259,7 @@ REFUSED = {
         "git@127.0.0.1: Permission denied (publickey).\nConnection closed by 127.0.0.1 port 7814",
         "Received disconnect from 127.0.0.1 port 7809:2: Too many authentication failures\nDisconnected from 127.0.0.1",
         "Received disconnect from 127.0.0.1 port 7809:11: Too many authentication failures",
+        "Received disconnect from 127.0.0.1 port 7804:11: by the test\nDisconnected from 127.0.0.1 port 7804",
         "Received disconnect from 127.0.0.1 port 7806:2: by the test\nDisconnected from 127.0.0.1 port 7806",
         "Received disconnect from 127.0.0.1 port 7806:14: by the test\nDisconnected from 127.0.0.1 port 7806",
     ),
@@ -318,11 +331,12 @@ class WhatAToolSays(unittest.TestCase):
                         self.assertIs(github.no_service(text), silent)
 
     def test_curl_says_it_by_its_number_whatever_the_words_beside_it(self):
-        # source: https://curl.se/libcurl/c/libcurl-errors.html. 3 is an address that is none, 22 a status, 23 a file
-        # that could not be written, 35 a handshake that failed for any reason, 60 a certificate.
+        # source: https://curl.se/libcurl/c/libcurl-errors.html. 3 is an address that is none, 5 and 6 a name, which
+        # its words decide, 22 a status, 23 a file that could not be written, 35 a handshake that failed for any
+        # reason, 60 a certificate.
         for number in range(1, 100):
             with self.subTest(number):
-                silent = number in (5, 6, 7, 16, 18, 28, 52, 55, 56, 92)
+                silent = number in (7, 16, 18, 28, 52, 55, 56, 92)
                 self.assertIs(github.no_service(f"curl: ({number}) any words"), silent)
 
     def test_a_certificate_of_another_is_no_silence_of_the_api_either(self):

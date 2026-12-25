@@ -106,6 +106,7 @@ REGRESSION = [
             "test_ci_newer_run.py",
             "test_ci_session_failure.py",
             "test_ci_no_answer*.py",
+            "test_ci_evidence_of_a_silence.py",
             "test_ci_tested_binary.py",
             "test_ci_unit.py",
             "test_ci_build_cache.py",

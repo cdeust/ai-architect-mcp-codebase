@@ -120,6 +120,9 @@ class WhatTheApiSays(unittest.TestCase):
             (403, b"was submitted too quickly", github.Unanswered),
             (429, b"", github.Unanswered),
             (502, b"Server Error", github.Unanswered),
+            # Of the 500s, these two refuse the method and the version of the request.
+            (501, b"", github.Refused),
+            (505, b"", github.Refused),
         ):
             with self.subTest(status, message=message):
                 self.assertIs(self.asked(status, b'{"message": "%s"}' % message), raised)

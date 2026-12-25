@@ -75,7 +75,7 @@ from typing import Any, NamedTuple
 import ci_review_runs as reviews
 from ci_decisions import decide
 from ci_github import no_service
-from ci_job_log import last_words
+from ci_job_log import NOT_PULLED, last_words
 from ci_review_runs import Gh, Record, rows
 from ci_run_awaited import PULL_REQUEST, file_of, interest_in, of_this
 
@@ -306,9 +306,10 @@ class Notes:
     def no_service(self) -> bool:
         """True when the first step that failed wrote, at its last attempt, that a service did not answer it. A step
         that went on wrote so too, and the job has the lines of both: its log tells whose they are, and is read when one
-        of them says so. The lines of that attempt are one text, and one that was refused in it is no silence for the
-        others."""
-        if not any(no_service(str(note.get("message"))) for note in self.all()):
+        of them says so, or that docker failed, which says why in the log alone. The lines of that attempt are one text,
+        and one that was refused in it is no silence for the others."""
+        said = [str(note.get("message")) for note in self.all()]
+        if not any(no_service(one) or one.startswith(NOT_PULLED) for one in said):
             return False
         words = last_words(self.all(), self.job["ran"], log_of(self.gh, self.repo, self.job))
         return no_service("\n".join(words))
