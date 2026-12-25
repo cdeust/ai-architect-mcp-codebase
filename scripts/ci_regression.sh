@@ -36,6 +36,7 @@ pipeline_tests() {
   python3 -m unittest discover -s scripts/tests -p test_check_index_cost.py
   python3 -m unittest discover -s scripts/tests -p test_check_file_lengths.py
   python3 -m unittest discover -s scripts/tests -p test_codebase_diagrams.py
+  python3 -m unittest discover -s scripts/tests -p 'test_diagram_*.py'
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
@@ -45,6 +46,8 @@ pipeline_tests() {
   python3 -m unittest discover -s scripts/tests -p test_rattle_toolchain.py
   python3 -m unittest discover -s scripts/tests -p test_release_publication.py
   python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_job_log.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_job_cancelled.py
   python3 -m unittest discover -s scripts/tests -p test_ci_session_failure.py
   python3 -m unittest discover -s scripts/tests -p 'test_ci_no_answer*.py'
   python3 -m unittest discover -s scripts/tests -p test_ci_tested_binary.py

@@ -57,22 +57,22 @@ whose	1	1	1	0	0	unnamed
 whose	1	1	1	0	1	unnamed
 whose	1	1	1	1	0	another
 whose	1	1	1	1	1	this
-pipeline	is_there	completed	names_this	succeeded	answer
+pipeline	is_there	completed	succeeded	one_is_unnamed	answer
 pipeline	0	0	0	0	hold_no_pipeline
-pipeline	0	0	0	1	hold_no_pipeline
+pipeline	0	0	0	1	hold_says_none
 pipeline	0	0	1	0	hold_no_pipeline
-pipeline	0	0	1	1	hold_no_pipeline
+pipeline	0	0	1	1	hold_says_none
 pipeline	0	1	0	0	hold_no_pipeline
-pipeline	0	1	0	1	hold_no_pipeline
+pipeline	0	1	0	1	hold_says_none
 pipeline	0	1	1	0	hold_no_pipeline
-pipeline	0	1	1	1	hold_no_pipeline
+pipeline	0	1	1	1	hold_says_none
 pipeline	1	0	0	0	hold_still_runs
 pipeline	1	0	0	1	hold_still_runs
 pipeline	1	0	1	0	hold_still_runs
 pipeline	1	0	1	1	hold_still_runs
-pipeline	1	1	0	0	hold_says_none
-pipeline	1	1	0	1	hold_says_none
-pipeline	1	1	1	0	hold_last_failed
+pipeline	1	1	0	0	hold_last_failed
+pipeline	1	1	0	1	hold_last_failed
+pipeline	1	1	1	0	pass
 pipeline	1	1	1	1	pass
 matrices	environment_full	environment_linux	install_full	install_linux	answer
 matrices	0	0	0	0	environment_inexact

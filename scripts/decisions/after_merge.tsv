@@ -247,3 +247,12 @@ after	1	1	1	0	0	covered
 after	1	1	1	0	1	covered
 after	1	1	1	1	0	covered
 after	1	1	1	1	1	covered
+closing	is_open	changed_since	said	answer
+closing	0	0	0	leave
+closing	0	0	1	leave
+closing	0	1	0	leave
+closing	0	1	1	leave
+closing	1	0	0	say_then_close
+closing	1	0	1	close
+closing	1	1	0	leave
+closing	1	1	1	leave

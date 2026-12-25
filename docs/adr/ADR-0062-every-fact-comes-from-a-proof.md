@@ -148,21 +148,26 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
     Pipeline, its reviews, its threads and `main` as they are then. GitHub can still give the run that woke it as it
-    was before its end. That answer is older than the event, and to wait for the end that it promises would be to wait
-    for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
+    was before its end, or its jobs, or a list of the runs where it is not yet. That answer is older than the event, and
+    to wait for the end that it promises would be to wait for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
     `scripts/ci_github.py`). A later attempt under way is waited for. It asks two things of its earlier attempts:
-    which pull request each named, and when the job that merges ran in one that was cut. An attempt names the one
-    that it merged as soon as GitHub confirms it, and the one that it asked for when nothing said what came of that.
-    GitHub may still make that merge, after the job has ended, and it is
+    which pull request each named, and when the job that merges ran in one that may have named another. An attempt
+    names the one whose merge it asks for right before it asks, and takes the name back when GitHub refuses that merge.
+    Its process can be killed while GitHub makes the merge, and GitHub may make it after the job has ended: it is
     known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). An attempt that was
-    cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. That job is
+    cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. So may one that
+    GitHub refused several merges: the machine sends the first ten notices of a step and no later one, so an attempt
+    that has as many is read by its times too. If GitHub made such a merge only after the job had ended, nothing names it,
+    and a person starts its last Pipeline again. That job is
     alone in its group, so what `main` got meanwhile by the merge of a job (`merged_by`) it merged itself, or GitHub
-    made it late for an earlier run. It is this run's own when it has the head that the run came for, or the
-    branch of the review that woke it. Nothing says so of any other one. When a pull request of the run is still
+    made it late for an earlier run. When no attempt named one, it is this run's own when it has the branch of the
+    review that woke it, or the head that the run came for while none is open at the other head of that review.
+    Nothing says so of any other one. When a pull request of the run is still
     open then, the run may have been merging that one: it ends red, names both and says what to start again
     (`in_doubt_it_ends`, `unsure_is_in_doubt`). When none is open the merge is tested, for a second test does no
-    harm. An attempt in which the resolver ended wrote all that it had to say, and one in which it never began, or
-    whose job no machine took, merged nothing. It looks in `main`, and not at the head of
+    harm. One of fewer notices whose step ended, by itself or killed, wrote all that it had to say, and one in which it
+    never began, or whose job no machine took, merged nothing. When GitHub gives no steps of a job that a machine took, nobody
+    knows where it stopped, so it counts as cut. It looks in `main`, and not at the head of
     the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
     still has to be tested and tagged, and its issues
     closed, so a run that is started again looks at that pull request alone, whichever woke it
@@ -265,11 +270,11 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     In a pull request those programs are the author's, and in a release they include the build scripts of the
     dependencies, beside a token that writes the release. That script then reads the history of a private
     repository with the token of its own step, which `gh` gives git when the server asks for one. In the run of a
-    pull request, which has one commit, `unit-suite` and `e2e` take the revisions of the corpora so, in a step of
-    their own (`scripts/lib/pinned-corpora.sh`). A step of these says so when GitHub did not answer it (ADR-0061,
-    point 8). A commit that `main` does not have is no such silence.
-    No step that runs a command of `ci.json` is given a token, and
-    the same test holds all this.
+    pull request, `unit-suite` and `e2e` read the corpora at commits of `main`, so their checkout takes the whole
+    history. It asks again by itself, and a silence of GitHub there starts the job again (ADR-0061, point 8). What a
+    command of ours writes in the run of a pull request does not. In the run after a merge the step that takes the merge
+    says so when GitHub did not answer it. A commit that `main` does not have is no such silence. No step that runs a
+    command of `ci.json` is given a token, and the same test holds all this.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of

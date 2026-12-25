@@ -1,14 +1,16 @@
--- The resolver gets each decision itself from the printed table.
+-- The resolver, and the job that closes the issues, get each decision itself from the printed table.
 
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.after_merge.specs use
-    after, after_cells, after_name, after_of, after_section, comes_name, confirmation, confirmation_cells,
-    confirmation_of, confirmation_section, push, push_cells, push_of, push_section, receipt_name, table, tried,
-    tried_cells, tried_of, tried_section, turn, turn_cells, turn_name, turn_of, turn_section, weight_name
+    after, after_cells, after_name, after_of, after_section, closing, closing_cells, closing_name, closing_of,
+    closing_section, comes_name, confirmation, confirmation_cells, confirmation_of, confirmation_section, push,
+    push_cells, push_of, push_section, receipt_name, table, tried, tried_cells, tried_of, tried_section, turn,
+    turn_cells, turn_name, turn_of, turn_section, weight_name
 from Rattle.after_merge.types use
-    After, Alone, Candidate, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Later, LeftOut,
-    Merged, NotConfirmed, PassedOver, Push, Receipt, Stops, Takes, TestedAtMerge, Tests, Tried, Turn, Unsure, Weight
+    After, Alone, Candidate, Closes, Closing, Comes, Confirmation, Confirmed, Counts, Covered, First, GoesOn, Issue,
+    Later, LeavesIt, LeftOut, Merged, NotConfirmed, PassedOver, Push, Receipt, SaysThenCloses, Stops, Takes,
+    TestedAtMerge, Tests, Tried, Turn, Unsure, Weight
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -39,6 +41,11 @@ after_name_fits Tests = refl
 after_name_fits Covered = refl
 after_name_fits TestedAtMerge = refl
 
+closing_name_fits : (it : Closing) → is_in_line (closing_name it) ≡ true
+closing_name_fits SaysThenCloses = refl
+closing_name_fits Closes = refl
+closing_name_fits LeavesIt = refl
+
 turn_fits : Fits turn_section
 turn_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -64,6 +71,11 @@ after_fits =
     (refl, refl, refl, λ (cells : List Bool).
       after_name_fits (after (after_of cells)))
 
+closing_fits : Fits closing_section
+closing_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      closing_name_fits (closing (closing_of cells)))
+
 pub reads_turn : (it : Candidate)
     → read turn_section.name (turn_cells it) table
       ≡ some (turn_name (turn it))
@@ -71,7 +83,7 @@ reads_turn it =
     reads_back
       []
       turn_section
-      [ tried_section, confirmation_section, push_section, after_section ]
+      [ tried_section, confirmation_section, push_section, after_section, closing_section ]
       (turn_cells it)
       tt
       turn_fits refl
@@ -83,7 +95,7 @@ reads_tried it =
     reads_back
       [ turn_section ]
       tried_section
-      [ confirmation_section, push_section, after_section ]
+      [ confirmation_section, push_section, after_section, closing_section ]
       (tried_cells it)
       ((refl, turn_fits), tt)
       tried_fits refl
@@ -95,7 +107,7 @@ reads_confirmation it =
     reads_back
       [ turn_section, tried_section ]
       confirmation_section
-      [ push_section, after_section ]
+      [ push_section, after_section, closing_section ]
       (confirmation_cells it)
       ((refl, turn_fits), ((refl, tried_fits), tt))
       confirmation_fits refl
@@ -107,7 +119,7 @@ reads_push it =
     reads_back
       [ turn_section, tried_section, confirmation_section ]
       push_section
-      [ after_section ]
+      [ after_section, closing_section ]
       (push_cells it)
       ((refl, turn_fits), ((refl, tried_fits), ((refl, confirmation_fits), tt)))
       push_fits refl
@@ -119,7 +131,20 @@ reads_after it =
     reads_back
       [ turn_section, tried_section, confirmation_section, push_section ]
       after_section
-      []
+      [ closing_section ]
       (after_cells it)
       ((refl, turn_fits), ((refl, tried_fits), ((refl, confirmation_fits), ((refl, push_fits), tt))))
       after_fits refl
+
+pub reads_closing : (it : Issue)
+    → read closing_section.name (closing_cells it) table
+      ≡ some (closing_name (closing it))
+reads_closing it =
+    reads_back
+      [ turn_section, tried_section, confirmation_section, push_section, after_section ]
+      closing_section
+      []
+      (closing_cells it)
+      ((refl, turn_fits),
+        ((refl, tried_fits), ((refl, confirmation_fits), ((refl, push_fits), ((refl, after_fits), tt)))))
+      closing_fits refl

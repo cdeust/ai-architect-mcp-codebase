@@ -153,6 +153,9 @@ mod tests {
             let out = do_detect_changes(&args).unwrap();
             assert_eq!(out["symbols_affected_count"], 3000);
             assert_eq!(out["epistemic"], "exact", "{}", out["epistemic_reasons"]);
+            for told in ["risk_score", "communities_affected", "processes_affected"] {
+                assert!(out.get(told).is_some(), "the answer lacks {told}");
+            }
             assert!(out.to_string().len() <= MAX_RESPONSE_CHARS);
             let page = out["symbols_affected"].as_array().unwrap().iter();
             names.extend(page.map(|s| s["name"].as_str().unwrap().to_string()));

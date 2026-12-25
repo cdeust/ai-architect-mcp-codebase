@@ -1,0 +1,605 @@
+{
+  "version": 1,
+  "about": "What the picture of a change says in words. scripts/codebase_diagrams.py reads the workflows of .github/workflows: each job stands in one list of `runs`, once. A job that is new, gone or renamed is refused by its name, and so is a workflow that lost the event of `starts`, a job of `gate` that the last one no longer waits for, and a job whose condition is not the one of `conditions`. Each sentence stands in `holds` with its code and its test, or in `plain`: a person reads those.",
+  "kicker": "AI-ARCHITECT-MCP-CODEBASE · FROM A CHANGE TO A RELEASE",
+  "title": "How a change gets in",
+  "lead": "Every change is a pull request. Programs test it, prove its rules and merge it. A model reviews it, and can only read.",
+  "plain": ["Every change is a pull request."],
+  "holds": [
+    {
+      "claim": "Programs test it, prove its rules and merge it.",
+      "code": { "path": "scripts/ci_resolver.py", "symbol": "def _merge" },
+      "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_no_other_program_merges_a_pull_request" },
+      "also": [{ "code": { "path": "scripts/ci_admission.py", "symbol": "def admit" }, "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_each_pipeline_has_its_commit_proved_in_a_job_of_its_own" } }]
+    },
+    {
+      "claim": "A model reviews it, and can only read.",
+      "code": {
+        "path": ".github/workflows/claude-review.yml",
+        "symbol": "PR Review",
+        "quotes": ["--allowedTools \"Read,Grep,Glob\""],
+        "when": ["needs.input.outputs.refused == 'false'", "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'"]
+      },
+      "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_the_reviewer_starts_only_restricted_to_reading" }
+    }
+  ],
+  "facts": {
+    "coverage": { "path": ".github/workflows/pipeline.yml", "after": "coverage.xml --min ", "unit": "count" },
+    "part": { "path": "scripts/ci_review_parts.py", "after": "PART_BYTES = ", "unit": "KiB" },
+    "server_tables": { "folder": "src/decisions", "files": "*.tsv" },
+    "ci_tables": { "folder": "scripts/decisions", "files": "*.tsv" },
+    "reviews": { "path": "scripts/ci_review_runs.py", "after": "Codex converged in 3 (ADR-1119).\n        \"cap\": ", "unit": "count" }
+  },
+  "starts": { "pipeline.yml": "pull_request", "claude-review-request.yml": "pull_request", "claude-review.yml": "workflow_run", "claude-security-review.yml": "workflow_run", "pipeline-after-merge.yml": "workflow_run", "release.yml": "push" },
+  "conditions": {
+    "claude-review.yml": {
+      "budget": "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository",
+      "input": "needs.budget.outputs.skip == 'false'",
+      "review": "needs.input.outputs.refused == 'false'",
+      "publish": "always() && needs.input.result != 'skipped'"
+    },
+    "claude-security-review.yml": {
+      "budget": "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository",
+      "input": "needs.budget.outputs.skip == 'false'",
+      "security-review": "needs.input.outputs.refused == 'false'",
+      "publish": "!cancelled() && needs.input.result != 'skipped' && needs.security-review.outputs.present != 'false'"
+    },
+    "claude.yml": {
+      "claude": "github.event.sender.login == github.repository_owner && ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.issue.user.login == github.repository_owner && github.event.comment.user.login != 'claude[bot]' && github.event.comment.user.type != 'Bot') || (github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))"
+    },
+    "job-retry.yml": { "retry": "github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt > 1)" },
+    "marketplace-pins.yml": { "canonical-drift": "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", "shared-pictures": "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'" },
+    "pipeline-after-merge.yml": { "pipeline": "contains(fromJSON('[\"pull_request\", \"workflow_run\"]'), github.event.workflow_run.event) && github.event.workflow_run.conclusion == 'success'" },
+    "pipeline-post-merge.yml": {
+      "resolve": "github.event_name == 'workflow_run' && contains(fromJSON('[\"pull_request\", \"workflow_run\"]'), github.event.workflow_run.event) && github.event.workflow_run.conclusion == 'success'",
+      "close-issues": "!cancelled() && github.event_name == 'workflow_run' && needs.resolve.result == 'success' && needs.resolve.outputs.pr_number != ''",
+      "contract": "!cancelled() && github.event_name == 'workflow_run' && needs.resolve.result == 'success' && needs.resolve.outputs.run_tests == 'true'",
+      "admission": "always() && !cancelled() && github.event_name == 'workflow_run' && needs.contract.result != 'skipped'",
+      "tag": "!cancelled() && github.event_name == 'workflow_run' && needs.admission.result == 'success'"
+    },
+    "pipeline.yml": {
+      "merge": "always() && !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository",
+      "admission": "always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+      "tag": "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.admission.result == 'success'"
+    },
+    "rattle-record.yml": { "sign": "needs.proof.outputs.proved == 'true'" },
+    "rattle-toolchain.yml": { "admit": "github.ref == 'refs/heads/main'" },
+    "release.yml": {
+      "create_release": "github.event_name == 'push'",
+      "build": "github.event_name == 'push'",
+      "sbom": "github.event_name == 'push'",
+      "package_mcpb": "github.event_name == 'push'",
+      "verify_staged_assets": "github.event_name == 'push'",
+      "publish_verified_release": "github.event_name == 'push'",
+      "publish_registry": "always() && (github.event_name == 'workflow_dispatch' || needs.publish_verified_release.result == 'success')"
+    }
+  },
+  "gate": { "workflow": "pipeline.yml", "job": "merge", "lists": ["tests", "proof"] },
+  "matrices": { "systems": { "workflow": "pipeline-post-merge.yml", "job": "environment", "key": "os" }, "targets": { "workflow": "release.yml", "job": "build", "key": "target_tag" } },
+  "names": { "ubuntu-latest": "Linux", "macos-latest": "macOS", "windows-latest": "Windows", "macos-aarch64": "macOS (Apple chip)", "linux-x86_64": "Linux (Intel)", "linux-aarch64": "Linux (Arm)", "windows-x86_64": "Windows (Intel)" },
+  "runs": {
+    "tests": [
+      { "name": "Contract", "says": "Reads ci.json, the file that names the commands to run.", "jobs": { "pipeline.yml": ["contract"] } },
+      {
+        "name": "Unit tests",
+        "says": "Every test of the server, shared among several machines. At least {coverage} % of the lines must run. The numbers of the README are compared with this run.",
+        "jobs": { "pipeline.yml": ["unit-build", "unit-suite", "unit"] }
+      },
+      { "name": "Scripts and libraries", "says": "Tests the scripts, and compares these pictures with the code. Refuses a library with a known fault.", "jobs": { "pipeline.yml": ["regression"] } },
+      { "name": "Real answers", "says": "Starts the finished server and scores its answers against labels written by hand.", "jobs": { "pipeline.yml": ["e2e"] } },
+      { "name": "Every system", "says": "Builds the server and starts it on {systems}.", "jobs": { "pipeline.yml": ["environment"] } },
+      { "name": "Installation", "says": "Installs the plugin as you would, on the same systems.", "jobs": { "pipeline.yml": ["install"] } }
+    ],
+    "proof": [
+      { "name": "Proof", "says": "Proves the programs and compares what they print with the tables. What main has proved is not proved twice.", "jobs": { "pipeline.yml": ["proof"], "rattle-proof.yml": ["proof"] } },
+      { "name": "All green", "says": "One job says that every test and the proof passed.", "jobs": { "pipeline.yml": ["merge"] } }
+    ],
+    "review": [
+      { "name": "Request", "says": "The pull request asks for a review, and gives the reviewer nothing to run.", "jobs": { "claude-review-request.yml": ["request"] } },
+      { "name": "Review", "says": "One session reads each part. A last job puts the answers together: approve or block.", "jobs": { "claude-review.yml": ["budget", "input", "review", "publish"] } },
+      { "name": "Security", "says": "Another review looks for security faults, once for each pull request. It gives advice and blocks nothing.", "jobs": { "claude-security-review.yml": ["budget", "input", "security-review", "publish"] } }
+    ],
+    "merge": [
+      { "name": "Resolver", "says": "Merges when the tests passed, the last review approves and no discussion opened by a member of the project is open.", "jobs": { "pipeline-after-merge.yml": ["pipeline"], "pipeline-post-merge.yml": ["resolve"] } },
+      { "name": "Issues", "says": "Closes the issues that the change answers.", "jobs": { "pipeline-post-merge.yml": ["close-issues"] } }
+    ],
+    "after": [
+      { "name": "Same tests", "says": "All of them again, and on {systems}, whatever the change.", "jobs": { "pipeline-post-merge.yml": ["contract", "unit-build", "unit-suite", "unit", "regression", "e2e", "environment", "install"] } },
+      { "name": "Same proof", "says": "Of that commit, and of no other.", "jobs": { "pipeline-post-merge.yml": ["proof"] } },
+      { "name": "Version", "says": "If all is green and the version is new, main gets its tag.", "jobs": { "pipeline-post-merge.yml": ["admission", "tag"], "pipeline.yml": ["admission", "tag"] } }
+    ],
+    "release": [
+      { "name": "Programs", "says": "For {targets}. Each one is started before it is packed.", "jobs": { "release.yml": ["create_release", "build"] } },
+      { "name": "Contents", "says": "The list of all that the program is made of, and the package for Claude Desktop.", "jobs": { "release.yml": ["sbom", "package_mcpb"] } },
+      { "name": "Attestation", "says": "A signed line says which run built each file. It is checked before the release is public.", "jobs": { "release.yml": ["verify_staged_assets", "publish_verified_release"] } },
+      { "name": "Registry", "says": "Tells the MCP Registry, the public list of servers, about the version.", "jobs": { "release.yml": ["publish_registry"] } }
+    ],
+    "beside": [
+      { "name": "Signature", "says": "Every commit of a person needs a line that says who stands for it.", "jobs": { "dco.yml": ["dco"] } },
+      { "name": "Known faults", "says": "Looks for new warnings about the libraries.", "jobs": { "supply-chain-audit.yml": ["audit"] } },
+      { "name": "Fuzzing", "says": "Throws random files at the parser.", "jobs": { "fuzz.yml": ["fuzz"] } },
+      { "name": "CodeQL", "says": "Searches the code for security faults.", "jobs": { "codeql.yml": ["analyze"] } },
+      { "name": "Scorecard", "says": "Measures how the repository protects itself.", "jobs": { "scorecard.yml": ["analysis"] } },
+      {
+        "name": "Plugin list",
+        "says": "Checks that the list of plugins names the last versions. Once a week, checks that the files shared with other repositories are still the same there.",
+        "jobs": { "marketplace-pins.yml": ["check-pins", "canonical-drift", "shared-pictures"] }
+      },
+      { "name": "Proof record", "says": "Proves main and signs it, so that a pull request need not prove the same files.", "jobs": { "rattle-record.yml": ["proof", "sign"] } },
+      { "name": "Proof tools", "says": "Builds the compiler of the proofs from its sources.", "jobs": { "rattle-toolchain.yml": ["admit", "first", "second", "publish"] } },
+      { "name": "Build cache", "says": "Keeps what the tests compile, to save time.", "jobs": { "build-cache.yml": ["write"] } },
+      { "name": "Lost jobs", "says": "Starts again a job that GitHub lost.", "jobs": { "job-retry.yml": ["retry"] } },
+      { "name": "Windows", "says": "Builds and starts the server there.", "jobs": { "windows-build.yml": ["windows-build"] } },
+      { "name": "Claude", "says": "Only the owner can call it. It answers, and can change the code.", "jobs": { "claude.yml": ["claude"] } }
+    ]
+  },
+  "cards": [
+    {
+      "id": "tests",
+      "tag": "Tests",
+      "title": "A pull request starts the tests",
+      "says": "They run on machines of GitHub, on the change as it would be once merged. A change under docs/ or of the changelog alone is tried on Linux only.",
+      "colour": "github",
+      "shows": "tests",
+      "stops": "one of them fails.",
+      "holds": [
+        {
+          "claim": "They run on machines of GitHub, on the change as it would be once merged.",
+          "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Record tested commit" },
+          "test": { "path": "scripts/tests/test_ci_platform_selection.py", "symbol": "def test_the_checkout_that_the_selection_reads_has_the_parents_of_the_tested_commit" }
+        },
+        {
+          "claim": "A change under docs/ or of the changelog alone is tried on Linux only.",
+          "code": { "path": "ci.json", "symbol": "\"docs_paths\": [\"docs/\", \"CHANGELOG.md\"]" },
+          "test": { "path": "scripts/tests/test_ci_platform_selection.py", "symbol": "def test_a_documentation_only_pull_request_runs_linux_alone" }
+        },
+        {
+          "claim": "Stops if one of them fails.",
+          "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judge", "quotes": ["tested_run"] },
+          "test": { "path": "scripts/tests/test_ci_review_required.py", "symbol": "def test_a_red_test_job_still_blocks_with_a_green_review" }
+        },
+        {
+          "claim": "Reads ci.json, the file that names the commands to run.",
+          "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Validate ci.json" },
+          "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_the_stages_run_their_scripts" }
+        },
+        {
+          "claim": "Every test of the server, shared among several machines.",
+          "code": { "path": "scripts/ci_unit.sh", "symbol": "run()" },
+          "test": { "path": "scripts/tests/test_ci_unit.py", "symbol": "def test_the_shards_together_run_every_test_once_and_the_report_reads_them_all" }
+        },
+        {
+          "claim": "At least {coverage} % of the lines must run.",
+          "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Enforce the coverage floor" },
+          "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_a_report_under_the_floor_stops_the_job" },
+          "also": [{ "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Enforce the coverage floor" }, "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_no_condition_and_no_forgiveness_stands_before_it" } }]
+        },
+        {
+          "claim": "The numbers of the README are compared with this run.",
+          "code": { "path": "scripts/ci_unit.sh", "symbol": "report()", "quotes": ["check_doc_claims.py"] },
+          "test": { "path": "scripts/tests/test_ci_unit.py", "symbol": "def test_the_shards_together_run_every_test_once_and_the_report_reads_them_all" },
+          "also": [{ "code": { "path": "scripts/check_doc_claims.py", "symbol": "--test-log" }, "test": { "path": "scripts/tests/test_check_doc_claims.py", "symbol": "def test_fails_when_the_badge_overstates_the_suite" } }]
+        },
+        {
+          "claim": "Tests the scripts, and compares these pictures with the code.",
+          "code": { "path": "scripts/ci_regression.sh", "symbol": "pipeline_tests()", "quotes": ["test_codebase_diagrams.py", "test_diagram_*.py"] },
+          "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_every_script_test_file_runs_in_a_stage" },
+          "also": [{ "code": { "path": "scripts/codebase_diagrams.py", "symbol": "def main" }, "test": { "path": "scripts/tests/test_codebase_diagrams.py", "symbol": "def test_the_check_passes_on_the_committed_tree" } }]
+        },
+        {
+          "claim": "Refuses a library with a known fault.",
+          "code": { "path": "scripts/ci_regression.sh", "symbol": "main()", "quotes": ["run-supply-chain-audit.sh"] },
+          "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_every_failing_check_stops_the_stage_where_it_fails" },
+          "also": [{ "code": { "path": "scripts/run-supply-chain-audit.sh", "symbol": "cargo-audit" }, "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_every_blocking_check_stops_the_run_where_it_fails" } }]
+        },
+        {
+          "claim": "Starts the finished server and scores its answers against labels written by hand.",
+          "code": { "path": "scripts/ci_e2e.sh", "symbol": "accuracy()" },
+          "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_the_benchmark_scores_the_binary_that_the_stage_built_on_every_corpus" }
+        },
+        {
+          "claim": "Builds the server and starts it on {systems}.",
+          "code": { "path": "scripts/ci_environment.sh", "symbol": "main()" },
+          "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_ci_starts_the_release_binary_it_builds" },
+          "also": [{ "code": { "path": "scripts/ci_platforms.py", "symbol": "def select" }, "test": { "path": "scripts/tests/test_ci_platform_selection.py", "symbol": "def test_the_three_systems_are_all_systems" } }]
+        },
+        {
+          "claim": "Installs the plugin as you would, on the same systems.",
+          "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Run the install command" },
+          "test": { "path": "scripts/tests/test_ci_platform_selection.py", "symbol": "def test_the_two_jobs_take_their_matrix_from_the_selection" },
+          "also": [{ "code": { "path": "scripts/smoke_claude_plugin.py", "symbol": "def launcher_command" }, "test": { "path": "scripts/tests/test_smoke_claude_plugin.py", "symbol": "def test_shipped_manifest_and_release_pins_pass_full_identity_check" } }]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "tag": "Proof",
+      "title": "The rules are proved",
+      "says": "The rules of the checks are tables: {server_tables} of the server, {ci_tables} of these workflows. A program prints each table, and Rattle, a language with proofs, proves the program.",
+      "colour": "ready",
+      "shows": "proof",
+      "stops": "a proof fails, or a table differs by one byte.",
+      "holds": [
+        {
+          "claim": "The rules of the checks are tables: {server_tables} of the server, {ci_tables} of these workflows.",
+          "code": { "path": "scripts/ci_decisions.py", "symbol": "def decide" },
+          "test": { "path": "scripts/tests/test_ci_decisions.py", "symbol": "def test_every_section_of_every_table_is_asked_by_a_script" },
+          "also": [{ "code": { "path": "scripts/ci_rattle.sh", "symbol": "compare_tables()" }, "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_the_list_of_what_decides_has_the_files_of_the_proof" } }]
+        },
+        {
+          "claim": "A program prints each table, and Rattle, a language with proofs, proves the program.",
+          "code": { "path": "scripts/ci_rattle.sh", "symbol": "compare_tables()" },
+          "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_proved_programs_that_print_their_tables_pass" }
+        },
+        { "claim": "Stops if a proof fails, or a table differs by one byte.", "code": { "path": "scripts/ci_rattle.sh", "symbol": "refuse()" }, "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_every_other_answer_stops_the_proof" } },
+        {
+          "claim": "Proves the programs and compares what they print with the tables.",
+          "code": { "path": "scripts/ci_rattle.sh", "symbol": "compare_tables()" },
+          "test": { "path": "scripts/tests/test_ci_rattle.py", "symbol": "def test_proved_programs_that_print_their_tables_pass" }
+        },
+        { "claim": "What main has proved is not proved twice.", "code": { "path": "scripts/proof_record.py", "symbol": "def ask" }, "test": { "path": "scripts/tests/test_proof_record.py", "symbol": "def test_what_a_run_of_main_proved_is_not_proved_again" } },
+        {
+          "claim": "One job says that every test and the proof passed.",
+          "code": {
+            "path": ".github/workflows/pipeline.yml",
+            "symbol": "Require the test jobs of this run",
+            "when": ["always() && !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository"]
+          },
+          "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_a_job_that_is_not_green_is_named" },
+          "also": [{ "code": { "path": "scripts/diagram_change.py", "symbol": "def _gate_reasons" }, "test": { "path": "scripts/tests/test_diagram_change.py", "symbol": "def test_a_job_that_the_last_one_does_not_wait_for_is_refused" } }]
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "tag": "Review",
+      "title": "Claude reads the change, in parts",
+      "says": "The whole change is read, however long it is: it is cut in parts of {part}. The model can read files. It can run nothing and write nothing.",
+      "colour": "provider",
+      "shows": "review",
+      "rows": [["How often", "A pull request of a person gets {reviews} reviews, and one more when a label asks for it. What is left goes to a new pull request."]],
+      "stops": "the last review of the change finds a fault that must be fixed.",
+      "holds": [
+        {
+          "claim": "The whole change is read, however long it is: it is cut in parts of {part}.",
+          "code": { "path": "scripts/ci_review_parts.py", "symbol": "PART_BYTES" },
+          "test": { "path": "scripts/tests/test_ci_review_parts.py", "symbol": "def test_twelve_hundred_files_are_each_in_one_part" },
+          "also": [{ "code": { "path": "scripts/ci_review_input.py", "symbol": "def main" }, "test": { "path": "scripts/tests/test_ci_review_input.py", "symbol": "def test_a_pull_request_past_every_bound_of_github_is_given_whole" } }]
+        },
+        {
+          "claim": "The model can read files.",
+          "code": {
+            "path": ".github/workflows/claude-review.yml",
+            "symbol": "PR Review",
+            "quotes": ["--allowedTools \"Read,Grep,Glob\""],
+            "when": ["needs.input.outputs.refused == 'false'", "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'"]
+          },
+          "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_the_reviewer_starts_only_restricted_to_reading" }
+        },
+        {
+          "claim": "It can run nothing and write nothing.",
+          "code": {
+            "path": ".github/workflows/claude-review.yml",
+            "symbol": "PR Review",
+            "quotes": ["--allowedTools \"Read,Grep,Glob\""],
+            "when": ["needs.input.outputs.refused == 'false'", "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'"]
+          },
+          "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_the_reviewer_starts_only_restricted_to_reading" },
+          "also": [
+            {
+              "code": {
+                "path": ".github/workflows/claude-review.yml",
+                "symbol": "PR Review",
+                "quotes": ["--allowedTools \"Read,Grep,Glob\""],
+                "when": ["needs.input.outputs.refused == 'false'", "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'"]
+              },
+              "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_the_reviewer_reads_and_the_publisher_writes" }
+            }
+          ]
+        },
+        {
+          "claim": "Stops if the last review of the change finds a fault that must be fixed.",
+          "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" },
+          "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_block_holds_the_merge" },
+          "also": [
+            { "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" }, "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_the_last_review_decides_and_no_older_one_stands_in_for_it" } },
+            { "code": { "path": "scripts/ci_review_publish.py", "symbol": "def verdict_of" }, "test": { "path": "scripts/tests/test_ci_review_publish.py", "symbol": "def test_a_blocker_blocks_whatever_the_session_says" } }
+          ]
+        },
+        {
+          "claim": "The pull request asks for a review, and gives the reviewer nothing to run.",
+          "code": { "path": ".github/workflows/claude-review-request.yml", "symbol": "request" },
+          "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_the_request_is_a_file_of_the_pull_request_that_holds_nothing" },
+          "also": [{ "code": { "path": ".github/workflows/claude-review-request.yml", "symbol": "request" }, "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_a_review_runs_from_the_default_branch_only" } }]
+        },
+        {
+          "claim": "One session reads each part.",
+          "code": { "path": ".github/workflows/claude-review.yml", "symbol": "review", "when": ["needs.input.outputs.refused == 'false'"] },
+          "test": { "path": "scripts/tests/test_ci_review_workflow.py", "symbol": "def test_one_session_for_each_part_and_a_failure_ends_no_other" }
+        },
+        {
+          "claim": "A last job puts the answers together: approve or block.",
+          "code": { "path": ".github/workflows/claude-review.yml", "symbol": "publish", "when": ["always() && needs.input.result != 'skipped'"] },
+          "test": { "path": "scripts/tests/test_ci_review_publish.py", "symbol": "def test_every_part_must_approve" }
+        },
+        {
+          "claim": "Another review looks for security faults, once for each pull request.",
+          "code": { "path": "scripts/ci_review_runs.py", "symbol": "REVIEWS", "quotes": ["anthropics/claude-code-security-review).\n        \"cap\": 1,"] },
+          "test": { "path": "scripts/tests/test_ci_review_budget.py", "symbol": "def test_the_security_review_runs_once" }
+        },
+        { "claim": "It gives advice and blocks nothing.", "code": { "path": "scripts/ci_review_security.py", "symbol": "def main" }, "test": { "path": "scripts/tests/test_ci_review_security.py", "symbol": "def test_nothing_that_decides_a_merge_reads_it" } },
+        {
+          "claim": "A pull request of a person gets {reviews} reviews, and one more when a label asks for it.",
+          "code": { "path": "scripts/ci_review_runs.py", "symbol": "REVIEWS", "quotes": ["\"label\": \"claude-rereview\""] },
+          "test": { "path": "scripts/tests/test_ci_review_budget.py", "symbol": "def test_a_fourth_review_is_not_run_and_the_label_grants_one_more" }
+        },
+        {
+          "claim": "What is left goes to a new pull request.",
+          "code": { "path": "scripts/ci_review_budget.py", "symbol": "def reason", "quotes": ["new refinement PR"] },
+          "test": { "path": "scripts/tests/test_ci_review_budget.py", "symbol": "def test_a_spent_budget_says_what_to_do" }
+        }
+      ]
+    },
+    {
+      "id": "merge",
+      "tag": "Merge",
+      "title": "A program merges",
+      "says": "One program merges, and no other. A change of the files that judge the others waits for the owner, who merges it by hand.",
+      "colour": "accentInk",
+      "shows": "merge",
+      "rows": [
+        ["Small updates", "A small update of a library, made by Dependabot, needs the tests but no review."],
+        ["From a fork", "A pull request that comes from a copy of the repository is not reviewed and not merged by these programs. The owner does both."]
+      ],
+      "stops": "a test or the review is missing for this very commit.",
+      "plain": ["The owner does both."],
+      "holds": [
+        { "claim": "One program merges, and no other.", "code": { "path": "scripts/ci_resolver.py", "symbol": "def _merge" }, "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_no_other_program_merges_a_pull_request" } },
+        {
+          "claim": "A change of the files that judge the others waits for the owner, who merges it by hand.",
+          "code": { "path": "scripts/ci_judges.py", "symbol": "def is_a_judge" },
+          "test": { "path": "scripts/tests/test_ci_judges.py", "symbol": "def test_every_way_to_change_a_judge_is_the_owners" }
+        },
+        {
+          "claim": "Stops if a test or the review is missing for this very commit.",
+          "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" },
+          "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_no_review_of_this_head_holds_the_merge" },
+          "also": [{ "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judge", "quotes": ["tested_run"] }, "test": { "path": "scripts/tests/test_ci_review_wakes_resolver.py", "symbol": "def test_no_successful_pipeline_holds_the_merge" } }]
+        },
+        {
+          "claim": "Merges when the tests passed, the last review approves and no discussion opened by a member of the project is open.",
+          "code": { "path": "scripts/ci_merge_policy.py", "symbol": "def _open_threads", "quotes": ["isResolved"] },
+          "test": { "path": "scripts/tests/test_ci_review_threads.py", "symbol": "def test_an_open_thread_of_a_person_with_a_role_holds_the_merge" },
+          "also": [
+            { "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" }, "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_the_last_review_decides_and_no_older_one_stands_in_for_it" } },
+            { "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judge", "quotes": ["tested_run"] }, "test": { "path": "scripts/tests/test_ci_review_required.py", "symbol": "def test_a_red_test_job_still_blocks_with_a_green_review" } }
+          ]
+        },
+        {
+          "claim": "Closes the issues that the change answers.",
+          "code": { "path": ".github/workflows/pipeline-post-merge.yml", "symbol": "close-issues", "when": ["!cancelled() && github.event_name == 'workflow_run' && needs.resolve.result == 'success' && needs.resolve.outputs.pr_number != ''"] },
+          "test": { "path": "scripts/tests/test_ci_resolver_closes_issues.py", "symbol": "def test_each_open_linked_issue_is_told_then_closed" }
+        },
+        {
+          "claim": "A small update of a library, made by Dependabot, needs the tests but no review.",
+          "code": { "path": "scripts/ci_merge_policy.py", "symbol": "def _is_low_risk" },
+          "test": { "path": "scripts/tests/test_ci_low_risk_tier.py", "symbol": "def test_a_low_risk_pr_merges_without_a_review" }
+        },
+        {
+          "claim": "A pull request that comes from a copy of the repository is not reviewed and not merged by these programs.",
+          "code": { "path": ".github/workflows/claude-review.yml", "symbol": "budget", "when": ["github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository"] },
+          "test": { "path": "scripts/tests/test_ci_review_wakes_resolver.py", "symbol": "def test_a_commit_that_is_the_head_of_none_merges_nothing" },
+          "also": [
+            {
+              "code": {
+                "path": ".github/workflows/pipeline.yml",
+                "symbol": "merge",
+                "when": ["always() && !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository"]
+              },
+              "test": { "path": "scripts/tests/test_diagram_change.py", "symbol": "def test_a_condition_that_changed_is_refused_until_its_words_are_read_again" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "tag": "main",
+      "title": "main is tested again",
+      "says": "Other changes may have come in meanwhile. So the tests and the proof run again, on the commit that the merge made.",
+      "colour": "github",
+      "shows": "after",
+      "stops": "a job fails. main then gets no tag.",
+      "plain": ["Other changes may have come in meanwhile."],
+      "holds": [
+        {
+          "claim": "So the tests and the proof run again, on the commit that the merge made.",
+          "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" },
+          "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_the_merge_is_taken_from_main" },
+          "also": [{ "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" }, "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_each_job_that_takes_a_merge_has_the_token_in_that_step_alone" } }]
+        },
+        { "claim": "Stops if a job fails.", "code": { "path": "scripts/ci_admission.py", "symbol": "def admit" }, "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_a_job_that_is_not_green_is_named" } },
+        { "claim": "main then gets no tag.", "code": { "path": "scripts/ci_admission.py", "symbol": "def admit" }, "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_nothing_is_tagged_that_was_not_admitted" } },
+        {
+          "claim": "All of them again, and on {systems}, whatever the change.",
+          "code": { "path": "scripts/ci_platforms.py", "symbol": "def select" },
+          "test": { "path": "scripts/tests/test_ci_platform_selection.py", "symbol": "def test_the_pipeline_after_merge_keeps_the_three_systems" }
+        },
+        { "claim": "Of that commit, and of no other.", "code": { "path": "scripts/ci_admission.py", "symbol": "def admit" }, "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_a_proof_that_is_absent_or_of_another_commit_is_refused" } },
+        {
+          "claim": "If all is green and the version is new, main gets its tag.",
+          "code": { "path": ".github/workflows/pipeline-post-merge.yml", "symbol": "tag", "when": ["!cancelled() && github.event_name == 'workflow_run' && needs.admission.result == 'success'"] },
+          "test": { "path": "scripts/tests/test_ci_admission.py", "symbol": "def test_nothing_is_tagged_that_was_not_admitted" }
+        }
+      ]
+    },
+    {
+      "id": "release",
+      "tag": "Release",
+      "title": "A tag makes a release",
+      "says": "Each file is built or taken from the tests of that commit, then attested: you can check where it comes from before you run it.",
+      "colour": "ready",
+      "shows": "release",
+      "stops": "a file is missing or its attestation is wrong.",
+      "holds": [
+        {
+          "claim": "Each file is built or taken from the tests of that commit, then attested: you can check where it comes from before you run it.",
+          "code": { "path": "scripts/ci_tested_binary.py", "symbol": "def main" },
+          "test": { "path": "scripts/tests/test_ci_tested_binary.py", "symbol": "def test_the_binary_that_main_tested_is_taken_with_the_run_that_built_it" },
+          "also": [
+            { "code": { "path": "scripts/ci_tested_binary.py", "symbol": "def main" }, "test": { "path": "scripts/tests/test_ci_tested_binary.py", "symbol": "def test_a_commit_without_a_tested_binary_is_built" } },
+            { "code": { "path": "bin/ensure-binary.sh", "symbol": "verify_provenance()" }, "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_windows_checksum_and_provenance_remain_required" } }
+          ]
+        },
+        {
+          "claim": "Stops if a file is missing or its attestation is wrong.",
+          "code": { "path": ".github/workflows/release.yml", "symbol": "Download and verify every launcher asset", "quotes": ["scripts/verify_staged_release.sh"], "when": ["github.event_name == 'push'"] },
+          "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_it_is_public_only_after_its_attestations_were_checked" },
+          "also": [
+            { "code": { "path": "scripts/verify_staged_release.sh", "symbol": "download()" }, "test": { "path": "scripts/tests/test_verify_staged_release.py", "symbol": "def test_an_asset_that_is_not_whole_or_not_there_is_refused" } },
+            { "code": { "path": "scripts/verify_staged_release.sh", "symbol": "attested()", "quotes": ["gh attestation verify"] }, "test": { "path": "scripts/tests/test_verify_staged_release.py", "symbol": "def test_an_asset_that_this_workflow_did_not_build_is_refused" } }
+          ]
+        },
+        {
+          "claim": "For {targets}.",
+          "code": { "path": ".github/workflows/release.yml", "symbol": "build", "when": ["github.event_name == 'push'"] },
+          "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_release_assets_match_the_launcher_and_the_release_matrix" }
+        },
+        {
+          "claim": "Each one is started before it is packed.",
+          "code": { "path": "scripts/smoke_binary.py", "symbol": "def answers" },
+          "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_release_and_windows_build_start_what_they_build" }
+        },
+        {
+          "claim": "The list of all that the program is made of, and the package for Claude Desktop.",
+          "code": { "path": ".github/workflows/release.yml", "symbol": "Generate SBOM", "when": ["github.event_name == 'push'"] },
+          "test": { "path": "scripts/tests/test_check_sbom_identity.py", "symbol": "def test_the_sbom_step_copies_the_root_file_and_checks_it_before_attesting" },
+          "also": [
+            {
+              "code": { "path": ".github/workflows/release.yml", "symbol": "Pack .mcpb bundle", "when": ["github.event_name == 'push'"] },
+              "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_it_is_public_only_after_its_attestations_were_checked" }
+            }
+          ]
+        },
+        {
+          "claim": "A signed line says which run built each file.",
+          "code": { "path": ".github/workflows/release.yml", "symbol": "sbom", "quotes": ["actions/attest-build-provenance@"], "when": ["github.event_name == 'push'"] },
+          "test": { "path": "scripts/tests/test_check_sbom_identity.py", "symbol": "def test_the_sbom_step_copies_the_root_file_and_checks_it_before_attesting" }
+        },
+        {
+          "claim": "It is checked before the release is public.",
+          "code": { "path": ".github/workflows/release.yml", "symbol": "Download and verify every launcher asset", "quotes": ["scripts/verify_staged_release.sh"], "when": ["github.event_name == 'push'"] },
+          "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_it_is_public_only_after_its_attestations_were_checked" },
+          "also": [{ "code": { "path": "scripts/verify_staged_release.sh", "symbol": "attested()", "quotes": ["gh attestation verify"] }, "test": { "path": "scripts/tests/test_verify_staged_release.py", "symbol": "def test_an_asset_that_this_workflow_did_not_build_is_refused" } }]
+        },
+        {
+          "claim": "Tells the MCP Registry, the public list of servers, about the version.",
+          "code": { "path": ".github/workflows/release.yml", "symbol": "Verify the registry now serves the published version", "when": ["always() && (github.event_name == 'workflow_dispatch' || needs.publish_verified_release.result == 'success')"] },
+          "test": { "path": "scripts/tests/test_ci_review_log_lines.py", "symbol": "def test_the_answer_of_the_registry_is_no_command" }
+        }
+      ]
+    }
+  ],
+  "closing": {
+    "title": "Beside the way of a change",
+    "says": "These jobs run on their own. You can also start these by hand: {by_hand}.",
+    "shows": "beside",
+    "holds": [
+      { "claim": "These jobs run on their own.", "code": { "path": "scripts/diagram_change.py", "symbol": "def _when" }, "test": { "path": "scripts/tests/test_diagram_change.py", "symbol": "def test_every_event_of_a_workflow_is_told" } },
+      {
+        "claim": "You can also start these by hand: {by_hand}.",
+        "code": { "path": "scripts/diagram_change.py", "symbol": "def _times" },
+        "test": { "path": "scripts/tests/test_diagram_change.py", "symbol": "def test_a_workflow_that_can_be_started_by_hand_is_named" }
+      },
+      {
+        "claim": "Every commit of a person needs a line that says who stands for it.",
+        "code": { "path": ".github/workflows/dco.yml", "symbol": "Check Signed-off-by on each commit of the PR" },
+        "test": { "path": "scripts/tests/test_ci_review_log_lines.py", "symbol": "def test_the_name_of_an_author_is_no_command" }
+      },
+      {
+        "claim": "Looks for new warnings about the libraries.",
+        "code": { "path": ".github/workflows/supply-chain-audit.yml", "symbol": "audit", "quotes": ["run-supply-chain-audit.sh"] },
+        "test": { "path": "scripts/tests/test_ci_stages.py", "symbol": "def test_the_daily_workflow_runs_the_same_script_and_no_pull_request" }
+      },
+      {
+        "claim": "Throws random files at the parser.",
+        "code": { "path": ".github/workflows/fuzz.yml", "symbol": "fuzz", "quotes": ["cargo +nightly fuzz run"] },
+        "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_the_parser_is_given_random_files" }
+      },
+      {
+        "claim": "Searches the code for security faults.",
+        "code": { "path": ".github/workflows/codeql.yml", "symbol": "Perform CodeQL analysis" },
+        "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_the_two_analyses_run_the_program_that_the_picture_names" }
+      },
+      {
+        "claim": "Measures how the repository protects itself.",
+        "code": { "path": ".github/workflows/scorecard.yml", "symbol": "Run analysis" },
+        "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_the_two_analyses_run_the_program_that_the_picture_names" }
+      },
+      {
+        "claim": "Checks that the list of plugins names the last versions.",
+        "code": { "path": ".github/workflows/marketplace-pins.yml", "symbol": "Check marketplace pins" },
+        "test": { "path": "scripts/tests/test_check_marketplace_pins.py", "symbol": "def test_stale_flagged_with_count" }
+      },
+      {
+        "claim": "Once a week, checks that the files shared with other repositories are still the same there.",
+        "code": { "path": ".github/workflows/marketplace-pins.yml", "symbol": "Compare the shared files with those of the other repositories", "when": ["github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"] },
+        "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_the_same_files_pass_and_another_one_is_named" },
+        "also": [
+          {
+            "code": { "path": ".github/workflows/marketplace-pins.yml", "symbol": "shared-pictures", "when": ["github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"] },
+            "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_it_is_not_asked_of_a_pull_request" }
+          }
+        ]
+      },
+      {
+        "claim": "Proves main and signs it, so that a pull request need not prove the same files.",
+        "code": { "path": ".github/workflows/rattle-record.yml", "symbol": "sign", "when": ["needs.proof.outputs.proved == 'true'"] },
+        "test": { "path": "scripts/tests/test_proof_record.py", "symbol": "def test_a_run_of_main_signs_what_it_proved" }
+      },
+      {
+        "claim": "Builds the compiler of the proofs from its sources.",
+        "code": { "path": ".github/workflows/rattle-toolchain.yml", "symbol": "first" },
+        "test": { "path": "scripts/tests/test_rattle_toolchain.py", "symbol": "def test_the_workflow_builds_the_commit_it_admitted" }
+      },
+      {
+        "claim": "Keeps what the tests compile, to save time.",
+        "code": { "path": ".github/workflows/build-cache.yml", "symbol": "write" },
+        "test": { "path": "scripts/tests/test_ci_build_cache.py", "symbol": "def test_it_writes_the_very_entry_that_each_job_of_the_pipeline_reads" }
+      },
+      {
+        "claim": "Starts again a job that GitHub lost.",
+        "code": { "path": ".github/workflows/job-retry.yml", "symbol": "retry", "when": ["github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt > 1)"] },
+        "test": { "path": "scripts/tests/test_ci_job_retry.py", "symbol": "def test_it_starts_again_alone_with_its_dependents" }
+      },
+      {
+        "claim": "Builds and starts the server there.",
+        "code": { "path": ".github/workflows/windows-build.yml", "symbol": "windows-build", "quotes": ["scripts/smoke_binary.py"] },
+        "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_release_and_windows_build_start_what_they_build" }
+      },
+      {
+        "claim": "Only the owner can call it.",
+        "code": {
+          "path": ".github/workflows/claude.yml",
+          "symbol": "claude",
+          "when": [
+            "github.event.sender.login == github.repository_owner && ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.issue.user.login == github.repository_owner && github.event.comment.user.login != 'claude[bot]' && github.event.comment.user.type != 'Bot') || (github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))"
+          ]
+        },
+        "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_only_the_owner_calls_claude" }
+      },
+      {
+        "claim": "It answers, and can change the code.",
+        "code": {
+          "path": ".github/workflows/claude.yml",
+          "symbol": "claude",
+          "quotes": ["contents: write"],
+          "when": [
+            "github.event.sender.login == github.repository_owner && ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.issue.user.login == github.repository_owner && github.event.comment.user.login != 'claude[bot]' && github.event.comment.user.type != 'Bot') || (github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))"
+          ]
+        },
+        "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_the_session_that_is_called_can_write" }
+      }
+    ]
+  }
+}

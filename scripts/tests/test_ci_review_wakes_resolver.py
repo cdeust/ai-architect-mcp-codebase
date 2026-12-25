@@ -100,9 +100,11 @@ def pipeline_jobs(run):
     return [{"id": rank, "name": name, **of} for rank, name in enumerate(names, 1)]
 
 
-# What an attempt writes of a pull request that it merged, and of one that may be merged, and what GitHub gives of that
-# line to the next one.
+# What an attempt writes of a pull request whose merge it is to ask for, of one that it merged, that GitHub refused, and
+# that may be merged; and what GitHub gives of such a line to the next one.
+ASKED = "::notice title=Merge asked for::#{}\n"
 MADE = "::notice title=Merged::#{}\n"
+REFUSED = "::notice title=Merge refused::#{}\n"
 NAMED = "::notice title=Merge without an answer::#{}\n"
 MADE_7 = ("Merged", "#7")
 NAMES_7 = ("Merge without an answer", "#7")
@@ -179,7 +181,9 @@ class Github:
         if found := re.fullmatch(r"check-runs/([0-9]+)/annotations", url.path):
             rank = int(found[1]) - 700
             assert rank <= len(self.spans) and self.spans[rank - 1][2:] in ((), (7,)), "no job of an earlier attempt"
-            return [{"title": title, "message": message} for title, message in self.notes.get(rank, ())]
+            # The machine sends the first ten notices of a step, and no later one.
+            # Read once, as GitHub.records gives them.
+            return iter([{"title": title, "message": message} for title, message in self.notes.get(rank, ())[:10]])
         found = re.fullmatch(r"actions/runs/([0-9]+)/jobs", url.path)
         assert found and asked == {"filter": "all"}, path
         if found[1] == "77":
@@ -272,8 +276,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ({"conclusion": "failure"}, LAST_FAILED),
             ({"conclusion": "cancelled"}, LAST_FAILED),
             ({"status": "in_progress", "conclusion": None}, STILL_RUNS),
-            ({"status": "queued", "conclusion": None, "referenced_workflows": []}, STILL_RUNS),
-            ({"referenced_workflows": []}, SAYS_NONE),
+            ({"status": "queued", "conclusion": None}, STILL_RUNS),
         ):
             for runs in ([pipeline(5), pipeline(9, **change)], [pipeline(9, **change), pipeline(5)]):
                 with self.subTest(change=change, first=runs[0]["id"]):
@@ -282,6 +285,27 @@ class ReviewWakesResolverTests(unittest.TestCase):
                     api = Github([{**run, "id": 14 - run["id"]} for run in runs])
                     self.assertEqual((self.resolved(review(), api), api.merges), ("7", [(7, 9)]))
 
+    def test_a_run_that_names_no_pull_request_merges_none_and_keeps_none_from_its_merge(self):
+        """This branch goes into a release too, whose Pipeline calls no proof: GitHub names no pull request in a run of
+        it, whatever became of it, and it can be newer than the one that tested this one. Nothing would wake the
+        resolver when it fails."""
+        pulls = [pull(), pull(8, "release")]
+        ends = (
+            {"status": "queued", "conclusion": None},
+            {"status": "in_progress", "conclusion": None},
+            {"conclusion": "failure"},
+            {"conclusion": "startup_failure"},
+            {"conclusion": "success"},
+        )
+        for end in ends:
+            unnamed = pipeline(9, referenced_workflows=[], **end)
+            with self.subTest(end):
+                api = Github([pipeline(5), unnamed], pulls)
+                self.assertEqual((self.resolved(review(), api), api.merges), ("7", [(7, 5)]))
+                self.held(review(), Github([unnamed], pulls), SAYS_NONE)
+                self.held(review(), Github([pipeline(5, conclusion="failure"), unnamed], pulls), LAST_FAILED)
+                self.held(review(), Github([pipeline(5, status="queued"), unnamed], pulls), STILL_RUNS)
+
     def test_the_run_that_decides_is_read_after_its_jobs(self):
         """GitHub lists a run, and gives its jobs, for a while as its last attempt left them."""
         listed = pipeline(5)
@@ -289,6 +313,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ({"run_attempt": 2, "status": "queued", "conclusion": None}, STILL_RUNS),
             ({"run_attempt": 2, "conclusion": "failure"}, LAST_FAILED),
             ({"id": 6}, "source run identity changed"),
+            ({"referenced_workflows": called(8)}, NO_PIPELINE),
+            ({"referenced_workflows": []}, SAYS_NONE),
         ):
             with self.subTest(change):
                 api, runs = Github([listed]), f"/repos/{REPO}/actions/runs/5"
@@ -450,8 +476,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ("a review of an older head", [merged()], review(head=old)),
             ("a new one of the branch", [merged(), pull(12, head=head_of(sha=NOW))], review()),
             ("a new one of it, at an older head", [merged(), pull(12, head=head_of(sha=NOW))], review(head=old)),
-            ("another branch of the commit, which moved", [merged(), pull(8, head=theirs)], review("decoy")),
-            ("the same, by an older head, and closed since", [merged(), pull(8, head=theirs, state="closed")], review("decoy", old)),
+            ("another branch of the commit, which moved and is closed", [merged(), pull(8, head=theirs, state="closed")], review("decoy")),
+            ("the same, by an older head", [merged(), pull(8, head=theirs, state="closed")], review("decoy", old)),
         ):
             for given in (pulls, pulls[::-1]):
                 with self.subTest(name, first=given[0]["number"]):
@@ -469,6 +495,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             ("another one woke it", [merged(merged_at=later), pull(8, head=head_of("decoy"))], pipeline(9, 8, head_branch="decoy", conclusion="success")),
             ("an older head", [merged(merged_at=later)], review(head=old)),
             ("the branch moved on", [merged(merged_at=later), pull(12, head=head_of(sha=NOW))], review()),
+            ("another branch, which moved on", [merged(merged_at=later), pull(8, head=head_of("decoy", NOW))], review("decoy")),
             ("a person merged it", [merged(merged_at=later, merged_by={"login": "cdeust"})], review(head=old)),
         ):
             for span in (("2026-12-24T10:00:00Z", "2026-12-24T10:00:09Z"), ("2026-12-24T10:00:00Z", "2026-12-24T10:20:00Z")):
@@ -528,7 +555,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.resolved(pipeline(5), api, number=number, merging=ci_resolver._merge), said)
             self.assertIsInstance(self.error, Unanswered)
-            self.assertEqual(out.getvalue(), NAMED.format(7))
+            self.assertEqual(out.getvalue(), ASKED.format(7) + NAMED.format(7))
             api.spans.append((f"2026-12-24T10:0{number}:00Z", f"2026-12-24T10:0{number}:09Z"))
             api.notes[number] = [NAMES_7]
         api.pulls[0] = merged(merged_at="2026-12-24T10:15:00Z")
@@ -626,8 +653,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 api = Github([pipeline(5), theirs], [pull(8, head=head_of("decoy")), pull()])
                 api.fails = fails
                 self.assertEqual((self.resolved(theirs, api), api.merges), ("7", [(7, 5)]))
-                [error] = fails.values()
-                self.assertEqual(out.getvalue(), f"::notice title=Not merged::{error}\n")
+                [(asked, error)] = fails.items()
+                taken_back = "" if asked == read else REFUSED.format(8)
+                self.assertEqual(out.getvalue(), f"{taken_back}::notice title=Not merged::{error}\n")
 
     def test_one_that_was_refused_and_may_have_been_merged_by_another_is_the_last(self):
         """One that is of another branch by now was not merged into main, though it was merged there."""
@@ -659,8 +687,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 with self.subTest(code, ends=ends), contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual((self.resolved(theirs, api, merging=ci_resolver._merge), asked), (ends, asks))
                     self.assertTrue(ends != "7" or self.given["tested_sha"] == MERGED)
-                    said = f"{MADE.format(7)}::notice title=Not merged::HTTP {code}, and then: PR base is not this main\n"
-                    self.assertEqual(out.getvalue(), said if ends == "7" else NAMED.format(8))
+                    said = f"{REFUSED.format(8)}{ASKED.format(7)}{MADE.format(7)}"
+                    said += f"::notice title=Not merged::HTTP {code}, and then: PR base is not this main\n"
+                    self.assertEqual(out.getvalue(), ASKED.format(8) + (said if ends == "7" else NAMED.format(8)))
                     self.assertTrue(ends == "7" or self.waits is False)
 
     def test_what_a_stopped_run_left_at_the_head_that_the_review_read_is_judged_again(self):
@@ -733,10 +762,10 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 self.held(review(), Github([pipeline()], [pull(number)]), "invalid PR number", waits=False)
 
     def test_any_two_runs_come_to_the_rule_written_a_second_way(self):
-        """Each fact of a run is right or wrong, and GitHub names this pull request, another one, or none. Those that
-        are of another one are as if they were not there, and the newest of the others says it all."""
+        """Each fact of a run is right or wrong, and GitHub names this pull request, another one, or none. The newest
+        that names this one says it all. Without one, a run that names none is what the merge waits for."""
         ends = ({}, {"status": "queued"}, {"conclusion": "failure"})
-        elsewhere = ({"event": "push"}, {"head_repository": FORK}, {"path": ".github/workflows/x.yml"}, {"name": "x"},
+        elsewhere = ({"event": "push"}, {"head_repository": FORK}, {"path": ".github/workflows/x.yml"},
                      {"head_branch": "other"}, {"head_branch": "main"}, {"head_sha": "d" * 40})  # fmt: skip
         wrong = (*ends, *elsewhere)
         named = {"this": called(7), "another": called(8), "none": [{k: v for k, v in called(7)[0].items() if k != "ref"}]}
@@ -745,7 +774,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 pipeline(number, referenced_workflows=named[name], **wrong[change])
                 for number, (change, name) in enumerate(pair, 5)
             ]
-            last = next((one for one in reversed(pair) if one[0] < len(ends) and one[1] != "another"), (None, None))
+            here = [one for one in reversed(pair) if one[0] < len(ends)]
+            last = next((one for one in here if one[1] == "this"), None)
+            alone = SAYS_NONE if any(name == "none" for _, name in here) else NO_PIPELINE
             with self.subTest(pair):
                 # GitHub gives them all, whatever it is asked for.
                 api = Github(runs, filters=False)
@@ -753,8 +784,14 @@ class ReviewWakesResolverTests(unittest.TestCase):
                     self.assertEqual(self.resolved(review(), api), "7")
                     self.assertEqual(api.merges, [(7, 6 if last == pair[1] else 5)])
                 else:
-                    said = {None: NO_PIPELINE, 0: SAYS_NONE, 1: STILL_RUNS, 2: LAST_FAILED if last[1] == "this" else SAYS_NONE}
-                    self.held(review(), api, said[last[0]])
+                    self.held(review(), api, {1: STILL_RUNS, 2: LAST_FAILED}[last[0]] if last else alone)
+
+    def test_the_pipeline_is_known_by_its_file_and_not_by_its_name(self):
+        """A file with a `run-name` gives its title as the name of its runs, so a name says nothing of what ran."""
+        titled = pipeline(9, conclusion="failure", name="Pipeline of #7")
+        self.held(review(), Github([pipeline(5), titled]), LAST_FAILED)
+        other = pipeline(9, conclusion="failure", path=".github/workflows/x.yml")
+        self.assertEqual(self.resolved(review(), Github([pipeline(5), other])), "7")
 
     def test_a_run_of_main_is_of_no_pull_request(self):
         """Nor is one without a branch, whatever the branch of the pull request is called."""
@@ -785,8 +822,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             "without a number": [{**ours, "ref": "refs/pull/x/merge"}],
         }.items():
             with self.subTest(name):
-                silent = pipeline(9, referenced_workflows=calls)
-                self.held(review(), Github([silent, pipeline(5)]), SAYS_NONE)
+                self.held(review(), Github([pipeline(9, referenced_workflows=calls)]), SAYS_NONE)
 
     def test_no_successful_pipeline_holds_the_merge(self):
         self.held(review(), Github([]), NO_PIPELINE)

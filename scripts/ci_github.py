@@ -288,15 +288,21 @@ class GitHub:
             page += 1
 
 
+def runs_of(repository: str, workflow: str, head: str) -> str:
+    """Where GitHub lists the runs of a workflow that the pull requests with this head started."""
+    return f"/repos/{repository}/actions/workflows/{workflow}/runs?head_sha={head}&event=pull_request"
+
+
 class AfterItsEnd:
     """GitHub, asked after the event that says that a run ended, at one of its attempts.
 
-    For a while it can still give that run as it was before: an attempt that goes on, or an earlier one. Such an answer
-    is older than the event, so it is none. To wait for the end that it promises would be to wait for the event that
-    is here already."""
+    For a while it can still give that run as it was before: an attempt that goes on, or an earlier one. So it can give
+    its jobs, also when it gives the run as it ended, and a list, `listed`, where that run is not yet. Such an answer is
+    older than the event, so it is none. To wait for the end that it promises would be to wait for the event that is
+    here already."""
 
-    def __init__(self, api, path: str, attempt: int):
-        self._api, self._path, self._attempt = api, path, attempt
+    def __init__(self, api, path: str, attempt: int, listed: str = ""):
+        self._api, self._path, self._attempt, self._listed = api, path, attempt, listed
 
     def __getattr__(self, name):
         return getattr(self._api, name)
@@ -306,6 +312,21 @@ class AfterItsEnd:
         if path == self._path and (answer["run_attempt"], answer["status"] == "completed") < (self._attempt, True):
             raise Unanswered(f"GitHub {method} {path}: the run as it was before it ended")
         return answer
+
+    def records(self, path, key=None):
+        rows = self._api.records(path, key)
+        if path == self._listed:
+            rows = list(rows)
+            is_older = not any(self._path.endswith(f"/{run['id']}") for run in rows)
+        elif path == f"{self._path}/jobs?filter=all":
+            rows = list(rows)
+            ends = [job["conclusion"] for job in rows if job["run_attempt"] == self._attempt]
+            is_older = not ends or None in ends
+        else:
+            return rows
+        if is_older:
+            raise Unanswered(f"GitHub GET {path}: as it was before the run ended")
+        return rows
 
 
 def require(condition, message):

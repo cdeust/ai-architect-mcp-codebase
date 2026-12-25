@@ -582,6 +582,71 @@ fn append_finalize_and_abort_refuse_when_no_session_exists() {
     );
 }
 
+/// The state that a tool gives a finding which is in this one, or None when it refuses. A tool that refuses leaves the
+/// session as it was.
+fn moved(from: Option<SessionState>, call: &str) -> Option<SessionState> {
+    let dir = tmp_out("move");
+    write_refined(&dir, "run-1", "F-1");
+    let path = session_path_for(&dir, "run-1", "F-1");
+    if let Some(state) = from {
+        let turns = [TurnKind::AgentQuestion, TurnKind::UserAnswer];
+        let transcript = (0..).zip(turns).map(|(seq, kind)| a_turn(seq, kind));
+        write_session_atomic(&path, &sample_session(state, transcript.collect())).expect("session");
+    }
+    let args = args_for(&dir, json!({"kind": call, "content": "text"}));
+    let out = match call {
+        "start_verification" => run_start_verification(&args),
+        "finalize_verification" => run_finalize_verification(&args),
+        "abort_verification" => run_abort_verification(&args),
+        _ => run_append_clarification(&args),
+    };
+    let after = read_session(&path)
+        .expect("read session")
+        .map(|session| session.state);
+    if out["status"] == "ok" {
+        return after;
+    }
+    assert_eq!(after, from, "{call}: {out}");
+    None
+}
+
+#[test]
+fn the_moves_of_the_specification_are_those_of_the_tools() {
+    let mut made = Vec::new();
+    for from in [
+        None,
+        Some(SessionState::Open),
+        Some(SessionState::WaitingForUser),
+        Some(SessionState::WaitingForAgent),
+        Some(SessionState::Finalized),
+        Some(SessionState::Aborted),
+    ] {
+        for call in [
+            "agent_question",
+            "user_answer",
+            "finalize_verification",
+            "abort_verification",
+            "start_verification",
+        ] {
+            if let Some(to) = moved(from, call) {
+                let from = from.map_or("(no session)".into(), |state| {
+                    format!("`{}`", state.as_str())
+                });
+                made.push(format!("| {from} | `{call}` | `{}` |", to.as_str()));
+            }
+        }
+    }
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("stages/stage-2.md");
+    let document = fs::read_to_string(path).expect("the specification of stage 2");
+    let written: Vec<&str> = document
+        .lines()
+        .skip_while(|line| *line != "| From | Call | To |")
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .collect();
+    assert_eq!(written, made);
+}
+
 #[test]
 fn start_writes_an_open_session_to_disk() {
     let dir = tmp_out("start_ok");

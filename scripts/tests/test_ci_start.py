@@ -29,6 +29,7 @@ INLINE = re.compile(r"python3(?: -\S+)*(?: -)?(?: [^\n]*?)?<<-?\s*[\"']?\w")
 ENDS = {
     "scripts/ci_resolver.py": ({}, 1, "post-merge: resolver requires workflow_run"),
     "scripts/ci_admission.py": ({"NEEDS": "{}"}, 1, "refused: "),
+    "scripts/ci_close_issues.py": ({}, 1, "GH_TOKEN is required"),
     "scripts/ci_platforms.py": ({"EVENT_NAME": "push"}, 0, "platforms: ubuntu-latest, macos-latest, windows-latest"),
     "scripts/ci_close_issues.py": ({}, 1, "GH_TOKEN is required"),
     "scripts/ci_release_tags.py": ({}, 1, "'RELEASE_TAGS'"),

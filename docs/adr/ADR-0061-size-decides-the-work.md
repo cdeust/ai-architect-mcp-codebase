@@ -202,9 +202,17 @@ pins to that of `Cargo.lock`.
    reads the annotation of the job, and starts it and the jobs that depend on it as soon as the run ends, if somebody
    waits for the run (below). Several start together when nothing else is wrong with the run; beside a
    job that failed on its machine they start one at a time, the one that has waited longest first, because GitHub's
-   request for more than one job starts every failed job, and a test that failed on its merits must stay failed. A job
-   that failed only because it asks for the others does not count. It is known by its workflow, its name and the step
-   that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. The
+   request for more than one job starts every failed job, and a test that failed on its merits must stay failed. The
+   next attempt copies a job without a machine that still waits for its turn: the copy is `cancelled`, with no number of
+   a machine where the original has 0, and GitHub calls the attempt `cancelled` though other jobs failed in it (run
+   51537229102, attempt 2). So an attempt that ended so is read as well. GitHub says the same of one that a person or a
+   newer run cancelled, and that one is left as it is. A job tells them apart: it was cancelled, and GitHub does not say
+   that it had no machine for it or lost it (`halted`). A first attempt that ended `cancelled` is not read: it copied no
+   job, so one of its own was cancelled. A job
+   that failed only because it asks for the others does not count. It is known by the file of its workflow, its name and
+   the step that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. No
+   name of a workflow is read: GitHub gives the title of a run as that name, in the run and in each of its jobs, when the
+   file has a `run-name` (run 51668544113, a review), so it identifies nothing. The path of the file does. The
    beginning of a step's name does not tell it: any check may have a step named `Require …` (review of pull request 518
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
@@ -216,11 +224,21 @@ pins to that of `Cargo.lock`.
    `architect-os`).
    - *GitHub lost the job.* Its machine went away or was shut down in the middle of a step, GitHub cancelled it for an
      "internal error" of its own, or its first step that failed is one that only asks for something (a checkout, an
-     artifact, a signature, the image of an action) and wrote that no service answered. Seven jobs ended so in that
-     month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives, and the names
-     come from the workflow files, so there is no list to keep. What such a step writes tells a silence from a refusal:
-     a version of an action that is not there, or a file to send that no step made, is a failure of the change, and
-     asking again would not cure it. The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each
+     artifact, a signature, the image of an action) and wrote, at its last attempt, that no service answered. Seven jobs
+     ended so in that month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives,
+     and the names come from the workflow files, so there is no list to keep. What such a step writes tells a silence
+     from a refusal: a version of an action that is not there, or a file to send that no step made, is a failure of the
+     change, and asking again would not cure it. The words count for the step that wrote them alone. A step that went on
+     after a silence wrote so too, and GitHub gives the annotations of a job together, without their step. Their level
+     does not say it: actions/checkout writes an attempt after which it succeeds as a `failure`. So
+     `scripts/ci_job_log.py` finds each one again in the log of the job, where its number is that of the line in the log
+     of its step, and compares the time of that line with those of the steps. Only what the step wrote after it asked for
+     the last time counts: a silence at first and a refusal in the end is a refusal, and when the lines of that last
+     attempt are not found, nothing starts. Those lines are one text, so one that was refused in it is no silence for the
+     others. Nothing starts either when nobody can say which step wrote it: the log is gone, the line is not where its
+     number says, or two steps ran in that one second. GitHub has a log no more when it answers 410, for one past its
+     time (the job 105359430004 of this repository, of September), and when it answers 404 (the job 149208933733 of
+     `architect-os`, two weeks old). The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each
      action refuses in words of its own, while the network, a status 5xx and an action that gives up after its last
      attempt read the same everywhere, in the seven jobs too. A text that nobody has seen leaves the job to a person,
      and so does an annotation without a text. The steps of a composite action are one step for GitHub. That of
@@ -302,13 +320,16 @@ pins to that of `Cargo.lock`.
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the
    comments of a review looks for the last ones that it posted under the same title, and posts those that are missing.
-   The job that closes the issues of a merge leaves alone one that was opened again since that merge, whoever did it
-   and whoever had closed it, and writes the comment that is missing on one that it closed before it was cut. It is
-   alone in a group for its pull request, so two runs that come to one merge do not both close and write. The one that
-   publishes the compiler (`scripts/publish_rattle_toolchain.sh`) removes the draft that a cut attempt left, and is
-   done when the release is public with its files. It makes the draft, uploads each file and publishes with one call of
-   the API for each. `gh release create` makes the same calls, and deletes the release when the answer to the last one
-   is lost, although it is public then (gh 2.89, `pkg/cmd/release/create/create.go`). One job is apart: the session of
+   The job that closes the issues of a merge says on each of them first which pull request resolves it, and closes it
+   then. That comment is what the next attempt knows it by: it closes one that is said and still open, and says nothing
+   twice. One that is closed gets no comment: somebody closed it, or this job did for another pull request. One that was
+   closed or opened again since that merge stays as it is, whoever did it. The rule is proved for any number of attempts
+   that are cut (`rattle/after_merge`, section `closing`). The job is alone in a group for its pull request, so two runs
+   that come to one merge do not both close and write. The one that publishes the compiler
+   (`scripts/publish_rattle_toolchain.sh`) removes the draft that a cut attempt left, and is done when the release is
+   public with its files. It makes the draft, uploads each file and publishes with one call of the API for each.
+   `gh release create` makes the same calls, and deletes the release when the answer to the last one is lost, although it
+   is public then (gh 2.89, `pkg/cmd/release/create/create.go`). One job is apart: the session of
    `claude.yml` may write in the repository as it sees fit, a branch, a pull request, a comment. It starts again only
    when that session did not begin, which the steps of the job say. That it used no tool is not enough: its action
    writes to the issue before the session does, makes a branch of its own at each attempt, and does not show the

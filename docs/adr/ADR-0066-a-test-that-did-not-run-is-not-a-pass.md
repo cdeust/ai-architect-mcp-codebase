@@ -39,7 +39,8 @@ account for the suite).
    answers `short` when a log has fewer results than its shard has tests, and the report names the ignored ones.
 5. **A guard keeps both ways shut.** `tests/every_test_has_a_result.rs` reads each Rust source of the workspace with
    tree-sitter and refuses an `#[ignore]`, and a `return` of nothing in the body of a test.
-6. **A pinned corpus is fetched before the tests** (`scripts/lib/pinned-corpora.sh`), by its commit alone. The harness
+6. **A pinned corpus is there before the tests.** The jobs of the CI that read one check out the whole history, and
+   another checkout fetches it by its commit alone (`scripts/lib/pinned-corpora.sh`). The harness
    no longer passes over a corpus that a shallow clone lacks (issue #428): it fails and gives the `git fetch`.
 7. **A measure is a benchmark.** It stands under `benchmarks/` or behind a script that a stage runs, and has no place
    among the tests, where nothing reads its number.

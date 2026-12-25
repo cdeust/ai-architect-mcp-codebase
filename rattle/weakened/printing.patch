@@ -50,7 +50,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -450,3 +450,4 @@
+@@ -325,3 +325,4 @@
  {
 -    print(&table())
 +    print(&table());
@@ -146,7 +146,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -462,3 +462,4 @@
+@@ -476,3 +476,4 @@
  {
 -    print(&table())
 -}
@@ -267,7 +267,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -364,3 +364,4 @@
+@@ -366,3 +366,4 @@
  {
 -    print(&table())
 -}

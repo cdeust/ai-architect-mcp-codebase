@@ -315,7 +315,7 @@ class StageTests(unittest.TestCase):
         "cargo llvm-cov clean --workspace --locked",
         "cargo test --workspace --locked --no-run --message-format=json-render-diagnostics",
         f"git cat-file -e {PIN}^{{commit}}",
-        f"git -c credential.helper=!gh auth git-credential -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --quiet --depth 1 origin {PIN}",
+        f"git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --quiet --depth 1 origin {PIN}",
         "cargo llvm-cov report --cobertura --output-path coverage.xml",
         "cargo llvm-cov report --json --output-path coverage.json",
     ]

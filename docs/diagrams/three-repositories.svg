@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3016" width="720" height="3016" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3070" width="720" height="3070" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -13,11 +13,11 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">One request, three repositories</title>
-<desc id="d">One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice on your machine, and ends the run on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.</desc>
+<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most on your machine, and ends the run on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="3016" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="3070" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS + SPEC + CODEBASE</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">One request,</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">three repositories</text>
@@ -25,10 +25,11 @@ label = 19 mono
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">The host runs Codebase and Spec one after the other.</text>
 <text x="32" y="266" data-type-role="brick-text" font-size="20" fill="#4b4038">They never call each other. Every hand-over is checked.</text>
-<rect x="39" y="304" width="38" height="2332" rx="19" fill="#e2ded7"/>
+<rect x="39" y="304" width="38" height="2358" rx="19" fill="#e2ded7"/>
 <text x="65" y="870" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="middle" transform="rotate(-90 65 870)" fill="#61554e">architect-os, the host</text>
 <text x="65" y="1540" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="middle" transform="rotate(-90 65 1540)" fill="#61554e">architect-os, the host</text>
 <g id="intent" role="img" aria-label="1. An intent, approved on GitHub. Stops if the text is not the approved one.">
+<desc>tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent tools/loop/src/domain/chain.ts#approvalRefusal</desc>
 <rect x="125" y="325" width="574" height="272" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="318" width="574" height="272" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="362" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
@@ -37,13 +38,15 @@ label = 19 mono
 <path d="M106 353L117 362L106 371" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="360" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU WRITE</text>
 <text x="148" y="402" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">An intent, approved on GitHub</text>
-<text x="146" y="440" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">Resolve</text>
-<rect x="232.7" y="419" width="204.8" height="29" rx="6" fill="#eddccf"/>
-<text x="237.7" y="440" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">LAUNCHER_CHECKOUT</text>
-<text x="146" y="474" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">using</text>
-<rect x="209.7" y="453" width="376.6" height="29" rx="6" fill="#eddccf"/>
-<text x="214.7" y="474" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">findPackageJSON(import.meta.url)</text>
-<text x="146" y="508" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">in code-tool.ts</text>
+<text x="146" y="440" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">A constant must name</text>
+<rect x="381.6" y="419" width="101.7" height="29" rx="6" fill="#eddccf"/>
+<text x="386.6" y="440" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">the root</text>
+<text x="146" y="474" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">Once compiled, it names</text>
+<rect x="416" y="453" width="101.7" height="29" rx="6" fill="#eddccf"/>
+<text x="421" y="474" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">packages</text>
+<text x="146" y="508" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">A scenario</text>
+<rect x="267" y="487" width="296.4" height="29" rx="6" fill="#eddccf"/>
+<text x="272" y="508" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">fails on the present code</text>
 <rect x="146" y="532" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 542L175 542L182 549L182 559L175 566L165 566L158 559L158 549Z" fill="#845b00"/>
 <path d="M165 554L175 554" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -51,6 +54,7 @@ label = 19 mono
 <text x="275.3" y="561" data-type-role="brick-text" font-size="20" fill="#4b4038">the text is not the approved one</text>
 </g>
 <g id="codebase" role="img" aria-label="2. Finds the declarations. Stops if it is not the attested release.">
+<desc>scripts/hosted-grounding.mjs#observe packages/sandbox/profiles/codebase.json tools/runtime/codebase-pins</desc>
 <rect x="125" y="627" width="574" height="560" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="620" width="574" height="560" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="664" r="25" fill="#f8f7f2" stroke="#4f5f32" stroke-width="3.5"/>
@@ -185,13 +189,13 @@ label = 19 mono
 <circle cx="659" cy="742" r="3.6" fill="#9c9f86"/>
 <circle cx="296" cy="774" r="12" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3"/>
 <circle cx="546" cy="818" r="12" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3"/>
-<text x="146" y="900" data-type-role="brick-text" font-size="20" fill="#61554e">68,809 nodes, 97,877 links, read in 29 s</text>
+<text x="146" y="900" data-type-role="brick-text" font-size="20" fill="#61554e">75,538 nodes, 107,844 links, 3 names found</text>
 <text x="146" y="938" data-type-role="brick-text" font-size="20" fill="#4b4038">a name you wrote</text>
 <path d="M322 931L358 931" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M349 922L360 931L349 940" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="374" y="938" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">LAUNCHER_CHECKOUT</text>
 <text x="374" y="963" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">step-admission.ts</text>
-<text x="146" y="998" data-type-role="brick-text" font-size="20" fill="#4b4038">a call you cited</text>
+<text x="146" y="998" data-type-role="brick-text" font-size="20" fill="#4b4038">another name</text>
 <path d="M322 991L358 991" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M349 982L360 991L349 1000" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="374" y="998" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">PKG</text>
@@ -203,25 +207,26 @@ label = 19 mono
 <circle cx="161" cy="1094" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
 <path d="M155 1094L159 1099L167 1089" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="188" y="1101" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host seals the answer:</text>
-<text x="672" y="1101" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="end" fill="#0a693c">85668af70a3a</text>
+<text x="672" y="1101" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="end" fill="#0a693c">8f2a3b0a1d0e</text>
 <rect x="146" y="1122" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 1132L175 1132L182 1139L182 1149L175 1156L165 1156L158 1149L158 1139Z" fill="#845b00"/>
 <path d="M165 1144L175 1144" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="194" y="1151" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
 <text x="275.3" y="1151" data-type-role="brick-text" font-size="20" fill="#4b4038">it is not the attested release</text>
 </g>
-<g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if the last review refuses it.">
-<rect x="125" y="1217" width="574" height="552" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="1210" width="574" height="552" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if it is still refused after its repairs.">
+<desc>scripts/hosted-spec.mjs#generateHostedSpec scripts/planning-launcher.mjs#settingsForLauncher tools/plan/models.json tools/define/producer.json</desc>
+<rect x="125" y="1217" width="574" height="578" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="1210" width="574" height="578" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="1254" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
 <text x="58" y="1262" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">3</text>
 <path d="M88 1254L115 1254" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 1245L117 1254L106 1263" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M117 1722L80 1722" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M89 1713L78 1722L89 1731" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M117 1748L80 1748" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M89 1739L78 1748L89 1757" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="58" cy="1302" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
 <path d="M52 1302L56 1307L64 1297" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="1252" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">SPEC · NO API KEY</text>
+<text x="148" y="1252" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">SPEC · HOLDS NO CREDENTIAL</text>
 <text x="148" y="1294" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Asks. The host calls models.</text>
 <rect x="146" y="1316" width="118" height="164" rx="14" fill="#e8e3e1" stroke="#674f8d" stroke-width="2"/>
 <text x="205" y="1406" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">Spec</text>
@@ -249,11 +254,11 @@ label = 19 mono
 <rect x="146" y="1502" width="252" height="146" rx="10" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
 <text x="164" y="1536" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Spec</text>
 <circle cx="169" cy="1559" r="4.5" fill="#674f8d"/>
-<text x="184" y="1566" data-type-role="brick-text" font-size="20" fill="#4b4038">16 requirements</text>
+<text x="184" y="1566" data-type-role="brick-text" font-size="20" fill="#4b4038">requirements</text>
 <circle cx="169" cy="1590" r="4.5" fill="#674f8d"/>
-<text x="184" y="1597" data-type-role="brick-text" font-size="20" fill="#4b4038">17 criteria</text>
+<text x="184" y="1597" data-type-role="brick-text" font-size="20" fill="#4b4038">criteria to meet</text>
 <circle cx="169" cy="1621" r="4.5" fill="#674f8d"/>
-<text x="184" y="1628" data-type-role="brick-text" font-size="20" fill="#4b4038">5 tasks</text>
+<text x="184" y="1628" data-type-role="brick-text" font-size="20" fill="#4b4038">tasks</text>
 <rect x="423" y="1507" width="252" height="146" rx="10" fill="#e2ddd6"/>
 <rect x="420" y="1502" width="252" height="146" rx="10" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
 <text x="438" y="1536" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Plan</text>
@@ -263,154 +268,158 @@ label = 19 mono
 <text x="458" y="1597" data-type-role="brick-text" font-size="20" fill="#4b4038">checks to run</text>
 <circle cx="443" cy="1621" r="4.5" fill="#674f8d"/>
 <text x="458" y="1628" data-type-role="brick-text" font-size="20" fill="#4b4038">covers each criterion</text>
-<text x="146" y="1681" data-type-role="brick-text" font-size="20" fill="#61554e">The host lays out both pages without a model.</text>
-<rect x="146" y="1704" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 1714L175 1714L182 1721L182 1731L175 1738L165 1738L158 1731L158 1721Z" fill="#845b00"/>
-<path d="M165 1726L175 1726" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="1733" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="1733" data-type-role="brick-text" font-size="20" fill="#4b4038">the last review refuses it</text>
+<text x="146" y="1681" data-type-role="brick-text" font-size="20" fill="#61554e">On GitHub, a refused Spec is repaired twice at most.</text>
+<text x="146" y="1707" data-type-role="brick-text" font-size="20" fill="#61554e">The host lays out both pages without a model.</text>
+<rect x="146" y="1730" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 1740L175 1740L182 1747L182 1757L175 1764L165 1764L158 1757L158 1747Z" fill="#845b00"/>
+<path d="M165 1752L175 1752" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="1759" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="1759" data-type-role="brick-text" font-size="20" fill="#4b4038">it is still refused after its repairs</text>
 </g>
 <g id="approve" role="img" aria-label="4. Three merges, seven files. Stops if one byte differs from what you read.">
-<rect x="125" y="1799" width="574" height="306" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="1792" width="574" height="306" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="1836" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
-<text x="58" y="1844" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">4</text>
-<path d="M88 1836L115 1836" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 1827L117 1836L106 1845" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="1834" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU APPROVE, PAGE BY PAGE</text>
-<text x="148" y="1876" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Three merges, seven files</text>
-<rect x="146" y="1894" width="126" height="90" rx="12" fill="#eddccf"/>
-<path d="M160 1904L183 1904L194 1915L194 1946L160 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M168 1924L186 1924M168 1933L182 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M160 1969L164 1974L172 1964" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="182" y="1976" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Intent</text>
-<rect x="285" y="1894" width="187" height="90" rx="12" fill="#eddccf"/>
-<path d="M299 1904L322 1904L333 1915L333 1946L299 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M307 1924L325 1924M307 1933L321 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M341 1904L364 1904L375 1915L375 1946L341 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M349 1924L367 1924M349 1933L363 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M383 1904L406 1904L417 1915L417 1946L383 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M391 1924L409 1924M391 1933L405 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M299 1969L303 1974L311 1964" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="321" y="1976" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Spec</text>
-<rect x="485" y="1894" width="187" height="90" rx="12" fill="#eddccf"/>
-<path d="M499 1904L522 1904L533 1915L533 1946L499 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M507 1924L525 1924M507 1933L521 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M541 1904L564 1904L575 1915L575 1946L541 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M549 1924L567 1924M549 1933L563 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M583 1904L606 1904L617 1915L617 1946L583 1946Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M591 1924L609 1924M591 1933L605 1933" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M499 1969L503 1974L511 1964" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="521" y="1976" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Plan</text>
-<text x="146" y="2016" data-type-role="brick-text" font-size="20" fill="#4b4038">Each merge opens the next stage: Spec, Plan, Build.</text>
-<rect x="146" y="2040" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2050L175 2050L182 2057L182 2067L175 2074L165 2074L158 2067L158 2057Z" fill="#845b00"/>
-<path d="M165 2062L175 2062" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2069" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2069" data-type-role="brick-text" font-size="20" fill="#4b4038">one byte differs from what you read</text>
+<desc>packages/contracts/src/stage-paths.ts#completeReviewTree tools/loop/src/domain/chain.ts#validatedDocuments</desc>
+<rect x="125" y="1825" width="574" height="306" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="1818" width="574" height="306" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="1862" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="1870" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">4</text>
+<path d="M88 1862L115 1862" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 1853L117 1862L106 1871" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="1860" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU APPROVE, PAGE BY PAGE</text>
+<text x="148" y="1902" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Three merges, seven files</text>
+<rect x="146" y="1920" width="126" height="90" rx="12" fill="#eddccf"/>
+<path d="M160 1930L183 1930L194 1941L194 1972L160 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M168 1950L186 1950M168 1959L182 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M160 1995L164 2000L172 1990" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="182" y="2002" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Intent</text>
+<rect x="285" y="1920" width="187" height="90" rx="12" fill="#eddccf"/>
+<path d="M299 1930L322 1930L333 1941L333 1972L299 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M307 1950L325 1950M307 1959L321 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M341 1930L364 1930L375 1941L375 1972L341 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M349 1950L367 1950M349 1959L363 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M383 1930L406 1930L417 1941L417 1972L383 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M391 1950L409 1950M391 1959L405 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M299 1995L303 2000L311 1990" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="321" y="2002" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Spec</text>
+<rect x="485" y="1920" width="187" height="90" rx="12" fill="#eddccf"/>
+<path d="M499 1930L522 1930L533 1941L533 1972L499 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M507 1950L525 1950M507 1959L521 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M541 1930L564 1930L575 1941L575 1972L541 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M549 1950L567 1950M549 1959L563 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M583 1930L606 1930L617 1941L617 1972L583 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M591 1950L609 1950M591 1959L605 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M499 1995L503 2000L511 1990" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="521" y="2002" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Plan</text>
+<text x="146" y="2042" data-type-role="brick-text" font-size="20" fill="#4b4038">Each merge opens the next stage: Spec, Plan, Build.</text>
+<rect x="146" y="2066" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 2076L175 2076L182 2083L182 2093L175 2100L165 2100L158 2093L158 2083Z" fill="#845b00"/>
+<path d="M165 2088L175 2088" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="2095" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="2095" data-type-role="brick-text" font-size="20" fill="#4b4038">one byte differs from what you read</text>
 </g>
 <g id="build" role="img" aria-label="5. Builds in sealed rooms. Stops if the tests or the review refuse it.">
-<rect x="125" y="2135" width="574" height="448" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="2128" width="574" height="448" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="2172" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
-<text x="58" y="2180" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">5</text>
-<path d="M88 2172L115 2172" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 2163L117 2172L106 2181" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="58" cy="2220" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M52 2220L56 2225L64 2215" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="2170" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">ISOLATED SESSIONS</text>
-<text x="148" y="2212" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Builds in sealed rooms</text>
-<rect x="146" y="2232" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="152" y="2238" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="220" y="2270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
-<text x="220" y="2299" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes code,</text>
-<text x="220" y="2323" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never Git</text>
-<rect x="160" y="2340" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="220" y="2365" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
-<rect x="335" y="2232" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="341" y="2238" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="409" y="2270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Tests</text>
-<text x="409" y="2299" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no model,</text>
-<text x="409" y="2323" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no network</text>
-<rect x="349" y="2340" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="409" y="2365" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">no token</text>
-<path d="M302 2313L325 2313" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M316 2304L327 2313L316 2322" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="524" y="2232" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="530" y="2238" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="598" y="2270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Reviewer</text>
-<text x="598" y="2299" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">reads,</text>
-<text x="598" y="2323" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never writes</text>
-<rect x="538" y="2340" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="598" y="2365" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
-<path d="M491 2313L514 2313" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M505 2304L516 2313L505 2322" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M598 2404L598 2426L514.7 2426" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M303.3 2426L220 2426L220 2404" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M211 2413L220 2402L229 2413" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="409" y="2433" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
-<text x="146" y="2472" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The API key stays with the host, on the left.</text>
-<text x="146" y="2499" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches. On GitHub, a refused build stops.</text>
-<circle cx="58" cy="2304" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
-<path d="M58 2314L58 2342M58 2340L67 2340M58 2330L65 2330" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="146" y="2518" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2528L175 2528L182 2535L182 2545L175 2552L165 2552L158 2545L158 2535Z" fill="#845b00"/>
-<path d="M165 2540L175 2540" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2547" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2547" data-type-role="brick-text" font-size="20" fill="#4b4038">the tests or the review refuse it</text>
+<desc>packages/sandbox/src/refusal-brief.ts#nextPass packages/sandbox/src/auth-proxy.ts#startAuthProxy scripts/run-hosted-build.mjs#runHostedBuild</desc>
+<rect x="125" y="2161" width="574" height="448" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="2154" width="574" height="448" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="2198" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="2206" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">5</text>
+<path d="M88 2198L115 2198" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 2189L117 2198L106 2207" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="2246" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M52 2246L56 2251L64 2241" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="2196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">ISOLATED SESSIONS</text>
+<text x="148" y="2238" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Builds in sealed rooms</text>
+<rect x="146" y="2258" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="152" y="2264" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="220" y="2296" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
+<text x="220" y="2325" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes code,</text>
+<text x="220" y="2349" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never Git</text>
+<rect x="160" y="2366" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="220" y="2391" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
+<rect x="335" y="2258" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="341" y="2264" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="409" y="2296" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Tests</text>
+<text x="409" y="2325" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no model,</text>
+<text x="409" y="2349" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no network</text>
+<rect x="349" y="2366" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="409" y="2391" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">no token</text>
+<path d="M302 2339L325 2339" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M316 2330L327 2339L316 2348" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="524" y="2258" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="530" y="2264" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="598" y="2296" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Reviewer</text>
+<text x="598" y="2325" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">reads,</text>
+<text x="598" y="2349" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never writes</text>
+<rect x="538" y="2366" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="598" y="2391" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
+<path d="M491 2339L514 2339" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M505 2330L516 2339L505 2348" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M598 2430L598 2452L514.7 2452" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M303.3 2452L220 2452L220 2430" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M211 2439L220 2428L229 2439" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="409" y="2459" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
+<text x="146" y="2498" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The credential stays with the host, on the left.</text>
+<text x="146" y="2525" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches. On GitHub, a refused build stops.</text>
+<circle cx="58" cy="2330" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
+<path d="M58 2340L58 2368M58 2366L67 2366M58 2356L65 2356" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="146" y="2544" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 2554L175 2554L182 2561L182 2571L175 2578L165 2578L158 2571L158 2561Z" fill="#845b00"/>
+<path d="M165 2566L175 2566" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="2573" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="2573" data-type-role="brick-text" font-size="20" fill="#4b4038">the tests or the review refuse it</text>
 </g>
 <g id="github" role="img" aria-label="6. Proven again, then merged. Stops if the gate, a review or you refuse.">
-<rect x="125" y="2613" width="574" height="288" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="2606" width="574" height="288" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="2650" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
-<text x="58" y="2658" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">6</text>
-<path d="M88 2650L115 2650" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 2641L117 2650L106 2659" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="58" cy="2698" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M52 2698L56 2703L64 2693" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="2648" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">GITHUB</text>
-<text x="148" y="2690" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Proven again, then merged</text>
-<circle cx="182" cy="2740" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="182" cy="2740" r="5" fill="#006894"/>
-<text x="182" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">gate</text>
-<path d="M205 2740L249.8 2740" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="272.8" cy="2740" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="272.8" cy="2740" r="5" fill="#006894"/>
-<text x="272.8" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">CI</text>
-<text x="272.8" y="2809" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">2 systems</text>
-<path d="M295.8 2740L340.6 2740" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="363.6" cy="2740" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="363.6" cy="2740" r="5" fill="#006894"/>
-<text x="363.6" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">PR</text>
-<text x="363.6" y="2809" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">open</text>
-<path d="M386.6 2740L431.4 2740" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="454.4" cy="2740" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="454.4" cy="2740" r="5" fill="#006894"/>
-<text x="454.4" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">Claude</text>
-<text x="454.4" y="2809" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">review</text>
-<path d="M477.4 2740L522.2 2740" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="545.2" cy="2740" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="545.2" cy="2734.8" r="5.2" fill="#a53e00"/>
-<path d="M536.1 2749.8C536.1 2738.7 554.3 2738.7 554.3 2749.8Z" fill="#a53e00"/>
-<text x="545.2" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
-<text x="545.2" y="2809" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">approve</text>
-<path d="M568.2 2740L613 2740" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="636" cy="2740" r="19" fill="#006894" stroke="#006894" stroke-width="3"/>
-<path d="M630 2740L634 2745L642 2735" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="636" y="2786" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">main</text>
-<rect x="146" y="2836" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2846L175 2846L182 2853L182 2863L175 2870L165 2870L158 2863L158 2853Z" fill="#845b00"/>
-<path d="M165 2858L175 2858" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2865" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2865" data-type-role="brick-text" font-size="20" fill="#4b4038">the gate, a review or you refuse</text>
+<desc>tools/workflow-programs/src/application/merge.ts#merge .github/workflows/gate-run.yml#gate-linux .github/workflows/gate-run.yml#gate-macos .github/workflows/claude-review.yml#review</desc>
+<rect x="125" y="2639" width="574" height="288" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="2632" width="574" height="288" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="2676" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="2684" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">6</text>
+<path d="M88 2676L115 2676" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 2667L117 2676L106 2685" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="2724" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M52 2724L56 2729L64 2719" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="2674" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">GITHUB</text>
+<text x="148" y="2716" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Proven again, then merged</text>
+<circle cx="182" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="182" cy="2766" r="5" fill="#006894"/>
+<text x="182" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">gate</text>
+<path d="M205 2766L249.8 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="272.8" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="272.8" cy="2766" r="5" fill="#006894"/>
+<text x="272.8" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">CI</text>
+<text x="272.8" y="2835" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">Linux, macOS</text>
+<path d="M295.8 2766L340.6 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="363.6" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="363.6" cy="2766" r="5" fill="#006894"/>
+<text x="363.6" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">PR</text>
+<path d="M386.6 2766L431.4 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="454.4" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="454.4" cy="2766" r="5" fill="#006894"/>
+<text x="454.4" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">Claude</text>
+<text x="454.4" y="2835" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">review</text>
+<path d="M477.4 2766L522.2 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="545.2" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="545.2" cy="2760.8" r="5.2" fill="#a53e00"/>
+<path d="M536.1 2775.8C536.1 2764.7 554.3 2764.7 554.3 2775.8Z" fill="#a53e00"/>
+<text x="545.2" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
+<text x="545.2" y="2835" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">approve</text>
+<path d="M568.2 2766L613 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="636" cy="2766" r="19" fill="#006894" stroke="#006894" stroke-width="3"/>
+<path d="M630 2766L634 2771L642 2761" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="636" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">main</text>
+<rect x="146" y="2862" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 2872L175 2872L182 2879L182 2889L175 2896L165 2896L158 2889L158 2879Z" fill="#845b00"/>
+<path d="M165 2884L175 2884" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="2891" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="2891" data-type-role="brick-text" font-size="20" fill="#4b4038">the gate, a review or you refuse</text>
 </g>
-<circle cx="48" cy="2933" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M42 2933L46 2938L54 2928" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="74" y="2940" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks that Codebase&apos;s seal is unchanged.</text>
-<text x="32" y="2982" data-type-role="brick-text" font-size="20" fill="#61554e">The names in this picture come from Intent 384.</text>
+<circle cx="48" cy="2959" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M42 2959L46 2964L54 2954" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="74" y="2966" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks that Codebase&apos;s seal is unchanged.</text>
+<text x="32" y="3008" data-type-role="brick-text" font-size="20" fill="#61554e">The example is Intent 412. Its Spec and its Plan were merged.</text>
+<text x="32" y="3036" data-type-role="brick-text" font-size="20" fill="#61554e">Its first build was refused: nothing of it is on main.</text>
 <g class="motion">
 <circle cx="296" cy="774" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;28;28" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
 <circle cx="546" cy="818" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;12;28;28" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M58 318V362H122H58V664H122H58V1254H122H58V1836H122H58V2172H122H58V2650H122H58" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 318V362H122H103V664H122H103V1254H122H103V1862H122H103V2198H122H103V2676H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
 </g>
 </svg>

@@ -101,58 +101,58 @@ job	0	0	0	0	1	1	1	1	0	0	broken
 job	0	0	0	0	1	1	1	1	0	1	broken
 job	0	0	0	0	1	1	1	1	1	0	broken
 job	0	0	0	0	1	1	1	1	1	1	broken
-job	0	0	0	1	0	0	0	0	0	0	broken
-job	0	0	0	1	0	0	0	0	0	1	broken
-job	0	0	0	1	0	0	0	0	1	0	broken
-job	0	0	0	1	0	0	0	0	1	1	broken
+job	0	0	0	1	0	0	0	0	0	0	halted
+job	0	0	0	1	0	0	0	0	0	1	halted
+job	0	0	0	1	0	0	0	0	1	0	halted
+job	0	0	0	1	0	0	0	0	1	1	halted
 job	0	0	0	1	0	0	0	1	0	0	lost
 job	0	0	0	1	0	0	0	1	0	1	broken
 job	0	0	0	1	0	0	0	1	1	0	lost
 job	0	0	0	1	0	0	0	1	1	1	broken
-job	0	0	0	1	0	0	1	0	0	0	broken
-job	0	0	0	1	0	0	1	0	0	1	broken
-job	0	0	0	1	0	0	1	0	1	0	broken
-job	0	0	0	1	0	0	1	0	1	1	broken
+job	0	0	0	1	0	0	1	0	0	0	halted
+job	0	0	0	1	0	0	1	0	0	1	halted
+job	0	0	0	1	0	0	1	0	1	0	halted
+job	0	0	0	1	0	0	1	0	1	1	halted
 job	0	0	0	1	0	0	1	1	0	0	lost
 job	0	0	0	1	0	0	1	1	0	1	broken
 job	0	0	0	1	0	0	1	1	1	0	lost
 job	0	0	0	1	0	0	1	1	1	1	broken
-job	0	0	0	1	0	1	0	0	0	0	broken
-job	0	0	0	1	0	1	0	0	0	1	broken
-job	0	0	0	1	0	1	0	0	1	0	broken
-job	0	0	0	1	0	1	0	0	1	1	broken
+job	0	0	0	1	0	1	0	0	0	0	halted
+job	0	0	0	1	0	1	0	0	0	1	halted
+job	0	0	0	1	0	1	0	0	1	0	halted
+job	0	0	0	1	0	1	0	0	1	1	halted
 job	0	0	0	1	0	1	0	1	0	0	lost
 job	0	0	0	1	0	1	0	1	0	1	broken
 job	0	0	0	1	0	1	0	1	1	0	lost
 job	0	0	0	1	0	1	0	1	1	1	broken
-job	0	0	0	1	0	1	1	0	0	0	broken
-job	0	0	0	1	0	1	1	0	0	1	broken
-job	0	0	0	1	0	1	1	0	1	0	broken
-job	0	0	0	1	0	1	1	0	1	1	broken
+job	0	0	0	1	0	1	1	0	0	0	halted
+job	0	0	0	1	0	1	1	0	0	1	halted
+job	0	0	0	1	0	1	1	0	1	0	halted
+job	0	0	0	1	0	1	1	0	1	1	halted
 job	0	0	0	1	0	1	1	1	0	0	lost
 job	0	0	0	1	0	1	1	1	0	1	broken
 job	0	0	0	1	0	1	1	1	1	0	lost
 job	0	0	0	1	0	1	1	1	1	1	broken
-job	0	0	0	1	1	0	0	0	0	0	broken
-job	0	0	0	1	1	0	0	0	0	1	broken
-job	0	0	0	1	1	0	0	0	1	0	broken
-job	0	0	0	1	1	0	0	0	1	1	broken
+job	0	0	0	1	1	0	0	0	0	0	halted
+job	0	0	0	1	1	0	0	0	0	1	halted
+job	0	0	0	1	1	0	0	0	1	0	halted
+job	0	0	0	1	1	0	0	0	1	1	halted
 job	0	0	0	1	1	0	0	1	0	0	lost
 job	0	0	0	1	1	0	0	1	0	1	broken
 job	0	0	0	1	1	0	0	1	1	0	lost
 job	0	0	0	1	1	0	0	1	1	1	broken
-job	0	0	0	1	1	0	1	0	0	0	broken
-job	0	0	0	1	1	0	1	0	0	1	broken
-job	0	0	0	1	1	0	1	0	1	0	broken
-job	0	0	0	1	1	0	1	0	1	1	broken
+job	0	0	0	1	1	0	1	0	0	0	halted
+job	0	0	0	1	1	0	1	0	0	1	halted
+job	0	0	0	1	1	0	1	0	1	0	halted
+job	0	0	0	1	1	0	1	0	1	1	halted
 job	0	0	0	1	1	0	1	1	0	0	lost
 job	0	0	0	1	1	0	1	1	0	1	broken
 job	0	0	0	1	1	0	1	1	1	0	lost
 job	0	0	0	1	1	0	1	1	1	1	broken
-job	0	0	0	1	1	1	0	0	0	0	broken
-job	0	0	0	1	1	1	0	0	0	1	broken
-job	0	0	0	1	1	1	0	0	1	0	broken
-job	0	0	0	1	1	1	0	0	1	1	broken
+job	0	0	0	1	1	1	0	0	0	0	halted
+job	0	0	0	1	1	1	0	0	0	1	halted
+job	0	0	0	1	1	1	0	0	1	0	halted
+job	0	0	0	1	1	1	0	0	1	1	halted
 job	0	0	0	1	1	1	0	1	0	0	lost
 job	0	0	0	1	1	1	0	1	0	1	broken
 job	0	0	0	1	1	1	0	1	1	0	lost
@@ -229,58 +229,58 @@ job	0	0	1	0	1	1	1	1	0	0	broken
 job	0	0	1	0	1	1	1	1	0	1	broken
 job	0	0	1	0	1	1	1	1	1	0	broken
 job	0	0	1	0	1	1	1	1	1	1	broken
-job	0	0	1	1	0	0	0	0	0	0	broken
-job	0	0	1	1	0	0	0	0	0	1	broken
-job	0	0	1	1	0	0	0	0	1	0	broken
-job	0	0	1	1	0	0	0	0	1	1	broken
+job	0	0	1	1	0	0	0	0	0	0	halted
+job	0	0	1	1	0	0	0	0	0	1	halted
+job	0	0	1	1	0	0	0	0	1	0	halted
+job	0	0	1	1	0	0	0	0	1	1	halted
 job	0	0	1	1	0	0	0	1	0	0	lost
 job	0	0	1	1	0	0	0	1	0	1	broken
 job	0	0	1	1	0	0	0	1	1	0	lost
 job	0	0	1	1	0	0	0	1	1	1	broken
-job	0	0	1	1	0	0	1	0	0	0	broken
-job	0	0	1	1	0	0	1	0	0	1	broken
-job	0	0	1	1	0	0	1	0	1	0	broken
-job	0	0	1	1	0	0	1	0	1	1	broken
+job	0	0	1	1	0	0	1	0	0	0	halted
+job	0	0	1	1	0	0	1	0	0	1	halted
+job	0	0	1	1	0	0	1	0	1	0	halted
+job	0	0	1	1	0	0	1	0	1	1	halted
 job	0	0	1	1	0	0	1	1	0	0	lost
 job	0	0	1	1	0	0	1	1	0	1	broken
 job	0	0	1	1	0	0	1	1	1	0	lost
 job	0	0	1	1	0	0	1	1	1	1	broken
-job	0	0	1	1	0	1	0	0	0	0	broken
-job	0	0	1	1	0	1	0	0	0	1	broken
-job	0	0	1	1	0	1	0	0	1	0	broken
-job	0	0	1	1	0	1	0	0	1	1	broken
+job	0	0	1	1	0	1	0	0	0	0	halted
+job	0	0	1	1	0	1	0	0	0	1	halted
+job	0	0	1	1	0	1	0	0	1	0	halted
+job	0	0	1	1	0	1	0	0	1	1	halted
 job	0	0	1	1	0	1	0	1	0	0	lost
 job	0	0	1	1	0	1	0	1	0	1	broken
 job	0	0	1	1	0	1	0	1	1	0	lost
 job	0	0	1	1	0	1	0	1	1	1	broken
-job	0	0	1	1	0	1	1	0	0	0	broken
-job	0	0	1	1	0	1	1	0	0	1	broken
-job	0	0	1	1	0	1	1	0	1	0	broken
-job	0	0	1	1	0	1	1	0	1	1	broken
+job	0	0	1	1	0	1	1	0	0	0	halted
+job	0	0	1	1	0	1	1	0	0	1	halted
+job	0	0	1	1	0	1	1	0	1	0	halted
+job	0	0	1	1	0	1	1	0	1	1	halted
 job	0	0	1	1	0	1	1	1	0	0	lost
 job	0	0	1	1	0	1	1	1	0	1	broken
 job	0	0	1	1	0	1	1	1	1	0	lost
 job	0	0	1	1	0	1	1	1	1	1	broken
-job	0	0	1	1	1	0	0	0	0	0	broken
-job	0	0	1	1	1	0	0	0	0	1	broken
-job	0	0	1	1	1	0	0	0	1	0	broken
-job	0	0	1	1	1	0	0	0	1	1	broken
+job	0	0	1	1	1	0	0	0	0	0	halted
+job	0	0	1	1	1	0	0	0	0	1	halted
+job	0	0	1	1	1	0	0	0	1	0	halted
+job	0	0	1	1	1	0	0	0	1	1	halted
 job	0	0	1	1	1	0	0	1	0	0	lost
 job	0	0	1	1	1	0	0	1	0	1	broken
 job	0	0	1	1	1	0	0	1	1	0	lost
 job	0	0	1	1	1	0	0	1	1	1	broken
-job	0	0	1	1	1	0	1	0	0	0	broken
-job	0	0	1	1	1	0	1	0	0	1	broken
-job	0	0	1	1	1	0	1	0	1	0	broken
-job	0	0	1	1	1	0	1	0	1	1	broken
+job	0	0	1	1	1	0	1	0	0	0	halted
+job	0	0	1	1	1	0	1	0	0	1	halted
+job	0	0	1	1	1	0	1	0	1	0	halted
+job	0	0	1	1	1	0	1	0	1	1	halted
 job	0	0	1	1	1	0	1	1	0	0	lost
 job	0	0	1	1	1	0	1	1	0	1	broken
 job	0	0	1	1	1	0	1	1	1	0	lost
 job	0	0	1	1	1	0	1	1	1	1	broken
-job	0	0	1	1	1	1	0	0	0	0	broken
-job	0	0	1	1	1	1	0	0	0	1	broken
-job	0	0	1	1	1	1	0	0	1	0	broken
-job	0	0	1	1	1	1	0	0	1	1	broken
+job	0	0	1	1	1	1	0	0	0	0	halted
+job	0	0	1	1	1	1	0	0	0	1	halted
+job	0	0	1	1	1	1	0	0	1	0	halted
+job	0	0	1	1	1	1	0	0	1	1	halted
 job	0	0	1	1	1	1	0	1	0	0	lost
 job	0	0	1	1	1	1	0	1	0	1	broken
 job	0	0	1	1	1	1	0	1	1	0	lost
@@ -1061,39 +1061,135 @@ job	1	1	1	1	1	1	1	1	0	0	done
 job	1	1	1	1	1	1	1	1	0	1	done
 job	1	1	1	1	1	1	1	1	1	0	done
 job	1	1	1	1	1	1	1	1	1	1	done
-cause	of_main	ran_again	some_queued	some_lost	some_unanswered	answer
-cause	0	0	0	0	0	none
-cause	0	0	0	0	1	none
-cause	0	0	0	1	0	loss
-cause	0	0	0	1	1	loss
-cause	0	0	1	0	0	machine
-cause	0	0	1	0	1	machine
-cause	0	0	1	1	0	machine
-cause	0	0	1	1	1	machine
-cause	0	1	0	0	0	none
-cause	0	1	0	0	1	none
-cause	0	1	0	1	0	outage
-cause	0	1	0	1	1	outage
-cause	0	1	1	0	0	machine
-cause	0	1	1	0	1	machine
-cause	0	1	1	1	0	machine
-cause	0	1	1	1	1	machine
-cause	1	0	0	0	0	none
-cause	1	0	0	0	1	silence
-cause	1	0	0	1	0	loss
-cause	1	0	0	1	1	loss
-cause	1	0	1	0	0	machine
-cause	1	0	1	0	1	machine
-cause	1	0	1	1	0	machine
-cause	1	0	1	1	1	machine
-cause	1	1	0	0	0	none
-cause	1	1	0	0	1	silence
-cause	1	1	0	1	0	outage
-cause	1	1	0	1	1	outage
-cause	1	1	1	0	0	machine
-cause	1	1	1	0	1	machine
-cause	1	1	1	1	0	machine
-cause	1	1	1	1	1	machine
+cause	of_main	ran_again	ended_cancelled	some_halted	some_queued	some_lost	some_unanswered	answer
+cause	0	0	0	0	0	0	0	none
+cause	0	0	0	0	0	0	1	none
+cause	0	0	0	0	0	1	0	loss
+cause	0	0	0	0	0	1	1	loss
+cause	0	0	0	0	1	0	0	machine
+cause	0	0	0	0	1	0	1	machine
+cause	0	0	0	0	1	1	0	machine
+cause	0	0	0	0	1	1	1	machine
+cause	0	0	0	1	0	0	0	none
+cause	0	0	0	1	0	0	1	none
+cause	0	0	0	1	0	1	0	loss
+cause	0	0	0	1	0	1	1	loss
+cause	0	0	0	1	1	0	0	machine
+cause	0	0	0	1	1	0	1	machine
+cause	0	0	0	1	1	1	0	machine
+cause	0	0	0	1	1	1	1	machine
+cause	0	0	1	0	0	0	0	none
+cause	0	0	1	0	0	0	1	none
+cause	0	0	1	0	0	1	0	loss
+cause	0	0	1	0	0	1	1	loss
+cause	0	0	1	0	1	0	0	machine
+cause	0	0	1	0	1	0	1	machine
+cause	0	0	1	0	1	1	0	machine
+cause	0	0	1	0	1	1	1	machine
+cause	0	0	1	1	0	0	0	none
+cause	0	0	1	1	0	0	1	none
+cause	0	0	1	1	0	1	0	none
+cause	0	0	1	1	0	1	1	none
+cause	0	0	1	1	1	0	0	none
+cause	0	0	1	1	1	0	1	none
+cause	0	0	1	1	1	1	0	none
+cause	0	0	1	1	1	1	1	none
+cause	0	1	0	0	0	0	0	none
+cause	0	1	0	0	0	0	1	none
+cause	0	1	0	0	0	1	0	outage
+cause	0	1	0	0	0	1	1	outage
+cause	0	1	0	0	1	0	0	machine
+cause	0	1	0	0	1	0	1	machine
+cause	0	1	0	0	1	1	0	machine
+cause	0	1	0	0	1	1	1	machine
+cause	0	1	0	1	0	0	0	none
+cause	0	1	0	1	0	0	1	none
+cause	0	1	0	1	0	1	0	outage
+cause	0	1	0	1	0	1	1	outage
+cause	0	1	0	1	1	0	0	machine
+cause	0	1	0	1	1	0	1	machine
+cause	0	1	0	1	1	1	0	machine
+cause	0	1	0	1	1	1	1	machine
+cause	0	1	1	0	0	0	0	none
+cause	0	1	1	0	0	0	1	none
+cause	0	1	1	0	0	1	0	outage
+cause	0	1	1	0	0	1	1	outage
+cause	0	1	1	0	1	0	0	machine
+cause	0	1	1	0	1	0	1	machine
+cause	0	1	1	0	1	1	0	machine
+cause	0	1	1	0	1	1	1	machine
+cause	0	1	1	1	0	0	0	none
+cause	0	1	1	1	0	0	1	none
+cause	0	1	1	1	0	1	0	none
+cause	0	1	1	1	0	1	1	none
+cause	0	1	1	1	1	0	0	none
+cause	0	1	1	1	1	0	1	none
+cause	0	1	1	1	1	1	0	none
+cause	0	1	1	1	1	1	1	none
+cause	1	0	0	0	0	0	0	none
+cause	1	0	0	0	0	0	1	silence
+cause	1	0	0	0	0	1	0	loss
+cause	1	0	0	0	0	1	1	loss
+cause	1	0	0	0	1	0	0	machine
+cause	1	0	0	0	1	0	1	machine
+cause	1	0	0	0	1	1	0	machine
+cause	1	0	0	0	1	1	1	machine
+cause	1	0	0	1	0	0	0	none
+cause	1	0	0	1	0	0	1	silence
+cause	1	0	0	1	0	1	0	loss
+cause	1	0	0	1	0	1	1	loss
+cause	1	0	0	1	1	0	0	machine
+cause	1	0	0	1	1	0	1	machine
+cause	1	0	0	1	1	1	0	machine
+cause	1	0	0	1	1	1	1	machine
+cause	1	0	1	0	0	0	0	none
+cause	1	0	1	0	0	0	1	silence
+cause	1	0	1	0	0	1	0	loss
+cause	1	0	1	0	0	1	1	loss
+cause	1	0	1	0	1	0	0	machine
+cause	1	0	1	0	1	0	1	machine
+cause	1	0	1	0	1	1	0	machine
+cause	1	0	1	0	1	1	1	machine
+cause	1	0	1	1	0	0	0	none
+cause	1	0	1	1	0	0	1	none
+cause	1	0	1	1	0	1	0	none
+cause	1	0	1	1	0	1	1	none
+cause	1	0	1	1	1	0	0	none
+cause	1	0	1	1	1	0	1	none
+cause	1	0	1	1	1	1	0	none
+cause	1	0	1	1	1	1	1	none
+cause	1	1	0	0	0	0	0	none
+cause	1	1	0	0	0	0	1	silence
+cause	1	1	0	0	0	1	0	outage
+cause	1	1	0	0	0	1	1	outage
+cause	1	1	0	0	1	0	0	machine
+cause	1	1	0	0	1	0	1	machine
+cause	1	1	0	0	1	1	0	machine
+cause	1	1	0	0	1	1	1	machine
+cause	1	1	0	1	0	0	0	none
+cause	1	1	0	1	0	0	1	silence
+cause	1	1	0	1	0	1	0	outage
+cause	1	1	0	1	0	1	1	outage
+cause	1	1	0	1	1	0	0	machine
+cause	1	1	0	1	1	0	1	machine
+cause	1	1	0	1	1	1	0	machine
+cause	1	1	0	1	1	1	1	machine
+cause	1	1	1	0	0	0	0	none
+cause	1	1	1	0	0	0	1	silence
+cause	1	1	1	0	0	1	0	outage
+cause	1	1	1	0	0	1	1	outage
+cause	1	1	1	0	1	0	0	machine
+cause	1	1	1	0	1	0	1	machine
+cause	1	1	1	0	1	1	0	machine
+cause	1	1	1	0	1	1	1	machine
+cause	1	1	1	1	0	0	0	none
+cause	1	1	1	1	0	0	1	none
+cause	1	1	1	1	0	1	0	none
+cause	1	1	1	1	0	1	1	none
+cause	1	1	1	1	1	0	0	none
+cause	1	1	1	1	1	0	1	none
+cause	1	1	1	1	1	1	0	none
+cause	1	1	1	1	1	1	1	none
 newer	began_later	same_repository	same_event	of_another	answer
 newer	0	0	0	0	apart
 newer	0	0	0	1	apart

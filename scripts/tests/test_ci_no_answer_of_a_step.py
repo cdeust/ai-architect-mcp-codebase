@@ -102,12 +102,10 @@ class StepsThatAsk(Plays):
         self.holds([BASH, "scripts/ci_cache.sh", "regression"], calls, does)
 
     def test_the_corpora_of_the_benchmark(self):
-        """In a step of its own of each job that has a checkout of one commit alone."""
+        """A checkout of one commit alone asks for them. The jobs of the CI have the whole history, and ask nobody."""
         run = "source scripts/lib/pinned-corpora.sh && pinned_corpora"
-        for job in ("unit-suite", "e2e"):
-            steps = yaml.safe_load((WORKFLOWS / "pipeline.yml").read_text())["jobs"][job]["steps"]
-            self.assertIn(run, [step.get("run") for step in steps])
         self.holds(shell(run), [LOOK, FETCH.replace(f"{ASKS} ", ASK)], {LOOK: "exit 1"})
+        self.assertEqual(self.played.run(shell(run), {LOOK: ""})[:3], (0, False, [LOOK]))
 
     def test_the_merge_that_the_run_after_it_tests(self):
         take = f"git checkout --quiet --detach {COMMIT}"
@@ -212,6 +210,20 @@ class StepsThatAsk(Plays):
         does[calls[0].removeprefix(ASK)] = f"echo another > {self.place}/canonical-{files[0]}"
         code, said, made, _ = self.played.run(shell(run), does)
         self.assertEqual((code, said, len(made)), (1, False, len(files)))
+
+    def test_the_pictures_that_other_repositories_share(self):
+        (self.place / "docs").symlink_to(ROOT / "docs")
+        name = "Compare the shared files with those of the other repositories"
+        run = shell(step_of("workflows/marketplace-pins.yml", "shared-pictures", name))
+        raw, there = "https://raw.githubusercontent.com/cdeust", f"{self.place}/temp/there"
+        held = {"architect-os": "three-repositories.svg", "ai-architect-mcp-spec": "paper-look.json"}
+        calls = [f"{ASK}curl -fsSL {raw}/{of}/main/docs/diagrams/{file} -o <place>/temp/there" for of, file in held.items()]
+        does = {call.removeprefix(ASK): f"cp docs/diagrams/{file} {there}" for call, file in zip(calls, held.values())}
+        self.holds(run, calls, does)
+        # One that differs is for a person to look at, and so is the one after it.
+        does[calls[0].removeprefix(ASK)] = f"echo another > {there}"
+        code, said, made, _ = self.played.run(run, does)
+        self.assertEqual((code, said, len(made)), (1, False, len(held)))
 
     def test_the_bootstrap_of_the_compiler(self):
         source = json.loads((ROOT / "scripts/rattle-tools.json").read_text())["rattle"]["source"]

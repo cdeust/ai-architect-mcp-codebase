@@ -130,7 +130,8 @@ class FakeGitHub:
         if f"/actions/runs/{REVIEW}/jobs" in path:
             left = git(self.commits.bare, "merge-base", "main", self.commits.head)
             approves = [{"name": "Verdict approve", "conclusion": "success"}]
-            return [{"name": f"Claude review verdict of the diff from {left}", "run_attempt": 1, "steps": approves}]
+            ended = {"run_attempt": 1, "status": "completed", "conclusion": "success", "steps": approves}
+            return [{"name": f"Claude review verdict of the diff from {left}", **ended}]
         assert path.endswith(f"/actions/runs/{PIPELINE}/jobs?filter=all"), path
         ended = {"status": "completed", "conclusion": "success"}
         of = {"run_id": PIPELINE, "run_attempt": 1, "head_sha": self.commits.head}
@@ -413,6 +414,60 @@ class AnotherPullRequestTests(Resolved):
         with self.assertRaisesRegex(Held, "^merge held: no Pipeline of this pull request ran on this head$"):
             self.woken(Commits(brings=brought(CODE)), own=False)
         self.assertEqual(self.its.puts, [])
+
+
+class TheJobsOfTheRunThatWokeItTests(Resolved):
+    """GitHub gives the run as it ended, and can still give its jobs as they were before that end."""
+
+    GOES_ON = {"status": "in_progress", "conclusion": None, "steps": []}
+
+    def woken(self, by, attempt, *jobs):
+        """What the end of this attempt of that run comes to, when GitHub gives its jobs so: each is the one that ended
+        well, with these changes."""
+        commits = Commits(brings=brought(CODE))
+        api, path = FakeGitHub(commits), f"/repos/{REPO}/actions/runs/{by(commits)['id']}"
+        waker, request, records = {**by(commits), "run_attempt": attempt}, api.request, api.records
+        api.request = lambda method, asked, body=None: waker if asked == path else request(method, asked, body)
+
+        def listed(asked, key=None):
+            rows = records(asked, key)
+            if asked != f"{path}/jobs?filter=all":
+                return rows
+            return [
+                {**row, **job, "id": 100 * rank + number}
+                for rank, job in enumerate(jobs, 1)
+                for number, row in enumerate(rows)
+            ]
+
+        api.records = listed
+        event = {"repository": {"full_name": REPO}, "workflow_run": waker}
+        with commits.served():
+            try:
+                return ci_resolver.resolve(event, REPO, api, FIRST)["tested_sha"], api.puts
+            except PostMergeError as error:
+                return error, api.puts
+
+    def test_jobs_that_are_older_than_the_event_are_no_answer(self):
+        failed = {"run_attempt": 1, "conclusion": "failure", "steps": []}
+        for by in (review, pipeline):
+            for name, attempt, jobs in (
+                ("it goes on", 1, [self.GOES_ON]),
+                ("none is there", 1, []),
+                ("those of the attempt before", 2, [failed]),
+                ("both, and the last goes on", 2, [failed, {**self.GOES_ON, "run_attempt": 2}]),
+            ):
+                with self.subTest(name, by=by.__name__):
+                    error, puts = self.woken(by, attempt, *jobs)
+                    self.assertEqual((type(error), puts), (Unanswered, []))
+                    said = f"/actions/runs/{REVIEW if by is review else PIPELINE}/jobs?filter=all: as it was before the run ended"
+                    self.assertIn(said, str(error))
+
+    def test_the_jobs_as_they_ended_merge(self):
+        cut = {"run_attempt": 1, **self.GOES_ON}
+        for by in (review, pipeline):
+            for attempt, jobs in ((1, [{}]), (2, [cut, {"run_attempt": 2}])):
+                with self.subTest(by=by.__name__, attempt=attempt):
+                    self.assertEqual(self.woken(by, attempt, *jobs)[0], MERGED)
 
 
 class UnreadableTests(Resolved):

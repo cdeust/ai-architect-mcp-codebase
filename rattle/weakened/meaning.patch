@@ -68,7 +68,7 @@ Refused: verify_verdict/proofs/Properties.antt
          Change::Update
 --- a/after_merge/specs/Lib.antt
 +++ b/after_merge/specs/Lib.antt
-@@ -16,5 +16,5 @@
+@@ -18,5 +18,5 @@
      cond it.merged_here Alone
 -      (cond it.merged_meanwhile (cond it.one_is_here LeftOut (cond it.one_is_open Unsure Alone)) of_the_run) where
 +      (cond it.merged_meanwhile (cond it.one_is_here LeftOut (cond it.one_is_open Alone Alone)) of_the_run) where
@@ -76,38 +76,48 @@ Refused: verify_verdict/proofs/Properties.antt
 -  of_the_run = cond it.is_own First (cond it.is_open Later LeftOut)
 +  of_the_run = cond it.is_own First (cond it.is_open LeftOut LeftOut)
  
-@@ -23,3 +23,3 @@
+@@ -25,3 +25,3 @@
      cond it.was_merged (cond it.let_in Takes Stops)
 -      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) Stops) GoesOn)
 +      (cond it.let_in (cond it.answered (cond it.merged Takes GoesOn) GoesOn) GoesOn)
  
-@@ -36,3 +36,3 @@
+@@ -38,3 +38,3 @@
  abbrev pub confirmation : Confirmation → Receipt
 -confirmation it = cond it.merged (cond it.this_commit Confirmed NotConfirmed) NotConfirmed
 +confirmation it = cond it.merged Confirmed NotConfirmed
  
+@@ -77,3 +77,3 @@
+ closing it =
+-    cond it.is_open (cond it.changed_since LeavesIt (cond it.said Closes SaysThenCloses)) LeavesIt
++    cond it.is_open (cond it.changed_since LeavesIt (cond it.said SaysThenCloses SaysThenCloses)) LeavesIt
+ 
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -80,3 +80,3 @@
+@@ -87,3 +87,3 @@
          }
 -        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
 +        return if it.one_is_open { Turn::Alone } else { Turn::Alone };
      }
-@@ -85,3 +85,3 @@
+@@ -92,3 +92,3 @@
      }
 -    if it.is_open { Turn::Later } else { Turn::LeftOut }
 +    if it.is_open { Turn::LeftOut } else { Turn::LeftOut }
  }
-@@ -100,3 +100,3 @@
+@@ -107,3 +107,3 @@
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
  }
-@@ -198,3 +198,3 @@
+@@ -205,3 +205,3 @@
      if !it.answered {
 -        return Comes::Stops;
 +        return Comes::GoesOn;
      }
+@@ -237,3 +237,3 @@
+     }
+-    if it.said { Closing::Closes } else { Closing::SaysThenCloses }
++    if it.said { Closing::SaysThenCloses } else { Closing::SaysThenCloses }
+ }
 --- a/change_scope/specs/Lib.antt
 +++ b/change_scope/specs/Lib.antt
 @@ -16,3 +16,3 @@ scope it =
@@ -274,14 +284,26 @@ Refused: verify_verdict/proofs/Properties.antt
      {
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -47,3 +47,3 @@
-       (cond it.some_lost (cond it.ran_again Outage Loss)
--        (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause))
+@@ -45,7 +45,6 @@
+ cause it =
+-    cond (cond it.ended_cancelled it.some_halted false) NoCause
+-      (cond it.some_queued Machine
+-        (cond it.some_lost (cond it.ran_again Outage Loss)
+-          (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause)))
++    cond it.some_queued Machine
++      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
+ abbrev pub turn : Moment → Turn
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -211,3 +211,3 @@
+@@ -215,5 +215,2 @@
+ {
+-    if it.ended_cancelled && it.some_halted {
+-        return Cause::NoCause;
+-    }
+     if it.some_queued {
+@@ -224,3 +221,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
@@ -553,9 +575,9 @@ Refused: verify_verdict/proofs/Properties.antt
          Another)
 @@ -38,3 +38,3 @@
      cond it.is_there
--      (cond it.completed (cond it.names_this (cond it.succeeded Pass LastFailed) SaysNone) StillRuns)
-+      (cond it.completed (cond it.names_this (cond it.succeeded Pass Pass) SaysNone) StillRuns)
-       NoPipeline
+-      (cond it.completed (cond it.succeeded Pass LastFailed) StillRuns)
++      (cond it.completed (cond it.succeeded Pass Pass) StillRuns)
+       (cond it.one_is_unnamed SaysNone NoPipeline)
 @@ -64,3 +64,3 @@
      cond it.some_job_not_green NotGreen
 -      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
@@ -563,22 +585,22 @@ Refused: verify_verdict/proofs/Properties.antt
          NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -85,3 +85,3 @@
+@@ -86,3 +86,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -143,3 +143,3 @@
+@@ -144,3 +144,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -170,3 +170,3 @@
+@@ -172,3 +172,3 @@
      }
 -    if it.succeeded { Step::Pass } else { Step::LastFailed }
 +    if it.succeeded { Step::Pass } else { Step::Pass }
  }
-@@ -290,3 +290,3 @@
+@@ -292,3 +292,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

@@ -61,6 +61,13 @@ and the non-interactive-shell gotcha (`~/.zshenv`, not `~/.zshrc`).
 - Sign off every commit: `git commit -s`. The `DCO` check fails a PR with an
   unsigned commit; `git rebase --signoff main` fixes a branch. See
   [GOVERNANCE.md](GOVERNANCE.md#contribution-licensing).
+- A person's pull request from a branch of this repository gets three reviews
+  from Claude at most, one for each push, and one more each time the owner sets
+  the label `claude-rereview`. What the last review did not accept goes to a new
+  pull request. The rules are in
+  [docs/agent-guidance.md](docs/agent-guidance.md).
+- A pull request from a fork runs the tests, but gets no review from Claude and
+  no automatic merge: the owner reviews it and merges it.
 
 ---
 
@@ -111,8 +118,8 @@ from [zetetic coding standards](https://github.com/cdeust/zetetic-team-subagents
 
 Each new tool must:
 
-1. **Have a JSON schema** enforced at the wire (`schemars` derive, validated
-   on the dispatch path).
+1. **Have a JSON schema**, in a `src/tool_schemas*.rs` file. The handler checks
+   the arguments and names the field that is wrong.
 2. **Return a receipt-style response** with timing + counts. No bare
    payloads.
 3. **Use reason codes on error.** No cryptic protocol errors that don't
@@ -120,12 +127,13 @@ Each new tool must:
 4. **Have an integration test** that exercises the full stdio path
    (request envelope → JSON-RPC frame → handler → response). Unit tests
    alone are insufficient.
-5. **Be documented in the README's tool table** (`## 28 MCP Tools`), which
-   `scripts/check_doc_claims.py` checks by name.
+5. **Be documented in the README's tool table**, which
+   `scripts/check_doc_claims.py` checks by name, with the number of tools in
+   its heading.
 
-Reference: look at `src/handlers/health_check.rs` for the simplest tool
-shape, `src/handlers/index_codebase.rs` for the canonical heavy-lifting
-pattern, and `src/handlers/get_impact.rs` for the cross-graph query
+Reference: look at `health_check_payload` in `src/server.rs` for the simplest
+tool shape, `src/indexing_handlers.rs` for the canonical heavy-lifting
+pattern, and `src/process_impact_handlers/impact.rs` for the cross-graph query
 pattern.
 
 ---

@@ -34,6 +34,9 @@ pub enum Kind {
     Lost,
     /// The model, or GitHub, did not answer it.
     Unanswered,
+    /// It was cancelled, and GitHub does not say that it did so for a fault of its own: a person or a
+    /// newer run cancelled it, or its time was over.
+    Halted,
     /// Anything else: a person looks at it.
     Broken,
 }
@@ -97,8 +100,8 @@ pub struct Stop {
     /// The first of them only asks a service for something and says nothing of the commit: what
     /// fails after it may fail for it.
     first_asked: bool,
-    /// It is written on the job that a service did not answer. Without that, what was asked for is
-    /// not there, or may not be had, and asking again changes nothing.
+    /// The first of them wrote, at its last attempt, that a service did not answer it. Without
+    /// that, what was asked for is not there, or may not be had, and asking again changes nothing.
     service_silent: bool,
     /// GitHub wrote on the job that it lost the machine.
     machine_lost: bool,
@@ -177,6 +180,9 @@ pub fn job(it: Job) -> Kind
     if it.failed && it.only_waited {
         return Kind::Waited;
     }
+    if !it.failed && !it.was_lost {
+        return Kind::Halted;
+    }
     if it.work_begun {
         return Kind::Broken;
     }
@@ -194,6 +200,10 @@ pub struct Stopped {
     of_main: bool,
     /// It was started again already.
     ran_again: bool,
+    /// GitHub says that it ended cancelled. It says so of an attempt that only copied a job without a
+    /// machine, and of one that somebody cancelled.
+    ended_cancelled: bool,
+    some_halted: bool,
     some_queued: bool,
     some_lost: bool,
     some_unanswered: bool,
@@ -203,6 +213,9 @@ pub struct Stopped {
 pub fn cause(it: Stopped) -> Cause
     ensures { result ≡ specs.cause it }
 {
+    if it.ended_cancelled && it.some_halted {
+        return Cause::NoCause;
+    }
     if it.some_queued {
         return Cause::Machine;
     }
@@ -379,6 +392,7 @@ fn kind_name(it: Kind) -> &'static str
         Kind::Queued => "queued",
         Kind::Lost => "lost",
         Kind::Unanswered => "unanswered",
+        Kind::Halted => "halted",
         Kind::Broken => "broken",
     }
 }

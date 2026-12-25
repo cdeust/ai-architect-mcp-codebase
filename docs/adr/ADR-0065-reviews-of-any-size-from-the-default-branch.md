@@ -175,6 +175,16 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      proved: `whose` and `pipeline` of `rattle/tested_run` (ADR-0064). The list only says which run that is.
      The run itself is read before its jobs and after them. One that still goes on is waited for, whatever its
      jobs say, and one that was started again meanwhile counts as it is now.
+   - GitHub names no pull request in a Pipeline that called no proof of its own commit, or that did not start: that of
+     a second one of the branch, into a base with an older `pipeline.yml`, is such a run. It merges nothing. It is not
+     waited for either beside a run that names this pull request, though it is newer: nobody could say when that wait
+     ends. If it is of this one after all, GitHub did not start it, or its file is at fault. That file is the one of the
+     merge, so `main` has it, or the pull request changes it, and then the owner merges it (ADR-0062, point 22). When no
+     run names this pull request, the merge is held and the run of the resolver says why, in a notice. Any other run is
+     named from the queue on: a run without a name does not get one later.
+   - The resolver listens to a Pipeline that succeeded, and to no other end. One that failed turns no wait into a merge:
+     what waited for that run then waits for a better one, and the check that it left on the commit is red. To listen to
+     it would cost a run of the resolver for each failed Pipeline, which would say what that Pipeline says already.
    - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
      there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
      first, then each other one that is open on the commit, each by its own Pipeline and its own

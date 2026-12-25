@@ -124,7 +124,7 @@ impl Decision for PipelineTable {
 
     #[total]
     fn title() -> &'static str {
-        "is_there\tcompleted\tnames_this\tsucceeded\tanswer"
+        "is_there\tcompleted\tsucceeded\tone_is_unnamed\tanswer"
     }
 
     #[total]
@@ -137,8 +137,8 @@ impl Decision for PipelineTable {
         step_name(pipeline(Last {
             is_there: cells[0],
             completed: cells[1],
-            names_this: cells[2],
-            succeeded: cells[3],
+            succeeded: cells[2],
+            one_is_unnamed: cells[3],
         }))
     }
 }

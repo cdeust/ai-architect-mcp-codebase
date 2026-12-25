@@ -1,0 +1,308 @@
+{
+  "version": 1,
+  "about": "What the picture of an index and of an answer says in words. Each sentence stands in `holds` with its code and its test, or in `plain` when it explains a word. scripts/codebase_diagrams.py takes each {name} from the fact of that name, the languages and the tools from src/, and refuses a server that names one of `never` or starts a program that is not in `starts`.",
+  "kicker": "AI-ARCHITECT-MCP-CODEBASE · HOW IT WORKS",
+  "title": "From a repository to an answer",
+  "lead": "Your assistant asks, and the server answers from a map of the code: the graph. One call, analyze_codebase, draws that map, without a language model.",
+  "facts": {
+    "max_file": { "path": "src/parser/mod.rs", "after": "pub const MAX_PARSE_BYTES: u64 = ", "unit": "MiB" },
+    "max_time": { "path": "src/parser/mod.rs", "after": "pub(crate) const PARSE_TIMEOUT_MICROS: u64 = ", "unit": "microseconds" },
+    "callers": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "impact[\"callers_total\"], ", "unit": "count" },
+    "production": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"production\": ", "unit": "count" },
+    "test": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"test\": ", "unit": "count" },
+    "bench": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"bench\": ", "unit": "count" },
+    "example": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"example\": ", "unit": "count" }
+  },
+  "never": ["TcpStream", "TcpListener", "UdpSocket", "UnixStream", "UnixListener", "UnixDatagram", "socket2", "reqwest", "ureq", "hyper", "curl"],
+  "starts": {
+    "git": "to read the history and the diffs",
+    "cargo": "to list the targets of a Rust project, without building it",
+    "src/lsp_client.rs:command": "a language server, when a call asks for one",
+    "src/bin/automatised-pipeline.rs:&canonical": "this server itself, from its first name"
+  },
+  "tools": {
+    "health_check": "Is the server up, and which list of tools is on?",
+    "analyze_codebase": "Build the graph of a repository.",
+    "search_codebase": "Find a symbol or a document from words.",
+    "get_context": "Show one symbol with all it is linked to.",
+    "get_symbol": "Look a symbol up by its exact name.",
+    "get_impact": "Who depends on this symbol?",
+    "query_graph": "Ask the graph a question of your own. It can only read.",
+    "detect_changes": "What does this change touch?"
+  },
+  "holds": [
+    {
+      "claim": "Your assistant asks, and the server answers from a map of the code: the graph.",
+      "code": { "path": "src/server.rs", "symbol": "fn dispatch_tool" },
+      "test": { "path": "src/symbol_handlers_tests.rs", "symbol": "fn get_symbol_returns_the_node_and_its_edges" }
+    },
+    {
+      "claim": "One call, analyze_codebase, draws that map, without a language model.",
+      "code": { "path": "src/analyze_handlers.rs", "symbol": "fn do_analyze_codebase", "quotes": ["index_phase::run", "derive("] },
+      "test": { "path": "src/analyze_handlers/index_phase_tests.rs", "symbol": "fn a_second_call_on_an_unchanged_tree_reparses_nothing", "quotes": ["Calls_"] },
+      "also": [
+        { "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_opens_a_connection_is_refused" } },
+        { "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_starts_another_program_is_refused" } }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "files",
+      "tag": "Index",
+      "title": "Find the files",
+      "says": "The server walks the folders of your repository. It passes over .git, installed packages and build results, and says so for each folder.",
+      "colour": "isolated",
+      "terms": [["Too big", "A file over {max_file} is not read as code. It is on the list of what is missed."]],
+      "holds": [
+        { "claim": "The server walks the folders of your repository.", "code": { "path": "src/indexer/walk.rs", "symbol": "fn collect_source_files" }, "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn a_file_at_any_depth_is_collected" } },
+        {
+          "claim": "It passes over .git, installed packages and build results, and says so for each folder.",
+          "code": { "path": "src/indexer/walk/policy.rs", "symbol": "DEPENDENCY_DIR_NAMES", "quotes": ["\"node_modules\"", "\"target\""] },
+          "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn every_built_in_prune_is_recorded_with_its_reason", "quotes": ["\".git\"", "\"node_modules\""] }
+        },
+        { "claim": "A file over {max_file} is not read as code.", "code": { "path": "src/parser/mod.rs", "symbol": "MAX_PARSE_BYTES" }, "test": { "path": "tests/coverage_honesty.rs", "symbol": "fn oversized_file_is_recorded_as_skipped" } },
+        {
+          "claim": "It is on the list of what is missed.",
+          "code": { "path": "src/indexing_handlers_missed.rs", "symbol": "fn query_missed_response" },
+          "test": { "path": "src/indexing_handlers_missed.rs", "symbol": "fn every_gap_of_a_large_repository_is_listed_once", "quotes": ["CoverageKind::Skipped"] }
+        }
+      ]
+    },
+    {
+      "id": "parse",
+      "tag": "Parse",
+      "title": "Read each file as code",
+      "says": "tree-sitter, a parser, turns the text of a file into a tree: here a function, there a call. The server reads your code. It does not run it.",
+      "aside": "{languages} languages",
+      "colour": "isolated",
+      "shows": "languages",
+      "terms": [["Too slow", "A file that takes more than {max_time} is given up."]],
+      "holds": [
+        {
+          "claim": "tree-sitter, a parser, turns the text of a file into a tree: here a function, there a call.",
+          "code": { "path": "src/parser/language.rs", "symbol": "enum Language" },
+          "test": { "path": "src/parser/spec/registry.rs", "symbol": "fn every_language_resolves_a_grammar" },
+          "also": [{ "code": { "path": "src/parser/mod.rs", "symbol": "CallSite" }, "test": { "path": "src/indexer/tests.rs", "symbol": "fn callsite_column_is_persisted_not_zero" } }]
+        },
+        { "claim": "The server reads your code.", "code": { "path": "src/indexer/full.rs", "symbol": "fn index_codebase" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture", "quotes": ["Defines_File_Function"] } },
+        { "claim": "It does not run it.", "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_starts_another_program_is_refused" } },
+        { "claim": "A file that takes more than {max_time} is given up.", "code": { "path": "src/parser/mod.rs", "symbol": "PARSE_TIMEOUT_MICROS" }, "test": { "path": "src/parser/mod.rs", "symbol": "fn parse_cancels_when_the_deadline_has_already_passed" } }
+      ]
+    },
+    {
+      "id": "graph",
+      "tag": "Graph",
+      "title": "Draw the map",
+      "says": "Each file, function, type and call becomes a point. A line says that a file holds a function, or that a function makes a call.",
+      "colour": "isolated",
+      "terms": [["Where", "In the folder you choose, on your disk."], ["Network", "The server opens no connection."], ["Programs", "It starts git and cargo. It starts a language server, which may build your code, only when you ask for it."]],
+      "holds": [
+        {
+          "claim": "Each file, function, type and call becomes a point.",
+          "code": { "path": "src/graph_store/schema.rs", "symbol": "NODE_CALL_SITE" },
+          "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture", "quotes": ["MATCH (f:Function)", "MATCH (s:Struct)"] },
+          "also": [{ "code": { "path": "src/graph_store/schema.rs", "symbol": "NODE_CALL_SITE" }, "test": { "path": "src/indexer/tests.rs", "symbol": "fn callsite_column_is_persisted_not_zero" } }]
+        },
+        {
+          "claim": "A line says that a file holds a function, or that a function makes a call.",
+          "code": { "path": "src/graph_store/schema.rs", "symbol": "NODE_FILE" },
+          "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture", "quotes": ["Defines_File_Function"] },
+          "also": [{ "code": { "path": "src/graph_store/counts.rs", "symbol": "fn rel_count_class" }, "test": { "path": "src/graph_store/counts.rs", "symbol": "fn a_relation_into_a_call_site_is_a_graph_edge" } }]
+        },
+        {
+          "claim": "In the folder you choose, on your disk.",
+          "code": { "path": "src/runtime_policy.rs", "symbol": "fn check_output_outside_repo" },
+          "test": { "path": "src/runtime_policy.rs", "symbol": "fn state_dir_confines_writes_and_rejects_symlink_escape" },
+          "also": [{ "code": { "path": "src/analyze_handlers.rs", "symbol": "output_dir" }, "test": { "path": "tests/analyze_coverage_stdio.rs", "symbol": "fn analyze_persists_and_refreshes_coverage_over_stdio" } }]
+        },
+        { "claim": "The server opens no connection.", "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_opens_a_connection_is_refused" } },
+        { "claim": "It starts git and cargo.", "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_starts_another_program_is_refused" } },
+        {
+          "claim": "It starts a language server, which may build your code, only when you ask for it.",
+          "code": { "path": "src/lsp_client/commands.rs", "symbol": "fn validate_lsp_command" },
+          "test": { "path": "src/lsp_client/commands.rs", "symbol": "fn test_lsp_command_allowlist" },
+          "also": [{ "code": { "path": "src/analyze_handlers.rs", "symbol": "enable_lsp" }, "test": { "path": "tests/analyze_lsp_status.rs", "symbol": "fn disabled_lsp_is_distinct_from_a_failed_request" } }]
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "tag": "Links",
+      "title": "Join each call to its function",
+      "says": "A call only writes a name. The server looks for the function that has it.",
+      "colour": "isolated",
+      "terms": [
+        ["One fits", "The call is joined to it, with a mark for how sure the link is."],
+        ["Several fit", "An import, the same file or the type of the object decides. In Kotlin, the same folder does too. If none does, the call is left open, and listed."]
+      ],
+      "plain": ["A call only writes a name."],
+      "holds": [
+        { "claim": "The server looks for the function that has it.", "code": { "path": "src/resolver/mod.rs", "symbol": "fn resolve_graph" }, "test": { "path": "tests/stage3b_integration.rs", "symbol": "fn test_resolution_pipeline" } },
+        {
+          "claim": "The call is joined to it, with a mark for how sure the link is.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Evidence::UniqueGlobal"] },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn unique_candidate_resolves_without_evidence" },
+          "also": [{ "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn confidence_for" }, "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn confidence_is_monotone_in_evidence_strength" } }]
+        },
+        {
+          "claim": "An import, the same file or the type of the object decides.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Evidence::ImportMatch"] },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn spelling_invariance_import_match" },
+          "also": [
+            { "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Evidence::SameFileUnique"] }, "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn same_file_unique_resolves" } },
+            { "code": { "path": "src/resolver/receiver/local.rs", "symbol": "fn resolve_local_receiver_bound" }, "test": { "path": "tests/rust_local_receiver_static_resolution.rs", "symbol": "fn constructor_let_binding_receiver_resolves_via_palier_3" } }
+          ]
+        },
+        {
+          "claim": "In Kotlin, the same folder does too.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Evidence::PackageProximity"] },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn package_proximity_used_when_no_stronger_evidence" },
+          "also": [{ "code": { "path": "src/language_provider/providers.rs", "symbol": "fn package_of" }, "test": { "path": "src/call_evidence.rs", "symbol": "fn kotlin_file_pass_resolves_package_proximity_without_import" } }]
+        },
+        {
+          "claim": "If none does, the call is left open, and listed.",
+          "code": { "path": "src/ambiguity_policy.rs", "symbol": "fn resolve", "quotes": ["Resolution::Ambiguous"] },
+          "test": { "path": "src/ambiguity_policy.rs", "symbol": "fn ambiguous_case_is_distinguishable_from_not_found" },
+          "also": [{ "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" }, "test": { "path": "src/clustering/impact_sites_tests.rs", "symbol": "fn get_impact_lists_every_site_by_file_then_line" } }]
+        }
+      ]
+    },
+    {
+      "id": "search",
+      "tag": "Search",
+      "title": "Group the code and index its words",
+      "says": "Functions that call each other a lot form a group. The names of the symbols and the text of the documents go into a search index.",
+      "colour": "isolated",
+      "holds": [
+        { "claim": "Functions that call each other a lot form a group.", "code": { "path": "src/clustering/community_louvain.rs", "symbol": "fn louvain" }, "test": { "path": "src/clustering/community_tests.rs", "symbol": "fn test_louvain_two_cliques" } },
+        {
+          "claim": "The names of the symbols and the text of the documents go into a search index.",
+          "code": { "path": "src/search/mod.rs", "symbol": "fn build_search_index", "quotes": ["bm25::build_index"] },
+          "test": { "path": "tests/stage3d_hybrid_search.rs", "symbol": "fn test_hybrid_bm25_keyword_search" },
+          "also": [{ "code": { "path": "src/search/mod.rs", "symbol": "fn build_search_index", "quotes": ["bm25::build_index"] }, "test": { "path": "tests/stage3d_hybrid_search.rs", "symbol": "fn test_search_graph_finds_markdown_prose_via_file_content" } }]
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "tag": "Answer",
+      "title": "Answer a question",
+      "says": "The assistant calls a tool, and the server reads the graph. The full list has {full} tools. The short one, core, has these {core}:",
+      "aside": "{core} of {full} tools",
+      "colour": "accentInk",
+      "shows": "core_tools",
+      "holds": [
+        { "claim": "The assistant calls a tool, and the server reads the graph.", "code": { "path": "src/server.rs", "symbol": "fn dispatch_tool" }, "test": { "path": "src/symbol_handlers_tests.rs", "symbol": "fn get_symbol_returns_the_node_and_its_edges" } },
+        { "claim": "The full list has {full} tools.", "code": { "path": "src/server.rs", "symbol": "fn dispatch_tool" }, "test": { "path": "src/tool_profile.rs", "symbol": "fn full_profile_registers_exactly_all_tools" } },
+        { "claim": "The short one, core, has these {core}:", "code": { "path": "src/tool_profile.rs", "symbol": "CORE_TOOL_NAMES" }, "test": { "path": "src/tool_profile.rs", "symbol": "fn core_profile_registers_exactly_the_core_tools" } },
+        { "claim": "Is the server up, and which list of tools is on?", "code": { "path": "src/server.rs", "symbol": "fn health_check_payload" }, "test": { "path": "src/query_handlers_tests.rs", "symbol": "fn test_health_check_count_reflects_core_profile" } },
+        {
+          "claim": "Build the graph of a repository.",
+          "code": { "path": "src/analyze_handlers.rs", "symbol": "fn do_analyze_codebase" },
+          "test": { "path": "src/analyze_handlers/index_phase_tests.rs", "symbol": "fn a_second_call_on_an_unchanged_tree_reparses_nothing" }
+        },
+        {
+          "claim": "Find a symbol or a document from words.",
+          "code": { "path": "src/search_context_handlers.rs", "symbol": "fn do_search_codebase" },
+          "test": { "path": "src/search_context_handlers_tests.rs", "symbol": "fn search_returns_ranked_hits_with_their_paging_metadata" },
+          "also": [{ "code": { "path": "src/search/mod.rs", "symbol": "fn build_search_index" }, "test": { "path": "tests/stage3d_hybrid_search.rs", "symbol": "fn test_search_graph_finds_markdown_prose_via_file_content" } }]
+        },
+        {
+          "claim": "Show one symbol with all it is linked to.",
+          "code": { "path": "src/context_handlers.rs", "symbol": "fn do_get_context" },
+          "test": { "path": "src/search_context_handlers_tests.rs", "symbol": "fn get_context_returns_the_relationship_view_of_a_symbol" }
+        },
+        { "claim": "Look a symbol up by its exact name.", "code": { "path": "src/symbol_handlers.rs", "symbol": "fn do_get_symbol" }, "test": { "path": "src/symbol_handlers_tests.rs", "symbol": "fn get_symbol_returns_the_node_and_its_edges" } },
+        {
+          "claim": "Who depends on this symbol?",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
+          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production" }
+        },
+        { "claim": "Ask the graph a question of your own.", "code": { "path": "src/query_handlers.rs", "symbol": "fn do_query_graph" }, "test": { "path": "src/pagination_tests.rs", "symbol": "fn query_graph_pages_through_ordered_query" } },
+        {
+          "claim": "It can only read.",
+          "code": { "path": "src/query_handlers.rs", "symbol": "fn do_query_graph" },
+          "test": { "path": "src/query_handlers_tests.rs", "symbol": "fn test_query_graph_rejects_delete" },
+          "also": [{ "code": { "path": "src/graph_store/read_queries.rs", "symbol": "fn execute_read_only_query" }, "test": { "path": "src/graph_store/read_only_tests.rs", "symbol": "fn execute_read_only_query_refuses_db_writes" } }]
+        },
+        {
+          "claim": "What does this change touch?",
+          "code": { "path": "src/analyze_handlers.rs", "symbol": "fn do_detect_changes" },
+          "test": { "path": "tests/detect_changes_methods_446.rs", "symbol": "fn modified_nested_symbols_are_reported_as_themselves_not_their_container" }
+        }
+      ]
+    },
+    {
+      "id": "example",
+      "tag": "Example",
+      "title": "One real answer",
+      "says": "A test asks get_impact who calls prod, a function of a small project. The answer names {callers} callers, each with the kind of code it is in:",
+      "colour": "accentInk",
+      "tally": [["Shipped code", "production"], ["Tests", "test"], ["Benchmarks", "bench"], ["Examples", "example"]],
+      "holds": [
+        {
+          "claim": "A test asks get_impact who calls prod, a function of a small project.",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
+          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["a.impact_of(\"src/lib.rs::prod\")"] }
+        },
+        {
+          "claim": "The answer names {callers} callers, each with the kind of code it is in:",
+          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "callers_by_context" },
+          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["callers_by_context", "callers_production_total"] }
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "tag": "Limits",
+      "title": "Say what the map does not show",
+      "says": "An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer says when it may lack some.",
+      "colour": "gap",
+      "terms": [
+        ["Open calls", "If an open call has the same name, the count is marked as a minimum."],
+        ["Old map", "search_codebase, get_symbol, get_impact and build_codebase_brief say when a file has changed since the map was drawn."],
+        ["Not read", "query_graph lists each file that the graph does not cover."]
+      ],
+      "plain": ["An empty answer can mean that nobody calls a function, or that a caller was not seen."],
+      "holds": [
+        {
+          "claim": "The answer says when it may lack some.",
+          "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "GAP_BUCKETS" },
+          "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn each_gap_bucket_blocks_exact_on_its_own" }
+        },
+        {
+          "claim": "If an open call has the same name, the count is marked as a minimum.",
+          "code": { "path": "src/clustering/impact.rs", "symbol": "fn get_impact" },
+          "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_flags_unresolved_callsite_naming_the_target_as_lower_bound" }
+        },
+        {
+          "claim": "search_codebase, get_symbol, get_impact and build_codebase_brief say when a file has changed since the map was drawn.",
+          "code": { "path": "src/graph_freshness.rs", "symbol": "fn attach_from_arguments" },
+          "test": { "path": "src/graph_freshness_tests.rs", "symbol": "fn stale_when_a_manifested_file_changes_on_disk" },
+          "also": [
+            {
+              "code": { "path": "src/search_context_handlers.rs", "symbol": "fn run_search_codebase", "quotes": ["attach_from_arguments"] },
+              "test": { "path": "src/search_context_handlers_tests.rs", "symbol": "fn search_returns_ranked_hits_with_their_paging_metadata", "quotes": ["graph_freshness::RESPONSE_KEY"] }
+            },
+            { "code": { "path": "src/symbol_handlers.rs", "symbol": "fn run_get_symbol", "quotes": ["attach_from_arguments"] }, "test": { "path": "src/symbol_handlers_tests.rs", "symbol": "fn every_get_symbol_exit_carries_the_freshness_receipt" } },
+            {
+              "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn run_get_impact", "quotes": ["attach_from_arguments"] },
+              "test": { "path": "src/pagination_tests.rs", "symbol": "fn get_impact_reports_freshness_on_the_not_found_exit_too" }
+            },
+            {
+              "code": { "path": "src/brief_handlers.rs", "symbol": "fn run_build_codebase_brief", "quotes": ["attach_from_arguments"] },
+              "test": { "path": "src/brief_handlers_tests.rs", "symbol": "fn handler_returns_brief_with_freshness_and_writes_no_files" }
+            }
+          ]
+        },
+        {
+          "claim": "query_graph lists each file that the graph does not cover.",
+          "code": { "path": "src/query_handlers.rs", "symbol": "fn do_query_graph", "quotes": ["query_missed_response"] },
+          "test": { "path": "tests/analyze_coverage_stdio.rs", "symbol": "fn analyze_flags_a_kani_harness_outside_cargo_targets_in_missed" },
+          "also": [{ "code": { "path": "src/indexing_handlers_missed.rs", "symbol": "fn query_missed_response" }, "test": { "path": "src/indexing_handlers_missed.rs", "symbol": "fn every_gap_of_a_large_repository_is_listed_once" } }]
+        }
+      ]
+    }
+  ]
+}

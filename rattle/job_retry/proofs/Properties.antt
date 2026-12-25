@@ -3,10 +3,10 @@
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
 from Rattle.job_retry.specs use
-    Ended, Ends, cause, does, failed_of, fault, finds, is_awaited, is_cause, is_for, is_other,
-    is_waiting, job, moment_of, named, newer, reply, request, stands_in, stopped_of, turn, why, work
+    Ended, Ends, cause, does, failed_of, fault, finds, is_awaited, is_called_off, is_cause, is_for,
+    is_halted, is_other, is_waiting, job, moment_of, named, newer, reply, request, stands_in, stopped_of, turn, why, work
 from Rattle.job_retry.types use
-    AllFailed, Begun, Broken, Cause, Failed, Fault, Job, Kind, Leave, Loss, Lost, Machine, Silence,
+    AllFailed, Begun, Broken, Cause, Failed, Fault, Halted, Job, Kind, Leave, Loss, Lost, Machine, Silence,
     Moment, Newer, NoCause, OfJob, Outage, Queued, Reply, Run, Said, Session, Silent, StandsIn, Start,
     Stop, Stopped, Theirs, Turn, Unanswered, Untouched, Word, Work
 from Rattle.row_rules.specs use Among, Everywhere
@@ -71,6 +71,23 @@ pub a_lost_job_was_lost : (it : Job)
     → (it.passed ≡ false) × (cond it.failed true it.cancelled ≡ true) × (it.was_lost ≡ true)
 a_lost_job_was_lost it is = grind_qf
 
+-- One that somebody cancelled is none that GitHub had no machine for, nor one that it lost,
+pub a_halted_job_is_no_fault_of_github : (it : Job)
+    → job it ≡ Halted
+    → (it.cancelled ≡ true) × (it.was_lost ≡ false)
+      × (cond it.has_no_runner (cond it.has_no_step it.no_machine false) false ≡ false)
+a_halted_job_is_no_fault_of_github it is = grind_qf
+
+-- and one that was cancelled without a word of GitHub on either is always one of these.
+pub a_cancelled_job_without_a_word_is_halted : (it : Job)
+    → it.passed ≡ false
+    → it.failed ≡ false
+    → it.cancelled ≡ true
+    → it.no_machine ≡ false
+    → it.was_lost ≡ false
+    → job it ≡ Halted
+a_cancelled_job_without_a_word_is_halted it unsuccessful unfailed cancelled served kept = grind_qf
+
 -- A session that may write began as soon as its step did, whatever became of it.
 pub a_session_that_was_reached_began : (it : Session)
     → it.may_write ≡ true
@@ -126,12 +143,28 @@ model_if it is = grind_qf
 
 none_if : (it : Stopped)
     → cause it ≡ NoCause
+    → cond it.ended_cancelled it.some_halted false ≡ false
     → it.of_main ≡ true
     → (it.some_queued ≡ false) × (it.some_lost ≡ false) × (it.some_unanswered ≡ false)
-none_if it is of_main = grind_qf
+none_if it is stands of_main = grind_qf
 
-no_loss_if : (it : Stopped) → cause it ≡ NoCause → (it.some_queued ≡ false) × (it.some_lost ≡ false)
-no_loss_if it is = grind_qf
+no_loss_if : (it : Stopped)
+    → cause it ≡ NoCause
+    → cond it.ended_cancelled it.some_halted false ≡ false
+    → (it.some_queued ≡ false) × (it.some_lost ≡ false)
+no_loss_if it is stands = grind_qf
+
+no_cause_if : (it : Stopped)
+    → it.ended_cancelled ≡ true
+    → it.some_halted ≡ true
+    → cause it ≡ NoCause
+no_cause_if it cancelled halted = grind_qf
+
+queued_comes_first : (it : Stopped)
+    → cond it.ended_cancelled it.some_halted false ≡ false
+    → it.some_queued ≡ true
+    → cause it ≡ Machine
+queued_comes_first it stands queued = grind_qf
 
 start_only_if : (it : Moment)
     → turn it ≡ Start
@@ -200,8 +233,9 @@ all_failed_have_the_cause it one is among =
 pub another_job_is_not_broken : (this : Cause) (it : Job)
     → is_other this it ≡ false
     → is_for this it ≡ false
-    → (job it ≡ Broken → ⊥)
-another_job_is_not_broken this it kept without broken = grind_qf
+    → (job it ≡ Broken → ⊥) × (job it ≡ Halted → ⊥)
+another_job_is_not_broken this it kept without =
+    ((λ (broken : job it ≡ Broken). grind_qf), (λ (halted : job it ≡ Halted). grind_qf))
 
 others_hold_it : (rule : Job → Bool) (first : Job) (later : List Job)
     → rule first ≡ false
@@ -247,27 +281,60 @@ the_named_job_has_the_cause ends it is =
     named_if_found (is_for (why it)) it.jobs
       (some_row_is_found (is_for (why it)) it.jobs one.0 one.1 one.2)
 
+-- ---- A run that somebody cancelled
+
+causeless : {this : Cause} → this ≡ NoCause → is_cause this ≡ true → ⊥
+causeless is has = absurd (false≢true (sym (ap is_cause is) ∙ has))
+
+-- Nothing starts in a run that ended cancelled with a job that somebody cancelled, whatever became of the
+-- others and whoever waits for it.
+pub what_is_called_off_starts_nothing : (ends : Ends) (it : Ended) (one : Job)
+    → it.cancelled ≡ true
+    → Among one it.jobs
+    → job one ≡ Halted
+    → does ends it ≡ Start
+    → ⊥
+what_is_called_off_starts_nothing ends it one cancelled among is starts =
+    let halted : is_halted one ≡ true = grind_qf in
+    let none =
+      no_cause_if (stopped_of it) cancelled (some_row_is_found is_halted it.jobs one among halted) in
+    causeless none (start_only_if (moment_of ends it) starts).0
+
 -- ---- Nothing is forgotten
 
--- If the default branch has no cause, none of the jobs of the run could start again.
+-- A job that GitHub had no machine for has its turn in every other run, one that ended cancelled too: so
+-- GitHub calls an attempt that did not run it again.
+pub a_job_without_a_machine_has_its_turn : (it : Ended) (one : Job)
+    → is_called_off it ≡ false
+    → Among one it.jobs
+    → is_for Machine one ≡ true
+    → why it ≡ Machine
+a_job_without_a_machine_has_its_turn it one stands among queued =
+    queued_comes_first (stopped_of it) stands
+      (some_row_is_found (is_for Machine) it.jobs one among queued)
+
+-- If the default branch has no cause, none of the jobs of the run could start again, unless somebody
+-- cancelled it.
 pub no_job_is_forgotten : (it : Ended) (one : Job)
     → it.of_main ≡ true
+    → is_called_off it ≡ false
     → why it ≡ NoCause
     → Among one it.jobs
     → (is_for Machine one ≡ false) × (is_for Loss one ≡ false) × (is_for Silence one ≡ false)
-no_job_is_forgotten it one of_main is among =
-    let quiet = none_if (stopped_of it) is of_main in
+no_job_is_forgotten it one of_main stands is among =
+    let quiet = none_if (stopped_of it) is stands of_main in
     (none_counts (is_for Machine) it.jobs one quiet.0 among,
      none_counts (is_for Loss) it.jobs one quiet.1 among,
      none_counts (is_for Silence) it.jobs one quiet.2 among)
 
 -- Nor is one that no machine ran, or that was lost, in the run of a pull request.
 pub no_lost_job_is_forgotten : (it : Ended) (one : Job)
+    → is_called_off it ≡ false
     → why it ≡ NoCause
     → Among one it.jobs
     → (is_for Machine one ≡ false) × (is_for Loss one ≡ false)
-no_lost_job_is_forgotten it one is among =
-    let quiet = no_loss_if (stopped_of it) is in
+no_lost_job_is_forgotten it one stands is among =
+    let quiet = no_loss_if (stopped_of it) is stands in
     (none_counts (is_for Machine) it.jobs one quiet.0 among,
      none_counts (is_for Loss) it.jobs one quiet.1 among)
 

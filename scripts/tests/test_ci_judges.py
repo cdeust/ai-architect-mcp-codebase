@@ -202,9 +202,7 @@ class TheListIsWholeTests(unittest.TestCase):
             read = [jobs[name] for name in judge_files.TESTING]
             named |= {file for text in judge_files.strings(read) for file in judge_files.in_text(text, files)}
         keys_of_the_cache = {".cargo/config.toml", "Cargo.lock", "rust-toolchain.toml"}
-        corpora_of_the_tests = {"scripts/lib/pinned-corpora.sh"}
-        others = {file for file in named if not ci_judges.is_a_judge(file)}
-        self.assertEqual(others, keys_of_the_cache | corpora_of_the_tests)
+        self.assertEqual({file for file in named if not ci_judges.is_a_judge(file)}, keys_of_the_cache)
 
     def test_a_document_sends_to_others_by_any_of_their_names_and_no_list_finds_itself(self):
         files = {"docs/a.md", "docs/b.md", "c.md", "docs/d.txt", "scripts/x.py", "docs/adr/e.md"}

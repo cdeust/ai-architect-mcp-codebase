@@ -52,7 +52,7 @@ cargo() {
     record "cargo $* [Z=${ZSTD_SYS_USE_PKG_CONFIG:-}]"
 }
 git() {
-    case " $* " in *" cat-file "* | *" fetch "*) record "git $*" ;; *) command git "$@" ;; esac
+    case "$1" in cat-file | fetch) record "git $*" ;; *) command git "$@" ;; esac
 }
 python3() {
     record "python3 $*" || return
@@ -91,6 +91,7 @@ REGRESSION = [
             "test_check_index_cost.py",
             "test_check_file_lengths.py",
             "test_codebase_diagrams.py",
+            "test_diagram_*.py",
             "test_ci_environment.py",
             "test_ci_stages.py",
             "test_ci_rattle.py",
@@ -100,6 +101,8 @@ REGRESSION = [
             "test_rattle_toolchain.py",
             "test_release_publication.py",
             "test_ci_job_retry.py",
+            "test_ci_job_log.py",
+            "test_ci_job_cancelled.py",
             "test_ci_session_failure.py",
             "test_ci_no_answer*.py",
             "test_ci_tested_binary.py",
@@ -136,10 +139,7 @@ PLUGIN = "plugins/ai-architect-mcp-codebase"
 CORPUS = (ROOT / "benches/corpora/rust-self/corpus.toml").read_text(encoding="utf-8")
 PINNED = re.search(r'^git_rev = "([0-9a-f]{40})"$', CORPUS, re.MULTILINE)[1]
 LOOK = f"git cat-file -e {PINNED}^{{commit}}"
-FETCH = (
-    f"{ASKS} git -c credential.helper=!gh auth git-credential -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60"
-    f" fetch --quiet --depth 1 origin {PINNED}"
-)
+FETCH = f"{ASKS} git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --quiet --depth 1 origin {PINNED}"
 BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
 PIP = (
     'log="$(mktemp)"; python3 -m pip install --disable-pip-version-check --log "$log" PyYAML==6.0.3'
