@@ -22,6 +22,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(Path(__file__).resolve().parent)]
 import check_index_cost  # noqa: E402
 from silence_played import ASK, BASH, COMMIT, PIPELINES, SAID, Plays, failing, shell, step_of  # noqa: E402
 from test_ci_stages import ASKS, E2E, FETCH, LOOK  # noqa: E402
+from test_marketplace_pins_workflow import GATE  # noqa: E402
 
 WORKFLOWS = ROOT / ".github/workflows"
 APT = f"{ASK}sudo sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config"
@@ -201,9 +202,7 @@ class StepsThatAsk(Plays):
         run = run.replace("/tmp/canonical-", f"{self.place}/canonical-")
         files = re.search(r"\bfor f in (.+?); do", run, re.DOTALL)[1].replace("\\\n", " ").split()
         # The whole gate: a file of it that nobody compares could say something else in the other repository.
-        gate = [file.name for file in (ROOT / "scripts").glob("marketplace_pins_*.py")]
-        shared = ["check_marketplace_pins.py", *gate, "ci_decisions.py", "decisions/registry_version.tsv"]
-        self.assertCountEqual(files, shared)
+        self.assertCountEqual(files, GATE)
         raw = "https://raw.githubusercontent.com/cdeust/Cortex/main/scripts"
         held = {name: f"canonical-{name.rpartition('/')[2]}" for name in files}
         calls = [f"{ASK}curl -fsSL {raw}/{name} -o <place>/{there}" for name, there in held.items()]

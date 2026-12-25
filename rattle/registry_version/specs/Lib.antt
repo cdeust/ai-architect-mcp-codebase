@@ -2,14 +2,16 @@
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
-from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.decision_table.specs use Section, after, ascii, read, tables
 from Rattle.registry_version.types use
-    Behind, Counts, Newer, NotComparable, NotServed, NotTagged, NotUnderstood, Pass, PassedOver, Registry, Release,
-    Run, RunsUnread, SameRank, Served, Tag, TagUnread, Unanswered, Waits, Weight
+    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Counts,
+    Newer, NotComparable, NotServed, NotTagged, NotUnderstood, Pass, PassedOver, Registry, Release, Run, RunsUnread,
+    SameRank, Served, SilentSince, Tag, TagUnread, Unanswered, Waits, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
 
 abbrev pub run : Run → Weight
 run it = cond it.by_push (cond it.of_the_tag (cond it.under_way Counts PassedOver) PassedOver) PassedOver
@@ -28,8 +30,19 @@ served it =
 abbrev pub release : Tag → Release
 release it =
     cond it.tag_read
-      (cond it.tagged (cond it.runs_read (cond it.some_run_going Waits NotServed) RunsUnread) NotTagged)
+      (cond it.tagged (cond it.runs_read (cond it.some_run_going Waits AskAgain) RunsUnread) NotTagged)
       TagUnread
+
+abbrev pub again : Registry → Again
+again it = elim (served it) [
+    Pass ↦ Arrived
+  | Unanswered ↦ SilentSince
+  | NotUnderstood ↦ AgainNotUnderstood
+  | Newer ↦ AgainNewer
+  | SameRank ↦ AgainSameRank
+  | NotComparable ↦ AgainNotComparable
+  | Behind ↦ NotServed
+  ]
 
 -- ---- The whole check, with any number of runs
 
@@ -45,6 +58,8 @@ pub record Case : Type 0 where
   pub tagged : Bool
   pub runs_read : Bool
   pub runs : List Run
+  -- What the registry says if it is asked once more.
+  pub later : Registry
 
 abbrev pub is_going : Run → Bool
 is_going it = elim (run it) [ Counts ↦ true | PassedOver ↦ false ]
@@ -57,25 +72,41 @@ tag_of it = record {
   some_run_going = is_over 0 (each is_going it.runs);
 }
 
-abbrev pub of_release : Release → Verdict
-of_release it = elim it [
+abbrev pub of_again : Again → Verdict
+of_again it = elim it [
+    Arrived ↦ Silent
+  | NotServed ↦ Failure
+  | SilentSince ↦ Failure
+  | AgainNotUnderstood ↦ Failure
+  | AgainNewer ↦ Failure
+  | AgainSameRank ↦ Failure
+  | AgainNotComparable ↦ Failure
+  ]
+
+-- `asked_again` is what the registry amounts to when it is asked once more.
+abbrev pub of_release : (asked_again : Verdict) → Release → Verdict
+of_release asked_again it = elim it [
     NotTagged ↦ Notice
   | Waits ↦ Notice
-  | NotServed ↦ Failure
+  | AskAgain ↦ asked_again
   | TagUnread ↦ Failure
   | RunsUnread ↦ Failure
   ]
 
-abbrev pub verdict : Case → Verdict
-verdict it = elim (served it.registry) [
+-- `behind` is what the release amounts to.
+abbrev pub of_served : (behind : Verdict) → Served → Verdict
+of_served behind it = elim it [
     Pass ↦ Silent
   | Unanswered ↦ Notice
   | NotUnderstood ↦ Failure
   | Newer ↦ Failure
   | SameRank ↦ Failure
   | NotComparable ↦ Failure
-  | Behind ↦ of_release (release (tag_of it))
+  | Behind ↦ behind
   ]
+
+abbrev pub verdict : Case → Verdict
+verdict it = of_served (of_release (of_again (again it.later)) (release (tag_of it))) (served it.registry)
 
 -- ---- The table
 
@@ -95,9 +126,18 @@ served_name Behind = ascii "behind"
 abbrev pub release_name : Release → List ℕ
 release_name NotTagged = ascii "notice_not_tagged"
 release_name Waits = ascii "notice_waits"
-release_name NotServed = ascii "fail_not_served"
+release_name AskAgain = ascii "ask_again"
 release_name TagUnread = ascii "fail_tag_unread"
 release_name RunsUnread = ascii "fail_runs_unread"
+
+abbrev pub again_name : Again → List ℕ
+again_name Arrived = ascii "pass"
+again_name NotServed = ascii "fail_not_served"
+again_name SilentSince = ascii "fail_silent_since"
+again_name AgainNotUnderstood = ascii "fail_not_understood"
+again_name AgainNewer = ascii "fail_newer"
+again_name AgainSameRank = ascii "fail_same_rank"
+again_name AgainNotComparable = ascii "fail_not_comparable"
 
 abbrev pub run_cells : Run → List Bool
 run_cells it = [ it.by_push, it.of_the_tag, it.under_way ]
@@ -168,7 +208,56 @@ release_section = record {
   answer = release_answer;
 }
 
+abbrev pub again_answer : (cells : List Bool) → List ℕ
+again_answer cells = again_name (again (served_of cells))
+
+abbrev pub again_section : Section
+again_section = record {
+  name = ascii "again\t";
+  title = ascii "answered\tunderstood\tlisted\tsame_text\tcomparable\tnewer\tolder\tanswer";
+  columns = 7;
+  answer = again_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ run_section, served_section, release_section ]
+      [ run_section, served_section, release_section, again_section ]
+
+-- ---- What the script makes of the printed words
+
+abbrev pub is_empty : List ℕ → Bool
+is_empty [] = true
+is_empty (_ ∷ _) = false
+
+-- The word is this one: Python's `==`.
+abbrev pub is_word : (this word : List ℕ) → Bool
+is_word this word = elim (after this word) [ none ↦ false | some rest ↦ is_empty rest ]
+
+-- The word begins so: Python's `str.startswith`.
+abbrev pub begins : (beginning word : List ℕ) → Bool
+begins beginning word = elim (after beginning word) [ none ↦ false | some _ ↦ true ]
+
+-- The end of the check: `pass` says nothing, `notice_` begins a notice and `fail_` a failure. Any other word is an
+-- error of the script.
+abbrev pub ends_in : (word : List ℕ) → Option Verdict
+ends_in word =
+    cond (is_word (ascii "pass") word) (some Silent)
+      (cond (begins (ascii "notice_") word) (some Notice)
+        (cond (begins (ascii "fail_") word) (some Failure) none))
+
+-- This word asks the next question, and any other ends the check.
+abbrev pub unless : (asks : List ℕ) (next : Option Verdict) → Option (List ℕ) → Option Verdict
+unless asks next found = elim found [ none ↦ none | some word ↦ cond (is_word asks word) next (ends_in word) ]
+
+abbrev pub ends : Option (List ℕ) → Option Verdict
+ends found = elim found [ none ↦ none | some word ↦ ends_in word ]
+
+-- What the script says when it looks up each answer in this text.
+abbrev pub says : (text : List ℕ) → Case → Option Verdict
+says text it =
+    unless (ascii "behind")
+      (unless (ascii "ask_again")
+        (ends (read again_section.name (served_cells it.later) text))
+        (read release_section.name (release_cells (tag_of it)) text))
+      (read served_section.name (served_cells it.registry) text)

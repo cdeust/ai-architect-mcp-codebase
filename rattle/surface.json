@@ -1,4 +1,6 @@
 [
+  ".cargo/config.toml",
+  ".claude-plugin/marketplace.json",
   ".claude-plugin/plugin.json",
   ".gitattributes",
   ".github/actions/rattle-leg/action.yml",
@@ -20,6 +22,7 @@
   ".gitignore",
   ".mcp.json",
   "ci.json",
+  "manifest.json",
   "rattle",
   "rust-toolchain.toml",
   "scripts/admit_rattle_toolchain.sh",

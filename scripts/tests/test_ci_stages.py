@@ -116,6 +116,7 @@ REGRESSION = [
             "test_claude_bootstrap_platforms.py",
             "test_discovery_nudge_hooks.py",
             "test_check_marketplace_pins*.py",
+            "test_marketplace_pins_workflow.py",
         )
     ),
     "python3 -m unittest scripts/tests/test_check_doc_claims.py "

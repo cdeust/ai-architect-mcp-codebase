@@ -228,7 +228,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -298,3 +298,4 @@ fn main() -> u8
+@@ -387,3 +387,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

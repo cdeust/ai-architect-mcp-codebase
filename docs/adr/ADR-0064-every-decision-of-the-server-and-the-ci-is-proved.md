@@ -102,7 +102,8 @@ by the script that the table names, and a test fails when one is asked by none.
 | `binary` | expired, of_pipeline, of_merged, by_push, by_workflow_run, of_this_repository, of_main, tested | `tested`, `untested`, `elsewhere`, `not_a_keeper`, `expired` | `ci_tested_binary.py` | the artifacts of the commit |
 | `archive` | as_recorded, holds_it_alone | `whole`, `altered`, `other_content` | `ci_tested_binary.py` | the digest that GitHub recorded |
 | `registry_version` `served` | answered, understood, listed, same_text, comparable, newer, older | `pass`, `behind`, `notice_unanswered`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry, and the order of semantic versioning |
-| `release` | tag_read, tagged, runs_read, some_run_going | `notice_not_tagged`, `notice_waits`, `fail_not_served`, `fail_tag_unread`, `fail_runs_unread` | `marketplace_pins_registry.py` | the tags of the repository |
+| `release` | tag_read, tagged, runs_read, some_run_going | `notice_not_tagged`, `notice_waits`, `ask_again`, `fail_tag_unread`, `fail_runs_unread` | `marketplace_pins_registry.py` | the tags of the repository |
+| `again` | the facts of `served`, of a second answer | `pass`, `fail_not_served`, `fail_silent_since`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry once the release is over |
 | `run` | by_push, of_the_tag, under_way | `counts`, `passed_over` | `marketplace_pins_registry.py` | the runs of `release.yml`, as GitHub gives them |
 | `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
@@ -178,9 +179,13 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   recorded it.
 - **The version that the MCP registry serves.** The check is silent for the same version and for nothing else
   (`the_same_version_passes`, `silence_is_the_same_version`). A newer version fails whatever the tag and the runs say, and
-  so does another one of the same rank or one that nobody can compare. An older version, or none, is excused only by a fact
-  that was read: the tag is not there, or a run that its push started goes on, however many others ended
-  (`a_notice_has_its_fact`). Without such a fact it fails, and it does when the fact cannot be read.
+  so does another one of the same rank or one that nobody can compare. An older version, or none, is a notice only for a
+  fact that was read: the tag is not there, or a run that its push started goes on, however many others ended
+  (`before_the_tag_behind_is_a_notice`, `during_the_release_behind_is_a_notice`, `a_notice_has_its_fact`). It fails when
+  that fact cannot be read. When the tag is there and no run goes on, the release can have ended since the registry was
+  asked, so it is asked once more: the same version passes then, and a silence, an answer of another form and any other
+  version fail (`after_the_release_only_this_version_passes`). The script acts on the words of the table by their
+  beginning, and `the_script_says_the_verdict` proves that this gives the verdict of these theorems.
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
@@ -298,7 +303,10 @@ Putting a rule in a table asks for every combination. These had been left out, o
 - **An excuse for a registry fact that cannot be read.** When the registry gives no answer, nothing false was seen, and the
   next run asks again: that is a notice. When it answers in a form that this check does not know, every later run would
   see nothing: that fails. The tag and the runs are asked only once the registry is known to be behind, so a pass without
-  them would hide a difference that was seen.
+  them would hide a difference that was seen. For the same reason a silence at the second question fails.
+- **An excuse for a release that waits for a person.** GitHub says of a run that it is `requested`, `queued`, `pending` or
+  `in_progress`, and each of these goes on by itself. A run that is `waiting` stands before a protection rule of its
+  environment, such as an approval. A notice would hide a release that nobody approves, so it does not count.
 - **A generator run by the build.** The parts that repeat from program to program (the printing of a section, its reading)
   were written by a script outside the repository, and are committed as they are. What is proved is what is read.
 

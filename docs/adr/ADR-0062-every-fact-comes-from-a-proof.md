@@ -216,8 +216,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     together as well. A tree is compared by its own list, which is in `rattle/` and so on the list
     itself. A test reads every file of the repository outside the documents and the tests, and
     refuses the list if it lacks a file that names the programs, a table or a reader, that a script
-    of the list names (a workflow by its file name), or that a workflow of the list starts, or if it
-    has one that does none of it (`test_decision_surface.py`).
+    of the list names (a path as one text or in its parts, a workflow by its file name), or that a
+    workflow of the list starts, or if it has one that does none of it (`test_decision_surface.py`).
+    A name that a script gives to a file of its own is left out for that script alone.
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.

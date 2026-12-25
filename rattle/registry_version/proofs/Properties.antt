@@ -1,9 +1,9 @@
 -- What the check of the registry guarantees, whatever the number of runs. The build fails if an edit of `specs` breaks
--- one.
+-- one. `Words` says that the script, which acts on the printed words, gives this very verdict.
 
 from Rattle.registry_version.specs use
     Case, Failure, Notice, Silent, is_going, release, served, tag_of, verdict
-from Rattle.registry_version.types use Behind, Registry, Run, Tag, Waits
+from Rattle.registry_version.types use Behind, Registry, Run
 from Rattle.row_rules.specs use Somewhere, each, is_over
 from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
 from std.Bool use false, true
@@ -11,40 +11,15 @@ from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ◌≡◌
 
 -- The registry gave an answer of the form that is read, and this server has a version in it.
-abbrev pub Answers : Case → Type 0
-Answers it =
-    (it.registry.answered ≡ true) × (it.registry.understood ≡ true) × (it.registry.listed ≡ true)
+abbrev pub Answers : Registry → Type 0
+Answers it = (it.answered ≡ true) × (it.understood ≡ true) × (it.listed ≡ true)
 
--- The same version passes, whatever the tag and the runs say,
-pub the_same_version_passes : (it : Case)
-    → Answers it
-    → it.registry.same_text ≡ true
-    → verdict it ≡ Silent
-the_same_version_passes it (answered, understood, listed) same = grind_qf
+-- That version is the one of the repository.
+abbrev pub Serves : Registry → Type 0
+Serves it = Answers it × (it.same_text ≡ true)
 
--- and nothing else does: no difference, and nothing that was not read, goes by without a word.
-pub silence_is_the_same_version : (it : Case)
-    → verdict it ≡ Silent
-    → Answers it × (it.registry.same_text ≡ true)
-silence_is_the_same_version it is = grind_qf
+-- ---- Why the check may say something and not fail
 
--- A newer version fails always: neither a tag that is missing nor a run that goes on excuses it.
-pub newer_is_never_excused : (it : Case)
-    → Answers it
-    → it.registry.same_text ≡ false
-    → it.registry.newer ≡ true
-    → verdict it ≡ Failure
-newer_is_never_excused it (answered, understood, listed) other newer = grind_qf
-
--- Nor does anything excuse another text of the same rank, or one that nobody can compare.
-pub what_is_not_older_is_never_excused : (it : Case)
-    → Answers it
-    → it.registry.same_text ≡ false
-    → it.registry.older ≡ false
-    → verdict it ≡ Failure
-what_is_not_older_is_never_excused it (answered, understood, listed) other not_older = grind_qf
-
--- Why the check may say something and not fail.
 abbrev pub Unheard : Case → Type 0
 Unheard it = it.registry.answered ≡ false
 
@@ -54,34 +29,124 @@ NotCut it = (it.tag_read ≡ true) × (it.tagged ≡ false)
 abbrev pub GoesOn : Case → Type 0
 GoesOn it = (it.tag_read ≡ true) × (it.tagged ≡ true) × (it.runs_read ≡ true) × Somewhere is_going it.runs
 
-on_a_fact : (it : Case)
-    → verdict it ≡ Notice
-    → Unheard it ⊎ (NotCut it ⊎ ((it.tag_read ≡ true) × (it.tagged ≡ true) × (it.runs_read ≡ true)
-      × (is_over 0 (each is_going it.runs) ≡ true)))
-on_a_fact it is = grind_qf
+-- The tag is there and none of its runs goes on: no fact excuses a registry that is behind.
+abbrev pub IsOver : Case → Type 0
+IsOver it =
+    (it.tag_read ≡ true) × (it.tagged ≡ true) × (it.runs_read ≡ true)
+    × (is_over 0 (each is_going it.runs) ≡ false)
 
--- The registry was silent, or a fact that was read excuses it: the tag is not there, or some run of it goes on.
-pub a_notice_has_its_fact : (it : Case)
-    → verdict it ≡ Notice
-    → Unheard it ⊎ (NotCut it ⊎ GoesOn it)
-a_notice_has_its_fact it is = by_fact (on_a_fact it is) where
-  by_fact : Unheard it ⊎ (NotCut it ⊎ ((it.tag_read ≡ true) × (it.tagged ≡ true) × (it.runs_read ≡ true)
-        × (is_over 0 (each is_going it.runs) ≡ true)))
-      → Unheard it ⊎ (NotCut it ⊎ GoesOn it)
-  by_fact (inl silent) = inl silent
-  by_fact (inr (inl no_tag)) = inr (inl no_tag)
-  by_fact (inr (inr (read, tagged, runs, some_run))) =
-      inr (inr (read, tagged, runs, found_somewhere is_going it.runs some_run))
+-- ---- When it says nothing
 
--- A registry that gave no answer is a notice, and so is one that is behind while the tag is not there.
+-- The same version passes, whatever the tag and the runs say,
+pub the_same_version_passes : (it : Case) → Serves it.registry → verdict it ≡ Silent
+the_same_version_passes it ((answered, understood, listed), same) = grind_qf
+
+-- and so does one that arrived since the first question, once the release is over.
+pub one_that_arrived_since_passes : (it : Case)
+    → served it.registry ≡ Behind
+    → IsOver it
+    → Serves it.later
+    → verdict it ≡ Silent
+one_that_arrived_since_passes it behind (read, tagged, runs, none) ((answered, understood, listed), same) = grind_qf
+
+-- Nothing else does: no difference, and nothing that was not read, goes by without a word.
+pub silence_is_the_same_version : (it : Case)
+    → verdict it ≡ Silent
+    → Serves it.registry ⊎ ((served it.registry ≡ Behind) × IsOver it × Serves it.later)
+silence_is_the_same_version it is = grind_qf
+
+-- ---- When it fails
+
+-- A newer version fails always: neither a tag that is missing nor a run that goes on excuses it.
+pub newer_is_never_excused : (it : Case)
+    → Answers it.registry
+    → it.registry.same_text ≡ false
+    → it.registry.newer ≡ true
+    → verdict it ≡ Failure
+newer_is_never_excused it (answered, understood, listed) other newer = grind_qf
+
+-- Nor does anything excuse another text of the same rank, or one that nobody can compare.
+pub what_is_not_older_is_never_excused : (it : Case)
+    → Answers it.registry
+    → it.registry.same_text ≡ false
+    → it.registry.older ≡ false
+    → verdict it ≡ Failure
+what_is_not_older_is_never_excused it (answered, understood, listed) other not_older = grind_qf
+
+-- An answer of another form fails, since every later run would get it again and see nothing.
+pub another_form_fails : (it : Case)
+    → it.registry.answered ≡ true
+    → it.registry.understood ≡ false
+    → verdict it ≡ Failure
+another_form_fails it answered other = grind_qf
+
+-- An excuse that cannot be read excuses nothing: the registry is known to be behind.
+pub an_unread_excuse_excuses_nothing : (it : Case)
+    → served it.registry ≡ Behind
+    → (it.tag_read ≡ false) ⊎ ((it.tagged ≡ true) × (it.runs_read ≡ false))
+    → verdict it ≡ Failure
+an_unread_excuse_excuses_nothing it behind unread = grind_qf
+
+-- Once the release is over, a registry that was behind fails, unless it has this very version when it is asked again:
+-- a silence, an answer of another form, no version and any other version, newer or older, all fail.
+pub after_the_release_only_this_version_passes : (it : Case)
+    → served it.registry ≡ Behind
+    → IsOver it
+    → (it.later.answered ≡ false) ⊎ ((it.later.understood ≡ false)
+      ⊎ ((it.later.listed ≡ false) ⊎ (it.later.same_text ≡ false)))
+    → verdict it ≡ Failure
+after_the_release_only_this_version_passes it behind (read, tagged, runs, none) other = grind_qf
+
+-- ---- When it is a notice
+
+-- A registry that gave no answer is a notice,
 pub a_silence_is_a_notice : (it : Case) → Unheard it → verdict it ≡ Notice
 a_silence_is_a_notice it silent = grind_qf
 
+-- and so is one that is behind while the tag is not there,
 pub before_the_tag_behind_is_a_notice : (it : Case)
     → served it.registry ≡ Behind
     → NotCut it
     → verdict it ≡ Notice
 before_the_tag_behind_is_a_notice it behind (read, no_tag) = grind_qf
+
+some_run_is_a_notice : (it : Case)
+    → served it.registry ≡ Behind
+    → it.tag_read ≡ true
+    → it.tagged ≡ true
+    → it.runs_read ≡ true
+    → is_over 0 (each is_going it.runs) ≡ true
+    → verdict it ≡ Notice
+some_run_is_a_notice it behind read tagged runs some_run = grind_qf
+
+-- or while a run of its release goes on. One such run is enough, however many others ended.
+pub during_the_release_behind_is_a_notice : (it : Case)
+    → served it.registry ≡ Behind
+    → GoesOn it
+    → verdict it ≡ Notice
+during_the_release_behind_is_a_notice it behind (read, tagged, runs, somewhere) =
+    some_run_is_a_notice it behind read tagged runs (somewhere_is_found is_going it.runs somewhere)
+
+on_a_fact : (it : Case)
+    → verdict it ≡ Notice
+    → Unheard it ⊎ ((served it.registry ≡ Behind) × (NotCut it ⊎ ((it.tag_read ≡ true) × (it.tagged ≡ true)
+      × (it.runs_read ≡ true) × (is_over 0 (each is_going it.runs) ≡ true))))
+on_a_fact it is = grind_qf
+
+-- Nothing else is one: the registry was silent, or it is behind and a fact that was read excuses that.
+pub a_notice_has_its_fact : (it : Case)
+    → verdict it ≡ Notice
+    → Unheard it ⊎ ((served it.registry ≡ Behind) × (NotCut it ⊎ GoesOn it))
+a_notice_has_its_fact it is = by_fact (on_a_fact it is) where
+  by_fact : Unheard it ⊎ ((served it.registry ≡ Behind) × (NotCut it ⊎ ((it.tag_read ≡ true) × (it.tagged ≡ true)
+        × (it.runs_read ≡ true) × (is_over 0 (each is_going it.runs) ≡ true))))
+      → Unheard it ⊎ ((served it.registry ≡ Behind) × (NotCut it ⊎ GoesOn it))
+  by_fact (inl silent) = inl silent
+  by_fact (inr (behind, inl no_tag)) = inr (behind, inl no_tag)
+  by_fact (inr (behind, inr (read, tagged, runs, some_run))) =
+      inr (behind, inr (read, tagged, runs, found_somewhere is_going it.runs some_run))
+
+-- ---- What the facts are
 
 -- A run that goes on is one that the push of this very tag started, and that GitHub says has not ended.
 pub going_is_of_the_tag : (it : Run)
@@ -96,47 +161,14 @@ pub of_the_tag_is_going : (it : Run)
     → is_going it ≡ true
 of_the_tag_is_going it push tag under_way = grind_qf
 
-waits : (it : Tag)
-    → it.tag_read ≡ true
-    → it.tagged ≡ true
-    → it.runs_read ≡ true
-    → it.some_run_going ≡ true
-    → release it ≡ Waits
-waits it read tagged runs some_run = grind_qf
-
--- One such run is enough, however many others ended.
-pub one_run_is_waited_for : (it : Case)
-    → it.tag_read ≡ true
-    → it.tagged ≡ true
-    → it.runs_read ≡ true
-    → Somewhere is_going it.runs
-    → release (tag_of it) ≡ Waits
-one_run_is_waited_for it read tagged runs somewhere =
-    waits (tag_of it) read tagged runs (somewhere_is_found is_going it.runs somewhere)
-
--- An excuse that cannot be read excuses nothing: the registry is known to be behind.
-pub an_unread_excuse_excuses_nothing : (it : Case)
-    → served it.registry ≡ Behind
-    → (it.tag_read ≡ false) ⊎ ((it.tagged ≡ true) × (it.runs_read ≡ false))
-    → verdict it ≡ Failure
-an_unread_excuse_excuses_nothing it behind unread = grind_qf
-
--- Once the tag is there and no run goes on, a registry that is behind fails.
-pub after_the_release_behind_fails : (it : Case)
-    → served it.registry ≡ Behind
-    → it.tagged ≡ true
-    → is_over 0 (each is_going it.runs) ≡ false
-    → verdict it ≡ Failure
-after_the_release_behind_fails it behind tagged none = grind_qf
-
 -- An older version is behind,
-pub older_is_behind : (it : Case)
+pub older_is_behind : (it : Registry)
     → Answers it
-    → it.registry.same_text ≡ false
-    → it.registry.comparable ≡ true
-    → it.registry.newer ≡ false
-    → it.registry.older ≡ true
-    → served it.registry ≡ Behind
+    → it.same_text ≡ false
+    → it.comparable ≡ true
+    → it.newer ≡ false
+    → it.older ≡ true
+    → served it ≡ Behind
 older_is_behind it (answered, understood, listed) other comparable not_newer older = grind_qf
 
 -- and so is a registry that answers without this server.
@@ -146,10 +178,3 @@ pub no_version_is_behind : (it : Registry)
     → it.listed ≡ false
     → served it ≡ Behind
 no_version_is_behind it answered understood no_version = grind_qf
-
--- An answer of another form fails, since every later run would get it again and see nothing.
-pub another_form_fails : (it : Case)
-    → it.registry.answered ≡ true
-    → it.registry.understood ≡ false
-    → verdict it ≡ Failure
-another_form_fails it answered other = grind_qf

@@ -11,8 +11,13 @@ name: Marketplace pin gate
 
 on:
   pull_request:
+    # The files of the gate, those that it judges, and its tests: scripts/tests/test_marketplace_pins_workflow.py
+    # compares this list with them.
     paths:
       - ".claude-plugin/marketplace.json"
+      - ".claude-plugin/plugin.json"
+      - "manifest.json"
+      - "server.json"
       - "scripts/check_marketplace_pins.py"
       - "scripts/marketplace_pins_http.py"
       - "scripts/marketplace_pins_semver.py"
@@ -30,6 +35,7 @@ on:
       - "scripts/tests/_marketplace_pins_test_loader.py"
       - "scripts/tests/_marketplace_pins_legacy_replay.py"
       - "scripts/tests/_marketplace_pins_services.py"
+      - "scripts/tests/test_marketplace_pins_workflow.py"
       - ".github/workflows/marketplace-pins.yml"
   push:
     branches: [main]

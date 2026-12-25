@@ -1,13 +1,16 @@
 //! What the check of the public MCP registry says of the version that it serves, decided for every
 //! combination of what was read. The registry can be behind the repository because the release is not
 //! made yet, because it is being made, or because it never got there. Only the first two are
-//! excused, each by a fact that was read, and never by a list that a person has to keep.
+//! excused, each by a fact that was read, and never by a list that a person has to keep. When neither
+//! holds, the registry is asked once more, since it can have got the version meanwhile.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to: the check is silent for the same version alone, a newer one is never excused, and an older one
 //! only without its tag or while a run of its release goes on. `main` is proved to write
 //! `specs.table` and nothing else. `scripts/decisions/registry_version.tsv` is that output, and
-//! `scripts/marketplace_pins_registry.py` reads each decision from there.
+//! `scripts/marketplace_pins_registry.py` reads each decision from there. It acts on the words alone:
+//! `behind` and `ask_again` ask the next question, `pass` ends without a word, and `notice_` and
+//! `fail_` begin the others. `proofs/Words.antt` proves that it then says what the theorems speak of.
 
 #![targets("x86_64-linux")]
 
@@ -45,10 +48,27 @@ pub enum Release {
     NotTagged,
     /// A run that the tag started goes on.
     Waits,
-    /// The tag is there and nothing goes on.
-    NotServed,
+    /// The tag is there and nothing goes on: only the registry itself can say that it has the version
+    /// since.
+    AskAgain,
     TagUnread,
     RunsUnread,
+}
+
+/// What the check says of the registry that was behind, now that it was asked once more.
+#[derive(Clone, Copy)]
+pub enum Again {
+    /// It got the same version since, of which nothing is said.
+    Arrived,
+    /// It is still behind: the release never got there.
+    NotServed,
+    /// It gave no answer this time. That it was behind stands.
+    SilentSince,
+    /// The others are what they are at the first question.
+    AgainNotUnderstood,
+    AgainNewer,
+    AgainSameRank,
+    AgainNotComparable,
 }
 
 /// What GitHub says of a run of the release workflow.
@@ -56,7 +76,8 @@ pub enum Release {
 pub struct Run {
     by_push: bool,
     of_the_tag: bool,
-    /// It is queued or in progress: said of the run, not guessed from an end that is missing.
+    /// GitHub says that it is in progress, or on its way there through the queue. It is not guessed from
+    /// an end that is missing, and a run that waits for an approval is none: a person has to act first.
     under_way: bool,
 }
 
@@ -135,7 +156,22 @@ pub fn release(it: Tag) -> Release
     if !it.runs_read {
         return Release::RunsUnread;
     }
-    if it.some_run_going { Release::Waits } else { Release::NotServed }
+    if it.some_run_going { Release::Waits } else { Release::AskAgain }
+}
+
+#[total]
+pub fn again(it: Registry) -> Again
+    ensures { result ≡ specs.again it }
+{
+    match served(it) {
+        Served::Pass => Again::Arrived,
+        Served::Unanswered => Again::SilentSince,
+        Served::NotUnderstood => Again::AgainNotUnderstood,
+        Served::Newer => Again::AgainNewer,
+        Served::SameRank => Again::AgainSameRank,
+        Served::NotComparable => Again::AgainNotComparable,
+        Served::Behind => Again::NotServed,
+    }
 }
 
 #[total]
@@ -170,9 +206,24 @@ fn release_name(it: Release) -> &'static str
     match it {
         Release::NotTagged => "notice_not_tagged",
         Release::Waits => "notice_waits",
-        Release::NotServed => "fail_not_served",
+        Release::AskAgain => "ask_again",
         Release::TagUnread => "fail_tag_unread",
         Release::RunsUnread => "fail_runs_unread",
+    }
+}
+
+#[total]
+fn again_name(it: Again) -> &'static str
+    ensures { result.now ≡ specs.again_name it }
+{
+    match it {
+        Again::Arrived => "pass",
+        Again::NotServed => "fail_not_served",
+        Again::SilentSince => "fail_silent_since",
+        Again::AgainNotUnderstood => "fail_not_understood",
+        Again::AgainNewer => "fail_newer",
+        Again::AgainSameRank => "fail_same_rank",
+        Again::AgainNotComparable => "fail_not_comparable",
     }
 }
 
@@ -280,6 +331,43 @@ impl Decision for ReleaseTable {
     }
 }
 
+struct AgainTable;
+
+impl Decision for AgainTable {
+    ghost name = { specs.again_section.name };
+    ghost title = { specs.again_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.again_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "again\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tunderstood\tlisted\tsame_text\tcomparable\tnewer\tolder\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        again_name(again(Registry {
+            answered: cells[0],
+            understood: cells[1],
+            listed: cells[2],
+            same_text: cells[3],
+            comparable: cells[4],
+            newer: cells[5],
+            older: cells[6],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -288,6 +376,7 @@ fn table() -> Vec<u8>
     push_table::<RunTable>(&mut text);
     push_table::<ServedTable>(&mut text);
     push_table::<ReleaseTable>(&mut text);
+    push_table::<AgainTable>(&mut text);
     text
 }
 

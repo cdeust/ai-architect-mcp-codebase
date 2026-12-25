@@ -8,10 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **No list excuses what the MCP registry serves any more (ADR-0064).** `scripts/marketplace_pins_registry.py` had a list of names, `PENDING_REGISTRY`, and a name in it excused any difference: a registry ahead of the repository, and one that a release never reached. The gate now reads facts: the version that the registry serves, whether the tag of this version is there, and whether the release run that the tag started goes on. The registry may be behind before the tag and during its release, and at no other time; a newer version always fails. What cannot be read is named. `rattle/registry_version` proves the answers, and the scripts read them from its printed table, which Cortex shares.
+- **No list excuses what the MCP registry serves any more (ADR-0064).** `scripts/marketplace_pins_registry.py` had a list of names, `PENDING_REGISTRY`, and a name in it excused any difference: a registry ahead of the repository, and one that a release never reached. The gate now reads facts: the version that the registry serves, whether the tag of this version is there, and whether the release run that the tag started goes on. The registry may be behind before the tag and during its release, and at no other time; a newer version always fails. When the release is over and the registry is still behind, the gate asks it once more, and only this very version passes then. What cannot be read is named. `rattle/registry_version` proves the answers, and the scripts read them from its printed table, which Cortex shares.
 - The gate of the marketplace pins sent the token of its job to the MCP registry, with the headers that it sends to GitHub. The token now goes to GitHub alone.
 - The gate asks the registry for the latest version of this very name. It read one page of every version of every server with a like name, so a latest version on the second page was "not comparable", and that passed.
 - The step that runs the unit tests of the gate in `marketplace-pins.yml` fails when one of them fails. It gave the exit code of `tail`.
+- The gate fails when it has nothing to compare: no `server.json`, no name in it, or no version for this repository in the marketplace manifest. It said "All marketplace pins current." and had not asked the registry.
+- `marketplace-pins.yml` starts for a pull request that changes `server.json`, `manifest.json` or `plugin.json`, which the gate reads. A test now compares the workflow with the files of the gate, with its tests and with the permission that it needs.
+- `rattle/surface.json` lists the `manifest.json` and the `marketplace.json` that the gate reads, and the `.cargo/config.toml` that `scripts/unit_shards.py` reads: decisions are taken from them. Its test did not see a path that a script writes in parts, and left out `manifest.json` for every script because one script has a file of that name.
 
 ### Added
 

@@ -241,7 +241,7 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -107,3 +107,3 @@ pub fn served(it: Registry) -> Served
+@@ -128,3 +128,3 @@ pub fn served(it: Registry) -> Served
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
