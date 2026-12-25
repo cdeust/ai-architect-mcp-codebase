@@ -3,12 +3,12 @@
 use decision_table::Decision;
 
 use super::names::{
-    cause_name, fault_name, interest_name, kind_name, place_name, request_name, turn_name, word_name,
-    work_name,
+    cause_name, fault_name, interest_name, kind_name, place_name, request_name, stage_name, turn_name,
+    word_name, work_name,
 };
 use super::{
-    Failed, Job, Moment, Newer, Reply, Run, Session, Stop, Stopped, cause, fault, job, newer, reply,
-    request, run, turn, work,
+    Failed, Job, Listed, Moment, Newer, Reply, Run, Session, Stop, Stopped, cause, fault, job, listed,
+    newer, reply, request, run, turn, work,
 };
 
 pub struct FaultTable;
@@ -222,6 +222,44 @@ impl Decision for RunTable {
             replaced: cells[2],
             subject_open: cells[3],
             may_be_replaced: cells[4],
+        }))
+    }
+}
+
+pub struct ListedTable;
+
+impl Decision for ListedTable {
+    ghost name = { specs.listed_section.name };
+    ghost title = { specs.listed_section.title };
+    ghost columns = { 8 };
+    ghost answer = { specs.listed_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "listed\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "ended_since\twoke_this\twait_ended_since\tsome_unpassed\tsome_of_another\tsome_without_end\tawaited\ttime_is_over\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        8
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        stage_name(listed(Listed {
+            ended_since: cells[0],
+            woke_this: cells[1],
+            wait_ended_since: cells[2],
+            some_unpassed: cells[3],
+            some_of_another: cells[4],
+            some_without_end: cells[5],
+            awaited: cells[6],
+            time_is_over: cells[7],
         }))
     }
 }

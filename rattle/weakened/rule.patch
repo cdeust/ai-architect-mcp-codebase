@@ -159,23 +159,33 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -223,5 +223,2 @@
+@@ -226,5 +226,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -232,3 +229,3 @@
+@@ -235,3 +232,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
  }
-@@ -261,3 +258,3 @@
+@@ -268,3 +265,3 @@
+     }
+-    if it.some_unpassed && !it.some_of_another && !it.some_without_end {
++    if it.some_unpassed && !it.some_of_another {
+         return None;
+@@ -274,3 +271,3 @@
+     }
+-    Some(if it.time_is_over { Turn::Person } else { Turn::Hold })
++    Some(Turn::Hold)
+ }
+@@ -303,3 +300,3 @@
  {
 -    let due = it.ended_since || it.woke_this || it.waits && it.wait_ended_since;
 +    let due = it.ended_since || it.waits && it.wait_ended_since;
      if !due || !it.has_cause || !it.awaited {
-@@ -329,3 +326,3 @@
+@@ -371,3 +368,3 @@
      }
 -    if it.has_ended { Place::Apart } else { Place::MayStandIn }
 +    if it.has_ended { Place::Apart } else { Place::Apart }

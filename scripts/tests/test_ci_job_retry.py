@@ -74,6 +74,14 @@ REFUSED = (
 )
 
 
+# The line by which a sweep tells the next one from when to look.
+NEXT = "::notice title=Next sweep looks back to::"
+
+
+def next_from(time, day=20):
+    return f"{NEXT}2026-12-{day}T{time}Z"
+
+
 def at(time):
     return datetime.fromisoformat(f"2026-12-20T{time}+00:00")
 
@@ -191,11 +199,11 @@ def played(job):
 class GitHub:
     """Answers what `gh api` would; `asked` keeps the calls, but for what the last sweep that succeeded left, and
     `started` what was asked to run again. `before` holds the jobs of the earlier attempts, which the list of every
-    attempt gives too. `last` is when that sweep began, and `said` what its job wrote."""
+    attempt gives too. `last` is when that sweep began, and `said` what its job wrote: that moment when it is None."""
 
     def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=(), issues=None):
         self.runs, self.jobs, self.pulls, self.last, self.issues = runs, jobs, pulls, last, issues or {}
-        self.refused, self.before, self.asked, self.started, self.said = refused, list(before), [], [], []
+        self.refused, self.before, self.asked, self.started, self.said = refused, list(before), [], [], None
         # The runs of this workflow that others made: a pull request can change its file, from a branch it calls `main`.
         self.forged = []
         # The runs that the lists do not have yet: GitHub gives each by its number before.
@@ -223,7 +231,10 @@ class GitHub:
         if swept_by := re.fullmatch(r"actions/runs/(7\d{6})/jobs\?filter=latest&per_page=100", path):
             return [{"id": int(swept_by[1])}]
         if swept_by := re.fullmatch(r"check-runs/(7\d{6})/annotations", path):
-            return self.said if int(swept_by[1]) == SWEEP else []
+            begun = {run["id"]: run["created_at"] for run in self.forged} | {SWEEP: self.last}
+            told = {"title": NEXT.removeprefix("::notice title=").removesuffix("::")}
+            told["message"] = begun[int(swept_by[1])]
+            return [told] if self.said is None or int(swept_by[1]) != SWEEP else self.said
         if path.startswith("actions/runs?"):
             asked = r"actions/runs\?status=(failure|cancelled)&created=([^.&]+)\.\.([^&]+)&per_page=(1|100)"
             ended, since, until, page = re.fullmatch(asked, path).groups()
@@ -252,7 +263,10 @@ class GitHub:
         number = int(re.fullmatch(r"actions/runs/(\d+)/jobs\?filter=\w+&per_page=100", path)[1])
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
         [run] = [run for run in self.runs if run["id"] == number]
-        found = [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
+        # A copy has the number of the attempt that copied it (51537229102 of this repository).
+        found = [{"run_attempt": run["run_attempt"] - 1, **job} for job in held]
+        found += [{"run_attempt": run["run_attempt"], **job} for job in self.jobs]
+        found = [job for job in found if job.get("run", 41) == number]
         return [{**job, "workflow_name": named_by_github(run), "ran": played(job).steps} for job in found]
 
     def sweeps(self, asked):
@@ -351,8 +365,15 @@ def refuses_first(steps, name):
     )
 
 
+def of_the_runs(told):
+    """What a sweep did for the runs: all it says but its last line, which is for the next sweep."""
+    *done, (dealt, last) = told
+    assert dealt and last.startswith(NEXT), last
+    return done
+
+
 def swept(github, now="01:00:09"):
-    return list(RETRY.sweep(github, REPO, at(now)))
+    return of_the_runs(RETRY.sweep(github, REPO, at(now)))
 
 
 def seen(job, *notes):
@@ -536,7 +557,8 @@ class AJobNoMachineRan(unittest.TestCase):
         }
         for what, job in others.items():
             with self.subTest(what):
-                github = GitHub([run_of()], [job])
+                # Beside one for which the run failed: a run that has none has no list of its jobs yet.
+                github = GitHub([run_of()], [job, ran(411, "failure")])
                 self.assertEqual(swept(github), [])
                 self.assertEqual(github.started, [])
 
@@ -945,7 +967,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
         return RETRY.jobs_of(answers, REPO, tested(), "all")
 
     def test_it_has_the_fields_the_program_reads(self):
-        want = {"id": 410, "name": "merge", "conclusion": "failure", "runner_id": 7}
+        want = {"id": 410, "name": "merge", "run_attempt": 1, "conclusion": "failure", "runner_id": 7}
         want["completed_at"] = "2026-12-20T00:50:00Z"
         times = {"started_at": "2026-12-20T00:49:58Z", "completed_at": "2026-12-20T00:50:00Z"}
         steps = [{"name": "Set up job", "conclusion": "success", **times}]

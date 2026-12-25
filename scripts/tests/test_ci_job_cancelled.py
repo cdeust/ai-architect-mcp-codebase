@@ -90,8 +90,8 @@ class TheRun51537229102(unittest.TestCase):
     def swept(self, now, before=(), jobs=(), **run):
         pulls = [github.pull(self.HEAD, number=659)]
         fake = github.GitHub([run_of(**self.RUN, **run)], jobs, pulls, last="2026-12-24T07:59:00Z", before=before)
-        told = list(RETRY.sweep(fake, github.REPO, datetime.fromisoformat(f"2026-12-24T{now}+00:00")))
-        return told, fake.started
+        told = RETRY.sweep(fake, github.REPO, datetime.fromisoformat(f"2026-12-24T{now}+00:00"))
+        return github.of_the_runs(told), fake.started
 
     def test_each_of_the_two_jobs_without_a_machine_has_its_turn(self):
         said = "run 51537229102: GitHub gave a job no machine: attempt"

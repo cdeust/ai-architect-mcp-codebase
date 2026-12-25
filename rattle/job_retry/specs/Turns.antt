@@ -1,0 +1,112 @@
+-- What a sweep does for a run, by when it ended and by the jobs that GitHub lists for it. The table and the theorems of
+-- the program name these.
+
+from Prim.Native.Nat use ℕ
+from Rattle.decision_table.specs use Section, ascii
+from Rattle.job_retry.types use Hold, Leave, Listed, Moment, Person, Start, Turn, Wait
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+
+-- The jobs that GitHub lists are those of the attempt that ended, each with its end, and one of them did not pass.
+abbrev pub is_whole : Listed → Bool
+is_whole it =
+    cond it.some_unpassed (cond it.some_of_another false (cond it.some_without_end false true)) false
+
+-- What is done for the run before its jobs are judged: nothing here when they are to be.
+abbrev pub listed : Listed → Option Turn
+listed it = cond is_due (cond (is_whole it) none unknown) (some Leave) where
+  is_due : Bool
+  is_due = cond (cond it.ended_since true it.woke_this) true it.wait_ended_since
+  unknown : Option Turn
+  unknown = some (cond it.awaited (cond it.time_is_over Person Hold) Leave)
+
+abbrev pub turn : Moment → Turn
+turn it =
+    cond is_due (cond it.has_cause (cond it.awaited (cond it.closed Person now) Leave) Leave) Leave where
+  is_due : Bool
+  is_due = cond (cond it.ended_since true it.woke_this) true (cond it.waits it.wait_ended_since false)
+  alone : Turn
+  alone = cond it.held Hold Start
+  now : Turn
+  now = cond it.waits (cond it.wait_over alone Wait) alone
+
+-- What the first says, and what the second does when it says nothing.
+abbrev pub or_turn : Option Turn → Turn → Turn
+or_turn none later = later
+or_turn (some it) _ = it
+
+-- ---- The table
+
+abbrev pub turn_name : Turn → List ℕ
+turn_name Start = ascii "start"
+turn_name Wait = ascii "wait"
+turn_name Person = ascii "person"
+turn_name Hold = ascii "hold"
+turn_name Leave = ascii "leave"
+
+-- What `listed` says when it leaves the run to `turn`.
+abbrev pub judge : List ℕ
+judge = ascii "judge"
+
+abbrev pub stage_name : Option Turn → List ℕ
+stage_name none = judge
+stage_name (some it) = turn_name it
+
+abbrev pub listed_cells : Listed → List Bool
+listed_cells it =
+    [ it.ended_since, it.woke_this, it.wait_ended_since, it.some_unpassed, it.some_of_another,
+      it.some_without_end, it.awaited, it.time_is_over ]
+
+abbrev pub listed_from : (cells : List Bool) → Listed
+listed_from cells = record {
+  ended_since = get_or cells 0 false;
+  woke_this = get_or cells 1 false;
+  wait_ended_since = get_or cells 2 false;
+  some_unpassed = get_or cells 3 false;
+  some_of_another = get_or cells 4 false;
+  some_without_end = get_or cells 5 false;
+  awaited = get_or cells 6 false;
+  time_is_over = get_or cells 7 false;
+}
+
+abbrev pub listed_answer : (cells : List Bool) → List ℕ
+listed_answer cells = stage_name (listed (listed_from cells))
+
+abbrev pub listed_section : Section
+listed_section = record {
+  name = ascii "listed\t";
+  title = ascii "ended_since\twoke_this\twait_ended_since\tsome_unpassed\tsome_of_another\tsome_without_end\tawaited\ttime_is_over\tanswer";
+  columns = 8;
+  answer = listed_answer;
+}
+
+abbrev pub turn_cells : Moment → List Bool
+turn_cells it =
+    [ it.ended_since, it.woke_this, it.wait_ended_since, it.has_cause, it.waits, it.awaited,
+      it.wait_over, it.closed, it.held ]
+
+abbrev pub turn_of : (cells : List Bool) → Moment
+turn_of cells = record {
+  ended_since = get_or cells 0 false;
+  woke_this = get_or cells 1 false;
+  wait_ended_since = get_or cells 2 false;
+  has_cause = get_or cells 3 false;
+  waits = get_or cells 4 false;
+  awaited = get_or cells 5 false;
+  wait_over = get_or cells 6 false;
+  closed = get_or cells 7 false;
+  held = get_or cells 8 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "ended_since\twoke_this\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer";
+  columns = 9;
+  answer = turn_answer;
+}

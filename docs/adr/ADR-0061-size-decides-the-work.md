@@ -218,7 +218,8 @@ pins to that of `Cargo.lock`.
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
    workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
-   looked into when it ended, when its wait ends, and by each sweep while it waits for the end of another run.
+   looked into when it ended, when its wait ends, and by each sweep while it is held: until another run ends, or until
+   GitHub lists its jobs as they ended.
 
    *The run whose end wakes a sweep is read by its number*, since 25 December. The run 51703929510 ended at 02:08:20;
    its own endpoint gave it as ended at 02:08:21, and the list of the runs had it at 02:08:25, not yet at 02:08:23. A
@@ -232,6 +233,29 @@ pins to that of `Cargo.lock`.
    these facts is read again on what GitHub gives. The log has the words of an error that this program found, such as "a
    run without its commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a
    command.
+
+   *A run is judged on the jobs of the attempt that ended, each with its end*, since 25 December. GitHub gives the end of
+   a run and its jobs in two answers, and the second can be the older one: it has no job, one without its end, or those
+   of the attempt before. The program took such a list for the whole. It found no cause, the sweep succeeded, and every
+   later one passed the run over. Each job now says of which attempt it is and when it ended, and one of them did not
+   pass (section `listed`, theorem `what_starts_was_judged_as_it_ended`). Until the list says so, nothing is decided on
+   it. The run is held as one that waits for another run is, and the next sweep looks at it again
+   (`what_is_to_come_is_held`, `what_is_to_come_is_looked_at_again`).
+
+   Some runs never have such a list. On 25 December, of the 2,028 runs of the three repositories that a sweep looks
+   into, 2,014 had it. Ten had no job: the run 30157313780 is one, whose first two attempts have two jobs and the third
+   none. Four had one still in the queue, as the run 43089411736. So GitHub has an hour to give the list, from the end
+   of the run and once more from the end of its wait (`LISTED`). That is the period of the schedule, so a sweep comes
+   after the first look. Six runs that were watched as they ended had theirs within five seconds. After the hour the
+   log says that a person looks at the run, nothing is started, and no sweep looks back to its end any more
+   (`what_never_comes_is_let_go`). Nobody is told of a run that nobody waits for (`what_nobody_waits_for_is_left`). A
+   copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
+   jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not
+   pass, looks whole.
+
+   Each sweep that succeeds writes on its own job from when the next one looks at what ended, whether it holds a run or
+   not. A last sweep without that line may have held one, and its word was lost. The next one then reads all that GitHub
+   still runs again, once.
 
    Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of

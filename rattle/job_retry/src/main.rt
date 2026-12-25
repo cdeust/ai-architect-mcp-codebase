@@ -3,11 +3,14 @@
 //!
 //! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be
 //! done twice, `job` what it came to, `cause` why the run starts again, `newer` whether another run
-//! stands for it, or may, `run` whether anyone waits for it, `turn` when it starts, and `request` what
-//! is asked of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be
+//! stands for it, or may, `run` whether anyone waits for it, `listed` whether the jobs that GitHub lists
+//! are those that ended, so that they can be judged, `turn` when it starts, and `request` what is asked
+//! of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be
 //! what `specs` says. `proofs/Properties.antt` says what they amount to for a run of any number of
 //! jobs: only a job that no machine ran to its end, or that got no answer from what it asked, starts
 //! anything, a failure of the code never does, and none of the first is forgotten.
+//! `proofs/Listing.antt` says that whatever starts was judged on the jobs of the attempt that ended,
+//! each with its end, and that a run is held until GitHub lists them, for as long as it has to.
 //! `proofs/Waiting.antt` says that a run which starts stops no later one that goes on, and that none
 //! is lost, however many sweeps it waits for another one. `main` is proved to write `specs.table` and
 //! nothing else.
@@ -22,8 +25,8 @@ mod names;
 mod tables;
 
 use tables::{
-    CauseTable, FaultTable, JobTable, NewerTable, ReplyTable, RequestTable, RunTable, TurnTable,
-    WorkTable,
+    CauseTable, FaultTable, JobTable, ListedTable, NewerTable, ReplyTable, RequestTable, RunTable,
+    TurnTable, WorkTable,
 };
 
 /// What a job of the last attempt of a run came to.
@@ -63,9 +66,9 @@ pub enum Turn {
     Start,
     /// It says when the run starts again.
     Wait,
-    /// GitHub will not run it again: it says that a person starts a new run.
+    /// It says what a person has to do: GitHub will not run it again, or never listed its jobs.
     Person,
-    /// It says for which run this one waits, and the next sweep looks at it again.
+    /// It says for what this one waits, another run or its own jobs, and the next sweep looks at it again.
     Hold,
     /// Another sweep has dealt with it or will, or nobody waits for it.
     Leave,
@@ -233,6 +236,45 @@ pub fn cause(it: Stopped) -> Cause
     if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 }
 
+/// When a run ended, and what GitHub lists as the jobs of its last attempt. It gives the two in two
+/// answers, and the second can be the older one: it has no job, some without an end, or those of the
+/// attempt before.
+#[derive(Clone, Copy)]
+pub struct Listed {
+    /// It ended since the last sweep.
+    ended_since: bool,
+    /// Its end started this sweep.
+    woke_this: bool,
+    /// Its wait, if it had one, would have ended since the last sweep.
+    wait_ended_since: bool,
+    /// Some job did not pass. Without one, that for which the run ended badly is missing.
+    some_unpassed: bool,
+    /// Some job is of another attempt than the one that ended.
+    some_of_another: bool,
+    some_without_end: bool,
+    /// Its interest is not `Unwanted`.
+    awaited: bool,
+    /// The time that GitHub has to list them is over: some runs never have such a list.
+    time_is_over: bool,
+}
+
+/// What is done for the run before its jobs are judged. Nothing here says that they are to be: `turn` decides.
+#[total]
+pub fn listed(it: Listed) -> Option<Turn>
+    ensures { result ≡ specs.listed it }
+{
+    if !it.ended_since && !it.woke_this && !it.wait_ended_since {
+        return Some(Turn::Leave);
+    }
+    if it.some_unpassed && !it.some_of_another && !it.some_without_end {
+        return None;
+    }
+    if !it.awaited {
+        return Some(Turn::Leave);
+    }
+    Some(if it.time_is_over { Turn::Person } else { Turn::Hold })
+}
+
 /// When a run ended, and what is over since.
 #[derive(Clone, Copy)]
 pub struct Moment {
@@ -392,6 +434,7 @@ fn table() -> Vec<u8>
     push_table::<CauseTable>(&mut text);
     push_table::<NewerTable>(&mut text);
     push_table::<RunTable>(&mut text);
+    push_table::<ListedTable>(&mut text);
     push_table::<TurnTable>(&mut text);
     push_table::<RequestTable>(&mut text);
     push_table::<ReplyTable>(&mut text);

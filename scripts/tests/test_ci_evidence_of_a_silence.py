@@ -16,6 +16,7 @@ import ci_github  # noqa: E402
 import ci_job_retry as RETRY  # noqa: E402, N812
 from job_logs import Played, note  # noqa: E402
 from test_ci_job_log import REPO, GitHub  # noqa: E402
+from test_ci_job_retry import of_the_runs  # noqa: E402
 
 ARCHIVE = "https://codeload.github.com/o/r/tar.gz/5"
 RESOLVE = "Failed to resolve action download info."
@@ -92,7 +93,7 @@ class AStepThatTakesAnAction(unittest.TestCase):
 
     def started(self, *steps):
         github = GitHub(Played(*steps))
-        told = list(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        told = of_the_runs(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
         self.assertEqual({done for done, _ in told} - {True}, set())
         return bool(github.started)
 

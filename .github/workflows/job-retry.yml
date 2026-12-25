@@ -56,7 +56,8 @@ jobs:
       contents: read
       # Read the runs and their jobs, and run a job again.
       actions: write
-      # Read the annotations of a job: what GitHub says of its machine, and a session of the model.
+      # Read the annotations of a job: what GitHub says of its machine, a session of the model, and the last sweep of
+      # this file from when this one looks at what ended.
       checks: read
       # Find the pull request that a run speaks of.
       pull-requests: read

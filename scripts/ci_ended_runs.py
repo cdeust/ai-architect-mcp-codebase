@@ -1,8 +1,9 @@
 """The runs that ended since the last sweep of ci_job_retry.py, and what that one left for this one (ADR-0061).
 
 What a sweep reads stays small whatever the history: a run is looked into when it ended, and when its wait ends, each
-once, between the last sweep that succeeded and this one. One that waits for the end of another run is looked into by
-every sweep until then: the sweep that leaves it writes on its own job how far back the next one looks (LOOKS_BACK).
+once, between the last sweep that succeeded and this one. One that is held, until another run has ended or until GitHub
+lists its jobs as they ended, is looked into by every sweep until then: each sweep writes on its own job from when the
+next one looks (LOOKS_BACK).
 
 The run whose end started the sweep is read by its number. A list of GitHub can lack it for some seconds more: the run
 51703929510 of this repository ended at 02:08:20 on 25 December 2026, its own endpoint gave it as ended at 02:08:21, and
@@ -100,7 +101,7 @@ def is_a_sweep(repo: str, run: Record) -> bool:
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
     """From when this sweep looks at what ended: the beginning of the last one that succeeded, or the first end of the
-    runs that it left waiting for another one, when that is before."""
+    runs that it held, when that is before. None when it did not say: it may have held one, so all is read, once."""
     fields = "id, created_at, event, conclusion, head_branch, head_repository: .head_repository.full_name"
     asked = [f"{SELF}/runs?branch={MAIN}&event={event}&status=success&per_page=1" for event in OWN_EVENTS]
     given = [[f"repos/{repo}/actions/workflows/{one}", "--jq", f".workflow_runs[] | {{{fields}}}"] for one in asked]
@@ -111,7 +112,7 @@ def last_sweep(gh: Gh, repo: str) -> datetime | None:
     jobs = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page={PER_PAGE}"
     notes = [note for job in rows(gh([jobs, "--jq", ".jobs[] | {id}"])) for note in notes_of(gh, repo, job)]
     told = [note["message"] for note in notes if note["title"] == LOOKS_BACK]
-    return min(map(moment, [run["created_at"], *told]))
+    return min(map(moment, [run["created_at"], *told])) if told else None
 
 
 def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:

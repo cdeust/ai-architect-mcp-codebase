@@ -15,6 +15,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
 import ci_job_retry as RETRY  # noqa: E402, N812
 from job_logs import Played, note  # noqa: E402
+from test_ci_job_retry import of_the_runs  # noqa: E402
 
 REPO = "o/r"
 CHECKOUT = "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
@@ -166,6 +167,8 @@ class GitHub:
             return {"workflow_runs": [{"id": 40, "created_at": "2026-12-20T00:59:59Z"}]}
         if path == "actions/runs/40/jobs?filter=latest&per_page=100":
             return {"jobs": [{"id": 400}]}
+        if path == "check-runs/400/annotations":
+            return [{"title": "Next sweep looks back to", "message": "2026-12-20T00:59:59Z"}]
         if ended := re.match(r"actions/runs\?status=(failure|cancelled)&created=[^&]+&per_page=(?:1|100)$", path):
             found = [self.run] if self.run["conclusion"] == ended[1] else []
             return {"total_count": len(found), "workflow_runs": found}
@@ -175,7 +178,9 @@ class GitHub:
         same = {"name": "unit", "workflow_name": "Pipeline after merge", "conclusion": "failure", "runner_id": 7}
         same["completed_at"] = "2026-12-20T00:50:00Z"
         listed = {"latest": [410], "all": list(self.jobs)}[which]
-        return {"jobs": [{**same, "id": number, "steps": self.jobs[number].steps} for number in listed]}
+        jobs = [{**same, "id": number, "steps": self.jobs[number].steps} for number in listed]
+        # Each attempt numbers its jobs after those of the one before it.
+        return {"jobs": [{**job, "run_attempt": sorted(self.jobs).index(job["id"]) + 1} for job in jobs]}
 
 
 def reads_the_log(github):
@@ -192,7 +197,7 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
 
     def started(self, job, **how):
         github = GitHub(job, **how)
-        told = list(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        told = of_the_runs(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
         self.assertEqual({done for done, _ in told} - {True}, set())
         self.assertEqual(len(told), len(github.started))
         self.github = github
@@ -317,7 +322,7 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
         for listed in ((410, 408), (408, 409, 410), (410, 409, 408)):
             with self.subTest(listed):
                 github = GitHub(job, listed=listed, original=408)
-                [told] = RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00"))
+                [told] = of_the_runs(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
                 self.assertEqual((told, reads_the_log(github)), (said, ["actions/jobs/408/logs"]))
 
     def test_a_log_that_github_does_not_give_for_now_is_no_answer(self):
@@ -329,7 +334,7 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: HTTP 502\n")
             return github(arguments)
 
-        told = list(RETRY.sweep(fails, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        told = of_the_runs(RETRY.sweep(fails, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
         self.assertEqual(told, [(False, "::error title=Job retry::run 41: CalledProcessError")])
 
 

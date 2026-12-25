@@ -16,12 +16,14 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
 import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
-from test_ci_job_retry import REPO, SHA, GitHub, job_of, lost, of_a_pull, pull, run_of  # noqa: E402
+from test_ci_job_retry import REPO, SHA, GitHub, job_of, lost, next_from, of_a_pull, pull, ran, run_of  # noqa: E402
 
 PIPELINE = ".github/workflows/pipeline.yml"
 CODEQL = ".github/workflows/codeql.yml"
 NO_MACHINE = "run 5: GitHub gave a job no machine: "
 AGAIN = ["jobs/410/rerun"]
+# The last line of a sweep that held no run.
+NEXT = next_from("01:00:09")
 
 
 def pipeline_of(number, identity, ended="success", **changed):
@@ -39,9 +41,9 @@ class Sweeps(GitHub):
         jobs = [job_of(run=5)] if jobs is None else jobs
         super().__init__(list(runs), jobs, [pull(SHA), pull(SHA, number=8)] if pulls is None else pulls)
 
-    def sweep(self, now, day=20):
-        """What the sweep that begins at that time says."""
-        told = list(RETRY.sweep(self, REPO, datetime.fromisoformat(f"2026-12-{day}T{now}+00:00")))
+    def sweep(self, now, day=20, woken_by=None):
+        """What the sweep that begins at that time says, started by the end of that attempt of that run."""
+        told = list(RETRY.sweep(self, REPO, datetime.fromisoformat(f"2026-12-{day}T{now}+00:00"), woken_by))
         lines = [line for _, line in told]
         # A run that waits is dealt with: the sweep that ends in red would look at everything again.
         self.ended = {done for done, _ in told}
@@ -70,14 +72,16 @@ class WhatANewerRunIs(unittest.TestCase):
     def test_one_of_the_same_pull_request_stands_for_it_dead_or_alive(self):
         for ended in ("success", "failure", "cancelled", None):
             with self.subTest(ended):
-                github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(7, 9, ended), jobs=[job_of(run=5)])
-                self.assertEqual((github.sweep("01:00:09"), github.started), ([], []))
+                # The run 9 failed for its own reason.
+                jobs = [job_of(run=5), ran(490, "failure", run=9)]
+                github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(7, 9, ended), jobs=jobs)
+                self.assertEqual((github.sweep("01:00:09"), github.started), ([NEXT], []))
 
     def test_one_of_another_pull_request_stands_for_none_dead_or_alive(self):
         for ended in ("success", None):
             with self.subTest(ended):
                 github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(8, 9, ended))
-                self.assertEqual(github.sweep("01:00:09"), [NO_MACHINE + "attempt 2 started"])
+                self.assertEqual(github.sweep("01:00:09"), [NO_MACHINE + "attempt 2 started", NEXT])
 
     def test_the_run_itself_can_be_the_one_without_a_number(self):
         for ended, started in (("success", AGAIN), (None, [])):
@@ -100,7 +104,7 @@ class WhatANewerRunIs(unittest.TestCase):
         for ended in ("success", None):
             with self.subTest(ended):
                 github = Sweeps(run_of(**named, id=5), run_of(**named, id=9, conclusion=ended))
-                self.assertEqual((github.sweep("01:00:09"), github.started), ([], []))
+                self.assertEqual((github.sweep("01:00:09"), github.started), ([NEXT], []))
 
     def test_of_two_that_ended_the_older_one_starts_first(self):
         """The newer one, started after it, stops it if both have one group. The other way round it would stop the one
@@ -120,7 +124,7 @@ class ARunThatWaitsForAnother(unittest.TestCase):
     """The run 9 goes on, and nobody knows whether it is of the same pull request."""
 
     WAITS = NO_MACHINE + "waits for the end of run 9, which may be of the same pull request"
-    BACK = "::notice title=Next sweep looks back to::2026-12-20T01:00:00Z"
+    BACK = next_from("01:00:00")
 
     def test_it_waits_whatever_that_one_still_waits_for(self):
         """A run that has not ended goes on: one in the queue too, or behind another of its group, or for an approval.
@@ -141,7 +145,7 @@ class ARunThatWaitsForAnother(unittest.TestCase):
                     self.assertEqual((github.sweep(now), github.started), ([self.WAITS, self.BACK], []))
                     self.assertEqual(github.ended, {True})
                 github.change(9, conclusion=ended, updated_at="2026-12-20T09:20:00Z")
-                self.assertEqual(github.sweep("15:00:00"), [NO_MACHINE + "attempt 2 started"])
+                self.assertEqual(github.sweep("15:00:00"), [NO_MACHINE + "attempt 2 started", next_from("15:00:00")])
                 self.assertEqual(github.started, AGAIN)
 
     def test_it_is_dropped_as_soon_as_that_one_is_known_to_stand_for_it(self):
@@ -149,21 +153,22 @@ class ARunThatWaitsForAnother(unittest.TestCase):
         github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None))
         github.sweep("01:00:09")
         github.change(9, referenced_workflows=pipeline_of(7, 9)["referenced_workflows"])
-        self.assertEqual((github.sweep("01:10:00"), github.sweep("01:20:00"), github.started), ([], [], []))
+        for now in ("01:10:00", "01:20:00"):
+            self.assertEqual((github.sweep(now), github.started), ([next_from(now)], []))
 
     def test_it_starts_as_soon_as_that_one_is_known_to_be_of_another(self):
         """The same precaution, for the number of another pull request."""
         github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None))
         github.sweep("01:00:09")
         github.change(9, referenced_workflows=pipeline_of(8, 9)["referenced_workflows"])
-        self.assertEqual(github.sweep("01:10:00"), [NO_MACHINE + "attempt 2 started"])
+        self.assertEqual(github.sweep("01:10:00"), [NO_MACHINE + "attempt 2 started", next_from("01:10:00")])
 
     def test_it_waits_for_nothing_when_nobody_waits_for_it(self):
         """Its pull request is closed, or the newer run of it is known beside the one that is not."""
         named = pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None)
         for github in (Sweeps(*named, pulls=[pull(SHA, state="closed")]), Sweeps(*named, pipeline_of(7, 10))):
-            self.assertEqual((github.sweep("01:00:09"), github.last), ([], "2026-12-20T01:00:09Z"))
-            self.assertEqual((github.said, github.started), ([], []))
+            self.assertEqual((github.sweep("01:00:09"), github.last), ([NEXT], "2026-12-20T01:00:09Z"))
+            self.assertEqual(github.started, [])
 
     def test_every_run_that_it_waits_for_is_named(self):
         github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None), pipeline_of(None, 10, None))
@@ -181,7 +186,7 @@ class ARunThatWaitsForAnother(unittest.TestCase):
             pulls=[pull(SHA), pull(SHA, "claude/y", number=6)],
         )
         github.last = "2026-12-20T00:30:00Z"
-        self.assertEqual(github.sweep("01:00:09")[-1], "::notice title=Next sweep looks back to::2026-12-20T00:40:00Z")
+        self.assertEqual(github.sweep("01:00:09")[-1], next_from("00:40:00"))
         # The one that ended last goes on waiting, and the other one is over.
         github.change(4, conclusion="success")
         self.assertEqual(github.sweep("01:10:00")[-1], self.BACK)
@@ -203,16 +208,16 @@ class ARunThatWaitsForAnother(unittest.TestCase):
         """The run lost a job for the second time: it waits as long as it lasted, and then for the other one."""
         github = Sweeps(pipeline_of(7, 5, "failure", run_attempt=2), pipeline_of(None, 9, None), jobs=[lost(run=5)])
         lost_again = "run 5: GitHub lost a job again: "
-        self.assertEqual(github.sweep("01:00:09"), [lost_again + "runs again after 2026-12-20T02:00:00Z"])
+        self.assertEqual(github.sweep("01:00:09"), [lost_again + "runs again after 2026-12-20T02:00:00Z", NEXT])
         waits = lost_again + "waits for the end of run 9, which may be of the same pull request"
         for now in ("02:00:09", "02:10:00"):
             self.assertEqual(github.sweep(now), [waits, self.BACK])
         github.change(9, conclusion="success")
-        self.assertEqual(github.sweep("02:20:00"), [lost_again + "attempt 3 started"])
+        self.assertEqual(github.sweep("02:20:00"), [lost_again + "attempt 3 started", next_from("02:20:00")])
 
     def test_the_end_that_github_sets_is_said_without_a_wait(self):
         github = Sweeps(pipeline_of(7, 5, "failure", run_attempt=51), pipeline_of(None, 9, None))
-        self.assertEqual(github.sweep("01:00:09"), [NO_MACHINE + RETRY.NO_MORE])
+        self.assertEqual(github.sweep("01:00:09"), [NO_MACHINE + RETRY.NO_MORE, NEXT])
 
 
 class WhatASweepRemembers(unittest.TestCase):
@@ -250,7 +255,7 @@ class WhatASweepRemembers(unittest.TestCase):
         github.jobs.append(job_of(run=3, id=430, note=None))
         github.change(3, updated_at=None)
         github.sweep("01:00:09")
-        self.assertEqual((github.last, github.said), ("2026-12-20T00:59:59Z", []))
+        self.assertEqual((github.last, github.said), ("2026-12-20T00:59:59Z", None))
 
 
 if __name__ == "__main__":

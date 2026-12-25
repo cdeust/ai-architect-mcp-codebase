@@ -74,6 +74,16 @@ pub fn turn_name(it: Turn) -> &'static str
 }
 
 #[total]
+pub fn stage_name(it: Option<Turn>) -> &'static str
+    ensures { result.now ≡ specs.stage_name it }
+{
+    match it {
+        None => "judge",
+        Some(turn) => turn_name(turn),
+    }
+}
+
+#[total]
 pub fn request_name(it: Request) -> &'static str
     ensures { result.now ≡ specs.request_name it }
 {
