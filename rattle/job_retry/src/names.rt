@@ -1,6 +1,6 @@
 //! What the table calls each answer.
 
-use super::{Cause, Fault, Interest, Kind, Place, Request, Turn, Word, Work};
+use super::{Cause, Fault, Interest, Kind, Place, Request, Shown, Turn, Word, Work};
 
 #[total]
 pub fn word_name(it: Word) -> &'static str
@@ -57,6 +57,16 @@ pub fn cause_name(it: Cause) -> &'static str
         Cause::Outage => "outage",
         Cause::Silence => "silence",
         Cause::NoCause => "none",
+    }
+}
+
+#[total]
+pub fn shown_name(it: Shown) -> &'static str
+    ensures { result.now ≡ specs.shown_name it }
+{
+    match it {
+        Shown::AsItEnded => "as_it_ended",
+        Shown::ToCome => "to_come",
     }
 }
 

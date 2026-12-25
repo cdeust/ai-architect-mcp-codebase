@@ -1288,264 +1288,178 @@ run	1	1	1	0	0	unwanted
 run	1	1	1	0	1	unwanted
 run	1	1	1	1	0	unwanted
 run	1	1	1	1	1	unwanted
-listed	ended_since	woke_this	wait_ended_since	some_unpassed	some_of_another	some_without_end	awaited	time_is_over	answer
-listed	0	0	0	0	0	0	0	0	leave
-listed	0	0	0	0	0	0	0	1	leave
-listed	0	0	0	0	0	0	1	0	leave
-listed	0	0	0	0	0	0	1	1	leave
-listed	0	0	0	0	0	1	0	0	leave
-listed	0	0	0	0	0	1	0	1	leave
-listed	0	0	0	0	0	1	1	0	leave
-listed	0	0	0	0	0	1	1	1	leave
-listed	0	0	0	0	1	0	0	0	leave
-listed	0	0	0	0	1	0	0	1	leave
-listed	0	0	0	0	1	0	1	0	leave
-listed	0	0	0	0	1	0	1	1	leave
-listed	0	0	0	0	1	1	0	0	leave
-listed	0	0	0	0	1	1	0	1	leave
-listed	0	0	0	0	1	1	1	0	leave
-listed	0	0	0	0	1	1	1	1	leave
-listed	0	0	0	1	0	0	0	0	leave
-listed	0	0	0	1	0	0	0	1	leave
-listed	0	0	0	1	0	0	1	0	leave
-listed	0	0	0	1	0	0	1	1	leave
-listed	0	0	0	1	0	1	0	0	leave
-listed	0	0	0	1	0	1	0	1	leave
-listed	0	0	0	1	0	1	1	0	leave
-listed	0	0	0	1	0	1	1	1	leave
-listed	0	0	0	1	1	0	0	0	leave
-listed	0	0	0	1	1	0	0	1	leave
-listed	0	0	0	1	1	0	1	0	leave
-listed	0	0	0	1	1	0	1	1	leave
-listed	0	0	0	1	1	1	0	0	leave
-listed	0	0	0	1	1	1	0	1	leave
-listed	0	0	0	1	1	1	1	0	leave
-listed	0	0	0	1	1	1	1	1	leave
-listed	0	0	1	0	0	0	0	0	leave
-listed	0	0	1	0	0	0	0	1	leave
-listed	0	0	1	0	0	0	1	0	hold
-listed	0	0	1	0	0	0	1	1	person
-listed	0	0	1	0	0	1	0	0	leave
-listed	0	0	1	0	0	1	0	1	leave
-listed	0	0	1	0	0	1	1	0	hold
-listed	0	0	1	0	0	1	1	1	person
-listed	0	0	1	0	1	0	0	0	leave
-listed	0	0	1	0	1	0	0	1	leave
-listed	0	0	1	0	1	0	1	0	hold
-listed	0	0	1	0	1	0	1	1	person
-listed	0	0	1	0	1	1	0	0	leave
-listed	0	0	1	0	1	1	0	1	leave
-listed	0	0	1	0	1	1	1	0	hold
-listed	0	0	1	0	1	1	1	1	person
-listed	0	0	1	1	0	0	0	0	judge
-listed	0	0	1	1	0	0	0	1	judge
-listed	0	0	1	1	0	0	1	0	judge
-listed	0	0	1	1	0	0	1	1	judge
-listed	0	0	1	1	0	1	0	0	leave
-listed	0	0	1	1	0	1	0	1	leave
-listed	0	0	1	1	0	1	1	0	hold
-listed	0	0	1	1	0	1	1	1	person
-listed	0	0	1	1	1	0	0	0	leave
-listed	0	0	1	1	1	0	0	1	leave
-listed	0	0	1	1	1	0	1	0	hold
-listed	0	0	1	1	1	0	1	1	person
-listed	0	0	1	1	1	1	0	0	leave
-listed	0	0	1	1	1	1	0	1	leave
-listed	0	0	1	1	1	1	1	0	hold
-listed	0	0	1	1	1	1	1	1	person
-listed	0	1	0	0	0	0	0	0	leave
-listed	0	1	0	0	0	0	0	1	leave
-listed	0	1	0	0	0	0	1	0	hold
-listed	0	1	0	0	0	0	1	1	person
-listed	0	1	0	0	0	1	0	0	leave
-listed	0	1	0	0	0	1	0	1	leave
-listed	0	1	0	0	0	1	1	0	hold
-listed	0	1	0	0	0	1	1	1	person
-listed	0	1	0	0	1	0	0	0	leave
-listed	0	1	0	0	1	0	0	1	leave
-listed	0	1	0	0	1	0	1	0	hold
-listed	0	1	0	0	1	0	1	1	person
-listed	0	1	0	0	1	1	0	0	leave
-listed	0	1	0	0	1	1	0	1	leave
-listed	0	1	0	0	1	1	1	0	hold
-listed	0	1	0	0	1	1	1	1	person
-listed	0	1	0	1	0	0	0	0	judge
-listed	0	1	0	1	0	0	0	1	judge
-listed	0	1	0	1	0	0	1	0	judge
-listed	0	1	0	1	0	0	1	1	judge
-listed	0	1	0	1	0	1	0	0	leave
-listed	0	1	0	1	0	1	0	1	leave
-listed	0	1	0	1	0	1	1	0	hold
-listed	0	1	0	1	0	1	1	1	person
-listed	0	1	0	1	1	0	0	0	leave
-listed	0	1	0	1	1	0	0	1	leave
-listed	0	1	0	1	1	0	1	0	hold
-listed	0	1	0	1	1	0	1	1	person
-listed	0	1	0	1	1	1	0	0	leave
-listed	0	1	0	1	1	1	0	1	leave
-listed	0	1	0	1	1	1	1	0	hold
-listed	0	1	0	1	1	1	1	1	person
-listed	0	1	1	0	0	0	0	0	leave
-listed	0	1	1	0	0	0	0	1	leave
-listed	0	1	1	0	0	0	1	0	hold
-listed	0	1	1	0	0	0	1	1	person
-listed	0	1	1	0	0	1	0	0	leave
-listed	0	1	1	0	0	1	0	1	leave
-listed	0	1	1	0	0	1	1	0	hold
-listed	0	1	1	0	0	1	1	1	person
-listed	0	1	1	0	1	0	0	0	leave
-listed	0	1	1	0	1	0	0	1	leave
-listed	0	1	1	0	1	0	1	0	hold
-listed	0	1	1	0	1	0	1	1	person
-listed	0	1	1	0	1	1	0	0	leave
-listed	0	1	1	0	1	1	0	1	leave
-listed	0	1	1	0	1	1	1	0	hold
-listed	0	1	1	0	1	1	1	1	person
-listed	0	1	1	1	0	0	0	0	judge
-listed	0	1	1	1	0	0	0	1	judge
-listed	0	1	1	1	0	0	1	0	judge
-listed	0	1	1	1	0	0	1	1	judge
-listed	0	1	1	1	0	1	0	0	leave
-listed	0	1	1	1	0	1	0	1	leave
-listed	0	1	1	1	0	1	1	0	hold
-listed	0	1	1	1	0	1	1	1	person
-listed	0	1	1	1	1	0	0	0	leave
-listed	0	1	1	1	1	0	0	1	leave
-listed	0	1	1	1	1	0	1	0	hold
-listed	0	1	1	1	1	0	1	1	person
-listed	0	1	1	1	1	1	0	0	leave
-listed	0	1	1	1	1	1	0	1	leave
-listed	0	1	1	1	1	1	1	0	hold
-listed	0	1	1	1	1	1	1	1	person
-listed	1	0	0	0	0	0	0	0	leave
-listed	1	0	0	0	0	0	0	1	leave
-listed	1	0	0	0	0	0	1	0	hold
-listed	1	0	0	0	0	0	1	1	person
-listed	1	0	0	0	0	1	0	0	leave
-listed	1	0	0	0	0	1	0	1	leave
-listed	1	0	0	0	0	1	1	0	hold
-listed	1	0	0	0	0	1	1	1	person
-listed	1	0	0	0	1	0	0	0	leave
-listed	1	0	0	0	1	0	0	1	leave
-listed	1	0	0	0	1	0	1	0	hold
-listed	1	0	0	0	1	0	1	1	person
-listed	1	0	0	0	1	1	0	0	leave
-listed	1	0	0	0	1	1	0	1	leave
-listed	1	0	0	0	1	1	1	0	hold
-listed	1	0	0	0	1	1	1	1	person
-listed	1	0	0	1	0	0	0	0	judge
-listed	1	0	0	1	0	0	0	1	judge
-listed	1	0	0	1	0	0	1	0	judge
-listed	1	0	0	1	0	0	1	1	judge
-listed	1	0	0	1	0	1	0	0	leave
-listed	1	0	0	1	0	1	0	1	leave
-listed	1	0	0	1	0	1	1	0	hold
-listed	1	0	0	1	0	1	1	1	person
-listed	1	0	0	1	1	0	0	0	leave
-listed	1	0	0	1	1	0	0	1	leave
-listed	1	0	0	1	1	0	1	0	hold
-listed	1	0	0	1	1	0	1	1	person
-listed	1	0	0	1	1	1	0	0	leave
-listed	1	0	0	1	1	1	0	1	leave
-listed	1	0	0	1	1	1	1	0	hold
-listed	1	0	0	1	1	1	1	1	person
-listed	1	0	1	0	0	0	0	0	leave
-listed	1	0	1	0	0	0	0	1	leave
-listed	1	0	1	0	0	0	1	0	hold
-listed	1	0	1	0	0	0	1	1	person
-listed	1	0	1	0	0	1	0	0	leave
-listed	1	0	1	0	0	1	0	1	leave
-listed	1	0	1	0	0	1	1	0	hold
-listed	1	0	1	0	0	1	1	1	person
-listed	1	0	1	0	1	0	0	0	leave
-listed	1	0	1	0	1	0	0	1	leave
-listed	1	0	1	0	1	0	1	0	hold
-listed	1	0	1	0	1	0	1	1	person
-listed	1	0	1	0	1	1	0	0	leave
-listed	1	0	1	0	1	1	0	1	leave
-listed	1	0	1	0	1	1	1	0	hold
-listed	1	0	1	0	1	1	1	1	person
-listed	1	0	1	1	0	0	0	0	judge
-listed	1	0	1	1	0	0	0	1	judge
-listed	1	0	1	1	0	0	1	0	judge
-listed	1	0	1	1	0	0	1	1	judge
-listed	1	0	1	1	0	1	0	0	leave
-listed	1	0	1	1	0	1	0	1	leave
-listed	1	0	1	1	0	1	1	0	hold
-listed	1	0	1	1	0	1	1	1	person
-listed	1	0	1	1	1	0	0	0	leave
-listed	1	0	1	1	1	0	0	1	leave
-listed	1	0	1	1	1	0	1	0	hold
-listed	1	0	1	1	1	0	1	1	person
-listed	1	0	1	1	1	1	0	0	leave
-listed	1	0	1	1	1	1	0	1	leave
-listed	1	0	1	1	1	1	1	0	hold
-listed	1	0	1	1	1	1	1	1	person
-listed	1	1	0	0	0	0	0	0	leave
-listed	1	1	0	0	0	0	0	1	leave
-listed	1	1	0	0	0	0	1	0	hold
-listed	1	1	0	0	0	0	1	1	person
-listed	1	1	0	0	0	1	0	0	leave
-listed	1	1	0	0	0	1	0	1	leave
-listed	1	1	0	0	0	1	1	0	hold
-listed	1	1	0	0	0	1	1	1	person
-listed	1	1	0	0	1	0	0	0	leave
-listed	1	1	0	0	1	0	0	1	leave
-listed	1	1	0	0	1	0	1	0	hold
-listed	1	1	0	0	1	0	1	1	person
-listed	1	1	0	0	1	1	0	0	leave
-listed	1	1	0	0	1	1	0	1	leave
-listed	1	1	0	0	1	1	1	0	hold
-listed	1	1	0	0	1	1	1	1	person
-listed	1	1	0	1	0	0	0	0	judge
-listed	1	1	0	1	0	0	0	1	judge
-listed	1	1	0	1	0	0	1	0	judge
-listed	1	1	0	1	0	0	1	1	judge
-listed	1	1	0	1	0	1	0	0	leave
-listed	1	1	0	1	0	1	0	1	leave
-listed	1	1	0	1	0	1	1	0	hold
-listed	1	1	0	1	0	1	1	1	person
-listed	1	1	0	1	1	0	0	0	leave
-listed	1	1	0	1	1	0	0	1	leave
-listed	1	1	0	1	1	0	1	0	hold
-listed	1	1	0	1	1	0	1	1	person
-listed	1	1	0	1	1	1	0	0	leave
-listed	1	1	0	1	1	1	0	1	leave
-listed	1	1	0	1	1	1	1	0	hold
-listed	1	1	0	1	1	1	1	1	person
-listed	1	1	1	0	0	0	0	0	leave
-listed	1	1	1	0	0	0	0	1	leave
-listed	1	1	1	0	0	0	1	0	hold
-listed	1	1	1	0	0	0	1	1	person
-listed	1	1	1	0	0	1	0	0	leave
-listed	1	1	1	0	0	1	0	1	leave
-listed	1	1	1	0	0	1	1	0	hold
-listed	1	1	1	0	0	1	1	1	person
-listed	1	1	1	0	1	0	0	0	leave
-listed	1	1	1	0	1	0	0	1	leave
-listed	1	1	1	0	1	0	1	0	hold
-listed	1	1	1	0	1	0	1	1	person
-listed	1	1	1	0	1	1	0	0	leave
-listed	1	1	1	0	1	1	0	1	leave
-listed	1	1	1	0	1	1	1	0	hold
-listed	1	1	1	0	1	1	1	1	person
-listed	1	1	1	1	0	0	0	0	judge
-listed	1	1	1	1	0	0	0	1	judge
-listed	1	1	1	1	0	0	1	0	judge
-listed	1	1	1	1	0	0	1	1	judge
-listed	1	1	1	1	0	1	0	0	leave
-listed	1	1	1	1	0	1	0	1	leave
-listed	1	1	1	1	0	1	1	0	hold
-listed	1	1	1	1	0	1	1	1	person
-listed	1	1	1	1	1	0	0	0	leave
-listed	1	1	1	1	1	0	0	1	leave
-listed	1	1	1	1	1	0	1	0	hold
-listed	1	1	1	1	1	0	1	1	person
-listed	1	1	1	1	1	1	0	0	leave
-listed	1	1	1	1	1	1	0	1	leave
-listed	1	1	1	1	1	1	1	0	hold
-listed	1	1	1	1	1	1	1	1	person
-turn	ended_since	woke_this	wait_ended_since	has_cause	waits	awaited	wait_over	closed	held	answer
+given	is_gone	before_its_end	too_old	answer
+given	0	0	0	judge
+given	0	0	1	judge
+given	0	1	0	hold
+given	0	1	1	person
+given	1	0	0	leave
+given	1	0	1	leave
+given	1	1	0	leave
+given	1	1	1	leave
+entry	of_another	without_end	passed	was_queued	without_word	answer
+entry	0	0	0	0	0	as_it_ended
+entry	0	0	0	0	1	as_it_ended
+entry	0	0	0	1	0	as_it_ended
+entry	0	0	0	1	1	to_come
+entry	0	0	1	0	0	as_it_ended
+entry	0	0	1	0	1	as_it_ended
+entry	0	0	1	1	0	as_it_ended
+entry	0	0	1	1	1	as_it_ended
+entry	0	1	0	0	0	to_come
+entry	0	1	0	0	1	to_come
+entry	0	1	0	1	0	to_come
+entry	0	1	0	1	1	to_come
+entry	0	1	1	0	0	to_come
+entry	0	1	1	0	1	to_come
+entry	0	1	1	1	0	to_come
+entry	0	1	1	1	1	to_come
+entry	1	0	0	0	0	to_come
+entry	1	0	0	0	1	to_come
+entry	1	0	0	1	0	to_come
+entry	1	0	0	1	1	to_come
+entry	1	0	1	0	0	to_come
+entry	1	0	1	0	1	to_come
+entry	1	0	1	1	0	to_come
+entry	1	0	1	1	1	to_come
+entry	1	1	0	0	0	to_come
+entry	1	1	0	0	1	to_come
+entry	1	1	0	1	0	to_come
+entry	1	1	0	1	1	to_come
+entry	1	1	1	0	0	to_come
+entry	1	1	1	0	1	to_come
+entry	1	1	1	1	0	to_come
+entry	1	1	1	1	1	to_come
+listed	ended_since	by_number	wait_ended_since	some_unpassed	some_to_come	awaited	time_is_over	answer
+listed	0	0	0	0	0	0	0	leave
+listed	0	0	0	0	0	0	1	leave
+listed	0	0	0	0	0	1	0	leave
+listed	0	0	0	0	0	1	1	leave
+listed	0	0	0	0	1	0	0	leave
+listed	0	0	0	0	1	0	1	leave
+listed	0	0	0	0	1	1	0	leave
+listed	0	0	0	0	1	1	1	leave
+listed	0	0	0	1	0	0	0	leave
+listed	0	0	0	1	0	0	1	leave
+listed	0	0	0	1	0	1	0	leave
+listed	0	0	0	1	0	1	1	leave
+listed	0	0	0	1	1	0	0	leave
+listed	0	0	0	1	1	0	1	leave
+listed	0	0	0	1	1	1	0	leave
+listed	0	0	0	1	1	1	1	leave
+listed	0	0	1	0	0	0	0	leave
+listed	0	0	1	0	0	0	1	leave
+listed	0	0	1	0	0	1	0	hold
+listed	0	0	1	0	0	1	1	person
+listed	0	0	1	0	1	0	0	leave
+listed	0	0	1	0	1	0	1	leave
+listed	0	0	1	0	1	1	0	hold
+listed	0	0	1	0	1	1	1	person
+listed	0	0	1	1	0	0	0	judge
+listed	0	0	1	1	0	0	1	judge
+listed	0	0	1	1	0	1	0	judge
+listed	0	0	1	1	0	1	1	judge
+listed	0	0	1	1	1	0	0	leave
+listed	0	0	1	1	1	0	1	leave
+listed	0	0	1	1	1	1	0	hold
+listed	0	0	1	1	1	1	1	person
+listed	0	1	0	0	0	0	0	leave
+listed	0	1	0	0	0	0	1	leave
+listed	0	1	0	0	0	1	0	hold
+listed	0	1	0	0	0	1	1	person
+listed	0	1	0	0	1	0	0	leave
+listed	0	1	0	0	1	0	1	leave
+listed	0	1	0	0	1	1	0	hold
+listed	0	1	0	0	1	1	1	person
+listed	0	1	0	1	0	0	0	judge
+listed	0	1	0	1	0	0	1	judge
+listed	0	1	0	1	0	1	0	judge
+listed	0	1	0	1	0	1	1	judge
+listed	0	1	0	1	1	0	0	leave
+listed	0	1	0	1	1	0	1	leave
+listed	0	1	0	1	1	1	0	hold
+listed	0	1	0	1	1	1	1	person
+listed	0	1	1	0	0	0	0	leave
+listed	0	1	1	0	0	0	1	leave
+listed	0	1	1	0	0	1	0	hold
+listed	0	1	1	0	0	1	1	person
+listed	0	1	1	0	1	0	0	leave
+listed	0	1	1	0	1	0	1	leave
+listed	0	1	1	0	1	1	0	hold
+listed	0	1	1	0	1	1	1	person
+listed	0	1	1	1	0	0	0	judge
+listed	0	1	1	1	0	0	1	judge
+listed	0	1	1	1	0	1	0	judge
+listed	0	1	1	1	0	1	1	judge
+listed	0	1	1	1	1	0	0	leave
+listed	0	1	1	1	1	0	1	leave
+listed	0	1	1	1	1	1	0	hold
+listed	0	1	1	1	1	1	1	person
+listed	1	0	0	0	0	0	0	leave
+listed	1	0	0	0	0	0	1	leave
+listed	1	0	0	0	0	1	0	hold
+listed	1	0	0	0	0	1	1	person
+listed	1	0	0	0	1	0	0	leave
+listed	1	0	0	0	1	0	1	leave
+listed	1	0	0	0	1	1	0	hold
+listed	1	0	0	0	1	1	1	person
+listed	1	0	0	1	0	0	0	judge
+listed	1	0	0	1	0	0	1	judge
+listed	1	0	0	1	0	1	0	judge
+listed	1	0	0	1	0	1	1	judge
+listed	1	0	0	1	1	0	0	leave
+listed	1	0	0	1	1	0	1	leave
+listed	1	0	0	1	1	1	0	hold
+listed	1	0	0	1	1	1	1	person
+listed	1	0	1	0	0	0	0	leave
+listed	1	0	1	0	0	0	1	leave
+listed	1	0	1	0	0	1	0	hold
+listed	1	0	1	0	0	1	1	person
+listed	1	0	1	0	1	0	0	leave
+listed	1	0	1	0	1	0	1	leave
+listed	1	0	1	0	1	1	0	hold
+listed	1	0	1	0	1	1	1	person
+listed	1	0	1	1	0	0	0	judge
+listed	1	0	1	1	0	0	1	judge
+listed	1	0	1	1	0	1	0	judge
+listed	1	0	1	1	0	1	1	judge
+listed	1	0	1	1	1	0	0	leave
+listed	1	0	1	1	1	0	1	leave
+listed	1	0	1	1	1	1	0	hold
+listed	1	0	1	1	1	1	1	person
+listed	1	1	0	0	0	0	0	leave
+listed	1	1	0	0	0	0	1	leave
+listed	1	1	0	0	0	1	0	hold
+listed	1	1	0	0	0	1	1	person
+listed	1	1	0	0	1	0	0	leave
+listed	1	1	0	0	1	0	1	leave
+listed	1	1	0	0	1	1	0	hold
+listed	1	1	0	0	1	1	1	person
+listed	1	1	0	1	0	0	0	judge
+listed	1	1	0	1	0	0	1	judge
+listed	1	1	0	1	0	1	0	judge
+listed	1	1	0	1	0	1	1	judge
+listed	1	1	0	1	1	0	0	leave
+listed	1	1	0	1	1	0	1	leave
+listed	1	1	0	1	1	1	0	hold
+listed	1	1	0	1	1	1	1	person
+listed	1	1	1	0	0	0	0	leave
+listed	1	1	1	0	0	0	1	leave
+listed	1	1	1	0	0	1	0	hold
+listed	1	1	1	0	0	1	1	person
+listed	1	1	1	0	1	0	0	leave
+listed	1	1	1	0	1	0	1	leave
+listed	1	1	1	0	1	1	0	hold
+listed	1	1	1	0	1	1	1	person
+listed	1	1	1	1	0	0	0	judge
+listed	1	1	1	1	0	0	1	judge
+listed	1	1	1	1	0	1	0	judge
+listed	1	1	1	1	0	1	1	judge
+listed	1	1	1	1	1	0	0	leave
+listed	1	1	1	1	1	0	1	leave
+listed	1	1	1	1	1	1	0	hold
+listed	1	1	1	1	1	1	1	person
+turn	ended_since	by_number	wait_ended_since	has_cause	waits	awaited	wait_over	closed	held	answer
 turn	0	0	0	0	0	0	0	0	0	leave
 turn	0	0	0	0	0	0	0	0	1	leave
 turn	0	0	0	0	0	0	0	1	0	leave

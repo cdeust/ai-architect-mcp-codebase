@@ -13,6 +13,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
+import ci_ended_jobs as JOBS  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 from job_logs import Played, note  # noqa: E402
 from test_ci_job_retry import of_the_runs  # noqa: E402
@@ -39,8 +40,11 @@ class Recorded:
             {"name": name, "conclusion": end, "started_at": f"{day}T{began}Z", "completed_at": f"{day}T{ended}Z"}
             for name, end, began, ended in steps
         ]
+        # Those that say that another attempt follows are warnings, and the others say how one ended.
         self.annotations = [
-            {"title": "", "message": message, "path": ".github", "start_line": number} for number, message in notes
+            {"title": "", "message": message, "path": ".github", "start_line": number}
+            | {"annotation_level": "warning" if "back off" in message else "failure"}
+            for number, message in notes
         ]
         log, last = [], None
         for number, second, text in lines:
@@ -164,15 +168,19 @@ class GitHub:
 
     def answer(self, path):
         if path.startswith("actions/workflows/job-retry.yml/runs?"):
-            return {"workflow_runs": [{"id": 40, "created_at": "2026-12-20T00:59:59Z"}]}
+            if "event=schedule&status=success" not in path:
+                return {"workflow_runs": []}
+            before = {"created_at": "2026-12-20T00:59:59Z", "updated_at": "2026-12-20T01:00:01Z"}
+            of_main = {"head_branch": "main", "head_repository": {"full_name": REPO}, "event": "schedule"}
+            return {"workflow_runs": [{"id": 40, "conclusion": "success", **of_main, **before}]}
         if path == "actions/runs/40/jobs?filter=latest&per_page=100":
             return {"jobs": [{"id": 400}]}
-        if path == "check-runs/400/annotations":
-            return [{"title": "Next sweep looks back to", "message": "2026-12-20T00:59:59Z"}]
+        if path == "check-runs/400/annotations?per_page=100":
+            return [{"title": "Next sweep reads again", "message": "none"}]
         if ended := re.match(r"actions/runs\?status=(failure|cancelled)&created=[^&]+&per_page=(?:1|100)$", path):
             found = [self.run] if self.run["conclusion"] == ended[1] else []
             return {"total_count": len(found), "workflow_runs": found}
-        if found := re.fullmatch(r"check-runs/(\d+)/annotations", path):
+        if found := re.fullmatch(r"check-runs/(\d+)/annotations\?per_page=100", path):
             return self.jobs[int(found[1])].annotations if int(found[1]) == self.original else []
         [which] = re.fullmatch(r"actions/runs/41/jobs\?filter=(latest|all)&per_page=100", path).groups()
         same = {"name": "unit", "workflow_name": "Pipeline after merge", "conclusion": "failure", "runner_id": 7}
@@ -191,9 +199,9 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
     def setUp(self):
         # The names of the steps of these jobs: those of two are in other repositories.
         names = {step["name"] for job in RECORDED.values() for step in job.steps if step["conclusion"] == "failure"}
-        asking = RETRY.asking_steps() | names
-        RETRY.asking_steps, before = lambda: asking, RETRY.asking_steps
-        self.addCleanup(setattr, RETRY, "asking_steps", before)
+        asking = JOBS.asking_steps() | names
+        JOBS.asking_steps, before = lambda: asking, JOBS.asking_steps
+        self.addCleanup(setattr, JOBS, "asking_steps", before)
 
     def started(self, job, **how):
         github = GitHub(job, **how)

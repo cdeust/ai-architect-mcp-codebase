@@ -1,21 +1,15 @@
--- Whether somebody waits for a run, or it for another one, and what a sweep remembers of that. The build fails if an
--- edit of `specs` breaks one of these.
+-- Whether somebody waits for a run, or it for another one. The build fails if an edit of `specs` breaks one of these.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.job_retry.crate.proofs.Turns use
-    an_ended_run_is_dealt_with, judged_if_started, start_only_if
+from Rattle.job_retry.crate.proofs.Turns use judged_if_started, start_only_if
 from Rattle.job_retry.specs use
-    Ended, Ends, does, finds, is_awaited, is_cause, is_held, may_stand_in, moment_of, newer, stands_in,
-    turn, why
-from Rattle.job_retry.specs.Sweeps use Seen, least, remembers
-from Rattle.job_retry.types use Apart, Leave, MayStandIn, Moment, Newer, Place, Run, StandsIn, Start
+    Ended, Ends, does, finds, is_awaited, is_held, may_stand_in, moment_of, newer, stands_in, turn
+from Rattle.job_retry.types use Apart, MayStandIn, Moment, Newer, Place, Run, StandsIn, Start
 from Rattle.row_rules.specs use Among, Everywhere
 from Rattle.row_rules.specs.Lemmas.Members use none_counts
 from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
 from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.List use List
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
 -- ---- Whether somebody waits
 
@@ -166,57 +160,3 @@ pub what_is_of_main_is_awaited : (it : Run)
     → it.replaced ≡ false
     → is_awaited it ≡ true
 what_is_of_main_is_awaited it free ours last = grind_qf
-
--- ---- What a sweep remembers
-
-no_more_than_the_rest : (holds : Bool) (ended rest : ℕ) → cond holds (least ended rest) rest ≤ rest
-no_more_than_the_rest holds ended rest = grind_qf
-
-no_more_than_its_end : (holds : Bool) (ended rest : ℕ)
-    → holds ≡ true
-    → cond holds (least ended rest) rest ≤ ended
-no_more_than_its_end holds ended rest is = grind_qf
-
--- The next sweep looks back to the end of every run that this one holds, however many there are,
-pub no_held_run_is_passed : (began : ℕ) (rows : List Seen) (one : Seen)
-    → Among one rows
-    → one.holds ≡ true
-    → remembers began rows ≤ one.ended
-no_held_run_is_passed began [] one among _ = absurd among
-no_held_run_is_passed began (first ∷ later) one (inl is) holds =
-    let held : first.holds ≡ true = ap (λ (it : Seen). it.holds) (sym is) ∙ holds in
-    let its_end : first.ended ≡ one.ended = ap (λ (it : Seen). it.ended) (sym is) in
-    let first_end = no_more_than_its_end first.holds first.ended (remembers began later) held in
-    grind_qf
-no_held_run_is_passed began (first ∷ later) one (inr among) holds =
-    let rest = no_held_run_is_passed began later one among holds in
-    let less = no_more_than_the_rest first.holds first.ended (remembers began later) in
-    omega
-
--- and to the beginning of this one at least: what ended while it worked is new to the next.
-pub it_remembers_no_later_than_its_start : (began : ℕ) (rows : List Seen) → remembers began rows ≤ began
-it_remembers_no_later_than_its_start began [] = omega
-it_remembers_no_later_than_its_start began (first ∷ later) =
-    let rest = it_remembers_no_later_than_its_start began later in
-    let less = no_more_than_the_rest first.holds first.ended (remembers began later) in
-    omega
-
--- A sweep that holds none looks back no further than before.
-pub without_one_it_remembers_its_start : (began : ℕ) (rows : List Seen)
-    → Everywhere (λ (it : Seen). cond it.holds false true) rows
-    → remembers began rows ≡ began
-without_one_it_remembers_its_start began [] _ = refl
-without_one_it_remembers_its_start began (first ∷ later) (free, others) =
-    let rest = without_one_it_remembers_its_start began later others in
-    grind_qf
-
--- So a run that waits for another one is dealt with again by the next sweep, and by each after it, until
--- it starts or nobody waits for it: what is remembered is no later than its end.
-pub a_held_run_is_dealt_with_again : (ends : Ends) (it : Ended)
-    → it.last ≤ it.ended
-    → is_cause (why it) ≡ true
-    → is_awaited it.run ≡ true
-    → does ends it ≡ Leave
-    → ⊥
-a_held_run_is_dealt_with_again ends it remembered has awaited is =
-    an_ended_run_is_dealt_with ends it has awaited grind_qf is

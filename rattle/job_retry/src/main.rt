@@ -1,20 +1,18 @@
-//! Which jobs of a run that failed are started again, and when, decided for every combination of
-//! what GitHub says of them.
+//! Which jobs of a run that failed are started again, and when, for every combination of what GitHub says of them.
 //!
-//! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be
-//! done twice, `job` what it came to, `cause` why the run starts again, `newer` whether another run
-//! stands for it, or may, `run` whether anyone waits for it, `listed` whether the jobs that GitHub lists
-//! are those that ended, so that they can be judged, `turn` when it starts, and `request` what is asked
-//! of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be
-//! what `specs` says. `proofs/Properties.antt` says what they amount to for a run of any number of
-//! jobs: only a job that no machine ran to its end, or that got no answer from what it asked, starts
-//! anything, a failure of the code never does, and none of the first is forgotten.
-//! `proofs/Listing.antt` says that whatever starts was judged on the jobs of the attempt that ended,
-//! each with its end, and that a run is held until GitHub lists them, for as long as it has to.
-//! `proofs/Waiting.antt` says that a run which starts stops no later one that goes on, and that none
-//! is lost, however many sweeps it waits for another one. `main` is proved to write `specs.table` and
-//! nothing else.
-//! `scripts/decisions/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` and
+//! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be done twice, `job`
+//! what it came to, `cause` why the run starts again, `newer` whether another run stands for it, or may, `run`
+//! whether anyone waits for it, `given` whether GitHub gives it as it ended, `entry` whether it lists a job so,
+//! `listed` whether it lists them all so and they can be judged, `turn` when it starts, and `request` what is asked
+//! of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be what `specs` says.
+//! `proofs/Properties.antt` says what they amount to for a run of any number of jobs: only a job that no machine
+//! ran to its end, or that got no answer from what it asked, starts anything, a failure of the code never does, and
+//! none of the first is forgotten. `proofs/Listing.antt` says that whatever starts was judged on the jobs of the
+//! attempt that ended, each with its end, that a run is held until GitHub lists them, for as long as it has to, and
+//! that a person is told after that. `proofs/Waiting.antt` says that a run which starts stops no later one that goes
+//! on, and `proofs/Sweeps.antt` that none which is held is lost, however many sweeps hold it. `main` is proved to
+//! write `specs.table` and nothing else.
+//! `scripts/decisions/job_retry.tsv` is that output. `scripts/ci_job_retry.py`, `scripts/ci_run_awaited.py` and
 //! `scripts/ci_github.py` read each decision from there.
 
 #![targets("x86_64-linux")]
@@ -25,8 +23,8 @@ mod names;
 mod tables;
 
 use tables::{
-    CauseTable, FaultTable, JobTable, ListedTable, NewerTable, ReplyTable, RequestTable, RunTable,
-    TurnTable, WorkTable,
+    CauseTable, EntryTable, FaultTable, GivenTable, JobTable, ListedTable, NewerTable, ReplyTable,
+    RequestTable, RunTable, TurnTable, WorkTable,
 };
 
 /// What a job of the last attempt of a run came to.
@@ -66,9 +64,11 @@ pub enum Turn {
     Start,
     /// It says when the run starts again.
     Wait,
-    /// It says what a person has to do: GitHub will not run it again, or never listed its jobs.
+    /// It says what a person has to do: GitHub will not run it again, or never gave the run or its jobs as
+    /// they ended.
     Person,
-    /// It says for what this one waits, another run or its own jobs, and the next sweep looks at it again.
+    /// It says for what this one waits, another run or the word of GitHub, and the next sweep reads it again
+    /// by its number.
     Hold,
     /// Another sweep has dealt with it or will, or nobody waits for it.
     Leave,
@@ -236,22 +236,75 @@ pub fn cause(it: Stopped) -> Cause
     if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 }
 
-/// When a run ended, and what GitHub lists as the jobs of its last attempt. It gives the two in two
-/// answers, and the second can be the older one: it has no job, some without an end, or those of the
-/// attempt before.
+/// What GitHub gives of a run by its number. Of that one an end is known: it started this sweep, or the last
+/// one held the run.
+#[derive(Clone, Copy)]
+pub struct Given {
+    /// It has the run no more.
+    is_gone: bool,
+    /// It gives the run as it was before that end: under way, or at an attempt before that one.
+    before_its_end: bool,
+    /// The run is of an age at which GitHub runs it again no more.
+    too_old: bool,
+}
+
+/// What is done for the run then. Nothing here says that it is given as it ended, or since: `listed` decides.
+#[total]
+pub fn given(it: Given) -> Option<Turn>
+    ensures { result ≡ specs.given it }
+{
+    if it.is_gone {
+        return Some(Turn::Leave);
+    }
+    if !it.before_its_end {
+        return None;
+    }
+    Some(if it.too_old { Turn::Person } else { Turn::Hold })
+}
+
+/// Whether what GitHub lists of a job is that job as it ended.
+#[derive(Clone, Copy)]
+pub enum Shown {
+    AsItEnded,
+    ToCome,
+}
+
+/// What GitHub lists of a job of a run that ended. It gives the end of the run, its jobs and what it says of a
+/// job in three answers, and each can be older than the one before.
+#[derive(Clone, Copy)]
+pub struct Entry {
+    /// It is of another attempt than the one that ended.
+    of_another: bool,
+    without_end: bool,
+    passed: bool,
+    /// It came to the queue, or to a machine.
+    was_queued: bool,
+    /// GitHub does not say why it ended so, neither on it nor on the one of which it is a copy. It always does
+    /// for a job that came to the queue and did not pass.
+    without_word: bool,
+}
+
+#[total]
+pub fn entry(it: Entry) -> Shown
+    ensures { result ≡ specs.entry it }
+{
+    let unsaid = !it.passed && it.was_queued && it.without_word;
+    if it.of_another || it.without_end || unsaid { Shown::ToCome } else { Shown::AsItEnded }
+}
+
+/// When a run ended, and what GitHub lists as the jobs of its last attempt.
 #[derive(Clone, Copy)]
 pub struct Listed {
     /// It ended since the last sweep.
     ended_since: bool,
-    /// Its end started this sweep.
-    woke_this: bool,
+    /// This sweep reads it by its number: its end started this sweep, or the last one left it.
+    by_number: bool,
     /// Its wait, if it had one, would have ended since the last sweep.
     wait_ended_since: bool,
     /// Some job did not pass. Without one, that for which the run ended badly is missing.
     some_unpassed: bool,
-    /// Some job is of another attempt than the one that ended.
-    some_of_another: bool,
-    some_without_end: bool,
+    /// Some job is not shown as it ended.
+    some_to_come: bool,
     /// Its interest is not `Unwanted`.
     awaited: bool,
     /// The time that GitHub has to list them is over: some runs never have such a list.
@@ -263,10 +316,10 @@ pub struct Listed {
 pub fn listed(it: Listed) -> Option<Turn>
     ensures { result ≡ specs.listed it }
 {
-    if !it.ended_since && !it.woke_this && !it.wait_ended_since {
+    if !it.ended_since && !it.by_number && !it.wait_ended_since {
         return Some(Turn::Leave);
     }
-    if it.some_unpassed && !it.some_of_another && !it.some_without_end {
+    if it.some_unpassed && !it.some_to_come {
         return None;
     }
     if !it.awaited {
@@ -278,11 +331,9 @@ pub fn listed(it: Listed) -> Option<Turn>
 /// When a run ended, and what is over since.
 #[derive(Clone, Copy)]
 pub struct Moment {
-    /// It ended since the last sweep.
+    /// These three are those of `Listed`.
     ended_since: bool,
-    /// Its end started this sweep. The last one can have read a list of GitHub that did not have it yet.
-    woke_this: bool,
-    /// Its wait would have ended since the last sweep.
+    by_number: bool,
     wait_ended_since: bool,
     /// Its cause to start again is not `NoCause`.
     has_cause: bool,
@@ -301,7 +352,7 @@ pub struct Moment {
 pub fn turn(it: Moment) -> Turn
     ensures { result ≡ specs.turn it }
 {
-    let due = it.ended_since || it.woke_this || it.waits && it.wait_ended_since;
+    let due = it.ended_since || it.by_number || it.waits && it.wait_ended_since;
     if !due || !it.has_cause || !it.awaited {
         return Turn::Leave;
     }
@@ -333,8 +384,7 @@ pub fn request(it: Failed) -> Request
 /// What another run of the workflow is to this one.
 #[derive(Clone, Copy)]
 pub enum Place {
-    /// The workflow lets the last of the two cancel the other, and it is the last: it says what this
-    /// one would.
+    /// The workflow lets the last of the two cancel the other, and it is the last: it says what this one would.
     StandsIn,
     /// It goes on, and GitHub does not say whether it is of the same pull request: this one, started
     /// again, could cancel it.
@@ -350,11 +400,9 @@ pub struct Newer {
     same_repository: bool,
     /// Both are for a pull request, or neither.
     same_event: bool,
-    /// GitHub gives the number of the pull request of each, or they are for none and the branch says
-    /// it.
+    /// GitHub gives the number of the pull request of each, or they are for none and the branch says it.
     is_told: bool,
-    /// And it is not the same: a branch can have one into each base, and none cancels the run of the
-    /// other.
+    /// And it is not the same: a branch can have one into each base, and none cancels the run of the other.
     of_another: bool,
     has_ended: bool,
 }
@@ -375,8 +423,7 @@ pub fn newer(it: Newer) -> Place
 /// Whose run it is.
 #[derive(Clone, Copy)]
 pub struct Run {
-    /// It is for a pull request or for an issue: a run of its head, a review of it, a session it asks
-    /// for.
+    /// It is for a pull request or for an issue: a run of its head, a review of it, a session it asks for.
     has_subject: bool,
     /// Its commit is in this repository, not in a fork.
     of_this_repository: bool,
@@ -434,6 +481,8 @@ fn table() -> Vec<u8>
     push_table::<CauseTable>(&mut text);
     push_table::<NewerTable>(&mut text);
     push_table::<RunTable>(&mut text);
+    push_table::<GivenTable>(&mut text);
+    push_table::<EntryTable>(&mut text);
     push_table::<ListedTable>(&mut text);
     push_table::<TurnTable>(&mut text);
     push_table::<RequestTable>(&mut text);

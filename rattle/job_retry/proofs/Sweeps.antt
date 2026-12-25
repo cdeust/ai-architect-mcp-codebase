@@ -1,0 +1,99 @@
+-- What is done for a run that is read by its number, and what a sweep leaves to the next one. The build fails if an edit
+-- of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ
+from Rattle.job_retry.specs use given, or_turn
+from Rattle.job_retry.specs.Sweeps use Dealt_with, Follow, Seen, last_of, leaves
+from Rattle.job_retry.types use Given, Hold, Person, Turn
+from Rattle.row_rules.specs use Among
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What GitHub gives of a run by its number
+
+-- Only what GitHub gives as it ended, or as it is since, is looked into.
+pub what_is_looked_into_had_ended : (it : Given)
+    → given it ≡ none
+    → (it.is_gone ≡ false) × (it.before_its_end ≡ false)
+what_is_looked_into_had_ended it is = grind_qf
+
+-- An older answer is asked for again, whatever would be done for such a run,
+pub an_older_answer_is_asked_again : (it : Given) (later : Turn)
+    → it.is_gone ≡ false
+    → it.before_its_end ≡ true
+    → it.too_old ≡ false
+    → or_turn (given it) later ≡ Hold
+an_older_answer_is_asked_again it later there early young = grind_qf
+
+-- and not for ever: a person is told once GitHub runs it again no more.
+pub an_end_that_never_comes_is_told : (it : Given) (later : Turn)
+    → it.is_gone ≡ false
+    → it.before_its_end ≡ true
+    → it.too_old ≡ true
+    → or_turn (given it) later ≡ Person
+an_end_that_never_comes_is_told it later there early old = grind_qf
+
+-- ---- What a sweep leaves
+
+put_first : (number : ℕ) (first : Seen) (later : List Seen)
+    → number ≡ first.number
+    → first.holds ≡ true
+    → Among number (leaves (first ∷ later))
+put_first number first later is holds =
+    subst (λ (this : Bool). Among number (cond this (first.number ∷ leaves later) (leaves later)))
+      (sym holds) (inl is)
+
+put_later : (number : ℕ) (first : Seen) (later : List Seen)
+    → Among number (leaves later)
+    → Among number (leaves (first ∷ later))
+put_later number first later among = by_first first.holds where
+  by_first : (this : Bool) → Among number (cond this (first.number ∷ leaves later) (leaves later))
+  by_first true = inr among
+  by_first false = among
+
+-- It writes the number of each run that it holds, however many there are.
+pub what_is_held_is_left : (rows : List Seen) (one : Seen)
+    → Among one rows
+    → one.holds ≡ true
+    → Among one.number (leaves rows)
+what_is_held_is_left [] one among _ = absurd among
+what_is_held_is_left (first ∷ later) one (inl is) holds =
+    put_first one.number first later (ap (λ (it : Seen). it.number) is)
+      (ap (λ (it : Seen). it.holds) (sym is) ∙ holds)
+what_is_held_is_left (first ∷ later) one (inr among) holds =
+    put_later one.number first later (what_is_held_is_left later one among holds)
+
+one_more : (number : ℕ) (next : List Seen) (later : List (List Seen)) (end : List Seen)
+    → Dealt_with number later ⊎ Among number (leaves end)
+    → Dealt_with number (next ∷ later) ⊎ Among number (leaves end)
+one_more number next later end (inl (sweep, among, one, within, is, free)) =
+    inl (sweep, inr among, one, within, is, free)
+one_more number next later end (inr left) = inr left
+
+-- When each sweep reads what the one before it left, a run that is held is lost by none: some later sweep looked at it
+-- and did not hold it, or the last one leaves it to the next.
+pub what_is_held_is_never_lost : (number : ℕ) (first : List Seen) (later : List (List Seen))
+    → Among number (leaves first)
+    → Follow first later
+    → Dealt_with number later ⊎ Among number (leaves (last_of first later))
+what_is_held_is_never_lost number first [] left _ = inr left
+what_is_held_is_never_lost number first (next ∷ later) left (reads, follow) =
+    let one = reads number left in
+    by_answer one.0 one.1 one.2 one.0.holds refl
+      (λ still. what_is_held_is_never_lost number next later still follow) where
+  by_answer : (one : Seen)
+      → Among one next
+      → one.number ≡ number
+      → (this : Bool)
+      → one.holds ≡ this
+      → (Among number (leaves next)
+        → Dealt_with number later ⊎ Among number (leaves (last_of next later)))
+      → Dealt_with number (next ∷ later) ⊎ Among number (leaves (last_of next later))
+  by_answer one among is true holds rest =
+      let still : Among number (leaves next) =
+        subst (λ (it : ℕ). Among it (leaves next)) is (what_is_held_is_left next one among holds) in
+      one_more number next later (last_of next later) (rest still)
+  by_answer one among is false holds _ = inl (next, inl refl, one, among, is, holds)

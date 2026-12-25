@@ -4,18 +4,20 @@
 from Rattle.decision_table.specs use Fits, differ, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.job_retry.specs use
-    cause, cause_cells, cause_name, cause_of, cause_section, fault, fault_cells, fault_name,
-    fault_of, fault_section, interest_name, job, job_cells, job_of, job_section, judge, kind_name,
+    cause, cause_cells, cause_name, cause_of, cause_section, entry, entry_cells, entry_from,
+    entry_section, fault, fault_cells, fault_name, fault_of, fault_section, given, given_cells,
+    given_from, given_section, interest_name, job, job_cells, job_of, job_section, judge, kind_name,
     listed, listed_cells, listed_from, listed_section, newer, newer_cells, newer_of, newer_section,
     place_name, reply, reply_cells, reply_of, reply_section, request, request_cells, request_name,
-    request_of, request_section, run, run_cells, run_of, run_section, stage_name, table, turn,
-    turn_cells, turn_name, turn_of, turn_section, word_name, work, work_cells, work_name, work_of,
+    request_of, request_section, run, run_cells, run_of, run_section, shown_name, stage_name, table,
+    turn, turn_cells, turn_name, turn_of, turn_section, word_name, work, work_cells, work_name, work_of,
     work_section
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Held, Hold, Interest,
-    Job, Kind, Leave, Listed, Loss, Lost, Machine, MayStandIn, Moment, Newer, NoCause, OfJob, OneJob,
-    Outage, Person, Place, Queued, Reply, Request, Run, Said, Session, Silence, Silent, StandsIn,
-    Start, Stop, Stopped, Theirs, Turn, Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
+    AllFailed, Apart, AsItEnded, Awaited, Begun, Broken, Cause, Done, Entry, Failed, Fault, Given,
+    Halted, Held, Hold, Interest, Job, Kind, Leave, Listed, Loss, Lost, Machine, MayStandIn, Moment,
+    Newer, NoCause, OfJob, OneJob, Outage, Person, Place, Queued, Reply, Request, Run, Said, Session,
+    Shown, Silence, Silent, StandsIn, Start, Stop, Stopped, Theirs, ToCome, Turn, Unanswered, Untouched,
+    Unwanted, Wait, Waited, Word, Work
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
@@ -66,14 +68,18 @@ stage_name_fits : (it : Option Turn) → is_in_line (stage_name it) ≡ true
 stage_name_fits none = refl
 stage_name_fits (some it) = turn_name_fits it
 
--- The word by which `listed` leaves a run to `turn` is that of no turn, so the reader that goes on at that
--- word alone does what the two say together.
+-- The word by which `given` leaves a run to `listed`, and `listed` to `turn`, is that of no turn, so the reader that goes
+-- on at that word alone does what they say together.
 pub no_turn_is_called_so : (it : Turn) → differ judge (turn_name it) ≡ true
 no_turn_is_called_so Start = refl
 no_turn_is_called_so Wait = refl
 no_turn_is_called_so Person = refl
 no_turn_is_called_so Hold = refl
 no_turn_is_called_so Leave = refl
+
+shown_name_fits : (it : Shown) → is_in_line (shown_name it) ≡ true
+shown_name_fits AsItEnded = refl
+shown_name_fits ToCome = refl
 
 request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true
 request_name_fits AllFailed = refl
@@ -113,6 +119,16 @@ run_fits =
     (refl, refl, refl, λ (cells : List Bool).
       interest_name_fits (run (run_of cells)))
 
+given_fits : Fits given_section
+given_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      stage_name_fits (given (given_from cells)))
+
+entry_fits : Fits entry_section
+entry_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      shown_name_fits (entry (entry_from cells)))
+
 listed_fits : Fits listed_section
 listed_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -140,8 +156,8 @@ reads_fault it =
     reads_back
       []
       fault_section
-      [ work_section, job_section, cause_section, newer_section, run_section, listed_section,
-        turn_section, request_section, reply_section ]
+      [ work_section, job_section, cause_section, newer_section, run_section, given_section,
+        entry_section, listed_section, turn_section, request_section, reply_section ]
       (fault_cells it)
       tt
       fault_fits refl
@@ -153,8 +169,8 @@ reads_work it =
     reads_back
       [ fault_section ]
       work_section
-      [ job_section, cause_section, newer_section, run_section, listed_section, turn_section,
-        request_section, reply_section ]
+      [ job_section, cause_section, newer_section, run_section, given_section, entry_section,
+        listed_section, turn_section, request_section, reply_section ]
       (work_cells it)
       ((refl, fault_fits), tt)
       work_fits refl
@@ -166,8 +182,8 @@ reads_job it =
     reads_back
       [ fault_section, work_section ]
       job_section
-      [ cause_section, newer_section, run_section, listed_section, turn_section, request_section,
-        reply_section ]
+      [ cause_section, newer_section, run_section, given_section, entry_section, listed_section,
+        turn_section, request_section, reply_section ]
       (job_cells it)
       ((refl, fault_fits), ((refl, work_fits), tt))
       job_fits refl
@@ -179,7 +195,8 @@ reads_cause it =
     reads_back
       [ fault_section, work_section, job_section ]
       cause_section
-      [ newer_section, run_section, listed_section, turn_section, request_section, reply_section ]
+      [ newer_section, run_section, given_section, entry_section, listed_section, turn_section,
+        request_section, reply_section ]
       (cause_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), tt)))
       cause_fits refl
@@ -191,7 +208,8 @@ reads_newer it =
     reads_back
       [ fault_section, work_section, job_section, cause_section ]
       newer_section
-      [ run_section, listed_section, turn_section, request_section, reply_section ]
+      [ run_section, given_section, entry_section, listed_section, turn_section, request_section,
+        reply_section ]
       (newer_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits), tt))))
       newer_fits refl
@@ -203,23 +221,51 @@ reads_run it =
     reads_back
       [ fault_section, work_section, job_section, cause_section, newer_section ]
       run_section
-      [ listed_section, turn_section, request_section, reply_section ]
+      [ given_section, entry_section, listed_section, turn_section, request_section, reply_section ]
       (run_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
        ((refl, newer_fits), tt)))))
       run_fits refl
+
+pub reads_given : (it : Given)
+    → read given_section.name (given_cells it) table
+      ≡ some (stage_name (given it))
+reads_given it =
+    reads_back
+      [ fault_section, work_section, job_section, cause_section, newer_section, run_section ]
+      given_section
+      [ entry_section, listed_section, turn_section, request_section, reply_section ]
+      (given_cells it)
+      ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
+       ((refl, newer_fits), ((refl, run_fits), tt))))))
+      given_fits refl
+
+pub reads_entry : (it : Entry)
+    → read entry_section.name (entry_cells it) table
+      ≡ some (shown_name (entry it))
+reads_entry it =
+    reads_back
+      [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
+        given_section ]
+      entry_section
+      [ listed_section, turn_section, request_section, reply_section ]
+      (entry_cells it)
+      ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
+       ((refl, newer_fits), ((refl, run_fits), ((refl, given_fits), tt)))))))
+      entry_fits refl
 
 pub reads_listed : (it : Listed)
     → read listed_section.name (listed_cells it) table
       ≡ some (stage_name (listed it))
 reads_listed it =
     reads_back
-      [ fault_section, work_section, job_section, cause_section, newer_section, run_section ]
+      [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
+        given_section, entry_section ]
       listed_section
       [ turn_section, request_section, reply_section ]
       (listed_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
-       ((refl, newer_fits), ((refl, run_fits), tt))))))
+       ((refl, newer_fits), ((refl, run_fits), ((refl, given_fits), ((refl, entry_fits), tt))))))))
       listed_fits refl
 
 pub reads_turn : (it : Moment)
@@ -228,12 +274,13 @@ pub reads_turn : (it : Moment)
 reads_turn it =
     reads_back
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        listed_section ]
+        given_section, entry_section, listed_section ]
       turn_section
       [ request_section, reply_section ]
       (turn_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
-       ((refl, newer_fits), ((refl, run_fits), ((refl, listed_fits), tt)))))))
+       ((refl, newer_fits), ((refl, run_fits), ((refl, given_fits), ((refl, entry_fits),
+       ((refl, listed_fits), tt)))))))))
       turn_fits refl
 
 pub reads_request : (it : Failed)
@@ -242,13 +289,13 @@ pub reads_request : (it : Failed)
 reads_request it =
     reads_back
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        listed_section, turn_section ]
+        given_section, entry_section, listed_section, turn_section ]
       request_section
       [ reply_section ]
       (request_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
-       ((refl, newer_fits), ((refl, run_fits), ((refl, listed_fits),
-       ((refl, turn_fits), tt))))))))
+       ((refl, newer_fits), ((refl, run_fits), ((refl, given_fits), ((refl, entry_fits),
+       ((refl, listed_fits), ((refl, turn_fits), tt))))))))))
       request_fits refl
 
 pub reads_reply : (it : Reply)
@@ -257,11 +304,11 @@ pub reads_reply : (it : Reply)
 reads_reply it =
     reads_back
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        listed_section, turn_section, request_section ]
+        given_section, entry_section, listed_section, turn_section, request_section ]
       reply_section
       []
       (reply_cells it)
       ((refl, fault_fits), ((refl, work_fits), ((refl, job_fits), ((refl, cause_fits),
-       ((refl, newer_fits), ((refl, run_fits), ((refl, listed_fits),
-       ((refl, turn_fits), ((refl, request_fits), tt)))))))))
+       ((refl, newer_fits), ((refl, run_fits), ((refl, given_fits), ((refl, entry_fits),
+       ((refl, listed_fits), ((refl, turn_fits), ((refl, request_fits), tt)))))))))))
       reply_fits refl

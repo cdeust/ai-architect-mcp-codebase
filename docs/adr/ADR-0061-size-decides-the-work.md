@@ -219,43 +219,73 @@ pins to that of `Cargo.lock`.
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
    workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
    looked into when it ended, when its wait ends, and by each sweep while it is held: until another run ends, or until
-   GitHub lists its jobs as they ended.
+   GitHub gives it and its jobs as they ended.
 
    *The run whose end wakes a sweep is read by its number*, since 25 December. The run 51703929510 ended at 02:08:20;
    its own endpoint gave it as ended at 02:08:21, and the list of the runs had it at 02:08:25, not yet at 02:08:23. A
    sweep that read the list in between succeeded without it, and every later one passed it over: it had ended before the
    last that succeeded. The event now gives the number and the attempt, and no sweep before stands for that run
-   (`woke_this`, theorem `what_woke_it_is_dealt_with`). An answer older than the event, a run that goes on or an attempt
-   before that one, is none: the sweep ends red and its log says so. The next one reads the run again if it had not ended
-   when the last sweep that succeeded began. If it had, only this sweep, started again by a person, reads it. Each sweep
-   that waits has its turn (`queue: max`): GitHub cancels it otherwise when a newer one comes, and its run would be left
-   to the lists. The last sweep is a run of this file on `main`, by one of its two events, that succeeded, and each of
-   these facts is read again on what GitHub gives. The log has the words of an error that this program found, such as "a
-   run without its commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a
-   command.
+   (`by_number`, theorem `what_is_read_by_its_number_is_dealt_with`). Each sweep that waits has its turn (`queue: max`):
+   GitHub cancels it otherwise when a newer one comes, and its run would be left to the lists.
 
-   *A run is judged on the jobs of the attempt that ended, each with its end*, since 25 December. GitHub gives the end of
-   a run and its jobs in two answers, and the second can be the older one: it has no job, one without its end, or those
-   of the attempt before. The program took such a list for the whole. It found no cause, the sweep succeeded, and every
-   later one passed the run over. Each job now says of which attempt it is and when it ended, and one of them did not
-   pass (section `listed`, theorem `what_starts_was_judged_as_it_ended`). Until the list says so, nothing is decided on
-   it. The run is held as one that waits for another run is, and the next sweep looks at it again
+   *What a sweep leaves, the next one reads by its number too*, since 25 December. Each sweep writes on its own job, in an
+   annotation, the number and the attempt of each run that it holds, or that it could not deal with, or that there is
+   none (`READS_AGAIN`). The next one reads each of these by its number, whatever the lists have. So no run that is held
+   is lost, however many runs there are and however many sweeps hold it (`what_is_held_is_left`,
+   `what_is_held_is_never_lost`). A sweep looks in the lists from when the last one began, and no further back for a run
+   that is held: a list can still give as failed a run that was started since, and GitHub refuses a second request for
+   it.
+
+   The last sweep can have ended red: it dealt with every other run, and it names the one that it could not deal with.
+   So a failure of GitHub for one run makes the next sweep read that run again, and nothing else. A last sweep without
+   that line stopped before its end, or its word was lost: the next one reads all that GitHub still runs again, once. The
+   runner cuts a message after 4,096 characters, about 290 runs. A sweep that leaves more says so and ends red without
+   the line.
+
+   The last sweep is a run of this file on `main`, by one of its two events, that ended, and each of these facts is read
+   again on what GitHub gives. Of several it is the one that ended last: a person can start one again, which keeps the
+   time at which it was made. Sweeps go one at a time, and the next one begins some seconds after the end of the one
+   before, so the list of them can still give that one as under way. Each that a list gives so is read by its number,
+   which GitHub gives sooner. The log has the words of an error that this program found, such as "a run without its
+   commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a command.
+
+   Three bounds stay. A sweep that the lists give as in the queue, though it has begun and ended since, is not seen: they
+   would be late by the whole of that sweep. A run that waits as long as it lasted is not held: it is found in the lists
+   when its wait ends. And a run for which GitHub never gives an answer that this program can read makes each sweep red,
+   until a person deletes it: nobody can tell what became of it.
+
+   *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
+   an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
+   more, 30 days after it was created: a person is told then (`an_end_that_never_comes_is_told`). A run that GitHub has
+   no more was deleted. The log says so, and no sweep is red for it.
+
+   *A run is judged on the jobs of the attempt that ended, each as it ended*, since 25 December. GitHub gives the end of
+   a run, its jobs and what it says of a job in three answers, and each can be older than the one before. The list has no
+   job, one without its end, or those of the attempt before. Or a job was cancelled, or failed, and does not say yet
+   why. The program took such a list for the whole. It found no cause, the sweep succeeded, and every later one passed
+   the run over. Each job now says of which attempt it is, when it ended and why (section `entry`), and one of
+   them did not pass (section `listed`, theorem `what_starts_was_judged_as_it_ended`). Until GitHub says so, nothing is
+   decided on the list. The run is held as one that waits for another run is, and the next sweep reads it again
    (`what_is_to_come_is_held`, `what_is_to_come_is_looked_at_again`).
 
-   Some runs never have such a list. On 25 December, of the 2,028 runs of the three repositories that a sweep looks
-   into, 2,014 had it. Ten had no job: the run 30157313780 is one, whose first two attempts have two jobs and the third
-   none. Four had one still in the queue, as the run 43089411736. So GitHub has an hour to give the list, from the end
-   of the run and once more from the end of its wait (`LISTED`). That is the period of the schedule, so a sweep comes
-   after the first look. Six runs that were watched as they ended had theirs within five seconds. After the hour the
-   log says that a person looks at the run, nothing is started, and no sweep looks back to its end any more
-   (`what_never_comes_is_let_go`). Nobody is told of a run that nobody waits for (`what_nobody_waits_for_is_left`). A
-   copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
-   jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not
-   pass, looks whole.
+   A job that did not pass says why in an annotation of the level `failure`, on it or on the job of which it is a copy.
+   On 25 December the last 60 runs that failed and 25 that were cancelled were read in each of the three repositories:
+   1,005 jobs that failed or were cancelled. The 666 that a machine ran, or that waited for one, all have it. The 339
+   that never came to the queue have none, and no number of a machine, not even 0. So a job that has such a number and
+   does not say why is not listed as it ended. A warning does not say it: a step writes one while the job goes on. One
+   thing cannot be told here: a step can write a `failure` and go on, as actions/checkout does for an attempt after which
+   it succeeds. While that one stands alone, the job looks as it ended.
 
-   Each sweep that succeeds writes on its own job from when the next one looks at what ended, whether it holds a run or
-   not. A last sweep without that line may have held one, and its word was lost. The next one then reads all that GitHub
-   still runs again, once.
+   Some runs never have such a list. On 25 December, of the 2,028 runs of the three repositories that a sweep looks
+   into, 2,014 had each job of the attempt that ended with its end. Ten had no job: the run 30157313780 is one, whose
+   first two attempts have two jobs and the third none. Four had one still in the queue, as the run 43089411736. So
+   GitHub has an hour to give the list, from the end of the run and once more from the end of its wait (`LISTED`). That
+   is the period of the schedule, so a sweep comes after the first look. Six runs that were watched as they ended had
+   theirs within five seconds. After the hour the log says that a person looks at the run (`what_never_comes_is_told`,
+   `what_is_late_is_told`), nothing is started, and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is
+   told of a run that nobody waits for (`what_nobody_waits_for_is_left`). A copy of a job has the number of the attempt
+   that copied it (run 51537229102), so an attempt that ran a part of the jobs has a list like any other. One thing
+   cannot be told: a list that lacks some jobs, while one that it has did not pass, looks whole.
 
    Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of
@@ -431,14 +461,13 @@ pins to that of `Cargo.lock`.
    taken for one that stands for the older. While it goes on it could be of the same group, where the older one, started
    again, would stop it: the older one waits for its end (`held`). Once it has ended, nothing is left to stop, and the
    older one starts, the oldest first when several wait. If both are of one group the newer one, started after it, stops
-   it in its turn. The sweep names the run that waits and those it waits for. It never drops it: it writes on its own
-   job, in an annotation, from when the next sweep has to look at what ended, which is no later than the end of any run
-   that waits (`no_held_run_is_passed`), so each sweep reads the run again until it starts or nobody waits for it
-   (`a_held_run_is_dealt_with_again`). When the other run fails, its end wakes the sweep. When it succeeds, or its first
-   attempt is cancelled, nothing does, and the older one waits for the next sweep that anything starts. The schedule
-   asks for one each hour, and GitHub gives fewer: on 24 December 2026 at 14:52 and 20:41, and at 01:22 the next day. So
-   that wait can last for hours. It is accepted: a wake for each run that succeeds would be a job for each of them. The
-   merge of a pull request waits for such a run by the same rule (ADR-0065, point 17).
+   it in its turn. The sweep names the run that waits and those it waits for. It never drops it: it leaves its number to
+   the next sweep, and so does each after it, until the run starts or nobody waits for it. When the other run fails, its
+   end wakes the sweep. When it succeeds, or its first attempt is cancelled, nothing does, and the older one waits for
+   the next sweep that anything starts. The schedule asks for one each hour, and GitHub gives fewer: on 24 December 2026
+   at 14:52 and 20:41, and at 01:22 the next day. So that wait can last for hours. It is accepted: a wake for
+   each run that succeeds would be a job for each of them. The merge of a pull request waits for such a run by the same
+   rule (ADR-0065, point 17).
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).

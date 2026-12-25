@@ -43,10 +43,10 @@ jobs:
     if: >-
       github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure' ||
       (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt > 1)
-    # One sweep at a time: the next one reads what this one did. Each that waits has its turn: the run whose end started
-    # it can be missing for some seconds from the lists that any other sweep reads. Without `queue: max` GitHub cancels
-    # the one that waits when a newer one comes. The group is the job's: a run of this file that skips its job takes no
-    # place.
+    # One sweep at a time: the next one reads the runs that this one leaves to it. Each that waits has its turn: the run
+    # whose end started it can be missing for some seconds from the lists that any other sweep reads. Without `queue: max`
+    # GitHub cancels the one that waits when a newer one comes. The group is the job's: a run of this file that skips its
+    # job takes no place.
     # source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency
     concurrency:
       group: job-retry
@@ -57,7 +57,7 @@ jobs:
       # Read the runs and their jobs, and run a job again.
       actions: write
       # Read the annotations of a job: what GitHub says of its machine, a session of the model, and the last sweep of
-      # this file from when this one looks at what ended.
+      # this file which runs it left to this one.
       checks: read
       # Find the pull request that a run speaks of.
       pull-requests: read

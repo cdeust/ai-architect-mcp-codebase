@@ -1,19 +1,23 @@
 -- What is started again after a run that failed, and when.
 
+pub mod AsEnded
 pub mod Sweeps
 pub mod Turns
 
 from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
+pub from Rattle.job_retry.specs.AsEnded use
+    entry, entry_answer, entry_cells, entry_from, entry_section, given, given_answer, given_cells,
+    given_from, given_section, shown_name
 pub from Rattle.job_retry.specs.Turns use
     is_whole, judge, listed, listed_answer, listed_cells, listed_from, listed_section, or_turn,
     stage_name, turn, turn_answer, turn_cells, turn_name, turn_of, turn_section
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Held, Interest, Job,
-    Kind, Listed, Loss, Lost, Machine, MayStandIn, Silence, Moment, Newer, NoCause, OfJob, OneJob,
-    Outage, Place, Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Stop, Stopped,
-    Theirs, Turn, Unanswered, Untouched, Unwanted, Waited, Word, Work
+    AllFailed, Apart, AsItEnded, Awaited, Begun, Broken, Cause, Done, Entry, Failed, Fault, Halted, Held,
+    Interest, Job, Kind, Listed, Loss, Lost, Machine, MayStandIn, Silence, Moment, Newer, NoCause, OfJob,
+    OneJob, Outage, Place, Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Stop, Stopped,
+    Theirs, ToCome, Turn, Unanswered, Untouched, Unwanted, Waited, Word, Work
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -103,20 +107,16 @@ stands_alone it =
       [ Done ↦ false | Waited ↦ false
       | Queued ↦ true | Lost ↦ true | Unanswered ↦ true | Halted ↦ true | Broken ↦ true ]
 
--- A job as GitHub lists it: what it says of the job, whether that is of the attempt that ended, and with its end.
+-- A job as GitHub lists it: whether that is as it ended, and what GitHub says of the job.
 pub record Row : Type 0 where
+  pub entry : Entry
   pub job : Job
-  pub of_another : Bool
-  pub without_end : Bool
 
 abbrev pub is_unpassed : Row → Bool
 is_unpassed one = cond one.job.passed false true
 
-abbrev pub is_of_another : Row → Bool
-is_of_another one = one.of_another
-
-abbrev pub is_without_end : Row → Bool
-is_without_end one = one.without_end
+abbrev pub is_to_come : Row → Bool
+is_to_come one = elim (entry one.entry) [ AsItEnded ↦ false | ToCome ↦ true ]
 
 -- Which ones say that somebody cancelled the run.
 abbrev pub is_halted : Row → Bool
@@ -144,12 +144,11 @@ pub record Ended : Type 0 where
   pub of_main : Bool
   pub attempts : ℕ
   pub ended : ℕ
-  -- From when this sweep looks at what ended, which is what the last one remembers (`remembers`), and
-  -- when it begins.
+  -- When the last sweep began, from which this one looks at what ended, and when this one begins.
   pub last : ℕ
   pub now : ℕ
-  -- Its end started this sweep.
-  pub woke_this : Bool
+  -- This sweep reads it by its number.
+  pub by_number : Bool
 
 -- GitHub's own ends, how old a run may be and how many times it runs again, and the time that it has to list
 -- the jobs of one as they ended.
@@ -221,11 +220,10 @@ due_at it = cond (leb (wait_end it) it.now) (wait_end it) it.ended
 abbrev pub listed_of : Ends → Ended → Listed
 listed_of ends it = record {
   ended_since = is_new it;
-  woke_this = it.woke_this;
+  by_number = it.by_number;
   wait_ended_since = is_waited it;
   some_unpassed = finds is_unpassed it.jobs;
-  some_of_another = finds is_of_another it.jobs;
-  some_without_end = finds is_without_end it.jobs;
+  some_to_come = finds is_to_come it.jobs;
   awaited = is_awaited it.run;
   time_is_over = leb (due_at it + ends.listing) it.now;
 }
@@ -236,7 +234,7 @@ moment_of ends it = record {
   waits = is_waiting (why it);
   awaited = is_awaited it.run;
   ended_since = is_new it;
-  woke_this = it.woke_this;
+  by_number = it.by_number;
   wait_ended_since = is_waited it;
   wait_over = leb (wait_end it) it.now;
   closed = cond (leb ends.age (again_at it)) true (ltb ends.reruns it.attempts);
@@ -496,4 +494,4 @@ abbrev pub table : List ℕ
 table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        listed_section, turn_section, request_section, reply_section ]
+        given_section, entry_section, listed_section, turn_section, request_section, reply_section ]

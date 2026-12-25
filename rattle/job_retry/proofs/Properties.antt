@@ -334,14 +334,15 @@ no_lost_job_is_forgotten it one stands is among =
 
 quiet_is_left : (jobs : Listed) (it : Moment)
     → jobs.ended_since ≡ false
-    → jobs.woke_this ≡ false
+    → jobs.by_number ≡ false
     → jobs.wait_ended_since ≡ false
     → or_turn (listed jobs) (turn it) ≡ Leave
-quiet_is_left jobs it ended woke waited = grind_qf
+quiet_is_left jobs it ended unnamed waited = grind_qf
 
--- And one that a sweep before dealt with to the end is left alone: nothing starts twice.
+-- And one that a sweep before dealt with to the end is left alone, whatever the lists of GitHub still say of it: nothing
+-- starts twice.
 pub nothing_starts_twice : (ends : Ends) (it : Ended)
-    → it.woke_this ≡ false
+    → it.by_number ≡ false
     → it.ended < it.last
     → it.ended + it.ended ≤ it.last
     → does ends it ≡ Leave

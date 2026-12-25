@@ -1,22 +1,37 @@
--- What a sweep leaves for the next one, after any number of runs. The theorems of the program name these.
+-- What a sweep leaves to the next one, after any number of runs. The theorems of the program name these.
 
 from Prim.Native.Nat use ℕ
-from native.Bool use leb
-from std.Bool use Bool, cond
+from Rattle.row_rules.specs use Among
+from std.Bool use Bool, cond, false
 from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
--- A run that it looked at, whether it left it to `Hold`, and when
--- that run ended. These times count from one moment, the same for every run.
+-- A run that it looked at: its number, and whether it is left to the next one. Each that comes to `Hold` is, and so is
+-- one that it could not deal with, for GitHub refused it or gave no answer.
 pub record Seen : Type 0 where
+  pub number : ℕ
   pub holds : Bool
-  pub ended : ℕ
 
-abbrev pub least : ℕ → ℕ → ℕ
-least one other = cond (leb one other) one other
+-- What it writes for the next one: the number of each of these.
+abbrev pub leaves : List Seen → List ℕ
+leaves [] = []
+leaves (it ∷ later) = cond it.holds (it.number ∷ leaves later) (leaves later)
 
--- From when the next sweep looks at what ended: the beginning of this one, or the first end of those
--- that it holds.
-abbrev pub remembers : ℕ → List Seen → ℕ
-remembers began [] = began
-remembers began (it ∷ later) =
-    cond it.holds (least it.ended (remembers began later)) (remembers began later)
+abbrev pub Looks_at : ℕ → List Seen → Type 0
+Looks_at number sweep = (one : Seen) × Among one sweep × (one.number ≡ number)
+
+-- Sweeps one after another, each of which reads what the one before it left, by its number.
+abbrev pub Follow : (first : List Seen) → (later : List (List Seen)) → Type 0
+Follow first [] = Unit {0}
+Follow first (next ∷ later) =
+    ((number : ℕ) → Among number (leaves first) → Looks_at number next) × Follow next later
+
+abbrev pub last_of : (first : List Seen) → (later : List (List Seen)) → List Seen
+last_of first [] = first
+last_of first (next ∷ later) = last_of next later
+
+-- One of them looked at this run and did not leave it.
+abbrev pub Dealt_with : ℕ → List (List Seen) → Type 0
+Dealt_with number sweeps =
+    (sweep : List Seen) × Among sweep sweeps × (one : Seen) × Among one sweep × (one.number ≡ number)
+    × (one.holds ≡ false)

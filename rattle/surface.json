@@ -36,6 +36,7 @@
   "scripts/ci_coverage.py",
   "scripts/ci_decisions.py",
   "scripts/ci_earlier_attempts.py",
+  "scripts/ci_ended_jobs.py",
   "scripts/ci_ended_runs.py",
   "scripts/ci_gh_rest.py",
   "scripts/ci_git.py",

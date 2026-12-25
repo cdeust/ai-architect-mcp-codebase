@@ -11,6 +11,7 @@ import yaml
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
+import ci_ended_jobs as JOBS  # noqa: E402, N812
 import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 import test_ci_job_retry as github  # noqa: E402
@@ -162,7 +163,7 @@ class ARunThatEndedCancelled(unittest.TestCase):
     def test_no_job_of_a_matrix_is_cancelled_because_another_one_failed(self):
         """GitHub does it unless the workflow says no, and a run with such a job would look like a cancelled one."""
         found = 0
-        for path in sorted(RETRY.WORKFLOWS.glob("*.yml")):
+        for path in sorted(JOBS.WORKFLOWS.glob("*.yml")):
             for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
                 if "strategy" in job:
                     found += 1
@@ -171,7 +172,7 @@ class ARunThatEndedCancelled(unittest.TestCase):
         self.assertGreater(found, 0)
 
     def test_the_end_of_a_run_wakes_the_program_exactly_when_it_reads_that_run(self):
-        flow = yaml.safe_load((RETRY.WORKFLOWS / ENDED.SELF).read_text(encoding="utf-8"))
+        flow = yaml.safe_load((JOBS.WORKFLOWS / ENDED.SELF).read_text(encoding="utf-8"))
         condition = flow["jobs"]["retry"]["if"]
         self.assertTrue(answer(condition, {"event_name": "schedule"}))
         # source: https://docs.github.com/en/rest/checks/runs#create-a-check-run, `conclusion`
