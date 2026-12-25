@@ -30,6 +30,7 @@ Refused: prd_claim/proofs/Properties.antt
 Refused: prd_reference/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
+Refused: registry_version/proofs/Properties.antt
 Refused: review_hold/proofs/Properties.antt
 Refused: review_request/proofs/Properties.antt
 Refused: security_gates/proofs/Properties.antt
@@ -491,6 +492,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
  }
+--- a/registry_version/specs/Lib.antt
++++ b/registry_version/specs/Lib.antt
+@@ -22,3 +22,3 @@ served it =
+           (cond it.same_text Pass
+-            (cond it.comparable (cond it.newer Newer (cond it.older Behind SameRank)) NotComparable))
++            (cond it.comparable (cond it.newer Behind (cond it.older Behind SameRank)) NotComparable))
+           Behind)
+--- a/registry_version/src/main.rt
++++ b/registry_version/src/main.rt
+@@ -107,3 +107,3 @@ pub fn served(it: Registry) -> Served
+     if it.newer {
+-        return Served::Newer;
++        return Served::Behind;
+     }
 --- a/review_hold/specs/Lib.antt
 +++ b/review_hold/specs/Lib.antt
 @@ -19,3 +19,3 @@ abbrev pub review_hold : Reviews → Hold

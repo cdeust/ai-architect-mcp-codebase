@@ -1,0 +1,174 @@
+-- What the check of the public MCP registry says of the version that it serves.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.registry_version.types use
+    Behind, Counts, Newer, NotComparable, NotServed, NotTagged, NotUnderstood, Pass, PassedOver, Registry, Release,
+    Run, RunsUnread, SameRank, Served, Tag, TagUnread, Unanswered, Waits, Weight
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub run : Run → Weight
+run it = cond it.by_push (cond it.of_the_tag (cond it.under_way Counts PassedOver) PassedOver) PassedOver
+
+abbrev pub served : Registry → Served
+served it =
+    cond it.answered
+      (cond it.understood
+        (cond it.listed
+          (cond it.same_text Pass
+            (cond it.comparable (cond it.newer Newer (cond it.older Behind SameRank)) NotComparable))
+          Behind)
+        NotUnderstood)
+      Unanswered
+
+abbrev pub release : Tag → Release
+release it =
+    cond it.tag_read
+      (cond it.tagged (cond it.runs_read (cond it.some_run_going Waits NotServed) RunsUnread) NotTagged)
+      TagUnread
+
+-- ---- The whole check, with any number of runs
+
+-- What an answer amounts to: nothing is said, something is said, or the check fails.
+pub data Verdict : Type 0 where
+  Silent : Verdict
+  Notice : Verdict
+  Failure : Verdict
+
+pub record Case : Type 0 where
+  pub registry : Registry
+  pub tag_read : Bool
+  pub tagged : Bool
+  pub runs_read : Bool
+  pub runs : List Run
+
+abbrev pub is_going : Run → Bool
+is_going it = elim (run it) [ Counts ↦ true | PassedOver ↦ false ]
+
+abbrev pub tag_of : Case → Tag
+tag_of it = record {
+  tag_read = it.tag_read;
+  tagged = it.tagged;
+  runs_read = it.runs_read;
+  some_run_going = is_over 0 (each is_going it.runs);
+}
+
+abbrev pub of_release : Release → Verdict
+of_release it = elim it [
+    NotTagged ↦ Notice
+  | Waits ↦ Notice
+  | NotServed ↦ Failure
+  | TagUnread ↦ Failure
+  | RunsUnread ↦ Failure
+  ]
+
+abbrev pub verdict : Case → Verdict
+verdict it = elim (served it.registry) [
+    Pass ↦ Silent
+  | Unanswered ↦ Notice
+  | NotUnderstood ↦ Failure
+  | Newer ↦ Failure
+  | SameRank ↦ Failure
+  | NotComparable ↦ Failure
+  | Behind ↦ of_release (release (tag_of it))
+  ]
+
+-- ---- The table
+
+abbrev pub weight_name : Weight → List ℕ
+weight_name Counts = ascii "counts"
+weight_name PassedOver = ascii "passed_over"
+
+abbrev pub served_name : Served → List ℕ
+served_name Pass = ascii "pass"
+served_name Unanswered = ascii "notice_unanswered"
+served_name NotUnderstood = ascii "fail_not_understood"
+served_name Newer = ascii "fail_newer"
+served_name SameRank = ascii "fail_same_rank"
+served_name NotComparable = ascii "fail_not_comparable"
+served_name Behind = ascii "behind"
+
+abbrev pub release_name : Release → List ℕ
+release_name NotTagged = ascii "notice_not_tagged"
+release_name Waits = ascii "notice_waits"
+release_name NotServed = ascii "fail_not_served"
+release_name TagUnread = ascii "fail_tag_unread"
+release_name RunsUnread = ascii "fail_runs_unread"
+
+abbrev pub run_cells : Run → List Bool
+run_cells it = [ it.by_push, it.of_the_tag, it.under_way ]
+
+abbrev pub run_of : (cells : List Bool) → Run
+run_of cells = record {
+  by_push = get_or cells 0 false;
+  of_the_tag = get_or cells 1 false;
+  under_way = get_or cells 2 false;
+}
+
+abbrev pub run_answer : (cells : List Bool) → List ℕ
+run_answer cells = weight_name (run (run_of cells))
+
+abbrev pub run_section : Section
+run_section = record {
+  name = ascii "run\t";
+  title = ascii "by_push\tof_the_tag\tunder_way\tanswer";
+  columns = 3;
+  answer = run_answer;
+}
+
+abbrev pub served_cells : Registry → List Bool
+served_cells it =
+    [ it.answered, it.understood, it.listed, it.same_text, it.comparable, it.newer, it.older ]
+
+abbrev pub served_of : (cells : List Bool) → Registry
+served_of cells = record {
+  answered = get_or cells 0 false;
+  understood = get_or cells 1 false;
+  listed = get_or cells 2 false;
+  same_text = get_or cells 3 false;
+  comparable = get_or cells 4 false;
+  newer = get_or cells 5 false;
+  older = get_or cells 6 false;
+}
+
+abbrev pub served_answer : (cells : List Bool) → List ℕ
+served_answer cells = served_name (served (served_of cells))
+
+abbrev pub served_section : Section
+served_section = record {
+  name = ascii "served\t";
+  title = ascii "answered\tunderstood\tlisted\tsame_text\tcomparable\tnewer\tolder\tanswer";
+  columns = 7;
+  answer = served_answer;
+}
+
+abbrev pub release_cells : Tag → List Bool
+release_cells it = [ it.tag_read, it.tagged, it.runs_read, it.some_run_going ]
+
+abbrev pub release_of : (cells : List Bool) → Tag
+release_of cells = record {
+  tag_read = get_or cells 0 false;
+  tagged = get_or cells 1 false;
+  runs_read = get_or cells 2 false;
+  some_run_going = get_or cells 3 false;
+}
+
+abbrev pub release_answer : (cells : List Bool) → List ℕ
+release_answer cells = release_name (release (release_of cells))
+
+abbrev pub release_section : Section
+release_section = record {
+  name = ascii "release\t";
+  title = ascii "tag_read\ttagged\truns_read\tsome_run_going\tanswer";
+  columns = 4;
+  answer = release_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ run_section, served_section, release_section ]

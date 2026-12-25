@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **No list excuses what the MCP registry serves any more (ADR-0064).** `scripts/marketplace_pins_registry.py` had a list of names, `PENDING_REGISTRY`, and a name in it excused any difference: a registry ahead of the repository, and one that a release never reached. The gate now reads facts: the version that the registry serves, whether the tag of this version is there, and whether the release run that the tag started goes on. The registry may be behind before the tag and during its release, and at no other time; a newer version always fails. What cannot be read is named. `rattle/registry_version` proves the answers, and the scripts read them from its printed table, which Cortex shares.
+- The gate of the marketplace pins sent the token of its job to the MCP registry, with the headers that it sends to GitHub. The token now goes to GitHub alone.
+- The gate asks the registry for the latest version of this very name. It read one page of every version of every server with a like name, so a latest version on the second page was "not comparable", and that passed.
+- The step that runs the unit tests of the gate in `marketplace-pins.yml` fails when one of them fails. It gave the exit code of `tail`.
+
 ### Added
 
 - **The pictures of this repository are drawn from its code, and each sentence names what holds it.** The README opens with a banner, and shows how an answer is made, what the server does of the AI-native playbook, how a change gets in, and what is inside the server; `docs/architecture.md` gives each module its line. `scripts/codebase_diagrams.py` reads the modules and who uses whom, the tools, the languages, the skills, the jobs of the workflows with their events and conditions, and every number where the code holds them, and draws them in the look that the three repositories share (`docs/diagrams/paper-look.json`). Each sentence names the code that does what it says and the test that holds it, or stands on the list of those that a person reads. The `regression` stage refuses a picture once a module, a tool, a job or a skill joins or leaves without its words, a number or a condition changes, a sentence has nothing that holds it, a function loses the text that a sentence rests on, its test is gone or switched off, the server names a way to open a connection or starts a program that the picture does not tell, or a text would not be read on a phone. The old banner, which said 26 tools for 30 and a number of stages and of tests that nothing checked, is one of these pictures now. The tree of the README and the request path of `docs/architecture.md`, which were written by hand and had gone stale, come from the same reading; the table of the states of stage 2 is compared with the code by a test. Once a week a job of `marketplace-pins.yml` compares the two files shared with architect-os and ai-architect-mcp-spec with theirs. The Status of the README says again what the unsafe-symbol check decides: Rust.
@@ -39,7 +46,7 @@ adheres to [Semantic Versioning](https://semver.org/).
   digest. The loop view drawn here, its copied data and the table of its
   statuses, which had gone stale, are removed.
 - **The Claude review and the `@claude` bot run Claude Sonnet 5.6 instead of Opus 5.5, and the new security review runs Opus 5.6**, the same split as ai-architect-mcp-spec and architect-os. Claude Code is 2.1.358, with the effort written (`medium`, its default for these models); 2.1.354 was the first version that knows both. `claude-code-action` is pinned to a commit of its `main`, since no release tag holds that version yet. Sonnet 5.6 costs half of Opus 5.5 per token. The Claude Code 2.1.306 of the plugin installation test, which calls no model, does not change.
-- The registry staleness check covers this server again: the MCP registry serves 0.16.0, so its pending entry is gone.
+- The registry staleness check covered this server again while the MCP registry served 0.16.0, and its pending entry was gone. The commit that released 0.17.0 put an entry back for its own publication, so in 0.17.0 the check excuses any difference for this server. The next version has a rule in place of the list.
 - `docs/install.md` describes the direct upgrade of an index from v0.15.0 to v0.16.0, which the 0.16.0 storage note did not cover.
 
 ### Fixed

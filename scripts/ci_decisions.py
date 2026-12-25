@@ -1,8 +1,10 @@
-"""Read a decision of the CI from the table that its proved program printed (ADR-0064).
+"""Read a decision of the CI from the table that its proved program printed.
 
-`decisions/NAME.tsv` beside this file is the output of rattle/NAME, byte for byte (scripts/ci_rattle.sh). A section of
-it begins with its header, `section<TAB>fact...<TAB>answer`, and has one line for each combination of its yes/no facts.
-What a caller does with an answer is the caller's; which answer it gets is said nowhere else.
+`decisions/NAME.tsv` beside this file is the output of rattle/NAME of ai-architect-mcp-codebase, byte for byte: its
+ADR-0064 says why, and its scripts/ci_rattle.sh proves it. A section of the table begins with its header,
+`section<TAB>fact...<TAB>answer`, and has one line for each combination of its yes/no facts. What a caller does with an
+answer is the caller's; which answer it gets is said nowhere else. Cortex has a copy of this file and of the tables that
+it reads.
 
 A fact is True, False, or a function that says so when it is asked: one that costs a request to GitHub. The facts are
 asked in the order of the header, and only until every line that agrees with them has one answer.
