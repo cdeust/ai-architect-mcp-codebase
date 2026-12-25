@@ -200,8 +200,10 @@ class TestTheModules(unittest.TestCase):
 class TestTheWholeProgram(unittest.TestCase):
     """The exit code and the last line, by which `job-retry.yml` starts a job again."""
 
-    def run_it(self, pin: str = "1.2.0", **answers: object) -> tuple[int, list[str]]:
-        plugin = {"source": "github", "repo": PLUGIN, "sha": SHA}
+    def run_it(
+        self, pin: object = "1.2.0", kind: str = "github", **answers: object
+    ) -> tuple[int, list[str]]:
+        plugin = {"source": kind, "repo": PLUGIN, "sha": SHA}
         plugins = [
             {"name": "own", "version": "1.2.0", "source": "./"},
             {"name": "p", "version": pin, "source": plugin},
@@ -236,6 +238,25 @@ class TestTheWholeProgram(unittest.TestCase):
                 code, lines = self.run_it(**answers)
                 self.assertEqual(code, 1, lines)
                 self.assertTrue(lines[-1].startswith(last), lines)
+
+    def test_a_commit_is_verified_beside_no_version_too(self):
+        """A marketplace may give the commit of a plugin alone. Nothing else is a pin
+        then: the version of its own manifest is the one that is installed."""
+        outside = {"compare": {"status": "ahead"}}
+        for pin in (None, ""):
+            with self.subTest(pin=pin):
+                self.assertEqual(self.run_it(pin, releases=refusal(404))[0], 0)
+                code, lines = self.run_it(pin, **outside)
+                self.assertEqual(code, 1, lines)
+                self.assertTrue(lines[0].startswith("PIN_SHA_UNREACHABLE: p: "), lines)
+                code, lines = self.run_it(pin, kind="url")
+                self.assertEqual(code, 1, lines)
+                self.assertTrue(lines[0].startswith("UNVERIFIED_SOURCE_TYPE: "), lines)
+        for pin in (0, False, []):
+            with self.subTest(pin=pin):
+                code, lines = self.run_it(pin)
+                self.assertEqual(code, 1, lines)
+                self.assertTrue(lines[0].startswith("PIN_NOT_TEXT: p: "), lines)
 
 
 if __name__ == "__main__":

@@ -77,22 +77,26 @@ def _check_github_source_pin(name: str, pin: str, source: dict) -> list[str]:
             f"UNRECOGNIZED_SOURCE: {name}: source {source!r} names no repository of "
             f"GitHub as owner/name"
         ]
-    # A pin may name an exact commit as well as a version. Both are
+    # A pin may name an exact commit as well as a version, or alone. Both are
     # delivery-gating and they fail independently: #351's sha was
     # unreachable while its version was perfectly current.
-    said = [check_github_pin(name, repo, pin)]
+    said = [check_github_pin(name, repo, pin)] if pin else []
     if sha:
         said.append(check_pin_sha(name, repo, str(sha)))
     return [failure for failure in said if failure]
 
 
-def _check_plugin_pin(name: str, pin: str, source, root: Path):
+def _check_plugin_pin(name: str, pin, source, root: Path):
     """One marketplace entry -> (failures, primary_pin_or_None).
 
     `primary_pin` is non-None only for the entry whose local source is the
     repo root itself ("./") — the one whose version the root manifests
     (server.json/manifest.json) and the public registry are checked against.
     """
+    pin = "" if pin is None else pin
+    if pin == "" and not (isinstance(source, dict) and source.get("sha")):
+        # Nothing is pinned: what is installed has the version of its own manifest.
+        return [], None
     if not isinstance(pin, str):
         return [f"PIN_NOT_TEXT: {name}: the version {pin!r} is no text"], None
     if isinstance(source, str):
@@ -154,14 +158,8 @@ def main() -> int:
     notices: list[str] = []
     primary_pin = ""
     for plugin in data.get("plugins", []):
-        name, pin, source = (
-            plugin.get("name", "?"),
-            plugin.get("version", ""),
-            plugin.get("source"),
-        )
-        if not pin:
-            continue
-        said, primary = _check_plugin_pin(name, pin, source, root)
+        name, source = plugin.get("name", "?"), plugin.get("source")
+        said, primary = _check_plugin_pin(name, plugin.get("version"), source, root)
         failures.extend(said)
         if primary:
             primary_pin = primary
