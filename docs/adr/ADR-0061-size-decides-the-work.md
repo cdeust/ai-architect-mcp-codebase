@@ -251,7 +251,9 @@ pins to that of `Cargo.lock`.
    with or left to the next sweep (`no_end_is_lost`, `what_is_left_is_dealt_with_or_left`), and that a sweep which reads
    on from the line of one that dealt with it does not look into it again
    (`what_was_dealt_with_is_not_looked_into_again`). It asks one thing of GitHub: what it lists or writes at all, it does
-   within an hour. The longest that was seen is five seconds.
+   within an hour. The longest that was seen is five seconds. And the first of these sweeps, the one that found no line,
+   looks thirty days back: no run that ended before that is named. However long after the end a later one looks, the
+   sweeps before it did not lose it.
 
    A person can start an old sweep again. It has the same end of the same run then, and the last line says that this one
    was dealt with. The sweep keeps its place among the runs of the file, and the next one reads the last hundred of them.

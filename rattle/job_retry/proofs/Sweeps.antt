@@ -4,8 +4,8 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.job_retry.specs use given, look, or_turn
 from Rattle.job_retry.specs.Sweeps use
-    Attempt, Dealt_with, Deed, Does, Follows, Has_room, Names, Past, Reads, Starts, Sweep, after, end_of, is_left,
-    is_settled, left, settled, unheard, untouched
+    Attempt, Begins_in_time, Dealt_with, Deed, Does, Follows, Has_room, Names, Past, Reads, Starts, Sweep, after,
+    end_of, is_left, is_settled, left, settled, unheard, untouched
 from Rattle.job_retry.types use
     Given, Hold, Later, Never, Now, Person, Turn, earlier-End as End, earlier-Look as Look
 from native.Bool use leb, leb-eq-true_iff
@@ -108,20 +108,20 @@ what_is_left_is_dealt_with_or_left hour next last one reads was =
 
 -- and no end is lost, whichever sweep before is the one whose line is read: GitHub can have cancelled those after it,
 -- lost their machine, refused what they wrote or given it late. Once GitHub had its hour to list an end, each sweep
--- finds it dealt with, deals with it, or leaves it to the next one.
+-- finds it dealt with, deals with it, or leaves it to the next one, however long after the end it looks.
 pub no_end_is_lost : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
     → Follows hour age next before one
     → one.listed ≤ one.came + hour
     → one.came + hour ≤ next.looked
-    → next.looked ≤ one.came + age
+    → Begins_in_time age one next before
     → Dealt_with one next before ⊎ (is_left (next.deed one) ≡ true)
 no_end_is_lost hour age one next unheard starts listed later young =
     settled_or_left (next.deed one) (starts.looks (grind) young)
 no_end_is_lost hour age one next (after last before) (in_order, reads, follows) listed later young =
     by_time (leb last.looked (one.came + hour)) refl
       (no_end_is_lost hour age one last before follows listed) where
-  heard : reads.hears ≡ true
-  heard = reads.of_lists grind
+  heard : leb last.looked (one.came + hour) ≡ true → reads.hears ≡ true
+  heard since = reads.of_lists grind grind
   here : (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
       → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
   here (inl done) = inl (inl done)
@@ -134,15 +134,15 @@ no_end_is_lost hour age one next (after last before) (in_order, reads, follows) 
       → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
   by_name true named _ = inl (inr (names_are_true hour age one last before follows named))
   by_name false unnamed since =
-      here (looked_at hour next last one reads heard
+      here (looked_at hour next last one reads (heard since)
         (new_is_looked_at (end_of hour last reads.waits_on one) unnamed since))
   by_time : (since : Bool) → leb last.looked (one.came + hour) ≡ since
       → (one.came + hour ≤ last.looked
-          → last.looked ≤ one.came + age
+          → Begins_in_time age one last before
           → Dealt_with one last before ⊎ (is_left (last.deed one) ≡ true))
       → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
   by_time true since _ = by_name (last.names one) refl since
-  by_time false before_that found_there = by_last (found_there grind grind)
+  by_time false before_that found_there = by_last (found_there grind young)
 
 -- ---- Nothing twice
 

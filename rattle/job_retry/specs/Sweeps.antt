@@ -8,7 +8,8 @@ from std.Bool use Bool, cond, false, true
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- The end of an attempt of a run: when it came, and from when each list that a sweep reads has it.
+-- The end of the last attempt of a run: when it came, and from when each list that a sweep reads has it. No list has
+-- it any more once the run started again. It is dealt with then, and the end of the later attempt is another one.
 pub record Attempt : Type 0 where
   pub number : ℕ
   pub came : ℕ
@@ -68,12 +69,12 @@ pub record Names (hour : ℕ) (next : Sweep) (already : Bool) (one : Attempt) : 
       → cond (is_settled (next.deed one)) true already ≡ true
       → next.names one ≡ true
 
--- A sweep that read the line of another: it hears of each end that a list has, of each that is left to it, and of the
--- one that woke it, and asks the table about each of them.
+-- A sweep that read the line of another: it hears of each end that a list has and that came since the hour before that
+-- one looked, of each that is left to it, and of the one that woke it, and asks the table about each of them.
 pub record Reads (hour : ℕ) (next last : Sweep) (one : Attempt) : Type 0 where
   pub waits_on : Bool
   pub hears : Bool
-  pub of_lists : one.listed ≤ next.looked → hears ≡ true
+  pub of_lists : one.listed ≤ next.looked → last.looked ≤ one.came + hour → hears ≡ true
   pub of_left : is_left (last.deed one) ≡ true → hears ≡ true
   pub asks : Does (cond hears (look (end_of hour last waits_on one)) Never) (next.deed one)
   pub writes : Names hour next (last.names one) one
@@ -87,6 +88,11 @@ abbrev pub Follows : (hour age : ℕ) → Sweep → Past → Attempt → Type 0
 Follows hour age next unheard one = Starts hour age next one
 Follows hour age next (after last before) one =
     (last.looked ≤ next.looked) × Reads hour next last one × Follows hour age last before one
+
+-- The first of them, the one that found no line, looked within `age` of the end. Nothing is asked of the others.
+abbrev pub Begins_in_time : (age : ℕ) → Attempt → Sweep → Past → Type 0
+Begins_in_time age one next unheard = next.looked ≤ one.came + age
+Begins_in_time age one next (after last before) = Begins_in_time age one last before
 
 -- One of them dealt with it, and did not leave it.
 abbrev pub Dealt_with : Attempt → Sweep → Past → Type 0

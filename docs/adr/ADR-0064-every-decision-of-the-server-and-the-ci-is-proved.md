@@ -210,7 +210,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   starts stops no later one that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
   (`what_ended_unknown_replaces_nothing`). Whichever line of a sweep before each sweep reads, a run that ended is dealt
   with or left to the next one (`no_end_is_lost`, `what_is_left_is_dealt_with_or_left`), as long as GitHub lists it within
-  an hour. One that a sweep dealt with is not looked into again by those that read on from its line
+  an hour and the first of these sweeps, which found no line, looked within thirty days of that end. One that a sweep
+  dealt with is not looked into again by those that read on from its line
   (`what_was_dealt_with_is_not_looked_into_again`). A line that is there is read (`what_is_told_is_read`), and without one
   the sweep before is (`what_was_not_told_sends_to_the_one_before`). A run that is read by its number is looked into only
   when GitHub gives it as it ended
@@ -241,8 +242,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
   A first loss waits for nothing; another one, and a job without an answer, wait until the run is twice as old as when it
   ended. Nothing starts in a run that ended cancelled with a job that somebody cancelled. In any other, no such job is
-  forgotten: if nothing is asked for a run that somebody waits for and nobody started again, there is none. A job without a machine starts as soon
-  as such a run ends, whatever else is in it and whatever attempt it is.
+  forgotten: if nothing is asked for a run that somebody waits for and nobody started again, there is none. A job
+  without a machine starts as soon as such a run ends, whatever else is in it and whatever attempt it is.
 
 ### The server (`src/decisions/`)
 

@@ -14,8 +14,8 @@ abbrev pub is_whole : Listed → Bool
 is_whole it =
     cond it.some_unpassed (cond it.some_unsettled false true) false
 
--- What is done for the run before its jobs are judged: nothing here when they are to be. One that was started again since
--- is left to the end of that attempt.
+-- What is done for the run before its jobs are judged: nothing here when they are to be. One that was started again
+-- since is left to the end of that attempt.
 abbrev pub listed : Listed → Option Turn
 listed it = cond (is_whole it) none unknown where
   unknown : Option Turn

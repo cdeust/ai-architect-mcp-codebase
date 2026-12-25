@@ -112,8 +112,8 @@ again_if : (jobs : Listed) (later : Turn)
     → or_turn (listed jobs) later ≡ Leave
 again_if jobs later unknown again = grind_qf
 
--- Nor is one that was started again since, whatever GitHub still lists of the attempt before and however late: nobody is
--- told of it, and nothing is started. The end of the later attempt is another one.
+-- Nor is one that was started again since, whatever GitHub still lists of the attempt before and however late: nobody
+-- is told of it, and nothing is started. The end of the later attempt is another one.
 pub what_was_started_again_is_left : (ends : Ends) (it : Ended)
     → is_whole (listed_of ends it) ≡ false
     → it.started_since ≡ true

@@ -353,7 +353,7 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/job_retry/specs/Sweeps.antt
 +++ b/job_retry/specs/Sweeps.antt
-@@ -67,3 +67,3 @@
+@@ -68,3 +68,3 @@
        → next.drops one ≡ false
 -      → cond (is_settled (next.deed one)) true already ≡ true
 +      → is_settled (next.deed one) ≡ true
