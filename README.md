@@ -920,7 +920,7 @@ ai-architect-mcp-codebase/
 
 ## Status
 
-Version 0.16.0. The capabilities above are covered by the test suite and the
+Version 0.17.0. The capabilities above are covered by the test suite and the
 accuracy gate in CI and have been run end to end on the maintainer's machine;
 they have not yet been validated in a production deployment. The unsafe-symbol
 security check decides Rust only, and its report names the languages that it did
