@@ -19,6 +19,7 @@ Refused: graph_boundary/proofs/Properties.antt
 Refused: job_retry/proofs/Earlier.antt
 Refused: job_retry/proofs/Listing.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: job_retry/proofs/Refused.antt
 Refused: job_retry/proofs/Sweeps.antt
 Refused: job_retry/proofs/Turns.antt
 Refused: job_retry/proofs/Waiting.antt
@@ -326,7 +327,7 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -62,8 +62,5 @@
+@@ -65,8 +65,5 @@
  cause it =
 -    cond (cond it.ended_cancelled it.some_halted false) NoCause
 -      (cond it.some_queued Machine
@@ -338,10 +339,17 @@ Refused: verify_verdict/proofs/Properties.antt
 +      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
-@@ -217,3 +214,3 @@
+@@ -220,3 +217,3 @@
  again_at it =
 -    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
 +    cond (is_waiting (why it)) (wait_end it) it.now
+ 
+--- a/job_retry/specs/Refused.antt
++++ b/job_retry/specs/Refused.antt
+@@ -12,3 +12,3 @@
+ abbrev pub refused : Refused → Deal
+-refused it = cond it.too_long GiveUp (cond it.was_refused Again Fail)
++refused it = cond it.was_refused Again Fail
  
 --- a/job_retry/specs/Sweeps.antt
 +++ b/job_retry/specs/Sweeps.antt
@@ -383,13 +391,13 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -229,5 +229,2 @@
+@@ -233,5 +233,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -238,6 +235,6 @@
+@@ -242,6 +239,6 @@
      }
 -    if it.of_main && it.some_unanswered {
 +    if it.some_unanswered {
@@ -398,26 +406,34 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
 +    Cause::NoCause
  }
-@@ -267,3 +264,3 @@
+@@ -271,3 +268,3 @@
      }
 -    Some(if it.too_old { Turn::Person } else { Turn::Hold })
 +    Some(Turn::Hold)
  }
-@@ -292,3 +289,3 @@
+@@ -296,3 +293,3 @@
  {
 -    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -314,3 +311,3 @@
+@@ -318,3 +315,3 @@
  {
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -320,3 +317,3 @@
+@@ -324,3 +321,3 @@
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Leave } else { Turn::Hold })
  }
+--- a/job_retry/src/refused.rt
++++ b/job_retry/src/refused.rt
+@@ -26,5 +26,2 @@
+ {
+-    if it.too_long {
+-        return Deal::GiveUp;
+-    }
+     if it.was_refused { Deal::Again } else { Deal::Fail }
 --- a/language_server/specs/Lib.antt
 +++ b/language_server/specs/Lib.antt
 @@ -19,4 +19,3 @@ end it =

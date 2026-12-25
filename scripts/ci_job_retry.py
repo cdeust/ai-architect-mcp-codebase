@@ -53,6 +53,10 @@ schedule alone is not enough: asked for every two hours, GitHub gave one every 7
 knows of those before it is in scripts/ci_past_sweeps.py: it looks into each run that ended since, once, and into each
 that one of them left, when its wait is over or at once.
 
+GitHub can also give no answer about a run that this program can read, for a while or for good. That stops no other run,
+and the sweep fails. The next ones read the run again and are no failure. After as long as GitHub starts a run again,
+one more fails, a person is told, and no sweep reads the run any more.
+
 Which runs a sweep looks into, whether each and its jobs are given as they ended, what a job came to, why a run starts
 again, whether somebody waits for it, when it starts, and what is asked for it are proved decisions (rattle/job_retry,
 ADR-0064): this program reads the facts, and the answers from their table. scripts/ci_ended_jobs.py reads what GitHub
@@ -139,6 +143,12 @@ OLDER = {
     "leave": "GitHub has it no more",
     "hold": "GitHub still gives it as it was before the end of attempt {}: the next sweep reads it again",
     "person": "GitHub never gave the end of attempt {}: a person looks at it",
+}
+# And of one about which GitHub gives no answer that can be read, with the time of the first sweep that had none.
+REFUSED = {
+    "fail": "",
+    "hold": ", as for each sweep since {}: the next sweep reads it again",
+    "person": ", as for each sweep since {}: a person looks at it",
 }
 # What is said of a run whose jobs GitHub does not list so, with the number of its attempt: while it has time to, and
 # when that is over and none of those that it lists starts again.
@@ -312,7 +322,7 @@ class Sweep:
         left, dealt = self.last.left.get(number), self.last.dealt.get(number)
         # The end of a later attempt is a new one, whatever was left.
         if left and end and end.attempt > left.attempt:
-            left = left._replace(attempt=end.attempt, after=None)
+            left = Left(end.attempt)
         look = decide(
             "job_retry",
             "look",
@@ -346,10 +356,24 @@ class Sweep:
             too_old=lambda: too_old(run, self.now),
         )
         if word != "judge":
-            return Step(word, f"run {number}: {OLDER[word].format(attempt)}", *known)
+            return Step(word, f"run {number}: {OLDER[word].format(attempt)}", attempt, known.after)
         if not ended_badly(run):
             return Step("leave", None, attempt)
         return self.retry(run, known.after if run["run_attempt"] == attempt else None)
+
+    def refused(self, number: int, known: Left, end: End | None, error: Exception) -> tuple[bool, str]:
+        """What is said of a run about which GitHub gives no answer that can be read, and whether the sweep passes. The
+        first sweep that has none fails, and so does the one that tells a person in the end. Those between them leave
+        the run to the next one."""
+        since = known.refused or self.now
+        was_refused, too_long = known.refused is not None, since + REOPENED <= self.now
+        deal = decide("job_retry", "refused", was_refused=was_refused, too_long=too_long)
+        if deal == "person":
+            self.takes(number, Step(deal, None, known.attempt), end)
+        else:
+            self.word.left[number] = known._replace(refused=since)
+        said = f"run {number}: {cause_of(error)}{REFUSED[deal].format(written(since))}"
+        return deal == "hold", said if deal == "hold" else f"::error title=Job retry::{said}"
 
     def retry(self, run: Record, waited: datetime | None) -> Step:
         """Start one failed run again, or say when it starts, or for what it waits, or that a person has to. Nothing is
@@ -406,7 +430,8 @@ def end_of(run: Record, now: datetime) -> End:
 
 def sweep(gh: Gh, repo: str, now: datetime, this: Woken) -> Iterator[tuple[bool, str]]:
     """What was done for each run, and whether it could be: a run GitHub refuses to answer for, or answers in a form
-    this program cannot read, stops no other one. It is named, and the sweep fails. A run that is held is no failure.
+    this program cannot read, stops no other one. It is named, and the first sweep that meets it fails. A run that is
+    held is no failure.
     The last line leaves both to the next sweep, and names each that was dealt with."""
     past = Past(gh, repo, this.own, now)
     last = past.last_word()
@@ -431,8 +456,7 @@ def sweep(gh: Gh, repo: str, now: datetime, this: Woken) -> Iterator[tuple[bool,
             by_number = number in of.last.left or number in this.ended
             step = of.read_again(number, known) if by_number else of.retry(runs[number], None)
         except Exception as error:  # any: one kind left out would stop every later sweep at the same run
-            of.word.left[number] = known
-            yield False, f"::error title=Job retry::run {number}: {cause_of(error)}"
+            yield of.refused(number, known, end, error)
         else:
             of.takes(number, step, end)
             if step.said:
@@ -442,7 +466,7 @@ def sweep(gh: Gh, repo: str, now: datetime, this: Woken) -> Iterator[tuple[bool,
 
 
 def main() -> int:
-    """0 when every run was dealt with. After a 1, the next sweep reads again each one that was not."""
+    """0 when every run was dealt with, or is held. After a 1 the log names what failed, and the next sweep goes on."""
     dealt, env = True, os.environ
     repo, number, ended = env["GH_REPO"], env["ENDED_RUN"], {}
     if number:

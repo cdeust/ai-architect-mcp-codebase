@@ -160,10 +160,13 @@ class ASweepThatEndsRed(unittest.TestCase):
         """And so is each that it holds, though that is no failure."""
         github = Sweeps(run_of(), run_of(id=42), jobs=[job_of(id=420, run=42)], pulls=[])
         github.unlisted, github.refused, github.last = {41, 42}, ["actions/jobs/420/rerun"], "2026-12-20T01:00:05Z"
-        failed = "::error title=Job retry::run 42: CalledProcessError"
-        self.assertEqual(github.sweep("01:00:09", woken_by=(42, 1)), [failed, f"{LEAVES}42/1"])
-        self.assertEqual(github.sweep("01:00:40", woken_by=(41, 1)), [TO_COME.format(1), failed, f"{LEAVES}41/1 42/1"])
+        failed, left = (
+            "::error title=Job retry::run 42: CalledProcessError",
+            f"{LEAVES}42/1/refused/2026-12-20T01:00:09Z",
+        )
+        self.assertEqual(github.sweep("01:00:09", woken_by=(42, 1)), [failed, left])
         self.assertEqual((github.ended, github.ended_as), ({True, False}, "failure"))
+        self.assertEqual(github.sweep("01:00:40", woken_by=(41, 1))[-1], left.replace("42/1", "41/1 42/1"))
         github.refused, github.jobs = [], [job_of(), *github.jobs]
         self.assertEqual(github.sweep("01:17:00")[-1], NONE)
         self.assertEqual((github.started, github.ended), ([*AGAIN, "jobs/420/rerun"], {True}))
@@ -172,7 +175,7 @@ class ASweepThatEndsRed(unittest.TestCase):
         github = Sweeps(run_of(run_attempt=3), jobs=[job_of()], pulls=[])
         github.refused = ["actions/jobs/410/rerun"]
         failed = "::error title=Job retry::run 41: CalledProcessError"
-        self.assertEqual(github.sweep("01:00:09"), [failed, f"{LEAVES}41/3"])
+        self.assertEqual(github.sweep("01:00:09"), [failed, f"{LEAVES}41/3/refused/2026-12-20T01:00:09Z"])
 
 
 class TheThirtyDaysOfGitHub(unittest.TestCase):

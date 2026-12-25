@@ -3,6 +3,7 @@
 pub mod AsEnded
 pub mod Awaited
 pub mod Earlier
+pub mod Refused
 pub mod Sweeps
 pub mod Turns
 
@@ -18,6 +19,8 @@ pub from Rattle.job_retry.specs.Awaited use
 pub from Rattle.job_retry.specs.Earlier use
     earlier, earlier_answer, earlier_cells, earlier_from, earlier_section, look, look_answer,
     look_cells, look_from, look_name, look_section, taken_name
+pub from Rattle.job_retry.specs.Refused use
+    deal_name, refused, refused_answer, refused_cells, refused_from, refused_section
 pub from Rattle.job_retry.specs.Turns use
     is_whole, judge, listed, listed_answer, listed_cells, listed_from, listed_section, or_turn,
     stage_name, turn, turn_answer, turn_cells, turn_name, turn_of, turn_section
@@ -402,4 +405,4 @@ table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
         given_section, entry_section, listed_section, turn_section, request_section, earlier_section,
-        look_section ]
+        look_section, refused_section ]

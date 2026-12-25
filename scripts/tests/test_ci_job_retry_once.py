@@ -9,9 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
-from test_ci_job_retry import SWEEP, job_of, run_of, silent  # noqa: E402
+from test_ci_job_retry import LEAVES, NONE, SWEEP, job_of, run_of, silent, word  # noqa: E402
 from test_ci_job_retry_before import EachSweep  # noqa: E402
-from test_ci_job_retry_left import NO_MORE  # noqa: E402
+from test_ci_job_retry_left import NO_MORE, said  # noqa: E402
 from test_ci_job_retry_listed import AGAIN, STARTED, TO_COME  # noqa: E402
 
 UNTIL_TWO = "run 41: a job got no answer: runs again after 2026-12-20T02:00:00Z"
@@ -159,7 +159,8 @@ class ARunThatStopsNoOther(unittest.TestCase):
         github.unlisted, github.silent = {41}, r"actions/runs/41/jobs.+"
         failed = "::error title=Job retry::run 41: CalledProcessError"
         self.assertEqual(github.sweep("02:00:09")[0], failed)
-        self.assertIn("41/1/after/2026-12-20T02:00:00Z", github.said[-1]["message"])
+        left = "41/1/after/2026-12-20T02:00:00Z/refused/2026-12-20T02:00:09Z; looked at"
+        self.assertTrue(github.said[-1]["message"].startswith(left), github.said[-1])
         github.silent = None
         self.assertEqual((told(github, "02:01:00"), github.ended), ([ANSWERS], {True}))
 
@@ -170,6 +171,59 @@ class ARunThatStopsNoOther(unittest.TestCase):
         self.assertEqual(told(github, "01:00:09"), [failed, started])
         github.change(41, updated_at="2026-12-20T01:00:00Z")
         self.assertEqual((told(github, "01:17:00"), github.ended), ([STARTED], {True}))
+
+
+class ARunThatGitHubRefuses(unittest.TestCase):
+    """It gives no answer about the run that can be read, for a while or for good."""
+
+    ERROR = "::error title=Job retry::"
+    SINCE = "run 41: CalledProcessError, as for each sweep since {}: "
+
+    def test_one_sweep_ends_red_for_it_and_the_next_ones_say_since_when(self):
+        github = EachSweep(run_of(), run_of(id=42), jobs=[job_of(), job_of(id=420, run=42)])
+        github.silent, left = r"actions/runs/41(/jobs.+)?", f"{LEAVES}41/1/refused/2026-12-20T01:00:09Z"
+        started = "run 42: GitHub gave a job no machine: attempt 2 started"
+        self.assertEqual(github.sweep("01:00:09"), [self.ERROR + "run 41: CalledProcessError", started, left])
+        self.assertEqual(github.ended, {True, False})
+        again = self.SINCE.format("2026-12-20T01:00:09Z") + "the next sweep reads it again"
+        for now, day in (("01:17:00", 20), ("02:17:00", 20), ("01:00:08", 31)):
+            self.assertEqual((github.sweep(now, day), github.ended), ([again, left], {True}))
+        github.silent = None
+        self.assertEqual((github.sweep("02:17:00", 31), github.ended), ([STARTED, NONE], {True}))
+        self.assertEqual((github.sweep("02:18:00", 31), github.started), ([NONE], ["jobs/420/rerun", *AGAIN]))
+
+    def test_a_person_is_told_after_the_thirty_days_and_no_sweep_asks_any_more(self):
+        """That is how long GitHub starts a run again. Nobody knows when this one was made."""
+        github = EachSweep(run_of(run_attempt=2, updated_at="2026-11-19T23:00:00Z"), jobs=[job_of()])
+        left = "41/2/after/2026-11-20T00:00:00Z/refused/2026-11-20T01:00:00Z"
+        github.forged[0]["said"], github.silent = [said(word(left, "00:58:00"))], "actions/runs/41"
+        since = self.SINCE.format("2026-11-20T01:00:00Z")
+        self.assertEqual(github.sweep("00:59:59"), [since + "the next sweep reads it again", LEAVES + left])
+        self.assertEqual((github.ended, github.paths.count("actions/runs/41")), ({True}, 1))
+        self.assertEqual(github.sweep("01:00:00"), [f"{self.ERROR}{since}a person looks at it", NONE])
+        self.assertEqual(github.ended, {True, False})
+        for now in ("01:00:30", "02:17:00"):
+            self.assertEqual((github.sweep(now), github.ended), ([NONE], {True}))
+            self.assertNotIn("actions/runs/41", github.paths)
+
+    def test_the_end_of_a_later_attempt_begins_that_time_again(self):
+        github = EachSweep(run_of(), jobs=[job_of()])
+        github.silent = r"actions/runs/41(/jobs.+)?"
+        github.sweep("01:00:09")
+        github.change(41, run_attempt=2, updated_at="2026-12-20T01:20:00Z")
+        for now, woken_by in (("01:20:09", (41, 2)), ("01:30:00", None)):
+            self.assertEqual(github.sweep(now, woken_by=woken_by)[-1], f"{LEAVES}41/2/refused/2026-12-20T01:20:09Z")
+
+    def test_so_does_an_answer(self):
+        """GitHub gives the run, and not its jobs yet."""
+        github = EachSweep(run_of(), jobs=[])
+        for now, silent_for, line in (
+            ("01:00:09", "actions/runs/41/jobs.+", "41/1/refused/2026-12-20T01:00:09Z"),
+            ("01:10:00", None, "41/1"),
+            ("01:20:00", "actions/runs/41", "41/1/refused/2026-12-20T01:20:00Z"),
+        ):
+            github.silent = silent_for
+            self.assertEqual((github.sweep(now)[-1], github.ended), (LEAVES + line, {silent_for is None, True}))
 
 
 if __name__ == "__main__":

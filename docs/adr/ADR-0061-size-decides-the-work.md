@@ -264,9 +264,14 @@ pins to that of `Cargo.lock`.
    such as "a run without its commit", and only the kind of any other: its words can be GitHub's, and a line of a log can
    be a command.
 
-   Two bounds stay. A run that ended more than 35 days after it was created, and whose end woke no sweep, is named to
-   nobody. And a run for which GitHub never gives an answer that this program can read makes each sweep red, until a
-   person deletes it: nobody can tell what became of it.
+   *GitHub can give no answer about a run that this program can read*, for a while or for good. That stops no other run.
+   The sweep names the run and ends red, and its line says since when (section `refused`). Each later one reads the run
+   again and is green. After 30 days, as long as GitHub starts a run again, one more is red: a person looks at the run,
+   and no sweep reads it any more (`what_is_refused_for_good_is_told`). However many sweeps read on from the line of the
+   first one, one of them at most is red for it (`one_more_fails_at_most`).
+
+   One bound stays. A run that ended more than 35 days after it was created, and whose end woke no sweep, is named to
+   nobody. GitHub runs it again no more.
 
    *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
    an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
@@ -305,7 +310,7 @@ pins to that of `Cargo.lock`.
    and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is told of a run that nobody waits for
    (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled (`what_is_called_off_is_told_to_nobody`). One
    thing is not known: nobody has tried whether GitHub starts a job of a run that has another one in the queue for good.
-   If it refuses, each sweep is red and names the run, until GitHub runs it again no more.
+   If it refuses, a person is told as for each other refusal.
 
    A copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
    jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not

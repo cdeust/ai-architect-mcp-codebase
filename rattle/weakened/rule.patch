@@ -18,6 +18,7 @@ Refused: graph_boundary/src/main.rt
 Refused: job_retry/src/awaited.rt
 Refused: job_retry/src/earlier.rt
 Refused: job_retry/src/main.rt
+Refused: job_retry/src/refused.rt
 Refused: language_server/src/main.rt
 Refused: main_evidence/src/main.rt
 Refused: merge_gate/src/main.rt
@@ -182,13 +183,13 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -229,5 +229,2 @@
+@@ -233,5 +233,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -238,6 +235,6 @@
+@@ -242,6 +239,6 @@
      }
 -    if it.of_main && it.some_unanswered {
 +    if it.some_unanswered {
@@ -197,26 +198,34 @@ Refused: verify_verdict/src/main.rt
 -    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
 +    Cause::NoCause
  }
-@@ -267,3 +264,3 @@
+@@ -271,3 +268,3 @@
      }
 -    Some(if it.too_old { Turn::Person } else { Turn::Hold })
 +    Some(Turn::Hold)
  }
-@@ -292,3 +289,3 @@
+@@ -296,3 +293,3 @@
  {
 -    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -314,3 +311,3 @@
+@@ -318,3 +315,3 @@
  {
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -320,3 +317,3 @@
+@@ -324,3 +321,3 @@
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
  }
+--- a/job_retry/src/refused.rt
++++ b/job_retry/src/refused.rt
+@@ -26,5 +26,2 @@
+ {
+-    if it.too_long {
+-        return Deal::GiveUp;
+-    }
+     if it.was_refused { Deal::Again } else { Deal::Fail }
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome

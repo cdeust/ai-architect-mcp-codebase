@@ -1979,3 +1979,8 @@ look	1	1	0	0	later
 look	1	1	0	1	later
 look	1	1	1	0	later
 look	1	1	1	1	later
+refused	was_refused	too_long	answer
+refused	0	0	fail
+refused	0	1	person
+refused	1	0	hold
+refused	1	1	person

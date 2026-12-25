@@ -152,7 +152,8 @@ class TheRunThatWokeTheSweep(unittest.TestCase):
         github = Refuses([run_of(id=42)], [job_of(id=420, run=42)])
         status, lines = played(github, 41, 1)
         self.assertEqual((status, lines[0]), (1, "::error title=Job retry::run 41: CalledProcessError"))
-        self.assertEqual((lines[-1], github.started), (f"{LEAVES}41/1", ["jobs/420/rerun"]))
+        left = f"{LEAVES}41/1/refused/2026-12-20T01:00:09Z"
+        self.assertEqual((lines[-1], github.started), (left, ["jobs/420/rerun"]))
 
     def test_it_is_asked_with_the_fields_of_the_others(self):
         asked = []

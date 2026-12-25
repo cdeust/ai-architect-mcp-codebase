@@ -1,0 +1,43 @@
+-- A run about which GitHub gives no answer keeps no sweep red for good, and is not dropped in silence. The build fails if
+-- an edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.job_retry.specs use refused
+from Rattle.job_retry.specs.Refused use fails, fails_after
+from Rattle.job_retry.types use Again, Fail, GiveUp, refused-Refused as Refused
+from native.Bool use leb
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- The first sweep that has no answer says so.
+pub the_first_refusal_fails : (it : Refused)
+    → it.was_refused ≡ false
+    → it.too_long ≡ false
+    → refused it ≡ Fail
+the_first_refusal_fails it new young = grind_qf
+
+-- A person is told when that lasted as long as GitHub starts a run again, and not before.
+pub what_is_refused_for_good_is_told : (it : Refused) → it.too_long ≡ true → refused it ≡ GiveUp
+what_is_refused_for_good_is_told it long = grind_qf
+
+pub what_is_refused_is_left_until_then : (it : Refused) → it.too_long ≡ false → refused it ≡ GiveUp → ⊥
+what_is_refused_is_left_until_then it young is = grind_qf
+
+none_is_under_one : (many : ℕ) → many ≡ 0 → many ≤ 1
+none_is_under_one many none = grind
+
+after_a_refusal : (long : Bool) (others : ℕ)
+    → others ≤ 1
+    → fails (refused (record { was_refused = true; too_long = long; })) others ≤ 1
+after_a_refusal true _ _ = one_is_one 1 refl where
+  one_is_one : (many : ℕ) → many ≡ 1 → many ≤ 1
+  one_is_one many one = grind
+after_a_refusal false _ few = few
+
+-- However many sweeps follow the first one, one of them at most fails for that run.
+pub one_more_fails_at_most : (days since : ℕ) (sweeps : List ℕ) → fails_after days since sweeps ≤ 1
+one_more_fails_at_most _ _ [] = none_is_under_one 0 refl
+one_more_fails_at_most days since (looked ∷ later) =
+    after_a_refusal (leb (since + days) looked) (fails_after days since later)
+      (one_more_fails_at_most days since later)

@@ -39,10 +39,11 @@ READS_AGAIN = "Next sweep reads again"
 SAYS = "{left}; looked at {looked}; dealt with {dealt}"
 NOTHING = "none"
 # Each run is there with its number and its attempt that ended: one that is left with the end of its wait, if it has
-# one, over or not, and one that was dealt with by the time at which it ended.
+# one, over or not, and with the time of the first sweep that had no answer about it, if those since had none either;
+# and one that was dealt with by the time at which it ended.
 TIME = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
 WORD = re.compile(SAYS.format(left="(.+)", looked=f"({TIME})", dealt="(.+)"))
-LEFT = re.compile(rf"(\d+)/(\d+)(?:/after/({TIME}))?")
+LEFT = re.compile(rf"(\d+)/(\d+)(?:/after/({TIME}))?(?:/refused/({TIME}))?")
 DEALT = re.compile(rf"(\d+)/(\d+)/({TIME})")
 # The runner cuts a longer message of a workflow command.
 # source: https://github.com/actions/runner/blob/main/src/Runner.Worker/ExecutionContext.cs, `_maxIssueMessageLength`,
@@ -66,10 +67,12 @@ FIELDS += ", head_repository: .head_repository.full_name"
 
 
 class Left(NamedTuple):
-    """A run that is left to the next sweep: its attempt that ended, and when its wait ends or ended, if it has one."""
+    """A run that is left to the next sweep: its attempt that ended; when its wait ends or ended, if it has one; and
+    since when GitHub gives no answer about it that can be read, if it gives none."""
 
     attempt: int
     after: datetime | None = None
+    refused: datetime | None = None
 
 
 class End(NamedTuple):
@@ -87,11 +90,14 @@ class Word(NamedTuple):
     dealt: dict[int, End]
 
 
+def said_of(number: int, one: Left) -> str:
+    """How the line names a run that is left."""
+    times = (("after", one.after), ("refused", one.refused))
+    return f"{number}/{one.attempt}" + "".join(f"/{name}/{written(time)}" for name, time in times if time)
+
+
 def said_by(word: Word) -> str:
-    left = " ".join(
-        f"{number}/{one.attempt}" + (f"/after/{written(one.after)}" if one.after else "")
-        for number, one in word.left.items()
-    )
+    left = " ".join(said_of(number, one) for number, one in word.left.items())
     dealt = " ".join(f"{number}/{one.attempt}/{written(one.ended)}" for number, one in word.dealt.items())
     return SAYS.format(left=left or NOTHING, looked=written(word.looked), dealt=dealt or NOTHING)
 
@@ -121,7 +127,9 @@ def read_word(told: list[str]) -> Word | None:
     if whole is None:
         return None
     try:
-        left = {int(one[1]): Left(int(one[2]), moment(one[3]) if one[3] else None) for one in named_in(whole[1], LEFT)}
+        left = {}
+        for one in named_in(whole[1], LEFT):
+            left[int(one[1])] = Left(int(one[2]), *(time and moment(time) for time in one.groups()[2:]))
         dealt = {int(one[1]): End(int(one[2]), moment(one[3])) for one in named_in(whole[3], DEALT)}
         return Word(moment(whole[2]), left, dealt)
     except ValueError:  # no list of runs, or a day that no calendar has

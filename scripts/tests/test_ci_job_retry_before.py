@@ -24,9 +24,11 @@ RUNNING, WAITING = "in_progress", ("requested", "waiting", "queued", "pending")
 REFUSED = "sweep {}: CalledProcessError, so the one before it is read"
 # What is no line of a sweep, with this title: a part of one, or a list with something else in it.
 WHOLE = "4/1; looked at 2026-12-20T01:00:09Z; dealt with 5/1/2026-12-20T01:00:00Z"
+TIME = "2026-12-20T01:00:00Z"
 NO_LINES = (
     *("", "none", "41/1", WHOLE[:-1], WHOLE[:30], WHOLE + "Z", " " + WHOLE, WHOLE + "\n"),
     *(WHOLE.replace("4/1", left) for left in ("4", "", "4/1x", "4/1 none", "4/1  5/1", "4/1/after/", "4/1/after/none")),
+    *(WHOLE.replace("4/1", left) for left in ("4/1/refused/", f"4/1/refused/{TIME}/after/{TIME}", f"4/1/{TIME}")),
     *(WHOLE.replace("5/1/2", left) for left in ("5/1", "5/2", "none 5/1/2", "5/1/2026-12-20T01:00:00Z,5/1/2")),
     *(WHOLE.replace("12-20T01:00:09", time) for time in ("12-32T01:00:09", "12-20 01:00:09", "12-20T25:00:09")),
     WHOLE.replace("4/1", "4/1/after/2026-02-30T01:00:00Z"),
@@ -84,12 +86,16 @@ def holding():
 
 class ALine(unittest.TestCase):
     def test_it_says_all_that_it_was_given(self):
-        left = {5: PAST.Left(2), 41: PAST.Left(1, at("02:00:00"))}
+        left = {5: PAST.Left(2), 41: PAST.Left(1, at("02:00:00")), 6: PAST.Left(3, at("02:00:00"), at("02:00:09"))}
         dealt = {7: PAST.End(3, at("00:30:00")), 6: PAST.End(1, at("00:20:00"))}
         for one in (PAST.Word(at("01:00:09"), left, dealt), PAST.Word(at("01:00:09"), {}, {})):
             self.assertEqual(PAST.read_word([PAST.said_by(one)]), one)
         told = PAST.said_by(PAST.Word(at("01:00:09"), left, dealt))
-        parts = "5/2 41/1/after/2026-12-20T02:00:00Z", "7/3/2026-12-20T00:30:00Z 6/1/2026-12-20T00:20:00Z"
+        waits = "/after/2026-12-20T02:00:00Z"
+        parts = (
+            f"5/2 41/1{waits} 6/3{waits}/refused/2026-12-20T02:00:09Z",
+            "7/3/2026-12-20T00:30:00Z 6/1/2026-12-20T00:20:00Z",
+        )
         self.assertEqual(told, word(parts[0], "01:00:09", parts[1]))
 
     def test_no_part_of_one_is_taken_for_it(self):
