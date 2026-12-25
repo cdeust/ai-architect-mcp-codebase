@@ -20,7 +20,7 @@ import ci_platforms  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_pipeline_run import validate_jobs  # noqa: E402
 from ci_steps import Held  # noqa: E402
-from proved_commits import CODE, FILES, PAGE, Commits, changed, git  # noqa: E402
+from proved_commits import CODE, FILES, PAGE, Commits, StillMain, changed, git  # noqa: E402
 
 WORKFLOWS = ROOT / ".github/workflows"
 REPO = "owner/any-repository"
@@ -138,7 +138,7 @@ def jobs(environment, install, conclusion="success"):
 class ResolverTests(unittest.TestCase):
     def setUp(self):
         self.ns = vars(ci_resolver)
-        self.pr = {"number": 7, "merged": False}
+        self.pr = {"number": 7, "merged": False, "head": {"ref": "feat/x", "sha": "a" * 40}, "base": {"ref": "main"}}
 
     def only_docs(self, document, *files):
         return self.ns["_documentation_only"](files, REPO, FakeApi(document))
@@ -205,7 +205,8 @@ class ResolverTests(unittest.TestCase):
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
-            _let_in=lambda pr, *_: pr,
+            Git=StillMain,
+            _let_in=StillMain.let_in,
             _no_open_thread=lambda *_: None,
             _open_for_merge=lambda _: None,
             _merge=lambda *_: merged.append(True) or (False, "b" * 40),

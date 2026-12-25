@@ -342,8 +342,10 @@ pins to that of `Cargo.lock`.
      too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
      check has not ended. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
      when git writes that no service answered it, by the same words as a step, and when the server sent nothing for a
-     minute, the limit that `scripts/ci_git.py` sets. The word counts on `main` alone. A job of a pull request is what
-     its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left before it goes on. A
+     minute, the limit that `scripts/ci_git.py` sets. So does a merge for which `main`, the Pipeline and the pull request
+     stayed the same in none of the judgements of a run (ADR-0065, point 18). The word counts on `main` alone. A job of a
+     pull request is what its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left
+     before it goes on. A
      session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of this one from
      before the session, in the runner.
 

@@ -224,16 +224,21 @@ Refused: verify_verdict/src/main.rt
          return Origin::Elsewhere;
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -168,3 +168,3 @@ pub fn together(it: Together) -> Step
+@@ -180,3 +180,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;
      }
-@@ -172,3 +172,3 @@ pub fn together(it: Together) -> Step
+@@ -184,3 +184,3 @@ pub fn together(it: Together) -> Step
      if !it.keeps_judges && !it.updates_alone {
 -        return Step::OfTheOwner;
 +        return Step::Pass;
      }
+@@ -212,3 +212,3 @@ pub fn last_look(it: Look) -> Comes
+ {
+-    if it.read_twice && it.same_main && it.same_pull {
++    if it.read_twice && it.same_pull {
+         return Comes::Merge;
 --- a/new_cycle/src/main.rt
 +++ b/new_cycle/src/main.rt
 @@ -65,3 +65,3 @@ pub fn edge(it: Ends) -> Direction

@@ -200,8 +200,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     silent for a minute is another matter: no new head would change it, so the run ends red, as it
     does when a call of the API fails, and is started again. Each of the two is enough, so a merge goes
     on however far `main` has moved. The question comes first, before anything is asked about the
-    review, and again just before the merge, when `main` can have moved: the merge is
-    then made anew. The rule is the section `together` of `rattle/merge_gate` (ADR-0064). A merge
+    review. Where `main` is comes back as one of the last two questions before the merge: when it is not
+    at the commit that this merge was made with, the merge is made anew and everything is judged again with
+    it (ADR-0065, point 18). The rule is the section `together` of `rattle/merge_gate` (ADR-0064). A merge
     that waits ends green, and its notice names the files and says what starts it again: `main`
     merged into the branch, whose new run judges the two together, and the review of that new
     head. When the pull request has spent its three reviews the notice says that too, and where the
@@ -446,6 +447,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
 | What a merge gives `main` was judged | Proved, from what git says of three trees | `merge_gate`: `merged_is_mains_or_judged`, `mains_is_enough`, `judged_is_enough`, `neither_is_stale`, `stale_is_neither`, `unread_waits`, `conflict_waits` |
 | What merges was tested with a commit of `main` | Proved, from what git says of the history | `merge_gate`: `merged_was_tested_with_main`, `other_base_waits`, `other_base_is_not_mains` |
 | What merges was judged by the files of `main`, and changes none of them | Proved, from what git says of the trees | `merge_gate`: `merged_was_judged_by_mains_files`, `change_of_a_judge_is_the_owners`, `the_owners_changes_a_judge`, `other_judges_wait` |
+| What merges goes into the `main` that it was judged with, and a run ends however often `main` moves | Proved, from what git and GitHub said last | `merge_gate`: `merged_as_it_was_judged`, `moved_main_is_judged_again`, `what_is_the_same_merges`, `every_run_ends` |
 | What is merged or tagged has every job that it needs, and the proof of its very commit | Proved, any number of jobs | `tested_run`: `admitted_has_every_job`, `admitted_was_proved`, `unnamed_proof_admits_nothing` |
 | What is proved is admitted by all seven facts | Proved | `proof_record`: `exported_has_all`, `all_is_exported`, `one_fault_withholds` |
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |

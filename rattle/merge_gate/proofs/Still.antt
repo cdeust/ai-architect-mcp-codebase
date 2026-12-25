@@ -1,0 +1,36 @@
+-- That what was judged still held when it was looked at last. The build fails if an edit of `specs` breaks one.
+
+from Rattle.merge_gate.specs use Candidate, last_look, merges
+from Rattle.merge_gate.types use JudgeAgain, Look, Merge
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+all_the_same : (it : Look)
+    → last_look it ≡ Merge
+    → (it.read_twice ≡ true) × (it.same_main ≡ true) × (it.same_pull ≡ true)
+all_the_same it is = grind_qf
+
+still : (it : Candidate) → merges it ≡ true → last_look it.look ≡ Merge
+still it is = grind_qf
+
+-- What merges goes into the main that it was judged with, on the Pipeline that two judgements read, and the pull request
+-- still says what they had of it. This holds for an update that needs no review as for any other.
+pub merged_as_it_was_judged : (it : Candidate)
+    → merges it ≡ true
+    → (it.look.read_twice ≡ true) × (it.look.same_main ≡ true) × (it.look.same_pull ≡ true)
+merged_as_it_was_judged it is = all_the_same it.look (still it is)
+
+-- A main that moved has everything judged again,
+pub moved_main_is_judged_again : (it : Look)
+    → it.one_more ≡ true
+    → it.same_main ≡ false
+    → last_look it ≡ JudgeAgain
+moved_main_is_judged_again it more moved = grind_qf
+
+-- and what is the same is not judged for a third time, nor kept from its merge by the count of the judgements.
+pub what_is_the_same_merges : (it : Look)
+    → it.read_twice ≡ true
+    → it.same_main ≡ true
+    → it.same_pull ≡ true
+    → last_look it ≡ Merge
+what_is_the_same_merges it twice main pull = grind_qf

@@ -5,16 +5,20 @@ last of all the threads and the pull request itself (ADR-0065, point 18).
 The tests run the resolver from the event to the PUT, on commits of git, with a GitHub whose answers change while it is
 read."""
 
+import contextlib
+import io
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proved_commits import CODE, Commits, FILES, PAGE, called, git
+from proved_commits import CODE, Commits, FILES, PAGE, READER, RULE, called, changed, git
+from test_ci_held_merge_is_not_a_failure import run_main
 from test_ci_proved_together import BRANCH, FIRST, MERGED, PIPELINE, REPO, REVIEW, FakeGitHub, brought, pipeline, review
 from test_ci_review_threads import thread
 import ci_resolver
-from ci_github import PostMergeError
+from ci_github import SILENCE, PostMergeError, Unanswered
 from ci_steps import Held
 
 ACTIONS, PULL = f"/repos/{REPO}/actions", f"/repos/{REPO}/pulls/7"
@@ -213,10 +217,7 @@ def places(asked, path):
     return [place for place, one in enumerate(asked) if one == path]
 
 
-class LastLookTests(unittest.TestCase):
-    """The reviews are read by several requests, and what was read before them can change meanwhile. GitHub holds no
-    merge to a title, a label, the base or a thread, nor to a Pipeline of which it has no job yet: they come last."""
-
+class AtAMoment(unittest.TestCase):
     def setUp(self):
         self.commits = Commits(brings=brought(CODE))
 
@@ -245,6 +246,11 @@ class LastLookTests(unittest.TestCase):
         self.assertEqual(len(api.puts), 0 if said or change is is_merged else 1)
         merge = f"{PULL}/merge"
         return said, found, api.asked[: api.asked.index(merge)] if merge in api.asked else api.asked
+
+
+class LastLookTests(AtAMoment):
+    """The reviews are read by several requests, and what was read before them can change meanwhile. GitHub holds no
+    merge to a title, a label, the base or a thread, nor to a Pipeline of which it has no job yet: they come last."""
 
     def test_the_last_pipeline_then_the_threads_then_the_pull_request_are_asked_last(self):
         said, _, asked = self.resolved()
@@ -303,11 +309,103 @@ class LastLookTests(unittest.TestCase):
         self.assertEqual(len(places(now, f"{ACTIONS}/artifacts?name=claude-review-of-7")), 4)
         self.assertEqual(now[-3:], [f"{ACTIONS}/runs/{PIPELINE + 90}", "/graphql", PULL])
 
+    def test_a_pipeline_counts_when_it_is_that_of_both_judgements_and_is_still_the_last(self):
+        """A person can delete the run that was the last one for a while."""
+        one, other = (PIPELINE, 1), (PIPELINE + 90, 1)
+        for judged, last in (((one, one), other), ((one, other), other), ((one, other), one), ((one,), one)):
+            made = [ci_resolver.Judgement(its, MERGED, {}) for its in judged]
+            now = {"id": last[0], "run_attempt": last[1]}, True
+            with self.subTest(judged=judged, last=last), patch.object(ci_resolver, "pipeline_of", return_value=now):
+                self.assertIsNone(ci_resolver._last_look(made, None, REPO, None))
+
     def test_one_that_a_person_merged_before_the_last_look_is_not_merged_again(self):
         """Nothing that it says holds it any more, and its commit is there to be tested."""
         _, _, asked = self.resolved()
         said, found, _ = self.resolved(is_merged, len(asked) - 1)
         self.assertEqual((said, found["tested_sha"], found["run_tests"]), (None, MERGED, "true"))
+
+
+class MainMovesTests(AtAMoment):
+    """GitHub holds a merge to the head alone, and the pull request that it gives does not say where main is. A person
+    can merge another one while this one is judged."""
+
+    REVIEWS = f"{ACTIONS}/artifacts?name=claude-review-of-7"
+
+    def moments(self):
+        """Each moment from the second reading of the pull request to its last one, by the answers given until then."""
+        _, _, asked = self.resolved()
+        return range(places(asked, PULL)[1] + 1, len(asked))
+
+    def test_a_change_of_what_judges_that_main_takes_at_any_of_them_holds_the_merge(self):
+        """Each of the two was judged with the other as it was: the head, its Pipeline and its reviews stay the same."""
+        for after in self.moments():
+            with self.subTest(after=after):
+                self.commits = Commits(brings=brought(RULE))
+                said, _, _ = self.resolved(lambda api: api.commits.commit("main", changed(READER)), after)
+                self.assertIn("neither those of main nor those that its run judged", said or "it was merged")
+
+    def test_any_other_change_has_everything_judged_again_with_the_main_of_then(self):
+        after = self.moments()[-1]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            said, found, asked = self.resolved(lambda api: api.commits.commit("main", changed(PAGE)), after)
+        self.assertEqual((said, found["tested_sha"]), (None, MERGED))
+        self.assertEqual(len(places(asked, self.REVIEWS)), 3)
+        self.assertEqual(asked[-2:], ["/graphql", PULL])
+        trees = [line for line in out.getvalue().splitlines() if line.startswith("post-merge: the merge is the tree ")]
+        now = git(self.commits.bare, "merge-tree", "--write-tree", "main", self.commits.head)
+        self.assertEqual((len(trees), trees[0] == trees[1], now in trees[1], now in trees[2]), (3, True, False, True))
+
+    def test_the_commit_that_the_pull_request_gives_for_its_base_is_not_where_main_is(self):
+        self.commits = Commits(brings=brought(CODE), before=[changed(PAGE)], since=[changed(READER)])
+        self.assertNotEqual(self.commits.left, git(self.commits.bare, "rev-parse", "main"))
+        said, _, asked = self.resolved()
+        self.assertEqual((said, len(places(asked, self.REVIEWS))), (None, 2))
+
+    def test_what_a_judgement_took_from_the_pull_request_is_that_of_its_last_answer(self):
+        def is_turned_away_and_back(api):
+            api.pull = {**api.pull, "base": {**api.pull["base"], "sha": ANOTHER}}
+
+        def has_another_branch(api):
+            api.pull = {**api.pull, "head": {**api.pull["head"], "ref": "another-name"}}
+
+        after = self.moments()[-1]
+        said, _, asked = self.resolved(is_turned_away_and_back, after)
+        self.assertEqual((said, len(places(asked, self.REVIEWS))), (None, 3))
+        # The runs that let it in are those of the branch that it had.
+        said, _, _ = self.resolved(has_another_branch, after)
+        self.assertEqual(said, "merge held: no Pipeline of this pull request ran on this head")
+
+    def moving(self, times):
+        """What the resolver comes to when main moves so many times, once each time that the threads are asked for."""
+        self.commits, moved = Commits(brings=brought(CODE)), []
+        api = ItsReviews(self.commits, lambda api: None)
+        request = api.request
+
+        def moves(method, path, body=None):
+            if path == "/graphql" and len(moved) < times:
+                moved.append(self.commits.commit("main", changed(PAGE, by=f"commit {len(moved)}")))
+            return request(method, path, body)
+
+        api.request = moves
+        with self.commits.served():
+            try:
+                came = ci_resolver.resolve(woken_by(self.commits), REPO, api, FIRST)["tested_sha"]
+            except PostMergeError as error:
+                came = error
+        self.assertEqual((len(moved), len(places(api.asked, self.REVIEWS))), (times, ci_resolver.JUDGEMENTS))
+        return came, api.puts
+
+    def test_a_run_ends_while_main_still_moves_and_is_started_again_later(self):
+        """The threads are asked for once in each judgement, and once more after each but the first."""
+        asked = 2 * ci_resolver.JUDGEMENTS - 1
+        came, puts = self.moving(asked)
+        self.assertEqual((type(came), puts), (Unanswered, []))
+        self.assertIn("in none of 5 judgements", str(came))
+        code, out, _, outputs = run_main(came)
+        self.assertEqual((code, out.splitlines(), outputs), (1, [SILENCE], ""))
+        # It moved a last time before the last judgement began.
+        came, puts = self.moving(asked - 2)
+        self.assertEqual((came, len(puts)), (MERGED, 1))
 
 
 def is_merged(api):

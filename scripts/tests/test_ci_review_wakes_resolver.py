@@ -14,12 +14,13 @@ from urllib.parse import parse_qs, urlsplit
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_earlier_attempts  # noqa: E402
 import ci_pipeline_run  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_github import PostMergeError, Refused, Unanswered, is_silent  # noqa: E402
 from ci_steps import Held  # noqa: E402
+from proved_commits import StillMain  # noqa: E402
 
 WORKFLOWS = ROOT / ".github/workflows"
 REPO = "cdeust/ai-architect-mcp-codebase"
@@ -142,6 +143,8 @@ class Github:
     lost if it did not, when nothing else is said. `fails` is what a request ends with. The commit of a merge is made a
     second before the pull request says that it was merged."""
 
+    token = "the token of the resolver"
+
     def __init__(self, runs, pulls=None, filters=True):
         self.runs, self.pulls, self.filters = list(runs), [pull()] if pulls is None else list(pulls), filters
         self.asked, self.merges, self.spans, self.fails, self.pushes, self.notes = [], [], [], {}, [], {}
@@ -246,9 +249,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
 
         runs = {}
 
-        def let_in(pr, its, *_):
-            runs[pr["number"]] = its.run["id"]
-            return pr
+        def let_in(pr, merge, *_):
+            runs[pr["number"]] = merge.run["id"]
+            StillMain.let_in(pr, merge)
 
         def merge(pr, *_):
             if ("PUT", pr["number"]) in api.fails:
@@ -258,6 +261,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
 
         reads = mock.patch.multiple(
             ci_resolver,
+            Git=StillMain,
             _let_in=let_in,
             _merge=merging or merge,
             _confirm_pr_merge=lambda *_: None,
@@ -1020,7 +1024,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         """What resolve() has tested, with its reads of GitHub replaced. `by` is who merged the pull request, and
         `listed` says whether it was before the run listed it."""
         merger = {"login": by} if merged else None
-        pr = {"number": 7, "merged": merged, "merge_commit_sha": "c" * 40, "merged_by": merger}
+        pr = {**pull(), "merged": merged, "merge_commit_sha": "c" * 40, "merged_by": merger}
         row = {"number": 7, "merged_at": "2026-12-24T10:00:05Z" if merged and listed else None, "head": head_of()}
         reads = mock.patch.multiple(
             ci_resolver,
@@ -1028,7 +1032,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
             _pull_requests=lambda *_: [row],
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (pipeline(), True),
-            _let_in=lambda pr, *_: pr,
+            Git=StillMain,
+            _let_in=StillMain.let_in,
             _no_open_thread=lambda *_: None,
             _open_for_merge=lambda _: None,
             _merge=lambda *_: (False, "c" * 40),

@@ -23,8 +23,10 @@ Refused: job_retry/proofs/Turns.antt
 Refused: job_retry/proofs/Waiting.antt
 Refused: language_server/proofs/Properties.antt
 Refused: main_evidence/proofs/Properties.antt
+Refused: merge_gate/proofs/Ends.antt
 Refused: merge_gate/proofs/Judged.antt
 Refused: merge_gate/proofs/Properties.antt
+Refused: merge_gate/proofs/Still.antt
 Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
 Refused: new_cycle/proofs/Mutual.antt
@@ -455,35 +457,52 @@ Refused: verify_verdict/proofs/Properties.antt
 -  tested = cond it.keeps_judges judged (cond it.updates_alone judged OfTheOwner)
 +  tested = cond it.keeps_judges judged (cond it.updates_alone judged Pass)
  
+@@ -48,5 +48,5 @@ abbrev pub last_look : Look → Comes
+ last_look it =
+-    cond it.read_twice (cond it.same_main (cond it.same_pull Merge again) again) again where
++    cond it.read_twice (cond it.same_pull Merge again) again where
+   again : Comes
+-  again = cond it.one_more JudgeAgain Stop
++  again = cond it.one_more JudgeAgain JudgeAgain
+ 
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -77,3 +77,3 @@ pub fn readiness(it: Readiness) -> Step
+@@ -89,3 +89,3 @@ pub fn readiness(it: Readiness) -> Step
      }
 -    if it.label_holds { Step::LabelHolds } else { Step::Pass }
 +    if it.label_holds { Step::Pass } else { Step::Pass }
  }
-@@ -109,3 +109,3 @@ pub fn thread(it: Thread) -> Weight
+@@ -121,3 +121,3 @@ pub fn thread(it: Thread) -> Weight
  {
 -    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
 +    if !it.resolved && (it.by_owner || it.by_member) {
          Weight::Counts
-@@ -168,3 +168,3 @@ pub fn together(it: Together) -> Step
+@@ -180,3 +180,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;
      }
-@@ -172,3 +172,3 @@ pub fn together(it: Together) -> Step
+@@ -184,3 +184,3 @@ pub fn together(it: Together) -> Step
      if !it.keeps_judges && !it.updates_alone {
 -        return Step::OfTheOwner;
 +        return Step::Pass;
      }
-@@ -176,5 +176,5 @@ pub fn together(it: Together) -> Step
+@@ -188,5 +188,5 @@ pub fn together(it: Together) -> Step
      if !it.by_mains_judges && !it.by_updated_judges {
 -        return Step::OtherJudges;
 +        return Step::Pass;
      }
 -    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 +    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
+ }
+@@ -212,6 +212,6 @@ pub fn last_look(it: Look) -> Comes
+ {
+-    if it.read_twice && it.same_main && it.same_pull {
++    if it.read_twice && it.same_pull {
+         return Comes::Merge;
+     }
+-    if it.one_more { Comes::JudgeAgain } else { Comes::Stop }
++    if it.one_more { Comes::JudgeAgain } else { Comes::JudgeAgain }
  }
 --- a/new_cycle/specs/Lib.antt
 +++ b/new_cycle/specs/Lib.antt

@@ -188,6 +188,8 @@ class LowRiskTierTests(unittest.TestCase):
         self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{CODE: FILES[CODE]}])
         # Main takes it back while GitHub answers the rest.
         self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{}, {CODE: FILES[CODE]}])
+        # And while it is looked at for the last time, after both judgements.
+        self.is_reviewed(brings={**LOCK, **code}, before=[code], since=[{}, {}, {}, {CODE: FILES[CODE]}])
 
     def test_a_hold_label_still_holds_a_low_risk_pr(self):
         with self.assertRaisesRegex(resolver()["Held"], "a label of this pull request says so"):

@@ -155,7 +155,7 @@
         },
         {
           "claim": "Stops if one of them fails.",
-          "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judge", "quotes": ["tested_run"] },
+          "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judgement", "quotes": ["tested_run"] },
           "test": { "path": "scripts/tests/test_ci_review_required.py", "symbol": "def test_a_red_test_job_still_blocks_with_a_green_review" }
         },
         {
@@ -364,7 +364,7 @@
           "claim": "Stops if a test or the review is missing for this very commit.",
           "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" },
           "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_no_review_of_this_head_holds_the_merge" },
-          "also": [{ "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judge", "quotes": ["tested_run"] }, "test": { "path": "scripts/tests/test_ci_review_wakes_resolver.py", "symbol": "def test_no_successful_pipeline_holds_the_merge" } }]
+          "also": [{ "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judgement", "quotes": ["tested_run"] }, "test": { "path": "scripts/tests/test_ci_review_wakes_resolver.py", "symbol": "def test_no_successful_pipeline_holds_the_merge" } }]
         },
         {
           "claim": "Merges when the tests passed, the last review approves and no discussion opened by a member of the project is open.",
@@ -372,7 +372,7 @@
           "test": { "path": "scripts/tests/test_ci_review_threads.py", "symbol": "def test_an_open_thread_of_a_person_with_a_role_holds_the_merge" },
           "also": [
             { "code": { "path": "scripts/ci_review_gate.py", "symbol": "def review_approves" }, "test": { "path": "scripts/tests/test_ci_review_dictates_merge.py", "symbol": "def test_the_last_review_decides_and_no_older_one_stands_in_for_it" } },
-            { "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judge", "quotes": ["tested_run"] }, "test": { "path": "scripts/tests/test_ci_review_required.py", "symbol": "def test_a_red_test_job_still_blocks_with_a_green_review" } }
+            { "code": { "path": "scripts/ci_resolver.py", "symbol": "def _judgement", "quotes": ["tested_run"] }, "test": { "path": "scripts/tests/test_ci_review_required.py", "symbol": "def test_a_red_test_job_still_blocks_with_a_green_review" } }
           ]
         },
         {

@@ -54,11 +54,12 @@ by the script that the table names, and a test fails when one is asked by none.
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
 | `identity` | from_here, to_here, to_main, same_head | `pass`, `refuse_other_repository`, `refuse_other_branch`, `hold_head_advanced` | `ci_resolver.py` | the pull request |
 | `admission` | some_job_not_green, names_tested, names_proved, same_commit | `pass`, `refuse_not_green`, `refuse_nothing_tested`, `refuse_nothing_proved`, `refuse_other_commit` | `ci_admission.py`, in the job `merge` and in the two jobs `admission`, before a tag | what became of the jobs before it, and the two commits that they name |
-| `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `hold_not_open`, `hold_title`, `hold_label` | `ci_resolver.py` | the words that hold a merge |
+| `merge_gate` `readiness` | is_open, ready, title_holds, label_holds | `pass`, `hold_not_open`, `hold_title`, `hold_label` | `ci_merge_policy.py` | the words that hold a merge |
 | `needs` | low_risk | `nothing`, `review` | `ci_resolver.py` | — |
 | `thread` | resolved, by_owner, by_member, by_collaborator | `counts`, `passed_over` | `ci_merge_policy.py` | the threads of the review |
 | `settlement` | some_open_thread | `pass`, `hold_open_thread` | `ci_merge_policy.py` | — |
 | `together` | read, merges, of_main, keeps_judges, updates_alone, by_mains_judges, by_updated_judges, is_mains, is_judged | `pass`, `hold_unread`, `hold_conflict`, `hold_other_base`, `hold_owner`, `hold_other_judges`, `hold_stale` | `ci_merge_result.py` | the merge that git makes with `main` as it is then, the commit that GitHub keeps with the run, what `ci_judges.py` names of the files that differ, what `action_update` says of the lines that differ there, and what `rattle/surface.json` lists of the three trees |
+| `last_look` | one_more, read_twice, same_main, same_pull | `merge`, `judge_again`, `stop` | `ci_resolver.py` | the last Pipeline, where `main` is by git, and the pull request, each asked again after the judgement |
 | `review_request` `author` | trusted, its_app, dependabot | `admitted`, `stranger` | `ci_review_runs.py` | the author of a pull request, as GitHub names it |
 | `candidate` | is_open, this_head, from_here, into_default, into_here, admitted | `candidate`, `passed over` | `ci_review_runs.py` | the pull requests that GitHub lists for a branch |
 | `found` | some, several, ready | `one`, `none` | `ci_review_runs.py` | — |

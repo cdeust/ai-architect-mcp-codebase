@@ -1,5 +1,5 @@
-"""What lets a pull request merge without a review: a low-risk dependency update; what it touches; and whether each
-finding of a person is settled.
+"""What lets a pull request merge without a review: a low-risk dependency update; what it touches; whether each finding
+of a person is settled; and whether the state of the pull request, or a person's word on it, holds the merge.
 
 The other way is the review of its head (ci_review_gate.py). The resolver (ci_resolver.py) asks these questions with its
 own client, from the files of the default branch.
@@ -19,6 +19,32 @@ from ci_steps import step
 
 # What a table answers of a row that is evidence.
 COUNTS = "counts"
+
+
+def _identity(pr, repository, head):
+    """The facts of the pull request that a tested commit is to be the head of."""
+    base = pr.get("base", {})
+    return {
+        "from_here": pr.get("head", {}).get("repo", {}).get("full_name") == repository,
+        "to_here": base.get("repo", {}).get("full_name") == repository,
+        "to_main": base.get("ref") == "main",
+        "same_head": pr.get("head", {}).get("sha") == head,
+    }
+
+
+def _readiness(pr):
+    """Whether the state of the pull request, or a person's word on it, holds the merge."""
+    labels = {label.get("name", "").lower() for label in pr.get("labels", [])}
+    return {
+        "is_open": pr.get("state") == "open",
+        "ready": pr.get("draft") is False,
+        "title_holds": "do not merge" in pr.get("title", "").lower(),
+        "label_holds": not labels.isdisjoint(("hold", "do-not-merge")),
+    }
+
+
+def _open_for_merge(pr):
+    step("merge_gate", "readiness", **_readiness(pr))
 
 
 # source: https://docs.github.com/en/graphql/reference/objects#pullrequestreviewthread;

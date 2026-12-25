@@ -51,16 +51,17 @@ class MergeResult:
     def __init__(self, run, repository, clone):
         self.run, self.repository = run, repository
         self.git, self.judged = cache(clone), cache(self._judged)
-        self.tree = None
 
     def make(self):
-        """The tree of the merge with main as main is when this is asked, None when the two conflict."""
-        self.tree = self.git().merged(self.run["head_sha"])
-        return self.tree
+        """The commit of main that the merge is made with, which is where main is when this is asked, and the tree of
+        the merge, None when the two conflict."""
+        self.main = self.git().fetch(self.run["head_sha"])
+        self.tree = self.git().merged(self.main, self.run["head_sha"])
+        return self.main, self.tree
 
     def gives_main(self):
         """The path of each file that the merge made last changes in main."""
-        return self.git().changed(self.git().TIP, self.tree)
+        return self.git().changed(self.main, self.tree)
 
     def was_tested(self):
         """The path of each file that the run tested a change of: what the merge that it judged changes in its base."""
@@ -128,11 +129,11 @@ def _judges(merge, api, sides):
 def _facts(merge, api):
     """The facts of the decision, each read when it is asked; what a merge that waits is about; and what is said of one
     that goes on."""
-    tree = merge.make()
+    main, tree = merge.make()
     if tree is None:
         return {**NOTHING, "read": True}, {}, tuple
     git, surface = merge.git(), cache(merge.surface)
-    given, given_updates = _judges(merge, api, lambda: (git.TIP, tree))
+    given, given_updates = _judges(merge, api, lambda: (main, tree))
     # The run took them from the commit that it judged. That commit has its base's when it changes none.
     had, had_updates = _judges(merge, api, lambda: tuple(reversed(merge.judged())))
     require(surface(tree), f"the merge has no {LIST}")
@@ -151,12 +152,12 @@ def _facts(merge, api):
         "read": True,
         "merges": True,
         # The unit, end-to-end and install jobs have no digest to compare. They ran with this base.
-        "of_main": lambda: git.main_was_at(merge.judged()[1]),
+        "of_main": lambda: git.was_at(main, merge.judged()[1]),
         "keeps_judges": lambda: not given(),
         "updates_alone": lambda: given_updates().alone,
         "by_mains_judges": lambda: not had(),
         "by_updated_judges": lambda: had_updates().alone,
-        "is_mains": lambda: surface(tree) == surface(git.TIP),
+        "is_mains": lambda: surface(tree) == surface(main),
         "is_judged": lambda: surface(tree) == surface(merge.judged()[0]),
     }
     abouts = {
@@ -172,8 +173,8 @@ def is_proved(merge, api):
     """Go on when the run tested the head with a commit of main, by main's own judges, and what the merge gives main
     was judged (ADR-0062). The update of an action that these judges run makes no other judge of them (ADR-0063): `api`
     asks GitHub for the commit of its version. Every merge asks this, one that needs no review as well. Each time it is
-    asked the merge is made anew, with main as it is then: GitHub pins the head of a merge, and not the main that it
-    goes into."""
+    asked the merge is made anew, with main as it is then. GitHub pins the head of a merge, and not the main that it
+    goes into: the resolver compares `merge.main` with main before it asks for the merge."""
     about = ""
     try:
         facts, abouts, judged_by = _facts(merge, api)

@@ -34,8 +34,9 @@ class Refused(PostMergeError):
 
 
 class Unanswered(PostMergeError):
-    """GitHub, or git, did not answer, or GitHub refused for now, with this status. It says nothing of the pull request,
-    so the run ends in red. The program that ends so writes SILENCE, and job-retry.yml runs its job again."""
+    """GitHub, or git, did not answer, or GitHub refused for now, with this status, or what they answered never stayed
+    the same for long enough. It says nothing of the pull request, so the run ends in red. The program that ends so
+    writes SILENCE, and job-retry.yml runs its job again."""
 
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)

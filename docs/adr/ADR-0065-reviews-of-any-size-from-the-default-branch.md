@@ -208,18 +208,31 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      judged. From the request to merge on nothing else is judged, for a merge that may have been made has to
      be tested. That is proved too, for any number of them: `tried` of `rattle/after_merge`. One that is merged already is looked at for its own runs, and for the run that merged it when
      that one is started again (ADR-0062, point 15).
-18. **What lets a merge in is read twice, and what one request tells is asked last.** GitHub binds
+18. **What lets a merge in is read twice, and merges only while what it was judged with is still there.** GitHub binds
    a merge to the head of the pull request alone (`sha`). While the resolver reads, a review of that head can be
-   asked for, begin or block, a Pipeline can be started again, and a person can leave a finding, write "do not merge"
-   in the title, add the label `hold` or turn the pull request to another branch.
+   asked for, begin or block, a Pipeline can be started again, `main` can take another merge, and a person can leave a
+   finding, write "do not merge" in the title, add the label `hold` or turn the pull request to another branch.
    - Both readings ask the same questions in the same order: the pull request, its last Pipeline, the merge with `main`
      as it is then, the reviews and the threads. Each answer is that of a request of its own, and none of the first
      reading is kept. Only the commits that git brought stay, and git asks again where `main` is.
    - Then the last Pipeline is read once more: it can be started again, or the pull request opened again, while the
-     reviews are read. One that goes on holds the merge. When it is not the one of the last two readings, both are made
-     again with it, for its end can have woken the resolver already.
-   - The threads come next, and the pull request itself is the last question before the merge. One request tells what
-     each says, and GitHub holds no merge to it.
+     reviews are read. One that goes on holds the merge.
+   - The threads come next, then where `main` is, and the pull request itself is the last question before the merge. One
+     request tells what each says, and GitHub holds no merge to it.
+   - The merge is asked for when three things hold: the last Pipeline is the one of the last two readings, `main` is at
+     the commit that the last reading made the merge with, and the pull request says of itself what it said then.
+     Otherwise all of it is read again, with what is there by then: the merge and what it gives `main`, whether an update
+     needs a review, the reviews and the threads. A Pipeline that ended meanwhile can have woken the resolver already, so
+     nothing else would look at it. The rule is `last_look` of `rattle/merge_gate`, and `merged_as_it_was_judged` holds
+     it for an update that needs no review as for any other change.
+   - Git says where `main` is, as it did for the merge. The pull request does not: its `base.sha` is `main` as it was when
+     the branch was pushed last. Pull requests 641 to 645 of this repository have 5b7a23d2 there, and each was merged
+     into a later commit of `main`.
+   - The readings end, whatever each of them finds (`every_run_ends`). A run makes five at most: two, and one more for
+     each of three moves of `main`. Of the last 300 commits of `main` on 25 December 2026, at most three came within ten
+     minutes, which is the time that the job has. After the fifth the run asks for no merge. It says that `main`, the
+     Pipeline and the pull request stayed the same in none of its judgements, ends red as after an answer that never came,
+     and `job-retry.yml` starts it again after a while (ADR-0061).
    - What any of these finds holds the merge, by the same tables, and the notice says what it is: a request that
      has no review yet, a review that has not ended, its verdict, the Pipeline, the thread, the title, the label.
    - Of a run of the review that is read twice in one reading, for its request and for its pull request, the later answer
@@ -228,10 +241,10 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    - Until 25 December 2026 the reviews, the Pipeline and the threads were read once. A review that blocked while git
      made the merge a second time left the approval before it to let the merge in.
    - What changes after its last answer is not seen. For the title, the labels and the base that is the time of one
-     request, the merge itself; for a thread, of two. It is longer for a Pipeline, whose jobs are read after the list
-     of its runs, and longest for `main` and the reviews, for the last Pipeline is read after them. A person who merges
-     by hand meanwhile is the only one to move `main` (ADR-0062). GitHub itself refuses the merge of a pull request that
-     is closed or a draft by then, or that has another head.
+     request, the merge itself; for `main`, of two; for a thread, of three. It is longer for a Pipeline, whose jobs are
+     read after the list of its runs, and longest for the reviews, for all of these are read after them. A person who
+     merges by hand in those two requests is the only one to move `main` then (ADR-0062). GitHub itself refuses the merge
+     of a pull request that is closed or a draft by then, or that has another head.
 
 ### Decisions, each a function of named facts
 
@@ -543,6 +556,8 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   a commit of the head each hold the merge. Without a change, or with one more approval, one request writes: the merge.
   A title, a label, another base, a thread, a Pipeline that starts again and one more Pipeline are each played after
   every answer of GitHub from the second reading on, up to the last request that can show it, and each holds the merge.
+  So is a `main` that takes another change of what judges, the head and its Pipeline as they were. Any other move of
+  `main` has everything judged again with the merge of then, and a `main` that moves each time ends the run.
 - `test_ci_review_log_lines.py`, `test_ci_held_merge_is_not_a_failure.py`: line ends in an
   author's name, in the answer of the registry and in the reasons of the resolver.
 - `test_ci_review_workflow.py`: permissions, secrets, checkouts and names of both files.

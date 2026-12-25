@@ -3,8 +3,8 @@
 use decision_table::Decision;
 
 use super::{
-    Change, Readiness, Settlement, Thread, Together, needs, needs_name, readiness, settlement,
-    step_name, thread, together, weight_name,
+    Change, Look, Readiness, Settlement, Thread, Together, comes_name, last_look, needs, needs_name,
+    readiness, settlement, step_name, thread, together, weight_name,
 };
 
 pub struct ReadinessTable;
@@ -172,6 +172,40 @@ impl Decision for TogetherTable {
             by_updated_judges: cells[6],
             is_mains: cells[7],
             is_judged: cells[8],
+        }))
+    }
+}
+
+pub struct LastLookTable;
+
+impl Decision for LastLookTable {
+    ghost name = { specs.last_look_section.name };
+    ghost title = { specs.last_look_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.last_look_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "last_look\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "one_more\tread_twice\tsame_main\tsame_pull\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        comes_name(last_look(Look {
+            one_more: cells[0],
+            read_twice: cells[1],
+            same_main: cells[2],
+            same_pull: cells[3],
         }))
     }
 }

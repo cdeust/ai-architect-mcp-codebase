@@ -1,0 +1,25 @@
+-- That a run ends, whatever each of its looks finds: a judgement takes one from those that it may make. The build fails
+-- if an edit of `specs` breaks it.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.merge_gate.specs use Found, comes_to, last_look, look_at, or_later
+from Rattle.merge_gate.types use Comes, JudgeAgain, Merge, Stop
+from std.Bool use false, true
+from std.Logic use ◌⊎◌, inl, inr
+from std.Path use refl, ◌≡◌
+
+last_ends : (it : Found) → (last_look (look_at false it) ≡ Merge) ⊎ (last_look (look_at false it) ≡ Stop)
+last_ends it = grind_qf
+
+ends_too : (first later : Comes)
+    → (later ≡ Merge) ⊎ (later ≡ Stop)
+    → (or_later first later ≡ Merge) ⊎ (or_later first later ≡ Stop)
+ends_too JudgeAgain later is = is
+ends_too Merge later _ = inl refl
+ends_too Stop later _ = inr refl
+
+pub every_run_ends : (left : ℕ) (finds : ℕ → Found)
+    → (comes_to left finds ≡ Merge) ⊎ (comes_to left finds ≡ Stop)
+every_run_ends zero finds = last_ends (finds 0)
+every_run_ends (suc left) finds =
+    ends_too (last_look (look_at true (finds (suc left)))) (comes_to left finds) (every_run_ends left finds)
