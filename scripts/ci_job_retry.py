@@ -132,6 +132,9 @@ WAITS = ("outage", "silence")
 NO_MORE = "GitHub runs it again no more, a person starts a new run"
 # The title of the annotation by which a sweep tells the next one from when to look at what ended.
 LOOKS_BACK = "Next sweep looks back to"
+# What starts this program on the default branch. A pull request can add an event of its own to the file, from a branch
+# it names `main`: its run has the name and the branch of a sweep, and says what its author wants.
+OWN_EVENTS = ("schedule", "workflow_run")
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
@@ -204,11 +207,13 @@ def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Rec
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
     """From when this sweep looks at what ended: the beginning of the last one that succeeded, or the first end of the
     runs that it left waiting for another one, when that is before."""
-    query, fields = f"branch={MAIN}&status=success&per_page=1", "{id, created_at}"
-    found = rows(gh([f"repos/{repo}/actions/workflows/{SELF}/runs?{query}", "--jq", f".workflow_runs[] | {fields}"]))
+    fields = "id, created_at, event, head_branch, head_repository: .head_repository.full_name"
+    asked = [f"{SELF}/runs?branch={MAIN}&event={event}&status=success&per_page=1" for event in OWN_EVENTS]
+    given = [[f"repos/{repo}/actions/workflows/{one}", "--jq", f".workflow_runs[] | {{{fields}}}"] for one in asked]
+    found = [run for one in given for run in rows(gh(one)) if of_main(repo, run) and run["event"] in OWN_EVENTS]
     if not found:
         return None
-    [run] = found
+    run = max(found, key=lambda one: one["id"])
     jobs = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page={PER_PAGE}"
     notes = [note for job in rows(gh([jobs, "--jq", ".jobs[] | {id}"])) for note in notes_of(gh, repo, job)]
     told = [note["message"] for note in notes if note["title"] == LOOKS_BACK]
