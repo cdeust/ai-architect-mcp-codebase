@@ -1,13 +1,15 @@
 -- What is started again after a run that failed, and when.
 
+pub mod Sweeps
+
 from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Interest, Job, Kind,
-    Leave, Loss, Lost, Machine, Silence, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
-    Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Start, Stop, Stopped, Theirs, Turn,
-    Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
+    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Held, Hold, Interest,
+    Job, Kind, Leave, Loss, Lost, Machine, MayStandIn, Silence, Moment, Newer, NoCause, OfJob, OneJob,
+    Outage, Person, Place, Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Start, Stop,
+    Stopped, Theirs, Turn, Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -53,8 +55,10 @@ turn it =
     cond is_due (cond it.has_cause (cond it.awaited (cond it.closed Person now) Leave) Leave) Leave where
   is_due : Bool
   is_due = cond it.ended_since true (cond it.waits it.wait_ended_since false)
+  alone : Turn
+  alone = cond it.held Hold Start
   now : Turn
-  now = cond it.waits (cond it.wait_over Start Wait) Start
+  now = cond it.waits (cond it.wait_over alone Wait) alone
 
 abbrev pub request : Failed → Request
 request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
@@ -62,11 +66,13 @@ request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
 abbrev pub newer : Newer → Place
 newer it =
     cond it.began_later
-      (cond it.same_repository (cond it.same_event (cond it.of_another Apart StandsIn) Apart) Apart)
-      Apart
+      (cond it.same_repository (cond it.same_event (cond it.of_another Apart its_own) Apart) Apart)
+      Apart where
+  its_own : Place
+  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
 
 abbrev pub run : Run → Interest
-run it = cond it.replaced Unwanted (cond waits Awaited Unwanted) where
+run it = cond it.replaced Unwanted (cond waits (cond it.may_be_replaced Held Awaited) Unwanted) where
   waits : Bool
   waits = cond it.has_subject it.subject_open it.of_this_repository
 
@@ -129,7 +135,8 @@ pub record Ended : Type 0 where
   pub of_main : Bool
   pub attempts : ℕ
   pub ended : ℕ
-  -- When the last sweep that dealt with every run began, and when this one does.
+  -- From when this sweep looks at what ended, which is what the last one remembers (`remembers`), and
+  -- when it begins.
   pub last : ℕ
   pub now : ℕ
 
@@ -139,10 +146,16 @@ pub record Ends : Type 0 where
   pub reruns : ℕ
 
 abbrev pub stands_in : Newer → Bool
-stands_in it = elim (newer it) [ StandsIn ↦ true | Apart ↦ false ]
+stands_in it = elim (newer it) [ StandsIn ↦ true | MayStandIn ↦ false | Apart ↦ false ]
+
+abbrev pub may_stand_in : Newer → Bool
+may_stand_in it = elim (newer it) [ StandsIn ↦ false | MayStandIn ↦ true | Apart ↦ false ]
 
 abbrev pub is_awaited : Run → Bool
-is_awaited it = elim (run it) [ Awaited ↦ true | Unwanted ↦ false ]
+is_awaited it = elim (run it) [ Awaited ↦ true | Held ↦ true | Unwanted ↦ false ]
+
+abbrev pub is_held : Run → Bool
+is_held it = elim (run it) [ Awaited ↦ false | Held ↦ true | Unwanted ↦ false ]
 
 abbrev pub stopped_of : Ended → Stopped
 stopped_of it = record {
@@ -189,6 +202,7 @@ moment_of ends it = record {
   wait_ended_since = cond (ltb it.last (wait_end it)) (leb (wait_end it) it.now) false;
   wait_over = leb (wait_end it) it.now;
   closed = cond (leb ends.age (again_at it)) true (ltb ends.reruns it.attempts);
+  held = is_held it.run;
 }
 
 -- What a sweep does for the run.
@@ -240,6 +254,7 @@ abbrev pub turn_name : Turn → List ℕ
 turn_name Start = ascii "start"
 turn_name Wait = ascii "wait"
 turn_name Person = ascii "person"
+turn_name Hold = ascii "hold"
 turn_name Leave = ascii "leave"
 
 abbrev pub request_name : Request → List ℕ
@@ -248,10 +263,12 @@ request_name OneJob = ascii "one_job"
 
 abbrev pub interest_name : Interest → List ℕ
 interest_name Awaited = ascii "awaited"
+interest_name Held = ascii "held"
 interest_name Unwanted = ascii "unwanted"
 
 abbrev pub place_name : Place → List ℕ
 place_name StandsIn = ascii "stands_in"
+place_name MayStandIn = ascii "may_stand_in"
 place_name Apart = ascii "apart"
 
 abbrev pub fault_cells : Stop → List Bool
@@ -356,14 +373,17 @@ cause_section = record {
 }
 
 abbrev pub newer_cells : Newer → List Bool
-newer_cells it = [ it.began_later, it.same_repository, it.same_event, it.of_another ]
+newer_cells it =
+    [ it.began_later, it.same_repository, it.same_event, it.is_told, it.of_another, it.has_ended ]
 
 abbrev pub newer_of : (cells : List Bool) → Newer
 newer_of cells = record {
   began_later = get_or cells 0 false;
   same_repository = get_or cells 1 false;
   same_event = get_or cells 2 false;
-  of_another = get_or cells 3 false;
+  is_told = get_or cells 3 false;
+  of_another = get_or cells 4 false;
+  has_ended = get_or cells 5 false;
 }
 
 abbrev pub newer_answer : (cells : List Bool) → List ℕ
@@ -372,13 +392,14 @@ newer_answer cells = place_name (newer (newer_of cells))
 abbrev pub newer_section : Section
 newer_section = record {
   name = ascii "newer\t";
-  title = ascii "began_later\tsame_repository\tsame_event\tof_another\tanswer";
-  columns = 4;
+  title = ascii "began_later\tsame_repository\tsame_event\tis_told\tof_another\thas_ended\tanswer";
+  columns = 6;
   answer = newer_answer;
 }
 
 abbrev pub run_cells : Run → List Bool
-run_cells it = [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open ]
+run_cells it =
+    [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open, it.may_be_replaced ]
 
 abbrev pub run_of : (cells : List Bool) → Run
 run_of cells = record {
@@ -386,6 +407,7 @@ run_of cells = record {
   of_this_repository = get_or cells 1 false;
   replaced = get_or cells 2 false;
   subject_open = get_or cells 3 false;
+  may_be_replaced = get_or cells 4 false;
 }
 
 abbrev pub run_answer : (cells : List Bool) → List ℕ
@@ -394,15 +416,15 @@ run_answer cells = interest_name (run (run_of cells))
 abbrev pub run_section : Section
 run_section = record {
   name = ascii "run\t";
-  title = ascii "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer";
-  columns = 4;
+  title = ascii "has_subject\tof_this_repository\treplaced\tsubject_open\tmay_be_replaced\tanswer";
+  columns = 5;
   answer = run_answer;
 }
 
 abbrev pub turn_cells : Moment → List Bool
 turn_cells it =
     [ it.ended_since, it.wait_ended_since, it.has_cause, it.waits, it.awaited, it.wait_over,
-      it.closed ]
+      it.closed, it.held ]
 
 abbrev pub turn_of : (cells : List Bool) → Moment
 turn_of cells = record {
@@ -413,6 +435,7 @@ turn_of cells = record {
   awaited = get_or cells 4 false;
   wait_over = get_or cells 5 false;
   closed = get_or cells 6 false;
+  held = get_or cells 7 false;
 }
 
 abbrev pub turn_answer : (cells : List Bool) → List ℕ
@@ -421,8 +444,8 @@ turn_answer cells = turn_name (turn (turn_of cells))
 abbrev pub turn_section : Section
 turn_section = record {
   name = ascii "turn\t";
-  title = ascii "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\tanswer";
-  columns = 7;
+  title = ascii "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer";
+  columns = 8;
   answer = turn_answer;
 }
 

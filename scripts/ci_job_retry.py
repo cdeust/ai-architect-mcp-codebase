@@ -44,7 +44,8 @@ cancelled, and GitHub does not say that it had no machine for that job or lost i
 Who starts it (job-retry.yml): the completion of each run, and a schedule for the waits that end while nothing runs. The
 schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median. What it reads
 stays small whatever the history: a run is looked into when it ended, and when its wait ends, each once, between the
-last sweep that succeeded and this one.
+last sweep that succeeded and this one. One that waits for the end of another run is looked into by every sweep until
+then: the sweep that leaves it writes on its own job how far back the next one looks (LOOKS_BACK).
 
 What a job came to, why a run starts again, whether somebody waits for it, when, and what is asked for it are proved
 decisions (rattle/job_retry, ADR-0064): this program reads the facts, and the answers from their table.
@@ -76,7 +77,7 @@ from ci_decisions import decide
 from ci_github import no_service
 from ci_job_log import last_words
 from ci_review_runs import Gh, Record, rows
-from ci_run_awaited import PULL_REQUEST, awaited, file_of, of_this
+from ci_run_awaited import PULL_REQUEST, file_of, interest_in, of_this
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 SELF = "job-retry.yml"
@@ -129,6 +130,8 @@ CAUSES = {
 # The causes that may last: the run waits before it starts again.
 WAITS = ("outage", "silence")
 NO_MORE = "GitHub runs it again no more, a person starts a new run"
+# The title of the annotation by which a sweep tells the next one from when to look at what ended.
+LOOKS_BACK = "Next sweep looks back to"
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
@@ -193,14 +196,23 @@ def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Rec
     """Every run created in the period that ended badly. One with a job that had no machine is a failed one."""
     asked = [f"repos/{repo}/actions/runs?status={end}" for end in ("failure", "cancelled")]
     found = {run["id"]: run for one in asked for run in runs_of(gh, one, since, until)}
-    # Read again: a filter the API dropped would let a run in that did not fail.
-    return [run for run in found.values() if ended_badly(run)]
+    # Read again: a filter the API dropped would let a run in that did not fail. The older one comes first: where nobody
+    # knows whether two have one group, the newer one, started after it, stops it, and never the other way round.
+    return sorted((run for run in found.values() if ended_badly(run)), key=lambda run: run["id"])
 
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
-    query = f"branch={MAIN}&status=success&per_page=1"
-    found = rows(gh([f"repos/{repo}/actions/workflows/{SELF}/runs?{query}", "--jq", ".workflow_runs[] | {created_at}"]))
-    return moment(found[0].get("created_at")) if found else None
+    """From when this sweep looks at what ended: the beginning of the last one that succeeded, or the first end of the
+    runs that it left waiting for another one, when that is before."""
+    query, fields = f"branch={MAIN}&status=success&per_page=1", "{id, created_at}"
+    found = rows(gh([f"repos/{repo}/actions/workflows/{SELF}/runs?{query}", "--jq", f".workflow_runs[] | {fields}"]))
+    if not found:
+        return None
+    [run] = found
+    jobs = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page={PER_PAGE}"
+    notes = [note for job in rows(gh([jobs, "--jq", ".jobs[] | {id}"])) for note in notes_of(gh, repo, job)]
+    told = [note["message"] for note in notes if note["title"] == LOOKS_BACK]
+    return min(map(moment, [run["created_at"], *told]))
 
 
 def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
@@ -398,11 +410,12 @@ def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
     return f"attempt {run['run_attempt'] + 1} started" + (f", {left} more after it" if left else "")
 
 
-def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str | None:
-    """Start one failed run again, or say when it starts, or that a person has to. None when nothing is to do."""
+def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> tuple[str, str | None]:
+    """Start one failed run again, or say when it starts, or for which run it waits, or that a person has to: the word
+    of the table, and what is said of it. Nothing is, when nothing is to do."""
     created, ended = moment(run.get("created_at")), moment(run.get("updated_at"))
     wait_end = ended + (ended - created)
-    again = cache(lambda: again_of(gh, repo, run))
+    again, interest = cache(lambda: again_of(gh, repo, run)), cache(lambda: interest_in(gh, repo, run))
 
     def closed() -> bool:
         """True when GitHub will not run this run again at the moment it would start."""
@@ -419,30 +432,45 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str 
         wait_ended_since=last < wait_end <= now,
         has_cause=lambda: again().cause != "none",
         waits=lambda: again().cause in WAITS,
-        awaited=lambda: awaited(gh, repo, run),
+        awaited=lambda: interest().word != "unwanted",
         wait_over=wait_end <= now,
         closed=closed,
+        held=lambda: interest().word == "held",
     )
     if turn == "leave":
-        return None
-    said = {"person": lambda: NO_MORE, "wait": lambda: f"runs again after {written(wait_end)}"}
+        return turn, None
+    said = {
+        "person": lambda: NO_MORE,
+        "wait": lambda: f"runs again after {written(wait_end)}",
+        "hold": lambda: waits_for(interest().waits_for),
+    }
     step = said.get(turn, lambda: start(gh, repo, run, again()))()
-    return f"run {run['id']}: {CAUSES[again().cause][0]}: {step}"
+    return turn, f"run {run['id']}: {CAUSES[again().cause][0]}: {step}"
+
+
+def waits_for(others: list[int]) -> str:
+    named = ", ".join(f"run {number}" for number in others)
+    return f"waits for the end of {named}, which may be of the same pull request"
 
 
 def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
     """What was done for each run, and whether it could be: a run GitHub refuses to answer for, or answers in a form
-    this program cannot read, stops no other one. It is named, and the sweep fails, so the next one reads it again."""
+    this program cannot read, stops no other one. It is named, and the sweep fails, so the next one reads it again. A
+    run that waits for another one is no failure, and the next sweep looks back to its end."""
     since = now - REOPENED
-    last = last_sweep(gh, repo) or since
+    last, held = last_sweep(gh, repo) or since, []
     for run in failed_runs(gh, repo, since, now):
         try:
-            done = retry(gh, repo, run, last, now)
+            turn, done = retry(gh, repo, run, last, now)
         except Exception as error:  # any: one kind left out would stop every later sweep at the same run
             yield False, f"::error title=Job retry::run {run['id']}: {type(error).__name__}"
         else:
+            if turn == "hold":
+                held.append(moment(run["updated_at"]))
             if done:
                 yield True, done
+    if held:
+        yield True, f"::notice title={LOOKS_BACK}::{written(min(held))}"
 
 
 def main() -> int:

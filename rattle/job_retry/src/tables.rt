@@ -2,10 +2,13 @@
 
 use decision_table::Decision;
 
+use super::names::{
+    cause_name, fault_name, interest_name, kind_name, place_name, request_name, turn_name, word_name,
+    work_name,
+};
 use super::{
-    Failed, Job, Moment, Newer, Reply, Run, Session, Stop, Stopped, cause, cause_name, fault,
-    fault_name, interest_name, job, kind_name, newer, place_name, reply, request, request_name, run,
-    turn, turn_name, word_name, work, work_name,
+    Failed, Job, Moment, Newer, Reply, Run, Session, Stop, Stopped, cause, fault, job, newer, reply,
+    request, run, turn, work,
 };
 
 pub struct FaultTable;
@@ -157,7 +160,7 @@ pub struct NewerTable;
 impl Decision for NewerTable {
     ghost name = { specs.newer_section.name };
     ghost title = { specs.newer_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 6 };
     ghost answer = { specs.newer_answer };
 
     #[total]
@@ -167,12 +170,12 @@ impl Decision for NewerTable {
 
     #[total]
     fn title() -> &'static str {
-        "began_later\tsame_repository\tsame_event\tof_another\tanswer"
+        "began_later\tsame_repository\tsame_event\tis_told\tof_another\thas_ended\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        6
     }
 
     #[total]
@@ -181,7 +184,9 @@ impl Decision for NewerTable {
             began_later: cells[0],
             same_repository: cells[1],
             same_event: cells[2],
-            of_another: cells[3],
+            is_told: cells[3],
+            of_another: cells[4],
+            has_ended: cells[5],
         }))
     }
 }
@@ -191,7 +196,7 @@ pub struct RunTable;
 impl Decision for RunTable {
     ghost name = { specs.run_section.name };
     ghost title = { specs.run_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.run_answer };
 
     #[total]
@@ -201,12 +206,12 @@ impl Decision for RunTable {
 
     #[total]
     fn title() -> &'static str {
-        "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer"
+        "has_subject\tof_this_repository\treplaced\tsubject_open\tmay_be_replaced\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -216,6 +221,7 @@ impl Decision for RunTable {
             of_this_repository: cells[1],
             replaced: cells[2],
             subject_open: cells[3],
+            may_be_replaced: cells[4],
         }))
     }
 }
@@ -225,7 +231,7 @@ pub struct TurnTable;
 impl Decision for TurnTable {
     ghost name = { specs.turn_section.name };
     ghost title = { specs.turn_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 8 };
     ghost answer = { specs.turn_answer };
 
     #[total]
@@ -235,12 +241,12 @@ impl Decision for TurnTable {
 
     #[total]
     fn title() -> &'static str {
-        "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\tanswer"
+        "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        7
+        8
     }
 
     #[total]
@@ -253,6 +259,7 @@ impl Decision for TurnTable {
             awaited: cells[4],
             wait_over: cells[5],
             closed: cells[6],
+            held: cells[7],
         }))
     }
 }

@@ -217,7 +217,7 @@ pins to that of `Cargo.lock`.
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
    workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
-   looked into when it ended and when its wait ends.
+   looked into when it ended, when its wait ends, and by each sweep while it waits for the end of another run.
 
    Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of
@@ -348,6 +348,17 @@ pins to that of `Cargo.lock`.
    newer run stands for it (section `newer`): `pipeline.yml` lets the last run of a pull request cancel the one before,
    others that of a ref, and an older one that is started again would be the last. A branch can have a pull request
    into each base, and none cancels the run of another: the number that GitHub writes in each Pipeline tells them apart.
+
+   GitHub does not always write it: a Pipeline that did not start, or that has not called the proof yet, names no pull
+   request, and CodeQL never does. The group of concurrency holds the number, and no fact that GitHub gives says which
+   it was. So such a newer run is never taken for one that stands for the older. While it goes on it could be of the same
+   group, where the older one, started again, would stop it: the older one waits for its end (`held`). Once it has ended,
+   nothing is left to stop, and the older one starts, the oldest first when several wait. If both are of one group the
+   newer one, started after it, stops it in its turn. The sweep names the run that waits and those it waits for. It never
+   drops it: it writes on its own job, in an annotation, from when the next sweep has to look at what ended, which is no
+   later than the end of any run that waits (`no_held_run_is_passed`), so each sweep reads the run again until it starts
+   or nobody waits for it (`a_held_run_is_dealt_with_again`). The schedule of each hour is enough for that, whatever
+   becomes of the other run.
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).

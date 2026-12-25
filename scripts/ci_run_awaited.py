@@ -11,7 +11,9 @@ number, the pull request is looked for by the branch and the head: another branc
 
 Where a workflow lets a newer run cancel the older one, the older one is waited for no more. Started again, it would
 cancel the newer one, which stands for both. A branch can have a pull request into each base, and the runs of one never
-cancel those of another: where GitHub gives the numbers, they tell the two apart.
+cancel those of another: where GitHub gives the numbers, they tell the two apart. Where it does not, the newer one is
+taken for none that stands for this one. While it goes on this one could cancel it, so it waits: `held`. Once it has
+ended, nothing is left to cancel.
 
 Sources: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
@@ -24,7 +26,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import quote
 
 import ci_review_runs as reviews
@@ -95,41 +99,53 @@ def subject_of(gh: Gh, repo: str, run: Record) -> Callable[[], bool] | None:
     return (lambda: open_pull(gh, repo, repo.partition("/")[0], *bound)) if bound else None
 
 
-def replaced(gh: Gh, repo: str, run: Record) -> bool:
-    """True when a newer run stands for this one: the workflow lets it cancel this one."""
+def newer_runs(gh: Gh, repo: str, run: Record) -> dict[str, list[int]]:
+    """The other runs that the workflow lets cancel this one, or this one them, by what each is to it: one that stands
+    for it, one that may and goes on, or one apart."""
     path, on_pull = WORKFLOWS / file_of(run), run.get("event") == PULL_REQUEST
     says = CANCELS.search(path.read_text(encoding="utf-8")) if path.is_file() else None
     if says is None or says[1] == "false" or not (on_pull or CANCELLED[says[1]]):
-        return False
+        return {}
     since = f"branch={quote(str(run.get('head_branch')), safe='')}&created=%3E%3D{run.get('created_at')}"
     query = f"repos/{repo}/actions/workflows/{path.name}/runs?{since}&per_page={reviews.PER_PAGE}"
-    jq = ".workflow_runs[] | {id, event, head_repository: .head_repository.full_name, referenced_workflows}"
-    ours = ran_on(run, repo)
-
-    def stands_in(other: Record) -> bool:
+    fields = "id, event, status, head_repository: .head_repository.full_name, referenced_workflows"
+    ours, places = ran_on(run, repo), {}
+    for other in rows(gh([query, "--paginate", "--jq", f".workflow_runs[] | {{{fields}}}"])):
         theirs = ran_on(other, repo)
+        numbered = None not in (ours, theirs)
         place = decide(
             "job_retry",
             "newer",
             began_later=other["id"] > run["id"],
             same_repository=other["head_repository"] == run.get("head_repository"),
             same_event=(other["event"] == PULL_REQUEST) == on_pull,
-            of_another=None not in (ours, theirs) and ours[0] != theirs[0],
+            # The group of a run that is for no pull request is its branch, which was asked for.
+            is_told=numbered or not on_pull,
+            of_another=numbered and ours[0] != theirs[0],
+            # source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `status`
+            has_ended=other["status"] == "completed",
         )
-        return place == "stands_in"
+        places.setdefault(place, []).append(other["id"])
+    return places
 
-    return any(map(stands_in, rows(gh([query, "--paginate", "--jq", jq]))))
+
+class Interest(NamedTuple):
+    """Whether somebody waits for a run: `awaited`, `held` or `unwanted`, and the runs whose end it waits for first."""
+
+    word: str
+    waits_for: list[int]
 
 
-def awaited(gh: Gh, repo: str, run: Record) -> bool:
-    """True when somebody waits for this run."""
+def interest_in(gh: Gh, repo: str, run: Record) -> Interest:
     is_open = subject_of(gh, repo, run)
-    interest = decide(
+    others = cache(lambda: newer_runs(gh, repo, run))
+    word = decide(
         "job_retry",
         "run",
         has_subject=is_open is not None,
         of_this_repository=of_this(repo, run),
-        replaced=lambda: replaced(gh, repo, run),
+        replaced=lambda: "stands_in" in others(),
         subject_open=is_open or False,
+        may_be_replaced=lambda: "may_stand_in" in others(),
     )
-    return interest == "awaited"
+    return Interest(word, others()["may_stand_in"] if word == "held" else [])

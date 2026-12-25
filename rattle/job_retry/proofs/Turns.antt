@@ -1,0 +1,31 @@
+-- What a turn says of the moment of its run. The theorems on the jobs of a run, and those on who waits for it, name these.
+
+from Rattle.job_retry.specs use Ended, Ends, does, is_awaited, is_cause, moment_of, turn, why
+from Rattle.job_retry.types use Leave, Moment, Start
+from std.Bool use cond, false, true
+from std.Path use ◌≡◌
+
+pub start_only_if : (it : Moment)
+    → turn it ≡ Start
+    → (it.has_cause ≡ true) × (it.awaited ≡ true) × (it.closed ≡ false)
+      × (cond it.waits it.wait_over true ≡ true)
+start_only_if it is = grind_qf
+
+due_is_not_left : (it : Moment)
+    → it.has_cause ≡ true
+    → it.awaited ≡ true
+    → it.ended_since ≡ true
+    → turn it ≡ Leave
+    → ⊥
+due_is_not_left it has awaited ended is = grind_qf
+
+-- A run that ended since the last sweep and has a cause starts, says until when it waits, or for which
+-- run, or asks for a person.
+pub an_ended_run_is_dealt_with : (ends : Ends) (it : Ended)
+    → is_cause (why it) ≡ true
+    → is_awaited it.run ≡ true
+    → (moment_of ends it).ended_since ≡ true
+    → does ends it ≡ Leave
+    → ⊥
+an_ended_run_is_dealt_with ends it has awaited ended is =
+    due_is_not_left (moment_of ends it) has awaited ended is

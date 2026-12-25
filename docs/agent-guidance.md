@@ -64,9 +64,11 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
 - **A run can be red though nothing is wrong with the change.** `job-retry.yml` starts such a
   job again, with the ones that depend on it, on `main`, on a tag, on the head of an open
   pull request and for a request to Claude whose issue is open. It leaves a run that a newer one
-  of the same pull request stands for, or of the same branch where GitHub gives no number, and one
-  that a person or a newer run cancelled. Do not start it by hand, and do not look for a cause
-  in the change. Its annotations, or the step that failed, say which of the three it is:
+  of the same pull request stands for, and one that a person or a newer run cancelled. A newer run
+  that goes on, and of which GitHub does not say for which pull request it is, could be stopped by
+  the older one: that one waits for its end, and the log of the run `Job retry` names both. Do not
+  start it by hand, and do not look for a cause in the change. Its annotations, or the step that
+  failed, say which of the three it is:
   - GitHub had no machine: it looks for a quarter of an hour or more, then cancels the job
     ("The job was not acquired by Runner"). It starts again as soon as the run ends.
   - GitHub lost the job: "The hosted runner lost communication with the server", "The runner has

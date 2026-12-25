@@ -1,0 +1,106 @@
+//! What the table calls each answer.
+
+use super::{Cause, Fault, Interest, Kind, Place, Request, Turn, Word, Work};
+
+#[total]
+pub fn word_name(it: Word) -> &'static str
+    ensures { result.now ≡ specs.word_name it }
+{
+    match it {
+        Word::Said => "said",
+        Word::Silent => "silent",
+    }
+}
+
+#[total]
+pub fn work_name(it: Work) -> &'static str
+    ensures { result.now ≡ specs.work_name it }
+{
+    match it {
+        Work::Untouched => "untouched",
+        Work::Begun => "begun",
+    }
+}
+
+#[total]
+pub fn fault_name(it: Fault) -> &'static str
+    ensures { result.now ≡ specs.fault_name it }
+{
+    match it {
+        Fault::Theirs => "theirs",
+        Fault::OfJob => "own",
+    }
+}
+
+#[total]
+pub fn kind_name(it: Kind) -> &'static str
+    ensures { result.now ≡ specs.kind_name it }
+{
+    match it {
+        Kind::Done => "done",
+        Kind::Waited => "waited",
+        Kind::Queued => "queued",
+        Kind::Lost => "lost",
+        Kind::Unanswered => "unanswered",
+        Kind::Halted => "halted",
+        Kind::Broken => "broken",
+    }
+}
+
+#[total]
+pub fn cause_name(it: Cause) -> &'static str
+    ensures { result.now ≡ specs.cause_name it }
+{
+    match it {
+        Cause::Machine => "machine",
+        Cause::Loss => "loss",
+        Cause::Outage => "outage",
+        Cause::Silence => "silence",
+        Cause::NoCause => "none",
+    }
+}
+
+#[total]
+pub fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Start => "start",
+        Turn::Wait => "wait",
+        Turn::Person => "person",
+        Turn::Hold => "hold",
+        Turn::Leave => "leave",
+    }
+}
+
+#[total]
+pub fn request_name(it: Request) -> &'static str
+    ensures { result.now ≡ specs.request_name it }
+{
+    match it {
+        Request::AllFailed => "all_failed",
+        Request::OneJob => "one_job",
+    }
+}
+
+#[total]
+pub fn interest_name(it: Interest) -> &'static str
+    ensures { result.now ≡ specs.interest_name it }
+{
+    match it {
+        Interest::Awaited => "awaited",
+        Interest::Held => "held",
+        Interest::Unwanted => "unwanted",
+    }
+}
+
+#[total]
+pub fn place_name(it: Place) -> &'static str
+    ensures { result.now ≡ specs.place_name it }
+{
+    match it {
+        Place::StandsIn => "stands_in",
+        Place::MayStandIn => "may_stand_in",
+        Place::Apart => "apart",
+    }
+}

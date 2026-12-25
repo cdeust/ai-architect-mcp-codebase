@@ -3,11 +3,13 @@
 //!
 //! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be
 //! done twice, `job` what it came to, `cause` why the run starts again, `newer` whether another run
-//! stands for it, `run` whether anyone waits for it, `turn` when it starts, and `request` what is
-//! asked of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be what `specs` says. `proofs/Properties.antt`
-//! says what they amount to for a run of any number of jobs: only a job that no machine ran to its
-//! end, or that got no answer from what it asked, starts anything, a failure of the code never does,
-//! and none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
+//! stands for it, or may, `run` whether anyone waits for it, `turn` when it starts, and `request` what
+//! is asked of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be
+//! what `specs` says. `proofs/Properties.antt` says what they amount to for a run of any number of
+//! jobs: only a job that no machine ran to its end, or that got no answer from what it asked, starts
+//! anything, a failure of the code never does, and none of the first is forgotten.
+//! `proofs/Waiting.antt` says that a run which starts stops no other, and that none is lost, however
+//! many sweeps it waits for another one. `main` is proved to write `specs.table` and nothing else.
 //! `scripts/decisions/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` and
 //! `scripts/ci_github.py` read each decision from there.
 
@@ -15,6 +17,7 @@
 
 use decision_table::{print, push_table};
 
+mod names;
 mod tables;
 
 use tables::{
@@ -61,6 +64,8 @@ pub enum Turn {
     Wait,
     /// GitHub will not run it again: it says that a person starts a new run.
     Person,
+    /// It says for which run this one waits, and the next sweep looks at it again.
+    Hold,
     /// Another sweep has dealt with it or will, or nobody waits for it.
     Leave,
 }
@@ -78,6 +83,8 @@ pub enum Request {
 #[derive(Clone, Copy)]
 pub enum Interest {
     Awaited,
+    /// Somebody does, and a newer run that goes on may stand for it.
+    Held,
     Unwanted,
 }
 
@@ -236,11 +243,13 @@ pub struct Moment {
     has_cause: bool,
     /// Its cause is `Silence` or `Outage`: it waits as long as it lasted.
     waits: bool,
-    /// Its interest is `Awaited`.
+    /// Its interest is not `Unwanted`.
     awaited: bool,
     wait_over: bool,
     /// GitHub will not run it again at the moment it would start.
     closed: bool,
+    /// Its interest is `Held`.
+    held: bool,
 }
 
 #[total]
@@ -254,7 +263,10 @@ pub fn turn(it: Moment) -> Turn
     if it.closed {
         return Turn::Person;
     }
-    if it.waits && !it.wait_over { Turn::Wait } else { Turn::Start }
+    if it.waits && !it.wait_over {
+        return Turn::Wait;
+    }
+    if it.held { Turn::Hold } else { Turn::Start }
 }
 
 /// What is known of the jobs that did not pass.
@@ -279,6 +291,9 @@ pub enum Place {
     /// The workflow lets the last of the two cancel the other, and it is the last: it says what this
     /// one would.
     StandsIn,
+    /// It goes on, and GitHub does not say whether it is of the same pull request: this one, started
+    /// again, could cancel it.
+    MayStandIn,
     Apart,
 }
 
@@ -290,20 +305,26 @@ pub struct Newer {
     same_repository: bool,
     /// Both are for a pull request, or neither.
     same_event: bool,
-    /// GitHub gives the number of the pull request of each, and it is not the same: a branch can have
-    /// one into each base, and none cancels the run of the other.
+    /// GitHub gives the number of the pull request of each, or they are for none and the branch says
+    /// it.
+    is_told: bool,
+    /// And it is not the same: a branch can have one into each base, and none cancels the run of the
+    /// other.
     of_another: bool,
+    has_ended: bool,
 }
 
 #[total]
 pub fn newer(it: Newer) -> Place
     ensures { result ≡ specs.newer it }
 {
-    if it.began_later && it.same_repository && it.same_event && !it.of_another {
-        Place::StandsIn
-    } else {
-        Place::Apart
+    if !it.began_later || !it.same_repository || !it.same_event || it.of_another {
+        return Place::Apart;
     }
+    if it.is_told {
+        return Place::StandsIn;
+    }
+    if it.has_ended { Place::Apart } else { Place::MayStandIn }
 }
 
 /// Whose run it is.
@@ -318,6 +339,8 @@ pub struct Run {
     replaced: bool,
     /// That pull request, with that commit as its head, or that issue is open.
     subject_open: bool,
+    /// A newer run may stand for it, and none does.
+    may_be_replaced: bool,
 }
 
 #[total]
@@ -325,7 +348,10 @@ pub fn run(it: Run) -> Interest
     ensures { result ≡ specs.run it }
 {
     let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
-    if waits && !it.replaced { Interest::Awaited } else { Interest::Unwanted }
+    if !waits || it.replaced {
+        return Interest::Unwanted;
+    }
+    if it.may_be_replaced { Interest::Held } else { Interest::Awaited }
 }
 
 /// What an answer of GitHub that is not the one asked for says.
@@ -350,106 +376,6 @@ pub fn reply(it: Reply) -> Word
     ensures { result ≡ specs.reply it }
 {
     if it.blames_request && !it.asks_to_wait { Word::Said } else { Word::Silent }
-}
-
-#[total]
-fn word_name(it: Word) -> &'static str
-    ensures { result.now ≡ specs.word_name it }
-{
-    match it {
-        Word::Said => "said",
-        Word::Silent => "silent",
-    }
-}
-
-#[total]
-fn work_name(it: Work) -> &'static str
-    ensures { result.now ≡ specs.work_name it }
-{
-    match it {
-        Work::Untouched => "untouched",
-        Work::Begun => "begun",
-    }
-}
-
-#[total]
-fn fault_name(it: Fault) -> &'static str
-    ensures { result.now ≡ specs.fault_name it }
-{
-    match it {
-        Fault::Theirs => "theirs",
-        Fault::OfJob => "own",
-    }
-}
-
-#[total]
-fn kind_name(it: Kind) -> &'static str
-    ensures { result.now ≡ specs.kind_name it }
-{
-    match it {
-        Kind::Done => "done",
-        Kind::Waited => "waited",
-        Kind::Queued => "queued",
-        Kind::Lost => "lost",
-        Kind::Unanswered => "unanswered",
-        Kind::Halted => "halted",
-        Kind::Broken => "broken",
-    }
-}
-
-#[total]
-fn cause_name(it: Cause) -> &'static str
-    ensures { result.now ≡ specs.cause_name it }
-{
-    match it {
-        Cause::Machine => "machine",
-        Cause::Loss => "loss",
-        Cause::Outage => "outage",
-        Cause::Silence => "silence",
-        Cause::NoCause => "none",
-    }
-}
-
-#[total]
-fn turn_name(it: Turn) -> &'static str
-    ensures { result.now ≡ specs.turn_name it }
-{
-    match it {
-        Turn::Start => "start",
-        Turn::Wait => "wait",
-        Turn::Person => "person",
-        Turn::Leave => "leave",
-    }
-}
-
-#[total]
-fn request_name(it: Request) -> &'static str
-    ensures { result.now ≡ specs.request_name it }
-{
-    match it {
-        Request::AllFailed => "all_failed",
-        Request::OneJob => "one_job",
-    }
-}
-
-#[total]
-fn interest_name(it: Interest) -> &'static str
-    ensures { result.now ≡ specs.interest_name it }
-{
-    match it {
-        Interest::Awaited => "awaited",
-        Interest::Unwanted => "unwanted",
-    }
-}
-
-#[total]
-fn place_name(it: Place) -> &'static str
-    ensures { result.now ≡ specs.place_name it }
-{
-    match it {
-        Place::StandsIn => "stands_in",
-        Place::Apart => "apart",
-    }
 }
 
 #[total]

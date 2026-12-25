@@ -146,7 +146,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -476,3 +476,4 @@
+@@ -402,3 +402,4 @@
  {
 -    print(&table())
 -}

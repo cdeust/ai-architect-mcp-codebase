@@ -42,6 +42,8 @@ SEEN = (
     "unable to access 'https://github.com/o/r/': The requested URL returned error: 503",
 )
 DOWN = SEEN[-1]
+# The number of the last sweep that succeeded, and of its job.
+SWEEP = 7000000
 # What they write when what they ask for is not there, or may not be had, from the sources of the runner and of the
 # actions at the commits that the workflows name.
 REFUSED = (
@@ -180,16 +182,18 @@ def played(job):
 
 
 class GitHub:
-    """Answers what `gh api` would; `asked` keeps the calls, `started` what was asked to run again. `before` holds the
-    jobs of the earlier attempts, which the list of every attempt gives too."""
+    """Answers what `gh api` would; `asked` keeps the calls, but for what the last sweep that succeeded left, and
+    `started` what was asked to run again. `before` holds the jobs of the earlier attempts, which the list of every
+    attempt gives too. `last` is when that sweep began, and `said` what its job wrote."""
 
     def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=(), issues=None):
         self.runs, self.jobs, self.pulls, self.last, self.issues = runs, jobs, pulls, last, issues or {}
-        self.refused, self.before, self.asked, self.started = refused, list(before), [], []
+        self.refused, self.before, self.asked, self.started, self.said = refused, list(before), [], [], []
 
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
-        self.asked.append(path)
+        if str(SWEEP) not in path:
+            self.asked.append(path)
         if log := re.fullmatch(r"actions/jobs/(\d+)/logs", path):
             assert len(arguments) == 1, arguments
             return played(self.job(log[1])).log
@@ -203,7 +207,11 @@ class GitHub:
 
     def answer(self, path, jq):
         if path.startswith("actions/workflows/job-retry.yml/runs"):
-            return [{"created_at": self.last}] if self.last else []
+            return [{"id": SWEEP, "created_at": self.last}] if self.last else []
+        if path == f"actions/runs/{SWEEP}/jobs?filter=latest&per_page=100":
+            return [{"id": SWEEP}]
+        if path == f"check-runs/{SWEEP}/annotations":
+            return self.said
         if path.startswith("actions/runs?"):
             asked = r"actions/runs\?status=(failure|cancelled)&created=([^.&]+)\.\.([^&]+)&per_page=(1|100)"
             ended, since, until, page = re.fullmatch(asked, path).groups()
@@ -237,7 +245,8 @@ class GitHub:
         asked = r"actions/workflows/([\w.-]+)/runs\?branch=([^&]+)&created=%3E%3D([^&]+)&per_page=100"
         file, branch, since = re.fullmatch(asked, path).groups()
         wanted = {"path": f".github/workflows/{file}", "head_branch": unquote(branch)}
-        found = [run for run in self.runs if wanted.items() <= run.items() and run["created_at"] >= since]
+        states = ({"status": "completed" if run["conclusion"] else "in_progress", **run} for run in self.runs)
+        found = [run for run in states if wanted.items() <= run.items() and run["created_at"] >= since]
         given = [field.partition(":")[0].strip() for field in re.search(r"{(.+)}", jq)[1].split(",")]
         return [{key: run.get(key) for key in given} for run in reversed(found)]
 
@@ -722,7 +731,8 @@ class ASessionThatMayWrite(unittest.TestCase):
 
 
 class ARunThatANewerOneStandsFor(unittest.TestCase):
-    """The workflow lets the newer one cancel the older: started again, the older would cancel the newer."""
+    """The workflow lets the newer one cancel the older: started again, the older would cancel the newer. What a run is
+    of which GitHub does not say for which pull request it is, is in test_ci_newer_run.py."""
 
     def started(self, older, *others):
         pulls = [pull(SHA), pull(SHA, owner="fork", number=8), pull(SHA, "main", "fork", number=9)]
@@ -750,7 +760,6 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
     def test_so_is_that_of_a_pull_request_opened_again(self):
         later = {"id": 42, "conclusion": "success", "created_at": "2026-12-20T00:30:00Z"}
         for file, newer, started in (
-            ("codeql.yml", {}, []),
             # It cancels the older one of a pull request, and nothing on main.
             ("pipeline.yml", {}, []),
             ("pipeline.yml", {"event": "push"}, ["jobs/410/rerun"]),
@@ -759,20 +768,19 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
             ("claude-review-request.yml", {}, ["jobs/410/rerun"]),
         ):
             with self.subTest(file, newer=newer):
-                path = {"path": f".github/workflows/{file}"}
-                self.assertEqual(self.started(of_a_pull(**path), of_a_pull(**{**path, **later, **newer})), started)
+                named = {"path": f".github/workflows/{file}", "referenced_workflows": self.calls(7)}
+                self.assertEqual(self.started(of_a_pull(**named), of_a_pull(**{**named, **later, **newer})), started)
 
     @staticmethod
-    def of(number, identity, merge=SHA):
+    def calls(number, merge=SHA):
+        """What GitHub writes in a run of this pull request, on this merge of it, that calls the proof."""
+        path = f"{REPO}/.github/workflows/rattle-proof.yml@{merge}"
+        return [{"path": path, "sha": merge, "ref": f"refs/pull/{number}/merge"}]
+
+    def of(self, number, identity, merge=SHA):
         """A Pipeline of this pull request, on this merge of it, or one in which GitHub names none."""
-        calls = [
-            {
-                "path": f"{REPO}/.github/workflows/rattle-proof.yml@{merge}",
-                "sha": merge,
-                "ref": f"refs/pull/{number}/merge",
-            }
-        ]
-        path = {"path": ".github/workflows/pipeline.yml", "referenced_workflows": calls if number else []}
+        calls = self.calls(number, merge) if number else []
+        path = {"path": ".github/workflows/pipeline.yml", "referenced_workflows": calls}
         return of_a_pull(**path, id=identity, conclusion="failure" if identity == 41 else "success")
 
     def test_one_that_was_closed_has_no_run_that_is_waited_for(self):
@@ -795,9 +803,9 @@ class ARunThatANewerOneStandsFor(unittest.TestCase):
         for what, ours, theirs, started in (
             ("the same one", 7, 7, []),
             ("another one", 7, 8, again),
-            # GitHub gives no number: the branch and the head are all that is known.
-            ("one without its number", 7, None, []),
-            ("this one without its number", None, 7, []),
+            # GitHub gives no number, and the newer one has ended: it stands for nothing for sure.
+            ("one without its number", 7, None, again),
+            ("this one without its number", None, 7, again),
         ):
             with self.subTest(what):
                 self.assertEqual(self.started(of(ours, 41), of(theirs, 42)), started)
@@ -1104,15 +1112,15 @@ class ASweep(unittest.TestCase):
                     self.assertEqual((is_open(), gh.mock_calls), (awaited, [mock.call(asked)]))
         since = "branch=claude%2Fx&created=%3E%3D2026-12-20T00:00:00Z&per_page=100"
         listing = f"repos/o/r/actions/workflows/pipeline.yml/runs?{since}"
-        gives = "{id, event, head_repository: .head_repository.full_name, referenced_workflows}"
+        gives = "{id, event, status, head_repository: .head_repository.full_name, referenced_workflows}"
         gh = mock.Mock(return_value="")
-        self.assertFalse(AWAITED.replaced(gh, REPO, of_a_pull(path=".github/workflows/pipeline.yml")))
+        self.assertEqual(AWAITED.newer_runs(gh, REPO, of_a_pull(path=".github/workflows/pipeline.yml")), {})
         self.assertEqual(gh.mock_calls, [mock.call([listing, "--paginate", "--jq", f".workflow_runs[] | {gives}"])])
 
     def test_a_pull_request_without_its_head_is_said(self):
         for head in (None, SHA[:39], "main/../../x"):
             with self.subTest(head), self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a run without its commit$"):
-                AWAITED.awaited(self.fail, REPO, of_a_pull(head_sha=head))
+                AWAITED.interest_in(self.fail, REPO, of_a_pull(head_sha=head))
 
     def test_a_shape_github_does_not_document_is_an_error_of_that_run(self):
         whole = of_a_pull(id=42)

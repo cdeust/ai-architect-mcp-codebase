@@ -158,16 +158,21 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -215,5 +215,2 @@
+@@ -222,5 +222,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -224,3 +221,3 @@
+@@ -231,3 +228,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+ }
+@@ -326,3 +323,3 @@
+     }
+-    if it.has_ended { Place::Apart } else { Place::MayStandIn }
++    if it.has_ended { Place::Apart } else { Place::Apart }
  }
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt

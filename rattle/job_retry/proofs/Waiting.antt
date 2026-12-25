@@ -1,0 +1,220 @@
+-- Whether somebody waits for a run, or it for another one, and what a sweep remembers of that. The build fails if an
+-- edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.job_retry.crate.proofs.Turns use an_ended_run_is_dealt_with, start_only_if
+from Rattle.job_retry.specs use
+    Ended, Ends, does, finds, is_awaited, is_cause, is_held, may_stand_in, moment_of, newer, stands_in,
+    turn, why
+from Rattle.job_retry.specs.Sweeps use Seen, least, remembers
+from Rattle.job_retry.types use Apart, Leave, MayStandIn, Moment, Newer, Place, Run, StandsIn, Start
+from Rattle.row_rules.specs use Among, Everywhere
+from Rattle.row_rules.specs.Lemmas.Members use none_counts
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Whether somebody waits
+
+nobody_waits_for_a_closed_subject : (it : Run)
+    → it.has_subject ≡ true
+    → it.subject_open ≡ false
+    → is_awaited it ≡ false
+nobody_waits_for_a_closed_subject it is closed = grind_qf
+
+nobody_waits_for_a_replaced_run : (it : Run) → it.replaced ≡ true → is_awaited it ≡ false
+nobody_waits_for_a_replaced_run it is = grind_qf
+
+-- Nothing is started for a pull request or an issue that is closed, whatever became of the jobs.
+pub what_is_closed_starts_nothing : (ends : Ends) (it : Ended)
+    → it.run.has_subject ≡ true
+    → it.run.subject_open ≡ false
+    → does ends it ≡ Start
+    → ⊥
+what_is_closed_starts_nothing ends it is closed starts =
+    let quiet = nobody_waits_for_a_closed_subject it.run is closed in
+    absurd (false≢true (sym quiet ∙ (start_only_if (moment_of ends it) starts).1))
+
+-- Only a later run that is known to be of the same pull request, or of none, stands for it.
+pub what_stands_in_is_its_own : (it : Newer)
+    → newer it ≡ StandsIn
+    → (it.began_later ≡ true) × (it.same_repository ≡ true) × (it.same_event ≡ true)
+      × (it.is_told ≡ true) × (it.of_another ≡ false)
+what_stands_in_is_its_own it is = grind_qf
+
+-- One of which GitHub does not say it replaces nothing once it has ended,
+pub what_ended_unknown_replaces_nothing : (it : Newer)
+    → it.is_told ≡ false
+    → it.has_ended ≡ true
+    → newer it ≡ Apart
+what_ended_unknown_replaces_nothing it unknown ended = grind_qf
+
+-- and is waited for only while it goes on.
+pub what_may_stand_in_goes_on : (it : Newer)
+    → newer it ≡ MayStandIn
+    → (it.began_later ≡ true) × (it.same_repository ≡ true) × (it.same_event ≡ true)
+      × (it.is_told ≡ false) × (it.has_ended ≡ false)
+what_may_stand_in_goes_on it is = grind_qf
+
+-- However many runs the other pull requests of a branch have, none stands for that of this one,
+pub others_replace_nothing : (rows : List Newer)
+    → Everywhere (λ (it : Newer). it.of_another) rows
+    → finds stands_in rows ≡ false
+others_replace_nothing rows all =
+    everywhere_leaves_none (λ (it : Newer). it.of_another) stands_in rows
+      (λ (it : Newer) (is : it.of_another ≡ true). grind_qf) all
+
+-- or is waited for,
+pub others_are_not_waited_for : (rows : List Newer)
+    → Everywhere (λ (it : Newer). it.of_another) rows
+    → finds may_stand_in rows ≡ false
+others_are_not_waited_for rows all =
+    everywhere_leaves_none (λ (it : Newer). it.of_another) may_stand_in rows
+      (λ (it : Newer) (is : it.of_another ≡ true). grind_qf) all
+
+-- and it is started while its pull request is open.
+pub others_keep_none_from_it : (it : Run) (rows : List Newer)
+    → it.replaced ≡ finds stands_in rows
+    → it.may_be_replaced ≡ finds may_stand_in rows
+    → Everywhere (λ (one : Newer). one.of_another) rows
+    → it.has_subject ≡ true
+    → it.subject_open ≡ true
+    → (is_awaited it ≡ true) × (is_held it ≡ false)
+others_keep_none_from_it it rows by held_by all subject opened =
+    let last : it.replaced ≡ false = by ∙ others_replace_nothing rows all in
+    let free : it.may_be_replaced ≡ false = held_by ∙ others_are_not_waited_for rows all in
+    grind_qf
+
+-- The last run of all has none that stands for it, nor one that it waits for, so of any number of runs
+-- one is left to start.
+pub the_last_one_is_not_replaced : (rows : List Newer)
+    → Everywhere (λ (it : Newer). cond it.began_later false true) rows
+    → (finds stands_in rows ≡ false) × (finds may_stand_in rows ≡ false)
+the_last_one_is_not_replaced rows all =
+    (everywhere_leaves_none (λ (it : Newer). cond it.began_later false true) stands_in rows
+      (λ (it : Newer) (is : cond it.began_later false true ≡ true). grind_qf) all,
+     everywhere_leaves_none (λ (it : Newer). cond it.began_later false true) may_stand_in rows
+      (λ (it : Newer) (is : cond it.began_later false true ≡ true). grind_qf) all)
+
+-- Nor does an older run ever cancel the one that stands for it.
+pub what_is_replaced_starts_nothing : (ends : Ends) (it : Ended)
+    → it.run.replaced ≡ true
+    → does ends it ≡ Start
+    → ⊥
+what_is_replaced_starts_nothing ends it is starts =
+    let quiet = nobody_waits_for_a_replaced_run it.run is in
+    absurd (false≢true (sym quiet ∙ (start_only_if (moment_of ends it) starts).1))
+
+apart_if : (it : Newer) → stands_in it ≡ false → may_stand_in it ≡ false → newer it ≡ Apart
+apart_if it other over = by_place (newer it) refl where
+  by_place : (this : Place) → newer it ≡ this → newer it ≡ Apart
+  by_place StandsIn is = absurd grind_qf
+  by_place MayStandIn is = absurd grind_qf
+  by_place Apart is = is
+
+held_if : (it : Run)
+    → it.may_be_replaced ≡ true
+    → is_awaited it ≡ true
+    → is_held it ≡ true
+held_if it may awaited = grind_qf
+
+free_if : (it : Run) → is_awaited it ≡ true → is_held it ≡ false → it.may_be_replaced ≡ false
+free_if it awaited free = by_answer it.may_be_replaced refl where
+  by_answer : (may : Bool) → it.may_be_replaced ≡ may → it.may_be_replaced ≡ false
+  by_answer false is = is
+  by_answer true is = absurd (false≢true (sym free ∙ held_if it is awaited))
+
+unreplaced_if : (it : Run) → is_awaited it ≡ true → it.replaced ≡ false
+unreplaced_if it awaited = by_answer it.replaced refl where
+  by_answer : (this : Bool) → it.replaced ≡ this → it.replaced ≡ false
+  by_answer false is = is
+  by_answer true is = absurd (false≢true (sym (nobody_waits_for_a_replaced_run it is) ∙ awaited))
+
+started_is_not_held : (it : Moment) → turn it ≡ Start → it.held ≡ false
+started_is_not_held it is = grind_qf
+
+-- A run that starts again stops no other one: of any number of runs of the workflow, a later one that goes
+-- on is known to be of another pull request, or its group is another one, by its repository or its event.
+pub what_starts_stops_none : (ends : Ends) (it : Ended) (rows : List Newer) (one : Newer)
+    → it.run.replaced ≡ finds stands_in rows
+    → it.run.may_be_replaced ≡ finds may_stand_in rows
+    → does ends it ≡ Start
+    → Among one rows
+    → one.began_later ≡ true
+    → one.same_repository ≡ true
+    → one.same_event ≡ true
+    → one.has_ended ≡ false
+    → one.of_another ≡ true
+what_starts_stops_none ends it rows one by held_by starts among later same alike goes_on =
+    let awaited = (start_only_if (moment_of ends it) starts).1 in
+    let free : is_held it.run ≡ false = started_is_not_held (moment_of ends it) starts in
+    let first =
+      none_counts stands_in rows one (sym by ∙ unreplaced_if it.run awaited) among in
+    let second =
+      none_counts may_stand_in rows one (sym held_by ∙ free_if it.run awaited free) among in
+    let apart = apart_if one first second in
+    grind_qf
+
+-- A run of this repository that is for no one of them is waited for until another stands for it.
+pub what_is_of_main_is_awaited : (it : Run)
+    → it.has_subject ≡ false
+    → it.of_this_repository ≡ true
+    → it.replaced ≡ false
+    → is_awaited it ≡ true
+what_is_of_main_is_awaited it free ours last = grind_qf
+
+-- ---- What a sweep remembers
+
+no_more_than_the_rest : (holds : Bool) (ended rest : ℕ) → cond holds (least ended rest) rest ≤ rest
+no_more_than_the_rest holds ended rest = grind_qf
+
+no_more_than_its_end : (holds : Bool) (ended rest : ℕ)
+    → holds ≡ true
+    → cond holds (least ended rest) rest ≤ ended
+no_more_than_its_end holds ended rest is = grind_qf
+
+-- The next sweep looks back to the end of every run that this one holds, however many there are,
+pub no_held_run_is_passed : (began : ℕ) (rows : List Seen) (one : Seen)
+    → Among one rows
+    → one.holds ≡ true
+    → remembers began rows ≤ one.ended
+no_held_run_is_passed began [] one among _ = absurd among
+no_held_run_is_passed began (first ∷ later) one (inl is) holds =
+    let held : first.holds ≡ true = ap (λ (it : Seen). it.holds) (sym is) ∙ holds in
+    let its_end : first.ended ≡ one.ended = ap (λ (it : Seen). it.ended) (sym is) in
+    let first_end = no_more_than_its_end first.holds first.ended (remembers began later) held in
+    grind_qf
+no_held_run_is_passed began (first ∷ later) one (inr among) holds =
+    let rest = no_held_run_is_passed began later one among holds in
+    let less = no_more_than_the_rest first.holds first.ended (remembers began later) in
+    omega
+
+-- and to the beginning of this one at least: what ended while it worked is new to the next.
+pub it_remembers_no_later_than_its_start : (began : ℕ) (rows : List Seen) → remembers began rows ≤ began
+it_remembers_no_later_than_its_start began [] = omega
+it_remembers_no_later_than_its_start began (first ∷ later) =
+    let rest = it_remembers_no_later_than_its_start began later in
+    let less = no_more_than_the_rest first.holds first.ended (remembers began later) in
+    omega
+
+-- A sweep that holds none looks back no further than before.
+pub without_one_it_remembers_its_start : (began : ℕ) (rows : List Seen)
+    → Everywhere (λ (it : Seen). cond it.holds false true) rows
+    → remembers began rows ≡ began
+without_one_it_remembers_its_start began [] _ = refl
+without_one_it_remembers_its_start began (first ∷ later) (free, others) =
+    let rest = without_one_it_remembers_its_start began later others in
+    grind_qf
+
+-- So a run that waits for another one is dealt with again by the next sweep, and by each after it, until
+-- it starts or nobody waits for it: what is remembered is no later than its end.
+pub a_held_run_is_dealt_with_again : (ends : Ends) (it : Ended)
+    → it.last ≤ it.ended
+    → is_cause (why it) ≡ true
+    → is_awaited it.run ≡ true
+    → does ends it ≡ Leave
+    → ⊥
+a_held_run_is_dealt_with_again ends it remembered has awaited is =
+    an_ended_run_is_dealt_with ends it has awaited grind_qf is

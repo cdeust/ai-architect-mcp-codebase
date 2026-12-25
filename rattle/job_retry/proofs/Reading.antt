@@ -11,10 +11,10 @@ from Rattle.job_retry.specs use
     run_cells, run_of, run_section, table, turn, turn_cells, turn_name, turn_of, turn_section,
     word_name, work, work_cells, work_name, work_of, work_section
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Interest, Job, Kind,
-    Leave, Loss, Lost, Machine, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
-    Queued, Reply, Request, Run, Said, Session, Silence, Silent, StandsIn, Start, Stop, Stopped,
-    Theirs, Turn, Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
+    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Held, Hold, Interest,
+    Job, Kind, Leave, Loss, Lost, Machine, MayStandIn, Moment, Newer, NoCause, OfJob, OneJob, Outage,
+    Person, Place, Queued, Reply, Request, Run, Said, Session, Silence, Silent, StandsIn, Start, Stop,
+    Stopped, Theirs, Turn, Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -46,16 +46,19 @@ cause_name_fits NoCause = refl
 
 place_name_fits : (it : Place) → is_in_line (place_name it) ≡ true
 place_name_fits StandsIn = refl
+place_name_fits MayStandIn = refl
 place_name_fits Apart = refl
 
 interest_name_fits : (it : Interest) → is_in_line (interest_name it) ≡ true
 interest_name_fits Awaited = refl
+interest_name_fits Held = refl
 interest_name_fits Unwanted = refl
 
 turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
 turn_name_fits Start = refl
 turn_name_fits Wait = refl
 turn_name_fits Person = refl
+turn_name_fits Hold = refl
 turn_name_fits Leave = refl
 
 request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true

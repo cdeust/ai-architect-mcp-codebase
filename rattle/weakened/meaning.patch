@@ -17,6 +17,7 @@ Refused: git_history/proofs/Properties.antt
 Refused: god_node/proofs/Properties.antt
 Refused: graph_boundary/proofs/Properties.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: job_retry/proofs/Waiting.antt
 Refused: language_server/proofs/Properties.antt
 Refused: main_evidence/proofs/Properties.antt
 Refused: merge_gate/proofs/Judged.antt
@@ -284,7 +285,7 @@ Refused: verify_verdict/proofs/Properties.antt
      {
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -45,7 +45,6 @@
+@@ -47,7 +47,6 @@
  cause it =
 -    cond (cond it.ended_cancelled it.some_halted false) NoCause
 -      (cond it.some_queued Machine
@@ -295,18 +296,28 @@ Refused: verify_verdict/proofs/Properties.antt
 +        (cond it.some_unanswered Silence NoCause))
  
  abbrev pub turn : Moment → Turn
+@@ -71,3 +70,3 @@
+   its_own : Place
+-  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
++  its_own = cond it.is_told StandsIn (cond it.has_ended Apart Apart)
+ 
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -215,5 +215,2 @@
+@@ -222,5 +222,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -224,3 +221,3 @@
+@@ -231,3 +228,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+ }
+@@ -326,3 +323,3 @@
+     }
+-    if it.has_ended { Place::Apart } else { Place::MayStandIn }
++    if it.has_ended { Place::Apart } else { Place::Apart }
  }
 --- a/language_server/specs/Lib.antt
 +++ b/language_server/specs/Lib.antt

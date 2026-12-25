@@ -1,0 +1,22 @@
+-- What a sweep leaves for the next one, after any number of runs. The theorems of the program name these.
+
+from Prim.Native.Nat use ℕ
+from native.Bool use leb
+from std.Bool use Bool, cond
+from std.List use List, [], ◌∷◌
+
+-- A run that it looked at, whether it left it to `Hold`, and when
+-- that run ended. These times count from one moment, the same for every run.
+pub record Seen : Type 0 where
+  pub holds : Bool
+  pub ended : ℕ
+
+abbrev pub least : ℕ → ℕ → ℕ
+least one other = cond (leb one other) one other
+
+-- From when the next sweep looks at what ended: the beginning of this one, or the first end of those
+-- that it holds.
+abbrev pub remembers : ℕ → List Seen → ℕ
+remembers began [] = began
+remembers began (it ∷ later) =
+    cond it.holds (least it.ended (remembers began later)) (remembers began later)

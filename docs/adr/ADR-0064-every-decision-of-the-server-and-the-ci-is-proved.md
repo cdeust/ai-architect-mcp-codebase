@@ -108,9 +108,9 @@ by the script that the table names, and a test fails when one is asked by none.
 | `work` | may_write, was_reached | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job and its steps |
 | `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken`, `halted` | `ci_job_retry.py` | the annotations of the job |
 | `cause` | of_main, ran_again, ended_cancelled, some_halted, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | how GitHub says that the run ended, and what each job of its last attempt came to |
-| `newer` | began_later, same_repository, same_event, of_another | `stands_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, and the number of the pull request that GitHub writes in each |
-| `run` | has_subject, of_this_repository, replaced, subject_open | `awaited`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
-| `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed | `start`, `wait`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
+| `newer` | began_later, same_repository, same_event, is_told, of_another, has_ended | `stands_in`, `may_stand_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, whether each has ended, and the number of the pull request, which GitHub writes in some of them |
+| `run` | has_subject, of_this_repository, replaced, subject_open, may_be_replaced | `awaited`, `held`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
+| `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
 | `reply` | blames_request, asks_to_wait | `said`, `silent` | `ci_github.py` | the status and the message of an answer of GitHub |
 
@@ -177,7 +177,12 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
   stands for, whatever became of its jobs. However many runs the other pull requests of the branch have, none of them
-  stands for this one (`others_replace_nothing`), and the last run of all has none that does. A failure whose first step judged the change is always that of the change, whatever is
+  stands for this one (`others_replace_nothing`), and the last run of all has none that does. A newer run of which GitHub
+  does not say for which pull request it is stands for none either. While it goes on the older one waits, so a run that
+  starts stops none that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
+  (`what_ended_unknown_replaces_nothing`). The next sweep looks back no later than the end of every run that waits,
+  however many there are (`no_held_run_is_passed`), so none is lost (`a_held_run_is_dealt_with_again`). A failure whose
+  first step judged the change is always that of the change, whatever is
   written on the job, and so is one of a step that asked, unless it is written that no service answered. The program that
   writes the word for a command of a step (`scripts/ci_silence.py`) asks the table what a status is. A session that may
   write began as soon as its step did, whatever became of it, and its job then starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
