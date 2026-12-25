@@ -5,7 +5,6 @@ pull request it is, and not in every one. The older run is replaced by one that 
 One of which GitHub does not say it replaces nothing for sure: it is waited for while it goes on, since the older run,
 started again, could cancel it, and counts for nothing once it has ended."""
 
-import json
 import re
 import sys
 import unittest
@@ -14,7 +13,6 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
-import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 from test_ci_job_retry import LEAVES, NONE, REPO, SHA, GitHub  # noqa: E402
 from test_ci_job_retry import job_of, lost, of_a_pull, pull, ran, run_of  # noqa: E402
@@ -43,7 +41,7 @@ class Sweeps(GitHub):
     def sweep(self, now, day=20, woken_by=None):
         """What the sweep that begins at that time says, started by the end of that attempt of that run."""
         self.now = datetime.fromisoformat(f"2026-12-{day}T{now}+00:00")
-        told = list(RETRY.sweep(self, REPO, self.now, woken_by))
+        told = list(RETRY.sweep(self, REPO, self.now, RETRY.Woken(self.own, woken_by)))
         lines = [line for _, line in told]
         self.ended = {done for done, _ in told}
         self.last, self.ended_as = f"2026-12-{day}T{now}Z", "success" if self.ended == {True} else "failure"
@@ -216,43 +214,6 @@ class ARunThatWaitsForAnother(unittest.TestCase):
     def test_the_end_that_github_sets_is_said_without_a_wait(self):
         github = Sweeps(pipeline_of(7, 5, "failure", run_attempt=51), pipeline_of(None, 9, None))
         self.assertEqual(github.sweep("01:00:09"), [NO_MACHINE + RETRY.NO_MORE, NONE])
-
-
-class WhatASweepLeaves(unittest.TestCase):
-    def test_it_is_read_on_its_job_with_the_whole_commands(self):
-        asked = []
-
-        def answers(arguments):
-            asked.append(arguments)
-            if "/runs?" in arguments[0]:
-                event, state = re.search(r"event=(\w+)&status=(\w+)", arguments[0]).groups()
-                number = 50 + ("schedule", "workflow_run").index(event)
-                ours = {"event": event, "conclusion": "success", "head_branch": "main", "head_repository": REPO}
-                ours |= {"created_at": f"2026-12-20T01:00:{number}Z", "updated_at": "2026-12-20T01:01:00Z"}
-                return json.dumps({"id": number, **ours}) if state == "success" else ""
-            if arguments[0].startswith("repos/o/r/actions/runs/"):
-                return '{"id": 510}'
-            told = '{"title": "Next sweep reads again", "message": "41/1 5/12"}'
-            return '{"title": "Job retry", "message": "7/1"}\n' + told
-
-        began = datetime.fromisoformat("2026-12-20T01:00:51+00:00")
-        self.assertEqual(ENDED.last_sweep(answers, REPO), (began, {41: 1, 5: 12}))
-        runs = "repos/o/r/actions/workflows/job-retry.yml/runs?branch=main&event={}&status={}&per_page=100"
-        fields = "{id, created_at, updated_at, event, conclusion, head_branch"
-        fields += ", head_repository: .head_repository.full_name}"
-        fields_of_a_note = ".[] | {title, message, path, start_line, annotation_level}"
-        self.assertEqual(
-            asked,
-            [
-                *(
-                    [runs.format(event, state), "--jq", f".workflow_runs[] | {fields}"]
-                    for event in ("schedule", "workflow_run")
-                    for state in ("success", "failure", "cancelled", "in_progress")
-                ),
-                ["repos/o/r/actions/runs/51/jobs?filter=latest&per_page=100", "--jq", ".jobs[] | {id}"],
-                ["repos/o/r/check-runs/510/annotations?per_page=100", "--jq", fields_of_a_note],
-            ],
-        )
 
 
 if __name__ == "__main__":

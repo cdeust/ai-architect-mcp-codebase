@@ -238,26 +238,51 @@ pins to that of `Cargo.lock`.
    one began. One that ended since, and that GitHub runs again no more, is named to a person (`what_is_too_old_is_told`).
 
    The last sweep can have ended red: it dealt with every other run, and it names the one that it could not deal with.
-   So a failure of GitHub for one run makes the next sweep read that run again, and nothing else. A last sweep without
-   that line stopped before its end, or its word was lost: the next one reads all that GitHub still runs again, once. The
-   runner cuts a message after 4,096 characters, about 290 runs. A sweep that leaves more says so and ends red without
-   the line.
+   So a failure of GitHub for one run makes the next sweep read that run again, and nothing else. A sweep without that
+   line stopped before its end, or its word was lost. The runner cuts a message after 4,096 characters, about 290 runs.
+   A sweep that leaves more says so and ends red without the line.
 
    The last sweep is a run of this file on `main`, by one of its two events, that ended, and each of these facts is read
    again on what GitHub gives. Of several it is the one that ended last: a person can start one again, which keeps the
-   time at which it was made. Sweeps go one at a time, and the next one begins some seconds after the end of the one
-   before, so the list of them can still give that one as under way. Each that a list gives so is read by its number,
-   which GitHub gives sooner. The log has the words of an error that this program found, such as "a run without its
+   time at which it was made. The log has the words of an error that this program found, such as "a run without its
    commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a command.
 
-   Four bounds stay. A sweep that has ended is not seen when GitHub says so too late, and the runs that it held are lost
-   then. The lists have to be late by the whole of that sweep, so that they give it as in the queue, or its own endpoint
-   until the next sweep asks. Thirty sweeps of December were read: the job of each took 6 to 17 s, and asked its first
-   question 8 s or more after it was made. The longest delays that were seen are five seconds for a list and one for an
-   endpoint. A run that waits as long as it lasted is not held: it is found in the lists when its wait ends. A run that
-   itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a run for which GitHub never
-   gives an answer that this program can read makes each sweep red, until a person deletes it: nobody can tell what
-   became of it.
+   *What a sweep wrote is read however late GitHub says that it has ended*, since 25 December (section `earlier`). The
+   next sweep begins some seconds after that end, and a list, or the sweep's own number, can still give it as under way.
+   But sweeps go one at a time, so one that wrote its line before another began has ended, and the line is the last
+   thing that it writes. Each that the lists give as not ended is therefore looked at. One in progress is read by the
+   number of its attempt, and its line, once there, is its word (`what_is_told_is_read`). One without its line, though
+   GitHub may give it as ended, is named in the line of this sweep, and the next one reads it then
+   (`what_can_still_be_told_is_passed_on`). Meanwhile this sweep reads the one before it, and looks in the lists since
+   then. One that waits is asked nothing, since a hundred can. Only a sweep that GitHub skipped is let go
+   (`what_is_let_go_never_began`). A sweep that a person starts again hides what its attempt before wrote, so that one
+   is read too.
+
+   A line that is not there an hour after the end of the sweep does not come. When another sweep named that one, it
+   looked at all that was left to it, but for a run that no list had yet: the lists are read again, from an hour before
+   that one was made (`what_is_read_from_its_hour_was_passed_on`). Else all that GitHub still runs again is read, once:
+   for a sweep that nobody named, for one that GitHub has no more or made 30 days ago, and when no sweep is known. That
+   is 30 days of runs, and the token of a job has a
+   [limit of requests for each hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+   So it is done once for all the sweeps before this rule, which wrote no line.
+
+   The program does not need to know which of them wait. GitHub writes that a job which waits for its group is
+   `pending`, and the three repositories had no such run on 25 December, so nobody saw one. The states are asked in the
+   order in which a run goes through them, and one that goes on meanwhile is in a later answer. Two answers can be of
+   two ages, so one more has the last hundred runs in whatever state. A sweep that no list has shows all the same:
+   GitHub numbers the runs of a workflow one after the other, and the lists of the three repositories lacked none of the
+   numbers between two runs on 25 December. A number that is missing is named to the next sweep, until a list has it. An
+   hour after the run with the next number was made, it is as a sweep that is gone (section `unseen`). GitHub does not
+   promise the order in which the sweeps of a group go, so one that overtook another is looked at too. A sweep accounts
+   for each number before its own, and for each that the lists had for an hour when it began: each other one is read.
+
+   So `what_is_held_is_never_lost` rests on no delay between the end of a sweep and the next one. It asks one thing of
+   GitHub: what it lists or writes at all, it does within an hour. The longest that was seen is five seconds.
+
+   Three bounds stay. A run that waits as long as it lasted is not held: it is found in the lists when its wait ends. A
+   run that itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a run for which GitHub
+   never gives an answer that this program can read makes each sweep red, until a person deletes it: nobody can tell
+   what became of it.
 
    *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
    an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
@@ -336,11 +361,12 @@ pins to that of `Cargo.lock`.
    - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
      Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word:
      `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was
-     silent (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or
+     silent (`scripts/ci_no_answer.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or
      an error of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
      too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
-     check has not ended. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
+     check has not ended. It is a limit when the words, `retry-after` or `x-ratelimit-remaining: 0` say so. Nothing waits
+     for its end on a machine, for it can be an hour away: the job starts again later, as after any silence. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
      when git writes that no service answered it, by the same words as a step, and when the server sent nothing for a
      minute, the limit that `scripts/ci_git.py` sets. So does a merge for which `main`, the Pipeline and the pull request
      stayed the same in none of the judgements of a run (ADR-0065, point 18). The word counts on `main` alone. A job of a
@@ -385,8 +411,9 @@ pins to that of `Cargo.lock`.
 
    *A step that asks a service with a command of its own* says the word too. `scripts/ci_silence.py` starts the command
    and leaves it its input, its output and its exit code. When the command failed, the program reads what it wrote of its
-   errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts and tells a silence from
-   a refusal, for these commands, for the steps that only ask, and for the programs of the merge.
+   errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts of the tools, and
+   `scripts/ci_no_answer.py` those of a refusal and what GitHub writes beside a status. They tell a silence from a
+   refusal for these commands, for the steps that only ask, and for the programs of the merge and of the pins.
    - What ended the command decides. A tool that asks more than once writes how each time ended, so the last status
      decides before the words, and a warning that comes before another attempt is not read.
    - Some words are a refusal whatever the tool says of the network beside them, and a person has to see them: a
@@ -407,8 +434,8 @@ pins to that of `Cargo.lock`.
      are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
      gets no answer.
    - `scripts/check_marketplace_pins.py` asks by itself, and judges what it reads. It writes the word when all that is
-     wrong is that nobody answered about the MCP registry, for a stale pin would be stale at the next attempt too
-     (`rattle/registry_version`, ADR-0064).
+     wrong is that nobody answered, about the MCP registry or about the pin of another plugin, for a stale pin would be
+     stale at the next attempt too (`rattle/registry_version`, ADR-0064).
    - The tests play each of these steps with a silence and a refusal of each of its calls.
      `test_ci_no_answer_of_a_step.py` also reads the workflows, the actions and the scripts for the shell, and refuses a
      command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option

@@ -1,0 +1,124 @@
+//! What a program knows when a service did not give what it was asked for: that the request is refused,
+//! which no wait changes, or nothing at all, and then the same question can get its answer later.
+//!
+//! GitHub refuses with the status 403 both for good and past a limit. It is a limit when GitHub says so
+//! beside the status: in its words, by the time after which to ask again, or by a quota of which nothing
+//! is left. What another service writes there has no meaning that is known here, so its status decides
+//! alone.
+//!
+//! `reply` is proved to be what `specs` says, and `proofs/Properties.antt` says what that amounts to.
+//! `main` is proved to write `specs.table` and nothing else. `scripts/decisions/no_answer.tsv` is that
+//! output, and `scripts/ci_no_answer.py` reads each decision from there.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What is known of the thing that was asked for.
+#[derive(Clone, Copy)]
+pub enum Word {
+    /// The request is refused: a wait changes nothing.
+    Said,
+    /// Nothing.
+    Silent,
+}
+
+#[derive(Clone, Copy)]
+pub struct Reply {
+    /// The program that asked looked at who answered, or at what came, and refused it, or was refused.
+    refused: bool,
+    /// The status, or the error of GraphQL, is about the request.
+    blames_request: bool,
+    /// The status says to send the same request later.
+    asks_later: bool,
+    /// What this service writes beside a status has a meaning that is known here.
+    known: bool,
+    /// Its words say that it refuses for now.
+    for_now: bool,
+    /// The status is 403.
+    forbids: bool,
+    /// It says after what time to ask again.
+    gives_a_time: bool,
+    /// It says that nothing is left of the quota.
+    spent: bool,
+}
+
+#[total]
+pub fn reply(it: Reply) -> Word
+    ensures { result ≡ specs.reply it }
+{
+    if it.refused {
+        return Word::Said;
+    }
+    let of_a_limit = it.for_now || it.forbids && (it.gives_a_time || it.spent);
+    if it.blames_request && !it.asks_later && !(it.known && of_a_limit) {
+        Word::Said
+    } else {
+        Word::Silent
+    }
+}
+
+#[total]
+fn word_name(it: Word) -> &'static str
+    ensures { result.now ≡ specs.word_name it }
+{
+    match it {
+        Word::Said => "said",
+        Word::Silent => "silent",
+    }
+}
+
+struct ReplyTable;
+
+impl Decision for ReplyTable {
+    ghost name = { specs.reply_section.name };
+    ghost title = { specs.reply_section.title };
+    ghost columns = { 8 };
+    ghost answer = { specs.reply_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reply\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "refused\tblames_request\tasks_later\tknown\tfor_now\tforbids\tgives_a_time\tspent\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        8
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        word_name(reply(Reply {
+            refused: cells[0],
+            blames_request: cells[1],
+            asks_later: cells[2],
+            known: cells[3],
+            for_now: cells[4],
+            forbids: cells[5],
+            gives_a_time: cells[6],
+            spent: cells[7],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ReplyTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

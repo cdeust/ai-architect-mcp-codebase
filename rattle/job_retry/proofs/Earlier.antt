@@ -1,0 +1,56 @@
+-- What a sweep does with the word of one before it. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.job_retry.specs use earlier, unseen
+from Rattle.job_retry.types use
+    Everything, Heard, Idle, Passed, Recent, earlier-Earlier as Earlier, earlier-Unseen as Unseen
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+-- What it wrote is read, whatever GitHub says of its end and however late.
+pub what_is_told_is_read : (it : Earlier)
+    → it.is_gone ≡ false
+    → it.was_skipped ≡ false
+    → it.has_told ≡ true
+    → earlier it ≡ Heard
+what_is_told_is_read it there began told = grind_qf
+
+-- A word that is not there can still come, though GitHub gives the sweep as ended: the next one asks again,
+pub what_can_still_be_told_is_passed_on : (it : Earlier)
+    → it.is_gone ≡ false
+    → it.was_skipped ≡ false
+    → it.has_told ≡ false
+    → it.long_ended ≡ false
+    → it.too_old ≡ false
+    → earlier it ≡ Passed
+what_can_still_be_told_is_passed_on it there began silent just_ended young = grind_qf
+
+-- and not for ever.
+pub what_is_passed_on_can_still_be_told : (it : Earlier)
+    → earlier it ≡ Passed
+    → (it.long_ended ≡ false) × (it.too_old ≡ false)
+what_is_passed_on_can_still_be_told it is = grind_qf
+
+-- When it does not come any more, the lists of the last hour are enough only for one that another sweep stood in for.
+pub what_is_read_from_its_hour_was_passed_on : (it : Earlier)
+    → earlier it ≡ Recent
+    → (it.was_passed_on ≡ true) × (it.long_ended ≡ true)
+what_is_read_from_its_hour_was_passed_on it is = grind_qf
+
+-- Only a sweep that never began is let go.
+pub what_is_let_go_never_began : (it : Earlier) → earlier it ≡ Idle → it.was_skipped ≡ true
+what_is_let_go_never_began it is = grind_qf
+
+-- A number that no list has is named to the next one, so long as a list can still have it,
+pub what_a_list_can_still_have_is_passed_on : (it : Unseen)
+    → it.long_unlisted ≡ false
+    → unseen it ≡ Passed
+what_a_list_can_still_have_is_passed_on it just_made = grind_qf
+
+-- and is as a sweep that is gone after that. None is let go: nobody knows whether it began.
+pub what_no_list_will_have_is_as_gone : (it : Unseen)
+    → it.long_unlisted ≡ true
+    → unseen it ≡ Everything
+what_no_list_will_have_is_as_gone it made_long_ago = grind_qf
+
+pub what_no_list_has_is_not_let_go : (it : Unseen) → unseen it ≡ Idle → ⊥
+what_no_list_has_is_not_let_go it is = grind_qf

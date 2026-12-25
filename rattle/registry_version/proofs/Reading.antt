@@ -3,12 +3,15 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.registry_version.specs use
-    again, again_name, again_section, release, release_cells, release_name, release_of, release_section, served,
-    served_cells, served_name, served_of, served_section, table
+    again, again_name, again_section, commit, commit_cells, commit_name, commit_of, commit_section, pin,
+    pin_cells, pin_name, pin_of, pin_section, release, release_cells, release_name, release_of, release_section,
+    served, served_cells, served_name, served_of, served_section, table
 from Rattle.registry_version.types use
-    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Newer,
-    NotComparable, NotServed, NotTagged, NotUnderstood, Pass, Registry, Release, SameRank, Served, SilentSince,
-    Tag, TagUnanswered, TagUnread, Unanswered
+    Absent, Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind,
+    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Newer, NoRepository, NotComparable, NotServed,
+    NotTagged, NotUnderstood, OutOfDate, Outside, Pass, PinNotComparable, Reachable, Registry, Release,
+    ReleasesUnanswered, ReleasesUnread, SameRank, Served, SilentSince, Tag, TagUnanswered, TagUnread, Unanswered,
+    Unpublished, pins-Commit as Commit, pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -38,6 +41,23 @@ again_name_fits AgainNewer = refl
 again_name_fits AgainSameRank = refl
 again_name_fits AgainNotComparable = refl
 
+pin_name_fits : (it : Pin) → is_in_line (pin_name it) ≡ true
+pin_name_fits Current = refl
+pin_name_fits ReleasesUnanswered = refl
+pin_name_fits ReleasesUnread = refl
+pin_name_fits NoRepository = refl
+pin_name_fits PinNotComparable = refl
+pin_name_fits Unpublished = refl
+pin_name_fits OutOfDate = refl
+
+commit_name_fits : (it : Commit) → is_in_line (commit_name it) ≡ true
+commit_name_fits Reachable = refl
+commit_name_fits CommitUnanswered = refl
+commit_name_fits CommitUnread = refl
+commit_name_fits CommitOfNoRepository = refl
+commit_name_fits Absent = refl
+commit_name_fits Outside = refl
+
 served_fits : Fits served_section
 served_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -53,11 +73,25 @@ again_fits =
     (refl, refl, refl, λ (cells : List Bool).
       again_name_fits (again (served_of cells)))
 
+pin_fits : Fits pin_section
+pin_fits = (refl, refl, refl, λ (cells : List Bool). pin_name_fits (pin (pin_of cells)))
+
+commit_fits : Fits commit_section
+commit_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      commit_name_fits (commit (commit_of cells)))
+
 pub reads_served : (it : Registry)
     → read served_section.name (served_cells it) table
       ≡ some (served_name (served it))
 reads_served it =
-    reads_back [] served_section [ release_section, again_section ] (served_cells it) tt served_fits refl
+    reads_back
+      []
+      served_section
+      [ release_section, again_section, pin_section, commit_section ]
+      (served_cells it)
+      tt
+      served_fits refl
 
 pub reads_release : (it : Tag)
     → read release_section.name (release_cells it) table
@@ -66,7 +100,7 @@ reads_release it =
     reads_back
       [ served_section ]
       release_section
-      [ again_section ]
+      [ again_section, pin_section, commit_section ]
       (release_cells it)
       ((refl, served_fits), tt)
       release_fits refl
@@ -78,7 +112,28 @@ reads_again it =
     reads_back
       [ served_section, release_section ]
       again_section
-      []
+      [ pin_section, commit_section ]
       (served_cells it)
       ((refl, served_fits), ((refl, release_fits), tt))
       again_fits refl
+
+pub reads_pin : (it : Releases) → read pin_section.name (pin_cells it) table ≡ some (pin_name (pin it))
+reads_pin it =
+    reads_back
+      [ served_section, release_section, again_section ]
+      pin_section
+      [ commit_section ]
+      (pin_cells it)
+      ((refl, served_fits), ((refl, release_fits), ((refl, again_fits), tt)))
+      pin_fits refl
+
+pub reads_commit : (it : Pinned)
+    → read commit_section.name (commit_cells it) table ≡ some (commit_name (commit it))
+reads_commit it =
+    reads_back
+      [ served_section, release_section, again_section, pin_section ]
+      commit_section
+      []
+      (commit_cells it)
+      ((refl, served_fits), ((refl, release_fits), ((refl, again_fits), ((refl, pin_fits), tt))))
+      commit_fits refl

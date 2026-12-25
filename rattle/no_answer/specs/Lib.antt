@@ -1,0 +1,56 @@
+-- What an answer other than the one asked for says of what was asked.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.no_answer.types use Reply, Said, Silent, Word
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- What the service writes beside its status says that it refuses for now.
+abbrev pub of_a_limit : Reply → Bool
+of_a_limit it = cond it.for_now true (cond it.forbids (cond it.gives_a_time true it.spent) false)
+
+abbrev pub reply : Reply → Word
+reply it =
+    cond it.refused Said
+      (cond it.blames_request
+        (cond it.asks_later Silent (cond it.known (cond (of_a_limit it) Silent Said) Said))
+        Silent)
+
+-- ---- The table
+
+abbrev pub word_name : Word → List ℕ
+word_name Said = ascii "said"
+word_name Silent = ascii "silent"
+
+abbrev pub reply_cells : Reply → List Bool
+reply_cells it =
+    [ it.refused, it.blames_request, it.asks_later, it.known, it.for_now, it.forbids, it.gives_a_time, it.spent ]
+
+abbrev pub reply_of : (cells : List Bool) → Reply
+reply_of cells = record {
+  refused = get_or cells 0 false;
+  blames_request = get_or cells 1 false;
+  asks_later = get_or cells 2 false;
+  known = get_or cells 3 false;
+  for_now = get_or cells 4 false;
+  forbids = get_or cells 5 false;
+  gives_a_time = get_or cells 6 false;
+  spent = get_or cells 7 false;
+}
+
+abbrev pub reply_answer : (cells : List Bool) → List ℕ
+reply_answer cells = word_name (reply (reply_of cells))
+
+abbrev pub reply_section : Section
+reply_section = record {
+  name = ascii "reply\t";
+  title = ascii "refused\tblames_request\tasks_later\tknown\tfor_now\tforbids\tgives_a_time\tspent\tanswer";
+  columns = 8;
+  answer = reply_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ reply_section ]

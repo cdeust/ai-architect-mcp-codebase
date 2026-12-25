@@ -48,6 +48,8 @@ DOWN = SEEN[-1]
 # The number of the last sweep, and of its job; and of the one that asks.
 SWEEP = 7000001
 HERE = 7999999
+# The sweep that asks, by no end of a run.
+ALONE = RETRY.Woken((HERE, 1), None)
 # What they write when what they ask for is not there, or may not be had, from the sources of the runner and of the
 # actions at the commits that the workflows name.
 REFUSED = (
@@ -197,11 +199,18 @@ def played(job):
     return found
 
 
+NOT_FOUND = subprocess.CalledProcessError(1, "gh", stderr=b"gh: Not Found (HTTP 404)")
+# What the list of the runs of a workflow can be asked for.
+# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
+STATES = {"requested", "waiting", "pending", "queued", "in_progress", "completed", "success", "failure", "cancelled"}
+STATES |= {"skipped", "neutral", "stale", "timed_out", "action_required"}
+
+
 class GitHub:
     """Answers what `gh api` would; `asked` keeps the calls, but for what the last sweep left, and `started` what was
     asked to run again. `before` holds the jobs of the earlier attempts, which the list of every attempt gives too.
     `last` is when that sweep began, `ended_as` how it ended, and `said` what its job wrote: that it left no run when it
-    is None."""
+    is None. So it is for the others that ended, and one that goes on has written nothing."""
 
     def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=(), issues=None):
         self.runs, self.jobs, self.pulls, self.last, self.issues = runs, jobs, pulls, last, issues or {}
@@ -209,21 +218,21 @@ class GitHub:
         self.ended_as = "success"
         # The runs of this workflow that others made: a pull request can change its file, from a branch it calls `main`.
         self.forged = []
-        # The sweeps that the lists still give as under way, though the number of each gives it as it ended; and those
-        # that are gone, and are in the lists alone.
-        self.late, self.gone = set(), set()
+        # The state in which GitHub still gives a sweep that has ended, in the lists, and by its number too when it is
+        # one of `behind`; the sweeps that are gone, and are in the lists alone; and those that no list has yet.
+        self.late, self.behind, self.gone, self.unseen = {}, set(), set(), set()
         # The filters of the list of the sweeps that it does not apply.
         self.drops = ()
         # The runs that the lists do not have yet: GitHub gives each by its number before.
         self.unlisted = set()
         # Each attempt that was started again already, by its run.
         self.again = set()
-        # The time at which it is asked, when a test says it.
-        self.now = None
+        # The time at which it is asked, when a test says it, and the sweep that asks.
+        self.now, self.own = None, ALONE.own
 
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
-        if not re.search(r"/7\d{6}\b", path):
+        if not re.search(r"/7\d{6,7}\b", path):
             self.asked.append(path)
         if log := re.fullmatch(r"actions/jobs/(\d+)/logs", path):
             assert len(arguments) == 1, arguments
@@ -254,12 +263,8 @@ class GitHub:
     def answer(self, path, jq):
         if path.startswith("actions/workflows/job-retry.yml/runs"):
             return self.sweeps(dict(parse_qsl(path.partition("?")[2])))
-        # The one job of each run of this workflow has the number of the run.
-        if swept_by := re.fullmatch(r"actions/runs/(7\d{6})/jobs\?filter=latest&per_page=100", path):
-            return [{"id": int(swept_by[1])}]
-        if swept_by := re.fullmatch(r"check-runs/(7\d{6})/annotations\?per_page=100", path):
-            held = {SWEEP: self.said, **{run["id"]: run.get("said") for run in self.forged}}[int(swept_by[1])]
-            return [{"title": "Next sweep reads again", "message": "none"}] if held is None else held
+        if of_a_sweep := re.fullmatch(r"(actions/runs|check-runs)/(7\d{6})(?:/attempts/)?(\d)(/.+)?", path):
+            return self.of_a_sweep(*of_a_sweep.groups())
         if path.startswith("actions/runs?"):
             asked = r"actions/runs\?status=(failure|cancelled)&created=([^.&]+)\.\.([^&]+)&per_page=(1|100)"
             ended, since, until, page = re.fullmatch(asked, path).groups()
@@ -267,10 +272,9 @@ class GitHub:
             found = [run for run in listed if run["conclusion"] == ended and since <= run["created_at"] <= until]
             return [len(found)] if page == "1" else found
         if alone := re.fullmatch(r"actions/runs/(\d+)", path):
-            given = [run for run in [*self.runs, *self.all_sweeps()] if run["id"] not in self.gone]
-            found = [run for run in given if run["id"] == int(alone[1])]
+            found = [run for run in self.runs if run["id"] == int(alone[1])]
             if not found:
-                raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: Not Found (HTTP 404)")
+                raise NOT_FOUND
             return [{"status": "completed" if found[0]["conclusion"] else "in_progress", **found[0]}]
         if path.startswith("pulls?"):
             owner, branch = re.fullmatch(r"pulls\?state=open&head=([\w-]+):([^&]+)&per_page=100", path).groups()
@@ -296,22 +300,56 @@ class GitHub:
         return [{**job, "workflow_name": named_by_github(run), "ran": played(job).steps} for job in found]
 
     def all_sweeps(self):
-        """The runs of this workflow as they are: the last one, those that others made, and the one that asks."""
+        """Each attempt of the runs of this workflow as it is: the last one, those that others made, and the one that
+        asks. GitHub numbers the runs one after the other, whoever made them."""
         ours = {"event": "schedule", "head_branch": "main", "head_repository": REPO}
-        held = [*self.forged, {"id": HERE, "created_at": "2026-12-20T00:59:59Z", **ours, "conclusion": None}]
+        now = f"{self.now:%Y-%m-%dT%H:%M:%SZ}" if self.now else "2026-12-20T00:59:59Z"
+        own = {"id": self.own[0], "run_attempt": self.own[1], "conclusion": None}
+        held = [*self.forged, {"created_at": now, **ours, **own}]
         if self.last:
-            held.append({"id": SWEEP, "created_at": self.last, **ours, "conclusion": self.ended_as})
-        return [{"updated_at": run["created_at"], **run} for run in held]
+            held.append({"id": SWEEP, "created_at": self.last, **ours, "conclusion": self.ended_as, "said": self.said})
+        places = {number: place for place, number in enumerate(sorted({run["id"] for run in held}), 1)}
+        whole = {"run_attempt": 1, "said": None}
+        whole = [{"updated_at": run["created_at"], "run_started_at": run["created_at"], **whole} for run in held]
+        return [{**more, "run_number": places[run["id"]], **run} for more, run in zip(whole, held)]
+
+    def given(self, run, late):
+        """How GitHub gives this run of the workflow: one that has ended can be late, and then has no end."""
+        state = self.late.get(run["id"]) if late else None
+        ended = {"status": "completed" if run["conclusion"] else "in_progress"}
+        return {**ended, **run, **({"status": state, "conclusion": None} if state else {})}
 
     def sweeps(self, asked):
-        """The runs of this workflow, the last one first, as GitHub picks them by branch, by event and by status."""
-        assert asked.keys() <= {"status", "branch", "event", "per_page"}, asked
-        listed = [{**run, **({"conclusion": None} if run["id"] in self.late else {})} for run in self.all_sweeps()]
-        asked["status"] = None if asked["status"] == "in_progress" else asked["status"]
-        names = {"status": "conclusion", "branch": "head_branch", "event": "event"}
-        wanted = {names[key]: asked[key] for key in names if key in asked and key not in self.drops}
-        found = [run for run in listed if wanted.items() <= run.items()]
-        return sorted(found, key=lambda run: run["id"], reverse=True)[: int(asked["per_page"])]
+        """The runs of this workflow, the last one first: all of them, page after page, or as GitHub picks them by
+        branch, by event and by status: what it calls so is the state of a run, or its end. A run is there as its last
+        attempt."""
+        by, page = asked.keys() - {"per_page", "page"}, int(asked.get("page", 1))
+        assert "per_page" in asked and by in (set(), {"status", "branch", "event"}), asked
+        assert not by or asked["status"] in STATES, asked
+        last = {run["id"]: run for run in sorted(self.all_sweeps(), key=lambda run: run["run_attempt"])}
+        found = [self.given(run, True) for run in last.values() if run["id"] not in self.unseen]
+        if "status" in by - set(self.drops):
+            found = [run for run in found if asked["status"] in (run["status"], run["conclusion"])]
+        for key, name in (("branch", "head_branch"), ("event", "event")):
+            found = [run for run in found if key not in by - set(self.drops) or run[name] == asked[key]]
+        size = int(asked["per_page"])
+        return sorted(found, key=lambda run: run["id"], reverse=True)[size * (page - 1) : size * page]
+
+    def of_a_sweep(self, kind, number, attempt, more):
+        """An attempt of a run of this workflow; its one job, which has the number of both; or what that one wrote."""
+        one = (int(number), int(attempt))
+        found = [run for run in self.all_sweeps() if (run["id"], run["run_attempt"]) == one]
+        if not found or one[0] in self.gone:
+            raise NOT_FOUND
+        [run] = found
+        if kind == "check-runs":
+            assert more == "/annotations?per_page=100", more
+            nothing = [{"title": "Next sweep reads again", "message": "none"}] if run["conclusion"] else []
+            return nothing if run["said"] is None else run["said"]
+        if more is None:
+            return [self.given(run, run["id"] in self.behind)]
+        assert more == "/jobs?per_page=100", more
+        return [{"id": int(number + attempt)}]
 
     def job(self, identity):
         return next(job for job in [*self.before, *self.jobs] if str(job["id"]) == identity)
@@ -408,7 +446,7 @@ def of_the_runs(told):
 
 
 def swept(github, now="01:00:09"):
-    return of_the_runs(RETRY.sweep(github, REPO, at(now)))
+    return of_the_runs(RETRY.sweep(github, REPO, at(now), ALONE))
 
 
 def seen(job, *notes):
@@ -1191,7 +1229,7 @@ class ASweep(unittest.TestCase):
         github = GitHub([*others, run_of()], [job_of()])
         swept(github)
         self.assertEqual(github.started, ["jobs/410/rerun"])
-        self.assertLess(len(github.asked), 50)
+        self.assertLess(len(github.asked), 60)
 
     def test_a_name_that_holds_what_python_takes_for_the_end_of_a_line_stops_nothing(self):
         # Anyone names the branch of a pull request, and the steps of its jobs.

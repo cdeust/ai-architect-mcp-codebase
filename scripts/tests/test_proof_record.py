@@ -355,7 +355,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(started, {"lib/pinned-fetch.sh", "proof_inputs.py", "ci_start.py", "ci_silence.py"})
         started |= set(re.findall(r"\$pinned_scripts/([\w.-]+)", (ROOT / "scripts/lib/pinned-fetch.sh").read_text()))
         # And what the program that asks for it loads (scripts/ci_silence.py).
-        for name in ("ci_silence.py", "ci_github.py"):
+        for name in ("ci_silence.py", "ci_github.py", "ci_no_answer.py"):
             loaded = re.findall(r"^from (ci_\w+) import", (ROOT / "scripts" / name).read_text(), re.MULTILINE)
             self.assertTrue(loaded, name)
             started |= {f"{it}.py" for it in loaded}

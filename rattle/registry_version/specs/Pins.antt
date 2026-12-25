@@ -1,0 +1,99 @@
+-- What the check says of the version and of the commit that another plugin is pinned at. The table and the theorems of
+-- the program name these.
+
+from Prim.Native.Nat use ℕ
+from Rattle.decision_table.specs use Section, ascii
+from Rattle.registry_version.types use
+    Absent, CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, NoRepository, OutOfDate, Outside,
+    PinNotComparable, Reachable, ReleasesUnanswered, ReleasesUnread, Unpublished, pins-Commit as Commit,
+    pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
+from native.List use get_or
+from std.Bool use Bool, cond, false
+from std.List use List, [], ◌∷◌
+
+abbrev pub pin : Releases → Pin
+pin it =
+    cond it.answered
+      (cond it.understood
+        (cond it.found
+          (cond it.comparable
+            (cond it.published (cond it.latest Current OutOfDate) Unpublished)
+            PinNotComparable)
+          NoRepository)
+        ReleasesUnread)
+      ReleasesUnanswered
+
+abbrev pub commit : Pinned → Commit
+commit it =
+    cond it.answered
+      (cond it.understood
+        (cond it.found (cond it.there (cond it.reachable Reachable Outside) Absent)
+          CommitOfNoRepository)
+        CommitUnread)
+      CommitUnanswered
+
+-- ---- The table
+
+abbrev pub pin_name : Pin → List ℕ
+pin_name Current = ascii "pass"
+pin_name ReleasesUnanswered = ascii "unanswered_releases"
+pin_name ReleasesUnread = ascii "fail_releases_unread"
+pin_name NoRepository = ascii "fail_no_repository"
+pin_name PinNotComparable = ascii "fail_not_comparable"
+pin_name Unpublished = ascii "fail_unpublished"
+pin_name OutOfDate = ascii "fail_behind"
+
+abbrev pub commit_name : Commit → List ℕ
+commit_name Reachable = ascii "pass"
+commit_name CommitUnanswered = ascii "unanswered_commit"
+commit_name CommitUnread = ascii "fail_commit_unread"
+commit_name CommitOfNoRepository = ascii "fail_no_repository"
+commit_name Absent = ascii "fail_commit_absent"
+commit_name Outside = ascii "fail_commit_outside"
+
+abbrev pub pin_cells : Releases → List Bool
+pin_cells it = [ it.answered, it.understood, it.found, it.comparable, it.published, it.latest ]
+
+abbrev pub pin_of : (cells : List Bool) → Releases
+pin_of cells = record {
+  answered = get_or cells 0 false;
+  understood = get_or cells 1 false;
+  found = get_or cells 2 false;
+  comparable = get_or cells 3 false;
+  published = get_or cells 4 false;
+  latest = get_or cells 5 false;
+}
+
+abbrev pub pin_answer : (cells : List Bool) → List ℕ
+pin_answer cells = pin_name (pin (pin_of cells))
+
+abbrev pub pin_section : Section
+pin_section = record {
+  name = ascii "pin\t";
+  title = ascii "answered\tunderstood\tfound\tcomparable\tpublished\tlatest\tanswer";
+  columns = 6;
+  answer = pin_answer;
+}
+
+abbrev pub commit_cells : Pinned → List Bool
+commit_cells it = [ it.answered, it.understood, it.found, it.there, it.reachable ]
+
+abbrev pub commit_of : (cells : List Bool) → Pinned
+commit_of cells = record {
+  answered = get_or cells 0 false;
+  understood = get_or cells 1 false;
+  found = get_or cells 2 false;
+  there = get_or cells 3 false;
+  reachable = get_or cells 4 false;
+}
+
+abbrev pub commit_answer : (cells : List Bool) → List ℕ
+commit_answer cells = commit_name (commit (commit_of cells))
+
+abbrev pub commit_section : Section
+commit_section = record {
+  name = ascii "commit\t";
+  title = ascii "answered\tunderstood\tfound\tthere\treachable\tanswer";
+  columns = 5;
+  answer = commit_answer;
+}

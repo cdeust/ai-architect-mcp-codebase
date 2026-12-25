@@ -17,9 +17,7 @@ from __future__ import annotations
 import re
 import sys
 import urllib.parse
-from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
 
 # See marketplace_pins_semver.py's identical bootstrap comment.
 _scripts_dir = str(Path(__file__).resolve().parent)
@@ -27,7 +25,12 @@ if _scripts_dir not in sys.path:
     sys.path.insert(0, _scripts_dir)
 from ci_decisions import decide  # noqa: E402
 from marketplace_pins_github import tag_exists  # noqa: E402
-from marketplace_pins_http import NoAnswerError, OtherAnswerError, read_json  # noqa: E402
+from marketplace_pins_http import (  # noqa: E402
+    OtherAnswerError,
+    Reading,
+    read,
+    read_json,
+)
 from marketplace_pins_manifests import read_manifest  # noqa: E402
 from marketplace_pins_semver import compare_versions  # noqa: E402
 
@@ -39,7 +42,7 @@ REGISTRY_HEADERS = {"Accept": "application/json", "User-Agent": "pin-gate"}
 
 GITHUB_REPOSITORY = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
 
-# How the failures begin that say that nobody answered: the same run can pass later.
+# See UNANSWERED of marketplace_pins_github.py.
 UNANSWERED = "REGISTRY_UNANSWERED: "
 
 # What the gate prints for each answer of the table. {name}, {version} and {tag} are of
@@ -71,24 +74,6 @@ SAYS = {
     "fail_tag_unread": "REGISTRY_TAG_UNREAD: {name}: the MCP registry serves {served}, "
     "this repository is at {version}, and nothing says whether {tag} is there: {why}",
 }
-
-
-class Reading(NamedTuple):
-    """What a service said, or why that is not known."""
-
-    answered: bool
-    understood: bool
-    value: object
-    why: str
-
-
-def _read(ask: Callable[[], object]) -> Reading:
-    try:
-        return Reading(True, True, ask(), "")
-    except NoAnswerError as silence:
-        return Reading(False, False, None, f"no answer ({silence})")
-    except OtherAnswerError as other:
-        return Reading(True, False, None, str(other))
 
 
 def latest_registry_version(name: str) -> str | None:
@@ -141,7 +126,7 @@ def _repository(url: object) -> str:
 
 def _release(repository: object, tag: str) -> tuple[str, str]:
     """Whether the tag excuses a registry that is behind, and why that is not read."""
-    there = _read(lambda: tag_exists(_repository(repository), tag))
+    there = read(lambda: tag_exists(_repository(repository), tag))
     said = decide(
         "registry_version",
         "release",
@@ -156,14 +141,14 @@ def check_registry_version(name: str, version: str, repository: object):
     """(failure, notice) of this server, whose repository has this version. Both are
     None when the registry serves the same one."""
     tag = f"v{version}"
-    registry = _read(lambda: latest_registry_version(name))
+    registry = read(lambda: latest_registry_version(name))
     served, why = registry.value, registry.why
     said = decide("registry_version", "served", **_compared(version, registry))
     if said == "behind":
         said, why = _release(repository, tag)
     if said == "ask_again":
         # It can have got the version since, and it answers from a cache.
-        again = _read(lambda: latest_registry_version(name))
+        again = read(lambda: latest_registry_version(name))
         said = decide("registry_version", "again", **_compared(version, again))
         # Without a new answer, the first one is what is known.
         served, why = (again.value if again.understood else served), again.why

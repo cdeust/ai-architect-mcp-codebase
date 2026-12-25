@@ -2,6 +2,7 @@
 
 pub mod AsEnded
 pub mod Awaited
+pub mod Earlier
 pub mod Sweeps
 pub mod Turns
 
@@ -14,14 +15,16 @@ pub from Rattle.job_retry.specs.AsEnded use
 pub from Rattle.job_retry.specs.Awaited use
     interest_name, is_awaited, is_held, may_stand_in, newer, newer_answer, newer_cells, newer_of,
     newer_section, place_name, run, run_answer, run_cells, run_of, run_section, stands_in
+pub from Rattle.job_retry.specs.Earlier use
+    earlier, earlier_answer, earlier_cells, earlier_from, earlier_section, taken_name, unseen,
+    unseen_answer, unseen_cells, unseen_from, unseen_section
 pub from Rattle.job_retry.specs.Turns use
     is_whole, judge, listed, listed_answer, listed_cells, listed_from, listed_section, or_turn,
     stage_name, turn, turn_answer, turn_cells, turn_name, turn_of, turn_section
 from Rattle.job_retry.types use
     AllFailed, Begun, Broken, Cause, Done, Entry, Failed, Fault, Halted, Job, Kind, Listed, Loss, Lost,
-    Machine, Moment, NoCause, OfJob, OneJob, Outage, Queued, Reply, Request, Said, Session, Silence, Silent,
-    Stop, Stopped, Theirs, Turn, Unanswered, Unlisted, Unsettled, Untouched, Waited, Word, Work,
-    awaited-Run as Run
+    Machine, Moment, NoCause, OfJob, OneJob, Outage, Queued, Request, Session, Silence, Stop, Stopped,
+    Theirs, Turn, Unanswered, Unlisted, Unsettled, Untouched, Waited, Work, awaited-Run as Run
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -66,10 +69,6 @@ cause it =
 
 abbrev pub request : Failed → Request
 request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
-
--- What an answer of GitHub that is not the one asked for says of what was asked.
-abbrev pub reply : Reply → Word
-reply it = cond it.blames_request (cond it.asks_to_wait Silent Said) Silent
 
 -- ---- A whole run, of any number of jobs
 
@@ -278,10 +277,6 @@ abbrev pub work_name : Work → List ℕ
 work_name Untouched = ascii "untouched"
 work_name Begun = ascii "begun"
 
-abbrev pub word_name : Word → List ℕ
-word_name Said = ascii "said"
-word_name Silent = ascii "silent"
-
 abbrev pub cause_name : Cause → List ℕ
 cause_name Machine = ascii "machine"
 cause_name Loss = ascii "loss"
@@ -417,28 +412,9 @@ request_section = record {
   answer = request_answer;
 }
 
-abbrev pub reply_cells : Reply → List Bool
-reply_cells it = [ it.blames_request, it.asks_to_wait ]
-
-abbrev pub reply_of : (cells : List Bool) → Reply
-reply_of cells = record {
-  blames_request = get_or cells 0 false;
-  asks_to_wait = get_or cells 1 false;
-}
-
-abbrev pub reply_answer : (cells : List Bool) → List ℕ
-reply_answer cells = word_name (reply (reply_of cells))
-
-abbrev pub reply_section : Section
-reply_section = record {
-  name = ascii "reply\t";
-  title = ascii "blames_request\tasks_to_wait\tanswer";
-  columns = 2;
-  answer = reply_answer;
-}
-
 abbrev pub table : List ℕ
 table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        given_section, entry_section, listed_section, turn_section, request_section, reply_section ]
+        given_section, entry_section, listed_section, turn_section, request_section, earlier_section,
+        unseen_section ]

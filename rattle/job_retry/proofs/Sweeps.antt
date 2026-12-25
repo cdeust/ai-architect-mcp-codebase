@@ -2,9 +2,14 @@
 -- of `specs` breaks one of these.
 
 from Prim.Native.Nat use ℕ
-from Rattle.job_retry.specs use given, or_turn
-from Rattle.job_retry.specs.Sweeps use Dealt_with, Follow, Seen, last_of, leaves
-from Rattle.job_retry.types use Given, Hold, Person, Turn
+from Rattle.job_retry.crate.proofs.Earlier use what_is_let_go_never_began, what_no_list_has_is_not_let_go
+from Rattle.job_retry.specs use earlier, given, or_turn, unseen
+from Rattle.job_retry.specs.Sweeps use
+    Asks, Dealt_with, Does, Follow, Looks_at, Seen, Settles, Sweep, Sweeps, Takes, Waits, Waits_in, also,
+    last_of, leaves, nobody
+from Rattle.job_retry.types use
+    Everything, Given, Heard, Hold, Idle, Passed, Person, Recent, Turn, earlier-Earlier as Earlier,
+    earlier-Taken as Taken, earlier-Unseen as Unseen
 from Rattle.row_rules.specs use Among
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -66,34 +71,102 @@ what_is_held_is_left (first ∷ later) one (inl is) holds =
 what_is_held_is_left (first ∷ later) one (inr among) holds =
     put_later one.number first later (what_is_held_is_left later one among holds)
 
-one_more : (number : ℕ) (next : List Seen) (later : List (List Seen)) (end : List Seen)
-    → Dealt_with number later ⊎ Among number (leaves end)
-    → Dealt_with number (next ∷ later) ⊎ Among number (leaves end)
-one_more number next later end (inl (sweep, among, one, within, is, free)) =
-    inl (sweep, inr among, one, within, is, free)
-one_more number next later end (inr left) = inr left
+-- ---- After any number of sweeps
 
--- When each sweep reads what the one before it left, a run that is held is lost by none: some later sweep looked at it
--- and did not hold it, or the last one leaves it to the next.
-pub what_is_held_is_never_lost : (number : ℕ) (first : List Seen) (later : List (List Seen))
-    → Among number (leaves first)
+nothing_waits : (number : ℕ) (rows : List Seen) (unread : Sweeps)
+    → rows ≡ []
+    → unread ≡ nobody
+    → Waits number (also rows unread nobody)
+    → ⊥
+nothing_waits number rows unread no_row nobody_else (inl left) =
+    subst (λ (it : List Seen). Among number (leaves it)) no_row left
+nothing_waits number rows unread no_row nobody_else (inr (inl below)) =
+    subst (λ (it : Sweeps). Waits number it) nobody_else below
+nothing_waits number rows unread no_row nobody_else (inr (inr beside)) = beside
+
+settled_or_left : (number : ℕ) (next : Sweep)
+    → Looks_at number next.rows
+    → Settles number next ⊎ Waits_in number next
+settled_or_left number next (one, among, is) = by_answer one.holds refl where
+  by_answer : (this : Bool) → one.holds ≡ this → Settles number next ⊎ Waits_in number next
+  by_answer true holds =
+      inr (inl (subst (λ (it : ℕ). Among it (leaves next.rows)) is
+        (what_is_held_is_left next.rows one among holds)))
+  by_answer false holds = inl (one, among, is, holds)
+
+by_word : (number : ℕ) (next : Sweep) (rows : List Seen) (unread : Sweeps) (word : Taken)
+    → Waits number (also rows unread nobody)
+    → (word ≡ Idle → (rows ≡ []) × (unread ≡ nobody))
+    → Does next word rows unread (Takes next unread)
+    → (Takes next unread → Waits number unread → Settles number next ⊎ Waits_in number next)
+    → Settles number next ⊎ Waits_in number next
+by_word number next rows unread Heard (inl left) _ (reads, _) _ =
+    settled_or_left number next (reads number left)
+by_word number next rows unread Heard (inr (inl below)) _ (_, for_each) rest = rest for_each below
+by_word number next rows unread Heard (inr (inr beside)) _ _ _ = absurd beside
+by_word number next rows unread Passed waits _ found _ = by_name (found number waits) where
+  by_name : Looks_at number next.rows ⊎ Waits number next.unread
+      → Settles number next ⊎ Waits_in number next
+  by_name (inl looks) = settled_or_left number next looks
+  by_name (inr named) = inr (inr (inl named))
+by_word number next rows unread Idle waits nothing _ _ =
+    let none_there = nothing refl in
+    absurd (nothing_waits number rows unread none_there.0 none_there.1 waits)
+by_word number next rows unread Recent waits _ all _ = settled_or_left number next (all number waits)
+by_word number next rows unread Everything waits _ all _ = settled_or_left number next (all number waits)
+
+by_answer : (number : ℕ) (next : Sweep) (rows : List Seen) (unread : Sweeps)
+    → Waits number (also rows unread nobody)
+    → Asks next rows unread (Takes next unread)
+    → (Takes next unread → Waits number unread → Settles number next ⊎ Waits_in number next)
+    → Settles number next ⊎ Waits_in number next
+by_answer number next rows unread waits (inl (it, is_so, does)) rest =
+    by_word number next rows unread (earlier it) waits
+      (λ is. is_so (what_is_let_go_never_began it is)) does rest
+by_answer number next rows unread waits (inr (it, does)) rest =
+    by_word number next rows unread (unseen it) waits
+      (λ is. absurd (what_no_list_has_is_not_let_go it is)) does rest
+
+-- A run that waits in a sweep which the next one hears of is settled by it, or waits in it.
+one_step : (number : ℕ) (next : Sweep) (before : Sweeps)
+    → Waits number before
+    → Takes next before
+    → Settles number next ⊎ Waits_in number next
+one_step number next nobody waits _ = absurd waits
+one_step number next (also rows unread later) (inl left) (asks, _) =
+    by_answer number next rows unread (inl left) asks
+      (λ for_each below. one_step number next unread below for_each)
+one_step number next (also rows unread later) (inr (inl below)) (asks, _) =
+    by_answer number next rows unread (inr (inl below)) asks
+      (λ for_each its. one_step number next unread its for_each)
+one_step number next (also rows unread later) (inr (inr beside)) (_, others) =
+    one_step number next later beside others
+
+one_more : (number : ℕ) (next : Sweep) (later : List Sweep) (end : Sweep)
+    → Dealt_with number later ⊎ Waits_in number end
+    → Dealt_with number (next ∷ later) ⊎ Waits_in number end
+one_more number next later end (inl (sweep, among, settles)) = inl (sweep, inr among, settles)
+one_more number next later end (inr waits) = inr waits
+
+after_each : (number : ℕ) (first : Sweep) (later : List Sweep)
+    → Waits_in number first
     → Follow first later
-    → Dealt_with number later ⊎ Among number (leaves (last_of first later))
-what_is_held_is_never_lost number first [] left _ = inr left
-what_is_held_is_never_lost number first (next ∷ later) left (reads, follow) =
-    let one = reads number left in
-    by_answer one.0 one.1 one.2 one.0.holds refl
-      (λ still. what_is_held_is_never_lost number next later still follow) where
-  by_answer : (one : Seen)
-      → Among one next
-      → one.number ≡ number
-      → (this : Bool)
-      → one.holds ≡ this
-      → (Among number (leaves next)
-        → Dealt_with number later ⊎ Among number (leaves (last_of next later)))
-      → Dealt_with number (next ∷ later) ⊎ Among number (leaves (last_of next later))
-  by_answer one among is true holds rest =
-      let still : Among number (leaves next) =
-        subst (λ (it : ℕ). Among it (leaves next)) is (what_is_held_is_left next one among holds) in
-      one_more number next later (last_of next later) (rest still)
-  by_answer one among is false holds _ = inl (next, inl refl, one, among, is, holds)
+    → Dealt_with number later ⊎ Waits_in number (last_of first later)
+after_each number first [] waits _ = inr waits
+after_each number first (next ∷ later) waits (takes, follow) =
+    by_end (one_step number next (also first.rows first.unread nobody) waits takes)
+      (λ still. after_each number next later still follow) where
+  by_end : Settles number next ⊎ Waits_in number next
+      → (Waits_in number next → Dealt_with number later ⊎ Waits_in number (last_of next later))
+      → Dealt_with number (next ∷ later) ⊎ Waits_in number (last_of next later)
+  by_end (inl settles) _ = inl (next, inl refl, settles)
+  by_end (inr still) rest = one_more number next later (last_of next later) (rest still)
+
+-- When each sweep hears of the one before it, a run that is held is lost by none, however late GitHub says that one of
+-- them has ended: some later sweep looked at it and did not hold it, or it waits for the next one.
+pub what_is_held_is_never_lost : (number : ℕ) (first : Sweep) (later : List Sweep)
+    → Among number (leaves first.rows)
+    → Follow first later
+    → Dealt_with number later ⊎ Waits_in number (last_of first later)
+what_is_held_is_never_lost number first later left follow =
+    after_each number first later (inl left) follow

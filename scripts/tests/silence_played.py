@@ -16,7 +16,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SILENCE = "::notice title=No answer::GITHUB"
 # How a step starts a command that asks, and the files that this needs.
 ASKS = "python3 -I scripts/ci_start.py scripts/ci_silence.py"
-PROGRAM = ("ci_start.py", "ci_silence.py", "ci_github.py", "ci_decisions.py", "decisions/job_retry.tsv")
+PROGRAM = (
+    *("ci_start.py", "ci_silence.py", "ci_github.py", "ci_no_answer.py", "ci_decisions.py"),
+    "decisions/no_answer.tsv",
+)
 BASH = shutil.which("bash")
 # The two workflows that have the same stages, a commit, and what stands before a call that only asks (Plays.holds).
 PIPELINES = ("pipeline", "pipeline-post-merge")

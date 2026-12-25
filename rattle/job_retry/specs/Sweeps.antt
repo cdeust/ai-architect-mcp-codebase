@@ -1,9 +1,14 @@
--- What a sweep leaves to the next one, after any number of runs. The theorems of the program name these.
+-- What a sweep leaves to the next one, after any number of runs and of sweeps. The theorems of the program name these.
 
 from Prim.Native.Nat use ℕ
+from Rattle.job_retry.specs.Earlier use earlier, unseen
+from Rattle.job_retry.types use
+    Everything, Heard, Idle, Passed, Recent, earlier-Earlier as Earlier, earlier-Taken as Taken,
+    earlier-Unseen as Unseen
 from Rattle.row_rules.specs use Among
-from std.Bool use Bool, cond, false
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
 -- A run that it looked at: its number, and whether it is left to the next one. Each that comes to `Hold` is, and so is
@@ -18,20 +23,73 @@ leaves [] = []
 leaves (it ∷ later) = cond it.holds (it.number ∷ leaves later) (leaves later)
 
 abbrev pub Looks_at : ℕ → List Seen → Type 0
-Looks_at number sweep = (one : Seen) × Among one sweep × (one.number ≡ number)
+Looks_at number rows = (one : Seen) × Among one rows × (one.number ≡ number)
 
--- Sweeps one after another, each of which reads what the one before it left, by its number.
-abbrev pub Follow : (first : List Seen) → (later : List (List Seen)) → Type 0
+-- Sweeps whose word is still to be read: what the first looked at, those whose word it could not read itself and
+-- names, and then the others.
+pub data Sweeps : Type 0 where
+  nobody : Sweeps
+  also : (rows : List Seen) → (unread later : Sweeps) → Sweeps
+
+pub record Sweep : Type 0 where
+  pub rows : List Seen
+  pub unread : Sweeps
+
+-- One of them left the run, or names a sweep that did, at any depth.
+abbrev pub Waits : ℕ → Sweeps → Type 0
+Waits _ nobody = ⊥
+Waits number (also rows unread later) =
+    Among number (leaves rows) ⊎ (Waits number unread ⊎ Waits number later)
+
+abbrev pub Waits_in : ℕ → Sweep → Type 0
+Waits_in number sweep = Waits number (also sweep.rows sweep.unread nobody)
+
+-- What the next sweep does with one of them, by the answer of the table. It does the same for each that it hears of. One
+-- that it names left runs that it found itself, in the word of the one before or in a list, and others that it did not:
+-- these wait under that name.
+abbrev pub Does : (next : Sweep) → Taken → (rows : List Seen) → (unread : Sweeps) → (for_each : Type 0)
+    → Type 0
+Does next Heard rows unread for_each =
+    ((number : ℕ) → Among number (leaves rows) → Looks_at number next.rows) × for_each
+Does next Passed rows unread _ =
+    (number : ℕ) → Waits number (also rows unread nobody)
+    → Looks_at number next.rows ⊎ Waits number next.unread
+Does next Idle _ _ _ = Unit {0}
+Does next Recent rows unread _ =
+    (number : ℕ) → Waits number (also rows unread nobody) → Looks_at number next.rows
+Does next Everything rows unread _ =
+    (number : ℕ) → Waits number (also rows unread nobody) → Looks_at number next.rows
+
+-- A sweep that GitHub skipped looked at nothing.
+abbrev pub Is_so : Earlier → (rows : List Seen) → (unread : Sweeps) → Type 0
+Is_so it rows unread = it.was_skipped ≡ true → (rows ≡ []) × (unread ≡ nobody)
+
+-- It asks the table what to do with one of them: by what GitHub gives of it, or by its number alone when no list has it.
+abbrev pub Asks : (next : Sweep) → (rows : List Seen) → (unread : Sweeps) → (for_each : Type 0)
+    → Type 0
+Asks next rows unread for_each =
+    ((it : Earlier) × Is_so it rows unread × Does next (earlier it) rows unread for_each)
+    ⊎ ((it : Unseen) × Does next (unseen it) rows unread for_each)
+
+abbrev pub Takes : (next : Sweep) → Sweeps → Type 0
+Takes _ nobody = Unit {0}
+Takes next (also rows unread later) = Asks next rows unread (Takes next unread) × Takes next later
+
+-- Sweeps one after another, each of which hears of the one before it, whatever GitHub says of its end.
+abbrev pub Follow : (first : Sweep) → (later : List Sweep) → Type 0
 Follow first [] = Unit {0}
 Follow first (next ∷ later) =
-    ((number : ℕ) → Among number (leaves first) → Looks_at number next) × Follow next later
+    Takes next (also first.rows first.unread nobody) × Follow next later
 
-abbrev pub last_of : (first : List Seen) → (later : List (List Seen)) → List Seen
+abbrev pub last_of : (first : Sweep) → (later : List Sweep) → Sweep
 last_of first [] = first
 last_of first (next ∷ later) = last_of next later
 
--- One of them looked at this run and did not leave it.
-abbrev pub Dealt_with : ℕ → List (List Seen) → Type 0
-Dealt_with number sweeps =
-    (sweep : List Seen) × Among sweep sweeps × (one : Seen) × Among one sweep × (one.number ≡ number)
-    × (one.holds ≡ false)
+-- It looked at this run and did not leave it.
+abbrev pub Settles : ℕ → Sweep → Type 0
+Settles number sweep =
+    (one : Seen) × Among one sweep.rows × (one.number ≡ number) × (one.holds ≡ false)
+
+-- One of them did.
+abbrev pub Dealt_with : ℕ → List Sweep → Type 0
+Dealt_with number sweeps = (sweep : Sweep) × Among sweep sweeps × Settles number sweep

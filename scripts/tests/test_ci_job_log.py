@@ -16,7 +16,7 @@ sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
 import ci_ended_jobs as JOBS  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 from job_logs import Played, note  # noqa: E402
-from test_ci_job_retry import of_the_runs  # noqa: E402
+from test_ci_job_retry import ALONE, of_the_runs  # noqa: E402
 
 REPO = "o/r"
 CHECKOUT = "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
@@ -168,12 +168,15 @@ class GitHub:
 
     def answer(self, path):
         if path.startswith("actions/workflows/job-retry.yml/runs?"):
-            if "event=schedule&status=success" not in path:
+            if "status=" in path and "event=schedule&status=success" not in path:
                 return {"workflow_runs": []}
-            before = {"created_at": "2026-12-20T00:59:59Z", "updated_at": "2026-12-20T01:00:01Z"}
-            of_main = {"head_branch": "main", "head_repository": {"full_name": REPO}, "event": "schedule"}
-            return {"workflow_runs": [{"id": 40, "conclusion": "success", **of_main, **before}]}
-        if path == "actions/runs/40/jobs?filter=latest&per_page=100":
+            made = {"created_at": "2026-12-20T00:59:59Z", "updated_at": "2026-12-20T01:00:01Z", "run_attempt": 1}
+            made |= {"run_started_at": made["created_at"]}
+            made |= {"head_branch": "main", "head_repository": {"full_name": REPO}, "event": "schedule"}
+            ended = {"id": 40, "run_number": 1, "status": "completed", "conclusion": "success"}
+            own = {"id": ALONE.own[0], "run_number": 2, "status": "in_progress", "conclusion": None}
+            return {"workflow_runs": [{**made, **own}, {**made, **ended}] if "status=" not in path else [made | ended]}
+        if path == "actions/runs/40/attempts/1/jobs?per_page=100":
             return {"jobs": [{"id": 400}]}
         if path == "check-runs/400/annotations?per_page=100":
             return [{"title": "Next sweep reads again", "message": "none"}]
@@ -205,7 +208,7 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
 
     def started(self, job, **how):
         github = GitHub(job, **how)
-        told = of_the_runs(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        told = of_the_runs(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00"), ALONE))
         self.assertEqual({done for done, _ in told} - {True}, set())
         self.assertEqual(len(told), len(github.started))
         self.github = github
@@ -330,7 +333,8 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
         for listed in ((410, 408), (408, 409, 410), (410, 409, 408)):
             with self.subTest(listed):
                 github = GitHub(job, listed=listed, original=408)
-                [told] = of_the_runs(RETRY.sweep(github, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+                now = datetime.fromisoformat("2026-12-20T01:00:09+00:00")
+                [told] = of_the_runs(RETRY.sweep(github, REPO, now, ALONE))
                 self.assertEqual((told, reads_the_log(github)), (said, ["actions/jobs/408/logs"]))
 
     def test_a_log_that_github_does_not_give_for_now_is_no_answer(self):
@@ -342,7 +346,7 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: HTTP 502\n")
             return github(arguments)
 
-        told = of_the_runs(RETRY.sweep(fails, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00")))
+        told = of_the_runs(RETRY.sweep(fails, REPO, datetime.fromisoformat("2026-12-20T01:00:09+00:00"), ALONE))
         self.assertEqual(told, [(False, "::error title=Job retry::run 41: CalledProcessError")])
 
 

@@ -1,4 +1,4 @@
-"""A program that GitHub leaves without an answer says so in one fixed line (scripts/ci_github.py, ADR-0061).
+"""A program that GitHub leaves without an answer says so in one fixed line (scripts/ci_no_answer.py, ADR-0061).
 
 scripts/ci_job_retry.py reads that line and runs the job again. A refusal, which a wait does not change, says nothing.
 """
@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError, URLError
@@ -94,9 +95,12 @@ class WhatGhSays(unittest.TestCase):
 class WhatTheApiSays(unittest.TestCase):
     """The same, for the programs that ask it without `gh`."""
 
-    def asked(self, status, body):
-        """What a request raises that is answered so."""
-        answer = HTTPError("https://api.github.com/x", status, "x", None, io.BytesIO(body))
+    def asked(self, status, body, **headers):
+        """What a request raises that is answered so. In the name of a header, `_` stands for `-`."""
+        given = Message()
+        for name, value in headers.items():
+            given[name.replace("_", "-")] = value
+        answer = HTTPError("https://api.github.com/x", status, "x", given, io.BytesIO(body))
         with mock.patch.object(github, "urlopen", side_effect=answer), self.assertRaises(github.PostMergeError) as it:
             github.GitHub("t").request("GET", "/x")
         self.assertEqual(str(it.exception), f"GitHub GET /x: HTTP {status}")
@@ -126,6 +130,21 @@ class WhatTheApiSays(unittest.TestCase):
         ):
             with self.subTest(status, message=message):
                 self.assertIs(self.asked(status, b'{"message": "%s"}' % message), raised)
+
+    def test_the_headers_of_a_limit_say_it_too(self):
+        """GitHub gives no words with some, and a proxy can take them. A 404 whose question was the last of the quota
+        is an answer, and so is a permission that is missing while some is left."""
+        # source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+        left, spent = {"x_ratelimit_remaining": "1"}, {"x_ratelimit_remaining": "0", "x_ratelimit_reset": "1798207200"}
+        for status, headers, raised in (
+            (403, spent, github.Unanswered),
+            (403, {"Retry_After": "60"}, github.Unanswered),
+            (403, left, github.Refused),
+            (404, spent, github.Refused),
+            (404, {"Retry_After": "60"}, github.Refused),
+        ):
+            with self.subTest(status, headers=headers):
+                self.assertIs(self.asked(status, b"", **headers), raised)
 
     def test_a_server_that_is_not_github_is_no_silence(self):
         certificate = "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate"

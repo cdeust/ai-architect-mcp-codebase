@@ -101,7 +101,7 @@ class ProofScriptTests(unittest.TestCase):
         (nobody, refused), (gone, denied), (down, unlike) = SAID["curl"], SAID["git"], SAID["bazel"]
         # The program that tells the two apart reads this table, which has no proved program in the played commit: the
         # downloads come before the tables are compared.
-        told = "scripts/decisions/job_retry.tsv"
+        told = "scripts/decisions/no_answer.tsv"
         asked = {"files": {told: (ROOT / told).read_text()}}
         for change, silent in (
             ({"CURL_SAYS": nobody, **asked}, True), ({"CURL_SAYS": refused, **asked}, False), ({"BODY": nobody}, False),

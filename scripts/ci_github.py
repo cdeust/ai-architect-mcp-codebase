@@ -1,5 +1,5 @@
 """The GitHub REST client of the scripts that decide a merge (ci_resolver.py, ci_merge_policy.py), and the words by
-which every script tells a refusal from a silence.
+which every script knows that no service answered a tool. ci_no_answer.py has those of GitHub, and of a refusal.
 
 Standard library only: the jobs that run them install nothing. A script here never prints a header or the body of
 a refused answer.
@@ -14,7 +14,10 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from ci_decisions import decide
+from ci_no_answer import IN_PROGRESS, Heard, is_silent, says_nothing, told
+
+# The programs that ask GitHub have these from here, with the client.
+from ci_no_answer import BLAMES as BLAMES, SILENCE as SILENCE
 
 
 # source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
@@ -43,44 +46,12 @@ class Unanswered(PostMergeError):
         self.status = status
 
 
-# What a program writes on its job when it ends for want of an answer. scripts/ci_job_retry.py reads it (ADR-0061).
-SILENCE = "::notice title=No answer::GITHUB"
-
-
-# The statuses that say that the request is at fault, and the two of them that say to send it again later.
-# 501 and 505 are of the 500s and refuse the request too, for its method and for its version.
-# source: RFC 9110, sections 15.5 ("the client seems to have erred"), 15.5.9, 15.6.2 and 15.6.6; RFC 6585, section 4
-BLAMES = (*range(400, 500), 501, 505)
-LATER = (408, 429)
-# What GitHub writes when it refuses for now whatever was asked: past a limit it answers 403 as well as 429, or says
-# that comments come too quickly.
-# source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
-TOO_MUCH = re.compile(r"rate limit|submitted too quickly", re.IGNORECASE)
-# To a merge it answers 405 when main moved under it, or while checks that main requires have not ended, one by its name
-# and several by their number; if one of them failed it says that too, and no wait changes it. It answers 409 when the
-# head is not the one that was sent, and also for a while after a push of that very head. While it works on a request
-# that got no answer, it says to the next one that a merge is in progress (405). A push that it refuses has the same
-# words, "Required status check "gate" is expected", and no wait changes that one: only the merge has these statuses.
-# source: https://docs.trunk.io/merge-queue/reference/github-api-failures; https://github.com/renovatebot/renovate,
-# lib/modules/platform/github/index.ts, `Required status check ".+" is expected`; the messages of GitHub quoted in
-# nextcloud/circles#3241, spacedentist/spr#154, BernydotJar/LUMA#104 ("5 expected and 1 failing"),
-# mpaulosky/Auth0-Management#233 and elastic/oblt-aw#2367 (409), Ovis-Gestao-de-Ovinos/ovis-site#51 (502, then 405)
-OF_A_MERGE = (405, 409)
-IN_PROGRESS = "Merge already in progress"
-NOT_YET = re.compile(
-    rf"(?:Base|Head) branch was modified|{IN_PROGRESS}"
-    r"|Required status checks? (?!(?s:.)*\bfailing\b).*\b(?:expected|pending)\b",
-    re.IGNORECASE,
-)
 # `gh` ends its message with the status of the answer, as in "gh: Not Found (HTTP 404)". Before a message of GitHub that
 # it gives without a status it writes one of these two words, and none before a failure of the network.
 # source: https://github.com/cli/cli, pkg/cmd/api/api.go, parseErrorResponse; https://github.com/cli/go-gh,
 # pkg/api/errors.go, GraphQLError
 STATUS = re.compile(r"\bHTTP (\d{3})\b")
 SAID = re.compile(r"^gh: |\bGraphQL: ", re.MULTILINE)
-# The error of GraphQL that is a failure of GitHub.
-# source: https://github.com/octokit/plugin-retry.js, src/wrap-request.ts
-BROKE = "Something went wrong while executing your query"
 # The services that the steps ask, by the end of their name. A tool has the same words for a name that does not exist
 # and for one that nobody would say, and a change can write a name wrong: so a name that was not found counts for these.
 # GitHub and its packages, artifacts and signatures, then the registries of cargo, rustup, npm, pip, apt, Bazel, docker
@@ -196,67 +167,13 @@ STATUS_OF_A_TOOL = re.compile(
 ATTEMPT = re.compile(
     r"^warning: spurious network error \((?s:.*?)(?=^error\b|\Z)|^\s*WARNING: .*$", re.MULTILINE
 )
-# What decides whatever the tool says of the network beside it: a person has to see it, and nothing asks for the same
-# thing again. The tool looked at who answered, or at what came, and refused it.
-# source: curl, git, ssh, cargo, rustup, npm, pip, apt, gh and Bazel against a server with a certificate that nobody
-# signed, and with a file that was not the one of its digest, 24 December 2026; https://github.com/Debian/apt,
-# apt-pkg/acquire-item.cc, "GPG error"
-DISTRUST = (
-    r"(?i:(?<!signing )certificate)|Host key verification failed"
-    # The launcher, bin/ensure-binary.sh, could not get the checksum.
-    r"|[Cc]hecksum(?! unavailable)|EINTEGRITY|Hash Sum mismatch|DO NOT MATCH THE HASHES|is not signed|GPG error"
-)
-# Or the server let the tool in, or did not, and said no: a rule of the repository, and git by ssh. pip begins a line
-# with ERROR too, and says "fatal" of nothing. One that ends a session of ssh gives a number for its reason, and a
-# reason that is not its own trouble is about who asks, as 11 is, which says no more than that it ended it. So is an
-# alert of TLS, but for the one of an error of its own, and an end of HTTP/2 that asks for another version or cipher.
-# source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/
-# managing-rulesets/troubleshooting-rules; https://github.com/git/git, builtin/receive-pack.c and connect.c;
-# https://github.com/openssh/openssh-portable, sshconnect2.c and auth.c; and ssh against a server that said each;
-# RFC 4253, section 11.1; RFC 8446, section 6.2, and curl and git against a server that sent the alerts, 25 December
-# 2026; RFC 9113, section 7, and https://github.com/hyperium/h2, src/frame/reason.rs; for a push that is too big,
-# https://github.com/git/git, builtin/index-pack.c
-SERVER_SAID_NO = (
-    r"\bGH\d{3}: |\((?:push|protected branch hook) declined|remote error: |^ERROR: (?=(?s:.)*^fatal: )"
-    r"|Permission denied \(|Too many authentication failures|^Received disconnect from \S+ port \d+:(?!(?:7|1[02]): )"
-    r"|(?:(?:ssl|tls)v\d+|ssl/tls) alert (?!internal error)|\b(?:HTTP_1_1_REQUIRED|INADEQUATE_SECURITY)\b"
-    r"|endpoint requires HTTP/1\.1|security properties do not meet minimum requirements"
-    r"|remote: fatal: pack exceeds maximum allowed size"
-)
-# Or what came was built or installed, and failed there, whatever its own output holds.
-# source: cargo 1.97 and apt 2.8, measured with a crate that does not compile, one whose build script fails, and a
-# package whose script fails, 24 December 2026
-DOES_NOT_WORK = r"could not compile `|failed to run custom build command|Sub-process \S*/dpkg returned an error code"
-REFUSAL = re.compile("|".join((DISTRUST, SERVER_SAID_NO, DOES_NOT_WORK)), re.MULTILINE)
-
-
-def is_no_answer(refused: bool, blamed: bool, for_now: bool) -> bool:
-    """What the proved table says of an end that is not the answer asked for. `refused` wins over both others."""
-    word = decide("job_retry", "reply", blames_request=refused or blamed, asks_to_wait=for_now and not refused)
-    return word == "silent"
-
-
 def no_service(text: str) -> bool:
     """Whether this text of a tool other than `gh api` says that no service answered it. The last status in it decides
     before its words, and both say how the command ended: a tool that asks more than once writes how each time did."""
     ended = ATTEMPT.sub("", text)
     statuses = STATUS_OF_A_TOOL.findall(ended)
-    blamed = int(statuses[-1]) in BLAMES if statuses else NO_SERVICE.search(ended) is None
-    later = bool(statuses) and int(statuses[-1]) in LATER
-    return is_no_answer(REFUSAL.search(text) is not None, blamed, later or TOO_MUCH.search(ended) is not None)
-
-
-def is_silent(status: int | None, message: str, said: bool = False) -> bool:
-    """Whether an answer of GitHub other than the one asked for says nothing of what was asked. Of a refusal, a wait
-    changes nothing: the credential is wrong, the permission is missing, the thing is not there. `said`: there is no
-    status, and the message is that of an answer. The message decides nothing but that, and no caller prints it."""
-    blamed = status in BLAMES if status is not None else said and BROKE not in message
-    for_now = (
-        status in LATER
-        or TOO_MUCH.search(message) is not None
-        or (status in OF_A_MERGE and NOT_YET.search(message) is not None)
-    )
-    return is_no_answer(REFUSAL.search(message) is not None, blamed, for_now)
+    status = int(statuses[-1]) if statuses else None
+    return says_nothing(Heard(status, NO_SERVICE.search(ended) is None, text, ended))
 
 
 def silent(message: str) -> bool:
@@ -275,14 +192,6 @@ def data_of(answer: Any, what: str) -> Any:
     messages = [str(error.get("message")) for error in errors]
     kind = Unanswered if any(is_silent(None, one, said=True) for one in messages) else PostMergeError
     raise kind(f"GitHub returned {'a part of' if data else 'no'} {what}")
-
-
-def told(refused: HTTPError) -> str:
-    """What the body of a refused answer says, for is_silent alone."""
-    try:
-        return str(json.loads(refused.read())["message"])
-    except (OSError, HTTPException, ValueError, KeyError, TypeError):
-        return ""
 
 
 class GitHub:
@@ -310,7 +219,7 @@ class GitHub:
             said, why = f"GitHub {method} {path}: HTTP {exc.code}", told(exc)
             # A status says that GitHub answered, and what it still works on it did not.
             status = None if IN_PROGRESS in why else exc.code
-            raise (Unanswered if is_silent(exc.code, why) else Refused)(said, status) from exc
+            raise (Unanswered if is_silent(exc.code, why, headers=exc.headers) else Refused)(said, status) from exc
         except (OSError, HTTPException, ValueError) as exc:
             kind = Unanswered if is_silent(None, str(exc)) else PostMergeError
             raise kind(f"GitHub {method} {path}: unreadable response") from exc

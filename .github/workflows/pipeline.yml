@@ -423,7 +423,7 @@ jobs:
           set -euo pipefail
           files=(
             scripts/ci_start.py scripts/ci_release_tags.py scripts/ci_silence.py
-            scripts/ci_github.py scripts/ci_decisions.py scripts/decisions/job_retry.tsv
+            scripts/ci_github.py scripts/ci_no_answer.py scripts/ci_decisions.py scripts/decisions/no_answer.tsv
           )
           programs="$(tar -cz "${files[@]}" | base64 --wrap=0)"
           echo "programs=$programs" >> "$GITHUB_OUTPUT"

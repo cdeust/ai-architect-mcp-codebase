@@ -240,6 +240,7 @@ public MCP registry serves. No list says what may differ: facts do.
 | a newer one | fails, always |
 | another one of the same rank (only the build differs), or a text that is no semantic version | fails: release another number |
 | nothing, because it does not answer | fails: nobody knows what it serves |
+| anything, while GitHub is past a limit when it is asked for the tag (429, or a 403 whose words, `retry-after` or `x-ratelimit-remaining: 0` say so) | fails, as for no answer; any other 403 is a refusal |
 | an answer in another form | fails: this gate would check nothing until it can read it |
 | anything, with a certificate that does not hold | fails: a person has to see it, and nothing starts again |
 
@@ -250,16 +251,26 @@ success, but for the older version before the tag.
 When the registry is behind and GitHub does not say whether the tag is there,
 the gate fails: a difference was seen, and nothing excuses it. When it fails for
 want of an answer alone, its last line is the word for which `job-retry.yml`
-starts a job of `main` again. In a pull request a person does.
+starts a job of `main` again. In a pull request a person does. The gate never
+waits for the end of a limit itself: it can be an hour away, and a machine would
+wait with it. `scripts/ci_no_answer.py` tells a silence from a refusal, here and
+in every other program.
+
+A plugin of another repository that the manifest pins follows the same rule: it
+passes once GitHub said that the pin is the latest release, and, when it names a
+commit, that the commit is on the default branch. No answer, a repository that
+is not there and an answer in another form fail, and only the first starts the
+job again. This manifest has no such plugin today; that of Cortex has.
 
 The gate also fails when it has nothing to compare: no `server.json` or
 `manifest.json`, no version in one of them, no name in `server.json`, or no
 version for this repository in `.claude-plugin/marketplace.json`. The schema of
 the registry wants the `repository` of `server.json` to be an object with a
 `url` and a `source`, so another form of it fails.
-`rattle/registry_version` proves the answers on the version (ADR-0064), and the
-scripts read them from `scripts/decisions/registry_version.tsv`. The files of
-the gate are shared with `cdeust/Cortex`: change them in both repositories.
+`rattle/registry_version` proves the answers on the versions and `rattle/no_answer`
+what a silence is (ADR-0064). The scripts read them from the tables of
+`scripts/decisions/`. The files of the gate are shared with `cdeust/Cortex`:
+change them in both repositories.
 
 Source: the 2026-07-25 incident — this repo's manifests both sat at 0.8.0
 while `server.json` and the latest tag were at v0.8.2, a three-way split

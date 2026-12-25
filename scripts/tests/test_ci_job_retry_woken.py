@@ -19,7 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_job_retry as RETRY  # noqa: E402, N812
-from test_ci_job_retry import LEAVES, NONE, REPO, SHA, GitHub, Machines, at  # noqa: E402
+from test_ci_job_retry import HERE, LEAVES, NONE, REPO, SHA, GitHub, Machines, at  # noqa: E402
 from test_ci_job_retry import job_of, of_a_pull, pull, ran, run_of, silent  # noqa: E402
 from test_ci_newer_run import pipeline_of  # noqa: E402
 
@@ -32,7 +32,7 @@ def played(github, *ended, now="01:00:09"):
     """How the program ends for this GitHub, and what it writes. The end of a run gives its number and its attempt, and
     the schedule gives neither: GitHub writes nothing for what an event does not have."""
     number, attempt = map(str, ended or ("", ""))
-    named = {"GH_REPO": REPO, "ENDED_RUN": number, "ENDED_ATTEMPT": attempt}
+    named = {"GH_REPO": REPO, "ENDED_RUN": number, "ENDED_ATTEMPT": attempt, "RUN_ID": str(HERE), "RUN_ATTEMPT": "1"}
     clock, out = mock.Mock(wraps=datetime, now=lambda zone: at(now)), StringIO()
     with mock.patch.object(RETRY, "gh_api", github), mock.patch.object(RETRY, "datetime", clock):
         with mock.patch.dict("os.environ", named), redirect_stdout(out):
@@ -150,23 +150,27 @@ class TheRunThatWokeTheSweep(unittest.TestCase):
 
         def answers(arguments):
             asked.append(arguments)
+            if "/attempts/" in arguments[0]:
+                return '{"run_number": 1, "created_at": "2026-12-20T01:00:00Z"}'
             return "0" if arguments[-1] == ".total_count" else ""
 
         self.assertEqual(played(answers, 41, 1)[0], 1)
         [alone] = [arguments for arguments in asked if arguments[0] == f"repos/{REPO}/actions/runs/41"]
         listed = next(one[-1] for one in asked if "/runs?status=" in one[0] and one[-1] != ".total_count")
         fields = re.fullmatch(r"\.workflow_runs\[\] \| {(.+)}", listed)[1]
-        self.assertEqual(alone[1:], ["--jq", f"{{status, {fields}}}"])
+        self.assertEqual(alone[1:], ["--jq", f"{{status, run_number, run_started_at, {fields}}}"])
 
 
 class TheWorkflowOfTheSweep(unittest.TestCase):
-    def test_the_event_gives_the_run_and_its_attempt(self):
+    def test_the_event_gives_the_run_and_its_attempt_and_github_those_of_the_sweep(self):
         text = (ROOT / ".github/workflows/job-retry.yml").read_text(encoding="utf-8")
         job = yaml.safe_load(text)["jobs"]["retry"]
         [step] = [step for step in job["steps"] if "scripts/ci_job_retry.py" in step.get("run", "")]
         ended = {name: value for name, value in step["env"].items() if name.startswith("ENDED_")}
         of = "github.event.workflow_run"
         self.assertEqual(ended, {"ENDED_RUN": f"${{{{ {of}.id }}}}", "ENDED_ATTEMPT": f"${{{{ {of}.run_attempt }}}}"})
+        own = {name: value for name, value in step["env"].items() if name.startswith("RUN_")}
+        self.assertEqual(own, {"RUN_ID": "${{ github.run_id }}", "RUN_ATTEMPT": "${{ github.run_attempt }}"})
 
 
 if __name__ == "__main__":

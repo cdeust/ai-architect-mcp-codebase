@@ -16,17 +16,20 @@ Refused: git_history/src/main.rt
 Refused: god_node/src/main.rt
 Refused: graph_boundary/src/main.rt
 Refused: job_retry/src/awaited.rt
+Refused: job_retry/src/earlier.rt
 Refused: job_retry/src/main.rt
 Refused: language_server/src/main.rt
 Refused: main_evidence/src/main.rt
 Refused: merge_gate/src/main.rt
 Refused: new_cycle/src/main.rt
+Refused: no_answer/src/main.rt
 Refused: paging/src/main.rt
 Refused: prd_claim/src/main.rt
 Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: registry_version/src/main.rt
+Refused: registry_version/src/pins.rt
 Refused: review_hold/src/main.rt
 Refused: review_request/src/main.rt
 Refused: security_gates/src/main.rt
@@ -165,15 +168,30 @@ Refused: verify_verdict/src/main.rt
 -    if it.has_ended { Place::Apart } else { Place::MayStandIn }
 +    if it.has_ended { Place::Apart } else { Place::Apart }
  }
+--- a/job_retry/src/earlier.rt
++++ b/job_retry/src/earlier.rt
+@@ -55,5 +55,5 @@
+     if it.long_ended {
+-        if it.was_passed_on { Taken::Recent } else { Taken::Everything }
++        if it.was_passed_on { Taken::Recent } else { Taken::Recent }
+     } else {
+-        Taken::Passed
++        Taken::Idle
+     }
+@@ -73,3 +73,3 @@
+ {
+-    if it.long_unlisted { Taken::Everything } else { Taken::Passed }
++    if it.long_unlisted { Taken::Idle } else { Taken::Passed }
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -226,5 +226,2 @@
+@@ -229,5 +229,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -235,6 +232,6 @@
+@@ -238,6 +235,6 @@
      }
 -    if it.of_main && it.some_unanswered {
 +    if it.some_unanswered {
@@ -182,27 +200,27 @@ Refused: verify_verdict/src/main.rt
 -    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
 +    Cause::NoCause
  }
-@@ -264,3 +261,3 @@
+@@ -267,3 +264,3 @@
      }
 -    Some(if it.too_old { Turn::Person } else { Turn::Hold })
 +    Some(Turn::Hold)
  }
-@@ -287,3 +284,3 @@
+@@ -290,3 +287,3 @@
  {
 -    let unsaid = !it.passed && it.was_queued && it.without_word;
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -318,3 +315,3 @@
+@@ -321,3 +318,3 @@
      }
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -324,3 +321,3 @@
+@@ -327,3 +324,3 @@
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
  }
-@@ -353,3 +350,3 @@
+@@ -356,3 +353,3 @@
  {
 -    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
 +    let due = it.ended_since || (it.waits || it.unlisted) && it.wait_ended_since;
@@ -246,6 +264,13 @@ Refused: verify_verdict/src/main.rt
 -    if it.goes_down { Direction::Down } else { Direction::Wrong }
 +    if it.goes_down { Direction::Down } else { Direction::Down }
  }
+--- a/no_answer/src/main.rt
++++ b/no_answer/src/main.rt
+@@ -53,3 +53,3 @@
+     let of_a_limit = it.for_now || it.forbids && (it.gives_a_time || it.spent);
+-    if it.blames_request && !it.asks_later && !(it.known && of_a_limit) {
++    if it.blames_request && !it.asks_later && !of_a_limit {
+         Word::Said
 --- a/paging/src/main.rt
 +++ b/paging/src/main.rt
 @@ -71,3 +71,3 @@ pub fn end(it: Rest) -> End
@@ -283,15 +308,27 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -104,3 +104,3 @@
+@@ -111,3 +111,3 @@
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
      }
-@@ -124,3 +124,3 @@
+@@ -131,3 +131,3 @@
      if !it.answered {
 -        return Release::TagUnanswered;
 +        return Release::NotTagged;
+     }
+--- a/registry_version/src/pins.rt
++++ b/registry_version/src/pins.rt
+@@ -46,3 +46,3 @@
+     if !it.answered {
+-        return Pin::ReleasesUnanswered;
++        return Pin::Current;
+     }
+@@ -98,3 +98,3 @@
+     if !it.answered {
+-        return Commit::CommitUnanswered;
++        return Commit::Reachable;
      }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt

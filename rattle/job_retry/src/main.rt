@@ -3,30 +3,33 @@
 //! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be done twice, `job`
 //! what it came to, `cause` why the run starts again, `newer` whether another run stands for it, or may, `run`
 //! whether anyone waits for it, `given` whether GitHub gives it as it ended, `entry` whether it lists a job so,
-//! `listed` whether its jobs can be judged, `turn` when it starts, and `request` what is asked of GitHub. `reply`
-//! tells a refusal of GitHub from a silence. Every decision is proved to be what `specs` says.
+//! `listed` whether its jobs can be judged, `turn` when it starts, `request` what is asked of GitHub, `earlier` what is
+//! done with the word of a sweep before this one, and `unseen` with one that no list has.
+//! Every decision is proved to be what `specs` says.
 //! `proofs/Properties.antt` says what they amount to for a run of any number of jobs: only a job that no machine
 //! ran to its end, or that got no answer from what it asked, starts anything, a failure of the code never does, and
 //! none of the first is forgotten. `proofs/Listing.antt` says that whatever starts is a job as it ended, that a run is
 //! held until GitHub lists each of them so, for as long as it has to, and that a person is told after that when none
 //! has a cause. `proofs/Waiting.antt` says that a run which starts stops no later one that goes on, and
-//! `proofs/Sweeps.antt` that none which is held is lost, however many sweeps hold it. `main` is proved to write
-//! `specs.table` and nothing else.
-//! `scripts/decisions/job_retry.tsv` is that output. `scripts/ci_job_retry.py`, `scripts/ci_run_awaited.py` and
-//! `scripts/ci_github.py` read each decision from there.
+//! `proofs/Sweeps.antt` that none which is held is lost, however many sweeps hold it and however late GitHub says
+//! that one has ended. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/job_retry.tsv` is that output. `scripts/ci_job_retry.py`, `scripts/ci_ended_runs.py` and
+//! `scripts/ci_run_awaited.py` read each decision from there.
 
 #![targets("x86_64-linux")]
 
 use decision_table::{print, push_table};
 
 mod awaited;
+mod earlier;
 mod names;
 mod tables;
 
 use awaited::{NewerTable, RunTable};
+use earlier::{EarlierTable, UnseenTable};
 use tables::{
-    CauseTable, EntryTable, FaultTable, GivenTable, JobTable, ListedTable, ReplyTable, RequestTable,
-    TurnTable, WorkTable,
+    CauseTable, EntryTable, FaultTable, GivenTable, JobTable, ListedTable, RequestTable, TurnTable,
+    WorkTable,
 };
 
 /// What a job of the last attempt of a run came to.
@@ -380,30 +383,6 @@ pub fn request(it: Failed) -> Request
     if it.several && !it.some_other { Request::AllFailed } else { Request::OneJob }
 }
 
-/// What an answer of GitHub that is not the one asked for says.
-#[derive(Clone, Copy)]
-pub enum Word {
-    /// The request is refused: a wait changes nothing.
-    Said,
-    /// Nothing about what was asked.
-    Silent,
-}
-
-#[derive(Clone, Copy)]
-pub struct Reply {
-    /// Its status, or the error of GraphQL, is about the request.
-    blames_request: bool,
-    /// It asks to come back later.
-    asks_to_wait: bool,
-}
-
-#[total]
-pub fn reply(it: Reply) -> Word
-    ensures { result ≡ specs.reply it }
-{
-    if it.blames_request && !it.asks_to_wait { Word::Said } else { Word::Silent }
-}
-
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -420,7 +399,8 @@ fn table() -> Vec<u8>
     push_table::<ListedTable>(&mut text);
     push_table::<TurnTable>(&mut text);
     push_table::<RequestTable>(&mut text);
-    push_table::<ReplyTable>(&mut text);
+    push_table::<EarlierTable>(&mut text);
+    push_table::<UnseenTable>(&mut text);
     text
 }
 
