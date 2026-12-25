@@ -27,15 +27,15 @@ EXPECTED_REPOSITORY_URL="https://github.com/${EXPECTED_REPO}"
 EXPECTED_SIGNER_WORKFLOW="${EXPECTED_REPO}/.github/workflows/release.yml"
 # This is a release pin, not a floating minimum. The distribution identity gate
 # requires it to match Cargo.toml and every public manifest before merge.
-EXPECTED_VERSION="0.16.0"
-EXPECTED_PLUGIN_MANIFEST_SHA256="7c29bd84fa245c2a63cb1c62512547e475eb12bbbee9db50c8b6cdbbc961777a"
+EXPECTED_VERSION="0.17.0"
+EXPECTED_PLUGIN_MANIFEST_SHA256="730a732148bfcda0d3f8025f1aae7a6a7f1ee96779b0825e1c1ca96a8234cce6"
 # The Cargo pin hashes the [package] table only (see cargo_package_table), never
 # the dependency tables: those are what Dependabot rewrites, and in marketplace
 # mode nothing builds from them - the binary is the attested release asset. The
 # table still binds the package name, version and metadata to the reviewed
 # release. scripts/bootstrap_pins.py defines the same bytes: both refuse a
 # manifest holding a NUL byte or no [package] table, and agree on every other.
-EXPECTED_CARGO_PACKAGE_SHA256="7d05164bf5ea30b4497291d61b32d373414bab598d6db96cbe4f565eef6462f2"
+EXPECTED_CARGO_PACKAGE_SHA256="93eb3bafd47dbcb2b4386e4f7aeae415c783ce69947dbcf6df203a8dbd0f85f0"
 
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 BINARY_NAME="ai-architect-mcp-codebase"
