@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
-from test_ci_job_retry import LEAVES, NONE, SWEEP, job_of, run_of, silent, word  # noqa: E402
+from test_ci_job_retry import LEAVES, NONE, SWEEP, at, job_of, run_of, silent, word  # noqa: E402
 from test_ci_job_retry_before import EachSweep  # noqa: E402
 from test_ci_job_retry_left import NO_MORE, said  # noqa: E402
 from test_ci_job_retry_listed import AGAIN, STARTED, TO_COME  # noqa: E402
@@ -88,6 +88,15 @@ class ARunThatWasDealtWith(unittest.TestCase):
         self.assertEqual(told(github, "01:55:10"), [TOO_OLD])
         github.unlisted = set()
         for now in ("01:56:00", "02:40:00", "02:56:00"):
+            self.assertEqual(told(github, now), [], now)
+
+    def test_so_is_one_that_started_a_sweep_by_the_end_of_an_attempt_before(self):
+        """That sweep waited for its turn. The attempt that it dealt with ended just now, and the lists come after."""
+        github = closed("01:55:00", created_at="2026-11-19T01:00:00Z", run_attempt=2)
+        github.unlisted, github.end_of = {41}, lambda _: at("00:50:00")
+        self.assertEqual(told(github, "01:55:10", woken_by=(41, 1)), [TOO_OLD])
+        github.unlisted = set()
+        for now in ("01:56:00", "02:55:00", "02:56:00"):
             self.assertEqual(told(github, now), [], now)
 
 
@@ -205,6 +214,15 @@ class ARunThatGitHubRefuses(unittest.TestCase):
         for now in ("01:00:30", "02:17:00"):
             self.assertEqual((github.sweep(now), github.ended), ([NONE], {True}))
             self.assertNotIn("actions/runs/41", github.paths)
+
+    def test_so_is_one_of_which_a_list_gives_no_time(self):
+        """It has ended just now, for each sweep that reads that list."""
+        github = EachSweep(run_of(updated_at=None), jobs=[job_of()])
+        left = "41/1/refused/2026-11-20T01:00:00Z"
+        github.forged[0]["said"] = [said(word(left, "00:58:00"))]
+        since = self.SINCE.format("2026-11-20T01:00:00Z").replace("CalledProcessError", "not a date")
+        self.assertEqual(github.sweep("01:00:00"), [f"{self.ERROR}{since}a person looks at it", NONE])
+        self.assertEqual((github.sweep("01:00:30"), github.ended), ([NONE], {True}))
 
     def test_the_end_of_a_later_attempt_begins_that_time_again(self):
         github = EachSweep(run_of(), jobs=[job_of()])

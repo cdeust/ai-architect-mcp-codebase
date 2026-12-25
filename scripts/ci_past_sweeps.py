@@ -142,7 +142,7 @@ class Past:
     def __init__(self, gh: Gh, repo: str, own: Attempt, now: datetime):
         self.gh, self.repo, self.own, self.now, self.said = gh, repo, own, now, []
         self.seen, self.waiting, self.unheard, self.mute = {own}, [], 0, 0
-        self.pages, self.is_last_page = 0, False
+        self.pages = 0
         self.made_since = sum(run["id"] > own[0] for run in self.turn())
         self.goes_before(*own)
 

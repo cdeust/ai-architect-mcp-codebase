@@ -284,6 +284,14 @@ class WhenNoLineCanBeThere(unittest.TestCase):
                 self.assertEqual((github.sweep("02:17:00"), github.started), ([STARTED, NONE], AGAIN))
                 self.assertEqual(github.heard(), [last - number for number in range(heard)])
 
+    def test_five_of_which_github_refuses_the_line_say_nothing_of_their_program(self):
+        github = self.github(("00:10:00",), *[("00:20:00", "success")] * 5)
+        github.runs = [run_of(**self.OLD)]
+        github.of(SWEEP)["said"] = [said(word("none", "00:10:00"))]
+        github.silent = f"check-runs/(?!{SWEEP}1/).+"
+        self.assertEqual(len(github.sweep("02:17:00")), 6)
+        self.assertEqual((github.started, github.heard()), ([], [SWEEP + number for number in range(5, -1, -1)]))
+
     def test_so_many_have_none_that_to_look_at_every_run_costs_less(self):
         for without, is_heard in ((50, True), (51, False)):
             with self.subTest(without):
@@ -323,6 +331,18 @@ class ASweepThatIsStartedAgain(unittest.TestCase):
     def test_the_second_attempt_reads_what_the_first_left(self):
         github = holding()
         self.assertEqual((github.sweep("01:00:40", own=(SWEEP, 2)), github.started), ([STARTED, NONE], AGAIN))
+
+    def test_so_it_does_when_github_still_gives_the_first_as_it_was_before_it_began(self):
+        github = holding()
+        github.late, github.behind = {SWEEP: "queued"}, {SWEEP}
+        self.assertEqual((github.sweep("01:00:40", own=(SWEEP, 2)), github.started), ([STARTED, NONE], AGAIN))
+
+    def test_the_sweep_before_is_read_when_github_has_none_of_its_attempts(self):
+        """Somebody deleted it, and a list has it still, with its second attempt."""
+        github = TheSweepThatIsRead().given(said(word("none", "01:30:00")), before="41/1", run_attempt=2)
+        github.gone = {SWEEP}
+        self.assertEqual(github.sweep("01:47:00"), [REFUSED.format(SWEEP), STARTED, NONE])
+        self.assertEqual((github.started, github.heard()), (AGAIN, [SWEEP, SWEEP - 1]))
 
     def test_another_sweep_reads_the_first_when_the_second_wrote_nothing(self):
         """What the first says is not taken for a word of the second: a run that ended since is looked at."""
@@ -365,11 +385,21 @@ class ASweepThatIsStartedAgain(unittest.TestCase):
                 for number in range(1, since + 1):
                     github.forged.append(github.made(SWEEP + number, "01:00:20", "skipped", said=[]))
                 github.last = None
-                self.assertEqual(github.sweep("01:00:40", own=(SWEEP, 2)), lines)
+                self.assertEqual((github.sweep("01:00:40", own=(SWEEP, 2)), github.ended), (lines, {True}))
                 self.assertEqual(github.started, AGAIN if since < 50 else [])
                 [mine] = [note["message"] for note in github.said if note["title"] == PAST.READS_AGAIN]
                 self.assertEqual(mine == line, since >= 50)
                 self.assertEqual(any(path.startswith("actions/runs?") for path in github.paths), since < 50)
+
+    def test_so_many_after_it_without_a_line_leave_the_work_to_it(self):
+        """No sweep says what was dealt with, so none did it."""
+        github = holding()
+        github.unlisted = set()
+        for number in range(-1, 51):
+            github.forged = [run for run in github.forged if run["id"] != SWEEP + number]
+            github.forged.append(github.made(SWEEP + number, "01:00:20", "failure", said=[]))
+        github.last = None
+        self.assertEqual((github.sweep("01:00:40", own=(SWEEP, 2)), github.started), ([STARTED, NONE], AGAIN))
 
 
 class WhatIsAsked(unittest.TestCase):
@@ -383,6 +413,23 @@ class WhatIsAsked(unittest.TestCase):
                 self.assertEqual((github.sweep("01:00:40"), github.started), ([STARTED, NONE], AGAIN))
                 asked = [f"actions/workflows/job-retry.yml/runs?per_page=100&page={1 + page}" for page in range(pages)]
                 self.assertEqual([path for path in github.paths if "job-retry" in path], asked)
+
+    def test_a_sweep_that_two_pages_have_is_read_once(self):
+        """A run of the file is made between the two requests, so the last one of the first page is on the second."""
+        github = holding()
+        github.of(SWEEP)["said"] = []
+        for number in range(1, 99):
+            github.forged.append(github.made(SWEEP + number, "01:00:20", "skipped", said=[]))
+        given = github.sweeps
+
+        def sweeps(asked):
+            found = given(asked)
+            github.forged.append(github.made(SWEEP + 200, "01:00:41", "skipped", said=[]))
+            return found
+
+        github.sweeps = sweeps
+        self.assertEqual(github.sweep("01:00:40", own=(SWEEP + 99, 1))[-1], NONE)
+        self.assertEqual(github.heard(), [SWEEP, SWEEP - 1])
 
     def test_no_page_comes_after_one_that_is_not_full(self):
         github = WhenNoLineCanBeThere().github(*[("00:10:00", "failure")] * 3)

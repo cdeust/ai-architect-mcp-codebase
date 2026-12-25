@@ -148,7 +148,8 @@ def is_copy(job: Record, began: str) -> bool:
 
 
 def originals_of(jobs: list[Record]) -> list[Record]:
-    """Those of the jobs of every attempt that are no copy. A copy is made with its attempt. The first has none."""
+    """Those of the jobs of every attempt that are no copy. A copy is made with its attempt. The first has none,
+    though a job that never came to the queue can end a second before it was made."""
     made: dict[int, str] = {}
     for job in jobs:
         made[job["run_attempt"]] = min(job["created_at"], made.get(job["run_attempt"], job["created_at"]))
@@ -158,8 +159,7 @@ def originals_of(jobs: list[Record]) -> list[Record]:
 def listed_jobs(gh: Gh, repo: str, run: Record) -> list[tuple[Record, Notes]]:
     """The jobs of the last attempt, each with what is written on it."""
     originals = cache(lambda: originals_of(jobs_of(gh, repo, run, "all")))
-    copied = run["run_attempt"] > 1
     return [
-        (job, Notes(gh, repo, job, originals if copied and is_copy(job, run["run_started_at"]) else None))
+        (job, Notes(gh, repo, job, originals if is_copy(job, run["run_started_at"]) else None))
         for job in jobs_of(gh, repo, run, "latest")
     ]

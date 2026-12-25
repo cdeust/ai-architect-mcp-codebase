@@ -208,6 +208,17 @@ class TheThirtyDaysOfGitHub(unittest.TestCase):
         self.assertEqual(github.sweep("05:00:00"), [NO_MORE.format(41, "GitHub gave a job no machine"), NONE])
         self.assertEqual((github.sweep("09:00:00"), github.started), ([NONE], []))
 
+    def test_a_run_goes_on_for_thirty_five_days_at_most(self):
+        """So one that ended since the hour before the last sweep looked was made after that, and no older one is asked
+        for."""
+        name = NO_MORE.format(41, "GitHub gave a job no machine")
+        for made, told in (("2026-11-15T00:00:09Z", [name]), ("2026-11-15T00:00:08Z", [])):
+            with self.subTest(made):
+                github = Sweeps(jobs=[job_of()], pulls=[])
+                github.sweep("01:00:09")
+                github.runs.append(run_of(created_at=made, updated_at="2026-12-20T01:10:00Z"))
+                self.assertEqual(github.sweep("05:00:00"), [*told, NONE])
+
     def test_a_sweep_that_knows_of_none_before_names_what_ended_in_that_time(self):
         """A person is told of a run that GitHub starts again no more, and of none that ended before."""
         for ended, told in (
