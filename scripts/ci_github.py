@@ -179,7 +179,7 @@ NO_SERVICE = re.compile(
     r"|Operation could not be completed within the specified time"
     # Alone, or with the status of the service that signs: it writes a refusal so too, "- (400) Bad Request".
     r"|error (?:retrieving identity token|creating (?:signing certificate|tlog entry|timestamp)|fetching tlog entry)"
-    r"(?=\s*(?:\n|$| - \((?:429|5(?!0[15])\d\d)\)))",
+    r"(?=\s*(?:$| - \((?:429|5(?!0[15])\d\d)\)))",
     re.MULTILINE,
 )
 # How curl and git, cargo, rustup, npm, pip, Bazel and docker give the status of an answer that they did not want.

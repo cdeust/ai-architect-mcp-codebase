@@ -226,6 +226,10 @@ PAIRS = {
         "InternalError: error creating signing certificate - (503) Service Unavailable",
         "InternalError: error creating signing certificate - (403) Forbidden",
     ),
+    "a service that signs and did not answer": (
+        "InternalError: error creating tlog entry",
+        "InternalError: error creating tlog entry - (400) Bad Request",
+    ),
     "a name that curl did not find": (
         "curl: (6) Could not resolve host: github.com",
         "curl: (6) Could not resolve host: gihtub.com",
@@ -332,6 +336,37 @@ PAIRS = {
     "a push that the server gave up": (
         "remote: Internal Server Error\nfatal: the remote end hung up unexpectedly",
         "remote: fatal: pack exceeds maximum allowed size\nfatal: the remote end hung up unexpectedly",
+    ),
+    "a name that gh asks for": (
+        'Get "https://api.github.com/a": dial tcp: lookup api.github.com on 127.0.0.53:53: no such host',
+        'Get "https://api.github.co/a": dial tcp: lookup api.github.co on 127.0.0.53:53: no such host',
+    ),
+    "a name whose server does not know for now": (
+        "dial tcp: lookup nowhere.example on 127.0.0.53:53: server misbehaving",
+        "dial tcp: lookup nowhere.example on 127.0.0.53:53: no such host",
+    ),
+    "a request of Go that is given up": (
+        'Get "https://api.github.com/a": net/http: request canceled (Client.Timeout exceeded while awaiting headers)',
+        'Get "https://api.github.com/a": net/http: request canceled',
+    ),
+    "a connection that pip loses": (
+        "ERROR: Could not install packages due to an OSError: ('Connection aborted.', OSError(0, 'Error'))",
+        "ERROR: Could not install packages due to an OSError: [Errno 13] Permission denied: '/usr/lib/a'",
+    ),
+    "a pipe of curl": ("error: RPC failed; curl 55 Send failure: Broken pipe", "tee: standard output: Broken pipe"),
+    "a pipe of ssh": ("Connection to 140.82.121.4 port 22: Broken pipe", "cat: write error: Broken pipe"),
+    "a packet of GnuTLS": (
+        "GnuTLS recv error (-9): Error decoding the received TLS packet.",
+        "GnuTLS recv error (-24): Decryption has failed.",
+    ),
+    "a handshake that the server refuses": (
+        "curl: (56) OpenSSL SSL_read: OpenSSL/3.5.10: error:0A000126:SSL routines::unexpected eof while reading",
+        "curl: (56) OpenSSL SSL_read: OpenSSL/3.5.10: error:0A000410:SSL routines::sslv3 alert handshake failure",
+    ),
+    "a session of ssh that npm shows, before whose lines it writes": (
+        "npm error Connection closed by remote host\nnpm error fatal: the remote end hung up unexpectedly",
+        "npm error Received disconnect from 140.82.121.4 port 22:2: Too many authentication failures\nnpm error fatal:"
+        " the remote end hung up unexpectedly",
     ),
 }
 
