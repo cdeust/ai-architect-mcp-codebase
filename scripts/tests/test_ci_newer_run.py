@@ -14,6 +14,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
+import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 from test_ci_job_retry import REPO, SHA, GitHub, job_of, lost, of_a_pull, pull, run_of  # noqa: E402
 
@@ -229,13 +230,14 @@ class WhatASweepRemembers(unittest.TestCase):
             told = '{"title": "Next sweep looks back to", "message": "2026-12-19T23:00:00Z"}'
             return '{"title": "Job retry", "message": "2026-12-18T00:00:00Z"}\n' + told
 
-        self.assertEqual(RETRY.last_sweep(answers, REPO), datetime.fromisoformat("2026-12-19T23:00:00+00:00"))
+        self.assertEqual(ENDED.last_sweep(answers, REPO), datetime.fromisoformat("2026-12-19T23:00:00+00:00"))
         runs = "repos/o/r/actions/workflows/job-retry.yml/runs?branch=main&event={}&status=success&per_page=1"
         fields = "{id, created_at, event, head_branch, head_repository: .head_repository.full_name}"
         self.assertEqual(
             asked,
             [
-                *([runs.format(event), "--jq", f".workflow_runs[] | {fields}"] for event in ("schedule", "workflow_run")),
+                [runs.format("schedule"), "--jq", f".workflow_runs[] | {fields}"],
+                [runs.format("workflow_run"), "--jq", f".workflow_runs[] | {fields}"],
                 ["repos/o/r/actions/runs/51/jobs?filter=latest&per_page=100", "--jq", ".jobs[] | {id}"],
                 ["repos/o/r/check-runs/510/annotations", "--jq", ".[] | {title, message, path, start_line}"],
             ],

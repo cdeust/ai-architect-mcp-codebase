@@ -38,6 +38,7 @@ from ci_review_runs import Gh, Record, rows
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 PULL_REQUEST = "pull_request"
+MAIN = reviews.MAIN
 # The workflow of the requests to Claude, and the title that it gives to a run: the number is that of an issue or of a
 # pull request, which GitHub counts together.
 REQUESTS = "claude.yml"
@@ -61,6 +62,12 @@ def file_of(run: Record) -> str:
 def of_this(repo: str, run: Record) -> bool:
     """True for a run of files that someone who may write in this repository wrote, and not of a fork's."""
     return run.get("head_repository") == repo
+
+
+def of_main(repo: str, run: Record) -> bool:
+    """True for a run of the files of the default branch. The branch of a run is a name: a pull request from the `main`
+    of a fork has it too, and runs the files of its author."""
+    return of_this(repo, run) and run.get("head_branch") == MAIN and run.get("event") != PULL_REQUEST
 
 
 def open_pull(gh: Gh, repo: str, owner: str, branch: str, head: str) -> bool:

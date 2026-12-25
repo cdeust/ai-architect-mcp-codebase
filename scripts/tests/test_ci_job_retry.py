@@ -21,6 +21,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "tests"))
 import ci_github  # noqa: E402
+import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 import ci_run_awaited as AWAITED  # noqa: E402, N812
 from job_logs import Played, note as written  # noqa: E402
@@ -1001,7 +1002,7 @@ class ARunAsTheApiGivesIt(unittest.TestCase):
     def test_a_run_has_the_fields_the_program_reads(self):
         given = {**self.RUN, "head_repository": {"full_name": REPO, "private": False}, "actor": {"login": "someone"}}
         answer = {"total_count": 1, "workflow_runs": [given]}
-        found = self.read(answer, lambda gh: RETRY.failed_runs(gh, REPO, at("00:00:00"), at("02:00:00")))
+        found = self.read(answer, lambda gh: ENDED.failed_runs(gh, REPO, at("00:00:00"), at("02:00:00")))
         self.assertEqual(found, [self.RUN])
 
     def test_one_without_its_number_is_an_error(self):
@@ -1013,15 +1014,15 @@ class ARunAsTheApiGivesIt(unittest.TestCase):
                     given = {**self.RUN, "head_repository": {"full_name": REPO}, lacks: value}
                     answer = {"total_count": 1, "workflow_runs": [given]}
                     with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a run without its number$"):
-                        self.read(answer, lambda gh: RETRY.failed_runs(gh, REPO, since, until))
+                        self.read(answer, lambda gh: ENDED.failed_runs(gh, REPO, since, until))
         with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^a job without its number$"):
             self.read({"jobs": [{**job_of(id=None), "steps": []}]}, lambda gh: RETRY.jobs_of(gh, REPO, self.RUN, "all"))
         with self.assertRaisesRegex(AWAITED.reviews.RunsError, "^not a date$"):
-            RETRY.moment(None)
+            ENDED.moment(None)
 
     def test_an_annotation_has_what_it_says_and_its_place(self):
         want = {"title": SESSION, "message": "RATE_LIMIT", "path": ".github", "start_line": 12}
-        found = self.read([{**want, "annotation_level": "notice"}], lambda gh: RETRY.notes_of(gh, REPO, {"id": 410}))
+        found = self.read([{**want, "annotation_level": "notice"}], lambda gh: ENDED.notes_of(gh, REPO, {"id": 410}))
         self.assertEqual(found, [want])
 
 
@@ -1078,7 +1079,7 @@ class ASweep(unittest.TestCase):
 
     def test_the_events_of_a_sweep_are_those_of_its_file(self):
         document = yaml.safe_load((ROOT / ".github/workflows/job-retry.yml").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(document[True]), sorted(RETRY.OWN_EVENTS))
+        self.assertEqual(sorted(document[True]), sorted(ENDED.OWN_EVENTS))
 
     def test_the_first_sweep_reads_the_whole_period(self):
         github = GitHub([run_of(created_at="2026-11-25T00:00:00Z")], [job_of()], last=None)

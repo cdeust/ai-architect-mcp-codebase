@@ -42,10 +42,8 @@ repository). It says the same of one that a person or a newer run cancelled. Tha
 cancelled, and GitHub does not say that it had no machine for that job or lost it.
 
 Who starts it (job-retry.yml): the completion of each run, and a schedule for the waits that end while nothing runs. The
-schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median. What it reads
-stays small whatever the history: a run is looked into when it ended, and when its wait ends, each once, between the
-last sweep that succeeded and this one. One that waits for the end of another run is looked into by every sweep until
-then: the sweep that leaves it writes on its own job how far back the next one looks (LOOKS_BACK).
+schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median. Which runs a
+sweep looks into is in scripts/ci_ended_runs.py.
 
 What a job came to, why a run starts again, whether somebody waits for it, when, and what is asked for it are proved
 decisions (rattle/job_retry, ADR-0064): this program reads the facts, and the answers from their table.
@@ -54,10 +52,8 @@ Ported from architect-os (docs/design/journal/426.md and 445.md there), and from
 ai-architect-mcp-spec (docs/design/work-follows-its-input.md there), which keeps a job that failed for the others apart
 from one that failed.
 
-Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
-https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
+Sources: https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
 https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run
-https://docs.github.com/en/rest/checks/runs#list-check-run-annotations
 """
 
 from __future__ import annotations
@@ -70,18 +66,17 @@ from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import ci_review_runs as reviews
 from ci_decisions import decide
+from ci_ended_runs import LOOKS_BACK, PER_PAGE, failed_runs, last_sweep, moment, notes_of, written
 from ci_github import no_service
 from ci_job_log import NOT_PULLED, last_words
 from ci_review_runs import Gh, Record, rows
-from ci_run_awaited import PULL_REQUEST, file_of, interest_in, of_this
+from ci_run_awaited import file_of, interest_in, of_main, of_this
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
-SELF = "job-retry.yml"
-MAIN = reviews.MAIN
 # How the annotation of a job that GitHub gave no machine begins, read on the runs 51252698831 of architect-os and
 # 51260595767 of this repository, 23 December 2026.
 NO_MACHINE = "The job was not acquired by Runner"
@@ -130,11 +125,6 @@ CAUSES = {
 # The causes that may last: the run waits before it starts again.
 WAITS = ("outage", "silence")
 NO_MORE = "GitHub runs it again no more, a person starts a new run"
-# The title of the annotation by which a sweep tells the next one from when to look at what ended.
-LOOKS_BACK = "Next sweep looks back to"
-# What starts this program on the default branch. A pull request can add an event of its own to the file, from a branch
-# it names `main`: its run has the name and the branch of a sweep, and says what its author wants.
-OWN_EVENTS = ("schedule", "workflow_run")
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
@@ -143,14 +133,9 @@ PASSED = ("success", "neutral", "skipped")
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 REOPENED = timedelta(days=30)
 RERUNS = 50
-# "This endpoint will return up to 1,000 results for each search": a longer period is read in halves.
-# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
-SEARCH = 1000
 # What `gh` writes when GitHub has a log no more.
 # source: job 105359430004 of this repository, read on 24 December 2026: "gh: Server Error (HTTP 410)"
 GONE = re.compile(rb"HTTP 4(?:04|10)\b")
-# source: GitHub REST per_page maximum.
-PER_PAGE = 100
 # source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
 CALL_SECONDS = 60
 
@@ -160,64 +145,6 @@ def gh_api(arguments: list[str]) -> str:
     # Bytes: a log holds a CR alone, which Python takes for the end of a line of a text.
     done = subprocess.run(command, capture_output=True, check=True, timeout=CALL_SECONDS)
     return done.stdout.decode("utf-8", errors="replace")
-
-
-def moment(text: Any) -> datetime:
-    if not isinstance(text, str):
-        raise reviews.RunsError("not a date")
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))
-
-
-def written(time: datetime) -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def runs_of(gh: Gh, asked: str, since: datetime, until: datetime) -> list[Record]:
-    """Every run created in the period that GitHub gives for this question. One may be there twice."""
-    query = f"{asked}&created={written(since)}..{written(until)}"
-    count = int(gh([f"{query}&per_page=1", "--jq", ".total_count"]))
-    if count > SEARCH and until - since > timedelta(seconds=1):
-        middle = since + (until - since) // 2
-        # The two halves share a second.
-        return [*runs_of(gh, asked, since, middle), *runs_of(gh, asked, middle, until)]
-    fields = "id, path, event, conclusion, run_attempt, created_at, updated_at, display_title, head_branch, head_sha"
-    fields += ", head_repository: .head_repository.full_name, referenced_workflows"
-    found = rows(gh([f"{query}&per_page={PER_PAGE}", "--paginate", "--jq", f".workflow_runs[] | {{{fields}}}"]))
-    if any(type(run.get("id")) is not int or type(run.get("run_attempt")) is not int for run in found):
-        raise reviews.RunsError("a run without its number")
-    return found
-
-
-def ended_badly(run: Record) -> bool:
-    """True for a run that failed, and for one that ended cancelled when it was started again. A first attempt copies no
-    job: it ends so because one of its own was cancelled, and starts nothing."""
-    end = run.get("conclusion")
-    return end == "failure" or (end == "cancelled" and run["run_attempt"] > 1)
-
-
-def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Record]:
-    """Every run created in the period that ended badly. One with a job that had no machine is a failed one."""
-    asked = [f"repos/{repo}/actions/runs?status={end}" for end in ("failure", "cancelled")]
-    found = {run["id"]: run for one in asked for run in runs_of(gh, one, since, until)}
-    # Read again: a filter the API dropped would let a run in that did not fail. The older one comes first: where nobody
-    # knows whether two have one group, the newer one, started after it, stops it, and never the other way round.
-    return sorted((run for run in found.values() if ended_badly(run)), key=lambda run: run["id"])
-
-
-def last_sweep(gh: Gh, repo: str) -> datetime | None:
-    """From when this sweep looks at what ended: the beginning of the last one that succeeded, or the first end of the
-    runs that it left waiting for another one, when that is before."""
-    fields = "id, created_at, event, head_branch, head_repository: .head_repository.full_name"
-    asked = [f"{SELF}/runs?branch={MAIN}&event={event}&status=success&per_page=1" for event in OWN_EVENTS]
-    given = [[f"repos/{repo}/actions/workflows/{one}", "--jq", f".workflow_runs[] | {{{fields}}}"] for one in asked]
-    found = [run for one in given for run in rows(gh(one)) if of_main(repo, run) and run["event"] in OWN_EVENTS]
-    if not found:
-        return None
-    run = max(found, key=lambda one: one["id"])
-    jobs = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page={PER_PAGE}"
-    notes = [note for job in rows(gh([jobs, "--jq", ".jobs[] | {id}"])) for note in notes_of(gh, repo, job)]
-    told = [note["message"] for note in notes if note["title"] == LOOKS_BACK]
-    return min(map(moment, [run["created_at"], *told]))
 
 
 def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
@@ -238,11 +165,6 @@ def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
         raise reviews.RunsError("a job without its number")
     # A job that no machine ran has the number 0, and its copy none: 159279558257 and 159296886824 of this repository.
     return [{**job, "file": file_of(run), "runner_id": job["runner_id"] or 0} for job in found]
-
-
-def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
-    fields = "{title, message, path, start_line}"
-    return rows(gh([f"repos/{repo}/check-runs/{job['id']}/annotations", "--jq", f".[] | {fields}"]))
 
 
 def log_of(gh: Gh, repo: str, job: Record) -> str | None:
@@ -399,12 +321,6 @@ def again_of(gh: Gh, repo: str, run: Record) -> Again:
     others = some - {"done", "waited", wanted}
     asked = decide("job_retry", "request", several=len(jobs) > 1, some_other=bool(others))
     return Again(cause, jobs, asked == "all_failed")
-
-
-def of_main(repo: str, run: Record) -> bool:
-    """True for a run of the files of the default branch. The branch of a run is a name: a pull request from the `main`
-    of a fork has it too, and runs the files of its author."""
-    return of_this(repo, run) and run.get("head_branch") == MAIN and run.get("event") != PULL_REQUEST
 
 
 def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
