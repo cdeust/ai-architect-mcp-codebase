@@ -276,10 +276,12 @@ pub struct Entry {
     of_another: bool,
     without_end: bool,
     passed: bool,
+    /// It is a copy, and GitHub does not list the job of which it is one. `was_queued` and `without_word` are
+    /// asked of that job.
+    without_original: bool,
     /// It came to the queue, or to a machine.
     was_queued: bool,
-    /// GitHub does not say why it ended so, neither on it nor on the one of which it is a copy. It always does
-    /// for a job that came to the queue and did not pass.
+    /// GitHub does not say why it ended so. It always does for a job that came to the queue and did not pass.
     without_word: bool,
 }
 
@@ -288,7 +290,7 @@ pub struct Entry {
 pub fn entry(it: Entry) -> Option<Kind>
     ensures { result ≡ specs.entry it }
 {
-    let unsaid = !it.passed && it.was_queued && it.without_word;
+    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
     if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
 }
 

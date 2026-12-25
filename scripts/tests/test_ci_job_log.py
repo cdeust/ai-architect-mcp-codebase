@@ -145,10 +145,15 @@ class GitHub:
         self.run = {
             "id": 41, "path": ".github/workflows/pipeline-after-merge.yml", "event": "workflow_run",
             "head_sha": "a" * 40, "conclusion": "failure", "run_attempt": len(self.jobs),
-            "created_at": "2026-12-20T00:00:00Z",
+            "created_at": "2026-12-20T00:00:00Z", "run_started_at": self.began(len(self.jobs)),
             "updated_at": "2026-12-20T01:00:00Z", "display_title": "x", "head_branch": "main",
             "head_repository": {"full_name": REPO}, "referenced_workflows": [],
         }  # fmt: skip
+
+    @staticmethod
+    def began(attempt):
+        """When this attempt began: each after the first later than the end of the job."""
+        return f"2026-12-20T00:5{attempt}:00Z" if attempt > 1 else "2026-12-20T00:00:00Z"
 
     def __call__(self, arguments):
         path, *options = arguments
@@ -189,9 +194,10 @@ class GitHub:
         same = {"name": "unit", "workflow_name": "Pipeline after merge", "conclusion": "failure", "runner_id": 7}
         same["completed_at"] = "2026-12-20T00:50:00Z"
         listed = {"latest": [410], "all": list(self.jobs)}[which]
-        jobs = [{**same, "id": number, "steps": self.jobs[number].steps} for number in listed]
         # Each attempt numbers its jobs after those of the one before it.
-        return {"jobs": [{**job, "run_attempt": sorted(self.jobs).index(job["id"]) + 1} for job in jobs]}
+        attempts = {number: attempt for attempt, number in enumerate(sorted(self.jobs), 1)}
+        made = {number: {"run_attempt": one, "created_at": self.began(one)} for number, one in attempts.items()}
+        return {"jobs": [{**same, "id": number, "steps": self.jobs[number].steps, **made[number]} for number in listed]}
 
 
 def reads_the_log(github):

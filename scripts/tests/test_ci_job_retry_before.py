@@ -475,8 +475,8 @@ class TheListsOfTheSweeps(unittest.TestCase):
         now, began = (datetime.fromisoformat(f"2026-12-20T{at}+00:00") for at in ("01:17:00", "01:00:51"))
         self.assertEqual(ENDED.last_sweep(answers, REPO, (60, 2), now), (began, ({41: 1, 5: 12}, [(7, 2)], [4])))
         listed = "repos/o/r/actions/workflows/job-retry.yml/runs?branch=main&event={}&status={}&per_page=100"
-        of_a_sweep = "{status, run_number, run_started_at, " + ENDED.FIELDS + "}"
-        fields = "{id, run_attempt, status, run_number, run_started_at, created_at, updated_at, event, conclusion"
+        of_a_sweep = "{status, run_number, " + ENDED.FIELDS + "}"
+        fields = "{id, run_attempt, status, run_number, created_at, run_started_at, updated_at, event, conclusion"
         fields += ", head_branch, head_repository: .head_repository.full_name}"
         states = ("requested", "queued", "pending", "queued", "in_progress", "success", "failure", "cancelled")
         note = ".[] | {title, message, path, start_line, annotation_level}"

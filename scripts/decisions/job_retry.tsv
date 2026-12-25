@@ -1681,39 +1681,71 @@ given	1	0	0	leave
 given	1	0	1	leave
 given	1	1	0	leave
 given	1	1	1	leave
-entry	of_another	without_end	passed	was_queued	without_word	answer
-entry	0	0	0	0	0	judge
-entry	0	0	0	0	1	judge
-entry	0	0	0	1	0	judge
-entry	0	0	0	1	1	unsettled
-entry	0	0	1	0	0	judge
-entry	0	0	1	0	1	judge
-entry	0	0	1	1	0	judge
-entry	0	0	1	1	1	judge
-entry	0	1	0	0	0	unsettled
-entry	0	1	0	0	1	unsettled
-entry	0	1	0	1	0	unsettled
-entry	0	1	0	1	1	unsettled
-entry	0	1	1	0	0	unsettled
-entry	0	1	1	0	1	unsettled
-entry	0	1	1	1	0	unsettled
-entry	0	1	1	1	1	unsettled
-entry	1	0	0	0	0	unsettled
-entry	1	0	0	0	1	unsettled
-entry	1	0	0	1	0	unsettled
-entry	1	0	0	1	1	unsettled
-entry	1	0	1	0	0	unsettled
-entry	1	0	1	0	1	unsettled
-entry	1	0	1	1	0	unsettled
-entry	1	0	1	1	1	unsettled
-entry	1	1	0	0	0	unsettled
-entry	1	1	0	0	1	unsettled
-entry	1	1	0	1	0	unsettled
-entry	1	1	0	1	1	unsettled
-entry	1	1	1	0	0	unsettled
-entry	1	1	1	0	1	unsettled
-entry	1	1	1	1	0	unsettled
-entry	1	1	1	1	1	unsettled
+entry	of_another	without_end	passed	without_original	was_queued	without_word	answer
+entry	0	0	0	0	0	0	judge
+entry	0	0	0	0	0	1	judge
+entry	0	0	0	0	1	0	judge
+entry	0	0	0	0	1	1	unsettled
+entry	0	0	0	1	0	0	unsettled
+entry	0	0	0	1	0	1	unsettled
+entry	0	0	0	1	1	0	unsettled
+entry	0	0	0	1	1	1	unsettled
+entry	0	0	1	0	0	0	judge
+entry	0	0	1	0	0	1	judge
+entry	0	0	1	0	1	0	judge
+entry	0	0	1	0	1	1	judge
+entry	0	0	1	1	0	0	judge
+entry	0	0	1	1	0	1	judge
+entry	0	0	1	1	1	0	judge
+entry	0	0	1	1	1	1	judge
+entry	0	1	0	0	0	0	unsettled
+entry	0	1	0	0	0	1	unsettled
+entry	0	1	0	0	1	0	unsettled
+entry	0	1	0	0	1	1	unsettled
+entry	0	1	0	1	0	0	unsettled
+entry	0	1	0	1	0	1	unsettled
+entry	0	1	0	1	1	0	unsettled
+entry	0	1	0	1	1	1	unsettled
+entry	0	1	1	0	0	0	unsettled
+entry	0	1	1	0	0	1	unsettled
+entry	0	1	1	0	1	0	unsettled
+entry	0	1	1	0	1	1	unsettled
+entry	0	1	1	1	0	0	unsettled
+entry	0	1	1	1	0	1	unsettled
+entry	0	1	1	1	1	0	unsettled
+entry	0	1	1	1	1	1	unsettled
+entry	1	0	0	0	0	0	unsettled
+entry	1	0	0	0	0	1	unsettled
+entry	1	0	0	0	1	0	unsettled
+entry	1	0	0	0	1	1	unsettled
+entry	1	0	0	1	0	0	unsettled
+entry	1	0	0	1	0	1	unsettled
+entry	1	0	0	1	1	0	unsettled
+entry	1	0	0	1	1	1	unsettled
+entry	1	0	1	0	0	0	unsettled
+entry	1	0	1	0	0	1	unsettled
+entry	1	0	1	0	1	0	unsettled
+entry	1	0	1	0	1	1	unsettled
+entry	1	0	1	1	0	0	unsettled
+entry	1	0	1	1	0	1	unsettled
+entry	1	0	1	1	1	0	unsettled
+entry	1	0	1	1	1	1	unsettled
+entry	1	1	0	0	0	0	unsettled
+entry	1	1	0	0	0	1	unsettled
+entry	1	1	0	0	1	0	unsettled
+entry	1	1	0	0	1	1	unsettled
+entry	1	1	0	1	0	0	unsettled
+entry	1	1	0	1	0	1	unsettled
+entry	1	1	0	1	1	0	unsettled
+entry	1	1	0	1	1	1	unsettled
+entry	1	1	1	0	0	0	unsettled
+entry	1	1	1	0	0	1	unsettled
+entry	1	1	1	0	1	0	unsettled
+entry	1	1	1	0	1	1	unsettled
+entry	1	1	1	1	0	0	unsettled
+entry	1	1	1	1	0	1	unsettled
+entry	1	1	1	1	1	0	unsettled
+entry	1	1	1	1	1	1	unsettled
 listed	ended_since	by_number	wait_ended_since	some_unpassed	some_unsettled	awaited	time_is_over	answer
 listed	0	0	0	0	0	0	0	leave
 listed	0	0	0	0	0	0	1	leave

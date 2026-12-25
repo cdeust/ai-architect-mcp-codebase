@@ -302,7 +302,9 @@ pins to that of `Cargo.lock`.
    On 25 December the last 60 runs that failed and 25 that were cancelled were read in each of the three repositories:
    1,005 jobs that failed or were cancelled. The 666 that a machine ran, or that waited for one, all have it. The 339
    that never came to the queue have none, and no number of a machine, not even 0. So a job that has such a number and
-   does not say why is not listed as it ended. A warning does not say it: a step writes one while the job goes on. One
+   does not say why is not listed as it ended. A copy, which ended before its attempt began, has neither: until GitHub
+   lists its original, it is not listed as it ended either (`what_has_no_original_yet_is_unsettled`). A warning does not
+   say why: a step writes one while the job goes on. One
    thing cannot be told here: a step can write a `failure` and go on, as actions/checkout does for an attempt after which
    it succeeds. While that one stands alone, the job looks as it ended.
 

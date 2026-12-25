@@ -164,8 +164,9 @@ def entry_of(run: Record, job: Record, notes: Notes) -> str:
         of_another=job["run_attempt"] != run["run_attempt"],
         without_end=None in (job["conclusion"], job["completed_at"]),
         passed=job["conclusion"] in PASSED,
+        without_original=lambda: notes.original is None,
         # One that never came to the queue has no such number.
-        was_queued=job["runner_id"] is not None,
+        was_queued=lambda: notes.original["runner_id"] is not None,
         without_word=lambda: not notes.tell_why(),
     )
 

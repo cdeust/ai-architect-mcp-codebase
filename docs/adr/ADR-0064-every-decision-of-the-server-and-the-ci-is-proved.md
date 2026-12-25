@@ -117,7 +117,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `newer` | began_later, same_repository, same_event, is_told, of_another, has_ended | `stands_in`, `may_stand_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, whether each has ended, and the number of the pull request, which GitHub writes in some of them |
 | `run` | has_subject, of_this_repository, replaced, subject_open, may_be_replaced | `awaited`, `held`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
 | `given` | is_gone, before_its_end, too_old | `judge`, `hold`, `person`, `leave` | `ci_job_retry.py` | the run by its number, and the attempt that ended |
-| `entry` | of_another, without_end, passed, was_queued, without_word | `judge`, `unsettled` | `ci_job_retry.py` | the attempt, the end, the conclusion, the machine and the annotations of a job that GitHub lists |
+| `entry` | of_another, without_end, passed, without_original, was_queued, without_word | `judge`, `unsettled` | `ci_job_retry.py` | the attempt, the end, the conclusion, the machine and the annotations of a job that GitHub lists |
 | `listed` | ended_since, by_number, wait_ended_since, some_unpassed, some_unsettled, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, and the hour that GitHub has to list them |
 | `turn` | ended_since, by_number, wait_ended_since, has_cause, unlisted, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
@@ -218,7 +218,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   person is told (`an_older_answer_is_asked_again`, `an_end_that_never_comes_is_told`). The
   job for which a run starts is of the attempt that ended, and GitHub lists it as it ended
   (`what_starts_was_listed_as_it_ended`, `what_is_settled_ended`). One that did not pass and does not say why yet is not
-  listed so (`what_has_no_word_yet_is_unsettled`). A list of no job is not that of a run that ended badly
+  listed so (`what_has_no_word_yet_is_unsettled`), nor is a copy whose original is not listed yet
+  (`what_has_no_original_yet_is_unsettled`). A list of no job is not that of a run that ended badly
   (`no_job_is_the_list_of_none`). Until GitHub lists each job so, a run that somebody waits for is held
   (`what_is_to_come_is_held`) and the next sweep looks at it again (`what_is_to_come_is_looked_at_again`), but not
   without an end (`what_never_comes_is_let_go`). After it, every failed job is asked for at once only when each is listed

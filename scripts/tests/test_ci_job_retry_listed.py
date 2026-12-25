@@ -145,10 +145,66 @@ class WhatIsNoListOfTheAttempt(unittest.TestCase):
 
     def test_what_is_written_on_the_original_of_a_copy_is_its_word(self):
         """A copy has nothing on it. It is of the attempt that made it, with the number of the machine."""
-        github = Sweeps(run_of(run_attempt=2), jobs=[{**lost(420), "note": None}], pulls=[])
+        again = run_of(run_attempt=2, run_started_at="2026-12-20T00:52:00Z")
+        github = Sweeps(again, jobs=[{**lost(420), "note": None}], pulls=[])
         github.before = [lost()]
         until = "run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z"
         self.assertEqual(github.sweep("01:00:09"), [until, NONE])
+
+
+class ACopyOfAJob(unittest.TestCase):
+    """An attempt lists each job that it did not run too: a copy that ended before the attempt began, with none for the
+    number 0 of a job that no machine ran, and with nothing on it. All that is asked of it is asked of its original."""
+
+    TWICE = {"run_attempt": 2, "conclusion": "cancelled", "run_started_at": "2026-12-20T00:52:00Z"}
+    COPY = job_of(id=420, runner_id=None, note=None)
+    BESIDE = ran(430, completed_at="2026-12-20T00:55:00Z")
+    HELD, TOLD = [TO_COME.format(2), f"{LEAVES}41/2"], [STARTED.replace("2", "3"), NONE]
+
+    def shown(self, *before, **changed):
+        github = Sweeps(run_of(**{**self.TWICE, **changed}), jobs=[self.COPY, self.BESIDE], pulls=[])
+        github.before = list(before)
+        return github
+
+    def test_it_is_held_until_github_says_why_the_original_ended_so(self):
+        """Judged before, it would be a job of a person: nothing starts it again, and no later sweep looks at it."""
+        for name, before in (
+            ("no list has the original yet", []),
+            ("the original has no word yet", [job_of(note=None)]),
+            ("another job is there", [job_of(name="install")]),
+            ("the same job at another attempt is there", [job_of(completed_at="2026-12-20T00:20:00Z")]),
+        ):
+            with self.subTest(name):
+                github = self.shown(*before)
+                self.assertEqual((github.sweep("01:00:09"), github.started), (self.HELD, []))
+                github.before = [job_of()]
+                self.assertEqual((github.sweep("01:10:00"), github.started), (self.TOLD, ["jobs/420/rerun"]))
+
+    def test_a_copy_of_the_attempt_between_is_no_original(self):
+        """The third attempt copied the copy of the second, which has no word and no number of a machine either."""
+        between = {**self.COPY, "id": 415, "run_attempt": 2, "created_at": "2026-12-20T00:52:01Z"}
+        github = self.shown(between, run_attempt=3, run_started_at="2026-12-20T00:54:00Z")
+        held = [TO_COME.format(3), f"{LEAVES}41/3"]
+        self.assertEqual((github.sweep("01:00:09"), github.started), (held, []))
+        github.before.append(job_of(run_attempt=1))
+        started = [STARTED.replace("2", "4"), NONE]
+        self.assertEqual((github.sweep("01:10:00"), github.started), (started, ["jobs/420/rerun"]))
+
+    def test_an_original_that_never_came_to_the_queue_has_no_word(self):
+        github = self.shown(job_of(runner_id=None, note=None))
+        self.assertEqual((github.sweep("01:00:09"), github.started), ([NONE], []))
+
+    def test_a_person_is_told_when_no_list_ever_has_the_original(self):
+        github = self.shown(**LONG)
+        self.assertEqual(github.sweep("01:59:59"), self.HELD)
+        self.assertEqual((github.sweep("02:00:00"), github.started), ([NEVER.format(2), NONE], []))
+
+    def test_the_original_of_one_that_passed_is_not_asked_for(self):
+        github = self.shown()
+        failed = ran(430, "failure", completed_at="2026-12-20T00:55:00Z")
+        github.jobs = [{**ran(420, note=None), "runner_id": None}, failed]
+        self.assertEqual(github.sweep("01:00:09"), [NONE])
+        self.assertEqual([path for path in github.asked if "filter=all" in path], [])
 
 
 class HowLongItIsHeld(unittest.TestCase):

@@ -194,7 +194,7 @@ pub struct EntryTable;
 impl Decision for EntryTable {
     ghost name = { specs.entry_section.name };
     ghost title = { specs.entry_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 6 };
     ghost answer = { specs.entry_answer };
 
     #[total]
@@ -204,12 +204,12 @@ impl Decision for EntryTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_another\twithout_end\tpassed\twas_queued\twithout_word\tanswer"
+        "of_another\twithout_end\tpassed\twithout_original\twas_queued\twithout_word\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        6
     }
 
     #[total]
@@ -218,8 +218,9 @@ impl Decision for EntryTable {
             of_another: cells[0],
             without_end: cells[1],
             passed: cells[2],
-            was_queued: cells[3],
-            without_word: cells[4],
+            without_original: cells[3],
+            was_queued: cells[4],
+            without_word: cells[5],
         }))
     }
 }

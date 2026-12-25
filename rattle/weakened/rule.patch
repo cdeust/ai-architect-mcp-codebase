@@ -205,22 +205,22 @@ Refused: verify_verdict/src/main.rt
 -    Some(if it.too_old { Turn::Person } else { Turn::Hold })
 +    Some(Turn::Hold)
  }
-@@ -290,3 +287,3 @@
+@@ -292,3 +289,3 @@
  {
--    let unsaid = !it.passed && it.was_queued && it.without_word;
+-    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -321,3 +318,3 @@
+@@ -323,3 +320,3 @@
      }
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -327,3 +324,3 @@
+@@ -329,3 +326,3 @@
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
  }
-@@ -356,3 +353,3 @@
+@@ -358,3 +355,3 @@
  {
 -    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
 +    let due = it.ended_since || (it.waits || it.unlisted) && it.wait_ended_since;

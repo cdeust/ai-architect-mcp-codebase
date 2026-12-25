@@ -158,7 +158,7 @@ class TheRunThatWokeTheSweep(unittest.TestCase):
         [alone] = [arguments for arguments in asked if arguments[0] == f"repos/{REPO}/actions/runs/41"]
         listed = next(one[-1] for one in asked if "/runs?status=" in one[0] and one[-1] != ".total_count")
         fields = re.fullmatch(r"\.workflow_runs\[\] \| {(.+)}", listed)[1]
-        self.assertEqual(alone[1:], ["--jq", f"{{status, run_number, run_started_at, {fields}}}"])
+        self.assertEqual(alone[1:], ["--jq", f"{{status, run_number, {fields}}}"])
 
 
 class TheWorkflowOfTheSweep(unittest.TestCase):

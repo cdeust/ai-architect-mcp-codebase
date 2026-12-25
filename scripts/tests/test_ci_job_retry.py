@@ -103,7 +103,9 @@ def run_of(**changed):
         "head_repository": REPO,
         "referenced_workflows": [],
     }
-    return {**run, **changed}
+    run |= changed
+    # When this attempt began.
+    return {"run_started_at": run["created_at"], **run}
 
 
 def tested(**changed):
@@ -293,9 +295,10 @@ class GitHub:
         number = int(re.fullmatch(r"actions/runs/(\d+)/jobs\?filter=\w+&per_page=100", path)[1])
         held = {"latest": [], "all": self.before}[re.search(r"filter=(\w+)", path)[1]]
         [run] = [run for run in self.runs if run["id"] == number]
-        # A copy has the number of the attempt that copied it (51537229102 of this repository).
-        found = [{"run_attempt": run["run_attempt"] - 1, **job} for job in held]
-        found += [{"run_attempt": run["run_attempt"], **job} for job in self.jobs]
+        # A copy has the number of the attempt that copied it (51537229102 of this repository), and is made with it.
+        first = {"run_attempt": run["run_attempt"] - 1, "created_at": run["created_at"]}
+        last = {"run_attempt": run["run_attempt"], "created_at": run["run_started_at"]}
+        found = [{**first, **job} for job in held] + [{**last, **job} for job in self.jobs]
         found = [job for job in found if job.get("run", 41) == number]
         return [{**job, "workflow_name": named_by_github(run), "ran": played(job).steps} for job in found]
 
@@ -379,20 +382,31 @@ class Machines(GitHub):
         answer = super().__call__(arguments)
         if "POST" in arguments:
             run, identity = self.runs[0], int(arguments[0].split("/")[-2])
-            self.before += self.jobs
+            made = {"run_attempt": run["run_attempt"], "created_at": run["run_started_at"]}
+            self.before += [{**made, **job} for job in self.jobs]
             turn = 1000 * run["run_attempt"]
             copied = {"note": None, "title": None}
+            # The attempt begins after the last of these ended, and what runs in it ends after that.
+            began = later(max(job["completed_at"] or "" for job in self.jobs))
+            ran = self.later.pop(0)
+            ran = {**ran, "completed_at": ran["completed_at"] and max(ran["completed_at"], later(began))}
             self.jobs = [
-                self.later.pop(0)
+                ran
                 if job["id"] == identity
                 else {**job, **copied, "id": turn + job["id"], "runner_id": job["runner_id"] or None}
                 for job in self.jobs
             ]
             run["run_attempt"] += 1
+            run["run_started_at"] = began
             copies = {job["conclusion"] for job in self.jobs if job["id"] > turn}
             bad = {job["conclusion"] for job in self.jobs} - {"success"}
             run["conclusion"] = "cancelled" if "cancelled" in copies else "failure" if bad else "success"
         return answer
+
+
+def later(time):
+    """The second after this one, as GitHub writes it."""
+    return f"{datetime.fromisoformat(time) + timedelta(seconds=1):%Y-%m-%dT%H:%M:%SZ}"
 
 
 def goes_on(job):
@@ -456,7 +470,7 @@ def seen(job, *notes):
         assert arguments[0] == f"repos/{REPO}/check-runs/{job['id']}/annotations?per_page=100", arguments
         return "\n".join(map(json.dumps, notes))
 
-    return RETRY.kind_of(job, JOBS.Notes(answers, REPO, job, list), True)
+    return RETRY.kind_of(job, JOBS.Notes(answers, REPO, job, None), True)
 
 
 class AJobNoMachineRan(unittest.TestCase):
@@ -547,10 +561,12 @@ class AJobNoMachineRan(unittest.TestCase):
             ("an original a person cancelled", job_of(note="The run was canceled by @someone."), []),
         ):
             with self.subTest(what):
-                github = GitHub([run_of(run_attempt=2)], [copied], before=[original])
+                again = run_of(run_attempt=2, run_started_at="2026-12-20T00:52:00Z")
+                github = GitHub([again], [copied], before=[original])
                 swept(github)
                 self.assertEqual(github.started, started)
-                self.assertEqual(github.asked.count("check-runs/420/annotations?per_page=100"), 1)
+                # Nothing is written on a copy.
+                self.assertEqual(github.asked.count("check-runs/420/annotations?per_page=100"), 0)
 
     def test_on_a_pull_request_it_starts_again_while_that_head_is_open(self):
         for owner in ("fork", "o"):
@@ -1047,7 +1063,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
 
     def test_it_has_the_fields_the_program_reads(self):
         want = {"id": 410, "name": "merge", "run_attempt": 1, "conclusion": "failure", "runner_id": 7}
-        want["completed_at"] = "2026-12-20T00:50:00Z"
+        want |= {"created_at": "2026-12-20T00:49:50Z", "completed_at": "2026-12-20T00:50:00Z"}
         times = {"started_at": "2026-12-20T00:49:58Z", "completed_at": "2026-12-20T00:50:00Z"}
         steps = [{"name": "Set up job", "conclusion": "success", **times}]
         steps += [{"name": ASKS, "conclusion": "failure", **times}]
@@ -1056,7 +1072,7 @@ class AJobAsTheApiGivesIt(unittest.TestCase):
         ran = [{"conclusion": "success", **times}, {"conclusion": "failure", **times}]
         want |= {"file": "pipeline.yml", "steps": 3, "failed": [ASKS], "reached": ["Set up job", ASKS], "ran": ran}
         self.assertEqual(found, [want])
-        unread = JOBS.Notes(lambda _: self.fail("it failed for the others"), REPO, found[0], list)
+        unread = JOBS.Notes(lambda _: self.fail("it failed for the others"), REPO, found[0], None)
         self.assertEqual(RETRY.kind_of(found[0], unread, True), "waited")
 
     def test_the_steps_that_a_lost_machine_had_reached_are_told(self):

@@ -25,7 +25,9 @@ entry it =
     cond it.of_another (some Unsettled)
       (cond it.without_end (some Unsettled) (cond unsaid (some Unsettled) none)) where
   unsaid : Bool
-  unsaid = cond it.passed false (cond it.was_queued it.without_word false)
+  unsaid =
+      cond it.passed false
+        (cond it.without_original true (cond it.was_queued it.without_word false))
 
 -- ---- The table
 
@@ -66,15 +68,17 @@ given_section = record {
 }
 
 abbrev pub entry_cells : Entry → List Bool
-entry_cells it = [ it.of_another, it.without_end, it.passed, it.was_queued, it.without_word ]
+entry_cells it =
+    [ it.of_another, it.without_end, it.passed, it.without_original, it.was_queued, it.without_word ]
 
 abbrev pub entry_from : (cells : List Bool) → Entry
 entry_from cells = record {
   of_another = get_or cells 0 false;
   without_end = get_or cells 1 false;
   passed = get_or cells 2 false;
-  was_queued = get_or cells 3 false;
-  without_word = get_or cells 4 false;
+  without_original = get_or cells 3 false;
+  was_queued = get_or cells 4 false;
+  without_word = get_or cells 5 false;
 }
 
 abbrev pub entry_answer : (cells : List Bool) → List ℕ
@@ -83,7 +87,7 @@ entry_answer cells = entry_name (entry (entry_from cells))
 abbrev pub entry_section : Section
 entry_section = record {
   name = ascii "entry\t";
-  title = ascii "of_another\twithout_end\tpassed\twas_queued\twithout_word\tanswer";
-  columns = 5;
+  title = ascii "of_another\twithout_end\tpassed\twithout_original\twas_queued\twithout_word\tanswer";
+  columns = 6;
   answer = entry_answer;
 }

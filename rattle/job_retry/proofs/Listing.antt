@@ -32,6 +32,13 @@ pub what_has_no_word_yet_is_unsettled : (it : Row)
     → is_unsettled it ≡ true
 what_has_no_word_yet_is_unsettled it unpassed queued unsaid = grind_qf
 
+-- Nor is the copy of a job that GitHub does not list yet: it says nothing itself of a machine, nor why it ended so.
+pub what_has_no_original_yet_is_unsettled : (it : Row)
+    → it.entry.passed ≡ false
+    → it.entry.without_original ≡ true
+    → is_unsettled it ≡ true
+what_has_no_original_yet_is_unsettled it unpassed alone = grind_qf
+
 settled_if : (this : Cause) (it : Row) → is_for this it ≡ true → is_unsettled it ≡ false
 settled_if this it is = grind_qf
 

@@ -78,11 +78,11 @@ SEARCH = 1000
 PER_PAGE = 100
 # What a sweep reads of a run, in a list and by its number.
 FIELDS = (
-    "id, path, event, conclusion, run_attempt, created_at, updated_at, display_title, head_branch, head_sha"
-    ", head_repository: .head_repository.full_name, referenced_workflows"
+    "id, path, event, conclusion, run_attempt, created_at, run_started_at, updated_at, display_title, head_branch"
+    ", head_sha, head_repository: .head_repository.full_name, referenced_workflows"
 )
-# What it reads of a sweep besides: its state, its place among the runs of this file, and when that attempt began.
-OF_A_SWEEP = "status, run_number, run_started_at"
+# What it reads of a sweep besides: its state, and its place among the runs of this file.
+OF_A_SWEEP = "status, run_number"
 
 
 # The number of a run, and that of one of its attempts.
@@ -182,8 +182,8 @@ class Lists:
 
     def asks(self, asked: str) -> list[int]:
         """The places of the runs that this list has."""
-        fields = f"id, run_attempt, {OF_A_SWEEP}, created_at, updated_at, event, conclusion, head_branch"
-        fields += ", head_repository: .head_repository.full_name"
+        fields = f"id, run_attempt, {OF_A_SWEEP}, created_at, run_started_at, updated_at, event, conclusion"
+        fields += ", head_branch, head_repository: .head_repository.full_name"
         path = f"repos/{self.repo}/actions/workflows/{SELF}/runs?{asked}per_page={PER_PAGE}"
         given = rows(self.gh([path, "--jq", f".workflow_runs[] | {{{fields}}}"]))
         ours = [run for run in given if of_main(self.repo, run) and run["event"] in OWN_EVENTS]
