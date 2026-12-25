@@ -6,17 +6,20 @@ read here, outside the documents and the tests, and one that has a place on the 
 """
 
 import ast
-from functools import cache
+from functools import cache, partial
 import json
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import proof_inputs  # noqa: E402
+from rust_facts import givers  # noqa: E402
 
 # The programs, their tables, and beside those the readers of the server.
 FOLDERS = ("rattle", "scripts/decisions", "src/decisions")
@@ -28,6 +31,7 @@ COMMENT = re.compile(r"\s*(?:#|//)")
 IMPORT = re.compile(r"^\s*(?:from|import) +(\w+)|run_path\(str\(HERE / \"(\w+)\.py\"\)\)", re.M)
 SOURCED = re.compile(r"^\s*(?:source|\.) +\"?\$\{?here\}?/([\w./-]+)", re.M)
 DATA = re.compile(r"\bscripts/[\w./-]+\.json\b")
+INCLUDED = re.compile(r"\binclude(?:_str|_bytes)?!\s*\(\s*\"([^\"]+)\"\s*,?\s*\)")
 STARTED = re.compile(r"(?<![\w./-])scripts/[\w./-]+\.(?:py|sh)\b")
 # GitHub's own address of a workflow: `/repos/{repository}/actions/workflows/claude-review.yml/runs`.
 ASKED = re.compile(r"/workflows/([\w.-]+\.yml)\b")
@@ -85,7 +89,9 @@ def says(code):
 def needs(path, code):
     """What a file of the list takes from others. A script: those that it imports or sources, its data, and each file
     that it names, such as the policy that it reads or the workflow whose run it takes as evidence. A workflow: the
-    scripts that it starts."""
+    scripts that it starts. A file of the server: the data that it is built with."""
+    if path.endswith(".rs"):
+        yield from (posixpath.normpath(PurePosixPath(path).parent / name) for name in INCLUDED.findall(code))
     if path.startswith(WORKFLOWS):
         yield from STARTED.findall(code)
     if path.endswith(".py"):
@@ -99,12 +105,13 @@ def needs(path, code):
 def deciding(files):
     """What the list has to have, of these files with their texts.
 
-    A file that names the programs, a table or a reader; one that starts a program or a script which does; a workflow
-    that calls a workflow or an action of the list; and what a file of the list takes from others.
+    A file that names the programs, a table or a reader; one of the server that gives a fact to a table
+    (`rust_facts.py`); one that starts a program or a script which asks; a workflow that calls a workflow or an action
+    of the list; and what a file of the list takes from others.
     """
     read = {path: text for path, text in files.items() if not is_aside(path)}
     code = {path: code_of(text) for path, text in read.items()}
-    asks = {path for path, text in read.items() if names_one(text)}
+    asks = {path for path, text in read.items() if names_one(text)} | givers(files)
     programs = [path for path in asks if path.endswith((".py", ".sh"))]
     found, more = asks, {path for path, text in code.items() if any(starts(program, text) for program in programs)}
     while more - found:
@@ -192,10 +199,55 @@ class SurfaceTests(unittest.TestCase):
                 "scripts/ci_rattle.sh": f'source "$here/lib/new.sh"\n{self.files["scripts/ci_rattle.sh"]}',
                 "scripts/lib/new.sh": "",
             },
+            "the data that a reader of the server is built with": {
+                "src/graph_store/held.rs": f"{self.files['src/graph_store/held.rs']}\n"
+                'const MORE: &str = include_str!("../more.tsv");\n',
+                "src/more.tsv": "",
+            },
+            "what a split takes out of a file that gives a fact": {
+                "src/git_diff/coverage.rs": f"{self.files['src/git_diff/coverage.rs']}\nmod new;\n"
+                "pub(super) use new::unread;\n",
+                "src/git_diff.rs": self.files["src/git_diff.rs"].replace(
+                    "unread_text(diff_text, hunks.is_empty())", "coverage::unread(diff_text)"
+                ),
+                "src/git_diff/coverage/new.rs": "pub(crate) fn unread(text: &str) -> Vec<String> {\n    vec![]\n}\n",
+            },
         }
         for name, files in cases.items():
             with self.subTest(name):
                 self.assertEqual({*deciding(self.files | files)} - {*self.listed}, {*files} - {*self.listed})
+
+    def test_each_file_that_gives_a_fact_to_a_table_is_on_the_list(self):
+        """None of these asks one. What `coverage.rs` can't read of a diff makes the answer a lower bound
+        (`graph_boundary`), `merge.rs` makes the hunks of what `command.rs` reads, and the function that asks calls
+        `risk.rs`."""
+        for name in ("command", "coverage", "merge", "risk"):
+            with self.subTest(name):
+                path = f"src/git_diff/{name}.rs"
+                self.assertFalse(names_one(self.files[path]))
+                self.assertIn(path, deciding(self.files))
+                self.assertIn(path, self.listed)
+
+    def test_a_change_of_what_gives_a_fact_alone_is_another_surface(self):
+        paths = ("src/git_diff.rs", "src/git_diff/coverage.rs", "src/git_diff/merge.rs")
+        with tempfile.TemporaryDirectory() as folder:
+            ask = partial(proof_inputs.git, Path(folder))
+            ask("init", "--quiet")
+
+            def surface(files):
+                """That of a tree with these files, by the list of the repository."""
+                for path, text in files.items():
+                    (Path(folder) / path).parent.mkdir(parents=True, exist_ok=True)
+                    (Path(folder) / path).write_text(text, encoding="utf-8")
+                ask("add", "--all")
+                return proof_inputs.surface_of(ask, ask("write-tree").decode().strip())
+
+            before = surface({path: self.files[path] for path in (*paths, proof_inputs.LIST)})
+            for path in paths:
+                with self.subTest(path):
+                    after = surface({path: f"{self.files[path]}\n"})
+                    self.assertEqual({it for it in after if after[it] != before[it]}, {path})
+                    surface({path: self.files[path]})
 
     def test_the_policy_and_the_evidence_of_a_merge_are_on_the_list(self):
         flows = (".github/workflows/claude-review.yml", ".github/workflows/claude-review-request.yml")

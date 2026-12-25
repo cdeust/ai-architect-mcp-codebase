@@ -77,7 +77,7 @@ def _without(text: str, keep_strings: bool) -> str:
     return ASIDE.sub(side, text)
 
 
-def _closing(text: str, opening: int) -> int:
+def closing(text: str, opening: int) -> int:
     """The position after the brace that closes the one at `opening`."""
     depth = 0
     for at in range(opening, len(text)):
@@ -97,7 +97,7 @@ def _item_end(code: str, start: int) -> int:
         if code[at] == ";":
             return at + 1
         if code[at] == "{":
-            at = _closing(code, at)
+            at = closing(code, at)
             if not by_semicolon:
                 return at
         else:
@@ -145,7 +145,7 @@ def _declared(written: str, code: str) -> tuple[tuple[str, str], ...]:
     )
 
 
-def _sources(repo) -> dict[File, str]:
+def shipped_files(repo) -> dict[File, str]:
     """Every file the crate ships, from its root down, with its code (no comment, no string, no test item)."""
     found: dict[File, str] = {}
     waiting = [File(ROOT_FILE, ())]
@@ -165,7 +165,7 @@ def _sources(repo) -> dict[File, str]:
 def _group(code: str, opening: int) -> list[str]:
     """The first name of each entry of the `{...}` at `opening`."""
     names, depth, fresh = [], 0, True
-    for token in re.finditer(r"[{},]|\w+", code[opening : _closing(code, opening)]):
+    for token in re.finditer(r"[{},]|\w+", code[opening : closing(code, opening)]):
         word = token.group(0)
         if word == "{":
             depth += 1
@@ -191,7 +191,7 @@ def _bodies(file: File, code: str) -> Iterator[tuple[int, str]]:
     outside = code
     for match in MOD.finditer(code):
         if match["end"] == "{" and outside[match.start()] != " ":
-            end = _closing(code, match.end() - 1)
+            end = closing(code, match.end() - 1)
             inner = File(file.path, (*file.module, match["name"]))
             yield from _bodies(inner, code[match.end() : end - 1])
             outside = outside[: match.start()] + _blank(code[match.start() : end]) + outside[end:]
@@ -234,7 +234,7 @@ def _exports(sources: dict[File, str]) -> dict[str, str]:
 
 def read_crate(repo) -> Crate:
     """The crate of `repo`; raises Unread with what it could not place."""
-    sources = _sources(repo)
+    sources = shipped_files(repo)
     root = sources[File(ROOT_FILE, ())]
     modules = tuple(match["name"] for match in MOD.finditer(root) if match["end"] == ";")
     exported = _exports(sources)

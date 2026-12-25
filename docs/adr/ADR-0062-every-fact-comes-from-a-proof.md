@@ -212,14 +212,23 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     tables, each reader of a table, each program that asks one, and the workflows that call the
     proof and that merge. It also has what these take their facts from in the repository: `ci.json`,
     whose lists say which update is of low risk and which path is documentation, and the workflows
-    of the reviews with the scripts that they start, whose runs are the evidence of a verdict. Two
-    pull requests, one that changes such a policy and one that changes a decision, are so judged
-    together as well. A tree is compared by its own list, which is in `rattle/` and so on the list
-    itself. A test reads every file of the repository outside the documents and the tests, and
-    refuses the list if it lacks a file that names the programs, a table or a reader, that a script
-    of the list names (a path as one text or in its parts, a workflow by its file name), or that a
-    workflow of the list starts, or if it has one that does none of it (`test_decision_surface.py`).
-    A name that a script gives to a file of its own is left out for that script alone.
+    of the reviews with the scripts that they start, whose runs are the evidence of a verdict. And it
+    has the files of the server whose functions give a table its facts without asking it, with the data
+    that they are built with: a file that grew too long is split, and what it gave comes from the file
+    beside it. Two pull requests, one that changes such a policy or such a function and one that changes
+    a decision, are so judged together as well. A tree is compared by its own list, which is in
+    `rattle/` and so on the list itself. A test reads every file of the repository outside the
+    documents and the tests, and refuses the list if it lacks a file that names the programs, a table
+    or a reader, that a script of the list names (a path as one text or in its parts, a workflow by
+    its file name), or that a workflow of the list starts, or if it has one that does none of it
+    (`test_decision_surface.py`). A name that a script gives to a file of its own is left out for that
+    script alone.
+    In the server the same test follows the calls (`scripts/tests/rust_facts.py`). A function that asks a
+    table takes its facts from the functions that it calls and from those that call it with an argument.
+    Inside a split, `git_diff.rs` with the folder `git_diff/`, that goes as far as the calls do. Out of
+    one it goes one step, and on in the split that it comes to. What a module two steps away counts is
+    not followed: with a second step the list has most files of the server, and nearly any two changes
+    of the server would wait for each other.
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
@@ -643,8 +652,12 @@ and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries
 - Two pull requests open at once that both change what decides merge one after the other: the second
   needs a run with the first in its branch. It needs a proof of its own if an input of the proof
   changed. No other pull request waits.
-- A new file that asks a table belongs on `rattle/surface.json`. `test_decision_surface.py` prints what
-  to add.
+- A new file that asks a table, or that gives one a fact, belongs on `rattle/surface.json`.
+  `test_decision_surface.py` prints what to add. The list follows calls, not what they mean, so it has
+  some files that a decision takes nothing from. Two changes of the server wait for each other more often
+  for that, and none merges beside a fact that it was not judged with. A change of the server that adds a
+  call to another module can so change the list, which is one of the files that judge: the owner merges it
+  by hand (point 22).
 - A new program needs a `BUILD.bazel` with the text of `build_file` in `scripts/proof_inputs.py`.
   A new version of Rattle needs a new `MODULE.bazel.lock`, and its digest there.
 - The resolver that `main` has before this change knows no proof and no list of judges, and it is the one that decides

@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import diagram_server as server  # noqa: E402  (imports follow the path fix)
-from diagram_rust import TEST_ONLY, Unread, _sources, read_crate, shipped  # noqa: E402
+from diagram_rust import TEST_ONLY, Unread, read_crate, shipped, shipped_files  # noqa: E402
 from diagram_sources import Refused, Repo  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -106,7 +106,7 @@ class ThisCrate(unittest.TestCase):
         unmarked = REPO.overlay(
             {path: TEST_ONLY.sub(lambda mark: " " * len(mark[0]), REPO.read(path)) for path in paths}
         )
-        self.assertEqual({file.path for file in _sources(unmarked)} | PROGRAMS, set(paths))
+        self.assertEqual({file.path for file in shipped_files(unmarked)} | PROGRAMS, set(paths))
         self.assertLess(read, set(paths))
         self.assertGreater(len(read), 100)
 
