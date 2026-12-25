@@ -250,11 +250,14 @@ pins to that of `Cargo.lock`.
    which GitHub gives sooner. The log has the words of an error that this program found, such as "a run without its
    commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a command.
 
-   Four bounds stay. A sweep that the lists give as in the queue, though it has begun and ended since, is not seen: they
-   would be late by the whole of that sweep. A run that waits as long as it lasted is not held: it is found in the lists
-   when its wait ends. A run that itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a
-   run for which GitHub never gives an answer that this program can read makes each sweep red, until a person deletes
-   it: nobody can tell what became of it.
+   Four bounds stay. A sweep that has ended is not seen when GitHub says so too late, and the runs that it held are lost
+   then. The lists have to be late by the whole of that sweep, so that they give it as in the queue, or its own endpoint
+   until the next sweep asks. Thirty sweeps of December were read: the job of each took 6 to 17 s, and asked its first
+   question 8 s or more after it was made. The longest delays that were seen are five seconds for a list and one for an
+   endpoint. A run that waits as long as it lasted is not held: it is found in the lists when its wait ends. A run that
+   itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a run for which GitHub never
+   gives an answer that this program can read makes each sweep red, until a person deletes it: nobody can tell what
+   became of it.
 
    *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
    an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
