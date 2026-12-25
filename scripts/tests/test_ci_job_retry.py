@@ -12,7 +12,7 @@ from datetime import datetime
 from functools import cache
 from pathlib import Path
 from unittest import mock
-from urllib.parse import unquote
+from urllib.parse import parse_qsl, unquote
 
 import yaml
 
@@ -195,10 +195,12 @@ class GitHub:
     def __init__(self, runs, jobs, pulls=(), last="2026-12-20T00:59:59Z", refused=(), before=(), issues=None):
         self.runs, self.jobs, self.pulls, self.last, self.issues = runs, jobs, pulls, last, issues or {}
         self.refused, self.before, self.asked, self.started, self.said = refused, list(before), [], [], []
+        # The runs of this workflow that others made: a pull request can change its file, from a branch it calls `main`.
+        self.forged = []
 
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
-        if str(SWEEP) not in path:
+        if not re.search(r"/7\d{6}/", path):
             self.asked.append(path)
         if log := re.fullmatch(r"actions/jobs/(\d+)/logs", path):
             assert len(arguments) == 1, arguments
@@ -213,11 +215,12 @@ class GitHub:
 
     def answer(self, path, jq):
         if path.startswith("actions/workflows/job-retry.yml/runs"):
-            return [{"id": SWEEP, "created_at": self.last}] if self.last else []
-        if path == f"actions/runs/{SWEEP}/jobs?filter=latest&per_page=100":
-            return [{"id": SWEEP}]
-        if path == f"check-runs/{SWEEP}/annotations":
-            return self.said
+            return self.sweeps(dict(parse_qsl(path.partition("?")[2])))
+        # The one job of each run of this workflow has the number of the run.
+        if swept_by := re.fullmatch(r"actions/runs/(7\d{6})/jobs\?filter=latest&per_page=100", path):
+            return [{"id": int(swept_by[1])}]
+        if swept_by := re.fullmatch(r"check-runs/(7\d{6})/annotations", path):
+            return self.said if int(swept_by[1]) == SWEEP else []
         if path.startswith("actions/runs?"):
             asked = r"actions/runs\?status=(failure|cancelled)&created=([^.&]+)\.\.([^&]+)&per_page=(1|100)"
             ended, since, until, page = re.fullmatch(asked, path).groups()
@@ -242,6 +245,15 @@ class GitHub:
         [run] = [run for run in self.runs if run["id"] == number]
         found = [job for job in [*held, *self.jobs] if job.get("run", 41) == number]
         return [{**job, "workflow_name": named_by_github(run), "ran": played(job).steps} for job in found]
+
+    def sweeps(self, asked):
+        """The runs of this workflow that succeeded, the last one first, as GitHub picks them by branch and by event."""
+        assert asked.pop("status") == "success" and asked.keys() <= {"branch", "event", "per_page"}, asked
+        ours = {"event": "schedule", "head_branch": "main", "head_repository": REPO}
+        held = [*self.forged, *([{"id": SWEEP, "created_at": self.last, **ours}] if self.last else [])]
+        wanted = {"head_branch": asked["branch"], **({"event": asked["event"]} if "event" in asked else {})}
+        found = [run for run in held if wanted.items() <= run.items()]
+        return sorted(found, key=lambda run: run["id"], reverse=True)[: int(asked["per_page"])]
 
     def job(self, identity):
         return next(job for job in [*self.before, *self.jobs] if str(job["id"]) == identity)
@@ -1039,6 +1051,34 @@ class ASweep(unittest.TestCase):
         github = Machines(run_of(), [job_of()], [ran(411)])
         github.last = "2026-12-20T01:00:00Z"
         self.assertEqual([len(swept(github)) for _ in range(2)], [1, 0])
+
+    def test_a_run_of_this_workflow_that_a_pull_request_made_is_no_sweep(self):
+        # Its author chose when it began and what it wrote. The last two would be served by a filter that GitHub drops.
+        begun = {"id": SWEEP + 1, "created_at": "2026-12-20T01:30:00Z", "head_branch": "main", "head_repository": REPO}
+        for made in (
+            {"event": "pull_request", "head_repository": "someone/fork"},
+            {"event": "pull_request"},
+            {"event": "schedule", "head_repository": "someone/fork"},
+            {"event": "workflow_run", "head_repository": None},
+        ):
+            with self.subTest(made=made):
+                github = GitHub([run_of()], [job_of()])
+                github.forged = [{**begun, **made}]
+                swept(github, "01:47:00")
+                self.assertEqual(github.started, ["jobs/410/rerun"])
+
+    def test_the_last_sweep_is_the_newest_of_its_two_events(self):
+        for event in ("schedule", "workflow_run"):
+            with self.subTest(event=event):
+                github = GitHub([run_of()], [job_of()], last="2026-12-19T00:00:00Z")
+                newer = {"id": SWEEP + 1, "created_at": "2026-12-20T01:30:00Z", "event": event}
+                github.forged = [{**newer, "head_branch": "main", "head_repository": REPO}]
+                self.assertEqual(swept(github, "01:47:00"), [])
+                self.assertEqual(github.started, [])
+
+    def test_the_events_of_a_sweep_are_those_of_its_file(self):
+        document = yaml.safe_load((ROOT / ".github/workflows/job-retry.yml").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(document[True]), sorted(RETRY.OWN_EVENTS))
 
     def test_the_first_sweep_reads_the_whole_period(self):
         github = GitHub([run_of(created_at="2026-11-25T00:00:00Z")], [job_of()], last=None)

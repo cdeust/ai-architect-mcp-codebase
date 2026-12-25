@@ -5,6 +5,7 @@ pull request it is, and not in every one. The older run is replaced by one that 
 One of which GitHub does not say it replaces nothing for sure: it is waited for while it goes on, since the older run,
 started again, could cancel it, and counts for nothing once it has ended."""
 
+import json
 import re
 import sys
 import unittest
@@ -220,21 +221,21 @@ class WhatASweepRemembers(unittest.TestCase):
         def answers(arguments):
             asked.append(arguments)
             if "/runs?" in arguments[0]:
-                return '{"id": 51, "created_at": "2026-12-20T01:00:09Z"}'
+                number, event = (51, "schedule") if "schedule" in arguments[0] else (50, "workflow_run")
+                ours = {"event": event, "head_branch": "main", "head_repository": REPO}
+                return json.dumps({"id": number, "created_at": "2026-12-20T01:00:09Z", **ours})
             if arguments[0].startswith("repos/o/r/actions/runs/"):
                 return '{"id": 510}'
             told = '{"title": "Next sweep looks back to", "message": "2026-12-19T23:00:00Z"}'
             return '{"title": "Job retry", "message": "2026-12-18T00:00:00Z"}\n' + told
 
         self.assertEqual(RETRY.last_sweep(answers, REPO), datetime.fromisoformat("2026-12-19T23:00:00+00:00"))
+        runs = "repos/o/r/actions/workflows/job-retry.yml/runs?branch=main&event={}&status=success&per_page=1"
+        fields = "{id, created_at, event, head_branch, head_repository: .head_repository.full_name}"
         self.assertEqual(
             asked,
             [
-                [
-                    "repos/o/r/actions/workflows/job-retry.yml/runs?branch=main&status=success&per_page=1",
-                    "--jq",
-                    ".workflow_runs[] | {id, created_at}",
-                ],
+                *([runs.format(event), "--jq", f".workflow_runs[] | {fields}"] for event in ("schedule", "workflow_run")),
                 ["repos/o/r/actions/runs/51/jobs?filter=latest&per_page=100", "--jq", ".jobs[] | {id}"],
                 ["repos/o/r/check-runs/510/annotations", "--jq", ".[] | {title, message, path, start_line}"],
             ],
