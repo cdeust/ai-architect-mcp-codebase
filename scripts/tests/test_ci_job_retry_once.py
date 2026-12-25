@@ -46,6 +46,13 @@ class ARunThatWasDealtWith(unittest.TestCase):
                     self.assertEqual(told(github, now), [], now)
                 self.assertEqual((github.started, github.ended), ([], {True}))
 
+    def test_so_it_is_in_the_second_in_which_its_name_leaves_the_line(self):
+        """The clock of a sweep has parts of a second. What GitHub gives has none, and what a line says has none."""
+        github = closed()
+        self.assertEqual(told(github, "01:00:00.500000"), [TOO_OLD])
+        for now in ("01:59:59.900000", "02:00:00.600000", "02:00:01.200000", "02:17:00"):
+            self.assertEqual(told(github, now), [], now)
+
     def test_one_that_ends_while_a_sweep_works_is_started_once(self):
         """The list of that sweep has it, though it ended after the sweep began. For some seconds more GitHub gives it
         as it was before it was started again, and it refuses a second start: that sweep would end red."""

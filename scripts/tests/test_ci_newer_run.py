@@ -47,7 +47,8 @@ class Sweeps(GitHub):
         told = list(RETRY.sweep(self, REPO, self.now, RETRY.Woken(self.own, ended)))
         lines = [line for _, line in told]
         self.ended = {done for done, _ in told}
-        self.last, self.ended_as = f"2026-12-{day}T{now}Z", "success" if self.ended == {True} else "failure"
+        # GitHub writes no part of a second.
+        self.last, self.ended_as = ENDED.written(self.now), "success" if self.ended == {True} else "failure"
         found = (re.fullmatch(r"::(?:notice|error) title=(.+?)::(.+)", line) for line in lines)
         self.said = [{"title": note[1], "message": note[2], "path": ".github"} for note in found if note]
         return [shown(line) for line in lines]

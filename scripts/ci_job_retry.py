@@ -433,6 +433,9 @@ def sweep(gh: Gh, repo: str, now: datetime, this: Woken) -> Iterator[tuple[bool,
     this program cannot read, stops no other one. It is named, and the first sweep that meets it fails. A run that is
     held is no failure.
     The last line leaves both to the next sweep, and names each that was dealt with."""
+    # To the second, as each time that GitHub gives and a line says: a name would else leave the line a part of a second
+    # before the next sweep passes its end over.
+    now = now.replace(microsecond=0)
     past = Past(gh, repo, this.own, now)
     last = past.last_word()
     yield from ((True, line) for line in past.said)

@@ -60,7 +60,7 @@ class EachSweep(Sweeps):
         self.own, self.paths = own or (max(run["id"] for run in self.forged) + 1, 1), []
         lines = super().sweep(now, day, woken_by)
         made = self.made(self.own[0], now, self.ended_as, said=self.said, run_attempt=self.own[1])
-        self.forged.append({**made, "created_at": made["created_at"].replace("-20T", f"-{day}T")})
+        self.forged.append({**made, "created_at": self.last})
         self.last = None
         return lines
 
