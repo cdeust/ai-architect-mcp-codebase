@@ -32,6 +32,7 @@ on:
       - "scripts/tests/test_check_marketplace_pins.py"
       - "scripts/tests/test_check_marketplace_pins_dispatch.py"
       - "scripts/tests/test_check_marketplace_pins_limits.py"
+      - "scripts/tests/test_check_marketplace_pins_plugin.py"
       - "scripts/tests/test_check_marketplace_pins_sha_manifest.py"
       - "scripts/tests/test_check_marketplace_pins_registry.py"
       - "scripts/tests/test_check_marketplace_pins_registry_rule.py"
@@ -65,6 +66,7 @@ jobs:
             scripts.tests.test_check_marketplace_pins \
             scripts.tests.test_check_marketplace_pins_dispatch \
             scripts.tests.test_check_marketplace_pins_limits \
+            scripts.tests.test_check_marketplace_pins_plugin \
             scripts.tests.test_check_marketplace_pins_sha_manifest \
             scripts.tests.test_check_marketplace_pins_registry \
             scripts.tests.test_check_marketplace_pins_registry_rule

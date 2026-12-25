@@ -265,3 +265,101 @@ again	1	1	1	1	1	0	0	pass
 again	1	1	1	1	1	0	1	pass
 again	1	1	1	1	1	1	0	pass
 again	1	1	1	1	1	1	1	pass
+pin	answered	understood	found	comparable	published	latest	answer
+pin	0	0	0	0	0	0	unanswered_releases
+pin	0	0	0	0	0	1	unanswered_releases
+pin	0	0	0	0	1	0	unanswered_releases
+pin	0	0	0	0	1	1	unanswered_releases
+pin	0	0	0	1	0	0	unanswered_releases
+pin	0	0	0	1	0	1	unanswered_releases
+pin	0	0	0	1	1	0	unanswered_releases
+pin	0	0	0	1	1	1	unanswered_releases
+pin	0	0	1	0	0	0	unanswered_releases
+pin	0	0	1	0	0	1	unanswered_releases
+pin	0	0	1	0	1	0	unanswered_releases
+pin	0	0	1	0	1	1	unanswered_releases
+pin	0	0	1	1	0	0	unanswered_releases
+pin	0	0	1	1	0	1	unanswered_releases
+pin	0	0	1	1	1	0	unanswered_releases
+pin	0	0	1	1	1	1	unanswered_releases
+pin	0	1	0	0	0	0	unanswered_releases
+pin	0	1	0	0	0	1	unanswered_releases
+pin	0	1	0	0	1	0	unanswered_releases
+pin	0	1	0	0	1	1	unanswered_releases
+pin	0	1	0	1	0	0	unanswered_releases
+pin	0	1	0	1	0	1	unanswered_releases
+pin	0	1	0	1	1	0	unanswered_releases
+pin	0	1	0	1	1	1	unanswered_releases
+pin	0	1	1	0	0	0	unanswered_releases
+pin	0	1	1	0	0	1	unanswered_releases
+pin	0	1	1	0	1	0	unanswered_releases
+pin	0	1	1	0	1	1	unanswered_releases
+pin	0	1	1	1	0	0	unanswered_releases
+pin	0	1	1	1	0	1	unanswered_releases
+pin	0	1	1	1	1	0	unanswered_releases
+pin	0	1	1	1	1	1	unanswered_releases
+pin	1	0	0	0	0	0	fail_releases_unread
+pin	1	0	0	0	0	1	fail_releases_unread
+pin	1	0	0	0	1	0	fail_releases_unread
+pin	1	0	0	0	1	1	fail_releases_unread
+pin	1	0	0	1	0	0	fail_releases_unread
+pin	1	0	0	1	0	1	fail_releases_unread
+pin	1	0	0	1	1	0	fail_releases_unread
+pin	1	0	0	1	1	1	fail_releases_unread
+pin	1	0	1	0	0	0	fail_releases_unread
+pin	1	0	1	0	0	1	fail_releases_unread
+pin	1	0	1	0	1	0	fail_releases_unread
+pin	1	0	1	0	1	1	fail_releases_unread
+pin	1	0	1	1	0	0	fail_releases_unread
+pin	1	0	1	1	0	1	fail_releases_unread
+pin	1	0	1	1	1	0	fail_releases_unread
+pin	1	0	1	1	1	1	fail_releases_unread
+pin	1	1	0	0	0	0	fail_no_repository
+pin	1	1	0	0	0	1	fail_no_repository
+pin	1	1	0	0	1	0	fail_no_repository
+pin	1	1	0	0	1	1	fail_no_repository
+pin	1	1	0	1	0	0	fail_no_repository
+pin	1	1	0	1	0	1	fail_no_repository
+pin	1	1	0	1	1	0	fail_no_repository
+pin	1	1	0	1	1	1	fail_no_repository
+pin	1	1	1	0	0	0	fail_not_comparable
+pin	1	1	1	0	0	1	fail_not_comparable
+pin	1	1	1	0	1	0	fail_not_comparable
+pin	1	1	1	0	1	1	fail_not_comparable
+pin	1	1	1	1	0	0	fail_unpublished
+pin	1	1	1	1	0	1	fail_unpublished
+pin	1	1	1	1	1	0	fail_behind
+pin	1	1	1	1	1	1	pass
+commit	answered	understood	found	there	reachable	answer
+commit	0	0	0	0	0	unanswered_commit
+commit	0	0	0	0	1	unanswered_commit
+commit	0	0	0	1	0	unanswered_commit
+commit	0	0	0	1	1	unanswered_commit
+commit	0	0	1	0	0	unanswered_commit
+commit	0	0	1	0	1	unanswered_commit
+commit	0	0	1	1	0	unanswered_commit
+commit	0	0	1	1	1	unanswered_commit
+commit	0	1	0	0	0	unanswered_commit
+commit	0	1	0	0	1	unanswered_commit
+commit	0	1	0	1	0	unanswered_commit
+commit	0	1	0	1	1	unanswered_commit
+commit	0	1	1	0	0	unanswered_commit
+commit	0	1	1	0	1	unanswered_commit
+commit	0	1	1	1	0	unanswered_commit
+commit	0	1	1	1	1	unanswered_commit
+commit	1	0	0	0	0	fail_commit_unread
+commit	1	0	0	0	1	fail_commit_unread
+commit	1	0	0	1	0	fail_commit_unread
+commit	1	0	0	1	1	fail_commit_unread
+commit	1	0	1	0	0	fail_commit_unread
+commit	1	0	1	0	1	fail_commit_unread
+commit	1	0	1	1	0	fail_commit_unread
+commit	1	0	1	1	1	fail_commit_unread
+commit	1	1	0	0	0	fail_no_repository
+commit	1	1	0	0	1	fail_no_repository
+commit	1	1	0	1	0	fail_no_repository
+commit	1	1	0	1	1	fail_no_repository
+commit	1	1	1	0	0	fail_commit_absent
+commit	1	1	1	0	1	fail_commit_absent
+commit	1	1	1	1	0	fail_commit_outside
+commit	1	1	1	1	1	pass

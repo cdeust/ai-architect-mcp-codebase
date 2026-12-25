@@ -15,7 +15,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 # See marketplace_pins_semver.py's identical bootstrap comment.
 _scripts_dir = str(Path(__file__).resolve().parent)
@@ -40,6 +42,10 @@ class OtherAnswerError(Exception):
     """The service answered something else than what this gate reads."""
 
 
+class NotThereError(OtherAnswerError):
+    """The service answered that it has no such thing."""
+
+
 def api_headers() -> dict[str, str]:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "pin-gate"}
     if token := os.environ.get("GITHUB_TOKEN", ""):
@@ -55,7 +61,9 @@ def _said(refusal: urllib.error.HTTPError) -> Exception:
         silent = is_silent(status, told(refusal), headers=refusal.headers)
     else:
         silent = is_silent_elsewhere(status, "")
-    return NoAnswerError(said) if silent else OtherAnswerError(said)
+    if silent:
+        return NoAnswerError(said)
+    return (NotThereError if status == HTTP_NOT_FOUND else OtherAnswerError)(said)
 
 
 def read_json(url: str, headers: dict[str, str]) -> object:
@@ -77,3 +85,21 @@ def read_json(url: str, headers: dict[str, str]) -> object:
         return json.loads(body)
     except (ValueError, RecursionError) as text:
         raise OtherAnswerError("a text that is not JSON") from text
+
+
+class Reading(NamedTuple):
+    """What a service said, or why that is not known."""
+
+    answered: bool
+    understood: bool
+    value: object
+    why: str
+
+
+def read(ask: Callable[[], object]) -> Reading:
+    try:
+        return Reading(True, True, ask(), "")
+    except NoAnswerError as silence:
+        return Reading(False, False, None, f"no answer ({silence})")
+    except OtherAnswerError as other:
+        return Reading(True, False, None, str(other))

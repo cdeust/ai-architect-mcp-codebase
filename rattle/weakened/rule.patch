@@ -28,6 +28,7 @@ Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: registry_version/src/main.rt
+Refused: registry_version/src/pins.rt
 Refused: review_hold/src/main.rt
 Refused: review_request/src/main.rt
 Refused: security_gates/src/main.rt
@@ -286,15 +287,27 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -104,3 +104,3 @@
+@@ -111,3 +111,3 @@
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
      }
-@@ -124,3 +124,3 @@
+@@ -131,3 +131,3 @@
      if !it.answered {
 -        return Release::TagUnanswered;
 +        return Release::NotTagged;
+     }
+--- a/registry_version/src/pins.rt
++++ b/registry_version/src/pins.rt
+@@ -46,3 +46,3 @@
+     if !it.answered {
+-        return Pin::ReleasesUnanswered;
++        return Pin::Current;
+     }
+@@ -98,3 +98,3 @@
+     if !it.answered {
+-        return Commit::CommitUnanswered;
++        return Commit::Reachable;
      }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt

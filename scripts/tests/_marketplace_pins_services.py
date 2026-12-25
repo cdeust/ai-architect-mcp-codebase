@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import urllib.error
 from email.message import Message
 from pathlib import Path
@@ -19,10 +20,26 @@ from scripts.tests._marketplace_pins_test_loader import gate
 NAME = "io.github.cdeust/hypermnesia-mcp"
 REPOSITORY = "https://github.com/cdeust/Cortex"
 OFFICIAL = "io.modelcontextprotocol.registry/official"
+# Another plugin of the marketplace, and the commit that it is pinned at.
+PLUGIN = "o/plug.in"
+SHA = "7e297ebc31af3f4be0a5d06974c7f11a72070b99"
+# The one question of each kind, whole: another one has no answer here.
+API = r"https://api\.github\.com/repos/"
+THEIRS = API + re.escape(PLUGIN)
 KINDS = {
-    "registry.modelcontextprotocol.io/": "registry",
-    "/git/matching-refs/tags/": "tag",
+    r"https://registry\.modelcontextprotocol\.io/v0/servers\?[^?]+": "registry",
+    API + r"[\w.-]+/[\w.-]+/git/matching-refs/tags/[^/?]+": "tag",
+    THEIRS + r"/releases\?per_page=100": "releases",
+    THEIRS: "repository",
+    THEIRS + rf"/compare/trunk\.\.\.{SHA}": "compare",
 }
+
+
+def kind_of(request) -> str:
+    for asked, kind in KINDS.items():
+        if re.fullmatch(asked, request.full_url):
+            return kind
+    raise AssertionError(f"nobody has an answer to {request.full_url}")
 
 
 def entry(version: object, name: str = NAME, latest: bool = True) -> dict:
@@ -39,6 +56,10 @@ def served(*versions: object, cursor: str | None = None) -> dict:
 
 def tags(*names: str) -> list[dict]:
     return [{"ref": f"refs/tags/{name}"} for name in names]
+
+
+def releases(*names: object) -> list[dict]:
+    return [{"tag_name": name} for name in names]
 
 
 def refusal(
@@ -62,7 +83,7 @@ class Services:
 
     def open(self, request, timeout: float):
         self.requests.append(request)
-        kind = next(k for part, k in KINDS.items() if part in request.full_url)
+        kind = kind_of(request)
         if kind not in self.answers:
             raise AssertionError(f"this case must not ask for the {kind}")
         answer = self.answers[kind]
@@ -77,10 +98,7 @@ class Services:
         return io.BytesIO(body)
 
     def asked(self) -> list[str]:
-        return [
-            next(k for part, k in KINDS.items() if part in request.full_url)
-            for request in self.requests
-        ]
+        return [kind_of(request) for request in self.requests]
 
 
 class Turns(list):

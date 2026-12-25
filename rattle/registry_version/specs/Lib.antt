@@ -1,12 +1,20 @@
--- What the check of the public MCP registry says of the version that it serves.
+-- What the gate of the marketplace says of the version that the public MCP registry serves, and of the plugins that are
+-- pinned at a version of another repository.
+
+pub mod Pins
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, after, ascii, read, tables
+pub from Rattle.registry_version.specs.Pins use
+    commit, commit_answer, commit_cells, commit_name, commit_of, commit_section, pin, pin_answer, pin_cells,
+    pin_name, pin_of, pin_section
 from Rattle.registry_version.types use
-    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Newer,
-    NotComparable, NotServed, NotTagged, NotUnderstood, Pass, Registry, Release, SameRank, Served, SilentSince,
-    Tag, TagUnanswered, TagUnread, Unanswered
+    Absent, Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind,
+    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Newer, NoRepository, NotComparable, NotServed,
+    NotTagged, NotUnderstood, OutOfDate, Outside, Pass, PinNotComparable, Reachable, Registry, Release,
+    ReleasesUnanswered, ReleasesUnread, SameRank, Served, SilentSince, Tag, TagUnanswered, TagUnread, Unanswered,
+    Unpublished, pins-Commit as Commit, pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -88,6 +96,35 @@ of_served behind it = elim it [
 
 abbrev pub verdict : Case → Verdict
 verdict it = of_served (of_release (of_again (again it.later)) (release it.tag)) (served it.registry)
+
+-- ---- A plugin of another repository
+
+abbrev pub of_pin : Pin → Verdict
+of_pin it = elim it [
+    Current ↦ Silent
+  | ReleasesUnanswered ↦ Unheard
+  | ReleasesUnread ↦ Failure
+  | NoRepository ↦ Failure
+  | PinNotComparable ↦ Failure
+  | Unpublished ↦ Failure
+  | OutOfDate ↦ Failure
+  ]
+
+abbrev pub of_commit : Commit → Verdict
+of_commit it = elim it [
+    Reachable ↦ Silent
+  | CommitUnanswered ↦ Unheard
+  | CommitUnread ↦ Failure
+  | CommitOfNoRepository ↦ Failure
+  | Absent ↦ Failure
+  | Outside ↦ Failure
+  ]
+
+abbrev pub verdict_of_pin : Releases → Verdict
+verdict_of_pin it = of_pin (pin it)
+
+abbrev pub verdict_of_commit : Pinned → Verdict
+verdict_of_commit it = of_commit (commit it)
 
 -- ---- The table
 
@@ -174,7 +211,7 @@ again_section = record {
 }
 
 abbrev pub table : List ℕ
-table = tables [ served_section, release_section, again_section ]
+table = tables [ served_section, release_section, again_section, pin_section, commit_section ]
 
 -- ---- What the script makes of the printed words
 
@@ -214,3 +251,10 @@ says text it =
         (ends (read again_section.name (served_cells it.later) text))
         (read release_section.name (release_cells it.tag) text))
       (read served_section.name (served_cells it.registry) text)
+
+-- What it says of a pin and of a commit, each of which it asks once.
+abbrev pub says_of_pin : (text : List ℕ) → Releases → Option Verdict
+says_of_pin text it = ends (read pin_section.name (pin_cells it) text)
+
+abbrev pub says_of_commit : (text : List ℕ) → Pinned → Option Verdict
+says_of_commit text it = ends (read commit_section.name (commit_cells it) text)

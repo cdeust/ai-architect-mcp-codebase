@@ -407,8 +407,8 @@ pins to that of `Cargo.lock`.
      are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
      gets no answer.
    - `scripts/check_marketplace_pins.py` asks by itself, and judges what it reads. It writes the word when all that is
-     wrong is that nobody answered about the MCP registry, for a stale pin would be stale at the next attempt too
-     (`rattle/registry_version`, ADR-0064).
+     wrong is that nobody answered, about the MCP registry or about the pin of another plugin, for a stale pin would be
+     stale at the next attempt too (`rattle/registry_version`, ADR-0064).
    - The tests play each of these steps with a silence and a refusal of each of its calls.
      `test_ci_no_answer_of_a_step.py` also reads the workflows, the actions and the scripts for the shell, and refuses a
      command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option

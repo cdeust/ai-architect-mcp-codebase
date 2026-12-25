@@ -1,0 +1,211 @@
+//! What the check says of another plugin of the marketplace: of the version that it is pinned at, and of the
+//! commit, when it has one. GitHub alone knows both, and no answer of GitHub is a reason to let either go by.
+
+use decision_table::Decision;
+
+/// What the check says of the version that a plugin is pinned at.
+#[derive(Clone, Copy)]
+pub enum Pin {
+    /// The latest one that its repository has published, of which nothing is said.
+    Current,
+    /// GitHub gave no answer,
+    ReleasesUnanswered,
+    /// or one that this check does not read.
+    ReleasesUnread,
+    /// GitHub has no such repository.
+    NoRepository,
+    /// The pin, or each release, is no semantic version.
+    PinNotComparable,
+    /// No release has this version: nobody can install it.
+    Unpublished,
+    /// A later release never reaches anyone.
+    OutOfDate,
+}
+
+/// What GitHub says of the releases of the repository, beside the pin.
+#[derive(Clone, Copy)]
+pub struct Releases {
+    /// It gave an answer,
+    answered: bool,
+    /// of the form that this check reads.
+    understood: bool,
+    /// The repository is there.
+    found: bool,
+    /// The pin is a semantic version, and so is a release, if there is any.
+    comparable: bool,
+    /// A release has this version,
+    published: bool,
+    /// and none has a later one.
+    latest: bool,
+}
+
+#[total]
+pub fn pin(it: Releases) -> Pin
+    ensures { result ≡ specs.pin it }
+{
+    if !it.answered {
+        return Pin::ReleasesUnanswered;
+    }
+    if !it.understood {
+        return Pin::ReleasesUnread;
+    }
+    if !it.found {
+        return Pin::NoRepository;
+    }
+    if !it.comparable {
+        return Pin::PinNotComparable;
+    }
+    if !it.published {
+        return Pin::Unpublished;
+    }
+    if it.latest { Pin::Current } else { Pin::OutOfDate }
+}
+
+/// What the check says of the commit that a plugin is pinned at.
+#[derive(Clone, Copy)]
+pub enum Commit {
+    /// It is in the history of the default branch, and nothing is said of it.
+    Reachable,
+    /// GitHub gave no answer,
+    CommitUnanswered,
+    /// or one that this check does not read.
+    CommitUnread,
+    /// GitHub has no such repository,
+    CommitOfNoRepository,
+    /// or the repository has no such commit.
+    Absent,
+    /// It has it outside its default branch: it can be gone tomorrow.
+    Outside,
+}
+
+/// What GitHub says of the commit.
+#[derive(Clone, Copy)]
+pub struct Pinned {
+    /// These three are those of `Releases`.
+    answered: bool,
+    understood: bool,
+    found: bool,
+    /// The repository has the commit,
+    there: bool,
+    /// in the history of its default branch.
+    reachable: bool,
+}
+
+#[total]
+pub fn commit(it: Pinned) -> Commit
+    ensures { result ≡ specs.commit it }
+{
+    if !it.answered {
+        return Commit::CommitUnanswered;
+    }
+    if !it.understood {
+        return Commit::CommitUnread;
+    }
+    if !it.found {
+        return Commit::CommitOfNoRepository;
+    }
+    if !it.there {
+        return Commit::Absent;
+    }
+    if it.reachable { Commit::Reachable } else { Commit::Outside }
+}
+
+#[total]
+fn pin_name(it: Pin) -> &'static str
+    ensures { result.now ≡ specs.pin_name it }
+{
+    match it {
+        Pin::Current => "pass",
+        Pin::ReleasesUnanswered => "unanswered_releases",
+        Pin::ReleasesUnread => "fail_releases_unread",
+        Pin::NoRepository => "fail_no_repository",
+        Pin::PinNotComparable => "fail_not_comparable",
+        Pin::Unpublished => "fail_unpublished",
+        Pin::OutOfDate => "fail_behind",
+    }
+}
+
+#[total]
+fn commit_name(it: Commit) -> &'static str
+    ensures { result.now ≡ specs.commit_name it }
+{
+    match it {
+        Commit::Reachable => "pass",
+        Commit::CommitUnanswered => "unanswered_commit",
+        Commit::CommitUnread => "fail_commit_unread",
+        Commit::CommitOfNoRepository => "fail_no_repository",
+        Commit::Absent => "fail_commit_absent",
+        Commit::Outside => "fail_commit_outside",
+    }
+}
+
+pub struct PinTable;
+
+impl Decision for PinTable {
+    ghost name = { specs.pin_section.name };
+    ghost title = { specs.pin_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.pin_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pin\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tunderstood\tfound\tcomparable\tpublished\tlatest\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        pin_name(pin(Releases {
+            answered: cells[0],
+            understood: cells[1],
+            found: cells[2],
+            comparable: cells[3],
+            published: cells[4],
+            latest: cells[5],
+        }))
+    }
+}
+
+pub struct CommitTable;
+
+impl Decision for CommitTable {
+    ghost name = { specs.commit_section.name };
+    ghost title = { specs.commit_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.commit_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "commit\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tunderstood\tfound\tthere\treachable\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        commit_name(commit(Pinned {
+            answered: cells[0],
+            understood: cells[1],
+            found: cells[2],
+            there: cells[3],
+            reachable: cells[4],
+        }))
+    }
+}

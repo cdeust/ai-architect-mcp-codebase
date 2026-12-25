@@ -1,14 +1,19 @@
 -- The script acts on the printed words alone, and what it then says is the verdict that the theorems speak of.
 
 from Rattle.decision_table.specs use ascii, read
-from Rattle.registry_version.crate.proofs.Reading use reads_again, reads_release, reads_served
+from Rattle.registry_version.crate.proofs.Reading use
+    reads_again, reads_commit, reads_pin, reads_release, reads_served
 from Rattle.registry_version.specs use
-    Case, Verdict, again, again_name, again_section, ends, of_again, of_release, of_served, release, release_cells,
-    release_name, release_section, says, served, served_cells, served_name, served_section, table, unless, verdict
+    Case, Verdict, again, again_name, again_section, commit, commit_name, ends, of_again, of_commit, of_pin,
+    of_release, of_served, pin, pin_name, release, release_cells, release_name, release_section, says,
+    says_of_commit, says_of_pin, served, served_cells, served_name, served_section, table, unless, verdict,
+    verdict_of_commit, verdict_of_pin
 from Rattle.registry_version.types use
-    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Newer,
-    NotComparable, NotServed, NotTagged, NotUnderstood, Pass, Release, SameRank, Served, SilentSince, TagUnanswered,
-    TagUnread, Unanswered
+    Absent, Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind,
+    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Newer, NoRepository, NotComparable, NotServed,
+    NotTagged, NotUnderstood, OutOfDate, Outside, Pass, PinNotComparable, Reachable, Release, ReleasesUnanswered,
+    ReleasesUnread, SameRank, Served, SilentSince, TagUnanswered, TagUnread, Unanswered, Unpublished,
+    pins-Commit as Commit, pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
 from std.Option use Option, some
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
@@ -52,3 +57,27 @@ the_script_says_the_verdict it =
     ap (λ next. unless (ascii "behind") next served_read) middle
     ∙ ap (unless (ascii "behind") (some behind)) (reads_served it.registry)
     ∙ by_served behind (served it.registry)
+
+by_pin : (it : Pin) → ends (some (pin_name it)) ≡ some (of_pin it)
+by_pin Current = refl
+by_pin ReleasesUnanswered = refl
+by_pin ReleasesUnread = refl
+by_pin NoRepository = refl
+by_pin PinNotComparable = refl
+by_pin Unpublished = refl
+by_pin OutOfDate = refl
+
+by_commit : (it : Commit) → ends (some (commit_name it)) ≡ some (of_commit it)
+by_commit Reachable = refl
+by_commit CommitUnanswered = refl
+by_commit CommitUnread = refl
+by_commit CommitOfNoRepository = refl
+by_commit Absent = refl
+by_commit Outside = refl
+
+pub the_script_says_the_verdict_of_a_pin : (it : Releases) → says_of_pin table it ≡ some (verdict_of_pin it)
+the_script_says_the_verdict_of_a_pin it = ap ends (reads_pin it) ∙ by_pin (pin it)
+
+pub the_script_says_the_verdict_of_a_commit : (it : Pinned)
+    → says_of_commit table it ≡ some (verdict_of_commit it)
+the_script_says_the_verdict_of_a_commit it = ap ends (reads_commit it) ∙ by_commit (commit it)

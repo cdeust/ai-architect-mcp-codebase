@@ -104,6 +104,8 @@ by the script that the table names, and a test fails when one is asked by none.
 | `registry_version` `served` | answered, understood, listed, same_text, comparable, newer, older | `pass`, `behind`, `unanswered_registry`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry, and the order of semantic versioning |
 | `release` | answered, understood, tagged | `notice_not_tagged`, `ask_again`, `unanswered_tag`, `fail_tag_unread` | `marketplace_pins_registry.py` | the tags of the repository |
 | `again` | the facts of `served`, of a second answer | `pass`, `fail_not_served`, `unanswered_since`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry once the tag is there |
+| `pin` | answered, understood, found, comparable, published, latest | `pass`, `unanswered_releases`, `fail_releases_unread`, `fail_no_repository`, `fail_not_comparable`, `fail_unpublished`, `fail_behind` | `marketplace_pins_github.py` | the releases of the repository of another plugin |
+| `commit` | answered, understood, found, there, reachable | `pass`, `unanswered_commit`, `fail_commit_unread`, `fail_no_repository`, `fail_commit_absent`, `fail_commit_outside` | `marketplace_pins_github.py` | how GitHub compares the commit with the default branch |
 | `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
@@ -191,6 +193,10 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   answer never passes (`a_silence_never_passes`), and the job starts again for want of an answer alone
   (`what_is_asked_again_had_no_answer`). The script acts on the words of the table by their beginning, and
   `the_script_says_the_verdict` proves that this gives the verdict of these theorems.
+- **The pins of other plugins.** The rule is the same. A pin passes exactly when GitHub said that it is the latest
+  release (`the_latest_release_passes`, `a_pin_that_passes_was_verified`), and a commit when GitHub said that it is on
+  the default branch. There is no notice for them (`a_pin_passes_or_fails`), and the job starts again for want of an
+  answer alone (`a_silence_about_a_pin_is_asked_again`, `a_pin_that_is_asked_again_had_no_answer`).
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
@@ -331,7 +337,9 @@ Putting a rule in a table asks for every combination. These had been left out, o
   a success then with a line in its log, and nobody reads the log of a success: the weekly runs of 5 and 12 October 2026
   (37314418713 and 38259573646) ended so. A job that fails for it on `main` starts again by itself (ADR-0061, point 8).
   The tag is asked only once the registry is known to be behind, so a pass without it would hide a difference that was
-  seen. A certificate that does not hold is no silence here either: it fails, and a person has to see it.
+  seen. A certificate that does not hold is no silence here either: it fails, and a person has to see it. The pins of
+  other plugins had such a notice too, for a silence and for a repository that is not there, and a list of names,
+  `PENDING_PINS`, that excused a version without a release. Both are gone.
 - **A notice while the release goes on.** The runs of `release.yml` would excuse a registry that is behind once the tag is
   there. The rule would need two more facts and the permission to read the runs. A release that failed would be a notice
   until its run has ended, and so would one that waits for an approval, unless each state of a run is judged. Without
@@ -370,9 +378,10 @@ error.
 - The proof says nothing of the inputs. If GitHub says that a job succeeded, or the parser that a name is a function, the
   table takes it as given.
 
-- One table is read by another repository. The gate of the marketplace pins has the same text in Cortex, which has no proof
-  job, so Cortex holds a copy of `scripts/decisions/registry_version.tsv` and of its reader. The job `canonical-drift`
-  compares both copies every week. A change starts here, with its proof, and is copied there.
+- Two tables are read by another repository. The gate of the marketplace pins has the same text in Cortex, which has no
+  proof job, so Cortex holds a copy of `registry_version.tsv` and `no_answer.tsv` of `scripts/decisions/`, and of their
+  readers. The job `canonical-drift` compares the copies every week. A change starts here, with its proof, and is copied
+  there.
 
 **Rollback:** revert the pull request. The tables and the callers change together. Cortex has to go back to the same text of
 the gate, or `canonical-drift` says that the two differ.

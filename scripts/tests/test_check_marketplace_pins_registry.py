@@ -185,12 +185,15 @@ class TestTheLastLine(unittest.TestCase):
     def test_the_word_of_a_silence_ends_what_failed_for_that_alone(self):
         """For it the job is started again, which would not cure a pin that is stale."""
         silence, stale = "REGISTRY_UNANSWERED: one", "REGISTRY_VERSION_STALE: two"
+        pin, behind = "PIN_UNANSWERED: one", "PIN_BEHIND_RELEASE: two"
         for failures, asked in (
             ([silence], True),
-            ([silence, silence], True),
+            ([pin], True),
+            ([silence, pin], True),
             ([stale], False),
+            ([behind], False),
             ([silence, stale], False),
-            ([stale, silence], False),
+            ([behind, pin], False),
         ):
             with self.subTest(failures):
                 code, text = self.said(failures, ["NOTICE: three"])

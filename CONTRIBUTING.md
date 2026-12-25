@@ -256,12 +256,18 @@ waits for the end of a limit itself: it can be an hour away, and a machine would
 wait with it. `scripts/ci_no_answer.py` tells a silence from a refusal, here and
 in every other program.
 
+A plugin of another repository that the manifest pins follows the same rule: it
+passes once GitHub said that the pin is the latest release, and, when it names a
+commit, that the commit is on the default branch. No answer, a repository that
+is not there and an answer in another form fail, and only the first starts the
+job again. This manifest has no such plugin today; that of Cortex has.
+
 The gate also fails when it has nothing to compare: no `server.json` or
 `manifest.json`, no version in one of them, no name in `server.json`, or no
 version for this repository in `.claude-plugin/marketplace.json`. The schema of
 the registry wants the `repository` of `server.json` to be an object with a
 `url` and a `source`, so another form of it fails.
-`rattle/registry_version` proves the answers on the version and `rattle/no_answer`
+`rattle/registry_version` proves the answers on the versions and `rattle/no_answer`
 what a silence is (ADR-0064). The scripts read them from the tables of
 `scripts/decisions/`. The files of the gate are shared with `cdeust/Cortex`:
 change them in both repositories.
