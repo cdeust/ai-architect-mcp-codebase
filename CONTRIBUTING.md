@@ -220,14 +220,41 @@ Four files carry the version and must move together:
 The release checklist therefore ENDS with:
 
 ```bash
-# after tagging, before considering the release done
-python3 scripts/check_marketplace_pins.py   # must exit 0
+# after the release run of the tag has ended, before considering the release done
+python3 scripts/check_marketplace_pins.py   # must exit 0, without a NOTICE of the registry
 ```
 
 CI enforces this — the `marketplace-pins` workflow runs on PR/push touching
 the manifest and on a weekly cron, because pins go stale by inaction and
 inaction never opens a PR. The gate reads the latest local git tag, so it
 detects a stale pin even when every manifest agrees with itself.
+
+The gate also compares the version of this repository with the one that the
+public MCP registry serves. No list says what may differ: facts do.
+
+| The registry serves | The gate |
+|---|---|
+| the same version | says nothing |
+| an older one, or none, and the tag of this version is not there | gives a notice |
+| an older one, or none, and the release run that the tag started goes on | gives a notice: it waits |
+| an older one, or none, and no such run goes on | asks the registry again, and fails unless it has this version now |
+| a newer one | fails, always |
+| another one of the same rank (only the build differs), or a text that is no semantic version | fails: release another number |
+| nothing, because it does not answer | gives a notice: not verified in this run |
+| an answer in another form | fails: this gate would check nothing until it can read it |
+
+A run goes on when GitHub says that it is `requested`, `queued`, `pending` or
+`in_progress`. One that is `waiting` needs a person first, for example an
+approval, so it does not count, and the gate fails until somebody acts.
+
+When the registry is behind and GitHub does not say whether the tag is there,
+or whether its run goes on, the gate fails: a difference was seen, and nothing
+excuses it. It fails too when the registry is silent at the second question. It
+also fails when it has nothing to compare: no `server.json`, no name in it, or
+no version for this repository in `.claude-plugin/marketplace.json`.
+`rattle/registry_version` proves the answers on the version (ADR-0064), and the
+scripts read them from `scripts/decisions/registry_version.tsv`. The files of
+the gate are shared with `cdeust/Cortex`: change them in both repositories.
 
 Source: the 2026-07-25 incident — this repo's manifests both sat at 0.8.0
 while `server.json` and the latest tag were at v0.8.2, a three-way split

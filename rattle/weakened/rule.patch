@@ -25,6 +25,7 @@ Refused: prd_claim/src/main.rt
 Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
+Refused: registry_version/src/main.rt
 Refused: review_hold/src/main.rt
 Refused: review_request/src/main.rt
 Refused: security_gates/src/main.rt
@@ -243,6 +244,13 @@ Refused: verify_verdict/src/main.rt
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
  }
+--- a/registry_version/src/main.rt
++++ b/registry_version/src/main.rt
+@@ -128,3 +128,3 @@ pub fn served(it: Registry) -> Served
+     if it.newer {
+-        return Served::Newer;
++        return Served::Behind;
+     }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt
 @@ -88,3 +88,3 @@ pub fn review_hold(it: Reviews) -> Hold

@@ -70,6 +70,7 @@ delivery_tests() {
   # The marketplace-pin gate's logic, offline (its live check stays in
   # marketplace-pins.yml, which needs a token).
   python3 -m unittest discover -s scripts/tests -p 'test_check_marketplace_pins*.py'
+  python3 -m unittest discover -s scripts/tests -p test_marketplace_pins_workflow.py
   # The doc-claims gate's own logic: `unit` runs the gate itself, on the README.
   python3 -m unittest \
     scripts/tests/test_check_doc_claims.py \

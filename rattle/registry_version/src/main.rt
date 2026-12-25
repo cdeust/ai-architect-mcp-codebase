@@ -1,0 +1,389 @@
+//! What the check of the public MCP registry says of the version that it serves, decided for every
+//! combination of what was read. The registry can be behind the repository because the release is not
+//! made yet, because it is being made, or because it never got there. Only the first two are
+//! excused, each by a fact that was read, and never by a list that a person has to keep. When neither
+//! holds, the registry is asked once more, since it can have got the version meanwhile.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
+//! to: the check is silent for the same version alone, a newer one is never excused, and an older one
+//! only without its tag or while a run of its release goes on. `main` is proved to write
+//! `specs.table` and nothing else. `scripts/decisions/registry_version.tsv` is that output, and
+//! `scripts/marketplace_pins_registry.py` reads each decision from there. It acts on the words alone:
+//! `behind` and `ask_again` ask the next question, `pass` ends without a word, and `notice_` and
+//! `fail_` begin the others. `proofs/Words.antt` proves that it then says what the theorems speak of.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether a run of the release workflow counts.
+#[derive(Clone, Copy)]
+pub enum Weight {
+    Counts,
+    PassedOver,
+}
+
+/// What the check says of the version that the registry serves.
+#[derive(Clone, Copy)]
+pub enum Served {
+    /// The same version, of which nothing is said.
+    Pass,
+    /// The registry gave no answer: the next run asks again.
+    Unanswered,
+    /// Its answer is not the one that this check reads, and no later run changes that.
+    NotUnderstood,
+    Newer,
+    /// Another text, which semantic versioning puts at the same rank.
+    SameRank,
+    /// One of the two is no semantic version.
+    NotComparable,
+    /// An older version, or none: the release says whether that is excused.
+    Behind,
+}
+
+/// What the check says of a registry that is behind.
+#[derive(Clone, Copy)]
+pub enum Release {
+    /// Nobody made the tag yet.
+    NotTagged,
+    /// A run that the tag started goes on.
+    Waits,
+    /// The tag is there and nothing goes on: only the registry itself can say that it has the version
+    /// since.
+    AskAgain,
+    TagUnread,
+    RunsUnread,
+}
+
+/// What the check says of the registry that was behind, now that it was asked once more.
+#[derive(Clone, Copy)]
+pub enum Again {
+    /// It got the same version since, of which nothing is said.
+    Arrived,
+    /// It is still behind: the release never got there.
+    NotServed,
+    /// It gave no answer this time. That it was behind stands.
+    SilentSince,
+    /// The others are what they are at the first question.
+    AgainNotUnderstood,
+    AgainNewer,
+    AgainSameRank,
+    AgainNotComparable,
+}
+
+/// What GitHub says of a run of the release workflow.
+#[derive(Clone, Copy)]
+pub struct Run {
+    by_push: bool,
+    of_the_tag: bool,
+    /// GitHub says that it is in progress, or on its way there through the queue. It is not guessed from
+    /// an end that is missing, and a run that waits for an approval is none: a person has to act first.
+    under_way: bool,
+}
+
+#[total]
+pub fn run(it: Run) -> Weight
+    ensures { result ≡ specs.run it }
+{
+    if it.by_push && it.of_the_tag && it.under_way { Weight::Counts } else { Weight::PassedOver }
+}
+
+/// What the registry says, beside the version of the repository.
+#[derive(Clone, Copy)]
+pub struct Registry {
+    /// It gave an answer,
+    answered: bool,
+    /// of the form that this check reads,
+    understood: bool,
+    /// which has a version of this server.
+    listed: bool,
+    same_text: bool,
+    /// Both are semantic versions,
+    comparable: bool,
+    /// and that of the registry comes after,
+    newer: bool,
+    /// or before the other.
+    older: bool,
+}
+
+#[total]
+pub fn served(it: Registry) -> Served
+    ensures { result ≡ specs.served it }
+{
+    if !it.answered {
+        return Served::Unanswered;
+    }
+    if !it.understood {
+        return Served::NotUnderstood;
+    }
+    if !it.listed {
+        return Served::Behind;
+    }
+    if it.same_text {
+        return Served::Pass;
+    }
+    if !it.comparable {
+        return Served::NotComparable;
+    }
+    if it.newer {
+        return Served::Newer;
+    }
+    if it.older { Served::Behind } else { Served::SameRank }
+}
+
+/// What GitHub says of the release of the version that the repository has.
+#[derive(Clone, Copy)]
+pub struct Tag {
+    /// GitHub said whether it is there.
+    tag_read: bool,
+    tagged: bool,
+    /// GitHub gave every run of the release workflow for it.
+    runs_read: bool,
+    /// Some run counts.
+    some_run_going: bool,
+}
+
+#[total]
+pub fn release(it: Tag) -> Release
+    ensures { result ≡ specs.release it }
+{
+    if !it.tag_read {
+        return Release::TagUnread;
+    }
+    if !it.tagged {
+        return Release::NotTagged;
+    }
+    if !it.runs_read {
+        return Release::RunsUnread;
+    }
+    if it.some_run_going { Release::Waits } else { Release::AskAgain }
+}
+
+#[total]
+pub fn again(it: Registry) -> Again
+    ensures { result ≡ specs.again it }
+{
+    match served(it) {
+        Served::Pass => Again::Arrived,
+        Served::Unanswered => Again::SilentSince,
+        Served::NotUnderstood => Again::AgainNotUnderstood,
+        Served::Newer => Again::AgainNewer,
+        Served::SameRank => Again::AgainSameRank,
+        Served::NotComparable => Again::AgainNotComparable,
+        Served::Behind => Again::NotServed,
+    }
+}
+
+#[total]
+fn weight_name(it: Weight) -> &'static str
+    ensures { result.now ≡ specs.weight_name it }
+{
+    match it {
+        Weight::Counts => "counts",
+        Weight::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn served_name(it: Served) -> &'static str
+    ensures { result.now ≡ specs.served_name it }
+{
+    match it {
+        Served::Pass => "pass",
+        Served::Unanswered => "notice_unanswered",
+        Served::NotUnderstood => "fail_not_understood",
+        Served::Newer => "fail_newer",
+        Served::SameRank => "fail_same_rank",
+        Served::NotComparable => "fail_not_comparable",
+        Served::Behind => "behind",
+    }
+}
+
+#[total]
+fn release_name(it: Release) -> &'static str
+    ensures { result.now ≡ specs.release_name it }
+{
+    match it {
+        Release::NotTagged => "notice_not_tagged",
+        Release::Waits => "notice_waits",
+        Release::AskAgain => "ask_again",
+        Release::TagUnread => "fail_tag_unread",
+        Release::RunsUnread => "fail_runs_unread",
+    }
+}
+
+#[total]
+fn again_name(it: Again) -> &'static str
+    ensures { result.now ≡ specs.again_name it }
+{
+    match it {
+        Again::Arrived => "pass",
+        Again::NotServed => "fail_not_served",
+        Again::SilentSince => "fail_silent_since",
+        Again::AgainNotUnderstood => "fail_not_understood",
+        Again::AgainNewer => "fail_newer",
+        Again::AgainSameRank => "fail_same_rank",
+        Again::AgainNotComparable => "fail_not_comparable",
+    }
+}
+
+struct RunTable;
+
+impl Decision for RunTable {
+    ghost name = { specs.run_section.name };
+    ghost title = { specs.run_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "by_push\tof_the_tag\tunder_way\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        weight_name(run(Run {
+            by_push: cells[0],
+            of_the_tag: cells[1],
+            under_way: cells[2],
+        }))
+    }
+}
+
+struct ServedTable;
+
+impl Decision for ServedTable {
+    ghost name = { specs.served_section.name };
+    ghost title = { specs.served_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.served_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "served\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tunderstood\tlisted\tsame_text\tcomparable\tnewer\tolder\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        served_name(served(Registry {
+            answered: cells[0],
+            understood: cells[1],
+            listed: cells[2],
+            same_text: cells[3],
+            comparable: cells[4],
+            newer: cells[5],
+            older: cells[6],
+        }))
+    }
+}
+
+struct ReleaseTable;
+
+impl Decision for ReleaseTable {
+    ghost name = { specs.release_section.name };
+    ghost title = { specs.release_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.release_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "release\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "tag_read\ttagged\truns_read\tsome_run_going\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        release_name(release(Tag {
+            tag_read: cells[0],
+            tagged: cells[1],
+            runs_read: cells[2],
+            some_run_going: cells[3],
+        }))
+    }
+}
+
+struct AgainTable;
+
+impl Decision for AgainTable {
+    ghost name = { specs.again_section.name };
+    ghost title = { specs.again_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.again_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "again\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tunderstood\tlisted\tsame_text\tcomparable\tnewer\tolder\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        again_name(again(Registry {
+            answered: cells[0],
+            understood: cells[1],
+            listed: cells[2],
+            same_text: cells[3],
+            comparable: cells[4],
+            newer: cells[5],
+            older: cells[6],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<RunTable>(&mut text);
+    push_table::<ServedTable>(&mut text);
+    push_table::<ReleaseTable>(&mut text);
+    push_table::<AgainTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

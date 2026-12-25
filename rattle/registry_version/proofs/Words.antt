@@ -1,0 +1,56 @@
+-- The script acts on the printed words alone, and what it then says is the verdict that the theorems speak of.
+
+from Rattle.decision_table.specs use ascii, read
+from Rattle.registry_version.crate.proofs.Reading use reads_again, reads_release, reads_served
+from Rattle.registry_version.specs use
+    Case, Verdict, again, again_name, again_section, ends, of_again, of_release, of_served, release, release_cells,
+    release_name, release_section, says, served, served_cells, served_name, served_section, table, tag_of, unless,
+    verdict
+from Rattle.registry_version.types use
+    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Newer,
+    NotComparable, NotServed, NotTagged, NotUnderstood, Pass, Release, RunsUnread, SameRank, Served, SilentSince,
+    TagUnread, Unanswered, Waits
+from std.Option use Option, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+by_again : (it : Again) → ends (some (again_name it)) ≡ some (of_again it)
+by_again Arrived = refl
+by_again NotServed = refl
+by_again SilentSince = refl
+by_again AgainNotUnderstood = refl
+by_again AgainNewer = refl
+by_again AgainSameRank = refl
+by_again AgainNotComparable = refl
+
+by_release : (asked_again : Verdict) (it : Release)
+    → unless (ascii "ask_again") (some asked_again) (some (release_name it)) ≡ some (of_release asked_again it)
+by_release _ NotTagged = refl
+by_release _ Waits = refl
+by_release _ AskAgain = refl
+by_release _ TagUnread = refl
+by_release _ RunsUnread = refl
+
+by_served : (behind : Verdict) (it : Served)
+    → unless (ascii "behind") (some behind) (some (served_name it)) ≡ some (of_served behind it)
+by_served _ Pass = refl
+by_served _ Unanswered = refl
+by_served _ NotUnderstood = refl
+by_served _ Newer = refl
+by_served _ SameRank = refl
+by_served _ NotComparable = refl
+by_served _ Behind = refl
+
+pub the_script_says_the_verdict : (it : Case) → says table it ≡ some (verdict it)
+the_script_says_the_verdict it =
+    let last = ap ends (reads_again it.later) ∙ by_again (again it.later) in
+    let release_read = read release_section.name (release_cells (tag_of it)) table in
+    let served_read = read served_section.name (served_cells it.registry) table in
+    let asked_again = of_again (again it.later) in
+    let behind = of_release asked_again (release (tag_of it)) in
+    let middle =
+      ap (λ next. unless (ascii "ask_again") next release_read) last
+      ∙ ap (unless (ascii "ask_again") (some asked_again)) (reads_release (tag_of it))
+      ∙ by_release asked_again (release (tag_of it)) in
+    ap (λ next. unless (ascii "behind") next served_read) middle
+    ∙ ap (unless (ascii "behind") (some behind)) (reads_served it.registry)
+    ∙ by_served behind (served it.registry)

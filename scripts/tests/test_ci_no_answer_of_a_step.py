@@ -23,6 +23,7 @@ import check_index_cost  # noqa: E402
 from shell_read import marks_of  # noqa: E402
 from silence_played import ASK, BASH, COMMIT, PIPELINES, SAID, Plays, failing, shell, step_of  # noqa: E402
 from test_ci_stages import ASKS, E2E, FETCH, LOOK  # noqa: E402
+from test_marketplace_pins_workflow import GATE  # noqa: E402
 
 WORKFLOWS = ROOT / ".github/workflows"
 APT = f"{ASK}sudo sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config"
@@ -200,15 +201,17 @@ class StepsThatAsk(Plays):
     def test_the_copies_of_the_other_repository(self):
         run = step_of("workflows/marketplace-pins.yml", "canonical-drift", "Diff against canonical")
         run = run.replace("/tmp/canonical-", f"{self.place}/canonical-")
-        files = re.findall(r"\b(?:check_)?marketplace_pins\w*\.py\b", run)
-        self.assertGreater(len(files), 1)
+        files = re.search(r"\bfor f in (.+?); do", run, re.DOTALL)[1].replace("\\\n", " ").split()
+        # The whole gate: a file of it that nobody compares could say something else in the other repository.
+        self.assertCountEqual(files, GATE)
         raw = "https://raw.githubusercontent.com/cdeust/Cortex/main/scripts"
-        calls = [f"{ASK}curl -fsSL {raw}/{name} -o <place>/canonical-{name}" for name in files]
-        gives = "cp {0}/scripts/{1} {0}/canonical-{1}"
-        does = {call.removeprefix(ASK): gives.format(self.place, name) for call, name in zip(calls, files)}
+        held = {name: f"canonical-{name.rpartition('/')[2]}" for name in files}
+        calls = [f"{ASK}curl -fsSL {raw}/{name} -o <place>/{there}" for name, there in held.items()]
+        gives = "cp {0}/scripts/{1} {0}/{2}"
+        does = {call.removeprefix(ASK): gives.format(self.place, *pair) for call, pair in zip(calls, held.items())}
         self.holds(shell(run), calls, does)
         # One that differs is for a person to look at, and so is each after it.
-        does[calls[0].removeprefix(ASK)] = f"echo another > {self.place}/canonical-{files[0]}"
+        does[calls[0].removeprefix(ASK)] = f"echo another > {self.place}/{held[files[0]]}"
         code, said, made, _ = self.played.run(shell(run), does)
         self.assertEqual((code, said, len(made)), (1, False, len(files)))
 
@@ -218,7 +221,8 @@ class StepsThatAsk(Plays):
         run = shell(step_of("workflows/marketplace-pins.yml", "shared-pictures", name))
         raw, there = "https://raw.githubusercontent.com/cdeust", f"{self.place}/temp/there"
         held = {"architect-os": "three-repositories.svg", "ai-architect-mcp-spec": "paper-look.json"}
-        calls = [f"{ASK}curl -fsSL {raw}/{of}/main/docs/diagrams/{file} -o <place>/temp/there" for of, file in held.items()]
+        path = "main/docs/diagrams"
+        calls = [f"{ASK}curl -fsSL {raw}/{of}/{path}/{file} -o <place>/temp/there" for of, file in held.items()]
         does = {call.removeprefix(ASK): f"cp docs/diagrams/{file} {there}" for call, file in zip(calls, held.values())}
         self.holds(run, calls, does)
         # One that differs is for a person to look at, and so is the one after it.

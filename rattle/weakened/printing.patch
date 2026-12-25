@@ -24,6 +24,7 @@ Refused: prd_claim/proofs/Lib.antt
 Refused: prd_reference/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
+Refused: registry_version/proofs/Lib.antt
 Refused: review_hold/proofs/Lib.antt
 Refused: review_request/proofs/Lib.antt
 Refused: security_gates/proofs/Lib.antt
@@ -220,6 +221,14 @@ Refused: verify_verdict/proofs/Lib.antt
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
 @@ -444,3 +444,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/registry_version/src/main.rt
++++ b/registry_version/src/main.rt
+@@ -387,3 +387,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());

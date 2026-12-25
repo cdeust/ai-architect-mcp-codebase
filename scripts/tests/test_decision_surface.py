@@ -60,14 +60,24 @@ def starts(path, code):
     return name in code and re.search(rf"(?<![\w/-]){re.escape(path)}(?![\w-]){module}", code, re.M) is not None
 
 
-# A name that a script of the list writes for a file of its own, and that a file of the repository has too.
-SAME_NAME = {"manifest.json": "the manifest of a proof, in the record that scripts/proof_record.py keeps of it"}
+# The names that one script writes for a file of its own, and that a file of the repository has too: for that script
+# alone they are not the file of the repository. `proof_record.py` keeps a manifest in the record of a proof.
+OWN_FILES = {"scripts/proof_record.py": {"manifest.json"}}
+
+
+def written(node):
+    """The end of a path that is made of its parts, as `ROOT / "scripts" / "new.py"`, or a whole text."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and (last := written(node.right)):
+        return f"{first}/{last}" if (first := written(node.left)) else last
+    return ""
 
 
 def says(code):
-    """What a program in Python writes as a whole text: the path of a file that it reads, or whose word it takes. A
-    workflow has its name for one, alone or in the address that GitHub gives its runs."""
-    said = {it.value for it in ast.walk(ast.parse(code)) if isinstance(it, ast.Constant) and isinstance(it.value, str)}
+    """What a program in Python writes, as a whole text or as the parts of a path: the path of a file that it reads, or
+    whose word it takes. A workflow has its name for one, alone or in the address that GitHub gives its runs."""
+    said = {written(it) for it in ast.walk(ast.parse(code))} - {""}
     flows = {name for text in said for name in (text, *ASKED.findall(text)) if name.endswith(".yml")}
     return said | {WORKFLOWS + name for name in flows}
 
@@ -79,7 +89,7 @@ def needs(path, code):
     if path.startswith(WORKFLOWS):
         yield from STARTED.findall(code)
     if path.endswith(".py"):
-        yield from says(code) - {*SAME_NAME}
+        yield from says(code) - OWN_FILES.get(path, set())
     if path.startswith("scripts/"):
         yield from (f"scripts/{one or other}.py" for one, other in IMPORT.findall(code))
         yield from (f"scripts/{name}" for name in SOURCED.findall(code))
@@ -160,8 +170,14 @@ class SurfaceTests(unittest.TestCase):
                 "scripts/ci_resolver.py": f'{self.files["scripts/ci_resolver.py"]}\nREAD = "policy.json"\n',
                 "policy.json": "{}\n",
             },
+            "a policy whose path a reader makes of its parts": {
+                "scripts/ci_resolver.py": f"{self.files['scripts/ci_resolver.py']}\n"
+                'READ = ROOT.parent / "policies" / "new.json"\n',
+                "policies/new.json": "{}\n",
+            },
             "a workflow whose word a reader takes, and what that starts": {
-                "scripts/ci_resolver.py": f'{self.files["scripts/ci_resolver.py"]}\nWORD = ".github/workflows/new.yml"\n',
+                "scripts/ci_resolver.py": f"{self.files['scripts/ci_resolver.py']}\n"
+                'WORD = ".github/workflows/new.yml"\n',
                 ".github/workflows/new.yml": "  - run: python3 -I scripts/new.py\n",
                 "scripts/new.py": "it = 1\n",
             },
@@ -186,9 +202,13 @@ class SurfaceTests(unittest.TestCase):
         programs = (f"scripts/ci_{name}.py" for name in ("judges", "review_answer", "review_budget"))
         self.assertLessEqual({"ci.json", *flows, *programs}, {*self.listed})
 
+    def test_what_the_gate_of_the_marketplace_pins_reads_is_on_the_list(self):
+        self.assertLessEqual({".claude-plugin/marketplace.json", "manifest.json", "server.json"}, {*self.listed})
+
     def test_a_name_that_is_left_out_is_still_the_name_of_two_files(self):
-        said = set().union(*(says(self.files[path]) for path in self.listed if path.endswith(".py")))
-        self.assertLessEqual({*SAME_NAME}, said & {*self.files})
+        for path, names in OWN_FILES.items():
+            with self.subTest(path):
+                self.assertLessEqual(names, says(self.files[path]) & {*self.files})
 
     def test_a_document_a_test_and_a_file_that_asks_nothing_are_not(self):
         naming = "from ci_decisions import decide  # rattle/ scripts/decisions/merge_gate.tsv\n"
