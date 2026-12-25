@@ -158,7 +158,8 @@ apply. It never widens what a prompt allows.
    `github-actions[bot]`, are for readers. It merges a pull request whose last review covers
    its head and approves, and whose required checks are green; a last review without a verdict
    holds it, and so does a run started again that finds something after it. The resolver reads
-   all of this a second time right before it merges (ADR-0065, point 18). The review has no
+   all of this a second time before it merges, and the threads, the title, the labels and the base
+   once more as its last questions (ADR-0065, point 18). The review has no
    size limit: a large diff is reviewed in parts, and each part must be approved. Two cases
    differ: a Dependabot update the resolver classes as low risk (one commit signed by GitHub,
    minor or patch only, dependency manifests and lock files only, nothing under `.github/`)

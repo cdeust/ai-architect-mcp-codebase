@@ -475,7 +475,7 @@ not decisions, and are not proved:
   ai-architect-mcp-spec (`scripts/ci_git.py`).
 - **The moment between the last reading of `main` and the merge.** GitHub takes the head as a
   condition of a merge and nothing about the base. The merges of the resolver come one after the
-  other (point 15), so only a person who merges by hand in that second can cross it. A merge by hand
+  other (point 15), so only a person who merges by hand in these seconds can cross it. A merge by hand
   asks no table at all, and nothing then says that what `main` has was judged together: the proof of
   `main` is red only where a table and its program no longer agree, and otherwise the tag can be made.
 - **One property of syntax trees.** The search for clones is linear because two nodes of a

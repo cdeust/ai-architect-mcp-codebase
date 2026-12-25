@@ -67,7 +67,7 @@ class FakeApi:
             content = json.dumps({"low_risk_files": LISTED}).encode()
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
         if path == "/graphql":
-            # They are read last, and everything is read again after them. Main can have moved by then.
+            # They are read after the rest, and everything is read again after them. Main can have moved by then.
             self.main_moves()
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
@@ -90,7 +90,7 @@ class LowRiskTierTests(unittest.TestCase):
         head = {**side, "ref": "dependabot/cargo/x-1.2.3", "sha": served.head}
         pr = {**(pr or pull()), "head": head, "base": {**side, "ref": "main"}}
         api = FakeApi([commit()] if commits is None else commits, pr, served.move)
-        run = {"head_sha": served.head, "referenced_workflows": served.kept}
+        run = {"id": 5, "run_attempt": 1, "head_sha": served.head, "referenced_workflows": served.kept}
         with served.served(), mock.patch.object(ci_resolver, "pipeline_of", return_value=(run, True)):
             try:
                 asked = resolver()["_judge"](7, served.head, REPO, api)

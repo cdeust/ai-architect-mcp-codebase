@@ -1,8 +1,9 @@
-"""GitHub binds a merge to its head alone. The rest is read a second time right before the merge, by requests of its
-own: what the reviews of the head say, its Pipeline and the threads that are open (ADR-0065, point 18).
+"""GitHub binds a merge to its head alone. The rest is read a second time before the merge, by requests of its own: what
+the reviews of the head say, its Pipeline and the threads that are open. Then the last Pipeline is read once more, and
+last of all the threads and the pull request itself (ADR-0065, point 18).
 
-The tests run the resolver from the event to the PUT, on commits of git, with a GitHub whose answers change between the
-two readings."""
+The tests run the resolver from the event to the PUT, on commits of git, with a GitHub whose answers change while it is
+read."""
 
 from pathlib import Path
 import sys
@@ -13,9 +14,10 @@ from proved_commits import CODE, Commits, FILES, PAGE, called, git
 from test_ci_proved_together import BRANCH, FIRST, MERGED, PIPELINE, REPO, REVIEW, FakeGitHub, brought, pipeline, review
 from test_ci_review_threads import thread
 import ci_resolver
+from ci_github import PostMergeError
 from ci_steps import Held
 
-ACTIONS = f"/repos/{REPO}/actions"
+ACTIONS, PULL = f"/repos/{REPO}/actions", f"/repos/{REPO}/pulls/7"
 ANOTHER = "9" * 40
 
 
@@ -26,8 +28,13 @@ def verdict(word, start, attempt=1):
     return {"name": f"Claude review verdict of the diff from {start}", **ended}
 
 
+def woken_by(commits):
+    """The end of the Pipeline of this head."""
+    return {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
+
+
 class ItsReviews(FakeGitHub):
-    """GitHub, which knows the requests for a review of the head, the runs of the review, their jobs, and the artifact
+    """GitHub, which knows the requests for a review of the head, the runs of the review, their jobs, and the artifacts
     that each run left. `then` changes them once: when the threads are looked at first, which is after the reviews."""
 
     def __init__(self, commits, then):
@@ -37,7 +44,7 @@ class ItsReviews(FakeGitHub):
         self.asked, self.threads = [], []
         self.reviewed_by(REVIEW, "approve")
 
-    def reviewed_by(self, number, *words, head=None, left="claude-review-of-7", **changed):
+    def reviewed_by(self, number, *words, head=None, left=("claude-review-of-7",), **changed):
         """One more run of the review, with an attempt for each verdict."""
         title = f"PR Review {BRANCH} {head or self.commits.head}"
         day = f"2026-12-23T00:{number:02d}:00Z"
@@ -56,7 +63,7 @@ class ItsReviews(FakeGitHub):
         name = path.removeprefix(f"{ACTIONS}/artifacts?name=")
         if name != path:
             assert key == "artifacts", key
-            return [{"workflow_run": {"id": number}} for number, left in self.left.items() if left == name]
+            return [{"workflow_run": {"id": number}} for number, left in self.left.items() if name in left]
         asked = f"{ACTIONS}/workflows/claude-review-request.yml/runs?event=pull_request&head_sha={self.commits.head}"
         if path == asked:
             assert key == "workflow_runs", key
@@ -91,11 +98,10 @@ class ReadAgainTests(unittest.TestCase):
         api = ItsReviews(commits, then)
         for number in has.get("asked", ()):
             api.asks_for_one(number)
-            api.reviewed_by(REVIEW + number, "approve", left=f"claude-review-asked-by-{number}-1")
-        event = {"repository": {"full_name": REPO}, "workflow_run": pipeline(commits)}
+            api.reviewed_by(REVIEW + number, "approve", left=(f"claude-review-asked-by-{number}-1",))
         with commits.served():
             try:
-                self.assertEqual(ci_resolver.resolve(event, REPO, api, FIRST)["tested_sha"], MERGED)
+                self.assertEqual(ci_resolver.resolve(woken_by(commits), REPO, api, FIRST)["tested_sha"], MERGED)
                 said = None
             except Held as held:
                 said = str(held)
@@ -164,6 +170,27 @@ class ReadAgainTests(unittest.TestCase):
             with self.subTest(then.__name__):
                 self.held(then, "the last Pipeline of this pull request has not ended on this head")
 
+    def test_the_later_of_two_answers_about_one_run_counts(self):
+        """The run that answered the last request is read for the request, and then for the pull request. It can be
+        started again between the two, and GitHub does not list the jobs of its new attempt yet."""
+        commits, read = Commits(brings=brought(CODE)), []
+        api = ItsReviews(commits, lambda api: None)
+        api.asks_for_one(50)
+        api.reviewed_by(56, "approve", left=("claude-review-asked-by-50-1", "claude-review-of-7"))
+        records = api.records
+
+        def then(path, key=None):
+            if path.endswith("/artifacts?name=claude-review-of-7"):
+                read.append(path)
+                if len(read) == 2:
+                    api.reviews[56] = {**api.reviews[56], "status": "queued", "conclusion": None, "run_attempt": 2}
+            return records(path, key)
+
+        api.records = then
+        with commits.served(), self.assertRaisesRegex(Held, "a Claude review of this head has not ended"):
+            ci_resolver.resolve(woken_by(commits), REPO, api, FIRST)
+        self.assertEqual((len(read), api.puts), (2, []))
+
     def test_what_did_not_change_is_merged_and_so_is_one_more_approval(self):
         """Nothing is asked of a model: one request writes, and it asks for the merge."""
         for then in (lambda api: None, lambda api: api.reviewed_by(REVIEW + 1, "approve")):
@@ -175,12 +202,118 @@ class ReadAgainTests(unittest.TestCase):
     def test_each_question_is_asked_again_in_the_same_order(self):
         said, api = self.resolved(asked=[50])
         self.assertIsNone(said)
-        pull = f"/repos/{REPO}/pulls/7"
-        first, again = [place for place, path in enumerate(api.asked) if path == pull][:2]
-        whole = api.asked[again : api.asked.index(f"{pull}/merge")]
-        self.assertEqual(api.asked[first:again], whole)
+        first, again = places(api.asked, PULL)[:2]
+        whole = api.asked[first:again]
+        self.assertEqual(api.asked[again : again + len(whole)], whole)
         for asked in ("/runs/5/jobs", "/runs/56/jobs", "claude-review-of-7", "claude-review-request.yml", "/graphql"):
             self.assertEqual(len([path for path in whole if asked in path]), 1, asked)
+
+
+def places(asked, path):
+    return [place for place, one in enumerate(asked) if one == path]
+
+
+class LastLookTests(unittest.TestCase):
+    """The reviews are read by several requests, and what was read before them can change meanwhile. GitHub holds no
+    merge to a title, a label, the base or a thread, nor to a Pipeline of which it has no job yet: they come last."""
+
+    def setUp(self):
+        self.commits = Commits(brings=brought(CODE))
+
+    def resolved(self, change=None, after=None):
+        """What the resolver says of a pull request that `change` changes right after this answer of GitHub, counted
+        from 1; its result; and what it had asked before the merge."""
+        api, given = ItsReviews(self.commits, lambda api: None), []
+
+        def then(make):
+            def answered(*asked):
+                answer = make(*asked)
+                given.append(asked)
+                if len(given) == after:
+                    change(api)
+                return answer
+
+            return answered
+
+        api.request, api.records = then(api.request), then(api.records)
+        said = found = None
+        with self.commits.served():
+            try:
+                found = ci_resolver.resolve(woken_by(self.commits), REPO, api, FIRST)
+            except PostMergeError as refused:
+                said = str(refused)
+        self.assertEqual(len(api.puts), 0 if said or change is is_merged else 1)
+        merge = f"{PULL}/merge"
+        return said, found, api.asked[: api.asked.index(merge)] if merge in api.asked else api.asked
+
+    def test_the_last_pipeline_then_the_threads_then_the_pull_request_are_asked_last(self):
+        said, _, asked = self.resolved()
+        self.assertEqual((said, asked[-2:]), (None, ["/graphql", PULL]))
+        runs = f"{ACTIONS}/workflows/pipeline.yml/runs?head_sha={self.commits.head}&event=pull_request"
+        run = f"{ACTIONS}/runs/{PIPELINE}"
+        self.assertEqual(asked[-6:-2], [runs, run, f"{run}/jobs?filter=all", run])
+        # The reviews are read no third time.
+        self.assertEqual(len(places(asked, f"{ACTIONS}/artifacts?name=claude-review-of-7")), 2)
+
+    def test_what_changes_at_any_moment_before_its_last_reading_holds_the_merge(self):
+        def titled(api):
+            api.pull = {**api.pull, "title": "feat: x (do not merge)"}
+
+        def labelled(api):
+            api.pull = {**api.pull, "labels": [{"name": "hold"}]}
+
+        def turned(api):
+            api.pull = {**api.pull, "base": {**api.pull["base"], "ref": "next"}}
+
+        def answered(api):
+            api.threads = [thread()]
+
+        def is_started_again(api):
+            api.runs = [{**api.runs[0], "status": "in_progress", "conclusion": None, "run_attempt": 2}]
+
+        def is_opened_again(api):
+            api.runs = [*api.runs, {**api.runs[0], "id": PIPELINE + 90, "status": "queued", "conclusion": None}]
+
+        _, _, asked = self.resolved()
+        # How many of the last requests come after the one that shows it.
+        for change, later, said in (
+            (titled, 0, "merge held: the title of this pull request says so"),
+            (labelled, 0, "merge held: a label of this pull request says so"),
+            (turned, 0, "PR base is not this main"),
+            (answered, 1, "merge held: 1 open review thread(s)"),
+            (is_started_again, 2, "merge held: the last Pipeline of this pull request has not ended on this head"),
+            (is_opened_again, 5, "merge held: the last Pipeline of this pull request has not ended on this head"),
+        ):
+            for after in range(places(asked, PULL)[1] + 1, len(asked) - later):
+                with self.subTest(change.__name__, after=after):
+                    self.assertEqual((self.resolved(change, after)[0] or "")[: len(said)], said)
+
+    def test_another_pipeline_that_succeeded_meanwhile_has_everything_read_again_with_it(self):
+        """It judged another merge, and its end can have woken the resolver before it was looked at."""
+
+        def is_opened_again(api):
+            jobs = FakeGitHub.records(api, f"{ACTIONS}/runs/{PIPELINE}/jobs?filter=all", "jobs")
+            api.jobs_of[PIPELINE + 90] = [{**job, "run_id": PIPELINE + 90} for job in jobs]
+            api.runs = [*api.runs, {**api.runs[0], "id": PIPELINE + 90}]
+
+        _, _, asked = self.resolved()
+        # Once the reviews were read a second time.
+        said, found, now = self.resolved(is_opened_again, places(asked, "/graphql")[1] + 1)
+        self.assertEqual((said, found["tested_sha"]), (None, MERGED))
+        self.assertEqual(len(places(now, f"{ACTIONS}/artifacts?name=claude-review-of-7")), 4)
+        self.assertEqual(now[-3:], [f"{ACTIONS}/runs/{PIPELINE + 90}", "/graphql", PULL])
+
+    def test_one_that_a_person_merged_before_the_last_look_is_not_merged_again(self):
+        """Nothing that it says holds it any more, and its commit is there to be tested."""
+        _, _, asked = self.resolved()
+        said, found, _ = self.resolved(is_merged, len(asked) - 1)
+        self.assertEqual((said, found["tested_sha"], found["run_tests"]), (None, MERGED, "true"))
+
+
+def is_merged(api):
+    """By a person, who looked at no label."""
+    by = {"merged_at": "2026-12-24T09:00:00Z", "merged_by": {"login": "cdeust"}, "labels": [{"name": "hold"}]}
+    api.pull = {**api.pull, **by, "state": "closed", "merged": True, "merge_commit_sha": MERGED}
 
 
 if __name__ == "__main__":

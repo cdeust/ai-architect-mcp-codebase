@@ -1,12 +1,14 @@
-"""The Pipeline that a pull request is merged on: which run that is, and what it ran.
+"""The Pipeline that a pull request is merged on: which run that is, and what it ran; and the one that tests the commit
+of a merge on main.
 
-Both are in the proved tables of rattle/tested_run (ADR-0064). ci_resolver.py asks.
+They are in the proved tables of rattle/tested_run and rattle/after_merge (ADR-0064). ci_resolver.py asks.
 """
 
 from __future__ import annotations
 
 from ci_decisions import decide
 from ci_github import require, runs_of
+from ci_merge_policy import COUNTS
 from ci_merge_result import ran_on
 from ci_steps import PASS, step
 
@@ -171,3 +173,32 @@ def pipeline_of(pr, repository, api):
     require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "invalid source run attempt")
     require(run["id"] == last, "source run identity changed")
     return run, validate_jobs(effective_jobs(jobs, run))
+
+
+# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
+TO_COME = ("queued", "in_progress", "waiting", "pending", "requested")
+
+
+def _push_covers_commit(push, sha):
+    weight = decide(
+        "after_merge",
+        "push",
+        by_push=push.get("event") == "push",
+        this_commit=push.get("head_sha") == sha,
+        of_pipeline=push.get("path") == PIPELINE,
+        on_main=push.get("head_branch") == "main",
+        to_come=push.get("status") in TO_COME,
+        completed=push.get("status") == "completed",
+        said=push.get("conclusion") in ("success", "failure"),
+    )
+    return weight == COUNTS
+
+
+def _has_push_pipeline(repository, sha, api):
+    # Human merges normally have a push run already. Observe once; a
+    # not-yet-visible push can cause duplicate tests, never skipped tests.
+    pushes = api.records(
+        f"/repos/{repository}/actions/workflows/pipeline.yml/runs?event=push&head_sha={sha}",
+        "workflow_runs",
+    )
+    return any(_push_covers_commit(push, sha) for push in pushes)

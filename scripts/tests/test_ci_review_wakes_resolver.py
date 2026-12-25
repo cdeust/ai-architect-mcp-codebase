@@ -82,7 +82,7 @@ def attempt(number=1):
 def pull(number=7, base="main", **changes):
     row = {
         "number": number, "state": "open", "merged": False, "merged_at": None, "merge_commit_sha": None,
-        "head": head_of(), "base": {"ref": base, "repo": HERE},
+        "head": head_of(), "base": {"ref": base, "repo": HERE}, "draft": False, "title": "feat: x", "labels": [],
     }  # fmt: skip
     return {**row, **changes}
 
@@ -221,6 +221,12 @@ class Github:
         self.asked.append(path)
         if (method, path) in self.fails:
             raise self.fails[method, path]
+        if (method, path) == ("POST", "/graphql"):
+            owner, name = REPO.split("/")
+            asked = {"owner": owner, "name": name, "after": None}
+            assert body["variables"] in [{**asked, "number": row["number"]} for row in self.pulls], body
+            threads = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
         kind, number = re.fullmatch(rf"/repos/{REPO}/(pulls|actions/runs)/([0-9]+)", path).groups()
         assert method == "GET", method
         return dict(next(row for row in self.pulls if row["number"] == int(number)) if kind == "pulls" else self.run(int(number)))
@@ -396,8 +402,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
         api = Github([listed])
         self.reads(api, runs, [listed, {**listed, "run_attempt": 2}])
         self.assertEqual((self.resolved(review(), api), api.merges), ("7", [(7, 5)]))
-        # Those of each attempt, and those of the last one again right before the merge.
-        self.assertEqual(api.asked.count(f"{runs}/jobs?filter=all"), 3)
+        # Those of each attempt, those of the last one again with everything, and once more before the merge.
+        self.assertEqual(api.asked.count(f"{runs}/jobs?filter=all"), 4)
 
     def test_the_jobs_of_a_run_that_goes_on_are_not_read(self):
         """They are those of the moment: one that has not ended says nothing of a run that ends a second later."""
@@ -995,6 +1001,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (pipeline(), True),
             _let_in=lambda pr, *_: pr,
+            _no_open_thread=lambda *_: None,
+            _open_for_merge=lambda _: None,
             _merge=lambda *_: (False, "c" * 40),
             _confirm_pr_merge=lambda *_: None,
             _has_push_pipeline=lambda *_: pushed,
