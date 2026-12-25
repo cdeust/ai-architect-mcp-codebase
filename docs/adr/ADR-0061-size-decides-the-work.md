@@ -257,7 +257,8 @@ pins to that of `Cargo.lock`.
    was dealt with. The sweep keeps its place among the runs of the file, and the next one reads the last hundred of them.
    So with fifty or more after it (`FAR`) it does nothing, and says again what it read. The runner cuts a message after
    4,096 characters. The oldest of the ends that were dealt with give way first, and the next sweep looks into such a run
-   again. A sweep that leaves more than a line can name, about 280 runs, says so and ends red without the line.
+   again. A sweep that leaves more than a line can name says so and ends red without the line: more than 289 runs, or 98
+   when each waits until a time.
 
    The last sweep is a run of this file on `main`, by one of its two events, and each of these facts is read again on
    what GitHub gives. Of several it is the one that ended last. The log has the words of an error that this program found,

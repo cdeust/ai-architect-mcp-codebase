@@ -58,6 +58,10 @@ class WhatItNames(unittest.TestCase):
             line = self.leaves(left, looked)
             self.assertEqual((len(line), line.endswith(about)), (length + len(LEAVES) + len(about), True))
         self.assertIsNone(self.leaves({number: 10 if number > 51_000_000_286 else 1 for number in left}, looked))
+        for wait, most in ((None, 289), (looked, 98)):
+            for count in (most, most + 1):
+                left = {51_000_000_001 + number: PAST.Left(1, wait) for number in range(count)}
+                self.assertEqual(PAST.leaves(PAST.Word(looked, left, {})) is None, count > most, count)
 
     def test_what_is_left_comes_before_what_was_dealt_with(self):
         """The ends that came first give way: the next sweep looks into one that is not named again, and loses none."""
