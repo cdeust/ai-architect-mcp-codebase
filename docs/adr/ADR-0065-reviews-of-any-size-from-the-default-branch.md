@@ -176,15 +176,28 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      The run itself is read before its jobs and after them. One that still goes on is waited for, whatever its
      jobs say, and one that was started again meanwhile counts as it is now.
    - GitHub names no pull request in a Pipeline that called no proof of its own commit, or that did not start: that of
-     a second one of the branch, into a base with an older `pipeline.yml`, is such a run. It merges nothing. It is not
-     waited for either beside a run that names this pull request, though it is newer: nobody could say when that wait
-     ends. If it is of this one after all, GitHub did not start it, or its file is at fault. That file is the one of the
-     merge, so `main` has it, or the pull request changes it, and then the owner merges it (ADR-0062, point 22). When no
-     run names this pull request, the merge is held and the run of the resolver says why, in a notice. Any other run is
-     named from the queue on: a run without a name does not get one later.
-   - The resolver listens to a Pipeline that succeeded, and to no other end. One that failed turns no wait into a merge:
-     what waited for that run then waits for a better one, and the check that it left on the commit is red. To listen to
-     it would cost a run of the resolver for each failed Pipeline, which would say what that Pipeline says already.
+     a second one of the branch, into a base with an older `pipeline.yml`, is such a run. It merges nothing.
+     - While it goes on and is newer than the last run that names this pull request, it can be of this one, on a later
+       merge. The merge waits for its end, and the notice of the resolver names the run (`hold_unnamed_runs`). This is
+       the rule of the retry too: such a run holds the older one while it goes on, and counts for nothing once it has
+       ended (ADR-0061, point 8; `newer` of `rattle/job_retry`).
+     - Once it has ended, it keeps nothing from a run that names this one. If it is of this one after all, GitHub did
+       not start it, or its file is at fault. That file is the one of the merge, so `main` has it, or the pull request
+       changes it, and then the owner merges it (ADR-0062, point 22). When no run names this pull request, the merge is
+       held and the notice says why (`hold_says_none`). Any other run is named from the queue on: a run without a name
+       does not get one later.
+     - Until 25 December 2026 it was not waited for, since nothing told when that wait ends: no failure woke the
+       resolver. So an older success could merge while a later merge of the same pull request was still being tested.
+   - The end of any Pipeline of a pull request wakes the resolver, for a wait like that one ends whatever became of the
+     run (`what_was_waited_for_wakes`). When it succeeded, or GitHub names no pull request in it, the pull requests of
+     its commit are judged. When it failed and names one, nothing is: it turns no wait into a merge, and the notice says
+     so. A condition of the workflow cannot tell the two apart. The event may have no list of the workflows that the run
+     called
+     ([`referenced_workflows`](https://github.com/octokit/openapi-webhooks), an optional field, or null), and only the
+     whole rule of point 18 of ADR-0062 says what that list names. The cost is a job of some seconds for each Pipeline
+     that did not succeed: 83 of the 161 of this repository from 25 November to 25 December 2026, 62 of them cancelled by
+     a push. The job of the resolver took from 5 to 17 seconds in the last 12 runs of that time. A review that did not
+     succeed wakes nothing, as before: it says nothing of its head.
    - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
      there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
      first, then each other one that is open on the commit, each by its own Pipeline and its own

@@ -32,8 +32,8 @@ jobs:
   resolve:
     if: >-
       github.event_name == 'workflow_run'
-      && contains(fromJSON('["pull_request", "workflow_run"]'), github.event.workflow_run.event)
-      && github.event.workflow_run.conclusion == 'success'
+      && (github.event.workflow_run.event == 'pull_request'
+      || github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     # One merge at a time: each reads the rules that the one before it gave main. Without `queue: max` GitHub cancels
     # the merge that waits when another arrives; with it, a hundred wait. One that it cancels past those can be started
     # again: the resolver takes the pull request, its reviews and main as they are then (ADR-0062, point 15).

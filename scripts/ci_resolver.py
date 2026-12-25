@@ -16,6 +16,7 @@ https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -81,13 +82,21 @@ def _woken_by(event, repository, api):
     """What the run that woke the resolver asks for. It judges nothing.
 
     The review and the Pipeline of a head finish in either order, so each wakes the resolver (ADR-1127). A review names
-    its branch and its commit, and a Pipeline has the number of its pull request, by what GitHub says of it."""
+    its branch and its commit, and a Pipeline has the number of its pull request, by what GitHub says of it. One that
+    failed lets nothing in, but for a Pipeline without that number: a merge can wait for its end (pipeline_of)."""
     require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository), "invalid repository")
     require(event.get("repository", {}).get("full_name") == repository, "event repository differs")
     source = event.get("workflow_run")
     require(isinstance(source, dict), "missing workflow_run")
+    run, attempt, head = source.get("id"), source.get("run_attempt"), full_sha(source.get("head_sha"))
+    require(type(run) is int and run > 0, "invalid source run ID")
+    require(type(attempt) is int and attempt > 0, "invalid source run attempt")
+    path = f"/repos/{repository}/actions/runs/{run}"
     # A run with a title has it as its name too, so the review is not known by the name of its workflow.
     bound = reviewed(source)
+    api = AfterItsEnd(api, path, attempt, "" if bound else runs_of(repository, "pipeline.yml", head))
+    # Nothing says that an event holds the workflows that its run called.
+    told = cache(lambda: ran_on(api.request("GET", path), repository))
     step(
         "tested_run",
         "wake",
@@ -95,20 +104,13 @@ def _woken_by(event, repository, api):
         or (source.get("event") == "pull_request" and source.get("path") == PIPELINE),
         completed=source.get("status") == "completed",
         succeeded=source.get("conclusion") == "success",
+        names_one=lambda: bound is not None or told() is not None,
     )
-    run, attempt = source.get("id"), source.get("run_attempt")
-    require(type(run) is int and run > 0, "invalid source run ID")
-    require(type(attempt) is int and attempt > 0, "invalid source run attempt")
-    path = f"/repos/{repository}/actions/runs/{run}"
     if bound is not None:
-        api = AfterItsEnd(api, path, attempt)
         heads = tuple(dict.fromkeys(map(full_sha, (head_now(bound, repository, api), bound[1]))))
         return Woken(heads, lambda pr: pr["head"]["ref"] == bound[0], by_review=True, api=api)
-    head = full_sha(source.get("head_sha"))
-    api = AfterItsEnd(api, path, attempt, runs_of(repository, "pipeline.yml", head))
-    # Nothing says that an event holds the workflows that its run called.
-    told = ran_on(api.request("GET", path), repository)
-    return Woken((head,), lambda pr: told is not None and pr["number"] == told[0], by_review=False, api=api)
+    own = told()
+    return Woken((head,), lambda pr: own is not None and pr["number"] == own[0], by_review=False, api=api)
 
 
 def _pull_requests(woken, attempt, repository):

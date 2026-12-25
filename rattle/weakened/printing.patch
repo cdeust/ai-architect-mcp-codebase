@@ -267,7 +267,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -366,3 +366,4 @@
+@@ -387,3 +387,4 @@
  {
 -    print(&table())
 -}

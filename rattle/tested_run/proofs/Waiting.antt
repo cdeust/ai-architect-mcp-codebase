@@ -1,0 +1,72 @@
+-- What the merge waits for, and what ends that wait. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.row_rules.specs use Among, Everywhere
+from Rattle.row_rules.specs.Lemmas.Members use some_row_is_found
+from Rattle.tested_run.crate.proofs.Last use is_open, none_goes_on, the_last_one_decides, without_its_own
+from Rattle.tested_run.specs use
+    Found, end_of, finds, goes_on, is_not_this, is_this, is_unnamed, last_of, newest, passes, pipeline, said_by, wake
+from Rattle.tested_run.types use UnnamedRuns
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+held : (it : Found) → passes (pipeline (said_by false true it)) ≡ false
+held it = grind_qf
+
+-- A pull request is not merged on its own run that succeeded, while a newer one goes on that may be its own too: that
+-- one tests a later merge.
+pub what_may_be_its_own_is_waited_for : (newer : List Found) (one : Found) (older : List Found) (row : Found)
+    → Everywhere is_not_this newer
+    → is_this one ≡ true
+    → Among row newer
+    → is_unnamed row ≡ true
+    → row.completed ≡ false
+    → passes (pipeline (last_of (newer ++ (one ∷ older)))) ≡ false
+what_may_be_its_own_is_waited_for newer one older row others its among may runs =
+    ap passes (the_last_one_decides newer one older others its)
+    ∙ ap (λ alive. passes (pipeline (said_by false alive one)))
+      (some_row_is_found goes_on newer row among (is_open row may runs))
+    ∙ held one
+
+-- Without a run of its own, it waits for one that may be, as long as that one goes on.
+pub an_unnamed_run_is_waited_for : (rows : List Found) (one : Found)
+    → ((row : Found) → Among row rows → is_this row ≡ false)
+    → Among one rows
+    → is_unnamed one ≡ true
+    → one.completed ≡ false
+    → pipeline (last_of rows) ≡ UnnamedRuns
+an_unnamed_run_is_waited_for rows one none among is runs =
+    ap pipeline (without_its_own rows none)
+    ∙ ap (λ alive. pipeline (newest (finds is_unnamed rows) alive []))
+      (some_row_is_found goes_on rows one among (is_open one is runs))
+
+good : (it : Found)
+    → it.completed ≡ true
+    → it.succeeded ≡ true
+    → passes (pipeline (said_by false false it)) ≡ true
+good it completed succeeded = grind_qf
+
+-- Its own run that succeeded ends the wait once those have ended, whatever became of them, and whatever the older ones
+-- and those of others say.
+pub its_own_run_ends_the_wait : (newer : List Found) (one : Found) (older : List Found)
+    → Everywhere is_not_this newer
+    → is_this one ≡ true
+    → one.completed ≡ true
+    → one.succeeded ≡ true
+    → ((row : Found) → Among row newer → is_unnamed row ≡ true → row.completed ≡ true)
+    → passes (pipeline (last_of (newer ++ (one ∷ older)))) ≡ true
+its_own_run_ends_the_wait newer one older others is completed succeeded done =
+    ap passes (the_last_one_decides newer one older others is)
+    ∙ ap (λ alive. passes (pipeline (said_by false alive one))) (none_goes_on newer done)
+    ∙ good one completed succeeded
+
+-- Each of these waits ends by a run that wakes the resolver: one that may be its own by any end,
+pub what_was_waited_for_wakes : (it : Found) → is_unnamed it ≡ true → passes (wake (end_of it)) ≡ true
+what_was_waited_for_wakes it may = grind_qf
+
+-- and its own by its success.
+pub its_success_wakes : (it : Found)
+    → is_this it ≡ true
+    → it.succeeded ≡ true
+    → passes (wake (end_of it)) ≡ true
+its_success_wakes it is good = grind_qf

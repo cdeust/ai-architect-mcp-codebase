@@ -2,10 +2,12 @@
 
 from Rattle.row_rules.specs use Among, Everywhere
 from Rattle.row_rules.specs.Lemmas.Members use none_counts, none_is_found, some_row_is_found
+from Rattle.tested_run.crate.proofs.Last use
+    newer_is, newest_is, none_goes_on, not_this, the_last_one_decides, this_is_not, without_its_own
 from Rattle.tested_run.specs use
-    Candidate, Found, Judged, admission, admission_of_run, coverage, covered_by, fails, finds, identity, is_not_this,
-    is_red, is_tested, is_this, is_unnamed, job, last_of, listed, matrices, newest, passes, pipeline, run, said_by,
-    waits, whose
+    Candidate, Found, Judged, admission, admission_of_run, coverage, covered_by, fails, finds, goes_on, identity,
+    is_not_this, is_red, is_tested, is_this, is_unnamed, job, last_of, listed, matrices, newer_of, newest, passes,
+    pipeline, run, said_by, waits, whose
 from Rattle.tested_run.types use
     Admission, All, Another, Identity, Job, Last, Listed, Matrices, NoPipeline, Run, SaysNone, This
 from std.Bool use Bool, cond, false, false≢true, true
@@ -49,12 +51,6 @@ named_for_another it named other = grind_qf
 counted_is_this : (it : Found) → is_this it ≡ true → IsOfThis (listed it)
 counted_is_this it is = grind_qf
 
-not_this : (it : Found) → is_not_this it ≡ true → is_this it ≡ false
-not_this it is = grind_qf
-
-this_is_not : (it : Found) → is_this it ≡ false → is_not_this it ≡ true
-this_is_not it is = grind_qf
-
 named_is_not_this : (it : Found)
     → (it.names_one ≡ true) × (it.same_number ≡ false)
     → (is_this it ≡ false) × (is_unnamed it ≡ false)
@@ -63,34 +59,8 @@ named_is_not_this it (named, other) = grind_qf
 another_is_left : (it : Found) → is_this it ≡ false → is_unnamed it ≡ false → whose (listed it) ≡ Another
 another_is_left it no_this named = grind_qf
 
--- Those that are not this one's are passed over, the unnamed too,
-passes_over : (unnamed : Bool) (newer rows : List Found)
-    → Everywhere is_not_this newer
-    → newest unnamed (newer ++ rows) ≡ newest unnamed rows
-passes_over unnamed [] rows _ = refl
-passes_over unnamed (one ∷ newer) rows (is, later) =
-    ap (λ its. cond its (said_by unnamed one) (newest unnamed (newer ++ rows))) (not_this one is)
-    ∙ passes_over unnamed newer rows later
-
-newest_is : (unnamed : Bool) (newer : List Found) (one : Found) (older : List Found)
-    → Everywhere is_not_this newer
-    → is_this one ≡ true
-    → newest unnamed (newer ++ (one ∷ older)) ≡ said_by unnamed one
-newest_is unnamed newer one older others its =
-    passes_over unnamed newer (one ∷ older) others
-    ∙ ap (λ is. cond is (said_by unnamed one) (newest unnamed older)) its
-
--- and the first that is this one's is all that is asked: what is older changes nothing, whatever became of it, nor does
--- a run that nobody can tell whose it is.
-pub the_last_one_decides : (newer : List Found) (one : Found) (older : List Found)
-    → Everywhere is_not_this newer
-    → is_this one ≡ true
-    → pipeline (last_of (newer ++ (one ∷ older))) ≡ pipeline (said_by false one)
-the_last_one_decides newer one older others its =
-    ap pipeline (newest_is (finds is_unnamed (newer ++ (one ∷ older))) newer one older others its)
-
-failed : (it : Found) → it.succeeded ≡ false → passes (pipeline (said_by false it)) ≡ false
-failed it is = grind_qf
+failed : (alive : Bool) (it : Found) → it.succeeded ≡ false → passes (pipeline (said_by false alive it)) ≡ false
+failed alive it is = grind_qf
 
 -- So a pull request whose last run failed is not merged on an older one that succeeded.
 pub after_a_failure_nothing_merges : (newer : List Found) (one : Found) (older : List Found)
@@ -99,23 +69,7 @@ pub after_a_failure_nothing_merges : (newer : List Found) (one : Found) (older :
     → one.succeeded ≡ false
     → passes (pipeline (last_of (newer ++ (one ∷ older)))) ≡ false
 after_a_failure_nothing_merges newer one older others its is =
-    ap passes (the_last_one_decides newer one older others its) ∙ failed one is
-
-good : (it : Found)
-    → it.completed ≡ true
-    → it.succeeded ≡ true
-    → passes (pipeline (said_by false it)) ≡ true
-good it completed succeeded = grind_qf
-
--- And one that succeeded ends the wait, whatever the older ones and those of others say.
-pub its_own_run_ends_the_wait : (newer : List Found) (one : Found) (older : List Found)
-    → Everywhere is_not_this newer
-    → is_this one ≡ true
-    → one.completed ≡ true
-    → one.succeeded ≡ true
-    → passes (pipeline (last_of (newer ++ (one ∷ older)))) ≡ true
-its_own_run_ends_the_wait newer one older others is completed succeeded =
-    ap passes (the_last_one_decides newer one older others is) ∙ good one completed succeeded
+    ap passes (the_last_one_decides newer one older others its) ∙ failed (finds goes_on newer) one is
 
 -- Where the last one is in the list.
 pub record Place (rows : List Found) : Type 0 where
@@ -136,13 +90,13 @@ one_later one rows is its = record {
   is_its = its.is_its;
 }
 
-place : (unnamed : Bool) (rows : List Found) → (newest unnamed rows).is_there ≡ true → Place rows
-place unnamed [] is = absurd (false≢true is)
-place unnamed (one ∷ rows) is = by_one (is_this one) refl is (place unnamed rows) where
+place : (unnamed alive : Bool) (rows : List Found) → (newest unnamed alive rows).is_there ≡ true → Place rows
+place unnamed alive [] is = absurd (false≢true is)
+place unnamed alive (one ∷ rows) is = by_one (is_this one) refl is (place unnamed alive rows) where
   by_one : (this : Bool)
       → is_this one ≡ this
-      → (cond this (said_by unnamed one) (newest unnamed rows)).is_there ≡ true
-      → ((newest unnamed rows).is_there ≡ true → Place rows)
+      → (cond this (said_by unnamed alive one) (newest unnamed alive rows)).is_there ≡ true
+      → ((newest unnamed alive rows).is_there ≡ true → Place rows)
       → Place (one ∷ rows)
   by_one false its is later = one_later one rows (this_is_not one its) (later is)
   by_one true its _ _ = record {
@@ -154,73 +108,82 @@ place unnamed (one ∷ rows) is = by_one (is_this one) refl is (place unnamed ro
     is_its = its;
   }
 
-placed : (unnamed : Bool) (rows : List Found) (its : Place rows) → newest unnamed rows ≡ said_by unnamed its.one
-placed unnamed rows its =
-    ap (newest unnamed) its.are_all ∙ newest_is unnamed its.newer its.one its.older its.others its.is_its
+placed : (unnamed alive : Bool) (rows : List Found) (its : Place rows)
+    → newest unnamed alive rows ≡ said_by unnamed alive its.one
+placed unnamed alive rows its =
+    ap (newest unnamed alive) its.are_all ∙ newest_is unnamed alive its.newer its.one its.older its.others its.is_its
 
 passed_last : (it : Last)
     → passes (pipeline it) ≡ true
-    → (it.is_there ≡ true) × (it.completed ≡ true) × (it.succeeded ≡ true)
+    → (it.is_there ≡ true) × (it.completed ≡ true) × (it.succeeded ≡ true) × (it.unnamed_goes_on ≡ false)
 passed_last it is = grind_qf
 
--- What merges rests on one run of this repository's own pipeline, made for this very pull request. It succeeded, and
--- no newer run of the commit says that it is of this one too.
+has_ended : (it : Found) → goes_on it ≡ false → is_unnamed it ≡ true → it.completed ≡ true
+has_ended it is may = grind_qf
+
+-- What merges rests on one run of this repository's own pipeline, made for this very pull request. It succeeded, no
+-- newer run of the commit says that it is of this one too, and none that may be goes on.
 pub tested_by_its_own_pipeline : (it : Candidate)
     → is_tested it ≡ true
     → (its : Place it.runs) × IsOfThis (listed its.one) × (its.one.completed ≡ true) × (its.one.succeeded ≡ true)
       × (its.one.ran.of_this_repository ≡ true) × (its.one.ran.of_pipeline ≡ true)
+      × ((row : Found) → Among row its.newer → is_unnamed row ≡ true → row.completed ≡ true)
 tested_by_its_own_pipeline it is =
-    let (is_there, completed, succeeded) = passed_last (last_of it.runs) (parts it is).0 in
-    let its = place (finds is_unnamed it.runs) it.runs is_there in
-    let said = placed (finds is_unnamed it.runs) it.runs its in
+    let unnamed = finds is_unnamed it.runs in
+    let alive = finds goes_on (newer_of it.runs) in
+    let (is_there, completed, succeeded, none_open) = passed_last (last_of it.runs) (parts it is).0 in
+    let its = place unnamed alive it.runs is_there in
+    let said = placed unnamed alive it.runs its in
     let this = counted_is_this its.one its.is_its in
     let (_, here, of_it, _) = passed_run its.one.ran this.0 in
+    let before = ap newer_of its.are_all ∙ newer_is its.newer its.one its.older its.others its.is_its in
+    let none = sym (ap (finds goes_on) before) ∙ sym (ap (λ last. last.unnamed_goes_on) said) ∙ none_open in
     (its, this, sym (ap (λ last. last.completed) said) ∙ completed,
-      sym (ap (λ last. last.succeeded) said) ∙ succeeded, here, of_it)
+      sym (ap (λ last. last.succeeded) said) ∙ succeeded, here, of_it,
+      λ row among. has_ended row (none_counts goes_on its.newer row none among))
 
-none_there : (unnamed : Bool) (rows : List Found)
-    → ((one : Found) → Among one rows → is_this one ≡ false)
-    → newest unnamed rows ≡ newest unnamed []
-none_there unnamed [] _ = refl
-none_there unnamed (one ∷ rows) none =
-    ap (λ is. cond is (said_by unnamed one) (newest unnamed rows)) (none one (inl refl))
-    ∙ none_there unnamed rows (λ row among. none row (inr among))
+not_unnamed : (it : Found) → is_unnamed it ≡ false → goes_on it ≡ false
+not_unnamed it named = grind_qf
 
 -- However many runs of others succeeded on its commit, a pull request waits for one of its own.
 pub the_runs_of_others_merge_nothing : (rows : List Found)
     → ((one : Found) → Among one rows → (one.names_one ≡ true) × (one.same_number ≡ false))
     → pipeline (last_of rows) ≡ NoPipeline
 the_runs_of_others_merge_nothing rows others =
-    ap pipeline
-      (none_there (finds is_unnamed rows) rows (λ one among. (named_is_not_this one (others one among)).0))
-    ∙ ap (λ unnamed. pipeline (newest unnamed []))
-      (none_is_found is_unnamed rows (λ one among. (named_is_not_this one (others one among)).1))
+    let named = λ (one : Found) (among : Among one rows). (named_is_not_this one (others one among)).1 in
+    ap pipeline (without_its_own rows (λ one among. (named_is_not_this one (others one among)).0))
+    ∙ ap (λ unnamed. pipeline (newest unnamed (finds goes_on rows) [])) (none_is_found is_unnamed rows named)
+    ∙ ap (λ alive. pipeline (newest false alive []))
+      (none_is_found goes_on rows (λ one among. not_unnamed one (named one among)))
 
--- Nor does one that nobody can tell whose it is, whatever became of it: a person reads that this is why it waits.
+-- Nor does one that nobody can tell whose it is merge anything. Once each of those has ended, whatever became of it, a
+-- person reads that this is why the pull request waits.
 pub an_unnamed_run_merges_nothing : (rows : List Found) (one : Found)
     → ((row : Found) → Among row rows → is_this row ≡ false)
+    → ((row : Found) → Among row rows → is_unnamed row ≡ true → row.completed ≡ true)
     → Among one rows
     → is_unnamed one ≡ true
     → pipeline (last_of rows) ≡ SaysNone
-an_unnamed_run_merges_nothing rows one none among is =
-    ap pipeline (none_there (finds is_unnamed rows) rows none)
-    ∙ ap (λ unnamed. pipeline (newest unnamed [])) (some_row_is_found is_unnamed rows one among is)
+an_unnamed_run_merges_nothing rows one none done among is =
+    ap pipeline (without_its_own rows none)
+    ∙ ap (λ alive. pipeline (newest (finds is_unnamed rows) alive [])) (none_goes_on rows done)
+    ∙ ap (λ unnamed. pipeline (newest unnamed false [])) (some_row_is_found is_unnamed rows one among is)
 
 no_pipeline_has_none : (it : Last) → pipeline it ≡ NoPipeline → (it.is_there ≡ false) × (it.one_is_unnamed ≡ false)
 no_pipeline_has_none it is = grind_qf
 
-all_others : (unnamed : Bool) (rows : List Found) (row : Found)
-    → (newest unnamed rows).is_there ≡ false
+all_others : (unnamed alive : Bool) (rows : List Found) (row : Found)
+    → (newest unnamed alive rows).is_there ≡ false
     → Among row rows
     → is_this row ≡ false
-all_others unnamed [] row _ among = absurd among
-all_others unnamed (first ∷ later) row none among =
-    by_first (is_this first) refl none among (all_others unnamed later row) where
+all_others unnamed alive [] row _ among = absurd among
+all_others unnamed alive (first ∷ later) row none among =
+    by_first (is_this first) refl none among (all_others unnamed alive later row) where
   by_first : (this : Bool)
       → is_this first ≡ this
-      → (cond this (said_by unnamed first) (newest unnamed later)).is_there ≡ false
+      → (cond this (said_by unnamed alive first) (newest unnamed alive later)).is_there ≡ false
       → Among row (first ∷ later)
-      → ((newest unnamed later).is_there ≡ false → Among row later → is_this row ≡ false)
+      → ((newest unnamed alive later).is_there ≡ false → Among row later → is_this row ≡ false)
       → is_this row ≡ false
   by_first false its _ (inl is) _ = ap is_this is ∙ its
   by_first false _ none (inr among) others = others none among
@@ -233,9 +196,8 @@ pub it_waits_only_for_a_run : (rows : List Found) (one : Found)
     → whose (listed one) ≡ Another
 it_waits_only_for_a_run rows one is among =
     let (none, named) = no_pipeline_has_none (last_of rows) is in
-    let others = all_others (finds is_unnamed rows) rows in
-    let found = ap (λ last. last.one_is_unnamed)
-      (none_there (finds is_unnamed rows) rows (λ row its. others row none its)) in
+    let others = all_others (finds is_unnamed rows) (finds goes_on (newer_of rows)) rows in
+    let found = ap (λ last. last.one_is_unnamed) (without_its_own rows (λ row its. others row none its)) in
     another_is_left one (others one none among) (none_counts is_unnamed rows one (sym found ∙ named) among)
 
 -- ---- What it ran

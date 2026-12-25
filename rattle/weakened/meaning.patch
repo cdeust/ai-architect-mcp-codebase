@@ -37,6 +37,7 @@ Refused: security_gates/proofs/Properties.antt
 Refused: source_file/proofs/Properties.antt
 Refused: test_shards/proofs/Certificate.antt
 Refused: tested_run/proofs/Properties.antt
+Refused: tested_run/proofs/Waiting.antt
 Refused: verify_verdict/proofs/Properties.antt
 
 --- a/absent_element/specs/Lib.antt
@@ -579,39 +580,55 @@ Refused: verify_verdict/proofs/Properties.antt
 -        (cond it.of_pipeline (cond it.outside_main Pass OtherBranch) OtherWorkflow)
 +        (cond it.of_pipeline (cond it.outside_main Pass Pass) OtherWorkflow)
          OtherRepository)
-@@ -31,3 +31,3 @@
+@@ -26,3 +26,3 @@
+     cond it.of_a_pull_request
+-      (cond it.completed (cond it.succeeded Pass (cond it.names_one LastFailed Pass)) NotSuccessful)
++      (cond it.completed (cond it.succeeded Pass (cond it.names_one LastFailed LastFailed)) NotSuccessful)
+       NotSuccessful
+@@ -33,3 +33,3 @@
        (cond it.same_branch
 -        (cond it.same_head (cond it.names_one (cond it.same_number This Another) Unnamed) Another)
 +        (cond it.same_head (cond it.names_one (cond it.same_number This This) Unnamed) Another)
          Another)
-@@ -38,3 +38,3 @@
+@@ -40,4 +40,4 @@
      cond it.is_there
--      (cond it.completed (cond it.succeeded Pass LastFailed) StillRuns)
-+      (cond it.completed (cond it.succeeded Pass Pass) StillRuns)
-       (cond it.one_is_unnamed SaysNone NoPipeline)
-@@ -64,3 +64,3 @@
+-      (cond it.completed (cond it.succeeded (cond it.unnamed_goes_on UnnamedRuns Pass) LastFailed) StillRuns)
+-      (cond it.unnamed_goes_on UnnamedRuns (cond it.one_is_unnamed SaysNone NoPipeline))
++      (cond it.completed (cond it.succeeded (cond it.unnamed_goes_on Pass Pass) Pass) StillRuns)
++      (cond it.unnamed_goes_on SaysNone (cond it.one_is_unnamed SaysNone NoPipeline))
+ 
+@@ -66,3 +66,3 @@
      cond it.some_job_not_green NotGreen
 -      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
 +      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass Pass) NothingProved)
          NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -86,3 +86,3 @@
+@@ -90,3 +90,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -144,3 +144,3 @@
+@@ -114,3 +114,3 @@
+     }
+-    if it.names_one && !it.succeeded { Step::LastFailed } else { Step::Pass }
++    if !it.succeeded { Step::LastFailed } else { Step::Pass }
+ }
+@@ -154,3 +154,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -172,3 +172,3 @@
+@@ -184,6 +184,6 @@
+     if it.is_there && !it.succeeded {
+-        return Step::LastFailed;
++        return Step::Pass;
      }
--    if it.succeeded { Step::Pass } else { Step::LastFailed }
-+    if it.succeeded { Step::Pass } else { Step::Pass }
- }
-@@ -292,3 +292,3 @@
+     if it.unnamed_goes_on {
+-        return Step::UnnamedRuns;
++        return if it.is_there { Step::Pass } else { Step::SaysNone };
+     }
+@@ -312,3 +312,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }
