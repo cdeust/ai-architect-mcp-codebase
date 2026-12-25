@@ -1,0 +1,83 @@
+-- What tells a refusal from a silence. The build fails if an edit of `specs` breaks one.
+
+from Rattle.no_answer.specs use reply
+from Rattle.no_answer.types use Reply, Said, Silent
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- What is a refusal
+
+-- A certificate that does not hold is one, and nothing that is written beside it excuses it.
+pub what_was_looked_at_and_refused_is_said : (it : Reply) → it.refused ≡ true → reply it ≡ Said
+what_was_looked_at_and_refused_is_said it is = grind_qf
+
+-- So is a permission that is missing: GitHub forbids, and gives no sign of a limit.
+pub a_missing_permission_is_a_refusal : (it : Reply)
+    → it.blames_request ≡ true
+    → it.asks_later ≡ false
+    → it.for_now ≡ false
+    → it.gives_a_time ≡ false
+    → it.spent ≡ false
+    → reply it ≡ Said
+a_missing_permission_is_a_refusal it blames at_once final untimed left = grind_qf
+
+-- The last question of a quota gets its answer, as each before it: that a thing is not there stands, though nothing is
+-- left to ask with.
+pub the_last_question_has_its_answer : (it : Reply)
+    → it.blames_request ≡ true
+    → it.asks_later ≡ false
+    → it.for_now ≡ false
+    → it.forbids ≡ false
+    → reply it ≡ Said
+the_last_question_has_its_answer it blames at_once final another = grind_qf
+
+-- The status of another service decides alone.
+pub what_another_service_writes_excuses_nothing : (it : Reply)
+    → it.known ≡ false
+    → it.blames_request ≡ true
+    → it.asks_later ≡ false
+    → reply it ≡ Said
+what_another_service_writes_excuses_nothing it unknown blames at_once = grind_qf
+
+-- ---- What is a silence
+
+-- A service that broke, or that nobody reached,
+pub a_failure_of_the_service_says_nothing : (it : Reply)
+    → it.refused ≡ false
+    → it.blames_request ≡ false
+    → reply it ≡ Silent
+a_failure_of_the_service_says_nothing it kept breaks = grind_qf
+
+-- one that asks to come back,
+pub to_ask_later_says_nothing : (it : Reply)
+    → it.refused ≡ false
+    → it.asks_later ≡ true
+    → reply it ≡ Silent
+to_ask_later_says_nothing it kept later = grind_qf
+
+-- and GitHub past a limit, by whichever of its three signs.
+pub a_limit_says_nothing : (it : Reply)
+    → it.refused ≡ false
+    → it.known ≡ true
+    → (it.for_now ≡ true) ⊎ ((it.forbids ≡ true) × ((it.gives_a_time ≡ true) ⊎ (it.spent ≡ true)))
+    → reply it ≡ Silent
+a_limit_says_nothing it kept known sign = grind_qf
+
+-- ---- Nothing else is either
+
+-- What is called a refusal blamed the request, or was looked at,
+pub what_is_said_is_a_refusal : (it : Reply)
+    → reply it ≡ Said
+    → (it.refused ≡ true) ⊎ ((it.blames_request ≡ true) × (it.asks_later ≡ false))
+what_is_said_is_a_refusal it is = grind_qf
+
+-- and what is asked again, of which a refusal would be asked for ever, gave a reason to.
+pub what_is_asked_again_has_its_reason : (it : Reply)
+    → reply it ≡ Silent
+    → (it.refused ≡ false)
+      × ((it.blames_request ≡ false)
+        ⊎ ((it.asks_later ≡ true)
+          ⊎ ((it.known ≡ true)
+            × ((it.for_now ≡ true) ⊎ ((it.forbids ≡ true) × ((it.gives_a_time ≡ true) ⊎ (it.spent ≡ true)))))))
+what_is_asked_again_has_its_reason it is = grind_qf

@@ -6,10 +6,10 @@ from Rattle.job_retry.crate.proofs.Turns use start_only_if
 from Rattle.job_retry.specs use
     Ended, Ends, Row, cause, does, failed_of, fault, finds, is_awaited, is_called_off, is_cause, is_for,
     is_halted, is_new, is_other, is_waiting, is_whole, job, kind_of, listed, listed_of, moment_of, named,
-    or_turn, reply, request, stopped_of, turn, why, work
+    or_turn, request, stopped_of, turn, why, work
 from Rattle.job_retry.types use
     AllFailed, Begun, Broken, Cause, Failed, Halted, Job, Leave, Listed, Loss, Lost, Machine, Moment,
-    NoCause, OfJob, Outage, Person, Queued, Reply, Said, Session, Silence, Start, Stop, Stopped, Theirs,
+    NoCause, OfJob, Outage, Person, Queued, Session, Silence, Start, Stop, Stopped, Theirs,
     Unanswered, Unlisted
 from Rattle.row_rules.specs use Among
 from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts, some_row_is_found
@@ -113,20 +113,6 @@ pub a_silent_failure_is_broken : (it : Job)
     → it.says_unreached ≡ false
     → job it ≡ Broken
 a_silent_failure_is_broken it unsuccessful failed uncancelled alone kept answered = grind_qf
-
--- ---- What GitHub answers
-
--- A refusal is said, and nothing else is: neither a failure of GitHub nor a request to come back.
-pub what_is_said_is_a_refusal : (it : Reply)
-    → reply it ≡ Said
-    → (it.blames_request ≡ true) × (it.asks_to_wait ≡ false)
-what_is_said_is_a_refusal it is = grind_qf
-
-pub a_refusal_is_said : (it : Reply)
-    → it.blames_request ≡ true
-    → it.asks_to_wait ≡ false
-    → reply it ≡ Said
-a_refusal_is_said it blames final = grind_qf
 
 -- ---- What the facts of a run say
 

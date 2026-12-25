@@ -50,6 +50,7 @@ FILES = (
     WORKFLOW,
     "scripts/ci_decisions.py",
     "scripts/ci_github.py",
+    "scripts/ci_no_answer.py",
     "scripts/ci_rattle.sh",
     "scripts/ci_silence.py",
     "scripts/ci_start.py",

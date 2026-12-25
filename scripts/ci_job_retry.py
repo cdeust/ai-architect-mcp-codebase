@@ -14,7 +14,7 @@ A job that failed for what it judged is never started again. Three others are, a
   without an end. A step that asked for what is not there, a version of an action or a file to send, failed for the
   commit.
 - What it asked did not answer: the model, when the account has reached its limit or the API is overloaded, or GitHub
-  itself. The job says it in one fixed word (scripts/ci_session_failure.py, scripts/ci_github.py, UNREACHED). In the
+  itself. The job says it in one fixed word (scripts/ci_session_failure.py, scripts/ci_no_answer.py, UNREACHED). In the
   same month 22 reviews of ai-architect-mcp-spec ended so, and 8 here at the same hours, for the model; one merge there
   and one in architect-os, for GitHub (HTTP 502). It waits.
 
@@ -95,7 +95,7 @@ LOST = (
 )
 # The titles and the words by which a job says that it got no answer: a session, a limit of the account and an overload
 # or an error of the model's API (scripts/ci_session_failure.py); a program, that GitHub was silent (SILENCE of
-# scripts/ci_github.py). Every other word needs a person.
+# scripts/ci_no_answer.py). Every other word needs a person.
 UNREACHED = (
     ("Claude session failure", "RATE_LIMIT"),
     ("Claude session failure", "PROVIDER"),

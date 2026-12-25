@@ -2873,8 +2873,3 @@ request	0	0	one_job
 request	0	1	one_job
 request	1	0	all_failed
 request	1	1	one_job
-reply	blames_request	asks_to_wait	answer
-reply	0	0	silent
-reply	0	1	silent
-reply	1	0	said
-reply	1	1	silent

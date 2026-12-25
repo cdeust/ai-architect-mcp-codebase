@@ -26,9 +26,12 @@ on:
       - "scripts/marketplace_pins_manifests.py"
       - "scripts/marketplace_pins_registry.py"
       - "scripts/ci_decisions.py"
+      - "scripts/ci_no_answer.py"
+      - "scripts/decisions/no_answer.tsv"
       - "scripts/decisions/registry_version.tsv"
       - "scripts/tests/test_check_marketplace_pins.py"
       - "scripts/tests/test_check_marketplace_pins_dispatch.py"
+      - "scripts/tests/test_check_marketplace_pins_limits.py"
       - "scripts/tests/test_check_marketplace_pins_sha_manifest.py"
       - "scripts/tests/test_check_marketplace_pins_registry.py"
       - "scripts/tests/test_check_marketplace_pins_registry_rule.py"
@@ -61,6 +64,7 @@ jobs:
           python3 -m unittest \
             scripts.tests.test_check_marketplace_pins \
             scripts.tests.test_check_marketplace_pins_dispatch \
+            scripts.tests.test_check_marketplace_pins_limits \
             scripts.tests.test_check_marketplace_pins_sha_manifest \
             scripts.tests.test_check_marketplace_pins_registry \
             scripts.tests.test_check_marketplace_pins_registry_rule
@@ -98,6 +102,8 @@ jobs:
                    marketplace_pins_manifests.py \
                    marketplace_pins_registry.py \
                    ci_decisions.py \
+                   ci_no_answer.py \
+                   decisions/no_answer.tsv \
                    decisions/registry_version.tsv; do
             there="/tmp/canonical-${f##*/}"
             python3 -I scripts/ci_start.py scripts/ci_silence.py \

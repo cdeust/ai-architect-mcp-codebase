@@ -118,7 +118,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `listed` | ended_since, by_number, wait_ended_since, some_unpassed, some_unsettled, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, and the hour that GitHub has to list them |
 | `turn` | ended_since, by_number, wait_ended_since, has_cause, unlisted, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
-| `reply` | blames_request, asks_to_wait | `said`, `silent` | `ci_github.py` | the status and the message of an answer of GitHub |
+| `no_answer` `reply` | refused, blames_request, asks_later, known, for_now, forbids, gives_a_time, spent | `said`, `silent` | `ci_no_answer.py`, `ci_github.py` | the status, the message and the headers of an answer, or what a tool wrote |
 
 What is proved of them, for any number of runs, jobs, comments, threads, files, artifacts and tests:
 
@@ -219,7 +219,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   written on the job, and so is one of a step that asked, unless it is written that no service answered. The program that
   writes the word for a command of a step (`scripts/ci_silence.py`) asks the table what a status is. A session that may
   write began as soon as its step did, whatever became of it, and its job then starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
-  blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
+  blames the request and does not ask to come back: a 403 whose words, time or quota are those of a limit is none
+  (`a_limit_says_nothing`), and a permission that is missing always is (`a_missing_permission_is_a_refusal`). What another
+  service writes beside its status changes nothing (`what_another_service_writes_excuses_nothing`). Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
   A first loss waits for nothing; another one, and a job without an answer, wait until the run is twice as old as when it
   ended. Nothing starts in a run that ended cancelled with a job that somebody cancelled. In any other, no such job is
@@ -344,7 +346,7 @@ Measured on 23 December 2026 in the container of ADR-0062, with other builds on 
 
 **The proof.** `bazel build //...` proved the thirty-one programs, each table is what its program prints, byte for
 byte, and the checker refused the five weakened sets at each of the 103 places that they name (`review_request` is of
-24 December; `registry_version` came on 25 December and is not in these numbers). The theorem of each new program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
+24 December; `registry_version` and `no_answer` came on 25 December and are not in these numbers). The theorem of each new program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
 about 4 min of the four of a runner. A weakened set of all the programs took 3 to 5 min.
 
 `scripts/ci_rattle.sh` did not run here with nothing kept: it proves Rattle's own libraries again, 29 min of the 32 that

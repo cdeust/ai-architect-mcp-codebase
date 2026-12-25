@@ -336,11 +336,12 @@ pins to that of `Cargo.lock`.
    - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
      Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word:
      `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was
-     silent (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or
+     silent (`scripts/ci_no_answer.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or
      an error of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
      too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
-     check has not ended. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
+     check has not ended. It is a limit when the words, `retry-after` or `x-ratelimit-remaining: 0` say so. Nothing waits
+     for its end on a machine, for it can be an hour away: the job starts again later, as after any silence. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
      when git writes that no service answered it, by the same words as a step, and when the server sent nothing for a
      minute, the limit that `scripts/ci_git.py` sets. The word counts on `main` alone. A job of a pull request is what
      its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left before it goes on. A
@@ -383,8 +384,9 @@ pins to that of `Cargo.lock`.
 
    *A step that asks a service with a command of its own* says the word too. `scripts/ci_silence.py` starts the command
    and leaves it its input, its output and its exit code. When the command failed, the program reads what it wrote of its
-   errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts and tells a silence from
-   a refusal, for these commands, for the steps that only ask, and for the programs of the merge.
+   errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts of the tools, and
+   `scripts/ci_no_answer.py` those of a refusal and what GitHub writes beside a status. They tell a silence from a
+   refusal for these commands, for the steps that only ask, and for the programs of the merge and of the pins.
    - What ended the command decides. A tool that asks more than once writes how each time ended, so the last status
      decides before the words, and a warning that comes before another attempt is not read.
    - Some words are a refusal whatever the tool says of the network beside them, and a person has to see them: a

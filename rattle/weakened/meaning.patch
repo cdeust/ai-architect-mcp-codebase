@@ -29,6 +29,7 @@ Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
 Refused: new_cycle/proofs/Mutual.antt
 Refused: new_cycle/proofs/OneWay.antt
+Refused: no_answer/proofs/Properties.antt
 Refused: paging/proofs/Properties.antt
 Refused: prd_claim/proofs/Properties.antt
 Refused: prd_reference/proofs/Properties.antt
@@ -509,6 +510,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -        && it.has_edge_out && it.same_component_out && it.nearer_out
 +        && it.has_edge_out && it.same_component_out
      {
+--- a/no_answer/specs/Lib.antt
++++ b/no_answer/specs/Lib.antt
+@@ -12,3 +12,3 @@
+ abbrev pub of_a_limit : Reply → Bool
+-of_a_limit it = cond it.for_now true (cond it.forbids (cond it.gives_a_time true it.spent) false)
++of_a_limit it = cond it.for_now true (cond it.gives_a_time true it.spent)
+ 
+--- a/no_answer/src/main.rt
++++ b/no_answer/src/main.rt
+@@ -52,3 +52,3 @@
+     }
+-    let of_a_limit = it.for_now || it.forbids && (it.gives_a_time || it.spent);
++    let of_a_limit = it.for_now || it.gives_a_time || it.spent;
+     if it.blames_request && !it.asks_later && !(it.known && of_a_limit) {
 --- a/paging/specs/Lib.antt
 +++ b/paging/specs/Lib.antt
 @@ -18,3 +18,3 @@ entry it = cond it.is_first Placed (cond it.fits Placed Later)

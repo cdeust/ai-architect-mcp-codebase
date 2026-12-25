@@ -3,12 +3,11 @@
 use decision_table::Decision;
 
 use super::names::{
-    cause_name, entry_name, fault_name, kind_name, request_name, stage_name, turn_name, word_name,
-    work_name,
+    cause_name, entry_name, fault_name, kind_name, request_name, stage_name, turn_name, work_name,
 };
 use super::{
-    Entry, Failed, Given, Job, Listed, Moment, Reply, Session, Stop, Stopped, cause, entry, fault, given,
-    job, listed, reply, request, turn, work,
+    Entry, Failed, Given, Job, Listed, Moment, Session, Stop, Stopped, cause, entry, fault, given, job,
+    listed, request, turn, work,
 };
 
 pub struct FaultTable;
@@ -330,38 +329,6 @@ impl Decision for RequestTable {
         request_name(request(Failed {
             several: cells[0],
             some_other: cells[1],
-        }))
-    }
-}
-
-pub struct ReplyTable;
-
-impl Decision for ReplyTable {
-    ghost name = { specs.reply_section.name };
-    ghost title = { specs.reply_section.title };
-    ghost columns = { 2 };
-    ghost answer = { specs.reply_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "reply\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "blames_request\tasks_to_wait\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        2
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        word_name(reply(Reply {
-            blames_request: cells[0],
-            asks_to_wait: cells[1],
         }))
     }
 }

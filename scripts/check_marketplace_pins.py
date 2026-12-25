@@ -18,6 +18,7 @@ _scripts_dir = str(Path(__file__).resolve().parent)
 if _scripts_dir not in sys.path:
     sys.path.insert(0, _scripts_dir)
 
+from ci_no_answer import SILENCE  # noqa: E402
 from marketplace_pins_github import (  # noqa: E402
     PENDING_PINS,
     check_github_pin,
@@ -54,10 +55,6 @@ __all__ = [
     "parse_semver",
     "tags_between",
 ]
-
-# The word for which job-retry.yml of ai-architect-mcp-codebase starts a job again.
-# source: scripts/ci_github.py of that repository, SILENCE
-SILENCE = "::notice title=No answer::GITHUB"
 
 MARKETPLACE = Path(__file__).resolve().parent.parent / ".claude-plugin/marketplace.json"
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -40,8 +41,16 @@ def tags(*names: str) -> list[dict]:
     return [{"ref": f"refs/tags/{name}"} for name in names]
 
 
-def refusal(code: int) -> urllib.error.HTTPError:
-    return urllib.error.HTTPError("https://example.invalid", code, "said", {}, None)
+def refusal(
+    code: int, message: str = "", url: str = "", **headers: str
+) -> urllib.error.HTTPError:
+    """An answer with this status, the message of its body, and its headers, of which
+    `_` stands for `-`. `url` is who gave it when that is not who was asked."""
+    given = Message()
+    for name, value in headers.items():
+        given[name.replace("_", "-")] = value
+    body = io.BytesIO(json.dumps({"message": message}).encode())
+    return urllib.error.HTTPError(url, code, "said", given, body)
 
 
 class Services:
@@ -59,6 +68,9 @@ class Services:
         answer = self.answers[kind]
         if type(answer) is Turns:
             answer = answer.pop(0)
+        if isinstance(answer, urllib.error.HTTPError):
+            # Who was asked is who answers, but for a test that says another address.
+            answer.url = answer.url or request.full_url
         if isinstance(answer, Exception):
             raise answer
         body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()

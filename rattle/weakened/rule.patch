@@ -21,6 +21,7 @@ Refused: language_server/src/main.rt
 Refused: main_evidence/src/main.rt
 Refused: merge_gate/src/main.rt
 Refused: new_cycle/src/main.rt
+Refused: no_answer/src/main.rt
 Refused: paging/src/main.rt
 Refused: prd_claim/src/main.rt
 Refused: prd_reference/src/main.rt
@@ -241,6 +242,13 @@ Refused: verify_verdict/src/main.rt
 -    if it.goes_down { Direction::Down } else { Direction::Wrong }
 +    if it.goes_down { Direction::Down } else { Direction::Down }
  }
+--- a/no_answer/src/main.rt
++++ b/no_answer/src/main.rt
+@@ -53,3 +53,3 @@
+     let of_a_limit = it.for_now || it.forbids && (it.gives_a_time || it.spent);
+-    if it.blames_request && !it.asks_later && !(it.known && of_a_limit) {
++    if it.blames_request && !it.asks_later && !of_a_limit {
+         Word::Said
 --- a/paging/src/main.rt
 +++ b/paging/src/main.rt
 @@ -71,3 +71,3 @@ pub fn end(it: Rest) -> End

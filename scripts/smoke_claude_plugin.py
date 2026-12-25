@@ -11,7 +11,7 @@ release-asset error and install nothing (`check_unreleased`); the catalog is
 the `e2e` job's on that commit.
 
 When github.com gives no answer the run says it on its job, which then starts
-again (scripts/ci_github.py, ADR-0061 point 8).
+again (scripts/ci_no_answer.py, ADR-0061 point 8).
 """
 
 from __future__ import annotations

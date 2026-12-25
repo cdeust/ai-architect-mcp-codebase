@@ -1,16 +1,6 @@
 //! What the table calls each answer.
 
-use super::{Cause, Fault, Kind, Request, Turn, Word, Work};
-
-#[total]
-pub fn word_name(it: Word) -> &'static str
-    ensures { result.now ≡ specs.word_name it }
-{
-    match it {
-        Word::Said => "said",
-        Word::Silent => "silent",
-    }
-}
+use super::{Cause, Fault, Kind, Request, Turn, Work};
 
 #[total]
 pub fn work_name(it: Work) -> &'static str

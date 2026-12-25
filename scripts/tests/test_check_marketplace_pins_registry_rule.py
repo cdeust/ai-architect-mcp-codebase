@@ -36,8 +36,10 @@ SILENCES = (
     http.client.IncompleteRead(b"{"),
     URLError(ssl.SSLEOFError("cut")),
 )
-# What `urlopen` raises for a certificate that is over, or of another host.
+# What `urlopen` raises for a certificate that is over, or of another host, and for a
+# server that refuses the one who asks.
 UNTRUSTED = URLError(ssl.SSLCertVerificationError("certificate verify failed"))
+TURNED_AWAY = URLError(ssl.SSLError("sslv3 alert handshake failure"))
 
 
 class RegistryRule(unittest.TestCase):
@@ -228,12 +230,14 @@ class TestWhatCannotBeRead(RegistryRule):
 
     def test_a_certificate_that_does_not_hold_is_no_silence(self):
         """A person has to see it, and no later run cures it."""
-        for name, answers in (
-            ("REGISTRY_NOT_UNDERSTOOD", {"registry": UNTRUSTED}),
-            ("REGISTRY_TAG_UNREAD", {"registry": served("4.17.1"), "tag": UNTRUSTED}),
-        ):
-            with self.subTest(name):
-                self.assertIn("a certificate", self.fails(Services(**answers), name))
+        for failure in (UNTRUSTED, TURNED_AWAY):
+            for name, answers in (
+                ("REGISTRY_NOT_UNDERSTOOD", {"registry": failure}),
+                ("REGISTRY_TAG_UNREAD", {"registry": served("4.17.1"), "tag": failure}),
+            ):
+                with self.subTest(name, failure=failure):
+                    said = self.fails(Services(**answers), name)
+                    self.assertIn("a certificate", said)
 
     def test_a_repository_that_is_not_of_github_has_no_tag_to_read(self):
         elsewhere = {"url": "https://example.invalid/a/b", "source": "other"}
