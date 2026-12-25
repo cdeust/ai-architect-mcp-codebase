@@ -447,6 +447,9 @@ def main(argv: list[str] | None = None) -> int:
             f"produces. A number a reader takes as a fact has to be one."
         )
         return 1
+    if args.coverage_json:
+        # The badge is a whole percentage: only this line tells how near the next one is.
+        print(f"The run covers {measured_coverage(args.coverage_json):.2f}% of lines.")
     print("README numeric claims agree with their machine sources.")
     return 0
 

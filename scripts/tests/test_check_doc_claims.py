@@ -10,6 +10,8 @@ which claim drifted sends a maintainer back to the diff to guess.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import sys
 import unittest
@@ -133,6 +135,13 @@ class MainExitCodes(unittest.TestCase):
 
     def test_exit_0_when_consistent(self):
         self.assertEqual(self._run("81", 81.56), 0)
+
+    def test_a_run_that_passes_says_what_it_measured(self):
+        # The badge is whole, so only the log tells that a measure is about to leave its percent.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self._run("81", 81.02), 0)
+        self.assertIn("81.02% of lines", out.getvalue())
 
     def test_exit_1_on_drift(self):
         self.assertEqual(self._run("95", 81.56), 1)
