@@ -186,6 +186,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
        changes it, and then the owner merges it (ADR-0062, point 22). When no run names this pull request, the merge is
        held and the notice says why (`hold_says_none`). Any other run is named from the queue on: a run without a name
        does not get one later.
+     - Its checks stay with the commit, as those of any run. When it failed and its file has a job `merge`, that check is
+       red, and GitHub refuses the merge until a push gives the branch another commit. The resolver ends red then, as
+       after each merge that GitHub refuses for good: no run that ends later changes it, so a person has to see it.
      - Until 25 December 2026 it was not waited for, since nothing told when that wait ends: no failure woke the
        resolver. So an older success could merge while a later merge of the same pull request was still being tested.
    - The end of any Pipeline of a pull request wakes the resolver, for a wait like that one ends whatever became of the

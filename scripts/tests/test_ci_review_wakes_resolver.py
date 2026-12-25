@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import ci_earlier_attempts  # noqa: E402
 import ci_pipeline_run  # noqa: E402
 import ci_resolver  # noqa: E402
-from ci_github import PostMergeError, Refused, Unanswered  # noqa: E402
+from ci_github import PostMergeError, Refused, Unanswered, is_silent  # noqa: E402
 from ci_steps import Held  # noqa: E402
 
 WORKFLOWS = ROOT / ".github/workflows"
@@ -328,6 +328,26 @@ class ReviewWakesResolverTests(unittest.TestCase):
                 api = Github([pipeline(5), newer])
                 self.assertEqual((self.resolved(newer, api), api.merges), ("7", [(7, 5)]))
                 self.held(newer, Github([newer]), SAYS_NONE)
+
+    def test_a_red_check_that_it_leaves_holds_the_merge_until_a_push(self):
+        """It had a job `merge`, from an older file, and GitHub keeps the check of that job with the commit. No run that
+        ends later takes it away, so the run of the resolver is red, as for every merge that GitHub refuses."""
+        says = 'Required status check "merge" is failing.'
+        self.assertFalse(is_silent(405, says))
+        newer = pipeline(9, referenced_workflows=[], conclusion="failure")
+        api = Github([pipeline(5), newer], [pull(draft=False)])
+        request = api.request
+
+        def answers(method, path, body=None):
+            if method == "PUT":
+                raise Refused(f"GitHub PUT {path}: HTTP 405", 405)
+            return request(method, path, body)
+
+        api.request = answers
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            error = self.resolved(newer, api, merging=ci_resolver._merge)
+        self.assertEqual((error, self.waits), (f"GitHub PUT /repos/{REPO}/pulls/7/merge: HTTP 405", False))
+        self.assertEqual(out.getvalue(), ASKED.format(7) + REFUSED.format(7))
 
     def test_one_that_ended_meanwhile_is_waited_for_no_longer(self):
         """GitHub can list a run as it was before its end, also to the run that this end woke."""
@@ -692,6 +712,9 @@ class ReviewWakesResolverTests(unittest.TestCase):
             "without what it asks for": {read: KeyError("head")},
             "not mergeable": {("PUT", 8): Refused("HTTP 405", 405)},
             "not mergeable for now": {("PUT", 8): Unanswered("HTTP 405", 405)},
+            # A 500 that refuses the request made no merge either, unlike each other one.
+            "of a method that is not known": {("PUT", 8): Refused("HTTP 501", 501)},
+            "of a version that is not known": {("PUT", 8): Refused("HTTP 505", 505)},
             "at another head since": {("PUT", 8): Held("PR head advanced after testing")},
         }.items():
             with self.subTest(name), contextlib.redirect_stdout(io.StringIO()) as out:
