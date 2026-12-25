@@ -108,7 +108,7 @@ def merges_unread(gh: Callable[[list[str]], str], this: Asked, pull: Record) -> 
     """Whether the resolver merges this pull request on its tests alone, by the rule it reads itself. Nothing is asked
     of GitHub for a person's."""
     user = {"login": pull["author"], "type": pull["kind"]}
-    pr = {"number": pull["number"], "user": user}
+    pr = {"number": pull["number"], "user": user, "head": {"sha": this.head}}
     return _is_low_risk(pr, this.repo, Client(gh), lambda: gives_main(this.repo, this.head))
 
 

@@ -119,7 +119,7 @@ Refused: verify_verdict/src/main.rt
          return Life::Alive;
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -112,3 +112,2 @@ pub fn change(it: Change) -> Risk
+@@ -113,3 +113,2 @@ pub fn change(it: Change) -> Risk
          && it.some_file
 -        && !it.some_file_not_low
      {

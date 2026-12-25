@@ -174,7 +174,7 @@ def _is_low_risk(pr, repository, api, changed):
     the merge changes in main (ci_merge_result.py).
 
     The tier comes from the change, not from a label or a title (ADR-1126): the
-    PR is Dependabot's single commit (committed and signed by GitHub), every
+    head is Dependabot's single commit (committed and signed by GitHub), every
     update it declares is minor or patch, and every file it touches is named
     in ci.json's `low_risk_files` and lies outside `.github/`. Such a PR merges
     on green required checks without a review.
@@ -190,8 +190,9 @@ def _is_low_risk(pr, repository, api, changed):
         "change",
         by_dependabot=is_dependabot(pr),
         # Dependabot opens and rebases a PR as one commit; a second one is
-        # someone else's work on its branch.
-        one_commit=lambda: len(commits()) == 1,
+        # someone else's work on its branch. GitHub gives those of the branch as
+        # it has it then: what it says of another commit is not said of the head.
+        one_commit=lambda: [commit.get("sha") for commit in commits()] == [pr["head"]["sha"]],
         commit_counts=lambda: updates() is not None,
         some_update_not_low=lambda: not all(map(_update_is_low, updates())),
         some_file=lambda: bool(files()),

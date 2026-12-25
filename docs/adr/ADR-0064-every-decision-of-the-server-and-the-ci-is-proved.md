@@ -167,9 +167,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when
   each difference there, whatever their number, is the same action pinned to the commit that GitHub gives for a later
   version. The owner is never asked for less than one that is not.
-- **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
-  or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review leaves out exactly these,
-  unless a person asks for it.
+- **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed, and that commit is the head
+  that is judged; each of its updates is minor or a patch, and each of its files is one that `ci.json` names, outside
+  `.github/`. The review leaves out exactly these, unless a person asks for it.
 - **The systems.** Nothing is tested on Linux alone unless git gave every path, each path is documentation, and Windows
   can hold each part of its name. One path of code is enough for the three systems.
 - **What is proved.** What is counted is a file in a place that the script names. The files of a commit are proved exactly

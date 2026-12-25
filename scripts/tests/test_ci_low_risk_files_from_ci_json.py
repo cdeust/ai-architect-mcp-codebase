@@ -17,7 +17,7 @@ import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_steps import Held  # noqa: E402
 WORKFLOWS = ROOT / ".github/workflows"
-REPO = "owner/any-repository"
+REPO, HEAD = "owner/any-repository", "a" * 40
 # source: .github/dependabot.yml of the fleet's repositories (uv, npm, cargo): the
 # names Cortex's resolver held before ADR-1131 must no longer be in its source.
 ECOSYSTEM_FILES = ("uv.lock", "pyproject.toml", "package.json", "Cargo.lock")
@@ -27,6 +27,7 @@ def commit():
     update = "- dependency-name: x\n  update-type: version-update:semver-patch\n"
     message = "deps: bump x\n\n" + update
     return {
+        "sha": HEAD,
         "author": {"login": "dependabot[bot]"},
         "committer": {"login": "web-flow"},
         "commit": {"message": message, "verification": {"verified": True}},
@@ -52,7 +53,7 @@ class FakeApi:
 class ResolverReadsCiJsonTests(unittest.TestCase):
     def setUp(self):
         self.ns = vars(ci_merge_policy)
-        self.pr = {"number": 7, "user": {"login": "dependabot[bot]", "type": "Bot"}}
+        self.pr = {"number": 7, "user": {"login": "dependabot[bot]", "type": "Bot"}, "head": {"sha": HEAD}}
 
     def low(self, listed, files):
         api = FakeApi({"low_risk_files": listed})
