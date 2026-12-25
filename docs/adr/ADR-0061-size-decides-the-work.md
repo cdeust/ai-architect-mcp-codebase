@@ -393,7 +393,7 @@ pins to that of `Cargo.lock`.
    drops it: it writes on its own job, in an annotation, from when the next sweep has to look at what ended, which is no
    later than the end of any run that waits (`no_held_run_is_passed`), so each sweep reads the run again until it starts
    or nobody waits for it (`a_held_run_is_dealt_with_again`). The schedule of each hour is enough for that, whatever
-   becomes of the other run.
+   becomes of the other run. The merge of a pull request waits for such a run by the same rule (ADR-0065, point 17).
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).

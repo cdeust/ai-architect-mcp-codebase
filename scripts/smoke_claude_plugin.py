@@ -129,7 +129,7 @@ def latest_release() -> tuple[int, int, int]:
         raise unread(
             f"release state unreadable ({LATEST_RELEASE}): HTTP {status}, "
             f"Location {location!r}",
-            silence=status >= BLAMES.start and is_silent(status, ""),
+            silence=status >= min(BLAMES) and is_silent(status, ""),
         )
     return tuple(map(int, match.groups()))
 

@@ -575,7 +575,8 @@ class UnreadableTests(Resolved):
     def test_a_git_that_writes_a_byte_that_is_no_text_is_read_all_the_same(self):
         with tempfile.TemporaryDirectory() as folder:
             asked = Git(folder, REPO, "the token of the resolver")
-            for said, kind in ((b"\xff: Could not resolve host: x", GitUnanswered), (b"\xff: not a tree", GitFailed)):
+            unanswered = b"\xff: Could not resolve host: github.com"
+            for said, kind in ((unanswered, GitUnanswered), (b"\xff: not a tree", GitFailed)):
                 done = mock.Mock(returncode=128, stderr=said)
                 with self.subTest(said), mock.patch("ci_git.subprocess.run", return_value=done):
                     with self.assertRaises(PostMergeError) as caught:
