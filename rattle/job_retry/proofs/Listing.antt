@@ -75,20 +75,22 @@ no_job_is_the_list_of_none ends it none = grind_qf
 
 held_if : (jobs : Listed) (later : Turn)
     → is_whole jobs ≡ false
+    → jobs.started_since ≡ false
     → jobs.awaited ≡ true
     → jobs.time_is_over ≡ false
     → or_turn (listed jobs) later ≡ Hold
-held_if jobs later unknown awaited early = grind_qf
+held_if jobs later unknown stays awaited early = grind_qf
 
 -- A run that somebody waits for is held, for as long as GitHub has to list them.
 pub what_is_to_come_is_held : (ends : Ends) (it : Ended)
     → is_whole (listed_of ends it) ≡ false
+    → it.started_since ≡ false
     → is_awaited it.run ≡ true
     → it.now < due_at it + ends.listing
     → does ends it ≡ Hold
-what_is_to_come_is_held ends it unknown awaited early =
+what_is_to_come_is_held ends it unknown stays awaited early =
     let in_time : (listed_of ends it).time_is_over ≡ false = grind_qf in
-    held_if (listed_of ends it) (turn (moment_of ends it)) unknown awaited in_time
+    held_if (listed_of ends it) (turn (moment_of ends it)) unknown stays awaited in_time
 
 left_if : (jobs : Listed) (later : Turn)
     → is_whole jobs ≡ false
@@ -104,14 +106,30 @@ pub what_nobody_waits_for_is_left : (ends : Ends) (it : Ended)
 what_nobody_waits_for_is_left ends it unknown unawaited =
     left_if (listed_of ends it) (turn (moment_of ends it)) unknown unawaited
 
+again_if : (jobs : Listed) (later : Turn)
+    → is_whole jobs ≡ false
+    → jobs.started_since ≡ true
+    → or_turn (listed jobs) later ≡ Leave
+again_if jobs later unknown again = grind_qf
+
+-- Nor is one that was started again since, whatever GitHub still lists of the attempt before and however late: nobody is
+-- told of it, and nothing is started. The end of the later attempt is another one.
+pub what_was_started_again_is_left : (ends : Ends) (it : Ended)
+    → is_whole (listed_of ends it) ≡ false
+    → it.started_since ≡ true
+    → does ends it ≡ Leave
+what_was_started_again_is_left ends it unknown again =
+    again_if (listed_of ends it) (turn (moment_of ends it)) unknown again
+
 -- ---- After that
 
 late_if : (jobs : Listed) (later : Turn)
     → is_whole jobs ≡ false
+    → jobs.started_since ≡ false
     → jobs.awaited ≡ true
     → jobs.time_is_over ≡ true
     → or_turn (listed jobs) later ≡ later
-late_if jobs later unknown awaited over = grind_qf
+late_if jobs later unknown stays awaited over = grind_qf
 
 unlisted_if : (it : Stopped)
     → cond it.ended_cancelled it.some_halted false ≡ false
@@ -128,26 +146,28 @@ person_if it awaited unlisted = grind_qf
 
 told_if : (ends : Ends) (it : Ended)
     → is_whole (listed_of ends it) ≡ false
+    → it.started_since ≡ false
     → is_awaited it.run ≡ true
     → is_called_off it ≡ false
     → is_cause (why it) ≡ false
     → (listed_of ends it).time_is_over ≡ true
     → does ends it ≡ Person
-told_if ends it unknown awaited stands causeless over =
-    late_if (listed_of ends it) (turn (moment_of ends it)) unknown awaited over
+told_if ends it unknown stays awaited stands causeless over =
+    late_if (listed_of ends it) (turn (moment_of ends it)) unknown stays awaited over
       ∙ person_if (moment_of ends it) awaited (unlisted_if (stopped_of it) stands unknown causeless)
 
 -- The jobs that are listed as they ended are judged. When none of them has a cause a person is told, so no run is let go
 -- in silence.
 pub what_never_comes_is_told : (ends : Ends) (it : Ended)
     → is_whole (listed_of ends it) ≡ false
+    → it.started_since ≡ false
     → is_awaited it.run ≡ true
     → is_called_off it ≡ false
     → is_cause (why it) ≡ false
     → due_at it + ends.listing ≤ it.now
     → does ends it ≡ Person
-what_never_comes_is_told ends it unknown awaited stands causeless late =
-    told_if ends it unknown awaited stands causeless grind_qf
+what_never_comes_is_told ends it unknown stays awaited stands causeless late =
+    told_if ends it unknown stays awaited stands causeless grind_qf
 
 whole_if : (it : Stopped)
     → cond it.some_unpassed (cond it.some_unsettled false true) false ≡ true
@@ -202,12 +222,13 @@ what_never_comes_is_let_go ends it unknown late is =
 
 not_left_if : (jobs : Listed) (it : Moment)
     → is_whole jobs ≡ false
+    → jobs.started_since ≡ false
     → jobs.awaited ≡ true
     → it.awaited ≡ true
     → cond it.has_cause true it.unlisted ≡ true
     → or_turn (listed jobs) (turn it) ≡ Leave
     → ⊥
-not_left_if jobs it unknown awaited for_both has is = grind_qf
+not_left_if jobs it unknown stays awaited for_both has is = grind_qf
 
 something_if : (it : Stopped)
     → cond it.ended_cancelled it.some_halted false ≡ false
@@ -219,10 +240,11 @@ something_if it stands unknown = grind_qf
 -- it is left.
 pub what_is_to_come_is_looked_at_again : (ends : Ends) (it : Ended)
     → is_whole (listed_of ends it) ≡ false
+    → it.started_since ≡ false
     → is_awaited it.run ≡ true
     → is_called_off it ≡ false
     → does ends it ≡ Leave
     → ⊥
-what_is_to_come_is_looked_at_again ends it unknown awaited stands is =
-    not_left_if (listed_of ends it) (moment_of ends it) unknown awaited awaited
+what_is_to_come_is_looked_at_again ends it unknown stays awaited stands is =
+    not_left_if (listed_of ends it) (moment_of ends it) unknown stays awaited awaited
       (something_if (stopped_of it) stands unknown) is

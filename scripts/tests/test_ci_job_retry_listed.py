@@ -75,12 +75,28 @@ class WhatIsNoListOfTheAttempt(unittest.TestCase):
                 github.sweep("01:10:00")
                 self.assertEqual(github.started, ["jobs/420/rerun"])
 
-    def test_an_attempt_that_began_since_the_list_was_made_is_left_to_its_own_end(self):
-        """The list still says that the first attempt ended, and the second one is under way."""
-        github = Sweeps(run_of(), jobs=[waiting(run_attempt=2)], pulls=[])
-        self.assertEqual(github.sweep("01:00:09"), [TO_COME.format(1), HELD])
-        github.change(41, run_attempt=2, conclusion=None)
-        self.assertEqual((github.sweep("01:10:00"), github.started), ([NONE], []))
+    def test_an_attempt_that_began_since_is_left_to_its_own_end(self):
+        """A person started the run again, or a sweep that lost its machine before its line did. For some seconds GitHub
+        still says that the first attempt ended, and lists a job of the second. However late it is, nobody is told that
+        it did not list those of the first, and nothing is started."""
+        alone, beside = [waiting(run_attempt=2)], [job_of(), waiting(id=411, run_attempt=2)]
+        for name, given, first, now in (
+            ("in its hour", alone, job_of(), "01:00:09"),
+            ("after its hour", alone, job_of(), "09:00:00"),
+            ("after its wait", alone, silent(), "09:00:00"),
+            ("beside one of the first", beside, silent(), "09:00:00"),
+        ):
+            with self.subTest(name):
+                github = Sweeps(run_of(), jobs=[first], pulls=[])
+                if first == silent():
+                    self.assertEqual(github.sweep("01:00:09")[-1], HELD + UNTIL.format("02:00:00"))
+                github.jobs = given
+                self.assertEqual((github.sweep(now), github.started), ([NONE], []))
+                github.change(41, run_attempt=2, conclusion=None)
+                self.assertEqual((github.sweep("09:10:00"), github.started), ([NONE], []))
+                github.change(41, conclusion="failure", updated_at="2026-12-20T09:20:00Z")
+                github.jobs = [job_of()]
+                self.assertEqual(github.sweep("09:20:09"), [STARTED.replace("2", "3"), NONE])
 
     def test_the_run_that_woke_the_sweep_is_held_as_any_other(self):
         """Another sweep succeeded since it ended, on a list that lacked it."""

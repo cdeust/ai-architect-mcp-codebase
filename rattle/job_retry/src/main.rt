@@ -305,13 +305,16 @@ pub struct Listed {
     some_unpassed: bool,
     /// Some job is `Unsettled`.
     some_unsettled: bool,
+    /// Some job is of a later attempt than the one that ended: somebody started the run again since.
+    started_since: bool,
     /// Its interest is not `Unwanted`.
     awaited: bool,
     /// The time that GitHub has to list them so is over: some never are, and the others are judged then.
     time_is_over: bool,
 }
 
-/// What is done for the run before its jobs are judged. Nothing here says that they are to be: `turn` decides.
+/// What is done for the run before its jobs are judged. Nothing here says that they are to be: `turn` decides. One that
+/// was started again is dealt with at the end of that attempt.
 #[total]
 pub fn listed(it: Listed) -> Option<Turn>
     ensures { result ≡ specs.listed it }
@@ -319,7 +322,7 @@ pub fn listed(it: Listed) -> Option<Turn>
     if it.some_unpassed && !it.some_unsettled {
         return None;
     }
-    if !it.awaited {
+    if it.started_since || !it.awaited {
         return Some(Turn::Leave);
     }
     if it.time_is_over { None } else { Some(Turn::Hold) }

@@ -339,7 +339,7 @@ Refused: verify_verdict/proofs/Properties.antt
 +      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
-@@ -220,3 +217,3 @@
+@@ -222,3 +219,3 @@
  again_at it =
 -    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
 +    cond (is_waiting (why it)) (wait_end it) it.now
@@ -365,9 +365,9 @@ Refused: verify_verdict/proofs/Properties.antt
 -    cond it.some_unpassed (cond it.some_unsettled false true) false
 +    cond it.some_unpassed true false
  
-@@ -20,3 +20,3 @@
+@@ -21,3 +21,3 @@
    unknown : Option Turn
--  unknown = cond it.awaited (cond it.time_is_over none (some Hold)) (some Leave)
+-  unknown = cond (cond it.started_since false it.awaited) (cond it.time_is_over none (some Hold)) (some Leave)
 +  unknown = some (cond it.awaited (cond it.time_is_over Leave Hold) Leave)
  
 --- a/job_retry/src/awaited.rt
@@ -416,12 +416,15 @@ Refused: verify_verdict/proofs/Properties.antt
 -    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -318,3 +315,3 @@
+@@ -321,9 +318,9 @@
  {
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -324,3 +321,3 @@
+     }
+-    if it.started_since || !it.awaited {
++    if !it.awaited {
+         return Some(Turn::Leave);
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Leave } else { Turn::Hold })

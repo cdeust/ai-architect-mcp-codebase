@@ -1746,23 +1746,39 @@ entry	1	1	1	1	0	0	unsettled
 entry	1	1	1	1	0	1	unsettled
 entry	1	1	1	1	1	0	unsettled
 entry	1	1	1	1	1	1	unsettled
-listed	some_unpassed	some_unsettled	awaited	time_is_over	answer
-listed	0	0	0	0	leave
-listed	0	0	0	1	leave
-listed	0	0	1	0	hold
-listed	0	0	1	1	judge
-listed	0	1	0	0	leave
-listed	0	1	0	1	leave
-listed	0	1	1	0	hold
-listed	0	1	1	1	judge
-listed	1	0	0	0	judge
-listed	1	0	0	1	judge
-listed	1	0	1	0	judge
-listed	1	0	1	1	judge
-listed	1	1	0	0	leave
-listed	1	1	0	1	leave
-listed	1	1	1	0	hold
-listed	1	1	1	1	judge
+listed	some_unpassed	some_unsettled	started_since	awaited	time_is_over	answer
+listed	0	0	0	0	0	leave
+listed	0	0	0	0	1	leave
+listed	0	0	0	1	0	hold
+listed	0	0	0	1	1	judge
+listed	0	0	1	0	0	leave
+listed	0	0	1	0	1	leave
+listed	0	0	1	1	0	leave
+listed	0	0	1	1	1	leave
+listed	0	1	0	0	0	leave
+listed	0	1	0	0	1	leave
+listed	0	1	0	1	0	hold
+listed	0	1	0	1	1	judge
+listed	0	1	1	0	0	leave
+listed	0	1	1	0	1	leave
+listed	0	1	1	1	0	leave
+listed	0	1	1	1	1	leave
+listed	1	0	0	0	0	judge
+listed	1	0	0	0	1	judge
+listed	1	0	0	1	0	judge
+listed	1	0	0	1	1	judge
+listed	1	0	1	0	0	judge
+listed	1	0	1	0	1	judge
+listed	1	0	1	1	0	judge
+listed	1	0	1	1	1	judge
+listed	1	1	0	0	0	leave
+listed	1	1	0	0	1	leave
+listed	1	1	0	1	0	hold
+listed	1	1	0	1	1	judge
+listed	1	1	1	0	0	leave
+listed	1	1	1	0	1	leave
+listed	1	1	1	1	0	leave
+listed	1	1	1	1	1	leave
 turn	has_cause	unlisted	waits	awaited	wait_over	closed	held	answer
 turn	0	0	0	0	0	0	0	leave
 turn	0	0	0	0	0	0	1	leave

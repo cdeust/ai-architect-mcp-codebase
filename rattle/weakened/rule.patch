@@ -208,12 +208,15 @@ Refused: verify_verdict/src/main.rt
 -    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -318,3 +315,3 @@
+@@ -321,9 +318,9 @@
  {
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -324,3 +321,3 @@
+     }
+-    if it.started_since || !it.awaited {
++    if !it.awaited {
+         return Some(Turn::Leave);
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })

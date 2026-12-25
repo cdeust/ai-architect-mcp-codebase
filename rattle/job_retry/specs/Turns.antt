@@ -14,11 +14,12 @@ abbrev pub is_whole : Listed → Bool
 is_whole it =
     cond it.some_unpassed (cond it.some_unsettled false true) false
 
--- What is done for the run before its jobs are judged: nothing here when they are to be.
+-- What is done for the run before its jobs are judged: nothing here when they are to be. One that was started again since
+-- is left to the end of that attempt.
 abbrev pub listed : Listed → Option Turn
 listed it = cond (is_whole it) none unknown where
   unknown : Option Turn
-  unknown = cond it.awaited (cond it.time_is_over none (some Hold)) (some Leave)
+  unknown = cond (cond it.started_since false it.awaited) (cond it.time_is_over none (some Hold)) (some Leave)
 
 abbrev pub turn : Moment → Turn
 turn it =
@@ -53,14 +54,16 @@ stage_name none = judge
 stage_name (some it) = turn_name it
 
 abbrev pub listed_cells : Listed → List Bool
-listed_cells it = [ it.some_unpassed, it.some_unsettled, it.awaited, it.time_is_over ]
+listed_cells it =
+    [ it.some_unpassed, it.some_unsettled, it.started_since, it.awaited, it.time_is_over ]
 
 abbrev pub listed_from : (cells : List Bool) → Listed
 listed_from cells = record {
   some_unpassed = get_or cells 0 false;
   some_unsettled = get_or cells 1 false;
-  awaited = get_or cells 2 false;
-  time_is_over = get_or cells 3 false;
+  started_since = get_or cells 2 false;
+  awaited = get_or cells 3 false;
+  time_is_over = get_or cells 4 false;
 }
 
 abbrev pub listed_answer : (cells : List Bool) → List ℕ
@@ -69,8 +72,8 @@ listed_answer cells = stage_name (listed (listed_from cells))
 abbrev pub listed_section : Section
 listed_section = record {
   name = ascii "listed\t";
-  title = ascii "some_unpassed\tsome_unsettled\tawaited\ttime_is_over\tanswer";
-  columns = 4;
+  title = ascii "some_unpassed\tsome_unsettled\tstarted_since\tawaited\ttime_is_over\tanswer";
+  columns = 5;
   answer = listed_answer;
 }
 

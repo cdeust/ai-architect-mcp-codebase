@@ -118,7 +118,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `run` | has_subject, of_this_repository, replaced, subject_open, may_be_replaced | `awaited`, `held`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
 | `given` | is_gone, before_its_end, too_old | `judge`, `hold`, `person`, `leave` | `ci_job_retry.py` | the run by its number, and the attempt that ended |
 | `entry` | of_another, without_end, passed, without_original, was_queued, without_word | `judge`, `unsettled` | `ci_job_retry.py` | the attempt, the end, the conclusion, the machine and the annotations of a job that GitHub lists |
-| `listed` | some_unpassed, some_unsettled, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, and the hour that GitHub has to list them |
+| `listed` | some_unpassed, some_unsettled, started_since, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, the attempt of each, and the hour that GitHub has to list them |
 | `turn` | has_cause, unlisted, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
 | `earlier` | was_skipped, still_waits, too_old, has_told, too_many, never_tells | `read`, `before`, `all` | `ci_past_sweeps.py` | the sweep before, by the lists and by its attempt, and the annotations of its job |
@@ -227,7 +227,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   without an end (`what_never_comes_is_let_go`). After it, every failed job is asked for at once only when each is listed
   as it ended (`all_failed_were_listed_as_they_ended`), and a person is told when none of those that are listed so has a
   cause (`what_never_comes_is_told`). Nobody is told of one that nobody waits for
-  (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled (`what_is_called_off_is_told_to_nobody`). GitHub
+  (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled (`what_is_called_off_is_told_to_nobody`), nor of
+  one with a job of a later attempt, which is left to the end of that one (`what_was_started_again_is_left`). GitHub
   still runs again whatever starts, at the moment at which it starts (`what_starts_is_not_refused`), and a person is told
   of what is too old (`what_is_too_old_is_told`). A failure
   whose first step judged the change is always that of the change, whatever is
@@ -240,7 +241,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
   A first loss waits for nothing; another one, and a job without an answer, wait until the run is twice as old as when it
   ended. Nothing starts in a run that ended cancelled with a job that somebody cancelled. In any other, no such job is
-  forgotten: if nothing is asked for a run that somebody waits for, there is none. A job without a machine starts as soon
+  forgotten: if nothing is asked for a run that somebody waits for and nobody started again, there is none. A job without a machine starts as soon
   as such a run ends, whatever else is in it and whatever attempt it is.
 
 ### The server (`src/decisions/`)

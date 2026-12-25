@@ -43,10 +43,11 @@ cancelled, and GitHub does not say that it had no machine for that job or lost i
 
 GitHub gives the end of a run, its jobs and what it says of a job in three answers, and each can be older than the one
 before: a run that goes on, no job, one without an end or of the attempt before, one that did not pass and no word of
-why. Nothing is decided on such an answer. The run is held, and the next sweep reads it again. A few runs never have
-another list, so GitHub has an hour for it (LISTED). Then the jobs that it lists as they ended are judged, and each that
-starts again starts alone: the request for every failed one could start one of which nothing is known. When none does,
-the log says that a person looks at the run.
+why. Nothing is decided on such an answer. The run is held, and the next sweep reads it again. One with a job of a later
+attempt was started again since, and is left to the end of that one. A few runs never have another list, so GitHub has
+an hour for it (LISTED). Then the jobs that it lists as they ended are judged, and each that starts again starts alone:
+the request for every failed one could start one of which nothing is known. When none does, the log says that a person
+looks at the run.
 
 Who starts it (job-retry.yml): the completion of each run, and a schedule for the waits that end while nothing runs. The
 schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median. What a sweep
@@ -387,6 +388,7 @@ class Sweep:
             "job_retry",
             "listed",
             **listing_of(run, jobs),
+            started_since=lambda: any(job["run_attempt"] > attempt for job, _ in jobs()),
             awaited=lambda: interest().word != "unwanted",
             time_is_over=(waited or ended) + LISTED <= self.now,
         )

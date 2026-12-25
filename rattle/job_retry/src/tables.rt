@@ -230,7 +230,7 @@ pub struct ListedTable;
 impl Decision for ListedTable {
     ghost name = { specs.listed_section.name };
     ghost title = { specs.listed_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.listed_answer };
 
     #[total]
@@ -240,12 +240,12 @@ impl Decision for ListedTable {
 
     #[total]
     fn title() -> &'static str {
-        "some_unpassed\tsome_unsettled\tawaited\ttime_is_over\tanswer"
+        "some_unpassed\tsome_unsettled\tstarted_since\tawaited\ttime_is_over\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -253,8 +253,9 @@ impl Decision for ListedTable {
         stage_name(listed(Listed {
             some_unpassed: cells[0],
             some_unsettled: cells[1],
-            awaited: cells[2],
-            time_is_over: cells[3],
+            started_since: cells[2],
+            awaited: cells[3],
+            time_is_over: cells[4],
         }))
     }
 }

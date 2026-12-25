@@ -149,6 +149,8 @@ pub record Ended : Type 0 where
   pub run : Run
   -- The jobs that GitHub lists for its last attempt.
   pub jobs : List Row
+  -- One of these is of a later attempt than the one that ended.
+  pub started_since : Bool
   -- What GitHub says of its last attempt.
   pub cancelled : Bool
   pub of_main : Bool
@@ -224,6 +226,7 @@ abbrev pub listed_of : Ends → Ended → Listed
 listed_of ends it = record {
   some_unpassed = finds is_unpassed it.jobs;
   some_unsettled = finds is_unsettled it.jobs;
+  started_since = it.started_since;
   awaited = is_awaited it.run;
   time_is_over = leb (due_at it + ends.listing) it.now;
 }

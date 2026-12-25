@@ -33,19 +33,21 @@ pub start_only_if : (ends : Ends) (it : Ended)
 start_only_if ends it is = turn_starts_if (moment_of ends it) (judged_if_started ends it is).1
 
 not_left_if : (jobs : Listed) (it : Moment)
+    → jobs.started_since ≡ false
     → it.has_cause ≡ true
     → jobs.awaited ≡ it.awaited
     → it.awaited ≡ true
     → or_turn (listed jobs) (turn it) ≡ Leave
     → ⊥
-not_left_if jobs it has for_both awaited is = grind_qf
+not_left_if jobs it stays has for_both awaited is = grind_qf
 
 -- A run that a sweep looks into and that has a cause starts, says until when it waits, or for what, or asks for a
--- person.
+-- person, unless it was started again since.
 pub an_ended_run_is_dealt_with : (ends : Ends) (it : Ended)
+    → it.started_since ≡ false
     → is_cause (why it) ≡ true
     → is_awaited it.run ≡ true
     → does ends it ≡ Leave
     → ⊥
-an_ended_run_is_dealt_with ends it has awaited is =
-    not_left_if (listed_of ends it) (moment_of ends it) has refl awaited is
+an_ended_run_is_dealt_with ends it stays has awaited is =
+    not_left_if (listed_of ends it) (moment_of ends it) stays has refl awaited is

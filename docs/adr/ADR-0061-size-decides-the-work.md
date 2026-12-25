@@ -286,7 +286,9 @@ pins to that of `Cargo.lock`.
    the run over. Each job now says of which attempt it is, when it ended and why (section `entry`), and one of them did
    not pass (section `listed`). Until GitHub says so, nothing is decided on the list. The run is held as one that waits
    for another run is, and the next sweep reads it again (`what_is_to_come_is_held`,
-   `what_is_to_come_is_looked_at_again`).
+   `what_is_to_come_is_looked_at_again`). A run with a job of a later attempt was started again since, though GitHub
+   still says that the one before ended. It is left to the end of the later one, and nobody is told that the jobs of the
+   one before were never listed (`what_was_started_again_is_left`).
 
    A job that did not pass says why in an annotation of the level `failure`, on it or on the job of which it is a copy.
    On 25 December the last 60 runs that failed and 25 that were cancelled were read in each of the three repositories:
