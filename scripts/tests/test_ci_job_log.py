@@ -16,7 +16,7 @@ sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
 import ci_ended_jobs as JOBS  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
 from job_logs import Played, note  # noqa: E402
-from test_ci_job_retry import ALONE, of_the_runs  # noqa: E402
+from test_ci_job_retry import ALONE, of_the_runs, word  # noqa: E402
 
 REPO = "o/r"
 CHECKOUT = "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
@@ -145,10 +145,15 @@ class GitHub:
         self.run = {
             "id": 41, "path": ".github/workflows/pipeline-after-merge.yml", "event": "workflow_run",
             "head_sha": "a" * 40, "conclusion": "failure", "run_attempt": len(self.jobs),
-            "created_at": "2026-12-20T00:00:00Z",
+            "created_at": "2026-12-20T00:00:00Z", "run_started_at": self.began(len(self.jobs)),
             "updated_at": "2026-12-20T01:00:00Z", "display_title": "x", "head_branch": "main",
             "head_repository": {"full_name": REPO}, "referenced_workflows": [],
         }  # fmt: skip
+
+    @staticmethod
+    def began(attempt):
+        """When this attempt began: each after the first later than the end of the job."""
+        return f"2026-12-20T00:5{attempt}:00Z" if attempt > 1 else "2026-12-20T00:00:00Z"
 
     def __call__(self, arguments):
         path, *options = arguments
@@ -168,18 +173,16 @@ class GitHub:
 
     def answer(self, path):
         if path.startswith("actions/workflows/job-retry.yml/runs?"):
-            if "status=" in path and "event=schedule&status=success" not in path:
-                return {"workflow_runs": []}
+            assert path.endswith("?per_page=100&page=1"), path
             made = {"created_at": "2026-12-20T00:59:59Z", "updated_at": "2026-12-20T01:00:01Z", "run_attempt": 1}
-            made |= {"run_started_at": made["created_at"]}
             made |= {"head_branch": "main", "head_repository": {"full_name": REPO}, "event": "schedule"}
-            ended = {"id": 40, "run_number": 1, "status": "completed", "conclusion": "success"}
-            own = {"id": ALONE.own[0], "run_number": 2, "status": "in_progress", "conclusion": None}
-            return {"workflow_runs": [{**made, **own}, {**made, **ended}] if "status=" not in path else [made | ended]}
+            ended = {"id": 40, "status": "completed", "conclusion": "success"}
+            own = {"id": ALONE.own[0], "status": "in_progress", "conclusion": None}
+            return {"workflow_runs": [{**made, **own}, {**made, **ended}]}
         if path == "actions/runs/40/attempts/1/jobs?per_page=100":
             return {"jobs": [{"id": 400}]}
         if path == "check-runs/400/annotations?per_page=100":
-            return [{"title": "Next sweep reads again", "message": "none"}]
+            return [{"title": "Next sweep reads again", "message": word()}]
         if ended := re.match(r"actions/runs\?status=(failure|cancelled)&created=[^&]+&per_page=(?:1|100)$", path):
             found = [self.run] if self.run["conclusion"] == ended[1] else []
             return {"total_count": len(found), "workflow_runs": found}
@@ -189,9 +192,10 @@ class GitHub:
         same = {"name": "unit", "workflow_name": "Pipeline after merge", "conclusion": "failure", "runner_id": 7}
         same["completed_at"] = "2026-12-20T00:50:00Z"
         listed = {"latest": [410], "all": list(self.jobs)}[which]
-        jobs = [{**same, "id": number, "steps": self.jobs[number].steps} for number in listed]
         # Each attempt numbers its jobs after those of the one before it.
-        return {"jobs": [{**job, "run_attempt": sorted(self.jobs).index(job["id"]) + 1} for job in jobs]}
+        attempts = {number: attempt for attempt, number in enumerate(sorted(self.jobs), 1)}
+        made = {number: {"run_attempt": one, "created_at": self.began(one)} for number, one in attempts.items()}
+        return {"jobs": [{**same, "id": number, "steps": self.jobs[number].steps, **made[number]} for number in listed]}
 
 
 def reads_the_log(github):

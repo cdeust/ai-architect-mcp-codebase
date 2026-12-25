@@ -1,95 +1,106 @@
 -- What a sweep leaves to the next one, after any number of runs and of sweeps. The theorems of the program name these.
 
-from Prim.Native.Nat use ℕ
-from Rattle.job_retry.specs.Earlier use earlier, unseen
-from Rattle.job_retry.types use
-    Everything, Heard, Idle, Passed, Recent, earlier-Earlier as Earlier, earlier-Taken as Taken,
-    earlier-Unseen as Unseen
-from Rattle.row_rules.specs use Among
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.job_retry.specs.Earlier use look
+from Rattle.job_retry.types use Later, Never, Now, earlier-End as End, earlier-Look as Look
+from native.Bool use leb
 from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- A run that it looked at: its number, and whether it is left to the next one. Each that comes to `Hold` is, and so is
--- one that it could not deal with, for GitHub refused it or gave no answer.
-pub record Seen : Type 0 where
+-- The end of the last attempt of a run: when it came, and from when each list that a sweep reads has it. No list has
+-- it any more once the run started again. It is dealt with then, and the end of the later attempt is another one.
+pub record Attempt : Type 0 where
   pub number : ℕ
-  pub holds : Bool
+  pub came : ℕ
+  pub listed : ℕ
 
--- What it writes for the next one: the number of each of these.
-abbrev pub leaves : List Seen → List ℕ
-leaves [] = []
-leaves (it ∷ later) = cond it.holds (it.number ∷ leaves later) (leaves later)
+-- What a sweep did with one. It leaves each that comes to `Hold` or to `Wait`, and each that GitHub refused it.
+pub data Deed : Type 0 where
+  settled : Deed
+  left : Deed
+  untouched : Deed
 
-abbrev pub Looks_at : ℕ → List Seen → Type 0
-Looks_at number rows = (one : Seen) × Among one rows × (one.number ≡ number)
+abbrev pub is_settled : Deed → Bool
+is_settled settled = true
+is_settled left = false
+is_settled untouched = false
 
--- Sweeps whose word is still to be read: what the first looked at, those whose word it could not read itself and
--- names, and then the others.
-pub data Sweeps : Type 0 where
-  nobody : Sweeps
-  also : (rows : List Seen) → (unread later : Sweeps) → Sweeps
+abbrev pub is_left : Deed → Bool
+is_left settled = false
+is_left left = true
+is_left untouched = false
 
+-- A sweep that wrote its line: when it looked, what it did with each end, and which ends it names as dealt with.
 pub record Sweep : Type 0 where
-  pub rows : List Seen
-  pub unread : Sweeps
+  pub looked : ℕ
+  pub deed : Attempt → Deed
+  pub names : Attempt → Bool
+  -- Its line has no room for this one.
+  pub drops : Attempt → Bool
 
--- One of them left the run, or names a sweep that did, at any depth.
-abbrev pub Waits : ℕ → Sweeps → Type 0
-Waits _ nobody = ⊥
-Waits number (also rows unread later) =
-    Among number (leaves rows) ⊎ (Waits number unread ⊎ Waits number later)
+-- The sweep whose line the next one read, and the one whose line that one read itself, back to one that found none. The
+-- others wrote no line, or GitHub did not give it, or gave one that is older.
+pub data Past : Type 0 where
+  unheard : Past
+  after : (last : Sweep) → (before : Past) → Past
 
-abbrev pub Waits_in : ℕ → Sweep → Type 0
-Waits_in number sweep = Waits number (also sweep.rows sweep.unread nobody)
+-- What the line of the last sweep says of an end. `hour` is the time that GitHub has to list one.
+abbrev pub end_of : (hour : ℕ) → (last : Sweep) → (waits_on : Bool) → Attempt → End
+end_of hour last waits_on one = record {
+  was_left = is_left (last.deed one);
+  waits_on = waits_on;
+  was_dealt_with = last.names one;
+  ended_since = leb last.looked (one.came + hour);
+}
 
--- What the next sweep does with one of them, by the answer of the table. It does the same for each that it hears of. One
--- that it names left runs that it found itself, in the word of the one before or in a list, and others that it did not:
--- these wait under that name.
-abbrev pub Does : (next : Sweep) → Taken → (rows : List Seen) → (unread : Sweeps) → (for_each : Type 0)
-    → Type 0
-Does next Heard rows unread for_each =
-    ((number : ℕ) → Among number (leaves rows) → Looks_at number next.rows) × for_each
-Does next Passed rows unread _ =
-    (number : ℕ) → Waits number (also rows unread nobody)
-    → Looks_at number next.rows ⊎ Waits number next.unread
-Does next Idle _ _ _ = Unit {0}
-Does next Recent rows unread _ =
-    (number : ℕ) → Waits number (also rows unread nobody) → Looks_at number next.rows
-Does next Everything rows unread _ =
-    (number : ℕ) → Waits number (also rows unread nobody) → Looks_at number next.rows
+-- What is done with an end, by the answer of the table.
+abbrev pub Does : Look → Deed → Type 0
+Does Now deed = deed ≡ untouched → ⊥
+Does Later deed = deed ≡ left
+Does Never deed = deed ≡ untouched
 
--- A sweep that GitHub skipped looked at nothing.
-abbrev pub Is_so : Earlier → (rows : List Seen) → (unread : Sweeps) → Type 0
-Is_so it rows unread = it.was_skipped ≡ true → (rows ≡ []) × (unread ≡ nobody)
+-- What a sweep names as dealt with: only what it or one before did, and each of these for as long as a next one could look
+-- at it for its time alone.
+pub record Names (hour : ℕ) (next : Sweep) (already : Bool) (one : Attempt) : Type 0 where
+  pub is_true : next.names one ≡ true → cond (is_settled (next.deed one)) true already ≡ true
+  pub names_each : leb next.looked (one.came + hour) ≡ true
+      → next.drops one ≡ false
+      → cond (is_settled (next.deed one)) true already ≡ true
+      → next.names one ≡ true
 
--- It asks the table what to do with one of them: by what GitHub gives of it, or by its number alone when no list has it.
-abbrev pub Asks : (next : Sweep) → (rows : List Seen) → (unread : Sweeps) → (for_each : Type 0)
-    → Type 0
-Asks next rows unread for_each =
-    ((it : Earlier) × Is_so it rows unread × Does next (earlier it) rows unread for_each)
-    ⊎ ((it : Unseen) × Does next (unseen it) rows unread for_each)
+-- A sweep that read the line of another: it hears of each end that a list has and that came since the hour before that
+-- one looked, of each that is left to it, and of the one that woke it, and asks the table about each of them.
+pub record Reads (hour : ℕ) (next last : Sweep) (one : Attempt) : Type 0 where
+  pub waits_on : Bool
+  pub hears : Bool
+  pub of_lists : one.listed ≤ next.looked → last.looked ≤ one.came + hour → hears ≡ true
+  pub of_left : is_left (last.deed one) ≡ true → hears ≡ true
+  pub asks : Does (cond hears (look (end_of hour last waits_on one)) Never) (next.deed one)
+  pub writes : Names hour next (last.names one) one
 
-abbrev pub Takes : (next : Sweep) → Sweeps → Type 0
-Takes _ nobody = Unit {0}
-Takes next (also rows unread later) = Asks next rows unread (Takes next unread) × Takes next later
+-- One that found no line looks at every end of `age` that a list has.
+pub record Starts (hour age : ℕ) (next : Sweep) (one : Attempt) : Type 0 where
+  pub looks : one.listed ≤ next.looked → next.looked ≤ one.came + age → next.deed one ≡ untouched → ⊥
+  pub writes : Names hour next false one
 
--- Sweeps one after another, each of which hears of the one before it, whatever GitHub says of its end.
-abbrev pub Follow : (first : Sweep) → (later : List Sweep) → Type 0
-Follow first [] = Unit {0}
-Follow first (next ∷ later) =
-    Takes next (also first.rows first.unread nobody) × Follow next later
+abbrev pub Follows : (hour age : ℕ) → Sweep → Past → Attempt → Type 0
+Follows hour age next unheard one = Starts hour age next one
+Follows hour age next (after last before) one =
+    (last.looked ≤ next.looked) × Reads hour next last one × Follows hour age last before one
 
-abbrev pub last_of : (first : Sweep) → (later : List Sweep) → Sweep
-last_of first [] = first
-last_of first (next ∷ later) = last_of next later
+-- The first of them, the one that found no line, looked within `age` of the end. Nothing is asked of the others.
+abbrev pub Begins_in_time : (age : ℕ) → Attempt → Sweep → Past → Type 0
+Begins_in_time age one next unheard = next.looked ≤ one.came + age
+Begins_in_time age one next (after last before) = Begins_in_time age one last before
 
--- It looked at this run and did not leave it.
-abbrev pub Settles : ℕ → Sweep → Type 0
-Settles number sweep =
-    (one : Seen) × Among one sweep.rows × (one.number ≡ number) × (one.holds ≡ false)
+-- One of them dealt with it, and did not leave it.
+abbrev pub Dealt_with : Attempt → Sweep → Past → Type 0
+Dealt_with one next unheard = is_settled (next.deed one) ≡ true
+Dealt_with one next (after last before) =
+    (is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before
 
--- One of them did.
-abbrev pub Dealt_with : ℕ → List Sweep → Type 0
-Dealt_with number sweeps = (sweep : Sweep) × Among sweep sweeps × Settles number sweep
+-- None of them had to leave it out of its line.
+abbrev pub Has_room : Attempt → Sweep → Past → Type 0
+Has_room one next unheard = next.drops one ≡ false
+Has_room one next (after last before) = (next.drops one ≡ false) × Has_room one last before

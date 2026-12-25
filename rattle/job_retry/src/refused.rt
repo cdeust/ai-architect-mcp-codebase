@@ -1,0 +1,74 @@
+//! What a sweep does for a run about which GitHub gives no answer that can be read.
+
+use decision_table::Decision;
+
+#[derive(Clone, Copy)]
+pub enum Deal {
+    /// The sweep fails, and the next one reads the run again.
+    Fail,
+    /// The next one reads the run again. A sweep before this one failed for it.
+    Again,
+    /// The sweep fails, a person looks at the run, and no sweep reads it any more.
+    GiveUp,
+}
+
+#[derive(Clone, Copy)]
+pub struct Refused {
+    /// The sweep that left it to this one had no such answer either.
+    was_refused: bool,
+    /// None had one for as long as GitHub starts a run again.
+    too_long: bool,
+}
+
+#[total]
+pub fn refused(it: Refused) -> Deal
+    ensures { result ≡ specs.refused it }
+{
+    if it.too_long {
+        return Deal::GiveUp;
+    }
+    if it.was_refused { Deal::Again } else { Deal::Fail }
+}
+
+#[total]
+fn deal_name(it: Deal) -> &'static str
+    ensures { result.now ≡ specs.deal_name it }
+{
+    match it {
+        Deal::Fail => "fail",
+        Deal::Again => "hold",
+        Deal::GiveUp => "person",
+    }
+}
+
+pub struct RefusedTable;
+
+impl Decision for RefusedTable {
+    ghost name = { specs.refused_section.name };
+    ghost title = { specs.refused_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.refused_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "refused\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "was_refused\ttoo_long\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        deal_name(refused(Refused {
+            was_refused: cells[0],
+            too_long: cells[1],
+        }))
+    }
+}

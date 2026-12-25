@@ -1,77 +1,109 @@
-//! What a sweep does with the word of one before it, which says what that one left.
+//! Which sweep before this one says what is left to do, whether this one does it, and which runs it looks into then.
 
 use decision_table::Decision;
 
-/// How this sweep takes that word.
+/// What this sweep does with one before it.
 #[derive(Clone, Copy)]
 pub enum Taken {
-    /// It reads the word: the runs that are left, and the sweeps whose word that one could not read.
+    /// It reads the line of that one: from when it looks at what ended, and what was left and dealt with.
     Heard,
-    /// It names that sweep to the next one, which reads the word then. Meanwhile it looks from the one before.
-    Passed,
-    /// That one never began: it left nothing.
-    Idle,
-    /// The word will not come, and another sweep looked from the one before meanwhile. What is left is a run that the
-    /// lists did not have yet: they are read again, from an hour before that sweep.
-    Recent,
-    /// The word will not come: every run that GitHub still runs again is read.
+    /// It goes back to the one before. It looks further back then, so nothing is passed over.
+    Before,
+    /// It goes back no more: every run that GitHub still runs again is looked at.
     Everything,
 }
 
-/// An attempt of a run of this program, before this one. Sweeps go one at a time, so one that wrote its word has
+/// An attempt of a run of this program, before this one. Sweeps go one at a time, so one that wrote its line has
 /// ended, whatever GitHub says of it: its answer can be older than that end.
 #[derive(Clone, Copy)]
 pub struct Earlier {
-    /// GitHub has it no more.
-    is_gone: bool,
     /// GitHub skipped it, for the run that woke it starts nothing.
     was_skipped: bool,
-    /// Its word is there, and says what it left.
-    has_told: bool,
-    /// GitHub gives it as ended for so long that a word which is not there does not come any more.
-    long_ended: bool,
-    /// It was made so long ago that GitHub runs it again no more.
+    /// GitHub has it wait for its first turn, and it was made after this one. A hundred can wait, and none of them
+    /// wrote anything.
+    still_waits: bool,
+    /// It ended so long ago that GitHub runs again no run that ended before.
     too_old: bool,
-    /// A sweep after it named it.
-    was_passed_on: bool,
+    /// Its line is there, and is whole.
+    has_told: bool,
+    /// So many after it have no line that to look at every run costs less than to go on.
+    too_many: bool,
+    /// It succeeded, and so did others after it. None of them wrote a line, not even a part of one, though GitHub had
+    /// its time to show it. A sweep succeeds when its line is written, so they are of a program that never writes one,
+    /// and so are those before them.
+    never_tells: bool,
 }
 
 #[total]
 pub fn earlier(it: Earlier) -> Taken
     ensures { result ≡ specs.earlier it }
 {
-    if it.is_gone {
-        return Taken::Everything;
-    }
-    if it.was_skipped {
-        return Taken::Idle;
+    if it.was_skipped || it.still_waits {
+        return if it.too_old { Taken::Everything } else { Taken::Before };
     }
     if it.has_told {
         return Taken::Heard;
     }
-    if it.too_old {
-        return Taken::Everything;
-    }
-    if it.long_ended {
-        if it.was_passed_on { Taken::Recent } else { Taken::Everything }
-    } else {
-        Taken::Passed
-    }
+    let ends_it = it.too_old || it.too_many || it.never_tells;
+    if ends_it { Taken::Everything } else { Taken::Before }
 }
 
-/// A number between those of two runs of this program that no list has. GitHub gives them one after the other, so a
-/// sweep can have it, of which nothing more is known.
+/// Whether this sweep does its work.
 #[derive(Clone, Copy)]
-pub struct Unseen {
-    /// The run after it was made so long ago that a list which does not have it will not have it any more.
-    long_unlisted: bool,
+pub enum Duty {
+    Works,
+    /// It says again what it read, and leaves everything to the next sweep.
+    Yields,
+}
+
+/// The runs of this program beside this one. A person can start an old sweep again: it keeps its place among them, and
+/// the next one reads those that were made last, so it can pass over what this one says.
+#[derive(Clone, Copy)]
+pub struct Behind {
+    /// It read the line of a sweep before it, and the next one can read that line too.
+    has_line: bool,
+    /// So many were made after it that the next one may not read its own.
+    many_since: bool,
 }
 
 #[total]
-pub fn unseen(it: Unseen) -> Taken
-    ensures { result ≡ specs.unseen it }
+pub fn duty(it: Behind) -> Duty
+    ensures { result ≡ specs.duty it }
 {
-    if it.long_unlisted { Taken::Everything } else { Taken::Passed }
+    if it.has_line && it.many_since { Duty::Yields } else { Duty::Works }
+}
+
+/// Whether this sweep looks into a run that ended badly.
+#[derive(Clone, Copy)]
+pub enum Look {
+    Now,
+    /// Its wait goes on: it is left to the next sweep as it was to this one, and nothing is asked about it.
+    Later,
+    Never,
+}
+
+/// The end of an attempt of a run, and what the line that this sweep reads says of it.
+#[derive(Clone, Copy)]
+pub struct End {
+    /// It was left to this sweep.
+    was_left: bool,
+    /// It was left until a time that is still to come.
+    waits_on: bool,
+    /// A sweep dealt with it.
+    was_dealt_with: bool,
+    /// It came since the time from which this sweep looks. That is an hour before the last one looked, so a run is
+    /// looked at again when the lists of GitHub may not have had it then.
+    ended_since: bool,
+}
+
+#[total]
+pub fn look(it: End) -> Look
+    ensures { result ≡ specs.look it }
+{
+    if it.was_left {
+        return if it.waits_on { Look::Later } else { Look::Now };
+    }
+    if !it.was_dealt_with && it.ended_since { Look::Now } else { Look::Never }
 }
 
 #[total]
@@ -80,10 +112,29 @@ fn taken_name(it: Taken) -> &'static str
 {
     match it {
         Taken::Heard => "read",
-        Taken::Passed => "pass_on",
-        Taken::Idle => "nothing",
-        Taken::Recent => "recent",
+        Taken::Before => "before",
         Taken::Everything => "all",
+    }
+}
+
+#[total]
+fn duty_name(it: Duty) -> &'static str
+    ensures { result.now ≡ specs.duty_name it }
+{
+    match it {
+        Duty::Works => "works",
+        Duty::Yields => "yields",
+    }
+}
+
+#[total]
+fn look_name(it: Look) -> &'static str
+    ensures { result.now ≡ specs.look_name it }
+{
+    match it {
+        Look::Now => "now",
+        Look::Later => "later",
+        Look::Never => "never",
     }
 }
 
@@ -102,7 +153,7 @@ impl Decision for EarlierTable {
 
     #[total]
     fn title() -> &'static str {
-        "is_gone\twas_skipped\thas_told\tlong_ended\ttoo_old\twas_passed_on\tanswer"
+        "was_skipped\tstill_waits\ttoo_old\thas_told\ttoo_many\tnever_tells\tanswer"
     }
 
     #[total]
@@ -113,41 +164,78 @@ impl Decision for EarlierTable {
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         taken_name(earlier(Earlier {
-            is_gone: cells[0],
-            was_skipped: cells[1],
-            has_told: cells[2],
-            long_ended: cells[3],
-            too_old: cells[4],
-            was_passed_on: cells[5],
+            was_skipped: cells[0],
+            still_waits: cells[1],
+            too_old: cells[2],
+            has_told: cells[3],
+            too_many: cells[4],
+            never_tells: cells[5],
         }))
     }
 }
 
-pub struct UnseenTable;
+pub struct LookTable;
 
-impl Decision for UnseenTable {
-    ghost name = { specs.unseen_section.name };
-    ghost title = { specs.unseen_section.title };
-    ghost columns = { 1 };
-    ghost answer = { specs.unseen_answer };
+impl Decision for LookTable {
+    ghost name = { specs.look_section.name };
+    ghost title = { specs.look_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.look_answer };
 
     #[total]
     fn name() -> &'static str {
-        "unseen\t"
+        "look\t"
     }
 
     #[total]
     fn title() -> &'static str {
-        "long_unlisted\tanswer"
+        "was_left\twaits_on\twas_dealt_with\tended_since\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        1
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        taken_name(unseen(Unseen { long_unlisted: cells[0] }))
+        look_name(look(End {
+            was_left: cells[0],
+            waits_on: cells[1],
+            was_dealt_with: cells[2],
+            ended_since: cells[3],
+        }))
+    }
+}
+
+pub struct DutyTable;
+
+impl Decision for DutyTable {
+    ghost name = { specs.duty_section.name };
+    ghost title = { specs.duty_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.duty_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "duty\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_line\tmany_since\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        duty_name(duty(Behind {
+            has_line: cells[0],
+            many_since: cells[1],
+        }))
     }
 }

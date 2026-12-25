@@ -1,56 +1,69 @@
--- What a sweep does with the word of one before it. The build fails if an edit of `specs` breaks one of these.
+-- Which sweep before this one is read, whether this one does its work, and which runs are looked into. The build fails
+-- if an edit of `specs` breaks one of these.
 
-from Rattle.job_retry.specs use earlier, unseen
+from Rattle.job_retry.specs use duty, earlier, look
 from Rattle.job_retry.types use
-    Everything, Heard, Idle, Passed, Recent, earlier-Earlier as Earlier, earlier-Unseen as Unseen
+    Before, Everything, Heard, Never, Now, Works, Yields, earlier-Behind as Behind, earlier-Earlier as Earlier,
+    earlier-End as End
 from std.Bool use false, true
 from std.Path use ◌≡◌
 
 -- What it wrote is read, whatever GitHub says of its end and however late.
 pub what_is_told_is_read : (it : Earlier)
-    → it.is_gone ≡ false
     → it.was_skipped ≡ false
+    → it.still_waits ≡ false
     → it.has_told ≡ true
     → earlier it ≡ Heard
-what_is_told_is_read it there began told = grind_qf
+what_is_told_is_read it began plays told = grind_qf
 
--- A word that is not there can still come, though GitHub gives the sweep as ended: the next one asks again,
-pub what_can_still_be_told_is_passed_on : (it : Earlier)
-    → it.is_gone ≡ false
-    → it.was_skipped ≡ false
+-- Nothing is read of one that wrote nothing.
+pub what_is_read_was_told : (it : Earlier) → earlier it ≡ Heard → it.has_told ≡ true
+what_is_read_was_told it is = grind_qf
+
+-- One that ended without its line, or whose line GitHub does not give yet, sends to the one before, and not to every run:
+-- a person would be told of each again.
+pub what_was_not_told_sends_to_the_one_before : (it : Earlier)
     → it.has_told ≡ false
-    → it.long_ended ≡ false
     → it.too_old ≡ false
-    → earlier it ≡ Passed
-what_can_still_be_told_is_passed_on it there began silent just_ended young = grind_qf
+    → it.too_many ≡ false
+    → it.never_tells ≡ false
+    → earlier it ≡ Before
+what_was_not_told_sends_to_the_one_before it silent young few stopped = grind_qf
 
--- and not for ever.
-pub what_is_passed_on_can_still_be_told : (it : Earlier)
-    → earlier it ≡ Passed
-    → (it.long_ended ≡ false) × (it.too_old ≡ false)
-what_is_passed_on_can_still_be_told it is = grind_qf
+-- Every run is looked at only when no sweep that still counts can have a line.
+pub what_sends_to_every_run_has_a_reason : (it : Earlier)
+    → earlier it ≡ Everything
+    → it.too_old ≡ false
+    → it.too_many ≡ false
+    → (it.has_told ≡ false) × (it.never_tells ≡ true)
+what_sends_to_every_run_has_a_reason it is young few = grind_qf
 
--- When it does not come any more, the lists of the last hour are enough only for one that another sweep stood in for.
-pub what_is_read_from_its_hour_was_passed_on : (it : Earlier)
-    → earlier it ≡ Recent
-    → (it.was_passed_on ≡ true) × (it.long_ended ≡ true)
-what_is_read_from_its_hour_was_passed_on it is = grind_qf
+-- A sweep with many after it changes nothing: the next one may not hear of it, and would do the same again.
+pub one_with_many_after_it_yields : (it : Behind)
+    → it.has_line ≡ true
+    → it.many_since ≡ true
+    → duty it ≡ Yields
+one_with_many_after_it_yields it told many = grind_qf
 
--- Only a sweep that never began is let go.
-pub what_is_let_go_never_began : (it : Earlier) → earlier it ≡ Idle → it.was_skipped ≡ true
-what_is_let_go_never_began it is = grind_qf
+-- Any other works, and so does one that found no line: nobody knows then that the work was done.
+pub what_yields_has_a_line_and_many_after_it : (it : Behind)
+    → duty it ≡ Yields
+    → (it.has_line ≡ true) × (it.many_since ≡ true)
+what_yields_has_a_line_and_many_after_it it is = grind_qf
 
--- A number that no list has is named to the next one, so long as a list can still have it,
-pub what_a_list_can_still_have_is_passed_on : (it : Unseen)
-    → it.long_unlisted ≡ false
-    → unseen it ≡ Passed
-what_a_list_can_still_have_is_passed_on it just_made = grind_qf
+-- What is left is looked into, at the latest when its wait is over, and never passed over,
+pub what_is_left_is_not_passed_over : (it : End) → it.was_left ≡ true → look it ≡ Never → ⊥
+what_is_left_is_not_passed_over it left is = grind_qf
 
--- and is as a sweep that is gone after that. None is let go: nobody knows whether it began.
-pub what_no_list_will_have_is_as_gone : (it : Unseen)
-    → it.long_unlisted ≡ true
-    → unseen it ≡ Everything
-what_no_list_will_have_is_as_gone it made_long_ago = grind_qf
+pub what_waits_is_looked_into_when_it_is_over : (it : End)
+    → it.was_left ≡ true
+    → it.waits_on ≡ false
+    → look it ≡ Now
+what_waits_is_looked_into_when_it_is_over it left over = grind_qf
 
-pub what_no_list_has_is_not_let_go : (it : Unseen) → unseen it ≡ Idle → ⊥
-what_no_list_has_is_not_let_go it is = grind_qf
+-- and what was dealt with is not looked into again, whatever the lists of GitHub still say of it.
+pub what_was_dealt_with_is_left_alone : (it : End)
+    → it.was_left ≡ false
+    → it.was_dealt_with ≡ true
+    → look it ≡ Never
+what_was_dealt_with_is_left_alone it settled dealt = grind_qf

@@ -1,0 +1,55 @@
+-- What a sweep does for a run about which GitHub gives no answer that can be read. The table and the theorems of the
+-- program name these.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.decision_table.specs use Section, ascii
+from Rattle.job_retry.types use Again, Fail, GiveUp, refused-Deal as Deal, refused-Refused as Refused
+from native.Bool use leb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub refused : Refused → Deal
+refused it = cond it.too_long GiveUp (cond it.was_refused Again Fail)
+
+-- How many sweeps fail for the run, of one that does this and of the `others` after it. Once a person is told, no sweep
+-- has the run.
+abbrev pub fails : Deal → (others : ℕ) → ℕ
+fails Fail others = 1 + others
+fails Again others = others
+fails GiveUp _ = 1
+
+-- How many of the sweeps that come after the first one fail for a run about which GitHub never gives an answer. Each is
+-- there by when it looked, `since` is when the first one did, and `days` how long GitHub starts a run again.
+abbrev pub fails_after : (days since : ℕ) → (sweeps : List ℕ) → ℕ
+fails_after _ _ [] = 0
+fails_after days since (looked ∷ later) =
+    fails (refused (record { was_refused = true; too_long = leb (since + days) looked; }))
+      (fails_after days since later)
+
+-- ---- The table
+
+abbrev pub deal_name : Deal → List ℕ
+deal_name Fail = ascii "fail"
+deal_name Again = ascii "hold"
+deal_name GiveUp = ascii "person"
+
+abbrev pub refused_cells : Refused → List Bool
+refused_cells it = [ it.was_refused, it.too_long ]
+
+abbrev pub refused_from : (cells : List Bool) → Refused
+refused_from cells = record {
+  was_refused = get_or cells 0 false;
+  too_long = get_or cells 1 false;
+}
+
+abbrev pub refused_answer : (cells : List Bool) → List ℕ
+refused_answer cells = deal_name (refused (refused_from cells))
+
+abbrev pub refused_section : Section
+refused_section = record {
+  name = ascii "refused\t";
+  title = ascii "was_refused\ttoo_long\tanswer";
+  columns = 2;
+  answer = refused_answer;
+}

@@ -5,7 +5,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
 from Rattle.job_retry.crate.proofs.Turns use start_only_if
 from Rattle.job_retry.specs use
     Ended, Ends, Row, cause, does, failed_of, fault, finds, is_awaited, is_called_off, is_cause, is_for,
-    is_halted, is_new, is_other, is_waiting, is_whole, job, kind_of, listed, listed_of, moment_of, named,
+    is_halted, is_other, is_waiting, is_whole, job, kind_of, listed, listed_of, moment_of, named,
     or_turn, request, stopped_of, turn, why, work
 from Rattle.job_retry.types use
     AllFailed, Begun, Broken, Cause, Failed, Halted, Job, Leave, Listed, Loss, Lost, Machine, Moment,
@@ -322,23 +322,6 @@ no_lost_job_is_forgotten it one stands is among =
     (none_counts (is_for Machine) it.jobs one quiet.0 among,
      none_counts (is_for Loss) it.jobs one quiet.1 among)
 
-quiet_is_left : (jobs : Listed) (it : Moment)
-    → jobs.ended_since ≡ false
-    → jobs.by_number ≡ false
-    → jobs.wait_ended_since ≡ false
-    → or_turn (listed jobs) (turn it) ≡ Leave
-quiet_is_left jobs it ended unnamed waited = grind_qf
-
--- And one that a sweep before dealt with to the end is left alone, whatever the lists of GitHub still say of it: nothing
--- starts twice.
-pub nothing_starts_twice : (ends : Ends) (it : Ended)
-    → it.by_number ≡ false
-    → it.ended < it.last
-    → it.ended + it.ended ≤ it.last
-    → does ends it ≡ Leave
-nothing_starts_twice ends it others ended waited =
-    quiet_is_left (listed_of ends it) (moment_of ends it) grind_qf others grind_qf
-
 -- ---- The wait
 
 -- A run with a job that got no answer, or that lost a job again, starts at twice the age at which it
@@ -388,22 +371,19 @@ closed_if waits last now age more old = grind_qf
 
 person_if : (jobs : Listed) (it : Moment)
     → is_whole jobs ≡ true
-    → cond jobs.ended_since true jobs.by_number ≡ true
-    → cond it.ended_since true it.by_number ≡ true
     → it.has_cause ≡ true
     → it.awaited ≡ true
     → it.closed ≡ true
     → or_turn (listed jobs) (turn it) ≡ Person
-person_if jobs it known due too has awaited closed = grind_qf
+person_if jobs it known has awaited closed = grind_qf
 
 -- A person is told of one that is too old, whenever it was created.
 pub what_is_too_old_is_told : (ends : Ends) (it : Ended)
     → is_whole (listed_of ends it) ≡ true
-    → cond (is_new it) true it.by_number ≡ true
     → is_cause (why it) ≡ true
     → is_awaited it.run ≡ true
     → ends.age ≤ it.now
     → does ends it ≡ Person
-what_is_too_old_is_told ends it known due has awaited old =
-    person_if (listed_of ends it) (moment_of ends it) known due due has awaited
+what_is_too_old_is_told ends it known has awaited old =
+    person_if (listed_of ends it) (moment_of ends it) known has awaited
       (closed_if (is_waiting (why it)) (it.ended + it.ended) it.now ends.age (ltb ends.reruns it.attempts) old)

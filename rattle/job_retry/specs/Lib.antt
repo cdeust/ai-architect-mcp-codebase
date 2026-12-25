@@ -3,6 +3,7 @@
 pub mod AsEnded
 pub mod Awaited
 pub mod Earlier
+pub mod Refused
 pub mod Sweeps
 pub mod Turns
 
@@ -16,8 +17,11 @@ pub from Rattle.job_retry.specs.Awaited use
     interest_name, is_awaited, is_held, may_stand_in, newer, newer_answer, newer_cells, newer_of,
     newer_section, place_name, run, run_answer, run_cells, run_of, run_section, stands_in
 pub from Rattle.job_retry.specs.Earlier use
-    earlier, earlier_answer, earlier_cells, earlier_from, earlier_section, taken_name, unseen,
-    unseen_answer, unseen_cells, unseen_from, unseen_section
+    duty, duty_answer, duty_cells, duty_from, duty_name, duty_section, earlier, earlier_answer,
+    earlier_cells, earlier_from, earlier_section, look, look_answer, look_cells, look_from,
+    look_name, look_section, taken_name
+pub from Rattle.job_retry.specs.Refused use
+    deal_name, refused, refused_answer, refused_cells, refused_from, refused_section
 pub from Rattle.job_retry.specs.Turns use
     is_whole, judge, listed, listed_answer, listed_cells, listed_from, listed_section, or_turn,
     stage_name, turn, turn_answer, turn_cells, turn_name, turn_of, turn_section
@@ -146,16 +150,17 @@ pub record Ended : Type 0 where
   pub run : Run
   -- The jobs that GitHub lists for its last attempt.
   pub jobs : List Row
+  -- One of these is of a later attempt than the one that ended.
+  pub started_since : Bool
   -- What GitHub says of its last attempt.
   pub cancelled : Bool
   pub of_main : Bool
   pub attempts : ℕ
   pub ended : ℕ
-  -- When the last sweep began, from which this one looks at what ended, and when this one begins.
-  pub last : ℕ
+  -- A sweep left it until its wait was over.
+  pub waited : Bool
+  -- When this sweep begins.
   pub now : ℕ
-  -- This sweep reads it by its number.
-  pub by_number : Bool
 
 -- GitHub's own ends, how old a run may be and how many times it runs again, and the time that it has to list
 -- the jobs of one as they ended.
@@ -209,30 +214,20 @@ is_unlisted it =
 abbrev pub wait_end : Ended → ℕ
 wait_end it = it.ended + it.ended
 
+-- From when GitHub has to list its jobs as they ended: its own end, or that of the wait after which it is read again.
+abbrev pub due_at : Ended → ℕ
+due_at it = cond it.waited (wait_end it) it.ended
+
 -- When the run starts again: now, or at the end of a wait that is not over.
 abbrev pub again_at : Ended → ℕ
 again_at it =
     cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
 
--- It ended since the last sweep.
-abbrev pub is_new : Ended → Bool
-is_new it = leb it.last it.ended
-
--- Its wait would have ended since then.
-abbrev pub is_waited : Ended → Bool
-is_waited it = cond (ltb it.last (wait_end it)) (leb (wait_end it) it.now) false
-
--- From when GitHub has to list its jobs as they ended: its own end, and once its wait is over the end of that.
-abbrev pub due_at : Ended → ℕ
-due_at it = cond (leb (wait_end it) it.now) (wait_end it) it.ended
-
 abbrev pub listed_of : Ends → Ended → Listed
 listed_of ends it = record {
-  ended_since = is_new it;
-  by_number = it.by_number;
-  wait_ended_since = is_waited it;
   some_unpassed = finds is_unpassed it.jobs;
   some_unsettled = finds is_unsettled it.jobs;
+  started_since = it.started_since;
   awaited = is_awaited it.run;
   time_is_over = leb (due_at it + ends.listing) it.now;
 }
@@ -243,9 +238,6 @@ moment_of ends it = record {
   unlisted = is_unlisted (why it);
   waits = is_waiting (why it);
   awaited = is_awaited it.run;
-  ended_since = is_new it;
-  by_number = it.by_number;
-  wait_ended_since = is_waited it;
   wait_over = leb (wait_end it) it.now;
   closed = cond (leb ends.age (again_at it)) true (ltb ends.reruns it.attempts);
   held = is_held it.run;
@@ -417,4 +409,4 @@ table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
         given_section, entry_section, listed_section, turn_section, request_section, earlier_section,
-        unseen_section ]
+        look_section, refused_section, duty_section ]

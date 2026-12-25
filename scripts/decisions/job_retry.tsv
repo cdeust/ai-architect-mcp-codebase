@@ -1681,1239 +1681,279 @@ given	1	0	0	leave
 given	1	0	1	leave
 given	1	1	0	leave
 given	1	1	1	leave
-entry	of_another	without_end	passed	was_queued	without_word	answer
-entry	0	0	0	0	0	judge
-entry	0	0	0	0	1	judge
-entry	0	0	0	1	0	judge
-entry	0	0	0	1	1	unsettled
-entry	0	0	1	0	0	judge
-entry	0	0	1	0	1	judge
-entry	0	0	1	1	0	judge
-entry	0	0	1	1	1	judge
-entry	0	1	0	0	0	unsettled
-entry	0	1	0	0	1	unsettled
-entry	0	1	0	1	0	unsettled
-entry	0	1	0	1	1	unsettled
-entry	0	1	1	0	0	unsettled
-entry	0	1	1	0	1	unsettled
-entry	0	1	1	1	0	unsettled
-entry	0	1	1	1	1	unsettled
-entry	1	0	0	0	0	unsettled
-entry	1	0	0	0	1	unsettled
-entry	1	0	0	1	0	unsettled
-entry	1	0	0	1	1	unsettled
-entry	1	0	1	0	0	unsettled
-entry	1	0	1	0	1	unsettled
-entry	1	0	1	1	0	unsettled
-entry	1	0	1	1	1	unsettled
-entry	1	1	0	0	0	unsettled
-entry	1	1	0	0	1	unsettled
-entry	1	1	0	1	0	unsettled
-entry	1	1	0	1	1	unsettled
-entry	1	1	1	0	0	unsettled
-entry	1	1	1	0	1	unsettled
-entry	1	1	1	1	0	unsettled
-entry	1	1	1	1	1	unsettled
-listed	ended_since	by_number	wait_ended_since	some_unpassed	some_unsettled	awaited	time_is_over	answer
-listed	0	0	0	0	0	0	0	leave
-listed	0	0	0	0	0	0	1	leave
-listed	0	0	0	0	0	1	0	leave
-listed	0	0	0	0	0	1	1	leave
-listed	0	0	0	0	1	0	0	leave
-listed	0	0	0	0	1	0	1	leave
-listed	0	0	0	0	1	1	0	leave
-listed	0	0	0	0	1	1	1	leave
-listed	0	0	0	1	0	0	0	leave
-listed	0	0	0	1	0	0	1	leave
-listed	0	0	0	1	0	1	0	leave
-listed	0	0	0	1	0	1	1	leave
-listed	0	0	0	1	1	0	0	leave
-listed	0	0	0	1	1	0	1	leave
-listed	0	0	0	1	1	1	0	leave
-listed	0	0	0	1	1	1	1	leave
-listed	0	0	1	0	0	0	0	leave
-listed	0	0	1	0	0	0	1	leave
-listed	0	0	1	0	0	1	0	hold
-listed	0	0	1	0	0	1	1	judge
-listed	0	0	1	0	1	0	0	leave
-listed	0	0	1	0	1	0	1	leave
-listed	0	0	1	0	1	1	0	hold
-listed	0	0	1	0	1	1	1	judge
-listed	0	0	1	1	0	0	0	judge
-listed	0	0	1	1	0	0	1	judge
-listed	0	0	1	1	0	1	0	judge
-listed	0	0	1	1	0	1	1	judge
-listed	0	0	1	1	1	0	0	leave
-listed	0	0	1	1	1	0	1	leave
-listed	0	0	1	1	1	1	0	hold
-listed	0	0	1	1	1	1	1	judge
-listed	0	1	0	0	0	0	0	leave
-listed	0	1	0	0	0	0	1	leave
-listed	0	1	0	0	0	1	0	hold
-listed	0	1	0	0	0	1	1	judge
-listed	0	1	0	0	1	0	0	leave
-listed	0	1	0	0	1	0	1	leave
-listed	0	1	0	0	1	1	0	hold
-listed	0	1	0	0	1	1	1	judge
-listed	0	1	0	1	0	0	0	judge
-listed	0	1	0	1	0	0	1	judge
-listed	0	1	0	1	0	1	0	judge
-listed	0	1	0	1	0	1	1	judge
-listed	0	1	0	1	1	0	0	leave
-listed	0	1	0	1	1	0	1	leave
-listed	0	1	0	1	1	1	0	hold
-listed	0	1	0	1	1	1	1	judge
-listed	0	1	1	0	0	0	0	leave
-listed	0	1	1	0	0	0	1	leave
-listed	0	1	1	0	0	1	0	hold
-listed	0	1	1	0	0	1	1	judge
-listed	0	1	1	0	1	0	0	leave
-listed	0	1	1	0	1	0	1	leave
-listed	0	1	1	0	1	1	0	hold
-listed	0	1	1	0	1	1	1	judge
-listed	0	1	1	1	0	0	0	judge
-listed	0	1	1	1	0	0	1	judge
-listed	0	1	1	1	0	1	0	judge
-listed	0	1	1	1	0	1	1	judge
-listed	0	1	1	1	1	0	0	leave
-listed	0	1	1	1	1	0	1	leave
-listed	0	1	1	1	1	1	0	hold
-listed	0	1	1	1	1	1	1	judge
-listed	1	0	0	0	0	0	0	leave
-listed	1	0	0	0	0	0	1	leave
-listed	1	0	0	0	0	1	0	hold
-listed	1	0	0	0	0	1	1	judge
-listed	1	0	0	0	1	0	0	leave
-listed	1	0	0	0	1	0	1	leave
-listed	1	0	0	0	1	1	0	hold
-listed	1	0	0	0	1	1	1	judge
-listed	1	0	0	1	0	0	0	judge
-listed	1	0	0	1	0	0	1	judge
-listed	1	0	0	1	0	1	0	judge
-listed	1	0	0	1	0	1	1	judge
-listed	1	0	0	1	1	0	0	leave
-listed	1	0	0	1	1	0	1	leave
-listed	1	0	0	1	1	1	0	hold
-listed	1	0	0	1	1	1	1	judge
-listed	1	0	1	0	0	0	0	leave
-listed	1	0	1	0	0	0	1	leave
-listed	1	0	1	0	0	1	0	hold
-listed	1	0	1	0	0	1	1	judge
-listed	1	0	1	0	1	0	0	leave
-listed	1	0	1	0	1	0	1	leave
-listed	1	0	1	0	1	1	0	hold
-listed	1	0	1	0	1	1	1	judge
-listed	1	0	1	1	0	0	0	judge
-listed	1	0	1	1	0	0	1	judge
-listed	1	0	1	1	0	1	0	judge
-listed	1	0	1	1	0	1	1	judge
-listed	1	0	1	1	1	0	0	leave
-listed	1	0	1	1	1	0	1	leave
-listed	1	0	1	1	1	1	0	hold
-listed	1	0	1	1	1	1	1	judge
-listed	1	1	0	0	0	0	0	leave
-listed	1	1	0	0	0	0	1	leave
-listed	1	1	0	0	0	1	0	hold
-listed	1	1	0	0	0	1	1	judge
-listed	1	1	0	0	1	0	0	leave
-listed	1	1	0	0	1	0	1	leave
-listed	1	1	0	0	1	1	0	hold
-listed	1	1	0	0	1	1	1	judge
-listed	1	1	0	1	0	0	0	judge
-listed	1	1	0	1	0	0	1	judge
-listed	1	1	0	1	0	1	0	judge
-listed	1	1	0	1	0	1	1	judge
-listed	1	1	0	1	1	0	0	leave
-listed	1	1	0	1	1	0	1	leave
-listed	1	1	0	1	1	1	0	hold
-listed	1	1	0	1	1	1	1	judge
-listed	1	1	1	0	0	0	0	leave
-listed	1	1	1	0	0	0	1	leave
-listed	1	1	1	0	0	1	0	hold
-listed	1	1	1	0	0	1	1	judge
-listed	1	1	1	0	1	0	0	leave
-listed	1	1	1	0	1	0	1	leave
-listed	1	1	1	0	1	1	0	hold
-listed	1	1	1	0	1	1	1	judge
-listed	1	1	1	1	0	0	0	judge
-listed	1	1	1	1	0	0	1	judge
-listed	1	1	1	1	0	1	0	judge
-listed	1	1	1	1	0	1	1	judge
-listed	1	1	1	1	1	0	0	leave
-listed	1	1	1	1	1	0	1	leave
-listed	1	1	1	1	1	1	0	hold
-listed	1	1	1	1	1	1	1	judge
-turn	ended_since	by_number	wait_ended_since	has_cause	unlisted	waits	awaited	wait_over	closed	held	answer
-turn	0	0	0	0	0	0	0	0	0	0	leave
-turn	0	0	0	0	0	0	0	0	0	1	leave
-turn	0	0	0	0	0	0	0	0	1	0	leave
-turn	0	0	0	0	0	0	0	0	1	1	leave
-turn	0	0	0	0	0	0	0	1	0	0	leave
-turn	0	0	0	0	0	0	0	1	0	1	leave
-turn	0	0	0	0	0	0	0	1	1	0	leave
-turn	0	0	0	0	0	0	0	1	1	1	leave
-turn	0	0	0	0	0	0	1	0	0	0	leave
-turn	0	0	0	0	0	0	1	0	0	1	leave
-turn	0	0	0	0	0	0	1	0	1	0	leave
-turn	0	0	0	0	0	0	1	0	1	1	leave
-turn	0	0	0	0	0	0	1	1	0	0	leave
-turn	0	0	0	0	0	0	1	1	0	1	leave
-turn	0	0	0	0	0	0	1	1	1	0	leave
-turn	0	0	0	0	0	0	1	1	1	1	leave
-turn	0	0	0	0	0	1	0	0	0	0	leave
-turn	0	0	0	0	0	1	0	0	0	1	leave
-turn	0	0	0	0	0	1	0	0	1	0	leave
-turn	0	0	0	0	0	1	0	0	1	1	leave
-turn	0	0	0	0	0	1	0	1	0	0	leave
-turn	0	0	0	0	0	1	0	1	0	1	leave
-turn	0	0	0	0	0	1	0	1	1	0	leave
-turn	0	0	0	0	0	1	0	1	1	1	leave
-turn	0	0	0	0	0	1	1	0	0	0	leave
-turn	0	0	0	0	0	1	1	0	0	1	leave
-turn	0	0	0	0	0	1	1	0	1	0	leave
-turn	0	0	0	0	0	1	1	0	1	1	leave
-turn	0	0	0	0	0	1	1	1	0	0	leave
-turn	0	0	0	0	0	1	1	1	0	1	leave
-turn	0	0	0	0	0	1	1	1	1	0	leave
-turn	0	0	0	0	0	1	1	1	1	1	leave
-turn	0	0	0	0	1	0	0	0	0	0	leave
-turn	0	0	0	0	1	0	0	0	0	1	leave
-turn	0	0	0	0	1	0	0	0	1	0	leave
-turn	0	0	0	0	1	0	0	0	1	1	leave
-turn	0	0	0	0	1	0	0	1	0	0	leave
-turn	0	0	0	0	1	0	0	1	0	1	leave
-turn	0	0	0	0	1	0	0	1	1	0	leave
-turn	0	0	0	0	1	0	0	1	1	1	leave
-turn	0	0	0	0	1	0	1	0	0	0	leave
-turn	0	0	0	0	1	0	1	0	0	1	leave
-turn	0	0	0	0	1	0	1	0	1	0	leave
-turn	0	0	0	0	1	0	1	0	1	1	leave
-turn	0	0	0	0	1	0	1	1	0	0	leave
-turn	0	0	0	0	1	0	1	1	0	1	leave
-turn	0	0	0	0	1	0	1	1	1	0	leave
-turn	0	0	0	0	1	0	1	1	1	1	leave
-turn	0	0	0	0	1	1	0	0	0	0	leave
-turn	0	0	0	0	1	1	0	0	0	1	leave
-turn	0	0	0	0	1	1	0	0	1	0	leave
-turn	0	0	0	0	1	1	0	0	1	1	leave
-turn	0	0	0	0	1	1	0	1	0	0	leave
-turn	0	0	0	0	1	1	0	1	0	1	leave
-turn	0	0	0	0	1	1	0	1	1	0	leave
-turn	0	0	0	0	1	1	0	1	1	1	leave
-turn	0	0	0	0	1	1	1	0	0	0	leave
-turn	0	0	0	0	1	1	1	0	0	1	leave
-turn	0	0	0	0	1	1	1	0	1	0	leave
-turn	0	0	0	0	1	1	1	0	1	1	leave
-turn	0	0	0	0	1	1	1	1	0	0	leave
-turn	0	0	0	0	1	1	1	1	0	1	leave
-turn	0	0	0	0	1	1	1	1	1	0	leave
-turn	0	0	0	0	1	1	1	1	1	1	leave
-turn	0	0	0	1	0	0	0	0	0	0	leave
-turn	0	0	0	1	0	0	0	0	0	1	leave
-turn	0	0	0	1	0	0	0	0	1	0	leave
-turn	0	0	0	1	0	0	0	0	1	1	leave
-turn	0	0	0	1	0	0	0	1	0	0	leave
-turn	0	0	0	1	0	0	0	1	0	1	leave
-turn	0	0	0	1	0	0	0	1	1	0	leave
-turn	0	0	0	1	0	0	0	1	1	1	leave
-turn	0	0	0	1	0	0	1	0	0	0	leave
-turn	0	0	0	1	0	0	1	0	0	1	leave
-turn	0	0	0	1	0	0	1	0	1	0	leave
-turn	0	0	0	1	0	0	1	0	1	1	leave
-turn	0	0	0	1	0	0	1	1	0	0	leave
-turn	0	0	0	1	0	0	1	1	0	1	leave
-turn	0	0	0	1	0	0	1	1	1	0	leave
-turn	0	0	0	1	0	0	1	1	1	1	leave
-turn	0	0	0	1	0	1	0	0	0	0	leave
-turn	0	0	0	1	0	1	0	0	0	1	leave
-turn	0	0	0	1	0	1	0	0	1	0	leave
-turn	0	0	0	1	0	1	0	0	1	1	leave
-turn	0	0	0	1	0	1	0	1	0	0	leave
-turn	0	0	0	1	0	1	0	1	0	1	leave
-turn	0	0	0	1	0	1	0	1	1	0	leave
-turn	0	0	0	1	0	1	0	1	1	1	leave
-turn	0	0	0	1	0	1	1	0	0	0	leave
-turn	0	0	0	1	0	1	1	0	0	1	leave
-turn	0	0	0	1	0	1	1	0	1	0	leave
-turn	0	0	0	1	0	1	1	0	1	1	leave
-turn	0	0	0	1	0	1	1	1	0	0	leave
-turn	0	0	0	1	0	1	1	1	0	1	leave
-turn	0	0	0	1	0	1	1	1	1	0	leave
-turn	0	0	0	1	0	1	1	1	1	1	leave
-turn	0	0	0	1	1	0	0	0	0	0	leave
-turn	0	0	0	1	1	0	0	0	0	1	leave
-turn	0	0	0	1	1	0	0	0	1	0	leave
-turn	0	0	0	1	1	0	0	0	1	1	leave
-turn	0	0	0	1	1	0	0	1	0	0	leave
-turn	0	0	0	1	1	0	0	1	0	1	leave
-turn	0	0	0	1	1	0	0	1	1	0	leave
-turn	0	0	0	1	1	0	0	1	1	1	leave
-turn	0	0	0	1	1	0	1	0	0	0	leave
-turn	0	0	0	1	1	0	1	0	0	1	leave
-turn	0	0	0	1	1	0	1	0	1	0	leave
-turn	0	0	0	1	1	0	1	0	1	1	leave
-turn	0	0	0	1	1	0	1	1	0	0	leave
-turn	0	0	0	1	1	0	1	1	0	1	leave
-turn	0	0	0	1	1	0	1	1	1	0	leave
-turn	0	0	0	1	1	0	1	1	1	1	leave
-turn	0	0	0	1	1	1	0	0	0	0	leave
-turn	0	0	0	1	1	1	0	0	0	1	leave
-turn	0	0	0	1	1	1	0	0	1	0	leave
-turn	0	0	0	1	1	1	0	0	1	1	leave
-turn	0	0	0	1	1	1	0	1	0	0	leave
-turn	0	0	0	1	1	1	0	1	0	1	leave
-turn	0	0	0	1	1	1	0	1	1	0	leave
-turn	0	0	0	1	1	1	0	1	1	1	leave
-turn	0	0	0	1	1	1	1	0	0	0	leave
-turn	0	0	0	1	1	1	1	0	0	1	leave
-turn	0	0	0	1	1	1	1	0	1	0	leave
-turn	0	0	0	1	1	1	1	0	1	1	leave
-turn	0	0	0	1	1	1	1	1	0	0	leave
-turn	0	0	0	1	1	1	1	1	0	1	leave
-turn	0	0	0	1	1	1	1	1	1	0	leave
-turn	0	0	0	1	1	1	1	1	1	1	leave
-turn	0	0	1	0	0	0	0	0	0	0	leave
-turn	0	0	1	0	0	0	0	0	0	1	leave
-turn	0	0	1	0	0	0	0	0	1	0	leave
-turn	0	0	1	0	0	0	0	0	1	1	leave
-turn	0	0	1	0	0	0	0	1	0	0	leave
-turn	0	0	1	0	0	0	0	1	0	1	leave
-turn	0	0	1	0	0	0	0	1	1	0	leave
-turn	0	0	1	0	0	0	0	1	1	1	leave
-turn	0	0	1	0	0	0	1	0	0	0	leave
-turn	0	0	1	0	0	0	1	0	0	1	leave
-turn	0	0	1	0	0	0	1	0	1	0	leave
-turn	0	0	1	0	0	0	1	0	1	1	leave
-turn	0	0	1	0	0	0	1	1	0	0	leave
-turn	0	0	1	0	0	0	1	1	0	1	leave
-turn	0	0	1	0	0	0	1	1	1	0	leave
-turn	0	0	1	0	0	0	1	1	1	1	leave
-turn	0	0	1	0	0	1	0	0	0	0	leave
-turn	0	0	1	0	0	1	0	0	0	1	leave
-turn	0	0	1	0	0	1	0	0	1	0	leave
-turn	0	0	1	0	0	1	0	0	1	1	leave
-turn	0	0	1	0	0	1	0	1	0	0	leave
-turn	0	0	1	0	0	1	0	1	0	1	leave
-turn	0	0	1	0	0	1	0	1	1	0	leave
-turn	0	0	1	0	0	1	0	1	1	1	leave
-turn	0	0	1	0	0	1	1	0	0	0	leave
-turn	0	0	1	0	0	1	1	0	0	1	leave
-turn	0	0	1	0	0	1	1	0	1	0	leave
-turn	0	0	1	0	0	1	1	0	1	1	leave
-turn	0	0	1	0	0	1	1	1	0	0	leave
-turn	0	0	1	0	0	1	1	1	0	1	leave
-turn	0	0	1	0	0	1	1	1	1	0	leave
-turn	0	0	1	0	0	1	1	1	1	1	leave
-turn	0	0	1	0	1	0	0	0	0	0	leave
-turn	0	0	1	0	1	0	0	0	0	1	leave
-turn	0	0	1	0	1	0	0	0	1	0	leave
-turn	0	0	1	0	1	0	0	0	1	1	leave
-turn	0	0	1	0	1	0	0	1	0	0	leave
-turn	0	0	1	0	1	0	0	1	0	1	leave
-turn	0	0	1	0	1	0	0	1	1	0	leave
-turn	0	0	1	0	1	0	0	1	1	1	leave
-turn	0	0	1	0	1	0	1	0	0	0	person
-turn	0	0	1	0	1	0	1	0	0	1	person
-turn	0	0	1	0	1	0	1	0	1	0	person
-turn	0	0	1	0	1	0	1	0	1	1	person
-turn	0	0	1	0	1	0	1	1	0	0	person
-turn	0	0	1	0	1	0	1	1	0	1	person
-turn	0	0	1	0	1	0	1	1	1	0	person
-turn	0	0	1	0	1	0	1	1	1	1	person
-turn	0	0	1	0	1	1	0	0	0	0	leave
-turn	0	0	1	0	1	1	0	0	0	1	leave
-turn	0	0	1	0	1	1	0	0	1	0	leave
-turn	0	0	1	0	1	1	0	0	1	1	leave
-turn	0	0	1	0	1	1	0	1	0	0	leave
-turn	0	0	1	0	1	1	0	1	0	1	leave
-turn	0	0	1	0	1	1	0	1	1	0	leave
-turn	0	0	1	0	1	1	0	1	1	1	leave
-turn	0	0	1	0	1	1	1	0	0	0	person
-turn	0	0	1	0	1	1	1	0	0	1	person
-turn	0	0	1	0	1	1	1	0	1	0	person
-turn	0	0	1	0	1	1	1	0	1	1	person
-turn	0	0	1	0	1	1	1	1	0	0	person
-turn	0	0	1	0	1	1	1	1	0	1	person
-turn	0	0	1	0	1	1	1	1	1	0	person
-turn	0	0	1	0	1	1	1	1	1	1	person
-turn	0	0	1	1	0	0	0	0	0	0	leave
-turn	0	0	1	1	0	0	0	0	0	1	leave
-turn	0	0	1	1	0	0	0	0	1	0	leave
-turn	0	0	1	1	0	0	0	0	1	1	leave
-turn	0	0	1	1	0	0	0	1	0	0	leave
-turn	0	0	1	1	0	0	0	1	0	1	leave
-turn	0	0	1	1	0	0	0	1	1	0	leave
-turn	0	0	1	1	0	0	0	1	1	1	leave
-turn	0	0	1	1	0	0	1	0	0	0	leave
-turn	0	0	1	1	0	0	1	0	0	1	leave
-turn	0	0	1	1	0	0	1	0	1	0	leave
-turn	0	0	1	1	0	0	1	0	1	1	leave
-turn	0	0	1	1	0	0	1	1	0	0	leave
-turn	0	0	1	1	0	0	1	1	0	1	leave
-turn	0	0	1	1	0	0	1	1	1	0	leave
-turn	0	0	1	1	0	0	1	1	1	1	leave
-turn	0	0	1	1	0	1	0	0	0	0	leave
-turn	0	0	1	1	0	1	0	0	0	1	leave
-turn	0	0	1	1	0	1	0	0	1	0	leave
-turn	0	0	1	1	0	1	0	0	1	1	leave
-turn	0	0	1	1	0	1	0	1	0	0	leave
-turn	0	0	1	1	0	1	0	1	0	1	leave
-turn	0	0	1	1	0	1	0	1	1	0	leave
-turn	0	0	1	1	0	1	0	1	1	1	leave
-turn	0	0	1	1	0	1	1	0	0	0	wait
-turn	0	0	1	1	0	1	1	0	0	1	wait
-turn	0	0	1	1	0	1	1	0	1	0	person
-turn	0	0	1	1	0	1	1	0	1	1	person
-turn	0	0	1	1	0	1	1	1	0	0	start
-turn	0	0	1	1	0	1	1	1	0	1	hold
-turn	0	0	1	1	0	1	1	1	1	0	person
-turn	0	0	1	1	0	1	1	1	1	1	person
-turn	0	0	1	1	1	0	0	0	0	0	leave
-turn	0	0	1	1	1	0	0	0	0	1	leave
-turn	0	0	1	1	1	0	0	0	1	0	leave
-turn	0	0	1	1	1	0	0	0	1	1	leave
-turn	0	0	1	1	1	0	0	1	0	0	leave
-turn	0	0	1	1	1	0	0	1	0	1	leave
-turn	0	0	1	1	1	0	0	1	1	0	leave
-turn	0	0	1	1	1	0	0	1	1	1	leave
-turn	0	0	1	1	1	0	1	0	0	0	person
-turn	0	0	1	1	1	0	1	0	0	1	person
-turn	0	0	1	1	1	0	1	0	1	0	person
-turn	0	0	1	1	1	0	1	0	1	1	person
-turn	0	0	1	1	1	0	1	1	0	0	person
-turn	0	0	1	1	1	0	1	1	0	1	person
-turn	0	0	1	1	1	0	1	1	1	0	person
-turn	0	0	1	1	1	0	1	1	1	1	person
-turn	0	0	1	1	1	1	0	0	0	0	leave
-turn	0	0	1	1	1	1	0	0	0	1	leave
-turn	0	0	1	1	1	1	0	0	1	0	leave
-turn	0	0	1	1	1	1	0	0	1	1	leave
-turn	0	0	1	1	1	1	0	1	0	0	leave
-turn	0	0	1	1	1	1	0	1	0	1	leave
-turn	0	0	1	1	1	1	0	1	1	0	leave
-turn	0	0	1	1	1	1	0	1	1	1	leave
-turn	0	0	1	1	1	1	1	0	0	0	person
-turn	0	0	1	1	1	1	1	0	0	1	person
-turn	0	0	1	1	1	1	1	0	1	0	person
-turn	0	0	1	1	1	1	1	0	1	1	person
-turn	0	0	1	1	1	1	1	1	0	0	person
-turn	0	0	1	1	1	1	1	1	0	1	person
-turn	0	0	1	1	1	1	1	1	1	0	person
-turn	0	0	1	1	1	1	1	1	1	1	person
-turn	0	1	0	0	0	0	0	0	0	0	leave
-turn	0	1	0	0	0	0	0	0	0	1	leave
-turn	0	1	0	0	0	0	0	0	1	0	leave
-turn	0	1	0	0	0	0	0	0	1	1	leave
-turn	0	1	0	0	0	0	0	1	0	0	leave
-turn	0	1	0	0	0	0	0	1	0	1	leave
-turn	0	1	0	0	0	0	0	1	1	0	leave
-turn	0	1	0	0	0	0	0	1	1	1	leave
-turn	0	1	0	0	0	0	1	0	0	0	leave
-turn	0	1	0	0	0	0	1	0	0	1	leave
-turn	0	1	0	0	0	0	1	0	1	0	leave
-turn	0	1	0	0	0	0	1	0	1	1	leave
-turn	0	1	0	0	0	0	1	1	0	0	leave
-turn	0	1	0	0	0	0	1	1	0	1	leave
-turn	0	1	0	0	0	0	1	1	1	0	leave
-turn	0	1	0	0	0	0	1	1	1	1	leave
-turn	0	1	0	0	0	1	0	0	0	0	leave
-turn	0	1	0	0	0	1	0	0	0	1	leave
-turn	0	1	0	0	0	1	0	0	1	0	leave
-turn	0	1	0	0	0	1	0	0	1	1	leave
-turn	0	1	0	0	0	1	0	1	0	0	leave
-turn	0	1	0	0	0	1	0	1	0	1	leave
-turn	0	1	0	0	0	1	0	1	1	0	leave
-turn	0	1	0	0	0	1	0	1	1	1	leave
-turn	0	1	0	0	0	1	1	0	0	0	leave
-turn	0	1	0	0	0	1	1	0	0	1	leave
-turn	0	1	0	0	0	1	1	0	1	0	leave
-turn	0	1	0	0	0	1	1	0	1	1	leave
-turn	0	1	0	0	0	1	1	1	0	0	leave
-turn	0	1	0	0	0	1	1	1	0	1	leave
-turn	0	1	0	0	0	1	1	1	1	0	leave
-turn	0	1	0	0	0	1	1	1	1	1	leave
-turn	0	1	0	0	1	0	0	0	0	0	leave
-turn	0	1	0	0	1	0	0	0	0	1	leave
-turn	0	1	0	0	1	0	0	0	1	0	leave
-turn	0	1	0	0	1	0	0	0	1	1	leave
-turn	0	1	0	0	1	0	0	1	0	0	leave
-turn	0	1	0	0	1	0	0	1	0	1	leave
-turn	0	1	0	0	1	0	0	1	1	0	leave
-turn	0	1	0	0	1	0	0	1	1	1	leave
-turn	0	1	0	0	1	0	1	0	0	0	person
-turn	0	1	0	0	1	0	1	0	0	1	person
-turn	0	1	0	0	1	0	1	0	1	0	person
-turn	0	1	0	0	1	0	1	0	1	1	person
-turn	0	1	0	0	1	0	1	1	0	0	person
-turn	0	1	0	0	1	0	1	1	0	1	person
-turn	0	1	0	0	1	0	1	1	1	0	person
-turn	0	1	0	0	1	0	1	1	1	1	person
-turn	0	1	0	0	1	1	0	0	0	0	leave
-turn	0	1	0	0	1	1	0	0	0	1	leave
-turn	0	1	0	0	1	1	0	0	1	0	leave
-turn	0	1	0	0	1	1	0	0	1	1	leave
-turn	0	1	0	0	1	1	0	1	0	0	leave
-turn	0	1	0	0	1	1	0	1	0	1	leave
-turn	0	1	0	0	1	1	0	1	1	0	leave
-turn	0	1	0	0	1	1	0	1	1	1	leave
-turn	0	1	0	0	1	1	1	0	0	0	person
-turn	0	1	0	0	1	1	1	0	0	1	person
-turn	0	1	0	0	1	1	1	0	1	0	person
-turn	0	1	0	0	1	1	1	0	1	1	person
-turn	0	1	0	0	1	1	1	1	0	0	person
-turn	0	1	0	0	1	1	1	1	0	1	person
-turn	0	1	0	0	1	1	1	1	1	0	person
-turn	0	1	0	0	1	1	1	1	1	1	person
-turn	0	1	0	1	0	0	0	0	0	0	leave
-turn	0	1	0	1	0	0	0	0	0	1	leave
-turn	0	1	0	1	0	0	0	0	1	0	leave
-turn	0	1	0	1	0	0	0	0	1	1	leave
-turn	0	1	0	1	0	0	0	1	0	0	leave
-turn	0	1	0	1	0	0	0	1	0	1	leave
-turn	0	1	0	1	0	0	0	1	1	0	leave
-turn	0	1	0	1	0	0	0	1	1	1	leave
-turn	0	1	0	1	0	0	1	0	0	0	start
-turn	0	1	0	1	0	0	1	0	0	1	hold
-turn	0	1	0	1	0	0	1	0	1	0	person
-turn	0	1	0	1	0	0	1	0	1	1	person
-turn	0	1	0	1	0	0	1	1	0	0	start
-turn	0	1	0	1	0	0	1	1	0	1	hold
-turn	0	1	0	1	0	0	1	1	1	0	person
-turn	0	1	0	1	0	0	1	1	1	1	person
-turn	0	1	0	1	0	1	0	0	0	0	leave
-turn	0	1	0	1	0	1	0	0	0	1	leave
-turn	0	1	0	1	0	1	0	0	1	0	leave
-turn	0	1	0	1	0	1	0	0	1	1	leave
-turn	0	1	0	1	0	1	0	1	0	0	leave
-turn	0	1	0	1	0	1	0	1	0	1	leave
-turn	0	1	0	1	0	1	0	1	1	0	leave
-turn	0	1	0	1	0	1	0	1	1	1	leave
-turn	0	1	0	1	0	1	1	0	0	0	wait
-turn	0	1	0	1	0	1	1	0	0	1	wait
-turn	0	1	0	1	0	1	1	0	1	0	person
-turn	0	1	0	1	0	1	1	0	1	1	person
-turn	0	1	0	1	0	1	1	1	0	0	start
-turn	0	1	0	1	0	1	1	1	0	1	hold
-turn	0	1	0	1	0	1	1	1	1	0	person
-turn	0	1	0	1	0	1	1	1	1	1	person
-turn	0	1	0	1	1	0	0	0	0	0	leave
-turn	0	1	0	1	1	0	0	0	0	1	leave
-turn	0	1	0	1	1	0	0	0	1	0	leave
-turn	0	1	0	1	1	0	0	0	1	1	leave
-turn	0	1	0	1	1	0	0	1	0	0	leave
-turn	0	1	0	1	1	0	0	1	0	1	leave
-turn	0	1	0	1	1	0	0	1	1	0	leave
-turn	0	1	0	1	1	0	0	1	1	1	leave
-turn	0	1	0	1	1	0	1	0	0	0	person
-turn	0	1	0	1	1	0	1	0	0	1	person
-turn	0	1	0	1	1	0	1	0	1	0	person
-turn	0	1	0	1	1	0	1	0	1	1	person
-turn	0	1	0	1	1	0	1	1	0	0	person
-turn	0	1	0	1	1	0	1	1	0	1	person
-turn	0	1	0	1	1	0	1	1	1	0	person
-turn	0	1	0	1	1	0	1	1	1	1	person
-turn	0	1	0	1	1	1	0	0	0	0	leave
-turn	0	1	0	1	1	1	0	0	0	1	leave
-turn	0	1	0	1	1	1	0	0	1	0	leave
-turn	0	1	0	1	1	1	0	0	1	1	leave
-turn	0	1	0	1	1	1	0	1	0	0	leave
-turn	0	1	0	1	1	1	0	1	0	1	leave
-turn	0	1	0	1	1	1	0	1	1	0	leave
-turn	0	1	0	1	1	1	0	1	1	1	leave
-turn	0	1	0	1	1	1	1	0	0	0	person
-turn	0	1	0	1	1	1	1	0	0	1	person
-turn	0	1	0	1	1	1	1	0	1	0	person
-turn	0	1	0	1	1	1	1	0	1	1	person
-turn	0	1	0	1	1	1	1	1	0	0	person
-turn	0	1	0	1	1	1	1	1	0	1	person
-turn	0	1	0	1	1	1	1	1	1	0	person
-turn	0	1	0	1	1	1	1	1	1	1	person
-turn	0	1	1	0	0	0	0	0	0	0	leave
-turn	0	1	1	0	0	0	0	0	0	1	leave
-turn	0	1	1	0	0	0	0	0	1	0	leave
-turn	0	1	1	0	0	0	0	0	1	1	leave
-turn	0	1	1	0	0	0	0	1	0	0	leave
-turn	0	1	1	0	0	0	0	1	0	1	leave
-turn	0	1	1	0	0	0	0	1	1	0	leave
-turn	0	1	1	0	0	0	0	1	1	1	leave
-turn	0	1	1	0	0	0	1	0	0	0	leave
-turn	0	1	1	0	0	0	1	0	0	1	leave
-turn	0	1	1	0	0	0	1	0	1	0	leave
-turn	0	1	1	0	0	0	1	0	1	1	leave
-turn	0	1	1	0	0	0	1	1	0	0	leave
-turn	0	1	1	0	0	0	1	1	0	1	leave
-turn	0	1	1	0	0	0	1	1	1	0	leave
-turn	0	1	1	0	0	0	1	1	1	1	leave
-turn	0	1	1	0	0	1	0	0	0	0	leave
-turn	0	1	1	0	0	1	0	0	0	1	leave
-turn	0	1	1	0	0	1	0	0	1	0	leave
-turn	0	1	1	0	0	1	0	0	1	1	leave
-turn	0	1	1	0	0	1	0	1	0	0	leave
-turn	0	1	1	0	0	1	0	1	0	1	leave
-turn	0	1	1	0	0	1	0	1	1	0	leave
-turn	0	1	1	0	0	1	0	1	1	1	leave
-turn	0	1	1	0	0	1	1	0	0	0	leave
-turn	0	1	1	0	0	1	1	0	0	1	leave
-turn	0	1	1	0	0	1	1	0	1	0	leave
-turn	0	1	1	0	0	1	1	0	1	1	leave
-turn	0	1	1	0	0	1	1	1	0	0	leave
-turn	0	1	1	0	0	1	1	1	0	1	leave
-turn	0	1	1	0	0	1	1	1	1	0	leave
-turn	0	1	1	0	0	1	1	1	1	1	leave
-turn	0	1	1	0	1	0	0	0	0	0	leave
-turn	0	1	1	0	1	0	0	0	0	1	leave
-turn	0	1	1	0	1	0	0	0	1	0	leave
-turn	0	1	1	0	1	0	0	0	1	1	leave
-turn	0	1	1	0	1	0	0	1	0	0	leave
-turn	0	1	1	0	1	0	0	1	0	1	leave
-turn	0	1	1	0	1	0	0	1	1	0	leave
-turn	0	1	1	0	1	0	0	1	1	1	leave
-turn	0	1	1	0	1	0	1	0	0	0	person
-turn	0	1	1	0	1	0	1	0	0	1	person
-turn	0	1	1	0	1	0	1	0	1	0	person
-turn	0	1	1	0	1	0	1	0	1	1	person
-turn	0	1	1	0	1	0	1	1	0	0	person
-turn	0	1	1	0	1	0	1	1	0	1	person
-turn	0	1	1	0	1	0	1	1	1	0	person
-turn	0	1	1	0	1	0	1	1	1	1	person
-turn	0	1	1	0	1	1	0	0	0	0	leave
-turn	0	1	1	0	1	1	0	0	0	1	leave
-turn	0	1	1	0	1	1	0	0	1	0	leave
-turn	0	1	1	0	1	1	0	0	1	1	leave
-turn	0	1	1	0	1	1	0	1	0	0	leave
-turn	0	1	1	0	1	1	0	1	0	1	leave
-turn	0	1	1	0	1	1	0	1	1	0	leave
-turn	0	1	1	0	1	1	0	1	1	1	leave
-turn	0	1	1	0	1	1	1	0	0	0	person
-turn	0	1	1	0	1	1	1	0	0	1	person
-turn	0	1	1	0	1	1	1	0	1	0	person
-turn	0	1	1	0	1	1	1	0	1	1	person
-turn	0	1	1	0	1	1	1	1	0	0	person
-turn	0	1	1	0	1	1	1	1	0	1	person
-turn	0	1	1	0	1	1	1	1	1	0	person
-turn	0	1	1	0	1	1	1	1	1	1	person
-turn	0	1	1	1	0	0	0	0	0	0	leave
-turn	0	1	1	1	0	0	0	0	0	1	leave
-turn	0	1	1	1	0	0	0	0	1	0	leave
-turn	0	1	1	1	0	0	0	0	1	1	leave
-turn	0	1	1	1	0	0	0	1	0	0	leave
-turn	0	1	1	1	0	0	0	1	0	1	leave
-turn	0	1	1	1	0	0	0	1	1	0	leave
-turn	0	1	1	1	0	0	0	1	1	1	leave
-turn	0	1	1	1	0	0	1	0	0	0	start
-turn	0	1	1	1	0	0	1	0	0	1	hold
-turn	0	1	1	1	0	0	1	0	1	0	person
-turn	0	1	1	1	0	0	1	0	1	1	person
-turn	0	1	1	1	0	0	1	1	0	0	start
-turn	0	1	1	1	0	0	1	1	0	1	hold
-turn	0	1	1	1	0	0	1	1	1	0	person
-turn	0	1	1	1	0	0	1	1	1	1	person
-turn	0	1	1	1	0	1	0	0	0	0	leave
-turn	0	1	1	1	0	1	0	0	0	1	leave
-turn	0	1	1	1	0	1	0	0	1	0	leave
-turn	0	1	1	1	0	1	0	0	1	1	leave
-turn	0	1	1	1	0	1	0	1	0	0	leave
-turn	0	1	1	1	0	1	0	1	0	1	leave
-turn	0	1	1	1	0	1	0	1	1	0	leave
-turn	0	1	1	1	0	1	0	1	1	1	leave
-turn	0	1	1	1	0	1	1	0	0	0	wait
-turn	0	1	1	1	0	1	1	0	0	1	wait
-turn	0	1	1	1	0	1	1	0	1	0	person
-turn	0	1	1	1	0	1	1	0	1	1	person
-turn	0	1	1	1	0	1	1	1	0	0	start
-turn	0	1	1	1	0	1	1	1	0	1	hold
-turn	0	1	1	1	0	1	1	1	1	0	person
-turn	0	1	1	1	0	1	1	1	1	1	person
-turn	0	1	1	1	1	0	0	0	0	0	leave
-turn	0	1	1	1	1	0	0	0	0	1	leave
-turn	0	1	1	1	1	0	0	0	1	0	leave
-turn	0	1	1	1	1	0	0	0	1	1	leave
-turn	0	1	1	1	1	0	0	1	0	0	leave
-turn	0	1	1	1	1	0	0	1	0	1	leave
-turn	0	1	1	1	1	0	0	1	1	0	leave
-turn	0	1	1	1	1	0	0	1	1	1	leave
-turn	0	1	1	1	1	0	1	0	0	0	person
-turn	0	1	1	1	1	0	1	0	0	1	person
-turn	0	1	1	1	1	0	1	0	1	0	person
-turn	0	1	1	1	1	0	1	0	1	1	person
-turn	0	1	1	1	1	0	1	1	0	0	person
-turn	0	1	1	1	1	0	1	1	0	1	person
-turn	0	1	1	1	1	0	1	1	1	0	person
-turn	0	1	1	1	1	0	1	1	1	1	person
-turn	0	1	1	1	1	1	0	0	0	0	leave
-turn	0	1	1	1	1	1	0	0	0	1	leave
-turn	0	1	1	1	1	1	0	0	1	0	leave
-turn	0	1	1	1	1	1	0	0	1	1	leave
-turn	0	1	1	1	1	1	0	1	0	0	leave
-turn	0	1	1	1	1	1	0	1	0	1	leave
-turn	0	1	1	1	1	1	0	1	1	0	leave
-turn	0	1	1	1	1	1	0	1	1	1	leave
-turn	0	1	1	1	1	1	1	0	0	0	person
-turn	0	1	1	1	1	1	1	0	0	1	person
-turn	0	1	1	1	1	1	1	0	1	0	person
-turn	0	1	1	1	1	1	1	0	1	1	person
-turn	0	1	1	1	1	1	1	1	0	0	person
-turn	0	1	1	1	1	1	1	1	0	1	person
-turn	0	1	1	1	1	1	1	1	1	0	person
-turn	0	1	1	1	1	1	1	1	1	1	person
-turn	1	0	0	0	0	0	0	0	0	0	leave
-turn	1	0	0	0	0	0	0	0	0	1	leave
-turn	1	0	0	0	0	0	0	0	1	0	leave
-turn	1	0	0	0	0	0	0	0	1	1	leave
-turn	1	0	0	0	0	0	0	1	0	0	leave
-turn	1	0	0	0	0	0	0	1	0	1	leave
-turn	1	0	0	0	0	0	0	1	1	0	leave
-turn	1	0	0	0	0	0	0	1	1	1	leave
-turn	1	0	0	0	0	0	1	0	0	0	leave
-turn	1	0	0	0	0	0	1	0	0	1	leave
-turn	1	0	0	0	0	0	1	0	1	0	leave
-turn	1	0	0	0	0	0	1	0	1	1	leave
-turn	1	0	0	0	0	0	1	1	0	0	leave
-turn	1	0	0	0	0	0	1	1	0	1	leave
-turn	1	0	0	0	0	0	1	1	1	0	leave
-turn	1	0	0	0	0	0	1	1	1	1	leave
-turn	1	0	0	0	0	1	0	0	0	0	leave
-turn	1	0	0	0	0	1	0	0	0	1	leave
-turn	1	0	0	0	0	1	0	0	1	0	leave
-turn	1	0	0	0	0	1	0	0	1	1	leave
-turn	1	0	0	0	0	1	0	1	0	0	leave
-turn	1	0	0	0	0	1	0	1	0	1	leave
-turn	1	0	0	0	0	1	0	1	1	0	leave
-turn	1	0	0	0	0	1	0	1	1	1	leave
-turn	1	0	0	0	0	1	1	0	0	0	leave
-turn	1	0	0	0	0	1	1	0	0	1	leave
-turn	1	0	0	0	0	1	1	0	1	0	leave
-turn	1	0	0	0	0	1	1	0	1	1	leave
-turn	1	0	0	0	0	1	1	1	0	0	leave
-turn	1	0	0	0	0	1	1	1	0	1	leave
-turn	1	0	0	0	0	1	1	1	1	0	leave
-turn	1	0	0	0	0	1	1	1	1	1	leave
-turn	1	0	0	0	1	0	0	0	0	0	leave
-turn	1	0	0	0	1	0	0	0	0	1	leave
-turn	1	0	0	0	1	0	0	0	1	0	leave
-turn	1	0	0	0	1	0	0	0	1	1	leave
-turn	1	0	0	0	1	0	0	1	0	0	leave
-turn	1	0	0	0	1	0	0	1	0	1	leave
-turn	1	0	0	0	1	0	0	1	1	0	leave
-turn	1	0	0	0	1	0	0	1	1	1	leave
-turn	1	0	0	0	1	0	1	0	0	0	person
-turn	1	0	0	0	1	0	1	0	0	1	person
-turn	1	0	0	0	1	0	1	0	1	0	person
-turn	1	0	0	0	1	0	1	0	1	1	person
-turn	1	0	0	0	1	0	1	1	0	0	person
-turn	1	0	0	0	1	0	1	1	0	1	person
-turn	1	0	0	0	1	0	1	1	1	0	person
-turn	1	0	0	0	1	0	1	1	1	1	person
-turn	1	0	0	0	1	1	0	0	0	0	leave
-turn	1	0	0	0	1	1	0	0	0	1	leave
-turn	1	0	0	0	1	1	0	0	1	0	leave
-turn	1	0	0	0	1	1	0	0	1	1	leave
-turn	1	0	0	0	1	1	0	1	0	0	leave
-turn	1	0	0	0	1	1	0	1	0	1	leave
-turn	1	0	0	0	1	1	0	1	1	0	leave
-turn	1	0	0	0	1	1	0	1	1	1	leave
-turn	1	0	0	0	1	1	1	0	0	0	person
-turn	1	0	0	0	1	1	1	0	0	1	person
-turn	1	0	0	0	1	1	1	0	1	0	person
-turn	1	0	0	0	1	1	1	0	1	1	person
-turn	1	0	0	0	1	1	1	1	0	0	person
-turn	1	0	0	0	1	1	1	1	0	1	person
-turn	1	0	0	0	1	1	1	1	1	0	person
-turn	1	0	0	0	1	1	1	1	1	1	person
-turn	1	0	0	1	0	0	0	0	0	0	leave
-turn	1	0	0	1	0	0	0	0	0	1	leave
-turn	1	0	0	1	0	0	0	0	1	0	leave
-turn	1	0	0	1	0	0	0	0	1	1	leave
-turn	1	0	0	1	0	0	0	1	0	0	leave
-turn	1	0	0	1	0	0	0	1	0	1	leave
-turn	1	0	0	1	0	0	0	1	1	0	leave
-turn	1	0	0	1	0	0	0	1	1	1	leave
-turn	1	0	0	1	0	0	1	0	0	0	start
-turn	1	0	0	1	0	0	1	0	0	1	hold
-turn	1	0	0	1	0	0	1	0	1	0	person
-turn	1	0	0	1	0	0	1	0	1	1	person
-turn	1	0	0	1	0	0	1	1	0	0	start
-turn	1	0	0	1	0	0	1	1	0	1	hold
-turn	1	0	0	1	0	0	1	1	1	0	person
-turn	1	0	0	1	0	0	1	1	1	1	person
-turn	1	0	0	1	0	1	0	0	0	0	leave
-turn	1	0	0	1	0	1	0	0	0	1	leave
-turn	1	0	0	1	0	1	0	0	1	0	leave
-turn	1	0	0	1	0	1	0	0	1	1	leave
-turn	1	0	0	1	0	1	0	1	0	0	leave
-turn	1	0	0	1	0	1	0	1	0	1	leave
-turn	1	0	0	1	0	1	0	1	1	0	leave
-turn	1	0	0	1	0	1	0	1	1	1	leave
-turn	1	0	0	1	0	1	1	0	0	0	wait
-turn	1	0	0	1	0	1	1	0	0	1	wait
-turn	1	0	0	1	0	1	1	0	1	0	person
-turn	1	0	0	1	0	1	1	0	1	1	person
-turn	1	0	0	1	0	1	1	1	0	0	start
-turn	1	0	0	1	0	1	1	1	0	1	hold
-turn	1	0	0	1	0	1	1	1	1	0	person
-turn	1	0	0	1	0	1	1	1	1	1	person
-turn	1	0	0	1	1	0	0	0	0	0	leave
-turn	1	0	0	1	1	0	0	0	0	1	leave
-turn	1	0	0	1	1	0	0	0	1	0	leave
-turn	1	0	0	1	1	0	0	0	1	1	leave
-turn	1	0	0	1	1	0	0	1	0	0	leave
-turn	1	0	0	1	1	0	0	1	0	1	leave
-turn	1	0	0	1	1	0	0	1	1	0	leave
-turn	1	0	0	1	1	0	0	1	1	1	leave
-turn	1	0	0	1	1	0	1	0	0	0	person
-turn	1	0	0	1	1	0	1	0	0	1	person
-turn	1	0	0	1	1	0	1	0	1	0	person
-turn	1	0	0	1	1	0	1	0	1	1	person
-turn	1	0	0	1	1	0	1	1	0	0	person
-turn	1	0	0	1	1	0	1	1	0	1	person
-turn	1	0	0	1	1	0	1	1	1	0	person
-turn	1	0	0	1	1	0	1	1	1	1	person
-turn	1	0	0	1	1	1	0	0	0	0	leave
-turn	1	0	0	1	1	1	0	0	0	1	leave
-turn	1	0	0	1	1	1	0	0	1	0	leave
-turn	1	0	0	1	1	1	0	0	1	1	leave
-turn	1	0	0	1	1	1	0	1	0	0	leave
-turn	1	0	0	1	1	1	0	1	0	1	leave
-turn	1	0	0	1	1	1	0	1	1	0	leave
-turn	1	0	0	1	1	1	0	1	1	1	leave
-turn	1	0	0	1	1	1	1	0	0	0	person
-turn	1	0	0	1	1	1	1	0	0	1	person
-turn	1	0	0	1	1	1	1	0	1	0	person
-turn	1	0	0	1	1	1	1	0	1	1	person
-turn	1	0	0	1	1	1	1	1	0	0	person
-turn	1	0	0	1	1	1	1	1	0	1	person
-turn	1	0	0	1	1	1	1	1	1	0	person
-turn	1	0	0	1	1	1	1	1	1	1	person
-turn	1	0	1	0	0	0	0	0	0	0	leave
-turn	1	0	1	0	0	0	0	0	0	1	leave
-turn	1	0	1	0	0	0	0	0	1	0	leave
-turn	1	0	1	0	0	0	0	0	1	1	leave
-turn	1	0	1	0	0	0	0	1	0	0	leave
-turn	1	0	1	0	0	0	0	1	0	1	leave
-turn	1	0	1	0	0	0	0	1	1	0	leave
-turn	1	0	1	0	0	0	0	1	1	1	leave
-turn	1	0	1	0	0	0	1	0	0	0	leave
-turn	1	0	1	0	0	0	1	0	0	1	leave
-turn	1	0	1	0	0	0	1	0	1	0	leave
-turn	1	0	1	0	0	0	1	0	1	1	leave
-turn	1	0	1	0	0	0	1	1	0	0	leave
-turn	1	0	1	0	0	0	1	1	0	1	leave
-turn	1	0	1	0	0	0	1	1	1	0	leave
-turn	1	0	1	0	0	0	1	1	1	1	leave
-turn	1	0	1	0	0	1	0	0	0	0	leave
-turn	1	0	1	0	0	1	0	0	0	1	leave
-turn	1	0	1	0	0	1	0	0	1	0	leave
-turn	1	0	1	0	0	1	0	0	1	1	leave
-turn	1	0	1	0	0	1	0	1	0	0	leave
-turn	1	0	1	0	0	1	0	1	0	1	leave
-turn	1	0	1	0	0	1	0	1	1	0	leave
-turn	1	0	1	0	0	1	0	1	1	1	leave
-turn	1	0	1	0	0	1	1	0	0	0	leave
-turn	1	0	1	0	0	1	1	0	0	1	leave
-turn	1	0	1	0	0	1	1	0	1	0	leave
-turn	1	0	1	0	0	1	1	0	1	1	leave
-turn	1	0	1	0	0	1	1	1	0	0	leave
-turn	1	0	1	0	0	1	1	1	0	1	leave
-turn	1	0	1	0	0	1	1	1	1	0	leave
-turn	1	0	1	0	0	1	1	1	1	1	leave
-turn	1	0	1	0	1	0	0	0	0	0	leave
-turn	1	0	1	0	1	0	0	0	0	1	leave
-turn	1	0	1	0	1	0	0	0	1	0	leave
-turn	1	0	1	0	1	0	0	0	1	1	leave
-turn	1	0	1	0	1	0	0	1	0	0	leave
-turn	1	0	1	0	1	0	0	1	0	1	leave
-turn	1	0	1	0	1	0	0	1	1	0	leave
-turn	1	0	1	0	1	0	0	1	1	1	leave
-turn	1	0	1	0	1	0	1	0	0	0	person
-turn	1	0	1	0	1	0	1	0	0	1	person
-turn	1	0	1	0	1	0	1	0	1	0	person
-turn	1	0	1	0	1	0	1	0	1	1	person
-turn	1	0	1	0	1	0	1	1	0	0	person
-turn	1	0	1	0	1	0	1	1	0	1	person
-turn	1	0	1	0	1	0	1	1	1	0	person
-turn	1	0	1	0	1	0	1	1	1	1	person
-turn	1	0	1	0	1	1	0	0	0	0	leave
-turn	1	0	1	0	1	1	0	0	0	1	leave
-turn	1	0	1	0	1	1	0	0	1	0	leave
-turn	1	0	1	0	1	1	0	0	1	1	leave
-turn	1	0	1	0	1	1	0	1	0	0	leave
-turn	1	0	1	0	1	1	0	1	0	1	leave
-turn	1	0	1	0	1	1	0	1	1	0	leave
-turn	1	0	1	0	1	1	0	1	1	1	leave
-turn	1	0	1	0	1	1	1	0	0	0	person
-turn	1	0	1	0	1	1	1	0	0	1	person
-turn	1	0	1	0	1	1	1	0	1	0	person
-turn	1	0	1	0	1	1	1	0	1	1	person
-turn	1	0	1	0	1	1	1	1	0	0	person
-turn	1	0	1	0	1	1	1	1	0	1	person
-turn	1	0	1	0	1	1	1	1	1	0	person
-turn	1	0	1	0	1	1	1	1	1	1	person
-turn	1	0	1	1	0	0	0	0	0	0	leave
-turn	1	0	1	1	0	0	0	0	0	1	leave
-turn	1	0	1	1	0	0	0	0	1	0	leave
-turn	1	0	1	1	0	0	0	0	1	1	leave
-turn	1	0	1	1	0	0	0	1	0	0	leave
-turn	1	0	1	1	0	0	0	1	0	1	leave
-turn	1	0	1	1	0	0	0	1	1	0	leave
-turn	1	0	1	1	0	0	0	1	1	1	leave
-turn	1	0	1	1	0	0	1	0	0	0	start
-turn	1	0	1	1	0	0	1	0	0	1	hold
-turn	1	0	1	1	0	0	1	0	1	0	person
-turn	1	0	1	1	0	0	1	0	1	1	person
-turn	1	0	1	1	0	0	1	1	0	0	start
-turn	1	0	1	1	0	0	1	1	0	1	hold
-turn	1	0	1	1	0	0	1	1	1	0	person
-turn	1	0	1	1	0	0	1	1	1	1	person
-turn	1	0	1	1	0	1	0	0	0	0	leave
-turn	1	0	1	1	0	1	0	0	0	1	leave
-turn	1	0	1	1	0	1	0	0	1	0	leave
-turn	1	0	1	1	0	1	0	0	1	1	leave
-turn	1	0	1	1	0	1	0	1	0	0	leave
-turn	1	0	1	1	0	1	0	1	0	1	leave
-turn	1	0	1	1	0	1	0	1	1	0	leave
-turn	1	0	1	1	0	1	0	1	1	1	leave
-turn	1	0	1	1	0	1	1	0	0	0	wait
-turn	1	0	1	1	0	1	1	0	0	1	wait
-turn	1	0	1	1	0	1	1	0	1	0	person
-turn	1	0	1	1	0	1	1	0	1	1	person
-turn	1	0	1	1	0	1	1	1	0	0	start
-turn	1	0	1	1	0	1	1	1	0	1	hold
-turn	1	0	1	1	0	1	1	1	1	0	person
-turn	1	0	1	1	0	1	1	1	1	1	person
-turn	1	0	1	1	1	0	0	0	0	0	leave
-turn	1	0	1	1	1	0	0	0	0	1	leave
-turn	1	0	1	1	1	0	0	0	1	0	leave
-turn	1	0	1	1	1	0	0	0	1	1	leave
-turn	1	0	1	1	1	0	0	1	0	0	leave
-turn	1	0	1	1	1	0	0	1	0	1	leave
-turn	1	0	1	1	1	0	0	1	1	0	leave
-turn	1	0	1	1	1	0	0	1	1	1	leave
-turn	1	0	1	1	1	0	1	0	0	0	person
-turn	1	0	1	1	1	0	1	0	0	1	person
-turn	1	0	1	1	1	0	1	0	1	0	person
-turn	1	0	1	1	1	0	1	0	1	1	person
-turn	1	0	1	1	1	0	1	1	0	0	person
-turn	1	0	1	1	1	0	1	1	0	1	person
-turn	1	0	1	1	1	0	1	1	1	0	person
-turn	1	0	1	1	1	0	1	1	1	1	person
-turn	1	0	1	1	1	1	0	0	0	0	leave
-turn	1	0	1	1	1	1	0	0	0	1	leave
-turn	1	0	1	1	1	1	0	0	1	0	leave
-turn	1	0	1	1	1	1	0	0	1	1	leave
-turn	1	0	1	1	1	1	0	1	0	0	leave
-turn	1	0	1	1	1	1	0	1	0	1	leave
-turn	1	0	1	1	1	1	0	1	1	0	leave
-turn	1	0	1	1	1	1	0	1	1	1	leave
-turn	1	0	1	1	1	1	1	0	0	0	person
-turn	1	0	1	1	1	1	1	0	0	1	person
-turn	1	0	1	1	1	1	1	0	1	0	person
-turn	1	0	1	1	1	1	1	0	1	1	person
-turn	1	0	1	1	1	1	1	1	0	0	person
-turn	1	0	1	1	1	1	1	1	0	1	person
-turn	1	0	1	1	1	1	1	1	1	0	person
-turn	1	0	1	1	1	1	1	1	1	1	person
-turn	1	1	0	0	0	0	0	0	0	0	leave
-turn	1	1	0	0	0	0	0	0	0	1	leave
-turn	1	1	0	0	0	0	0	0	1	0	leave
-turn	1	1	0	0	0	0	0	0	1	1	leave
-turn	1	1	0	0	0	0	0	1	0	0	leave
-turn	1	1	0	0	0	0	0	1	0	1	leave
-turn	1	1	0	0	0	0	0	1	1	0	leave
-turn	1	1	0	0	0	0	0	1	1	1	leave
-turn	1	1	0	0	0	0	1	0	0	0	leave
-turn	1	1	0	0	0	0	1	0	0	1	leave
-turn	1	1	0	0	0	0	1	0	1	0	leave
-turn	1	1	0	0	0	0	1	0	1	1	leave
-turn	1	1	0	0	0	0	1	1	0	0	leave
-turn	1	1	0	0	0	0	1	1	0	1	leave
-turn	1	1	0	0	0	0	1	1	1	0	leave
-turn	1	1	0	0	0	0	1	1	1	1	leave
-turn	1	1	0	0	0	1	0	0	0	0	leave
-turn	1	1	0	0	0	1	0	0	0	1	leave
-turn	1	1	0	0	0	1	0	0	1	0	leave
-turn	1	1	0	0	0	1	0	0	1	1	leave
-turn	1	1	0	0	0	1	0	1	0	0	leave
-turn	1	1	0	0	0	1	0	1	0	1	leave
-turn	1	1	0	0	0	1	0	1	1	0	leave
-turn	1	1	0	0	0	1	0	1	1	1	leave
-turn	1	1	0	0	0	1	1	0	0	0	leave
-turn	1	1	0	0	0	1	1	0	0	1	leave
-turn	1	1	0	0	0	1	1	0	1	0	leave
-turn	1	1	0	0	0	1	1	0	1	1	leave
-turn	1	1	0	0	0	1	1	1	0	0	leave
-turn	1	1	0	0	0	1	1	1	0	1	leave
-turn	1	1	0	0	0	1	1	1	1	0	leave
-turn	1	1	0	0	0	1	1	1	1	1	leave
-turn	1	1	0	0	1	0	0	0	0	0	leave
-turn	1	1	0	0	1	0	0	0	0	1	leave
-turn	1	1	0	0	1	0	0	0	1	0	leave
-turn	1	1	0	0	1	0	0	0	1	1	leave
-turn	1	1	0	0	1	0	0	1	0	0	leave
-turn	1	1	0	0	1	0	0	1	0	1	leave
-turn	1	1	0	0	1	0	0	1	1	0	leave
-turn	1	1	0	0	1	0	0	1	1	1	leave
-turn	1	1	0	0	1	0	1	0	0	0	person
-turn	1	1	0	0	1	0	1	0	0	1	person
-turn	1	1	0	0	1	0	1	0	1	0	person
-turn	1	1	0	0	1	0	1	0	1	1	person
-turn	1	1	0	0	1	0	1	1	0	0	person
-turn	1	1	0	0	1	0	1	1	0	1	person
-turn	1	1	0	0	1	0	1	1	1	0	person
-turn	1	1	0	0	1	0	1	1	1	1	person
-turn	1	1	0	0	1	1	0	0	0	0	leave
-turn	1	1	0	0	1	1	0	0	0	1	leave
-turn	1	1	0	0	1	1	0	0	1	0	leave
-turn	1	1	0	0	1	1	0	0	1	1	leave
-turn	1	1	0	0	1	1	0	1	0	0	leave
-turn	1	1	0	0	1	1	0	1	0	1	leave
-turn	1	1	0	0	1	1	0	1	1	0	leave
-turn	1	1	0	0	1	1	0	1	1	1	leave
-turn	1	1	0	0	1	1	1	0	0	0	person
-turn	1	1	0	0	1	1	1	0	0	1	person
-turn	1	1	0	0	1	1	1	0	1	0	person
-turn	1	1	0	0	1	1	1	0	1	1	person
-turn	1	1	0	0	1	1	1	1	0	0	person
-turn	1	1	0	0	1	1	1	1	0	1	person
-turn	1	1	0	0	1	1	1	1	1	0	person
-turn	1	1	0	0	1	1	1	1	1	1	person
-turn	1	1	0	1	0	0	0	0	0	0	leave
-turn	1	1	0	1	0	0	0	0	0	1	leave
-turn	1	1	0	1	0	0	0	0	1	0	leave
-turn	1	1	0	1	0	0	0	0	1	1	leave
-turn	1	1	0	1	0	0	0	1	0	0	leave
-turn	1	1	0	1	0	0	0	1	0	1	leave
-turn	1	1	0	1	0	0	0	1	1	0	leave
-turn	1	1	0	1	0	0	0	1	1	1	leave
-turn	1	1	0	1	0	0	1	0	0	0	start
-turn	1	1	0	1	0	0	1	0	0	1	hold
-turn	1	1	0	1	0	0	1	0	1	0	person
-turn	1	1	0	1	0	0	1	0	1	1	person
-turn	1	1	0	1	0	0	1	1	0	0	start
-turn	1	1	0	1	0	0	1	1	0	1	hold
-turn	1	1	0	1	0	0	1	1	1	0	person
-turn	1	1	0	1	0	0	1	1	1	1	person
-turn	1	1	0	1	0	1	0	0	0	0	leave
-turn	1	1	0	1	0	1	0	0	0	1	leave
-turn	1	1	0	1	0	1	0	0	1	0	leave
-turn	1	1	0	1	0	1	0	0	1	1	leave
-turn	1	1	0	1	0	1	0	1	0	0	leave
-turn	1	1	0	1	0	1	0	1	0	1	leave
-turn	1	1	0	1	0	1	0	1	1	0	leave
-turn	1	1	0	1	0	1	0	1	1	1	leave
-turn	1	1	0	1	0	1	1	0	0	0	wait
-turn	1	1	0	1	0	1	1	0	0	1	wait
-turn	1	1	0	1	0	1	1	0	1	0	person
-turn	1	1	0	1	0	1	1	0	1	1	person
-turn	1	1	0	1	0	1	1	1	0	0	start
-turn	1	1	0	1	0	1	1	1	0	1	hold
-turn	1	1	0	1	0	1	1	1	1	0	person
-turn	1	1	0	1	0	1	1	1	1	1	person
-turn	1	1	0	1	1	0	0	0	0	0	leave
-turn	1	1	0	1	1	0	0	0	0	1	leave
-turn	1	1	0	1	1	0	0	0	1	0	leave
-turn	1	1	0	1	1	0	0	0	1	1	leave
-turn	1	1	0	1	1	0	0	1	0	0	leave
-turn	1	1	0	1	1	0	0	1	0	1	leave
-turn	1	1	0	1	1	0	0	1	1	0	leave
-turn	1	1	0	1	1	0	0	1	1	1	leave
-turn	1	1	0	1	1	0	1	0	0	0	person
-turn	1	1	0	1	1	0	1	0	0	1	person
-turn	1	1	0	1	1	0	1	0	1	0	person
-turn	1	1	0	1	1	0	1	0	1	1	person
-turn	1	1	0	1	1	0	1	1	0	0	person
-turn	1	1	0	1	1	0	1	1	0	1	person
-turn	1	1	0	1	1	0	1	1	1	0	person
-turn	1	1	0	1	1	0	1	1	1	1	person
-turn	1	1	0	1	1	1	0	0	0	0	leave
-turn	1	1	0	1	1	1	0	0	0	1	leave
-turn	1	1	0	1	1	1	0	0	1	0	leave
-turn	1	1	0	1	1	1	0	0	1	1	leave
-turn	1	1	0	1	1	1	0	1	0	0	leave
-turn	1	1	0	1	1	1	0	1	0	1	leave
-turn	1	1	0	1	1	1	0	1	1	0	leave
-turn	1	1	0	1	1	1	0	1	1	1	leave
-turn	1	1	0	1	1	1	1	0	0	0	person
-turn	1	1	0	1	1	1	1	0	0	1	person
-turn	1	1	0	1	1	1	1	0	1	0	person
-turn	1	1	0	1	1	1	1	0	1	1	person
-turn	1	1	0	1	1	1	1	1	0	0	person
-turn	1	1	0	1	1	1	1	1	0	1	person
-turn	1	1	0	1	1	1	1	1	1	0	person
-turn	1	1	0	1	1	1	1	1	1	1	person
-turn	1	1	1	0	0	0	0	0	0	0	leave
-turn	1	1	1	0	0	0	0	0	0	1	leave
-turn	1	1	1	0	0	0	0	0	1	0	leave
-turn	1	1	1	0	0	0	0	0	1	1	leave
-turn	1	1	1	0	0	0	0	1	0	0	leave
-turn	1	1	1	0	0	0	0	1	0	1	leave
-turn	1	1	1	0	0	0	0	1	1	0	leave
-turn	1	1	1	0	0	0	0	1	1	1	leave
-turn	1	1	1	0	0	0	1	0	0	0	leave
-turn	1	1	1	0	0	0	1	0	0	1	leave
-turn	1	1	1	0	0	0	1	0	1	0	leave
-turn	1	1	1	0	0	0	1	0	1	1	leave
-turn	1	1	1	0	0	0	1	1	0	0	leave
-turn	1	1	1	0	0	0	1	1	0	1	leave
-turn	1	1	1	0	0	0	1	1	1	0	leave
-turn	1	1	1	0	0	0	1	1	1	1	leave
-turn	1	1	1	0	0	1	0	0	0	0	leave
-turn	1	1	1	0	0	1	0	0	0	1	leave
-turn	1	1	1	0	0	1	0	0	1	0	leave
-turn	1	1	1	0	0	1	0	0	1	1	leave
-turn	1	1	1	0	0	1	0	1	0	0	leave
-turn	1	1	1	0	0	1	0	1	0	1	leave
-turn	1	1	1	0	0	1	0	1	1	0	leave
-turn	1	1	1	0	0	1	0	1	1	1	leave
-turn	1	1	1	0	0	1	1	0	0	0	leave
-turn	1	1	1	0	0	1	1	0	0	1	leave
-turn	1	1	1	0	0	1	1	0	1	0	leave
-turn	1	1	1	0	0	1	1	0	1	1	leave
-turn	1	1	1	0	0	1	1	1	0	0	leave
-turn	1	1	1	0	0	1	1	1	0	1	leave
-turn	1	1	1	0	0	1	1	1	1	0	leave
-turn	1	1	1	0	0	1	1	1	1	1	leave
-turn	1	1	1	0	1	0	0	0	0	0	leave
-turn	1	1	1	0	1	0	0	0	0	1	leave
-turn	1	1	1	0	1	0	0	0	1	0	leave
-turn	1	1	1	0	1	0	0	0	1	1	leave
-turn	1	1	1	0	1	0	0	1	0	0	leave
-turn	1	1	1	0	1	0	0	1	0	1	leave
-turn	1	1	1	0	1	0	0	1	1	0	leave
-turn	1	1	1	0	1	0	0	1	1	1	leave
-turn	1	1	1	0	1	0	1	0	0	0	person
-turn	1	1	1	0	1	0	1	0	0	1	person
-turn	1	1	1	0	1	0	1	0	1	0	person
-turn	1	1	1	0	1	0	1	0	1	1	person
-turn	1	1	1	0	1	0	1	1	0	0	person
-turn	1	1	1	0	1	0	1	1	0	1	person
-turn	1	1	1	0	1	0	1	1	1	0	person
-turn	1	1	1	0	1	0	1	1	1	1	person
-turn	1	1	1	0	1	1	0	0	0	0	leave
-turn	1	1	1	0	1	1	0	0	0	1	leave
-turn	1	1	1	0	1	1	0	0	1	0	leave
-turn	1	1	1	0	1	1	0	0	1	1	leave
-turn	1	1	1	0	1	1	0	1	0	0	leave
-turn	1	1	1	0	1	1	0	1	0	1	leave
-turn	1	1	1	0	1	1	0	1	1	0	leave
-turn	1	1	1	0	1	1	0	1	1	1	leave
-turn	1	1	1	0	1	1	1	0	0	0	person
-turn	1	1	1	0	1	1	1	0	0	1	person
-turn	1	1	1	0	1	1	1	0	1	0	person
-turn	1	1	1	0	1	1	1	0	1	1	person
-turn	1	1	1	0	1	1	1	1	0	0	person
-turn	1	1	1	0	1	1	1	1	0	1	person
-turn	1	1	1	0	1	1	1	1	1	0	person
-turn	1	1	1	0	1	1	1	1	1	1	person
-turn	1	1	1	1	0	0	0	0	0	0	leave
-turn	1	1	1	1	0	0	0	0	0	1	leave
-turn	1	1	1	1	0	0	0	0	1	0	leave
-turn	1	1	1	1	0	0	0	0	1	1	leave
-turn	1	1	1	1	0	0	0	1	0	0	leave
-turn	1	1	1	1	0	0	0	1	0	1	leave
-turn	1	1	1	1	0	0	0	1	1	0	leave
-turn	1	1	1	1	0	0	0	1	1	1	leave
-turn	1	1	1	1	0	0	1	0	0	0	start
-turn	1	1	1	1	0	0	1	0	0	1	hold
-turn	1	1	1	1	0	0	1	0	1	0	person
-turn	1	1	1	1	0	0	1	0	1	1	person
-turn	1	1	1	1	0	0	1	1	0	0	start
-turn	1	1	1	1	0	0	1	1	0	1	hold
-turn	1	1	1	1	0	0	1	1	1	0	person
-turn	1	1	1	1	0	0	1	1	1	1	person
-turn	1	1	1	1	0	1	0	0	0	0	leave
-turn	1	1	1	1	0	1	0	0	0	1	leave
-turn	1	1	1	1	0	1	0	0	1	0	leave
-turn	1	1	1	1	0	1	0	0	1	1	leave
-turn	1	1	1	1	0	1	0	1	0	0	leave
-turn	1	1	1	1	0	1	0	1	0	1	leave
-turn	1	1	1	1	0	1	0	1	1	0	leave
-turn	1	1	1	1	0	1	0	1	1	1	leave
-turn	1	1	1	1	0	1	1	0	0	0	wait
-turn	1	1	1	1	0	1	1	0	0	1	wait
-turn	1	1	1	1	0	1	1	0	1	0	person
-turn	1	1	1	1	0	1	1	0	1	1	person
-turn	1	1	1	1	0	1	1	1	0	0	start
-turn	1	1	1	1	0	1	1	1	0	1	hold
-turn	1	1	1	1	0	1	1	1	1	0	person
-turn	1	1	1	1	0	1	1	1	1	1	person
-turn	1	1	1	1	1	0	0	0	0	0	leave
-turn	1	1	1	1	1	0	0	0	0	1	leave
-turn	1	1	1	1	1	0	0	0	1	0	leave
-turn	1	1	1	1	1	0	0	0	1	1	leave
-turn	1	1	1	1	1	0	0	1	0	0	leave
-turn	1	1	1	1	1	0	0	1	0	1	leave
-turn	1	1	1	1	1	0	0	1	1	0	leave
-turn	1	1	1	1	1	0	0	1	1	1	leave
-turn	1	1	1	1	1	0	1	0	0	0	person
-turn	1	1	1	1	1	0	1	0	0	1	person
-turn	1	1	1	1	1	0	1	0	1	0	person
-turn	1	1	1	1	1	0	1	0	1	1	person
-turn	1	1	1	1	1	0	1	1	0	0	person
-turn	1	1	1	1	1	0	1	1	0	1	person
-turn	1	1	1	1	1	0	1	1	1	0	person
-turn	1	1	1	1	1	0	1	1	1	1	person
-turn	1	1	1	1	1	1	0	0	0	0	leave
-turn	1	1	1	1	1	1	0	0	0	1	leave
-turn	1	1	1	1	1	1	0	0	1	0	leave
-turn	1	1	1	1	1	1	0	0	1	1	leave
-turn	1	1	1	1	1	1	0	1	0	0	leave
-turn	1	1	1	1	1	1	0	1	0	1	leave
-turn	1	1	1	1	1	1	0	1	1	0	leave
-turn	1	1	1	1	1	1	0	1	1	1	leave
-turn	1	1	1	1	1	1	1	0	0	0	person
-turn	1	1	1	1	1	1	1	0	0	1	person
-turn	1	1	1	1	1	1	1	0	1	0	person
-turn	1	1	1	1	1	1	1	0	1	1	person
-turn	1	1	1	1	1	1	1	1	0	0	person
-turn	1	1	1	1	1	1	1	1	0	1	person
-turn	1	1	1	1	1	1	1	1	1	0	person
-turn	1	1	1	1	1	1	1	1	1	1	person
+entry	of_another	without_end	passed	without_original	was_queued	without_word	answer
+entry	0	0	0	0	0	0	judge
+entry	0	0	0	0	0	1	judge
+entry	0	0	0	0	1	0	judge
+entry	0	0	0	0	1	1	unsettled
+entry	0	0	0	1	0	0	unsettled
+entry	0	0	0	1	0	1	unsettled
+entry	0	0	0	1	1	0	unsettled
+entry	0	0	0	1	1	1	unsettled
+entry	0	0	1	0	0	0	judge
+entry	0	0	1	0	0	1	judge
+entry	0	0	1	0	1	0	judge
+entry	0	0	1	0	1	1	judge
+entry	0	0	1	1	0	0	judge
+entry	0	0	1	1	0	1	judge
+entry	0	0	1	1	1	0	judge
+entry	0	0	1	1	1	1	judge
+entry	0	1	0	0	0	0	unsettled
+entry	0	1	0	0	0	1	unsettled
+entry	0	1	0	0	1	0	unsettled
+entry	0	1	0	0	1	1	unsettled
+entry	0	1	0	1	0	0	unsettled
+entry	0	1	0	1	0	1	unsettled
+entry	0	1	0	1	1	0	unsettled
+entry	0	1	0	1	1	1	unsettled
+entry	0	1	1	0	0	0	unsettled
+entry	0	1	1	0	0	1	unsettled
+entry	0	1	1	0	1	0	unsettled
+entry	0	1	1	0	1	1	unsettled
+entry	0	1	1	1	0	0	unsettled
+entry	0	1	1	1	0	1	unsettled
+entry	0	1	1	1	1	0	unsettled
+entry	0	1	1	1	1	1	unsettled
+entry	1	0	0	0	0	0	unsettled
+entry	1	0	0	0	0	1	unsettled
+entry	1	0	0	0	1	0	unsettled
+entry	1	0	0	0	1	1	unsettled
+entry	1	0	0	1	0	0	unsettled
+entry	1	0	0	1	0	1	unsettled
+entry	1	0	0	1	1	0	unsettled
+entry	1	0	0	1	1	1	unsettled
+entry	1	0	1	0	0	0	unsettled
+entry	1	0	1	0	0	1	unsettled
+entry	1	0	1	0	1	0	unsettled
+entry	1	0	1	0	1	1	unsettled
+entry	1	0	1	1	0	0	unsettled
+entry	1	0	1	1	0	1	unsettled
+entry	1	0	1	1	1	0	unsettled
+entry	1	0	1	1	1	1	unsettled
+entry	1	1	0	0	0	0	unsettled
+entry	1	1	0	0	0	1	unsettled
+entry	1	1	0	0	1	0	unsettled
+entry	1	1	0	0	1	1	unsettled
+entry	1	1	0	1	0	0	unsettled
+entry	1	1	0	1	0	1	unsettled
+entry	1	1	0	1	1	0	unsettled
+entry	1	1	0	1	1	1	unsettled
+entry	1	1	1	0	0	0	unsettled
+entry	1	1	1	0	0	1	unsettled
+entry	1	1	1	0	1	0	unsettled
+entry	1	1	1	0	1	1	unsettled
+entry	1	1	1	1	0	0	unsettled
+entry	1	1	1	1	0	1	unsettled
+entry	1	1	1	1	1	0	unsettled
+entry	1	1	1	1	1	1	unsettled
+listed	some_unpassed	some_unsettled	started_since	awaited	time_is_over	answer
+listed	0	0	0	0	0	leave
+listed	0	0	0	0	1	leave
+listed	0	0	0	1	0	hold
+listed	0	0	0	1	1	judge
+listed	0	0	1	0	0	leave
+listed	0	0	1	0	1	leave
+listed	0	0	1	1	0	leave
+listed	0	0	1	1	1	leave
+listed	0	1	0	0	0	leave
+listed	0	1	0	0	1	leave
+listed	0	1	0	1	0	hold
+listed	0	1	0	1	1	judge
+listed	0	1	1	0	0	leave
+listed	0	1	1	0	1	leave
+listed	0	1	1	1	0	leave
+listed	0	1	1	1	1	leave
+listed	1	0	0	0	0	judge
+listed	1	0	0	0	1	judge
+listed	1	0	0	1	0	judge
+listed	1	0	0	1	1	judge
+listed	1	0	1	0	0	judge
+listed	1	0	1	0	1	judge
+listed	1	0	1	1	0	judge
+listed	1	0	1	1	1	judge
+listed	1	1	0	0	0	leave
+listed	1	1	0	0	1	leave
+listed	1	1	0	1	0	hold
+listed	1	1	0	1	1	judge
+listed	1	1	1	0	0	leave
+listed	1	1	1	0	1	leave
+listed	1	1	1	1	0	leave
+listed	1	1	1	1	1	leave
+turn	has_cause	unlisted	waits	awaited	wait_over	closed	held	answer
+turn	0	0	0	0	0	0	0	leave
+turn	0	0	0	0	0	0	1	leave
+turn	0	0	0	0	0	1	0	leave
+turn	0	0	0	0	0	1	1	leave
+turn	0	0	0	0	1	0	0	leave
+turn	0	0	0	0	1	0	1	leave
+turn	0	0	0	0	1	1	0	leave
+turn	0	0	0	0	1	1	1	leave
+turn	0	0	0	1	0	0	0	leave
+turn	0	0	0	1	0	0	1	leave
+turn	0	0	0	1	0	1	0	leave
+turn	0	0	0	1	0	1	1	leave
+turn	0	0	0	1	1	0	0	leave
+turn	0	0	0	1	1	0	1	leave
+turn	0	0	0	1	1	1	0	leave
+turn	0	0	0	1	1	1	1	leave
+turn	0	0	1	0	0	0	0	leave
+turn	0	0	1	0	0	0	1	leave
+turn	0	0	1	0	0	1	0	leave
+turn	0	0	1	0	0	1	1	leave
+turn	0	0	1	0	1	0	0	leave
+turn	0	0	1	0	1	0	1	leave
+turn	0	0	1	0	1	1	0	leave
+turn	0	0	1	0	1	1	1	leave
+turn	0	0	1	1	0	0	0	leave
+turn	0	0	1	1	0	0	1	leave
+turn	0	0	1	1	0	1	0	leave
+turn	0	0	1	1	0	1	1	leave
+turn	0	0	1	1	1	0	0	leave
+turn	0	0	1	1	1	0	1	leave
+turn	0	0	1	1	1	1	0	leave
+turn	0	0	1	1	1	1	1	leave
+turn	0	1	0	0	0	0	0	leave
+turn	0	1	0	0	0	0	1	leave
+turn	0	1	0	0	0	1	0	leave
+turn	0	1	0	0	0	1	1	leave
+turn	0	1	0	0	1	0	0	leave
+turn	0	1	0	0	1	0	1	leave
+turn	0	1	0	0	1	1	0	leave
+turn	0	1	0	0	1	1	1	leave
+turn	0	1	0	1	0	0	0	person
+turn	0	1	0	1	0	0	1	person
+turn	0	1	0	1	0	1	0	person
+turn	0	1	0	1	0	1	1	person
+turn	0	1	0	1	1	0	0	person
+turn	0	1	0	1	1	0	1	person
+turn	0	1	0	1	1	1	0	person
+turn	0	1	0	1	1	1	1	person
+turn	0	1	1	0	0	0	0	leave
+turn	0	1	1	0	0	0	1	leave
+turn	0	1	1	0	0	1	0	leave
+turn	0	1	1	0	0	1	1	leave
+turn	0	1	1	0	1	0	0	leave
+turn	0	1	1	0	1	0	1	leave
+turn	0	1	1	0	1	1	0	leave
+turn	0	1	1	0	1	1	1	leave
+turn	0	1	1	1	0	0	0	person
+turn	0	1	1	1	0	0	1	person
+turn	0	1	1	1	0	1	0	person
+turn	0	1	1	1	0	1	1	person
+turn	0	1	1	1	1	0	0	person
+turn	0	1	1	1	1	0	1	person
+turn	0	1	1	1	1	1	0	person
+turn	0	1	1	1	1	1	1	person
+turn	1	0	0	0	0	0	0	leave
+turn	1	0	0	0	0	0	1	leave
+turn	1	0	0	0	0	1	0	leave
+turn	1	0	0	0	0	1	1	leave
+turn	1	0	0	0	1	0	0	leave
+turn	1	0	0	0	1	0	1	leave
+turn	1	0	0	0	1	1	0	leave
+turn	1	0	0	0	1	1	1	leave
+turn	1	0	0	1	0	0	0	start
+turn	1	0	0	1	0	0	1	hold
+turn	1	0	0	1	0	1	0	person
+turn	1	0	0	1	0	1	1	person
+turn	1	0	0	1	1	0	0	start
+turn	1	0	0	1	1	0	1	hold
+turn	1	0	0	1	1	1	0	person
+turn	1	0	0	1	1	1	1	person
+turn	1	0	1	0	0	0	0	leave
+turn	1	0	1	0	0	0	1	leave
+turn	1	0	1	0	0	1	0	leave
+turn	1	0	1	0	0	1	1	leave
+turn	1	0	1	0	1	0	0	leave
+turn	1	0	1	0	1	0	1	leave
+turn	1	0	1	0	1	1	0	leave
+turn	1	0	1	0	1	1	1	leave
+turn	1	0	1	1	0	0	0	wait
+turn	1	0	1	1	0	0	1	wait
+turn	1	0	1	1	0	1	0	person
+turn	1	0	1	1	0	1	1	person
+turn	1	0	1	1	1	0	0	start
+turn	1	0	1	1	1	0	1	hold
+turn	1	0	1	1	1	1	0	person
+turn	1	0	1	1	1	1	1	person
+turn	1	1	0	0	0	0	0	leave
+turn	1	1	0	0	0	0	1	leave
+turn	1	1	0	0	0	1	0	leave
+turn	1	1	0	0	0	1	1	leave
+turn	1	1	0	0	1	0	0	leave
+turn	1	1	0	0	1	0	1	leave
+turn	1	1	0	0	1	1	0	leave
+turn	1	1	0	0	1	1	1	leave
+turn	1	1	0	1	0	0	0	person
+turn	1	1	0	1	0	0	1	person
+turn	1	1	0	1	0	1	0	person
+turn	1	1	0	1	0	1	1	person
+turn	1	1	0	1	1	0	0	person
+turn	1	1	0	1	1	0	1	person
+turn	1	1	0	1	1	1	0	person
+turn	1	1	0	1	1	1	1	person
+turn	1	1	1	0	0	0	0	leave
+turn	1	1	1	0	0	0	1	leave
+turn	1	1	1	0	0	1	0	leave
+turn	1	1	1	0	0	1	1	leave
+turn	1	1	1	0	1	0	0	leave
+turn	1	1	1	0	1	0	1	leave
+turn	1	1	1	0	1	1	0	leave
+turn	1	1	1	0	1	1	1	leave
+turn	1	1	1	1	0	0	0	person
+turn	1	1	1	1	0	0	1	person
+turn	1	1	1	1	0	1	0	person
+turn	1	1	1	1	0	1	1	person
+turn	1	1	1	1	1	0	0	person
+turn	1	1	1	1	1	0	1	person
+turn	1	1	1	1	1	1	0	person
+turn	1	1	1	1	1	1	1	person
 request	several	some_other	answer
 request	0	0	one_job
 request	0	1	one_job
 request	1	0	all_failed
 request	1	1	one_job
-earlier	is_gone	was_skipped	has_told	long_ended	too_old	was_passed_on	answer
-earlier	0	0	0	0	0	0	pass_on
-earlier	0	0	0	0	0	1	pass_on
+earlier	was_skipped	still_waits	too_old	has_told	too_many	never_tells	answer
+earlier	0	0	0	0	0	0	before
+earlier	0	0	0	0	0	1	all
 earlier	0	0	0	0	1	0	all
 earlier	0	0	0	0	1	1	all
-earlier	0	0	0	1	0	0	all
-earlier	0	0	0	1	0	1	recent
-earlier	0	0	0	1	1	0	all
-earlier	0	0	0	1	1	1	all
-earlier	0	0	1	0	0	0	read
-earlier	0	0	1	0	0	1	read
-earlier	0	0	1	0	1	0	read
-earlier	0	0	1	0	1	1	read
+earlier	0	0	0	1	0	0	read
+earlier	0	0	0	1	0	1	read
+earlier	0	0	0	1	1	0	read
+earlier	0	0	0	1	1	1	read
+earlier	0	0	1	0	0	0	all
+earlier	0	0	1	0	0	1	all
+earlier	0	0	1	0	1	0	all
+earlier	0	0	1	0	1	1	all
 earlier	0	0	1	1	0	0	read
 earlier	0	0	1	1	0	1	read
 earlier	0	0	1	1	1	0	read
 earlier	0	0	1	1	1	1	read
-earlier	0	1	0	0	0	0	nothing
-earlier	0	1	0	0	0	1	nothing
-earlier	0	1	0	0	1	0	nothing
-earlier	0	1	0	0	1	1	nothing
-earlier	0	1	0	1	0	0	nothing
-earlier	0	1	0	1	0	1	nothing
-earlier	0	1	0	1	1	0	nothing
-earlier	0	1	0	1	1	1	nothing
-earlier	0	1	1	0	0	0	nothing
-earlier	0	1	1	0	0	1	nothing
-earlier	0	1	1	0	1	0	nothing
-earlier	0	1	1	0	1	1	nothing
-earlier	0	1	1	1	0	0	nothing
-earlier	0	1	1	1	0	1	nothing
-earlier	0	1	1	1	1	0	nothing
-earlier	0	1	1	1	1	1	nothing
-earlier	1	0	0	0	0	0	all
-earlier	1	0	0	0	0	1	all
-earlier	1	0	0	0	1	0	all
-earlier	1	0	0	0	1	1	all
-earlier	1	0	0	1	0	0	all
-earlier	1	0	0	1	0	1	all
-earlier	1	0	0	1	1	0	all
-earlier	1	0	0	1	1	1	all
+earlier	0	1	0	0	0	0	before
+earlier	0	1	0	0	0	1	before
+earlier	0	1	0	0	1	0	before
+earlier	0	1	0	0	1	1	before
+earlier	0	1	0	1	0	0	before
+earlier	0	1	0	1	0	1	before
+earlier	0	1	0	1	1	0	before
+earlier	0	1	0	1	1	1	before
+earlier	0	1	1	0	0	0	all
+earlier	0	1	1	0	0	1	all
+earlier	0	1	1	0	1	0	all
+earlier	0	1	1	0	1	1	all
+earlier	0	1	1	1	0	0	all
+earlier	0	1	1	1	0	1	all
+earlier	0	1	1	1	1	0	all
+earlier	0	1	1	1	1	1	all
+earlier	1	0	0	0	0	0	before
+earlier	1	0	0	0	0	1	before
+earlier	1	0	0	0	1	0	before
+earlier	1	0	0	0	1	1	before
+earlier	1	0	0	1	0	0	before
+earlier	1	0	0	1	0	1	before
+earlier	1	0	0	1	1	0	before
+earlier	1	0	0	1	1	1	before
 earlier	1	0	1	0	0	0	all
 earlier	1	0	1	0	0	1	all
 earlier	1	0	1	0	1	0	all
@@ -2922,14 +1962,14 @@ earlier	1	0	1	1	0	0	all
 earlier	1	0	1	1	0	1	all
 earlier	1	0	1	1	1	0	all
 earlier	1	0	1	1	1	1	all
-earlier	1	1	0	0	0	0	all
-earlier	1	1	0	0	0	1	all
-earlier	1	1	0	0	1	0	all
-earlier	1	1	0	0	1	1	all
-earlier	1	1	0	1	0	0	all
-earlier	1	1	0	1	0	1	all
-earlier	1	1	0	1	1	0	all
-earlier	1	1	0	1	1	1	all
+earlier	1	1	0	0	0	0	before
+earlier	1	1	0	0	0	1	before
+earlier	1	1	0	0	1	0	before
+earlier	1	1	0	0	1	1	before
+earlier	1	1	0	1	0	0	before
+earlier	1	1	0	1	0	1	before
+earlier	1	1	0	1	1	0	before
+earlier	1	1	0	1	1	1	before
 earlier	1	1	1	0	0	0	all
 earlier	1	1	1	0	0	1	all
 earlier	1	1	1	0	1	0	all
@@ -2938,6 +1978,30 @@ earlier	1	1	1	1	0	0	all
 earlier	1	1	1	1	0	1	all
 earlier	1	1	1	1	1	0	all
 earlier	1	1	1	1	1	1	all
-unseen	long_unlisted	answer
-unseen	0	pass_on
-unseen	1	all
+look	was_left	waits_on	was_dealt_with	ended_since	answer
+look	0	0	0	0	never
+look	0	0	0	1	now
+look	0	0	1	0	never
+look	0	0	1	1	never
+look	0	1	0	0	never
+look	0	1	0	1	now
+look	0	1	1	0	never
+look	0	1	1	1	never
+look	1	0	0	0	now
+look	1	0	0	1	now
+look	1	0	1	0	now
+look	1	0	1	1	now
+look	1	1	0	0	later
+look	1	1	0	1	later
+look	1	1	1	0	later
+look	1	1	1	1	later
+refused	was_refused	too_long	answer
+refused	0	0	fail
+refused	0	1	person
+refused	1	0	hold
+refused	1	1	person
+duty	has_line	many_since	answer
+duty	0	0	works
+duty	0	1	works
+duty	1	0	works
+duty	1	1	yields

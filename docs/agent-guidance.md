@@ -70,10 +70,11 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
   that GitHub does not give as it ended yet, or whose jobs it does not list so, is read again by the
   next sweep: each names on its last line the runs that it leaves to the next. After an hour the jobs
   that GitHub lists as they ended are judged without the others. When the log says that a person looks
-  at the run, none of them starts again, or GitHub did not give the end of the run within 30 days:
-  look at it yourself, and start a new one if its jobs never came. When it says that GitHub runs it
-  again no more, start a new one too. In any other case do not start it by hand, and do not look for a
-  cause in the change. Its annotations, or the step that failed, say which of the three it is:
+  at the run, none of them starts again, or GitHub did not give the end of the run, or no answer
+  about it, within 30 days: look at it yourself, and start a new one if its jobs never came. When it
+  says that GitHub runs it again no more, start a new one too. In any other case do not start it by
+  hand, and do not look for a cause in the change. Its annotations, or the step that failed, say which
+  of the three it is:
   - GitHub had no machine: it looks for a quarter of an hour or more, then cancels the job
     ("The job was not acquired by Runner"). It starts again as soon as the run ends.
   - GitHub lost the job: "The hosted runner lost communication with the server", "The runner has

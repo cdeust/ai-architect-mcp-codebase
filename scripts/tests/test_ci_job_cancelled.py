@@ -14,24 +14,29 @@ sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "tests")]
 import ci_ended_jobs as JOBS  # noqa: E402, N812
 import ci_ended_runs as ENDED  # noqa: E402, N812
 import ci_job_retry as RETRY  # noqa: E402, N812
+import ci_past_sweeps as PAST  # noqa: E402, N812
 import test_ci_job_retry as github  # noqa: E402
 from test_ci_job_retry import CUT, job_of, lost, ran, run_of  # noqa: E402
 from test_diagram_claims import answer  # noqa: E402
 
+# When a job ended that the attempt of `second` ran.
+ITS_OWN = {"completed_at": "2026-12-20T00:55:00Z"}
 # Who cancelled the other job, in words that GitHub wrote, and one that had not begun, of which it writes nothing.
 SOMEBODY = {
-    "a person took it out of the queue": job_of(id=412, name="merge", note="The run was canceled by @someone."),
+    "a person took it out of the queue": job_of(note="The run was canceled by @someone."),
     "a newer run stopped it": ran(
         412, "cancelled", note="Canceling since a higher priority waiting request for gate-pr-522 exists"
     ),
     "its time was over": ran(412, "cancelled", note="The job has exceeded the maximum execution time of 1h0m0s"),
-    "it had not begun": job_of(id=412, name="merge", runner_id=None, note=None),
+    "it had not begun": job_of(runner_id=None, note=None),
 }
+SOMEBODY = {who: {**job, "id": 412, "name": "merge", **ITS_OWN} for who, job in SOMEBODY.items()}
 
 
 def second(**changed):
     """The attempt after the first of a run that was started again, which ended cancelled."""
-    return run_of(**{"conclusion": "cancelled", "run_attempt": 2, **changed})
+    began = {"run_attempt": 2, "run_started_at": "2026-12-20T00:52:00Z"}
+    return run_of(**{"conclusion": "cancelled", **began, **changed})
 
 
 class TheRun51537229102(unittest.TestCase):
@@ -100,6 +105,7 @@ class TheRun51537229102(unittest.TestCase):
         told = self.swept("08:10:23", jobs=self.first, updated_at="2026-12-24T08:10:21Z")
         self.assertEqual(told, ([(True, f"{said} 2 started, 1 more after it")], ["jobs/159279558118/rerun"]))
         ended = {"run_attempt": 2, "conclusion": "cancelled", "updated_at": "2026-12-24T08:22:01Z"}
+        ended |= {"run_started_at": "2026-12-24T08:10:21Z"}
         told = self.swept("08:22:03", self.first, self.second, **ended)
         self.assertEqual(told, ([(True, f"{said} 3 started")], ["jobs/159296886824/rerun"]))
 
@@ -138,10 +144,10 @@ class ARunThatEndedCancelled(unittest.TestCase):
         copied = {"id": 420, "runner_id": None, "note": None}
         for who, stopped in SOMEBODY.items():
             for what, job, before in (
-                ("without a machine", job_of(), []),
+                ("without a machine", job_of(**ITS_OWN), []),
                 ("without a machine, and only copied", job_of(**copied), [job_of()]),
-                ("lost", lost(410), []),
-                ("without an answer", github.silent(410), []),
+                ("lost", lost(410, **ITS_OWN), []),
+                ("without an answer", github.silent(410, **ITS_OWN), []),
             ):
                 for ended, starts in (("cancelled", False), ("failure", True)):
                     with self.subTest(what, who=who, ended=ended):
@@ -172,7 +178,7 @@ class ARunThatEndedCancelled(unittest.TestCase):
         self.assertGreater(found, 0)
 
     def test_the_end_of_a_run_wakes_the_program_exactly_when_it_reads_that_run(self):
-        flow = yaml.safe_load((JOBS.WORKFLOWS / ENDED.SELF).read_text(encoding="utf-8"))
+        flow = yaml.safe_load((JOBS.WORKFLOWS / PAST.SELF).read_text(encoding="utf-8"))
         condition = flow["jobs"]["retry"]["if"]
         self.assertTrue(answer(condition, {"event_name": "schedule"}))
         # source: https://docs.github.com/en/rest/checks/runs#create-a-check-run, `conclusion`
