@@ -234,7 +234,8 @@ pins to that of `Cargo.lock`.
    is lost, however many runs there are and however many sweeps hold it (`what_is_held_is_left`,
    `what_is_held_is_never_lost`). A sweep looks in the lists from when the last one began, and no further back for a run
    that is held: a list can still give as failed a run that was started since, and GitHub refuses a second request for
-   it.
+   it. GitHub lists a run by the time at which it was created, so a sweep asks for those of the 30 days before the last
+   one began. One that ended since, and that GitHub runs again no more, is named to a person (`what_is_too_old_is_told`).
 
    The last sweep can have ended red: it dealt with every other run, and it names the one that it could not deal with.
    So a failure of GitHub for one run makes the next sweep read that run again, and nothing else. A last sweep without
@@ -249,10 +250,11 @@ pins to that of `Cargo.lock`.
    which GitHub gives sooner. The log has the words of an error that this program found, such as "a run without its
    commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a command.
 
-   Three bounds stay. A sweep that the lists give as in the queue, though it has begun and ended since, is not seen: they
+   Four bounds stay. A sweep that the lists give as in the queue, though it has begun and ended since, is not seen: they
    would be late by the whole of that sweep. A run that waits as long as it lasted is not held: it is found in the lists
-   when its wait ends. And a run for which GitHub never gives an answer that this program can read makes each sweep red,
-   until a person deletes it: nobody can tell what became of it.
+   when its wait ends. A run that itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a
+   run for which GitHub never gives an answer that this program can read makes each sweep red, until a person deletes
+   it: nobody can tell what became of it.
 
    *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
    an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
@@ -263,10 +265,10 @@ pins to that of `Cargo.lock`.
    a run, its jobs and what it says of a job in three answers, and each can be older than the one before. The list has no
    job, one without its end, or those of the attempt before. Or a job was cancelled, or failed, and does not say yet
    why. The program took such a list for the whole. It found no cause, the sweep succeeded, and every later one passed
-   the run over. Each job now says of which attempt it is, when it ended and why (section `entry`), and one of
-   them did not pass (section `listed`, theorem `what_starts_was_judged_as_it_ended`). Until GitHub says so, nothing is
-   decided on the list. The run is held as one that waits for another run is, and the next sweep reads it again
-   (`what_is_to_come_is_held`, `what_is_to_come_is_looked_at_again`).
+   the run over. Each job now says of which attempt it is, when it ended and why (section `entry`), and one of them did
+   not pass (section `listed`). Until GitHub says so, nothing is decided on the list. The run is held as one that waits
+   for another run is, and the next sweep reads it again (`what_is_to_come_is_held`,
+   `what_is_to_come_is_looked_at_again`).
 
    A job that did not pass says why in an annotation of the level `failure`, on it or on the job of which it is a copy.
    On 25 December the last 60 runs that failed and 25 that were cancelled were read in each of the three repositories:
@@ -279,13 +281,22 @@ pins to that of `Cargo.lock`.
    Some runs never have such a list. On 25 December, of the 2,028 runs of the three repositories that a sweep looks
    into, 2,014 had each job of the attempt that ended with its end. Ten had no job: the run 30157313780 is one, whose
    first two attempts have two jobs and the third none. Four had one still in the queue, as the run 43089411736. So
-   GitHub has an hour to give the list, from the end of the run and once more from the end of its wait (`LISTED`). That
-   is the period of the schedule, so a sweep comes after the first look. Six runs that were watched as they ended had
-   theirs within five seconds. After the hour the log says that a person looks at the run (`what_never_comes_is_told`,
-   `what_is_late_is_told`), nothing is started, and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is
-   told of a run that nobody waits for (`what_nobody_waits_for_is_left`). A copy of a job has the number of the attempt
-   that copied it (run 51537229102), so an attempt that ran a part of the jobs has a list like any other. One thing
-   cannot be told: a list that lacks some jobs, while one that it has did not pass, looks whole.
+   GitHub has an hour to give the list, from the end of the run and once more from the end of its wait (`LISTED`). Six
+   runs that were watched as they ended had theirs within five seconds, and an hour is far more.
+
+   After the hour the jobs that are listed as they ended are judged. One that has a cause starts, whatever became of the
+   one that never ends (`what_starts_was_listed_as_it_ended`). It starts alone: the request for every failed job is made
+   only when each job is listed as it ended (`all_failed_were_listed_as_they_ended`), for it could start one of which
+   nothing is known. When none has a cause, the log says that a person looks at the run (`what_never_comes_is_told`,
+   `what_is_late_is_told`), and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is told of a run that
+   nobody waits for (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled
+   (`what_is_called_off_is_told_to_nobody`). One thing is not known: nobody has tried whether GitHub starts a job of a
+   run that has another one in the queue for good. If it refuses, each sweep is red and names the run, until GitHub runs
+   it again no more.
+
+   A copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
+   jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not
+   pass, looks whole.
 
    Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of

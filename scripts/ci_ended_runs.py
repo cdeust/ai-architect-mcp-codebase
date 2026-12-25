@@ -8,9 +8,9 @@ sweep writes on its own job which runs it leaves (READS_AGAIN), and the next one
 So it does with the run whose end started it. A list of GitHub can lack a run for some seconds after its end: the run
 51703929510 of this repository ended at 02:08:20 on 25 December 2026, its own endpoint gave it as ended at 02:08:21, and
 the list had it at 02:08:25, not yet at 02:08:23. A sweep that read such a list ended without that run, and each later
-one would pass it over. The lists are of the last 30 days too, and a run can be held until it is older. The theorems of
-rattle/job_retry/proofs/Sweeps.antt say that no run which is held is lost, whatever the number of runs and of sweeps,
-when each sweep reads what the one before it left (`last_sweep`).
+one would pass it over. The lists are of the runs that were made up to 30 days before the last sweep, too, and a run
+can be held until it is older. The theorems of rattle/job_retry/proofs/Sweeps.antt say that no run which is held is
+lost, whatever the number of runs and of sweeps, when each sweep reads what the one before it left (`last_sweep`).
 
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run

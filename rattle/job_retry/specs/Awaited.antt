@@ -1,0 +1,97 @@
+-- Whether somebody waits for a run, and whether it waits for another one itself. The table and the theorems of the
+-- program name these.
+
+from Prim.Native.Nat use ℕ
+from Rattle.decision_table.specs use Section, ascii
+from Rattle.job_retry.types use
+    Apart, Awaited, Held, MayStandIn, StandsIn, Unwanted, awaited-Interest as Interest,
+    awaited-Newer as Newer, awaited-Place as Place, awaited-Run as Run
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub newer : Newer → Place
+newer it =
+    cond it.began_later
+      (cond it.same_repository (cond it.same_event (cond it.of_another Apart its_own) Apart) Apart)
+      Apart where
+  its_own : Place
+  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
+
+abbrev pub run : Run → Interest
+run it = cond it.replaced Unwanted (cond waits (cond it.may_be_replaced Held Awaited) Unwanted) where
+  waits : Bool
+  waits = cond it.has_subject it.subject_open it.of_this_repository
+
+abbrev pub stands_in : Newer → Bool
+stands_in it = elim (newer it) [ StandsIn ↦ true | MayStandIn ↦ false | Apart ↦ false ]
+
+abbrev pub may_stand_in : Newer → Bool
+may_stand_in it = elim (newer it) [ StandsIn ↦ false | MayStandIn ↦ true | Apart ↦ false ]
+
+abbrev pub is_awaited : Run → Bool
+is_awaited it = elim (run it) [ Awaited ↦ true | Held ↦ true | Unwanted ↦ false ]
+
+abbrev pub is_held : Run → Bool
+is_held it = elim (run it) [ Awaited ↦ false | Held ↦ true | Unwanted ↦ false ]
+
+-- ---- The table
+
+abbrev pub interest_name : Interest → List ℕ
+interest_name Awaited = ascii "awaited"
+interest_name Held = ascii "held"
+interest_name Unwanted = ascii "unwanted"
+
+abbrev pub place_name : Place → List ℕ
+place_name StandsIn = ascii "stands_in"
+place_name MayStandIn = ascii "may_stand_in"
+place_name Apart = ascii "apart"
+
+abbrev pub newer_cells : Newer → List Bool
+newer_cells it =
+    [ it.began_later, it.same_repository, it.same_event, it.is_told, it.of_another, it.has_ended ]
+
+abbrev pub newer_of : (cells : List Bool) → Newer
+newer_of cells = record {
+  began_later = get_or cells 0 false;
+  same_repository = get_or cells 1 false;
+  same_event = get_or cells 2 false;
+  is_told = get_or cells 3 false;
+  of_another = get_or cells 4 false;
+  has_ended = get_or cells 5 false;
+}
+
+abbrev pub newer_answer : (cells : List Bool) → List ℕ
+newer_answer cells = place_name (newer (newer_of cells))
+
+abbrev pub newer_section : Section
+newer_section = record {
+  name = ascii "newer\t";
+  title = ascii "began_later\tsame_repository\tsame_event\tis_told\tof_another\thas_ended\tanswer";
+  columns = 6;
+  answer = newer_answer;
+}
+
+abbrev pub run_cells : Run → List Bool
+run_cells it =
+    [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open, it.may_be_replaced ]
+
+abbrev pub run_of : (cells : List Bool) → Run
+run_of cells = record {
+  has_subject = get_or cells 0 false;
+  of_this_repository = get_or cells 1 false;
+  replaced = get_or cells 2 false;
+  subject_open = get_or cells 3 false;
+  may_be_replaced = get_or cells 4 false;
+}
+
+abbrev pub run_answer : (cells : List Bool) → List ℕ
+run_answer cells = interest_name (run (run_of cells))
+
+abbrev pub run_section : Section
+run_section = record {
+  name = ascii "run\t";
+  title = ascii "has_subject\tof_this_repository\treplaced\tsubject_open\tmay_be_replaced\tanswer";
+  columns = 5;
+  answer = run_answer;
+}

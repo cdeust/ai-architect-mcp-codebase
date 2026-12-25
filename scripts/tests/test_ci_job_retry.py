@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
 from unittest import mock
@@ -218,6 +218,8 @@ class GitHub:
         self.unlisted = set()
         # Each attempt that was started again already, by its run.
         self.again = set()
+        # The time at which it is asked, when a test says it.
+        self.now = None
 
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
@@ -229,8 +231,9 @@ class GitHub:
         if "POST" in arguments:
             assert arguments[1:] == ["--method", "POST"], arguments
             attempt = self.attempt_of(path)
-            # A run that goes on, or that was started again already, is refused, though a list still says that it ended.
-            if path in self.refused or attempt in self.again:
+            # A run that goes on, or that was started again already, is refused, though a list still says that it ended,
+            # and so is one of 30 days.
+            if path in self.refused or attempt in self.again or self.is_old(attempt[0]):
                 raise subprocess.CalledProcessError(1, "gh")
             self.again.add(attempt)
             self.started.append(path.removeprefix("actions/"))
@@ -242,6 +245,11 @@ class GitHub:
         one, number = re.fullmatch(r"actions/(?:(jobs)|runs)/(\d+)/rerun(?(1)|-failed-jobs)", path).groups()
         run = self.job(number).get("run", 41) if one else int(number)
         return run, next(held["run_attempt"] for held in self.runs if held["id"] == run)
+
+    def is_old(self, number):
+        # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
+        [run] = [run for run in self.runs if run["id"] == number]
+        return self.now is not None and self.now >= datetime.fromisoformat(run["created_at"]) + timedelta(days=30)
 
     def answer(self, path, jq):
         if path.startswith("actions/workflows/job-retry.yml/runs"):

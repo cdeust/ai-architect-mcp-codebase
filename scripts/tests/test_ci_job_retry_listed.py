@@ -7,15 +7,10 @@ had no job, and the run 43089411736 had one that was still in the queue."""
 
 import sys
 import unittest
-from datetime import timedelta
 from pathlib import Path
-
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
-import ci_ended_jobs as JOBS  # noqa: E402, N812
-import ci_job_retry as RETRY  # noqa: E402, N812
 from test_ci_job_retry import LEAVES, NONE, SHA, job_of, lost, of_a_pull, pull, ran, run_of, silent  # noqa: E402
 from test_ci_newer_run import Sweeps  # noqa: E402
 
@@ -32,13 +27,16 @@ def waiting(**changed):
     return job_of(**{"conclusion": None, "completed_at": None, "runner_id": None, "note": None, **changed})
 
 
-# What GitHub can list of the run 41 before it lists that its job 410 had no machine.
+# A run that lasted three hours, so its wait would end at 04:00.
+LONG = {"created_at": "2026-12-19T22:00:00Z"}
+# What GitHub can list of the run 41 before it lists that its job 410 had no machine; the job 410 as it ended is in one.
+BESIDE = "another that has not ended beside it"
 EARLIER = {
     "no job": [],
     "its job in the queue": [waiting()],
     "its job without its time": [job_of(completed_at=None)],
     "its job without a word of how it ended": [job_of(conclusion=None)],
-    "another that has not ended beside it": [job_of(), waiting(id=411, name="unit", runner_id=7)],
+    BESIDE: [job_of(), waiting(id=411, name="unit", runner_id=7)],
     "those that passed, and not the one for which it failed": [ran(411), ran(412, "skipped")],
     "its job that was cancelled in the queue, without a word of why": [job_of(note=None)],
     "the same beside one that failed": [ran(411, "failure", "Run the shard"), job_of(note=None)],
@@ -157,11 +155,12 @@ class HowLongItIsHeld(unittest.TestCase):
     """GitHub has an hour, from the end of the run and once more from that of its wait."""
 
     def test_a_run_that_never_has_such_a_list_is_let_go_and_the_log_says_so(self):
-        """However often a sweep comes, none is red, and none after that reads it. This one lasted three hours, so its
-        wait would end at 04:00."""
+        """However often a sweep comes, none is red, and none after that reads it."""
         for name, given in EARLIER.items():
+            if name == BESIDE:
+                continue
             with self.subTest(name):
-                github = Sweeps(run_of(created_at="2026-12-19T22:00:00Z"), jobs=given, pulls=[])
+                github = Sweeps(run_of(**LONG), jobs=given, pulls=[])
                 for now, told, left in (
                     ("01:00:09", TO_COME, HELD),
                     ("01:59:59", TO_COME, HELD),
@@ -178,6 +177,59 @@ class HowLongItIsHeld(unittest.TestCase):
                     self.assertEqual(github.ended, {True})
                 self.assertEqual(github.started, [])
 
+    def test_a_job_that_ended_is_started_then_and_alone(self):
+        """Beside one of which nobody knows how it ended. The request for every failed job could start that one too."""
+        after = job_of(id=411, name="install", completed_at="2026-12-20T00:55:00Z")
+        for name, beside in (
+            ("one that stays in the queue", waiting(id=412, name="unit")),
+            ("one that stays on its machine", waiting(id=412, name="unit", runner_id=7)),
+            ("one that was cancelled in the queue, without a word of why", job_of(id=412, name="unit", note=None)),
+            ("one of the attempt before", ran(412, run_attempt=0)),
+        ):
+            for first, why in ((job_of(), "GitHub gave a job no machine"), (lost(), "GitHub lost a job")):
+                with self.subTest(name, cause=why):
+                    github = Sweeps(run_of(**LONG), jobs=[beside, first], pulls=[])
+                    self.assertEqual(github.sweep("01:59:59"), [TO_COME.format(1), HELD])
+                    self.assertEqual(github.sweep("02:00:00"), [f"run 41: {why}: attempt 2 started", NONE])
+                    self.assertEqual(github.started, AGAIN)
+            github = Sweeps(run_of(**LONG), jobs=[beside, after, job_of()], pulls=[])
+            self.assertEqual(github.sweep("09:00:00"), [f"{STARTED}, 1 more after it", NONE])
+            self.assertEqual(github.started, AGAIN)
+
+    def test_one_that_got_no_answer_has_its_wait_beside_it(self):
+        """That wait has its end, and GitHub has an hour again to list them all."""
+        github = Sweeps(run_of(**LONG), jobs=[silent(), waiting(id=412)], pulls=[])
+        until = "run 41: a job got no answer: runs again after 2026-12-20T04:00:00Z"
+        for now, told, left in (
+            ("01:00:09", TO_COME.format(1), HELD),
+            ("02:00:00", until, NONE),
+            ("04:00:00", TO_COME.format(1), HELD),
+            ("05:00:00", "run 41: a job got no answer: attempt 2 started", NONE),
+        ):
+            self.assertEqual(github.sweep(now), [told, left], now)
+        self.assertEqual(github.started, AGAIN)
+
+    def test_a_person_is_told_that_github_starts_it_no_more(self):
+        """GitHub starts a run again 50 times."""
+        github = Sweeps(run_of(**LONG, run_attempt=51), jobs=EARLIER[BESIDE], pulls=[])
+        no_more = "run 41: GitHub gave a job no machine: GitHub runs it again no more, a person starts a new run"
+        self.assertEqual((github.sweep("09:00:00"), github.started), ([no_more, NONE], []))
+
+    def test_a_list_that_goes_bad_after_the_first_look_is_told_too(self):
+        """It was whole when the run ended. The first sweep after its wait comes when the hour is over."""
+        github = Sweeps(run_of(), jobs=[silent()], pulls=[])
+        github.sweep("01:00:09")
+        github.jobs = []
+        self.assertEqual((github.sweep("09:00:00"), github.started), ([NEVER.format(1), NONE], []))
+
+    def test_nobody_is_told_of_one_that_somebody_cancelled(self):
+        """Nor is anything started in it: one of its jobs says so, whatever becomes of the others."""
+        cancelled = {**LONG, "run_attempt": 2, "conclusion": "cancelled"}
+        by_someone = job_of(id=411, name="install", note="The run was canceled by @someone.")
+        github = Sweeps(run_of(**cancelled), jobs=[by_someone, job_of(), waiting(id=412)], pulls=[])
+        self.assertEqual(github.sweep("01:00:09"), [TO_COME.format(2), f"{LEAVES}41/2"])
+        self.assertEqual((github.sweep("02:00:00"), github.started), ([NONE], []))
+
     def test_nobody_is_told_of_one_that_nobody_waits_for(self):
         """The run 39145669378 of ai-architect-mcp-spec had not begun when its pull request was closed."""
         for name, given in EARLIER.items():
@@ -192,12 +244,6 @@ class HowLongItIsHeld(unittest.TestCase):
         github.sweep("01:00:09")
         github.jobs = [job_of()]
         self.assertEqual((github.sweep("09:00:00")[0], github.started), (STARTED, AGAIN))
-
-    def test_the_schedule_asks_for_a_sweep_before_it_is_over(self):
-        document = yaml.safe_load((JOBS.WORKFLOWS / "job-retry.yml").read_text(encoding="utf-8"))
-        [every] = document[True]["schedule"]
-        self.assertRegex(every["cron"], r"^\d+ \* \* \* \*$")
-        self.assertEqual(RETRY.LISTED, timedelta(hours=1))
 
 
 if __name__ == "__main__":

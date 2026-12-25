@@ -3,15 +3,15 @@
 //! `fault` says whose failure that of a job is, `work` whether it may have begun what must not be done twice, `job`
 //! what it came to, `cause` why the run starts again, `newer` whether another run stands for it, or may, `run`
 //! whether anyone waits for it, `given` whether GitHub gives it as it ended, `entry` whether it lists a job so,
-//! `listed` whether it lists them all so and they can be judged, `turn` when it starts, and `request` what is asked
-//! of GitHub. `reply` tells a refusal of GitHub from a silence. Every decision is proved to be what `specs` says.
+//! `listed` whether its jobs can be judged, `turn` when it starts, and `request` what is asked of GitHub. `reply`
+//! tells a refusal of GitHub from a silence. Every decision is proved to be what `specs` says.
 //! `proofs/Properties.antt` says what they amount to for a run of any number of jobs: only a job that no machine
 //! ran to its end, or that got no answer from what it asked, starts anything, a failure of the code never does, and
-//! none of the first is forgotten. `proofs/Listing.antt` says that whatever starts was judged on the jobs of the
-//! attempt that ended, each with its end, that a run is held until GitHub lists them, for as long as it has to, and
-//! that a person is told after that. `proofs/Waiting.antt` says that a run which starts stops no later one that goes
-//! on, and `proofs/Sweeps.antt` that none which is held is lost, however many sweeps hold it. `main` is proved to
-//! write `specs.table` and nothing else.
+//! none of the first is forgotten. `proofs/Listing.antt` says that whatever starts is a job as it ended, that a run is
+//! held until GitHub lists each of them so, for as long as it has to, and that a person is told after that when none
+//! has a cause. `proofs/Waiting.antt` says that a run which starts stops no later one that goes on, and
+//! `proofs/Sweeps.antt` that none which is held is lost, however many sweeps hold it. `main` is proved to write
+//! `specs.table` and nothing else.
 //! `scripts/decisions/job_retry.tsv` is that output. `scripts/ci_job_retry.py`, `scripts/ci_run_awaited.py` and
 //! `scripts/ci_github.py` read each decision from there.
 
@@ -19,12 +19,14 @@
 
 use decision_table::{print, push_table};
 
+mod awaited;
 mod names;
 mod tables;
 
+use awaited::{NewerTable, RunTable};
 use tables::{
-    CauseTable, EntryTable, FaultTable, GivenTable, JobTable, ListedTable, NewerTable, ReplyTable,
-    RequestTable, RunTable, TurnTable, WorkTable,
+    CauseTable, EntryTable, FaultTable, GivenTable, JobTable, ListedTable, ReplyTable, RequestTable,
+    TurnTable, WorkTable,
 };
 
 /// What a job of the last attempt of a run came to.
@@ -44,6 +46,8 @@ pub enum Kind {
     Halted,
     /// Anything else: a person looks at it.
     Broken,
+    /// GitHub does not list it as it ended.
+    Unsettled,
 }
 
 /// Why a run starts again.
@@ -55,6 +59,8 @@ pub enum Cause {
     /// One was lost again: the run waits.
     Outage,
     Silence,
+    /// Nothing that is listed has a cause, and GitHub did not list each job as it ended.
+    Unlisted,
     NoCause,
 }
 
@@ -81,15 +87,6 @@ pub enum Request {
     AllFailed,
     /// One, with those that depend on it.
     OneJob,
-}
-
-/// Whether anyone waits for the run.
-#[derive(Clone, Copy)]
-pub enum Interest {
-    Awaited,
-    /// Somebody does, and a newer run that goes on may stand for it.
-    Held,
-    Unwanted,
 }
 
 /// Whose failure that of a job is.
@@ -218,6 +215,9 @@ pub struct Stopped {
     some_queued: bool,
     some_lost: bool,
     some_unanswered: bool,
+    /// These two are those of `Listed`.
+    some_unpassed: bool,
+    some_unsettled: bool,
 }
 
 #[total]
@@ -233,7 +233,10 @@ pub fn cause(it: Stopped) -> Cause
     if it.some_lost {
         return if it.ran_again { Cause::Outage } else { Cause::Loss };
     }
-    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+    if it.of_main && it.some_unanswered {
+        return Cause::Silence;
+    }
+    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
 }
 
 /// What GitHub gives of a run by its number. Of that one an end is known: it started this sweep, or the last
@@ -262,13 +265,6 @@ pub fn given(it: Given) -> Option<Turn>
     Some(if it.too_old { Turn::Person } else { Turn::Hold })
 }
 
-/// Whether what GitHub lists of a job is that job as it ended.
-#[derive(Clone, Copy)]
-pub enum Shown {
-    AsItEnded,
-    ToCome,
-}
-
 /// What GitHub lists of a job of a run that ended. It gives the end of the run, its jobs and what it says of a
 /// job in three answers, and each can be older than the one before.
 #[derive(Clone, Copy)]
@@ -284,12 +280,13 @@ pub struct Entry {
     without_word: bool,
 }
 
+/// What the job is to its run then. Nothing here says that it is listed as it ended: `job` decides.
 #[total]
-pub fn entry(it: Entry) -> Shown
+pub fn entry(it: Entry) -> Option<Kind>
     ensures { result ≡ specs.entry it }
 {
     let unsaid = !it.passed && it.was_queued && it.without_word;
-    if it.of_another || it.without_end || unsaid { Shown::ToCome } else { Shown::AsItEnded }
+    if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
 }
 
 /// When a run ended, and what GitHub lists as the jobs of its last attempt.
@@ -303,11 +300,11 @@ pub struct Listed {
     wait_ended_since: bool,
     /// Some job did not pass. Without one, that for which the run ended badly is missing.
     some_unpassed: bool,
-    /// Some job is not shown as it ended.
-    some_to_come: bool,
+    /// Some job is `Unsettled`.
+    some_unsettled: bool,
     /// Its interest is not `Unwanted`.
     awaited: bool,
-    /// The time that GitHub has to list them is over: some runs never have such a list.
+    /// The time that GitHub has to list them so is over: some never are, and the others are judged then.
     time_is_over: bool,
 }
 
@@ -319,13 +316,13 @@ pub fn listed(it: Listed) -> Option<Turn>
     if !it.ended_since && !it.by_number && !it.wait_ended_since {
         return Some(Turn::Leave);
     }
-    if it.some_unpassed && !it.some_to_come {
+    if it.some_unpassed && !it.some_unsettled {
         return None;
     }
     if !it.awaited {
         return Some(Turn::Leave);
     }
-    Some(if it.time_is_over { Turn::Person } else { Turn::Hold })
+    if it.time_is_over { None } else { Some(Turn::Hold) }
 }
 
 /// When a run ended, and what is over since.
@@ -335,8 +332,10 @@ pub struct Moment {
     ended_since: bool,
     by_number: bool,
     wait_ended_since: bool,
-    /// Its cause to start again is not `NoCause`.
+    /// It has a cause to start again, neither `NoCause` nor `Unlisted`.
     has_cause: bool,
+    /// Its cause is `Unlisted`.
+    unlisted: bool,
     /// Its cause is `Silence` or `Outage`: it waits as long as it lasted.
     waits: bool,
     /// Its interest is not `Unwanted`.
@@ -352,11 +351,11 @@ pub struct Moment {
 pub fn turn(it: Moment) -> Turn
     ensures { result ≡ specs.turn it }
 {
-    let due = it.ended_since || it.by_number || it.waits && it.wait_ended_since;
-    if !due || !it.has_cause || !it.awaited {
+    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
+    if !due || !it.has_cause && !it.unlisted || !it.awaited {
         return Turn::Leave;
     }
-    if it.closed {
+    if it.unlisted || it.closed {
         return Turn::Person;
     }
     if it.waits && !it.wait_over {
@@ -379,71 +378,6 @@ pub fn request(it: Failed) -> Request
     ensures { result ≡ specs.request it }
 {
     if it.several && !it.some_other { Request::AllFailed } else { Request::OneJob }
-}
-
-/// What another run of the workflow is to this one.
-#[derive(Clone, Copy)]
-pub enum Place {
-    /// The workflow lets the last of the two cancel the other, and it is the last: it says what this one would.
-    StandsIn,
-    /// It goes on, and GitHub does not say whether it is of the same pull request: this one, started
-    /// again, could cancel it.
-    MayStandIn,
-    Apart,
-}
-
-/// Another run of the workflow, on the same branch.
-#[derive(Clone, Copy)]
-pub struct Newer {
-    began_later: bool,
-    /// The branch is of the same repository, not that of the same name in a fork.
-    same_repository: bool,
-    /// Both are for a pull request, or neither.
-    same_event: bool,
-    /// GitHub gives the number of the pull request of each, or they are for none and the branch says it.
-    is_told: bool,
-    /// And it is not the same: a branch can have one into each base, and none cancels the run of the other.
-    of_another: bool,
-    has_ended: bool,
-}
-
-#[total]
-pub fn newer(it: Newer) -> Place
-    ensures { result ≡ specs.newer it }
-{
-    if !it.began_later || !it.same_repository || !it.same_event || it.of_another {
-        return Place::Apart;
-    }
-    if it.is_told {
-        return Place::StandsIn;
-    }
-    if it.has_ended { Place::Apart } else { Place::MayStandIn }
-}
-
-/// Whose run it is.
-#[derive(Clone, Copy)]
-pub struct Run {
-    /// It is for a pull request or for an issue: a run of its head, a review of it, a session it asks for.
-    has_subject: bool,
-    /// Its commit is in this repository, not in a fork.
-    of_this_repository: bool,
-    /// A newer run stands for it. Started again, this one would be the last, and cancel that one.
-    replaced: bool,
-    /// That pull request, with that commit as its head, or that issue is open.
-    subject_open: bool,
-    /// A newer run may stand for it, and none does.
-    may_be_replaced: bool,
-}
-
-#[total]
-pub fn run(it: Run) -> Interest
-    ensures { result ≡ specs.run it }
-{
-    let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
-    if !waits || it.replaced {
-        return Interest::Unwanted;
-    }
-    if it.may_be_replaced { Interest::Held } else { Interest::Awaited }
 }
 
 /// What an answer of GitHub that is not the one asked for says.

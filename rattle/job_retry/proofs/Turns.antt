@@ -9,13 +9,15 @@ from std.Path use refl, ◌≡◌
 
 both_start : (jobs : Listed) (later : Turn)
     → or_turn (listed jobs) later ≡ Start
-    → (is_whole jobs ≡ true) × (later ≡ Start)
+    → (cond (is_whole jobs) true jobs.time_is_over ≡ true) × (later ≡ Start)
 both_start jobs later is = grind_qf
 
--- A run starts only by its turn, and that is asked only when its jobs are those that ended.
+-- A run starts only by its turn, and that is asked only when each of its jobs is listed as it ended, or when the time
+-- that GitHub has for it is over.
 pub judged_if_started : (ends : Ends) (it : Ended)
     → does ends it ≡ Start
-    → (is_whole (listed_of ends it) ≡ true) × (turn (moment_of ends it) ≡ Start)
+    → (cond (is_whole (listed_of ends it)) true (listed_of ends it).time_is_over ≡ true)
+      × (turn (moment_of ends it) ≡ Start)
 judged_if_started ends it is = both_start (listed_of ends it) (turn (moment_of ends it)) is
 
 turn_starts_if : (it : Moment)

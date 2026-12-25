@@ -3,7 +3,9 @@
 from Rattle.job_retry.crate.proofs.Turns use judged_if_started, start_only_if
 from Rattle.job_retry.specs use
     Ended, Ends, does, finds, is_awaited, is_held, may_stand_in, moment_of, newer, stands_in, turn
-from Rattle.job_retry.types use Apart, MayStandIn, Moment, Newer, Place, Run, StandsIn, Start
+from Rattle.job_retry.types use
+    Apart, MayStandIn, Moment, StandsIn, Start, awaited-Newer as Newer, awaited-Place as Place,
+    awaited-Run as Run
 from Rattle.row_rules.specs use Among, Everywhere
 from Rattle.row_rules.specs.Lemmas.Members use none_counts
 from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none

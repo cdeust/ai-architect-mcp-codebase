@@ -1,6 +1,6 @@
 //! What the table calls each answer.
 
-use super::{Cause, Fault, Interest, Kind, Place, Request, Shown, Turn, Word, Work};
+use super::{Cause, Fault, Kind, Request, Turn, Word, Work};
 
 #[total]
 pub fn word_name(it: Word) -> &'static str
@@ -44,6 +44,17 @@ pub fn kind_name(it: Kind) -> &'static str
         Kind::Unanswered => "unanswered",
         Kind::Halted => "halted",
         Kind::Broken => "broken",
+        Kind::Unsettled => "unsettled",
+    }
+}
+
+#[total]
+pub fn entry_name(it: Option<Kind>) -> &'static str
+    ensures { result.now ≡ specs.entry_name it }
+{
+    match it {
+        None => "judge",
+        Some(kind) => kind_name(kind),
     }
 }
 
@@ -56,17 +67,8 @@ pub fn cause_name(it: Cause) -> &'static str
         Cause::Loss => "loss",
         Cause::Outage => "outage",
         Cause::Silence => "silence",
+        Cause::Unlisted => "unlisted",
         Cause::NoCause => "none",
-    }
-}
-
-#[total]
-pub fn shown_name(it: Shown) -> &'static str
-    ensures { result.now ≡ specs.shown_name it }
-{
-    match it {
-        Shown::AsItEnded => "as_it_ended",
-        Shown::ToCome => "to_come",
     }
 }
 
@@ -100,27 +102,5 @@ pub fn request_name(it: Request) -> &'static str
     match it {
         Request::AllFailed => "all_failed",
         Request::OneJob => "one_job",
-    }
-}
-
-#[total]
-pub fn interest_name(it: Interest) -> &'static str
-    ensures { result.now ≡ specs.interest_name it }
-{
-    match it {
-        Interest::Awaited => "awaited",
-        Interest::Held => "held",
-        Interest::Unwanted => "unwanted",
-    }
-}
-
-#[total]
-pub fn place_name(it: Place) -> &'static str
-    ensures { result.now ≡ specs.place_name it }
-{
-    match it {
-        Place::StandsIn => "stands_in",
-        Place::MayStandIn => "may_stand_in",
-        Place::Apart => "apart",
     }
 }

@@ -3,8 +3,10 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.decision_table.specs use Section, ascii
-from Rattle.job_retry.specs.Turns use stage_name
-from Rattle.job_retry.types use AsItEnded, Entry, Given, Hold, Leave, Person, Shown, ToCome, Turn
+from Rattle.job_retry.specs.Turns use judge, stage_name
+from Rattle.job_retry.types use
+    Broken, Done, Entry, Given, Halted, Hold, Kind, Leave, Lost, Person, Queued, Turn, Unanswered,
+    Unsettled, Waited
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -16,17 +18,31 @@ given it = cond it.is_gone (some Leave) (cond it.before_its_end older none) wher
   older : Option Turn
   older = some (cond it.too_old Person Hold)
 
--- What GitHub lists of a job is that job as it ended, or is still to come: its attempt, its end, or why it ended so.
-abbrev pub entry : Entry → Shown
-entry it = cond it.of_another ToCome (cond it.without_end ToCome (cond unsaid ToCome AsItEnded)) where
+-- What a job is to its run while its attempt, its end, or why it ended so is still to come: nothing here when GitHub
+-- lists it as it ended.
+abbrev pub entry : Entry → Option Kind
+entry it =
+    cond it.of_another (some Unsettled)
+      (cond it.without_end (some Unsettled) (cond unsaid (some Unsettled) none)) where
   unsaid : Bool
   unsaid = cond it.passed false (cond it.was_queued it.without_word false)
 
 -- ---- The table
 
-abbrev pub shown_name : Shown → List ℕ
-shown_name AsItEnded = ascii "as_it_ended"
-shown_name ToCome = ascii "to_come"
+abbrev pub kind_name : Kind → List ℕ
+kind_name Done = ascii "done"
+kind_name Waited = ascii "waited"
+kind_name Queued = ascii "queued"
+kind_name Lost = ascii "lost"
+kind_name Unanswered = ascii "unanswered"
+kind_name Halted = ascii "halted"
+kind_name Broken = ascii "broken"
+kind_name Unsettled = ascii "unsettled"
+
+-- `judge` when `entry` leaves the job to `job`.
+abbrev pub entry_name : Option Kind → List ℕ
+entry_name none = judge
+entry_name (some it) = kind_name it
 
 abbrev pub given_cells : Given → List Bool
 given_cells it = [ it.is_gone, it.before_its_end, it.too_old ]
@@ -62,7 +78,7 @@ entry_from cells = record {
 }
 
 abbrev pub entry_answer : (cells : List Bool) → List ℕ
-entry_answer cells = shown_name (entry (entry_from cells))
+entry_answer cells = entry_name (entry (entry_from cells))
 
 abbrev pub entry_section : Section
 entry_section = record {

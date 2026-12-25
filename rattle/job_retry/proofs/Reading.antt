@@ -4,20 +4,21 @@
 from Rattle.decision_table.specs use Fits, differ, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.job_retry.specs use
-    cause, cause_cells, cause_name, cause_of, cause_section, entry, entry_cells, entry_from,
+    cause, cause_cells, cause_name, cause_of, cause_section, entry, entry_cells, entry_from, entry_name,
     entry_section, fault, fault_cells, fault_name, fault_of, fault_section, given, given_cells,
     given_from, given_section, interest_name, job, job_cells, job_of, job_section, judge, kind_name,
     listed, listed_cells, listed_from, listed_section, newer, newer_cells, newer_of, newer_section,
     place_name, reply, reply_cells, reply_of, reply_section, request, request_cells, request_name,
-    request_of, request_section, run, run_cells, run_of, run_section, shown_name, stage_name, table,
+    request_of, request_section, run, run_cells, run_of, run_section, stage_name, table,
     turn, turn_cells, turn_name, turn_of, turn_section, word_name, work, work_cells, work_name, work_of,
     work_section
 from Rattle.job_retry.types use
-    AllFailed, Apart, AsItEnded, Awaited, Begun, Broken, Cause, Done, Entry, Failed, Fault, Given,
-    Halted, Held, Hold, Interest, Job, Kind, Leave, Listed, Loss, Lost, Machine, MayStandIn, Moment,
-    Newer, NoCause, OfJob, OneJob, Outage, Person, Place, Queued, Reply, Request, Run, Said, Session,
-    Shown, Silence, Silent, StandsIn, Start, Stop, Stopped, Theirs, ToCome, Turn, Unanswered, Untouched,
-    Unwanted, Wait, Waited, Word, Work
+    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Entry, Failed, Fault, Given, Halted, Held,
+    Hold, Job, Kind, Leave, Listed, Loss, Lost, Machine, MayStandIn, Moment, NoCause, OfJob, OneJob,
+    Outage, Person, Queued, Reply, Request, Said, Session, Silence, Silent, StandsIn, Start, Stop,
+    Stopped, Theirs, Turn, Unanswered, Unlisted, Unsettled, Untouched, Unwanted, Wait, Waited, Word,
+    Work, awaited-Interest as Interest, awaited-Newer as Newer, awaited-Place as Place,
+    awaited-Run as Run
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
@@ -39,12 +40,14 @@ kind_name_fits Lost = refl
 kind_name_fits Unanswered = refl
 kind_name_fits Halted = refl
 kind_name_fits Broken = refl
+kind_name_fits Unsettled = refl
 
 cause_name_fits : (it : Cause) → is_in_line (cause_name it) ≡ true
 cause_name_fits Machine = refl
 cause_name_fits Loss = refl
 cause_name_fits Outage = refl
 cause_name_fits Silence = refl
+cause_name_fits Unlisted = refl
 cause_name_fits NoCause = refl
 
 place_name_fits : (it : Place) → is_in_line (place_name it) ≡ true
@@ -77,9 +80,20 @@ no_turn_is_called_so Person = refl
 no_turn_is_called_so Hold = refl
 no_turn_is_called_so Leave = refl
 
-shown_name_fits : (it : Shown) → is_in_line (shown_name it) ≡ true
-shown_name_fits AsItEnded = refl
-shown_name_fits ToCome = refl
+entry_name_fits : (it : Option Kind) → is_in_line (entry_name it) ≡ true
+entry_name_fits none = refl
+entry_name_fits (some it) = kind_name_fits it
+
+-- Nor is it a kind of job, by which `entry` leaves one to `job`.
+pub no_kind_is_called_so : (it : Kind) → differ judge (kind_name it) ≡ true
+no_kind_is_called_so Done = refl
+no_kind_is_called_so Waited = refl
+no_kind_is_called_so Queued = refl
+no_kind_is_called_so Lost = refl
+no_kind_is_called_so Unanswered = refl
+no_kind_is_called_so Halted = refl
+no_kind_is_called_so Broken = refl
+no_kind_is_called_so Unsettled = refl
 
 request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true
 request_name_fits AllFailed = refl
@@ -127,7 +141,7 @@ given_fits =
 entry_fits : Fits entry_section
 entry_fits =
     (refl, refl, refl, λ (cells : List Bool).
-      shown_name_fits (entry (entry_from cells)))
+      entry_name_fits (entry (entry_from cells)))
 
 listed_fits : Fits listed_section
 listed_fits =
@@ -242,7 +256,7 @@ reads_given it =
 
 pub reads_entry : (it : Entry)
     → read entry_section.name (entry_cells it) table
-      ≡ some (shown_name (entry it))
+      ≡ some (entry_name (entry it))
 reads_entry it =
     reads_back
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,

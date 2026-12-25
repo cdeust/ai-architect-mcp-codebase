@@ -9,11 +9,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
-from test_ci_job_retry import ENDED, LEAVES, NONE, REPO, SHA, SWEEP, job_of, pull, run_of  # noqa: E402
+from test_ci_job_retry import ENDED, LEAVES, NONE, REPO, SHA, SWEEP  # noqa: E402
+from test_ci_job_retry import job_of, lost, pull, run_of, silent  # noqa: E402
 from test_ci_job_retry_listed import AGAIN, HELD, STARTED, TO_COME  # noqa: E402
 from test_ci_newer_run import Sweeps, pipeline_of  # noqa: E402
 
 OLDER = "run 41: GitHub still gives it as it was before the end of attempt {}: the next sweep reads it again"
+NO_MORE = "run {}: {}: GitHub runs it again no more, a person starts a new run"
 WAITS = (
     "run 5: GitHub gave a job no machine: waits for the end of run 9, which may be of the same pull request",
     f"{LEAVES}5/1",
@@ -153,15 +155,49 @@ class ASweepThatEndsRed(unittest.TestCase):
 
 
 class TheThirtyDaysOfGitHub(unittest.TestCase):
-    """GitHub starts a run again for 30 days, and then a person has to. No list that is read has the run any more."""
+    """GitHub starts a run again for 30 days, and then a person has to."""
 
     def test_a_run_that_is_held_until_then_is_told_to_a_person_once(self):
         github = Sweeps(pipeline_of(7, 5, "failure", created_at="2026-11-20T10:00:00Z"), pipeline_of(None, 9, None))
         for now in ("01:00:09", "09:59:00"):
             self.assertEqual(github.sweep(now), list(WAITS))
-        no_more = "run 5: GitHub gave a job no machine: GitHub runs it again no more, a person starts a new run"
-        self.assertEqual(github.sweep("10:17:00"), [no_more, NONE])
+        self.assertEqual(github.sweep("10:17:00"), [NO_MORE.format(5, "GitHub gave a job no machine"), NONE])
         self.assertEqual((github.sweep("11:17:00"), github.started), ([NONE], []))
+
+    def test_so_is_one_whose_wait_was_over_long_before(self):
+        """What counts is when it would start, and not when its wait ended."""
+        job = lost(run=5)
+        old = {"created_at": "2026-11-20T10:00:00Z", "updated_at": "2026-11-20T11:00:00Z", "run_attempt": 2}
+        github = Sweeps(pipeline_of(7, 5, "failure", **old), pipeline_of(None, 9, None), jobs=[job])
+        github.said = [said("5/2")]
+        waits = WAITS[0].replace("gave a job no machine", "lost a job again")
+        self.assertEqual(github.sweep("09:59:00"), [waits, f"{LEAVES}5/2"])
+        self.assertEqual(github.sweep("10:17:00"), [NO_MORE.format(5, "GitHub lost a job again"), NONE])
+        self.assertEqual((github.ended, github.started), ({True}, []))
+
+    def test_so_is_one_whose_end_started_no_sweep(self):
+        """It ended after the last sweep, and was 30 days old before this one."""
+        github = Sweeps(jobs=[job_of()], pulls=[])
+        github.sweep("01:00:09")
+        github.runs.append(run_of(created_at="2026-11-20T01:30:00Z", updated_at="2026-12-20T01:10:00Z"))
+        self.assertEqual(github.sweep("05:00:00"), [NO_MORE.format(41, "GitHub gave a job no machine"), NONE])
+        self.assertEqual((github.sweep("09:00:00"), github.started), ([NONE], []))
+
+    def test_a_sweep_that_knows_of_none_before_names_what_ended_or_had_its_turn_in_that_time(self):
+        """A person is told of a run that GitHub started again no more, and of none that ended before."""
+        at_first = {"created_at": "2026-11-19T01:00:00Z"}
+        machine, silence = "GitHub gave a job no machine", "a job got no answer"
+        for name, job, ended, told in (
+            ("it ended since", job_of(), "2026-11-20T01:00:00Z", [NO_MORE.format(41, machine)]),
+            ("it ended before", job_of(), "2026-11-20T00:59:59Z", []),
+            ("its wait ended since", silent(), "2026-11-19T13:00:01Z", [NO_MORE.format(41, silence)]),
+            ("its wait ended before", silent(), "2026-11-19T13:00:00Z", []),
+        ):
+            with self.subTest(name):
+                github = Sweeps(run_of(**at_first, updated_at=ended), jobs=[job], pulls=[])
+                github.last = None
+                self.assertEqual((github.sweep("01:00:00"), github.started), ([*told, NONE], []))
+                self.assertEqual(github.ended, {True})
 
 
 class WhichSweepIsTheLast(unittest.TestCase):

@@ -44,7 +44,9 @@ cancelled, and GitHub does not say that it had no machine for that job or lost i
 GitHub gives the end of a run, its jobs and what it says of a job in three answers, and each can be older than the one
 before: a run that goes on, no job, one without an end or of the attempt before, one that did not pass and no word of
 why. Nothing is decided on such an answer. The run is held, and the next sweep reads it again. A few runs never have
-another list, so GitHub has an hour for it (LISTED). Then the log says that a person looks at the run.
+another list, so GitHub has an hour for it (LISTED). Then the jobs that it lists as they ended are judged, and each that
+starts again starts alone: the request for every failed one could start one of which nothing is known. When none does,
+the log says that a person looks at the run.
 
 Who starts it (job-retry.yml): the completion of each run, and a schedule for the waits that end while nothing runs. The
 schedule alone is not enough: asked for every two hours, GitHub gave one every 7.7 hours in the median. Which runs a
@@ -67,13 +69,13 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from functools import cache
 from typing import NamedTuple
 
 import ci_review_runs as reviews
-from ci_decisions import decide
+from ci_decisions import Fact, decide
 from ci_ended_jobs import Notes, asks, listed_jobs
 from ci_ended_runs import LastSweep, ended_badly, failed_runs, last_sweep, leaves, moment, numbered, written
 from ci_review_runs import Gh, Record
@@ -131,8 +133,10 @@ PASSED = ("success", "neutral", "skipped")
 REOPENED = timedelta(days=30)
 RERUNS = 50
 # How long GitHub has to list the jobs of a run as they ended, from the end of the run and once more from that of its
-# wait. source: the period of the schedule of job-retry.yml, so that a sweep comes after the first look. On 25 December
-# 2026 six runs of ai-architect-mcp-spec were watched as they ended, and each had its list within five seconds.
+# wait. An hour is far more than it takes: a job is started without the others, or a person asked, only when the list is
+# not to come.
+# source: five seconds at most for each of the six runs of ai-architect-mcp-spec that were watched as they ended on 25
+# December 2026 (ADR-0061, point 8)
 LISTED = timedelta(hours=1)
 # What is said of a run that GitHub does not give as it ended, by what is done for it, with the attempt that ended.
 OLDER = {
@@ -140,13 +144,14 @@ OLDER = {
     "hold": "GitHub still gives it as it was before the end of attempt {}: the next sweep reads it again",
     "person": "GitHub never gave the end of attempt {}: a person looks at it",
 }
-# What is said of a run whose jobs GitHub does not list so, by what is done for it, with the number of its attempt.
-UNLISTED = {
-    "hold": "GitHub does not list the jobs of attempt {} as they ended yet: the next sweep looks at it again",
-    "person": f"GitHub did not list the jobs of attempt {{}} as they ended within {LISTED}: a person looks at it",
-}
+# What is said of a run whose jobs GitHub does not list so, with the number of its attempt: while it has time to, and
+# when that is over and none of those that it lists starts again.
+NOT_YET = "GitHub does not list the jobs of attempt {} as they ended yet: the next sweep looks at it again"
+NEVER = f"GitHub did not list the jobs of attempt {{}} as they ended within {LISTED}: a person looks at it"
 # source: one page of the API takes under two seconds (sweep of 23 December 2026); this finds a call that hangs.
 CALL_SECONDS = 60
+# The jobs of the last attempt of a run, each with what is written on it, asked for when they are needed.
+Jobs = Callable[[], list[tuple[Record, Notes]]]
 
 
 def gh_api(arguments: list[str]) -> str:
@@ -156,9 +161,10 @@ def gh_api(arguments: list[str]) -> str:
     return done.stdout.decode("utf-8", errors="replace")
 
 
-def to_come(run: Record, job: Record, notes: Notes) -> bool:
-    """True when GitHub does not list this job as it ended, or does not say yet why it ended so."""
-    shown = decide(
+def entry_of(run: Record, job: Record, notes: Notes) -> str:
+    """Whether GitHub lists the job as it ended and says why it ended so: "judge" then, for what it came to is asked
+    next, and "unsettled" when it does not."""
+    return decide(
         "job_retry",
         "entry",
         of_another=job["run_attempt"] != run["run_attempt"],
@@ -168,7 +174,15 @@ def to_come(run: Record, job: Record, notes: Notes) -> bool:
         was_queued=job["runner_id"] is not None,
         without_word=lambda: not notes.tell_why(),
     )
-    return shown == "to_come"
+
+
+def listing_of(run: Record, jobs: Jobs) -> dict[str, Fact]:
+    """What the table asks of the jobs together: whether each is listed as it ended, and one that did not pass is among
+    them."""
+    return {
+        "some_unpassed": lambda: any(job["conclusion"] not in PASSED for job, _ in jobs()),
+        "some_unsettled": lambda: any(entry_of(run, job, notes) == "unsettled" for job, notes in jobs()),
+    }
 
 
 def lost(job: Record, notes: Notes, ours: bool) -> bool:
@@ -195,7 +209,7 @@ def begun(job: Record) -> bool:
 
 
 def kind_of(job: Record, notes: Notes, ours: bool) -> str:
-    """What the table says one job of the last attempt came to."""
+    """What the table says one job of the last attempt came to, which is listed as it ended."""
     return decide(
         "job_retry",
         "job",
@@ -223,10 +237,11 @@ class Again(NamedTuple):
     together: bool
 
 
-def again_of(repo: str, run: Record, found: list[tuple[Record, Notes]]) -> Again:
+def again_of(repo: str, run: Record, jobs: Jobs) -> Again:
     """Why this run starts again, whose jobs ended so."""
     ours = of_this(repo, run)
-    kinds = [(kind_of(job, notes, ours), job) for job, notes in found]
+    entries = [(entry_of(run, job, notes), job, notes) for job, notes in jobs()]
+    kinds = [(kind_of(job, notes, ours) if entry == "judge" else entry, job) for entry, job, notes in entries]
     some = {kind for kind, _ in kinds}
     cause = decide(
         "job_retry",
@@ -238,12 +253,13 @@ def again_of(repo: str, run: Record, found: list[tuple[Record, Notes]]) -> Again
         some_queued="queued" in some,
         some_lost="lost" in some,
         some_unanswered="unanswered" in some,
+        **listing_of(run, jobs),
     )
     wanted = CAUSES[cause][1] if cause in CAUSES else None
-    jobs = sorted((job for kind, job in kinds if kind == wanted), key=lambda job: moment(job["completed_at"]))
+    first = sorted((job for kind, job in kinds if kind == wanted), key=lambda job: moment(job["completed_at"]))
     others = some - {"done", "waited", wanted}
-    asked = decide("job_retry", "request", several=len(jobs) > 1, some_other=bool(others))
-    return Again(cause, jobs, asked == "all_failed")
+    asked = decide("job_retry", "request", several=len(first) > 1, some_other=bool(others))
+    return Again(cause, first, asked == "all_failed")
 
 
 def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
@@ -309,28 +325,29 @@ def retry(gh: Gh, repo: str, run: Record, of: Sweep) -> Step:
         "job_retry",
         "listed",
         **new,
-        some_unpassed=lambda: any(job["conclusion"] not in PASSED for job, _ in jobs()),
-        some_to_come=lambda: any(to_come(run, job, notes) for job, notes in jobs()),
+        **listing_of(run, jobs),
         awaited=lambda: interest().word != "unwanted",
         time_is_over=(at.wait_end if wait_over else ended) + LISTED <= of.now,
     )
     if listed != "judge":
-        told = UNLISTED.get(listed)
-        return Step(listed, told and f"run {run['id']}: {told.format(attempt)}", attempt)
-    again = cache(lambda: again_of(repo, run, jobs()))
+        return Step(listed, f"run {run['id']}: {NOT_YET.format(attempt)}" if listed == "hold" else None, attempt)
+    again = cache(lambda: again_of(repo, run, jobs))
     turn = decide(
         "job_retry",
         "turn",
         **new,
-        has_cause=lambda: again().cause != "none",
+        has_cause=lambda: again().cause in CAUSES,
+        unlisted=lambda: again().cause == "unlisted",
         waits=lambda: again().cause in WAITS,
         awaited=lambda: interest().word != "unwanted",
         wait_over=wait_over,
-        closed=lambda: attempt > RERUNS or too_old(run, at.wait_end if again().cause in WAITS else of.now),
+        closed=lambda: attempt > RERUNS or too_old(run, max(at.wait_end, of.now) if again().cause in WAITS else of.now),
         held=lambda: interest().word == "held",
     )
     if turn == "leave":
         return Step(turn, None, attempt)
+    if again().cause == "unlisted":
+        return Step(turn, f"run {run['id']}: {NEVER.format(attempt)}", attempt)
     said = {
         "person": lambda: NO_MORE,
         "wait": lambda: f"runs again after {written(at.wait_end)}",
@@ -366,13 +383,13 @@ def sweep(gh: Gh, repo: str, now: datetime, ended: tuple[int, int] | None = None
     this program cannot read, stops no other one. It is named, and the sweep fails. A run that is held is no failure.
     The last line leaves both to the next sweep, and says so when there is none: a sweep without that line is one whose
     word was lost. `ended` is the number and the attempt of the run whose end started this sweep."""
-    since, left = now - REOPENED, {}
-    last = last_sweep(gh, repo) or LastSweep(since, {})
+    last, left = last_sweep(gh, repo) or LastSweep(now - REOPENED, {}), {}
     of = Sweep(now, last.began, dict(last.left))
     if ended:
         # A run that is left to this sweep can end again, and that end start it.
         of.numbers[ended[0]] = max(ended[1], last.left.get(*ended))
-    runs = {run["id"]: run for run in failed_runs(gh, repo, since, now)}
+    # One that ended since the last sweep, and that GitHub runs again no more, is named to a person.
+    runs = {run["id"]: run for run in failed_runs(gh, repo, last.began - REOPENED, now)}
     for identity in sorted({*runs, *of.numbers}):
         try:
             by_number = identity in of.numbers

@@ -42,7 +42,8 @@ class Sweeps(GitHub):
 
     def sweep(self, now, day=20, woken_by=None):
         """What the sweep that begins at that time says, started by the end of that attempt of that run."""
-        told = list(RETRY.sweep(self, REPO, datetime.fromisoformat(f"2026-12-{day}T{now}+00:00"), woken_by))
+        self.now = datetime.fromisoformat(f"2026-12-{day}T{now}+00:00")
+        told = list(RETRY.sweep(self, REPO, self.now, woken_by))
         lines = [line for _, line in told]
         self.ended = {done for done, _ in told}
         self.last, self.ended_as = f"2026-12-{day}T{now}Z", "success" if self.ended == {True} else "failure"

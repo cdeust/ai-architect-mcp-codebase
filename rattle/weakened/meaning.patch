@@ -290,32 +290,41 @@ Refused: verify_verdict/proofs/Properties.antt
      {
 --- a/job_retry/specs/AsEnded.antt
 +++ b/job_retry/specs/AsEnded.antt
-@@ -16,3 +16,3 @@
+@@ -18,3 +18,3 @@
    older : Option Turn
 -  older = some (cond it.too_old Person Hold)
 +  older = some Hold
  
-@@ -22,3 +22,3 @@
+@@ -27,3 +27,3 @@
    unsaid : Bool
 -  unsaid = cond it.passed false (cond it.was_queued it.without_word false)
 +  unsaid = cond it.passed false (cond it.was_queued false it.without_word)
  
+--- a/job_retry/specs/Awaited.antt
++++ b/job_retry/specs/Awaited.antt
+@@ -18,3 +18,3 @@
+   its_own : Place
+-  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
++  its_own = cond it.is_told StandsIn (cond it.has_ended Apart Apart)
+ 
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -55,6 +55,5 @@
+@@ -59,8 +59,5 @@
  cause it =
 -    cond (cond it.ended_cancelled it.some_halted false) NoCause
 -      (cond it.some_queued Machine
 -        (cond it.some_lost (cond it.ran_again Outage Loss)
--          (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause)))
+-          (cond (cond it.of_main it.some_unanswered false) Silence unanswered))) where
+-  unanswered : Cause
+-  unanswered = cond it.some_unpassed (cond it.some_unsettled Unlisted NoCause) Unlisted
 +    cond it.some_queued Machine
 +      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
-@@ -69,3 +68,3 @@
-   its_own : Place
--  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
-+  its_own = cond it.is_told StandsIn (cond it.has_ended Apart Apart)
+@@ -215,3 +212,3 @@
+ again_at it =
+-    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
++    cond (is_waiting (why it)) (wait_end it) it.now
  
 --- a/job_retry/specs/Sweeps.antt
 +++ b/job_retry/specs/Sweeps.antt
@@ -328,19 +337,26 @@ Refused: verify_verdict/proofs/Properties.antt
 +++ b/job_retry/specs/Turns.antt
 @@ -14,3 +14,3 @@
  is_whole it =
--    cond it.some_unpassed (cond it.some_to_come false true) false
+-    cond it.some_unpassed (cond it.some_unsettled false true) false
 +    cond it.some_unpassed true false
  
 @@ -22,3 +22,3 @@
    unknown : Option Turn
--  unknown = some (cond it.awaited (cond it.time_is_over Person Hold) Leave)
+-  unknown = cond it.awaited (cond it.time_is_over none (some Hold)) (some Leave)
 +  unknown = some (cond it.awaited (cond it.time_is_over Wait Hold) Leave)
  
-@@ -28,3 +28,3 @@
-   is_due : Bool
--  is_due = cond (cond it.ended_since true it.by_number) true (cond it.waits it.wait_ended_since false)
-+  is_due = cond it.ended_since true (cond it.waits it.wait_ended_since false)
-   alone : Turn
+@@ -30,3 +30,3 @@
+   is_due =
+-      cond (cond it.ended_since true it.by_number) true
++      cond it.ended_since true
+         (cond (cond it.waits true it.unlisted) it.wait_ended_since false)
+--- a/job_retry/src/awaited.rt
++++ b/job_retry/src/awaited.rt
+@@ -40,3 +40,3 @@
+     }
+-    if it.has_ended { Place::Apart } else { Place::MayStandIn }
++    if it.has_ended { Place::Apart } else { Place::Apart }
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
 @@ -226,5 +226,2 @@
@@ -349,41 +365,40 @@ Refused: verify_verdict/proofs/Properties.antt
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -235,3 +232,3 @@
+@@ -235,6 +232,6 @@
      }
--    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
-+    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+-    if it.of_main && it.some_unanswered {
++    if it.some_unanswered {
+         return Cause::Silence;
+     }
+-    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
++    Cause::NoCause
  }
-@@ -261,3 +258,3 @@
+@@ -264,3 +261,3 @@
      }
 -    Some(if it.too_old { Turn::Person } else { Turn::Hold })
 +    Some(Turn::Hold)
  }
-@@ -290,3 +287,3 @@
+@@ -287,3 +284,3 @@
  {
 -    let unsaid = !it.passed && it.was_queued && it.without_word;
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
-     if it.of_another || it.without_end || unsaid { Shown::ToCome } else { Shown::AsItEnded }
-@@ -321,3 +318,3 @@
+     if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
+@@ -318,3 +315,3 @@
      }
--    if it.some_unpassed && !it.some_to_come {
+-    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -327,3 +324,3 @@
+@@ -324,3 +321,3 @@
      }
--    Some(if it.time_is_over { Turn::Person } else { Turn::Hold })
+-    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
  }
-@@ -354,3 +351,3 @@
+@@ -353,3 +350,3 @@
  {
--    let due = it.ended_since || it.by_number || it.waits && it.wait_ended_since;
-+    let due = it.ended_since || it.waits && it.wait_ended_since;
-     if !due || !it.has_cause || !it.awaited {
-@@ -419,3 +416,3 @@
-     }
--    if it.has_ended { Place::Apart } else { Place::MayStandIn }
-+    if it.has_ended { Place::Apart } else { Place::Apart }
- }
+-    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
++    let due = it.ended_since || (it.waits || it.unlisted) && it.wait_ended_since;
+     if !due || !it.has_cause && !it.unlisted || !it.awaited {
 --- a/language_server/specs/Lib.antt
 +++ b/language_server/specs/Lib.antt
 @@ -19,4 +19,3 @@ end it =
