@@ -130,14 +130,13 @@ class ReviewThreadTests(unittest.TestCase):
         merge = MergeResult(run, REPO, lambda: Git(folder, REPO, FakeApi.token))
         for low_risk in (True, False):
             # What the other questions of a merge answer has its own tests.
-            reads = {name: lambda *_: None for name in ("review_approves", "_pr_identity")}
-            reads["_is_low_risk"] = lambda *_, low=low_risk: low
+            reads = {"review_approves": lambda *_: None, "_is_low_risk": lambda *_, low=low_risk: low}
             with self.subTest(low_risk=low_risk), mock.patch.multiple(ci_resolver, **reads):
                 api = FakeApi([thread()])
                 with self.assertRaises(ci_resolver.PostMergeError):
                     ci_resolver._let_in(api.pull, merge, api, REPO)
                 whole = FakeApi()
-                self.assertIs(ci_resolver._let_in(whole.pull, merge, whole, REPO), whole.pull)
+                self.assertIsNone(ci_resolver._let_in(whole.pull, merge, whole, REPO))
 
 
 if __name__ == "__main__":

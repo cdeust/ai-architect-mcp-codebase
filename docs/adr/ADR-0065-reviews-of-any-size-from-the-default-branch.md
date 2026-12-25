@@ -208,6 +208,19 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      judged. From the request to merge on nothing else is judged, for a merge that may have been made has to
      be tested. That is proved too, for any number of them: `tried` of `rattle/after_merge`. One that is merged already is looked at for its own runs, and for the run that merged it when
      that one is started again (ADR-0062, point 15).
+18. **What lets a merge in is read twice, the second time right before GitHub is asked for it.** GitHub binds
+   a merge to the head of the pull request alone (`sha`). While the resolver reads, a review of that head can be
+   asked for, begin or block, a Pipeline can be started again, and a person can leave a finding.
+   - Both readings ask the same questions in the same order: the pull request, its last Pipeline, the merge with `main`
+     as it is then, the reviews and the threads. Each answer is that of a request of its own, and none of the first
+     reading is kept. Only the commits that git brought stay, and git asks again where `main` is.
+   - What the second reading finds holds the merge, by the same tables, and the notice says what it is: a request that
+     has no review yet, a review that has not ended, its verdict, the Pipeline, the thread.
+   - When nothing changed, the merge is asked for. No model is asked for anything: the resolver only reads.
+   - Until 25 December 2026 the reviews, the Pipeline and the threads were read once. A review that blocked while git
+     made the merge a second time left the approval before it to let the merge in.
+   - What changes between the last answer and the merge itself is not seen: GitHub takes no other condition than the
+     head.
 
 ### Decisions, each a function of named facts
 
@@ -514,6 +527,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 - `test_ci_proved_together.py`: attributes of the pull request that would choose how git merges,
   where the diff that a review reads starts, and a pull request that is given another base, head,
   title or label while its review is read.
+- `test_ci_review_read_again.py`: a GitHub whose answers change between the two readings of point 18. A review that is
+  asked for, begins or blocks, one of another head that blocks, a Pipeline that starts, a thread, and a `main` that takes
+  a commit of the head each hold the merge. Without a change, or with one more approval, one request writes: the merge.
 - `test_ci_review_log_lines.py`, `test_ci_held_merge_is_not_a_failure.py`: line ends in an
   author's name, in the answer of the registry and in the reasons of the resolver.
 - `test_ci_review_workflow.py`: permissions, secrets, checkouts and names of both files.

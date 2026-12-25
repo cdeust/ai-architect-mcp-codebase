@@ -396,7 +396,8 @@ class ReviewWakesResolverTests(unittest.TestCase):
         api = Github([listed])
         self.reads(api, runs, [listed, {**listed, "run_attempt": 2}])
         self.assertEqual((self.resolved(review(), api), api.merges), ("7", [(7, 5)]))
-        self.assertEqual(api.asked.count(f"{runs}/jobs?filter=all"), 2)
+        # Those of each attempt, and those of the last one again right before the merge.
+        self.assertEqual(api.asked.count(f"{runs}/jobs?filter=all"), 3)
 
     def test_the_jobs_of_a_run_that_goes_on_are_not_read(self):
         """They are those of the moment: one that has not ended says nothing of a run that ends a second later."""

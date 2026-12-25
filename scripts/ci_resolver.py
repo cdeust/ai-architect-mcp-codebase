@@ -236,29 +236,15 @@ def _needs_no_review(pr, merge, api, repository):
 
 
 def _let_in(pr, merge, api, repository):
-    """Refuses the merge that something holds, and says what. The pull request as it was read last: one that someone
-    merged meanwhile has nothing left to be asked, and its commit is there to be tested."""
-    head = merge.run["head_sha"]
+    """Refuses the merge that something holds, and says what. Each fact is asked for anew each time."""
     _open_for_merge(pr)
-    is_proved(merge, api)
-    without_review = _needs_no_review(pr, merge, api, repository)
-    if without_review:
-        print("post-merge: low-risk dependency update, no review required")
-    else:
-        review_approves(pr, head, api, merge.git())
-    _no_open_thread(pr["number"], repository, api)
-    # GitHub binds a merge to the head alone. The base, the title and the labels are read again after these.
-    pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
-    _pr_identity(pr, repository, head)
-    if pr.get("merged") is True:
-        return pr
-    _open_for_merge(pr)
-    # Main can have moved meanwhile, and the merge does not pin it either.
     is_proved(merge, api)
     # What a review read is a change of the head. What needs none is what this merge gives main.
-    if without_review and not _needs_no_review(pr, merge, api, repository):
-        review_approves(pr, head, api, merge.git())
-    return pr
+    if _needs_no_review(pr, merge, api, repository):
+        print("post-merge: low-risk dependency update, no review required")
+    else:
+        review_approves(pr, merge.run["head_sha"], api, merge.git())
+    _no_open_thread(pr["number"], repository, api)
 
 
 def _merge(pr, api, repository):
@@ -410,21 +396,28 @@ def _together(refused):
 
 def _judge(number, head, repository, api):
     """The pull request as it was read last, once everything lets it in. One that is merged already is asked nothing: a
-    Pipeline that runs again would leave the commit of its merge without a test."""
-    pr = api.request("GET", f"/repos/{repository}/pulls/{number}")
-    _pr_identity(pr, repository, head)
-    if pr.get("merged") is True:
-        return pr
-    run, all_systems = pipeline_of(pr, repository, api)
+    Pipeline that runs again would leave the commit of its merge without a test.
+
+    GitHub binds a merge to the head alone, and the rest can change while it is read. So all of it is read a second time
+    right before the merge, by requests of its own: the pull request, its Pipeline, main, its reviews and its threads.
+    No model is asked for more by that."""
     with tempfile.TemporaryDirectory() as folder:
-        merge = MergeResult(run, repository, lambda: Git(folder, repository, api.token))
-        step(
-            "tested_run",
-            "coverage",
-            all_systems=all_systems,
-            documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
-        )
-        return _let_in(pr, merge, api, repository)
+        clone = cache(lambda: Git(folder, repository, api.token))
+        for _ in range(2):
+            pr = api.request("GET", f"/repos/{repository}/pulls/{number}")
+            _pr_identity(pr, repository, head)
+            if pr.get("merged") is True:
+                break
+            run, all_systems = pipeline_of(pr, repository, api)
+            merge = MergeResult(run, repository, clone)
+            step(
+                "tested_run",
+                "coverage",
+                all_systems=all_systems,
+                documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
+            )
+            _let_in(pr, merge, api, repository)
+    return pr
 
 
 class Wake(NamedTuple):

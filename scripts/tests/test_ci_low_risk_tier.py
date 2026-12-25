@@ -5,14 +5,12 @@ import base64
 import json
 from pathlib import Path
 import sys
-import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_resolver  # noqa: E402
-from ci_git import Git  # noqa: E402
-from ci_merge_result import MergeResult  # noqa: E402
 from proved_commits import CODE, FILES, OTHER_RULE, REPOSITORY as REPO, RULE, Commits, changed  # noqa: E402
 
 MINOR = "version-update:semver-minor"
@@ -69,11 +67,11 @@ class FakeApi:
             content = json.dumps({"low_risk_files": LISTED}).encode()
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
         if path == "/graphql":
+            # They are read last, and everything is read again after them. Main can have moved by then.
+            self.main_moves()
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}
         if (method, path) == ("GET", f"/repos/{REPO}/pulls/7"):
-            # It is read again once the merge was judged, and main can have moved by then.
-            self.main_moves()
             return self.pr
         if method == "GET":
             raise ci_resolver.PostMergeError(f"GitHub {method} {path}: HTTP 404")
@@ -93,10 +91,9 @@ class LowRiskTierTests(unittest.TestCase):
         pr = {**(pr or pull()), "head": head, "base": {**side, "ref": "main"}}
         api = FakeApi([commit()] if commits is None else commits, pr, served.move)
         run = {"head_sha": served.head, "referenced_workflows": served.kept}
-        with served.served(), tempfile.TemporaryDirectory() as folder:
-            merge = MergeResult(run, REPO, lambda: Git(folder, REPO, api.token))
+        with served.served(), mock.patch.object(ci_resolver, "pipeline_of", return_value=(run, True)):
             try:
-                asked = resolver()["_let_in"](pr, merge, api, REPO)
+                asked = resolver()["_judge"](7, served.head, REPO, api)
                 self.assertEqual(resolver()["_merge"](asked, api, REPO), (False, "c" * 40))
             except resolver()["PostMergeError"]:
                 self.assertEqual(api.puts, [])
