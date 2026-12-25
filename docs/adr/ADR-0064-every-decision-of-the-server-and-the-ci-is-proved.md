@@ -329,7 +329,8 @@ about 4 min of the four of a runner. A weakened set of all the programs took 3 t
 
 `scripts/ci_rattle.sh` did not run here with nothing kept: it proves Rattle's own libraries again, 29 min of the 32 that
 ADR-0062 measured, and this container has no disk left for a second build of them. From these parts the whole should
-take about 45 min here. That is an estimate. The first run on `ubuntu-latest` will give the number.
+take about 45 min here. That is an estimate. On `ubuntu-latest` the job of the proof took 12 min 44 s for the thirty-one
+programs and the five weakened sets (run 51694656600, 25 December 2026).
 
 **The answers.** The tests that say which merge is made, held or refused, which job starts again and which test runs on which
 machine expect what they expected before, except for the rules listed above. Some of them read the source of the resolver, or

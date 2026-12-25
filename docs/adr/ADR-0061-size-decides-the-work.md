@@ -514,3 +514,12 @@ and the report read the five parts as one run with 94 % of the lines covered.
 | Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
 | Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
 | Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |
+
+Runs of 25 December 2026, which have ended, give three of these answers:
+
+- the Pipeline of a pull request whose proof had to be made took 13 min 18 s, 12 min 44 s of them the job of the proof
+  beside the tests (run 51694656600);
+- the release 0.17.0, with the binaries for Linux x86-64, macOS and Windows taken from the tests of `main`, took
+  5 min 27 s (run 51706951505), where 0.16.0 took 25 min 6 s;
+- two jobs on `main` got no macOS machine. Their run ended at 02:03:32, was started again at 02:03:50 by nobody but
+  `job-retry.yml`, and succeeded at 02:08:20 (run 51703929510, attempts 1 and 2).
