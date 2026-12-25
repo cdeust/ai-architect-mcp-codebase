@@ -241,6 +241,7 @@ public MCP registry serves. No list says what may differ: facts do.
 | another one of the same rank (only the build differs), or a text that is no semantic version | fails: release another number |
 | nothing, because it does not answer | fails: nobody knows what it serves |
 | an answer in another form | fails: this gate would check nothing until it can read it |
+| anything, with a certificate that does not hold | fails: a person has to see it, and nothing starts again |
 
 So it is red for the minutes between the push of a tag and the end of its
 release, and says there to run it again after that. A difference is never a

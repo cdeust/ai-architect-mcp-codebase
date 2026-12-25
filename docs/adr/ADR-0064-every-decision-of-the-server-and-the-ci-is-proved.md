@@ -329,7 +329,7 @@ Putting a rule in a table asks for every combination. These had been left out, o
   a success then with a line in its log, and nobody reads the log of a success: the weekly runs of 5 and 12 October 2026
   (37314418713 and 38259573646) ended so. A job that fails for it on `main` starts again by itself (ADR-0061, point 8).
   The tag is asked only once the registry is known to be behind, so a pass without it would hide a difference that was
-  seen.
+  seen. A certificate that does not hold is no silence here either: it fails, and a person has to see it.
 - **A notice while the release goes on.** The runs of `release.yml` would excuse a registry that is behind once the tag is
   there. The rule would need two more facts and the permission to read the runs. A release that failed would be a notice
   until its run has ended, and so would one that waits for an approval, unless each state of a run is judged. Without

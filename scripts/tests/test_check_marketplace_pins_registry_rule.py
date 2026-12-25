@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import http.client
 import os
+import ssl
+import sys
 import unittest
 from unittest import mock
+from urllib.error import URLError
 
 from scripts.tests._marketplace_pins_services import (
     NAME,
@@ -31,7 +34,10 @@ SILENCES = (
     TimeoutError("late"),
     ConnectionResetError("cut"),
     http.client.IncompleteRead(b"{"),
+    URLError(ssl.SSLEOFError("cut")),
 )
+# What `urlopen` raises for a certificate that is over, or of another host.
+UNTRUSTED = URLError(ssl.SSLCertVerificationError("certificate verify failed"))
 
 
 class RegistryRule(unittest.TestCase):
@@ -161,6 +167,7 @@ class TestTheSecondQuestion(RegistryRule):
             (served(VERSION), f"{VERSION}+b", "REGISTRY_VERSION_SAME_RANK", VERSION),
             (served("2026a"), VERSION, "REGISTRY_VERSION_NOT_COMPARABLE", "2026a"),
             (refusal(404), VERSION, "REGISTRY_NOT_UNDERSTOOD", "HTTP 404"),
+            (UNTRUSTED, VERSION, "REGISTRY_NOT_UNDERSTOOD", "certificate"),
         ):
             with self.subTest(name):
                 services = self.asked_again(second, version)
@@ -187,6 +194,8 @@ class TestWhatCannotBeRead(RegistryRule):
             refusal(410),
             b"<html>",
             b"\xff",
+            # Far deeper than Python reads.
+            b"[" * 99 * sys.getrecursionlimit(),
             [],
             {},
             {"servers": None, "metadata": {}},
@@ -216,6 +225,15 @@ class TestWhatCannotBeRead(RegistryRule):
                 said = self.fails(services, "REGISTRY_TAG_UNREAD")
                 self.assertRegex(said, r"HTTP 40[34]|not a list|not JSON")
                 self.assertEqual(services.asked(), ["registry", "tag"])
+
+    def test_a_certificate_that_does_not_hold_is_no_silence(self):
+        """A person has to see it, and no later run cures it."""
+        for name, answers in (
+            ("REGISTRY_NOT_UNDERSTOOD", {"registry": UNTRUSTED}),
+            ("REGISTRY_TAG_UNREAD", {"registry": served("4.17.1"), "tag": UNTRUSTED}),
+        ):
+            with self.subTest(name):
+                self.assertIn("a certificate", self.fails(Services(**answers), name))
 
     def test_a_repository_that_is_not_of_github_has_no_tag_to_read(self):
         elsewhere = {"url": "https://example.invalid/a/b", "source": "other"}

@@ -7,6 +7,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import ssl
 import urllib.error
 import urllib.request
 
@@ -49,8 +50,12 @@ def read_json(url: str, headers: dict[str, str]) -> object:
             raise NoAnswerError(said) from refusal
         raise OtherAnswerError(said) from refusal
     except (OSError, http.client.HTTPException) as silence:
+        # `urlopen` says what stopped the connection as the reason of a URLError. Whoever has another certificate is not
+        # known to be the service, and a person has to see it.
+        if isinstance(getattr(silence, "reason", None), ssl.SSLCertVerificationError):
+            raise OtherAnswerError("a certificate that does not hold") from silence
         raise NoAnswerError(silence.__class__.__name__) from silence
     try:
         return json.loads(body)
-    except ValueError as text:
+    except (ValueError, RecursionError) as text:
         raise OtherAnswerError("a text that is not JSON") from text
