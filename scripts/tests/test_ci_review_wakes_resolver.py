@@ -925,6 +925,11 @@ class ReviewWakesResolverTests(unittest.TestCase):
         api = Github([pipeline(1, 1)], [pull(1)])
         self.assertEqual((self.resolved(pipeline(1, 1), api), api.merges), ("1", [(1, 1)]))
 
+    def test_a_review_is_looked_for_in_no_list_of_the_pipeline(self):
+        """GitHub gives a list as it was before the run that woke the resolver was in it, and only a Pipeline can be."""
+        api = Github([pipeline(5)])
+        self.assertEqual((self.resolved(review(head_sha=HEAD), api), api.merges), ("7", [(7, 5)]))
+
     def test_a_run_without_its_attempt_is_refused(self):
         for attempt in (0, None, True, "1"):
             with self.subTest(attempt):

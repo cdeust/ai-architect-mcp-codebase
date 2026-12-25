@@ -104,6 +104,6 @@ def last_words(notes: list[Record], steps: list[Record], log: str | None) -> lis
     begun = (number for number in range(first, len(lines)) if AGAIN.search(lines[number].text))
     asked_again = max((number for number in begun if fails in ran(first, number)), default=first)
     if lines[first].text.startswith(PULLS):
-        after = enumerate(lines[asked_again + 1 : max(said)], asked_again + 1)
+        after = enumerate(lines[asked_again : max(said)], asked_again)
         said = {number: line.text for number, line in after if not line.text.startswith(OF_THE_RUNNER)} | said
     return [message for number, message in sorted(said.items()) if number > asked_again]

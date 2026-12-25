@@ -157,7 +157,7 @@ def pipeline_of(pr, repository, api):
         run, jobs = _as_it_ended(f"/repos/{repository}/actions/runs/{last}", api)
         whose[last] = _whose(run, pr, repository)
     # Those that are newer than the last: all of them when there is none.
-    awaited = [str(identity) for identity, one in runs.items() if identity > (last or 0) and _goes_on(*one)]
+    awaited = [str(identity) for identity, one in runs.items() if (last is None or identity > last) and _goes_on(*one)]
     step(
         "tested_run",
         "pipeline",

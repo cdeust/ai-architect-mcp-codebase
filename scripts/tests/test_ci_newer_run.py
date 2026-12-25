@@ -41,6 +41,8 @@ class Sweeps(GitHub):
         """What the sweep that begins at that time says."""
         told = list(RETRY.sweep(self, REPO, datetime.fromisoformat(f"2026-12-{day}T{now}+00:00")))
         lines = [line for _, line in told]
+        # A run that waits is dealt with: the sweep that ends in red would look at everything again.
+        self.ended = {done for done, _ in told}
         if all(done for done, _ in told):
             self.last = f"2026-12-{day}T{now}Z"
             found = (re.fullmatch(r"::notice title=(.+?)::(.+)", line) for line in lines)
@@ -126,6 +128,7 @@ class ARunThatWaitsForAnother(unittest.TestCase):
                 github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None))
                 for now in ("01:00:09", "01:10:00", "03:00:00", "09:00:00"):
                     self.assertEqual((github.sweep(now), github.started), ([self.WAITS, self.BACK], []))
+                    self.assertEqual(github.ended, {True})
                 github.change(9, conclusion=ended, updated_at="2026-12-20T09:20:00Z")
                 self.assertEqual(github.sweep("15:00:00"), [NO_MACHINE + "attempt 2 started"])
                 self.assertEqual(github.started, AGAIN)

@@ -198,8 +198,9 @@ class AStepThatTakesAnAction(unittest.TestCase):
     def test_the_name_of_an_image_is_no_word_on_the_registry(self):
         """The change wrote it, and the runner has it in its command."""
         for named in ("ghcr.io/o/status:503", "ghcr.io/o/r:ECONNRESET"):
-            with self.subTest(named):
-                self.assertFalse(self.started(SET_UP, not_pulled((), image=named)))
+            for docker, starts in (((), False), (("denied",), False), ((DOCKER_DOWN,), True)):
+                with self.subTest(named, docker=docker):
+                    self.assertIs(self.started(SET_UP, not_pulled(docker, docker, docker, image=named)), starts)
 
     def test_what_a_step_without_an_image_writes_in_its_log_alone_is_not_read(self):
         """Its annotations say how it ended. Any line of a program can be in the log beside them."""
