@@ -26,6 +26,8 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/pinned-fetch.sh
 source "$here/lib/pinned-fetch.sh"
+# After a silence of what a command asks, the job starts again (scripts/ci_silence.py).
+asks=(python3 -I "$here/ci_start.py" "$here/ci_silence.py")
 
 # `install_toolchain`: Bazel, and Rattle's sources with their compiler where
 # rattle/MODULE.bazel looks for them.
@@ -41,7 +43,7 @@ install_toolchain() {
   commit="$(pinned_value "$pins" rattle commit)"
   git init --quiet "$upstream"
   # The commit is a digest of the whole tree: git refuses other content.
-  git -C "$upstream" fetch --quiet --depth 1 "$source" "$commit"
+  "${asks[@]}" git -C "$upstream" fetch --quiet --depth 1 "$source" "$commit"
   git -C "$upstream" checkout --quiet --detach "$commit"
 
   url="$(pinned_value "$pins" rattle url)"
@@ -53,14 +55,25 @@ install_toolchain() {
 }
 
 # `bazel <arguments>`: with the options written here, and those of no other file.
+# `through`, when a caller sets it, is the program that starts it.
 bazel() {
-  "$scratch/bazel" --nosystem_rc --nohome_rc --noworkspace_rc --output_user_root="$scratch/bazel-root" "$@"
+  "${through[@]}" "$scratch/bazel" \
+    --nosystem_rc --nohome_rc --noworkspace_rc --output_user_root="$scratch/bazel-root" "$@"
 }
 
 # `prove <arguments>`: with the modules of rattle/MODULE.bazel.lock and no others.
 prove() {
   bazel build \
     --noshow_progress --sandbox_default_allow_network=false --lockfile_mode=error "$@"
+}
+
+# `download`: the modules, with a command that reads no source and proves nothing.
+# What a proof writes can hold any text, so none is started this way.
+# source: https://bazel.build/reference/command-line-reference#build-flag--build;
+# with Bazel 9.3.1 it left the same repositories as whole proofs (24 December 2026)
+download() {
+  local through=("${asks[@]}")
+  prove --nobuild //...
 }
 
 # `compare_tables`: what each proved program prints is the one committed table of
@@ -134,6 +147,7 @@ main() {
   install_toolchain
   # The weakened sets rewrite this folder.
   cd "$scratch/rattle"
+  download
   time prove //...
   compare_tables
   for patch in weakened/*.patch; do

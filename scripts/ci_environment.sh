@@ -3,6 +3,10 @@
 # (OpenSSL import-library names/search paths), scripts/ci_e2e.sh (Linux zstd).
 set -euo pipefail
 
+# How a command that only asks a service for something is started: after a silence the job starts again
+# (scripts/ci_silence.py, ADR-0061). A command that builds or tests the change is not started so.
+readonly ASKS=(python3 -I scripts/ci_start.py scripts/ci_silence.py)
+
 prepare_windows_openssl() {
   local shim="$1" directory native_path
   shift
@@ -37,7 +41,7 @@ probe_windows_compiler_http() {
   local readonly_sha=cd6f935f6733d51b7051d1f50d418263ebc0dcd2
   checkout="$(mktemp -d "$work/jhipster.XXXXXX")"
   GIT_TERMINAL_PROMPT=0 git -C "$checkout" init -q
-  GIT_TERMINAL_PROMPT=0 git -C "$checkout" -c credential.helper= fetch -q --no-tags --depth=1 \
+  GIT_TERMINAL_PROMPT=0 "${ASKS[@]}" git -C "$checkout" -c credential.helper= fetch -q --no-tags --depth=1 \
     https://github.com/jhipster/jhipster-sample-app.git "$readonly_sha"
   checkout_compiler_sources "$checkout" "$readonly_sha"
   python3 scripts/smoke_jhipster_http.py --require-windows "$binary" "$checkout" \
@@ -55,8 +59,9 @@ main() {
     # fuzz.yml, release.yml), kept identical on purpose.
     # source: actions/runner-images images/ubuntu/Ubuntu2604-Readme.md
     linux)
-      sudo apt-get update -qq
-      sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config
+      # One command, as in scripts/ci_unit.sh.
+      "${ASKS[@]}" sudo sh -c \
+        'apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config'
       export ZSTD_SYS_USE_PKG_CONFIG=1
       ;;
     macos) ;;
@@ -69,6 +74,8 @@ main() {
       ;;
     *) printf 'Unsupported CI_OS: %s\n' "$CI_OS" >&2; return 1 ;;
   esac
+  # What the build would download, apart from it: a build that fails is the failure of the change.
+  "${ASKS[@]}" cargo fetch --locked
   if [ "$CI_OS" = windows ]; then
     # Cover the path migration and artifact round-trip before fixing the
     # executable used by the three probes below.

@@ -287,7 +287,7 @@ class BudgetTests(unittest.TestCase):
                     self.assertEqual((out["skip"], out["why"]), expected)
                     (facts, repo, _, _), = asked
                     user = {"login": "dependabot[bot]", "type": "Bot"}
-                    self.assertEqual((facts, repo), ({"number": 7, "user": user}, "o/r"))
+                    self.assertEqual((facts, repo), ({"number": 7, "user": user, "head": {"sha": HEAD}}, "o/r"))
         with mock.patch.object(self.ns, "_is_low_risk", lambda *_: True):
             again = updates(labels=[{"name": "claude-rereview"}])
             self.assertEqual(self.budget(FakeGitHub([again]))["why"], "review")

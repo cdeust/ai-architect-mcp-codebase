@@ -179,7 +179,12 @@ class TheListIsWholeTests(unittest.TestCase):
             "docs/agent-guidance.md",
             "scripts/ci_admission.py",
             "scripts/ci_close_issues.py",
+            "scripts/ci_contract.py",
+            "scripts/ci_coverage.py",
+            "scripts/ci_merged_commit.sh",
+            "scripts/ci_platforms.py",
             "scripts/ci_rattle.sh",
+            "scripts/ci_release_tags.py",
             "scripts/ci_review_answer.py",
             "scripts/ci_review_budget.py",
             "scripts/ci_review_git.py",
@@ -187,6 +192,17 @@ class TheListIsWholeTests(unittest.TestCase):
             "scripts/lib/pinned-fetch.sh",
         ):
             self.assertIn(path, found)
+
+    def test_a_job_that_tests_starts_nothing_that_judges_but_what_the_list_holds(self):
+        # What the search does not read. A script that one of these jobs starts beside a command of ci.json stops here.
+        files, named = judge_files.tracked() - set(judge_files.ASIDE), set()
+        for path in ("pipeline.yml", "pipeline-post-merge.yml"):
+            jobs = judge_files.workflow(judge_files.WORKFLOWS + path)[0]["jobs"]
+            self.assertLess(judge_files.TESTING, jobs.keys())
+            read = [jobs[name] for name in judge_files.TESTING]
+            named |= {file for text in judge_files.strings(read) for file in judge_files.in_text(text, files)}
+        keys_of_the_cache = {".cargo/config.toml", "Cargo.lock", "rust-toolchain.toml"}
+        self.assertEqual({file for file in named if not ci_judges.is_a_judge(file)}, keys_of_the_cache)
 
     def test_a_document_sends_to_others_by_any_of_their_names_and_no_list_finds_itself(self):
         files = {"docs/a.md", "docs/b.md", "c.md", "docs/d.txt", "scripts/x.py", "docs/adr/e.md"}

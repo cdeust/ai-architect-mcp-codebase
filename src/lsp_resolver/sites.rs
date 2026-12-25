@@ -33,7 +33,7 @@ impl UnresolvedCallSite {
     ///   `node.start_line`); LSP positions are 0-based (LSP 3.17 §Text
     ///   Documents).
     /// - `col` (as of the `lsp_col` property fix in
-    ///   `indexer::persist::nodes`) is 0-based but still points at the START
+    ///   `indexer::persist::node_columns`) is 0-based but still points at the START
     ///   of the callee expression — the RECEIVER for a method call, not the
     ///   method. Verified 2026-09-03 against rust-analyzer on
     ///   `self.response_of(i)`: querying column 16 (`self`) returns the

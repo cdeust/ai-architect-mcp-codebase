@@ -61,6 +61,7 @@ def _reviews_of(pr, head, repository, api):
     started it, one for the pull request it goes on to review (ci_review_runs.py). So
     what is read does not grow with the reviews of the others. A request without its artifact
     has a review that waits for a machine, got none, or failed before it could say anything.
+    Of a run that left both artifacts the later answer counts: it can have been started again since the first.
     source: .github/workflows/claude-review-request.yml, the one file that asks."""
     prefix = f"/repos/{repository}/actions"
     asked = [
@@ -78,7 +79,7 @@ def _reviews_of(pr, head, repository, api):
         runs = _left_by(left_for_request(REVIEW, last["id"], last["run_attempt"]), prefix, api)
         # Any run can leave an artifact of this name: only a review of this head answers the request.
         awaited = not any(reviewed(run) == (pr["head"]["ref"], head) for run in runs.values())
-    return [*{**_left_by(filed(REVIEW, pr["number"]), prefix, api), **runs}.values()], awaited
+    return [*{**runs, **_left_by(filed(REVIEW, pr["number"]), prefix, api)}.values()], awaited
 
 
 # The jobs of claude-review.yml read here. The last one says in its name the commit the diff it judged starts at,

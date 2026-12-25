@@ -7,7 +7,7 @@ from Rattle.tested_run.types use
     Admission, All, Another, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, Last,
     LastFailed, LinuxAlone, Listed, Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce,
     NotSuccessful, OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, SaysNone, Step,
-    StillRuns, Systems, This, Unlike, Unnamed, Wake, Whose
+    StillRuns, Systems, This, Unlike, Unnamed, UnnamedRuns, Wake, Whose
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -23,7 +23,9 @@ run it =
 
 abbrev pub wake : Wake → Step
 wake it =
-    cond it.of_a_pull_request (cond it.completed (cond it.succeeded Pass NotSuccessful) NotSuccessful) NotSuccessful
+    cond it.of_a_pull_request
+      (cond it.completed (cond it.succeeded Pass (cond it.names_one LastFailed Pass)) NotSuccessful)
+      NotSuccessful
 
 abbrev pub whose : Listed → Whose
 whose it =
@@ -36,8 +38,8 @@ whose it =
 abbrev pub pipeline : Last → Step
 pipeline it =
     cond it.is_there
-      (cond it.completed (cond it.succeeded Pass LastFailed) StillRuns)
-      (cond it.one_is_unnamed SaysNone NoPipeline)
+      (cond it.completed (cond it.succeeded (cond it.unnamed_goes_on UnnamedRuns Pass) LastFailed) StillRuns)
+      (cond it.unnamed_goes_on UnnamedRuns (cond it.one_is_unnamed SaysNone NoPipeline))
 
 abbrev pub matrices : Matrices → Systems
 matrices it =
@@ -81,6 +83,7 @@ passes it = elim it [
   | StillRuns ↦ false
   | LastFailed ↦ false
   | SaysNone ↦ false
+  | UnnamedRuns ↦ false
   | HeadAdvanced ↦ false
   | NotGreen ↦ false
   | NothingTested ↦ false
@@ -103,6 +106,7 @@ waits it = elim it [
   | StillRuns ↦ true
   | LastFailed ↦ true
   | SaysNone ↦ true
+  | UnnamedRuns ↦ true
   | HeadAdvanced ↦ true
   | NotGreen ↦ false
   | NothingTested ↦ false
@@ -155,21 +159,46 @@ is_unnamed it = elim (whose (listed it)) [ Another ↦ false | Unnamed ↦ true 
 abbrev pub is_not_this : Found → Bool
 is_not_this it = cond (is_this it) false true
 
-abbrev pub said_by : Bool → Found → Last
-said_by unnamed it = record {
+-- It has not ended, and may be of this one.
+abbrev pub goes_on : Found → Bool
+goes_on it = both (is_unnamed it) (cond it.completed false true)
+
+abbrev pub said_by : Bool → Bool → Found → Last
+said_by unnamed alive it = record {
   is_there = true;
   completed = it.completed;
   succeeded = it.succeeded;
   one_is_unnamed = unnamed;
+  unnamed_goes_on = alive;
 }
 
 -- Of runs that are given with the newest first, the first that is this one's. What is older says nothing.
-abbrev pub newest : Bool → List Found → Last
-newest unnamed [] = record { is_there = false; completed = false; succeeded = false; one_is_unnamed = unnamed; }
-newest unnamed (one ∷ older) = cond (is_this one) (said_by unnamed one) (newest unnamed older)
+abbrev pub newest : Bool → Bool → List Found → Last
+newest unnamed alive [] = record {
+  is_there = false;
+  completed = false;
+  succeeded = false;
+  one_is_unnamed = unnamed;
+  unnamed_goes_on = alive;
+}
+newest unnamed alive (one ∷ older) = cond (is_this one) (said_by unnamed alive one) (newest unnamed alive older)
+
+-- Those that come before it: all of them when none is this one's.
+abbrev pub newer_of : List Found → List Found
+newer_of [] = []
+newer_of (one ∷ older) = cond (is_this one) [] (one ∷ newer_of older)
 
 abbrev pub last_of : List Found → Last
-last_of rows = newest (finds is_unnamed rows) rows
+last_of rows = newest (finds is_unnamed rows) (finds goes_on (newer_of rows)) rows
+
+-- The end of a run of the pipeline, as the resolver is told of it.
+abbrev pub end_of : Found → Wake
+end_of it = record {
+  of_a_pull_request = both it.ran.by_pull_request it.ran.of_pipeline;
+  completed = true;
+  succeeded = it.succeeded;
+  names_one = it.names_one;
+}
 
 pub record Candidate : Type 0 where
   -- Those that GitHub lists for the head, the newest first.
@@ -226,6 +255,7 @@ step_name NoPipeline = ascii "hold_no_pipeline"
 step_name StillRuns = ascii "hold_still_runs"
 step_name LastFailed = ascii "hold_last_failed"
 step_name SaysNone = ascii "hold_says_none"
+step_name UnnamedRuns = ascii "hold_unnamed_runs"
 step_name HeadAdvanced = ascii "hold_head_advanced"
 step_name NotGreen = ascii "refuse_not_green"
 step_name NothingTested = ascii "refuse_nothing_tested"
@@ -268,13 +298,14 @@ run_section = record {
 }
 
 abbrev pub wake_cells : Wake → List Bool
-wake_cells it = [ it.of_a_pull_request, it.completed, it.succeeded ]
+wake_cells it = [ it.of_a_pull_request, it.completed, it.succeeded, it.names_one ]
 
 abbrev pub wake_of : (cells : List Bool) → Wake
 wake_of cells = record {
   of_a_pull_request = get_or cells 0 false;
   completed = get_or cells 1 false;
   succeeded = get_or cells 2 false;
+  names_one = get_or cells 3 false;
 }
 
 abbrev pub wake_answer : (cells : List Bool) → List ℕ
@@ -283,8 +314,8 @@ wake_answer cells = step_name (wake (wake_of cells))
 abbrev pub wake_section : Section
 wake_section = record {
   name = ascii "wake\t";
-  title = ascii "of_a_pull_request\tcompleted\tsucceeded\tanswer";
-  columns = 3;
+  title = ascii "of_a_pull_request\tcompleted\tsucceeded\tnames_one\tanswer";
+  columns = 4;
   answer = wake_answer;
 }
 
@@ -312,7 +343,7 @@ whose_section = record {
 }
 
 abbrev pub pipeline_cells : Last → List Bool
-pipeline_cells it = [ it.is_there, it.completed, it.succeeded, it.one_is_unnamed ]
+pipeline_cells it = [ it.is_there, it.completed, it.succeeded, it.one_is_unnamed, it.unnamed_goes_on ]
 
 abbrev pub pipeline_of : (cells : List Bool) → Last
 pipeline_of cells = record {
@@ -320,6 +351,7 @@ pipeline_of cells = record {
   completed = get_or cells 1 false;
   succeeded = get_or cells 2 false;
   one_is_unnamed = get_or cells 3 false;
+  unnamed_goes_on = get_or cells 4 false;
 }
 
 abbrev pub pipeline_answer : (cells : List Bool) → List ℕ
@@ -328,8 +360,8 @@ pipeline_answer cells = step_name (pipeline (pipeline_of cells))
 abbrev pub pipeline_section : Section
 pipeline_section = record {
   name = ascii "pipeline\t";
-  title = ascii "is_there\tcompleted\tsucceeded\tone_is_unnamed\tanswer";
-  columns = 4;
+  title = ascii "is_there\tcompleted\tsucceeded\tone_is_unnamed\tunnamed_goes_on\tanswer";
+  columns = 5;
   answer = pipeline_answer;
 }
 

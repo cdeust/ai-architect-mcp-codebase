@@ -195,16 +195,19 @@ class ResolverTests(unittest.TestCase):
     def resolve(self, all_systems, documentation):
         """resolve() with its GitHub reads replaced; merged records a merge."""
         merged = []
-        source = {"head_sha": "a" * 40}
+        source = {"head_sha": "a" * 40, "id": 5, "run_attempt": 1}
+        woken = (source["head_sha"],), lambda _: True, False
         tested = mock.patch.object(ci_resolver.MergeResult, "was_tested", return_value=[])
         reads = mock.patch.multiple(
             ci_resolver,
-            _woken_by=lambda event, repository, api: ci_resolver.Woken((source["head_sha"],), lambda _: True, False, api),
+            _woken_by=lambda event, repository, api: ci_resolver.Woken(*woken, api),
             _pull_requests=lambda *_: [{"number": 7, "merged_at": None, "head": {"sha": "a" * 40}}],
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
             _let_in=lambda pr, *_: pr,
+            _no_open_thread=lambda *_: None,
+            _open_for_merge=lambda _: None,
             _merge=lambda *_: merged.append(True) or (False, "b" * 40),
             _confirm_pr_merge=lambda *_: None,
         )

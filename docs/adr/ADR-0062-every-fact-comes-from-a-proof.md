@@ -135,8 +135,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     `admission` of `rattle/tested_run`: some job is not green, the tested commit is named, the proved one
     is, and they are one. An output that no job set is no commit, so two of them are not one. It was a
     comparison in shell, written three times. The two jobs `tag` hold a key of the repository, so they check nothing out: `admission`
-    comes before them, without a key and with the script of `main`. The resolver asks for `proof / proof` among
-    the jobs that succeeded.
+    comes before them, without a key and with the scripts of `main`, and gives them two programs as a value: the one
+    that publishes the tags, and the one that says when GitHub did not answer (ADR-0061, point 8). The resolver asks for
+    `proof / proof` among the jobs that succeeded.
 15. **One merge at a time, and none is lost.** The end of each Pipeline and of each review starts a resolver, and
     two could merge at once. The second would have judged by the tables that `main` had before
     the first. The job `resolve` is now alone in its group, reads the rules of `main` when its
@@ -215,8 +216,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     together as well. A tree is compared by its own list, which is in `rattle/` and so on the list
     itself. A test reads every file of the repository outside the documents and the tests, and
     refuses the list if it lacks a file that names the programs, a table or a reader, that a script
-    of the list names (a workflow by its file name), or that a workflow of the list starts, or if it
-    has one that does none of it (`test_decision_surface.py`).
+    of the list names (a path as one text or in its parts, a workflow by its file name), or that a
+    workflow of the list starts, or if it has one that does none of it (`test_decision_surface.py`).
+    A name that a script gives to a file of its own is left out for that script alone.
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
@@ -271,8 +273,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     repository with the token of its own step, which `gh` gives git when the server asks for one. In the run of a
     pull request, `unit-suite` and `e2e` read the corpora at commits of `main`, so their checkout takes the whole
     history. It asks again by itself, and a silence of GitHub there starts the job again (ADR-0061, point 8). What a
-    command of ours writes in the run of a pull request does not. No step that runs a command of `ci.json` is given a
-    token, and the same test holds all this.
+    command of ours writes in the run of a pull request does not. In the run after a merge the step that takes the merge
+    says so when GitHub did not answer it. A commit that `main` does not have is no such silence. No step that runs a
+    command of `ci.json` is given a token, and the same test holds all this.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of
@@ -293,9 +296,10 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     security review is on it as well. It holds no merge, and a change of it that the resolver merged
     would change what it says of every later pull request. So is the program that closes the issues of a merge
     (`scripts/ci_close_issues.py`): it judges nothing, and a job of the merge starts it from `main` with a key
-    that writes. The commands of `ci.json` are what a pull
-    request tests itself with, and are not on it. A test follows the workflows and the imports of
-    their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
+    that writes. The commands of `ci.json` are what a pull request tests itself with, and are not on it. What the
+    Pipeline starts beside them is: the program that reads `ci.json`, the floor of the coverage, the choice of the
+    systems, the guard against a comparison with `main`, the tag of a release. A test follows the workflows and the
+    imports of their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
     (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of
     that name before the script. A compiled file in a folder `__pycache__` is held wherever it is:
     Python runs it in place of the source beside it, and the file itself can say that the two are
@@ -303,11 +307,12 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     No new file can stand for a module that a judge loads. Python looks for some that it doesn't have
     (`subprocess` asks for `msvcrt` on every system), so a folder on its path can answer, even the last one.
     `python3 -I` leaves out the folder of a program and the working directory, and
-    `scripts/ci_start.py` starts the programs of the merge and of the reviews: it finds the scripts named
-    `ci_` or `proof_` by their name, from their text, and nothing else of the folder. The programs that a
-    workflow holds in its own text start with `-I` too: a new `hashlib.py` at the top of the repository made
-    the one that reads `ci.json` end green without a word. The guard against a comparison with `main` starts as a file,
-    not through `unittest discover`, which puts the folder of the tests first on the path whatever `-I` says.
+    `scripts/ci_start.py` starts the programs of the merge, of the tags and of the reviews: it finds the scripts
+    named `ci_` or `proof_` by their name, from their text, and nothing else of the folder. A program that needs
+    no other script starts by its own file, with `-I` too: a new `hashlib.py` at the top of the repository made
+    the one that reads `ci.json` end green without a word, before it had that option. No workflow holds a
+    program in its own text. The guard against a comparison with `main` starts as a file, not through `unittest
+    discover`, which puts the folder of the tests first on the path whatever `-I` says.
     `test_ci_start.py` plants such files and runs each program.
     `main` may have changed what judges since the run. The run stays good, as it does for any other
     file: its judges were those of `main`. One case waits: `main` and the pull request each changed
@@ -470,7 +475,7 @@ not decisions, and are not proved:
   ai-architect-mcp-spec (`scripts/ci_git.py`).
 - **The moment between the last reading of `main` and the merge.** GitHub takes the head as a
   condition of a merge and nothing about the base. The merges of the resolver come one after the
-  other (point 15), so only a person who merges by hand in that second can cross it. A merge by hand
+  other (point 15), so only a person who merges by hand in these seconds can cross it. A merge by hand
   asks no table at all, and nothing then says that what `main` has was judged together: the proof of
   `main` is red only where a table and its program no longer agree, and otherwise the tag can be made.
 - **One property of syntax trees.** The search for clones is linear because two nodes of a

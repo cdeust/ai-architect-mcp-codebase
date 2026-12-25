@@ -26,10 +26,12 @@ upstream="${source#https://github.com/}"
 upstream="${upstream%.git}"
 
 # source: https://docs.github.com/en/rest/commits/commits#compare-two-commits
-state="$(gh api "repos/$upstream/compare/$commit...main" --jq .status)"
+# After a silence the job starts again (scripts/ci_silence.py).
+asks=(python3 -I "$here/ci_start.py" "$here/ci_silence.py" gh api)
+state="$("${asks[@]}" "repos/$upstream/compare/$commit...main" --jq .status)"
 [[ "$state" = ahead || "$state" = identical ]] || refuse "$commit is not on the main branch of $upstream"
 
 tag="rattle-toolchain-${commit:0:8}"
-found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq length)"
+found="$("${asks[@]}" "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq length)"
 [[ "$found" = 0 ]] || refuse "$tag exists already: a release is never changed. If its release was deleted, delete the tag too."
 echo "tag=$tag"

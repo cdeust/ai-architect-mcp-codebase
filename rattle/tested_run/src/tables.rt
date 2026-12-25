@@ -46,7 +46,7 @@ pub struct WakeTable;
 impl Decision for WakeTable {
     ghost name = { specs.wake_section.name };
     ghost title = { specs.wake_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.wake_answer };
 
     #[total]
@@ -56,12 +56,12 @@ impl Decision for WakeTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_a_pull_request\tcompleted\tsucceeded\tanswer"
+        "of_a_pull_request\tcompleted\tsucceeded\tnames_one\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
@@ -70,6 +70,7 @@ impl Decision for WakeTable {
             of_a_pull_request: cells[0],
             completed: cells[1],
             succeeded: cells[2],
+            names_one: cells[3],
         }))
     }
 }
@@ -114,7 +115,7 @@ pub struct PipelineTable;
 impl Decision for PipelineTable {
     ghost name = { specs.pipeline_section.name };
     ghost title = { specs.pipeline_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.pipeline_answer };
 
     #[total]
@@ -124,12 +125,12 @@ impl Decision for PipelineTable {
 
     #[total]
     fn title() -> &'static str {
-        "is_there\tcompleted\tsucceeded\tone_is_unnamed\tanswer"
+        "is_there\tcompleted\tsucceeded\tone_is_unnamed\tunnamed_goes_on\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -139,6 +140,7 @@ impl Decision for PipelineTable {
             completed: cells[1],
             succeeded: cells[2],
             one_is_unnamed: cells[3],
+            unnamed_goes_on: cells[4],
         }))
     }
 }

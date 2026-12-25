@@ -1,0 +1,135 @@
+-- What the check of the registry guarantees. The build fails if an edit of `specs` breaks one. `Words` says that the
+-- script, which acts on the printed words, gives this very verdict.
+
+from Rattle.registry_version.specs use Case, Failure, Notice, Silent, Unheard, Verdict, served, verdict
+from Rattle.registry_version.types use Behind, Registry
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The registry gave an answer of the form that is read, and this server has a version in it.
+abbrev pub Answers : Registry → Type 0
+Answers it = (it.answered ≡ true) × (it.understood ≡ true) × (it.listed ≡ true)
+
+-- That version is the one of the repository.
+abbrev pub Serves : Registry → Type 0
+Serves it = Answers it × (it.same_text ≡ true)
+
+-- GitHub said that the tag is not there. Nothing else excuses a registry that is behind.
+abbrev pub NotCut : Case → Type 0
+NotCut it = (it.tag.answered ≡ true) × (it.tag.understood ≡ true) × (it.tag.tagged ≡ false)
+
+abbrev pub Cut : Case → Type 0
+Cut it = (it.tag.answered ≡ true) × (it.tag.understood ≡ true) × (it.tag.tagged ≡ true)
+
+-- The check is red, whatever the reason.
+abbrev pub Fails : Verdict → Type 0
+Fails it = (it ≡ Failure) ⊎ (it ≡ Unheard)
+
+-- ---- When it says nothing
+
+-- The same version passes, whatever the tag is,
+pub the_same_version_passes : (it : Case) → Serves it.registry → verdict it ≡ Silent
+the_same_version_passes it ((answered, understood, listed), same) = grind_qf
+
+-- and so does one that arrived since the first question.
+pub one_that_arrived_since_passes : (it : Case)
+    → served it.registry ≡ Behind
+    → Cut it
+    → Serves it.later
+    → verdict it ≡ Silent
+one_that_arrived_since_passes it behind (answers, reads, tagged) ((answered, understood, listed), same) = grind_qf
+
+-- Nothing else does: no difference, and nothing that was not read, goes by without a word.
+pub silence_is_the_same_version : (it : Case)
+    → verdict it ≡ Silent
+    → Serves it.registry ⊎ ((served it.registry ≡ Behind) × Cut it × Serves it.later)
+silence_is_the_same_version it is = grind_qf
+
+-- ---- When it is a notice
+
+-- A registry that is behind is one while the tag is not there,
+pub before_the_tag_behind_is_a_notice : (it : Case)
+    → served it.registry ≡ Behind
+    → NotCut it
+    → verdict it ≡ Notice
+before_the_tag_behind_is_a_notice it behind (answers, reads, no_tag) = grind_qf
+
+-- and nothing else is one: that a version is older, and that its tag is missing, were both read.
+pub a_notice_has_its_fact : (it : Case)
+    → verdict it ≡ Notice
+    → (served it.registry ≡ Behind) × NotCut it
+a_notice_has_its_fact it is = grind_qf
+
+-- ---- When it fails
+
+-- A newer version fails always: a tag that is missing does not excuse it.
+pub newer_is_never_excused : (it : Case)
+    → Answers it.registry
+    → it.registry.same_text ≡ false
+    → it.registry.newer ≡ true
+    → verdict it ≡ Failure
+newer_is_never_excused it (answered, understood, listed) other newer = grind_qf
+
+-- Nor does anything excuse another text of the same rank, or one that nobody can compare.
+pub what_is_not_older_is_never_excused : (it : Case)
+    → Answers it.registry
+    → it.registry.same_text ≡ false
+    → it.registry.older ≡ false
+    → verdict it ≡ Failure
+what_is_not_older_is_never_excused it (answered, understood, listed) other not_older = grind_qf
+
+-- Once the tag is there, a registry that was behind passes only with this very version when it is asked again. An older
+-- version, a newer one, none, a silence and an answer of another form all fail, while the release goes on too.
+pub after_the_tag_only_this_version_passes : (it : Case)
+    → served it.registry ≡ Behind
+    → Cut it
+    → (it.later.answered ≡ false) ⊎ ((it.later.understood ≡ false)
+      ⊎ ((it.later.listed ≡ false) ⊎ (it.later.same_text ≡ false)))
+    → Fails (verdict it)
+after_the_tag_only_this_version_passes it behind (answers, reads, tagged) other = grind_qf
+
+-- A tag of which nobody knows whether it is there excuses nothing: the registry is known to be behind.
+pub an_unknown_tag_excuses_nothing : (it : Case)
+    → served it.registry ≡ Behind
+    → (it.tag.answered ≡ false) ⊎ (it.tag.understood ≡ false)
+    → Fails (verdict it)
+an_unknown_tag_excuses_nothing it behind unknown = grind_qf
+
+-- A registry that did not answer fails the check: nobody knows what it serves.
+pub a_silence_never_passes : (it : Case) → it.registry.answered ≡ false → verdict it ≡ Unheard
+a_silence_never_passes it silent = grind_qf
+
+-- An answer of another form fails, and every later run would get it again.
+pub another_form_fails : (it : Case)
+    → it.registry.answered ≡ true
+    → it.registry.understood ≡ false
+    → verdict it ≡ Failure
+another_form_fails it answered other = grind_qf
+
+-- The job is started again for want of an answer alone: a question that the check came to had none.
+pub what_is_asked_again_had_no_answer : (it : Case)
+    → verdict it ≡ Unheard
+    → (it.registry.answered ≡ false)
+      ⊎ ((served it.registry ≡ Behind) × ((it.tag.answered ≡ false) ⊎ (Cut it × (it.later.answered ≡ false))))
+what_is_asked_again_had_no_answer it is = grind_qf
+
+-- ---- What the facts are
+
+-- An older version is behind,
+pub older_is_behind : (it : Registry)
+    → Answers it
+    → it.same_text ≡ false
+    → it.comparable ≡ true
+    → it.newer ≡ false
+    → it.older ≡ true
+    → served it ≡ Behind
+older_is_behind it (answered, understood, listed) other comparable not_newer older = grind_qf
+
+-- and so is a registry that answers without this server.
+pub no_version_is_behind : (it : Registry)
+    → it.answered ≡ true
+    → it.understood ≡ true
+    → it.listed ≡ false
+    → served it ≡ Behind
+no_version_is_behind it answered understood no_version = grind_qf

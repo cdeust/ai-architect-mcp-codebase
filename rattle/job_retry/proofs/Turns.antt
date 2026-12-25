@@ -1,0 +1,66 @@
+-- What a turn says of its run. The theorems on the jobs of a run, on what GitHub lists of them, and on who waits for it
+-- name these.
+
+from Rattle.job_retry.specs use
+    Ended, Ends, does, is_awaited, is_cause, is_whole, listed, listed_of, moment_of, or_turn, turn, why
+from Rattle.job_retry.types use Leave, Listed, Moment, Start, Turn
+from std.Bool use Bool, cond, false, true
+from std.Path use refl, ◌≡◌
+
+both_start : (jobs : Listed) (later : Turn)
+    → or_turn (listed jobs) later ≡ Start
+    → (cond (is_whole jobs) true jobs.time_is_over ≡ true) × (later ≡ Start)
+both_start jobs later is = grind_qf
+
+-- A run starts only by its turn, and that is asked only when each of its jobs is listed as it ended, or when the time
+-- that GitHub has for it is over.
+pub judged_if_started : (ends : Ends) (it : Ended)
+    → does ends it ≡ Start
+    → (cond (is_whole (listed_of ends it)) true (listed_of ends it).time_is_over ≡ true)
+      × (turn (moment_of ends it) ≡ Start)
+judged_if_started ends it is = both_start (listed_of ends it) (turn (moment_of ends it)) is
+
+turn_starts_if : (it : Moment)
+    → turn it ≡ Start
+    → (it.has_cause ≡ true) × (it.awaited ≡ true) × (it.closed ≡ false)
+      × (cond it.waits it.wait_over true ≡ true)
+turn_starts_if it is = grind_qf
+
+pub start_only_if : (ends : Ends) (it : Ended)
+    → does ends it ≡ Start
+    → (is_cause (why it) ≡ true) × (is_awaited it.run ≡ true) × ((moment_of ends it).closed ≡ false)
+      × (cond (moment_of ends it).waits (moment_of ends it).wait_over true ≡ true)
+start_only_if ends it is = turn_starts_if (moment_of ends it) (judged_if_started ends it is).1
+
+due_is_not_left : (jobs : Listed) (it : Moment)
+    → it.has_cause ≡ true
+    → jobs.awaited ≡ it.awaited
+    → it.awaited ≡ true
+    → jobs.ended_since ≡ it.ended_since
+    → jobs.by_number ≡ it.by_number
+    → cond it.ended_since true it.by_number ≡ true
+    → or_turn (listed jobs) (turn it) ≡ Leave
+    → ⊥
+due_is_not_left jobs it has for_both awaited same_end same_wake ended is = grind_qf
+
+-- A run that ended since the last sweep and has a cause starts, says until when it waits, or for what, or
+-- asks for a person.
+pub an_ended_run_is_dealt_with : (ends : Ends) (it : Ended)
+    → is_cause (why it) ≡ true
+    → is_awaited it.run ≡ true
+    → (moment_of ends it).ended_since ≡ true
+    → does ends it ≡ Leave
+    → ⊥
+an_ended_run_is_dealt_with ends it has awaited ended is =
+    due_is_not_left (listed_of ends it) (moment_of ends it) has refl awaited refl refl grind_qf is
+
+-- So does a run that is read by its number, whatever the lists of GitHub had for the sweeps before: one whose end
+-- started this sweep, and one that the last sweep left, by each after it until it starts or nobody waits for it.
+pub what_is_read_by_its_number_is_dealt_with : (ends : Ends) (it : Ended)
+    → is_cause (why it) ≡ true
+    → is_awaited it.run ≡ true
+    → it.by_number ≡ true
+    → does ends it ≡ Leave
+    → ⊥
+what_is_read_by_its_number_is_dealt_with ends it has awaited known is =
+    due_is_not_left (listed_of ends it) (moment_of ends it) has refl awaited refl refl grind_qf is

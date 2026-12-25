@@ -15,6 +15,7 @@ Refused: documentation_only/src/main.rt
 Refused: git_history/src/main.rt
 Refused: god_node/src/main.rt
 Refused: graph_boundary/src/main.rt
+Refused: job_retry/src/awaited.rt
 Refused: job_retry/src/main.rt
 Refused: language_server/src/main.rt
 Refused: main_evidence/src/main.rt
@@ -25,6 +26,7 @@ Refused: prd_claim/src/main.rt
 Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
+Refused: registry_version/src/main.rt
 Refused: review_hold/src/main.rt
 Refused: review_request/src/main.rt
 Refused: security_gates/src/main.rt
@@ -118,7 +120,7 @@ Refused: verify_verdict/src/main.rt
          return Life::Alive;
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -112,3 +112,2 @@ pub fn change(it: Change) -> Risk
+@@ -113,3 +113,2 @@ pub fn change(it: Change) -> Risk
          && it.some_file
 -        && !it.some_file_not_low
      {
@@ -156,19 +158,55 @@ Refused: verify_verdict/src/main.rt
 -    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
 +    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
      {
+--- a/job_retry/src/awaited.rt
++++ b/job_retry/src/awaited.rt
+@@ -40,3 +40,3 @@
+     }
+-    if it.has_ended { Place::Apart } else { Place::MayStandIn }
++    if it.has_ended { Place::Apart } else { Place::Apart }
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -215,5 +215,2 @@
+@@ -226,5 +226,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -224,3 +221,3 @@
+@@ -235,6 +232,6 @@
      }
--    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
-+    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+-    if it.of_main && it.some_unanswered {
++    if it.some_unanswered {
+         return Cause::Silence;
+     }
+-    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
++    Cause::NoCause
  }
+@@ -264,3 +261,3 @@
+     }
+-    Some(if it.too_old { Turn::Person } else { Turn::Hold })
++    Some(Turn::Hold)
+ }
+@@ -287,3 +284,3 @@
+ {
+-    let unsaid = !it.passed && it.was_queued && it.without_word;
++    let unsaid = !it.passed && !it.was_queued && it.without_word;
+     if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
+@@ -318,3 +315,3 @@
+     }
+-    if it.some_unpassed && !it.some_unsettled {
++    if it.some_unpassed {
+         return None;
+@@ -324,3 +321,3 @@
+     }
+-    if it.time_is_over { None } else { Some(Turn::Hold) }
++    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
+ }
+@@ -353,3 +350,3 @@
+ {
+-    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
++    let due = it.ended_since || (it.waits || it.unlisted) && it.wait_ended_since;
+     if !due || !it.has_cause && !it.unlisted || !it.awaited {
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome
@@ -238,6 +276,18 @@ Refused: verify_verdict/src/main.rt
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
  }
+--- a/registry_version/src/main.rt
++++ b/registry_version/src/main.rt
+@@ -104,3 +104,3 @@
+     if it.newer {
+-        return Served::Newer;
++        return Served::Behind;
+     }
+@@ -124,3 +124,3 @@
+     if !it.answered {
+-        return Release::TagUnanswered;
++        return Release::NotTagged;
+     }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt
 @@ -88,3 +88,3 @@ pub fn review_hold(it: Reviews) -> Hold
@@ -275,22 +325,31 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -86,3 +86,3 @@
+@@ -90,3 +90,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -144,3 +144,3 @@
+@@ -114,3 +114,3 @@
+     }
+-    if it.names_one && !it.succeeded { Step::LastFailed } else { Step::Pass }
++    if !it.succeeded { Step::LastFailed } else { Step::Pass }
+ }
+@@ -154,3 +154,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -172,3 +172,3 @@
+@@ -184,6 +184,6 @@
+     if it.is_there && !it.succeeded {
+-        return Step::LastFailed;
++        return Step::Pass;
      }
--    if it.succeeded { Step::Pass } else { Step::LastFailed }
-+    if it.succeeded { Step::Pass } else { Step::Pass }
- }
-@@ -292,3 +292,3 @@
+     if it.unnamed_goes_on {
+-        return Step::UnnamedRuns;
++        return if it.is_there { Step::Pass } else { Step::SaysNone };
+     }
+@@ -312,3 +312,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

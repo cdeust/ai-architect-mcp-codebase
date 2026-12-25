@@ -153,7 +153,7 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), unmade + spent)
         facts = {"is_there": False, "completed": True, "succeeded": True, "one_is_unnamed": True}
         with self.assertRaises(Held) as caught:
-            step("tested_run", "pipeline", **facts)
+            step("tested_run", "pipeline", **facts, unnamed_goes_on=False)
         self.assertEqual(str(caught.exception), says_none + spent)
 
     def test_a_run_that_made_no_review_cannot_approve(self):

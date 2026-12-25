@@ -1,0 +1,243 @@
+-- On which jobs a run is judged, and what becomes of it until GitHub lists each as it ended. The build fails if an edit
+-- of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.job_retry.crate.proofs.Properties use all_failed_have_the_cause, the_named_job_has_the_cause
+from Rattle.job_retry.specs use
+    Ended, Ends, Row, cause, does, due_at, failed_of, is_awaited, is_called_off, is_cause, is_for, is_held,
+    is_new, is_other, is_unlisted, is_unsettled, is_waited, is_whole, listed, listed_of, moment_of, named,
+    or_turn, request, stopped_of, turn, wait_end, why
+from Rattle.job_retry.types use
+    AllFailed, Cause, Hold, Leave, Listed, Moment, Person, Start, Stopped, Turn, Unlisted
+from Rattle.row_rules.specs use Among
+from std.Bool use cond, false, false≢true, true
+from std.List use List, []
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- ---- One job
+
+-- What GitHub lists of a job as it ended is of the attempt that ended, and has its end.
+pub what_is_settled_ended : (it : Row)
+    → is_unsettled it ≡ false
+    → (it.entry.of_another ≡ false) × (it.entry.without_end ≡ false)
+what_is_settled_ended it is = grind_qf
+
+-- One that came to the queue and did not pass is not listed so until GitHub says why: judged before, it would be
+-- nobody's fault but its own, or somebody's who cancelled it.
+pub what_has_no_word_yet_is_unsettled : (it : Row)
+    → it.entry.passed ≡ false
+    → it.entry.was_queued ≡ true
+    → it.entry.without_word ≡ true
+    → is_unsettled it ≡ true
+what_has_no_word_yet_is_unsettled it unpassed queued unsaid = grind_qf
+
+settled_if : (this : Cause) (it : Row) → is_for this it ≡ true → is_unsettled it ≡ false
+settled_if this it is = grind_qf
+
+settled_unless : (this : Cause) (it : Row) → is_other this it ≡ false → is_unsettled it ≡ false
+settled_unless this it is = grind_qf
+
+-- ---- What starts
+
+-- Whatever becomes of the others, the job that a request names is listed as it ended,
+pub what_starts_was_listed_as_it_ended : (ends : Ends) (it : Ended)
+    → does ends it ≡ Start
+    → (one : Row) × (named (is_for (why it)) it.jobs ≡ some one) × Among one it.jobs
+      × (is_unsettled one ≡ false)
+what_starts_was_listed_as_it_ended ends it is =
+    let one = the_named_job_has_the_cause ends it is in
+    (one.0, one.1, one.2, settled_if (why it) one.0 one.3)
+
+-- and the request for every failed one is made only when each of the run is: it could start a job of which nothing is
+-- known.
+pub all_failed_were_listed_as_they_ended : (it : Ended) (one : Row)
+    → request (failed_of it) ≡ AllFailed
+    → Among one it.jobs
+    → is_unsettled one ≡ false
+all_failed_were_listed_as_they_ended it one is among =
+    settled_unless (why it) one (all_failed_have_the_cause it one is among)
+
+-- A list of no job is not that of a run that ended badly.
+pub no_job_is_the_list_of_none : (ends : Ends) (it : Ended)
+    → it.jobs ≡ []
+    → is_whole (listed_of ends it) ≡ false
+no_job_is_the_list_of_none ends it none = grind_qf
+
+-- ---- Until GitHub lists them so
+
+held_if : (jobs : Listed) (later : Turn)
+    → cond (cond jobs.ended_since true jobs.by_number) true jobs.wait_ended_since ≡ true
+    → is_whole jobs ≡ false
+    → jobs.awaited ≡ true
+    → jobs.time_is_over ≡ false
+    → or_turn (listed jobs) later ≡ Hold
+held_if jobs later due unknown awaited early = grind_qf
+
+-- A run that somebody waits for is held, for as long as GitHub has to list them: one that ended since the last sweep, one
+-- that is read by its number, and one whose wait ended since.
+pub what_is_to_come_is_held : (ends : Ends) (it : Ended)
+    → cond (cond (is_new it) true it.by_number) true (is_waited it) ≡ true
+    → is_whole (listed_of ends it) ≡ false
+    → is_awaited it.run ≡ true
+    → it.now < due_at it + ends.listing
+    → does ends it ≡ Hold
+what_is_to_come_is_held ends it due unknown awaited early =
+    let in_time : (listed_of ends it).time_is_over ≡ false = grind_qf in
+    held_if (listed_of ends it) (turn (moment_of ends it)) due unknown awaited in_time
+
+left_if : (jobs : Listed) (later : Turn)
+    → is_whole jobs ≡ false
+    → jobs.awaited ≡ false
+    → or_turn (listed jobs) later ≡ Leave
+left_if jobs later unknown unawaited = grind_qf
+
+-- Nobody is told of one that nobody waits for, and it is not held.
+pub what_nobody_waits_for_is_left : (ends : Ends) (it : Ended)
+    → is_whole (listed_of ends it) ≡ false
+    → is_awaited it.run ≡ false
+    → does ends it ≡ Leave
+what_nobody_waits_for_is_left ends it unknown unawaited =
+    left_if (listed_of ends it) (turn (moment_of ends it)) unknown unawaited
+
+-- ---- After that
+
+late_if : (jobs : Listed) (later : Turn)
+    → cond (cond jobs.ended_since true jobs.by_number) true jobs.wait_ended_since ≡ true
+    → is_whole jobs ≡ false
+    → jobs.awaited ≡ true
+    → jobs.time_is_over ≡ true
+    → or_turn (listed jobs) later ≡ later
+late_if jobs later due unknown awaited over = grind_qf
+
+unlisted_if : (it : Stopped)
+    → cond it.ended_cancelled it.some_halted false ≡ false
+    → cond it.some_unpassed (cond it.some_unsettled false true) false ≡ false
+    → is_cause (cause it) ≡ false
+    → is_unlisted (cause it) ≡ true
+unlisted_if it stands unknown causeless = grind_qf
+
+person_if : (it : Moment)
+    → cond (cond it.ended_since true it.by_number) true it.wait_ended_since ≡ true
+    → it.awaited ≡ true
+    → it.unlisted ≡ true
+    → turn it ≡ Person
+person_if it due awaited unlisted = grind_qf
+
+told_if : (ends : Ends) (it : Ended)
+    → cond (cond (is_new it) true it.by_number) true (is_waited it) ≡ true
+    → is_whole (listed_of ends it) ≡ false
+    → is_awaited it.run ≡ true
+    → is_called_off it ≡ false
+    → is_cause (why it) ≡ false
+    → (listed_of ends it).time_is_over ≡ true
+    → does ends it ≡ Person
+told_if ends it due unknown awaited stands causeless over =
+    late_if (listed_of ends it) (turn (moment_of ends it)) due unknown awaited over
+      ∙ person_if (moment_of ends it) due awaited (unlisted_if (stopped_of it) stands unknown causeless)
+
+-- The jobs that are listed as they ended are judged. When none of them has a cause a person is told, so no run is let go
+-- in silence. The time of GitHub begins with the end of the run, and once more with that of its wait.
+pub what_never_comes_is_told : (ends : Ends) (it : Ended)
+    → cond (cond (is_new it) true it.by_number) true (is_waited it) ≡ true
+    → is_whole (listed_of ends it) ≡ false
+    → is_awaited it.run ≡ true
+    → is_called_off it ≡ false
+    → is_cause (why it) ≡ false
+    → wait_end it + ends.listing ≤ it.now
+    → does ends it ≡ Person
+what_never_comes_is_told ends it due unknown awaited stands causeless late =
+    told_if ends it due unknown awaited stands causeless grind_qf
+
+pub what_is_late_is_told : (ends : Ends) (it : Ended)
+    → cond (cond (is_new it) true it.by_number) true (is_waited it) ≡ true
+    → is_whole (listed_of ends it) ≡ false
+    → is_awaited it.run ≡ true
+    → is_called_off it ≡ false
+    → is_cause (why it) ≡ false
+    → it.ended + ends.listing ≤ it.now
+    → it.now < wait_end it
+    → does ends it ≡ Person
+what_is_late_is_told ends it due unknown awaited stands causeless late waits =
+    told_if ends it due unknown awaited stands causeless grind_qf
+
+whole_if : (it : Stopped)
+    → cond it.some_unpassed (cond it.some_unsettled false true) false ≡ true
+    → is_unlisted (cause it) ≡ false
+whole_if it known = grind_qf
+
+-- Nobody is told so of a run whose jobs GitHub lists,
+pub what_is_listed_is_not_called_unlisted : (ends : Ends) (it : Ended)
+    → is_whole (listed_of ends it) ≡ true
+    → why it ≡ Unlisted
+    → ⊥
+what_is_listed_is_not_called_unlisted ends it known is =
+    absurd (false≢true (sym (whole_if (stopped_of it) known) ∙ ap is_unlisted is))
+
+called_off_if : (it : Stopped)
+    → cond it.ended_cancelled it.some_halted false ≡ true
+    → (is_cause (cause it) ≡ false) × (is_unlisted (cause it) ≡ false)
+called_off_if it is = grind_qf
+
+quiet_if : (jobs : Listed) (it : Moment)
+    → it.has_cause ≡ false
+    → it.unlisted ≡ false
+    → or_turn (listed jobs) (turn it) ≡ Person
+    → ⊥
+quiet_if jobs it causeless known is = grind_qf
+
+-- nor anything of one that somebody cancelled.
+pub what_is_called_off_is_told_to_nobody : (ends : Ends) (it : Ended)
+    → is_called_off it ≡ true
+    → does ends it ≡ Person
+    → ⊥
+what_is_called_off_is_told_to_nobody ends it off is =
+    let quiet = called_off_if (stopped_of it) off in
+    quiet_if (listed_of ends it) (moment_of ends it) quiet.0 quiet.1 is
+
+held_only_if : (jobs : Listed) (it : Moment)
+    → is_whole jobs ≡ false
+    → jobs.time_is_over ≡ true
+    → or_turn (listed jobs) (turn it) ≡ Hold
+    → it.held ≡ true
+held_only_if jobs it unknown over is = grind_qf
+
+-- No sweep holds a run for its list then: it is held for another run alone.
+pub what_never_comes_is_let_go : (ends : Ends) (it : Ended)
+    → is_whole (listed_of ends it) ≡ false
+    → wait_end it + ends.listing ≤ it.now
+    → does ends it ≡ Hold
+    → is_held it.run ≡ true
+what_never_comes_is_let_go ends it unknown late is =
+    let over : (listed_of ends it).time_is_over ≡ true = grind_qf in
+    held_only_if (listed_of ends it) (moment_of ends it) unknown over is
+
+not_left_if : (jobs : Listed) (it : Moment)
+    → jobs.by_number ≡ true
+    → it.by_number ≡ true
+    → is_whole jobs ≡ false
+    → jobs.awaited ≡ true
+    → it.awaited ≡ true
+    → cond it.has_cause true it.unlisted ≡ true
+    → or_turn (listed jobs) (turn it) ≡ Leave
+    → ⊥
+not_left_if jobs it known too unknown awaited for_both has is = grind_qf
+
+something_if : (it : Stopped)
+    → cond it.ended_cancelled it.some_halted false ≡ false
+    → cond it.some_unpassed (cond it.some_unsettled false true) false ≡ false
+    → cond (is_cause (cause it)) true (is_unlisted (cause it)) ≡ true
+something_if it stands unknown = grind_qf
+
+-- So the next sweep, which reads such a run by its number, holds it, starts it or tells a person of it, and so does each
+-- after it.
+pub what_is_to_come_is_looked_at_again : (ends : Ends) (it : Ended)
+    → it.by_number ≡ true
+    → is_whole (listed_of ends it) ≡ false
+    → is_awaited it.run ≡ true
+    → is_called_off it ≡ false
+    → does ends it ≡ Leave
+    → ⊥
+what_is_to_come_is_looked_at_again ends it known unknown awaited stands is =
+    not_left_if (listed_of ends it) (moment_of ends it) known known unknown awaited awaited
+      (something_if (stopped_of it) stands unknown) is

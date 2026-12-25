@@ -21,8 +21,8 @@ ADR-0063, whose decisions this record proves.
 
 1. **Each decision that this change adds or touches has a program in `rattle/`,** with its specification, its theorems for
    any number of rows, the proof of its printing and of its reading, and weakened versions that the checker must refuse. The
-   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are twenty-one, three
-   of them for ADR-0065 and one for ADR-0063: thirty-one in all.
+   method is that of ADR-0062. Beside the ten of the verdict of `codebase_verify`, there are twenty-two, three
+   of them for ADR-0065 and one for ADR-0063: thirty-two in all.
 2. **The code reads the printed table, and holds no second rule.** The server looks its answers up in `src/decisions/`, the
    programs of the CI in `scripts/decisions/`. A caller gathers facts, asks, and acts on the answer. A question that the
    table does not answer is an error, never a default.
@@ -46,9 +46,9 @@ by the script that the table names, and a test fails when one is asked by none.
 | Program, section | Facts | Answers | Taken in | Input |
 | --- | --- | --- | --- | --- |
 | `tested_run` `run` | by_pull_request, of_this_repository, of_pipeline, outside_main | `pass`, `refuse_other_event`, `refuse_other_repository`, `refuse_other_workflow`, `refuse_other_branch` | `ci_pipeline_run.py` | the run, as GitHub gives it |
-| `wake` | of_a_pull_request, completed, succeeded | `pass`, `refuse_not_successful` | `ci_resolver.py` | the run that woke the resolver |
+| `wake` | of_a_pull_request, completed, succeeded, names_one | `pass`, `refuse_not_successful`, `hold_last_failed` | `ci_resolver.py` | the run that woke the resolver, and whether GitHub says of which pull request it is |
 | `whose` | ran_here, same_branch, same_head, names_one, same_number | `this`, `unnamed`, `another` | `ci_pipeline_run.py` | the workflows that a run called, as GitHub keeps them |
-| `pipeline` | is_there, completed, succeeded, one_is_unnamed | `pass`, `hold_no_pipeline`, `hold_still_runs`, `hold_says_none`, `hold_last_failed` | `ci_pipeline_run.py` | the last run of the commit that is this pull request's, and whether another one names none |
+| `pipeline` | is_there, completed, succeeded, one_is_unnamed, unnamed_goes_on | `pass`, `hold_no_pipeline`, `hold_still_runs`, `hold_says_none`, `hold_unnamed_runs`, `hold_last_failed` | `ci_pipeline_run.py` | the last run of the commit that is this pull request's, whether another one names none, and whether a newer one of those goes on |
 | `matrices` | environment_full, environment_linux, install_full, install_linux | `all`, `linux_alone`, `environment_inexact`, `install_inexact`, `unlike` | `ci_pipeline_run.py` | the names of the jobs |
 | `job` | once, completed, succeeded | `pass`, `refuse_not_once`, `refuse_not_successful` | `ci_pipeline_run.py` | the list of required jobs |
 | `coverage` | all_systems, documentation_only | `pass`, `refuse_not_covered` | `ci_resolver.py` | — |
@@ -83,7 +83,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `after_merge` `turn` | merged_here, merged_meanwhile, one_is_here, one_is_open, is_own, is_open | `alone`, `first`, `later`, `left_out`, `unsure` | `ci_resolver.py`, `ci_earlier_attempts.py` | the pull request that an attempt before named as it asked for its merge, and that GitHub did not refuse it; whether a machine took the job of the resolver in those attempts, and how its step ended; the commits that `main` got while one ran that was cut, their pull requests, and who merged each, when, by which commit, and from which head and branch |
 | `tried` | was_merged, let_in, answered, merged | `go_on`, `take`, `stop` | `ci_resolver.py` | what GitHub answered to the request to merge |
 | `confirmation` | merged, this_commit | `confirmed`, `not_confirmed` | `ci_resolver.py` | the pull request after the request to merge |
-| `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_resolver.py` | the runs of the commit |
+| `push` | by_push, this_commit, of_pipeline, on_main, to_come, completed, said | `counts`, `passed_over` | `ci_pipeline_run.py` | the runs of the commit |
 | `after` | merged_before, push_covers, woken_by_review, by_a_job, started_again | `tests`, `covered`, `tested_at_merge` | `ci_resolver.py` | who merged the pull request |
 | `closing` | is_open, changed_since, said | `say_then_close`, `close`, `leave` | `ci_close_issues.py` | whether the issue is open, whether somebody closed it or opened it again since the merge, and the comment in which this job said on it which pull request resolves it |
 | `dependency_update` `commit` | by_dependabot, committed_by_github, verified, some_update, one_type_each | `counts`, `passed_over` | `ci_merge_policy.py` | the signature, as GitHub checked it |
@@ -101,16 +101,22 @@ by the script that the table names, and a test fails when one is asked by none.
 | `job` | of_the_runner, succeeded | `counts`, `passed_over` | `ci_tested_binary.py` | the jobs of a run |
 | `binary` | expired, of_pipeline, of_merged, by_push, by_workflow_run, of_this_repository, of_main, tested | `tested`, `untested`, `elsewhere`, `not_a_keeper`, `expired` | `ci_tested_binary.py` | the artifacts of the commit |
 | `archive` | as_recorded, holds_it_alone | `whole`, `altered`, `other_content` | `ci_tested_binary.py` | the digest that GitHub recorded |
+| `registry_version` `served` | answered, understood, listed, same_text, comparable, newer, older | `pass`, `behind`, `unanswered_registry`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry, and the order of semantic versioning |
+| `release` | answered, understood, tagged | `notice_not_tagged`, `ask_again`, `unanswered_tag`, `fail_tag_unread` | `marketplace_pins_registry.py` | the tags of the repository |
+| `again` | the facts of `served`, of a second answer | `pass`, `fail_not_served`, `unanswered_since`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry once the tag is there |
 | `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
 | `job_retry` `fault` | has_failed_step, of_this_repository, first_asked, service_silent, machine_lost | `theirs`, `own` | `ci_job_retry.py` | the steps of the job, its annotations and the workflow files |
 | `work` | may_write, was_reached | `untouched`, `begun` | `ci_job_retry.py` | the permissions of the job and its steps |
 | `job` | passed, failed, only_waited, cancelled, has_no_runner, has_no_step, no_machine, was_lost, says_unreached, work_begun | `done`, `waited`, `queued`, `lost`, `unanswered`, `broken`, `halted` | `ci_job_retry.py` | the annotations of the job |
-| `cause` | of_main, ran_again, ended_cancelled, some_halted, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | how GitHub says that the run ended, and what each job of its last attempt came to |
-| `newer` | began_later, same_repository, same_event, of_another | `stands_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, and the number of the pull request that GitHub writes in each |
-| `run` | has_subject, of_this_repository, replaced, subject_open | `awaited`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
-| `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed | `start`, `wait`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
+| `cause` | of_main, ran_again, ended_cancelled, some_halted, some_queued, some_lost, some_unanswered, some_unpassed, some_unsettled | `machine`, `loss`, `outage`, `silence`, `unlisted`, `none` | `ci_job_retry.py` | how GitHub says that the run ended, and what each job of its last attempt came to |
+| `newer` | began_later, same_repository, same_event, is_told, of_another, has_ended | `stands_in`, `may_stand_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, whether each has ended, and the number of the pull request, which GitHub writes in some of them |
+| `run` | has_subject, of_this_repository, replaced, subject_open, may_be_replaced | `awaited`, `held`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
+| `given` | is_gone, before_its_end, too_old | `judge`, `hold`, `person`, `leave` | `ci_job_retry.py` | the run by its number, and the attempt that ended |
+| `entry` | of_another, without_end, passed, was_queued, without_word | `judge`, `unsettled` | `ci_job_retry.py` | the attempt, the end, the conclusion, the machine and the annotations of a job that GitHub lists |
+| `listed` | ended_since, by_number, wait_ended_since, some_unpassed, some_unsettled, awaited, time_is_over | `judge`, `hold`, `leave` | `ci_job_retry.py` | what `entry` says of each job, and the hour that GitHub has to list them |
+| `turn` | ended_since, by_number, wait_ended_since, has_cause, unlisted, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
 | `reply` | blames_request, asks_to_wait | `said`, `silent` | `ci_github.py` | the status and the message of an answer of GitHub |
 
@@ -121,9 +127,11 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   however many runs of others succeeded on the commit, it waits for one of its own (`tested_by_its_own_pipeline`,
   `the_runs_of_others_merge_nothing`). Its last run decides, whatever became of those before
   (`the_last_one_decides`): after one that failed, or that has not ended, an older success merges nothing
-  (`after_a_failure_nothing_merges`), and one that succeeded ends the wait (`its_own_run_ends_the_wait`). A run in which
-  GitHub names no pull request merges nothing by itself (`an_unnamed_run_merges_nothing`), and hides no run that is this
-  one's (ADR-0065, point 17). Each thread that a
+  (`after_a_failure_nothing_merges`). A run in which GitHub names no pull request merges nothing by itself
+  (`an_unnamed_run_merges_nothing`). While a newer one of those goes on it may be of this pull request, on a later merge,
+  so it is waited for (`what_may_be_its_own_is_waited_for`). Once each has ended, whatever became of it, the last run of
+  the pull request merges if it succeeded (`its_own_run_ends_the_wait`). Each run that a merge waits for wakes the
+  resolver at its end (`what_was_waited_for_wakes`, `its_success_wakes`; ADR-0065, point 17). Each thread that a
   person of the repository opened is resolved, and nobody else can hold a merge by opening one. What merges without a low risk was approved by the reviews. A missing part never merges. What a
   merge gives `main` of the files that decide is what the run judged, or what `main` has already. Each of the two is
   enough, and neither of them waits (ADR-0062, point 16).
@@ -160,9 +168,9 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 - **What judges (ADR-0063, ADR-0065).** A merge that changes what judges pull requests goes on without the owner only when
   each difference there, whatever their number, is the same action pinned to the commit that GitHub gives for a later
   version. The owner is never asked for less than one that is not.
-- **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed; each of its updates is minor
-  or a patch, and each of its files is one that `ci.json` names, outside `.github/`. The review leaves out exactly these,
-  unless a person asks for it.
+- **A dependency update.** What merges unread is one commit of Dependabot that GitHub signed, and that commit is the head
+  that is judged; each of its updates is minor or a patch, and each of its files is one that `ci.json` names, outside
+  `.github/`. The review leaves out exactly these, unless a person asks for it.
 - **The systems.** Nothing is tested on Linux alone unless git gave every path, each path is documentation, and Windows
   can hold each part of its name. One path of code is enough for the three systems.
 - **What is proved.** What is counted is a file in a place that the script names. The files of a commit are proved exactly
@@ -173,12 +181,43 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   enough among any number of others, and without one everything is proved.
 - **The binary of `main`.** A release takes a binary only from a run on `main` whose job tested it, and only as GitHub
   recorded it.
+- **The version that the MCP registry serves.** The check is silent for the same version and for nothing else
+  (`the_same_version_passes`, `silence_is_the_same_version`). A newer version fails whatever the tag is, and so does
+  another one of the same rank or one that nobody can compare. An older version, or none, is a notice only when GitHub
+  says that the tag is not there (`before_the_tag_behind_is_a_notice`, `a_notice_has_its_fact`), and fails when that is
+  not known (`an_unknown_tag_excuses_nothing`). Once the tag is there, the registry can have got the version since it was
+  asked, so it is asked once more: the same version passes then, and a silence, an answer of another form and any other
+  version fail, while the release goes on too (`after_the_tag_only_this_version_passes`). A registry that does not
+  answer never passes (`a_silence_never_passes`), and the job starts again for want of an answer alone
+  (`what_is_asked_again_had_no_answer`). The script acts on the words of the table by their beginning, and
+  `the_script_says_the_verdict` proves that this gives the verdict of these theorems.
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
   stands for, whatever became of its jobs. However many runs the other pull requests of the branch have, none of them
-  stands for this one (`others_replace_nothing`), and the last run of all has none that does. A failure whose first step judged the change is always that of the change, whatever is
-  written on the job, and so is one of a step that asked, unless it is written that no service answered. A session that may
+  stands for this one (`others_replace_nothing`), and the last run of all has none that does. A newer run of which GitHub
+  does not say for which pull request it is stands for none either. While it goes on the older one waits, so a run that
+  starts stops no later one that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
+  (`what_ended_unknown_replaces_nothing`). A sweep leaves the number of each run that it holds to the next one, however
+  many there are (`what_is_held_is_left`), and when each sweep reads what the one before it left, none is lost
+  (`what_is_held_is_never_lost`). A run that is read by its number, as the one whose end woke the sweep, is not left
+  because a sweep before began after its end (`what_is_read_by_its_number_is_dealt_with`). It is looked into only when
+  GitHub gives it as it ended (`what_is_looked_into_had_ended`): an older answer is asked for again, until GitHub runs
+  the run again no more and a person is told (`an_older_answer_is_asked_again`, `an_end_that_never_comes_is_told`). The
+  job for which a run starts is of the attempt that ended, and GitHub lists it as it ended
+  (`what_starts_was_listed_as_it_ended`, `what_is_settled_ended`). One that did not pass and does not say why yet is not
+  listed so (`what_has_no_word_yet_is_unsettled`). A list of no job is not that of a run that ended badly
+  (`no_job_is_the_list_of_none`). Until GitHub lists each job so, a run that somebody waits for is held
+  (`what_is_to_come_is_held`) and the next sweep looks at it again (`what_is_to_come_is_looked_at_again`), but not
+  without an end (`what_never_comes_is_let_go`). After it, every failed job is asked for at once only when each is listed
+  as it ended (`all_failed_were_listed_as_they_ended`), and a person is told when none of those that are listed so has a
+  cause (`what_never_comes_is_told`, `what_is_late_is_told`). Nobody is told of one that nobody waits for
+  (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled (`what_is_called_off_is_told_to_nobody`). GitHub
+  still runs again whatever starts, at the moment at which it starts (`what_starts_is_not_refused`), and a person is told
+  of what is too old (`what_is_too_old_is_told`). A failure
+  whose first step judged the change is always that of the change, whatever is
+  written on the job, and so is one of a step that asked, unless it is written that no service answered. The program that
+  writes the word for a command of a step (`scripts/ci_silence.py`) asks the table what a status is. A session that may
   write began as soon as its step did, whatever became of it, and its job then starts again only if no machine ran it. An answer of GitHub is a refusal exactly when it
   blames the request and does not ask to come back. Outside `main`, only a job without a machine or a lost one starts anything, and in a run of a fork
   no name of a step says that a job was lost. The request for every failed job starts none that failed for another reason.
@@ -269,7 +308,7 @@ Putting a rule in a table asks for every combination. These had been left out, o
   epistemic of a context is a dispatch surface, the twins of a `cfg` in `name_lookup.rs`.
   `settlement`, `proof` and `work` are such tables because a theorem joins each to the step before it: what holds a merge,
   and what is left unproved or built again.
-- **An order of reasons.** `coverage_gap` in `git_diff.rs` and `missing_evidence_reason` give the first cause that
+- **An order of reasons.** `coverage_gap` in `git_diff/coverage.rs` and `missing_evidence_reason` give the first cause that
   applies. Whether there is a cause is the decision, and it is in `graph_boundary`.
 - **Sums and counts,** such as `skipped_by_reason` or the time left before a deadline. What is done with them is decided by
   a table.
@@ -284,6 +323,18 @@ Putting a rule in a table asks for every combination. These had been left out, o
   step has its own, and the specification of each program joins its steps for the theorems (`merges` in `merge_gate`).
 - **The decisions of the CI in Rust,** next to those of the server. The jobs that take them run before anything is compiled,
   and without a toolchain. They read a file with the standard library of Python.
+- **A list of what the registry may be behind of.** `scripts/marketplace_pins_registry.py` had one, `PENDING_REGISTRY`. A
+  name in it excused any difference, a newer version and a release that never arrived too, until a person took it out.
+- **A notice for a registry that does not answer.** No difference was seen then, and none was excluded either. The job is
+  a success then with a line in its log, and nobody reads the log of a success: the weekly runs of 5 and 12 October 2026
+  (37314418713 and 38259573646) ended so. A job that fails for it on `main` starts again by itself (ADR-0061, point 8).
+  The tag is asked only once the registry is known to be behind, so a pass without it would hide a difference that was
+  seen. A certificate that does not hold is no silence here either: it fails, and a person has to see it.
+- **A notice while the release goes on.** The runs of `release.yml` would excuse a registry that is behind once the tag is
+  there. The rule would need two more facts and the permission to read the runs. A release that failed would be a notice
+  until its run has ended, and so would one that waits for an approval, unless each state of a run is judged. Without
+  it the gate is red when it runs between the tag and the end of the release: 5 min 27 s for 0.17.0 (run 51706951505),
+  25 min 6 s for 0.16.0 (run 50952947219). It says so, and that is true: the version is not public yet.
 - **A generator run by the build.** The parts that repeat from program to program (the printing of a section, its reading)
   were written by a script outside the repository, and are committed as they are. What is proved is what is read.
 
@@ -293,12 +344,13 @@ Measured on 23 December 2026 in the container of ADR-0062, with other builds on 
 
 **The proof.** `bazel build //...` proved the thirty-one programs, each table is what its program prints, byte for
 byte, and the checker refused the five weakened sets at each of the 103 places that they name (`review_request` is of
-24 December). The theorem of each new program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
+24 December; `registry_version` came on 25 December and is not in these numbers). The theorem of each new program took 24 to 50 s in the slowest of its builds. Sixteen of them, timed together, took 14 min of one processor, so
 about 4 min of the four of a runner. A weakened set of all the programs took 3 to 5 min.
 
 `scripts/ci_rattle.sh` did not run here with nothing kept: it proves Rattle's own libraries again, 29 min of the 32 that
 ADR-0062 measured, and this container has no disk left for a second build of them. From these parts the whole should
-take about 45 min here. That is an estimate. The first run on `ubuntu-latest` will give the number.
+take about 45 min here. That is an estimate. On `ubuntu-latest` the job of the proof took 12 min 44 s for the thirty-one
+programs and the five weakened sets (run 51694656600, 25 December 2026).
 
 **The answers.** The tests that say which merge is made, held or refused, which job starts again and which test runs on which
 machine expect what they expected before, except for the rules listed above. Some of them read the source of the resolver, or
@@ -316,5 +368,9 @@ error.
 - The proof says nothing of the inputs. If GitHub says that a job succeeded, or the parser that a name is a function, the
   table takes it as given.
 
-**Rollback:** revert the pull request. The tables and the callers change together, and nothing outside this repository reads
-them.
+- One table is read by another repository. The gate of the marketplace pins has the same text in Cortex, which has no proof
+  job, so Cortex holds a copy of `scripts/decisions/registry_version.tsv` and of its reader. The job `canonical-drift`
+  compares both copies every week. A change starts here, with its proof, and is copied there.
+
+**Rollback:** revert the pull request. The tables and the callers change together. Cortex has to go back to the same text of
+the gate, or `canonical-drift` says that the two differ.

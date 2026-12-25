@@ -21,9 +21,13 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from silence_played import ASKS, SAID, SILENCE, put_beside  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -81,8 +85,11 @@ REGRESSION = [
             "test_ci_platform_selection.py",
             "test_ci_decisions.py",
             "test_ci_docs_paths_contract.py",
+            "test_ci_coverage.py",
+            "test_ci_release_tags.py",
             "test_no_main_comparison_guard.py",
             "test_check_index_cost.py",
+            "test_check_file_lengths.py",
             "test_codebase_diagrams.py",
             "test_diagram_*.py",
             "test_ci_environment.py",
@@ -92,11 +99,15 @@ REGRESSION = [
             "test_rattle_workflows.py",
             "test_decision_surface.py",
             "test_rattle_toolchain.py",
-            "test_ci_job_retry.py",
+            "test_release_publication.py",
+            "test_ci_job_retry*.py",
             "test_ci_job_log.py",
             "test_ci_job_cancelled.py",
+            "test_ci_newer_run.py",
             "test_ci_session_failure.py",
-            "test_ci_no_answer.py",
+            "test_ci_no_answer*.py",
+            "test_ci_evidence_of_a_silence.py",
+            "test_ci_failure_in_a_pipe.py",
             "test_ci_tested_binary.py",
             "test_ci_unit.py",
             "test_ci_build_cache.py",
@@ -104,9 +115,11 @@ REGRESSION = [
             "test_smoke_claude_plugin.py",
             "test_install_release_state.py",
             "test_check_sbom_identity.py",
+            "test_verify_staged_release.py",
             "test_claude_bootstrap_platforms.py",
             "test_discovery_nudge_hooks.py",
             "test_check_marketplace_pins*.py",
+            "test_marketplace_pins_workflow.py",
         )
     ),
     "python3 -m unittest scripts/tests/test_check_doc_claims.py "
@@ -121,6 +134,7 @@ REGRESSION = [
     "python3 scripts/test_plugin_bootstrap.py",
     "bash scripts/run-supply-chain-audit.sh",
     "python3 -I scripts/proved_sources.py --check",
+    "python3 -I scripts/check_file_lengths.py",
     f"shellcheck -S warning -x {SHELL_SCRIPTS}",
     "cargo fmt --all --check [Z=]",
 ]
@@ -128,11 +142,16 @@ REGRESSION = [
 PLUGIN = "plugins/ai-architect-mcp-codebase"
 CORPUS = (ROOT / "benches/corpora/rust-self/corpus.toml").read_text(encoding="utf-8")
 PINNED = re.search(r'^git_rev = "([0-9a-f]{40})"$', CORPUS, re.MULTILINE)[1]
-LOOK, FETCH = f"git cat-file -e {PINNED}^{{commit}}", f"git fetch --quiet --depth 1 origin {PINNED}"
+LOOK = f"git cat-file -e {PINNED}^{{commit}}"
+FETCH = f"{ASKS} git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --quiet --depth 1 origin {PINNED}"
 BENCH = "--release --locked -p bench-end-result --bin bench_end_result"
+PIP = (
+    'log="$(mktemp)"; python3 -m pip install --disable-pip-version-check --log "$log" PyYAML==6.0.3'
+    ' || { grep "Could not fetch URL" "$log" >&2; exit 1; }'
+)
 E2E = [
-    "sudo apt-get update -qq",
-    "sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+    f"{ASKS} sudo sh -c apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config",
+    f"{ASKS} cargo fetch --locked",
     "cargo build --release --locked --bin ai-architect-mcp-codebase [Z=1]",
     f"cargo build {BENCH} [Z=1]",
     f"python3 scripts/smoke_binary.py {BINARY}",
@@ -142,7 +161,7 @@ E2E = [
     f"python3 scripts/check_index_cost.py {BINARY}",
     LOOK,
     f"cargo run {BENCH} -- --all --binary {BINARY} [Z=1]",
-    "python3 -m pip install --disable-pip-version-check PyYAML==6.0.3",
+    f"{ASKS} sh -c {PIP}",
     f"bash scripts/run-codex-validators.sh {PLUGIN} {PLUGIN}/skills/understand-codebase "
     f"{PLUGIN}/skills/impact-analysis {PLUGIN}/skills/validate-change-plan",
     "cargo clippy --release --locked --workspace --all-targets -- -D warnings [Z=1]",
@@ -285,7 +304,8 @@ class E2eStageTests(unittest.TestCase):
         # What the build cache of this job holds (test_ci_build_cache.py).
         result, calls = run_main("ci_e2e.sh", "compile")
         self.assertEqual(result.returncode, 0, result.stderr)
-        compiles = [call for call in E2E if call.startswith(("cargo ", "sudo ")) and not call.startswith("cargo run ")]
+        starts = ("cargo ", f"{ASKS} cargo ", f"{ASKS} sudo ")
+        compiles = [call for call in E2E if call.startswith(starts) and not call.startswith("cargo run ")]
         self.assertEqual(calls, compiles)
 
     def test_an_unknown_argument_runs_nothing(self):
@@ -314,6 +334,7 @@ class CodexValidatorFetchTests(unittest.TestCase):
             shutil.copy(SCRIPTS / "run-codex-validators.sh", script)
             (directory / "scripts" / "lib").mkdir()
             shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", directory / "scripts" / "lib")
+            put_beside(directory / "scripts")
             (directory / "scripts" / "codex-validators.json").write_text(json.dumps(pins))
             bodies = directory / "bodies"
             bodies.mkdir()
@@ -439,6 +460,7 @@ case "$*" in
       silent) exit 0 ;;
       warns) echo "warning: RUSTSEC-2021-0003" >&$out; exit 0 ;;
       crashes) echo "error: failed to fetch the advisory database" >&$out; exit 1 ;;
+      unanswered) echo "  [7] Could not connect to server (Failed to connect to github.com port 443)" >&2; exit 1 ;;
     esac ;;
 esac
 if [ -n "${NOMINAL_FIXTURE:-}" ] && [ "$tool" = cargo-audit ] && [ ! -f "$3" ]; then
@@ -470,8 +492,8 @@ def tree_calls(*locks):
 
 
 AUDIT = [
-    "cargo-audit audit --file <fixture>/Cargo.lock",
     "cargo-deny --manifest-path <fixture>/Cargo.toml check advisories",
+    "cargo-audit audit --file <fixture>/Cargo.lock",
     *tree_calls(*LOCKS),
 ]
 
@@ -528,6 +550,7 @@ class SupplyChainAuditTests(unittest.TestCase):
             (scripts / "lib").mkdir(parents=True)
             shutil.copy(SCRIPTS / "run-supply-chain-audit.sh", scripts)
             shutil.copy(SCRIPTS / "lib" / "pinned-fetch.sh", scripts / "lib")
+            put_beside(scripts)
             fixture = scripts / "tests" / "fixtures" / "supply_chain"
             if nominal_fixture:
                 # The path tests need only a neutral, dependency-free stand-in.
@@ -549,6 +572,7 @@ class SupplyChainAuditTests(unittest.TestCase):
             (stubs / "curl").write_text(
                 "#!/usr/bin/env bash\n"
                 f'printf "%s\\n" "$*" >> "{directory}/curl.log"\n'
+                'if [ -n "${CURL_SAYS:-}" ]; then printf "%s\\n" "$CURL_SAYS" >&2; exit 1; fi\n'
                 "for last; do :; done\n"
                 'while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done\n'
                 f'cp "{served_dir}/${{last##*/}}" "$out"\n'
@@ -731,13 +755,33 @@ class SupplyChainAuditTests(unittest.TestCase):
         # Silent: the tool saw nothing. Warns: it saw the advisory and would
         # not block on it. Crashes: it failed for another reason. Each way its
         # silence on this tree would prove nothing.
-        for index, tool in enumerate(("cargo-audit", "cargo-deny")):
+        for index, tool in enumerate(("cargo-deny", "cargo-audit")):
             for mode in ("silent", "warns", "crashes"):
                 with self.subTest(tool=tool, fixture=mode):
                     result = self.run_audit(FIXTURE_TOOL=tool, FIXTURE=mode)
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(f"{tool} did not report RUSTSEC-2021-0003", result.stderr)
                     self.assertEqual(result.calls, AUDIT[: index + 1])
+
+    def test_the_word_for_a_silence_is_said_of_a_download_and_of_nothing_that_was_judged(self):
+        """cargo-audit writes one text for a service that refuses and for one that does not answer, so its failure is
+        for a person. cargo-deny asks the same service before it.
+        source: scripts/run-supply-chain-audit.sh"""
+        unanswered = {"FIXTURE": "unanswered"}
+        cases = (
+            ("curl, no answer", {"CURL_SAYS": SAID["curl"][0]}, True, 0),
+            ("curl, a refusal", {"CURL_SAYS": SAID["curl"][1]}, False, 0),
+            ("cargo-deny, no answer", {"FIXTURE_TOOL": "cargo-deny", **unanswered}, True, 1),
+            ("cargo-deny, a refusal", {"FIXTURE_TOOL": "cargo-deny", "FIXTURE": "crashes"}, False, 1),
+            ("cargo-deny, the advisory", {"NOMINAL": ""}, False, len(AUDIT)),
+            ("cargo-audit", {"FIXTURE_TOOL": "cargo-audit", **unanswered}, False, 2),
+        )
+        for name, variables, silent, calls in cases:
+            with self.subTest(name):
+                result = self.run_audit(**variables)
+                self.assertEqual(result.returncode != 0, calls != len(AUDIT), result.stderr)
+                self.assertEqual(SILENCE in result.stderr.splitlines(), silent, result.stderr)
+                self.assertEqual(result.calls, AUDIT[:calls])
 
     def test_an_archive_that_differs_from_its_pin_is_never_run(self):
         for name in self.MEMBERS:

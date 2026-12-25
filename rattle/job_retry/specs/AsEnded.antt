@@ -1,0 +1,89 @@
+-- Whether GitHub gives a run, and lists each of its jobs, as they ended. The table and the theorems of the program name
+-- these.
+
+from Prim.Native.Nat use ℕ
+from Rattle.decision_table.specs use Section, ascii
+from Rattle.job_retry.specs.Turns use judge, stage_name
+from Rattle.job_retry.types use
+    Broken, Done, Entry, Given, Halted, Hold, Kind, Leave, Lost, Person, Queued, Turn, Unanswered,
+    Unsettled, Waited
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+
+-- What is done for a run that is read by its number: nothing here when it is given as it ended, or as it is since.
+abbrev pub given : Given → Option Turn
+given it = cond it.is_gone (some Leave) (cond it.before_its_end older none) where
+  older : Option Turn
+  older = some (cond it.too_old Person Hold)
+
+-- What a job is to its run while its attempt, its end, or why it ended so is still to come: nothing here when GitHub
+-- lists it as it ended.
+abbrev pub entry : Entry → Option Kind
+entry it =
+    cond it.of_another (some Unsettled)
+      (cond it.without_end (some Unsettled) (cond unsaid (some Unsettled) none)) where
+  unsaid : Bool
+  unsaid = cond it.passed false (cond it.was_queued it.without_word false)
+
+-- ---- The table
+
+abbrev pub kind_name : Kind → List ℕ
+kind_name Done = ascii "done"
+kind_name Waited = ascii "waited"
+kind_name Queued = ascii "queued"
+kind_name Lost = ascii "lost"
+kind_name Unanswered = ascii "unanswered"
+kind_name Halted = ascii "halted"
+kind_name Broken = ascii "broken"
+kind_name Unsettled = ascii "unsettled"
+
+-- `judge` when `entry` leaves the job to `job`.
+abbrev pub entry_name : Option Kind → List ℕ
+entry_name none = judge
+entry_name (some it) = kind_name it
+
+abbrev pub given_cells : Given → List Bool
+given_cells it = [ it.is_gone, it.before_its_end, it.too_old ]
+
+abbrev pub given_from : (cells : List Bool) → Given
+given_from cells = record {
+  is_gone = get_or cells 0 false;
+  before_its_end = get_or cells 1 false;
+  too_old = get_or cells 2 false;
+}
+
+abbrev pub given_answer : (cells : List Bool) → List ℕ
+given_answer cells = stage_name (given (given_from cells))
+
+abbrev pub given_section : Section
+given_section = record {
+  name = ascii "given\t";
+  title = ascii "is_gone\tbefore_its_end\ttoo_old\tanswer";
+  columns = 3;
+  answer = given_answer;
+}
+
+abbrev pub entry_cells : Entry → List Bool
+entry_cells it = [ it.of_another, it.without_end, it.passed, it.was_queued, it.without_word ]
+
+abbrev pub entry_from : (cells : List Bool) → Entry
+entry_from cells = record {
+  of_another = get_or cells 0 false;
+  without_end = get_or cells 1 false;
+  passed = get_or cells 2 false;
+  was_queued = get_or cells 3 false;
+  without_word = get_or cells 4 false;
+}
+
+abbrev pub entry_answer : (cells : List Bool) → List ℕ
+entry_answer cells = entry_name (entry (entry_from cells))
+
+abbrev pub entry_section : Section
+entry_section = record {
+  name = ascii "entry\t";
+  title = ascii "of_another\twithout_end\tpassed\twas_queued\twithout_word\tanswer";
+  columns = 5;
+  answer = entry_answer;
+}

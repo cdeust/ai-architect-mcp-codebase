@@ -50,7 +50,15 @@ jobs:
       - uses: ./.github/actions/rattle-leg
         with:
           commit: ${{ inputs.commit }}
-          save: rattle-state-1
+      # What asks for an artifact is a step of the job, and none of the leg: when nobody answers, the job starts again
+      # (scripts/ci_job_retry.py), which knows the steps of a job alone.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-state-1
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
   second:
     needs: first
     runs-on: ubuntu-24.04
@@ -61,17 +69,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-state-1
       - id: leg
         uses: ./.github/actions/rattle-leg
         with:
           commit: ${{ inputs.commit }}
-          previous: rattle-state-1
-          save: rattle-state-2
+          resume: "true"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-state-2
+          path: state.tar.zst
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
       - name: Check that the compiler is finished
         env:
           DONE: ${{ steps.leg.outputs.done }}
         run: test "$DONE" = true
       - name: Pack the compiler with its licence
+        # With `pipefail`: without a shell of its own a step takes a digest that was not made for one that was.
+        shell: bash
         run: |
           mkdir release
           zstd -19 upstream/rattle/build/rattle -o release/rattle-x86_64-linux.zst
@@ -91,6 +110,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rattle-release
@@ -100,14 +123,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.admit.outputs.tag }}
         run: |
-          # A draft of this tag is what an attempt that was cut left: gh makes one, uploads to it, then publishes it.
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
-            --jq '.[] | select(.draft and .tag_name == env.TAG) | .id' > drafts
-          while read -r draft; do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$draft"
-          done < drafts
-          # `--latest=false` and `--prerelease`: installs follow releases/latest, which must stay a server release.
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "Rattle compiler ${TAG##*-}" \
-            --notes "The Rattle compiler (github.com/anthropics/rattle, Apache-2.0) built from its sources by run $GITHUB_RUN_ID. A tool of this repository's CI, not a release of the server."
+          bash scripts/publish_rattle_toolchain.sh "$TAG" release
           cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

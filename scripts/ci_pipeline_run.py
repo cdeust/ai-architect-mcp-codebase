@@ -1,12 +1,14 @@
-"""The Pipeline that a pull request is merged on: which run that is, and what it ran.
+"""The Pipeline that a pull request is merged on: which run that is, and what it ran; and the one that tests the commit
+of a merge on main.
 
-Both are in the proved tables of rattle/tested_run (ADR-0064). ci_resolver.py asks.
+They are in the proved tables of rattle/tested_run and rattle/after_merge (ADR-0064). ci_resolver.py asks.
 """
 
 from __future__ import annotations
 
 from ci_decisions import decide
 from ci_github import require, runs_of
+from ci_merge_policy import COUNTS
 from ci_merge_result import ran_on
 from ci_steps import PASS, step
 
@@ -115,6 +117,26 @@ def _as_it_ended(path, api):
     return run, jobs
 
 
+def _runs_of(pr, repository, api):
+    """The runs of the Pipeline on this head, the newest first, each with whose it is.
+
+    GitHub can list a run for a while as it was before its end, and a merge that waits for one that ended would not be
+    looked at again. So one that would be waited for is read by its number."""
+    path = f"/repos/{repository}/actions/runs"
+    listed = api.records(runs_of(repository, "pipeline.yml", pr["head"]["sha"]), "workflow_runs")
+    runs = {}
+    for run in sorted(listed, key=lambda run: run["id"], reverse=True):
+        if _goes_on(run, _whose(run, pr, repository)):
+            run = api.request("GET", f"{path}/{run['id']}")
+        runs[run["id"]] = run, _whose(run, pr, repository)
+    return runs
+
+
+def _goes_on(run, whose):
+    """Whether it may be of this pull request, and has not ended."""
+    return whose == "unnamed" and run.get("status") != "completed"
+
+
 def pipeline_of(pr, repository, api):
     """The last Pipeline of this pull request, which succeeded, and whether it tested the three systems.
 
@@ -124,26 +146,59 @@ def pipeline_of(pr, repository, api):
     branch into another base. Its Pipeline tested another merge.
 
     GitHub names no pull request in a run whose file calls no proof of its own commit, or that did not start. Such a
-    run lets nothing in, and keeps nothing from a run that names this one: nothing would say when that wait ends. If it
-    is of this one, GitHub did not start it, or its file is at fault: main has that file, or this one changes it, and
-    then a person merges it (ci_judges.py). GitHub names the pull request of any other run from the queue on (run
-    51668489566)."""
-    listed = api.records(runs_of(repository, "pipeline.yml", pr["head"]["sha"]), "workflow_runs")
-    newest_first = sorted(listed, key=lambda run: run["id"], reverse=True)
-    whose = {run["id"]: _whose(run, pr, repository) for run in newest_first}
+    run lets nothing in. While a newer one goes on, it can be of this pull request, on a later merge: the merge waits
+    for its end, whatever it is, as the start of a job again does (ci_run_awaited.py), and that end wakes the resolver.
+    One that ended keeps nothing from the run that names this one. If it was of this one, GitHub did not start it, or
+    its file is at fault: main has that file, or this one changes it, and then a person merges it (ci_judges.py).
+    GitHub names the pull request of any other run from the queue on (run 51668489566)."""
+    runs = _runs_of(pr, repository, api)
+    whose = {identity: which for identity, (_, which) in runs.items()}
     last = next((identity for identity, which in whose.items() if which == "this"), None)
     run, jobs = {}, []
     if last is not None:
         run, jobs = _as_it_ended(f"/repos/{repository}/actions/runs/{last}", api)
         whose[last] = _whose(run, pr, repository)
+    # Those that are newer than the last: all of them when there is none.
+    awaited = [str(identity) for identity, one in runs.items() if (last is None or identity > last) and _goes_on(*one)]
     step(
         "tested_run",
         "pipeline",
+        about=", ".join(awaited),
         is_there=whose.get(last) == "this",
         completed=run.get("status") == "completed",
         succeeded=run.get("conclusion") == "success",
         one_is_unnamed="unnamed" in whose.values(),
+        unnamed_goes_on=bool(awaited),
     )
     require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "invalid source run attempt")
     require(run["id"] == last, "source run identity changed")
     return run, validate_jobs(effective_jobs(jobs, run))
+
+
+# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
+TO_COME = ("queued", "in_progress", "waiting", "pending", "requested")
+
+
+def _push_covers_commit(push, sha):
+    weight = decide(
+        "after_merge",
+        "push",
+        by_push=push.get("event") == "push",
+        this_commit=push.get("head_sha") == sha,
+        of_pipeline=push.get("path") == PIPELINE,
+        on_main=push.get("head_branch") == "main",
+        to_come=push.get("status") in TO_COME,
+        completed=push.get("status") == "completed",
+        said=push.get("conclusion") in ("success", "failure"),
+    )
+    return weight == COUNTS
+
+
+def _has_push_pipeline(repository, sha, api):
+    # Human merges normally have a push run already. Observe once; a
+    # not-yet-visible push can cause duplicate tests, never skipped tests.
+    pushes = api.records(
+        f"/repos/{repository}/actions/workflows/pipeline.yml/runs?event=push&head_sha={sha}",
+        "workflow_runs",
+    )
+    return any(_push_covers_commit(push, sha) for push in pushes)

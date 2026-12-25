@@ -14,6 +14,7 @@ import unittest
 
 import yaml
 
+from silence_played import ASKS
 from test_ci_stages import run_main
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -111,8 +112,8 @@ class TheScript(unittest.TestCase):
     CALLS = {
         "unit-build": ["bash scripts/ci_unit.sh build", "cargo clean --workspace [Z=]"],
         "regression": [
-            "cargo fetch --locked --manifest-path ./Cargo.toml [Z=]",
-            "cargo fetch --locked --manifest-path fuzz/Cargo.toml [Z=]",
+            f"{ASKS} cargo fetch --locked --manifest-path ./Cargo.toml",
+            f"{ASKS} cargo fetch --locked --manifest-path fuzz/Cargo.toml",
         ],
         "e2e": ["bash scripts/ci_e2e.sh compile", "cargo clean --workspace --release [Z=]"],
     }

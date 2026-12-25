@@ -83,10 +83,15 @@ main() {
   cp "$fixture/manifest.toml" "$scratch/fixture/Cargo.toml"
   cp "$fixture/vulnerable.lock" "$scratch/fixture/Cargo.lock"
   : >"$scratch/fixture/src/lib.rs"
+  # cargo-deny is the first to ask for the advisories. It judges no change here,
+  # so when nobody answers it the job starts again (scripts/ci_silence.py). Not
+  # so cargo-audit, which has one message for a server that it did not reach and
+  # for one that refused it (0.22.2, measured on 24 December 2026), nor the
+  # calls below, which judge the locks of the commit: those wait for a person.
+  expect_advisory cargo-deny python3 -I "$pinned_scripts/ci_start.py" "$pinned_scripts/ci_silence.py" \
+    "$scratch/bin/cargo-deny" --manifest-path "$scratch/fixture/Cargo.toml" check advisories
   expect_advisory cargo-audit "$scratch/bin/cargo-audit" audit \
     --file "$scratch/fixture/Cargo.lock"
-  expect_advisory cargo-deny "$scratch/bin/cargo-deny" \
-    --manifest-path "$scratch/fixture/Cargo.toml" check advisories
 
   # Every committed Cargo.lock is a tree of its own: the root workspace, and
   # fuzz/, which is its own workspace. `_is_low_risk` lets a Dependabot update

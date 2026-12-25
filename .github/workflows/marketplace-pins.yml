@@ -11,8 +11,13 @@ name: Marketplace pin gate
 
 on:
   pull_request:
+    # The files of the gate, those that it judges, and its tests: scripts/tests/test_marketplace_pins_workflow.py
+    # compares this list with them.
     paths:
       - ".claude-plugin/marketplace.json"
+      - ".claude-plugin/plugin.json"
+      - "manifest.json"
+      - "server.json"
       - "scripts/check_marketplace_pins.py"
       - "scripts/marketplace_pins_http.py"
       - "scripts/marketplace_pins_semver.py"
@@ -20,11 +25,17 @@ on:
       - "scripts/marketplace_pins_self.py"
       - "scripts/marketplace_pins_manifests.py"
       - "scripts/marketplace_pins_registry.py"
+      - "scripts/ci_decisions.py"
+      - "scripts/decisions/registry_version.tsv"
       - "scripts/tests/test_check_marketplace_pins.py"
       - "scripts/tests/test_check_marketplace_pins_dispatch.py"
       - "scripts/tests/test_check_marketplace_pins_sha_manifest.py"
+      - "scripts/tests/test_check_marketplace_pins_registry.py"
+      - "scripts/tests/test_check_marketplace_pins_registry_rule.py"
       - "scripts/tests/_marketplace_pins_test_loader.py"
       - "scripts/tests/_marketplace_pins_legacy_replay.py"
+      - "scripts/tests/_marketplace_pins_services.py"
+      - "scripts/tests/test_marketplace_pins_workflow.py"
       - ".github/workflows/marketplace-pins.yml"
   push:
     branches: [main]
@@ -51,7 +62,8 @@ jobs:
             scripts.tests.test_check_marketplace_pins \
             scripts.tests.test_check_marketplace_pins_dispatch \
             scripts.tests.test_check_marketplace_pins_sha_manifest \
-            -v 2>&1 | tail -5
+            scripts.tests.test_check_marketplace_pins_registry \
+            scripts.tests.test_check_marketplace_pins_registry_rule
       - name: Check marketplace pins
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -68,13 +80,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Diff against canonical
-        # All seven files that make up the gate — the composition root PLUS
-        # its five sibling modules, which now carry the actual checking
-        # logic (check_marketplace_pins.py's own module docstring asserts
-        # this diffs weekly and fails on drift; guarding one file out of
-        # seven made that claim false). One `diff` per file so a single
-        # drifted module fails the step with its own name in the output,
-        # rather than a combined diff that buries which file moved.
+        # Every file that makes up the gate: the composition root, the
+        # modules that carry the checking logic, and the table that decides
+        # what is said of the registry, with its reader. That table is
+        # proved here (rattle/registry_version), and Cortex has a copy of
+        # what the proved program prints: it is changed there by copying.
+        # One `diff` per file so a single drifted module fails the step with
+        # its own name in the output, rather than a combined diff that
+        # buries which file moved.
         run: |
           status=0
           for f in check_marketplace_pins.py \
@@ -83,9 +96,13 @@ jobs:
                    marketplace_pins_github.py \
                    marketplace_pins_self.py \
                    marketplace_pins_manifests.py \
-                   marketplace_pins_registry.py; do
-            curl -fsSL "https://raw.githubusercontent.com/cdeust/Cortex/main/scripts/$f" -o "/tmp/canonical-$f"
-            if ! diff -u "/tmp/canonical-$f" "scripts/$f"; then
+                   marketplace_pins_registry.py \
+                   ci_decisions.py \
+                   decisions/registry_version.tsv; do
+            there="/tmp/canonical-${f##*/}"
+            python3 -I scripts/ci_start.py scripts/ci_silence.py \
+              curl -fsSL "https://raw.githubusercontent.com/cdeust/Cortex/main/scripts/$f" -o "$there"
+            if ! diff -u "$there" "scripts/$f"; then
               status=1
             fi
           done
@@ -108,7 +125,8 @@ jobs:
           for held in architect-os/main/docs/diagrams/three-repositories.svg \
                       ai-architect-mcp-spec/main/docs/diagrams/paper-look.json; do
             file="docs/diagrams/${held##*/}"
-            curl -fsSL "https://raw.githubusercontent.com/cdeust/$held" -o "$RUNNER_TEMP/there"
+            python3 -I scripts/ci_start.py scripts/ci_silence.py \
+              curl -fsSL "https://raw.githubusercontent.com/cdeust/$held" -o "$RUNNER_TEMP/there"
             if ! cmp "$RUNNER_TEMP/there" "$file"; then
               echo "::error::$file is not the one of $held: copy it, and write its digest again"
               status=1

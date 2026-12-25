@@ -126,7 +126,8 @@ class TheJobsBesideTheWay(unittest.TestCase):
 class ARelease(unittest.TestCase):
     def test_it_is_public_only_after_its_attestations_were_checked(self) -> None:
         checked = step("release.yml", "verify_staged_assets", "Download and verify every launcher asset")
-        self.assertIn('gh attestation verify "$', checked["run"])
+        # What this program refuses is played in test_verify_staged_release.py.
+        self.assertEqual(checked["run"], "bash scripts/verify_staged_release.sh")
         self.assertNotIn("if", checked)
         self.assertIn("verify_staged_assets", job("release.yml", "publish_verified_release")["needs"])
         self.assertEqual({"build", "sbom", "package_mcpb"}, set(job("release.yml", "verify_staged_assets")["needs"]))

@@ -2,9 +2,11 @@
 //! Explicit writes are checked across the file, including through aliases. This
 //! source-only proof does not infer effects of arbitrary external calls.
 
-use super::{
-    declaration_reaches, identifier_key, text, within, Base, FileFacts, ReceiverScopes, Span,
-};
+use super::class_facts::Base;
+use super::facts::{within, FileFacts};
+use super::member_write::identifier_key;
+use super::syntax::{text, Span};
+use super::{declaration_reaches, ReceiverScopes};
 use tree_sitter::Node;
 
 pub(super) struct FieldInit {

@@ -176,15 +176,31 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      The run itself is read before its jobs and after them. One that still goes on is waited for, whatever its
      jobs say, and one that was started again meanwhile counts as it is now.
    - GitHub names no pull request in a Pipeline that called no proof of its own commit, or that did not start: that of
-     a second one of the branch, into a base with an older `pipeline.yml`, is such a run. It merges nothing. It is not
-     waited for either beside a run that names this pull request, though it is newer: nobody could say when that wait
-     ends. If it is of this one after all, GitHub did not start it, or its file is at fault. That file is the one of the
-     merge, so `main` has it, or the pull request changes it, and then the owner merges it (ADR-0062, point 22). When no
-     run names this pull request, the merge is held and the run of the resolver says why, in a notice. Any other run is
-     named from the queue on: a run without a name does not get one later.
-   - The resolver listens to a Pipeline that succeeded, and to no other end. One that failed turns no wait into a merge:
-     what waited for that run then waits for a better one, and the check that it left on the commit is red. To listen to
-     it would cost a run of the resolver for each failed Pipeline, which would say what that Pipeline says already.
+     a second one of the branch, into a base with an older `pipeline.yml`, is such a run. It merges nothing.
+     - While it goes on and is newer than the last run that names this pull request, it can be of this one, on a later
+       merge. The merge waits for its end, and the notice of the resolver names the run (`hold_unnamed_runs`). This is
+       the rule of the retry too: such a run holds the older one while it goes on, and counts for nothing once it has
+       ended (ADR-0061, point 8; `newer` of `rattle/job_retry`).
+     - Once it has ended, it keeps nothing from a run that names this one. If it is of this one after all, GitHub did
+       not start it, or its file is at fault. That file is the one of the merge, so `main` has it, or the pull request
+       changes it, and then the owner merges it (ADR-0062, point 22). When no run names this pull request, the merge is
+       held and the notice says why (`hold_says_none`). Any other run is named from the queue on: a run without a name
+       does not get one later.
+     - Its checks stay with the commit, as those of any run. When it failed and its file has a job `merge`, that check is
+       red, and GitHub refuses the merge until a push gives the branch another commit. The resolver ends red then, as
+       after each merge that GitHub refuses for good: no run that ends later changes it, so a person has to see it.
+     - Until 25 December 2026 it was not waited for, since nothing told when that wait ends: no failure woke the
+       resolver. So an older success could merge while a later merge of the same pull request was still being tested.
+   - The end of any Pipeline of a pull request wakes the resolver, for a wait like that one ends whatever became of the
+     run (`what_was_waited_for_wakes`). When it succeeded, or GitHub names no pull request in it, the pull requests of
+     its commit are judged. When it failed and names one, nothing is: it turns no wait into a merge, and the notice says
+     so. A condition of the workflow cannot tell the two apart. The event may have no list of the workflows that the run
+     called
+     ([`referenced_workflows`](https://github.com/octokit/openapi-webhooks), an optional field, or null), and only the
+     whole rule of point 18 of ADR-0062 says what that list names. The cost is a job of some seconds for each Pipeline
+     that did not succeed: 83 of the 161 of this repository from 25 November to 25 December 2026, 62 of them cancelled by
+     a push. The job of the resolver took from 5 to 17 seconds in the last 12 runs of that time. A review that did not
+     succeed wakes nothing, as before: it says nothing of its head.
    - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
      there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
      first, then each other one that is open on the commit, each by its own Pipeline and its own
@@ -192,6 +208,30 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
      judged. From the request to merge on nothing else is judged, for a merge that may have been made has to
      be tested. That is proved too, for any number of them: `tried` of `rattle/after_merge`. One that is merged already is looked at for its own runs, and for the run that merged it when
      that one is started again (ADR-0062, point 15).
+18. **What lets a merge in is read twice, and what one request tells is asked last.** GitHub binds
+   a merge to the head of the pull request alone (`sha`). While the resolver reads, a review of that head can be
+   asked for, begin or block, a Pipeline can be started again, and a person can leave a finding, write "do not merge"
+   in the title, add the label `hold` or turn the pull request to another branch.
+   - Both readings ask the same questions in the same order: the pull request, its last Pipeline, the merge with `main`
+     as it is then, the reviews and the threads. Each answer is that of a request of its own, and none of the first
+     reading is kept. Only the commits that git brought stay, and git asks again where `main` is.
+   - Then the last Pipeline is read once more: it can be started again, or the pull request opened again, while the
+     reviews are read. One that goes on holds the merge. When it is not the one of the last two readings, both are made
+     again with it, for its end can have woken the resolver already.
+   - The threads come next, and the pull request itself is the last question before the merge. One request tells what
+     each says, and GitHub holds no merge to it.
+   - What any of these finds holds the merge, by the same tables, and the notice says what it is: a request that
+     has no review yet, a review that has not ended, its verdict, the Pipeline, the thread, the title, the label.
+   - Of a run of the review that is read twice in one reading, for its request and for its pull request, the later answer
+     counts.
+   - When nothing changed, the merge is asked for. No model is asked for anything: the resolver only reads.
+   - Until 25 December 2026 the reviews, the Pipeline and the threads were read once. A review that blocked while git
+     made the merge a second time left the approval before it to let the merge in.
+   - What changes after its last answer is not seen. For the title, the labels and the base that is the time of one
+     request, the merge itself; for a thread, of two. It is longer for a Pipeline, whose jobs are read after the list
+     of its runs, and longest for `main` and the reviews, for the last Pipeline is read after them. A person who merges
+     by hand meanwhile is the only one to move `main` (ADR-0062). GitHub itself refuses the merge of a pull request that
+     is closed or a draft by then, or that has another head.
 
 ### Decisions, each a function of named facts
 
@@ -498,6 +538,11 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 - `test_ci_proved_together.py`: attributes of the pull request that would choose how git merges,
   where the diff that a review reads starts, and a pull request that is given another base, head,
   title or label while its review is read.
+- `test_ci_review_read_again.py`: a GitHub whose answers change between the two readings of point 18. A review that is
+  asked for, begins or blocks, one of another head that blocks, a Pipeline that starts, a thread, and a `main` that takes
+  a commit of the head each hold the merge. Without a change, or with one more approval, one request writes: the merge.
+  A title, a label, another base, a thread, a Pipeline that starts again and one more Pipeline are each played after
+  every answer of GitHub from the second reading on, up to the last request that can show it, and each holds the merge.
 - `test_ci_review_log_lines.py`, `test_ci_held_merge_is_not_a_failure.py`: line ends in an
   author's name, in the answer of the registry and in the reasons of the resolver.
 - `test_ci_review_workflow.py`: permissions, secrets, checkouts and names of both files.

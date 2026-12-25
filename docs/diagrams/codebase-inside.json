@@ -278,7 +278,7 @@
           "claim": "walks the repository and stores what the parser finds",
           "code": { "path": "src/indexer/walk.rs", "symbol": "fn collect_source_files" },
           "test": { "path": "src/indexer/walk/tests.rs", "symbol": "fn a_file_at_any_depth_is_collected" },
-          "also": [{ "code": { "path": "src/indexer/mod.rs", "symbol": "fn index_codebase" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } }]
+          "also": [{ "code": { "path": "src/indexer/full.rs", "symbol": "fn index_codebase" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } }]
         },
         {
           "claim": "finds the functions, types, calls and imports of a file, one rule book per language",

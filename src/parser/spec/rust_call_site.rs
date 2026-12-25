@@ -123,13 +123,13 @@ impl RustConventions {
             // source: LSP 3.17 Base Protocol — positions are 0-based;
             // `col` above is already 0-based here (this spec's QN
             // convention), so `lsp_col` mirrors it verbatim. Read by
-            // indexer::persist::nodes::append_label_properties to
+            // indexer::persist::node_columns::append_label_properties to
             // populate CallSite.col for lsp_resolve's definition queries.
             ("lsp_col".to_string(), col.to_string()),
         ];
         // source: tasks/plan-issues-282-283-284.md §2.3 (lot 6, issue #283
         // palier 3) — omitted (not even an empty-string property) when
-        // `None`; `indexer::persist::nodes::append_callsite_properties`
+        // `None`; `indexer::persist::node_columns::append_callsite_properties`
         // already defaults an absent `receiver_hint` property to "".
         if let Some(hint) = receiver_hint {
             properties.push(("receiver_hint".to_string(), hint));

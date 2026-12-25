@@ -64,18 +64,33 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
 - **A run can be red though nothing is wrong with the change.** `job-retry.yml` starts such a
   job again, with the ones that depend on it, on `main`, on a tag, on the head of an open
   pull request and for a request to Claude whose issue is open. It leaves a run that a newer one
-  of the same pull request stands for, or of the same branch where GitHub gives no number, and one
-  that a person or a newer run cancelled. Do not start it by hand, and do not look for a cause
-  in the change. Its annotations, or the step that failed, say which of the three it is:
+  of the same pull request stands for, and one that a person or a newer run cancelled. A newer run
+  that goes on, and of which GitHub does not say for which pull request it is, could be stopped by
+  the older one: that one waits for its end, and the log of the run `Job retry` names both. A run
+  that GitHub does not give as it ended yet, or whose jobs it does not list so, is read again by the
+  next sweep: each names on its last line the runs that it leaves to the next. After an hour the jobs
+  that GitHub lists as they ended are judged without the others. When the log says that a person looks
+  at the run, none of them starts again, or GitHub did not give the end of the run within 30 days:
+  look at it yourself, and start a new one if its jobs never came. When it says that GitHub runs it
+  again no more, start a new one too. In any other case do not start it by hand, and do not look for a
+  cause in the change. Its annotations, or the step that failed, say which of the three it is:
   - GitHub had no machine: it looks for a quarter of an hour or more, then cancels the job
     ("The job was not acquired by Runner"). It starts again as soon as the run ends.
   - GitHub lost the job: "The hosted runner lost communication with the server", "The runner has
     received a shutdown signal", "GitHub Actions has encountered an internal error", or a first
-    failed step that only asks for something (a checkout, an artifact) and wrote that no service
-    answered. It starts again at once, and after a wait when the run was started again already.
+    failed step that only asks for something (a checkout, an artifact) and wrote at its last
+    attempt that no service answered. It starts again at once, and after a wait when the run was
+    started again already.
   - What it asked did not answer: a notice `Claude session failure` that says `RATE_LIMIT` or
     `PROVIDER`, or `No answer`. It starts again after a wait as long as the run lasts, which
-    doubles each time. The log of the run `Job retry` says until when.
+    doubles each time. The log of the run `Job retry` says until when. This counts on `main`
+    alone. A step that asks a service with a command of its own (`apt-get`, `npm ci`, `cargo
+    fetch`, `gh`, `git fetch`) starts it with `scripts/ci_silence.py`, which writes `No answer`
+    when there was none. A new such step has to do the same, and take what it asks for before it
+    builds. A host that `SERVICES` of `scripts/ci_github.py` does not name is added there: a name
+    that was not found is a silence for those alone. A new word of `NO_SERVICE` needs evidence that
+    no refusal has it, and its two cases in `test_ci_evidence_of_a_silence.py`. A refusal keeps the job red for a person: look at the last error in the log. The steps of
+    `release.yml` and a few others wait for a person (ADR-0061, point 8, lists them).
 
   A session that may write in the repository (`claude.yml`) starts again only if it did not
   begin. Otherwise look at what it left, a branch or a pull request, then ask
@@ -144,7 +159,9 @@ apply. It never widens what a prompt allows.
    The resolver reads that step, and never a comment: the comments of the review, posted by
    `github-actions[bot]`, are for readers. It merges a pull request whose last review covers
    its head and approves, and whose required checks are green; a last review without a verdict
-   holds it, and so does a run started again that finds something after it. The review has no
+   holds it, and so does a run started again that finds something after it. The resolver reads
+   all of this a second time before it merges, and the threads, the title, the labels and the base
+   once more as its last questions (ADR-0065, point 18). The review has no
    size limit: a large diff is reviewed in parts, and each part must be approved. Two cases
    differ: a Dependabot update the resolver classes as low risk (one commit signed by GitHub,
    minor or patch only, dependency manifests and lock files only, nothing under `.github/`)
@@ -219,19 +236,21 @@ apply. It never widens what a prompt allows.
    conflict merge under rule 4, the touched tests are enough. A changelog or
    documentation entry is pushed with the change it records; documentation is pushed
    alone only to fix a blocker.
-9. **A pull request that changes the `ci.json` validator leaves a tree the earlier
-   validator still passes** (Cortex ADR-1134). The Pipeline after merge runs the workflow
-   of the commit before the merge: its `contract` job validates the merged tree, `ci.json`
-   and the version file (here the default, `.claude-plugin/plugin.json`), with the
-   validator of that earlier commit. In Cortex,
-   the two pull requests that added a key to `ci.json` together with the validator that
-   accepts it each merged, then failed that job, and the test jobs of that run were
-   skipped. Such a pull request replays the step before it is opened and before each push
-   to it: the validator as it was before its commits, on the tree after them. So a key
-   enters `ci.json` in a pull request after the one that taught the validator to accept
-   it; what fails without the key, a validator that requires it or a reader that refuses
-   its absence, comes with the key or after it; a key the validator requires leaves
-   `ci.json` after the validator stopped requiring it.
+9. **A pull request that changes a script of the Pipeline leaves one that the earlier
+   workflow can still start** (from Cortex ADR-1134). The Pipeline after merge runs the
+   workflow of the commit before the merge, on the merged tree: that workflow starts the
+   scripts of this tree by their names, gives them the arguments and the variables that it
+   knew, and reads the outputs that it knew. So a script that the workflows start is
+   renamed, removed, or given a new required argument in two pull requests: the first
+   leaves the old way to start it, the second takes that away. What a job starts from a
+   checkout of `refs/heads/main`, in the Pipeline or in a workflow that it calls, is under the
+   same rule, and so is what it hands to another job. Such a pull request replays the steps
+   before it is opened and before each push to it: the commands of
+   `pipeline-post-merge.yml` as they were before its commits, on the tree after them.
+   A key of `ci.json` needs no such order. Its validator, `scripts/ci_contract.py`, is that
+   of the same tree. While it was text of the workflow, as in Cortex, a pull request that
+   added a key together with the validator that accepts it merged, then failed the job
+   `contract`, and the test jobs of that run were skipped.
 
 ## Issues: no issue waits for the owner
 

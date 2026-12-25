@@ -13,10 +13,12 @@ import json
 from ci_merge_policy import DOCS_KEY, LOW_RISK_KEY
 
 # What judges a pull request: its two reviews with every file that they load or name, what Claude Code reads in its
-# working directory, the merge chain with the tables that it reads, and what asks for the proof and makes it. A name
-# that ends in "/" is a folder. Each other one is the start of a name, without the end of a script: Python takes a
-# folder of the same name, or a compiled file, before the script. scripts/tests/test_ci_judges.py finds the files in the
-# workflows and in the programs that they start, and fails when one is not held.
+# working directory, the merge chain with the tables that it reads and the program that it closes issues with, what asks
+# for the proof and makes it, and what the Pipeline starts beside the commands of ci.json. A name that ends in "/" is a
+# folder. Each other one is the start of a name, without the end of a script: Python takes a folder of the same name, or
+# a compiled file, before the script.
+# scripts/tests/test_ci_judges.py finds the files in the workflows and in the programs that they start, and fails when
+# one is not held.
 JUDGES = (
     ".github/claude-review/",
     ".github/claude-security-review/",
@@ -36,6 +38,8 @@ JUDGES = (
     "scripts/ci_action_pins",
     "scripts/ci_admission",
     "scripts/ci_close_issues",
+    "scripts/ci_contract",
+    "scripts/ci_coverage",
     "scripts/ci_decisions",
     "scripts/ci_earlier_attempts",
     "scripts/ci_git",
@@ -43,11 +47,15 @@ JUDGES = (
     "scripts/ci_judges",
     "scripts/ci_merge_policy",
     "scripts/ci_merge_result",
+    "scripts/ci_merged_commit",
     "scripts/ci_pipeline_run",
+    "scripts/ci_platforms",
     "scripts/ci_rattle.sh",
+    "scripts/ci_release_tags",
     "scripts/ci_resolver",
     "scripts/ci_review_",
     "scripts/ci_session_failure",
+    "scripts/ci_silence",
     "scripts/ci_start",
     "scripts/ci_steps",
     "scripts/decisions/",
@@ -55,6 +63,7 @@ JUDGES = (
     "scripts/proof_inputs",
     "scripts/proof_record",
     "scripts/rattle-tools.json",
+    "scripts/tests/test_no_main_comparison.py",
 )
 # Claude Code reads the files of these names, and the folder of this one, in its working directory and in the folders
 # below it.

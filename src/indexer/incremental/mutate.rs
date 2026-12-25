@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 use crate::graph_store::{cypher_str, GraphStore};
 
+use super::super::batch::SymbolBatch;
+use super::super::path_identity::relative_path;
 use super::super::persist::{self, ParseOutcome};
 use super::super::walk::ParsePolicy;
-use super::super::{relative_path, SymbolBatch};
 use super::Discovered;
 
 /// The cross-file link tables re-derived from a modified file's own text on

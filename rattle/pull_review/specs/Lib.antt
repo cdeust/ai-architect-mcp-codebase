@@ -1,5 +1,7 @@
 -- What the Claude reviews of a pull request read, say and leave to the next one.
 
+pub mod AnyNumber
+
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
@@ -10,7 +12,6 @@ from Rattle.pull_review.types use
     Recorded, Request, Restarted, Resumable, Resumption, Review, Reviewed, Scope, Settled, Showing,
     Shown, Silent, Since, Spent, Standing, Taken, Telling, Trace, Unexplained, Unread, Unrecorded,
     Verdict, Weight, Whole
-from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -77,95 +78,6 @@ leaves it = cond it.looked_for (cond it.left_before Kept Left) Kept
 -- An attempt is a review when every part has its answer, and what one part found is read without it.
 abbrev pub attempt : Attempt → Weight
 attempt it = cond it.answered_now (cond it.every_part Entire InPart) Idle
-
-abbrev pub is_cut : Bytes → Bool
-is_cut it = elim (display it) [ Shown ↦ false | Named ↦ false | Cut ↦ true ]
-
-abbrev pub is_complete : Given → Bool
-is_complete it = elim (complete it) [ Complete ↦ true | Partial ↦ false ]
-
-abbrev pub is_explained : Answer → Bool
-is_explained it = elim (explained it) [ Explained ↦ true | Unexplained ↦ false ]
-
-abbrev pub is_unexplained : Answer → Bool
-is_unexplained it = elim (explained it) [ Explained ↦ false | Unexplained ↦ true ]
-
-abbrev pub negated : Bool → Bool
-negated it = cond it false true
-
--- An input with what is known of each file that git takes for binary.
-abbrev pub given_with : (lists_agree controls_found : Bool) → (files : List Bytes) → Given
-given_with lists_agree controls_found files = record {
-  lists_agree = lists_agree;
-  files_shown = negated (is_over 0 (each is_cut files));
-  controls_found = controls_found;
-}
-
--- What a session said of its part: `answered` when it satisfies the schema.
-pub record Part : Type 0 where
-  pub answered : Bool
-  pub said : Answer
-
-abbrev pub is_unanswered : Part → Bool
-is_unanswered it = negated it.answered
-
-abbrev pub is_against : Part → Bool
-is_against it = negated it.said.approves
-
-abbrev pub finds_blocker : Part → Bool
-finds_blocker it = cond it.said.names_blocker true it.said.earlier_open
-
-abbrev pub is_approved : Part → Bool
-is_approved it = it.said.approves
-
--- There is an answer, and no Blocker in it.
-abbrev pub is_clear : Part → Bool
-is_clear it = cond it.answered (negated (finds_blocker it)) false
-
--- A review with the answer about each part.
-abbrev pub answers_of : (input_complete results_known : Bool) → (parts : List Part) → Answers
-answers_of input_complete results_known parts = record {
-  input_complete = input_complete;
-  results_known = results_known;
-  all_answered = negated (is_over 0 (each is_unanswered parts));
-  all_approve = negated (is_over 0 (each is_against parts));
-  blocker_open = is_over 0 (each finds_blocker parts);
-}
-
--- What one review after another is given of a file, and what each records.
-pub record Step : Type 0 where
-  pub same_change : Bool
-  pub same_base : Bool
-  pub modified_since : Bool
-  pub pushed_shown : Bool
-  pub lines_shown : Bool
-
-abbrev pub is_whole : (before_shown : Bool) → Step → Bool
-is_whole before_shown it =
-    elim (reading (record {
-      before_shown = before_shown;
-      same_change = it.same_change;
-      same_base = it.same_base;
-      modified_since = it.modified_since;
-      pushed_shown = it.pushed_shown;
-    })) [ Read ↦ false | Pushed ↦ false | Whole ↦ true ]
-
-abbrev pub records : (before_shown : Bool) → Step → Bool
-records before_shown it =
-    elim (seen (record { given_whole = is_whole before_shown it; lines_shown = it.lines_shown }))
-      [ Recorded ↦ true | Unrecorded ↦ false ]
-
-abbrev pub shows_lines : Step → Bool
-shows_lines it = it.lines_shown
-
--- What is recorded of a file once each review was made, from what was recorded before the first.
-abbrev pub recorded_after : (before_shown : Bool) → (steps : List Step) → Bool
-recorded_after before_shown [] = before_shown
-recorded_after before_shown (step ∷ later) = recorded_after (records before_shown step) later
-
--- An earlier result that no later review was given.
-abbrev pub is_owed : Earlier → Bool
-is_owed it = elim (standing it) [ Taken ↦ false | Open ↦ true | Lost ↦ true ]
 
 -- ---- The table
 

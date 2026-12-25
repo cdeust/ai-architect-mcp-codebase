@@ -1,13 +1,27 @@
 -- What is started again after a run that failed, and when.
 
+pub mod AsEnded
+pub mod Awaited
+pub mod Sweeps
+pub mod Turns
+
 from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
+pub from Rattle.job_retry.specs.AsEnded use
+    entry, entry_answer, entry_cells, entry_from, entry_name, entry_section, given, given_answer,
+    given_cells, given_from, given_section, kind_name
+pub from Rattle.job_retry.specs.Awaited use
+    interest_name, is_awaited, is_held, may_stand_in, newer, newer_answer, newer_cells, newer_of,
+    newer_section, place_name, run, run_answer, run_cells, run_of, run_section, stands_in
+pub from Rattle.job_retry.specs.Turns use
+    is_whole, judge, listed, listed_answer, listed_cells, listed_from, listed_section, or_turn,
+    stage_name, turn, turn_answer, turn_cells, turn_name, turn_of, turn_section
 from Rattle.job_retry.types use
-    AllFailed, Apart, Awaited, Begun, Broken, Cause, Done, Failed, Fault, Halted, Interest, Job, Kind,
-    Leave, Loss, Lost, Machine, Silence, Moment, Newer, NoCause, OfJob, OneJob, Outage, Person, Place,
-    Queued, Reply, Request, Run, Said, Session, Silent, StandsIn, Start, Stop, Stopped, Theirs, Turn,
-    Unanswered, Untouched, Unwanted, Wait, Waited, Word, Work
+    AllFailed, Begun, Broken, Cause, Done, Entry, Failed, Fault, Halted, Job, Kind, Listed, Loss, Lost,
+    Machine, Moment, NoCause, OfJob, OneJob, Outage, Queued, Reply, Request, Said, Session, Silence, Silent,
+    Stop, Stopped, Theirs, Turn, Unanswered, Unlisted, Unsettled, Untouched, Waited, Word, Work,
+    awaited-Run as Run
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -46,29 +60,12 @@ cause it =
     cond (cond it.ended_cancelled it.some_halted false) NoCause
       (cond it.some_queued Machine
         (cond it.some_lost (cond it.ran_again Outage Loss)
-          (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause)))
-
-abbrev pub turn : Moment → Turn
-turn it =
-    cond is_due (cond it.has_cause (cond it.awaited (cond it.closed Person now) Leave) Leave) Leave where
-  is_due : Bool
-  is_due = cond it.ended_since true (cond it.waits it.wait_ended_since false)
-  now : Turn
-  now = cond it.waits (cond it.wait_over Start Wait) Start
+          (cond (cond it.of_main it.some_unanswered false) Silence unanswered))) where
+  unanswered : Cause
+  unanswered = cond it.some_unpassed (cond it.some_unsettled Unlisted NoCause) Unlisted
 
 abbrev pub request : Failed → Request
 request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
-
-abbrev pub newer : Newer → Place
-newer it =
-    cond it.began_later
-      (cond it.same_repository (cond it.same_event (cond it.of_another Apart StandsIn) Apart) Apart)
-      Apart
-
-abbrev pub run : Run → Interest
-run it = cond it.replaced Unwanted (cond waits Awaited Unwanted) where
-  waits : Bool
-  waits = cond it.has_subject it.subject_open it.of_this_repository
 
 -- What an answer of GitHub that is not the one asked for says of what was asked.
 abbrev pub reply : Reply → Word
@@ -81,40 +78,66 @@ abbrev pub starts_kind : Cause → Kind → Bool
 starts_kind Machine it =
     elim it
       [ Done ↦ false | Waited ↦ false
-      | Queued ↦ true | Lost ↦ false | Unanswered ↦ false | Halted ↦ false | Broken ↦ false ]
+      | Queued ↦ true | Lost ↦ false | Unanswered ↦ false | Halted ↦ false | Broken ↦ false
+      | Unsettled ↦ false ]
 starts_kind Loss it =
     elim it
       [ Done ↦ false | Waited ↦ false
-      | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Halted ↦ false | Broken ↦ false ]
+      | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Halted ↦ false | Broken ↦ false
+      | Unsettled ↦ false ]
 starts_kind Outage it =
     elim it
       [ Done ↦ false | Waited ↦ false
-      | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Halted ↦ false | Broken ↦ false ]
+      | Queued ↦ false | Lost ↦ true | Unanswered ↦ false | Halted ↦ false | Broken ↦ false
+      | Unsettled ↦ false ]
 starts_kind Silence it =
     elim it
       [ Done ↦ false | Waited ↦ false
-      | Queued ↦ false | Lost ↦ false | Unanswered ↦ true | Halted ↦ false | Broken ↦ false ]
+      | Queued ↦ false | Lost ↦ false | Unanswered ↦ true | Halted ↦ false | Broken ↦ false
+      | Unsettled ↦ false ]
+starts_kind Unlisted it = false
 starts_kind NoCause it = false
 
--- Which ones failed by themselves, whatever for.
+-- Which ones failed by themselves, whatever for, or may have.
 abbrev pub stands_alone : Kind → Bool
 stands_alone it =
     elim it
       [ Done ↦ false | Waited ↦ false
-      | Queued ↦ true | Lost ↦ true | Unanswered ↦ true | Halted ↦ true | Broken ↦ true ]
+      | Queued ↦ true | Lost ↦ true | Unanswered ↦ true | Halted ↦ true | Broken ↦ true
+      | Unsettled ↦ true ]
+
+-- A job as GitHub lists it: whether that is as it ended, and what GitHub says of the job.
+pub record Row : Type 0 where
+  pub entry : Entry
+  pub job : Job
+
+abbrev pub is_unpassed : Row → Bool
+is_unpassed one = cond one.job.passed false true
+
+-- What GitHub lists of a job says what it came to when it is listed as it ended.
+abbrev pub or_kind : Option Kind → Kind → Kind
+or_kind none later = later
+or_kind (some it) _ = it
+
+abbrev pub kind_of : Row → Kind
+kind_of one = or_kind (entry one.entry) (job one.job)
+
+abbrev pub is_unsettled : Row → Bool
+is_unsettled one = elim (entry one.entry) [ none ↦ false | some _ ↦ true ]
 
 -- Which ones say that somebody cancelled the run.
-abbrev pub is_halted : Job → Bool
+abbrev pub is_halted : Row → Bool
 is_halted one =
-    elim (job one)
+    elim (kind_of one)
       [ Done ↦ false | Waited ↦ false
-      | Queued ↦ false | Lost ↦ false | Unanswered ↦ false | Halted ↦ true | Broken ↦ false ]
+      | Queued ↦ false | Lost ↦ false | Unanswered ↦ false | Halted ↦ true | Broken ↦ false
+      | Unsettled ↦ false ]
 
-abbrev pub is_for : Cause → Job → Bool
-is_for why one = starts_kind why (job one)
+abbrev pub is_for : Cause → Row → Bool
+is_for why one = starts_kind why (kind_of one)
 
-abbrev pub is_other : Cause → Job → Bool
-is_other why one = cond (is_for why one) false (stands_alone (job one))
+abbrev pub is_other : Cause → Row → Bool
+is_other why one = cond (is_for why one) false (stands_alone (kind_of one))
 
 abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
 finds rule rows = is_over 0 (each rule rows)
@@ -122,27 +145,25 @@ finds rule rows = is_over 0 (each rule rows)
 -- The times are in seconds since the run was created.
 pub record Ended : Type 0 where
   pub run : Run
-  -- The jobs of its last attempt.
-  pub jobs : List Job
+  -- The jobs that GitHub lists for its last attempt.
+  pub jobs : List Row
   -- What GitHub says of its last attempt.
   pub cancelled : Bool
   pub of_main : Bool
   pub attempts : ℕ
   pub ended : ℕ
-  -- When the last sweep that dealt with every run began, and when this one does.
+  -- When the last sweep began, from which this one looks at what ended, and when this one begins.
   pub last : ℕ
   pub now : ℕ
+  -- This sweep reads it by its number.
+  pub by_number : Bool
 
--- GitHub's own ends: how old a run may be, and how many times it runs again.
+-- GitHub's own ends, how old a run may be and how many times it runs again, and the time that it has to list
+-- the jobs of one as they ended.
 pub record Ends : Type 0 where
   pub age : ℕ
   pub reruns : ℕ
-
-abbrev pub stands_in : Newer → Bool
-stands_in it = elim (newer it) [ StandsIn ↦ true | Apart ↦ false ]
-
-abbrev pub is_awaited : Run → Bool
-is_awaited it = elim (run it) [ Awaited ↦ true | Unwanted ↦ false ]
+  pub listing : ℕ
 
 abbrev pub stopped_of : Ended → Stopped
 stopped_of it = record {
@@ -153,6 +174,8 @@ stopped_of it = record {
   some_queued = finds (is_for Machine) it.jobs;
   some_lost = finds (is_for Loss) it.jobs;
   some_unanswered = finds (is_for Silence) it.jobs;
+  some_unpassed = finds is_unpassed it.jobs;
+  some_unsettled = finds is_unsettled it.jobs;
 }
 
 -- Somebody cancelled the run: GitHub says that it ended so, and one of its jobs was cancelled without a
@@ -166,34 +189,73 @@ why it = cause (stopped_of it)
 -- What did not answer is asked again later: a silence, and what is lost the second time.
 abbrev pub is_waiting : Cause → Bool
 is_waiting it =
-    elim it [ Machine ↦ false | Loss ↦ false | Outage ↦ true | Silence ↦ true | NoCause ↦ false ]
+    elim it
+      [ Machine ↦ false | Loss ↦ false | Outage ↦ true | Silence ↦ true
+      | Unlisted ↦ false | NoCause ↦ false ]
 
 abbrev pub is_cause : Cause → Bool
 is_cause it =
-    elim it [ Machine ↦ true | Loss ↦ true | Outage ↦ true | Silence ↦ true | NoCause ↦ false ]
+    elim it
+      [ Machine ↦ true | Loss ↦ true | Outage ↦ true | Silence ↦ true
+      | Unlisted ↦ false | NoCause ↦ false ]
+
+-- GitHub did not list its jobs so that one could start again.
+abbrev pub is_unlisted : Cause → Bool
+is_unlisted it =
+    elim it
+      [ Machine ↦ false | Loss ↦ false | Outage ↦ false | Silence ↦ false
+      | Unlisted ↦ true | NoCause ↦ false ]
 
 -- A run waits as long as it lasts already, so the wait doubles.
 abbrev pub wait_end : Ended → ℕ
 wait_end it = it.ended + it.ended
 
--- When the run starts again: at the end of its wait, or now.
+-- When the run starts again: now, or at the end of a wait that is not over.
 abbrev pub again_at : Ended → ℕ
-again_at it = cond (is_waiting (why it)) (wait_end it) it.now
+again_at it =
+    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
+
+-- It ended since the last sweep.
+abbrev pub is_new : Ended → Bool
+is_new it = leb it.last it.ended
+
+-- Its wait would have ended since then.
+abbrev pub is_waited : Ended → Bool
+is_waited it = cond (ltb it.last (wait_end it)) (leb (wait_end it) it.now) false
+
+-- From when GitHub has to list its jobs as they ended: its own end, and once its wait is over the end of that.
+abbrev pub due_at : Ended → ℕ
+due_at it = cond (leb (wait_end it) it.now) (wait_end it) it.ended
+
+abbrev pub listed_of : Ends → Ended → Listed
+listed_of ends it = record {
+  ended_since = is_new it;
+  by_number = it.by_number;
+  wait_ended_since = is_waited it;
+  some_unpassed = finds is_unpassed it.jobs;
+  some_unsettled = finds is_unsettled it.jobs;
+  awaited = is_awaited it.run;
+  time_is_over = leb (due_at it + ends.listing) it.now;
+}
 
 abbrev pub moment_of : Ends → Ended → Moment
 moment_of ends it = record {
   has_cause = is_cause (why it);
+  unlisted = is_unlisted (why it);
   waits = is_waiting (why it);
   awaited = is_awaited it.run;
-  ended_since = leb it.last it.ended;
-  wait_ended_since = cond (ltb it.last (wait_end it)) (leb (wait_end it) it.now) false;
+  ended_since = is_new it;
+  by_number = it.by_number;
+  wait_ended_since = is_waited it;
   wait_over = leb (wait_end it) it.now;
   closed = cond (leb ends.age (again_at it)) true (ltb ends.reruns it.attempts);
+  held = is_held it.run;
 }
 
--- What a sweep does for the run.
+-- What a sweep does for the run: its jobs are judged only when each is listed as it ended, or when the time to list
+-- them so is over.
 abbrev pub does : Ends → Ended → Turn
-does ends it = turn (moment_of ends it)
+does ends it = or_turn (listed (listed_of ends it)) (turn (moment_of ends it))
 
 abbrev pub failed_of : Ended → Failed
 failed_of it = record {
@@ -202,7 +264,7 @@ failed_of it = record {
 }
 
 -- The job that a request for one names: the first that starts again.
-abbrev pub named : (Job → Bool) → List Job → Option Job
+abbrev pub named : (Row → Bool) → List Row → Option Row
 named _ [] = none
 named rule (one ∷ later) = cond (rule one) (some one) (named rule later)
 
@@ -220,39 +282,17 @@ abbrev pub word_name : Word → List ℕ
 word_name Said = ascii "said"
 word_name Silent = ascii "silent"
 
-abbrev pub kind_name : Kind → List ℕ
-kind_name Done = ascii "done"
-kind_name Waited = ascii "waited"
-kind_name Queued = ascii "queued"
-kind_name Lost = ascii "lost"
-kind_name Unanswered = ascii "unanswered"
-kind_name Halted = ascii "halted"
-kind_name Broken = ascii "broken"
-
 abbrev pub cause_name : Cause → List ℕ
 cause_name Machine = ascii "machine"
 cause_name Loss = ascii "loss"
 cause_name Outage = ascii "outage"
 cause_name Silence = ascii "silence"
+cause_name Unlisted = ascii "unlisted"
 cause_name NoCause = ascii "none"
-
-abbrev pub turn_name : Turn → List ℕ
-turn_name Start = ascii "start"
-turn_name Wait = ascii "wait"
-turn_name Person = ascii "person"
-turn_name Leave = ascii "leave"
 
 abbrev pub request_name : Request → List ℕ
 request_name AllFailed = ascii "all_failed"
 request_name OneJob = ascii "one_job"
-
-abbrev pub interest_name : Interest → List ℕ
-interest_name Awaited = ascii "awaited"
-interest_name Unwanted = ascii "unwanted"
-
-abbrev pub place_name : Place → List ℕ
-place_name StandsIn = ascii "stands_in"
-place_name Apart = ascii "apart"
 
 abbrev pub fault_cells : Stop → List Bool
 fault_cells it =
@@ -331,7 +371,7 @@ job_section = record {
 abbrev pub cause_cells : Stopped → List Bool
 cause_cells it =
     [ it.of_main, it.ran_again, it.ended_cancelled, it.some_halted, it.some_queued, it.some_lost,
-      it.some_unanswered ]
+      it.some_unanswered, it.some_unpassed, it.some_unsettled ]
 
 abbrev pub cause_of : (cells : List Bool) → Stopped
 cause_of cells = record {
@@ -342,6 +382,8 @@ cause_of cells = record {
   some_queued = get_or cells 4 false;
   some_lost = get_or cells 5 false;
   some_unanswered = get_or cells 6 false;
+  some_unpassed = get_or cells 7 false;
+  some_unsettled = get_or cells 8 false;
 }
 
 abbrev pub cause_answer : (cells : List Bool) → List ℕ
@@ -350,80 +392,9 @@ cause_answer cells = cause_name (cause (cause_of cells))
 abbrev pub cause_section : Section
 cause_section = record {
   name = ascii "cause\t";
-  title = ascii "of_main\tran_again\tended_cancelled\tsome_halted\tsome_queued\tsome_lost\tsome_unanswered\tanswer";
-  columns = 7;
+  title = ascii "of_main\tran_again\tended_cancelled\tsome_halted\tsome_queued\tsome_lost\tsome_unanswered\tsome_unpassed\tsome_unsettled\tanswer";
+  columns = 9;
   answer = cause_answer;
-}
-
-abbrev pub newer_cells : Newer → List Bool
-newer_cells it = [ it.began_later, it.same_repository, it.same_event, it.of_another ]
-
-abbrev pub newer_of : (cells : List Bool) → Newer
-newer_of cells = record {
-  began_later = get_or cells 0 false;
-  same_repository = get_or cells 1 false;
-  same_event = get_or cells 2 false;
-  of_another = get_or cells 3 false;
-}
-
-abbrev pub newer_answer : (cells : List Bool) → List ℕ
-newer_answer cells = place_name (newer (newer_of cells))
-
-abbrev pub newer_section : Section
-newer_section = record {
-  name = ascii "newer\t";
-  title = ascii "began_later\tsame_repository\tsame_event\tof_another\tanswer";
-  columns = 4;
-  answer = newer_answer;
-}
-
-abbrev pub run_cells : Run → List Bool
-run_cells it = [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open ]
-
-abbrev pub run_of : (cells : List Bool) → Run
-run_of cells = record {
-  has_subject = get_or cells 0 false;
-  of_this_repository = get_or cells 1 false;
-  replaced = get_or cells 2 false;
-  subject_open = get_or cells 3 false;
-}
-
-abbrev pub run_answer : (cells : List Bool) → List ℕ
-run_answer cells = interest_name (run (run_of cells))
-
-abbrev pub run_section : Section
-run_section = record {
-  name = ascii "run\t";
-  title = ascii "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer";
-  columns = 4;
-  answer = run_answer;
-}
-
-abbrev pub turn_cells : Moment → List Bool
-turn_cells it =
-    [ it.ended_since, it.wait_ended_since, it.has_cause, it.waits, it.awaited, it.wait_over,
-      it.closed ]
-
-abbrev pub turn_of : (cells : List Bool) → Moment
-turn_of cells = record {
-  ended_since = get_or cells 0 false;
-  wait_ended_since = get_or cells 1 false;
-  has_cause = get_or cells 2 false;
-  waits = get_or cells 3 false;
-  awaited = get_or cells 4 false;
-  wait_over = get_or cells 5 false;
-  closed = get_or cells 6 false;
-}
-
-abbrev pub turn_answer : (cells : List Bool) → List ℕ
-turn_answer cells = turn_name (turn (turn_of cells))
-
-abbrev pub turn_section : Section
-turn_section = record {
-  name = ascii "turn\t";
-  title = ascii "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\tanswer";
-  columns = 7;
-  answer = turn_answer;
 }
 
 abbrev pub request_cells : Failed → List Bool
@@ -470,4 +441,4 @@ abbrev pub table : List ℕ
 table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        turn_section, request_section, reply_section ]
+        given_section, entry_section, listed_section, turn_section, request_section, reply_section ]

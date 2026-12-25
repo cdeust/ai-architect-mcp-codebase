@@ -1,0 +1,84 @@
+-- The check gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.registry_version.specs use
+    again, again_name, again_section, release, release_cells, release_name, release_of, release_section, served,
+    served_cells, served_name, served_of, served_section, table
+from Rattle.registry_version.types use
+    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Newer,
+    NotComparable, NotServed, NotTagged, NotUnderstood, Pass, Registry, Release, SameRank, Served, SilentSince,
+    Tag, TagUnanswered, TagUnread, Unanswered
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+served_name_fits : (it : Served) → is_in_line (served_name it) ≡ true
+served_name_fits Pass = refl
+served_name_fits Unanswered = refl
+served_name_fits NotUnderstood = refl
+served_name_fits Newer = refl
+served_name_fits SameRank = refl
+served_name_fits NotComparable = refl
+served_name_fits Behind = refl
+
+release_name_fits : (it : Release) → is_in_line (release_name it) ≡ true
+release_name_fits NotTagged = refl
+release_name_fits AskAgain = refl
+release_name_fits TagUnanswered = refl
+release_name_fits TagUnread = refl
+
+again_name_fits : (it : Again) → is_in_line (again_name it) ≡ true
+again_name_fits Arrived = refl
+again_name_fits NotServed = refl
+again_name_fits SilentSince = refl
+again_name_fits AgainNotUnderstood = refl
+again_name_fits AgainNewer = refl
+again_name_fits AgainSameRank = refl
+again_name_fits AgainNotComparable = refl
+
+served_fits : Fits served_section
+served_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      served_name_fits (served (served_of cells)))
+
+release_fits : Fits release_section
+release_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      release_name_fits (release (release_of cells)))
+
+again_fits : Fits again_section
+again_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      again_name_fits (again (served_of cells)))
+
+pub reads_served : (it : Registry)
+    → read served_section.name (served_cells it) table
+      ≡ some (served_name (served it))
+reads_served it =
+    reads_back [] served_section [ release_section, again_section ] (served_cells it) tt served_fits refl
+
+pub reads_release : (it : Tag)
+    → read release_section.name (release_cells it) table
+      ≡ some (release_name (release it))
+reads_release it =
+    reads_back
+      [ served_section ]
+      release_section
+      [ again_section ]
+      (release_cells it)
+      ((refl, served_fits), tt)
+      release_fits refl
+
+pub reads_again : (it : Registry)
+    → read again_section.name (served_cells it) table
+      ≡ some (again_name (again it))
+reads_again it =
+    reads_back
+      [ served_section, release_section ]
+      again_section
+      []
+      (served_cells it)
+      ((refl, served_fits), ((refl, release_fits), tt))
+      again_fits refl

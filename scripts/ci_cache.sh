@@ -8,11 +8,13 @@
 # with each commit and is taken out.
 set -euo pipefail
 
-# cargo-deny reads the sources of every tree that has a Cargo.lock (run-supply-chain-audit.sh).
+# cargo-deny reads the sources of every tree that has a Cargo.lock (run-supply-chain-audit.sh). After a silence the job
+# starts again (scripts/ci_silence.py).
 fetch_every_lock() {
   local lock
   while IFS= read -r lock; do
-    cargo fetch --locked --manifest-path "$(dirname "$lock")/Cargo.toml"
+    python3 -I scripts/ci_start.py scripts/ci_silence.py \
+      cargo fetch --locked --manifest-path "$(dirname "$lock")/Cargo.toml"
   done
 }
 

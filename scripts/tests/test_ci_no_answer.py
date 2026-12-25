@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -39,6 +39,8 @@ REFUSED = (
     "HTTP 499: no name (https://api.github.com/x)",
     "GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)",
     "GraphQL: Resource not accessible by integration (addComment)",
+    # source: gh 2.89.0 in a job that gives it no token
+    "gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable. Example:\n  env:",
 )
 SILENT = (
     "gh: HTTP 502",
@@ -118,9 +120,21 @@ class WhatTheApiSays(unittest.TestCase):
             (403, b"was submitted too quickly", github.Unanswered),
             (429, b"", github.Unanswered),
             (502, b"Server Error", github.Unanswered),
+            # Of the 500s, these two refuse the method and the version of the request.
+            (501, b"", github.Refused),
+            (505, b"", github.Refused),
         ):
             with self.subTest(status, message=message):
                 self.assertIs(self.asked(status, b'{"message": "%s"}' % message), raised)
+
+    def test_a_server_that_is_not_github_is_no_silence(self):
+        certificate = "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate"
+        nobody = "[Errno 111] Connection refused"
+        for why, raised in ((certificate, github.PostMergeError), (nobody, github.Unanswered)):
+            failed = mock.patch.object(github, "urlopen", side_effect=URLError(why))
+            with self.subTest(why), failed, self.assertRaises(github.PostMergeError) as caught:
+                github.GitHub("t").request("GET", "/x")
+            self.assertIs(type(caught.exception), raised)
 
     def test_a_body_that_is_not_read_says_nothing(self):
         for body in (b"", b"<html>rate limit</html>", b'["rate limit"]', b"{}", b'"rate limit"', b"\xff"):

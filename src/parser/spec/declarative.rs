@@ -212,7 +212,7 @@ impl LanguageConventions for DeclarativeConventions {
         // source: LSP 3.17 Base Protocol — positions are 0-based; `col` above
         // is 1-based (this spec's QN convention), so `lsp_col` carries the
         // raw tree-sitter 0-based column separately. Read by
-        // indexer::persist::nodes::append_label_properties.
+        // indexer::persist::node_columns::append_label_properties.
         let lsp_col = call_node.start_position().column.to_string();
         let mut properties = match rule.properties {
             PropertySet::CalleeOnly => vec![("callee_name".to_string(), callee.to_string())],
@@ -342,7 +342,7 @@ fn statement_strip_entry(
 /// `ImportRule::ContainerTable` interpreter: stack DFS over the import
 /// statement's subtree; each node matching `leaf_kinds` yields one
 /// `ImportEntry` from its `path_field` text. Reproduces
-/// `GoConventions::imports_of` / `go_import_entry` exactly (`go.rs:31-151`)
+/// `GoConventions::imports_of` / `go_import_entry` (go.rs) exactly
 /// when `leaf_kinds = spec.import_spec_kinds` and `path_field = "path"`.
 fn container_table_entries(
     source: &str,

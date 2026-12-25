@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -14,7 +15,13 @@ from pathlib import Path
 _scripts_dir = str(Path(__file__).resolve().parent)
 if _scripts_dir not in sys.path:
     sys.path.insert(0, _scripts_dir)
-from marketplace_pins_http import HTTP_NOT_FOUND, API_TIMEOUT_S, api_headers  # noqa: E402
+from marketplace_pins_http import (  # noqa: E402
+    API_TIMEOUT_S,
+    HTTP_NOT_FOUND,
+    OtherAnswerError,
+    api_headers,
+    read_json,
+)
 from marketplace_pins_semver import parse_semver  # noqa: E402
 
 # source: ADR-0753
@@ -190,3 +197,22 @@ def check_github_pin(
             None,
         )
     return None, None
+
+
+def tag_exists(repo: str, tag: str) -> bool:
+    """Whether the repository has this tag. GitHub answers every tag that begins with
+    the text, and an empty list when none does: an absence is said, never guessed.
+
+    source: https://docs.github.com/en/rest/git/refs, "List matching references"
+    """
+    asked = urllib.parse.quote(tag, safe="")
+    found = read_json(
+        f"https://api.github.com/repos/{repo}/git/matching-refs/tags/{asked}",
+        api_headers(),
+    )
+    if not isinstance(found, list):
+        raise OtherAnswerError("not a list of tags")
+    try:
+        return f"refs/tags/{tag}" in [reference["ref"] for reference in found]
+    except (LookupError, TypeError) as other:
+        raise OtherAnswerError("not a list of tags") from other

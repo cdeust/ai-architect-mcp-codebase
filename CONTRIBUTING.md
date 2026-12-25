@@ -87,7 +87,27 @@ from [zetetic coding standards](https://github.com/cdeust/zetetic-team-subagents
   needs a `// source:` annotation (citation, benchmark path, measured
   data with date, or "provisional heuristic" with a calibration plan).
 - **§4.1 File ≤500 lines, §4.2 function ≤50 lines.** Split along concern
-  boundaries, not arbitrary line counts.
+  boundaries, not arbitrary line counts. `scripts/check_file_lengths.py`
+  holds the first rule in the `regression` stage, and lets no older file
+  through:
+  - **Code is covered, in whatever folder:** every file that git tracks whose
+    extension is that of a language, and every script that begins with `#!`.
+    An extension that the check does not know is refused until someone writes
+    there whether it is code, and so is the name of a file without one, such
+    as `Makefile`.
+  - **A test is exempt:** what is under a folder named `tests` or `fixtures`,
+    `*_tests.rs`, `tests.rs` and the corpus of the fuzzer. A test file is as
+    long as its cases, and a fixture as the file that it stands for.
+  - **What has no modules is not covered:** documents, images, data, tables,
+    lock files, patches and settings.
+  - **A workflow is settings, and what its steps run is code.** The jobs, their
+    conditions and their permissions have no limit. The text of a `run:` has 50
+    lines at most, as a function, and those of one file 500 together. A longer
+    program, and any that a step would hand to Python with `<<`, is a file of
+    `scripts/`: there its tests load it, two workflows share it, and the check
+    of its language reads it.
+
+  No stage of the CI measures another function: the review holds that limit.
 - **No `Box<dyn Trait>`** when an enum dispatch table works. Reflection
   for control flow is refused per §7.
 - **`Result<T, E>` over panics** at every public API boundary.
@@ -200,14 +220,46 @@ Four files carry the version and must move together:
 The release checklist therefore ENDS with:
 
 ```bash
-# after tagging, before considering the release done
-python3 scripts/check_marketplace_pins.py   # must exit 0
+# after the release run of the tag has ended, before considering the release done
+python3 scripts/check_marketplace_pins.py   # must exit 0, without a NOTICE of the registry
 ```
 
 CI enforces this — the `marketplace-pins` workflow runs on PR/push touching
 the manifest and on a weekly cron, because pins go stale by inaction and
 inaction never opens a PR. The gate reads the latest local git tag, so it
 detects a stale pin even when every manifest agrees with itself.
+
+The gate also compares the version of this repository with the one that the
+public MCP registry serves. No list says what may differ: facts do.
+
+| The registry serves | The gate |
+|---|---|
+| the same version | says nothing |
+| an older one, or none, and the tag of this version is not there | gives a notice |
+| an older one, or none, and the tag is there | asks the registry again, and fails unless it has this version now |
+| a newer one | fails, always |
+| another one of the same rank (only the build differs), or a text that is no semantic version | fails: release another number |
+| nothing, because it does not answer | fails: nobody knows what it serves |
+| an answer in another form | fails: this gate would check nothing until it can read it |
+| anything, with a certificate that does not hold | fails: a person has to see it, and nothing starts again |
+
+So it is red for the minutes between the push of a tag and the end of its
+release, and says there to run it again after that. A difference is never a
+success, but for the older version before the tag.
+
+When the registry is behind and GitHub does not say whether the tag is there,
+the gate fails: a difference was seen, and nothing excuses it. When it fails for
+want of an answer alone, its last line is the word for which `job-retry.yml`
+starts a job of `main` again. In a pull request a person does.
+
+The gate also fails when it has nothing to compare: no `server.json` or
+`manifest.json`, no version in one of them, no name in `server.json`, or no
+version for this repository in `.claude-plugin/marketplace.json`. The schema of
+the registry wants the `repository` of `server.json` to be an object with a
+`url` and a `source`, so another form of it fails.
+`rattle/registry_version` proves the answers on the version (ADR-0064), and the
+scripts read them from `scripts/decisions/registry_version.tsv`. The files of
+the gate are shared with `cdeust/Cortex`: change them in both repositories.
 
 Source: the 2026-07-25 incident — this repo's manifests both sat at 0.8.0
 while `server.json` and the latest tag were at v0.8.2, a three-way split

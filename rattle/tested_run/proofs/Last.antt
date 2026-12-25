@@ -1,0 +1,93 @@
+-- Which of the runs of a head decides, whatever the rule makes of it. The theorems on what merges, and those on what is
+-- waited for, name these.
+
+from Rattle.row_rules.specs use Among, Everywhere
+from Rattle.row_rules.specs.Lemmas.Members use none_is_found
+from Rattle.tested_run.specs use
+    Found, both, finds, goes_on, is_not_this, is_this, is_unnamed, last_of, newer_of, newest, pipeline, said_by
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub not_this : (it : Found) → is_not_this it ≡ true → is_this it ≡ false
+not_this it is = grind_qf
+
+pub this_is_not : (it : Found) → is_this it ≡ false → is_not_this it ≡ true
+this_is_not it is = grind_qf
+
+-- Those that are not this one's are passed over, the unnamed too,
+passes_over : (unnamed alive : Bool) (newer rows : List Found)
+    → Everywhere is_not_this newer
+    → newest unnamed alive (newer ++ rows) ≡ newest unnamed alive rows
+passes_over unnamed alive [] rows _ = refl
+passes_over unnamed alive (one ∷ newer) rows (is, later) =
+    ap (λ its. cond its (said_by unnamed alive one) (newest unnamed alive (newer ++ rows))) (not_this one is)
+    ∙ passes_over unnamed alive newer rows later
+
+pub newest_is : (unnamed alive : Bool) (newer : List Found) (one : Found) (older : List Found)
+    → Everywhere is_not_this newer
+    → is_this one ≡ true
+    → newest unnamed alive (newer ++ (one ∷ older)) ≡ said_by unnamed alive one
+newest_is unnamed alive newer one older others its =
+    passes_over unnamed alive newer (one ∷ older) others
+    ∙ ap (λ is. cond is (said_by unnamed alive one) (newest unnamed alive older)) its
+
+pub newer_is : (newer : List Found) (one : Found) (older : List Found)
+    → Everywhere is_not_this newer
+    → is_this one ≡ true
+    → newer_of (newer ++ (one ∷ older)) ≡ newer
+newer_is [] one older _ its = ap (λ is. cond is [] (one ∷ newer_of older)) its
+newer_is (first ∷ newer) one older (is, later) its =
+    ap (λ this. cond this [] (first ∷ newer_of (newer ++ (one ∷ older)))) (not_this first is)
+    ∙ ap (λ rows. first ∷ rows) (newer_is newer one older later its)
+
+-- and the first that is this one's is all that is asked, beside whether a newer one that may be its own goes on. What is
+-- older changes nothing, whatever became of it.
+pub the_last_one_decides : (newer : List Found) (one : Found) (older : List Found)
+    → Everywhere is_not_this newer
+    → is_this one ≡ true
+    → pipeline (last_of (newer ++ (one ∷ older))) ≡ pipeline (said_by false (finds goes_on newer) one)
+the_last_one_decides newer one older others its =
+    let rows = newer ++ (one ∷ older) in
+    ap pipeline (newest_is (finds is_unnamed rows) (finds goes_on (newer_of rows)) newer one older others its)
+    ∙ ap (λ before. pipeline (said_by false (finds goes_on before) one)) (newer_is newer one older others its)
+
+pub is_open : (it : Found) → is_unnamed it ≡ true → it.completed ≡ false → goes_on it ≡ true
+is_open it may runs = grind_qf
+
+ended : (it : Found) → (is_unnamed it ≡ true → it.completed ≡ true) → goes_on it ≡ false
+ended it done = by_name (is_unnamed it) refl where
+  by_name : (may : Bool) → is_unnamed it ≡ may → goes_on it ≡ false
+  by_name false is = ap (λ may. both may (cond it.completed false true)) is
+  by_name true is =
+      ap (λ may. both may (cond it.completed false true)) is ∙ ap (λ completed. cond completed false true) (done is)
+
+pub none_goes_on : (rows : List Found)
+    → ((row : Found) → Among row rows → is_unnamed row ≡ true → row.completed ≡ true)
+    → finds goes_on rows ≡ false
+none_goes_on rows done = none_is_found goes_on rows (λ row among. ended row (done row among))
+
+-- When none is this one's, each is newer than its last, and it is there without one.
+none_there : (unnamed alive : Bool) (rows : List Found)
+    → ((one : Found) → Among one rows → is_this one ≡ false)
+    → newest unnamed alive rows ≡ newest unnamed alive []
+none_there unnamed alive [] _ = refl
+none_there unnamed alive (one ∷ rows) none =
+    ap (λ is. cond is (said_by unnamed alive one) (newest unnamed alive rows)) (none one (inl refl))
+    ∙ none_there unnamed alive rows (λ row among. none row (inr among))
+
+all_are_newer : (rows : List Found)
+    → ((one : Found) → Among one rows → is_this one ≡ false)
+    → newer_of rows ≡ rows
+all_are_newer [] _ = refl
+all_are_newer (one ∷ rows) none =
+    ap (λ is. cond is [] (one ∷ newer_of rows)) (none one (inl refl))
+    ∙ ap (λ later. one ∷ later) (all_are_newer rows (λ row among. none row (inr among)))
+
+pub without_its_own : (rows : List Found)
+    → ((one : Found) → Among one rows → is_this one ≡ false)
+    → last_of rows ≡ newest (finds is_unnamed rows) (finds goes_on rows) []
+without_its_own rows none =
+    none_there (finds is_unnamed rows) (finds goes_on (newer_of rows)) rows none
+    ∙ ap (λ newer. newest (finds is_unnamed rows) (finds goes_on newer) []) (all_are_newer rows none)

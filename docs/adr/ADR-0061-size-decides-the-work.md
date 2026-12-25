@@ -208,7 +208,8 @@ pins to that of `Cargo.lock`.
    51537229102, attempt 2). So an attempt that ended so is read as well. GitHub says the same of one that a person or a
    newer run cancelled, and that one is left as it is. A job tells them apart: it was cancelled, and GitHub does not say
    that it had no machine for it or lost it (`halted`). A first attempt that ended `cancelled` is not read: it copied no
-   job, so one of its own was cancelled. A job
+   job, so one of its own was cancelled. GitHub ends a job that ran past its time limit the same way (run 45162457452 of
+   architect-os, three jobs of six hours), so a person starts that one again. A job
    that failed only because it asks for the others does not count. It is known by the file of its workflow, its name and
    the step that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. No
    name of a workflow is read: GitHub gives the title of a run as that name, in the run and in each of its jobs, when the
@@ -217,66 +218,245 @@ pins to that of `Cargo.lock`.
    of ai-architect-mcp-spec). An attempt lists a job it did not run as a copy without the annotation, so that is read on
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
    workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
-   looked into when it ended and when its wait ends.
+   looked into when it ended, when its wait ends, and by each sweep while it is held: until another run ends, or until
+   GitHub gives it and its jobs as they ended.
+
+   *The run whose end wakes a sweep is read by its number*, since 25 December. The run 51703929510 ended at 02:08:20;
+   its own endpoint gave it as ended at 02:08:21, and the list of the runs had it at 02:08:25, not yet at 02:08:23. A
+   sweep that read the list in between succeeded without it, and every later one passed it over: it had ended before the
+   last that succeeded. The event now gives the number and the attempt, and no sweep before stands for that run
+   (`by_number`, theorem `what_is_read_by_its_number_is_dealt_with`). Each sweep that waits has its turn (`queue: max`):
+   GitHub cancels it otherwise when a newer one comes, and its run would be left to the lists.
+
+   *What a sweep leaves, the next one reads by its number too*, since 25 December. Each sweep writes on its own job, in an
+   annotation, the number and the attempt of each run that it holds, or that it could not deal with, or that there is
+   none (`READS_AGAIN`). The next one reads each of these by its number, whatever the lists have. So no run that is held
+   is lost, however many runs there are and however many sweeps hold it (`what_is_held_is_left`,
+   `what_is_held_is_never_lost`). A sweep looks in the lists from when the last one began, and no further back for a run
+   that is held: a list can still give as failed a run that was started since, and GitHub refuses a second request for
+   it. GitHub lists a run by the time at which it was created, so a sweep asks for those of the 30 days before the last
+   one began. One that ended since, and that GitHub runs again no more, is named to a person (`what_is_too_old_is_told`).
+
+   The last sweep can have ended red: it dealt with every other run, and it names the one that it could not deal with.
+   So a failure of GitHub for one run makes the next sweep read that run again, and nothing else. A last sweep without
+   that line stopped before its end, or its word was lost: the next one reads all that GitHub still runs again, once. The
+   runner cuts a message after 4,096 characters, about 290 runs. A sweep that leaves more says so and ends red without
+   the line.
+
+   The last sweep is a run of this file on `main`, by one of its two events, that ended, and each of these facts is read
+   again on what GitHub gives. Of several it is the one that ended last: a person can start one again, which keeps the
+   time at which it was made. Sweeps go one at a time, and the next one begins some seconds after the end of the one
+   before, so the list of them can still give that one as under way. Each that a list gives so is read by its number,
+   which GitHub gives sooner. The log has the words of an error that this program found, such as "a run without its
+   commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a command.
+
+   Four bounds stay. A sweep that has ended is not seen when GitHub says so too late, and the runs that it held are lost
+   then. The lists have to be late by the whole of that sweep, so that they give it as in the queue, or its own endpoint
+   until the next sweep asks. Thirty sweeps of December were read: the job of each took 6 to 17 s, and asked its first
+   question 8 s or more after it was made. The longest delays that were seen are five seconds for a list and one for an
+   endpoint. A run that waits as long as it lasted is not held: it is found in the lists when its wait ends. A run that
+   itself lasted more than 30 days, and whose end woke no sweep, is named to nobody. And a run for which GitHub never
+   gives an answer that this program can read makes each sweep red, until a person deletes it: nobody can tell what
+   became of it.
+
+   *GitHub can give a run by its number as it was before its end*: it goes on, or is at an attempt before that one. Such
+   an answer is none. The run is held (section `given`, `an_older_answer_is_asked_again`), until GitHub runs it again no
+   more, 30 days after it was created: a person is told then (`an_end_that_never_comes_is_told`). A run that GitHub has
+   no more was deleted. The log says so, and no sweep is red for it.
+
+   *A run is judged on the jobs of the attempt that ended, each as it ended*, since 25 December. GitHub gives the end of
+   a run, its jobs and what it says of a job in three answers, and each can be older than the one before. The list has no
+   job, one without its end, or those of the attempt before. Or a job was cancelled, or failed, and does not say yet
+   why. The program took such a list for the whole. It found no cause, the sweep succeeded, and every later one passed
+   the run over. Each job now says of which attempt it is, when it ended and why (section `entry`), and one of them did
+   not pass (section `listed`). Until GitHub says so, nothing is decided on the list. The run is held as one that waits
+   for another run is, and the next sweep reads it again (`what_is_to_come_is_held`,
+   `what_is_to_come_is_looked_at_again`).
+
+   A job that did not pass says why in an annotation of the level `failure`, on it or on the job of which it is a copy.
+   On 25 December the last 60 runs that failed and 25 that were cancelled were read in each of the three repositories:
+   1,005 jobs that failed or were cancelled. The 666 that a machine ran, or that waited for one, all have it. The 339
+   that never came to the queue have none, and no number of a machine, not even 0. So a job that has such a number and
+   does not say why is not listed as it ended. A warning does not say it: a step writes one while the job goes on. One
+   thing cannot be told here: a step can write a `failure` and go on, as actions/checkout does for an attempt after which
+   it succeeds. While that one stands alone, the job looks as it ended.
+
+   Some runs never have such a list. On 25 December, of the 2,028 runs of the three repositories that a sweep looks
+   into, 2,014 had each job of the attempt that ended with its end. Ten had no job: the run 30157313780 is one, whose
+   first two attempts have two jobs and the third none. Four had one still in the queue, as the run 43089411736. So
+   GitHub has an hour to give the list, from the end of the run and once more from the end of its wait (`LISTED`). Six
+   runs that were watched as they ended had theirs within five seconds, and an hour is far more.
+
+   After the hour the jobs that are listed as they ended are judged. One that has a cause starts, whatever became of the
+   one that never ends (`what_starts_was_listed_as_it_ended`). It starts alone: the request for every failed job is made
+   only when each job is listed as it ended (`all_failed_were_listed_as_they_ended`), for it could start one of which
+   nothing is known. When none has a cause, the log says that a person looks at the run (`what_never_comes_is_told`,
+   `what_is_late_is_told`), and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is told of a run that
+   nobody waits for (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled
+   (`what_is_called_off_is_told_to_nobody`). A run that lasted more than an hour can be named twice, once after each of
+   the two hours: no sweep knows what the one at the end of the run read, and a list that was whole then can be worse at
+   the end of the wait. One thing is not known: nobody has tried whether GitHub starts a job of a run that has another
+   one in the queue for good. If it refuses, each sweep is red and names the run, until GitHub runs it again no more.
+
+   A copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
+   jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not
+   pass, looks whole.
 
    Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of
    `architect-os`).
    - *GitHub lost the job.* Its machine went away or was shut down in the middle of a step, GitHub cancelled it for an
-     "internal error" of its own, or its first step that failed is one that only
-     asks for something (a checkout, an artifact, a signature, the image of an action) and wrote, at its last attempt,
-     that no service answered.
-     Seven jobs ended so in that month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives, and the names come from the workflow files, so
-     there is no list to keep. What such a step writes tells a silence from a refusal: a version of an action that is not
-     there, or a file to send that no step made, is a failure of the change, and asking again would not cure it. The
-     words count for the step that wrote them alone. A step that went on after a silence wrote so too, and GitHub gives
-     the annotations of a job together, without their step. Their level does not say it: actions/checkout writes an
-     attempt after which it succeeds as a `failure`. So `scripts/ci_job_log.py` finds each one again in the log of the
-     job, where its number is that of the line in the log of its step, and compares the time of that line with those of
-     the steps. Only what the step wrote after it asked for the last time counts: a silence at first and a refusal in the
-     end is a refusal, and when the lines of that last attempt are not found, nothing starts. Nor does it when nobody can
-     say which step wrote it: the log is gone, the line is not where its number says, or two steps ran in that one
-     second. GitHub has a log no more when it answers 410, for one past its time (the job 105359430004 of this
-     repository, of September), and when it answers 404 (the job 149208933733 of `architect-os`, two weeks old). The
-     words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each action refuses in words of its own,
-     while the network, a status 5xx and an action that gives up after its last attempt read the same everywhere, in the
-     seven jobs too. A text that nobody has seen leaves the job to a person, and so does an annotation without a text. The
-     steps of a composite action are one step for GitHub: that of `.github/actions/rattle-leg` compiles too, so its
-     failure waits for a person whatever it was. One message says both things, "Docker pull
-     failed with exit code 1": an image that is not there is asked for again as well. A step that judges the change and
-     fails first makes the failure that of the change, whatever fails after it. The first loss starts again at once; in a
-     run that was started again already it waits. In a run of a fork the names of the steps are those that its author
-     chose, and GitHub asks for no new agreement when a run starts again: there a job is lost only when GitHub says so of
-     its machine.
+     "internal error" of its own, or its first step that failed is one that only asks for something (a checkout, an
+     artifact, a signature, the image of an action) and wrote, at its last attempt, that no service answered. Seven jobs
+     ended so in that month, and five on 25 July by an internal error. The step that fails is a fact that GitHub gives,
+     and the names come from the workflow files, so there is no list to keep. What such a step writes tells a silence
+     from a refusal: a version of an action that is not there, or a file to send that no step made, is a failure of the
+     change, and asking again would not cure it. The words count for the step that wrote them alone. A step that went on
+     after a silence wrote so too, and GitHub gives the annotations of a job together, without their step. Their level
+     does not say it: actions/checkout writes an attempt after which it succeeds as a `failure`. So
+     `scripts/ci_job_log.py` finds each one again in the log of the job, where its number is that of the line in the log
+     of its step, and compares the time of that line with those of the steps. Only what the step wrote after it asked for
+     the last time counts: a silence at first and a refusal in the end is a refusal, and when the lines of that last
+     attempt are not found, nothing starts. Those lines are one text, so one that was refused in it is no silence for the
+     others. Nothing starts either when nobody can say which step wrote it: the log is gone, the line is not where its
+     number says, or two steps ran in that one second. GitHub has a log no more when it answers 410, for one past its
+     time (the job 105359430004 of this repository, of September), and when it answers 404 (the job 149208933733 of
+     `architect-os`, two weeks old). The words of a silence are looked for (`NO_SERVICE`), not those of a refusal: each
+     action refuses in words of its own, while the network and a status 5xx read the same everywhere, in the seven jobs
+     too. A text that ends every failure is no evidence of a silence: the reason beside it is, or nothing starts
+     (*The words of a silence*, below). A text that nobody has seen leaves the job to a person, and so does an annotation
+     without a text. The steps of a composite action are one step for GitHub. That of `.github/actions/rattle-leg`
+     compiles too, so its failure is no loss. The commands in it that ask say themselves that nobody answered (below),
+     and the jobs that use it take and leave its artifact in steps of their own. The step that pulls the image of an
+     action annotates "Docker pull failed with exit code 1", and docker says why in the log alone: nothing but docker
+     writes there, so its lines after the last attempt count beside the annotation. A step that judges the change and fails first makes the failure that of the change, whatever fails after it.
+     The first loss starts again at once; in a run that was started again already it waits. In a run of a fork the names
+     of the steps are those that its author chose, and GitHub asks for no new agreement when a run starts again: there a
+     job is lost only when GitHub says so of its machine.
    - *What the job asked did not answer.* 30 reviews ended without an answer of the model, 22 of them on a limit of the
      Claude account that their log names, and two merges on an `HTTP 502` of GitHub. The job writes one fixed word:
-     `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was silent
-     (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or an error
-     of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
+     `scripts/ci_session_failure.py` reads it from the trace of a session, and a program writes it when GitHub was
+     silent (`scripts/ci_github.py`). A refusal, which a wait does not change, writes none: a status from 400 to 499 or
+     an error of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
-     too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required check has not
-     ended. So does an error of GraphQL
-     that says that GitHub itself failed. A failure of git is a silence when git writes that no service answered it, by
-     the same words as a step, and when the server sent nothing for a minute, the limit that `scripts/ci_git.py` sets.
-     The word counts on `main` alone, since a job of a pull request is what its author wrote. A session that writes in its checkout can change the
-     programs there, so `claude.yml` keeps the text of this one from before the session, in the runner.
+     too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
+     check has not ended. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
+     when git writes that no service answered it, by the same words as a step, and when the server sent nothing for a
+     minute, the limit that `scripts/ci_git.py` sets. The word counts on `main` alone. A job of a pull request is what
+     its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left before it goes on. A
+     session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of this one from
+     before the session, in the runner.
+
+   *The words of a silence.* The review of pull request 661 found that "Failed to resolve action download info" is
+   written for an action that is not there, for a private one and for one that a policy refuses. Each word of
+   `NO_SERVICE` was then looked for in the source of the program that writes it, or measured against a server that
+   refuses, on 24 and 25 December 2026. `scripts/ci_github.py` names the files and the commits. These are the words that
+   a refusal is written with too. `test_ci_evidence_of_a_silence.py` holds each one twice: the refusal, which starts
+   nothing, and the silence, which starts the job again.
+
+   | Text | What else is written so | What counts for a silence |
+   |---|---|---|
+   | "Failed to resolve action download info", of the runner | An action or a version that is not there, a private one, a policy that refuses it: the runner's own comment lists them, and only a 422 has a message of its own | The reason that the runner annotates just before: the text of a status 500, 502, 503, 504 or 429 alone ("Service Unavailable"), a rate limit, or one of .NET for a request that was not answered. "Not Found" and "Forbidden" are not |
+   | "Failed to download archive … after N attempts", "… after N retries" | Any status but 403 and 404 is asked for three times, 401, 410 and 422 too; the store of an artifact is asked five times after any error, and the reason is written nowhere | The reason beside it, as above. "Artifact download failed after 5 retries" alone starts nothing |
+   | "Can't use 'tar -xzf' extract archive file" | A disk that is full, or a page of HTML in place of an archive | What tar says in the same line: an archive that ended before its end |
+   | "Docker pull failed with exit code N" | Every reason of docker: an image or a tag that is not there, one that is not public | What docker says after the last attempt: a status 5xx or 429, a limit, a time that ran out, a connection that failed, or a registry that gave the index of the image and then has not what the index names |
+   | "Could not resolve host", "Unknown host", `ENOTFOUND`, "error connecting to", "Name or service not known (…)" | A name that does not exist, which a change can write | The name is that of a service that the steps ask (`SERVICES`). "Temporary failure in name resolution" and `EAI_AGAIN` count for any name: the server of names says so itself. A proxy has no such name |
+   | A status 5xx | 501 and 505 refuse the method and the version of the request (RFC 9110, 15.6.2 and 15.6.6) | Every other one |
+   | "gnutls_handshake() failed", "GnuTLS recv error" | An alert: the server refuses the handshake (-12) | An error of the pull or push function, and the numbers -9, -54 and -110 |
+   | curl's (56) and (92), "was not closed cleanly", "http2 error" | An alert of TLS that comes with the first answer, as "certificate required"; an end of HTTP/2 that asks for HTTP/1.1 or for another cipher (RFC 9113, section 7) | Anything else, and the alert "internal error", which is the server's own |
+   | "Broken pipe", `EPIPE` | A local program that ended: "write /dev/stdout: broken pipe" | The words by which ssh, curl and Go say it of a connection. Node has one text for both, so `EPIPE` alone counts for nothing |
+   | "Received disconnect from … :11" | A server that ends the session because of who asks: 11 says only that it ended it (RFC 4253, section 11.1) | 7, 10 and 12: no such service, a connection that was lost, too many of them |
+   | "hung up unexpectedly" | A push that is bigger than the server admits | The same words without "pack exceeds maximum allowed size" |
+   | "expected 'packfile'" | The answer has another line there, and git shows it: ", received …" | The answer ended there |
+   | "error creating signing certificate", "… tlog entry", "… timestamp" | A refusal, with its status: " - (400) Bad Request" | The text alone, which is that of a connection that failed, or a status 5xx or 429 |
+
+   The others are written when no whole answer came: a connection that was refused, reset or closed, a time that ran
+   out, an answer that ended early, and the statuses above. A refusal can stand beside one of them, and it decides
+   (below). "error retrieving identity token" is one of them: without the permission the action writes another text.
+
+   One case stays that no text tells apart. The jobs 138688353540 of this repository and 138678334331 of
+   `ai-architect-mcp-spec` failed on 24 November because `ghcr.io` gave the index of an image and answered "not found"
+   for the image that the index names. It had given it the day before, and gives it today. A registry whose owner deleted
+   that image answers the same, for good. The two answers of the registry do not agree, so it counts as a silence: the
+   job starts again, waits each time as long as its run has lasted, and ends by GitHub's own limits. An image or a tag
+   that is not there is refused before that, in other words, and starts nothing.
+
+   *A step that asks a service with a command of its own* says the word too. `scripts/ci_silence.py` starts the command
+   and leaves it its input, its output and its exit code. When the command failed, the program reads what it wrote of its
+   errors, and writes the word if no service answered. `scripts/ci_github.py` alone has the texts and tells a silence from
+   a refusal, for these commands, for the steps that only ask, and for the programs of the merge.
+   - What ended the command decides. A tool that asks more than once writes how each time ended, so the last status
+     decides before the words, and a warning that comes before another attempt is not read.
+   - Some words are a refusal whatever the tool says of the network beside them, and a person has to see them: a
+     certificate that does not hold, a host key that is not known, a file that is not the one of its digest, a rule of
+     the repository that refuses a push, what the server said before it closed the connection, an alert of TLS, and a
+     crate or a package that came and does not build.
+   - Only a command that asks is started so. A build, a test or a judgement can write any text, and its failure is that
+     of the change. So a step that compiles takes its packages, its tools and its crates first, with commands that do
+     nothing else (`cargo fetch`), and a proof the modules of Bazel (`--nobuild`). `cargo install` does both. It is
+     started so for two tools that no change names, `cargo-llvm-cov` and `cargo-fuzz`, and cargo says by itself when one
+     of them does not compile.
+   - A step of a pull request writes the word as well, and nothing reads it there: the job waits for a person, or for the
+     next commit.
+   - The job `tag` has the key that writes tags, so it checks out nothing. `admission` gives it as a value this program
+     and the one that publishes the tags (`scripts/ci_release_tags.py`).
+     A push that GitHub received whole and could not record ("Internal Server Error", "fatal error in commit_refs") is a
+     silence too. The next attempt finds the tags that this one pushed. After a push that failed the job asks which tags
+     are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
+     gets no answer.
+   - `scripts/check_marketplace_pins.py` asks by itself, and judges what it reads. It writes the word when all that is
+     wrong is that nobody answered about the MCP registry, for a stale pin would be stale at the next attempt too
+     (`rattle/registry_version`, ADR-0064).
+   - The tests play each of these steps with a silence and a refusal of each of its calls.
+     `test_ci_no_answer_of_a_step.py` also reads the workflows, the actions and the scripts for the shell, and refuses a
+     command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option
+     before the word that asks. A tool with another name has to be added to it. The same test names the actions that are
+     not GitHub's.
+   - The word counts whichever step of the job wrote it, so a step that went on after a silence would start the job again
+     for what a later one judged. None does: that test refuses a command of this kind before `||`, `&&` or `&`, or as a
+     condition, and `continue-on-error` on any step or job.
+
+   Some steps ask, and a person starts them again:
+   - *Every step of `release.yml`.* It runs on a tag, where the word does not count. The script that verifies the draft
+     (`scripts/verify_staged_release.sh`) writes it for what it downloads, so the log says that nobody answered. A job
+     of the workflow that GitHub lost starts again, as any other. What is there already is kept or replaced: the release of the
+     tag is found, draft or public, an asset of the same name is replaced, and no second release is made.
+     `publish_verified_release` puts the release back to a draft when it stops before its end, also when GitHub made it
+     public and that answer was lost. If it cannot, it says so. Two things ask for a person. The downloads that check a
+     digest or an attestation judge the release, and one text can hold both answers. The registry refuses a version
+     that it has, so a second attempt fails after a publication whose answer was lost, and somebody has to read what
+     the registry serves. A run that is started by hand for a tag takes the files of that tag, which can be older than
+     the program.
+   - *`cargo audit`*, which writes one text when its server is down and when it is refused (measured on 24 December
+     2026 with 0.22.2). `cargo deny` reads the same advisories before it, and says the word.
+   - *The library that the build script of `lbug` downloads*, in the middle of a compilation. `build-cache.yml` keeps it
+     with what the crates were compiled to.
+   - *An action of somebody else*: `github/codeql-action` and `ossf/scorecard-action`. Each scans too, so a failure
+     of its step is not known to be a silence.
+   - *The provenance of the binary*, which the launcher checks with `gh attestation verify`: it has one message for
+     a signature that does not hold and for a service that did not answer.
+   - *An answer that was cut and had not said its length.* The tool takes it for whole, and it is then a file with
+     another digest or a text that cannot be read.
+   - *A compiler that is public with other files* than those that this run built: a public release is never changed.
 
    Nothing is done twice by starting again. The jobs that write do so in the same way at each attempt, and take what is
    there already or stop at it: a merge that was made, a tag, a release. Three did not, and do now. A job that posts the
-   comments of a review looks for the last ones that it posted under the same title, and posts those that are missing. The
-   job that closes the issues of a merge says on each of them first which pull request resolves it, and closes it then.
-   That comment is what the next attempt knows it by: it closes one that is said and still open, and says nothing twice.
-   One that is closed gets no comment: somebody closed it, or this job did for another pull request. One that was closed
-   or opened again since that merge stays as it is, whoever did it. The rule is proved for any number of attempts that
-   are cut (`rattle/after_merge`, section `closing`). The job is alone in
-   a group for its pull request, so two runs that come to one merge do not both close and write. The one that publishes
-   the compiler removes the draft that a cut attempt left: `gh release create` makes a draft, uploads to it, then
-   publishes it. One job is apart: the session of
+   comments of a review looks for the last ones that it posted under the same title, and posts those that are missing.
+   The job that closes the issues of a merge says on each of them first which pull request resolves it, and closes it
+   then. That comment is what the next attempt knows it by: it closes one that is said and still open, and says nothing
+   twice. One that is closed gets no comment: somebody closed it, or this job did for another pull request. One that was
+   closed or opened again since that merge stays as it is, whoever did it. The rule is proved for any number of attempts
+   that are cut (`rattle/after_merge`, section `closing`). The job is alone in a group for its pull request, so two runs
+   that come to one merge do not both close and write. The one that publishes the compiler
+   (`scripts/publish_rattle_toolchain.sh`) removes the draft that a cut attempt left, and is done when the release is
+   public with its files. It makes the draft, uploads each file and publishes with one call of the API for each.
+   `gh release create` makes the same calls, and deletes the release when the answer to the last one is lost, although it
+   is public then (gh 2.89, `pkg/cmd/release/create/create.go`). One job is apart: the session of
    `claude.yml` may write in the repository as it sees fit, a branch, a pull request, a comment. It starts again only
-   when that session did not begin, which the steps of the job say. That it used no tool is not enough: its action writes
-   to the issue before the session does, makes a branch of its own at each attempt, and does not show the session what
-   was written after the request. Once it began, a person looks at what is there. A test derives this list from the
-   workflows (`ACTS`): each session with a permission to write.
+   when that session did not begin, which the steps of the job say. That it used no tool is not enough: its action
+   writes to the issue before the session does, makes a branch of its own at each attempt, and does not show the
+   session what was written after the request. Once it began, a person looks at what is there. A test derives this list
+   from the workflows (`ACTS`): each session with a permission to write.
 
    A run that waits starts again once it has waited as long as it lasts already. The wait doubles, so a limit of any
    length is met without a number for it.
@@ -290,6 +470,20 @@ pins to that of `Cargo.lock`.
    newer run stands for it (section `newer`): `pipeline.yml` lets the last run of a pull request cancel the one before,
    others that of a ref, and an older one that is started again would be the last. A branch can have a pull request
    into each base, and none cancels the run of another: the number that GitHub writes in each Pipeline tells them apart.
+
+   GitHub does not always write it: a Pipeline that did not start, or whose file calls no proof, names no pull request,
+   and CodeQL never does. Any other names it from the queue on, and a run without a number does not get one later. The
+   group of concurrency holds the number, and no fact that GitHub gives says which it was. So such a newer run is never
+   taken for one that stands for the older. While it goes on it could be of the same group, where the older one, started
+   again, would stop it: the older one waits for its end (`held`). Once it has ended, nothing is left to stop, and the
+   older one starts, the oldest first when several wait. If both are of one group the newer one, started after it, stops
+   it in its turn. The sweep names the run that waits and those it waits for. It never drops it: it leaves its number to
+   the next sweep, and so does each after it, until the run starts or nobody waits for it. When the other run fails, its
+   end wakes the sweep. When it succeeds, or its first attempt is cancelled, nothing does, and the older one waits for
+   the next sweep that anything starts. The schedule asks for one each hour, and GitHub gives fewer: on 24 December 2026
+   at 14:52 and 20:41, and at 01:22 the next day. So that wait can last for hours. It is accepted: a wake for
+   each run that succeeds would be a job for each of them. The merge of a pull request waits for such a run by the same
+   rule (ADR-0065, point 17).
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).
@@ -389,3 +583,12 @@ and the report read the five parts as one run with 94 % of the lines covered.
 | Release, binaries promoted | 25 min | 5 to 6 min | Linux on ARM is built: 2.3 min for v0.14.0; bill of materials 1.5, bundle and publication 1.5 |
 | Release, nothing to promote | 25 min | 8 to 9 min | the same, with Windows built: 5.8 min |
 | Fuzz, each night | 36 to 49 min | 17 to 29 min | the same nights without 20 min of C++ |
+
+Runs of 25 December 2026, which have ended, give three of these answers:
+
+- the Pipeline of a pull request whose proof had to be made took 13 min 18 s, 12 min 44 s of them the job of the proof
+  beside the tests (run 51694656600);
+- the release 0.17.0, with the binaries for Linux x86-64, macOS and Windows taken from the tests of `main`, took
+  5 min 27 s (run 51706951505), where 0.16.0 took 25 min 6 s;
+- two jobs on `main` got no macOS machine. Their run ended at 02:03:32, was started again at 02:03:50 by nobody but
+  `job-retry.yml`, and succeeded at 02:08:20 (run 51703929510, attempts 1 and 2).
