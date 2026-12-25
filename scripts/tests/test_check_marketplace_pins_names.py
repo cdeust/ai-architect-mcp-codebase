@@ -267,16 +267,26 @@ class TestASilence(Names):
 class TestWhatIsNoCommitAndNoName(Names):
     def test_a_source_of_another_form_asks_nothing(self):
         """Claude Code takes the 40 small letters and digits of a commit only."""
-        for source in (
-            *({"sha": sha} for sha in ("", "main", NEW[1:], NEW + "2", "A" * 40, 7)),
-            *({"ref": ref} for ref in ("", 7, ["trunk"])),
-            {"sha": NEW, "ref": ""},
-        ):
+        shas = ("", "main", NEW[1:], NEW + "2", "A" * 40, 7)
+        every = (
+            *(({"repo": repo}, "names no repository of GitHub") for repo in ("o", 7)),
+            *(({"sha": sha}, "has a sha that is not the 40") for sha in shas),
+            *(({"ref": ref}, "has a ref that is no name") for ref in ("", 7, ["a"])),
+            ({"sha": NEW, "ref": ""}, "has a ref that is no name"),
+        )
+        for source, why in every:
             with self.subTest(source):
                 at = Repository()
-                failures = said(at, **source)
-                self.assertEqual(labels(failures), ["UNRECOGNIZED_SOURCE"])
+                [failure] = said(at, **source)
+                self.assertEqual(labels([failure]), ["UNRECOGNIZED_SOURCE"])
+                self.assertIn(f"}} {why}", failure)
                 self.assertEqual(at.asked, [])
+
+    def test_a_version_that_is_none_has_no_tag(self):
+        """The release `nightly` is no version either, and is not that of the pin."""
+        at = Repository(tags={"nightly": NEW}, releases=("v1.2.0", "nightly"))
+        self.assertEqual(labels(said(at, "latest", sha=NEW)), ["UNPARSEABLE"])
+        self.assertEqual(at.asked, ["releases", "repository", f"compare trunk {NEW}"])
 
 
 class TestTheTable(unittest.TestCase):

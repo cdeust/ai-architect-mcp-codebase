@@ -359,15 +359,15 @@ pins to that of `Cargo.lock`.
      an error of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
      too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
-     check has not ended. An error of GraphQL that says that GitHub itself failed is a silence too. It is a limit when
-     the words, `retry-after` or `x-ratelimit-remaining: 0` say so. Nothing waits for its end on a machine, for it can be
-     an hour away: the job starts again later, as after any silence. A failure of git is a silence when git writes that
-     no service answered it, by the same words as a step, and when the server sent nothing for a minute, the limit that
-     `scripts/ci_git.py` sets. The word is written as well for a merge for which `main`, the Pipeline and the pull request
-     stayed the same in none of the judgements of a run (ADR-0065, point 18). It counts on `main` alone. A job of a pull
-     request is what its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left before
-     it goes on. A session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of
-     this one from before the session, in the runner.
+     check has not ended. An error of GraphQL that says that GitHub itself failed is a silence too. An answer is that of
+     a limit when its words, `retry-after` or `x-ratelimit-remaining: 0` say so. Nothing waits for the end of a limit on
+     a machine, for it can be an hour away: the job starts again later, as after any silence. A failure of git is a
+     silence when git writes that no service answered it, by the same words as a step, and when the server sent nothing
+     for a minute, the limit that `scripts/ci_git.py` sets. The word is written as well for a merge for which `main`,
+     the Pipeline and the pull request stayed the same in none of the judgements of a run (ADR-0065, point 18). It
+     counts on `main` alone. A job of a pull request is what its author wrote. A tag starts `release.yml`, which
+     publishes, and somebody reads what it left before it goes on. A session that writes in its checkout can change the
+     programs there, so `claude.yml` keeps the text of this one from before the session, in the runner.
 
    *The words of a silence.* The review of pull request 661 found that "Failed to resolve action download info" is
    written for an action that is not there, for a private one and for one that a policy refuses. Each word of
