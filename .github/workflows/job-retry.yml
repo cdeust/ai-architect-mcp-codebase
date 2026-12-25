@@ -3,7 +3,7 @@ name: Job retry
 # A job that GitHub had no machine for, that it lost, or that the model did not answer is run again
 # (scripts/ci_job_retry.py, ADR-0061).
 # GitHub serves both events from the default branch only, with this file and the script as they are there; nothing of
-# the run that woke this one is read from its event but how it ended.
+# the run that woke this one is read from its event but how it ended, its number and its attempt.
 on:
   # Every other workflow that has runs of its own: the end of any of them may need this. A test
   # (scripts/tests/test_ci_job_retry.py) compares this list with the workflows.
@@ -43,11 +43,14 @@ jobs:
     if: >-
       github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'failure' ||
       (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt > 1)
-    # One sweep at a time: the next one reads what this one did. One that waits gives its place to a newer one, which
-    # reads everything since the last that succeeded. The group is the job's: a run of this file that skips its job
-    # takes no place, so it cannot push out a sweep that waits.
+    # One sweep at a time: the next one reads what this one did. Each that waits has its turn: the run whose end started
+    # it can be missing for some seconds from the lists that any other sweep reads. Without `queue: max` GitHub cancels
+    # the one that waits when a newer one comes. The group is the job's: a run of this file that skips its job takes no
+    # place.
+    # source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency
     concurrency:
       group: job-retry
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -68,4 +71,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # The run whose end started this one. The schedule has none.
+          ENDED_RUN: ${{ github.event.workflow_run.id }}
+          ENDED_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: python3 -I scripts/ci_start.py scripts/ci_job_retry.py

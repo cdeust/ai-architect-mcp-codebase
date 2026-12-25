@@ -17,6 +17,7 @@ Refused: git_history/proofs/Properties.antt
 Refused: god_node/proofs/Properties.antt
 Refused: graph_boundary/proofs/Properties.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: job_retry/proofs/Turns.antt
 Refused: job_retry/proofs/Waiting.antt
 Refused: language_server/proofs/Properties.antt
 Refused: main_evidence/proofs/Properties.antt
@@ -298,6 +299,11 @@ Refused: verify_verdict/proofs/Properties.antt
 +        (cond it.some_unanswered Silence NoCause))
  
  abbrev pub turn : Moment → Turn
+@@ -56,3 +55,3 @@
+   is_due : Bool
+-  is_due = cond (cond it.ended_since true it.woke_this) true (cond it.waits it.wait_ended_since false)
++  is_due = cond it.ended_since true (cond it.waits it.wait_ended_since false)
+   alone : Turn
 @@ -71,3 +70,3 @@
    its_own : Place
 -  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
@@ -305,18 +311,23 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -222,5 +222,2 @@
+@@ -223,5 +223,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -231,3 +228,3 @@
+@@ -232,3 +229,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
  }
-@@ -326,3 +323,3 @@
+@@ -261,3 +258,3 @@
+ {
+-    let due = it.ended_since || it.woke_this || it.waits && it.wait_ended_since;
++    let due = it.ended_since || it.waits && it.wait_ended_since;
+     if !due || !it.has_cause || !it.awaited {
+@@ -329,3 +326,3 @@
      }
 -    if it.has_ended { Place::Apart } else { Place::MayStandIn }
 +    if it.has_ended { Place::Apart } else { Place::Apart }

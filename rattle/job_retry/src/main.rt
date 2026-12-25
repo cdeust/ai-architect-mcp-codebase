@@ -238,6 +238,8 @@ pub fn cause(it: Stopped) -> Cause
 pub struct Moment {
     /// It ended since the last sweep.
     ended_since: bool,
+    /// Its end started this sweep. The last one can have read a list of GitHub that did not have it yet.
+    woke_this: bool,
     /// Its wait would have ended since the last sweep.
     wait_ended_since: bool,
     /// Its cause to start again is not `NoCause`.
@@ -257,7 +259,7 @@ pub struct Moment {
 pub fn turn(it: Moment) -> Turn
     ensures { result ≡ specs.turn it }
 {
-    let due = it.ended_since || it.waits && it.wait_ended_since;
+    let due = it.ended_since || it.woke_this || it.waits && it.wait_ended_since;
     if !due || !it.has_cause || !it.awaited {
         return Turn::Leave;
     }

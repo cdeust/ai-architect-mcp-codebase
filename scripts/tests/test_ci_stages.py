@@ -100,7 +100,7 @@ REGRESSION = [
             "test_decision_surface.py",
             "test_rattle_toolchain.py",
             "test_release_publication.py",
-            "test_ci_job_retry.py",
+            "test_ci_job_retry*.py",
             "test_ci_job_log.py",
             "test_ci_job_cancelled.py",
             "test_ci_newer_run.py",

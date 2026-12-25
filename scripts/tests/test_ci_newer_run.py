@@ -223,7 +223,7 @@ class WhatASweepRemembers(unittest.TestCase):
             asked.append(arguments)
             if "/runs?" in arguments[0]:
                 number, event = (51, "schedule") if "schedule" in arguments[0] else (50, "workflow_run")
-                ours = {"event": event, "head_branch": "main", "head_repository": REPO}
+                ours = {"event": event, "conclusion": "success", "head_branch": "main", "head_repository": REPO}
                 return json.dumps({"id": number, "created_at": "2026-12-20T01:00:09Z", **ours})
             if arguments[0].startswith("repos/o/r/actions/runs/"):
                 return '{"id": 510}'
@@ -232,7 +232,7 @@ class WhatASweepRemembers(unittest.TestCase):
 
         self.assertEqual(ENDED.last_sweep(answers, REPO), datetime.fromisoformat("2026-12-19T23:00:00+00:00"))
         runs = "repos/o/r/actions/workflows/job-retry.yml/runs?branch=main&event={}&status=success&per_page=1"
-        fields = "{id, created_at, event, head_branch, head_repository: .head_repository.full_name}"
+        fields = "{id, created_at, event, conclusion, head_branch, head_repository: .head_repository.full_name}"
         self.assertEqual(
             asked,
             [

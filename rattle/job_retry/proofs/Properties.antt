@@ -335,17 +335,19 @@ no_lost_job_is_forgotten it one stands is among =
 
 quiet_is_left : (it : Moment)
     → it.ended_since ≡ false
+    → it.woke_this ≡ false
     → it.wait_ended_since ≡ false
     → turn it ≡ Leave
-quiet_is_left it ended waited = grind_qf
+quiet_is_left it ended woke waited = grind_qf
 
 -- And one that a sweep before dealt with to the end is left alone: nothing starts twice.
 pub nothing_starts_twice : (ends : Ends) (it : Ended)
+    → it.woke_this ≡ false
     → it.ended < it.last
     → it.ended + it.ended ≤ it.last
     → does ends it ≡ Leave
-nothing_starts_twice ends it ended waited =
-    quiet_is_left (moment_of ends it) grind_qf grind_qf
+nothing_starts_twice ends it others ended waited =
+    quiet_is_left (moment_of ends it) grind_qf others grind_qf
 
 -- ---- The wait
 

@@ -231,7 +231,7 @@ pub struct TurnTable;
 impl Decision for TurnTable {
     ghost name = { specs.turn_section.name };
     ghost title = { specs.turn_section.title };
-    ghost columns = { 8 };
+    ghost columns = { 9 };
     ghost answer = { specs.turn_answer };
 
     #[total]
@@ -241,25 +241,26 @@ impl Decision for TurnTable {
 
     #[total]
     fn title() -> &'static str {
-        "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer"
+        "ended_since\twoke_this\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        8
+        9
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         turn_name(turn(Moment {
             ended_since: cells[0],
-            wait_ended_since: cells[1],
-            has_cause: cells[2],
-            waits: cells[3],
-            awaited: cells[4],
-            wait_over: cells[5],
-            closed: cells[6],
-            held: cells[7],
+            woke_this: cells[1],
+            wait_ended_since: cells[2],
+            has_cause: cells[3],
+            waits: cells[4],
+            awaited: cells[5],
+            wait_over: cells[6],
+            closed: cells[7],
+            held: cells[8],
         }))
     }
 }

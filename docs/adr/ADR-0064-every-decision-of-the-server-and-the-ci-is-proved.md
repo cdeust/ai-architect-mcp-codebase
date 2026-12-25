@@ -114,7 +114,7 @@ by the script that the table names, and a test fails when one is asked by none.
 | `cause` | of_main, ran_again, ended_cancelled, some_halted, some_queued, some_lost, some_unanswered | `machine`, `loss`, `outage`, `silence`, `none` | `ci_job_retry.py` | how GitHub says that the run ended, and what each job of its last attempt came to |
 | `newer` | began_later, same_repository, same_event, is_told, of_another, has_ended | `stands_in`, `may_stand_in`, `apart` | `ci_run_awaited.py` | the runs of the workflow on the branch, whether each has ended, and the number of the pull request, which GitHub writes in some of them |
 | `run` | has_subject, of_this_repository, replaced, subject_open, may_be_replaced | `awaited`, `held`, `unwanted` | `ci_run_awaited.py` | the pull request or the issue that the run is for, and the newer runs of its branch |
-| `turn` | ended_since, wait_ended_since, has_cause, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
+| `turn` | ended_since, woke_this, wait_ended_since, has_cause, waits, awaited, wait_over, closed, held | `start`, `wait`, `hold`, `person`, `leave` | `ci_job_retry.py` | the age of the run, 30 days and 50 attempts, GitHub's own |
 | `request` | several, some_other | `all_failed`, `one_job` | `ci_job_retry.py` | the jobs that failed by themselves |
 | `reply` | blames_request, asks_to_wait | `said`, `silent` | `ci_github.py` | the status and the message of an answer of GitHub |
 
@@ -196,7 +196,8 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   does not say for which pull request it is stands for none either. While it goes on the older one waits, so a run that
   starts stops no later one that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
   (`what_ended_unknown_replaces_nothing`). The next sweep looks back no later than the end of every run that waits,
-  however many there are (`no_held_run_is_passed`), so none is lost (`a_held_run_is_dealt_with_again`). A failure whose
+  however many there are (`no_held_run_is_passed`), so none is lost (`a_held_run_is_dealt_with_again`). The run whose end
+  woke the sweep is never left, whatever the sweeps before it did (`what_woke_it_is_dealt_with`). A failure whose
   first step judged the change is always that of the change, whatever is
   written on the job, and so is one of a step that asked, unless it is written that no service answered. The program that
   writes the word for a command of a step (`scripts/ci_silence.py`) asks the table what a status is. A session that may

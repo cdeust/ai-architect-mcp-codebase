@@ -54,7 +54,7 @@ abbrev pub turn : Moment → Turn
 turn it =
     cond is_due (cond it.has_cause (cond it.awaited (cond it.closed Person now) Leave) Leave) Leave where
   is_due : Bool
-  is_due = cond it.ended_since true (cond it.waits it.wait_ended_since false)
+  is_due = cond (cond it.ended_since true it.woke_this) true (cond it.waits it.wait_ended_since false)
   alone : Turn
   alone = cond it.held Hold Start
   now : Turn
@@ -139,6 +139,8 @@ pub record Ended : Type 0 where
   -- when it begins.
   pub last : ℕ
   pub now : ℕ
+  -- Its end started this sweep.
+  pub woke_this : Bool
 
 -- GitHub's own ends: how old a run may be, and how many times it runs again.
 pub record Ends : Type 0 where
@@ -199,6 +201,7 @@ moment_of ends it = record {
   waits = is_waiting (why it);
   awaited = is_awaited it.run;
   ended_since = leb it.last it.ended;
+  woke_this = it.woke_this;
   wait_ended_since = cond (ltb it.last (wait_end it)) (leb (wait_end it) it.now) false;
   wait_over = leb (wait_end it) it.now;
   closed = cond (leb ends.age (again_at it)) true (ltb ends.reruns it.attempts);
@@ -423,19 +426,20 @@ run_section = record {
 
 abbrev pub turn_cells : Moment → List Bool
 turn_cells it =
-    [ it.ended_since, it.wait_ended_since, it.has_cause, it.waits, it.awaited, it.wait_over,
-      it.closed, it.held ]
+    [ it.ended_since, it.woke_this, it.wait_ended_since, it.has_cause, it.waits, it.awaited,
+      it.wait_over, it.closed, it.held ]
 
 abbrev pub turn_of : (cells : List Bool) → Moment
 turn_of cells = record {
   ended_since = get_or cells 0 false;
-  wait_ended_since = get_or cells 1 false;
-  has_cause = get_or cells 2 false;
-  waits = get_or cells 3 false;
-  awaited = get_or cells 4 false;
-  wait_over = get_or cells 5 false;
-  closed = get_or cells 6 false;
-  held = get_or cells 7 false;
+  woke_this = get_or cells 1 false;
+  wait_ended_since = get_or cells 2 false;
+  has_cause = get_or cells 3 false;
+  waits = get_or cells 4 false;
+  awaited = get_or cells 5 false;
+  wait_over = get_or cells 6 false;
+  closed = get_or cells 7 false;
+  held = get_or cells 8 false;
 }
 
 abbrev pub turn_answer : (cells : List Bool) → List ℕ
@@ -444,8 +448,8 @@ turn_answer cells = turn_name (turn (turn_of cells))
 abbrev pub turn_section : Section
 turn_section = record {
   name = ascii "turn\t";
-  title = ascii "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer";
-  columns = 8;
+  title = ascii "ended_since\twoke_this\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\theld\tanswer";
+  columns = 9;
   answer = turn_answer;
 }
 

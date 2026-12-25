@@ -70,7 +70,17 @@ from typing import NamedTuple
 
 import ci_review_runs as reviews
 from ci_decisions import decide
-from ci_ended_runs import LOOKS_BACK, PER_PAGE, failed_runs, last_sweep, moment, notes_of, written
+from ci_ended_runs import (
+    LOOKS_BACK,
+    PER_PAGE,
+    as_it_ended,
+    ended_badly,
+    failed_runs,
+    last_sweep,
+    moment,
+    notes_of,
+    written,
+)
 from ci_github import no_service
 from ci_job_log import NOT_PULLED, last_words
 from ci_review_runs import Gh, Record, rows
@@ -333,7 +343,16 @@ def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
     return f"attempt {run['run_attempt'] + 1} started" + (f", {left} more after it" if left else "")
 
 
-def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> tuple[str, str | None]:
+class Sweep(NamedTuple):
+    """When this sweep began, from when it looks at what ended, and the number of the run whose end started it: None
+    for one of the schedule."""
+
+    now: datetime
+    last: datetime
+    woken_by: int | None
+
+
+def retry(gh: Gh, repo: str, run: Record, of: Sweep) -> tuple[str, str | None]:
     """Start one failed run again, or say when it starts, or for which run it waits, or that a person has to: the word
     of the table, and what is said of it. Nothing is, when nothing is to do."""
     created, ended = moment(run.get("created_at")), moment(run.get("updated_at"))
@@ -342,7 +361,7 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> tupl
 
     def closed() -> bool:
         """True when GitHub will not run this run again at the moment it would start."""
-        at = wait_end if again().cause in WAITS else now
+        at = wait_end if again().cause in WAITS else of.now
         return at >= created + REOPENED or run["run_attempt"] > RERUNS
 
     turn = decide(
@@ -351,12 +370,13 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> tupl
         # GitHub gives its times to the second: a run that ended in the second the last sweep began may have been too
         # late for it. One it started again is no failure now, so nothing is started twice. The end of a wait is
         # computed, and that sweep saw the one of its own second.
-        ended_since=last <= ended,
-        wait_ended_since=last < wait_end <= now,
+        ended_since=of.last <= ended,
+        woke_this=run["id"] == of.woken_by,
+        wait_ended_since=of.last < wait_end <= of.now,
         has_cause=lambda: again().cause != "none",
         waits=lambda: again().cause in WAITS,
         awaited=lambda: interest().word != "unwanted",
-        wait_over=wait_end <= now,
+        wait_over=wait_end <= of.now,
         closed=closed,
         held=lambda: interest().word == "held",
     )
@@ -376,17 +396,23 @@ def waits_for(others: list[int]) -> str:
     return f"waits for the end of {named}, which may be of the same pull request"
 
 
-def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
+def sweep(gh: Gh, repo: str, now: datetime, ended: tuple[int, int] | None = None) -> Iterator[tuple[bool, str]]:
     """What was done for each run, and whether it could be: a run GitHub refuses to answer for, or answers in a form
-    this program cannot read, stops no other one. It is named, and the sweep fails, so the next one reads it again. A
-    run that waits for another one is no failure, and the next sweep looks back to its end."""
-    since = now - REOPENED
-    last, held = last_sweep(gh, repo) or since, []
-    for run in failed_runs(gh, repo, since, now):
+    this program cannot read, stops no other one. It is named, and the sweep fails, so the next one looks again at all
+    that ended since the last that succeeded. A run that waits for another one is no failure, and the next sweep looks
+    back to its end. `ended` is the number and the attempt of the run whose end started this sweep."""
+    since, number = now - REOPENED, ended[0] if ended else None
+    of, held = Sweep(now, last_sweep(gh, repo) or since, number), []
+    runs = {run["id"]: run for run in failed_runs(gh, repo, since, now)}
+    for identity in sorted({*runs, *([number] if ended else [])}):
         try:
-            turn, done = retry(gh, repo, run, last, now)
+            run = as_it_ended(gh, repo, *ended) if identity == number else runs[identity]
+            turn, done = retry(gh, repo, run, of) if ended_badly(run) else ("leave", None)
         except Exception as error:  # any: one kind left out would stop every later sweep at the same run
-            yield False, f"::error title=Job retry::run {run['id']}: {type(error).__name__}"
+            # The words of a RunsError are this program's own. Those of another can be GitHub's, and a line of the log
+            # can be a command.
+            why = error if isinstance(error, reviews.RunsError) else type(error).__name__
+            yield False, f"::error title=Job retry::run {identity}: {why}"
         else:
             if turn == "hold":
                 held.append(moment(run["updated_at"]))
@@ -398,8 +424,10 @@ def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
 
 def main() -> int:
     """0 when every run was dealt with. After a 1, the next sweep looks again at everything since the last 0."""
-    dealt = True
-    for done, line in sweep(gh_api, os.environ["GH_REPO"], datetime.now(timezone.utc)):
+    dealt, env = True, os.environ
+    repo, number = env["GH_REPO"], env["ENDED_RUN"]
+    ended = (int(number), int(env["ENDED_ATTEMPT"])) if number else None
+    for done, line in sweep(gh_api, repo, datetime.now(timezone.utc), ended):
         print(line, flush=True)
         dealt = dealt and done
     return 0 if dealt else 1

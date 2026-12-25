@@ -159,18 +159,23 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -222,5 +222,2 @@
+@@ -223,5 +223,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -231,3 +228,3 @@
+@@ -232,3 +229,3 @@
      }
 -    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 +    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
  }
-@@ -326,3 +323,3 @@
+@@ -261,3 +258,3 @@
+ {
+-    let due = it.ended_since || it.woke_this || it.waits && it.wait_ended_since;
++    let due = it.ended_since || it.waits && it.wait_ended_since;
+     if !due || !it.has_cause || !it.awaited {
+@@ -329,3 +326,3 @@
      }
 -    if it.has_ended { Place::Apart } else { Place::MayStandIn }
 +    if it.has_ended { Place::Apart } else { Place::Apart }

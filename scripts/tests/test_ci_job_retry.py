@@ -198,6 +198,8 @@ class GitHub:
         self.refused, self.before, self.asked, self.started, self.said = refused, list(before), [], [], []
         # The runs of this workflow that others made: a pull request can change its file, from a branch it calls `main`.
         self.forged = []
+        # The runs that the lists do not have yet: GitHub gives each by its number before.
+        self.unlisted = set()
 
     def __call__(self, arguments):
         path = arguments[0].removeprefix(f"repos/{REPO}/")
@@ -225,8 +227,14 @@ class GitHub:
         if path.startswith("actions/runs?"):
             asked = r"actions/runs\?status=(failure|cancelled)&created=([^.&]+)\.\.([^&]+)&per_page=(1|100)"
             ended, since, until, page = re.fullmatch(asked, path).groups()
-            found = [run for run in self.runs if run["conclusion"] == ended and since <= run["created_at"] <= until]
+            listed = [run for run in self.runs if run["id"] not in self.unlisted]
+            found = [run for run in listed if run["conclusion"] == ended and since <= run["created_at"] <= until]
             return [len(found)] if page == "1" else found
+        if alone := re.fullmatch(r"actions/runs/(\d+)", path):
+            found = [run for run in self.runs if run["id"] == int(alone[1])]
+            if not found:
+                raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: Not Found (HTTP 404)")
+            return [{"status": "completed" if found[0]["conclusion"] else "in_progress", **found[0]}]
         if path.startswith("pulls?"):
             owner, branch = re.fullmatch(r"pulls\?state=open&head=([\w-]+):([^&]+)&per_page=100", path).groups()
             asked = {"state": "open", "owner": owner, "branch": unquote(branch)}
@@ -250,7 +258,7 @@ class GitHub:
     def sweeps(self, asked):
         """The runs of this workflow that succeeded, the last one first, as GitHub picks them by branch and by event."""
         assert asked.pop("status") == "success" and asked.keys() <= {"branch", "event", "per_page"}, asked
-        ours = {"event": "schedule", "head_branch": "main", "head_repository": REPO}
+        ours = {"event": "schedule", "head_branch": "main", "head_repository": REPO, "conclusion": "success"}
         held = [*self.forged, *([{"id": SWEEP, "created_at": self.last, **ours}] if self.last else [])]
         wanted = {"head_branch": asked["branch"], **({"event": asked["event"]} if "event" in asked else {})}
         found = [run for run in held if wanted.items() <= run.items()]
@@ -481,7 +489,7 @@ class AJobNoMachineRan(unittest.TestCase):
         self.assertEqual(
             swept(github),
             [
-                (False, "::error title=Job retry::run 41: RunsError"),
+                (False, "::error title=Job retry::run 41: a run without its commit"),
                 (True, "run 42: GitHub gave a job no machine: attempt 2 started"),
             ],
         )
@@ -1054,13 +1062,17 @@ class ASweep(unittest.TestCase):
         self.assertEqual([len(swept(github)) for _ in range(2)], [1, 0])
 
     def test_a_run_of_this_workflow_that_a_pull_request_made_is_no_sweep(self):
-        # Its author chose when it began and what it wrote. The last two would be served by a filter that GitHub drops.
+        # Its author chose when it began and what it wrote. A filter that GitHub drops would serve each one after the
+        # first two, and with them a sweep of this repository that did not succeed: the next one reads what it left.
         begun = {"id": SWEEP + 1, "created_at": "2026-12-20T01:30:00Z", "head_branch": "main", "head_repository": REPO}
+        begun |= {"conclusion": "success"}
         for made in (
             {"event": "pull_request", "head_repository": "someone/fork"},
             {"event": "pull_request"},
             {"event": "schedule", "head_repository": "someone/fork"},
             {"event": "workflow_run", "head_repository": None},
+            {"event": "schedule", "conclusion": "failure"},
+            {"event": "workflow_run", "conclusion": None},
         ):
             with self.subTest(made=made):
                 github = GitHub([run_of()], [job_of()])
@@ -1073,6 +1085,7 @@ class ASweep(unittest.TestCase):
             with self.subTest(event=event):
                 github = GitHub([run_of()], [job_of()], last="2026-12-19T00:00:00Z")
                 newer = {"id": SWEEP + 1, "created_at": "2026-12-20T01:30:00Z", "event": event}
+                newer |= {"conclusion": "success"}
                 github.forged = [{**newer, "head_branch": "main", "head_repository": REPO}]
                 self.assertEqual(swept(github, "01:47:00"), [])
                 self.assertEqual(github.started, [])
@@ -1168,14 +1181,17 @@ class ASweep(unittest.TestCase):
                 AWAITED.interest_in(self.fail, REPO, of_a_pull(head_sha=head))
 
     def test_a_shape_github_does_not_document_is_an_error_of_that_run(self):
+        """The words of a RunsError are the program's own, and the log has them. Those of any other can be GitHub's, and
+        a line of a log can be a command: its kind is all that is said."""
+        commitless = "a run without its commit"
         whole = of_a_pull(id=42)
         named = job_of(id=420, run=42)
         nameless = {name: value for name, value in named.items() if name != "name"}
         for what, broken, job, kind in (
-            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}, named, "RunsError"),
-            ("a head cut short", {**whole, "head_sha": SHA[:39]}, named, "RunsError"),
-            ("no head", {**whole, "head_sha": None}, named, "RunsError"),
-            ("no date", {**whole, "updated_at": None}, named, "RunsError"),
+            ("a head that is no commit", {**whole, "head_sha": "main/../../x"}, named, commitless),
+            ("a head cut short", {**whole, "head_sha": SHA[:39]}, named, commitless),
+            ("no head", {**whole, "head_sha": None}, named, commitless),
+            ("no date", {**whole, "updated_at": None}, named, "not a date"),
             ("a date in words", {**whole, "updated_at": "yesterday"}, named, "ValueError"),
             ("a job without a name", whole, nameless, "KeyError"),
         ):
@@ -1285,9 +1301,10 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(set(self.events), {"workflow_run", "schedule"})
         self.assertEqual(self.workflow["permissions"], {})
         job = self.workflow["jobs"]["retry"]
-        # Of the job, not of the file: a run that skips the job would push out a sweep that waits.
+        # Of the job, not of the file: a run that skips the job takes no place. Each sweep that waits has its turn:
+        # cancelled by a newer one, it would leave the run whose end started it to the lists.
         self.assertNotIn("concurrency", self.workflow)
-        self.assertEqual(job["concurrency"], {"group": "job-retry"})
+        self.assertEqual(job["concurrency"], {"group": "job-retry", "queue": "max"})
         self.assertEqual(
             job["permissions"],
             {"contents": "read", "actions": "write", "checks": "read", "pull-requests": "read"},

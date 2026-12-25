@@ -4,7 +4,13 @@ What a sweep reads stays small whatever the history: a run is looked into when i
 once, between the last sweep that succeeded and this one. One that waits for the end of another run is looked into by
 every sweep until then: the sweep that leaves it writes on its own job how far back the next one looks (LOOKS_BACK).
 
+The run whose end started the sweep is read by its number. A list of GitHub can lack it for some seconds more: the run
+51703929510 of this repository ended at 02:08:20 on 25 December 2026, its own endpoint gave it as ended at 02:08:21, and
+the list had it at 02:08:25, not yet at 02:08:23. A sweep that read such a list succeeded without that run, and each
+later one would pass it over, so no sweep before stands for that run.
+
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
+https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run
 https://docs.github.com/en/rest/checks/runs#list-check-run-annotations
 """
 
@@ -28,6 +34,11 @@ OWN_EVENTS = ("schedule", "workflow_run")
 SEARCH = 1000
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
+# What a sweep reads of a run, in a list and by its number.
+FIELDS = (
+    "id, path, event, conclusion, run_attempt, created_at, updated_at, display_title, head_branch, head_sha"
+    ", head_repository: .head_repository.full_name, referenced_workflows"
+)
 
 
 def moment(text: Any) -> datetime:
@@ -48,9 +59,7 @@ def runs_of(gh: Gh, asked: str, since: datetime, until: datetime) -> list[Record
         middle = since + (until - since) // 2
         # The two halves share a second.
         return [*runs_of(gh, asked, since, middle), *runs_of(gh, asked, middle, until)]
-    fields = "id, path, event, conclusion, run_attempt, created_at, updated_at, display_title, head_branch, head_sha"
-    fields += ", head_repository: .head_repository.full_name, referenced_workflows"
-    found = rows(gh([f"{query}&per_page={PER_PAGE}", "--paginate", "--jq", f".workflow_runs[] | {{{fields}}}"]))
+    found = rows(gh([f"{query}&per_page={PER_PAGE}", "--paginate", "--jq", f".workflow_runs[] | {{{FIELDS}}}"]))
     if any(type(run.get("id")) is not int or type(run.get("run_attempt")) is not int for run in found):
         raise reviews.RunsError("a run without its number")
     return found
@@ -72,13 +81,30 @@ def failed_runs(gh: Gh, repo: str, since: datetime, until: datetime) -> list[Rec
     return sorted((run for run in found.values() if ended_badly(run)), key=lambda run: run["id"])
 
 
+def as_it_ended(gh: Gh, repo: str, number: int, attempt: int) -> Record:
+    """The run whose end started this program, by its number.
+
+    GitHub can still give it as it was before: under way, or at an attempt before that one. Such an answer is older than
+    the event, so it is none, and the sweep does not succeed."""
+    [run] = rows(gh([f"repos/{repo}/actions/runs/{number}", "--jq", f"{{status, {FIELDS}}}"]))
+    if (run["run_attempt"], run["status"] == "completed") < (attempt, True):
+        raise reviews.RunsError("GitHub still gives it as it was before its end")
+    return run
+
+
+def is_a_sweep(repo: str, run: Record) -> bool:
+    """True for a run of this program on the default branch that succeeded. What GitHub gives is read again: a filter
+    that it dropped would let another one in."""
+    return of_main(repo, run) and run["event"] in OWN_EVENTS and run["conclusion"] == "success"
+
+
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
     """From when this sweep looks at what ended: the beginning of the last one that succeeded, or the first end of the
     runs that it left waiting for another one, when that is before."""
-    fields = "id, created_at, event, head_branch, head_repository: .head_repository.full_name"
+    fields = "id, created_at, event, conclusion, head_branch, head_repository: .head_repository.full_name"
     asked = [f"{SELF}/runs?branch={MAIN}&event={event}&status=success&per_page=1" for event in OWN_EVENTS]
     given = [[f"repos/{repo}/actions/workflows/{one}", "--jq", f".workflow_runs[] | {{{fields}}}"] for one in asked]
-    found = [run for one in given for run in rows(gh(one)) if of_main(repo, run) and run["event"] in OWN_EVENTS]
+    found = [run for one in given for run in rows(gh(one)) if is_a_sweep(repo, run)]
     if not found:
         return None
     run = max(found, key=lambda one: one["id"])

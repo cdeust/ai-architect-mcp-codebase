@@ -208,7 +208,8 @@ pins to that of `Cargo.lock`.
    51537229102, attempt 2). So an attempt that ended so is read as well. GitHub says the same of one that a person or a
    newer run cancelled, and that one is left as it is. A job tells them apart: it was cancelled, and GitHub does not say
    that it had no machine for it or lost it (`halted`). A first attempt that ended `cancelled` is not read: it copied no
-   job, so one of its own was cancelled. A job
+   job, so one of its own was cancelled. GitHub ends a job that ran past its time limit the same way (run 45162457452 of
+   architect-os, three jobs of six hours), so a person starts that one again. A job
    that failed only because it asks for the others does not count. It is known by the file of its workflow, its name and
    the step that asks, and by no other step having failed (`AGGREGATES`); a test derives the table from the workflows. No
    name of a workflow is read: GitHub gives the title of a run as that name, in the run and in each of its jobs, when the
@@ -218,6 +219,19 @@ pins to that of `Cargo.lock`.
    the original. It ends by GitHub's own limits, 30 days and 50 attempts. It is woken by the end of every other
    workflow, and by the hour for a wait that ends or an event that got lost. What it reads does not grow: a run is
    looked into when it ended, when its wait ends, and by each sweep while it waits for the end of another run.
+
+   *The run whose end wakes a sweep is read by its number*, since 25 December. The run 51703929510 ended at 02:08:20;
+   its own endpoint gave it as ended at 02:08:21, and the list of the runs had it at 02:08:25, not yet at 02:08:23. A
+   sweep that read the list in between succeeded without it, and every later one passed it over: it had ended before the
+   last that succeeded. The event now gives the number and the attempt, and no sweep before stands for that run
+   (`woke_this`, theorem `what_woke_it_is_dealt_with`). An answer older than the event, a run that goes on or an attempt
+   before that one, is none: the sweep ends red and its log says so. The next one reads the run again if it had not ended
+   when the last sweep that succeeded began. If it had, only this sweep, started again by a person, reads it. Each sweep
+   that waits has its turn (`queue: max`): GitHub cancels it otherwise when a newer one comes, and its run would be left
+   to the lists. The last sweep is a run of this file on `main`, by one of its two events, that succeeded, and each of
+   these facts is read again on what GitHub gives. The log has the words of an error that this program found, such as "a
+   run without its commit", and only the kind of any other: its words can be GitHub's, and a line of a log can be a
+   command.
 
    Two more causes start a job again since 24 December. The failed runs of 24 November to 24 December were read, job by
    job, in the three repositories that share this program (87 here, 376 of `ai-architect-mcp-spec`, 478 of

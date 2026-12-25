@@ -14,7 +14,7 @@ start_only_if it is = grind_qf
 due_is_not_left : (it : Moment)
     → it.has_cause ≡ true
     → it.awaited ≡ true
-    → it.ended_since ≡ true
+    → cond it.ended_since true it.woke_this ≡ true
     → turn it ≡ Leave
     → ⊥
 due_is_not_left it has awaited ended is = grind_qf
@@ -28,4 +28,15 @@ pub an_ended_run_is_dealt_with : (ends : Ends) (it : Ended)
     → does ends it ≡ Leave
     → ⊥
 an_ended_run_is_dealt_with ends it has awaited ended is =
-    due_is_not_left (moment_of ends it) has awaited ended is
+    due_is_not_left (moment_of ends it) has awaited grind_qf is
+
+-- So does the run whose end started this sweep, whatever the sweeps before remember: a list of GitHub
+-- can lack a run for some seconds after its end, and one that read such a list succeeded without it.
+pub what_woke_it_is_dealt_with : (ends : Ends) (it : Ended)
+    → is_cause (why it) ≡ true
+    → is_awaited it.run ≡ true
+    → it.woke_this ≡ true
+    → does ends it ≡ Leave
+    → ⊥
+what_woke_it_is_dealt_with ends it has awaited woke is =
+    due_is_not_left (moment_of ends it) has awaited grind_qf is
