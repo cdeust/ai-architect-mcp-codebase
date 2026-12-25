@@ -497,6 +497,13 @@ class ReviewWakesResolverTests(unittest.TestCase):
                         covered = self.given["reason"] == "An exact-SHA main push Pipeline already exists"
                         self.assertEqual(covered, tested == "false")
 
+    def test_a_run_of_main_that_has_not_ended_tests_it_whatever_it_waits_for(self):
+        for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+            with self.subTest(status):
+                api = Github([pipeline(5)], [merged(merged_by={"login": "cdeust"})])
+                api.pushes = [push(status=status, conclusion=None)]
+                self.assertEqual((self.resolved(review(), api), self.given["run_tests"]), ("7", "false"))
+
     def test_a_run_that_is_started_again_tests_what_it_merged_whoever_woke_it(self):
         """The run of pull request 8 merged 7, which waited for its check alone, and stopped before it said so."""
         end = {"head_branch": "decoy"}
