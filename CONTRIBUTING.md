@@ -250,8 +250,11 @@ approval, so it does not count, and the gate fails until somebody acts.
 When the registry is behind and GitHub does not say whether the tag is there,
 or whether its run goes on, the gate fails: a difference was seen, and nothing
 excuses it. It fails too when the registry is silent at the second question. It
-also fails when it has nothing to compare: no `server.json`, no name in it, or
-no version for this repository in `.claude-plugin/marketplace.json`.
+also fails when it has nothing to compare: no `server.json` or `manifest.json`,
+no version in one of them, no name in `server.json`, or no version for this
+repository in `.claude-plugin/marketplace.json`. The schema of the registry
+wants the `repository` of `server.json` to be an object with a `url` and a
+`source`, so another form of it fails.
 `rattle/registry_version` proves the answers on the version (ADR-0064), and the
 scripts read them from `scripts/decisions/registry_version.tsv`. The files of
 the gate are shared with `cdeust/Cortex`: change them in both repositories.
