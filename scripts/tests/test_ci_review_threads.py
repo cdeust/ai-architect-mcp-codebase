@@ -79,7 +79,8 @@ class ReviewThreadTests(unittest.TestCase):
         limit = {"errors": [{"message": "API rate limit already exceeded for user ID 7."}], "data": None}
         lost = {"errors": [{"message": "Something went wrong while executing your query on 2026-12-24."}]}
         for answer, silent in (
-            (refusal, False), (limit, True), (lost, True), ({"data": None}, True), ({"data": {"repository": None}}, True),
+            (refusal, False), (limit, True), (lost, True),
+            ({"data": None}, True), ({"data": {"repository": None}}, True),
         ):  # fmt: skip
             with self.subTest(answer=answer):
                 api = FakeApi()

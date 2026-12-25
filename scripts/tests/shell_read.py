@@ -8,8 +8,8 @@ NO_MARK = str.maketrans("|&;()<>!\n", "_" * 9)
 def marks_of(text):
     """The text without its comments, and without the marks that stand between quotes, each where it was. A command in
     `$(...)` is one inside quotes too, so its marks stay.
-    source: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html, 2.2 Quoting, 2.3 Token Recognition
-    and 2.6.3 Command Substitution"""
+    source: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html, 2.2 Quoting, 2.3 Token
+    Recognition and 2.6.3 Command Substitution"""
     out, at = [], 0
     # What is open: `"`, or for a command the number of its parentheses that are open.
     inside = [0]

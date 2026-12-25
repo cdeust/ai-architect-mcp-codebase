@@ -53,7 +53,8 @@ def steps():
 
 
 def hides(step, shell):
-    """Whether a program of a pipe can fail unseen. A step that runs after a failure alone hides none: its job is red."""
+    """Whether a program of a pipe can fail unseen. A step that runs after a failure alone hides none, for its job is
+    red."""
     piped = PIPE.search(marks_of(step["run"]))
     sets = re.search(r"^\s*set -\w*o pipefail", step["run"], re.M)
     return bool(piped and shell != "bash" and not sets and "failure()" not in str(step.get("if")))

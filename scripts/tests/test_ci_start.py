@@ -31,7 +31,6 @@ ENDS = {
     "scripts/ci_admission.py": ({"NEEDS": "{}"}, 1, "refused: "),
     "scripts/ci_close_issues.py": ({}, 1, "GH_TOKEN is required"),
     "scripts/ci_platforms.py": ({"EVENT_NAME": "push"}, 0, "platforms: ubuntu-latest, macos-latest, windows-latest"),
-    "scripts/ci_close_issues.py": ({}, 1, "GH_TOKEN is required"),
     "scripts/ci_release_tags.py": ({}, 1, "'RELEASE_TAGS'"),
     "scripts/ci_silence.py": ({}, 2, "usage: ci_silence.py COMMAND [ARGUMENT...]"),
     "scripts/ci_review_budget.py": ({"REVIEW_FILE": "none"}, 1, "REVIEW_FILE names no review"),
