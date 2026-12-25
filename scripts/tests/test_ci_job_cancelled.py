@@ -158,6 +158,17 @@ class ARunThatEndedCancelled(unittest.TestCase):
                 self.assertEqual(github.swept(fake), [])
                 self.assertEqual([path for path in fake.asked if "/jobs?" in path], looked)
 
+    def test_no_job_of_a_matrix_is_cancelled_because_another_one_failed(self):
+        """GitHub does it unless the workflow says no, and a run with such a job would look like a cancelled one."""
+        found = 0
+        for path in sorted(RETRY.WORKFLOWS.glob("*.yml")):
+            for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+                if "strategy" in job:
+                    found += 1
+                    with self.subTest(path.name, job=name):
+                        self.assertIs(job["strategy"].get("fail-fast"), False)
+        self.assertGreater(found, 0)
+
     def test_the_end_of_a_run_wakes_the_program_exactly_when_it_reads_that_run(self):
         flow = yaml.safe_load((RETRY.WORKFLOWS / RETRY.SELF).read_text(encoding="utf-8"))
         condition = flow["jobs"]["retry"]["if"]

@@ -227,9 +227,12 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
             tries = [note("Failed to download action 'x'. Error: HTTP 503", "warning"), back, 12]
             job = Played(("Set up job", "failure", *tries, note(last)), ("Complete job", "success"))
             self.assertIs(self.started(job), starts)
-        # One line for both: what the attempt before got, and that another one follows.
-        both = note(f"{TIMEOUT}. Retrying in 12 seconds", "warning")
-        self.assertFalse(self.started(Played(("Set up job", "failure", both, 12, note(GONE)))))
+        # One line for both: what the attempt before got, and that another one follows, as the runner writes it and as
+        # an artifact does.
+        for follows in ("Retrying in 12 seconds", "Retrying request in 12000 ms..."):
+            both = note(f"{TIMEOUT}. {follows}", "warning")
+            self.assertFalse(self.started(Played(("Set up job", "failure", both, 12, note(GONE)))))
+            self.assertTrue(self.started(Played(("Set up job", "failure", both, 12, note(TIMEOUT)))))
 
     def test_when_nobody_can_say_whose_it_is_nothing_starts(self):
         silent = ("Hand the answer over", "failure", note(LATE))
@@ -246,10 +249,19 @@ class ASilenceOfTheStepThatFailed(unittest.TestCase):
                     step["completed_at"] = end
                 self.assertIs(self.started(cut), starts)
         moved = Played(SET_UP, (*silent[:2], 9, silent[2]))
-        for change in ({"start_line": 1}, {"path": "src/lib.rs"}, {"message": LATE + "."}, {"start_line": 99}):
+        others = {"start_line": 1}, {"start_line": 99}, {"path": "src/lib.rs"}, {"message": LATE + "."}
+        for change in (*others, {"message": LATE[:-1]}):
             with self.subTest(change):
                 moved.annotations[0] = {**Played(SET_UP, (*silent[:2], 9, silent[2])).annotations[0], **change}
                 self.assertFalse(self.started(moved))
+
+    def test_a_line_that_is_there_twice_in_the_step_starts_nothing(self):
+        """Its number fits both, each from a line that begins a log, and nobody can say which is the annotation."""
+        again = "##[group]Run actions/some-action@v1", f"##[error]{LATE}"
+        for more, starts in ((again, False), (again[:1], True), (again[1:], True)):
+            with self.subTest(more):
+                job = Played(SET_UP, (CHECKOUT, "failure", 9, note(LATE), *more))
+                self.assertIs(self.started(job), starts)
 
     def test_a_log_that_github_has_no_more_starts_nothing_and_stops_no_sweep(self):
         silent = Played(SET_UP, ("Hand the answer over", "failure", 9, note(LATE)))

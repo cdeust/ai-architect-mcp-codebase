@@ -380,6 +380,9 @@ class AJobNoMachineRan(unittest.TestCase):
         for what, other in (("another workflow", run_of()), ("one with the title of this one", run_of(**named))):
             with self.subTest(f"a job of that name in {what}"):
                 self.assert_one_alone(other, merge_of(ASKS))
+        # What GitHub runs for itself is under a path of its own.
+        theirs = "dynamic/agents/pipeline-after-merge.yml"
+        self.assertEqual(RETRY.file_of({"path": theirs}), theirs)
 
     def assert_one_alone(self, run, other):
         longest = job_of(id=411, name="install", completed_at="2026-12-20T00:40:00Z")

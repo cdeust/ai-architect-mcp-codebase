@@ -155,15 +155,16 @@ class WhatAnAttemptSays(Played):
                 self.assertEqual(self.ends(t.pipeline(5), api, number=3)[0], ("8", THEIRS, "true"))
 
     def test_the_merge_that_it_named_is_its_own_whatever_else_there_is(self):
-        """Its step ended, so nothing is asked about the time. The branch has moved on and has a new pull request, and
-        GitHub made another merge meanwhile."""
+        """Its step ended, so nothing is asked about the time, nor when nine notices leave room for the tenth. The
+        branch has moved on and has a new pull request, and GitHub made another merge meanwhile."""
         moved = t.pull(12, head=t.head_of(sha=t.NOW))
-        for note in (t.MADE_7, t.NAMES_7):
+        nine = [*LINES.findall((t.ASKED.format(8) + t.REFUSED.format(8)) * 4), t.MADE_7]
+        for notes in ([t.MADE_7], [t.NAMES_7], nine):
             for waker in (t.review(), t.review(head="2" * 40), t.pipeline(9, 12, head_sha=t.NOW)):
                 for pulls in ([late_merge(), t.merged(), moved], [moved, t.merged(), late_merge()]):
-                    with self.subTest(note, waker=waker["name"], first=pulls[0]["number"]):
+                    with self.subTest(notes, waker=waker["name"], first=pulls[0]["number"]):
                         api = Github([t.pipeline(5), t.pipeline(9, 12, head_sha=t.NOW)], pulls)
-                        api.spans, api.notes = [SPAN], {1: [note]}
+                        api.spans, api.notes = [SPAN], {1: notes}
                         self.assertEqual(self.ends(waker, api, number=2), (("7", t.MERGED, "true"), ""))
                         self.assertEqual((api.merges, self.asked_main(api)), ([], []))
 
