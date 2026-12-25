@@ -44,14 +44,22 @@ class WhatItNames(unittest.TestCase):
         self.assertEqual((github.ended, len(lines), lines[-1]), ({True, False}, 294, told))
         github.runs = [run_of(updated_at="2026-12-01T01:00:00Z", created_at="2026-12-01T00:00:00Z")]
         github.jobs = [job_of()]
-        self.assertEqual(github.sweep("01:17:00"), [STARTED, NONE])
+        self.assertEqual(github.sweep("02:00:09"), [STARTED, NONE])
 
     def test_a_line_holds_what_the_runner_keeps(self):
         # source: 4096 is the limit of the runner (scripts/ci_ended_runs.py, MESSAGE).
         for more, length in ((0, 4087), (9, 4096)):
-            line = ENDED.leaves({51_000_000_001 + number: 10 if number < more else 1 for number in range(292)})
+            line = self.leaves({51_000_000_001 + number: 10 if number < more else 1 for number in range(292)})
             self.assertEqual(len(line.removeprefix(LEAVES)), length)
-        self.assertIsNone(ENDED.leaves({51_000_000_001 + number: 10 if number < 10 else 1 for number in range(292)}))
+        left = {51_000_000_001 + number: 10 if number < 10 else 1 for number in range(292)}
+        self.assertIsNone(self.leaves(left))
+        # The sweeps whose word is still to be read take their place in it.
+        self.assertIsNone(self.leaves(dict.fromkeys(left, 1), unread=[(SWEEP, 1)]))
+        self.assertIsNone(self.leaves(dict.fromkeys(left, 1), unlisted=[1]))
+
+    @staticmethod
+    def leaves(left, unread=(), unlisted=()):
+        return ENDED.leaves(ENDED.Word(left, unread, unlisted))
 
 
 class ARunThatNoListHas(unittest.TestCase):
@@ -146,12 +154,13 @@ class ASweepThatEndsRed(unittest.TestCase):
         self.assertEqual(github.sweep("01:00:09"), [failed, f"{LEAVES}41/3"])
 
     def test_one_that_stopped_before_its_last_line_left_no_word(self):
-        """GitHub lost its machine, or did not answer it for the lists. So all is read, once."""
+        """GitHub lost its machine, or did not answer it for the lists. So all is read, once: a word that is not there
+        an hour after the end does not come."""
         for ended_as in ("failure", "cancelled"):
             with self.subTest(ended_as):
                 github = Sweeps(run_of(), jobs=[job_of()], pulls=[])
                 github.last, github.ended_as, github.said = "2026-12-20T01:00:05Z", ended_as, []
-                self.assertEqual((github.sweep("01:17:00"), github.started), ([STARTED, NONE], AGAIN))
+                self.assertEqual((github.sweep("02:00:05"), github.started), ([STARTED, NONE], AGAIN))
 
 
 class TheThirtyDaysOfGitHub(unittest.TestCase):
@@ -230,7 +239,8 @@ class WhichSweepIsTheLast(unittest.TestCase):
                 self.assertEqual((github.sweep("01:47:00")[-1], github.started), (NONE, expected))
 
     def test_a_sweep_whose_word_cannot_be_read_is_taken_for_none(self):
-        """It may have held a run. So all that GitHub still runs again is read, once."""
+        """It may have held a run. So all that GitHub still runs again is read, once, and before that it is asked again
+        for an hour."""
         old = {"created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T01:00:00Z"}
         for name, notes in (
             ("no annotation", []),
@@ -243,10 +253,12 @@ class WhichSweepIsTheLast(unittest.TestCase):
         ):
             with self.subTest(name):
                 github = self.told(*notes, **old)
-                self.assertEqual((github.sweep("01:47:00"), github.started), ([STARTED, NONE], AGAIN))
+                self.assertEqual(github.sweep("02:29:59"), [STARTED, f"{LEAVES}sweep/{SWEEP}/1"])
+                github = self.told(*notes, **old)
+                self.assertEqual((github.sweep("02:30:00"), github.started), ([STARTED, NONE], AGAIN))
                 # This one wrote its own, so the next one reads no more than it has to.
                 github.asked = []
-                self.assertEqual(github.sweep("02:17:00"), [NONE])
+                self.assertEqual(github.sweep("02:47:00"), [NONE])
                 self.assertEqual([path for path in github.asked if "/jobs?" in path], [])
 
     def test_the_word_of_a_run_that_is_no_sweep_is_not_read(self):
@@ -261,24 +273,11 @@ class WhichSweepIsTheLast(unittest.TestCase):
                 github.forged = [{**self.MADE, **changed}]
                 self.assertEqual((github.sweep("01:47:00")[0], github.started), (STARTED, AGAIN))
 
-    def test_one_that_the_lists_still_give_as_under_way_is_the_last(self):
-        """It ended some seconds ago, and the list of the sweeps can be as late as any other."""
-        github = self.told(said("41/1"))
-        github.forged = [{**self.MADE, "id": SWEEP - 1, "created_at": "2026-12-20T01:29:00Z"}]
-        github.late = {SWEEP}
-        self.assertEqual((github.sweep("01:47:00")[0], github.started), (STARTED, AGAIN))
-
-    def test_one_that_a_list_has_and_github_has_no_more_is_passed_over(self):
-        """Somebody deleted it. The one before it is the last."""
-        github = self.told(said("41/1"))
-        github.forged = [{**self.MADE, "conclusion": None}]
-        github.gone = {SWEEP + 1}
-        self.assertEqual((github.sweep("01:47:00")[0], github.started), (STARTED, AGAIN))
-
     def test_one_that_a_person_started_again_is_the_last_by_its_end(self):
         """It keeps the time at which it was made, and other sweeps began since. It holds a run that none of those
         has."""
         again = {**self.MADE, "id": SWEEP - 1, "said": [said("41/1")], "created_at": "2026-12-20T01:29:00Z"}
+        again |= {"run_attempt": 2, "run_started_at": "2026-12-20T01:29:50Z"}
         github = self.told(said("none"))
         github.forged = [{**again, "updated_at": "2026-12-20T01:45:00Z"}]
         self.assertEqual((github.sweep("01:47:00")[0], github.started), (STARTED, AGAIN))

@@ -1,0 +1,153 @@
+//! What a sweep does with the word of one before it, which says what that one left.
+
+use decision_table::Decision;
+
+/// How this sweep takes that word.
+#[derive(Clone, Copy)]
+pub enum Taken {
+    /// It reads the word: the runs that are left, and the sweeps whose word that one could not read.
+    Heard,
+    /// It names that sweep to the next one, which reads the word then. Meanwhile it looks from the one before.
+    Passed,
+    /// That one never began: it left nothing.
+    Idle,
+    /// The word will not come, and another sweep looked from the one before meanwhile. What is left is a run that the
+    /// lists did not have yet: they are read again, from an hour before that sweep.
+    Recent,
+    /// The word will not come: every run that GitHub still runs again is read.
+    Everything,
+}
+
+/// An attempt of a run of this program, before this one. Sweeps go one at a time, so one that wrote its word has
+/// ended, whatever GitHub says of it: its answer can be older than that end.
+#[derive(Clone, Copy)]
+pub struct Earlier {
+    /// GitHub has it no more.
+    is_gone: bool,
+    /// GitHub skipped it, for the run that woke it starts nothing.
+    was_skipped: bool,
+    /// Its word is there, and says what it left.
+    has_told: bool,
+    /// GitHub gives it as ended for so long that a word which is not there does not come any more.
+    long_ended: bool,
+    /// It was made so long ago that GitHub runs it again no more.
+    too_old: bool,
+    /// A sweep after it named it.
+    was_passed_on: bool,
+}
+
+#[total]
+pub fn earlier(it: Earlier) -> Taken
+    ensures { result ≡ specs.earlier it }
+{
+    if it.is_gone {
+        return Taken::Everything;
+    }
+    if it.was_skipped {
+        return Taken::Idle;
+    }
+    if it.has_told {
+        return Taken::Heard;
+    }
+    if it.too_old {
+        return Taken::Everything;
+    }
+    if it.long_ended {
+        if it.was_passed_on { Taken::Recent } else { Taken::Everything }
+    } else {
+        Taken::Passed
+    }
+}
+
+/// A number between those of two runs of this program that no list has. GitHub gives them one after the other, so a
+/// sweep can have it, of which nothing more is known.
+#[derive(Clone, Copy)]
+pub struct Unseen {
+    /// The run after it was made so long ago that a list which does not have it will not have it any more.
+    long_unlisted: bool,
+}
+
+#[total]
+pub fn unseen(it: Unseen) -> Taken
+    ensures { result ≡ specs.unseen it }
+{
+    if it.long_unlisted { Taken::Everything } else { Taken::Passed }
+}
+
+#[total]
+fn taken_name(it: Taken) -> &'static str
+    ensures { result.now ≡ specs.taken_name it }
+{
+    match it {
+        Taken::Heard => "read",
+        Taken::Passed => "pass_on",
+        Taken::Idle => "nothing",
+        Taken::Recent => "recent",
+        Taken::Everything => "all",
+    }
+}
+
+pub struct EarlierTable;
+
+impl Decision for EarlierTable {
+    ghost name = { specs.earlier_section.name };
+    ghost title = { specs.earlier_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.earlier_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "earlier\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_gone\twas_skipped\thas_told\tlong_ended\ttoo_old\twas_passed_on\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        taken_name(earlier(Earlier {
+            is_gone: cells[0],
+            was_skipped: cells[1],
+            has_told: cells[2],
+            long_ended: cells[3],
+            too_old: cells[4],
+            was_passed_on: cells[5],
+        }))
+    }
+}
+
+pub struct UnseenTable;
+
+impl Decision for UnseenTable {
+    ghost name = { specs.unseen_section.name };
+    ghost title = { specs.unseen_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.unseen_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "unseen\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "long_unlisted\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        taken_name(unseen(Unseen { long_unlisted: cells[0] }))
+    }
+}

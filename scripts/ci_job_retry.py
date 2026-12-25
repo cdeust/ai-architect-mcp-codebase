@@ -70,14 +70,15 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from functools import cache
 from typing import NamedTuple
 
 import ci_review_runs as reviews
 from ci_decisions import Fact, decide
 from ci_ended_jobs import Notes, asks, listed_jobs
-from ci_ended_runs import LastSweep, ended_badly, failed_runs, last_sweep, leaves, moment, numbered, written
+from ci_ended_runs import LISTED, REOPENED, Attempt, ended_badly, failed_runs, last_sweep, leaves, moment, numbered
+from ci_ended_runs import too_old, written
 from ci_review_runs import Gh, Record
 from ci_run_awaited import interest_in, of_main, of_this
 
@@ -127,17 +128,10 @@ NO_MORE = "GitHub runs it again no more, a person starts a new run"
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
-# "You can re-run a workflow run [...] up to 30 days after its initial run." "A workflow run can be re-run a maximum of
-# 50 times. This limit includes both full re-runs and re-runs of a subset of jobs."
+# "A workflow run can be re-run a maximum of 50 times. This limit includes both full re-runs and re-runs of a subset of
+# jobs."
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
-REOPENED = timedelta(days=30)
 RERUNS = 50
-# How long GitHub has to list the jobs of a run as they ended, from the end of the run and once more from that of its
-# wait. An hour is far more than it takes: a job is started without the others, or a person asked, only when the list is
-# not to come.
-# source: five seconds at most for each of the six runs of ai-architect-mcp-spec that were watched as they ended on 25
-# December 2026 (ADR-0061, point 8)
-LISTED = timedelta(hours=1)
 # What is said of a run that GitHub does not give as it ended, by what is done for it, with the attempt that ended.
 OLDER = {
     "leave": "GitHub has it no more",
@@ -272,6 +266,13 @@ def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
     return f"attempt {run['run_attempt'] + 1} started" + (f", {left} more after it" if left else "")
 
 
+class Woken(NamedTuple):
+    """The attempt that this sweep is, and that of the run whose end started it. The schedule has none."""
+
+    own: Attempt
+    ended: Attempt | None
+
+
 class Sweep(NamedTuple):
     """When this sweep began, from when it looks at what ended, and the runs that it reads by their number: the attempt
     of each that ended."""
@@ -307,11 +308,6 @@ def new_to(of: Sweep, run: Record, at: Times) -> dict[str, bool]:
         "by_number": run["id"] in of.numbers,
         "wait_ended_since": of.last < at.wait_end <= of.now,
     }
-
-
-def too_old(run: Record, at: datetime) -> bool:
-    """True when GitHub runs it again no more at that moment, for its age."""
-    return at >= moment(run.get("created_at")) + REOPENED
 
 
 def retry(gh: Gh, repo: str, run: Record, of: Sweep) -> Step:
@@ -378,16 +374,16 @@ def read_again(gh: Gh, repo: str, number: int, of: Sweep) -> Step:
     return retry(gh, repo, run, of) if ended_badly(run) else Step("leave", None, attempt)
 
 
-def sweep(gh: Gh, repo: str, now: datetime, ended: tuple[int, int] | None = None) -> Iterator[tuple[bool, str]]:
+def sweep(gh: Gh, repo: str, now: datetime, this: Woken) -> Iterator[tuple[bool, str]]:
     """What was done for each run, and whether it could be: a run GitHub refuses to answer for, or answers in a form
     this program cannot read, stops no other one. It is named, and the sweep fails. A run that is held is no failure.
-    The last line leaves both to the next sweep, and says so when there is none: a sweep without that line is one whose
-    word was lost. `ended` is the number and the attempt of the run whose end started this sweep."""
-    last, left = last_sweep(gh, repo) or LastSweep(now - REOPENED, {}), {}
-    of = Sweep(now, last.began, dict(last.left))
-    if ended:
+    The last line leaves both to the next sweep, with each sweep whose word could not be read, and says so when there is
+    none: a sweep without that line is one whose word was lost."""
+    last, left = last_sweep(gh, repo, this.own, now), {}
+    of = Sweep(now, last.began, dict(last.word.left))
+    if this.ended:
         # A run that is left to this sweep can end again, and that end start it.
-        of.numbers[ended[0]] = max(ended[1], last.left.get(*ended))
+        of.numbers[this.ended[0]] = max(this.ended[1], last.word.left.get(*this.ended))
     # One that ended since the last sweep, and that GitHub runs again no more, is named to a person.
     runs = {run["id"]: run for run in failed_runs(gh, repo, last.began - REOPENED, now)}
     for identity in sorted({*runs, *of.numbers}):
@@ -405,7 +401,7 @@ def sweep(gh: Gh, repo: str, now: datetime, ended: tuple[int, int] | None = None
                 left[identity] = step.attempt
             if step.said:
                 yield True, step.said
-    told = leaves(left)
+    told = leaves(last.word._replace(left=left))
     yield bool(told), told or f"::error title=Job retry::{len(left)} runs wait, and one line cannot name them"
 
 
@@ -414,7 +410,8 @@ def main() -> int:
     dealt, env = True, os.environ
     repo, number = env["GH_REPO"], env["ENDED_RUN"]
     ended = (int(number), int(env["ENDED_ATTEMPT"])) if number else None
-    for done, line in sweep(gh_api, repo, datetime.now(timezone.utc), ended):
+    this = Woken((int(env["RUN_ID"]), int(env["RUN_ATTEMPT"])), ended)
+    for done, line in sweep(gh_api, repo, datetime.now(timezone.utc), this):
         print(line, flush=True)
         dealt = dealt and done
     return 0 if dealt else 1

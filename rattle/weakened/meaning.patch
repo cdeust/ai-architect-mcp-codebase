@@ -16,6 +16,7 @@ Refused: documentation_only/proofs/Properties.antt
 Refused: git_history/proofs/Properties.antt
 Refused: god_node/proofs/Properties.antt
 Refused: graph_boundary/proofs/Properties.antt
+Refused: job_retry/proofs/Earlier.antt
 Refused: job_retry/proofs/Listing.antt
 Refused: job_retry/proofs/Properties.antt
 Refused: job_retry/proofs/Sweeps.antt
@@ -309,9 +310,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
 +  its_own = cond it.is_told StandsIn (cond it.has_ended Apart Apart)
  
+--- a/job_retry/specs/Earlier.antt
++++ b/job_retry/specs/Earlier.antt
+@@ -17,6 +17,6 @@
+       cond it.too_old Everything
+-        (cond it.long_ended (cond it.was_passed_on Recent Everything) Passed)
++        (cond it.long_ended (cond it.was_passed_on Recent Recent) Idle)
+ 
+ abbrev pub unseen : Unseen → Taken
+-unseen it = cond it.long_unlisted Everything Passed
++unseen it = cond it.long_unlisted Idle Passed
+ 
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -59,8 +59,5 @@
+@@ -62,8 +62,5 @@
  cause it =
 -    cond (cond it.ended_cancelled it.some_halted false) NoCause
 -      (cond it.some_queued Machine
@@ -323,14 +335,14 @@ Refused: verify_verdict/proofs/Properties.antt
 +      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
-@@ -215,3 +212,3 @@
+@@ -214,3 +211,3 @@
  again_at it =
 -    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
 +    cond (is_waiting (why it)) (wait_end it) it.now
  
 --- a/job_retry/specs/Sweeps.antt
 +++ b/job_retry/specs/Sweeps.antt
-@@ -17,3 +17,3 @@
+@@ -22,3 +22,3 @@
  leaves [] = []
 -leaves (it ∷ later) = cond it.holds (it.number ∷ leaves later) (leaves later)
 +leaves (it ∷ later) = cond it.holds [ it.number ] (leaves later)
@@ -359,15 +371,30 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.has_ended { Place::Apart } else { Place::MayStandIn }
 +    if it.has_ended { Place::Apart } else { Place::Apart }
  }
+--- a/job_retry/src/earlier.rt
++++ b/job_retry/src/earlier.rt
+@@ -55,5 +55,5 @@
+     if it.long_ended {
+-        if it.was_passed_on { Taken::Recent } else { Taken::Everything }
++        if it.was_passed_on { Taken::Recent } else { Taken::Recent }
+     } else {
+-        Taken::Passed
++        Taken::Idle
+     }
+@@ -73,3 +73,3 @@
+ {
+-    if it.long_unlisted { Taken::Everything } else { Taken::Passed }
++    if it.long_unlisted { Taken::Idle } else { Taken::Passed }
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -226,5 +226,2 @@
+@@ -229,5 +229,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -235,6 +232,6 @@
+@@ -238,6 +235,6 @@
      }
 -    if it.of_main && it.some_unanswered {
 +    if it.some_unanswered {
@@ -376,27 +403,27 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
 +    Cause::NoCause
  }
-@@ -264,3 +261,3 @@
+@@ -267,3 +264,3 @@
      }
 -    Some(if it.too_old { Turn::Person } else { Turn::Hold })
 +    Some(Turn::Hold)
  }
-@@ -287,3 +284,3 @@
+@@ -290,3 +287,3 @@
  {
 -    let unsaid = !it.passed && it.was_queued && it.without_word;
 +    let unsaid = !it.passed && !it.was_queued && it.without_word;
      if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
-@@ -318,3 +315,3 @@
+@@ -321,3 +318,3 @@
      }
 -    if it.some_unpassed && !it.some_unsettled {
 +    if it.some_unpassed {
          return None;
-@@ -324,3 +321,3 @@
+@@ -327,3 +324,3 @@
      }
 -    if it.time_is_over { None } else { Some(Turn::Hold) }
 +    Some(if it.time_is_over { Turn::Wait } else { Turn::Hold })
  }
-@@ -353,3 +350,3 @@
+@@ -356,3 +353,3 @@
  {
 -    let due = it.ended_since || it.by_number || (it.waits || it.unlisted) && it.wait_ended_since;
 +    let due = it.ended_since || (it.waits || it.unlisted) && it.wait_ended_since;

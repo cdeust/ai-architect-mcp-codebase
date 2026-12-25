@@ -2,6 +2,7 @@
 
 pub mod AsEnded
 pub mod Awaited
+pub mod Earlier
 pub mod Sweeps
 pub mod Turns
 
@@ -14,6 +15,9 @@ pub from Rattle.job_retry.specs.AsEnded use
 pub from Rattle.job_retry.specs.Awaited use
     interest_name, is_awaited, is_held, may_stand_in, newer, newer_answer, newer_cells, newer_of,
     newer_section, place_name, run, run_answer, run_cells, run_of, run_section, stands_in
+pub from Rattle.job_retry.specs.Earlier use
+    earlier, earlier_answer, earlier_cells, earlier_from, earlier_section, taken_name, unseen,
+    unseen_answer, unseen_cells, unseen_from, unseen_section
 pub from Rattle.job_retry.specs.Turns use
     is_whole, judge, listed, listed_answer, listed_cells, listed_from, listed_section, or_turn,
     stage_name, turn, turn_answer, turn_cells, turn_name, turn_of, turn_section
@@ -412,4 +416,5 @@ abbrev pub table : List ℕ
 table =
     tables
       [ fault_section, work_section, job_section, cause_section, newer_section, run_section,
-        given_section, entry_section, listed_section, turn_section, request_section ]
+        given_section, entry_section, listed_section, turn_section, request_section, earlier_section,
+        unseen_section ]
