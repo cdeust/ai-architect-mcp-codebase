@@ -208,27 +208,28 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     head. When the pull request has spent its three reviews the notice says that too, and where the
     commits go then (`docs/agent-guidance.md`, rule 3). It is the second exception to
     rule 4 of `docs/agent-guidance.md`.
-17. **One list says which files decide.** `rattle/surface.json` has `rattle/`, the folders of
-    tables, each reader of a table, each program that asks one, and the workflows that call the
+17. **One list says which files decide.** `rattle/surface.json` has `rattle/`, the tables of the CI,
+    each reader of one, each program that asks one, and the workflows that call the
     proof and that merge. It also has what these take their facts from in the repository: `ci.json`,
     whose lists say which update is of low risk and which path is documentation, and the workflows
     of the reviews with the scripts that they start, whose runs are the evidence of a verdict. And it
-    has the files of the server whose functions give a table its facts without asking it, with the data
-    that they are built with: a file that grew too long is split, and what it gave comes from the file
-    beside it. Two pull requests, one that changes such a policy or such a function and one that changes
-    a decision, are so judged together as well. A tree is compared by its own list, which is in
-    `rattle/` and so on the list itself. A test reads every file of the repository outside the
-    documents and the tests, and refuses the list if it lacks a file that names the programs, a table
-    or a reader, that a script of the list names (a path as one text or in its parts, a workflow by
-    its file name), or that a workflow of the list starts, or if it has one that does none of it
+    has the server whole, `src/` with its tables, and the versions of the parsers and of the store that
+    it is built of (`Cargo.toml`, `Cargo.lock`). Two pull requests, one that changes such a policy or
+    such a function and one that changes a decision, are so judged together as well. A tree is compared
+    by its own list, which is in `rattle/` and so on the list itself. A test reads every other file of the
+    repository outside the documents and the tests, and refuses the list if it lacks a file that names the
+    programs, a table or a reader, that a script of the list names (a path as one text or in its parts, a
+    workflow by its file name), or that a workflow of the list starts, or if it has one that does none of it
     (`test_decision_surface.py`). A name that a script gives to a file of its own is left out for that
     script alone.
-    In the server the same test follows the calls (`scripts/tests/rust_facts.py`). A function that asks a
-    table takes its facts from the functions that it calls and from those that call it with an argument.
-    Inside a split, `git_diff.rs` with the folder `git_diff/`, that goes as far as the calls do. Out of
-    one it goes one step, and on in the split that it comes to. What a module two steps away counts is
-    not followed: with a second step the list has most files of the server, and nearly any two changes
-    of the server would wait for each other.
+    No part of the server is left out, because none can be told apart by a program. The tables take their
+    facts from what the functions that ask them call, and from the graph, which others write. A reader of
+    the calls was tried. When it followed them only near a table, it left out files that give a fact, and a
+    split of a file moved that border. When it followed them as far as they go, it named nearly every file,
+    and it did not see what goes through the graph. Such a list also changes with a call to another module,
+    and a change of the list is merged by hand (point 22). The whole folder is on it for the same price. Of
+    the 50 merges of `main` up to 0.17.0, seven would have waited for a run with what `main` got meanwhile.
+    With the list of 0.17.0 it is one (measured on 25 December 2026).
 18. **What the run judged is GitHub's word, not the run's.** GitHub keeps with a run the commit that
     it took each called workflow from (`referenced_workflows`). The Pipeline calls the proof with
     `./`, so from the commit that it tests: the merge that GitHub made of the head into the base.
@@ -652,12 +653,10 @@ and `claims_on_a_hundred_files_take_as_many_queries_as_on_one` count the queries
 - Two pull requests open at once that both change what decides merge one after the other: the second
   needs a run with the first in its branch. It needs a proof of its own if an input of the proof
   changed. No other pull request waits.
-- A new file that asks a table, or that gives one a fact, belongs on `rattle/surface.json`.
-  `test_decision_surface.py` prints what to add. The list follows calls, not what they mean, so it has
-  some files that a decision takes nothing from. Two changes of the server wait for each other more often
-  for that, and none merges beside a fact that it was not judged with. A change of the server that adds a
-  call to another module can so change the list, which is one of the files that judge: the owner merges it
-  by hand (point 22).
+- A new file that asks a table outside `src/` belongs on `rattle/surface.json`.
+  `test_decision_surface.py` prints what to add. The server is on the list whole, with files that a
+  decision takes nothing from. So of two changes of the server that are open at once, the second needs a
+  run with the first in its branch, and none merges beside a fact that it was not judged with.
 - A new program needs a `BUILD.bazel` with the text of `build_file` in `scripts/proof_inputs.py`.
   A new version of Rattle needs a new `MODULE.bazel.lock`, and its digest there.
 - The resolver that `main` has before this change knows no proof and no list of judges, and it is the one that decides

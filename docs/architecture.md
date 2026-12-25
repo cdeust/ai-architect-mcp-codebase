@@ -85,7 +85,7 @@ SDK). The layer rules and coding standards are in
 | `compiler_http` | reads the web routes that a compiler has listed |  | `graph_store`, `indexer` |
 | `git_provenance` | which commit the files are at |  |  |
 | **7 Graph** | Keep the graph on your disk | | |
-| `graph_store` | opens the database, writes the graph into it and reads it back |  | `language_provider`, `write_diagnostics`, `decisions` |
+| `graph_store` | opens the database, writes the graph into it and reads it back |  | `language_provider`, `runtime_policy`, `write_diagnostics`, `decisions` |
 | `graph_freshness` | says when the files are newer than the graph |  | `git_provenance`, `indexer`, `runtime_policy` |
 | `graph_cache` | keeps a graph open for the next question |  | `graph_store` |
 | `artifact` | a compressed copy of the graph that a team can share |  | `atomic_file`, `git_provenance`, `graph_store`, `indexer`, `runtime_policy` |

@@ -122,8 +122,8 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
   another program with its own name in it (ADR-0062).
 - `rattle/surface.json` lists every file that turns a fact into a decision, and the resolver
   compares a merge by it. A new file that reads a table, asks a program that does, is named by
-  one, or is started by a workflow of the list goes on it. So does a file of the server whose functions
-  give a table a fact, such as one that a split makes of `src/git_diff.rs` (ADR-0062, point 17).
+  one, or is started by a workflow of the list goes on it. `src/`, `Cargo.toml` and `Cargo.lock` are on it
+  whole, so nothing is to add for a new file of the server (ADR-0062, point 17).
   `scripts/tests/test_decision_surface.py` says which is missing, and which has no more reason to be there.
 - `JUDGES` in `scripts/ci_judges.py` lists what judges pull requests: the workflows that test, prove,
   review and merge, their scripts and tables, and this file. The resolver merges no change of

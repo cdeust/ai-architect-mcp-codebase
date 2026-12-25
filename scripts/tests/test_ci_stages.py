@@ -98,7 +98,6 @@ REGRESSION = [
             "test_proof_record.py",
             "test_rattle_workflows.py",
             "test_decision_surface.py",
-            "test_rust_facts.py",
             "test_rattle_toolchain.py",
             "test_release_publication.py",
             "test_ci_job_retry*.py",

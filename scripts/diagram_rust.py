@@ -32,7 +32,13 @@ PATH = re.compile(r"path\s*=\s*\"([^\"]+)\"")
 CRATE = re.compile(r"\bcrate\s*::\s*(?P<next>\w+|\{|\*)")
 SUPER = re.compile(r"\b(?P<up>(?:super\s*::\s*)+)(?P<next>\w+|\{)")
 ENDED_BY_SEMICOLON = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?(?:use|const|static|type|let)\b")
-ATTRIBUTE = re.compile(r"\s*#\[[^\]]*\]\s*")
+# What ends with its body. Anything else without a semicolon is a part of a list, an expression or a block.
+WITH_A_BODY = re.compile(
+    r"(?:pub(?:\([^)]*\))?\s+)?(?:(?:default|async|unsafe|const|extern)\s+)*(?:fn|mod|impl|struct|enum|union|trait)\b"
+)
+# A field, with its type or its value, or an argument.
+FIELD = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?\w+\s*:(?!:)")
+BEFORE_AN_ITEM = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*")
 EXPORT = re.compile(r"\bpub\s*(?:\([^)]*\)\s*)?use\s+(?P<module>\w+)\s*::\s*(?P<what>\w+|\*|\{[^}]*\})\s*;")
 DECLARED = re.compile(
     r"\bpub(?:\([^)]*\))?\s+(?:async\s+|unsafe\s+|const\s+)*(?:fn|struct|enum|trait|type|const|static)\s+(\w+)"
@@ -78,30 +84,37 @@ def _without(text: str, keep_strings: bool) -> str:
 
 
 def closing(text: str, opening: int) -> int:
-    """The position after the brace that closes the one at `opening`."""
+    """The position after the bracket that closes the one at `opening`."""
     depth = 0
     for at in range(opening, len(text)):
-        depth += {"{": 1, "}": -1}.get(text[at], 0)
+        depth += {"{": 1, "(": 1, "[": 1, "}": -1, ")": -1, "]": -1}.get(text[at], 0)
         if depth == 0:
             return at + 1
     raise Unread("RUST_BRACE_OPEN")
 
 
 def _item_end(code: str, start: int) -> int:
-    """Where the item that starts at `start`, after its attributes, ends."""
-    while attribute := ATTRIBUTE.match(code, start):
-        start = attribute.end()
+    """Where the item that starts at `start`, after its attributes, ends: at its semicolon, or with its body. A part of
+    a list ends before the comma of the next one, or with the list: a variant, a field, an argument, an arm."""
+    start = BEFORE_AN_ITEM.match(code, start).end()
     by_semicolon = ENDED_BY_SEMICOLON.match(code, start) is not None
-    at = start
+    in_a_list = not by_semicolon and WITH_A_BODY.match(code, start) is None
+    is_field = in_a_list and FIELD.match(code, start) is not None
+    at, types = start, 0
     while at < len(code):
-        if code[at] == ";":
-            return at + 1
-        if code[at] == "{":
+        sign = code[at]
+        if in_a_list and (sign in ")]}" or (sign == "," and types == 0)):
+            return at
+        if sign in "([{":
             at = closing(code, at)
-            if not by_semicolon:
+            if sign == "{" and not (by_semicolon or is_field):
                 return at
-        else:
-            at += 1
+            continue
+        at += 1
+        if sign == ";":
+            return at
+        # The types that a type takes, and not the arrow of a function or of an arm.
+        types += (sign == "<") - (sign == ">" and code[at - 2] not in "-=")
     return at
 
 

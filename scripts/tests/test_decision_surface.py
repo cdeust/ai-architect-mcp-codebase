@@ -1,8 +1,10 @@
 """rattle/surface.json lists every file that turns a fact into a decision (ADR-0062, point 17).
 
 The resolver compares what a merge gives main by this list alone, so a file that decides and is not on it could change
-under the decisions of another pull request, and nobody would have judged the two together. Each file of the commit is
-read here, outside the documents and the tests, and one that has a place on the list and is not there is refused.
+under the decisions of another pull request, and nobody would have judged the two together. The server is on it whole:
+the tables take their facts from what its functions call, and from the graph, which others of them write. So are the
+parsers and the store that it is built of, by the versions in its Cargo files. Each other file of the commit is read
+here, outside the documents and the tests, and one that has a place on the list and is not there is refused.
 """
 
 import ast
@@ -17,12 +19,14 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
+sys.path.insert(0, str(ROOT / "scripts"))
 import proof_inputs  # noqa: E402
-from rust_facts import givers  # noqa: E402
 
-# The programs, their tables, and beside those the readers of the server.
-FOLDERS = ("rattle", "scripts/decisions", "src/decisions")
+# The programs, the tables of the CI, and the server with its own.
+SERVER = "src"
+FOLDERS = ("rattle", "scripts/decisions", SERVER)
+# The parsers that find what the graph has, and the store that keeps it, with the version of each.
+BUILT_OF = ("Cargo.lock", "Cargo.toml")
 # Whoever names the programs, a folder of tables, a reader of them, or the pins of what proves them.
 NAMES = re.compile(
     r"\brattle/|\b(?:src|scripts)/decisions\b|\bdecisions::|\bmod decisions\b|\bci_decisions\b|\brattle-tools\.json\b"
@@ -105,13 +109,15 @@ def needs(path, code):
 def deciding(files):
     """What the list has to have, of these files with their texts.
 
-    A file that names the programs, a table or a reader; one of the server that gives a fact to a table
-    (`rust_facts.py`); one that starts a program or a script which asks; a workflow that calls a workflow or an action
-    of the list; and what a file of the list takes from others.
+    The server, and what it is built of; a file that names the programs, a table or a reader; one that starts a
+    program or a script which asks; a workflow that calls a workflow or an action of the list; and what a file of the
+    list takes from others.
     """
     read = {path: text for path, text in files.items() if not is_aside(path)}
     code = {path: code_of(text) for path, text in read.items()}
-    asks = {path for path, text in read.items() if names_one(text)} | givers(files)
+    server = (path for path in files if path.startswith(f"{SERVER}/"))
+    asks = {path for path, text in read.items() if names_one(text)}
+    asks |= {it for path in server for it in needs(path, code_of(files[path])) if it in code}
     programs = [path for path in asks if path.endswith((".py", ".sh"))]
     found, more = asks, {path for path, text in code.items() if any(starts(program, text) for program in programs)}
     while more - found:
@@ -119,7 +125,7 @@ def deciding(files):
         more = {it for path in found for it in needs(path, code[path]) if it in code}
         actions = {path.removesuffix("/action.yml") for path in found}
         more |= {path for path, text in code.items() if actions & {*USES.findall(text)}}
-    return sorted({*found, *FOLDERS})
+    return sorted({*found, *FOLDERS, *BUILT_OF})
 
 
 def committed():
@@ -154,7 +160,7 @@ class SurfaceTests(unittest.TestCase):
     def test_a_file_that_decides_and_is_not_on_the_list_is_found(self):
         workflow = ".github/workflows/pipeline-post-merge.yml"
         cases = {
-            "a reader of the server": {"src/new.rs": "use crate::decisions::complexity;\n"},
+            "a reader beside the server": {"benches/new.rs": "use ai_architect_mcp::decisions::complexity;\n"},
             "a reader of the CI": {"scripts/new.py": "from ci_decisions import decide\n"},
             "one that takes a table by its path": {"scripts/new.sh": "cut -f 3 scripts/decisions/merge_gate.tsv\n"},
             "one that starts a program": {"scripts/new.sh": "cd rattle/merge_gate\n"},
@@ -199,37 +205,26 @@ class SurfaceTests(unittest.TestCase):
                 "scripts/ci_rattle.sh": f'source "$here/lib/new.sh"\n{self.files["scripts/ci_rattle.sh"]}',
                 "scripts/lib/new.sh": "",
             },
-            "the data that a reader of the server is built with": {
-                "src/graph_store/held.rs": f"{self.files['src/graph_store/held.rs']}\n"
-                'const MORE: &str = include_str!("../more.tsv");\n',
-                "src/more.tsv": "",
-            },
-            "what a split takes out of a file that gives a fact": {
-                "src/git_diff/coverage.rs": f"{self.files['src/git_diff/coverage.rs']}\nmod new;\n"
-                "pub(super) use new::unread;\n",
-                "src/git_diff.rs": self.files["src/git_diff.rs"].replace(
-                    "unread_text(diff_text, hunks.is_empty())", "coverage::unread(diff_text)"
-                ),
-                "src/git_diff/coverage/new.rs": "pub(crate) fn unread(text: &str) -> Vec<String> {\n    vec![]\n}\n",
+            "what the server is built with, beside it": {
+                "src/graph_store/new/held.rs": 'const MORE: &str = include_str!("../../../data/more.tsv");\n',
+                "data/more.tsv": "",
             },
         }
         for name, files in cases.items():
             with self.subTest(name):
-                self.assertEqual({*deciding(self.files | files)} - {*self.listed}, {*files} - {*self.listed})
+                new = {path for path in files if path not in self.listed and not path.startswith("src/")}
+                self.assertEqual({*deciding(self.files | files)} - {*self.listed}, new)
 
-    def test_each_file_that_gives_a_fact_to_a_table_is_on_the_list(self):
-        """None of these asks one. What `coverage.rs` can't read of a diff makes the answer a lower bound
-        (`graph_boundary`), `merge.rs` makes the hunks of what `command.rs` reads, and the function that asks calls
-        `risk.rs`."""
-        for name in ("command", "coverage", "merge", "risk"):
-            with self.subTest(name):
-                path = f"src/git_diff/{name}.rs"
-                self.assertFalse(names_one(self.files[path]))
-                self.assertIn(path, deciding(self.files))
-                self.assertIn(path, self.listed)
-
-    def test_a_change_of_what_gives_a_fact_alone_is_another_surface(self):
-        paths = ("src/git_diff.rs", "src/git_diff/coverage.rs", "src/git_diff/merge.rs")
+    def test_a_change_of_any_file_of_the_server_alone_is_another_surface(self):
+        """None of these asks a table. `coverage.rs` says what could not be read of a diff. `impact_other_owner.rs` has
+        its part in what `impact_facts.rs` gives those that ask. `ts_receiver.rs` finds calls for the graph, and
+        `dead_symbol` is asked about what nothing calls. `Cargo.lock` has the version of each parser."""
+        paths = (
+            "Cargo.lock",
+            "src/git_diff/coverage.rs",
+            "src/clustering/impact_other_owner.rs",
+            "src/parser/spec/ts_receiver.rs",
+        )
         with tempfile.TemporaryDirectory() as folder:
             ask = partial(proof_inputs.git, Path(folder))
             ask("init", "--quiet")
@@ -242,12 +237,14 @@ class SurfaceTests(unittest.TestCase):
                 ask("add", "--all")
                 return proof_inputs.surface_of(ask, ask("write-tree").decode().strip())
 
-            before = surface({path: self.files[path] for path in (*paths, proof_inputs.LIST)})
-            for path in paths:
+            files = {path: self.files[path] for path in (*paths, proof_inputs.LIST)}
+            before = surface(files)
+            for path in (*paths, "src/clustering/impact_facts/new.rs"):
                 with self.subTest(path):
-                    after = surface({path: f"{self.files[path]}\n"})
-                    self.assertEqual({it for it in after if after[it] != before[it]}, {path})
-                    surface({path: self.files[path]})
+                    self.assertFalse(names_one(files.get(path, "")))
+                    self.assertNotEqual(surface({path: f"{files.get(path, '')}\n"}), before)
+                    (Path(folder) / path).unlink()
+                    self.assertEqual(surface(files), before)
 
     def test_the_policy_and_the_evidence_of_a_merge_are_on_the_list(self):
         flows = (".github/workflows/claude-review.yml", ".github/workflows/claude-review-request.yml")
