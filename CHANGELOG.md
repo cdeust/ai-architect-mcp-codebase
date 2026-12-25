@@ -6,6 +6,22 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-25
+
+This is a minor release. No answer of a tool stops at a constant any more: what
+does not fit in one answer goes on in the next page, so several answers have
+other fields than in 0.16.0. "Changed" lists them. `prepare_prd_input` answers
+every reference that a text cites, and a read of the graph that fails is an
+error, never an empty answer. The decisions of the server come from tables that
+programs proved with Rattle print.
+
+### Storage compatibility
+
+- No index has to be rebuilt: the graph store stays LadybugDB 0.24.0. On Linux
+  x86-64, an index of 192 Python files written by the published 0.16.0 gave
+  this version the same functions, files and calls, and 0.16.0 read it again
+  after this version had rebuilt it.
+
 ### Added
 
 - **The pictures of this repository are drawn from its code, and each sentence names what holds it.** The README opens with a banner, and shows how an answer is made, what the server does of the AI-native playbook, how a change gets in, and what is inside the server; `docs/architecture.md` gives each module its line. `scripts/codebase_diagrams.py` reads the modules and who uses whom, the tools, the languages, the skills, the jobs of the workflows with their events and conditions, and every number where the code holds them, and draws them in the look that the three repositories share (`docs/diagrams/paper-look.json`). Each sentence names the code that does what it says and the test that holds it, or stands on the list of those that a person reads. The `regression` stage refuses a picture once a module, a tool, a job or a skill joins or leaves without its words, a number or a condition changes, a sentence has nothing that holds it, a function loses the text that a sentence rests on, its test is gone or switched off, the server names a way to open a connection or starts a program that the picture does not tell, or a text would not be read on a phone. The old banner, which said 26 tools for 30 and a number of stages and of tests that nothing checked, is one of these pictures now. The tree of the README and the request path of `docs/architecture.md`, which were written by hand and had gone stale, come from the same reading; the table of the states of stage 2 is compared with the code by a test. Once a week a job of `marketplace-pins.yml` compares the two files shared with architect-os and ai-architect-mcp-spec with theirs. The Status of the README says again what the unsafe-symbol check decides: Rust.
