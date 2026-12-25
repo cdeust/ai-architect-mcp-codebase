@@ -11,7 +11,7 @@ import base64
 import os
 import subprocess
 
-from ci_github import CALL_SECONDS, Unanswered
+from ci_github import CALL_SECONDS, PostMergeError, Unanswered, no_service
 
 
 # source: https://git-scm.com/docs/git-diff-tree. A file that moves differs at both places.
@@ -23,8 +23,12 @@ def paths_in(answer):
     return [name.decode("utf-8", errors="surrogateescape") for name in answer.split(b"\0")[:-1]]
 
 
-class GitFailed(Unanswered):
-    """Git did not answer."""
+class GitFailed(PostMergeError):
+    """Git could not do what it was asked: it was refused, or what it was asked for is not there."""
+
+
+class GitUnanswered(GitFailed, Unanswered):
+    """The server did not answer git."""
 
 
 class Git:
@@ -63,7 +67,8 @@ class Git:
     def run(self, *args, ends=(0,)):
         done = subprocess.run(["git", *args], cwd=self.folder, env=self.env, capture_output=True)
         if done.returncode not in ends:
-            raise GitFailed(f"git {args[0]} exited {done.returncode}")
+            kind = GitUnanswered if no_service(done.stderr.decode("utf-8", errors="replace")) else GitFailed
+            raise kind(f"git {args[0]} exited {done.returncode}")
         return done
 
     def fetch(self, head):

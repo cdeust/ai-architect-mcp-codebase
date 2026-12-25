@@ -32,7 +32,8 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    `claude-review-request.yml`, which does nothing and holds nothing. Its end starts the
    reviews through `workflow_run`, which GitHub serves from the default branch only
    ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)).
-   Nothing of the request is believed but its head commit. The rest is read from the API.
+   Nothing of the request is believed but its branch and its head commit, which GitHub gives. The
+   rest is read from the API.
 2. **Git reads the change, once, before any model.** The job `input` fetches the head and
    its merge base, and writes the diff, the files and the description as data. It reads no
    `.gitattributes` of the pull request, so none can hide a file. It compares the files of
@@ -40,7 +41,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    font is named instead, unless its mode makes it a program or a link. A file that can be
    neither shown nor recognised blocks the review. A terminal control character that the pull
    request leaves in a file, a name or its description refuses it. One that it takes out is
-   written by its number, `<U+001B>`: its author can do nothing more about it.
+   written by its number, `<U+001B>`: its author can do nothing more about it. The job writes in its
+   checkout of the default branch. A file committed where it writes would stop every later review,
+   so `test_ci_review_folders.py` refuses one, for each folder that a workflow writes.
 3. **The diff is divided, and one session answers for each part.** The sessions run side by
    side. A part holds whole files up to 512 KiB; a longer file goes on in the next part.
    Each session also has the whole diff beside its part. The Read tool gives a session nothing of
@@ -153,7 +156,42 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    repository and Dependabot. `claude[bot]` opens one when the owner asks for it with `@claude`.
    GitHub calls it a contributor, as it calls any stranger whose commit was merged. So it is known
    by its name, which no person's account can take. Dependabot is known by its name and the type of
-   its account. The pull request of anybody else on the same commit is as if it were not there.
+   its account. The pull request of anybody else is as if it were not there.
+17. **A pull request is known by its number, and a commit says nothing of it.** Another branch can be
+   put on the head of a pull request and have one of its own, and the same branch can have a second
+   one into another base. GitHub gives a run the open pull requests of its branch and those of its
+   commit alike
+   ([`pull_requests`](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)), so
+   that list is not read.
+   - A request for a review gives its branch and its commit. The review asks for the open pull
+     requests of that branch
+     ([`head`](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)): GitHub opens no
+     second one into `main` while the first is open.
+   - A Pipeline is that of the pull request whose number GitHub writes in it, in the `ref` of the
+     workflows that it called (`refs/pull/<number>/merge`; ADR-0062, point 18). It tested the merge of
+     that one, and the merge of another is another commit. A pull request can have several Pipelines on
+     one head, since one that is closed and opened again has a new one, on the `main` of then. The last one
+     decides: while it runs, and after it failed, an older one that succeeded merges nothing. The rule is
+     proved: `whose` and `pipeline` of `rattle/tested_run` (ADR-0064). The list only says which run that is.
+     The run itself is read before its jobs and after them. One that still goes on is waited for, whatever its
+     jobs say, and one that was started again meanwhile counts as it is now.
+   - GitHub names no pull request in a Pipeline that called no proof of its own commit, or that did not start: that of
+     a second one of the branch, into a base with an older `pipeline.yml`, is such a run. It merges nothing. It is not
+     waited for either beside a run that names this pull request, though it is newer: nobody could say when that wait
+     ends. If it is of this one after all, GitHub did not start it, or its file is at fault. That file is the one of the
+     merge, so `main` has it, or the pull request changes it, and then the owner merges it (ADR-0062, point 22). When no
+     run names this pull request, the merge is held and the run of the resolver says why, in a notice. Any other run is
+     named from the queue on: a run without a name does not get one later.
+   - The resolver listens to a Pipeline that succeeded, and to no other end. One that failed turns no wait into a merge:
+     what waited for that run then waits for a better one, and the check that it left on the commit is red. To listen to
+     it would cost a run of the resolver for each failed Pipeline, which would say what that Pipeline says already.
+   - A check is kept with the commit, whatever pull request it ran for. While that of another one runs
+     there, GitHub refuses the merge. So the run that ends lets the resolver judge its own pull request
+     first, then each other one that is open on the commit, each by its own Pipeline and its own
+     reviews. What is wrong with one keeps no other from its merge: its reason is said, and the next one is
+     judged. From the request to merge on nothing else is judged, for a merge that may have been made has to
+     be tested. That is proved too, for any number of them: `tried` of `rattle/after_merge`. One that is merged already is looked at for its own runs, and for the run that merged it when
+     that one is started again (ADR-0062, point 15).
 
 ### Decisions, each a function of named facts
 
@@ -167,7 +205,7 @@ script holds a second rule.
 | --- | --- | --- |
 | `author` | `trusted`, `its_app`, `dependabot` | `admitted`, or `stranger` |
 | `candidate`, for a pull request | `is_open`, `this_head`, `from_here`, `into_default`, `into_here`, `admitted` | whether a review can be asked for it |
-| `found` | `some`, `several`, `ready` | whether the commit has one pull request to review |
+| `found` | `some`, `several`, `ready` | whether the branch has one pull request to review |
 | `admission` | `pull_found`, `asked_again`, `merges_unread`, `budget_left`, `head_reviewed` | `review`, or why no model is called |
 | `scope` | `result_whole`, `results_known`, `pushed_known`, `pushed_shown`, `head_moved` | `since` (start from the last review) or `whole` |
 | `reading`, for a file | `before_shown`, `same_change`, `same_base`, `modified_since`, `pushed_shown` | `read` (nothing more), `pushed` or `whole` |
@@ -225,8 +263,10 @@ below say the rest, on real histories:
 - A head merges only on a verdict about the change that the merge makes: `same_base` compares
   the starts of the two diffs. A move of `main` does not change that start. Only a commit of
   the branch that `main` takes as it is does.
-- A review counts in the budget when every part handed its answer over, in one attempt or another. One that
-  misses a part spends nothing of it, and what its other parts found is given to the next review.
+- A review counts in the budget when the session of every part handed its answer over and ended well, in one
+  attempt or another. One that misses a part, or whose session failed once its answer was handed over, spends
+  nothing of it: there was no verdict, so the head can be reviewed again, and what was found is given to the next
+  review.
 
 ### Bounds
 
@@ -261,7 +301,9 @@ Classes: **A** a format, **B** a limit of the platform, **C** a guard of a resou
 - **A budget, a later review and earlier Blockers**, which architect-os does not have. The
   last review keeps its result as an artifact for 90 days, the most GitHub allows a public
   repository. Without it, the next review reads the whole pull request again, and blocks.
-- **No automatic retry of a session that failed.** It is started again by hand, alone.
+- **A session that failed is started again by itself when the model did not answer**, or when GitHub lost its machine
+  (ADR-0061, point 8). In architect-os the wait is written on the head of the pull request; here the comment of the review
+  says that a part has no answer, with the link of the run. For another reason it is started again by hand, alone.
 
 ### What was not chosen
 
@@ -366,6 +408,32 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   each time. The model had one part and no session that fails, so it could play none of the first four.
   It has two now, and each session can fail, alone or with the last job. Its account of what was said to
   be lost was the last comment's alone, as in the code: it now holds every comment that was posted.
+- Found by the reviews of pull request 659 and by the independent review of the same change in
+  ai-architect-mcp-spec. A session handed its answer over, and a clean-up step of its job failed. GitHub
+  then calls the job a failure, so there was no verdict; the budget looked at the step alone, spent a round
+  and answered the next request for that head "head reviewed". It looks at the end of the job too. An answer
+  was kept 30 days and the result that holds it 90, so after 30 days the Blockers of such a session were not
+  given to the next review. The security review said nothing when a machine was lost before it had looked for
+  the credential. And no theorem said that the one candidate of a commit is found, which a rule that always
+  says no would have passed: it is proved (`one_alone_and_ready_is_found`).
+- Found by the independent review of pull request 522 of ai-architect-mcp-spec, on 24 December 2026, and
+  played here. Two open pull requests on one commit, of two branches: neither had a review, since the
+  request was known by its commit alone, and the resolver refused both. Whoever may write here could hold
+  a pull request so. The successful Pipeline of a fork on that commit held it too, when it was the newest.
+  Known by its branch and its commit, the Pipeline of a second pull request of the same branch, into a
+  branch that stood on an older `main`, would have let the first one in though its own had failed
+  (`AnotherPullRequestTests` of `test_ci_proved_together.py`). Known by its number, three faults were left, which
+  an attack of that correction found before it was published. A run that merged a pull request other than the
+  one that woke it, and stopped before its tests, found nothing to do once it was started again, and ended
+  green: nothing tested or tagged that commit. A pull request that could not be judged ended the run, so
+  another one that was ready was not merged and no later run would come for it. And the last Pipeline that
+  *succeeded* was asked for: one that failed since on the same head was not seen
+  (`test_ci_review_wakes_resolver.py`). A second attack found that what a run had merged was looked for by the
+  head that the review names: once the branch had moved, or had a new pull request, that commit was not tested
+  either. It found that the Pipeline of a second pull request of the branch kept a lost one of the first from
+  being started again, and that a push during the last second before the merge ended the run red. And a path, or the name of a branch or of an
+  artifact, with U+2028 in it ended the reading of GitHub's answer: Python takes that character for the end
+  of a line.
 - Found on the way: one NUL byte, anywhere in a diff, stops the search tool of a session at
   that file. The diff therefore writes it `␀`.
 
@@ -379,6 +447,10 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
 | **R** An open Blocker is lost with its run | The result is kept before anything is posted; a result that cannot be read blocks, until a published review says so |
 | **T** The resolver merges a change of the judge | It makes the merge with `main` as it is now, and leaves a change of what judges to the owner, but for a later version of an action that GitHub confirms (ADR-0063) |
 | **S** A verdict on another diff passes for this one | The input is written for `main` alone, and the verdict names the start of its diff |
+| **S** The Pipeline of another pull request passes for that of this one | GitHub names the pull request in the run, by its number, and `rattle/tested_run` proves that no other run counts |
+| **T** An older Pipeline that succeeded hides one that failed since | The last one of the pull request decides, whatever became of those before (`after_a_failure_nothing_merges`) |
+| **D** Another pull request on the same commit keeps this one from its review | A review is asked for by the branch, and only of what goes into `main` |
+| **D** Another pull request on the same commit keeps this one from its merge | GitHub refuses the merge while a required check of the other one runs or has failed on the commit: this is its rule, and no setting of it. When that check succeeds, the resolver judges the pull requests that have the commit, one after the other, until it merges one. After a failure, a push to the branch gives a commit of its own |
 | **E** A name in a pull request gives the runner a command | Names are JSON, and no line end is left in what the resolver prints |
 | **T** An answer of another input is published | The name of an answer holds the number of the input it answers for |
 | **R** A part was not reviewed | No verdict without an answer for every part; each part is named in the comment |
@@ -445,7 +517,9 @@ reproduced on real commits, or on the runs GitHub would give, before its fix.
   they are on `main`. The first pull request after the merge shows it.
 - **An artifact is kept 90 days, the setting of this repository.** A review older than that is no
   longer found, nor is its result. The pull request is then read again whole, as a new one, and
-  its budget starts again.
+  its budget starts again. GitHub lists no artifact that expired: on 24 December 2026 cdeust/Cortex, which
+  had 2,500 runs between 1 August and 20 September, listed none from before 26 September. So an answer is kept
+  as long as the result.
 - That the facts are true is tested on scenarios, not proved: the tables take them as given.
 - **An image is named, and its content is not read by anybody.** It is known by its name, its
   first bytes and its mode. What follows the first bytes may be anything: a chunk of a PNG

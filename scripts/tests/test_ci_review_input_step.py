@@ -7,14 +7,17 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_input_fixture as fixture  # noqa: E402
+from ci_github import SILENCE  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
@@ -90,15 +93,58 @@ class StepTests(unittest.TestCase):
 
     def test_a_failure_names_its_program_and_shows_nothing_else(self):
         def gone(args):
-            raise self.ns.Failed("gh", 1)
+            raise self.ns.Failed("gh", 1, answered=True)
 
         code, said, printed, _ = self.step(gone)
         self.assertEqual((code, said), (1, {}))
         self.assertEqual(printed, "::error title=Claude review input::CI_REVIEW_GH_FAILED: gh exited 1\n")
         gh = fixture.FakeGh(self.origin, self.base, self.head)
-        code, said, printed, _ = self.step(gh, GITHUB_SERVER_URL=f"file://{self.tmp}/nowhere")
+        # The first is not there, whatever the wait. Nothing listens on the port of the second.
+        for server, silence in ((f"file://{self.tmp}/nowhere", ""), ("http://127.0.0.1:9", SILENCE + "\n")):
+            with self.subTest(server):
+                code, said, printed, _ = self.step(gh, GITHUB_SERVER_URL=server)
+                self.assertEqual((code, said), (1, {}))
+                failed = "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited 128\n"
+                self.assertEqual(printed, failed + silence)
+
+    def test_a_machine_without_git_is_no_silence(self):
+        """No wait brings the program, so the job does not start again by itself."""
+        gh = fixture.FakeGh(self.origin, self.base, self.head)
+        with mock.patch.object(self.ns.Git, "__init__", self.nowhere):
+            code, said, printed, _ = self.step(gh)
         self.assertEqual((code, said), (1, {}))
-        self.assertRegex(printed, r"^::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited \d+\n$")
+        self.assertEqual(printed, "::error title=Claude review input::CI_REVIEW_GIT_FAILED: git exited -1\n")
+
+    def test_a_machine_without_gh_is_no_silence_and_one_that_waits_for_it_is(self):
+        """What a program writes may hold a byte that is no text."""
+        late = subprocess.TimeoutExpired("gh", 60)
+        refused = mock.Mock(returncode=1, stderr=b"\xff gh: Not Found (HTTP 404)")
+        failed = mock.Mock(returncode=4, stderr=b"\xff gh: HTTP 502")
+        for ends, said in (
+            ({"side_effect": FileNotFoundError("gh")}, ("gh", -1, True)),
+            ({"side_effect": late}, ("gh", -1, False)),
+            ({"return_value": refused}, ("gh", 1, True)),
+            ({"return_value": failed}, ("gh", 4, False)),
+        ):
+            with self.subTest(said), mock.patch("subprocess.run", **ends) as ran:
+                with self.assertRaises(self.ns.Failed) as caught:
+                    self.ns.gh_api(["repos/o/r"])
+                self.assertEqual((caught.exception.program, caught.exception.code, caught.exception.answered), said)
+                ran.assert_called_once_with(["gh", "api", "repos/o/r"], capture_output=True, timeout=120)
+
+    def test_a_byte_that_is_no_text_hides_nothing_of_what_git_says(self):
+        """The name of a branch may hold one."""
+        git = SimpleNamespace(directory=self.tmp, env={})
+        for said, answered in (("The requested URL returned error: 503", False), ("couldn't find remote ref", True)):
+            ends = mock.Mock(returncode=128, stderr=b"\xff fatal: unable to access 'https://x/': " + said.encode())
+            with self.subTest(said), mock.patch("subprocess.run", return_value=ends):
+                with self.assertRaises(self.ns.Failed) as caught:
+                    self.ns.Git.run(git, "fetch")
+                self.assertEqual((caught.exception.code, caught.exception.answered), (128, answered))
+
+    @staticmethod
+    def nowhere(git, directory):
+        git.directory, git.env = directory, {"PATH": str(directory)}
 
     def test_the_output_file_must_sit_inside_the_runner_temp(self):
         with self.assertRaisesRegex(SystemExit, "outside RUNNER_TEMP"):
@@ -127,6 +173,8 @@ class EarlierTests(unittest.TestCase):
             row, {**row, "id": 6, "name": "claude-review-result-12"}, {**row, "id": 7, "name": "claude-review-result-3", "expired": True},
             {**row, "id": 8, "name": "claude-review-result"}, {**row, "id": 9, "name": "claude-review-result-"},
             {**row, "id": 10, "name": "claude-review-result-x"}, {**row, "id": 11, "name": "claude-review-input-41-4"},
+            # Any run can name one so.
+            *({**row, "id": 12, "name": f"claude-review-result-{end}"} for end in "\u2028\u2029\u0085"),
         ]
         self.assertEqual(self.ns.kept(gh, "o/r", 41), {1: 5, 12: 6})
         self.assertIn("--paginate", asked[0], "a review of many parts keeps many artifacts")

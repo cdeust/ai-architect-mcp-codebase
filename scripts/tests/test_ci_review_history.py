@@ -232,7 +232,7 @@ class StartedAgainTests(fixture.InputCase):
         runs = [github.run(number, self.reviewed, run_attempt=len(did)) for number, did in jobs.items()]
         pull = github.pull(head={"sha": head, "ref": github.BRANCH, "repo": {"full_name": "o/r"}})
         ns = fixture.load("ci_review_budget")
-        out = ns.budget(github.FakeGitHub([pull], runs, jobs), ns.Asked("o/r", github.FILE, head, 99, 1))
+        out = ns.budget(github.FakeGitHub([pull], runs, jobs), ns.Asked("o/r", github.FILE, github.BRANCH, head, 99, 1))
         gh = fixture.FakeGh(self.origin, self.start, head)
         gh.kept = kept
         self.last = self.write(gh, head, REVIEWS=out["reviews"]).last

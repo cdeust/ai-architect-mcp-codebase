@@ -49,10 +49,30 @@ Refused: verify_verdict/src/main.rt
          Change::Update
 --- a/after_merge/src/main.rt
 +++ b/after_merge/src/main.rt
-@@ -48,3 +48,3 @@ pub fn confirmation(it: Confirmation) -> Receipt
+@@ -87,3 +87,3 @@
+         }
+-        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
++        return if it.one_is_open { Turn::Alone } else { Turn::Alone };
+     }
+@@ -92,3 +92,3 @@
+     }
+-    if it.is_open { Turn::Later } else { Turn::LeftOut }
++    if it.is_open { Turn::LeftOut } else { Turn::LeftOut }
+ }
+@@ -107,3 +107,3 @@
  {
 -    if it.merged && it.this_commit { Receipt::Confirmed } else { Receipt::NotConfirmed }
 +    if it.merged { Receipt::Confirmed } else { Receipt::NotConfirmed }
+ }
+@@ -205,3 +205,3 @@
+     if !it.answered {
+-        return Comes::Stops;
++        return Comes::GoesOn;
+     }
+@@ -237,3 +237,3 @@
+     }
+-    if it.said { Closing::Closes } else { Closing::SaysThenCloses }
++    if it.said { Closing::SaysThenCloses } else { Closing::SaysThenCloses }
  }
 --- a/change_scope/src/main.rt
 +++ b/change_scope/src/main.rt
@@ -138,11 +158,17 @@ Refused: verify_verdict/src/main.rt
      {
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -123,3 +123,3 @@ pub fn again(it: Evidence) -> Request
+@@ -215,5 +215,2 @@
+ {
+-    if it.ended_cancelled && it.some_halted {
+-        return Cause::NoCause;
+-    }
+     if it.some_queued {
+@@ -224,3 +221,3 @@
      }
--    if it.several_stopped && !it.some_broken {
-+    if it.several_stopped {
-         Request::AllFailed
+-    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
++    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+ }
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -87,5 +87,2 @@ pub fn end(it: Ending) -> Outcome
@@ -249,12 +275,22 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -84,3 +84,3 @@ pub fn run(it: Run) -> Step
+@@ -86,3 +86,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -225,3 +225,3 @@ pub fn admission(it: Admission) -> Step
+@@ -144,3 +144,3 @@
+     }
+-    if it.same_number { Whose::This } else { Whose::Another }
++    if it.same_number { Whose::This } else { Whose::This }
+ }
+@@ -172,3 +172,3 @@
+     }
+-    if it.succeeded { Step::Pass } else { Step::LastFailed }
++    if it.succeeded { Step::Pass } else { Step::Pass }
+ }
+@@ -292,3 +292,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

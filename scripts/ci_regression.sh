@@ -20,6 +20,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_start.py
   python3 -m unittest discover -s scripts/tests -p test_ci_admission.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merge_receipt.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_earlier_attempts.py
   python3 -m unittest discover -s scripts/tests -p test_ci_merged_commit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_platform_selection.py
   python3 -m unittest discover -s scripts/tests -p test_ci_decisions.py
@@ -27,6 +28,7 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_no_main_comparison_guard.py
   python3 -m unittest discover -s scripts/tests -p test_check_index_cost.py
   python3 -m unittest discover -s scripts/tests -p test_codebase_diagrams.py
+  python3 -m unittest discover -s scripts/tests -p 'test_diagram_*.py'
   python3 -m unittest discover -s scripts/tests -p test_ci_environment.py
   python3 -m unittest discover -s scripts/tests -p test_ci_stages.py
   python3 -m unittest discover -s scripts/tests -p test_ci_rattle.py
@@ -35,6 +37,10 @@ unit_tests() {
   python3 -m unittest discover -s scripts/tests -p test_decision_surface.py
   python3 -m unittest discover -s scripts/tests -p test_rattle_toolchain.py
   python3 -m unittest discover -s scripts/tests -p test_ci_job_retry.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_job_log.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_job_cancelled.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_session_failure.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_no_answer.py
   python3 -m unittest discover -s scripts/tests -p test_ci_tested_binary.py
   python3 -m unittest discover -s scripts/tests -p test_ci_unit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_build_cache.py

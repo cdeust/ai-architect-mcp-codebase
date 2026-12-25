@@ -15,6 +15,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_git import Git  # noqa: E402
+from ci_github import Unanswered  # noqa: E402
 from ci_merge_result import MergeResult  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proved_commits import CODE, Commits, REPOSITORY as REPO, changed  # noqa: E402
@@ -74,22 +75,52 @@ class ReviewThreadTests(unittest.TestCase):
         ci_merge_policy._no_open_thread(7, REPO, api)
 
     def test_an_answer_without_threads_does_not_merge(self):
-        for answer in ({"errors": [{"message": "x"}]}, {"data": None}, {"data": {"repository": None}}):
+        refusal = {"errors": [{"message": "Resource not accessible by integration"}]}
+        limit = {"errors": [{"message": "API rate limit already exceeded for user ID 7."}], "data": None}
+        lost = {"errors": [{"message": "Something went wrong while executing your query on 2026-12-24."}]}
+        for answer, silent in (
+            (refusal, False), (limit, True), (lost, True), ({"data": None}, True), ({"data": {"repository": None}}, True),
+        ):  # fmt: skip
             with self.subTest(answer=answer):
                 api = FakeApi()
                 api.request = lambda *_, answer=answer: answer
-                self.held(api, "GitHub returned no review threads")
+                # The resolver says when GitHub was silent, and asks again later. A refusal waits for a person.
+                error = self.held(api, "GitHub returned no review threads")
+                self.assertEqual(isinstance(error, Unanswered), silent)
 
     def test_an_answer_that_lacks_a_part_of_the_threads_does_not_merge(self):
         api = FakeApi([thread(resolved=True)])
         whole = api.request("POST", "/graphql", {"variables": {"after": None}})
-        for errors, holds in (([{"message": "x"}], True), ([], False), (None, False)):
+        limit = {"message": "API rate limit already exceeded for user ID 7."}
+        for errors, holds, silent in (
+            ([{"message": "x"}], True, False), ([{}], True, False), ([{"message": "x"}, limit], True, True),
+            ([], False, None), (None, False, None),
+        ):  # fmt: skip
             with self.subTest(errors=errors):
                 api.request = lambda *_, errors=errors: {**whole, "errors": errors}
                 if holds:
-                    self.held(api, "GitHub returned a part of the review threads")
+                    error = self.held(api, "GitHub returned a part of review threads")
+                    self.assertEqual(isinstance(error, Unanswered), silent)
                 else:
                     ci_merge_policy._no_open_thread(7, REPO, api)
+
+    def test_a_thread_or_a_comment_that_github_left_out_is_no_answer(self):
+        """GraphQL can give null for one of a list, without an error."""
+        bare = {**thread(resolved=True), "comments": {"nodes": [None]}}
+        for left_out in (None, bare, {**bare, "comments": {"nodes": None}}, {**bare, "comments": None}):
+            for threads in ([left_out, thread(resolved=True)], [thread(resolved=True), left_out]):
+                with self.subTest(left_out=left_out, first=threads[0]):
+                    self.assertIsInstance(self.held(FakeApi(threads), "GitHub returned no review threads"), Unanswered)
+
+    def test_what_it_reads_of_the_threads_is_what_it_asks_for(self):
+        """GitHub gives what the query names, and nothing else."""
+        asked = " ".join(ci_merge_policy.REVIEW_THREADS.split())
+        self.assertEqual(asked, (
+            "query($owner: String!, $name: String!, $number: Int!, $after: String) { "
+            "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
+            "reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } "
+            "nodes { isResolved path line comments(first: 1) { nodes { authorAssociation } } } } } } }"
+        ))  # fmt: skip
 
     def test_the_merge_asks_whatever_let_it_through(self):
         commits = Commits(brings=changed(CODE, by="the pull request"))
@@ -104,9 +135,9 @@ class ReviewThreadTests(unittest.TestCase):
             with self.subTest(low_risk=low_risk), mock.patch.multiple(ci_resolver, **reads):
                 api = FakeApi([thread()])
                 with self.assertRaises(ci_resolver.PostMergeError):
-                    ci_resolver._merge_open_pr(api.pull, merge, api, REPO)
-                self.assertEqual(api.puts, [])
-                self.assertEqual(ci_resolver._merge_open_pr(api.pull, merge, FakeApi(), REPO), "c" * 40)
+                    ci_resolver._let_in(api.pull, merge, api, REPO)
+                whole = FakeApi()
+                self.assertIs(ci_resolver._let_in(whole.pull, merge, whole, REPO), whole.pull)
 
 
 if __name__ == "__main__":

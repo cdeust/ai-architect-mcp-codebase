@@ -32,8 +32,9 @@ ASIDE = {
     "rattle/MODULE.bazel.lock": HELD_BY_THE_PROOF,
     "rattle/decision_table/specs/Lib.antt": HELD_BY_THE_PROOF,
 }
-# Of a workflow with one of these jobs, those that merge or say that the merge may be made. The others test.
-DECIDING = ("resolve", "proof", "merge")
+# Of a workflow with one of these jobs, those that merge or say that the merge may be made, and the one that closes the
+# issues of a merge, whose key writes. The others test.
+DECIDING = ("resolve", "close-issues", "proof", "merge")
 
 
 def tracked():

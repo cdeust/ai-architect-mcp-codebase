@@ -1,5 +1,5 @@
 //! Which pull request a request for a Claude review is of, decided for every combination of what GitHub says of the pull
-//! requests that have the head commit.
+//! requests of its branch.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
 //! number of pull requests: only an author that the repository knows gets a review, and the pull request of anybody
@@ -27,7 +27,7 @@ pub enum Candidacy {
     PassedOver,
 }
 
-/// What a head commit gives to review.
+/// What a branch gives to review.
 #[derive(Clone, Copy)]
 pub enum Found {
     One,
@@ -52,7 +52,7 @@ pub fn author(it: Opener) -> Author
     if it.trusted || it.its_app || it.dependabot { Author::Admitted } else { Author::Stranger }
 }
 
-/// A pull request that has the commit.
+/// A pull request of the branch.
 #[derive(Clone, Copy)]
 pub struct Pull {
     is_open: bool,
@@ -79,7 +79,7 @@ pub fn candidate(it: Pull) -> Candidacy
     }
 }
 
-/// The candidates that have the commit.
+/// The candidates of the branch.
 #[derive(Clone, Copy)]
 pub struct Head {
     /// There is one at least.

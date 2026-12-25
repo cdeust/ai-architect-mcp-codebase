@@ -8,16 +8,16 @@ branch and the head commit of the request that started it, two values GitHub giv
 review only when GitHub says four things of it that no pull request writes: the path of its workflow file, the event
 `workflow_run`, the branch `main`, and that title.
 
-The budget (ci_review_budget.py) imports this file by its path. The resolver embedded in pipeline-post-merge.yml reads
-the same four things; scripts/tests/test_ci_review_dictates_merge.py holds the two together.
+The budget (ci_review_budget.py) and the resolver (ci_review_gate.py) both ask this file, so a run is a review for both
+or for neither.
 
-Taken from cdeust/architect-os scripts/ci_review_runs.py. What differs: the budget per pull request of ADR-1119, and no
-delivery App, since no App opens a pull request here.
+Taken from cdeust/architect-os scripts/ci_review_runs.py. What differs: the budget per pull request of ADR-1119, and the
+App that opens a pull request (APP).
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run
-https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 """
 
 from __future__ import annotations
@@ -28,8 +28,10 @@ import re
 import subprocess
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import ci_review_decisions as decisions
+from ci_github import Unanswered, silent
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -74,12 +76,14 @@ TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 DEPENDABOT = ("dependabot[bot]", "Bot")
 # The app that opens the pull request asked for with `@claude`, which only who may write here can do
 # (.github/workflows/claude.yml). GitHub gives its author the relation of a stranger whose commit was merged,
-# CONTRIBUTOR (cdeust/ai-architect-mcp-spec#145). No account can take the name: that of a person holds letters, digits and hyphens.
+# CONTRIBUTOR (cdeust/ai-architect-mcp-spec#145). No account can take the name: that of a person holds letters, digits
+# and hyphens.
 # source: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 APP = "claude[bot]"
 SHA = re.compile(r"[0-9a-f]{40}")
-# A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
-BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
+# A branch name holds no space and no control character of ASCII, and any other one of Unicode it can hold
+# (git check-ref-format), so the two values of a title are read back without doubt.
+BOUND = re.compile(r"(?P<branch>[^\x00-\x20\x7f]+) (?P<head>[0-9a-f]{40})")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
 # source: operational bound on one `gh api` call, far above its usual second.
@@ -91,18 +95,24 @@ class RunsError(ValueError):
 
 
 def gh_api(args: list[str]) -> str:
-    done = subprocess.run(
-        ["gh", "api", *args],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=GH_TIMEOUT_SECONDS,
-    )
+    command = ["gh", "api", *args]
+    try:
+        # A byte of its message that is no text must not hide what it says.
+        done = subprocess.run(
+            command, capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=GH_TIMEOUT_SECONDS
+        )
+    except subprocess.TimeoutExpired:
+        raise Unanswered("gh was silent") from None
+    except subprocess.CalledProcessError as refused:
+        if silent(refused.stderr):
+            raise Unanswered(f"gh exited {refused.returncode}") from None
+        raise
     return done.stdout
 
 
 def rows(text: str) -> list[Record]:
-    found = [json.loads(line) for line in text.splitlines() if line.strip()]
+    # A title can hold U+2028 or U+0085. jq writes them as they are, and splitlines() would end a line there.
+    found = [json.loads(line) for line in text.split("\n") if line.strip()]
     if any(not isinstance(row, dict) for row in found):
         raise RunsError("protocol")
     return found
@@ -184,16 +194,22 @@ def is_candidate(pull: Record, repo: str, head: str) -> bool:
     )
 
 
-def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The pull request that a request for a review of this commit is of, or None (`decisions.found`)."""
-    if not isinstance(head, str) or not SHA.fullmatch(head):
+def open_pulls(owner: str, branch: str) -> str:
+    """Where GitHub gives the pull requests that are open from this branch of this owner: one at most into each branch.
+    Of a commit it gives those of every branch that has it, and who may write here can make another."""
+    return f"pulls?state=open&head={owner}:{quote(branch, safe='')}&per_page={PER_PAGE}"
+
+
+def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
+    """The pull request that a request for a review of this commit of this branch is of, or None (`decisions.found`)."""
+    if not isinstance(head, str) or not SHA.fullmatch(head) or not branch:
         raise RunsError("protocol")
     jq = (
         ".[] | {number, state, draft, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
         "author: .user.login, kind: .user.type, association: .author_association, labels: [.labels[].name]}"
     )
-    text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    text = gh([f"repos/{repo}/{open_pulls(repo.partition('/')[0], branch)}", "--paginate", "--jq", jq])
     pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
     ready = any(pull.get("draft") is False for pull in pulls)
     if not decisions.found(some=bool(pulls), several=len(pulls) > 1, ready=ready):
@@ -233,7 +249,7 @@ def sessions(gh: Gh, repo: str, file: str, run: Record) -> dict[int, list[Record
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run; run 51194495549 of
     cdeust/architect-os, whose three attempts list twenty jobs each.
     """
-    success = f'any(.steps[]?; .name == "{HANDS_OVER}" and .conclusion == "success")'
+    success = f'(.conclusion == "success" and any(.steps[]?; .name == "{HANDS_OVER}" and .conclusion == "success"))'
     jq = f".jobs[] | select({of_job(file)}) | {{name, run_attempt, started_at, answered: {success}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
     listed: dict[int, list[Record]] = {}

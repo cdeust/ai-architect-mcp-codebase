@@ -100,6 +100,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.admit.outputs.tag }}
         run: |
+          # A draft of this tag is what an attempt that was cut left: gh makes one, uploads to it, then publishes it.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft and .tag_name == env.TAG) | .id' > drafts
+          while read -r draft; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$draft"
+          done < drafts
           # `--latest=false` and `--prerelease`: installs follow releases/latest, which must stay a server release.
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "Rattle compiler ${TAG##*-}" \

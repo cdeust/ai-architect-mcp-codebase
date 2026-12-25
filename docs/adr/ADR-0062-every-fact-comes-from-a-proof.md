@@ -137,7 +137,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     comparison in shell, written three times. The two jobs `tag` hold a key of the repository, so they check nothing out: `admission`
     comes before them, without a key and with the script of `main`. The resolver asks for `proof / proof` among
     the jobs that succeeded.
-15. **One merge at a time.** The end of each Pipeline and of each review starts a resolver, and
+15. **One merge at a time, and none is lost.** The end of each Pipeline and of each review starts a resolver, and
     two could merge at once. The second would have judged by the tables that `main` had before
     the first. The job `resolve` is now alone in its group, reads the rules of `main` when its
     turn comes, and `queue: max` keeps those that wait: without it GitHub cancels all but the last
@@ -146,10 +146,47 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     three things start the merge again: a new run of the Pipeline, a new review of the head, or the
     same run started again. The last holds here because a resolver keeps nothing of an earlier
     attempt. Its event names the run that woke it, and it asks GitHub for the pull request, its
-    reviews, its threads and `main` as they are then. It refuses only a run of the Pipeline that has
-    a newer attempt. It cannot tell a merge of its own earlier attempt from one of another run, so
-    it tests the merge commit again unless a run of `main` does: a commit can be tested twice, and
-    none goes untested because the run that merged it stopped before the tests. In architect-os a
+    Pipeline, its reviews, its threads and `main` as they are then. GitHub can still give the run that woke it as it
+    was before its end, or its jobs, or a list of the runs where it is not yet. That answer is older than the event, and
+    to wait for the end that it promises would be to wait for the event that is spent: it counts as none, so the job starts again (`AfterItsEnd` of
+    `scripts/ci_github.py`). A later attempt under way is waited for. It asks two things of its earlier attempts:
+    which pull request each named, and when the job that merges ran in one that may have named another. An attempt
+    names the one whose merge it asks for right before it asks, and takes the name back when GitHub refuses that merge.
+    Its process can be killed while GitHub makes the merge, and GitHub may make it after the job has ended: it is
+    known by that number, whoever made it and whenever (`scripts/ci_earlier_attempts.py`). An attempt that was
+    cancelled, or whose machine was lost, while the resolver ran may have named none, hence the times. So may one that
+    GitHub refused several merges: the machine sends the first ten notices of a step and no later one, so an attempt
+    that has as many is read by its times too. If GitHub made such a merge only after the job had ended, nothing names it,
+    and a person starts its last Pipeline again. That job is
+    alone in its group, so what `main` got meanwhile by the merge of a job (`merged_by`) it merged itself, or GitHub
+    made it late for an earlier run. When no attempt named one, it is this run's own when it has the branch of the
+    review that woke it, or the head that the run came for while none is open at the other head of that review.
+    Nothing says so of any other one. When a pull request of the run is still
+    open then, the run may have been merging that one: it ends red, names both and says what to start again
+    (`in_doubt_it_ends`, `unsure_is_in_doubt`). When none is open the merge is tested, for a second test does no
+    harm. One of fewer notices whose step ended, by itself or killed, wrote all that it had to say, and one in which it
+    never began, or whose job no machine took, merged nothing. When GitHub gives no steps of a job that a machine took, nobody
+    knows where it stopped, so it counts as cut. It looks in `main`, and not at the head of
+    the run that woke it: that branch may have moved since, or have a new pull request. The commit of that merge
+    still has to be tested and tagged, and its issues
+    closed, so a run that is started again looks at that pull request alone, whichever woke it
+    (`turn` of `rattle/after_merge`: `what_it_merged_comes_alone`, `none_that_is_open_is_left_out`). It
+    tests the merge commit unless a run of `main` does: a commit can be tested twice, and
+    none goes untested because the run that merged it stopped before the tests. A pull request that
+    the run finds merged when it reads it, before it judges it, right before the merge or after a refusal, is
+    tested by the same rule, with one exception: a run that a review woke leaves what another run of the
+    resolver had merged when it listed them to that run, which tests it. The merge of a person is no such one. Its push starts a run of `main`, which
+    can be cancelled, or which the message of the commit can turn off
+    (`after`: `by_a_person_is_tested_or_covered`). GitHub refuses to merge it again (405, or 409), so the run reads it once more after
+    such a refusal. A new head, or a pull request that is closed or a draft by then, waits for the run that is
+    to come. When nothing says whether someone merged it, or by which commit, the run ends red and judges no
+    other. A review whose branch moved on since wakes the merge of the new head, and of what else has the head that it
+    read: one that a stopped run left there would have no other run to come. A run merges once, so when both are
+    ready, the second waits for a new run of its Pipeline or of its review. One that something else holds is not
+    read again: the push of a person's merge starts a run of `main`, and no other job of this repository merges (`test_ci_merged_commit.py` holds it).
+    An attempt that finds the pull request of an earlier one still open judges it as any other. If something holds
+    it by then, and GitHub makes the merge after that, the commit waits for the next run that looks at this pull
+    request, or for a push of `main`. In architect-os a
     merge job that is started again merges nothing, by design, and only a new run of its resolver does.
 16. **A merge is judged on its result, not on what moved.** GitHub pins the head of a merge and not
     its base. Two pull requests that each change a decision could each be proved with the `main` of
@@ -188,7 +225,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     run that tested it. GitHub tells the two apart: a call with `./` has the commit of the run in
     `path` and `refs/pull/<number>/merge` in `ref`, a call of a digest has no `ref`, and a call of a
     branch has its name in `path`. So every call of the run has to be of the first kind, and of one
-    commit. Otherwise the merge waits and the notice gives the cause.
+    commit. Otherwise the merge waits and the notice gives the cause. The number says for which pull
+    request the run was made, so this one word gives the pull request and the commit together (ADR-0065,
+    point 17).
 19. **What merges was tested with a commit of `main`.** The Pipeline runs for a pull request into any
     branch, and GitHub starts no run when the base is changed. A pull request into another branch,
     then given `main` as its base, kept the green run of the two together. Point 16 compares the files
@@ -225,6 +264,15 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     `contract` named to them, and CodeQL said the same of each. In `pipeline.yml` they now take the commit
     of the run; in `pipeline-post-merge.yml` they take the merge from the history of `main`, with
     `scripts/ci_merged_commit.sh`. `test_ci_merged_commit.py` refuses a checkout that is given another ref.
+    No checkout of a workflow keeps a credential (`persist-credentials: false`): by default the action writes
+    the token of the job in a file, and each later program of the job could read it there until the job ended.
+    In a pull request those programs are the author's, and in a release they include the build scripts of the
+    dependencies, beside a token that writes the release. That script then reads the history of a private
+    repository with the token of its own step, which `gh` gives git when the server asks for one. In the run of a
+    pull request, `unit-suite` and `e2e` read the corpora at commits of `main`, so their checkout takes the whole
+    history. It asks again by itself, and a silence of GitHub there starts the job again (ADR-0061, point 8). What a
+    command of ours writes in the run of a pull request does not. No step that runs a command of `ci.json` is given a
+    token, and the same test holds all this.
 22. **What merges was judged by the files of `main`, and keeps them.** GitHub runs a pull request with
     its own copy of the workflows and of the scripts, so a pull request that changes them is judged by
     what it brings. The resolver is a program of `main`, and asks two facts of git, as parts of
@@ -243,7 +291,9 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
     the reviews (ADR-0065), the list of point 17, what Claude Code reads by itself in any folder,
     the documents that these send it to, and the two lists of `ci.json` that the resolver reads. The
     security review is on it as well. It holds no merge, and a change of it that the resolver merged
-    would change what it says of every later pull request. The commands of `ci.json` are what a pull
+    would change what it says of every later pull request. So is the program that closes the issues of a merge
+    (`scripts/ci_close_issues.py`): it judges nothing, and a job of the merge starts it from `main` with a key
+    that writes. The commands of `ci.json` are what a pull
     request tests itself with, and are not on it. A test follows the workflows and the imports of
     their programs, and refuses the list if it lacks a file that it finds or has one that it doesn't
     (`test_ci_judges.py`). A script is held by the start of its name: Python would take a folder of
@@ -396,7 +446,7 @@ ADR-0064 (the other decisions of the server and those that the programs of the C
 | A proof is left out only for a record that has all five facts | Proved, any number of records | `proof_record`: `kept_is_a_proof`, `a_proof_is_kept`, `one_doubt_passes_over`, `done_was_proved` |
 | The committed tables and copies are the proved ones | Compared byte for byte | `scripts/ci_rattle.sh` |
 | What merges was reviewed against the base that it has | Proved | `review_hold`: `free_is_approved` |
-| No merge commit is left untested by a run that may have made it | Proved, any number of runs of `main` | `after_merge`: `own_merge_is_tested`, `again_is_tested_or_covered` |
+| No merge commit is left untested, without a word, by a run that may have made it | Proved, any number of runs of `main`, from what its attempts wrote and the times that GitHub gives | `after_merge`: `what_it_merged_comes_alone`, `in_doubt_it_ends`, `without_an_answer_it_stops`, `own_merge_is_tested`, `again_is_tested_or_covered`, `by_a_person_is_tested_or_covered` |
 
 No decision behind the verdict is left without a proof. The others are in ADR-0064. These are
 not decisions, and are not proved:
@@ -496,7 +546,8 @@ shows that the same files do run when the folder is on the path. `test_ci_low_ri
 `test_ci_platform_selection.py` have pull requests of 3001 and 3002 files for point 23.
 `test_ci_admission.py` runs the step of the three jobs of point 14, with a proof that is absent, of
 another commit, and of the right one. `test_ci_review_dictates_merge.py` has the reviews of before and
-after a change of the base, and `test_ci_merge_receipt.py` a run that merged and is started again.
+after a change of the base, `test_ci_merge_receipt.py` a run that merged and is started again, and
+`test_ci_earlier_attempts.py` one that was cut as it merged.
 
 **The commit that a run judged (point 18).** GitHub's documentation shows `referenced_workflows` and does
 not define it, so it was read. Run 51318883230 of ai-architect-mcp-spec, a pull request whose workflow

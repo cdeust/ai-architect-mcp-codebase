@@ -6,11 +6,11 @@
 //! resolver again (ADR-1127, ADR-1128).
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to, over any number of jobs: what passes ran in the pipeline of this repository, each required
-//! job is there once and succeeded, on the three systems unless the pull request is documentation
-//! alone, and at the very head that is merged. `main` is proved to write `specs.table` and nothing
-//! else. `scripts/decisions/tested_run.tsv` is that output, and `scripts/ci_resolver.py` reads each
-//! decision from there.
+//! to, over any number of runs and of jobs: what passes is the last run of the pipeline of this
+//! repository for this very pull request, at the head that is merged, each required job is there once
+//! and succeeded, on the three systems unless the pull request is documentation alone. `main` is
+//! proved to write `specs.table` and nothing else. `scripts/decisions/tested_run.tsv` is that output, and
+//! `ci_pipeline_run.py`, `ci_resolver.py` and `ci_admission.py` of `scripts/` read each decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -19,8 +19,8 @@ use decision_table::{print, push_table};
 mod tables;
 
 use tables::{
-    AdmissionTable, CoverageTable, IdentityTable, JobTable, MatricesTable, RunTable,
-    WakeTable,
+    AdmissionTable, CoverageTable, IdentityTable, JobTable, MatricesTable, PipelineTable, RunTable,
+    WakeTable, WhoseTable,
 };
 
 /// What a condition says.
@@ -35,6 +35,13 @@ pub enum Step {
     NotOnce,
     NotCovered,
     NoPipeline,
+    /// The last run has not ended. When it succeeds, that wakes the resolver.
+    StillRuns,
+    /// It ended without success. An older one that succeeded does not stand in for it.
+    LastFailed,
+    /// No run of the head says that it is of this pull request, and one does not say of which it is.
+    /// A new head has a run that does.
+    SaysNone,
     HeadAdvanced,
     NotGreen,
     NothingTested,
@@ -54,12 +61,10 @@ pub enum Systems {
     Unlike,
 }
 
-/// The run that tested the pull request.
+/// A run of the pipeline, whatever became of it.
 #[derive(Clone, Copy)]
 pub struct Run {
     by_pull_request: bool,
-    completed: bool,
-    succeeded: bool,
     of_this_repository: bool,
     of_pipeline: bool,
     /// It has a branch, which is not `main`.
@@ -73,9 +78,6 @@ pub fn run(it: Run) -> Step
     if !it.by_pull_request {
         return Step::OtherEvent;
     }
-    if !it.completed || !it.succeeded {
-        return Step::NotSuccessful;
-    }
     if !it.of_this_repository {
         return Step::OtherRepository;
     }
@@ -85,25 +87,90 @@ pub fn run(it: Run) -> Step
     if it.outside_main { Step::Pass } else { Step::OtherBranch }
 }
 
-/// The review whose end woke the resolver, in place of the run that tested.
+/// The run whose end woke the resolver. It judges nothing: each pull request is judged on a run of its
+/// own.
 #[derive(Clone, Copy)]
 pub struct Wake {
-    /// It is one of the default branch's file, and its title names a head: GitHub says so.
-    of_a_review: bool,
+    /// It is a run of the pipeline for a pull request, or a review of the default branch's file whose
+    /// title names a head: GitHub says so.
+    of_a_pull_request: bool,
     completed: bool,
     succeeded: bool,
-    /// Some run of the pipeline succeeded on the head that is to be merged.
-    pipeline_succeeded: bool,
 }
 
 #[total]
 pub fn wake(it: Wake) -> Step
     ensures { result ≡ specs.wake it }
 {
-    if !it.of_a_review || !it.completed || !it.succeeded {
-        return Step::NotSuccessful;
+    if it.of_a_pull_request && it.completed && it.succeeded { Step::Pass } else { Step::NotSuccessful }
+}
+
+/// A run that GitHub lists for the head of the pull request. A commit can be the head of several:
+/// that of another branch, or of the same branch into another base. Each has runs of its own, which
+/// tested another merge.
+#[derive(Clone, Copy)]
+pub struct Listed {
+    /// `run` lets it pass.
+    ran_here: bool,
+    /// It is of the branch of the pull request,
+    same_branch: bool,
+    /// and of its head.
+    same_head: bool,
+    /// GitHub names one pull request with what the run called, all of it from the run's own commit.
+    names_one: bool,
+    /// It is this one.
+    same_number: bool,
+}
+
+/// Which pull request a run tested.
+#[derive(Clone, Copy)]
+pub enum Whose {
+    /// It is no run of this one.
+    Another,
+    /// It may be of this one: GitHub names none.
+    Unnamed,
+    This,
+}
+
+#[total]
+pub fn whose(it: Listed) -> Whose
+    ensures { result ≡ specs.whose it }
+{
+    if !it.ran_here || !it.same_branch || !it.same_head {
+        return Whose::Another;
     }
-    if it.pipeline_succeeded { Step::Pass } else { Step::NoPipeline }
+    if !it.names_one {
+        return Whose::Unnamed;
+    }
+    if it.same_number { Whose::This } else { Whose::Another }
+}
+
+/// The last run of the head that is `This`: the newest, for each new run is of a later merge.
+///
+/// One that is `Unnamed` lets nothing in, and keeps nothing from the run that is this one's. It did
+/// not start, or its file calls no proof of its own commit. That file is the one of the merge: main
+/// has it, or the pull request changes what judges it, and then a person merges it.
+#[derive(Clone, Copy)]
+pub struct Last {
+    /// There is one.
+    is_there: bool,
+    completed: bool,
+    succeeded: bool,
+    /// Another run of the head is `Unnamed`.
+    one_is_unnamed: bool,
+}
+
+#[total]
+pub fn pipeline(it: Last) -> Step
+    ensures { result ≡ specs.pipeline it }
+{
+    if !it.is_there {
+        return if it.one_is_unnamed { Step::SaysNone } else { Step::NoPipeline };
+    }
+    if !it.completed {
+        return Step::StillRuns;
+    }
+    if it.succeeded { Step::Pass } else { Step::LastFailed }
 }
 
 /// The jobs of the two matrices, `environment` and `install`, each once.
@@ -240,11 +307,25 @@ fn step_name(it: Step) -> &'static str
         Step::NotOnce => "refuse_not_once",
         Step::NotCovered => "refuse_not_covered",
         Step::NoPipeline => "hold_no_pipeline",
+        Step::StillRuns => "hold_still_runs",
+        Step::LastFailed => "hold_last_failed",
+        Step::SaysNone => "hold_says_none",
         Step::HeadAdvanced => "hold_head_advanced",
         Step::NotGreen => "refuse_not_green",
         Step::NothingTested => "refuse_nothing_tested",
         Step::NothingProved => "refuse_nothing_proved",
         Step::OtherCommit => "refuse_other_commit",
+    }
+}
+
+#[total]
+fn whose_name(it: Whose) -> &'static str
+    ensures { result.now ≡ specs.whose_name it }
+{
+    match it {
+        Whose::Another => "another",
+        Whose::Unnamed => "unnamed",
+        Whose::This => "this",
     }
 }
 
@@ -268,6 +349,8 @@ fn table() -> Vec<u8>
     let mut text = Vec::new();
     push_table::<RunTable>(&mut text);
     push_table::<WakeTable>(&mut text);
+    push_table::<WhoseTable>(&mut text);
+    push_table::<PipelineTable>(&mut text);
     push_table::<MatricesTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<CoverageTable>(&mut text);

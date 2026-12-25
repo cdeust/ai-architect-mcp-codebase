@@ -43,4 +43,9 @@ class Judges:
 if __name__ == "__main__":
     sys.meta_path.append(Judges)
     program, *arguments = sys.argv[1:]
-    sys.exit(import_module(Path(program).stem).main(*arguments))
+    github = import_module("ci_github")
+    try:
+        sys.exit(import_module(Path(program).stem).main(*arguments))
+    except github.Unanswered:
+        print(github.SILENCE, flush=True)
+        raise

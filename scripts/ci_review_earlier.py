@@ -75,7 +75,9 @@ def kept(gh: Gh, repo: str, run: int) -> dict[int, int]:
     """The artifact of each result this run kept that GitHub still has, by the attempt that wrote it."""
     asked = f"repos/{repo}/actions/runs/{run}/artifacts?per_page={PER_PAGE}"
     jq = f'.artifacts[] | select(.expired == false and (.name | startswith("{NAME}"))) | {{id, name}}'
-    listed = [json.loads(line) for line in gh([asked, "--paginate", "--jq", jq]).decode().splitlines() if line.strip()]
+    text = gh([asked, "--paginate", "--jq", jq]).decode()
+    # Any run can leave an artifact, and name it with a character that splitlines() takes for the end of a line.
+    listed = [json.loads(line) for line in text.split("\n") if line.strip()]
     named = [(one["name"].removeprefix(NAME), one["id"]) for one in listed]
     return {int(attempt): artifact for attempt, artifact in named if attempt.isdecimal()}
 

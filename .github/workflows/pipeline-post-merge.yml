@@ -50,6 +50,8 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
+      # What an earlier attempt of this job wrote of its request to merge (scripts/ci_earlier_attempts.py).
+      checks: read
     outputs:
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
@@ -82,122 +84,29 @@ jobs:
       !cancelled() && github.event_name == 'workflow_run'
       && needs.resolve.result == 'success'
       && needs.resolve.outputs.pr_number != ''
+    # One at a time for a pull request, and none is cancelled: several runs can come to one that was merged, and each
+    # reads what the one before it closed and wrote.
+    concurrency:
+      group: close-issues-${{ needs.resolve.outputs.pr_number }}
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5 # source: operational cap; a few API calls per merged PR.
     permissions:
+      contents: read
       issues: write
       pull-requests: read
     steps:
+      # From the default branch, as the resolver is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          sparse-checkout: scripts
+          persist-credentials: false
       - name: Close the issues the merged PR closes
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
-        run: |
-          python3 -I - <<'CLOSE'
-          """Close the open issues GitHub links to a PR the resolver merged.
-
-          Sources:
-          https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences)
-          https://docs.github.com/en/rest/issues/issues#update-an-issue (state_reason)
-          https://docs.github.com/en/rest/issues/comments#create-an-issue-comment
-          """
-
-          import json
-          import os
-          import sys
-          from urllib.request import Request, urlopen
-
-          API = "https://api.github.com"
-          # source: the GraphQL login of the GITHUB_TOKEN actor that the resolver merges as.
-          RESOLVER = "github-actions"
-          QUERY = """
-          query($owner: String!, $name: String!, $number: Int!, $after: String) {
-            repository(owner: $owner, name: $name) {
-              pullRequest(number: $number) {
-                merged
-                mergedBy { login }
-                closingIssuesReferences(first: 100, after: $after) {
-                  pageInfo { hasNextPage endCursor }
-                  nodes { number state repository { nameWithOwner } }
-                }
-              }
-            }
-          }
-          """
-
-
-          def call(method, url, payload=None):
-              request = Request(
-                  url,
-                  data=None if payload is None else json.dumps(payload).encode(),
-                  method=method,
-                  headers={
-                      "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                      "Accept": "application/vnd.github+json",
-                      "X-GitHub-Api-Version": "2022-11-28",
-                  },
-              )
-              with urlopen(request, timeout=30) as response:
-                  return json.loads(response.read() or b"null")
-
-
-          def pages(owner, name, number):
-              """The pull request once per page of the issues it closes."""
-              after = None
-              while True:
-                  variables = {"owner": owner, "name": name, "number": number, "after": after}
-                  data = call("POST", f"{API}/graphql", {"query": QUERY, "variables": variables})
-                  if data.get("errors"):
-                      raise SystemExit(f"close-issues: GraphQL errors: {data['errors']}")
-                  pull = data["data"]["repository"]["pullRequest"]
-                  yield pull
-                  page = pull["closingIssuesReferences"]["pageInfo"]
-                  if not page["hasNextPage"]:
-                      return
-                  after = page["endCursor"]
-
-
-          def close(issue, number, repository):
-              owner_repo = issue["repository"]["nameWithOwner"]
-              if owner_repo != repository:
-                  print(f"{owner_repo}#{issue['number']}: another repository, left alone")
-                  return
-              if issue["state"] != "OPEN":
-                  print(f"#{issue['number']} already {issue['state'].lower()}")
-                  return
-              path = f"{API}/repos/{repository}/issues/{issue['number']}"
-              # Close first: a failed close must not leave a "Closed by" comment.
-              call("PATCH", path, {"state": "closed", "state_reason": "completed"})
-              body = f"Closed by #{number}, merged by the resolver (its GITHUB_TOKEN merge does not trigger GitHub's closing keywords)."
-              call("POST", f"{path}/comments", {"body": body})
-              print(f"#{issue['number']} closed by #{number}")
-
-
-          def main():
-              repository = os.environ["GITHUB_REPOSITORY"]
-              owner, name = repository.split("/")
-              number = int(os.environ["PR_NUMBER"])
-              issues = []
-              for pull in pages(owner, name, number):
-                  if pull["merged"] is not True:
-                      raise SystemExit(f"close-issues: PR #{number} is not merged")
-                  merger = (pull.get("mergedBy") or {}).get("login")
-                  if merger != RESOLVER:
-                      # GitHub closes the issues itself when a person merges.
-                      print(f"PR #{number} merged by {merger}: GitHub closes its issues")
-                      return 0
-                  issues += pull["closingIssuesReferences"]["nodes"]
-              # Read whole before the first close: a closed issue would move the pages.
-              for issue in issues:
-                  close(issue, number, repository)
-              if not issues:
-                  print(f"PR #{number} names no issue to close")
-              return 0
-
-
-          if __name__ == "__main__":
-              sys.exit(main())
-          CLOSE
+        run: python3 -I scripts/ci_start.py scripts/ci_close_issues.py
 
   # ci.json first: a missing key or an empty command fails here, before any
   # test runs (design, "Repository contract: ci.json"). The validator began as
@@ -220,9 +129,12 @@ jobs:
       release_group: ${{ steps.commands.outputs.release_group }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.resolve.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
       - name: Record tested commit
         id: source
@@ -523,9 +435,12 @@ jobs:
       shards: ${{ steps.build.outputs.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - name: Restore Cargo build cache
@@ -573,9 +488,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -611,9 +529,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -728,9 +649,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - name: Restore Cargo build cache
@@ -774,9 +698,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - name: Restore Cargo build cache
@@ -813,9 +740,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - name: Install the Claude Code CLI
@@ -861,9 +791,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Take the merge to test from the history of main
         env:
           MERGE: ${{ needs.contract.outputs.tested_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci_merged_commit.sh
 
       - name: Install the Claude Code CLI

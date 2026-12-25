@@ -1,3 +1,85 @@
+turn	merged_here	merged_meanwhile	one_is_here	one_is_open	is_own	is_open	answer
+turn	0	0	0	0	0	0	left_out
+turn	0	0	0	0	0	1	later
+turn	0	0	0	0	1	0	first
+turn	0	0	0	0	1	1	first
+turn	0	0	0	1	0	0	left_out
+turn	0	0	0	1	0	1	later
+turn	0	0	0	1	1	0	first
+turn	0	0	0	1	1	1	first
+turn	0	0	1	0	0	0	left_out
+turn	0	0	1	0	0	1	later
+turn	0	0	1	0	1	0	first
+turn	0	0	1	0	1	1	first
+turn	0	0	1	1	0	0	left_out
+turn	0	0	1	1	0	1	later
+turn	0	0	1	1	1	0	first
+turn	0	0	1	1	1	1	first
+turn	0	1	0	0	0	0	alone
+turn	0	1	0	0	0	1	alone
+turn	0	1	0	0	1	0	alone
+turn	0	1	0	0	1	1	alone
+turn	0	1	0	1	0	0	unsure
+turn	0	1	0	1	0	1	unsure
+turn	0	1	0	1	1	0	unsure
+turn	0	1	0	1	1	1	unsure
+turn	0	1	1	0	0	0	left_out
+turn	0	1	1	0	0	1	left_out
+turn	0	1	1	0	1	0	left_out
+turn	0	1	1	0	1	1	left_out
+turn	0	1	1	1	0	0	left_out
+turn	0	1	1	1	0	1	left_out
+turn	0	1	1	1	1	0	left_out
+turn	0	1	1	1	1	1	left_out
+turn	1	0	0	0	0	0	alone
+turn	1	0	0	0	0	1	alone
+turn	1	0	0	0	1	0	alone
+turn	1	0	0	0	1	1	alone
+turn	1	0	0	1	0	0	alone
+turn	1	0	0	1	0	1	alone
+turn	1	0	0	1	1	0	alone
+turn	1	0	0	1	1	1	alone
+turn	1	0	1	0	0	0	alone
+turn	1	0	1	0	0	1	alone
+turn	1	0	1	0	1	0	alone
+turn	1	0	1	0	1	1	alone
+turn	1	0	1	1	0	0	alone
+turn	1	0	1	1	0	1	alone
+turn	1	0	1	1	1	0	alone
+turn	1	0	1	1	1	1	alone
+turn	1	1	0	0	0	0	alone
+turn	1	1	0	0	0	1	alone
+turn	1	1	0	0	1	0	alone
+turn	1	1	0	0	1	1	alone
+turn	1	1	0	1	0	0	alone
+turn	1	1	0	1	0	1	alone
+turn	1	1	0	1	1	0	alone
+turn	1	1	0	1	1	1	alone
+turn	1	1	1	0	0	0	alone
+turn	1	1	1	0	0	1	alone
+turn	1	1	1	0	1	0	alone
+turn	1	1	1	0	1	1	alone
+turn	1	1	1	1	0	0	alone
+turn	1	1	1	1	0	1	alone
+turn	1	1	1	1	1	0	alone
+turn	1	1	1	1	1	1	alone
+tried	was_merged	let_in	answered	merged	answer
+tried	0	0	0	0	go_on
+tried	0	0	0	1	go_on
+tried	0	0	1	0	go_on
+tried	0	0	1	1	go_on
+tried	0	1	0	0	stop
+tried	0	1	0	1	stop
+tried	0	1	1	0	go_on
+tried	0	1	1	1	take
+tried	1	0	0	0	stop
+tried	1	0	0	1	stop
+tried	1	0	1	0	stop
+tried	1	0	1	1	stop
+tried	1	1	0	0	take
+tried	1	1	0	1	take
+tried	1	1	1	0	take
+tried	1	1	1	1	take
 confirmation	merged	this_commit	answer
 confirmation	0	0	not_confirmed
 confirmation	0	1	not_confirmed
@@ -132,20 +214,45 @@ push	1	1	1	1	1	0	0	counts
 push	1	1	1	1	1	0	1	counts
 push	1	1	1	1	1	1	0	counts
 push	1	1	1	1	1	1	1	counts
-after	merged_before	push_covers	woken_by_review	started_again	answer
-after	0	0	0	0	tests
-after	0	0	0	1	tests
-after	0	0	1	0	tests
-after	0	0	1	1	tests
-after	0	1	0	0	tests
-after	0	1	0	1	tests
-after	0	1	1	0	tests
-after	0	1	1	1	tests
-after	1	0	0	0	tests
-after	1	0	0	1	tests
-after	1	0	1	0	tested_at_merge
-after	1	0	1	1	tests
-after	1	1	0	0	covered
-after	1	1	0	1	covered
-after	1	1	1	0	covered
-after	1	1	1	1	covered
+after	merged_before	push_covers	woken_by_review	by_a_job	started_again	answer
+after	0	0	0	0	0	tests
+after	0	0	0	0	1	tests
+after	0	0	0	1	0	tests
+after	0	0	0	1	1	tests
+after	0	0	1	0	0	tests
+after	0	0	1	0	1	tests
+after	0	0	1	1	0	tests
+after	0	0	1	1	1	tests
+after	0	1	0	0	0	tests
+after	0	1	0	0	1	tests
+after	0	1	0	1	0	tests
+after	0	1	0	1	1	tests
+after	0	1	1	0	0	tests
+after	0	1	1	0	1	tests
+after	0	1	1	1	0	tests
+after	0	1	1	1	1	tests
+after	1	0	0	0	0	tests
+after	1	0	0	0	1	tests
+after	1	0	0	1	0	tests
+after	1	0	0	1	1	tests
+after	1	0	1	0	0	tests
+after	1	0	1	0	1	tests
+after	1	0	1	1	0	tested_at_merge
+after	1	0	1	1	1	tests
+after	1	1	0	0	0	covered
+after	1	1	0	0	1	covered
+after	1	1	0	1	0	covered
+after	1	1	0	1	1	covered
+after	1	1	1	0	0	covered
+after	1	1	1	0	1	covered
+after	1	1	1	1	0	covered
+after	1	1	1	1	1	covered
+closing	is_open	changed_since	said	answer
+closing	0	0	0	leave
+closing	0	0	1	leave
+closing	0	1	0	leave
+closing	0	1	1	leave
+closing	1	0	0	say_then_close
+closing	1	0	1	close
+closing	1	1	0	leave
+closing	1	1	1	leave

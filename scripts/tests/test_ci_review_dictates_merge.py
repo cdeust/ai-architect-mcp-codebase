@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from ci_decisions import section_of  # noqa: E402
 from ci_github import PostMergeError  # noqa: E402
-from ci_steps import WORDS, Held  # noqa: E402
+from ci_steps import WORDS, Held, step  # noqa: E402
 import ci_review_gate as gate  # noqa: E402
 
 HEAD = "a" * 40
@@ -132,6 +132,29 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         self.held([], {}, "no Claude review ran")
         self.held([run(head=OLD_HEAD)], approve, "no Claude review ran")
         self.held([run(branch="another")], approve, "no Claude review ran")
+
+    def test_who_needs_a_new_head_is_told_what_to_do_once_the_reviews_are_spent(self):
+        """An approval is of one head, and a pull request has three reviews."""
+        spent = (
+            ". When the three reviews of this pull request are spent, its commits go to a new branch and a new pull "
+            "request, or the label claude-rereview asks for one more review"
+        )
+        unmade = (
+            "merge held: no Claude review ran on this head. The run of its request (claude-review-request.yml) says why. "
+            "A pull request that was turned to main after it was opened has none: merge main into the branch, or push to it"
+        )
+        says_none = (
+            "merge held: GitHub does not say which pull request the Pipeline of this head tested, since that Pipeline "
+            "called a workflow that is not of its own commit, or none. Push to the branch: the run of its new head and "
+            "its review start the merge again"
+        )
+        with self.assertRaises(Held) as caught:
+            gate.review_approves(PR, HEAD, FakeApi([], {}), SimpleNamespace(start={HEAD: BASE}.get))
+        self.assertEqual(str(caught.exception), unmade + spent)
+        facts = {"is_there": False, "completed": True, "succeeded": True, "one_is_unnamed": True}
+        with self.assertRaises(Held) as caught:
+            step("tested_run", "pipeline", **facts)
+        self.assertEqual(str(caught.exception), says_none + spent)
 
     def test_a_run_that_made_no_review_cannot_approve(self):
         asleep = {**job("Claude review verdict"), "steps": None}
@@ -459,14 +482,10 @@ class ReviewDictatesMergeTests(unittest.TestCase):
         self.assertEqual(gate.VERDICT_BASE.fullmatch(filled)[1], BASE)
         self.assertIn("      base: ${{ steps.diff.outputs.base }}\n", flow)
 
-    def test_the_resolver_asks_the_reviews_before_it_merges(self):
-        text = (ROOT / "scripts/ci_resolver.py").read_text()
-        body = text.split("def _merge_open_pr", 1)[1].split("def _confirm_pr_merge", 1)[0]
-        self.assertLess(body.index("review_approves("), body.index('"PUT"'))
-
     def test_no_comment_is_read(self):
         for path in (*(ROOT / "scripts").glob("ci_re[sv]*.py"), ROOT / "scripts/ci_merge_policy.py"):
-            if path.name not in ("ci_review_input.py", "ci_review_later.py"):
+            # The first two give a session its input, and the last asks which comments it posted already, to post none twice.
+            if path.name not in ("ci_review_input.py", "ci_review_later.py", "ci_review_security.py"):
                 with self.subTest(path.name):
                     self.assertNotIn("/comments", path.read_text())
                     # The one file that names the app asks who opened the pull request.

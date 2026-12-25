@@ -14,10 +14,35 @@ import re
 
 from ci_action_pins import Change, updates_alone
 from ci_decisions import decide
-from ci_github import PostMergeError, Unanswered, full_sha, require
+from ci_git import GitFailed
+from ci_github import PostMergeError, Refused, Unanswered, require
 from ci_judges import judges_changed
 from ci_steps import go_on
 from proof_inputs import LIST, WORKFLOW as PROOF, surface_of
+
+
+def ran_on(run, repository):
+    """What a run of a pull request ran on: the number of its pull request, and the merge that GitHub made of the head
+    into the base of that moment. None when GitHub does not say it.
+
+    GitHub keeps with a run each workflow that it called and the commit that it took it from. The Pipeline calls the
+    proof with `./`, so from its own commit: GitHub then writes that commit in `path`, and in `ref` the merge of the
+    pull request, which has its number. Any step can leave an artifact, and none can write this. The Pipeline of another
+    branch, though, can call the proof of a commit that it chooses. A call of a digest has no `ref`, and one of a
+    branch, or of the merge of another pull request, has its name in `path`. So one call that is not of the run's own
+    commit, and nothing says what the run tested.
+    source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `referenced_workflows`, with
+    the example `workflow-run` of the same description (npm @octokit/openapi 24.0.0), and runs 51566678002 and
+    51566064895 of this repository, which the list of the runs gives with it too"""
+    ours = re.compile(re.escape(f"{repository}/.github/workflows/") + r"[^/@]+@([0-9a-f]{40})")
+    said = set()
+    for call in run.get("referenced_workflows") or ():
+        commit = ours.fullmatch(call.get("path") or "")
+        merge = re.fullmatch(r"refs/pull/([0-9]+)/merge", call.get("ref") or "")
+        if commit is None or merge is None or commit[1] != call.get("sha"):
+            return None
+        said.add((int(merge[1]), commit[1]))
+    return said.pop() if len(said) == 1 else None
 
 
 class MergeResult:
@@ -47,27 +72,15 @@ class MergeResult:
         return surface_of(lambda *command: self.git().run(*command).stdout, of)
 
     def _tested(self):
-        """The commit that the run tested, as GitHub keeps it, whatever the jobs of the run say.
-
-        GitHub keeps with a run the commit that it took each called workflow from. The Pipeline calls the proof with
-        `./`, so from its own commit: GitHub then has that commit in `path`, and the merge of the pull request in `ref`.
-        Any step can leave an artifact, and none can write this. The Pipeline of another branch, though, can call the
-        proof of a commit that it chooses. A call of a digest has no `ref`, and one of a branch, or of the merge of
-        another pull request, has its name in `path`: with one of these, nothing says what the run tested.
-        source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `referenced_workflows`, with
-        the example `workflow-run` of the same description (npm @octokit/openapi 24.0.0)
-        """
-        rows = self.run.get("referenced_workflows") or ()
-        commits = {full_sha(row["sha"]) for row in rows}
-        ours = re.escape(f"{self.repository}/.github/workflows/")
-        its_own = all(
-            re.fullmatch(f"{ours}[^/@]+@{row['sha']}", row["path"])
-            and re.fullmatch(r"refs/pull/[0-9]+/merge", row.get("ref") or "")
-            for row in rows
+        """The commit that the run tested, as GitHub keeps it, whatever the jobs of the run say (`ran_on`). The run
+        called the proof of it too."""
+        told = ran_on(self.run, self.repository)
+        require(
+            told is not None
+            and any(row["path"].startswith(f"{self.repository}/{PROOF}@") for row in self.run["referenced_workflows"]),
+            "GitHub names no commit for the proof of this run",
         )
-        proved = [commit for commit in commits if any(row["path"] == f"{self.repository}/{PROOF}@{commit}" for row in rows)]
-        require(its_own and len(commits) == 1 and proved, "GitHub names no commit for the proof of this run")
-        return proved[0]
+        return told[1]
 
     def _judged(self):
         """The commit that the run judged, brought here, and its base: it is the merge of the tested head into the
@@ -166,7 +179,7 @@ def is_proved(merge, api):
         facts, abouts, judged_by = _facts(merge, api)
         answer = decide("merge_gate", "together", **facts)
         about = abouts[answer]() if answer in abouts else ""
-    except (Unanswered, OSError):
+    except (Unanswered, Refused, GitFailed, OSError):
         # Nothing is known of the pull request, and no push to it would change that.
         raise
     except (PostMergeError, ValueError, TypeError, AttributeError, KeyError) as exc:

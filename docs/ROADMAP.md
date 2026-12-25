@@ -37,14 +37,11 @@ Behaviour-preserving, proven by the existing suite passing unchanged.
 
 ## 3. Supply chain: make the assurance real, not just wired
 
-The provenance and SBOM machinery is merged, but **no published release carries
-it yet** — the attestation and CycloneDX jobs landed after `v0.8.2` was cut, so
-`gh attestation verify` on today's latest release returns 404 and OpenSSF
-Scorecard's `Signed-Releases` check scores 0. Closing that is the next release's
-job, not a future project.
+Each asset of a release carries a Sigstore build-provenance attestation, a
+SHA-256 and its attestation bundle, and the release has a CycloneDX SBOM
+(`ai-architect-mcp-codebase.cdx.json`). `gh attestation verify` checks them, as
+[SECURITY.md](../SECURITY.md) shows. What is left:
 
-- Cut a release from `main` so every asset ships with a Sigstore
-  build-provenance attestation, a SHA-256, and the CycloneDX SBOM.
 - Sign the version tags themselves (annotated + signed), so the source side of
   the release is verifiable independently of the artifacts.
 - Keep `cargo audit` / `cargo deny` gating every merge and running daily, and keep the
@@ -53,13 +50,11 @@ job, not a future project.
 
 ## 4. Assurance: keep the honest posture measurable
 
-- Hold statement coverage at or above 80% and make it a **gate** rather than a
-  measurement taken by hand (it is 81.59% today, measured, but nothing stops it
-  regressing).
-- Machine-check the numeric claims in the README (test count, tool count) the
-  way the release pins are already machine-checked by
-  `scripts/check_marketplace_pins.py`, so documentation drift fails CI instead
-  of aging quietly.
+The pipeline fails under 90% of line coverage, and
+`scripts/check_doc_claims.py` compares the numbers of the README with the run
+that measured them (coverage, tests) and with the code (tools, languages). What
+is left:
+
 - Grow the fuzz corpus beyond the two parser entry points as new untrusted
   input surfaces appear.
 

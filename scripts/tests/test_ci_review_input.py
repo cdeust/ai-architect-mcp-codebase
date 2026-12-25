@@ -96,6 +96,12 @@ class FirstReviewTests(fixture.InputCase):
         ])
         self.assertEqual(sum("/commits/refs/tags/" in args[0] for args in gh.calls), 2)
 
+    def test_a_path_holds_what_python_takes_for_the_end_of_a_line(self):
+        base = self.origin.commit({"a.rs": "one\n"})
+        head = self.origin.commit({"a\u2028b.rs": "two\n", "c.rs": "new\n"})
+        said = self.ns.said(self.write(fixture.FakeGh(self.origin, base, head), head))
+        self.assertEqual((said["complete"], said["refused"], said["cut"]), ("true", "false", ""))
+
     def test_a_file_only_one_of_the_two_has_is_a_cut(self):
         base = self.origin.commit({"a.rs": "one\n"})
         head = self.origin.commit({"a.rs": "two\n", "b.rs": "new\n"})

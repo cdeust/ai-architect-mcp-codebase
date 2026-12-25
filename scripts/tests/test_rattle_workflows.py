@@ -46,11 +46,15 @@ class ProofTests(Rules):
     """rattle-proof.yml, which a caller starts."""
 
     TAKE = """\
-# source: scripts/ci_git.py, the same limits: git that receives nothing for a minute fails.
-git -C judged -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \\
+# As scripts/ci_merged_commit.sh does, which says why: the limits, and the token that gh gives git when the
+# server asks for one. No script runs here, for the ones of this checkout are of the commit to judge.
+git -C judged -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\
+  -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \\
   fetch --quiet --no-tags --unshallow origin refs/heads/main
 git -C judged checkout --quiet --detach "$MERGE"
 """
+
+    GIVEN = {"MERGE": "${{ inputs.merge }}", "GH_TOKEN": "${{ github.token }}"}
 
     ASK = """\
 echo "commit=$(git -C judged rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -75,11 +79,11 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
             "it judges the commit of the run": judged["with"] == {"path": "judged", **CHECKOUT} and "if" not in judged,
             "a caller names a merge and nothing else": [*asked] == ["merge"] and "required" not in asked["merge"],
             "that merge comes from the history of main": {**merge, "name": ""}
-            == {"name": "", "if": "inputs.merge != ''", "env": {"MERGE": "${{ inputs.merge }}"}, "run": self.TAKE},
+            == {"name": "", "if": "inputs.merge != ''", "env": self.GIVEN, "run": self.TAKE},
             "it asks the files of main": main["with"]
             == {"ref": "refs/heads/main", "path": "main", "sparse-checkout": "scripts", **CHECKOUT},
             "it reads and does not write": (workflow["permissions"], job.get("permissions")) == ({}, READS),
-            "one step has the token": with_token == [record],
+            "git has the token, and one step more": with_token == [merge, record],
             "that step starts no file of the commit": record.get("run") == self.ASK and "if" not in record,
             "a proof is left out only for a run of main": proof.get("if") == "steps.record.outputs.run == ''",
             "it runs the proof and nothing else": proof.get("run") == "bash judged/scripts/ci_rattle.sh",
@@ -116,10 +120,11 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
                 ("origin refs/heads/main\n", 'origin "$MERGE"\n'),
                 ("        if: inputs.merge != ''\n", ""),
                 ("-c http.lowSpeedTime=60 ", ""),
+                ("-c credential.helper= ", ""),
             ],
             "it asks the files of main": [("ref: refs/heads/main", "ref: ${{ github.head_ref }}")],
             "it reads and does not write": [("      attestations: read\n", "      attestations: write\n")],
-            "one step has the token": [
+            "git has the token, and one step more": [
                 (run, token + run),
                 ("    steps:\n", "    env:\n      GH_TOKEN: ${{ github.token }}\n    steps:\n"),
                 ("permissions: {}\n", "permissions: {}\nenv:\n  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"),

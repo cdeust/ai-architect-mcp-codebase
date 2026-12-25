@@ -5,12 +5,14 @@ from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.tested_run.specs use
     admission, admission_cells, admission_of, admission_section, coverage, coverage_cells, coverage_of, coverage_section, identity, identity_cells, identity_of,
     identity_section, job, job_cells, job_of, job_section, matrices, matrices_cells, matrices_of,
-    matrices_section, run, run_cells, run_of, run_section, step_name, systems_name, table, wake,
-    wake_cells, wake_of, wake_section
+    matrices_section, pipeline, pipeline_cells, pipeline_of, pipeline_section, run, run_cells, run_of, run_section,
+    step_name, systems_name, table, wake, wake_cells, wake_of, wake_section, whose, whose_cells, whose_name, whose_of,
+    whose_section
 from Rattle.tested_run.types use
-    Admission, All, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, LinuxAlone,
-    Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce, NotSuccessful,
-    OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, Step, Systems, Unlike, Wake
+    Admission, All, Another, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, Last,
+    LastFailed, LinuxAlone, Listed, Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce,
+    NotSuccessful, OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, SaysNone, Step,
+    StillRuns, Systems, This, Unlike, Unnamed, Wake, Whose
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -26,11 +28,19 @@ step_name_fits OtherBranch = refl
 step_name_fits NotOnce = refl
 step_name_fits NotCovered = refl
 step_name_fits NoPipeline = refl
+step_name_fits StillRuns = refl
+step_name_fits LastFailed = refl
+step_name_fits SaysNone = refl
 step_name_fits HeadAdvanced = refl
 step_name_fits NotGreen = refl
 step_name_fits NothingTested = refl
 step_name_fits NothingProved = refl
 step_name_fits OtherCommit = refl
+
+whose_name_fits : (it : Whose) → is_in_line (whose_name it) ≡ true
+whose_name_fits Another = refl
+whose_name_fits Unnamed = refl
+whose_name_fits This = refl
 
 systems_name_fits : (it : Systems) → is_in_line (systems_name it) ≡ true
 systems_name_fits All = refl
@@ -48,6 +58,16 @@ wake_fits : Fits wake_section
 wake_fits =
     (refl, refl, refl, λ (cells : List Bool).
       step_name_fits (wake (wake_of cells)))
+
+whose_fits : Fits whose_section
+whose_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      whose_name_fits (whose (whose_of cells)))
+
+pipeline_fits : Fits pipeline_section
+pipeline_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      step_name_fits (pipeline (pipeline_of cells)))
 
 matrices_fits : Fits matrices_section
 matrices_fits =
@@ -81,7 +101,8 @@ reads_run it =
     reads_back
       []
       run_section
-      [ wake_section, matrices_section, job_section, coverage_section, identity_section, admission_section ]
+      [ wake_section, whose_section, pipeline_section, matrices_section, job_section, coverage_section,
+        identity_section, admission_section ]
       (run_cells it)
       tt
       run_fits refl
@@ -93,21 +114,47 @@ reads_wake it =
     reads_back
       [ run_section ]
       wake_section
-      [ matrices_section, job_section, coverage_section, identity_section, admission_section ]
+      [ whose_section, pipeline_section, matrices_section, job_section, coverage_section, identity_section,
+        admission_section ]
       (wake_cells it)
       ((refl, run_fits), tt)
       wake_fits refl
+
+pub reads_whose : (it : Listed)
+    → read whose_section.name (whose_cells it) table
+      ≡ some (whose_name (whose it))
+reads_whose it =
+    reads_back
+      [ run_section, wake_section ]
+      whose_section
+      [ pipeline_section, matrices_section, job_section, coverage_section, identity_section,
+        admission_section ]
+      (whose_cells it)
+      ((refl, run_fits), ((refl, wake_fits), tt))
+      whose_fits refl
+
+pub reads_pipeline : (it : Last)
+    → read pipeline_section.name (pipeline_cells it) table
+      ≡ some (step_name (pipeline it))
+reads_pipeline it =
+    reads_back
+      [ run_section, wake_section, whose_section ]
+      pipeline_section
+      [ matrices_section, job_section, coverage_section, identity_section, admission_section ]
+      (pipeline_cells it)
+      ((refl, run_fits), ((refl, wake_fits), ((refl, whose_fits), tt)))
+      pipeline_fits refl
 
 pub reads_matrices : (it : Matrices)
     → read matrices_section.name (matrices_cells it) table
       ≡ some (systems_name (matrices it))
 reads_matrices it =
     reads_back
-      [ run_section, wake_section ]
+      [ run_section, wake_section, whose_section, pipeline_section ]
       matrices_section
       [ job_section, coverage_section, identity_section, admission_section ]
       (matrices_cells it)
-      ((refl, run_fits), ((refl, wake_fits), tt))
+      ((refl, run_fits), ((refl, wake_fits), ((refl, whose_fits), ((refl, pipeline_fits), tt))))
       matrices_fits refl
 
 pub reads_job : (it : Job)
@@ -115,11 +162,12 @@ pub reads_job : (it : Job)
       ≡ some (step_name (job it))
 reads_job it =
     reads_back
-      [ run_section, wake_section, matrices_section ]
+      [ run_section, wake_section, whose_section, pipeline_section, matrices_section ]
       job_section
       [ coverage_section, identity_section, admission_section ]
       (job_cells it)
-      ((refl, run_fits), ((refl, wake_fits), ((refl, matrices_fits), tt)))
+      ((refl, run_fits), ((refl, wake_fits), ((refl, whose_fits), ((refl, pipeline_fits), ((refl,
+        matrices_fits), tt)))))
       job_fits refl
 
 pub reads_coverage : (it : Coverage)
@@ -127,11 +175,12 @@ pub reads_coverage : (it : Coverage)
       ≡ some (step_name (coverage it))
 reads_coverage it =
     reads_back
-      [ run_section, wake_section, matrices_section, job_section ]
+      [ run_section, wake_section, whose_section, pipeline_section, matrices_section, job_section ]
       coverage_section
       [ identity_section, admission_section ]
       (coverage_cells it)
-      ((refl, run_fits), ((refl, wake_fits), ((refl, matrices_fits), ((refl, job_fits), tt))))
+      ((refl, run_fits), ((refl, wake_fits), ((refl, whose_fits), ((refl, pipeline_fits), ((refl,
+        matrices_fits), ((refl, job_fits), tt))))))
       coverage_fits refl
 
 pub reads_identity : (it : Identity)
@@ -139,12 +188,13 @@ pub reads_identity : (it : Identity)
       ≡ some (step_name (identity it))
 reads_identity it =
     reads_back
-      [ run_section, wake_section, matrices_section, job_section, coverage_section ]
+      [ run_section, wake_section, whose_section, pipeline_section, matrices_section, job_section,
+        coverage_section ]
       identity_section
       [ admission_section ]
       (identity_cells it)
-      ((refl, run_fits), ((refl, wake_fits), ((refl, matrices_fits), ((refl, job_fits), ((refl,
-        coverage_fits), tt)))))
+      ((refl, run_fits), ((refl, wake_fits), ((refl, whose_fits), ((refl, pipeline_fits), ((refl,
+        matrices_fits), ((refl, job_fits), ((refl, coverage_fits), tt)))))))
       identity_fits refl
 
 pub reads_admission : (it : Admission)
@@ -152,10 +202,11 @@ pub reads_admission : (it : Admission)
       ≡ some (step_name (admission it))
 reads_admission it =
     reads_back
-      [ run_section, wake_section, matrices_section, job_section, coverage_section, identity_section ]
+      [ run_section, wake_section, whose_section, pipeline_section, matrices_section, job_section,
+        coverage_section, identity_section ]
       admission_section
       []
       (admission_cells it)
-      ((refl, run_fits), ((refl, wake_fits), ((refl, matrices_fits), ((refl, job_fits), ((refl,
-        coverage_fits), ((refl, identity_fits), tt))))))
+      ((refl, run_fits), ((refl, wake_fits), ((refl, whose_fits), ((refl, pipeline_fits), ((refl,
+        matrices_fits), ((refl, job_fits), ((refl, coverage_fits), ((refl, identity_fits), tt))))))))
       admission_fits refl

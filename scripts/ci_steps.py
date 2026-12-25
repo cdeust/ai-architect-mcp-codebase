@@ -20,16 +20,19 @@ NEW_HEAD = (
 )
 # `{about}` is what the caller names: a job, the threads that are open, files, or why there was no answer.
 WORDS = {
-    ("tested_run", "run"): {
-        "refuse_other_event": "source event is not pull_request",
-        "refuse_not_successful": "source Pipeline did not complete successfully",
-        "refuse_other_repository": "source head repository differs",
-        "refuse_other_workflow": "source workflow differs",
-        "refuse_other_branch": "source must be a PR branch outside main",
-    },
     ("tested_run", "wake"): {
-        "refuse_not_successful": "source review did not complete successfully",
-        "hold_no_pipeline": "merge held: Pipeline has not succeeded on this head",
+        "refuse_not_successful": "source run is no Pipeline of a pull request, and no review of one, that completed "
+        "successfully",
+    },
+    ("tested_run", "pipeline"): {
+        "hold_no_pipeline": "merge held: no Pipeline of this pull request ran on this head",
+        "hold_still_runs": "merge held: the last Pipeline of this pull request has not ended on this head. "
+        "Its success starts the merge again",
+        "hold_last_failed": "merge held: the last Pipeline of this pull request did not succeed on this head, and no "
+        "older one stands in for it. Once it is started again and succeeds, the merge starts again",
+        "hold_says_none": "merge held: GitHub does not say which pull request the Pipeline of this head tested, "
+        "since that Pipeline called a workflow that is not of its own commit, or none. "
+        "Push to the branch: the run of its new head and its review start the merge again" + NEW_HEAD,
     },
     ("tested_run", "job"): {
         "refuse_not_once": "source merge gate requires exactly one {about} job",
@@ -65,7 +68,9 @@ WORDS = {
         "hold_awaited": "merge held: the last request for a Claude review of this head has no review yet, "
         "run it again if none starts",
         "hold_running": "merge held: a Claude review of this head has not ended",
-        "hold_unmade": "merge held: no Claude review ran on this head",
+        "hold_unmade": "merge held: no Claude review ran on this head. "
+        "The run of its request (claude-review-request.yml) says why. A pull request that was turned to main after it "
+        "was opened has none: merge main into the branch, or push to it" + NEW_HEAD,
         "hold_unanswered": "merge held: the last Claude review of this head gave no verdict, run it again",
         "hold_moved": "merge held: the last Claude review of this head read it from another base, run it again",
         "hold_blocked": "merge held: Claude review verdict is block",
@@ -99,7 +104,8 @@ class Held(PostMergeError):
 
     The review or the Pipeline of this head is not there yet, or a newer head has its own run, or a new head has to be
     judged with main, or a person holds the pull request: it is a draft, or its title or a label says so. The run that
-    brings the missing part wakes the resolver again (ADR-1127), so this ends green with a notice (ADR-1128). What GitHub or git did not answer is no such wait: no run would bring it, and it ends red.
+    brings the missing part wakes the resolver again (ADR-1127), so this ends green with a notice (ADR-1128). What
+    GitHub or git did not answer is no such wait: no run would bring it, and it ends red.
     """
 
 

@@ -3,8 +3,8 @@
 use decision_table::Decision;
 
 use super::{
-    Admission, Coverage, Identity, Job, Matrices, Run, Wake, admission, coverage, identity,
-    job, matrices, run, step_name, systems_name, wake,
+    Admission, Coverage, Identity, Job, Last, Listed, Matrices, Run, Wake, admission, coverage,
+    identity, job, matrices, pipeline, run, step_name, systems_name, wake, whose, whose_name,
 };
 
 pub struct RunTable;
@@ -12,7 +12,7 @@ pub struct RunTable;
 impl Decision for RunTable {
     ghost name = { specs.run_section.name };
     ghost title = { specs.run_section.title };
-    ghost columns = { 6 };
+    ghost columns = { 4 };
     ghost answer = { specs.run_answer };
 
     #[total]
@@ -22,43 +22,7 @@ impl Decision for RunTable {
 
     #[total]
     fn title() -> &'static str {
-        "by_pull_request\tcompleted\tsucceeded\tof_this_repository\tof_pipeline\toutside_main\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        6
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        step_name(run(Run {
-            by_pull_request: cells[0],
-            completed: cells[1],
-            succeeded: cells[2],
-            of_this_repository: cells[3],
-            of_pipeline: cells[4],
-            outside_main: cells[5],
-        }))
-    }
-}
-
-pub struct WakeTable;
-
-impl Decision for WakeTable {
-    ghost name = { specs.wake_section.name };
-    ghost title = { specs.wake_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.wake_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "wake\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "of_a_review\tcompleted\tsucceeded\tpipeline_succeeded\tanswer"
+        "by_pull_request\tof_this_repository\tof_pipeline\toutside_main\tanswer"
     }
 
     #[total]
@@ -68,11 +32,113 @@ impl Decision for WakeTable {
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
+        step_name(run(Run {
+            by_pull_request: cells[0],
+            of_this_repository: cells[1],
+            of_pipeline: cells[2],
+            outside_main: cells[3],
+        }))
+    }
+}
+
+pub struct WakeTable;
+
+impl Decision for WakeTable {
+    ghost name = { specs.wake_section.name };
+    ghost title = { specs.wake_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.wake_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "wake\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_a_pull_request\tcompleted\tsucceeded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
         step_name(wake(Wake {
-            of_a_review: cells[0],
+            of_a_pull_request: cells[0],
             completed: cells[1],
             succeeded: cells[2],
-            pipeline_succeeded: cells[3],
+        }))
+    }
+}
+
+pub struct WhoseTable;
+
+impl Decision for WhoseTable {
+    ghost name = { specs.whose_section.name };
+    ghost title = { specs.whose_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.whose_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "whose\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "ran_here\tsame_branch\tsame_head\tnames_one\tsame_number\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        whose_name(whose(Listed {
+            ran_here: cells[0],
+            same_branch: cells[1],
+            same_head: cells[2],
+            names_one: cells[3],
+            same_number: cells[4],
+        }))
+    }
+}
+
+pub struct PipelineTable;
+
+impl Decision for PipelineTable {
+    ghost name = { specs.pipeline_section.name };
+    ghost title = { specs.pipeline_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.pipeline_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pipeline\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_there\tcompleted\tsucceeded\tone_is_unnamed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(pipeline(Last {
+            is_there: cells[0],
+            completed: cells[1],
+            succeeded: cells[2],
+            one_is_unnamed: cells[3],
         }))
     }
 }

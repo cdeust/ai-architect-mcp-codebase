@@ -52,8 +52,9 @@
    The run of the pull request had the update already: it judged with its own copy of these files. The resolver asks
    the same of that copy, against the commit of `main` that the run started from. So the decision takes two facts,
    `updates_alone` and `by_updated_judges` of `merge_gate/together`. One alone would let a run count that other judges
-   made, or hold every update for a copy that only had the update. When GitHub does not answer about a tag, nothing is
-   known of the change: the job of the resolver ends in red, as for any other question without an answer.
+   made, or hold every update for a copy that only had the update. GitHub knows no such version when it answers 404 or
+   422 about its tag. When it does not answer, or refuses the question itself, nothing is known of the change: the job of
+   the resolver ends in red, as for any other question without an answer.
 5. **GitHub is asked by the resolver, about a tag.** It asks for `commits/refs/tags/VERSION` of the repository of the
    action, with its own client, and takes nothing from the answer of the review. A branch or a commit that has the
    name of a version gives nothing in that form. It asks only about an action that `main` pins already, once for each

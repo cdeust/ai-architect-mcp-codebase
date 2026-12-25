@@ -13,7 +13,8 @@ name: Claude security review
 # .github/claude-security-review/).
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the review files and the scripts all come from that one commit. Nothing of the request
-# (claude-review-request.yml, a file of the pull request) is believed but the head commit of the event.
+# (claude-review-request.yml, a file of the pull request) is believed but the head branch and the head commit of the
+# event.
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Claude security review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
@@ -60,6 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVIEW_FILE: claude-security-review.yml
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -237,6 +239,10 @@ jobs:
             --model "claude-opus-5-6"
             --effort medium
             --json-schema '${{ steps.schema.outputs.json }}'
+      # One fixed word in the public log, never the trace: job-retry.yml reads it (scripts/ci_session_failure.py).
+      - name: Say why the session failed
+        if: failure() && steps.engine.outcome == 'failure'
+        run: python3 -I scripts/ci_start.py scripts/ci_session_failure.py
       # The answer goes to the job that publishes it as a file, whole whatever its size (scripts/ci_review_answer.py).
       - name: Keep the answer of the session
         id: kept
@@ -273,13 +279,9 @@ jobs:
     name: Publish the security review
     needs: [budget, input, security-review]
     # Whatever the end of a session: what the others found is published, and the part without an answer is named. When
-    # the input could not be written, that there is no review is said. Skipped with the input alone.
-    if: >-
-      !cancelled()
-      && needs.input.result != 'skipped'
-      && (needs.input.result != 'success'
-      || needs.security-review.outputs.present == 'true'
-      || needs.input.outputs.refused == 'true')
+    # the input could not be written or was refused, that there is no review is said. Skipped with the input, and when a
+    # session says that the credential is not set. One that lost its machine before that says nothing: it failed.
+    if: "!cancelled() && needs.input.result != 'skipped' && needs.security-review.outputs.present != 'false'"
     runs-on: ubuntu-latest
     timeout-minutes: 60 # finds a hang: a second for each comment.
     permissions:

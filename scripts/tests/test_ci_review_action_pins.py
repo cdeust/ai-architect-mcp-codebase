@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 from ci_action_pins import Change, is_later, pin_of, unread, updates_alone  # noqa: E402
 from ci_decisions import decide  # noqa: E402
-from ci_github import PostMergeError, Unanswered  # noqa: E402
+from ci_github import Refused, Unanswered  # noqa: E402
 
 REVIEW, GATE = ".github/workflows/claude-review.yml", ".github/workflows/pipeline.yml"
 OLD, NEW, NEWER, MOVED = "1" * 40, "2" * 40, "3" * 40, "4" * 40
@@ -55,7 +55,7 @@ class GitHub:
     def request(self, method, path, body=None):
         self.asked.append(path)
         if method != "GET" or path not in self.tags:
-            raise PostMergeError(f"GitHub {method} {path}: HTTP 422")
+            raise Refused(f"GitHub {method} {path}: HTTP 422", 422)
         return self.tags[path]
 
 
@@ -163,6 +163,18 @@ class UpdatesAloneTests(unittest.TestCase):
         with mock.patch.object(GitHub, "request", side_effect=Unanswered("GitHub GET /x: HTTP 503")):
             with self.assertRaisesRegex(Unanswered, "HTTP 503"):
                 self.said(version(REVIEW, BEFORE, workflow(UPDATE, CACHE)))
+
+    def test_a_refusal_that_is_not_of_the_tag_says_nothing_of_the_pin(self):
+        """The credential is wrong, or may not read: the pin can be right."""
+        for status, held in ((404, True), (422, True), (401, False), (403, False), (409, False)):
+            refused = Refused(f"GitHub GET /x: HTTP {status}", status)
+            with self.subTest(status), mock.patch.object(GitHub, "request", side_effect=refused):
+                if held:
+                    why = f"GitHub names no commit for v7.0.2 (GitHub GET /x: HTTP {status})"
+                    self.assertIn(why, self.held(REVIEW, workflow(UPDATE, CACHE)))
+                else:
+                    with self.assertRaisesRegex(Refused, f"HTTP {status}"):
+                        self.said(version(REVIEW, BEFORE, workflow(UPDATE, CACHE)))
 
     def test_nothing_is_asked_of_a_line_that_is_no_update_whatever_the_answer(self):
         self.held(REVIEW, workflow(pin("someone/checkout", NEWER, "v8"), CACHE))

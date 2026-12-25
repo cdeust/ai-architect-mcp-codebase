@@ -54,9 +54,12 @@ jobs:
         if: inputs.merge != ''
         env:
           MERGE: ${{ inputs.merge }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # source: scripts/ci_git.py, the same limits: git that receives nothing for a minute fails.
-          git -C judged -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+          # As scripts/ci_merged_commit.sh does, which says why: the limits, and the token that gh gives git when the
+          # server asks for one. No script runs here, for the ones of this checkout are of the commit to judge.
+          git -C judged -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
             fetch --quiet --no-tags --unshallow origin refs/heads/main
           git -C judged checkout --quiet --detach "$MERGE"
 
@@ -68,8 +71,8 @@ jobs:
           sparse-checkout: scripts
           persist-credentials: false
 
-      # The one step with the token. It starts no file of the commit to judge, and all that the job gives is written
-      # here.
+      # The one step with the token besides git's above. It starts no file of the commit to judge, and all that the job
+      # gives is written here.
       - name: Name what is to be proved, and the run of main that has proved it
         id: record
         env:

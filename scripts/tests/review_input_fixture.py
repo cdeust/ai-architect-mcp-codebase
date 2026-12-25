@@ -135,7 +135,7 @@ class FakeGh:
         if version and " ".join(version.groups()) in self.tags:
             return {"sha": self.tags[" ".join(version.groups())]}
         if version:
-            raise sys.modules["ci_review_git"].Failed("gh", 1)
+            raise sys.modules["ci_review_git"].Failed("gh", 1, answered=True)
         raise AssertionError(f"an endpoint this input does not need: {path}")
 
     def artifacts(self):

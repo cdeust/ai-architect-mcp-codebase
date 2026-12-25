@@ -6,11 +6,13 @@ from Rattle.review_request.specs use
 from Rattle.review_request.types use
     Admitted, Candidate, Head, Nothing, One, Opener, PassedOver, Pull, Stranger
 from Rattle.row_rules.specs use Somewhere, count, each, is_over
-from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, over_is_more, under_is_no_more
+from Rattle.row_rules.specs.Lemmas.Rows use
+    found_somewhere, over_is_more, somewhere_is_found, under_is_no_more
 from native.Bool use ltb
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
 -- Each of the three that the repository knows is admitted,
 pub trusted_is_admitted : (it : Opener) → it.trusted ≡ true → author it ≡ Admitted
@@ -60,6 +62,32 @@ one_is_alone_and_ready pulls is =
      over_is_more 0 (each is_candidate pulls) facts.0,
      under_is_no_more 1 (each is_candidate pulls) facts.1)
 
+a_ready_one_is_a_candidate : (it : Listed) → is_ready it ≡ true → is_candidate it ≡ true
+a_ready_one_is_a_candidate it is = grind_qf
+
+a_candidate_is_there : (pulls : List Listed) → Somewhere is_ready pulls → Somewhere is_candidate pulls
+a_candidate_is_there [] nowhere = nowhere
+a_candidate_is_there (one ∷ later) (inl it) = inl (a_ready_one_is_a_candidate one it)
+a_candidate_is_there (one ∷ later) (inr others) = inr (a_candidate_is_there later others)
+
+-- And the other way round: a candidate that is no draft is found when no other one is there. A rule that always said
+-- no would keep the theorem before.
+pub one_alone_and_ready_is_found : (pulls : List Listed)
+    → Somewhere is_ready pulls
+    → (1 < count (each is_candidate pulls) → ⊥)
+    → found (head_of pulls) ≡ One
+one_alone_and_ready_is_found pulls ready alone =
+    by_more (is_over 1 (each is_candidate pulls)) refl
+      (somewhere_is_found is_candidate pulls (a_candidate_is_there pulls ready))
+      (somewhere_is_found is_ready pulls ready) where
+  by_more : (several : Bool)
+      → is_over 1 (each is_candidate pulls) ≡ several
+      → is_over 0 (each is_candidate pulls) ≡ true
+      → is_over 0 (each is_ready pulls) ≡ true
+      → found (head_of pulls) ≡ One
+  by_more true more _ _ = absurd (alone (over_is_more 1 (each is_candidate pulls) more))
+  by_more false single some there = grind_qf
+
 -- A row that does not count changes no count, wherever it is.
 uncounted : {A : Type 0} (rule : A → Bool) (before : List A) (row : A) (after : List A)
     → rule row ≡ false
@@ -85,12 +113,17 @@ abbrev head : (some several ready : Bool) → Head
 head some several ready = record { some = some; several = several; ready = ready }
 
 -- So the pull request of a stranger on the same commit gets no review, and takes none from another one: whatever the
--- others are and wherever it stands among them, what is found is what is found without it.
-pub a_stranger_changes_nothing : (before : List Listed) (it : Listed) (after : List Listed)
-    → it.facts.admitted ≡ false
+-- others are and wherever it stands among them, what is found is what is found without it. Its fact `admitted` is
+-- what `author` says of who opened it.
+pub a_stranger_changes_nothing :
+    (before : List Listed) (it : Listed) (after : List Listed) (opener : Opener)
+    → it.facts.admitted ≡ elim (author opener) [ Admitted ↦ true | Stranger ↦ false ]
+    → author opener ≡ Stranger
     → found (head_of (before ++ it ∷ after)) ≡ found (head_of (before ++ after))
-a_stranger_changes_nothing before it after stranger =
-    let passed : is_candidate it ≡ false = no_stranger_is_candidate it stranger in
+a_stranger_changes_nothing before it after opener fact stranger =
+    let unknown : it.facts.admitted ≡ false =
+      fact ∙ ap (λ who. elim who [ Admitted ↦ true | Stranger ↦ false ]) stranger in
+    let passed : is_candidate it ≡ false = no_stranger_is_candidate it unknown in
     let unready : is_ready it ≡ false = no_candidate_is_ready it passed in
     ap (λ some. found (head some
           (is_over 1 (each is_candidate (before ++ it ∷ after)))

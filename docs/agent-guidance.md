@@ -61,21 +61,37 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
     commit, binary built from source), and the download path is proved by
     `release.yml`'s `publish_verified_release` and by the next `install` run
     after the release.
-- **A run can be red because GitHub had no machine.** GitHub looks for a hosted macOS or
-  Windows machine for a quarter of an hour or more, then cancels the job, and the run
-  reads `failure` though nothing ran. `job-retry.yml` starts that job and the ones that
-  depend on it again, as soon as the run ends, on `main`, on a tag and on the head of an
-  open pull request. Do not start it by hand, and do not look for a cause in the change:
-  the annotation of the job says "The job was not acquired by Runner". A job that failed
-  on its machine is not started again, unless it depends on one that is: beside such a
-  failure the jobs without a machine start one at a time, since GitHub's one other request
+- **A run can be red though nothing is wrong with the change.** `job-retry.yml` starts such a
+  job again, with the ones that depend on it, on `main`, on a tag, on the head of an open
+  pull request and for a request to Claude whose issue is open. It leaves a run that a newer one
+  of the same pull request stands for, or of the same branch where GitHub gives no number, and one
+  that a person or a newer run cancelled. Do not start it by hand, and do not look for a cause
+  in the change. Its annotations, or the step that failed, say which of the three it is:
+  - GitHub had no machine: it looks for a quarter of an hour or more, then cancels the job
+    ("The job was not acquired by Runner"). It starts again as soon as the run ends.
+  - GitHub lost the job: "The hosted runner lost communication with the server", "The runner has
+    received a shutdown signal", "GitHub Actions has encountered an internal error", or a first
+    failed step that only asks for something (a checkout, an artifact) and wrote that no service
+    answered. It starts again at once, and after a wait when the run was started again already.
+  - What it asked did not answer: a notice `Claude session failure` that says `RATE_LIMIT` or
+    `PROVIDER`, or `No answer`. It starts again after a wait as long as the run lasts, which
+    doubles each time. The log of the run `Job retry` says until when.
+
+  A session that may write in the repository (`claude.yml`) starts again only if it did not
+  begin. Otherwise look at what it left, a branch or a pull request, then ask
+  again in a new comment.
+
+  A job that failed for the change is not started again, unless it depends on one that is:
+  beside such a failure the others start one at a time, since GitHub's one other request
   starts every failed job. A job that runs whatever became of those it needs asks for them
   before it does anything else: failed there and nowhere else, it failed for them, and keeps none of
   them apart. `scripts/ci_job_retry.py` names these jobs and that step (`AGGREGATES`), and
   a test derives the jobs from the workflows: a new one, or one with another name, goes in
   that table, or in the test's list of the jobs that go on with work of their own. The
-  list of workflows it listens to must hold each one that asks for such a machine; a test
-  compares the two.
+  list of workflows it listens to holds every other one that has runs of its own; a test
+  compares the two. A step that runs a command never bears the name of one that only asks, and
+  a job that runs a session ends with `scripts/ci_session_failure.py`: a test holds both. A session
+  that gets a permission to write goes in the table `ACTS`, which a test derives too.
 - **A decision is proved before it is delivered.** The server reads its decisions from
   `src/decisions/*.tsv`, the CI from `scripts/decisions/*.tsv`, and each file is what a program
   of `rattle/` prints. To change a rule, change its specification, its code and its theorems

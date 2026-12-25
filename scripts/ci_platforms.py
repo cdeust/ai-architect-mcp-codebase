@@ -24,7 +24,7 @@ import sys
 
 from ci_git import CHANGED, paths_in
 from ci_merge_policy import linux_is_enough
-from ci_resolver import RUNNERS
+from ci_pipeline_run import RUNNERS
 
 NOT_SAID = "git cannot say what the pull request changes"
 

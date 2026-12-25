@@ -7,6 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_resolver  # noqa: E402
+from ci_pipeline_run import validate_jobs  # noqa: E402
 
 
 def resolver():
@@ -28,18 +29,16 @@ def completed_jobs(*extra):
 
 class ReviewIsNotRequiredTests(unittest.TestCase):
     def test_resolver_accepts_tests_and_merge_without_any_review_job(self):
-        namespace = resolver()
-        namespace["_validate_jobs"](completed_jobs())
+        validate_jobs(completed_jobs())
 
     def test_resolver_ignores_the_review_job_in_every_state(self):
-        namespace = resolver()
         for conclusion in ("failure", "cancelled", "skipped", None):
             for status in ("completed", "in_progress", "queued"):
                 with self.subTest(status=status, conclusion=conclusion):
                     jobs = completed_jobs("review")
                     review = next(job for job in jobs if job["name"] == "review")
                     review.update(status=status, conclusion=conclusion)
-                    namespace["_validate_jobs"](jobs)
+                    validate_jobs(jobs)
 
     def test_a_red_test_job_still_blocks_with_a_green_review(self):
         namespace = resolver()
@@ -60,7 +59,17 @@ class ReviewIsNotRequiredTests(unittest.TestCase):
                 next(job for job in jobs if job["name"] == name)["conclusion"] = (
                     "failure"
                 )
-                namespace["_validate_jobs"](jobs)
+                validate_jobs(jobs)
+
+    def test_a_test_job_that_goes_on_blocks_whatever_conclusion_is_given_with_it(self):
+        jobs = completed_jobs()
+        next(job for job in jobs if job["name"] == "unit")["status"] = "in_progress"
+        with self.assertRaises(ci_resolver.PostMergeError) as refused:
+            validate_jobs(jobs)
+        self.assertEqual(str(refused.exception), "source merge gate requires completed unit")
+
+    def test_a_job_that_is_named_like_a_matrix_is_not_of_it(self):
+        self.assertIs(validate_jobs(completed_jobs("environment", "environment-of-the-docs", "install notes")), True)
 
     def test_the_resolver_source_names_no_review_job(self):
         source = (ROOT / "scripts/ci_resolver.py").read_text()

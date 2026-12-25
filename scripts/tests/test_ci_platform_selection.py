@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/tests")]
 import ci_merge_policy  # noqa: E402
 import ci_platforms  # noqa: E402
 import ci_resolver  # noqa: E402
+from ci_pipeline_run import validate_jobs  # noqa: E402
 from ci_steps import Held  # noqa: E402
 from proved_commits import CODE, FILES, PAGE, Commits, changed, git  # noqa: E402
 
@@ -26,6 +27,7 @@ REPO = "owner/any-repository"
 # source: the matrix of the environment and install jobs before ADR-1133.
 ALL = ["ubuntu-latest", "macos-latest", "windows-latest"]
 LINUX = ALL[:1]
+FIRST = ci_resolver.Attempt("77", 1)
 DOCS = ["docs/", "wiki/", "CHANGELOG.md"]
 
 
@@ -142,23 +144,26 @@ class ResolverTests(unittest.TestCase):
         return self.ns["_documentation_only"](files, REPO, FakeApi(document))
 
     def test_the_three_systems_are_all_systems(self):
-        self.assertIs(self.ns["_validate_jobs"](jobs(ALL, ALL)), True)
+        self.assertIs(validate_jobs(jobs(ALL, ALL)), True)
 
     def test_linux_alone_on_both_jobs_is_not_all_systems(self):
-        self.assertIs(self.ns["_validate_jobs"](jobs(LINUX, LINUX)), False)
+        self.assertIs(validate_jobs(jobs(LINUX, LINUX)), False)
 
     def test_any_other_matrix_is_refused(self):
-        two, mac = ALL[:2], ALL[1:2]
-        for environment, install in (
-            (two, two), (mac, mac), ([], []), (LINUX, ALL), (ALL, LINUX),
+        two, mac, why = ALL[:2], ALL[1:2], "source merge gate requires the exact {} matrix"
+        unlike = "source merge gate requires the same environment and install matrices"
+        for environment, install, said in (
+            (two, two, why.format("environment")), (mac, mac, why.format("environment")),
+            ([], [], why.format("environment")), (two, ALL, why.format("environment")),
+            (ALL, two, why.format("install")), (LINUX, ALL, unlike), (ALL, LINUX, unlike),
         ):  # fmt: skip
             with self.subTest(environment=environment, install=install):
-                with self.assertRaises(self.ns["PostMergeError"]):
-                    self.ns["_validate_jobs"](jobs(environment, install))
+                with self.assertRaisesRegex(self.ns["PostMergeError"], f"^{said}$"):
+                    validate_jobs(jobs(environment, install))
 
     def test_the_linux_leg_of_a_reduced_matrix_must_have_succeeded(self):
         with self.assertRaises(self.ns["PostMergeError"]):
-            self.ns["_validate_jobs"](jobs(LINUX, LINUX, conclusion="failure"))
+            validate_jobs(jobs(LINUX, LINUX, conclusion="failure"))
 
     def test_the_paths_come_from_the_default_branch_ci_json(self):
         api = FakeApi({"docs_paths": DOCS})
@@ -190,18 +195,21 @@ class ResolverTests(unittest.TestCase):
     def resolve(self, all_systems, documentation):
         """resolve() with its GitHub reads replaced; merged records a merge."""
         merged = []
-        source = {"head_sha": "a" * 40, "all_systems": all_systems, "woken_by_review": False}
+        source = {"head_sha": "a" * 40}
         tested = mock.patch.object(ci_resolver.MergeResult, "was_tested", return_value=[])
         reads = mock.patch.multiple(
             ci_resolver,
-            _source_run=lambda *_: source,
-            _pull_request=lambda *_: (7, self.pr),
+            _woken_by=lambda event, repository, api: ci_resolver.Woken((source["head_sha"],), lambda _: True, False, api),
+            _pull_requests=lambda *_: [{"number": 7, "merged_at": None, "head": {"sha": "a" * 40}}],
+            _pr_identity=lambda *_: None,
+            pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
-            _merge_open_pr=lambda *_: merged.append(True) or "b" * 40,
+            _let_in=lambda pr, *_: pr,
+            _merge=lambda *_: merged.append(True) or (False, "b" * 40),
             _confirm_pr_merge=lambda *_: None,
         )
         with reads, tested:
-            return ci_resolver.resolve({}, REPO, None, False), merged
+            return ci_resolver.resolve({}, REPO, mock.Mock(request=lambda *_: self.pr), FIRST), merged
 
     def test_a_reduced_matrix_merges_only_a_documentation_only_pull_request(self):
         result, merged = self.resolve(all_systems=False, documentation=True)
@@ -226,7 +234,7 @@ class WorkflowTests(unittest.TestCase):
     def test_the_checkout_that_the_selection_reads_has_the_parents_of_the_tested_commit(self):
         jobs = yaml.safe_load((WORKFLOWS / "pipeline.yml").read_text())["jobs"]
         steps = jobs["contract"]["steps"]
-        self.assertEqual(steps[0]["with"], {"ref": "${{ github.sha }}", "fetch-depth": 2})
+        self.assertEqual(steps[0]["with"], {"ref": "${{ github.sha }}", "fetch-depth": 2, "persist-credentials": False})
         # It asks GitHub nothing, so its job has no other right than to read the files.
         self.assertEqual(jobs["contract"]["permissions"], {"contents": "read"})
 

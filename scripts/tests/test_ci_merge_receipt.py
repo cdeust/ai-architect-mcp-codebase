@@ -14,7 +14,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_ci_proved_together as played  # noqa: E402
 from proved_commits import CODE, PAGE, Commits  # noqa: E402
-from ci_github import PostMergeError  # noqa: E402
+import ci_github  # noqa: E402
+from ci_github import PostMergeError, Unanswered  # noqa: E402
 from ci_steps import Held  # noqa: E402
 
 GITHUB = played.FakeGitHub
@@ -62,6 +63,91 @@ class MergeReceiptTests(Refused):
 
         self.refused("PR after the merge is not the one that was tested", merge=merge)
 
+    def test_a_head_that_moved_while_the_rest_was_read_waits_for_its_own_pipeline(self):
+        """GitHub answers 409 to the merge of a head that is no longer that of the branch, and for a while after a push
+        to that of the branch too: this one is asked for again."""
+
+        def merge(api, path, body, moves=True):
+            if moves:
+                api.pull = {**api.pull, "head": {**api.pull["head"], "sha": "d" * 40}}
+            raise Unanswered("GitHub PUT: HTTP 409", 409)
+
+        self.refused("PR head advanced after testing", held=True, merge=merge)
+        self.refused("GitHub PUT: HTTP 409", merge=lambda *args: merge(*args, moves=False))
+
+    def test_a_pull_request_that_is_not_ready_any_more_waits(self):
+        """What a person did in the last second is no failure of main."""
+        waits = "merge held: this pull request is closed, or a draft"
+        for kind in (Unanswered, ci_github.Refused):
+            for change, reason, held in (
+                ({"state": "closed"}, waits, True),
+                ({"draft": True}, waits, True),
+                ({}, "GitHub PUT: HTTP 405", False),
+            ):
+
+                def merge(api, path, body, kind=kind, change=change):
+                    api.pull = {**api.pull, **change}
+                    raise kind("GitHub PUT: HTTP 405", 405)
+
+                with self.subTest(change, kind=kind.__name__):
+                    self.refused(reason, held=held, merge=merge)
+
+    def test_one_that_someone_merged_first_is_tested(self):
+        """GitHub refuses to merge it again. A merge by a job starts no run of main, and one by a person does."""
+        push = {"event": "push", "head_sha": "e" * 40, "head_branch": "main", "status": "queued", "conclusion": None,
+                "path": ".github/workflows/pipeline.yml"}  # fmt: skip
+        records = GITHUB.records
+        for code in (405, 409):
+            for pushes, tests in (([], "true"), ([push], "false")):
+
+                def merge(api, path, body, code=code):
+                    api.pull |= {"state": "closed", "merged": True, "merge_commit_sha": "e" * 40}
+                    raise ci_github.Refused(f"GitHub PUT: HTTP {code}", code)
+
+                def listed(api, path, key=None, pushes=pushes):
+                    return pushes if "?event=push" in path else records(api, path, key)
+
+                with self.subTest(code, pushes=len(pushes)), mock.patch.multiple(GITHUB, merge=merge, records=listed):
+                    _, result = self.resolve(Commits(brings=played.brought(CODE)))
+                    self.assertEqual((result["tested_sha"], result["run_tests"]), ("e" * 40, tests))
+
+    def test_what_is_read_after_a_refusal_says_whether_someone_merged_it(self):
+        """The refusal stays the answer of one that nobody merged into main. When nothing says that, or by which commit
+        it was merged, the error has no status, as when a request to merge got no answer."""
+        elsewhere = {"base": {"repo": {"full_name": played.REPO}, "ref": "release/1"}}
+        request, refused, unnamed = GITHUB.request, "GitHub PUT: HTTP 405", "GitHub did not return a full commit SHA"
+        for now, why, kind, status in (
+            (elsewhere, f"{refused}, and then: PR base is not this main", ci_github.Refused, 405),
+            ({"merged": True, "merge_commit_sha": None}, unnamed, PostMergeError, None),
+            (ci_github.Refused("GET: HTTP 403", 403), f"{refused}, and then: GET: HTTP 403", PostMergeError, None),
+            (Unanswered("GET: HTTP 502", 502), f"{refused}, and then: GET: HTTP 502", Unanswered, None),
+            (OSError("cut"), f"{refused}, and then: cut", PostMergeError, None),
+        ):
+
+            def merge(api, path, body, now=now):
+                api.after = now
+                raise ci_github.Refused(refused, 405)
+
+            def asked(api, method, path, body=None):
+                after = getattr(api, "after", {}) if method == "GET" and path.endswith("/pulls/7") else {}
+                if isinstance(after, Exception):
+                    raise after
+                answer = request(api, method, path, body)
+                return {**answer, **after} if after else answer
+
+            with self.subTest(why), mock.patch.multiple(GITHUB, merge=merge, request=asked):
+                with self.assertRaises(PostMergeError) as caught:
+                    self.resolve(Commits(brings=played.brought(CODE)))
+                self.assertEqual(str(caught.exception), why)
+                self.assertEqual((type(caught.exception), getattr(caught.exception, "status", None)), (kind, status))
+
+    def test_another_refusal_of_the_merge_is_not_a_head_that_moved(self):
+        def merge(api, path, body):
+            api.pull = {**api.pull, "head": {**api.pull["head"], "sha": "d" * 40}}
+            raise ci_github.Refused("GitHub PUT: HTTP 422", 422)
+
+        self.refused("GitHub PUT: HTTP 422", merge=merge)
+
 
 def answering(part, change):
     """The request of the stand-in, with `change` in what it answers for a path that has `part`."""
@@ -77,13 +163,67 @@ def answering(part, change):
 class WhatTheEventDoesNotSayTests(Refused):
     """The event is of the moment when the run ended. The resolver asks GitHub how things are now."""
 
-    def test_a_run_that_has_a_newer_attempt_is_refused(self):
-        self.refused("source run has a newer attempt", request=answering("/actions/runs/", {"run_attempt": 2}))
+    def test_a_run_that_was_started_again_since_is_no_success(self):
+        for now, said in (
+            ({"run_attempt": 2, "status": "in_progress", "conclusion": None}, "has not ended on this head"),
+            ({"run_attempt": 2, "conclusion": "failure"}, "did not succeed on this head"),
+        ):
+            with self.subTest(now):
+                asked = answering("/actions/runs/5", now)
+                self.refused(f"the last Pipeline of this pull request {said}", held=True, request=asked)
 
-    def test_a_run_that_github_gives_as_another_is_refused(self):
-        for other in ({"id": 6}, {"head_sha": "d" * 40}):
-            with self.subTest(other):
-                self.refused("source run identity changed", request=answering("/actions/runs/", other))
+    def test_the_review_that_woke_the_run_is_waited_for_at_a_later_attempt_alone(self):
+        """GitHub can give a run for a while as it was before the event that says that it ended, and that event is spent."""
+        goes_on = {"status": "in_progress", "conclusion": None}
+        for ended, now, waits in ((1, 1, False), (2, 1, False), (2, 2, False), (1, 2, True)):
+            commits = Commits(brings=played.brought(CODE))
+            event = {"repository": {"full_name": played.REPO}, "workflow_run": {**played.review(commits), "run_attempt": ended}}
+            asked = answering(f"/actions/runs/{played.REVIEW}", {**goes_on, "run_attempt": now})
+            with self.subTest(ended=ended, now=now), mock.patch.object(GITHUB, "request", asked), commits.served():
+                with self.assertRaises(PostMergeError) as caught:
+                    played.ci_resolver.resolve(event, played.REPO, GITHUB(commits), played.FIRST)
+                path = f"/repos/{played.REPO}/actions/runs/{played.REVIEW}"
+                said = f"GitHub GET {path}: the run as it was before it ended"
+                said = "merge held: a Claude review of this head has not ended" if waits else said
+                self.assertEqual((type(caught.exception), str(caught.exception)), (Held if waits else Unanswered, said))
+
+    def test_the_jobs_are_those_of_this_run_and_the_last_of_each_name(self):
+        records = GITHUB.records
+        for number, (change, said) in enumerate((
+            *(({"run_attempt": attempt}, "invalid job attempt") for attempt in (0, 2, None, True)),
+            *(({"id": identity}, "invalid or duplicate job identity") for identity in (0, None, True, 1)),
+            ({"run_id": 1}, "job source identity differs"),
+            ({"head_sha": "d" * 40}, "job source identity differs"),
+            ({"name": None}, "invalid job name"),
+            ({"name": "contract"}, "duplicate job name in one attempt"),
+        )):  # fmt: skip
+
+            def listed(api, path, key=None, change=change):
+                rows = records(api, path, key)
+                return [*rows[:1], {**rows[1], **change}, *rows[2:]] if path.endswith("/jobs?filter=all") else rows
+
+            with self.subTest(change):
+                self.refused(said, records=listed)
+
+    def test_a_job_that_ran_again_says_what_its_last_attempt_did(self):
+        records = GITHUB.records
+        for earlier, last in (("failure", "success"), ("success", "failure")):
+            for order in (1, -1):
+
+                def listed(api, path, key=None, ends=(earlier, last), order=order):
+                    rows = records(api, path, key)
+                    if not path.endswith("/5/jobs?filter=all"):
+                        return rows
+                    first = {**rows[0], "conclusion": ends[0]}
+                    return [*[first, {**first, "id": 99, "run_attempt": 2, "conclusion": ends[1]}][::order], *rows[1:]]
+
+                again = answering("/actions/runs/5", {"run_attempt": 2})
+                with self.subTest(last=last, order=order):
+                    if last == "failure":
+                        self.refused("requires completed contract", records=listed, request=again)
+                    else:
+                        with mock.patch.multiple(GITHUB, records=listed, request=again):
+                            self.assertEqual(len(self.resolve(Commits(brings=played.brought(CODE)))[0].puts), 1)
 
     def test_a_title_that_holds_the_merge_holds_it(self):
         never = mock.Mock(side_effect=AssertionError("it was merged"))
@@ -103,18 +243,20 @@ class AfterTheMergeTests(unittest.TestCase):
         records = GITHUB.records
 
         def listed(api, path, key=None):
+            if path.endswith("/actions/runs/77/jobs?filter=all"):
+                return []
             if "/workflows/pipeline.yml/runs" in path:
-                return [self.pipeline] if "event=pull_request" in path else self.pushes
+                return records(api, path, key) if "event=pull_request" in path else self.pushes
             return records(api, path, key)
 
         lists = mock.patch.object(GITHUB, "records", listed)
         lists.start()
         self.addCleanup(lists.stop)
 
-    def is_tested(self, run, started_again=False):
+    def is_tested(self, run, attempt=1):
         event = {"repository": {"full_name": played.REPO}, "workflow_run": run}
         with self.commits.served():
-            return played.ci_resolver.resolve(event, played.REPO, self.api, started_again)["run_tests"] == "true"
+            return played.ci_resolver.resolve(event, played.REPO, self.api, played.ci_resolver.Attempt("77", attempt))["run_tests"] == "true"
 
     def test_a_review_that_ends_after_the_merge_tests_nothing_again(self):
         review = played.review(self.commits)
@@ -125,7 +267,7 @@ class AfterTheMergeTests(unittest.TestCase):
         # Its first attempt can have ended in red once GitHub had made the merge, before any test ran.
         review = played.review(self.commits)
         self.assertTrue(self.is_tested(review))
-        self.assertTrue(self.is_tested(review, started_again=True))
+        self.assertTrue(self.is_tested(review, attempt=2))
         self.assertEqual(len(self.api.puts), 1)
 
     def test_only_a_push_run_that_tells_of_this_commit_spares_the_tests(self):

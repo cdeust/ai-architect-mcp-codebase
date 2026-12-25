@@ -1,14 +1,36 @@
-//! What is tested once a pull request is merged, decided for every combination of what GitHub says.
+//! Which pull request a run of the resolver looks at, whether it goes on to the next one, what is
+//! tested once one is merged, and what is written on the issues that it names, decided for every
+//! combination of what GitHub says.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
 //! to, over any number of runs: a merge commit goes untested by this run only if a run of `main`
-//! tests it, or another run merged it. `main` is proved to write `specs.table` and nothing else.
-//! `scripts/decisions/after_merge.tsv` is that output, and `scripts/ci_resolver.py` reads each
-//! decision from there.
+//! tests it, or another run merged it, and a run that is started again looks at what it merged, or ends
+//! when nothing says what that was. Nor does an issue stay half done, or get a word twice, however
+//! many attempts were cut.
+//! `main` is proved to write `specs.table` and nothing else. `scripts/decisions/after_merge.tsv` is
+//! that output, and `scripts/ci_resolver.py` and `scripts/ci_close_issues.py` read each decision from
+//! there.
 
 #![targets("x86_64-linux")]
 
-use decision_table::{Decision, print, push_table};
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{AfterTable, ClosingTable, ConfirmationTable, PushTable, TriedTable, TurnTable};
+
+/// When the run looks at a pull request of the commit that woke it.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    /// At this one, and at no other.
+    Alone,
+    First,
+    /// Once those before it are held.
+    Later,
+    LeftOut,
+    /// Nothing says whether this run merged it, or was merging another one: it ends, and a person looks.
+    Unsure,
+}
 
 /// Whether GitHub made the merge that it announced.
 #[derive(Clone, Copy)]
@@ -32,6 +54,43 @@ pub enum After {
     Covered,
     /// Another run merged it, and tests it.
     TestedAtMerge,
+}
+
+/// A pull request of the commit. GitHub keeps a check with the commit, so the end of a run that was
+/// made for one can let another in.
+#[derive(Clone, Copy)]
+pub struct Candidate {
+    /// This run merged it, in an attempt before this one, which named it, or which was cut as it merged one that the
+    /// run came for.
+    merged_here: bool,
+    /// A job merged it while such an attempt ran that was cut: that one, or GitHub, late, for another run.
+    merged_meanwhile: bool,
+    /// Some pull request is one that this run merged.
+    one_is_here: bool,
+    /// Some pull request that this run can let in is open.
+    one_is_open: bool,
+    /// The run that woke the resolver was made for it.
+    is_own: bool,
+    is_open: bool,
+}
+
+#[total]
+pub fn turn(it: Candidate) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.merged_here {
+        return Turn::Alone;
+    }
+    if it.merged_meanwhile {
+        if it.one_is_here {
+            return Turn::LeftOut;
+        }
+        return if it.one_is_open { Turn::Unsure } else { Turn::Alone };
+    }
+    if it.is_own {
+        return Turn::First;
+    }
+    if it.is_open { Turn::Later } else { Turn::LeftOut }
 }
 
 /// The pull request, read again after the merge.
@@ -83,12 +142,14 @@ pub fn push(it: Push) -> Weight
 /// How the pull request came to be merged.
 #[derive(Clone, Copy)]
 pub struct Merged {
-    /// It was when the resolver read it.
+    /// It was when the resolver read it last, or asked for the merge: someone else made it.
     merged_before: bool,
     /// Some run of a push counts.
     push_covers: bool,
     /// The end of the review woke the resolver.
     woken_by_review: bool,
+    /// A job had merged it when this run listed it: another run of the resolver, since no other job merges.
+    by_a_job: bool,
     /// This run was started again: an attempt before this one may have made the merge.
     started_again: bool,
 }
@@ -100,10 +161,104 @@ pub fn after(it: Merged) -> After
     if it.merged_before && it.push_covers {
         return After::Covered;
     }
-    if it.merged_before && it.woken_by_review && !it.started_again {
+    if it.merged_before && it.woken_by_review && it.by_a_job && !it.started_again {
         After::TestedAtMerge
     } else {
         After::Tests
+    }
+}
+
+/// What became of a pull request, once the run judged it.
+#[derive(Clone, Copy)]
+pub struct Tried {
+    /// It was merged before this run could merge it.
+    was_merged: bool,
+    /// Everything lets it in. Of one that was merged: GitHub says by which commit.
+    let_in: bool,
+    /// GitHub said what came of the request to merge it. A refusal says it once nobody else merged it meanwhile.
+    answered: bool,
+    /// It made the merge.
+    merged: bool,
+}
+
+/// What the run does then.
+#[derive(Clone, Copy)]
+pub enum Comes {
+    /// No merge was made, so it judges the next one.
+    GoesOn,
+    /// It has the commit to test, and judges no other.
+    Takes,
+    /// A merge was made, or may have been, and its commit is not known: it ends, to be started again.
+    Stops,
+}
+
+#[total]
+pub fn tried(it: Tried) -> Comes
+    ensures { result ≡ specs.tried it }
+{
+    if it.was_merged {
+        return if it.let_in { Comes::Takes } else { Comes::Stops };
+    }
+    if !it.let_in {
+        return Comes::GoesOn;
+    }
+    if !it.answered {
+        return Comes::Stops;
+    }
+    if it.merged { Comes::Takes } else { Comes::GoesOn }
+}
+
+/// An issue that the merged pull request closes, as the job that closes it finds it.
+#[derive(Clone, Copy)]
+pub struct Issue {
+    is_open: bool,
+    /// Someone closed it or opened it again since the merge.
+    changed_since: bool,
+    /// An attempt before this one said on it that this pull request resolves it.
+    said: bool,
+}
+
+/// What the job does with it.
+#[derive(Clone, Copy)]
+pub enum Closing {
+    /// It says that the pull request resolves the issue, and closes the issue once that is written.
+    SaysThenCloses,
+    /// An attempt that was cut said so.
+    Closes,
+    LeavesIt,
+}
+
+#[total]
+pub fn closing(it: Issue) -> Closing
+    ensures { result ≡ specs.closing it }
+{
+    if !it.is_open || it.changed_since {
+        return Closing::LeavesIt;
+    }
+    if it.said { Closing::Closes } else { Closing::SaysThenCloses }
+}
+
+#[total]
+fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Alone => "alone",
+        Turn::First => "first",
+        Turn::Later => "later",
+        Turn::LeftOut => "left_out",
+        Turn::Unsure => "unsure",
+    }
+}
+
+#[total]
+fn comes_name(it: Comes) -> &'static str
+    ensures { result.now ≡ specs.comes_name it }
+{
+    match it {
+        Comes::GoesOn => "go_on",
+        Comes::Takes => "take",
+        Comes::Stops => "stop",
     }
 }
 
@@ -138,106 +293,14 @@ fn after_name(it: After) -> &'static str
     }
 }
 
-struct ConfirmationTable;
-
-impl Decision for ConfirmationTable {
-    ghost name = { specs.confirmation_section.name };
-    ghost title = { specs.confirmation_section.title };
-    ghost columns = { 2 };
-    ghost answer = { specs.confirmation_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "confirmation\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "merged\tthis_commit\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        2
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        receipt_name(confirmation(Confirmation {
-            merged: cells[0],
-            this_commit: cells[1],
-        }))
-    }
-}
-
-struct PushTable;
-
-impl Decision for PushTable {
-    ghost name = { specs.push_section.name };
-    ghost title = { specs.push_section.title };
-    ghost columns = { 7 };
-    ghost answer = { specs.push_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "push\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "by_push\tthis_commit\tof_pipeline\ton_main\tto_come\tcompleted\tsaid\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        7
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        weight_name(push(Push {
-            by_push: cells[0],
-            this_commit: cells[1],
-            of_pipeline: cells[2],
-            on_main: cells[3],
-            to_come: cells[4],
-            completed: cells[5],
-            said: cells[6],
-        }))
-    }
-}
-
-struct AfterTable;
-
-impl Decision for AfterTable {
-    ghost name = { specs.after_section.name };
-    ghost title = { specs.after_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.after_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "after\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "merged_before\tpush_covers\twoken_by_review\tstarted_again\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        4
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        after_name(after(Merged {
-            merged_before: cells[0],
-            push_covers: cells[1],
-            woken_by_review: cells[2],
-            started_again: cells[3],
-        }))
+#[total]
+fn closing_name(it: Closing) -> &'static str
+    ensures { result.now ≡ specs.closing_name it }
+{
+    match it {
+        Closing::SaysThenCloses => "say_then_close",
+        Closing::Closes => "close",
+        Closing::LeavesIt => "leave",
     }
 }
 
@@ -246,9 +309,12 @@ fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
     let mut text = Vec::new();
+    push_table::<TurnTable>(&mut text);
+    push_table::<TriedTable>(&mut text);
     push_table::<ConfirmationTable>(&mut text);
     push_table::<PushTable>(&mut text);
     push_table::<AfterTable>(&mut text);
+    push_table::<ClosingTable>(&mut text);
     text
 }
 

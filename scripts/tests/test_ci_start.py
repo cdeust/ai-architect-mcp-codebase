@@ -28,6 +28,7 @@ INLINE = re.compile(r"python3((?: -\S+)*) -(?: [^\n]*?)?<<'(\w+)'[^\n]*\n(.*?)\n
 ENDS = {
     "scripts/ci_resolver.py": ({}, 1, "post-merge: resolver requires workflow_run"),
     "scripts/ci_admission.py": ({"NEEDS": "{}"}, 1, "refused: "),
+    "scripts/ci_close_issues.py": ({}, 1, "GH_TOKEN is required"),
     "scripts/ci_platforms.py": ({"EVENT_NAME": "push"}, 0, "platforms: ubuntu-latest, macos-latest, windows-latest"),
     "scripts/ci_review_budget.py": ({"REVIEW_FILE": "none"}, 1, "REVIEW_FILE names no review"),
     "scripts/ci_review_input.py": ({"RUNNER_TEMP": "/none"}, 1, "GITHUB_OUTPUT is outside RUNNER_TEMP"),
@@ -40,6 +41,7 @@ ENDS = {
     "scripts/ci_review_publish.py": ({}, 2, "usage: ci_review_publish.py post"),
     "scripts/ci_review_security.py": ({}, 2, "usage: ci_review_security.py render | post"),
     "scripts/ci_job_retry.py": ({}, 1, "KeyError: 'GH_REPO'"),
+    "scripts/ci_session_failure.py": ({}, 0, "::notice title=Claude session failure::UNAVAILABLE"),
     "scripts/ci_tested_binary.py": ({}, 1, "exit status 128"),
 }
 ARGUMENTS = {"scripts/ci_platforms.py": ["."], "scripts/ci_tested_binary.py": ["ubuntu-latest", "binary"]}
