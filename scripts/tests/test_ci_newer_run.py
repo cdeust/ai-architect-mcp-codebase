@@ -120,6 +120,15 @@ class ARunThatWaitsForAnother(unittest.TestCase):
     WAITS = NO_MACHINE + "waits for the end of run 9, which may be of the same pull request"
     BACK = "::notice title=Next sweep looks back to::2026-12-20T01:00:00Z"
 
+    def test_it_waits_whatever_that_one_still_waits_for(self):
+        """A run that has not ended goes on: one in the queue too, or behind another of its group, or for an approval.
+        GitHub has a word for each. Started again, the run 5 would stop it in any of them."""
+        # source: https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run, `status`
+        for status in ("in_progress", "queued", "requested", "waiting", "pending"):
+            with self.subTest(status):
+                github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None, status=status))
+                self.assertEqual((github.sweep("01:00:09"), github.started), ([self.WAITS, self.BACK], []))
+
     def test_it_is_looked_at_again_until_that_one_ends(self):
         """However many sweeps come between. The end of the run 9 wakes no sweep when it succeeded, so the one that
         starts the run 5 can come late."""
@@ -134,12 +143,14 @@ class ARunThatWaitsForAnother(unittest.TestCase):
                 self.assertEqual(github.started, AGAIN)
 
     def test_it_is_dropped_as_soon_as_that_one_is_known_to_stand_for_it(self):
+        """A precaution: GitHub names the pull request from the queue on, and no run was seen to get its number later."""
         github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None))
         github.sweep("01:00:09")
         github.change(9, referenced_workflows=pipeline_of(7, 9)["referenced_workflows"])
         self.assertEqual((github.sweep("01:10:00"), github.sweep("01:20:00"), github.started), ([], [], []))
 
     def test_it_starts_as_soon_as_that_one_is_known_to_be_of_another(self):
+        """The same precaution, for the number of another pull request."""
         github = Sweeps(pipeline_of(7, 5, "failure"), pipeline_of(None, 9, None))
         github.sweep("01:00:09")
         github.change(9, referenced_workflows=pipeline_of(8, 9)["referenced_workflows"])

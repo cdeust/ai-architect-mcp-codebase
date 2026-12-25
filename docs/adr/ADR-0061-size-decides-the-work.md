@@ -384,16 +384,20 @@ pins to that of `Cargo.lock`.
    others that of a ref, and an older one that is started again would be the last. A branch can have a pull request
    into each base, and none cancels the run of another: the number that GitHub writes in each Pipeline tells them apart.
 
-   GitHub does not always write it: a Pipeline that did not start, or that has not called the proof yet, names no pull
-   request, and CodeQL never does. The group of concurrency holds the number, and no fact that GitHub gives says which
-   it was. So such a newer run is never taken for one that stands for the older. While it goes on it could be of the same
-   group, where the older one, started again, would stop it: the older one waits for its end (`held`). Once it has ended,
-   nothing is left to stop, and the older one starts, the oldest first when several wait. If both are of one group the
-   newer one, started after it, stops it in its turn. The sweep names the run that waits and those it waits for. It never
-   drops it: it writes on its own job, in an annotation, from when the next sweep has to look at what ended, which is no
-   later than the end of any run that waits (`no_held_run_is_passed`), so each sweep reads the run again until it starts
-   or nobody waits for it (`a_held_run_is_dealt_with_again`). The schedule of each hour is enough for that, whatever
-   becomes of the other run. The merge of a pull request waits for such a run by the same rule (ADR-0065, point 17).
+   GitHub does not always write it: a Pipeline that did not start, or whose file calls no proof, names no pull request,
+   and CodeQL never does. Any other names it from the queue on, and a run without a number does not get one later. The
+   group of concurrency holds the number, and no fact that GitHub gives says which it was. So such a newer run is never
+   taken for one that stands for the older. While it goes on it could be of the same group, where the older one, started
+   again, would stop it: the older one waits for its end (`held`). Once it has ended, nothing is left to stop, and the
+   older one starts, the oldest first when several wait. If both are of one group the newer one, started after it, stops
+   it in its turn. The sweep names the run that waits and those it waits for. It never drops it: it writes on its own
+   job, in an annotation, from when the next sweep has to look at what ended, which is no later than the end of any run
+   that waits (`no_held_run_is_passed`), so each sweep reads the run again until it starts or nobody waits for it
+   (`a_held_run_is_dealt_with_again`). When the other run fails, its end wakes the sweep. When it succeeds, or its first
+   attempt is cancelled, nothing does, and the older one waits for the next sweep that anything starts. The schedule
+   asks for one each hour, and GitHub gives fewer: on 24 December 2026 at 14:52 and 20:41, and at 01:22 the next day. So
+   that wait can last for hours. It is accepted: a wake for each run that succeeds would be a job for each of them. The
+   merge of a pull request waits for such a run by the same rule (ADR-0065, point 17).
 9. **What a called workflow says is asked for, never assumed.** GitHub drops the outputs of a called run that ends
    cancelled. `merge` and `tag` read the commit of `rattle-proof.yml` and are red when there is none (ADR-0062, point
    14).
