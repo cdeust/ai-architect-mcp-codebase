@@ -135,8 +135,8 @@ unreplaced_if it awaited = by_answer it.replaced refl where
 started_is_not_held : (it : Moment) → turn it ≡ Start → it.held ≡ false
 started_is_not_held it is = grind_qf
 
--- A run that starts again stops no other one: of any number of runs of the workflow, a later one that goes
--- on is known to be of another pull request, or its group is another one, by its repository or its event.
+-- A run that starts again stops no later one that goes on: of any number of runs of the workflow, such a one is
+-- known to be of another pull request, or its group is another one, by its repository or its event.
 pub what_starts_stops_none : (ends : Ends) (it : Ended) (rows : List Newer) (one : Newer)
     → it.run.replaced ≡ finds stands_in rows
     → it.run.may_be_replaced ≡ finds may_stand_in rows

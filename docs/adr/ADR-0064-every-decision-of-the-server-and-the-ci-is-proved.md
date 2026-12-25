@@ -181,7 +181,7 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   stands for, whatever became of its jobs. However many runs the other pull requests of the branch have, none of them
   stands for this one (`others_replace_nothing`), and the last run of all has none that does. A newer run of which GitHub
   does not say for which pull request it is stands for none either. While it goes on the older one waits, so a run that
-  starts stops none that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
+  starts stops no later one that goes on (`what_starts_stops_none`); once it has ended it counts for nothing
   (`what_ended_unknown_replaces_nothing`). The next sweep looks back no later than the end of every run that waits,
   however many there are (`no_held_run_is_passed`), so none is lost (`a_held_run_is_dealt_with_again`). A failure whose
   first step judged the change is always that of the change, whatever is

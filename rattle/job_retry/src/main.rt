@@ -8,8 +8,9 @@
 //! what `specs` says. `proofs/Properties.antt` says what they amount to for a run of any number of
 //! jobs: only a job that no machine ran to its end, or that got no answer from what it asked, starts
 //! anything, a failure of the code never does, and none of the first is forgotten.
-//! `proofs/Waiting.antt` says that a run which starts stops no other, and that none is lost, however
-//! many sweeps it waits for another one. `main` is proved to write `specs.table` and nothing else.
+//! `proofs/Waiting.antt` says that a run which starts stops no later one that goes on, and that none
+//! is lost, however many sweeps it waits for another one. `main` is proved to write `specs.table` and
+//! nothing else.
 //! `scripts/decisions/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` and
 //! `scripts/ci_github.py` read each decision from there.
 
