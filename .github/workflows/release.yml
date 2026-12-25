@@ -459,6 +459,8 @@ jobs:
           echo "STAGING=$STAGING" >> "$GITHUB_ENV"
 
       - name: Pack .mcpb bundle
+        # With `pipefail`: without a shell of its own a step takes a digest that was not made for one that was.
+        shell: bash
         run: |
           # .mcpb is a ZIP archive with manifest.json at root. Use the runner's
           # fixed zip tool rather than executing an unpinned package inside the

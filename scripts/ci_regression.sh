@@ -52,6 +52,7 @@ pipeline_tests() {
   python3 -m unittest discover -s scripts/tests -p test_ci_session_failure.py
   python3 -m unittest discover -s scripts/tests -p 'test_ci_no_answer*.py'
   python3 -m unittest discover -s scripts/tests -p test_ci_evidence_of_a_silence.py
+  python3 -m unittest discover -s scripts/tests -p test_ci_failure_in_a_pipe.py
   python3 -m unittest discover -s scripts/tests -p test_ci_tested_binary.py
   python3 -m unittest discover -s scripts/tests -p test_ci_unit.py
   python3 -m unittest discover -s scripts/tests -p test_ci_build_cache.py

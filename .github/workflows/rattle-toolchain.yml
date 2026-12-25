@@ -89,6 +89,8 @@ jobs:
           DONE: ${{ steps.leg.outputs.done }}
         run: test "$DONE" = true
       - name: Pack the compiler with its licence
+        # With `pipefail`: without a shell of its own a step takes a digest that was not made for one that was.
+        shell: bash
         run: |
           mkdir release
           zstd -19 upstream/rattle/build/rattle -o release/rattle-x86_64-linux.zst

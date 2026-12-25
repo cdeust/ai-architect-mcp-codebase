@@ -50,8 +50,7 @@ jobs:
           python3 -m unittest \
             scripts.tests.test_check_marketplace_pins \
             scripts.tests.test_check_marketplace_pins_dispatch \
-            scripts.tests.test_check_marketplace_pins_sha_manifest \
-            -v 2>&1 | tail -5
+            scripts.tests.test_check_marketplace_pins_sha_manifest
       - name: Check marketplace pins
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
