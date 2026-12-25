@@ -290,9 +290,10 @@ pins to that of `Cargo.lock`.
    nothing is known. When none has a cause, the log says that a person looks at the run (`what_never_comes_is_told`,
    `what_is_late_is_told`), and no sweep holds it any more (`what_never_comes_is_let_go`). Nobody is told of a run that
    nobody waits for (`what_nobody_waits_for_is_left`), nor of one that somebody cancelled
-   (`what_is_called_off_is_told_to_nobody`). One thing is not known: nobody has tried whether GitHub starts a job of a
-   run that has another one in the queue for good. If it refuses, each sweep is red and names the run, until GitHub runs
-   it again no more.
+   (`what_is_called_off_is_told_to_nobody`). A run that lasted more than an hour can be named twice, once after each of
+   the two hours: no sweep knows what the one at the end of the run read, and a list that was whole then can be worse at
+   the end of the wait. One thing is not known: nobody has tried whether GitHub starts a job of a run that has another
+   one in the queue for good. If it refuses, each sweep is red and names the run, until GitHub runs it again no more.
 
    A copy of a job has the number of the attempt that copied it (run 51537229102), so an attempt that ran a part of the
    jobs has a list like any other. One thing cannot be told: a list that lacks some jobs, while one that it has did not
