@@ -278,10 +278,15 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -128,3 +128,3 @@ pub fn served(it: Registry) -> Served
+@@ -104,3 +104,3 @@
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
+     }
+@@ -124,3 +124,3 @@
+     if !it.answered {
+-        return Release::TagUnanswered;
++        return Release::NotTagged;
      }
 --- a/review_hold/src/main.rt
 +++ b/review_hold/src/main.rt

@@ -2,7 +2,8 @@
 """Marketplace pin-staleness gate. CANONICAL COPY: cdeust/Cortex.
 
 Exit codes: 0 nothing stale (a NOTICE says what was not verified or still waits),
-1 a failure, 2 error.
+1 a failure, 2 error. SILENCE is the last line when all that failed is the MCP
+registry check, for want of an answer.
 
 source: ADR-0714"""
 
@@ -24,6 +25,7 @@ from marketplace_pins_github import (  # noqa: E402
 )
 from marketplace_pins_manifests import check_root_manifests  # noqa: E402
 from marketplace_pins_registry import (  # noqa: E402
+    UNANSWERED,
     check_registry_surface,
     check_registry_version,
     check_server_json_schema,
@@ -52,6 +54,10 @@ __all__ = [
     "parse_semver",
     "tags_between",
 ]
+
+# The word for which job-retry.yml of ai-architect-mcp-codebase starts a job again.
+# source: scripts/ci_github.py of that repository, SILENCE
+SILENCE = "::notice title=No answer::GITHUB"
 
 MARKETPLACE = Path(__file__).resolve().parent.parent / ".claude-plugin/marketplace.json"
 
@@ -136,6 +142,8 @@ def _report(failures: list[str], notices: list[str]) -> int:
             f"names its version has it: .claude-plugin/marketplace.json, server.json, "
             f"manifest.json and the MCP registry."
         )
+        if all(line.startswith(UNANSWERED) for line in failures):
+            print(SILENCE)
         return 1
     if notices:
         print("No stale pin found. Each NOTICE says what is not verified, or waits.")

@@ -6,8 +6,9 @@ table is what the program rattle/registry_version of ai-architect-mcp-codebase
 prints, and that program is proved there. Nobody keeps a list of what is excused.
 
 A word of the table is an order: `behind` asks for the release, `ask_again` asks the
-registry once more, `pass` ends without a word, and `notice_` and `fail_` begin the
-others. The proof reads the words by the same rule (its proofs/Words.antt).
+registry once more, `pass` ends without a word, `notice_` begins a notice, and `fail_`
+and `unanswered_` a failure. The proof reads the words by the same rule (its
+proofs/Words.antt).
 
 source: ADR-0756 (server.json), ADR-1147 (the rule)"""
 
@@ -17,7 +18,6 @@ import re
 import sys
 import urllib.parse
 from collections.abc import Callable
-from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,11 +26,7 @@ _scripts_dir = str(Path(__file__).resolve().parent)
 if _scripts_dir not in sys.path:
     sys.path.insert(0, _scripts_dir)
 from ci_decisions import decide  # noqa: E402
-from marketplace_pins_github import (  # noqa: E402
-    ReleaseRun,
-    release_runs,
-    tag_exists,
-)
+from marketplace_pins_github import tag_exists  # noqa: E402
 from marketplace_pins_http import NoAnswerError, OtherAnswerError, read_json  # noqa: E402
 from marketplace_pins_manifests import read_manifest  # noqa: E402
 from marketplace_pins_semver import compare_versions  # noqa: E402
@@ -41,28 +37,27 @@ OFFICIAL = "io.modelcontextprotocol.registry/official"
 # The token of GitHub is not for the registry, so it is not among these.
 REGISTRY_HEADERS = {"Accept": "application/json", "User-Agent": "pin-gate"}
 
-# What GitHub says of a run that goes on by itself: made and not queued yet, queued, at
-# the front of the queue, in progress. No other word excuses anything. A run that is
-# `waiting` stands before a protection rule of its environment, such as an approval: a
-# person has to act first, and a notice would hide that.
-# source: https://docs.github.com/en/pull-requests/reference/status-checks
-UNDER_WAY = frozenset({"requested", "queued", "pending", "in_progress"})
-
 GITHUB_REPOSITORY = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
+
+# How the failures begin that say that nobody answered: the same run can pass later.
+UNANSWERED = "REGISTRY_UNANSWERED: "
 
 # What the gate prints for each answer of the table. {name}, {version} and {tag} are of
 # this repository, {served} is what the registry has, {why} is why a fact is not read.
 SAYS = {
-    "notice_unanswered": "NOTICE: registry: {why}; {name} is not verified in this run",
+    "unanswered_registry": UNANSWERED + "{name}: the MCP registry gave {why}, so "
+    "nobody knows which version it serves",
+    "unanswered_tag": UNANSWERED + "{name}: the MCP registry serves {served}, this "
+    "repository is at {version}, and GitHub gave {why} when it was asked for the tag "
+    "{tag}",
+    "unanswered_since": UNANSWERED + "{name}: the MCP registry served {served}, this "
+    "repository is at {version}, and the tag {tag} is there; asked again, the registry "
+    "gave {why}",
     "notice_not_tagged": "NOTICE: registry: {name} serves {served}, this repository is "
     "at {version}: there is no tag {tag} yet",
-    "notice_waits": "NOTICE: registry: {name} serves {served}, this repository is at "
-    "{version}: it waits for the release of {tag}, which goes on",
     "fail_not_served": "REGISTRY_VERSION_STALE: {name}: the MCP registry serves "
-    "{served}, this repository is at {version}, and no release of {tag} goes on",
-    "fail_silent_since": "REGISTRY_VERSION_STALE: {name}: the MCP registry served "
-    "{served}, this repository is at {version}, and no release of {tag} goes on; asked "
-    "again, the registry gave {why}",
+    "{served}, this repository is at {version}, and the tag {tag} is there. While the "
+    "release of {tag} goes on, wait for its end and run this again",
     "fail_newer": "REGISTRY_VERSION_AHEAD: {name}: the MCP registry serves {served}, "
     "and this repository is only at {version}",
     "fail_same_rank": "REGISTRY_VERSION_SAME_RANK: {name}: the MCP registry serves "
@@ -75,9 +70,6 @@ SAYS = {
     "answered {why}, so this gate checks nothing until it can read that",
     "fail_tag_unread": "REGISTRY_TAG_UNREAD: {name}: the MCP registry serves {served}, "
     "this repository is at {version}, and nothing says whether {tag} is there: {why}",
-    "fail_runs_unread": "REGISTRY_RUNS_UNREAD: {name}: the MCP registry serves "
-    "{served}, this repository is at {version}, and nothing says whether the release "
-    "of {tag} goes on: {why}",
 }
 
 
@@ -140,18 +132,6 @@ def _compared(version: str, registry: Reading) -> dict[str, bool]:
     }
 
 
-def _counts(run: ReleaseRun, tag: str) -> bool:
-    """Whether this run is one that the push of the tag started and that goes on."""
-    weight = decide(
-        "registry_version",
-        "run",
-        by_push=run.event == "push",
-        of_the_tag=run.branch == tag,
-        under_way=run.status in UNDER_WAY,
-    )
-    return weight == "counts"
-
-
 def _repository(url: object) -> str:
     found = GITHUB_REPOSITORY.fullmatch(url) if isinstance(url, str) else None
     if not found:
@@ -160,19 +140,16 @@ def _repository(url: object) -> str:
 
 
 def _release(repository: object, tag: str) -> tuple[str, str]:
-    """What excuses a registry that is behind, and why a fact of it is not read. The
-    runs are asked only when the tag is there."""
+    """Whether the tag excuses a registry that is behind, and why that is not read."""
     there = _read(lambda: tag_exists(_repository(repository), tag))
-    runs = lru_cache(lambda: _read(lambda: release_runs(_repository(repository), tag)))
     said = decide(
         "registry_version",
         "release",
-        tag_read=there.understood,
+        answered=there.answered,
+        understood=there.understood,
         tagged=there.value is True,
-        runs_read=lambda: runs().understood,
-        some_run_going=lambda: any(_counts(run, tag) for run in runs().value),
     )
-    return said, runs().why if said == "fail_runs_unread" else there.why
+    return said, there.why
 
 
 def check_registry_version(name: str, version: str, repository: object):
@@ -185,8 +162,7 @@ def check_registry_version(name: str, version: str, repository: object):
     if said == "behind":
         said, why = _release(repository, tag)
     if said == "ask_again":
-        # The release can have ended since the first question, and the registry answers
-        # from a cache.
+        # It can have got the version since, and it answers from a cache.
         again = _read(lambda: latest_registry_version(name))
         said = decide("registry_version", "again", **_compared(version, again))
         # Without a new answer, the first one is what is known.

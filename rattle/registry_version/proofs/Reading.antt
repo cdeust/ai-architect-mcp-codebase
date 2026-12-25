@@ -3,20 +3,16 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.registry_version.specs use
-    again, again_name, again_section, release, release_cells, release_name, release_of, release_section, run,
-    run_cells, run_of, run_section, served, served_cells, served_name, served_of, served_section, table, weight_name
+    again, again_name, again_section, release, release_cells, release_name, release_of, release_section, served,
+    served_cells, served_name, served_of, served_section, table
 from Rattle.registry_version.types use
-    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Counts,
-    Newer, NotComparable, NotServed, NotTagged, NotUnderstood, Pass, PassedOver, Registry, Release, Run, RunsUnread,
-    SameRank, Served, SilentSince, Tag, TagUnread, Unanswered, Waits, Weight
+    Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind, Newer,
+    NotComparable, NotServed, NotTagged, NotUnderstood, Pass, Registry, Release, SameRank, Served, SilentSince,
+    Tag, TagUnanswered, TagUnread, Unanswered
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use refl, ◌≡◌
-
-weight_name_fits : (it : Weight) → is_in_line (weight_name it) ≡ true
-weight_name_fits Counts = refl
-weight_name_fits PassedOver = refl
 
 served_name_fits : (it : Served) → is_in_line (served_name it) ≡ true
 served_name_fits Pass = refl
@@ -29,10 +25,9 @@ served_name_fits Behind = refl
 
 release_name_fits : (it : Release) → is_in_line (release_name it) ≡ true
 release_name_fits NotTagged = refl
-release_name_fits Waits = refl
 release_name_fits AskAgain = refl
+release_name_fits TagUnanswered = refl
 release_name_fits TagUnread = refl
-release_name_fits RunsUnread = refl
 
 again_name_fits : (it : Again) → is_in_line (again_name it) ≡ true
 again_name_fits Arrived = refl
@@ -42,11 +37,6 @@ again_name_fits AgainNotUnderstood = refl
 again_name_fits AgainNewer = refl
 again_name_fits AgainSameRank = refl
 again_name_fits AgainNotComparable = refl
-
-run_fits : Fits run_section
-run_fits =
-    (refl, refl, refl, λ (cells : List Bool).
-      weight_name_fits (run (run_of cells)))
 
 served_fits : Fits served_section
 served_fits =
@@ -63,40 +53,22 @@ again_fits =
     (refl, refl, refl, λ (cells : List Bool).
       again_name_fits (again (served_of cells)))
 
-pub reads_run : (it : Run)
-    → read run_section.name (run_cells it) table
-      ≡ some (weight_name (run it))
-reads_run it =
-    reads_back
-      []
-      run_section
-      [ served_section, release_section, again_section ]
-      (run_cells it)
-      tt
-      run_fits refl
-
 pub reads_served : (it : Registry)
     → read served_section.name (served_cells it) table
       ≡ some (served_name (served it))
 reads_served it =
-    reads_back
-      [ run_section ]
-      served_section
-      [ release_section, again_section ]
-      (served_cells it)
-      ((refl, run_fits), tt)
-      served_fits refl
+    reads_back [] served_section [ release_section, again_section ] (served_cells it) tt served_fits refl
 
 pub reads_release : (it : Tag)
     → read release_section.name (release_cells it) table
       ≡ some (release_name (release it))
 reads_release it =
     reads_back
-      [ run_section, served_section ]
+      [ served_section ]
       release_section
       [ again_section ]
       (release_cells it)
-      ((refl, run_fits), ((refl, served_fits), tt))
+      ((refl, served_fits), tt)
       release_fits refl
 
 pub reads_again : (it : Registry)
@@ -104,9 +76,9 @@ pub reads_again : (it : Registry)
       ≡ some (again_name (again it))
 reads_again it =
     reads_back
-      [ run_section, served_section, release_section ]
+      [ served_section, release_section ]
       again_section
       []
       (served_cells it)
-      ((refl, run_fits), ((refl, served_fits), ((refl, release_fits), tt)))
+      ((refl, served_fits), ((refl, release_fits), tt))
       again_fits refl

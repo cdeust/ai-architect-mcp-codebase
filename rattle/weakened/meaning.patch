@@ -584,17 +584,32 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/registry_version/specs/Lib.antt
 +++ b/registry_version/specs/Lib.antt
-@@ -24,3 +24,3 @@ served it =
+@@ -20,3 +20,3 @@
            (cond it.same_text Pass
 -            (cond it.comparable (cond it.newer Newer (cond it.older Behind SameRank)) NotComparable))
 +            (cond it.comparable (cond it.newer Behind (cond it.older Behind SameRank)) NotComparable))
            Behind)
+@@ -27,3 +27,3 @@
+ release it =
+-    cond it.answered (cond it.understood (cond it.tagged AskAgain NotTagged) TagUnread) TagUnanswered
++    cond it.answered (cond it.understood (cond it.tagged AskAgain NotTagged) TagUnread) NotTagged
+ 
+@@ -80,3 +80,3 @@
+     Pass ↦ Silent
+-  | Unanswered ↦ Unheard
++  | Unanswered ↦ Notice
+   | NotUnderstood ↦ Failure
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -128,3 +128,3 @@ pub fn served(it: Registry) -> Served
+@@ -104,3 +104,3 @@
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
+     }
+@@ -124,3 +124,3 @@
+     if !it.answered {
+-        return Release::TagUnanswered;
++        return Release::NotTagged;
      }
 --- a/review_hold/specs/Lib.antt
 +++ b/review_hold/specs/Lib.antt

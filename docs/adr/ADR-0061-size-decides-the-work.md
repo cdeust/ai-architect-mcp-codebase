@@ -400,6 +400,9 @@ pins to that of `Cargo.lock`.
      silence too. The next attempt finds the tags that this one pushed. After a push that failed the job asks which tags
      are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
      gets no answer.
+   - `scripts/check_marketplace_pins.py` asks by itself, and judges what it reads. It writes the word when all that is
+     wrong is that nobody answered about the MCP registry, for a stale pin would be stale at the next attempt too
+     (`rattle/registry_version`, ADR-0064).
    - The tests play each of these steps with a silence and a refusal of each of its calls.
      `test_ci_no_answer_of_a_step.py` also reads the workflows, the actions and the scripts for the shell, and refuses a
      command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option
@@ -426,8 +429,6 @@ pins to that of `Cargo.lock`.
      with what the crates were compiled to.
    - *An action of somebody else*: `github/codeql-action` and `ossf/scorecard-action`. Each scans too, so a failure
      of its step is not known to be a silence.
-   - *`scripts/check_marketplace_pins.py`*, which judges what it reads. Its text is that of the repository Cortex, and
-     `marketplace-pins.yml` compares the two, so nothing is added to it here.
    - *The provenance of the binary*, which the launcher checks with `gh attestation verify`: it has one message for
      a signature that does not hold and for a service that did not answer.
    - *An answer that was cut and had not said its length.* The tool takes it for whole, and it is then a file with

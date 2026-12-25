@@ -1,7 +1,7 @@
 """The workflow of the gate of the marketplace pins: what the rule on the MCP registry needs of it (ADR-0064).
 
-The gate can wait for a release only if its job may read the runs of that release, and a change of what it says is
-tried in its own pull request only if that change starts it. A copy of the workflow without one of these breaks a rule.
+A change of what the gate says is tried in its own pull request only if that change starts it, and the job starts again
+after a silence only by the word that job-retry.yml reads. A copy of the workflow without its part breaks a rule.
 """
 
 import ast
@@ -13,7 +13,9 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(ROOT / "scripts"), str(Path(__file__).resolve().parent)]
+import check_marketplace_pins  # noqa: E402
+import ci_github  # noqa: E402
 from test_decision_surface import says  # noqa: E402
 import test_rattle_workflows  # noqa: E402
 
@@ -44,8 +46,7 @@ def gate():
 
 GATE = gate()
 CODE = [f"scripts/{name}" for name in GATE]
-# The files of the repository that it judges, by the paths that it writes. Of a workflow it asks for the runs, and does
-# not read the text.
+# The files of the repository that it judges, by the paths that it writes. It names a workflow, and does not read it.
 SAID = set().union(*(says((ROOT / path).read_text(encoding="utf-8")) for path in CODE if path.endswith(".py")))
 JUDGED = sorted(path for path in SAID if isfile(ROOT / path) and not path.startswith(".github/"))
 TESTS = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "scripts/tests").glob("*marketplace_pins*.py"))
@@ -55,18 +56,15 @@ class TheWorkflow(test_rattle_workflows.Rules):
     def rules(self, workflow):
         # `on` is a boolean in YAML 1.1.
         job = workflow["jobs"]["check-pins"]
-        others = [it for name, it in workflow["jobs"].items() if name != "check-pins"]
         [asks] = [step for step in job["steps"] if f"scripts/{PROGRAM}" in step.get("run", "")]
         words = [word for step in job["steps"] for word in step.get("run", "").split()]
         starts = workflow[True]["pull_request"]["paths"]
         tested = [path.removesuffix(".py").replace("/", ".") for path in TESTS if "/test_check_" in path]
-        reads = {"contents": "read"}
         return {
             "a change of the gate, of what it judges or of a test starts it": sorted(starts)
             == sorted([*CODE, *JUDGED, *TESTS, WORKFLOW]),
-            "its job may read the runs, and nothing may write": job.get("permissions") == {**reads, "actions": "read"}
-            and workflow["permissions"] == reads
-            and not any("permissions" in it for it in others),
+            "no job may write": workflow["permissions"] == {"contents": "read"}
+            and not any("permissions" in it for it in workflow["jobs"].values()),
             "it asks GitHub with the token of the job": asks.get("env")
             == {"GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"},
             "its tests run": sorted(word for word in words if word.startswith("scripts.tests.")) == tested,
@@ -78,13 +76,21 @@ class TheWorkflow(test_rattle_workflows.Rules):
         for path in ("server.json", "manifest.json", ".claude-plugin/marketplace.json"):
             self.assertIn(path, JUDGED)
 
+    def test_its_word_for_a_silence_is_the_one_that_starts_a_job_again(self):
+        self.assertEqual(check_marketplace_pins.SILENCE, ci_github.SILENCE)
+
     def test_a_workflow_without_one_of_these_breaks_its_rule(self):
         starts, job, asks, tests = self.rules(yaml.safe_load((ROOT / WORKFLOW).read_text()))
         # The list of the marketplace is there for `push` too.
         lines = [f'      - "{path}"\n' for path in (*CODE, *JUDGED, *TESTS, WORKFLOW) if "marketplace.json" not in path]
         copies = {
             starts: [(line, "") for line in lines],
-            job: [("      actions: read\n", ""), ("      actions: read\n", "      actions: write\n")],
+            job: [
+                ("permissions:\n  contents: read\n", "permissions:\n  contents: write\n"),
+                ("permissions:\n  contents: read\n", "permissions:\n  contents: read\n  actions: write\n"),
+                ("  check-pins:\n", "  check-pins:\n    permissions: write-all\n"),
+                ("  canonical-drift:\n", "  canonical-drift:\n    permissions: write-all\n"),
+            ],
             asks: [("          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "          OTHER: 1\n")],
             tests: [(" \\\n            scripts.tests.test_check_marketplace_pins_registry_rule\n", "\n")],
         }

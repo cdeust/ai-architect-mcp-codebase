@@ -21,7 +21,6 @@ OFFICIAL = "io.modelcontextprotocol.registry/official"
 KINDS = {
     "registry.modelcontextprotocol.io/": "registry",
     "/git/matching-refs/tags/": "tag",
-    "/actions/workflows/release.yml/runs?": "runs",
 }
 
 
@@ -39,16 +38,6 @@ def served(*versions: object, cursor: str | None = None) -> dict:
 
 def tags(*names: str) -> list[dict]:
     return [{"ref": f"refs/tags/{name}"} for name in names]
-
-
-def runs(*said: tuple[str, str, str]) -> dict:
-    return {
-        "total_count": len(said),
-        "workflow_runs": [
-            {"event": event, "head_branch": branch, "status": status}
-            for event, branch, status in said
-        ],
-    }
 
 
 def refusal(code: int) -> urllib.error.HTTPError:

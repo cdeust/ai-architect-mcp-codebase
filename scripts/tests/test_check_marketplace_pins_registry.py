@@ -14,7 +14,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from scripts.tests._marketplace_pins_services import NAME, Services, check, served
+from scripts.tests._marketplace_pins_services import (
+    NAME,
+    Services,
+    check,
+    refusal,
+    served,
+    tags,
+)
 from scripts.tests._marketplace_pins_test_loader import gate
 
 import ci_decisions  # noqa: E402  # isort: skip  (the gate puts scripts/ on the path)
@@ -135,7 +142,8 @@ class TestOrderOfVersions(unittest.TestCase):
 
 
 class TestTheWordsOfTheTable(unittest.TestCase):
-    """The table says by the beginning of a word whether it is a notice or a failure."""
+    """The table says by the beginning of a word whether it is a notice, a failure, or
+    one for want of an answer."""
 
     ASK = {"behind", "ask_again"}
 
@@ -149,8 +157,9 @@ class TestTheWordsOfTheTable(unittest.TestCase):
         self.assertEqual(words - {"pass", *self.ASK}, {*registry.SAYS})
         for word, text in registry.SAYS.items():
             with self.subTest(word):
-                begins = "notice_" if text.startswith("NOTICE: ") else "fail_"
-                self.assertTrue(word.startswith(begins))
+                label = text.partition(": ")[0]
+                known = {"NOTICE": "notice_", "REGISTRY_UNANSWERED": "unanswered_"}
+                self.assertTrue(word.startswith(known.get(label, "fail_")))
 
 
 class TestTheLastLine(unittest.TestCase):
@@ -172,6 +181,23 @@ class TestTheLastLine(unittest.TestCase):
         self.assertTrue(
             text.startswith("NOTICE: three\nONE\nTWO\n\n2 failure(s)."), text
         )
+
+    def test_the_word_of_a_silence_ends_what_failed_for_that_alone(self):
+        """For it the job is started again, which would not cure a pin that is stale."""
+        silence, stale = "REGISTRY_UNANSWERED: one", "REGISTRY_VERSION_STALE: two"
+        for failures, asked in (
+            ([silence], True),
+            ([silence, silence], True),
+            ([stale], False),
+            ([silence, stale], False),
+            ([stale, silence], False),
+        ):
+            with self.subTest(failures):
+                code, text = self.said(failures, ["NOTICE: three"])
+                self.assertEqual(code, 1)
+                self.assertEqual(text.splitlines()[-1] == gate.SILENCE, asked, text)
+                self.assertEqual(text.count("::"), 2 * asked)
+        self.assertNotIn(gate.SILENCE, self.said([], ["NOTICE: one"])[1])
 
 
 class TestTheWholeProgram(unittest.TestCase):
@@ -207,6 +233,31 @@ class TestTheWholeProgram(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertTrue(any(line.startswith(said) for line in lines), lines)
                 self.assertNotIn(current[1][0], lines)
+
+    def test_no_difference_is_a_success_but_one_before_the_tag(self):
+        """The cases of issue 665 of ai-architect-mcp-codebase, by the exit code that a
+        job ends with."""
+        entry = {"name": "p", "source": "./", "version": "1.2.0"}
+        server = {
+            "name": NAME,
+            "version": "1.2.0",
+            "description": "A description.",
+            "repository": {"url": "https://github.com/a/b", "source": "github"},
+        }
+        older, tagged = served("1.1.0"), tags("v1.2.0")
+        for name, answers, code, last in (
+            ("the same", {"registry": served("1.2.0")}, 0, "All marketplace pins"),
+            ("no tag", {"registry": older, "tag": tags()}, 0, "No stale pin found."),
+            ("tagged", {"registry": older, "tag": tagged}, 1, "1 failure(s)."),
+            ("ahead", {"registry": served("1.3.0")}, 1, "1 failure(s)."),
+            ("no form", {"registry": older, "tag": {}}, 1, "1 failure(s)."),
+            ("silent tag", {"registry": older, "tag": refusal(503)}, 1, gate.SILENCE),
+            ("silent", {"registry": refusal(503)}, 1, gate.SILENCE),
+        ):
+            with self.subTest(name):
+                ended, lines = self.run_it(entry, server, Services(**answers))
+                self.assertEqual(ended, code, lines)
+                self.assertTrue(lines[-1].startswith(last), lines)
 
 
 class TestServerJsonSchema(unittest.TestCase):
