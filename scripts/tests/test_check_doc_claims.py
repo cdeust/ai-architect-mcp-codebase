@@ -141,7 +141,8 @@ class MainExitCodes(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(self._run("81", 81.02), 0)
-        self.assertIn("81.02% of lines", out.getvalue())
+            self.assertEqual(gate.main([]), 0)
+        self.assertEqual(out.getvalue().count("81.02% of lines"), 1)
 
     def test_exit_1_on_drift(self):
         self.assertEqual(self._run("95", 81.56), 1)

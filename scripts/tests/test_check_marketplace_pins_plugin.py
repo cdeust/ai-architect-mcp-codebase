@@ -239,6 +239,19 @@ class TestTheWholeProgram(unittest.TestCase):
                 self.assertEqual(code, 1, lines)
                 self.assertTrue(lines[-1].startswith(last), lines)
 
+    def test_an_entry_without_a_version_and_a_commit_pins_nothing(self):
+        """No service is asked, and no manifest is compared with it."""
+        for source in (
+            {"source": "github", "repo": PLUGIN},
+            {"source": "npm", "package": "p"},
+            "./plugins/p",
+            "./",
+        ):
+            for pin in (None, ""):
+                with self.subTest(source=source, pin=pin):
+                    said = gate._check_plugin_pin("p", pin, source, Path("/absent"))
+                    self.assertEqual(said, ([], None))
+
     def test_a_commit_is_verified_beside_no_version_too(self):
         """A marketplace may give the commit of a plugin alone. Nothing else is a pin
         then: the version of its own manifest is the one that is installed."""
