@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 mod Guarantee
+mod Names
 mod Pins
 mod Properties
 mod Reading

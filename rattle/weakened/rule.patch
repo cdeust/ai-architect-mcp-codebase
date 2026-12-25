@@ -30,6 +30,7 @@ Refused: prd_reference/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: registry_version/src/main.rt
+Refused: registry_version/src/names.rt
 Refused: registry_version/src/pins.rt
 Refused: review_hold/src/main.rt
 Refused: review_request/src/main.rt
@@ -317,15 +318,22 @@ Refused: verify_verdict/src/main.rt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -111,3 +111,3 @@
+@@ -116,3 +116,3 @@
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
      }
-@@ -131,3 +131,3 @@
+@@ -136,3 +136,3 @@
      if !it.answered {
 -        return Release::TagUnanswered;
 +        return Release::NotTagged;
+     }
+--- a/registry_version/src/names.rt
++++ b/registry_version/src/names.rt
+@@ -80,3 +80,3 @@
+     if !it.known {
+-        return Name::SaidBefore;
++        return Name::NameFits;
      }
 --- a/registry_version/src/pins.rt
 +++ b/registry_version/src/pins.rt

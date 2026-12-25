@@ -236,7 +236,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -321,3 +321,4 @@
+@@ -328,3 +328,4 @@
  {
 -    print(&table())
 +    print(&table());

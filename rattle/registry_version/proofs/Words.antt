@@ -2,17 +2,18 @@
 
 from Rattle.decision_table.specs use ascii, read
 from Rattle.registry_version.crate.proofs.Reading use
-    reads_again, reads_commit, reads_pin, reads_release, reads_served
+    reads_again, reads_commit, reads_name, reads_pin, reads_release, reads_served
 from Rattle.registry_version.specs use
-    Case, Verdict, again, again_name, again_section, commit, commit_name, ends, of_again, of_commit, of_pin,
-    of_release, of_served, pin, pin_name, release, release_cells, release_name, release_section, says,
-    says_of_commit, says_of_pin, served, served_cells, served_name, served_section, table, unless, verdict,
-    verdict_of_commit, verdict_of_pin
+    Case, Silent, Verdict, again, again_name, again_section, commit, commit_name, ends, name_name, named,
+    of_again, of_commit, of_name, of_pin, of_release, of_served, pin, pin_name, release, release_cells,
+    release_name, release_section, says, says_of_commit, says_of_name, says_of_pin, served, served_cells,
+    served_name, served_section, table, unless, verdict, verdict_of_commit, verdict_of_name, verdict_of_pin
 from Rattle.registry_version.types use
     Absent, Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind,
-    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Newer, NoRepository, NotComparable, NotServed,
-    NotTagged, NotUnderstood, OutOfDate, Outside, Pass, PinNotComparable, Reachable, Release, ReleasesUnanswered,
-    ReleasesUnread, SameRank, Served, SilentSince, TagUnanswered, TagUnread, Unanswered, Unpublished,
+    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Elsewhere, NameAbsent, NameFits, NameUnanswered,
+    NameUnread, Newer, NoRepository, NotComparable, NotServed, NotTagged, NotUnderstood, OutOfDate, Outside, Pass,
+    PinNotComparable, Reachable, Release, ReleasesUnanswered, ReleasesUnread, SaidBefore, SameRank, Served,
+    SilentSince, TagUnanswered, TagUnread, Unanswered, Unpublished, names-Name as Name, names-Named as Named,
     pins-Commit as Commit, pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
 from std.Option use Option, some
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
@@ -81,3 +82,15 @@ the_script_says_the_verdict_of_a_pin it = ap ends (reads_pin it) ∙ by_pin (pin
 pub the_script_says_the_verdict_of_a_commit : (it : Pinned)
     → says_of_commit table it ≡ some (verdict_of_commit it)
 the_script_says_the_verdict_of_a_commit it = ap ends (reads_commit it) ∙ by_commit (commit it)
+
+by_name : (it : Name) → unless (ascii "told") (some Silent) (some (name_name it)) ≡ some (of_name it)
+by_name NameFits = refl
+by_name SaidBefore = refl
+by_name NameUnanswered = refl
+by_name NameUnread = refl
+by_name NameAbsent = refl
+by_name Elsewhere = refl
+
+pub the_script_says_the_verdict_of_a_name : (it : Named) → says_of_name table it ≡ some (verdict_of_name it)
+the_script_says_the_verdict_of_a_name it =
+    ap (unless (ascii "told") (some Silent)) (reads_name it) ∙ by_name (named it)

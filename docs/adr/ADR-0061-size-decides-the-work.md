@@ -359,15 +359,15 @@ pins to that of `Cargo.lock`.
      an error of GraphQL, such as a wrong credential or a missing permission. Those that ask to come back count as a
      silence: a limit, which GitHub answers with 403 as well as 429, comments that come too quickly, a request that took
      too long, a merge under which `main` or the head moved, one that GitHub still works on, and one whose required
-     check has not ended. It is a limit when the words, `retry-after` or `x-ratelimit-remaining: 0` say so. Nothing waits
-     for its end on a machine, for it can be an hour away: the job starts again later, as after any silence. So does an error of GraphQL that says that GitHub itself failed. A failure of git is a silence
-     when git writes that no service answered it, by the same words as a step, and when the server sent nothing for a
-     minute, the limit that `scripts/ci_git.py` sets. So does a merge for which `main`, the Pipeline and the pull request
-     stayed the same in none of the judgements of a run (ADR-0065, point 18). The word counts on `main` alone. A job of a
-     pull request is what its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left
-     before it goes on. A
-     session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of this one from
-     before the session, in the runner.
+     check has not ended. An error of GraphQL that says that GitHub itself failed is a silence too. It is a limit when
+     the words, `retry-after` or `x-ratelimit-remaining: 0` say so. Nothing waits for its end on a machine, for it can be
+     an hour away: the job starts again later, as after any silence. A failure of git is a silence when git writes that
+     no service answered it, by the same words as a step, and when the server sent nothing for a minute, the limit that
+     `scripts/ci_git.py` sets. The word is written as well for a merge for which `main`, the Pipeline and the pull request
+     stayed the same in none of the judgements of a run (ADR-0065, point 18). It counts on `main` alone. A job of a pull
+     request is what its author wrote. A tag starts `release.yml`, which publishes, and somebody reads what it left before
+     it goes on. A session that writes in its checkout can change the programs there, so `claude.yml` keeps the text of
+     this one from before the session, in the runner.
 
    *The words of a silence.* The review of pull request 661 found that "Failed to resolve action download info" is
    written for an action that is not there, for a private one and for one that a policy refuses. Each word of
@@ -428,8 +428,8 @@ pins to that of `Cargo.lock`.
      are there. What git wrote of the push is written in each case, and a refusal of it stays one when that question
      gets no answer.
    - `scripts/check_marketplace_pins.py` asks by itself, and judges what it reads. It writes the word when all that is
-     wrong is that nobody answered, about the MCP registry or about the pin of another plugin, for a stale pin would be
-     stale at the next attempt too (`rattle/registry_version`, ADR-0064).
+     wrong is that nobody answered, about the MCP registry or about a plugin of another repository, for a stale pin would
+     be stale at the next attempt too (`rattle/registry_version`, ADR-0064).
    - The tests play each of these steps with a silence and a refusal of each of its calls.
      `test_ci_no_answer_of_a_step.py` also reads the workflows, the actions and the scripts for the shell, and refuses a
      command that asks a service without the program. It knows the tools that `COMMANDS` names there, with any option

@@ -1,20 +1,26 @@
 -- What the gate of the marketplace says of the version that the public MCP registry serves, and of the plugins that are
 -- pinned at a version of another repository.
 
+pub mod Names
 pub mod Pins
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, after, ascii, read, tables
+pub from Rattle.registry_version.specs.Names use
+    entry, entry_answer, entry_cells, entry_name, entry_of, entry_section, name_answer, name_cells, name_name,
+    name_of, name_section, named
 pub from Rattle.registry_version.specs.Pins use
     commit, commit_answer, commit_cells, commit_name, commit_of, commit_section, pin, pin_answer, pin_cells,
     pin_name, pin_of, pin_section
 from Rattle.registry_version.types use
     Absent, Again, AgainNewer, AgainNotComparable, AgainNotUnderstood, AgainSameRank, Arrived, AskAgain, Behind,
-    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Newer, NoRepository, NotComparable, NotServed,
-    NotTagged, NotUnderstood, OutOfDate, Outside, Pass, PinNotComparable, Reachable, Registry, Release,
-    ReleasesUnanswered, ReleasesUnread, SameRank, Served, SilentSince, Tag, TagUnanswered, TagUnread, Unanswered,
-    Unpublished, pins-Commit as Commit, pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
+    CommitOfNoRepository, CommitUnanswered, CommitUnread, Current, Elsewhere, NameAbsent, NameFits, NameUnanswered,
+    NameUnread, Newer, NoRepository, NotComparable, NotServed, NotTagged, NotUnderstood, OutOfDate, Outside, Pass,
+    PinNotComparable, Reachable, Registry, Release, ReleasesUnanswered, ReleasesUnread, SaidBefore, SameRank,
+    Served, SilentSince, Tag, TagUnanswered, TagUnread, ThisCommit, ThisRef, Unanswered, Unpinned, Unpublished,
+    VersionAlone, names-Entry as Entry, names-Name as Name, names-Named as Named, names-Target as Target,
+    pins-Commit as Commit, pins-Pin as Pin, pins-Pinned as Pinned, pins-Releases as Releases
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -126,6 +132,48 @@ verdict_of_pin it = of_pin (pin it)
 abbrev pub verdict_of_commit : Pinned → Verdict
 verdict_of_commit it = of_commit (commit it)
 
+abbrev pub of_name : Name → Verdict
+of_name it = elim it [
+    NameFits ↦ Silent
+  | SaidBefore ↦ Silent
+  | NameUnanswered ↦ Unheard
+  | NameUnread ↦ Failure
+  | NameAbsent ↦ Failure
+  | Elsewhere ↦ Failure
+  ]
+
+abbrev pub verdict_of_name : Named → Verdict
+verdict_of_name it = of_name (named it)
+
+-- What the marketplace gives of a plugin, and what GitHub says of it: `tag` is the tag of its version beside what is
+-- installed, and `ref` is its ref beside the commit.
+pub record Plugin : Type 0 where
+  pub entry : Entry
+  pub releases : Releases
+  pub commit : Pinned
+  pub tag : Named
+  pub ref : Named
+
+-- What is asked passes when nothing is said of it.
+abbrev pub if_asked : (asked : Bool) → Verdict → Bool
+if_asked asked it = cond asked (elim it [ Silent ↦ true | Notice ↦ false | Failure ↦ false | Unheard ↦ false ]) true
+
+abbrev pub both : (one other : Bool) → Bool
+both one other = cond one other false
+
+-- The whole check of a plugin: what is asked follows from what the entry pins.
+abbrev pub passes : Plugin → Bool
+passes it =
+    let version = if_asked it.entry.has_version (verdict_of_pin it.releases) in
+    let tag = if_asked it.entry.has_version (verdict_of_name it.tag) in
+    let ref = if_asked it.entry.has_ref (verdict_of_name it.ref) in
+    elim (entry it.entry) [
+      Unpinned ↦ true
+    | VersionAlone ↦ version
+    | ThisRef ↦ both version tag
+    | ThisCommit ↦ both version (both (if_asked true (verdict_of_commit it.commit)) (both tag ref))
+    ]
+
 -- ---- The table
 
 abbrev pub served_name : Served → List ℕ
@@ -211,7 +259,9 @@ again_section = record {
 }
 
 abbrev pub table : List ℕ
-table = tables [ served_section, release_section, again_section, pin_section, commit_section ]
+table =
+    tables
+      [ served_section, release_section, again_section, pin_section, commit_section, entry_section, name_section ]
 
 -- ---- What the script makes of the printed words
 
@@ -258,3 +308,7 @@ says_of_pin text it = ends (read pin_section.name (pin_cells it) text)
 
 abbrev pub says_of_commit : (text : List ℕ) → Pinned → Option Verdict
 says_of_commit text it = ends (read commit_section.name (commit_cells it) text)
+
+-- `told` ends the check without a word, for another question of the same check has its word.
+abbrev pub says_of_name : (text : List ℕ) → Named → Option Verdict
+says_of_name text it = unless (ascii "told") (some Silent) (read name_section.name (name_cells it) text)

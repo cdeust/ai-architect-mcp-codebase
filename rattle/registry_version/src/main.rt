@@ -1,27 +1,32 @@
 //! What the gate of the marketplace says of the version that the public MCP registry serves, and of the
-//! plugins that are pinned at a version of another repository (`pins.rt`), decided for every
-//! combination of what was read. The registry can be behind the repository because the release is not
-//! made yet, or because it never got there. Only the first is excused, by the tag that GitHub says is not
-//! there, and never by a list that a person has to keep. When the tag is there, the registry is asked
-//! once more, since it can have got the version meanwhile. When nobody answers, the check fails and says
-//! so in a word of its own: the same run can get its answer later. That holds for a pin too.
+//! plugins that are pinned at a version of another repository (`pins.rt`, and `names.rt` for how the
+//! version, the commit and the ref of one go together), decided for every combination of what was read.
+//! The registry can be behind the repository because the release is not made yet, or because it never
+//! got there. Only the first is excused, by the tag that GitHub says is not there, and never by a list
+//! that a person has to keep. When the tag is there, the registry is asked once more, since it can have
+//! got the version meanwhile. When nobody answers, the check fails and says so in a word of its own:
+//! the same run can get its answer later. That holds for a pin too.
 //!
-//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to: the check is silent for the same version alone, an older one is a notice without its tag alone,
-//! and nothing that was not read passes. `proofs/Pins.antt` says that a pin passes when it is the latest
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to:
+//! the check is silent for the same version alone, an older one is a notice without its tag alone, and
+//! nothing that was not read passes. `proofs/Pins.antt` says that a pin passes when it is the latest
 //! release, and its commit when it is on the default branch, and that each fails in every other case.
-//! `main` is proved to write `specs.table` and nothing else. `scripts/decisions/registry_version.tsv` is
-//! that output. `scripts/marketplace_pins_registry.py` and `scripts/marketplace_pins_github.py` read
-//! each decision from there. They act on the words alone: `behind` and `ask_again` ask the next
-//! question, `pass` ends without a word, and `notice_`, `fail_` and `unanswered_` begin the others.
+//! `proofs/Names.antt` says that a plugin that passes installs the version that it announces. `main` is
+//! proved to write `specs.table` and nothing else. `scripts/decisions/registry_version.tsv` is that
+//! output. `scripts/marketplace_pins_registry.py`, `marketplace_pins_github.py` and
+//! `marketplace_pins_names.py` read each decision from there. They act on the words alone: `behind` and
+//! `ask_again` ask the next question, `pass` and `told` end without a word, and `notice_`, `fail_` and
+//! `unanswered_` begin the others. A word of `entry` says which questions are asked.
 //! `proofs/Words.antt` proves that they then say what the theorems speak of.
 
 #![targets("x86_64-linux")]
 
 use decision_table::{Decision, print, push_table};
 
+mod names;
 mod pins;
 
+use names::{EntryTable, NameTable};
 use pins::{CommitTable, PinTable};
 
 /// What the check says of the version that the registry serves.
@@ -311,6 +316,8 @@ fn table() -> Vec<u8>
     push_table::<AgainTable>(&mut text);
     push_table::<PinTable>(&mut text);
     push_table::<CommitTable>(&mut text);
+    push_table::<EntryTable>(&mut text);
+    push_table::<NameTable>(&mut text);
     text
 }
 

@@ -36,7 +36,12 @@ import ci_decisions
 LATEST = releases("v1.1.0", "v1.2.0", "nightly")
 BRANCH = {"default_branch": "trunk"}
 BEHIND = {"status": "behind"}
-VERIFIED = {"releases": LATEST, "repository": BRANCH, "compare": BEHIND}
+VERIFIED = {
+    "releases": LATEST,
+    "repository": BRANCH,
+    "compare": BEHIND,
+    "tagged": {"status": "identical"},
+}
 
 QUOTA = refusal(403, "API rate limit exceeded", x_ratelimit_remaining="0")
 SILENCES = {
@@ -67,9 +72,7 @@ class TestWhatIsGood(unittest.TestCase):
             with self.subTest(status):
                 services = Services(**{**VERIFIED, "compare": {"status": status}})
                 self.assertEqual(said(services), [])
-                self.assertEqual(
-                    services.asked(), ["releases", "repository", "compare"]
-                )
+                self.assertEqual(services.asked(), [*VERIFIED])
 
     def test_a_pin_without_a_commit_asks_for_the_releases_alone(self):
         services = Services(releases=LATEST)
@@ -91,6 +94,7 @@ class TestASilence(unittest.TestCase):
             "releases": "PIN_RELEASES_UNREAD",
             "repository": "PIN_SHA_UNREAD",
             "compare": "PIN_SHA_UNREAD",
+            "tagged": "PIN_NAME_UNREAD",
         }
         for asked, label in unread.items():
             for answer in (
@@ -189,7 +193,7 @@ class TestTheModules(unittest.TestCase):
             "sys.argv[1]); m = u.module_from_spec(s); sys.modules['m'] = m; "
             "s.loader.exec_module(m)"
         )
-        for name in ("http", "github", "registry"):
+        for name in ("http", "github", "names", "registry"):
             with self.subTest(name):
                 module = Path(gate.__file__).with_name(f"marketplace_pins_{name}.py")
                 command = [sys.executable, "-I", "-c", load, str(module)]

@@ -107,6 +107,8 @@ by the script that the table names, and a test fails when one is asked by none.
 | `again` | the facts of `served`, of a second answer | `pass`, `fail_not_served`, `unanswered_since`, `fail_not_understood`, `fail_not_comparable`, `fail_newer`, `fail_same_rank` | `marketplace_pins_registry.py` | the answer of the MCP registry once the tag is there |
 | `pin` | answered, understood, found, comparable, published, latest | `pass`, `unanswered_releases`, `fail_releases_unread`, `fail_no_repository`, `fail_not_comparable`, `fail_unpublished`, `fail_behind` | `marketplace_pins_github.py` | the releases of the repository of another plugin |
 | `commit` | answered, understood, found, there, reachable | `pass`, `unanswered_commit`, `fail_commit_unread`, `fail_no_repository`, `fail_commit_absent`, `fail_commit_outside` | `marketplace_pins_github.py` | how GitHub compares the commit with the default branch |
+| `entry` | has_version, has_commit, has_ref | `nothing`, `version`, `ref`, `commit` | `marketplace_pins_names.py` | what the marketplace gives of a plugin |
+| `name` | known, answered, understood, there, same, moves, holds | `pass`, `told`, `unanswered_name`, `fail_name_unread`, `fail_name_absent`, `fail_name_elsewhere` | `marketplace_pins_names.py` | how GitHub compares the tag of the version, or the ref, with what is installed |
 | `test_shards` `placed` | listed, placed_before | `in_place`, `misplaced` | `unit_shards.py` | the tests that the programs list |
 | `shares` | no_shard, too_many_shards, some_misplaced, left_out, room_for_another, some_overfull | `whole`, or the first fault | `unit_shards.py` | 700 tests for a runner, 256 jobs for a matrix |
 | `logs` | one_each, some_short | `complete`, `log_missing`, `short` | `unit_shards.py` | the results in a log |
@@ -202,6 +204,15 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
   release (`the_latest_release_passes`, `a_pin_that_passes_was_verified`), and a commit when GitHub said that it is on
   the default branch. There is no notice for them (`a_pin_passes_or_fails`), and the job starts again for want of an
   answer alone (`a_silence_about_a_pin_is_asked_again`, `a_pin_that_is_asked_again_had_no_answer`).
+- **What is announced and what is installed.** The version, the commit and the ref of a plugin can each be good while they
+  are not the same thing. Claude Code installs the commit when the marketplace gives one, and else the ref
+  (`a_commit_is_what_is_pinned`, `a_ref_is_pinned_without_a_commit`): its documentation of a marketplace says so. A plugin
+  that passes with a version and one of the two installs the commit of the tag of that version, which is the latest
+  release (`what_is_announced_is_installed`). A ref beside a commit has to be at that commit, or be a branch that has it
+  in its history (`the_ref_has_the_commit`), for a branch goes on. A tag does not, so a tag of a later commit fails
+  (`a_tag_of_another_commit_fails`). A branch goes before a tag of the same name, as for `git clone`. Claude Code 2.1.357
+  did both on 25 December 2026: it installed the commit beside a ref of another one, and the branch of two such names.
+  What the gate does not know fails in the word of the version or of the commit, and is not said twice.
 - **The tests.** If no log is short, the machines gave one result for each test of the workspace.
 - **The retry.** Nothing starts unless somebody waits for the run, one of its jobs has the cause it starts for, its wait is
   over and GitHub still runs it. Nobody waits for a run whose pull request or issue is closed, nor for one that a newer run
@@ -354,6 +365,12 @@ Putting a rule in a table asks for every combination. These had been left out, o
   seen. A certificate that does not hold is no silence here either: it fails, and a person has to see it. The pins of
   other plugins had such a notice too, for a silence and for a repository that is not there, and a list of names,
   `PENDING_PINS`, that excused a version without a release. Both are gone.
+- **A ref that is a tag alone.** A marketplace may name a branch beside a commit: 96 of the 98 plugins of
+  `anthropics/claude-plugins-official` that give both did so on 25 December 2026. The commit is what is installed, and
+  the branch says where it is from.
+- **A failure for a version alone.** Such an entry says nowhere which commit it means, and Claude Code installs the end of
+  the default branch. The gate says only whether the version is the latest release. To compare the end of a branch with
+  the last tag would fail after each merge.
 - **A notice while the release goes on.** The runs of `release.yml` would excuse a registry that is behind once the tag is
   there. The rule would need two more facts and the permission to read the runs. A release that failed would be a notice
   until its run has ended, and so would one that waits for an approval, unless each state of a run is judged. Without

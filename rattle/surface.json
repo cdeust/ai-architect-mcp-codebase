@@ -82,6 +82,7 @@
   "scripts/marketplace_pins_github.py",
   "scripts/marketplace_pins_http.py",
   "scripts/marketplace_pins_manifests.py",
+  "scripts/marketplace_pins_names.py",
   "scripts/marketplace_pins_registry.py",
   "scripts/marketplace_pins_self.py",
   "scripts/marketplace_pins_semver.py",

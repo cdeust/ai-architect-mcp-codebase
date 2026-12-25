@@ -23,6 +23,7 @@ OFFICIAL = "io.modelcontextprotocol.registry/official"
 # Another plugin of the marketplace, and the commit that it is pinned at.
 PLUGIN = "o/plug.in"
 SHA = "7e297ebc31af3f4be0a5d06974c7f11a72070b99"
+TAG = "v1.2.0"
 # The one question of each kind, whole: another one has no answer here.
 API = r"https://api\.github\.com/repos/"
 THEIRS = API + re.escape(PLUGIN)
@@ -32,6 +33,7 @@ KINDS = {
     THEIRS + r"/releases\?per_page=100": "releases",
     THEIRS: "repository",
     THEIRS + rf"/compare/trunk\.\.\.{SHA}": "compare",
+    THEIRS + rf"/compare/refs%2Ftags%2F{re.escape(TAG)}\.\.\.{SHA}": "tagged",
 }
 
 

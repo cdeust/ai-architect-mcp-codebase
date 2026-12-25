@@ -39,6 +39,7 @@ Refused: prd_claim/proofs/Properties.antt
 Refused: prd_reference/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
+Refused: registry_version/proofs/Names.antt
 Refused: registry_version/proofs/Pins.antt
 Refused: registry_version/proofs/Properties.antt
 Refused: review_hold/proofs/Properties.antt
@@ -662,26 +663,38 @@ Refused: verify_verdict/proofs/Properties.antt
  }
 --- a/registry_version/specs/Lib.antt
 +++ b/registry_version/specs/Lib.antt
-@@ -28,3 +28,3 @@
+@@ -34,3 +34,3 @@
            (cond it.same_text Pass
 -            (cond it.comparable (cond it.newer Newer (cond it.older Behind SameRank)) NotComparable))
 +            (cond it.comparable (cond it.newer Behind (cond it.older Behind SameRank)) NotComparable))
            Behind)
-@@ -35,3 +35,3 @@
+@@ -41,3 +41,3 @@
  release it =
 -    cond it.answered (cond it.understood (cond it.tagged AskAgain NotTagged) TagUnread) TagUnanswered
 +    cond it.answered (cond it.understood (cond it.tagged AskAgain NotTagged) TagUnread) NotTagged
  
-@@ -88,3 +88,3 @@
+@@ -94,3 +94,3 @@
      Pass ↦ Silent
 -  | Unanswered ↦ Unheard
 +  | Unanswered ↦ Notice
    | NotUnderstood ↦ Failure
-@@ -104,3 +104,3 @@
+@@ -110,3 +110,3 @@
      Current ↦ Silent
 -  | ReleasesUnanswered ↦ Unheard
 +  | ReleasesUnanswered ↦ Notice
    | ReleasesUnread ↦ Failure
+--- a/registry_version/specs/Names.antt
++++ b/registry_version/specs/Names.antt
+@@ -13,3 +13,3 @@
+ abbrev pub entry : Entry → Target
+-entry it = cond it.has_commit ThisCommit (cond it.has_version (cond it.has_ref ThisRef VersionAlone) Unpinned)
++entry it = cond it.has_version (cond it.has_ref ThisRef (cond it.has_commit ThisCommit VersionAlone)) Unpinned
+ 
+@@ -21,3 +21,3 @@
+           (cond it.there
+-            (cond it.same NameFits (cond it.moves (cond it.holds NameFits Elsewhere) Elsewhere))
++            (cond it.same NameFits (cond it.holds NameFits Elsewhere))
+             NameAbsent)
 --- a/registry_version/specs/Pins.antt
 +++ b/registry_version/specs/Pins.antt
 @@ -32,3 +32,3 @@
@@ -691,16 +704,39 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/registry_version/src/main.rt
 +++ b/registry_version/src/main.rt
-@@ -111,3 +111,3 @@
+@@ -116,3 +116,3 @@
      if it.newer {
 -        return Served::Newer;
 +        return Served::Behind;
      }
-@@ -131,3 +131,3 @@
+@@ -136,3 +136,3 @@
      if !it.answered {
 -        return Release::TagUnanswered;
 +        return Release::NotTagged;
      }
+--- a/registry_version/src/names.rt
++++ b/registry_version/src/names.rt
+@@ -31,9 +31,9 @@
+ {
+-    if it.has_commit {
+-        return Target::ThisCommit;
+-    }
+     if !it.has_version {
+         return Target::Unpinned;
+     }
+-    if it.has_ref { Target::ThisRef } else { Target::VersionAlone }
++    if it.has_ref {
++        return Target::ThisRef;
++    }
++    if it.has_commit { Target::ThisCommit } else { Target::VersionAlone }
+ }
+@@ -94,6 +94,3 @@
+     }
+-    if !it.moves {
+-        return Name::Elsewhere;
+-    }
+     if it.holds { Name::NameFits } else { Name::Elsewhere }
+ }
 --- a/registry_version/src/pins.rt
 +++ b/registry_version/src/pins.rt
 @@ -98,3 +98,3 @@

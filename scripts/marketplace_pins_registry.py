@@ -24,7 +24,7 @@ _scripts_dir = str(Path(__file__).resolve().parent)
 if _scripts_dir not in sys.path:
     sys.path.insert(0, _scripts_dir)
 from ci_decisions import decide  # noqa: E402
-from marketplace_pins_github import tag_exists  # noqa: E402
+from marketplace_pins_github import reference_exists  # noqa: E402
 from marketplace_pins_http import (  # noqa: E402
     OtherAnswerError,
     Reading,
@@ -126,7 +126,7 @@ def _repository(url: object) -> str:
 
 def _release(repository: object, tag: str) -> tuple[str, str]:
     """Whether the tag excuses a registry that is behind, and why that is not read."""
-    there = read(lambda: tag_exists(_repository(repository), tag))
+    there = read(lambda: reference_exists(_repository(repository), "tags", tag))
     said = decide(
         "registry_version",
         "release",

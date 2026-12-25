@@ -74,20 +74,14 @@ class TestPluginSourceDispatch(unittest.TestCase):
         self.assertIn("UNRECOGNIZED_SOURCE", failures[0])
 
     def test_github_source_still_dispatches_to_its_checker(self):
-        # Regression guard for the refactor that split the github branch
-        # into _check_github_source_pin: a github source must NOT fall
-        # into the UNVERIFIED_SOURCE_TYPE/UNRECOGNIZED_SOURCE branches this
-        # test class exists to cover. No live network call: check_github_pin
-        # / check_pin_sha are stubbed at the module level for this test only.
-        with (
-            mock.patch.object(gate, "check_github_pin", return_value=None),
-            mock.patch.object(gate, "check_pin_sha", return_value=None),
-        ):
-            failures, primary = self._dispatch(
-                {"source": "github", "repo": "o/r", "sha": "a" * 40}
-            )
-        self.assertEqual(failures, [])
-        self.assertIsNone(primary)
+        # A github source must NOT fall into the UNVERIFIED_SOURCE_TYPE/
+        # UNRECOGNIZED_SOURCE branches this test class exists to cover. No live
+        # network call: its checker is stubbed for this test only.
+        source = {"source": "github", "repo": "o/r", "sha": "a" * 40}
+        with mock.patch.object(gate, "check_github_source", return_value=["x"]) as it:
+            failures, primary = self._dispatch(source)
+        self.assertEqual((failures, primary), (["x"], None))
+        it.assert_called_once_with("p", "1.0.0", source, "commit")
 
 
 if __name__ == "__main__":

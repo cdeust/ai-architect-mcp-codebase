@@ -1,11 +1,12 @@
-"""GitHub-source pin checks for the marketplace pin-staleness gate.
+"""What GitHub says of a version and of a commit that the marketplace pins.
 
 What the gate says of a pin is no choice of this file. It reads the facts, and the
 table `decisions/registry_version.tsv` has the answer for each combination of them, as
 it has for the MCP registry (marketplace_pins_registry.py, which says what the words of
 the table ask for). A pin passes once GitHub said that it is the latest release, and a
 commit once GitHub said that it is on the default branch. Nothing else is good: there is
-no notice for a pin that nobody could verify, and no list of what is excused.
+no notice for a pin that nobody could verify, and no list of what is excused. Whether
+the two are the same thing is asked in marketplace_pins_names.py.
 
 source: ADR-0753 (what is compared), ADR-1147 (the rule)"""
 
@@ -116,16 +117,19 @@ def compare_status(repo: str, base: str, head: str) -> str | None:
     return status
 
 
+def compare_with_default(
+    repo: str, sha: str, branch=default_branch, compare=compare_status
+) -> tuple[str, str | None] | None:
+    """The default branch and what this commit is to it; None without a repository."""
+    base = branch(repo)
+    return None if base is None else (base, compare(repo, base, sha))
+
+
 def check_pin_sha(
     name: str, repo: str, sha: str, branch=default_branch, compare=compare_status
 ) -> str | None:
     """What is wrong with the commit that this plugin is pinned at, or None."""
-
-    def ask() -> tuple[str, str | None] | None:
-        base = branch(repo)
-        return None if base is None else (base, compare(repo, base, sha))
-
-    github = read(ask)
+    github = read(lambda: compare_with_default(repo, sha, branch, compare))
     base, status = github.value or (None, None)
     word = decide(
         "registry_version",
@@ -178,20 +182,21 @@ def check_github_pin(
     )
 
 
-def tag_exists(repo: str, tag: str) -> bool:
-    """Whether the repository has this tag. GitHub answers every tag that begins with
-    the text, and an empty list when none does: an absence is said, never guessed.
+def reference_exists(repo: str, kind: str, name: str) -> bool:
+    """Whether the repository has this tag (`tags`) or this branch (`heads`). GitHub
+    answers every one that begins with the text, and an empty list when none does: an
+    absence is said, never guessed.
 
     source: https://docs.github.com/en/rest/git/refs, "List matching references"
     """
-    asked = urllib.parse.quote(tag, safe="")
+    asked = urllib.parse.quote(name, safe="")
     found = read_json(
-        f"https://api.github.com/repos/{repo}/git/matching-refs/tags/{asked}",
+        f"https://api.github.com/repos/{repo}/git/matching-refs/{kind}/{asked}",
         api_headers(),
     )
     if not isinstance(found, list):
-        raise OtherAnswerError("not a list of tags")
+        raise OtherAnswerError("not a list of references")
     try:
-        return f"refs/tags/{tag}" in [reference["ref"] for reference in found]
+        return f"refs/{kind}/{name}" in [reference["ref"] for reference in found]
     except (LookupError, TypeError) as other:
-        raise OtherAnswerError("not a list of tags") from other
+        raise OtherAnswerError("not a list of references") from other
