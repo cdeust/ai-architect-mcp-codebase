@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **LadybugDB 0.24.1 (#667).** Align the native `LBUG_VERSION` pin with the root
+  and fuzz lockfiles so the distribution identity guard accepts the patch
+  update without selecting the previous native engine.
+
 ## [0.17.0] - 2026-12-25
 
 This is a minor release. No answer of a tool stops at a constant any more: what
