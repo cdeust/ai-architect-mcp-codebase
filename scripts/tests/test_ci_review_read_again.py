@@ -255,6 +255,19 @@ class LastLookTests(unittest.TestCase):
         # The reviews are read no third time.
         self.assertEqual(len(places(asked, f"{ACTIONS}/artifacts?name=claude-review-of-7")), 2)
 
+    def test_an_ordinary_document_change_of_main_is_read_again(self):
+        """A harmless docs commit after the last review is qualified with the same Pipeline."""
+        _, _, asked = self.resolved()
+        last_thread = len(asked) - 1
+
+        def move(api):
+            api.commits.commit("main", {PAGE: "updated documentation\n"})
+
+        said, found, read = self.resolved(move, after=last_thread)
+        self.assertIsNone(said)
+        self.assertEqual(found["tested_sha"], MERGED)
+        self.assertEqual(len(places(read, f"{ACTIONS}/artifacts?name=claude-review-of-7")), 4)
+
     def test_what_changes_at_any_moment_before_its_last_reading_holds_the_merge(self):
         def titled(api):
             api.pull = {**api.pull, "title": "feat: x (do not merge)"}

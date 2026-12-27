@@ -51,16 +51,16 @@ class MergeResult:
     def __init__(self, run, repository, clone):
         self.run, self.repository = run, repository
         self.git, self.judged = cache(clone), cache(self._judged)
-        self.tree = None
+        self.base = self.tree = None
 
     def make(self):
         """The tree of the merge with main as main is when this is asked, None when the two conflict."""
-        self.tree = self.git().merged(self.run["head_sha"])
+        self.base, self.tree = self.git().merged_with_base(self.run["head_sha"])
         return self.tree
 
     def gives_main(self):
         """The path of each file that the merge made last changes in main."""
-        return self.git().changed(self.git().TIP, self.tree)
+        return self.git().changed(self.base, self.tree)
 
     def was_tested(self):
         """The path of each file that the run tested a change of: what the merge that it judged changes in its base."""
@@ -132,7 +132,7 @@ def _facts(merge, api):
     if tree is None:
         return {**NOTHING, "read": True}, {}, tuple
     git, surface = merge.git(), cache(merge.surface)
-    given, given_updates = _judges(merge, api, lambda: (git.TIP, tree))
+    given, given_updates = _judges(merge, api, lambda: (merge.base, tree))
     # The run took them from the commit that it judged. That commit has its base's when it changes none.
     had, had_updates = _judges(merge, api, lambda: tuple(reversed(merge.judged())))
     require(surface(tree), f"the merge has no {LIST}")
@@ -156,7 +156,7 @@ def _facts(merge, api):
         "updates_alone": lambda: given_updates().alone,
         "by_mains_judges": lambda: not had(),
         "by_updated_judges": lambda: had_updates().alone,
-        "is_mains": lambda: surface(tree) == surface(git.TIP),
+        "is_mains": lambda: surface(tree) == surface(merge.base),
         "is_judged": lambda: surface(tree) == surface(merge.judged()[0]),
     }
     abouts = {

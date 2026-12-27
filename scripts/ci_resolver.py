@@ -380,9 +380,9 @@ def _judge(number, head, repository, api):
     time, by requests of its own: the pull request, its Pipeline, main, its reviews and its threads. Then the last
     Pipeline is read once more: it can be started again, or the pull request opened again, while the reviews are read.
     When it is not the one of the last two readings, both are made again with it: its end can have woken the resolver
-    already. The threads and the pull request come last, for one request tells what each says. No model is asked for
-    more by any of this."""
-    judged = []
+    already. The threads and the pull request come last, for one request tells what each says. If its base moved since the
+    last qualification, both readings are done again. No model is asked for more by any of this."""
+    judged, bases_read_again = [], set()
     with tempfile.TemporaryDirectory() as folder:
         clone = cache(lambda: Git(folder, repository, api.token))
         while True:
@@ -392,7 +392,22 @@ def _judge(number, head, repository, api):
             run, all_systems = pipeline_of(pr, repository, api)
             its = run["id"], run["run_attempt"]
             if judged[-2:] == [its, its]:
-                break
+                _no_open_thread(number, repository, api)
+                pr = _as_it_is(number, head, repository, api)
+                if pr.get("merged") is True:
+                    return pr
+                _open_for_merge(pr)
+                last_base = full_sha(pr.get("base", {}).get("sha"))
+                if merge.base == last_base:
+                    return pr
+                bases = merge.base, last_base
+                if bases in bases_read_again:
+                    raise Unanswered("GitHub and git still differ on the base of this pull request")
+                bases_read_again.add(bases)
+                # The last merge qualification belongs to the immutable base that git used, not to a subsequently
+                # refreshed TIP. A base change calls for the same two readings even when the Pipeline did not change.
+                judged.clear()
+                continue
             judged.append(its)
             merge = MergeResult(run, repository, clone)
             step(
@@ -402,11 +417,6 @@ def _judge(number, head, repository, api):
                 documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
             )
             _let_in(pr, merge, api, repository)
-    _no_open_thread(number, repository, api)
-    pr = _as_it_is(number, head, repository, api)
-    if pr.get("merged") is not True:
-        _open_for_merge(pr)
-    return pr
 
 
 class Wake(NamedTuple):

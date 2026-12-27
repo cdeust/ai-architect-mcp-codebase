@@ -63,6 +63,10 @@ def starts(path, code):
 # The names that one script writes for a file of its own, and that a file of the repository has too: for that script
 # alone they are not the file of the repository. `proof_record.py` keeps a manifest in the record of a proof.
 OWN_FILES = {"scripts/proof_record.py": {"manifest.json"}}
+# These facts are assembled outside the decision reader. Follow their imported modules even when the helpers
+# themselves do not import a decision table. Renaming or moving the modules does not remove them from discovery.
+RUST_FACTS = {"src/git_diff.rs": {"coverage_gap", "unread_text", "merge_by_path"}}
+RUST_USE = re.compile(r"^use (\w+)::(\{[^}]+\}|\w+);", re.M)
 
 
 def written(node):
@@ -88,6 +92,11 @@ def needs(path, code):
     scripts that it starts."""
     if path.startswith(WORKFLOWS):
         yield from STARTED.findall(code)
+    if path in RUST_FACTS:
+        folder = path.removesuffix(".rs")
+        for module, names in RUST_USE.findall(code):
+            if set(re.findall(r"\w+", names)) & RUST_FACTS[path]:
+                yield f"{folder}/{module}.rs"
     if path.endswith(".py"):
         yield from says(code) - OWN_FILES.get(path, set())
     if path.startswith("scripts/"):
@@ -196,6 +205,16 @@ class SurfaceTests(unittest.TestCase):
         for name, files in cases.items():
             with self.subTest(name):
                 self.assertEqual({*deciding(self.files | files)} - {*self.listed}, {*files} - {*self.listed})
+
+    def test_the_diff_fact_adapters_follow_their_module_names(self):
+        path = "src/git_diff.rs"
+        files = dict(self.files)
+        files[path] = files[path].replace("use coverage::", "use new_coverage::")
+        files["src/git_diff/new_coverage.rs"] = files.pop("src/git_diff/coverage.rs")
+        self.assertEqual(
+            set(deciding(files)),
+            set(self.listed) - {"src/git_diff/coverage.rs"} | {"src/git_diff/new_coverage.rs"},
+        )
 
     def test_the_policy_and_the_evidence_of_a_merge_are_on_the_list(self):
         flows = (".github/workflows/claude-review.yml", ".github/workflows/claude-review-request.yml")

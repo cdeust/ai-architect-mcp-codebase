@@ -107,6 +107,8 @@
   "src/doc_claims/symbols.rs",
   "src/epistemic.rs",
   "src/git_diff.rs",
+  "src/git_diff/coverage.rs",
+  "src/git_diff/merge.rs",
   "src/git_diff/parse.rs",
   "src/graph_store/held.rs",
   "src/history/mod.rs",

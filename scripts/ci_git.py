@@ -87,9 +87,15 @@ class Git:
         for each of the 370 squash merges of this repository's main, and for each of the 367 of
         cdeust/ai-architect-mcp-spec.
         source: https://git-scm.com/docs/git-merge-tree#_exit_status"""
+        _, tree = self.merged_with_base(head)
+        return tree
+
+    def merged_with_base(self, head):
+        """The merge and its immutable base, read from the same fetch."""
         self.fetch(head)
-        done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
-        return None if done.returncode else done.stdout.decode().split("\n", 1)[0]
+        base = self.run("rev-parse", self.TIP).stdout.decode().strip()
+        done = self.run("merge-tree", "--write-tree", "--no-messages", base, head, ends=(0, 1))
+        return base, None if done.returncode else done.stdout.decode().split("\n", 1)[0]
 
     def changed(self, before, after):
         """The path of each file that differs between two commits or trees, by its content or its mode: all of them,

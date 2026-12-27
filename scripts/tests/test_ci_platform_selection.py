@@ -138,7 +138,7 @@ def jobs(environment, install, conclusion="success"):
 class ResolverTests(unittest.TestCase):
     def setUp(self):
         self.ns = vars(ci_resolver)
-        self.pr = {"number": 7, "merged": False}
+        self.pr = {"number": 7, "merged": False, "base": {"sha": "b" * 40}}
 
     def only_docs(self, document, *files):
         return self.ns["_documentation_only"](files, REPO, FakeApi(document))
@@ -205,7 +205,7 @@ class ResolverTests(unittest.TestCase):
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (source, all_systems),
             _documentation_only=lambda *_: documentation,
-            _let_in=lambda pr, *_: pr,
+            _let_in=lambda pr, merge, *_: setattr(merge, "base", pr["base"]["sha"]),
             _no_open_thread=lambda *_: None,
             _open_for_merge=lambda _: None,
             _merge=lambda *_: merged.append(True) or (False, "b" * 40),

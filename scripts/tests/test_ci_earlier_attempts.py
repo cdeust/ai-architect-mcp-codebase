@@ -59,9 +59,10 @@ class Played(unittest.TestCase):
     def resolved(self, waker, api, number):
         """What the attempt of this number of run 77 gives the next jobs. Of what holds a merge, a draft alone is."""
 
-        def let_in(pr, *_):
+        def let_in(pr, merge, *_):
             if pr.get("draft"):
                 raise Held("a draft")
+            merge.base = pr["base"]["sha"]
             return pr
 
         if waker["event"] == "pull_request" and waker["id"] not in [run["id"] for run in api.runs]:

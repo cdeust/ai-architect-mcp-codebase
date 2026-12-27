@@ -145,7 +145,7 @@ class FakeGitHub:
         if path.endswith(f"/actions/runs/{REVIEW}"):
             return review(self.commits)
         if path.endswith("/pulls/7"):
-            return self.pull
+            return {**self.pull, "base": {**self.pull["base"], "sha": git(self.commits.bare, "rev-parse", "main")}}
         if path == "/graphql":
             threads = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": threads}}}}

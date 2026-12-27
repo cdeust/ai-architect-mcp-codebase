@@ -25,6 +25,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 REPO = "cdeust/ai-architect-mcp-codebase"
 HERE, FORK = {"full_name": REPO}, {"full_name": "someone/fork"}
 BRANCH, HEAD, NOW, MERGED = "feat/x", "a" * 40, "9" * 40, "c" * 40
+BASE = "b" * 40
 NOBODY = "merge held: no pull request of this repository into main has this head now"
 NO_PIPELINE = "merge held: no Pipeline of this pull request ran on this head"
 STILL_RUNS = "merge held: the last Pipeline of this pull request has not ended on this head"
@@ -82,7 +83,7 @@ def attempt(number=1):
 def pull(number=7, base="main", **changes):
     row = {
         "number": number, "state": "open", "merged": False, "merged_at": None, "merge_commit_sha": None,
-        "head": head_of(), "base": {"ref": base, "repo": HERE}, "draft": False, "title": "feat: x", "labels": [],
+        "head": head_of(), "base": {"ref": base, "repo": HERE, "sha": BASE}, "draft": False, "title": "feat: x", "labels": [],
     }  # fmt: skip
     return {**row, **changes}
 
@@ -247,6 +248,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         runs = {}
 
         def let_in(pr, its, *_):
+            its.base = pr["base"]["sha"]
             runs[pr["number"]] = its.run["id"]
             return pr
 
@@ -1020,7 +1022,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
         """What resolve() has tested, with its reads of GitHub replaced. `by` is who merged the pull request, and
         `listed` says whether it was before the run listed it."""
         merger = {"login": by} if merged else None
-        pr = {"number": 7, "merged": merged, "merge_commit_sha": "c" * 40, "merged_by": merger}
+        pr = {"number": 7, "merged": merged, "merge_commit_sha": "c" * 40, "merged_by": merger, "base": {"sha": BASE}}
         row = {"number": 7, "merged_at": "2026-12-24T10:00:05Z" if merged and listed else None, "head": head_of()}
         reads = mock.patch.multiple(
             ci_resolver,
@@ -1028,7 +1030,7 @@ class ReviewWakesResolverTests(unittest.TestCase):
             _pull_requests=lambda *_: [row],
             _pr_identity=lambda *_: None,
             pipeline_of=lambda *_: (pipeline(), True),
-            _let_in=lambda pr, *_: pr,
+            _let_in=lambda pr, merge, *_: setattr(merge, "base", pr["base"]["sha"]),
             _no_open_thread=lambda *_: None,
             _open_for_merge=lambda _: None,
             _merge=lambda *_: (False, "c" * 40),
