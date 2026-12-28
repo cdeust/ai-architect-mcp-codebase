@@ -220,7 +220,9 @@ architect-os `docs/design/journal/429.md`, where this design comes from.
    - The threads come next, then where `main` is, and the pull request itself is the last question before the merge. One
      request tells what each says, and GitHub holds no merge to it.
    - The merge is asked for when three things hold: the last Pipeline is the one of the last two readings, `main` is at
-     the commit that the last reading made the merge with, and the pull request says of itself what it said then.
+     the commit that the last reading made the merge with, and what that reading took from the pull request itself is as it
+     was, which is its branch and the commit of `main` that GitHub gives it for its base. Its head, its title, its
+     labels, its state and the branch that it goes into need no other reading: the tables are asked about the last answer.
      Otherwise all of it is read again, with what is there by then: the merge and what it gives `main`, whether an update
      needs a review, the reviews and the threads. A Pipeline that ended meanwhile can have woken the resolver already, so
      nothing else would look at it. The rule is `last_look` of `rattle/merge_gate`, and `merged_as_it_was_judged` holds
