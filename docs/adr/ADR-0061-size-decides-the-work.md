@@ -290,7 +290,10 @@ pins to that of `Cargo.lock`.
    for another run is, and the next sweep reads it again (`what_is_to_come_is_held`,
    `what_is_to_come_is_looked_at_again`). A run with a job of a later attempt was started again since, though GitHub
    still says that the one before ended. It is left to the end of the later one, and nobody is told that the jobs of the
-   one before were never listed (`what_was_started_again_is_left`).
+   one before were never listed (`what_was_started_again_is_left`). The later attempt has no job at all for its first one
+   to four seconds (56 runs, 25 December 2026). A sweep that asks in these, after the hour of the one before, cannot tell
+   it from a list that never comes, and tells a person once for nothing. The end of the later attempt is dealt with as
+   any other.
 
    A job that did not pass says why in an annotation of the level `failure`, on it or on the job of which it is a copy.
    On 25 December the last 60 runs that failed and 25 that were cancelled were read in each of the three repositories:
