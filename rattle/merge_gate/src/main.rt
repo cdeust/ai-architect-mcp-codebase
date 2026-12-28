@@ -201,7 +201,7 @@ pub struct Look {
     read_twice: bool,
     /// Main is at the commit that the last of them made the merge with.
     same_main: bool,
-    /// The pull request says of itself what it said then.
+    /// What the last of them took from the pull request itself is as it was.
     same_pull: bool,
 }
 

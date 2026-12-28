@@ -43,7 +43,7 @@ together it =
   tested = cond it.keeps_judges judged (cond it.updates_alone judged OfTheOwner)
 
 -- What was judged is what GitHub is asked for only while nothing that the judgement was made with has changed: the last
--- Pipeline, which two judgements in a row read, main, and what the pull request says of itself.
+-- Pipeline, which two judgements in a row read, main, and what was taken from the pull request itself.
 abbrev pub last_look : Look → Comes
 last_look it =
     cond it.read_twice (cond it.same_main (cond it.same_pull Merge again) again) again where
