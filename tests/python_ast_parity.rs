@@ -103,6 +103,35 @@ fn a_file_that_one_side_alone_names_is_a_difference_unless_it_holds_nothing() {
     assert_eq!(named, ["invented", "lost", "unknown"]);
 }
 
+/// A module that binds each kind of name twice.
+const BOUND_AGAIN: &str = "\
+import os, os
+from x import y
+from x import y
+from x import y as z
+from .x import y
+LIMIT = 1
+LIMIT: int = 2
+LIMIT = OTHER = 3
+def f(): return 1
+def f(): return 2
+class C:
+    def m(self): return 1
+    def m(self): return 2
+class C:
+    def n(self): return 1
+";
+
+/// source: run 52409149669, where a constant of a test file that is assigned twice was counted twice.
+#[test]
+fn a_name_that_is_bound_again_is_one_node_and_each_function_is_its_own() {
+    let root = tempfile::tempdir().expect("tempdir");
+    std::fs::write(root.path().join("again.py"), BOUND_AGAIN).expect("write");
+    let expected = BTreeMap::from([("again.py".to_string(), [4, 2, 2, 1, 3])]);
+    assert_eq!(counted_by_python(root.path()), expected);
+    assert_eq!(counted_by_the_indexer(root.path()), expected);
+}
+
 #[test]
 fn the_indexer_finds_in_each_python_file_what_pythons_own_parser_counts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts");
