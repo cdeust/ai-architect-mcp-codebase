@@ -407,27 +407,26 @@ class RealLauncherRefusal(unittest.TestCase):
     answers what github.com answers for an asset that does not exist. Binds the
     asserted line and exit code to bin/ensure-binary.sh itself."""
 
+    def stand_ins(self, tools, curl):
+        """The tools that the launcher asks, in a folder of their own."""
+        tools.mkdir()
+        (tools / "curl").write_text(curl)
+        (tools / "uname").write_text(
+            '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo x86_64;; esac\n'
+        )
+        (tools / "gh").write_text("#!/bin/sh\necho --source-ref\n")
+        (tools / "cargo").write_text("#!/bin/sh\necho cargo-was-run >&2\nexit 0\n")
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+
     def launch(self, curl_exit, curl_message, answered=0, digest=""):
         """`answered`: how many files of the release `curl` gives before it fails."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         base = Path(directory.name)
         plugin, tools = base / "plugin", base / "tools"
-        (plugin / "bin").mkdir(parents=True)
-        (plugin / ".claude-plugin").mkdir()
-        tools.mkdir()
-        for name in (
-            "Cargo.toml",
-            "bin/ensure-binary.sh",
-            "bin/launch-plugin.sh",
-            ".claude-plugin/plugin.json",
-            ".mcp.json",
-        ):
-            shutil.copy2(REPO / name, plugin / name)
-        (tools / "uname").write_text(
-            '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo x86_64;; esac\n'
-        )
-        (tools / "curl").write_text(
+        self.stand_ins(
+            tools,
             f"""#!/bin/sh
             echo asked >> {base}/asked
             for file; do :; done
@@ -437,12 +436,18 @@ class RealLauncherRefusal(unittest.TestCase):
               echo '{curl_message}' >&2
               exit {curl_exit}
             fi
-            """
+            """,
         )
-        (tools / "gh").write_text("#!/bin/sh\necho --source-ref\n")
-        (tools / "cargo").write_text("#!/bin/sh\necho cargo-was-run >&2\nexit 0\n")
-        for tool in tools.iterdir():
-            tool.chmod(0o755)
+        (plugin / "bin").mkdir(parents=True)
+        (plugin / ".claude-plugin").mkdir()
+        for name in (
+            "Cargo.toml",
+            "bin/ensure-binary.sh",
+            "bin/launch-plugin.sh",
+            ".claude-plugin/plugin.json",
+            ".mcp.json",
+        ):
+            shutil.copy2(REPO / name, plugin / name)
         server = json.loads((plugin / ".mcp.json").read_text())["mcpServers"][
             "ai-architect"
         ]

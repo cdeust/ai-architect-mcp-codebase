@@ -148,9 +148,10 @@ python3 -I main/scripts/proof_record.py ask judged >> "$GITHUB_OUTPUT" ||
         }
         # A token that is given to the proof breaks the rule of the proof as well.
         self.assert_each_rule_is_broken_alone(WORKFLOW, copies, {token + run: ["the proof is given nothing"]})
-        with self.subTest("a step more"):
-            more = WORKFLOW.replace("    steps:\n", "    steps:\n      - run: bash judged/scripts/other.sh\n")
-            self.assertIn("it has one job of five steps", self.broken(more))
+
+    def test_a_step_more_breaks_the_rule_of_the_five_steps(self):
+        more = WORKFLOW.replace("    steps:\n", "    steps:\n      - run: bash judged/scripts/other.sh\n")
+        self.assertIn("it has one job of five steps", self.broken(more))
 
     def take(self, script, merge):
         """What the step takes in a checkout of the commit that main had before `merge`, from a server that gives any

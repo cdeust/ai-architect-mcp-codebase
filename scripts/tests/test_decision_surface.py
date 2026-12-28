@@ -157,6 +157,12 @@ class SurfaceTests(unittest.TestCase):
             with self.subTest(path):
                 self.assertTrue({path, str(PurePosixPath(path).parent)} & {*self.listed})
 
+    def assert_found(self, cases):
+        for name, files in cases.items():
+            with self.subTest(name):
+                new = {path for path in files if path not in self.listed and not path.startswith("src/")}
+                self.assertEqual({*deciding(self.files | files)} - {*self.listed}, new)
+
     def test_a_file_that_decides_and_is_not_on_the_list_is_found(self):
         workflow = ".github/workflows/pipeline-post-merge.yml"
         cases = {
@@ -174,6 +180,11 @@ class SurfaceTests(unittest.TestCase):
                 ".github/actions/new/action.yml": "  - run: bash scripts/ci_rattle.sh\n",
                 ".github/workflows/new.yml": "      - uses: ./.github/actions/new\n",
             },
+        }
+        self.assert_found(cases)
+
+    def test_what_a_file_of_the_list_takes_from_others_is_found(self):
+        cases = {
             "what a reader imports, and what that imports": {
                 "scripts/ci_resolver.py": f"import first\n{self.files['scripts/ci_resolver.py']}",
                 "scripts/first.py": "from second import it\n",
@@ -210,10 +221,7 @@ class SurfaceTests(unittest.TestCase):
                 "data/more.tsv": "",
             },
         }
-        for name, files in cases.items():
-            with self.subTest(name):
-                new = {path for path in files if path not in self.listed and not path.startswith("src/")}
-                self.assertEqual({*deciding(self.files | files)} - {*self.listed}, new)
+        self.assert_found(cases)
 
     def test_a_change_of_any_file_of_the_server_alone_is_another_surface(self):
         """None of these asks a table. `coverage.rs` says what could not be read of a diff. `impact_other_owner.rs` has
