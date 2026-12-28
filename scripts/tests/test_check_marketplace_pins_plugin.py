@@ -137,11 +137,12 @@ class TestASilence(unittest.TestCase):
 class TestWhatIsNotThere(unittest.TestCase):
     def test_a_repository_that_is_not_there_fails(self):
         """GitHub gives an empty list for a repository without a release, so a 404 is
-        about the repository."""
+        about the repository. Its version and its commit fail for it, and it is said
+        once."""
         nothing = refusal(404, "Not Found")
         services = Services(releases=nothing, repository=nothing)
         failures = said(services)
-        self.assertEqual(labels(failures), ["PIN_REPOSITORY_MISSING"] * 2)
+        self.assertEqual(labels(failures), ["PIN_REPOSITORY_MISSING"])
         self.assertEqual(services.asked(), ["releases", "repository"])
 
     def test_a_repository_without_a_release_has_not_published_the_pin(self):

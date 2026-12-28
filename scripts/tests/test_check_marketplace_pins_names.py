@@ -181,6 +181,10 @@ class TestTheRefBesideACommit(Names):
             at.asked[3:], [f"compare refs/tags/v1.2.0 {NEW}", "branch v1.2.0"]
         )
 
+    def test_the_tag_of_the_version_that_is_elsewhere_is_said_once(self):
+        """The tag of the version and the ref are one name then, with one fault."""
+        self.assert_said(["PIN_NAME_ELSEWHERE"], sha=OLD, ref="v1.2.0")
+
     def test_a_branch_that_has_the_commit_says_nothing(self):
         """A branch goes on after the commit that the marketplace pins."""
         for ref in ("trunk", "at/release"):

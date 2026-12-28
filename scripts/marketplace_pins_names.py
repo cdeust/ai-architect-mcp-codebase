@@ -188,4 +188,5 @@ def check_github_source(name: str, pin: str, source: dict, pins: str) -> list[st
     elif pins == "ref":
         names.append(Name("ref", ref, f"refs/tags/{tag}", tag is not None))
     said += [check_name(name, repo, it, compare) for it in names]
-    return [failure for failure in said if failure]
+    # Two questions can find one fault, as when the ref is the tag of the version.
+    return [*dict.fromkeys(failure for failure in said if failure)]
