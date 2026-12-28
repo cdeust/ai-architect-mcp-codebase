@@ -268,10 +268,11 @@ passes once GitHub said that everything it gives is right.
 
 Claude Code installs the commit, and without one the `ref`, so such a plugin
 installs the version that it announces. One that gives a version alone says
-nowhere which commit it means: only its version is judged. No answer, a
-repository or a name that is not there and an answer in another form fail, and
-only the first starts the job again. This manifest has no such plugin today; that
-of Cortex has.
+nowhere which commit it means: only its version is judged. One that gives a `ref`
+alone, or nothing, announces no version, so there is nothing to compare and GitHub
+is not asked. No answer, a repository or a name that is not there and an answer in
+another form fail, and only the first starts the job again. This manifest has no
+such plugin today; that of Cortex has.
 
 The gate also fails when it has nothing to compare: no `server.json` or
 `manifest.json`, no version in one of them, no name in `server.json`, or no
