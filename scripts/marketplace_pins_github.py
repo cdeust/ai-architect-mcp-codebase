@@ -37,7 +37,7 @@ SHA_DISPLAY_LEN = 12  # source: ADR-0753
 # What GitHub says that the pinned commit is to the default branch, and which of these
 # are in its history.
 # source: https://docs.github.com/en/rest/commits/commits#compare-two-commits, `status`
-RELATIONS = frozenset({"identical", "behind", "ahead", "diverged"})
+RELATIONS = ("identical", "behind", "ahead", "diverged")
 REACHABLE_FROM_DEFAULT = frozenset({"identical", "behind"})
 
 # How the failures begin that say that nobody answered: the same run can pass later.

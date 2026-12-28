@@ -253,15 +253,22 @@ class TestASilence(Names):
                 self.assertEqual(at.asked.count(asked), 1)
 
     def test_an_answer_of_another_form_is_a_failure_and_no_silence(self):
-        for asked, named in (
-            ("branch trunk", "the ref trunk"),
-            (f"compare refs/tags/v1.2.0 {NEW}", "the tag v1.2.0"),
+        a_name = f"{{}} of {PLUGIN} names commit"
+        for asked, label, unread in (
+            ("branch trunk", "PIN_NAME_UNREAD", a_name.format("the ref trunk")),
+            (f"compare trunk {NEW}", "PIN_SHA_UNREAD", f"{PLUGIN}@{NEW[:12]} is on"),
+            (
+                f"compare refs/tags/v1.2.0 {NEW}",
+                "PIN_NAME_UNREAD",
+                a_name.format("the tag v1.2.0"),
+            ),
         ):
-            at = Repository(silent=asked, silence=b'{"status": "closer"}')
-            with self.subTest(asked):
-                [failure] = said(at, sha=NEW, ref="trunk")
-                self.assertEqual(labels([failure]), ["PIN_NAME_UNREAD"])
-                self.assertIn(f"whether {named} of {PLUGIN} names commit", failure)
+            for answer in (b'{"status": "closer"}', b'{"status": ["behind"]}'):
+                at = Repository(silent=asked, silence=answer)
+                with self.subTest(asked, answer=answer):
+                    [failure] = said(at, sha=NEW, ref="trunk")
+                    self.assertEqual(labels([failure]), [label])
+                    self.assertIn(f"whether {unread}", failure)
 
 
 class TestWhatIsNoCommitAndNoName(Names):
