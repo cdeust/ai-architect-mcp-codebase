@@ -11,9 +11,9 @@
 //! the check is silent for the same version alone, an older one is a notice without its tag alone, and
 //! nothing that was not read passes. `proofs/Pins.antt` says that a pin passes when it is the latest
 //! release, and its commit when it is on the default branch, and that each fails in every other case.
-//! `proofs/Names.antt` says that a plugin that passes installs the version that it announces. `main` is
-//! proved to write `specs.table` and nothing else. `scripts/decisions/registry_version.tsv` is that
-//! output. `scripts/marketplace_pins_registry.py`, `marketplace_pins_github.py` and
+//! `proofs/Names.antt` says that a plugin that passes installs the version that it announces, when it
+//! gives a commit or a ref beside it. `main` is proved to write `specs.table` and nothing else.
+//! `scripts/decisions/registry_version.tsv` is that output. `scripts/marketplace_pins_registry.py`, `marketplace_pins_github.py` and
 //! `marketplace_pins_names.py` read each decision from there. They act on the words alone: `behind` and
 //! `ask_again` ask the next question, `pass` and `told` end without a word, and `notice_`, `fail_` and
 //! `unanswered_` begin the others. A word of `entry` says which questions are asked.

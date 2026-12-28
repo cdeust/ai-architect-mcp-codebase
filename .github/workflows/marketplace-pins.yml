@@ -90,10 +90,11 @@ jobs:
           persist-credentials: false
       - name: Diff against canonical
         # Every file that makes up the gate: the composition root, the
-        # modules that carry the checking logic, and the table that decides
-        # what is said of the registry, with its reader. That table is
-        # proved here (rattle/registry_version), and Cortex has a copy of
-        # what the proved program prints: it is changed there by copying.
+        # modules that carry the checking logic, and the two tables that
+        # decide what is said of the registry and of a pin and what a
+        # silence is, with their readers. The tables are proved here
+        # (rattle/registry_version, rattle/no_answer), and Cortex has a copy
+        # of what the proved programs print: it is changed there by copying.
         # One `diff` per file so a single drifted module fails the step with
         # its own name in the output, rather than a combined diff that
         # buries which file moved.

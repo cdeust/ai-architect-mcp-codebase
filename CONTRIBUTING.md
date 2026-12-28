@@ -257,10 +257,21 @@ wait with it. `scripts/ci_no_answer.py` tells a silence from a refusal, here and
 in every other program.
 
 A plugin of another repository that the manifest pins follows the same rule: it
-passes once GitHub said that the pin is the latest release, and, when it names a
-commit, that the commit is on the default branch. No answer, a repository that
-is not there and an answer in another form fail, and only the first starts the
-job again. This manifest has no such plugin today; that of Cortex has.
+passes once GitHub said that everything it gives is right.
+
+| The manifest gives | GitHub has to say |
+|---|---|
+| a version | that it is the latest release |
+| a commit (`sha`) | that it is on the default branch, and that the tag of the version names it |
+| a `ref` beside a commit | that it is at that commit, or is a branch that has it |
+| a `ref` without a commit | that it is at the tag of the version |
+
+Claude Code installs the commit, and without one the `ref`, so such a plugin
+installs the version that it announces. One that gives a version alone says
+nowhere which commit it means: only its version is judged. No answer, a
+repository or a name that is not there and an answer in another form fail, and
+only the first starts the job again. This manifest has no such plugin today; that
+of Cortex has.
 
 The gate also fails when it has nothing to compare: no `server.json` or
 `manifest.json`, no version in one of them, no name in `server.json`, or no
