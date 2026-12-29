@@ -17,6 +17,7 @@ import test_ci_review_wakes_resolver as t  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_github import PostMergeError, Refused, Unanswered  # noqa: E402
 from ci_steps import Held  # noqa: E402
+from proved_commits import StillMain  # noqa: E402
 
 THREE, THEIRS, LATE = "1" * 40, "e" * 40, "2026-12-24T10:00:20Z"
 SPAN = ("2026-12-24T10:00:12Z", "2026-12-24T10:00:25Z")
@@ -59,14 +60,14 @@ class Played(unittest.TestCase):
     def resolved(self, waker, api, number):
         """What the attempt of this number of run 77 gives the next jobs. Of what holds a merge, a draft alone is."""
 
-        def let_in(pr, *_):
+        def let_in(pr, merge, *_):
             if pr.get("draft"):
                 raise Held("a draft")
-            return pr
+            StillMain.let_in(pr, merge)
 
         if waker["event"] == "pull_request" and waker["id"] not in [run["id"] for run in api.runs]:
             api.runs.append(waker)
-        with mock.patch.object(ci_resolver, "_let_in", let_in):
+        with mock.patch.multiple(ci_resolver, Git=StillMain, _let_in=let_in):
             event = {"repository": t.HERE, "workflow_run": waker}
             given = ci_resolver.resolve(event, t.REPO, api, t.attempt(number))
         return given["pr_number"], given["tested_sha"], given["run_tests"]

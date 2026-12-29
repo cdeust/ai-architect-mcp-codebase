@@ -1,9 +1,10 @@
 -- What the reviews of a pull request guarantee. The build fails if an edit of `specs` breaks one of these.
 
 from Rattle.pull_review.specs use
-    Part, Step, admission, answers_of, attempt, complete, display, explained, finds_blocker, given_with, is_against,
-    is_approved, is_clear, is_cut, is_explained, is_owed, is_unanswered, is_unexplained, is_whole, leaves, loss_carried, negated,
-    reading, recorded_after, records, resumable, scope, seen, shows_lines, standing, verdict
+    admission, attempt, complete, display, leaves, loss_carried, reading, resumable, scope, standing, verdict
+from Rattle.pull_review.specs.AnyNumber use
+    Part, Step, answers_of, finds_blocker, given_with, is_against, is_approved, is_clear, is_cut, is_unanswered,
+    negated, recorded_after, records, shows_lines
 from Rattle.pull_review.types use
     Admission, Answer, Approve, Attempt, Block, Bytes, Carried, Change, Complete, Earlier, Ended, Entire, Idle, InPart, Last, Left, Lost,
     Naming,

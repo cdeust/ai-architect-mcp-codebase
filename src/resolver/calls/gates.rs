@@ -123,7 +123,7 @@ pub(super) fn rust_local_receiver_gate(
 /// method `m`. The class is read in the caller's file only: an imported `T`
 /// is not traced through the import here. The cases where `T(..).m` is not
 /// `T`'s own `m` never reach this gate, because the parser emits no hint for
-/// them: a TypeScript `static m` (`ts_receiver::FileFacts::instance_method_of`);
+/// them: a TypeScript `static m` (`ts_receiver::facts::FileFacts::instance_method_of`);
 /// for Python, every refusal of `py_receiver::FileFacts::method_owner` (see
 /// the module header of `py_receiver`). For a Python `m` that `T` inherits,
 /// the hint is not `T` but the one class of `T`'s chain that binds `m`, so

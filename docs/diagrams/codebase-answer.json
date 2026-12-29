@@ -85,7 +85,7 @@
           "test": { "path": "src/parser/spec/registry.rs", "symbol": "fn every_language_resolves_a_grammar" },
           "also": [{ "code": { "path": "src/parser/mod.rs", "symbol": "CallSite" }, "test": { "path": "src/indexer/tests.rs", "symbol": "fn callsite_column_is_persisted_not_zero" } }]
         },
-        { "claim": "The server reads your code.", "code": { "path": "src/indexer/mod.rs", "symbol": "fn index_codebase" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture", "quotes": ["Defines_File_Function"] } },
+        { "claim": "The server reads your code.", "code": { "path": "src/indexer/full.rs", "symbol": "fn index_codebase" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture", "quotes": ["Defines_File_Function"] } },
         { "claim": "It does not run it.", "code": { "path": "scripts/diagram_answer.py", "symbol": "def _reach_reasons" }, "test": { "path": "scripts/tests/test_diagram_views.py", "symbol": "def test_a_server_that_starts_another_program_is_refused" } },
         { "claim": "A file that takes more than {max_time} is given up.", "code": { "path": "src/parser/mod.rs", "symbol": "PARSE_TIMEOUT_MICROS" }, "test": { "path": "src/parser/mod.rs", "symbol": "fn parse_cancels_when_the_deadline_has_already_passed" } }
       ]

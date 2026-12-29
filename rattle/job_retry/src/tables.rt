@@ -2,10 +2,12 @@
 
 use decision_table::Decision;
 
+use super::names::{
+    cause_name, entry_name, fault_name, kind_name, request_name, stage_name, turn_name, work_name,
+};
 use super::{
-    Failed, Job, Moment, Newer, Reply, Run, Session, Stop, Stopped, cause, cause_name, fault,
-    fault_name, interest_name, job, kind_name, newer, place_name, reply, request, request_name, run,
-    turn, turn_name, word_name, work, work_name,
+    Entry, Failed, Given, Job, Listed, Moment, Session, Stop, Stopped, cause, entry, fault, given, job,
+    listed, request, turn, work,
 };
 
 pub struct FaultTable;
@@ -120,7 +122,7 @@ pub struct CauseTable;
 impl Decision for CauseTable {
     ghost name = { specs.cause_section.name };
     ghost title = { specs.cause_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 9 };
     ghost answer = { specs.cause_answer };
 
     #[total]
@@ -130,12 +132,12 @@ impl Decision for CauseTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_main\tran_again\tended_cancelled\tsome_halted\tsome_queued\tsome_lost\tsome_unanswered\tanswer"
+        "of_main\tran_again\tended_cancelled\tsome_halted\tsome_queued\tsome_lost\tsome_unanswered\tsome_unpassed\tsome_unsettled\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        7
+        9
     }
 
     #[total]
@@ -148,74 +150,112 @@ impl Decision for CauseTable {
             some_queued: cells[4],
             some_lost: cells[5],
             some_unanswered: cells[6],
+            some_unpassed: cells[7],
+            some_unsettled: cells[8],
         }))
     }
 }
 
-pub struct NewerTable;
+pub struct GivenTable;
 
-impl Decision for NewerTable {
-    ghost name = { specs.newer_section.name };
-    ghost title = { specs.newer_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.newer_answer };
+impl Decision for GivenTable {
+    ghost name = { specs.given_section.name };
+    ghost title = { specs.given_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.given_answer };
 
     #[total]
     fn name() -> &'static str {
-        "newer\t"
+        "given\t"
     }
 
     #[total]
     fn title() -> &'static str {
-        "began_later\tsame_repository\tsame_event\tof_another\tanswer"
+        "is_gone\tbefore_its_end\ttoo_old\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        3
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        place_name(newer(Newer {
-            began_later: cells[0],
-            same_repository: cells[1],
-            same_event: cells[2],
-            of_another: cells[3],
+        stage_name(given(Given {
+            is_gone: cells[0],
+            before_its_end: cells[1],
+            too_old: cells[2],
         }))
     }
 }
 
-pub struct RunTable;
+pub struct EntryTable;
 
-impl Decision for RunTable {
-    ghost name = { specs.run_section.name };
-    ghost title = { specs.run_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.run_answer };
+impl Decision for EntryTable {
+    ghost name = { specs.entry_section.name };
+    ghost title = { specs.entry_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.entry_answer };
 
     #[total]
     fn name() -> &'static str {
-        "run\t"
+        "entry\t"
     }
 
     #[total]
     fn title() -> &'static str {
-        "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer"
+        "of_another\twithout_end\tpassed\twithout_original\twas_queued\twithout_word\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        6
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        interest_name(run(Run {
-            has_subject: cells[0],
-            of_this_repository: cells[1],
-            replaced: cells[2],
-            subject_open: cells[3],
+        entry_name(entry(Entry {
+            of_another: cells[0],
+            without_end: cells[1],
+            passed: cells[2],
+            without_original: cells[3],
+            was_queued: cells[4],
+            without_word: cells[5],
+        }))
+    }
+}
+
+pub struct ListedTable;
+
+impl Decision for ListedTable {
+    ghost name = { specs.listed_section.name };
+    ghost title = { specs.listed_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.listed_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "listed\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_unpassed\tsome_unsettled\tstarted_since\tawaited\ttime_is_over\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        stage_name(listed(Listed {
+            some_unpassed: cells[0],
+            some_unsettled: cells[1],
+            started_since: cells[2],
+            awaited: cells[3],
+            time_is_over: cells[4],
         }))
     }
 }
@@ -235,7 +275,7 @@ impl Decision for TurnTable {
 
     #[total]
     fn title() -> &'static str {
-        "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\tanswer"
+        "has_cause\tunlisted\twaits\tawaited\twait_over\tclosed\theld\tanswer"
     }
 
     #[total]
@@ -246,13 +286,13 @@ impl Decision for TurnTable {
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         turn_name(turn(Moment {
-            ended_since: cells[0],
-            wait_ended_since: cells[1],
-            has_cause: cells[2],
-            waits: cells[3],
-            awaited: cells[4],
-            wait_over: cells[5],
-            closed: cells[6],
+            has_cause: cells[0],
+            unlisted: cells[1],
+            waits: cells[2],
+            awaited: cells[3],
+            wait_over: cells[4],
+            closed: cells[5],
+            held: cells[6],
         }))
     }
 }
@@ -285,38 +325,6 @@ impl Decision for RequestTable {
         request_name(request(Failed {
             several: cells[0],
             some_other: cells[1],
-        }))
-    }
-}
-
-pub struct ReplyTable;
-
-impl Decision for ReplyTable {
-    ghost name = { specs.reply_section.name };
-    ghost title = { specs.reply_section.title };
-    ghost columns = { 2 };
-    ghost answer = { specs.reply_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "reply\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "blames_request\tasks_to_wait\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        2
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        word_name(reply(Reply {
-            blames_request: cells[0],
-            asks_to_wait: cells[1],
         }))
     }
 }

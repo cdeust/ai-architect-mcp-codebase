@@ -245,3 +245,7 @@ pub(crate) fn do_refine_finding(arguments: &Value) -> Result<Value, StageErr> {
         "orchestrator_contract_version": ORCHESTRATOR_CONTRACT_VERSION
     }))
 }
+
+#[cfg(test)]
+#[path = "finding_refine_tests.rs"]
+mod tests;

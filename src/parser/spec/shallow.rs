@@ -270,7 +270,7 @@ impl Walk<'_, '_, '_> {
                 // source: LSP 3.17 Base Protocol — positions are 0-based;
                 // `col` above is 1-based, so `lsp_col` carries the raw
                 // tree-sitter 0-based column separately. Read by
-                // indexer::persist::nodes::append_label_properties.
+                // indexer::persist::node_columns::append_label_properties.
                 (
                     "lsp_col".to_string(),
                     node.start_position().column.to_string(),

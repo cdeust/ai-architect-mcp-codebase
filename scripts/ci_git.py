@@ -14,6 +14,8 @@ import subprocess
 from ci_github import CALL_SECONDS, PostMergeError, Unanswered, no_service
 
 
+# The branch of the folder that main is brought to.
+TIP = "refs/heads/tip"
 # source: https://git-scm.com/docs/git-diff-tree. A file that moves differs at both places.
 CHANGED = ("diff-tree", "-r", "-z", "--name-only", "--no-renames")
 
@@ -36,8 +38,6 @@ class Git:
     file once it is asked for. Nothing is checked out, so nothing that a pull request holds runs,
     or sets anything. A failure says the command and its exit code, and nothing git printed.
     source: https://git-scm.com/docs/partial-clone"""
-
-    TIP = "refs/heads/tip"
 
     def __init__(self, folder, repository, token):
         server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
@@ -72,23 +72,22 @@ class Git:
         return done
 
     def fetch(self, head):
-        self.run(
-            "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{self.TIP}", head
-        )
+        """Brings main as it is now, and a head: the commit of main that came. It stays that one whatever is fetched
+        later, so what is made with it is of one main."""
+        self.run("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", f"+refs/heads/main:{TIP}", head)
+        return self.run("rev-parse", TIP).stdout.decode().strip()
 
     def start(self, head):
         """Where the diff of a pull request into main starts: the commit its head left main at."""
-        self.fetch(head)
-        return self.run("merge-base", self.TIP, head).stdout.decode().strip()
+        return self.run("merge-base", self.fetch(head), head).stdout.decode().strip()
 
-    def merged(self, head):
-        """The tree of the merge of a head into main as it is now, None when they conflict: the one
+    def merged(self, main, head):
+        """The tree of the merge of a head into a commit of main, None when they conflict: the one
         the merge would commit. On 23 December 2026 it was the same as the tree GitHub committed
         for each of the 370 squash merges of this repository's main, and for each of the 367 of
         cdeust/ai-architect-mcp-spec.
         source: https://git-scm.com/docs/git-merge-tree#_exit_status"""
-        self.fetch(head)
-        done = self.run("merge-tree", "--write-tree", "--no-messages", self.TIP, head, ends=(0, 1))
+        done = self.run("merge-tree", "--write-tree", "--no-messages", main, head, ends=(0, 1))
         return None if done.returncode else done.stdout.decode().split("\n", 1)[0]
 
     def changed(self, before, after):
@@ -106,8 +105,8 @@ class Git:
         source: https://git-scm.com/docs/git-ls-tree#_output_format; git's object model, the mode 100644"""
         return self.run("ls-tree", "-z", tree, "--", path).stdout.startswith(b"100644 blob ")
 
-    def main_was_at(self, commit):
-        """Whether main was ever at this commit: its last one, the first parent of that one, and so on. What a merge
+    def was_at(self, main, commit):
+        """Whether main was ever at this commit: this one of it, the first parent of that one, and so on. What a merge
         brought is behind the other parents: it is in the history of main, which was never at it.
         source: https://git-scm.com/docs/git-rev-list, `--first-parent`"""
-        return commit in self.run("rev-list", "--first-parent", self.TIP).stdout.decode().split()
+        return commit in self.run("rev-list", "--first-parent", main).stdout.decode().split()

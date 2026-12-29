@@ -19,11 +19,13 @@ Refused: language_server/proofs/Lib.antt
 Refused: main_evidence/proofs/Lib.antt
 Refused: merge_gate/proofs/Lib.antt
 Refused: new_cycle/proofs/Lib.antt
+Refused: no_answer/proofs/Lib.antt
 Refused: paging/proofs/Lib.antt
 Refused: prd_claim/proofs/Lib.antt
 Refused: prd_reference/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
+Refused: registry_version/proofs/Lib.antt
 Refused: review_hold/proofs/Lib.antt
 Refused: review_request/proofs/Lib.antt
 Refused: security_gates/proofs/Lib.antt
@@ -98,7 +100,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -157,3 +157,4 @@ fn main() -> u8
+@@ -158,3 +158,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -146,13 +148,12 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -476,3 +476,4 @@
+@@ -408,3 +408,4 @@
  {
 -    print(&table())
--}
 +    print(&table());
 +    0
-+}
+ }
 --- a/language_server/src/main.rt
 +++ b/language_server/src/main.rt
 @@ -321,3 +321,4 @@ fn main() -> u8
@@ -171,7 +172,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -238,3 +238,4 @@ fn main() -> u8
+@@ -287,3 +287,4 @@ fn main() -> u8
  {
 -    print(&table())
 +    print(&table());
@@ -180,6 +181,14 @@ Refused: verify_verdict/proofs/Lib.antt
 --- a/new_cycle/src/main.rt
 +++ b/new_cycle/src/main.rt
 @@ -272,3 +272,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/no_answer/src/main.rt
++++ b/no_answer/src/main.rt
+@@ -122,3 +122,4 @@
  {
 -    print(&table())
 +    print(&table());
@@ -220,6 +229,14 @@ Refused: verify_verdict/proofs/Lib.antt
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
 @@ -444,3 +444,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/registry_version/src/main.rt
++++ b/registry_version/src/main.rt
+@@ -328,3 +328,4 @@
  {
 -    print(&table())
 +    print(&table());
@@ -267,7 +284,7 @@ Refused: verify_verdict/proofs/Lib.antt
  }
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -366,3 +366,4 @@
+@@ -387,3 +387,4 @@
  {
 -    print(&table())
 -}

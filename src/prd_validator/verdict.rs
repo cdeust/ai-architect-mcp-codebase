@@ -211,7 +211,7 @@ fn names_held(store: &GraphStore, leaves: BTreeSet<&str>) -> Result<HashSet<Stri
 }
 
 /// Those of the files the tokens may name that the graph holds. The paths come from PRD text, so they go to the
-/// engine as a parameter and never into the query (M1 fix precedent in git_diff.rs).
+/// engine as a parameter and never into the query.
 fn files_held(store: &GraphStore, tokens: &[&str]) -> Result<HashSet<String>, String> {
     let claimed: BTreeSet<String> = tokens.iter().flat_map(|t| claimed_files(t)).collect();
     if claimed.is_empty() {

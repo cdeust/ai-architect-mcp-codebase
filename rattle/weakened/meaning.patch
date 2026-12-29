@@ -16,26 +16,39 @@ Refused: documentation_only/proofs/Properties.antt
 Refused: git_history/proofs/Properties.antt
 Refused: god_node/proofs/Properties.antt
 Refused: graph_boundary/proofs/Properties.antt
+Refused: job_retry/proofs/Earlier.antt
+Refused: job_retry/proofs/Listing.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: job_retry/proofs/Refused.antt
+Refused: job_retry/proofs/Sweeps.antt
+Refused: job_retry/proofs/Turns.antt
+Refused: job_retry/proofs/Waiting.antt
 Refused: language_server/proofs/Properties.antt
 Refused: main_evidence/proofs/Properties.antt
+Refused: merge_gate/proofs/Ends.antt
 Refused: merge_gate/proofs/Judged.antt
 Refused: merge_gate/proofs/Properties.antt
+Refused: merge_gate/proofs/Still.antt
 Refused: merge_gate/proofs/Tested.antt
 Refused: merge_gate/proofs/Together.antt
 Refused: new_cycle/proofs/Mutual.antt
 Refused: new_cycle/proofs/OneWay.antt
+Refused: no_answer/proofs/Properties.antt
 Refused: paging/proofs/Properties.antt
 Refused: prd_claim/proofs/Properties.antt
 Refused: prd_reference/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
+Refused: registry_version/proofs/Names.antt
+Refused: registry_version/proofs/Pins.antt
+Refused: registry_version/proofs/Properties.antt
 Refused: review_hold/proofs/Properties.antt
 Refused: review_request/proofs/Properties.antt
 Refused: security_gates/proofs/Properties.antt
 Refused: source_file/proofs/Properties.antt
 Refused: test_shards/proofs/Certificate.antt
 Refused: tested_run/proofs/Properties.antt
+Refused: tested_run/proofs/Waiting.antt
 Refused: verify_verdict/proofs/Properties.antt
 
 --- a/absent_element/specs/Lib.antt
@@ -209,7 +222,7 @@ Refused: verify_verdict/proofs/Properties.antt
  
 --- a/dependency_update/src/main.rt
 +++ b/dependency_update/src/main.rt
-@@ -112,3 +112,2 @@ pub fn change(it: Change) -> Risk
+@@ -113,3 +113,2 @@ pub fn change(it: Change) -> Risk
          && it.some_file
 -        && !it.some_file_not_low
      {
@@ -282,32 +295,158 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
 +    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
      {
+--- a/job_retry/specs/AsEnded.antt
++++ b/job_retry/specs/AsEnded.antt
+@@ -18,3 +18,3 @@
+   older : Option Turn
+-  older = some (cond it.too_old Person Hold)
++  older = some Hold
+ 
+@@ -29,3 +29,3 @@
+       cond it.passed false
+-        (cond it.without_original true (cond it.was_queued it.without_word false))
++        (cond it.without_original true (cond it.was_queued false it.without_word))
+ 
+--- a/job_retry/specs/Awaited.antt
++++ b/job_retry/specs/Awaited.antt
+@@ -18,3 +18,3 @@
+   its_own : Place
+-  its_own = cond it.is_told StandsIn (cond it.has_ended Apart MayStandIn)
++  its_own = cond it.is_told StandsIn (cond it.has_ended Apart Apart)
+ 
+--- a/job_retry/specs/Earlier.antt
++++ b/job_retry/specs/Earlier.antt
+@@ -17,6 +17,6 @@
+   untold : Taken
+-  untold = cond (cond it.too_old true (cond it.too_many true it.never_tells)) Everything Before
++  untold = cond (cond it.too_old true (cond it.too_many true true)) Everything Before
+ 
+ abbrev pub duty : Behind → Duty
+-duty it = cond it.has_line (cond it.many_since Yields Works) Works
++duty it = cond it.many_since Yields Works
+ 
+@@ -25,3 +25,3 @@
+     cond it.was_left (cond it.waits_on Later Now)
+-      (cond it.was_dealt_with Never (cond it.ended_since Now Never))
++      (cond it.ended_since Now Never)
+ 
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -45,7 +45,6 @@
+@@ -66,8 +66,5 @@
  cause it =
 -    cond (cond it.ended_cancelled it.some_halted false) NoCause
 -      (cond it.some_queued Machine
 -        (cond it.some_lost (cond it.ran_again Outage Loss)
--          (cond it.of_main (cond it.some_unanswered Silence NoCause) NoCause)))
+-          (cond (cond it.of_main it.some_unanswered false) Silence unanswered))) where
+-  unanswered : Cause
+-  unanswered = cond it.some_unpassed (cond it.some_unsettled Unlisted NoCause) Unlisted
 +    cond it.some_queued Machine
 +      (cond it.some_lost (cond it.ran_again Outage Loss)
 +        (cond it.some_unanswered Silence NoCause))
  
- abbrev pub turn : Moment → Turn
+@@ -223,3 +220,3 @@
+ again_at it =
+-    cond (is_waiting (why it)) (cond (leb (wait_end it) it.now) it.now (wait_end it)) it.now
++    cond (is_waiting (why it)) (wait_end it) it.now
+ 
+--- a/job_retry/specs/Refused.antt
++++ b/job_retry/specs/Refused.antt
+@@ -12,3 +12,3 @@
+ abbrev pub refused : Refused → Deal
+-refused it = cond it.too_long GiveUp (cond it.was_refused Again Fail)
++refused it = cond it.was_refused Again Fail
+ 
+--- a/job_retry/specs/Sweeps.antt
++++ b/job_retry/specs/Sweeps.antt
+@@ -68,3 +68,3 @@
+       → next.drops one ≡ false
+-      → cond (is_settled (next.deed one)) true already ≡ true
++      → is_settled (next.deed one) ≡ true
+       → next.names one ≡ true
+--- a/job_retry/specs/Turns.antt
++++ b/job_retry/specs/Turns.antt
+@@ -14,3 +14,3 @@
+ is_whole it =
+-    cond it.some_unpassed (cond it.some_unsettled false true) false
++    cond it.some_unpassed true false
+ 
+@@ -21,3 +21,3 @@
+   unknown : Option Turn
+-  unknown = cond (cond it.started_since false it.awaited) (cond it.time_is_over none (some Hold)) (some Leave)
++  unknown = some (cond it.awaited (cond it.time_is_over Leave Hold) Leave)
+ 
+--- a/job_retry/src/awaited.rt
++++ b/job_retry/src/awaited.rt
+@@ -40,3 +40,3 @@
+     }
+-    if it.has_ended { Place::Apart } else { Place::MayStandIn }
++    if it.has_ended { Place::Apart } else { Place::Apart }
+ }
+--- a/job_retry/src/earlier.rt
++++ b/job_retry/src/earlier.rt
+@@ -46,3 +46,3 @@
+     }
+-    let ends_it = it.too_old || it.too_many || it.never_tells;
++    let ends_it = it.too_old || it.too_many || !it.has_told;
+     if ends_it { Taken::Everything } else { Taken::Before }
+@@ -72,3 +72,3 @@
+ {
+-    if it.has_line && it.many_since { Duty::Yields } else { Duty::Works }
++    if it.many_since { Duty::Yields } else { Duty::Works }
+ }
+@@ -105,3 +105,3 @@
+     }
+-    if !it.was_dealt_with && it.ended_since { Look::Now } else { Look::Never }
++    if it.ended_since { Look::Now } else { Look::Never }
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -215,5 +215,2 @@
+@@ -233,5 +233,2 @@
  {
 -    if it.ended_cancelled && it.some_halted {
 -        return Cause::NoCause;
 -    }
      if it.some_queued {
-@@ -224,3 +221,3 @@
+@@ -242,6 +239,6 @@
      }
--    if it.of_main && it.some_unanswered { Cause::Silence } else { Cause::NoCause }
-+    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
+-    if it.of_main && it.some_unanswered {
++    if it.some_unanswered {
+         return Cause::Silence;
+     }
+-    if it.some_unpassed && !it.some_unsettled { Cause::NoCause } else { Cause::Unlisted }
++    Cause::NoCause
  }
+@@ -271,3 +268,3 @@
+     }
+-    Some(if it.too_old { Turn::Person } else { Turn::Hold })
++    Some(Turn::Hold)
+ }
+@@ -296,3 +293,3 @@
+ {
+-    let unsaid = !it.passed && (it.without_original || it.was_queued && it.without_word);
++    let unsaid = !it.passed && !it.was_queued && it.without_word;
+     if it.of_another || it.without_end || unsaid { Some(Kind::Unsettled) } else { None }
+@@ -321,9 +318,9 @@
+ {
+-    if it.some_unpassed && !it.some_unsettled {
++    if it.some_unpassed {
+         return None;
+     }
+-    if it.started_since || !it.awaited {
++    if !it.awaited {
+         return Some(Turn::Leave);
+     }
+-    if it.time_is_over { None } else { Some(Turn::Hold) }
++    Some(if it.time_is_over { Turn::Leave } else { Turn::Hold })
+ }
+--- a/job_retry/src/refused.rt
++++ b/job_retry/src/refused.rt
+@@ -26,5 +26,2 @@
+ {
+-    if it.too_long {
+-        return Deal::GiveUp;
+-    }
+     if it.was_refused { Deal::Again } else { Deal::Fail }
 --- a/language_server/specs/Lib.antt
 +++ b/language_server/specs/Lib.antt
 @@ -19,4 +19,3 @@ end it =
@@ -364,35 +503,52 @@ Refused: verify_verdict/proofs/Properties.antt
 -  tested = cond it.keeps_judges judged (cond it.updates_alone judged OfTheOwner)
 +  tested = cond it.keeps_judges judged (cond it.updates_alone judged Pass)
  
+@@ -48,5 +48,5 @@ abbrev pub last_look : Look → Comes
+ last_look it =
+-    cond it.read_twice (cond it.same_main (cond it.same_pull Merge again) again) again where
++    cond it.read_twice (cond it.same_pull Merge again) again where
+   again : Comes
+-  again = cond it.one_more JudgeAgain Stop
++  again = cond it.one_more JudgeAgain JudgeAgain
+ 
 --- a/merge_gate/src/main.rt
 +++ b/merge_gate/src/main.rt
-@@ -77,3 +77,3 @@ pub fn readiness(it: Readiness) -> Step
+@@ -89,3 +89,3 @@ pub fn readiness(it: Readiness) -> Step
      }
 -    if it.label_holds { Step::LabelHolds } else { Step::Pass }
 +    if it.label_holds { Step::Pass } else { Step::Pass }
  }
-@@ -109,3 +109,3 @@ pub fn thread(it: Thread) -> Weight
+@@ -121,3 +121,3 @@ pub fn thread(it: Thread) -> Weight
  {
 -    if !it.resolved && (it.by_owner || it.by_member || it.by_collaborator) {
 +    if !it.resolved && (it.by_owner || it.by_member) {
          Weight::Counts
-@@ -168,3 +168,3 @@ pub fn together(it: Together) -> Step
+@@ -180,3 +180,3 @@ pub fn together(it: Together) -> Step
      if !it.of_main {
 -        return Step::OtherBase;
 +        return Step::Pass;
      }
-@@ -172,3 +172,3 @@ pub fn together(it: Together) -> Step
+@@ -184,3 +184,3 @@ pub fn together(it: Together) -> Step
      if !it.keeps_judges && !it.updates_alone {
 -        return Step::OfTheOwner;
 +        return Step::Pass;
      }
-@@ -176,5 +176,5 @@ pub fn together(it: Together) -> Step
+@@ -188,5 +188,5 @@ pub fn together(it: Together) -> Step
      if !it.by_mains_judges && !it.by_updated_judges {
 -        return Step::OtherJudges;
 +        return Step::Pass;
      }
 -    if it.is_mains || it.is_judged { Step::Pass } else { Step::Stale }
 +    if it.is_mains || it.is_judged { Step::Pass } else { Step::Pass }
+ }
+@@ -212,6 +212,6 @@ pub fn last_look(it: Look) -> Comes
+ {
+-    if it.read_twice && it.same_main && it.same_pull {
++    if it.read_twice && it.same_pull {
+         return Comes::Merge;
+     }
+-    if it.one_more { Comes::JudgeAgain } else { Comes::Stop }
++    if it.one_more { Comes::JudgeAgain } else { Comes::JudgeAgain }
  }
 --- a/new_cycle/specs/Lib.antt
 +++ b/new_cycle/specs/Lib.antt
@@ -418,6 +574,20 @@ Refused: verify_verdict/proofs/Properties.antt
 -        && it.has_edge_out && it.same_component_out && it.nearer_out
 +        && it.has_edge_out && it.same_component_out
      {
+--- a/no_answer/specs/Lib.antt
++++ b/no_answer/specs/Lib.antt
+@@ -12,3 +12,3 @@
+ abbrev pub of_a_limit : Reply → Bool
+-of_a_limit it = cond it.for_now true (cond it.forbids (cond it.gives_a_time true it.spent) false)
++of_a_limit it = cond it.for_now true (cond it.gives_a_time true it.spent)
+ 
+--- a/no_answer/src/main.rt
++++ b/no_answer/src/main.rt
+@@ -52,3 +52,3 @@
+     }
+-    let of_a_limit = it.for_now || it.forbids && (it.gives_a_time || it.spent);
++    let of_a_limit = it.for_now || it.gives_a_time || it.spent;
+     if it.blames_request && !it.asks_later && !(it.known && of_a_limit) {
 --- a/paging/specs/Lib.antt
 +++ b/paging/specs/Lib.antt
 @@ -18,3 +18,3 @@ entry it = cond it.is_first Placed (cond it.fits Placed Later)
@@ -479,7 +649,7 @@ Refused: verify_verdict/proofs/Properties.antt
          Receipt::Kept
 --- a/pull_review/specs/Lib.antt
 +++ b/pull_review/specs/Lib.antt
-@@ -56,3 +56,3 @@ verdict it =
+@@ -57,3 +57,3 @@ verdict it =
        (cond it.results_known
 -        (cond it.all_answered (cond it.all_approve (cond it.blocker_open Block Approve) Block) Silent)
 +        (cond it.all_answered (cond it.all_approve Approve Block) Silent)
@@ -491,6 +661,89 @@ Refused: verify_verdict/proofs/Properties.antt
 -    if it.all_approve && !it.blocker_open { Verdict::Approve } else { Verdict::Block }
 +    if it.all_approve { Verdict::Approve } else { Verdict::Block }
  }
+--- a/registry_version/specs/Lib.antt
++++ b/registry_version/specs/Lib.antt
+@@ -34,3 +34,3 @@
+           (cond it.same_text Pass
+-            (cond it.comparable (cond it.newer Newer (cond it.older Behind SameRank)) NotComparable))
++            (cond it.comparable (cond it.newer Behind (cond it.older Behind SameRank)) NotComparable))
+           Behind)
+@@ -41,3 +41,3 @@
+ release it =
+-    cond it.answered (cond it.understood (cond it.tagged AskAgain NotTagged) TagUnread) TagUnanswered
++    cond it.answered (cond it.understood (cond it.tagged AskAgain NotTagged) TagUnread) NotTagged
+ 
+@@ -94,3 +94,3 @@
+     Pass ↦ Silent
+-  | Unanswered ↦ Unheard
++  | Unanswered ↦ Notice
+   | NotUnderstood ↦ Failure
+@@ -110,3 +110,3 @@
+     Current ↦ Silent
+-  | ReleasesUnanswered ↦ Unheard
++  | ReleasesUnanswered ↦ Notice
+   | ReleasesUnread ↦ Failure
+--- a/registry_version/specs/Names.antt
++++ b/registry_version/specs/Names.antt
+@@ -13,3 +13,3 @@
+ abbrev pub entry : Entry → Target
+-entry it = cond it.has_commit ThisCommit (cond it.has_version (cond it.has_ref ThisRef VersionAlone) Unpinned)
++entry it = cond it.has_version (cond it.has_ref ThisRef (cond it.has_commit ThisCommit VersionAlone)) Unpinned
+ 
+@@ -21,3 +21,3 @@
+           (cond it.there
+-            (cond it.same NameFits (cond it.moves (cond it.holds NameFits Elsewhere) Elsewhere))
++            (cond it.same NameFits (cond it.holds NameFits Elsewhere))
+             NameAbsent)
+--- a/registry_version/specs/Pins.antt
++++ b/registry_version/specs/Pins.antt
+@@ -32,3 +32,3 @@
+         CommitUnread)
+-      CommitUnanswered
++      Reachable
+ 
+--- a/registry_version/src/main.rt
++++ b/registry_version/src/main.rt
+@@ -116,3 +116,3 @@
+     if it.newer {
+-        return Served::Newer;
++        return Served::Behind;
+     }
+@@ -136,3 +136,3 @@
+     if !it.answered {
+-        return Release::TagUnanswered;
++        return Release::NotTagged;
+     }
+--- a/registry_version/src/names.rt
++++ b/registry_version/src/names.rt
+@@ -31,9 +31,9 @@
+ {
+-    if it.has_commit {
+-        return Target::ThisCommit;
+-    }
+     if !it.has_version {
+         return Target::Unpinned;
+     }
+-    if it.has_ref { Target::ThisRef } else { Target::VersionAlone }
++    if it.has_ref {
++        return Target::ThisRef;
++    }
++    if it.has_commit { Target::ThisCommit } else { Target::VersionAlone }
+ }
+@@ -94,6 +94,3 @@
+     }
+-    if !it.moves {
+-        return Name::Elsewhere;
+-    }
+     if it.holds { Name::NameFits } else { Name::Elsewhere }
+ }
+--- a/registry_version/src/pins.rt
++++ b/registry_version/src/pins.rt
+@@ -98,3 +98,3 @@
+     if !it.answered {
+-        return Commit::CommitUnanswered;
++        return Commit::Reachable;
+     }
 --- a/review_hold/specs/Lib.antt
 +++ b/review_hold/specs/Lib.antt
 @@ -19,3 +19,3 @@ abbrev pub review_hold : Reviews → Hold
@@ -568,39 +821,55 @@ Refused: verify_verdict/proofs/Properties.antt
 -        (cond it.of_pipeline (cond it.outside_main Pass OtherBranch) OtherWorkflow)
 +        (cond it.of_pipeline (cond it.outside_main Pass Pass) OtherWorkflow)
          OtherRepository)
-@@ -31,3 +31,3 @@
+@@ -26,3 +26,3 @@
+     cond it.of_a_pull_request
+-      (cond it.completed (cond it.succeeded Pass (cond it.names_one LastFailed Pass)) NotSuccessful)
++      (cond it.completed (cond it.succeeded Pass (cond it.names_one LastFailed LastFailed)) NotSuccessful)
+       NotSuccessful
+@@ -33,3 +33,3 @@
        (cond it.same_branch
 -        (cond it.same_head (cond it.names_one (cond it.same_number This Another) Unnamed) Another)
 +        (cond it.same_head (cond it.names_one (cond it.same_number This This) Unnamed) Another)
          Another)
-@@ -38,3 +38,3 @@
+@@ -40,4 +40,4 @@
      cond it.is_there
--      (cond it.completed (cond it.succeeded Pass LastFailed) StillRuns)
-+      (cond it.completed (cond it.succeeded Pass Pass) StillRuns)
-       (cond it.one_is_unnamed SaysNone NoPipeline)
-@@ -64,3 +64,3 @@
+-      (cond it.completed (cond it.succeeded (cond it.unnamed_goes_on UnnamedRuns Pass) LastFailed) StillRuns)
+-      (cond it.unnamed_goes_on UnnamedRuns (cond it.one_is_unnamed SaysNone NoPipeline))
++      (cond it.completed (cond it.succeeded (cond it.unnamed_goes_on Pass Pass) Pass) StillRuns)
++      (cond it.unnamed_goes_on SaysNone (cond it.one_is_unnamed SaysNone NoPipeline))
+ 
+@@ -66,3 +66,3 @@
      cond it.some_job_not_green NotGreen
 -      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass OtherCommit) NothingProved)
 +      (cond it.names_tested (cond it.names_proved (cond it.same_commit Pass Pass) NothingProved)
          NothingTested)
 --- a/tested_run/src/main.rt
 +++ b/tested_run/src/main.rt
-@@ -86,3 +86,3 @@
+@@ -90,3 +90,3 @@
      }
 -    if it.outside_main { Step::Pass } else { Step::OtherBranch }
 +    if it.outside_main { Step::Pass } else { Step::Pass }
  }
-@@ -144,3 +144,3 @@
+@@ -114,3 +114,3 @@
+     }
+-    if it.names_one && !it.succeeded { Step::LastFailed } else { Step::Pass }
++    if !it.succeeded { Step::LastFailed } else { Step::Pass }
+ }
+@@ -154,3 +154,3 @@
      }
 -    if it.same_number { Whose::This } else { Whose::Another }
 +    if it.same_number { Whose::This } else { Whose::This }
  }
-@@ -172,3 +172,3 @@
+@@ -184,6 +184,6 @@
+     if it.is_there && !it.succeeded {
+-        return Step::LastFailed;
++        return Step::Pass;
      }
--    if it.succeeded { Step::Pass } else { Step::LastFailed }
-+    if it.succeeded { Step::Pass } else { Step::Pass }
- }
-@@ -292,3 +292,3 @@
+     if it.unnamed_goes_on {
+-        return Step::UnnamedRuns;
++        return if it.is_there { Step::Pass } else { Step::SaysNone };
+     }
+@@ -312,3 +312,3 @@
      }
 -    if it.same_commit { Step::Pass } else { Step::OtherCommit }
 +    if it.same_commit { Step::Pass } else { Step::Pass }

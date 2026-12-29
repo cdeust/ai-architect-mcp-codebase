@@ -1,0 +1,195 @@
+//! What an entry of the marketplace pins of another plugin, and whether each name that it gives is a name of the
+//! commit that is installed. A version has a tag, and a ref is a branch or a tag. An entry could give the latest
+//! version and the commit of another one: each question of `pins.rt` passes then, for each is asked apart.
+
+use decision_table::Decision;
+
+/// What an entry pins: the most exact of what it gives, for this is what Claude Code installs.
+#[derive(Clone, Copy)]
+pub enum Target {
+    /// Neither a version nor a commit: what is installed has the version of its own manifest.
+    Unpinned,
+    /// A version, and nothing that says where it is: Claude Code installs the default branch.
+    VersionAlone,
+    /// The branch or the tag of the entry,
+    ThisRef,
+    /// or its commit, whatever its ref is.
+    ThisCommit,
+}
+
+/// What the marketplace gives of a plugin.
+#[derive(Clone, Copy)]
+pub struct Entry {
+    has_version: bool,
+    has_commit: bool,
+    has_ref: bool,
+}
+
+#[total]
+pub fn entry(it: Entry) -> Target
+    ensures { result ≡ specs.entry it }
+{
+    if it.has_commit {
+        return Target::ThisCommit;
+    }
+    if !it.has_version {
+        return Target::Unpinned;
+    }
+    if it.has_ref { Target::ThisRef } else { Target::VersionAlone }
+}
+
+/// What the check says of a name of the entry, the tag of its version or its ref, beside what is installed.
+#[derive(Clone, Copy)]
+pub enum Name {
+    /// It is a name of what is installed, and nothing is said of it.
+    NameFits,
+    /// Nobody knows one of the two, and the check of the version or of the commit has said why.
+    SaidBefore,
+    /// GitHub gave no answer,
+    NameUnanswered,
+    /// or one that this check does not read.
+    NameUnread,
+    /// The repository has no branch and no tag of this name.
+    NameAbsent,
+    /// It is a name of another commit.
+    Elsewhere,
+}
+
+/// What GitHub says of the name.
+#[derive(Clone, Copy)]
+pub struct Named {
+    /// A release has the version, and the repository has the commit.
+    known: bool,
+    /// These two are those of `Releases`.
+    answered: bool,
+    understood: bool,
+    /// The repository has a branch or a tag of this name,
+    there: bool,
+    /// on the very commit that is installed.
+    same: bool,
+    /// It is a branch beside a commit: a branch goes on after the commit that the entry gives,
+    moves: bool,
+    /// and what is installed is in its history.
+    holds: bool,
+}
+
+#[total]
+pub fn named(it: Named) -> Name
+    ensures { result ≡ specs.named it }
+{
+    if !it.known {
+        return Name::SaidBefore;
+    }
+    if !it.answered {
+        return Name::NameUnanswered;
+    }
+    if !it.understood {
+        return Name::NameUnread;
+    }
+    if !it.there {
+        return Name::NameAbsent;
+    }
+    if it.same {
+        return Name::NameFits;
+    }
+    if !it.moves {
+        return Name::Elsewhere;
+    }
+    if it.holds { Name::NameFits } else { Name::Elsewhere }
+}
+
+#[total]
+fn entry_name(it: Target) -> &'static str
+    ensures { result.now ≡ specs.entry_name it }
+{
+    match it {
+        Target::Unpinned => "nothing",
+        Target::VersionAlone => "version",
+        Target::ThisRef => "ref",
+        Target::ThisCommit => "commit",
+    }
+}
+
+#[total]
+fn name_name(it: Name) -> &'static str
+    ensures { result.now ≡ specs.name_name it }
+{
+    match it {
+        Name::NameFits => "pass",
+        Name::SaidBefore => "told",
+        Name::NameUnanswered => "unanswered_name",
+        Name::NameUnread => "fail_name_unread",
+        Name::NameAbsent => "fail_name_absent",
+        Name::Elsewhere => "fail_name_elsewhere",
+    }
+}
+
+pub struct EntryTable;
+
+impl Decision for EntryTable {
+    ghost name = { specs.entry_section.name };
+    ghost title = { specs.entry_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.entry_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "entry\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_version\thas_commit\thas_ref\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        entry_name(entry(Entry {
+            has_version: cells[0],
+            has_commit: cells[1],
+            has_ref: cells[2],
+        }))
+    }
+}
+
+pub struct NameTable;
+
+impl Decision for NameTable {
+    ghost name = { specs.name_section.name };
+    ghost title = { specs.name_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.name_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "name\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known\tanswered\tunderstood\tthere\tsame\tmoves\tholds\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        name_name(named(Named {
+            known: cells[0],
+            answered: cells[1],
+            understood: cells[2],
+            there: cells[3],
+            same: cells[4],
+            moves: cells[5],
+            holds: cells[6],
+        }))
+    }
+}

@@ -11,6 +11,9 @@ set -euo pipefail
 
 readonly OUT=target/ci-unit PLAN=target/ci-unit/plan.json
 export PATH="$PWD/target/ci-tools/bin:$PATH"
+# How a command that only asks a service for something is started: after a silence the job starts again
+# (scripts/ci_silence.py, ADR-0061). A command that builds or tests the change is not started so.
+readonly ASKS=(python3 -I scripts/ci_start.py scripts/ci_silence.py)
 # shellcheck source=scripts/lib/pinned-corpora.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/pinned-corpora.sh"
 # Neither debug information nor incremental state is read here; both are most of what a build writes.
@@ -20,9 +23,13 @@ tools() {
   # zstd-sys (tantivy) and lbug both carry a zstd, and rust-lld refused the duplicate symbols (run 26411205432), so
   # zstd-sys links the system's. Every Linux build uses this variable and this list of packages.
   export ZSTD_SYS_USE_PKG_CONFIG=1
-  sudo apt-get update -qq
-  sudo apt-get install -y --no-install-recommends libzstd-dev pkg-config
-  cargo install cargo-llvm-cov --locked --version '^0.8' --root target/ci-tools
+  # One command: `update` ends well when no server answered it, and then `install` fails for want of its lists.
+  # source: https://github.com/Debian/apt, doc/apt-get.8.xml, `--error-on`: "even a transient one"
+  "${ASKS[@]}" sudo sh -c \
+    'apt-get update -qq && apt-get install -y --no-install-recommends libzstd-dev pkg-config'
+  "${ASKS[@]}" cargo install cargo-llvm-cov --locked --version '^0.8' --root target/ci-tools
+  # What the build would download, apart from it: a build that fails is the failure of the change.
+  "${ASKS[@]}" cargo fetch --locked
 }
 
 # Coverage writes one profile for each process, next to the programs. $1 is what writes them, and a profile's name
@@ -31,7 +38,7 @@ tools() {
 # target/ (cargo-llvm-cov 0.8.7, src/main.rs `LLVM_PROFILE_FILE_NAME`, src/report.rs `merge_profraw`).
 coverage() {
   export LLVM_PROFILE_FILE_NAME="$1-%p-%m.profraw"
-  rustup component add llvm-tools-preview
+  "${ASKS[@]}" rustup component add llvm-tools-preview
   local variables
   variables="$(cargo llvm-cov show-env --sh)"
   eval "$variables"

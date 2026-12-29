@@ -94,7 +94,7 @@ pub(super) fn iac_references_stale(
 
 /// Draws the whole IaC layer again: deletes every IacResource, IacModule and
 /// IacImage node with its edges, then runs the IaC pass over `all_files`, as a
-/// full index does (`indexer::record_iac_gaps`). Call it last in
+/// full index does (`indexer::pass_coverage::record_iac_gaps`). Call it last in
 /// `apply_changes`, after the inbound edges are re-linked, so no restored edge
 /// survives into an IaC node the redraw replaces.
 ///

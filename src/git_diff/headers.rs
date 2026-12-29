@@ -33,7 +33,7 @@ fn range(text: &str) -> Option<(u64, u64)> {
 
 /// The new-file start of a hunk header, or `None` when it is malformed.
 #[cfg(test)]
-pub(super) fn parse_hunk_header(line: &str) -> Option<u64> {
+fn parse_hunk_header(line: &str) -> Option<u64> {
     HunkHeader::parse(line).map(|h| h.new_start)
 }
 
@@ -70,4 +70,16 @@ pub(super) fn git_header_path(line: &str) -> Option<String> {
     }
     let (_, new) = rest.rsplit_once(" b/")?;
     Some(new.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_hunk_header() {
+        assert_eq!(parse_hunk_header("@@ -10,5 +20,7 @@ fn foo"), Some(20));
+        assert_eq!(parse_hunk_header("@@ -1 +1,3 @@"), Some(1));
+        assert_eq!(parse_hunk_header("@@ -0,0 +1 @@"), Some(1));
+    }
 }

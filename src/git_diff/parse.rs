@@ -486,3 +486,7 @@ pub(crate) fn parse_unified_diff(diff_text: &str) -> Result<Vec<FileHunk>, Strin
     hunks.extend(section.into_hunk());
     Ok(hunks)
 }
+
+#[cfg(test)]
+#[path = "parse_tests.rs"]
+mod tests;

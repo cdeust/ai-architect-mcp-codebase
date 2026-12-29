@@ -16,6 +16,7 @@ https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -36,9 +37,9 @@ from ci_earlier_attempts import (
 )
 from ci_git import Git
 from ci_github import BLAMES, SILENCE, AfterItsEnd, GitHub, PostMergeError, Unanswered, full_sha, require, runs_of
-from ci_merge_policy import COUNTS, _documentation_only, _is_low_risk, _no_open_thread
+from ci_merge_policy import _documentation_only, _identity, _is_low_risk, _no_open_thread, _open_for_merge
 from ci_merge_result import MergeResult, is_proved, ran_on
-from ci_pipeline_run import PIPELINE, pipeline_of
+from ci_pipeline_run import PIPELINE, _has_push_pipeline, pipeline_of
 from ci_review_gate import head_now, review_approves, reviewed
 from ci_steps import PASS, Held, step
 
@@ -49,6 +50,9 @@ from ci_steps import PASS, Held, step
 NOT_AS_IT_IS = (405, 409)
 # What ends the judgement of a pull request without an answer of the tables.
 FAILURES = (PostMergeError, OSError, ValueError, LookupError, TypeError, AttributeError)
+# How often a run judges a pull request: twice, and once more for each of three moves of main. The job has ten minutes.
+# source: the last 300 commits of main on 25 December 2026, of which at most three came within ten minutes.
+JUDGEMENTS = 5
 
 
 class Woken(NamedTuple):
@@ -62,17 +66,6 @@ class Woken(NamedTuple):
     api: AfterItsEnd
 
 
-def _identity(pr, repository, head):
-    """The facts of the pull request that a tested commit is to be the head of."""
-    base = pr.get("base", {})
-    return {
-        "from_here": pr.get("head", {}).get("repo", {}).get("full_name") == repository,
-        "to_here": base.get("repo", {}).get("full_name") == repository,
-        "to_main": base.get("ref") == "main",
-        "same_head": pr.get("head", {}).get("sha") == head,
-    }
-
-
 def _pr_identity(pr, repository, head):
     step("tested_run", "identity", **_identity(pr, repository, head))
 
@@ -81,13 +74,21 @@ def _woken_by(event, repository, api):
     """What the run that woke the resolver asks for. It judges nothing.
 
     The review and the Pipeline of a head finish in either order, so each wakes the resolver (ADR-1127). A review names
-    its branch and its commit, and a Pipeline has the number of its pull request, by what GitHub says of it."""
+    its branch and its commit, and a Pipeline has the number of its pull request, by what GitHub says of it. One that
+    failed lets nothing in, but for a Pipeline without that number: a merge can wait for its end (pipeline_of)."""
     require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository), "invalid repository")
     require(event.get("repository", {}).get("full_name") == repository, "event repository differs")
     source = event.get("workflow_run")
     require(isinstance(source, dict), "missing workflow_run")
+    run, attempt, head = source.get("id"), source.get("run_attempt"), full_sha(source.get("head_sha"))
+    require(type(run) is int and run > 0, "invalid source run ID")
+    require(type(attempt) is int and attempt > 0, "invalid source run attempt")
+    path = f"/repos/{repository}/actions/runs/{run}"
     # A run with a title has it as its name too, so the review is not known by the name of its workflow.
     bound = reviewed(source)
+    api = AfterItsEnd(api, path, attempt, "" if bound else runs_of(repository, "pipeline.yml", head))
+    # Nothing says that an event holds the workflows that its run called.
+    told = cache(lambda: ran_on(api.request("GET", path), repository))
     step(
         "tested_run",
         "wake",
@@ -95,20 +96,13 @@ def _woken_by(event, repository, api):
         or (source.get("event") == "pull_request" and source.get("path") == PIPELINE),
         completed=source.get("status") == "completed",
         succeeded=source.get("conclusion") == "success",
+        names_one=lambda: bound is not None or told() is not None,
     )
-    run, attempt = source.get("id"), source.get("run_attempt")
-    require(type(run) is int and run > 0, "invalid source run ID")
-    require(type(attempt) is int and attempt > 0, "invalid source run attempt")
-    path = f"/repos/{repository}/actions/runs/{run}"
     if bound is not None:
-        api = AfterItsEnd(api, path, attempt)
         heads = tuple(dict.fromkeys(map(full_sha, (head_now(bound, repository, api), bound[1]))))
         return Woken(heads, lambda pr: pr["head"]["ref"] == bound[0], by_review=True, api=api)
-    head = full_sha(source.get("head_sha"))
-    api = AfterItsEnd(api, path, attempt, runs_of(repository, "pipeline.yml", head))
-    # Nothing says that an event holds the workflows that its run called.
-    told = ran_on(api.request("GET", path), repository)
-    return Woken((head,), lambda pr: told is not None and pr["number"] == told[0], by_review=False, api=api)
+    own = told()
+    return Woken((head,), lambda pr: own is not None and pr["number"] == own[0], by_review=False, api=api)
 
 
 def _pull_requests(woken, attempt, repository):
@@ -183,50 +177,6 @@ def _which_one(merged, still_open):
     )
 
 
-# source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow, `status`
-TO_COME = ("queued", "in_progress", "waiting", "pending", "requested")
-
-
-def _push_covers_commit(push, sha):
-    weight = decide(
-        "after_merge",
-        "push",
-        by_push=push.get("event") == "push",
-        this_commit=push.get("head_sha") == sha,
-        of_pipeline=push.get("path") == ".github/workflows/pipeline.yml",
-        on_main=push.get("head_branch") == "main",
-        to_come=push.get("status") in TO_COME,
-        completed=push.get("status") == "completed",
-        said=push.get("conclusion") in ("success", "failure"),
-    )
-    return weight == COUNTS
-
-
-def _has_push_pipeline(repository, sha, api):
-    # Human merges normally have a push run already. Observe once; a
-    # not-yet-visible push can cause duplicate tests, never skipped tests.
-    pushes = api.records(
-        f"/repos/{repository}/actions/workflows/pipeline.yml/runs?event=push&head_sha={sha}",
-        "workflow_runs",
-    )
-    return any(_push_covers_commit(push, sha) for push in pushes)
-
-
-def _readiness(pr):
-    """Whether the state of the pull request, or a person's word on it, holds the merge."""
-    labels = {label.get("name", "").lower() for label in pr.get("labels", [])}
-    return {
-        "is_open": pr.get("state") == "open",
-        "ready": pr.get("draft") is False,
-        "title_holds": "do not merge" in pr.get("title", "").lower(),
-        "label_holds": not labels.isdisjoint(("hold", "do-not-merge")),
-    }
-
-
-def _open_for_merge(pr):
-    step("merge_gate", "readiness", **_readiness(pr))
-
-
 def _needs_no_review(pr, merge, api, repository):
     """Whether the files that the merge made last gives main are those of a low-risk update."""
     needs = decide("merge_gate", "needs", low_risk=lambda: _is_low_risk(pr, repository, api, merge.gives_main))
@@ -234,29 +184,15 @@ def _needs_no_review(pr, merge, api, repository):
 
 
 def _let_in(pr, merge, api, repository):
-    """Refuses the merge that something holds, and says what. The pull request as it was read last: one that someone
-    merged meanwhile has nothing left to be asked, and its commit is there to be tested."""
-    head = merge.run["head_sha"]
+    """Refuses the merge that something holds, and says what."""
     _open_for_merge(pr)
-    is_proved(merge, api)
-    without_review = _needs_no_review(pr, merge, api, repository)
-    if without_review:
-        print("post-merge: low-risk dependency update, no review required")
-    else:
-        review_approves(pr, head, api, merge.git())
-    _no_open_thread(pr["number"], repository, api)
-    # GitHub binds a merge to the head alone. The base, the title and the labels are read again after these.
-    pr = api.request("GET", f"/repos/{repository}/pulls/{pr['number']}")
-    _pr_identity(pr, repository, head)
-    if pr.get("merged") is True:
-        return pr
-    _open_for_merge(pr)
-    # Main can have moved meanwhile, and the merge does not pin it either.
     is_proved(merge, api)
     # What a review read is a change of the head. What needs none is what this merge gives main.
-    if without_review and not _needs_no_review(pr, merge, api, repository):
-        review_approves(pr, head, api, merge.git())
-    return pr
+    if _needs_no_review(pr, merge, api, repository):
+        print("post-merge: low-risk dependency update, no review required")
+    else:
+        review_approves(pr, merge.run["head_sha"], api, merge.git())
+    _no_open_thread(pr["number"], repository, api)
 
 
 def _merge(pr, api, repository):
@@ -406,23 +342,89 @@ def _together(refused):
     return kind("; ".join(f"#{number}: {exc}" for number, exc in refused))
 
 
-def _judge(number, head, repository, api):
-    """The pull request as it was read last, once everything lets it in. One that is merged already is asked nothing: a
-    Pipeline that runs again would leave the commit of its merge without a test."""
+def _as_it_is(number, head, repository, api):
+    """The pull request as GitHub has it now, with the head that was tested."""
     pr = api.request("GET", f"/repos/{repository}/pulls/{number}")
     _pr_identity(pr, repository, head)
-    if pr.get("merged") is True:
-        return pr
+    return pr
+
+
+class Judgement(NamedTuple):
+    """What a judgement was made with, and GitHub holds no merge to: the last Pipeline, by its run and its attempt, the
+    commit of main, and the pull request as it was then."""
+
+    pipeline: tuple[int, int]
+    main: str
+    pr: dict
+
+
+def _its_own(pr):
+    """What a judgement takes from the pull request, can change, and no table asks of its last answer: its branch, by
+    which its runs are found, and the commit of main that GitHub gives it for its base. That one is main as it was when
+    the branch was pushed last: it does not say where main is. Who opened it stays the same."""
+    return pr["head"]["ref"], pr["base"].get("sha")
+
+
+def _judgement(pr, clone, repository, api):
+    """Each fact is asked for anew, main too: git brings it for the merge of this judgement."""
     run, all_systems = pipeline_of(pr, repository, api)
+    merge = MergeResult(run, repository, clone)
+    step(
+        "tested_run",
+        "coverage",
+        all_systems=all_systems,
+        documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
+    )
+    _let_in(pr, merge, api, repository)
+    return Judgement((run["id"], run["run_attempt"]), merge.main, pr)
+
+
+def _last_look(made, clone, repository, api):
+    """The pull request, read last of all, if the last judgement still holds, and None if another one has to be made."""
+    _, main, pr = made[-1]
+
+    def pipeline():
+        run, _ = pipeline_of(pr, repository, api)
+        return run["id"], run["run_attempt"]
+
+    @cache
+    def last():
+        _no_open_thread(pr["number"], repository, api)
+        return clone().fetch(pr["head"]["sha"]), _as_it_is(pr["number"], pr["head"]["sha"], repository, api)
+
+    comes = decide(
+        "merge_gate",
+        "last_look",
+        one_more=len(made) < JUDGEMENTS,
+        read_twice=lambda: len(made) > 1 and made[-2].pipeline == made[-1].pipeline == pipeline(),
+        same_main=lambda: last()[0] == main,
+        same_pull=lambda: _its_own(last()[1]) == _its_own(pr),
+    )
+    if comes == "stop":
+        raise Unanswered(f"main, the Pipeline and the pull request stayed the same in none of {len(made)} judgements")
+    return last()[1] if comes == "merge" else None
+
+
+def _judge(number, head, repository, api):
+    """The pull request as it was read last, once everything lets it in. One that is merged already is asked nothing: a
+    Pipeline that runs again would leave the commit of its merge without a test.
+
+    GitHub binds a merge to the head alone, and the rest can change while it is read. So all of it is read a second
+    time, by requests of its own, and no model is asked for more. What was judged with another Pipeline, main or pull
+    request than the last ones is judged again, whole (rattle/merge_gate, `last_look`). A run that never finds them as
+    they were ends without an answer, and is started again later."""
+    made, last = [], None
     with tempfile.TemporaryDirectory() as folder:
-        merge = MergeResult(run, repository, lambda: Git(folder, repository, api.token))
-        step(
-            "tested_run",
-            "coverage",
-            all_systems=all_systems,
-            documentation_only=lambda: _documentation_only(merge.was_tested(), repository, api),
-        )
-        return _let_in(pr, merge, api, repository)
+        clone = cache(lambda: Git(folder, repository, api.token))
+        while last is None:
+            pr = _as_it_is(number, head, repository, api)
+            if pr.get("merged") is True:
+                return pr
+            made.append(_judgement(pr, clone, repository, api))
+            last = _last_look(made, clone, repository, api)
+    if last.get("merged") is not True:
+        _open_for_merge(last)
+    return last
 
 
 class Wake(NamedTuple):

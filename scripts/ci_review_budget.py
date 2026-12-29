@@ -100,15 +100,16 @@ def gives_main(repo: str, head: str) -> list[str]:
     when the two conflict: nothing merges that."""
     with tempfile.TemporaryDirectory() as folder:
         git = Git(folder, repo, os.environ["GH_TOKEN"])
-        tree = git.merged(head)
-        return [] if tree is None else git.changed(git.TIP, tree)
+        main = git.fetch(head)
+        tree = git.merged(main, head)
+        return [] if tree is None else git.changed(main, tree)
 
 
 def merges_unread(gh: Callable[[list[str]], str], this: Asked, pull: Record) -> bool:
     """Whether the resolver merges this pull request on its tests alone, by the rule it reads itself. Nothing is asked
     of GitHub for a person's."""
     user = {"login": pull["author"], "type": pull["kind"]}
-    pr = {"number": pull["number"], "user": user}
+    pr = {"number": pull["number"], "user": user, "head": {"sha": this.head}}
     return _is_low_risk(pr, this.repo, Client(gh), lambda: gives_main(this.repo, this.head))
 
 

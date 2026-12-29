@@ -1,0 +1,67 @@
+-- What the check guarantees of a plugin that is pinned at a version, and at a commit. The build fails if an edit of
+-- `specs` breaks one. It is the rule of the registry (`Properties`): what goes by without a word was verified.
+
+from Rattle.registry_version.specs use Failure, Silent, Unheard, verdict_of_commit, verdict_of_pin
+from Rattle.registry_version.types use pins-Pinned as Pinned, pins-Releases as Releases
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- GitHub gave the releases of the repository in the form that is read.
+abbrev pub Read : Releases → Type 0
+Read it = (it.answered ≡ true) × (it.understood ≡ true) × (it.found ≡ true)
+
+-- The pin is the version of a release, and no release has a later one.
+abbrev pub Latest : Releases → Type 0
+Latest it = Read it × (it.comparable ≡ true) × (it.published ≡ true) × (it.latest ≡ true)
+
+-- GitHub gave the commit in the history of the default branch.
+abbrev pub InHistory : Pinned → Type 0
+InHistory it =
+    (it.answered ≡ true) × (it.understood ≡ true) × (it.found ≡ true) × (it.there ≡ true) × (it.reachable ≡ true)
+
+-- ---- The version
+
+-- The latest release passes,
+pub the_latest_release_passes : (it : Releases) → Latest it → verdict_of_pin it ≡ Silent
+the_latest_release_passes it ((answered, understood, found), comparable, published, latest) = grind_qf
+
+-- and nothing else does: what GitHub did not say is no reason to pass.
+pub a_pin_that_passes_was_verified : (it : Releases) → verdict_of_pin it ≡ Silent → Latest it
+a_pin_that_passes_was_verified it is = grind_qf
+
+-- There is no notice: what does not pass fails, so that somebody or something looks at it again.
+pub a_pin_passes_or_fails : (it : Releases)
+    → (verdict_of_pin it ≡ Silent) ⊎ ((verdict_of_pin it ≡ Failure) ⊎ (verdict_of_pin it ≡ Unheard))
+a_pin_passes_or_fails it = grind_qf
+
+-- The job is started again when GitHub did not answer, and for nothing else.
+pub a_silence_about_a_pin_is_asked_again : (it : Releases) → it.answered ≡ false → verdict_of_pin it ≡ Unheard
+a_silence_about_a_pin_is_asked_again it silent = grind_qf
+
+pub a_pin_that_is_asked_again_had_no_answer : (it : Releases)
+    → verdict_of_pin it ≡ Unheard
+    → it.answered ≡ false
+a_pin_that_is_asked_again_had_no_answer it is = grind_qf
+
+-- ---- The commit
+
+pub a_commit_of_the_default_branch_passes : (it : Pinned) → InHistory it → verdict_of_commit it ≡ Silent
+a_commit_of_the_default_branch_passes it (answered, understood, found, there, reachable) = grind_qf
+
+pub a_commit_that_passes_was_verified : (it : Pinned) → verdict_of_commit it ≡ Silent → InHistory it
+a_commit_that_passes_was_verified it is = grind_qf
+
+pub a_commit_passes_or_fails : (it : Pinned)
+    → (verdict_of_commit it ≡ Silent) ⊎ ((verdict_of_commit it ≡ Failure) ⊎ (verdict_of_commit it ≡ Unheard))
+a_commit_passes_or_fails it = grind_qf
+
+pub a_silence_about_a_commit_is_asked_again : (it : Pinned)
+    → it.answered ≡ false
+    → verdict_of_commit it ≡ Unheard
+a_silence_about_a_commit_is_asked_again it silent = grind_qf
+
+pub a_commit_that_is_asked_again_had_no_answer : (it : Pinned)
+    → verdict_of_commit it ≡ Unheard
+    → it.answered ≡ false
+a_commit_that_is_asked_again_had_no_answer it is = grind_qf

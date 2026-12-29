@@ -1,0 +1,229 @@
+-- What is done for a run that is read by its number, and what a sweep leaves to the next one. The build fails if an edit
+-- of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.job_retry.specs use given, look, or_turn
+from Rattle.job_retry.specs.Sweeps use
+    Attempt, Begins_in_time, Dealt_with, Deed, Does, Follows, Has_room, Names, Past, Reads, Starts, Sweep, after,
+    end_of, is_left, is_settled, left, settled, unheard, untouched
+from Rattle.job_retry.types use
+    Given, Hold, Later, Never, Now, Person, Turn, earlier-End as End, earlier-Look as Look
+from native.Bool use leb, leb-eq-true_iff
+from std.Bool use Bool, cond, false, false≢true, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What GitHub gives of a run by its number
+
+-- Only what GitHub gives as it ended, or as it is since, is looked into.
+pub what_is_looked_into_had_ended : (it : Given)
+    → given it ≡ none
+    → (it.is_gone ≡ false) × (it.before_its_end ≡ false)
+what_is_looked_into_had_ended it is = grind_qf
+
+-- An older answer is asked for again, whatever would be done for such a run,
+pub an_older_answer_is_asked_again : (it : Given) (later : Turn)
+    → it.is_gone ≡ false
+    → it.before_its_end ≡ true
+    → it.too_old ≡ false
+    → or_turn (given it) later ≡ Hold
+an_older_answer_is_asked_again it later there early young = grind_qf
+
+-- and not for ever: a person is told once GitHub runs it again no more.
+pub an_end_that_never_comes_is_told : (it : Given) (later : Turn)
+    → it.is_gone ≡ false
+    → it.before_its_end ≡ true
+    → it.too_old ≡ true
+    → or_turn (given it) later ≡ Person
+an_end_that_never_comes_is_told it later there early old = grind_qf
+
+-- ---- After any number of sweeps
+
+settled_or_left : (this : Deed) → (this ≡ untouched → ⊥) → (is_settled this ≡ true) ⊎ (is_left this ≡ true)
+settled_or_left settled _ = inl refl
+settled_or_left left _ = inr refl
+settled_or_left untouched touched = absurd (touched refl)
+
+by_look : (this : Look) (deed : Deed)
+    → (this ≡ Never → ⊥)
+    → Does this deed
+    → (is_settled deed ≡ true) ⊎ (is_left deed ≡ true)
+by_look Now deed _ does = settled_or_left deed does
+by_look Later deed _ does = inr (ap is_left does)
+by_look Never deed looked _ = absurd (looked refl)
+
+left_is_looked_at : (it : End) → it.was_left ≡ true → look it ≡ Never → ⊥
+left_is_looked_at it was is = grind_qf
+
+new_is_looked_at : (it : End) → it.was_dealt_with ≡ false → it.ended_since ≡ true → look it ≡ Never → ⊥
+new_is_looked_at it undealt since is = grind_qf
+
+-- What a sweep names as dealt with was dealt with, by it or by one before.
+named_was_dealt_with : (hour : ℕ) (next : Sweep) (already : Bool) (one : Attempt)
+    → Names hour next already one
+    → next.names one ≡ true
+    → (is_settled (next.deed one) ≡ true) ⊎ (already ≡ true)
+named_was_dealt_with hour next already one writes is =
+    by_deed (is_settled (next.deed one)) (writes.is_true is) where
+  by_deed : (done : Bool) → cond done true already ≡ true → (done ≡ true) ⊎ (already ≡ true)
+  by_deed true _ = inl refl
+  by_deed false is = inr is
+
+names_are_true : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
+    → Follows hour age next before one
+    → next.names one ≡ true
+    → Dealt_with one next before
+names_are_true hour age one next unheard starts is =
+    by_word (named_was_dealt_with hour next false one starts.writes is) where
+  by_word : (is_settled (next.deed one) ≡ true) ⊎ (false ≡ true) → is_settled (next.deed one) ≡ true
+  by_word (inl done) = done
+  by_word (inr never) = absurd (false≢true never)
+names_are_true hour age one next (after last before) (_, reads, follows) is =
+    by_word (named_was_dealt_with hour next (last.names one) one reads.writes is)
+      (names_are_true hour age one last before follows) where
+  by_word : (is_settled (next.deed one) ≡ true) ⊎ (last.names one ≡ true)
+      → (last.names one ≡ true → Dealt_with one last before)
+      → (is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before
+  by_word (inl done) _ = inl done
+  by_word (inr named) true_there = inr (true_there named)
+
+looked_at : (hour : ℕ) (next last : Sweep) (one : Attempt) (reads : Reads hour next last one)
+    → reads.hears ≡ true
+    → (look (end_of hour last reads.waits_on one) ≡ Never → ⊥)
+    → (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
+looked_at hour next last one reads heard new =
+    by_look (look (end_of hour last reads.waits_on one)) (next.deed one) new
+      (subst (λ (this : Bool). Does (cond this (look (end_of hour last reads.waits_on one)) Never) (next.deed one))
+        heard reads.asks)
+
+-- An end that waits in the line which a sweep reads is dealt with by it, or waits in its own line,
+pub what_is_left_is_dealt_with_or_left : (hour : ℕ) (next last : Sweep) (one : Attempt)
+    → Reads hour next last one
+    → is_left (last.deed one) ≡ true
+    → (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
+what_is_left_is_dealt_with_or_left hour next last one reads was =
+    looked_at hour next last one reads (reads.of_left was)
+      (left_is_looked_at (end_of hour last reads.waits_on one) was)
+
+-- and no end is lost, whichever sweep before is the one whose line is read: GitHub can have cancelled those after it,
+-- lost their machine, refused what they wrote or given it late. Once GitHub had its hour to list an end, each sweep
+-- finds it dealt with, deals with it, or leaves it to the next one, however long after the end it looks.
+pub no_end_is_lost : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
+    → Follows hour age next before one
+    → one.listed ≤ one.came + hour
+    → one.came + hour ≤ next.looked
+    → Begins_in_time age one next before
+    → Dealt_with one next before ⊎ (is_left (next.deed one) ≡ true)
+no_end_is_lost hour age one next unheard starts listed later young =
+    settled_or_left (next.deed one) (starts.looks (grind) young)
+no_end_is_lost hour age one next (after last before) (in_order, reads, follows) listed later young =
+    by_time (leb last.looked (one.came + hour)) refl
+      (no_end_is_lost hour age one last before follows listed) where
+  heard : leb last.looked (one.came + hour) ≡ true → reads.hears ≡ true
+  heard since = reads.of_lists grind grind
+  here : (is_settled (next.deed one) ≡ true) ⊎ (is_left (next.deed one) ≡ true)
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  here (inl done) = inl (inl done)
+  here (inr still) = inr still
+  by_last : Dealt_with one last before ⊎ (is_left (last.deed one) ≡ true)
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  by_last (inl done) = inl (inr done)
+  by_last (inr was) = here (what_is_left_is_dealt_with_or_left hour next last one reads was)
+  by_name : (named : Bool) → last.names one ≡ named → leb last.looked (one.came + hour) ≡ true
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  by_name true named _ = inl (inr (names_are_true hour age one last before follows named))
+  by_name false unnamed since =
+      here (looked_at hour next last one reads (heard since)
+        (new_is_looked_at (end_of hour last reads.waits_on one) unnamed since))
+  by_time : (since : Bool) → leb last.looked (one.came + hour) ≡ since
+      → (one.came + hour ≤ last.looked
+          → Begins_in_time age one last before
+          → Dealt_with one last before ⊎ (is_left (last.deed one) ≡ true))
+      → ((is_settled (next.deed one) ≡ true) ⊎ Dealt_with one last before) ⊎ (is_left (next.deed one) ≡ true)
+  by_time true since _ = by_name (last.names one) refl since
+  by_time false before_that found_there = by_last (found_there grind young)
+
+-- ---- Nothing twice
+
+-- What is known of an end that was dealt with, when the next sweep reads the line of the last one.
+abbrev Known : (hour : ℕ) → Sweep → Attempt → Type 0
+Known hour last one =
+    (is_left (last.deed one) ≡ false) × ((last.names one ≡ true) ⊎ (one.came + hour < last.looked))
+
+known_is_passed_over : (it : End)
+    → it.was_left ≡ false
+    → (it.was_dealt_with ≡ true) ⊎ (it.ended_since ≡ false)
+    → look it ≡ Never
+known_is_passed_over it unleft (inl dealt) = grind_qf
+known_is_passed_over it unleft (inr old) = grind_qf
+
+never_heard : (heard : Bool) → cond heard Never Never ≡ Never
+never_heard true = refl
+never_heard false = refl
+
+known_is_untouched : (hour : ℕ) (next last : Sweep) (one : Attempt)
+    → Reads hour next last one
+    → Known hour last one
+    → next.deed one ≡ untouched
+known_is_untouched hour next last one reads (unleft, why) =
+    subst (λ (this : Look). Does this (next.deed one))
+      (ap (λ (this : Look). cond reads.hears this Never) (known_is_passed_over (end_of hour last reads.waits_on one) unleft (by_why why))
+        ∙ never_heard reads.hears)
+      reads.asks where
+  by_why : (last.names one ≡ true) ⊎ (one.came + hour < last.looked)
+      → (last.names one ≡ true) ⊎ (leb last.looked (one.came + hour) ≡ false)
+  by_why (inl named) = inl named
+  by_why (inr old) = inr grind_qf
+
+named_or_old : (hour : ℕ) (next : Sweep) (already : Bool) (one : Attempt)
+    → Names hour next already one
+    → next.drops one ≡ false
+    → cond (is_settled (next.deed one)) true already ≡ true
+    → (next.names one ≡ true) ⊎ (one.came + hour < next.looked)
+named_or_old hour next already one writes room done = by_time (leb next.looked (one.came + hour)) refl where
+  by_time : (young : Bool) → leb next.looked (one.came + hour) ≡ young
+      → (next.names one ≡ true) ⊎ (one.came + hour < next.looked)
+  by_time true young = inl (writes.names_each young room done)
+  by_time false old = inr grind_qf
+
+settled_is_not_left : (this : Deed) → is_settled this ≡ true → is_left this ≡ false
+settled_is_not_left settled _ = refl
+settled_is_not_left left is = absurd (false≢true is)
+settled_is_not_left untouched is = absurd (false≢true is)
+
+still_known : (hour : ℕ) (next last : Sweep) (one : Attempt)
+    → last.looked ≤ next.looked
+    → Reads hour next last one
+    → next.drops one ≡ false
+    → Known hour last one
+    → Known hour next one
+still_known hour next last one in_order reads room known =
+    (ap is_left (known_is_untouched hour next last one reads known), by_last known.1) where
+  by_last : (last.names one ≡ true) ⊎ (one.came + hour < last.looked)
+      → (next.names one ≡ true) ⊎ (one.came + hour < next.looked)
+  by_last (inl named) = named_or_old hour next (last.names one) one reads.writes room grind_qf
+  by_last (inr old) = inr grind
+
+known_after : (hour age : ℕ) (one : Attempt) (next : Sweep) (before : Past)
+    → Follows hour age next before one
+    → Has_room one next before
+    → Dealt_with one next before
+    → Known hour next one
+known_after hour age one next unheard starts room done =
+    (settled_is_not_left (next.deed one) done, named_or_old hour next false one starts.writes room grind_qf)
+known_after hour age one next (after last before) (in_order, reads, follows) (room, rest) (inl done) =
+    (settled_is_not_left (next.deed one) done, named_or_old hour next (last.names one) one reads.writes room grind_qf)
+known_after hour age one next (after last before) (in_order, reads, follows) (room, rest) (inr done) =
+    still_known hour next last one in_order reads room (known_after hour age one last before follows rest done)
+
+-- An end that a sweep dealt with is not looked into by one that goes on from its line, however often the lists give it
+-- and whoever starts a sweep again: no person is told twice, and no job is asked for twice. The line has room for about
+-- a hundred ends of one hour.
+pub what_was_dealt_with_is_not_looked_into_again : (hour age : ℕ) (one : Attempt) (next last : Sweep) (before : Past)
+    → Follows hour age next (after last before) one
+    → Has_room one last before
+    → Dealt_with one last before
+    → next.deed one ≡ untouched
+what_was_dealt_with_is_not_looked_into_again hour age one next last before (_, reads, follows) room done =
+    known_is_untouched hour next last one reads (known_after hour age one last before follows room done)

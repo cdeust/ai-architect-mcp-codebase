@@ -10,8 +10,9 @@
 // incremental path but is not exercised here.
 
 use super::*;
-use crate::graph_store::cypher_str;
+use crate::graph_store::{cypher_str, GraphStore};
 use crate::test_support::TempDirExt;
+use std::path::Path;
 
 fn temp(prefix: &str) -> crate::test_support::TestTempDir {
     tempfile::Builder::new()

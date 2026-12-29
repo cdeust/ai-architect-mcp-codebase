@@ -1,0 +1,88 @@
+-- What an entry of the marketplace pins, and what the check says of each name that it gives. The table and the theorems
+-- of the program name these.
+
+from Prim.Native.Nat use ℕ
+from Rattle.decision_table.specs use Section, ascii
+from Rattle.registry_version.types use
+    Elsewhere, NameAbsent, NameFits, NameUnanswered, NameUnread, SaidBefore, ThisCommit, ThisRef, Unpinned,
+    VersionAlone, names-Entry as Entry, names-Name as Name, names-Named as Named, names-Target as Target
+from native.List use get_or
+from std.Bool use Bool, cond, false
+from std.List use List, [], ◌∷◌
+
+abbrev pub entry : Entry → Target
+entry it = cond it.has_commit ThisCommit (cond it.has_version (cond it.has_ref ThisRef VersionAlone) Unpinned)
+
+abbrev pub named : Named → Name
+named it =
+    cond it.known
+      (cond it.answered
+        (cond it.understood
+          (cond it.there
+            (cond it.same NameFits (cond it.moves (cond it.holds NameFits Elsewhere) Elsewhere))
+            NameAbsent)
+          NameUnread)
+        NameUnanswered)
+      SaidBefore
+
+-- ---- The table
+
+abbrev pub entry_name : Target → List ℕ
+entry_name Unpinned = ascii "nothing"
+entry_name VersionAlone = ascii "version"
+entry_name ThisRef = ascii "ref"
+entry_name ThisCommit = ascii "commit"
+
+abbrev pub name_name : Name → List ℕ
+name_name NameFits = ascii "pass"
+name_name SaidBefore = ascii "told"
+name_name NameUnanswered = ascii "unanswered_name"
+name_name NameUnread = ascii "fail_name_unread"
+name_name NameAbsent = ascii "fail_name_absent"
+name_name Elsewhere = ascii "fail_name_elsewhere"
+
+abbrev pub entry_cells : Entry → List Bool
+entry_cells it = [ it.has_version, it.has_commit, it.has_ref ]
+
+abbrev pub entry_of : (cells : List Bool) → Entry
+entry_of cells = record {
+  has_version = get_or cells 0 false;
+  has_commit = get_or cells 1 false;
+  has_ref = get_or cells 2 false;
+}
+
+abbrev pub entry_answer : (cells : List Bool) → List ℕ
+entry_answer cells = entry_name (entry (entry_of cells))
+
+abbrev pub entry_section : Section
+entry_section = record {
+  name = ascii "entry\t";
+  title = ascii "has_version\thas_commit\thas_ref\tanswer";
+  columns = 3;
+  answer = entry_answer;
+}
+
+abbrev pub name_cells : Named → List Bool
+name_cells it = [ it.known, it.answered, it.understood, it.there, it.same, it.moves, it.holds ]
+
+abbrev pub name_of : (cells : List Bool) → Named
+name_of cells = record {
+  known = get_or cells 0 false;
+  answered = get_or cells 1 false;
+  understood = get_or cells 2 false;
+  there = get_or cells 3 false;
+  same = get_or cells 4 false;
+  moves = get_or cells 5 false;
+  holds = get_or cells 6 false;
+}
+
+abbrev pub name_answer : (cells : List Bool) → List ℕ
+name_answer cells = name_name (named (name_of cells))
+
+abbrev pub name_section : Section
+name_section = record {
+  name = ascii "name\t";
+  title = ascii "known\tanswered\tunderstood\tthere\tsame\tmoves\tholds\tanswer";
+  columns = 7;
+  answer = name_answer;
+}

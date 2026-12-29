@@ -1,4 +1,4 @@
-"""A program that GitHub leaves without an answer says so in one fixed line (scripts/ci_github.py, ADR-0061).
+"""A program that GitHub leaves without an answer says so in one fixed line (scripts/ci_no_answer.py, ADR-0061).
 
 scripts/ci_job_retry.py reads that line and runs the job again. A refusal, which a wait does not change, says nothing.
 """
@@ -12,9 +12,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from email.message import Message
 from pathlib import Path
 from unittest import mock
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -39,6 +40,8 @@ REFUSED = (
     "HTTP 499: no name (https://api.github.com/x)",
     "GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)",
     "GraphQL: Resource not accessible by integration (addComment)",
+    # source: gh 2.89.0 in a job that gives it no token
+    "gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable. Example:\n  env:",
 )
 SILENT = (
     "gh: HTTP 502",
@@ -92,9 +95,12 @@ class WhatGhSays(unittest.TestCase):
 class WhatTheApiSays(unittest.TestCase):
     """The same, for the programs that ask it without `gh`."""
 
-    def asked(self, status, body):
-        """What a request raises that is answered so."""
-        answer = HTTPError("https://api.github.com/x", status, "x", None, io.BytesIO(body))
+    def asked(self, status, body, **headers):
+        """What a request raises that is answered so. In the name of a header, `_` stands for `-`."""
+        given = Message()
+        for name, value in headers.items():
+            given[name.replace("_", "-")] = value
+        answer = HTTPError("https://api.github.com/x", status, "x", given, io.BytesIO(body))
         with mock.patch.object(github, "urlopen", side_effect=answer), self.assertRaises(github.PostMergeError) as it:
             github.GitHub("t").request("GET", "/x")
         self.assertEqual(str(it.exception), f"GitHub GET /x: HTTP {status}")
@@ -118,9 +124,36 @@ class WhatTheApiSays(unittest.TestCase):
             (403, b"was submitted too quickly", github.Unanswered),
             (429, b"", github.Unanswered),
             (502, b"Server Error", github.Unanswered),
+            # Of the 500s, these two refuse the method and the version of the request.
+            (501, b"", github.Refused),
+            (505, b"", github.Refused),
         ):
             with self.subTest(status, message=message):
                 self.assertIs(self.asked(status, b'{"message": "%s"}' % message), raised)
+
+    def test_the_headers_of_a_limit_say_it_too(self):
+        """GitHub gives no words with some, and a proxy can take them. A 404 whose question was the last of the quota
+        is an answer, and so is a permission that is missing while some is left."""
+        # source: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+        left, spent = {"x_ratelimit_remaining": "1"}, {"x_ratelimit_remaining": "0", "x_ratelimit_reset": "1798207200"}
+        for status, headers, raised in (
+            (403, spent, github.Unanswered),
+            (403, {"Retry_After": "60"}, github.Unanswered),
+            (403, left, github.Refused),
+            (404, spent, github.Refused),
+            (404, {"Retry_After": "60"}, github.Refused),
+        ):
+            with self.subTest(status, headers=headers):
+                self.assertIs(self.asked(status, b"", **headers), raised)
+
+    def test_a_server_that_is_not_github_is_no_silence(self):
+        certificate = "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate"
+        nobody = "[Errno 111] Connection refused"
+        for why, raised in ((certificate, github.PostMergeError), (nobody, github.Unanswered)):
+            failed = mock.patch.object(github, "urlopen", side_effect=URLError(why))
+            with self.subTest(why), failed, self.assertRaises(github.PostMergeError) as caught:
+                github.GitHub("t").request("GET", "/x")
+            self.assertIs(type(caught.exception), raised)
 
     def test_a_body_that_is_not_read_says_nothing(self):
         for body in (b"", b"<html>rate limit</html>", b'["rate limit"]', b"{}", b'"rate limit"', b"\xff"):

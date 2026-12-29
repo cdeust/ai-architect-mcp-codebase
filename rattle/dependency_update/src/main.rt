@@ -94,6 +94,7 @@ pub fn file(it: File) -> Risk
 pub struct Change {
     /// Its account is that of Dependabot.
     by_dependabot: bool,
+    /// It has one commit, and that is the head that is judged.
     one_commit: bool,
     commit_counts: bool,
     some_update_not_low: bool,

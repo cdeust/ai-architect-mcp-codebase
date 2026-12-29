@@ -384,7 +384,7 @@ impl CoverageCollector {
     /// and a file that is ALSO parse-incomplete/skipped/quarantined already
     /// carries the stronger signal (its declarations may be missing outright,
     /// which subsumes "declarations present but unresolved calls"). Called
-    /// after the main walk (`mod.rs`'s `record_cargo_attributions`) and
+    /// after the main walk (`pass_coverage.rs`'s `record_cargo_attributions`) and
     /// after `record_iac_gaps`, so any prior record for the same file wins.
     pub fn record_outside_targets(&mut self, rel: &str, detail: &str) {
         self.files.entry(rel.to_string()).or_insert(FileCoverage {

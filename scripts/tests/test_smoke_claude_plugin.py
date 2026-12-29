@@ -16,9 +16,8 @@ SPEC = importlib.util.spec_from_file_location(
     "smoke", Path(__file__).resolve().parents[1] / "smoke_claude_plugin.py"
 )
 smoke = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(smoke)
-
-with patch.object(sys, "path", [str(smoke.ROOT / "scripts"), *sys.path]):
+with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]):
+    SPEC.loader.exec_module(smoke)
     import check_distribution_identity as identity
 
 

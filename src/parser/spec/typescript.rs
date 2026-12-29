@@ -125,7 +125,7 @@ impl LanguageConventions for TsConventions {
         let cs_id = format!("{caller_qn}::call@{line}:{col}#{start_byte}-{end_byte}");
         let callee_tail = callee.rsplit('.').next().unwrap_or(callee).to_string();
         // The constructed-receiver hint (issue #444) is appended by
-        // `walkers::typescript::ts_walk_calls`, which holds the per-file
+        // `walkers::typescript::calls::ts_walk_calls`, which holds the per-file
         // binding tables (`ts_receiver::ReceiverScopes`).
         let properties = vec![
             ("callee_name".to_string(), callee.to_string()),
@@ -133,7 +133,7 @@ impl LanguageConventions for TsConventions {
             // source: LSP 3.17 Base Protocol — positions are 0-based;
             // `col` above is already 0-based here, so `lsp_col` mirrors
             // it verbatim. Read by
-            // indexer::persist::nodes::append_label_properties.
+            // indexer::persist::node_columns::append_label_properties.
             ("lsp_col".to_string(), col.to_string()),
         ];
         CallEntry {

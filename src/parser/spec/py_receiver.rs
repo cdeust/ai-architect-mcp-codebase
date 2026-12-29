@@ -51,13 +51,14 @@
 //   The hint names `O`, the class whose own `m` the call reaches.
 //
 // "Not a plain read" is decided by an allowlist of read positions
-// (`is_read`): an occurrence in a position the list does not name counts as a
-// binding. A grammar construct this module has never heard of therefore
+// (`py_receiver_read.rs`): an occurrence in a position the list does not name
+// counts as a binding. A grammar construct this module has never heard of therefore
 // declines instead of being read through. Reflection (`setattr`, `globals()`,
 // `exec`) is not seen, as in `ts_receiver`.
 //
-// Cost: ONE depth-first pass over the tree, on the first query, cached in the
-// walk context; a query is hash lookups and binary searches.
+// Cost: ONE depth-first pass over the tree (`py_receiver_facts.rs`), on the
+// first query, cached in the walk context; a query is hash lookups and binary
+// searches.
 //
 // A wrong hint would bind a call to a method it does not reach (a wrong single
 // edge is worse than none), which is why every doubtful case declines.
@@ -66,7 +67,7 @@
 // `attribute.object`/`attribute`, `assignment.left`/`right`,
 // `class_definition.name`/`superclasses`, `decorated_definition.definition`,
 // `function_definition`, `lambda`, `delete_statement`, `wildcard_import`, and
-// the kinds and field names listed in `READ_FIELDS` and `READ_PARENT_KINDS`.
+// the kinds and field names listed in `py_receiver_read.rs`.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -75,17 +76,19 @@ use tree_sitter::Node;
 
 use crate::graph_store::{RECEIVER_HINT_VIA_CONSTRUCTED, RECEIVER_HINT_VIA_PY_DIRECT_IMPORT};
 
-const FUNCTION_KINDS: &[&str] = &["function_definition", "lambda"];
-
+#[path = "py_receiver_facts.rs"]
+mod facts;
 #[path = "py_receiver_field.rs"]
 mod field_chain;
-#[path = "py_receiver_owner.rs"]
-mod owner;
-use owner::ClassPosition;
-
 #[path = "py_receiver_import.rs"]
 mod imported;
-use imported::{record_direct_imports, DirectImport};
+#[path = "py_receiver_owner.rs"]
+mod owner;
+#[path = "py_receiver_read.rs"]
+mod read;
+
+use facts::build_facts;
+use imported::DirectImport;
 
 type Span = (usize, usize);
 
@@ -242,271 +245,6 @@ fn within(occurrences: &[Occurrence], (start, end): Span) -> &[Occurrence] {
     let lo = occurrences.partition_point(|o| o.start < start);
     let hi = occurrences.partition_point(|o| o.start < end);
     &occurrences[lo..hi]
-}
-
-/// One node of the pass, with what its parent says about it.
-struct Frame<'t> {
-    node: Node<'t>,
-    parent_kind: &'t str,
-    /// The field of the parent this node fills, if any.
-    field: Option<&'t str>,
-    /// The node sits under a `del` statement.
-    deleted: bool,
-    /// (innermost, outermost) function span enclosing the node.
-    scope: Option<(Span, Span)>,
-    /// Position in the namespace of a module-level class, if any.
-    class_body: Option<ClassPosition>,
-}
-
-impl Frame<'_> {
-    /// A nested def/class binds its name in the enclosing namespace, not
-    /// its parameters or locals. Defaults and bases evaluate there, too.
-    fn child_in_class(&self, field: Option<&str>) -> Option<ClassPosition> {
-        match (self.node.kind(), field) {
-            ("class_definition", Some("body")) => {
-                (self.parent_kind == "module").then_some(ClassPosition::Direct)
-            }
-            ("function_definition" | "class_definition", Some("name")) | ("block", _) => {
-                self.class_body
-            }
-            ("function_definition" | "lambda", Some("parameters"))
-            | ("function_definition", Some("return_type"))
-            | ("class_definition", Some("superclasses")) => {
-                self.class_body.map(|_| ClassPosition::Expression)
-            }
-            ("function_definition" | "class_definition" | "lambda", _) => None,
-            _ => self.class_body.map(ClassPosition::nested),
-        }
-    }
-}
-
-/// The facts of the tree under `root`, in one depth-first pass.
-fn build_facts(source: &str, root: Node) -> FileFacts {
-    let mut facts = FileFacts::default();
-    // Target identifier node id → `T`, for each statement `x = T(..)`; filled
-    // when the statement is visited, read when its target is (a child, later).
-    let mut constructed: HashMap<usize, String> = HashMap::new();
-    let mut stack = vec![Frame {
-        node: root,
-        parent_kind: "",
-        field: None,
-        deleted: false,
-        scope: None,
-        class_body: None,
-    }];
-    while let Some(f) = stack.pop() {
-        record(source, &f, &mut facts, &mut constructed);
-        let n = f.node;
-        let scope = if FUNCTION_KINDS.contains(&n.kind()) {
-            let s = span(n);
-            Some((s, f.scope.map_or(s, |(_, outer)| outer)))
-        } else {
-            f.scope
-        };
-        let deleted = f.deleted || n.kind() == "delete_statement";
-        let mut cursor = n.walk();
-        if !cursor.goto_first_child() {
-            continue;
-        }
-        loop {
-            let field = cursor.field_name();
-            stack.push(Frame {
-                node: cursor.node(),
-                parent_kind: n.kind(),
-                field,
-                class_body: f.child_in_class(field),
-                deleted,
-                scope,
-            });
-            if !cursor.goto_next_sibling() {
-                break;
-            }
-        }
-    }
-    for occurrences in facts.names.values_mut() {
-        occurrences.sort_by_key(|o| o.start);
-    }
-    facts
-}
-
-fn record(
-    source: &str,
-    f: &Frame,
-    facts: &mut FileFacts,
-    constructed: &mut HashMap<usize, String>,
-) {
-    let n = f.node;
-    if !facts.import_context_written {
-        facts.import_context_written = imported::writes_import_context(source, n);
-    }
-    let read = is_read(f.parent_kind, f.field) && !f.deleted;
-    match n.kind() {
-        "identifier" if !read && !names_no_variable(f) => {
-            let name = text(source, n).to_string();
-            facts.names.entry(name).or_default().push(Occurrence {
-                start: n.start_byte(),
-                constructor: constructed.remove(&n.id()),
-                member: f
-                    .class_body
-                    .and_then(|position| position.member(f.parent_kind, f.field)),
-            });
-        }
-        "attribute" => {
-            if let Some(attribute) = n.child_by_field_name("attribute") {
-                let name = text(source, attribute);
-                facts.instance_dict_visible |= name == "__dict__";
-                if !read {
-                    facts.attribute_writes.insert(name.to_owned());
-                    facts
-                        .unique_field_write
-                        .entry(name.to_owned())
-                        .and_modify(|first| *first = None)
-                        .or_insert(Some(n.start_byte()));
-                }
-            }
-        }
-        "assignment" if f.parent_kind == "expression_statement" => {
-            if let Some((target, ty)) = constructed_target(source, n) {
-                constructed.insert(target, ty);
-            }
-        }
-        "call" => {
-            if !facts.instance_dict_visible {
-                facts.instance_dict_visible = field_chain::exposes_instance_dict(source, n);
-            }
-            if let Some(scope) = f.scope {
-                facts.calls.insert(n.id(), scope);
-            }
-        }
-        "class_definition" => record_class(source, n, f, &mut facts.classes),
-        "import_from_statement" if f.parent_kind == "module" => {
-            record_direct_imports(source, n, &mut facts.direct_imports);
-        }
-        "wildcard_import" => facts.star_import = true,
-        _ => {}
-    }
-}
-
-/// True when a node in `field` of a `parent_kind` node is evaluated for its
-/// value and nothing else: it is not bound, written, deleted or declared
-/// there. The list is an allowlist: a position it does not name is not a read.
-fn is_read(parent_kind: &str, field: Option<&str>) -> bool {
-    READ_FIELDS.contains(&(parent_kind, field.unwrap_or("")))
-        || READ_PARENT_KINDS.contains(&parent_kind)
-}
-
-/// (parent kind, field) pairs under which a node is only evaluated.
-const READ_FIELDS: &[(&str, &str)] = &[
-    ("attribute", "object"),
-    ("call", "function"),
-    ("keyword_argument", "value"),
-    ("assignment", "right"),
-    ("augmented_assignment", "right"),
-    ("named_expression", "value"),
-    ("subscript", "value"),
-    ("subscript", "subscript"),
-    ("pair", "key"),
-    ("pair", "value"),
-    ("if_statement", "condition"),
-    ("elif_clause", "condition"),
-    ("while_statement", "condition"),
-    ("for_statement", "right"),
-    ("for_in_clause", "right"),
-    ("with_item", "value"),
-    ("lambda", "body"),
-    ("list_comprehension", "body"),
-    ("set_comprehension", "body"),
-    ("generator_expression", "body"),
-];
-
-/// Parent kinds every child of which is only evaluated.
-const READ_PARENT_KINDS: &[&str] = &[
-    "argument_list",
-    "return_statement",
-    "expression_statement",
-    "expression_list",
-    "tuple",
-    "list",
-    "set",
-    "parenthesized_expression",
-    "binary_operator",
-    "boolean_operator",
-    "comparison_operator",
-    "not_operator",
-    "unary_operator",
-    "conditional_expression",
-    "await",
-    "yield",
-    "slice",
-    "assert_statement",
-    "raise_statement",
-    "if_clause",
-    "interpolation",
-    "list_splat",
-    "dictionary_splat",
-    "type",
-    "generic_type",
-];
-
-/// True when the identifier names no variable: the attribute name of
-/// `a.name` (its writes are recorded on the `attribute` node) or the keyword
-/// of an argument `f(name=..)`.
-fn names_no_variable(f: &Frame) -> bool {
-    matches!(
-        (f.parent_kind, f.field),
-        ("attribute", Some("attribute")) | ("keyword_argument", Some("name"))
-    )
-}
-
-/// (target identifier node id, `T`) when `assignment` is `x = T(..)` with `x`
-/// and `T` plain identifiers.
-fn constructed_target(source: &str, assignment: Node) -> Option<(usize, String)> {
-    let target = assignment.child_by_field_name("left")?;
-    let value = assignment.child_by_field_name("right")?;
-    if target.kind() != "identifier" || value.kind() != "call" {
-        return None;
-    }
-    let constructor = value.child_by_field_name("function")?;
-    if constructor.kind() != "identifier" {
-        return None;
-    }
-    Some((target.id(), text(source, constructor).to_string()))
-}
-
-/// Records the class statement `n` under its name.
-fn record_class(source: &str, n: Node, f: &Frame, classes: &mut HashMap<String, Vec<ClassFacts>>) {
-    let Some(name) = n.child_by_field_name("name") else {
-        return;
-    };
-    let bases = match n.child_by_field_name("superclasses") {
-        None => Some(Vec::new()),
-        Some(list) => {
-            let mut cursor = list.walk();
-            list.named_children(&mut cursor)
-                .map(|base| (base.kind() == "identifier").then(|| text(source, base).to_string()))
-                .collect()
-        }
-    };
-    classes
-        .entry(text(source, name).to_string())
-        .or_default()
-        .push(ClassFacts {
-            span: span(n),
-            decorated: f.parent_kind == "decorated_definition",
-            module_level: is_module_statement(n),
-            bases,
-            field: field_chain::field_init(source, n),
-        });
-}
-
-/// True when `n` (or the `decorated_definition` wrapping it) is a direct
-/// statement of the module.
-fn is_module_statement(n: Node) -> bool {
-    let mut statement = n;
-    if let Some(p) = n.parent().filter(|p| p.kind() == "decorated_definition") {
-        statement = p;
-    }
-    statement.parent().is_some_and(|p| p.kind() == "module")
 }
 
 fn span(n: Node) -> Span {

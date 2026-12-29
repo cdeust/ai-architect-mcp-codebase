@@ -1,6 +1,7 @@
+use super::batch::SymbolBatch;
+use super::path_identity::relative_path;
 use super::source_text::{self, SourceText};
 use super::walk::{is_dependency_path, DependencyScope, ParsePolicy};
-use super::SymbolBatch;
 use crate::graph_store::{cypher_str, GraphStore};
 use crate::parser::{self, header_dialect, Language};
 use std::collections::HashMap;
@@ -8,7 +9,9 @@ use std::path::Path;
 
 mod ast;
 mod edges;
+mod node_columns;
 mod nodes;
+mod public_api;
 
 // ---------------------------------------------------------------------------
 // Directory and File node insertion
@@ -27,7 +30,7 @@ pub(super) fn insert_ancestor_dirs(
     seen: &mut std::collections::HashSet<std::path::PathBuf>,
     label_by_qn: &mut HashMap<String, std::collections::HashSet<String>>,
 ) -> Result<(), String> {
-    let rel = super::relative_path(root, file_path);
+    let rel = relative_path(root, file_path);
     let mut current = std::path::PathBuf::new();
     // Walk each component except the filename itself.
     if let Some(parent) = rel.parent() {

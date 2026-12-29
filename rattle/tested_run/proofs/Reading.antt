@@ -12,7 +12,7 @@ from Rattle.tested_run.types use
     Admission, All, Another, Coverage, EnvironmentInexact, HeadAdvanced, Identity, InstallInexact, Job, Last,
     LastFailed, LinuxAlone, Listed, Matrices, NoPipeline, NotCovered, NotGreen, NothingProved, NothingTested, NotOnce,
     NotSuccessful, OtherBranch, OtherCommit, OtherEvent, OtherRepository, OtherWorkflow, Pass, Run, SaysNone, Step,
-    StillRuns, Systems, This, Unlike, Unnamed, Wake, Whose
+    StillRuns, Systems, This, Unlike, Unnamed, UnnamedRuns, Wake, Whose
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -31,6 +31,7 @@ step_name_fits NoPipeline = refl
 step_name_fits StillRuns = refl
 step_name_fits LastFailed = refl
 step_name_fits SaysNone = refl
+step_name_fits UnnamedRuns = refl
 step_name_fits HeadAdvanced = refl
 step_name_fits NotGreen = refl
 step_name_fits NothingTested = refl

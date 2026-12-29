@@ -121,9 +121,12 @@ def failures(published: Cost, measured: Cost, factor: float = CEILING_FACTOR) ->
 
 
 def fetch_django(destination: Path) -> Path:
-    """Post: `destination` is a checkout of `DJANGO_COMMIT`."""
+    """Post: `destination` is a checkout of `DJANGO_COMMIT`. When nobody answers the clone, the job starts again
+    (scripts/ci_silence.py)."""
+    here = Path(__file__).resolve().parent
+    asks = [sys.executable, "-I", str(here / "ci_start.py"), str(here / "ci_silence.py")]
     subprocess.run(
-        ["git", "clone", "--quiet", "--depth", "1", "--branch", DJANGO_TAG, DJANGO_URL, str(destination)],
+        [*asks, "git", "clone", "--quiet", "--depth", "1", "--branch", DJANGO_TAG, DJANGO_URL, str(destination)],
         check=True,
     )
     head = subprocess.run(

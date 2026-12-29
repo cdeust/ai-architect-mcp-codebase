@@ -1,12 +1,12 @@
 -- Whether a tested pull request merges.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use suc, zero, ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.merge_gate.types use
-    AReview, Change, Conflict, Counts, LabelHolds, Needs, NotOpen, Nothing, OfTheOwner, OpenThread,
-    OtherBase, OtherJudges, Pass, PassedOver, Readiness, Settlement, Stale, Step, Thread,
-    TitleHolds, Together, Unread, Weight
+    AReview, Change, Comes, Conflict, Counts, JudgeAgain, LabelHolds, Look, Merge, Needs, NotOpen, Nothing,
+    OfTheOwner, OpenThread, OtherBase, OtherJudges, Pass, PassedOver, Readiness, Settlement, Stale, Step, Stop,
+    Thread, TitleHolds, Together, Unread, Weight
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -41,6 +41,14 @@ together it =
   judged = cond it.by_mains_judges proved (cond it.by_updated_judges proved OtherJudges)
   tested : Step
   tested = cond it.keeps_judges judged (cond it.updates_alone judged OfTheOwner)
+
+-- What was judged is what GitHub is asked for only while nothing that the judgement was made with has changed: the last
+-- Pipeline, which two judgements in a row read, main, and what was taken from the pull request itself.
+abbrev pub last_look : Look → Comes
+last_look it =
+    cond it.read_twice (cond it.same_main (cond it.same_pull Merge again) again) again where
+  again : Comes
+  again = cond it.one_more JudgeAgain Stop
 
 -- ---- What an answer amounts to
 
@@ -94,6 +102,7 @@ pub record Candidate : Type 0 where
   pub approved : Bool
   pub threads : List Thread
   pub at_last : Together
+  pub look : Look
 
 abbrev pub is_reviewed : Candidate → Bool
 is_reviewed it = elim (needs it.change) [ Nothing ↦ true | AReview ↦ it.approved ]
@@ -102,13 +111,42 @@ abbrev pub findings_of : Candidate → Step
 findings_of it =
     settlement (record { some_open_thread = finds is_open_thread it.threads; })
 
+abbrev pub is_still : Look → Bool
+is_still it = elim (last_look it) [ Merge ↦ true | JudgeAgain ↦ false | Stop ↦ false ]
+
 -- The resolver asks these one after the other, and ends at the first that does not pass.
 abbrev pub merges : Candidate → Bool
 merges it =
     both (passes (readiness it.readiness))
       (both (passes (together it.at_first))
         (both (is_reviewed it)
-          (both (passes (findings_of it)) (passes (together it.at_last)))))
+          (both (passes (findings_of it)) (both (passes (together it.at_last)) (is_still it.look)))))
+
+-- ---- One run, whatever changes meanwhile
+
+-- What a look finds. How many judgements the run still has is the count of the run itself.
+pub record Found : Type 0 where
+  pub read_twice : Bool
+  pub same_main : Bool
+  pub same_pull : Bool
+
+abbrev pub look_at : (one_more : Bool) → Found → Look
+look_at one_more it = record {
+  one_more = one_more;
+  read_twice = it.read_twice;
+  same_main = it.same_main;
+  same_pull = it.same_pull;
+}
+
+abbrev pub or_later : Comes → Comes → Comes
+or_later JudgeAgain later = later
+or_later Merge _ = Merge
+or_later Stop _ = Stop
+
+-- `left`: the judgements that the run may still make. `finds`: what it finds then, after the last one that it made.
+abbrev pub comes_to : (left : ℕ) → (finds : ℕ → Found) → Comes
+comes_to zero finds = last_look (look_at false (finds 0))
+comes_to (suc left) finds = or_later (last_look (look_at true (finds (suc left)))) (comes_to left finds)
 
 -- ---- The table
 
@@ -128,6 +166,11 @@ step_name Stale = ascii "hold_stale"
 abbrev pub needs_name : Needs → List ℕ
 needs_name Nothing = ascii "nothing"
 needs_name AReview = ascii "review"
+
+abbrev pub comes_name : Comes → List ℕ
+comes_name Merge = ascii "merge"
+comes_name JudgeAgain = ascii "judge_again"
+comes_name Stop = ascii "stop"
 
 abbrev pub weight_name : Weight → List ℕ
 weight_name Counts = ascii "counts"
@@ -246,7 +289,32 @@ together_section = record {
   answer = together_answer;
 }
 
+abbrev pub look_cells : Look → List Bool
+look_cells it = [ it.one_more, it.read_twice, it.same_main, it.same_pull ]
+
+abbrev pub look_of : (cells : List Bool) → Look
+look_of cells = record {
+  one_more = get_or cells 0 false;
+  read_twice = get_or cells 1 false;
+  same_main = get_or cells 2 false;
+  same_pull = get_or cells 3 false;
+}
+
+abbrev pub last_look_answer : (cells : List Bool) → List ℕ
+last_look_answer cells = comes_name (last_look (look_of cells))
+
+abbrev pub last_look_section : Section
+last_look_section = record {
+  name = ascii "last_look\t";
+  title = ascii "one_more\tread_twice\tsame_main\tsame_pull\tanswer";
+  columns = 4;
+  answer = last_look_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ readiness_section, needs_section, thread_section, settlement_section, together_section ]
+      [
+        readiness_section, needs_section, thread_section, settlement_section, together_section,
+        last_look_section
+      ]

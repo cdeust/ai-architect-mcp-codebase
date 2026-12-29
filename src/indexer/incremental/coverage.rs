@@ -287,7 +287,7 @@ pub(super) fn save_incremental_coverage(
     // manifests this pass did not reparse are excluded too.
     // Not recorded under a `language` filter: see `CoverageReport::no_extraction`.
     if !language_filtered {
-        let iac_extracted = super::super::iac_extracted_files(store);
+        let iac_extracted = super::super::pass_coverage::iac_extracted_files(store);
         report.no_extraction = Some(coverage::no_extraction_by_extension(
             current.iter().map(|d| d.rel.as_str()),
             &iac_extracted,

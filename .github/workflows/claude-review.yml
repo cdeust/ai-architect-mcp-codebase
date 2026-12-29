@@ -208,7 +208,8 @@ jobs:
           set -euo pipefail
           ubuntu=/etc/apt/sources.list.d/ubuntu.sources
           test -s "$ubuntu"
-          apt=(sudo apt-get -o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=/dev/null)
+          asks=(python3 -I scripts/ci_start.py scripts/ci_silence.py)
+          apt=("${asks[@]}" sudo apt-get -o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=/dev/null)
           "${apt[@]}" update --error-on=any
           "${apt[@]}" install -y --no-install-recommends bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

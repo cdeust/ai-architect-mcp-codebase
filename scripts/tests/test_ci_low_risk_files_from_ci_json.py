@@ -6,40 +6,28 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-import textwrap
 import unittest
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+import ci_contract  # noqa: E402
 import ci_merge_policy  # noqa: E402
 import ci_resolver  # noqa: E402
 from ci_steps import Held  # noqa: E402
 WORKFLOWS = ROOT / ".github/workflows"
-REPO = "owner/any-repository"
-# source: the heredoc opener of the ci.json validator in
-# .github/workflows/pipeline-post-merge.yml and pipeline.yml.
-VALIDATOR = "          python3 -I - \"$GITHUB_WORKSPACE\" --github-output <<'PY'\n"
+REPO, HEAD = "owner/any-repository", "a" * 40
 # source: .github/dependabot.yml of the fleet's repositories (uv, npm, cargo): the
 # names Cortex's resolver held before ADR-1131 must no longer be in its source.
 ECOSYSTEM_FILES = ("uv.lock", "pyproject.toml", "package.json", "Cargo.lock")
-
-
-def embedded(workflow, opener):
-    text = (WORKFLOWS / workflow).read_text()
-    source = text.split(opener, 1)[1].split("\n          PY", 1)[0]
-    return textwrap.dedent(source)
-
-
-def load(workflow, opener):
-    namespace = {"__name__": "embedded_test"}
-    exec(compile(embedded(workflow, opener), workflow, "exec"), namespace)
-    return namespace
 
 
 def commit():
     update = "- dependency-name: x\n  update-type: version-update:semver-patch\n"
     message = "deps: bump x\n\n" + update
     return {
+        "sha": HEAD,
         "author": {"login": "dependabot[bot]"},
         "committer": {"login": "web-flow"},
         "commit": {"message": message, "verification": {"verified": True}},
@@ -65,7 +53,7 @@ class FakeApi:
 class ResolverReadsCiJsonTests(unittest.TestCase):
     def setUp(self):
         self.ns = vars(ci_merge_policy)
-        self.pr = {"number": 7, "user": {"login": "dependabot[bot]", "type": "Bot"}}
+        self.pr = {"number": 7, "user": {"login": "dependabot[bot]", "type": "Bot"}, "head": {"sha": HEAD}}
 
     def low(self, listed, files):
         api = FakeApi({"low_risk_files": listed})
@@ -143,17 +131,14 @@ class ResolverReadsCiJsonTests(unittest.TestCase):
 class ContractValidatesTheKeyTests(unittest.TestCase):
     def faults(self, *listed):
         """Faults of a valid ci.json whose low_risk_files is listed[0], or absent."""
-        document = {key: "true" for key in self.ns["KEYS"]}
+        document = {key: "true" for key in ci_contract.KEYS}
         document["version_file"] = "v.json"
         if listed:
             document["low_risk_files"] = listed[0]
         with tempfile.TemporaryDirectory() as root:
             Path(root, "v.json").write_text('{"version": "1.0.0"}')
             Path(root, "ci.json").write_text(json.dumps(document))
-            return self.ns["faults"](Path(root))
-
-    def setUp(self):
-        self.ns = load("pipeline.yml", VALIDATOR)
+            return ci_contract.faults(Path(root))
 
     def test_a_list_of_file_names_is_valid_and_so_is_an_empty_one(self):
         self.assertEqual(self.faults(["uv.lock"]), [])
@@ -170,14 +155,19 @@ class ContractValidatesTheKeyTests(unittest.TestCase):
                     ["low_risk_files: must be a list of file names"],
                 )
 
-    def test_both_workflows_embed_the_same_validator(self):
-        self.assertEqual(
-            embedded("pipeline.yml", VALIDATOR),
-            embedded("pipeline-post-merge.yml", VALIDATOR),
-        )
+    def test_both_workflows_start_the_validator_of_the_tree_that_they_test(self):
+        start = 'python3 -I scripts/ci_contract.py "$GITHUB_WORKSPACE" --github-output'
+        taken = {"pipeline.yml": None, "pipeline-post-merge.yml": "bash scripts/ci_merged_commit.sh"}
+        for workflow, takes in taken.items():
+            with self.subTest(workflow):
+                steps = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"]["contract"]["steps"]
+                runs = [step.get("run") for step in steps]
+                self.assertEqual(steps[runs.index(start)]["id"], "commands")
+                if takes:
+                    self.assertLess(runs.index(takes), runs.index(start))
 
     def test_this_repository_s_ci_json_honours_the_contract(self):
-        self.assertEqual(self.ns["faults"](ROOT), [])
+        self.assertEqual(ci_contract.faults(ROOT), [])
         listed = json.loads((ROOT / "ci.json").read_text())["low_risk_files"]
         self.assertEqual(listed, ["Cargo.lock", "Cargo.toml"])
 

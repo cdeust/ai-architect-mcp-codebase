@@ -1,0 +1,24 @@
+-- A script gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.no_answer.specs use reply, reply_cells, reply_of, reply_section, table, word_name
+from Rattle.no_answer.types use Reply, Said, Silent, Word
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+word_name_fits : (it : Word) → is_in_line (word_name it) ≡ true
+word_name_fits Said = refl
+word_name_fits Silent = refl
+
+reply_fits : Fits reply_section
+reply_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      word_name_fits (reply (reply_of cells)))
+
+pub reads_reply : (it : Reply)
+    → read reply_section.name (reply_cells it) table ≡ some (word_name (reply it))
+reads_reply it =
+    reads_back [] reply_section [] (reply_cells it) tt reply_fits refl

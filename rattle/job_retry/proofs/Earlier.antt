@@ -1,0 +1,69 @@
+-- Which sweep before this one is read, whether this one does its work, and which runs are looked into. The build fails
+-- if an edit of `specs` breaks one of these.
+
+from Rattle.job_retry.specs use duty, earlier, look
+from Rattle.job_retry.types use
+    Before, Everything, Heard, Never, Now, Works, Yields, earlier-Behind as Behind, earlier-Earlier as Earlier,
+    earlier-End as End
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+-- What it wrote is read, whatever GitHub says of its end and however late.
+pub what_is_told_is_read : (it : Earlier)
+    → it.was_skipped ≡ false
+    → it.still_waits ≡ false
+    → it.has_told ≡ true
+    → earlier it ≡ Heard
+what_is_told_is_read it began plays told = grind_qf
+
+-- Nothing is read of one that wrote nothing.
+pub what_is_read_was_told : (it : Earlier) → earlier it ≡ Heard → it.has_told ≡ true
+what_is_read_was_told it is = grind_qf
+
+-- One that ended without its line, or whose line GitHub does not give yet, sends to the one before, and not to every run:
+-- a person would be told of each again.
+pub what_was_not_told_sends_to_the_one_before : (it : Earlier)
+    → it.has_told ≡ false
+    → it.too_old ≡ false
+    → it.too_many ≡ false
+    → it.never_tells ≡ false
+    → earlier it ≡ Before
+what_was_not_told_sends_to_the_one_before it silent young few stopped = grind_qf
+
+-- Every run is looked at only when no sweep that still counts can have a line.
+pub what_sends_to_every_run_has_a_reason : (it : Earlier)
+    → earlier it ≡ Everything
+    → it.too_old ≡ false
+    → it.too_many ≡ false
+    → (it.has_told ≡ false) × (it.never_tells ≡ true)
+what_sends_to_every_run_has_a_reason it is young few = grind_qf
+
+-- A sweep with many after it changes nothing: the next one may not hear of it, and would do the same again.
+pub one_with_many_after_it_yields : (it : Behind)
+    → it.has_line ≡ true
+    → it.many_since ≡ true
+    → duty it ≡ Yields
+one_with_many_after_it_yields it told many = grind_qf
+
+-- Any other works, and so does one that found no line: nobody knows then that the work was done.
+pub what_yields_has_a_line_and_many_after_it : (it : Behind)
+    → duty it ≡ Yields
+    → (it.has_line ≡ true) × (it.many_since ≡ true)
+what_yields_has_a_line_and_many_after_it it is = grind_qf
+
+-- What is left is looked into, at the latest when its wait is over, and never passed over,
+pub what_is_left_is_not_passed_over : (it : End) → it.was_left ≡ true → look it ≡ Never → ⊥
+what_is_left_is_not_passed_over it left is = grind_qf
+
+pub what_waits_is_looked_into_when_it_is_over : (it : End)
+    → it.was_left ≡ true
+    → it.waits_on ≡ false
+    → look it ≡ Now
+what_waits_is_looked_into_when_it_is_over it left over = grind_qf
+
+-- and what was dealt with is not looked into again, whatever the lists of GitHub still say of it.
+pub what_was_dealt_with_is_left_alone : (it : End)
+    → it.was_left ≡ false
+    → it.was_dealt_with ≡ true
+    → look it ≡ Never
+what_was_dealt_with_is_left_alone it settled dealt = grind_qf

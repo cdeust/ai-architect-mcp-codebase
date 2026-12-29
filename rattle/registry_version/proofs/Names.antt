@@ -1,0 +1,121 @@
+-- What the check guarantees of the names that an entry of the marketplace gives. The build fails if an edit of `specs`
+-- breaks one. A version is announced and a commit is installed: a check that asks of each apart lets by the latest
+-- version with the commit of another one.
+
+from Rattle.registry_version.crate.proofs.Pins use InHistory, Latest
+from Rattle.registry_version.specs use Failure, Plugin, Silent, Unheard, entry, passes, verdict_of_name
+from Rattle.registry_version.types use
+    ThisCommit, ThisRef, Unpinned, names-Entry as Entry, names-Named as Named, pins-Pinned as Pinned,
+    pins-Releases as Releases
+from std.Bool use Bool, cond, false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- What is pinned
+
+-- A commit is what is installed, whatever the entry says beside it,
+pub a_commit_is_what_is_pinned : (it : Entry) → it.has_commit ≡ true → entry it ≡ ThisCommit
+a_commit_is_what_is_pinned it commit = grind_qf
+
+-- and without one the ref is.
+pub a_ref_is_pinned_without_a_commit : (it : Entry)
+    → it.has_version ≡ true
+    → it.has_commit ≡ false
+    → it.has_ref ≡ true
+    → entry it ≡ ThisRef
+a_ref_is_pinned_without_a_commit it version no_commit ref = grind_qf
+
+-- Nothing is asked of an entry that gives neither a version nor a commit, and of no other one.
+pub what_pins_nothing_gives_nothing : (it : Entry)
+    → entry it ≡ Unpinned
+    → (it.has_version ≡ false) × (it.has_commit ≡ false)
+what_pins_nothing_gives_nothing it is = grind_qf
+
+-- ---- One name
+
+-- GitHub said what this name is, and both that it stands beside are known.
+abbrev pub Said : Named → Type 0
+Said it = (it.known ≡ true) × (it.answered ≡ true) × (it.understood ≡ true) × (it.there ≡ true)
+
+-- A name of the commit that is installed passes,
+pub a_name_of_the_commit_passes : (it : Named) → Said it → it.same ≡ true → verdict_of_name it ≡ Silent
+a_name_of_the_commit_passes it (known, answered, understood, there) same = grind_qf
+
+-- and so does a branch that went on after it.
+pub a_branch_that_went_on_passes : (it : Named)
+    → Said it
+    → it.moves ≡ true
+    → it.holds ≡ true
+    → verdict_of_name it ≡ Silent
+a_branch_that_went_on_passes it (known, answered, understood, there) moves holds = grind_qf
+
+-- A tag of another commit fails, one in the history of the tag too,
+pub a_tag_of_another_commit_fails : (it : Named)
+    → Said it
+    → it.same ≡ false
+    → it.moves ≡ false
+    → verdict_of_name it ≡ Failure
+a_tag_of_another_commit_fails it (known, answered, understood, there) other tag = grind_qf
+
+-- and so does a branch that does not have the commit.
+pub a_branch_without_the_commit_fails : (it : Named)
+    → Said it
+    → it.same ≡ false
+    → it.holds ≡ false
+    → verdict_of_name it ≡ Failure
+a_branch_without_the_commit_fails it (known, answered, understood, there) other without = grind_qf
+
+pub a_name_that_is_not_there_fails : (it : Named)
+    → it.known ≡ true
+    → it.answered ≡ true
+    → it.there ≡ false
+    → verdict_of_name it ≡ Failure
+a_name_that_is_not_there_fails it known answered absent = grind_qf
+
+-- The job is started again when GitHub did not answer, and for nothing else.
+pub a_silence_about_a_name_is_asked_again : (it : Named)
+    → it.known ≡ true
+    → it.answered ≡ false
+    → verdict_of_name it ≡ Unheard
+a_silence_about_a_name_is_asked_again it known silent = grind_qf
+
+pub a_name_that_is_asked_again_had_no_answer : (it : Named)
+    → verdict_of_name it ≡ Unheard
+    → it.answered ≡ false
+a_name_that_is_asked_again_had_no_answer it is = grind_qf
+
+-- ---- The whole check of a plugin
+
+-- A release has the version: its tag is known.
+abbrev pub has_release : Releases → Bool
+has_release it =
+    cond it.answered (cond it.understood (cond it.found (cond it.comparable it.published false) false) false) false
+
+abbrev pub has_commit : Pinned → Bool
+has_commit it = cond it.answered (cond it.understood (cond it.found it.there false) false) false
+
+-- What the script takes for known: the tag of a version that has a release, and a commit that the repository has. A tag
+-- does not go on.
+abbrev pub AsRead : Plugin → Type 0
+AsRead it =
+    (it.tag.known ≡ cond (has_release it.releases) (cond it.entry.has_commit (has_commit it.commit) true) false)
+    × (it.ref.known ≡ has_commit it.commit) × (it.tag.moves ≡ false)
+
+-- A plugin that passes installs the commit of the tag of the version that it announces, and this version is the latest
+-- release: what is not compared was told by another question.
+pub what_is_announced_is_installed : (it : Plugin)
+    → AsRead it
+    → it.entry.has_version ≡ true
+    → (it.entry.has_commit ≡ true) ⊎ (it.entry.has_ref ≡ true)
+    → passes it ≡ true
+    → Latest it.releases × (it.tag.same ≡ true)
+what_is_announced_is_installed it (tag_known, ref_known, a_tag) version pinned is = grind_qf
+
+-- The commit of a plugin that passes is on the default branch, and its ref is this commit or a branch that has it.
+pub the_ref_has_the_commit : (it : Plugin)
+    → AsRead it
+    → it.entry.has_commit ≡ true
+    → it.entry.has_ref ≡ true
+    → passes it ≡ true
+    → InHistory it.commit × ((it.ref.same ≡ true) ⊎ ((it.ref.moves ≡ true) × (it.ref.holds ≡ true)))
+the_ref_has_the_commit it (tag_known, ref_known, a_tag) commit ref is = grind_qf

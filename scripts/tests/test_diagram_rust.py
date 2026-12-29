@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import diagram_server as server  # noqa: E402  (imports follow the path fix)
-from diagram_rust import TEST_ONLY, Unread, _sources, read_crate, shipped  # noqa: E402
+from diagram_rust import TEST_ONLY, Unread, read_crate, shipped, shipped_files  # noqa: E402
 from diagram_sources import Refused, Repo  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -68,8 +68,30 @@ class ASmallCrate(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.uses(a=text)["a"], ())
 
-    def test_the_code_after_a_test_item_is_still_read(self) -> None:
-        self.assertEqual(self.uses(a="#[cfg(test)]\nmod tests { fn f() {} }\nuse crate::c;")["a"], ("c",))
+    def test_a_test_item_is_left_out_and_the_code_after_it_is_read(self) -> None:
+        """`b` is used by the tests alone, and `c` by the code after what is theirs."""
+        then = "\nfn it() { crate::c::it(); }"
+        for name, text in {
+            "a module": "#[cfg(test)]\nmod tests { fn f() { crate::b::it(); } }" + then,
+            "a function that takes a list": "#[test]\nfn t(_: [u8; 2]) { crate::b::it(); }" + then,
+            "a function of two types": "#[cfg(test)]\nfn t<A, B>(_: A) where A: X, B: Y { crate::b::it(); }" + then,
+            "a table": "#[cfg(test)]\nstatic T: [crate::b::T; 2] = [T { n: 1 }, T { n: 2 }];" + then,
+            "a macro": "#[cfg(test)]\nstd::thread_local! { static N: u8 = crate::b::N; }" + then,
+            "the last variant": "enum M { One, #[cfg(test)] Two }" + then,
+            "a variant with parts": "enum M { #[cfg(test)] Two(crate::b::T, u8), One(crate::c::T) }",
+            "a variant with fields": "enum M { #[cfg(test)] Two { n: crate::b::T, m: u8 }, One(crate::c::T) }",
+            "a field": "struct S { #[cfg(test)] pub(super) n: usize, m: u8 }" + then,
+            "a field of two types": "struct S { #[cfg(test)] n: Fn(u8) -> Map<u8, crate::b::T>, m: crate::c::T }",
+            "the last field": "struct S { m: u8, #[cfg(test)] n: (u8, crate::b::T) }" + then,
+            "the value of a field": "fn f() { S { #[cfg(test)] n: T { a: 1, b: crate::b::N }, m: crate::c::N } }",
+            "an argument": "fn f(#[cfg(test)] n: crate::b::T, m: crate::c::T) {}",
+            "an arm": "fn f() { match m { #[cfg(test)] M::Two => crate::b::it(1, 2), _ => crate::c::it() } }",
+            "a block": "fn f() { #[cfg(test)] { crate::b::it(); } crate::c::it(); }",
+            "a call": "fn f() { #[cfg(test)] crate::b::it(1, 2); crate::c::it(); }",
+            "a binding": "fn f() { #[cfg(test)] let n = S { m: 1, n: crate::b::N }; crate::c::it(); }",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.uses(a=text)["a"], ("c",))
 
     def test_a_module_in_a_folder_holds_the_files_below_it(self) -> None:
         files = {
@@ -106,7 +128,7 @@ class ThisCrate(unittest.TestCase):
         unmarked = REPO.overlay(
             {path: TEST_ONLY.sub(lambda mark: " " * len(mark[0]), REPO.read(path)) for path in paths}
         )
-        self.assertEqual({file.path for file in _sources(unmarked)} | PROGRAMS, set(paths))
+        self.assertEqual({file.path for file in shipped_files(unmarked)} | PROGRAMS, set(paths))
         self.assertLess(read, set(paths))
         self.assertGreater(len(read), 100)
 

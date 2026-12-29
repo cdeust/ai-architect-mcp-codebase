@@ -104,7 +104,7 @@ pub(crate) enum VisibilityRule {
     /// First-letter case decides visibility (Go: uppercase ⇒ `public`, else
     /// `else_label`). Drives `visibility_of` directly; `node_visibility` falls
     /// through to `visibility_of` since no node-level signal exists.
-    /// source: go.rs:58-64 (`GoConventions::visibility_of`).
+    /// source: `GoConventions::visibility_of` in go.rs.
     NameCase {
         public_label: &'static str,
         else_label: &'static str,
@@ -112,8 +112,8 @@ pub(crate) enum VisibilityRule {
     /// A leading sigil decides visibility, with an optional dunder exemption
     /// (Python: leading `_` ⇒ `private_label`; `__x__` ⇒ `public_label`, which
     /// Python sets to the empty string — "no visibility recorded"). Included
-    /// for the shared schema per issue #220's design (python.rs:42-51); no
-    /// current `LangSpec` row selects it. Exercised directly by
+    /// for the shared schema per issue #220's design (`python_visibility` in
+    /// python.rs); no current `LangSpec` row selects it. Exercised directly by
     /// `sigil_prefix_visibility_matches_the_python_shape` below.
     // `#[allow(dead_code)]` on this and the two variants below: no shipped
     // `LangSpec` row selects them yet (Go's row selects `NameCase`), so a
@@ -133,9 +133,10 @@ pub(crate) enum VisibilityRule {
     /// the first matching `(keyword, label)` pair wins, else `default_label`.
     /// Drives `node_visibility` (needs the AST node); `visibility_of`
     /// (name-only, no node available) returns `default_label`. Included for
-    /// the shared schema per issue #220's design (java.rs:44-61,
-    /// swift.rs:95-104, kotlin_conventions.rs:220-227). Selected by Java
-    /// (issue #220 phase 2, `java.rs`'s `JAVA_RULES`) via
+    /// the shared schema per issue #220's design (the hand-written
+    /// `visibility_from_modifiers` of java_hand_written.rs and of
+    /// kotlin_conventions.rs, `visibility_modifier` of swift.rs). Selected by
+    /// Java (issue #220 phase 2, `java.rs`'s `JAVA_RULES`) via
     /// `ModifierSource::ChildKind` — see that variant's doc comment for why
     /// `ModifierSource::Field` cannot express Java's shape. Exercised
     /// directly by `modifier_keyword_node_visibility_scans_the_named_field`
@@ -278,13 +279,11 @@ pub(crate) enum ImportRule {
     /// One statement is one import: strip known prefixes and a trailing
     /// delimiter pair, take the last path segment as the display name (Java
     /// `import`/`static`, C `#include` via the shared `c_family::include_entry`
-    /// shape). Included for the shared schema (issue #220 design comment,
-    /// java.rs:184-209); no current `LangSpec` row selects it — the intended
-    /// first consumer is Java. Exercised directly by
-    /// `statement_strip_reproduces_a_prefixed_delimited_import` below.
-    /// `#[allow(dead_code)]`: forward schema, no production consumer yet —
-    /// see `VisibilityRule::SigilPrefix`'s comment above.
-    #[allow(dead_code)]
+    /// shape). Selected by Java (`java.rs`'s `JAVA_RULES`), whose hand-written
+    /// form is `JavaConventions::imports_of` in java_hand_written.rs (issue
+    /// #220 design comment). Exercised directly by
+    /// `statement_strip_reproduces_a_prefixed_delimited_import` in
+    /// `declarative_tests.rs`.
     StatementStrip {
         strip_prefixes: &'static [&'static str],
         trim_end: &'static [char],

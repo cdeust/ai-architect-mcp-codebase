@@ -551,3 +551,20 @@ together	1	1	1	1	1	1	1	0	0	hold_stale
 together	1	1	1	1	1	1	1	0	1	pass
 together	1	1	1	1	1	1	1	1	0	pass
 together	1	1	1	1	1	1	1	1	1	pass
+last_look	one_more	read_twice	same_main	same_pull	answer
+last_look	0	0	0	0	stop
+last_look	0	0	0	1	stop
+last_look	0	0	1	0	stop
+last_look	0	0	1	1	stop
+last_look	0	1	0	0	stop
+last_look	0	1	0	1	stop
+last_look	0	1	1	0	stop
+last_look	0	1	1	1	merge
+last_look	1	0	0	0	judge_again
+last_look	1	0	0	1	judge_again
+last_look	1	0	1	0	judge_again
+last_look	1	0	1	1	judge_again
+last_look	1	1	0	0	judge_again
+last_look	1	1	0	1	judge_again
+last_look	1	1	1	0	judge_again
+last_look	1	1	1	1	merge

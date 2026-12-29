@@ -8,7 +8,9 @@ name: Pipeline after merge
 # The review and the Pipeline finish in either order: each completion wakes the
 # resolver, which merges once both are there (ADR-1127). The review runs on
 # `workflow_run`, so GitHub files it under main (ADR-0065): the branch says nothing
-# of a run here, and the condition of the job reads its event.
+# of a run here, and the condition of the job reads its event. A Pipeline that failed
+# wakes it too: a merge can have waited for its end (ADR-0065, point 17). The resolver
+# asks GitHub whose it was, and one that names its pull request then lets nothing in.
 on:
   workflow_run:
     workflows: [Pipeline, PR Review]
@@ -20,8 +22,8 @@ permissions:
 jobs:
   pipeline:
     if: >-
-      contains(fromJSON('["pull_request", "workflow_run"]'), github.event.workflow_run.event)
-      && github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.event == 'pull_request'
+      || github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     # Only the completion engine is callable, and it never sees the OAuth secret: no
     # job of it runs a model. Its jobs narrow these permissions; no caller concurrency.
     permissions:

@@ -54,6 +54,23 @@ def changed(*paths, by="main"):
     return {path: f"changed by {by}\n{TEXT}" for path in paths}
 
 
+class StillMain:
+    """Git, for the tests of a resolver that asks it for nothing but main: it does not move."""
+
+    MAIN = "d" * 40
+
+    def __init__(self, folder, repository, token):
+        pass
+
+    def fetch(self, head):
+        return self.MAIN
+
+    @classmethod
+    def let_in(cls, pr, merge, *_):
+        """Stands in for `_let_in` of the resolver, which makes the merge with main."""
+        merge.main = cls.MAIN
+
+
 def called(commit, workflow=WORKFLOW, ref="refs/pull/7/merge"):
     """What GitHub keeps of a workflow that a run called with `./`, at the commit of the run."""
     return [{"path": f"{REPOSITORY}/{workflow}@{commit}", "sha": commit, "ref": ref}]
@@ -78,6 +95,9 @@ class Commits:
         for name in ("allowFilter", "allowAnySHA1InWant"):
             git(self.bare, "config", f"uploadpack.{name}", "true")
         self.commit("main", FILES | dict(has))
+        # What GitHub gives as `base.sha` until the branch is pushed again, wherever main goes: pull requests 641 to 645
+        # of cdeust/ai-architect-mcp-codebase have 5b7a23d2 there, and were merged into five later commits of its main.
+        self.left = git(self.bare, "rev-parse", "main")
         self.head = self.commit("of-the-pull-request", brings)
         for changes in before:
             self.commit("main", changes)

@@ -192,7 +192,7 @@ impl LanguageConventions for GoConventions {
                 // `col` above is 1-based (this spec's QN convention), so
                 // `lsp_col` carries the raw tree-sitter 0-based column
                 // separately. Read by
-                // indexer::persist::nodes::append_label_properties.
+                // indexer::persist::node_columns::append_label_properties.
                 (
                     "lsp_col".to_string(),
                     call_node.start_position().column.to_string(),

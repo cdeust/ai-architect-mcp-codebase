@@ -22,7 +22,7 @@
 // qualified-name shape they key on is identical across the opted-in
 // languages — Rust `walkers/rust_types.rs::emit_impl_method`, Python
 // `walkers/defs.rs::emit_def` (the `enclosing_class` arm) and TypeScript
-// `walkers/typescript::emit_method` all build `{type_qn}::{name}` through
+// `walkers/typescript/classes::emit_method` all build `{type_qn}::{name}` through
 // `parser::qual` and all label the node `Method` — which is why this is one
 // generalized module and not three sibling ones. Palier 3 stays Rust-only:
 // it consumes a Rust-only parser artifact (`CallSite.receiver_hint`), and

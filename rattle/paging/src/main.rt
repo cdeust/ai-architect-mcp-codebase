@@ -5,7 +5,7 @@
 //! it leaves are the list in its order, and the pages read one after the other are the whole list,
 //! each entry once. `main` is proved to write `specs.table` and nothing else.
 //! `src/decisions/paging.tsv` is that output: `src/response_budget.rs`,
-//! `src/graph_store/result_rows.rs`, `src/query_handlers.rs` and `src/prd_handlers.rs` read each
+//! `src/query_handlers/pages.rs`, `src/prd_input/page.rs` and `src/cluster_handlers.rs` read each
 //! decision from there.
 
 #![targets("x86_64-linux")]

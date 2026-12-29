@@ -2,9 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 mod Guarantee
+mod Ends
 mod Judged
 mod Properties
 mod Reading
+mod Still
 mod Tested
 mod Together
 

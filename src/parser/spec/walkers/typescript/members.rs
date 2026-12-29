@@ -7,7 +7,8 @@ use tree_sitter::Node;
 
 use super::super::super::lang_spec::{LangSpec, TsFamilySpec};
 use super::super::{end_line_of, kind_in, line_of, WalkCtx};
-use super::{export_vis, has_async, ts_type_annotation, ts_walk_calls};
+use super::calls::ts_walk_calls;
+use super::{export_vis, has_async, ts_type_annotation};
 use crate::parser::{
     node_field_text, node_text, qual, ExtractedNode, ExtractedRef, LABEL_CONSTANT, LABEL_ENUM,
     LABEL_FIELD, LABEL_FUNCTION, LABEL_METHOD, LABEL_TRAIT, LABEL_TYPE_ALIAS, LABEL_VARIANT,

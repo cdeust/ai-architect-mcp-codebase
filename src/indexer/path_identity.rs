@@ -2,7 +2,11 @@
 //! separator convention. Do not treat a Unix filename's literal backslash
 //! as a separator: that would alias a different path in the same tree.
 use crate::graph_store::{cypher_str, GraphStore};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+pub(super) fn relative_path(root: &Path, file: &Path) -> PathBuf {
+    file.strip_prefix(root).unwrap_or(file).to_path_buf()
+}
 
 pub(super) fn repo_key(root: &Path, file: &Path) -> String {
     file_key(file.strip_prefix(root).unwrap_or(file))

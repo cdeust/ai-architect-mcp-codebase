@@ -104,7 +104,8 @@ class FakeGitHub:
         self.pull = {
             "number": 7, "state": "open", "draft": False, "title": "feat: x", "labels": [], "merged": False,
             "user": self.author, "merged_at": None, "merged_by": None,
-            "head": {**side, "sha": commits.head, "ref": BRANCH}, "base": {**side, "ref": "main"},
+            "head": {**side, "sha": commits.head, "ref": BRANCH},
+            "base": {**side, "ref": "main", "sha": commits.left},
         }  # fmt: skip
 
     def records(self, path, key=None):
@@ -367,6 +368,7 @@ class ReadAgainTests(Resolved):
              "PR base is not this main"),
             ({"head": {**side, "sha": "e" * 40}}, 0, "PR head advanced after testing"),
             ({"labels": [{"name": "hold"}]}, 0, "a label of this pull request says so"),
+            ({"labels": [{"name": "Do-Not-Merge"}]}, 0, "a label of this pull request says so"),
             ({"title": "Do not merge: x"}, 0, "the title of this pull request says so"),
             ({"draft": True}, 0, "this pull request is closed, or a draft"),
             ({"state": "closed"}, 0, "this pull request is closed, or a draft"),
@@ -575,7 +577,8 @@ class UnreadableTests(Resolved):
     def test_a_git_that_writes_a_byte_that_is_no_text_is_read_all_the_same(self):
         with tempfile.TemporaryDirectory() as folder:
             asked = Git(folder, REPO, "the token of the resolver")
-            for said, kind in ((b"\xff: Could not resolve host: x", GitUnanswered), (b"\xff: not a tree", GitFailed)):
+            unanswered = b"\xff: Could not resolve host: github.com"
+            for said, kind in ((unanswered, GitUnanswered), (b"\xff: not a tree", GitFailed)):
                 done = mock.Mock(returncode=128, stderr=said)
                 with self.subTest(said), mock.patch("ci_git.subprocess.run", return_value=done):
                     with self.assertRaises(PostMergeError) as caught:
@@ -586,11 +589,16 @@ class UnreadableTests(Resolved):
         commits = Commits(brings=brought(CODE))
         with commits.served(), tempfile.TemporaryDirectory() as folder:
             asked = Git(folder, REPO, "the token of the resolver")
+            left = git(commits.bare, "rev-parse", "main")
             with self.assertRaisesRegex(PostMergeError, "git rev-list exited 128"):
-                asked.main_was_at(commits.head)
-            asked.fetch(commits.head)
-            self.assertFalse(asked.main_was_at(commits.head))
-            self.assertTrue(asked.main_was_at(git(commits.bare, "rev-parse", "main")))
+                asked.was_at(left, commits.head)
+            self.assertEqual(asked.fetch(commits.head), left)
+            self.assertFalse(asked.was_at(left, commits.head))
+            self.assertTrue(asked.was_at(left, left))
+            # The main that was brought stays the one that is asked about, wherever main goes.
+            later = commits.commit("main", changed(READER))
+            self.assertEqual(asked.fetch(commits.head), later)
+            self.assertEqual((asked.was_at(left, later), asked.was_at(later, left)), (False, True))
 
     def test_a_list_that_says_nothing(self):
         self.unread(f"the merge has no {LIST}", since=[{LIST: None}])

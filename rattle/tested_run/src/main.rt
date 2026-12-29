@@ -39,9 +39,13 @@ pub enum Step {
     StillRuns,
     /// It ended without success. An older one that succeeded does not stand in for it.
     LastFailed,
-    /// No run of the head says that it is of this pull request, and one does not say of which it is.
+    /// No run of the head says that it is of this pull request, and one that ended does not say of
+    /// which it is.
     /// A new head has a run that does.
     SaysNone,
+    /// One that does not say it is newer than any that is of this pull request, and goes on. It can
+    /// be of this one. Its end wakes the resolver, whatever became of it.
+    UnnamedRuns,
     HeadAdvanced,
     NotGreen,
     NothingTested,
@@ -88,7 +92,8 @@ pub fn run(it: Run) -> Step
 }
 
 /// The run whose end woke the resolver. It judges nothing: each pull request is judged on a run of its
-/// own.
+/// own. One that failed lets nothing in that was not let in before, unless nobody knew whose it was:
+/// a merge can have waited for its end.
 #[derive(Clone, Copy)]
 pub struct Wake {
     /// It is a run of the pipeline for a pull request, or a review of the default branch's file whose
@@ -96,13 +101,18 @@ pub struct Wake {
     of_a_pull_request: bool,
     completed: bool,
     succeeded: bool,
+    /// GitHub says of which pull request it is.
+    names_one: bool,
 }
 
 #[total]
 pub fn wake(it: Wake) -> Step
     ensures { result ≡ specs.wake it }
 {
-    if it.of_a_pull_request && it.completed && it.succeeded { Step::Pass } else { Step::NotSuccessful }
+    if !it.of_a_pull_request || !it.completed {
+        return Step::NotSuccessful;
+    }
+    if it.names_one && !it.succeeded { Step::LastFailed } else { Step::Pass }
 }
 
 /// A run that GitHub lists for the head of the pull request. A commit can be the head of several:
@@ -147,9 +157,11 @@ pub fn whose(it: Listed) -> Whose
 
 /// The last run of the head that is `This`: the newest, for each new run is of a later merge.
 ///
-/// One that is `Unnamed` lets nothing in, and keeps nothing from the run that is this one's. It did
-/// not start, or its file calls no proof of its own commit. That file is the one of the merge: main
-/// has it, or the pull request changes what judges it, and then a person merges it.
+/// One that is `Unnamed` lets nothing in. While it goes on, a newer one can be of this pull request:
+/// it holds the merge, as it holds the retry of a job (`job_retry`, `newer`). One that ended keeps
+/// nothing from the run that is this one's. It did not start, or its file calls no proof of its own
+/// commit. That file is the one of the merge: main has it, or the pull request changes what judges
+/// it, and then a person merges it.
 #[derive(Clone, Copy)]
 pub struct Last {
     /// There is one.
@@ -158,19 +170,27 @@ pub struct Last {
     succeeded: bool,
     /// Another run of the head is `Unnamed`.
     one_is_unnamed: bool,
+    /// One of those is newer than the last, or there is no last, and it has not ended.
+    unnamed_goes_on: bool,
 }
 
 #[total]
 pub fn pipeline(it: Last) -> Step
     ensures { result ≡ specs.pipeline it }
 {
-    if !it.is_there {
-        return if it.one_is_unnamed { Step::SaysNone } else { Step::NoPipeline };
-    }
-    if !it.completed {
+    if it.is_there && !it.completed {
         return Step::StillRuns;
     }
-    if it.succeeded { Step::Pass } else { Step::LastFailed }
+    if it.is_there && !it.succeeded {
+        return Step::LastFailed;
+    }
+    if it.unnamed_goes_on {
+        return Step::UnnamedRuns;
+    }
+    if it.is_there {
+        return Step::Pass;
+    }
+    if it.one_is_unnamed { Step::SaysNone } else { Step::NoPipeline }
 }
 
 /// The jobs of the two matrices, `environment` and `install`, each once.
@@ -310,6 +330,7 @@ fn step_name(it: Step) -> &'static str
         Step::StillRuns => "hold_still_runs",
         Step::LastFailed => "hold_last_failed",
         Step::SaysNone => "hold_says_none",
+        Step::UnnamedRuns => "hold_unnamed_runs",
         Step::HeadAdvanced => "hold_head_advanced",
         Step::NotGreen => "refuse_not_green",
         Step::NothingTested => "refuse_nothing_tested",

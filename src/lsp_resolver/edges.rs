@@ -160,7 +160,7 @@ pub(super) fn insert_lsp_edge(
 }
 
 /// Maps a definition URI onto the codebase-root-relative path the indexer
-/// keyed the graph with (`file.strip_prefix(root)` — indexer/mod.rs).
+/// keyed the graph with (`file.strip_prefix(root)` — indexer/path_identity.rs).
 ///
 /// fleet-watch#18 root cause: this used to return the ABSOLUTE path verbatim
 /// ("the caller handles prefix matching" — no caller ever did), so every

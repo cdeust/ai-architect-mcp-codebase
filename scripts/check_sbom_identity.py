@@ -20,8 +20,7 @@ import sys
 from pathlib import Path
 
 CRATE = "ai-architect-mcp-codebase"
-# source: .github/workflows/release.yml, "Verify tag matches the plugin
-# version": a release tag is v<X.Y.Z> or v<X.Y.Z>-rc<N>, both cut from a tree
+# source: scripts/check_release_tag.sh: a release tag is v<X.Y.Z> or v<X.Y.Z>-rc<N>, both cut from a tree
 # whose Cargo version is X.Y.Z.
 TAG = re.compile(r"v(\d+\.\d+\.\d+)(-rc\d+)?")
 

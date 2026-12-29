@@ -32,7 +32,13 @@ PATH = re.compile(r"path\s*=\s*\"([^\"]+)\"")
 CRATE = re.compile(r"\bcrate\s*::\s*(?P<next>\w+|\{|\*)")
 SUPER = re.compile(r"\b(?P<up>(?:super\s*::\s*)+)(?P<next>\w+|\{)")
 ENDED_BY_SEMICOLON = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?(?:use|const|static|type|let)\b")
-ATTRIBUTE = re.compile(r"\s*#\[[^\]]*\]\s*")
+# What ends with its body. Anything else without a semicolon is a part of a list, an expression or a block.
+WITH_A_BODY = re.compile(
+    r"(?:pub(?:\([^)]*\))?\s+)?(?:(?:default|async|unsafe|const|extern)\s+)*(?:fn|mod|impl|struct|enum|union|trait)\b"
+)
+# A field, with its type or its value, or an argument.
+FIELD = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?\w+\s*:(?!:)")
+BEFORE_AN_ITEM = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*")
 EXPORT = re.compile(r"\bpub\s*(?:\([^)]*\)\s*)?use\s+(?P<module>\w+)\s*::\s*(?P<what>\w+|\*|\{[^}]*\})\s*;")
 DECLARED = re.compile(
     r"\bpub(?:\([^)]*\))?\s+(?:async\s+|unsafe\s+|const\s+)*(?:fn|struct|enum|trait|type|const|static)\s+(\w+)"
@@ -77,31 +83,38 @@ def _without(text: str, keep_strings: bool) -> str:
     return ASIDE.sub(side, text)
 
 
-def _closing(text: str, opening: int) -> int:
-    """The position after the brace that closes the one at `opening`."""
+def closing(text: str, opening: int) -> int:
+    """The position after the bracket that closes the one at `opening`."""
     depth = 0
     for at in range(opening, len(text)):
-        depth += {"{": 1, "}": -1}.get(text[at], 0)
+        depth += {"{": 1, "(": 1, "[": 1, "}": -1, ")": -1, "]": -1}.get(text[at], 0)
         if depth == 0:
             return at + 1
     raise Unread("RUST_BRACE_OPEN")
 
 
 def _item_end(code: str, start: int) -> int:
-    """Where the item that starts at `start`, after its attributes, ends."""
-    while attribute := ATTRIBUTE.match(code, start):
-        start = attribute.end()
+    """Where the item that starts at `start`, after its attributes, ends: at its semicolon, or with its body. A part of
+    a list ends before the comma of the next one, or with the list: a variant, a field, an argument, an arm."""
+    start = BEFORE_AN_ITEM.match(code, start).end()
     by_semicolon = ENDED_BY_SEMICOLON.match(code, start) is not None
-    at = start
+    in_a_list = not by_semicolon and WITH_A_BODY.match(code, start) is None
+    is_field = in_a_list and FIELD.match(code, start) is not None
+    at, types = start, 0
     while at < len(code):
-        if code[at] == ";":
-            return at + 1
-        if code[at] == "{":
-            at = _closing(code, at)
-            if not by_semicolon:
+        sign = code[at]
+        if in_a_list and (sign in ")]}" or (sign == "," and types == 0)):
+            return at
+        if sign in "([{":
+            at = closing(code, at)
+            if sign == "{" and not (by_semicolon or is_field):
                 return at
-        else:
-            at += 1
+            continue
+        at += 1
+        if sign == ";":
+            return at
+        # The types that a type takes, and not the arrow of a function or of an arm.
+        types += (sign == "<") - (sign == ">" and code[at - 2] not in "-=")
     return at
 
 
@@ -145,7 +158,7 @@ def _declared(written: str, code: str) -> tuple[tuple[str, str], ...]:
     )
 
 
-def _sources(repo) -> dict[File, str]:
+def shipped_files(repo) -> dict[File, str]:
     """Every file the crate ships, from its root down, with its code (no comment, no string, no test item)."""
     found: dict[File, str] = {}
     waiting = [File(ROOT_FILE, ())]
@@ -165,7 +178,7 @@ def _sources(repo) -> dict[File, str]:
 def _group(code: str, opening: int) -> list[str]:
     """The first name of each entry of the `{...}` at `opening`."""
     names, depth, fresh = [], 0, True
-    for token in re.finditer(r"[{},]|\w+", code[opening : _closing(code, opening)]):
+    for token in re.finditer(r"[{},]|\w+", code[opening : closing(code, opening)]):
         word = token.group(0)
         if word == "{":
             depth += 1
@@ -191,7 +204,7 @@ def _bodies(file: File, code: str) -> Iterator[tuple[int, str]]:
     outside = code
     for match in MOD.finditer(code):
         if match["end"] == "{" and outside[match.start()] != " ":
-            end = _closing(code, match.end() - 1)
+            end = closing(code, match.end() - 1)
             inner = File(file.path, (*file.module, match["name"]))
             yield from _bodies(inner, code[match.end() : end - 1])
             outside = outside[: match.start()] + _blank(code[match.start() : end]) + outside[end:]
@@ -234,7 +247,7 @@ def _exports(sources: dict[File, str]) -> dict[str, str]:
 
 def read_crate(repo) -> Crate:
     """The crate of `repo`; raises Unread with what it could not place."""
-    sources = _sources(repo)
+    sources = shipped_files(repo)
     root = sources[File(ROOT_FILE, ())]
     modules = tuple(match["name"] for match in MOD.finditer(root) if match["end"] == ";")
     exported = _exports(sources)

@@ -1,0 +1,170 @@
+//! Whether somebody waits for a run, and whether it waits for another one itself.
+
+use decision_table::Decision;
+
+/// What another run of the workflow is to this one.
+#[derive(Clone, Copy)]
+pub enum Place {
+    /// The workflow lets the last of the two cancel the other, and it is the last: it says what this one would.
+    StandsIn,
+    /// It goes on, and GitHub does not say whether it is of the same pull request: this one, started
+    /// again, could cancel it.
+    MayStandIn,
+    Apart,
+}
+
+/// Another run of the workflow, on the same branch.
+#[derive(Clone, Copy)]
+pub struct Newer {
+    began_later: bool,
+    /// The branch is of the same repository, not that of the same name in a fork.
+    same_repository: bool,
+    /// Both are for a pull request, or neither.
+    same_event: bool,
+    /// GitHub gives the number of the pull request of each, or they are for none and the branch says it.
+    is_told: bool,
+    /// And it is not the same: a branch can have one into each base, and none cancels the run of the other.
+    of_another: bool,
+    has_ended: bool,
+}
+
+#[total]
+pub fn newer(it: Newer) -> Place
+    ensures { result ≡ specs.newer it }
+{
+    if !it.began_later || !it.same_repository || !it.same_event || it.of_another {
+        return Place::Apart;
+    }
+    if it.is_told {
+        return Place::StandsIn;
+    }
+    if it.has_ended { Place::Apart } else { Place::MayStandIn }
+}
+
+#[total]
+fn place_name(it: Place) -> &'static str
+    ensures { result.now ≡ specs.place_name it }
+{
+    match it {
+        Place::StandsIn => "stands_in",
+        Place::MayStandIn => "may_stand_in",
+        Place::Apart => "apart",
+    }
+}
+
+/// Whether anyone waits for the run.
+#[derive(Clone, Copy)]
+pub enum Interest {
+    Awaited,
+    /// Somebody does, and a newer run that goes on may stand for it.
+    Held,
+    Unwanted,
+}
+
+/// Whose run it is.
+#[derive(Clone, Copy)]
+pub struct Run {
+    /// It is for a pull request or for an issue: a run of its head, a review of it, a session it asks for.
+    has_subject: bool,
+    /// Its commit is in this repository, not in a fork.
+    of_this_repository: bool,
+    /// A newer run stands for it. Started again, this one would be the last, and cancel that one.
+    replaced: bool,
+    /// That pull request, with that commit as its head, or that issue is open.
+    subject_open: bool,
+    /// A newer run may stand for it, and none does.
+    may_be_replaced: bool,
+}
+
+#[total]
+pub fn run(it: Run) -> Interest
+    ensures { result ≡ specs.run it }
+{
+    let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
+    if !waits || it.replaced {
+        return Interest::Unwanted;
+    }
+    if it.may_be_replaced { Interest::Held } else { Interest::Awaited }
+}
+
+#[total]
+fn interest_name(it: Interest) -> &'static str
+    ensures { result.now ≡ specs.interest_name it }
+{
+    match it {
+        Interest::Awaited => "awaited",
+        Interest::Held => "held",
+        Interest::Unwanted => "unwanted",
+    }
+}
+
+pub struct NewerTable;
+
+impl Decision for NewerTable {
+    ghost name = { specs.newer_section.name };
+    ghost title = { specs.newer_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.newer_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "newer\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "began_later\tsame_repository\tsame_event\tis_told\tof_another\thas_ended\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        place_name(newer(Newer {
+            began_later: cells[0],
+            same_repository: cells[1],
+            same_event: cells[2],
+            is_told: cells[3],
+            of_another: cells[4],
+            has_ended: cells[5],
+        }))
+    }
+}
+
+pub struct RunTable;
+
+impl Decision for RunTable {
+    ghost name = { specs.run_section.name };
+    ghost title = { specs.run_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_subject\tof_this_repository\treplaced\tsubject_open\tmay_be_replaced\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        interest_name(run(Run {
+            has_subject: cells[0],
+            of_this_repository: cells[1],
+            replaced: cells[2],
+            subject_open: cells[3],
+            may_be_replaced: cells[4],
+        }))
+    }
+}
