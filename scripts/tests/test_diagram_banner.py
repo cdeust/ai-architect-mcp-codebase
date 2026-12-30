@@ -26,8 +26,9 @@ from diagram_look import Overflow, measure  # noqa: E402
 FRAME = {
     "view": "0 0 838 340",
     "size": (838, 340),
+    "kicker": (21, 34),
     "title": (21, 76),
-    "rule": "M21 94H139",
+    "rule": ("M21 94H139", "butt"),
     "dot": (146, 94),
     "type": {
         "label": 16,
@@ -49,14 +50,18 @@ def numbers(found: tuple[str, ...]) -> tuple[float, ...]:
 def frame_of(svg: str) -> dict:
     """What a banner shows of its frame, read from the picture alone."""
     [(view, *size)] = re.findall(r'^<svg [^>]*viewBox="([^"]+)" width="(\d+)" height="(\d+)"', svg)
+    [kicker] = re.findall(r'<text x="(\d+)" y="(\d+)" data-type-role="label"', svg)
     [title] = re.findall(r'<text x="(\d+)" y="(\d+)" data-type-role="diagram-title"', svg)
+    [(rule, paint)] = re.findall(r'<path d="(M\d+ \d+H\d+)"([^>]*)>', svg)
+    ends = re.search(r'stroke-linecap="(\w+)"', paint)
     [dot] = re.findall(r'<circle cx="(\d+)" cy="(\d+)" r="4"', svg)
     card = r'<rect x="([\d.]+)" y="(\d+)" width="([\d.]+)" height="(\d+)" rx="(\d+)" [^>]*stroke='
     return {
         "view": view,
         "size": numbers(size),
+        "kicker": numbers(kicker),
         "title": numbers(title),
-        "rule": re.findall(r'<path d="(M\d+ \d+H\d+)"', svg)[0],
+        "rule": (rule, ends[1] if ends else "butt"),
         "dot": numbers(dot),
         "type": {
             role: int(size) for role, size in re.findall(r'data-type-role="([\w-]+)"[^>]*? font-size="(\d+)"', svg)
@@ -82,6 +87,8 @@ class TheBannerStandsInItsFrame(unittest.TestCase):
             ('width="838" height="340" role', 'width="838" height="360" role'),
             ('viewBox="0 0 838 340"', 'viewBox="0 0 540 874"'),
             ('x="293" y="112"', 'x="293" y="120"'),
+            ('x="21" y="34"', 'x="21" y="38"'),
+            ('stroke-width="3"/>', 'stroke-width="3" stroke-linecap="round"/>'),
         ):
             with self.subTest(new):
                 self.assertIn(old, self.SVG)
