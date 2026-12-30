@@ -3,7 +3,6 @@
   "about": "The first picture of README.md: one question and its answer, in a few words. The answer is the file that `example` names, as the server returned it: {function} and {callers} are read there, and no text here writes a number. Each sentence stands in `holds` with its code and its test, or in `plain` when a person reads it.",
   "kicker": "ONE QUESTION, ONE ANSWER",
   "title": "Who uses this function?",
-  "lead": "It is {function}, in the Python library {library}. Your assistant asks before changing it.",
   "example": {
     "answer": "docs/diagrams/requests-get-impact.json",
     "library": "requests",
@@ -12,14 +11,14 @@
     "release": "0.17.0"
   },
   "steps": [
-    { "title": "Draw the map", "says": "The map of the code is a folder on your disk.", "colour": "isolated" },
-    { "title": "Get the callers", "says": "{callers} functions call it:", "colour": "accentInk", "shows": "callers" },
-    { "title": "Know the limit", "says": "The answer names the gaps that the server saw. There can be others.", "colour": "gap" }
+    { "by": "server", "title": "Draw the map", "says": "The map of the code is a folder on your disk." },
+    { "by": "assistant", "title": "Get the callers", "says": "{callers} functions call {function}:", "shows": "callers" },
+    { "by": "server", "title": "Know the limit", "says": "The answer names the gaps that the server saw. There can be others." }
   ],
-  "plain": ["It is {function}, in the Python library {library}.", "Your assistant asks before changing it.", "There can be others."],
+  "plain": ["There can be others."],
   "holds": [
     { "claim": "The map of the code is a folder on your disk.", "code": { "path": "src/graph_store/mod.rs", "symbol": "GraphStore" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } },
-    { "claim": "{callers} functions call it:", "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" }, "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["callers_total"] } },
+    { "claim": "{callers} functions call {function}:", "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" }, "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["callers_total"] } },
     {
       "claim": "The answer names the gaps that the server saw.",
       "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "GAP_BUCKETS" },

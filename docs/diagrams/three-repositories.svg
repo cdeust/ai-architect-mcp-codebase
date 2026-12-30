@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3070" width="720" height="3070" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 2814" width="720" height="2814" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -13,413 +13,397 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">One request, three repositories</title>
-<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most on your machine, and ends the run on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
+<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the files and declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most, on your machine and on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="3070" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="2814" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS + SPEC + CODEBASE</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">One request,</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">three repositories</text>
 <path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
-<text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">The host runs Codebase and Spec one after the other.</text>
-<text x="32" y="266" data-type-role="brick-text" font-size="20" fill="#4b4038">They never call each other. Every hand-over is checked.</text>
-<rect x="39" y="304" width="38" height="2358" rx="19" fill="#e2ded7"/>
-<text x="65" y="870" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="middle" transform="rotate(-90 65 870)" fill="#61554e">architect-os, the host</text>
-<text x="65" y="1540" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="middle" transform="rotate(-90 65 1540)" fill="#61554e">architect-os, the host</text>
+<text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">They never call each other: the host carries each answer.</text>
+<rect x="39" y="274" width="38" height="2132" rx="19" fill="#e2ded7"/>
+<text x="65" y="806" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="middle" transform="rotate(-90 65 806)" fill="#61554e">architect-os, the host</text>
+<text x="65" y="1436" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="middle" transform="rotate(-90 65 1436)" fill="#61554e">architect-os, the host</text>
 <g id="intent" role="img" aria-label="1. An intent, approved on GitHub. Stops if the text is not the approved one.">
 <desc>tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent tools/loop/src/domain/chain.ts#approvalRefusal</desc>
-<rect x="125" y="325" width="574" height="272" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="318" width="574" height="272" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="362" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
-<text x="58" y="370" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">1</text>
-<path d="M88 362L115 362" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 353L117 362L106 371" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="360" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU WRITE</text>
-<text x="148" y="402" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">An intent, approved on GitHub</text>
-<text x="146" y="440" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">A constant must name</text>
-<rect x="381.6" y="419" width="101.7" height="29" rx="6" fill="#eddccf"/>
-<text x="386.6" y="440" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">the root</text>
-<text x="146" y="474" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">Once compiled, it names</text>
-<rect x="416" y="453" width="101.7" height="29" rx="6" fill="#eddccf"/>
-<text x="421" y="474" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">packages</text>
-<text x="146" y="508" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">A scenario</text>
-<rect x="267" y="487" width="296.4" height="29" rx="6" fill="#eddccf"/>
-<text x="272" y="508" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">fails on the present code</text>
-<rect x="146" y="532" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 542L175 542L182 549L182 559L175 566L165 566L158 559L158 549Z" fill="#845b00"/>
-<path d="M165 554L175 554" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="561" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="561" data-type-role="brick-text" font-size="20" fill="#4b4038">the text is not the approved one</text>
+<rect x="125" y="295" width="574" height="238" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="288" width="574" height="238" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="332" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="340" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">1</text>
+<path d="M88 332L115 332" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 323L117 332L106 341" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="330" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU</text>
+<text x="148" y="372" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">An intent, approved on GitHub</text>
+<text x="146" y="410" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">Once compiled, it names</text>
+<rect x="416" y="389" width="101.7" height="29" rx="6" fill="#eddccf"/>
+<text x="421" y="410" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">packages</text>
+<text x="146" y="444" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#4b4038">It must name</text>
+<rect x="289.9" y="423" width="285" height="29" rx="6" fill="#eddccf"/>
+<text x="294.9" y="444" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">the root of the checkout</text>
+<rect x="146" y="468" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 478L175 478L182 485L182 495L175 502L165 502L158 495L158 485Z" fill="#845b00"/>
+<path d="M165 490L175 490" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="497" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="497" data-type-role="brick-text" font-size="20" fill="#4b4038">the text is not the approved one</text>
 </g>
-<g id="codebase" role="img" aria-label="2. Finds the declarations. Stops if it is not the attested release.">
+<g id="codebase" role="img" aria-label="2. Finds files and names. Stops if it is not the attested release.">
 <desc>scripts/hosted-grounding.mjs#observe packages/sandbox/profiles/codebase.json tools/runtime/codebase-pins</desc>
-<rect x="125" y="627" width="574" height="560" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="620" width="574" height="560" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="664" r="25" fill="#f8f7f2" stroke="#4f5f32" stroke-width="3.5"/>
-<text x="58" y="672" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4f5f32">2</text>
-<path d="M88 664L115 664" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 655L117 664L106 673" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M117 1140L80 1140" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M89 1131L78 1140L89 1149" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="662" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#4f5f32">CODEBASE · NO NETWORK</text>
-<text x="148" y="704" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Finds the declarations</text>
-<rect x="146" y="722" width="526" height="150" rx="12" fill="#e4e3d9"/>
-<path d="M158 788L175 788M158 788L173 768M580 854L556 854M580 854L574 829M447 859L431 855M447 859L459 839M316 824L326 837M316 824L298 826M383 835L389 853M383 835L369 848M615 740L601 756M615 740L590 740M640 804L658 807M640 804L621 792M350 857L354 837M350 857L369 848M475 839L459 839M475 839L492 824M402 750L408 767M402 750L385 739M408 767L392 776M413 836L405 819M413 836L436 831M571 771L579 755M571 771L563 794M426 793L444 796M426 793L406 796M500 743L519 747M500 743L481 738M649 854L637 838M649 854L623 855M182 754L193 766M182 754L173 768M659 762L655 778M659 762L643 750M217 848L200 847M217 848L240 854M369 848L354 837M200 847L174 842M508 806L513 785M508 806L485 809M255 742L263 757M255 742L244 765M431 855L436 831M602 837L618 831M602 837L606 854M405 819L390 809M263 757L269 775M607 781L621 792M607 781L601 756M392 776L370 775M240 854L244 833M637 838L618 831M556 854L574 829M443 779L437 764M443 779L444 796M214 780L216 764M214 780L198 783M537 769L530 793M537 769L511 761M655 778L658 807M511 761L519 747M500 743L511 761M370 775L373 754M174 842L166 819M447 737L452 753M447 737L427 750M585 796L588 816M585 796L563 794M269 775L276 800M262 843L244 833M262 843L276 860M574 829L588 816M643 750L659 742M390 809L406 796M229 818L246 816M229 818L244 833M623 855L606 854M637 838L623 855M590 740L579 755M590 740L601 756M276 800L263 815M276 800L298 806M193 799L198 783M193 799L175 788M193 766L198 783M607 810L588 816M607 810L621 792M246 816L263 815M158 788L166 819M263 757L244 765M330 741L314 746M330 741L351 750M427 750L419 735M427 750L437 764M182 754L200 738M200 738L222 749M314 746L285 742M452 753L437 764M516 845L492 824M508 806L516 845M322 857L305 856M322 857L326 837M497 778L513 785M511 761L497 778M305 856L296 842M369 848L389 853M193 799L201 819M200 847L201 819M492 824L485 809M193 766L173 768M460 799L444 796M460 799L465 782M450 817L436 831M460 799L450 817M345 782L335 768M345 782L330 793M479 765L465 782M497 778L479 765M535 740L519 747M535 740L558 745M161 746L173 735M182 754L161 746M216 764L222 749M558 745L579 755M530 793L513 785M427 814L436 831M426 793L427 814M263 757L285 742M479 765L481 738M351 750L373 754M373 754L385 739M298 806L298 826M214 780L227 790M227 790L244 791M351 750L335 768M246 816L244 833M345 782L359 807M359 807L354 837M402 750L419 735M298 826L296 842M246 816L244 791M335 768L330 793M276 860L296 842M173 768L175 788M182 754L173 735M659 762L659 742M269 775L296 774M298 806L296 774M276 800L296 774M563 794L546 818M530 793L546 818M574 829L546 818" fill="none" stroke="#bdbba9" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="158" cy="788" r="3.6" fill="#9c9f86"/>
-<circle cx="580" cy="854" r="3.6" fill="#9c9f86"/>
-<circle cx="447" cy="859" r="3.6" fill="#9c9f86"/>
-<circle cx="316" cy="824" r="3.6" fill="#9c9f86"/>
-<circle cx="383" cy="835" r="3.6" fill="#9c9f86"/>
-<circle cx="615" cy="740" r="3.6" fill="#9c9f86"/>
-<circle cx="640" cy="804" r="3.6" fill="#9c9f86"/>
-<circle cx="350" cy="857" r="3.6" fill="#9c9f86"/>
-<circle cx="475" cy="839" r="3.6" fill="#9c9f86"/>
-<circle cx="402" cy="750" r="3.6" fill="#9c9f86"/>
-<circle cx="408" cy="767" r="3.6" fill="#9c9f86"/>
-<circle cx="413" cy="836" r="3.6" fill="#9c9f86"/>
-<circle cx="571" cy="771" r="3.6" fill="#9c9f86"/>
-<circle cx="426" cy="793" r="3.6" fill="#9c9f86"/>
-<circle cx="500" cy="743" r="3.6" fill="#9c9f86"/>
-<circle cx="649" cy="854" r="3.6" fill="#9c9f86"/>
-<circle cx="182" cy="754" r="3.6" fill="#9c9f86"/>
-<circle cx="659" cy="762" r="3.6" fill="#9c9f86"/>
-<circle cx="217" cy="848" r="3.6" fill="#9c9f86"/>
-<circle cx="369" cy="848" r="3.6" fill="#9c9f86"/>
-<circle cx="200" cy="847" r="3.6" fill="#9c9f86"/>
-<circle cx="508" cy="806" r="3.6" fill="#9c9f86"/>
-<circle cx="255" cy="742" r="3.6" fill="#9c9f86"/>
-<circle cx="431" cy="855" r="3.6" fill="#9c9f86"/>
-<circle cx="602" cy="837" r="3.6" fill="#9c9f86"/>
-<circle cx="405" cy="819" r="3.6" fill="#9c9f86"/>
-<circle cx="263" cy="757" r="3.6" fill="#9c9f86"/>
-<circle cx="607" cy="781" r="3.6" fill="#9c9f86"/>
-<circle cx="392" cy="776" r="3.6" fill="#9c9f86"/>
-<circle cx="240" cy="854" r="3.6" fill="#9c9f86"/>
-<circle cx="637" cy="838" r="3.6" fill="#9c9f86"/>
-<circle cx="556" cy="854" r="3.6" fill="#9c9f86"/>
-<circle cx="443" cy="779" r="3.6" fill="#9c9f86"/>
-<circle cx="214" cy="780" r="3.6" fill="#9c9f86"/>
-<circle cx="537" cy="769" r="3.6" fill="#9c9f86"/>
-<circle cx="655" cy="778" r="3.6" fill="#9c9f86"/>
-<circle cx="511" cy="761" r="3.6" fill="#9c9f86"/>
-<circle cx="370" cy="775" r="3.6" fill="#9c9f86"/>
-<circle cx="174" cy="842" r="3.6" fill="#9c9f86"/>
-<circle cx="447" cy="737" r="3.6" fill="#9c9f86"/>
-<circle cx="585" cy="796" r="3.6" fill="#9c9f86"/>
-<circle cx="269" cy="775" r="3.6" fill="#9c9f86"/>
-<circle cx="262" cy="843" r="3.6" fill="#9c9f86"/>
-<circle cx="574" cy="829" r="3.6" fill="#9c9f86"/>
-<circle cx="643" cy="750" r="3.6" fill="#9c9f86"/>
-<circle cx="390" cy="809" r="3.6" fill="#9c9f86"/>
-<circle cx="229" cy="818" r="3.6" fill="#9c9f86"/>
-<circle cx="623" cy="855" r="3.6" fill="#9c9f86"/>
-<circle cx="590" cy="740" r="3.6" fill="#9c9f86"/>
-<circle cx="563" cy="794" r="3.6" fill="#9c9f86"/>
-<circle cx="276" cy="800" r="3.6" fill="#9c9f86"/>
-<circle cx="193" cy="799" r="3.6" fill="#9c9f86"/>
-<circle cx="193" cy="766" r="3.6" fill="#9c9f86"/>
-<circle cx="607" cy="810" r="3.6" fill="#9c9f86"/>
-<circle cx="246" cy="816" r="3.6" fill="#9c9f86"/>
-<circle cx="166" cy="819" r="3.6" fill="#9c9f86"/>
-<circle cx="244" cy="765" r="3.6" fill="#9c9f86"/>
-<circle cx="330" cy="741" r="3.6" fill="#9c9f86"/>
+<rect x="125" y="563" width="574" height="520" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="556" width="574" height="520" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="600" r="25" fill="#f8f7f2" stroke="#4f5f32" stroke-width="3.5"/>
+<text x="58" y="608" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4f5f32">2</text>
+<path d="M88 600L115 600" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 591L117 600L106 609" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M117 1036L80 1036" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M89 1027L78 1036L89 1045" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="598" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#4f5f32">CODEBASE · NO NETWORK</text>
+<text x="148" y="640" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Finds files and names</text>
+<rect x="146" y="658" width="526" height="150" rx="12" fill="#e4e3d9"/>
+<path d="M158 724L175 724M158 724L173 704M580 790L556 790M580 790L574 765M447 795L431 791M447 795L459 775M316 760L326 773M316 760L298 762M383 771L389 789M383 771L369 784M615 676L601 692M615 676L590 676M640 740L658 743M640 740L621 728M350 793L354 773M350 793L369 784M475 775L459 775M475 775L492 760M402 686L408 703M402 686L385 675M408 703L392 712M413 772L405 755M413 772L436 767M571 707L579 691M571 707L563 730M426 729L444 732M426 729L406 732M500 679L519 683M500 679L481 674M649 790L637 774M649 790L623 791M182 690L193 702M182 690L173 704M659 698L655 714M659 698L643 686M217 784L200 783M217 784L240 790M369 784L354 773M200 783L174 778M508 742L513 721M508 742L485 745M255 678L263 693M255 678L244 701M431 791L436 767M602 773L618 767M602 773L606 790M405 755L390 745M263 693L269 711M607 717L621 728M607 717L601 692M392 712L370 711M240 790L244 769M637 774L618 767M556 790L574 765M443 715L437 700M443 715L444 732M214 716L216 700M214 716L198 719M537 705L530 729M537 705L511 697M655 714L658 743M511 697L519 683M500 679L511 697M370 711L373 690M174 778L166 755M447 673L452 689M447 673L427 686M585 732L588 752M585 732L563 730M269 711L276 736M262 779L244 769M262 779L276 796M574 765L588 752M643 686L659 678M390 745L406 732M229 754L246 752M229 754L244 769M623 791L606 790M637 774L623 791M590 676L579 691M590 676L601 692M276 736L263 751M276 736L298 742M193 735L198 719M193 735L175 724M193 702L198 719M607 746L588 752M607 746L621 728M246 752L263 751M158 724L166 755M263 693L244 701M330 677L314 682M330 677L351 686M427 686L419 671M427 686L437 700M182 690L200 674M200 674L222 685M314 682L285 678M452 689L437 700M516 781L492 760M508 742L516 781M322 793L305 792M322 793L326 773M497 714L513 721M511 697L497 714M305 792L296 778M369 784L389 789M193 735L201 755M200 783L201 755M492 760L485 745M193 702L173 704M460 735L444 732M460 735L465 718M450 753L436 767M460 735L450 753M345 718L335 704M345 718L330 729M479 701L465 718M497 714L479 701M535 676L519 683M535 676L558 681M161 682L173 671M182 690L161 682M216 700L222 685M558 681L579 691M530 729L513 721M427 750L436 767M426 729L427 750M263 693L285 678M479 701L481 674M351 686L373 690M373 690L385 675M298 742L298 762M214 716L227 726M227 726L244 727M351 686L335 704M246 752L244 769M345 718L359 743M359 743L354 773M402 686L419 671M298 762L296 778M246 752L244 727M335 704L330 729M276 796L296 778M173 704L175 724M182 690L173 671M659 698L659 678M269 711L296 710M298 742L296 710M276 736L296 710M563 730L546 754M530 729L546 754M574 765L546 754" fill="none" stroke="#bdbba9" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="158" cy="724" r="3.6" fill="#9c9f86"/>
+<circle cx="580" cy="790" r="3.6" fill="#9c9f86"/>
+<circle cx="447" cy="795" r="3.6" fill="#9c9f86"/>
+<circle cx="316" cy="760" r="3.6" fill="#9c9f86"/>
+<circle cx="383" cy="771" r="3.6" fill="#9c9f86"/>
+<circle cx="615" cy="676" r="3.6" fill="#9c9f86"/>
+<circle cx="640" cy="740" r="3.6" fill="#9c9f86"/>
+<circle cx="350" cy="793" r="3.6" fill="#9c9f86"/>
+<circle cx="475" cy="775" r="3.6" fill="#9c9f86"/>
+<circle cx="402" cy="686" r="3.6" fill="#9c9f86"/>
+<circle cx="408" cy="703" r="3.6" fill="#9c9f86"/>
+<circle cx="413" cy="772" r="3.6" fill="#9c9f86"/>
+<circle cx="571" cy="707" r="3.6" fill="#9c9f86"/>
+<circle cx="426" cy="729" r="3.6" fill="#9c9f86"/>
+<circle cx="500" cy="679" r="3.6" fill="#9c9f86"/>
+<circle cx="649" cy="790" r="3.6" fill="#9c9f86"/>
+<circle cx="182" cy="690" r="3.6" fill="#9c9f86"/>
+<circle cx="659" cy="698" r="3.6" fill="#9c9f86"/>
+<circle cx="217" cy="784" r="3.6" fill="#9c9f86"/>
+<circle cx="369" cy="784" r="3.6" fill="#9c9f86"/>
+<circle cx="200" cy="783" r="3.6" fill="#9c9f86"/>
+<circle cx="508" cy="742" r="3.6" fill="#9c9f86"/>
+<circle cx="255" cy="678" r="3.6" fill="#9c9f86"/>
+<circle cx="431" cy="791" r="3.6" fill="#9c9f86"/>
+<circle cx="602" cy="773" r="3.6" fill="#9c9f86"/>
+<circle cx="405" cy="755" r="3.6" fill="#9c9f86"/>
+<circle cx="263" cy="693" r="3.6" fill="#9c9f86"/>
+<circle cx="607" cy="717" r="3.6" fill="#9c9f86"/>
+<circle cx="392" cy="712" r="3.6" fill="#9c9f86"/>
+<circle cx="240" cy="790" r="3.6" fill="#9c9f86"/>
+<circle cx="637" cy="774" r="3.6" fill="#9c9f86"/>
+<circle cx="556" cy="790" r="3.6" fill="#9c9f86"/>
+<circle cx="443" cy="715" r="3.6" fill="#9c9f86"/>
+<circle cx="214" cy="716" r="3.6" fill="#9c9f86"/>
+<circle cx="537" cy="705" r="3.6" fill="#9c9f86"/>
+<circle cx="655" cy="714" r="3.6" fill="#9c9f86"/>
+<circle cx="511" cy="697" r="3.6" fill="#9c9f86"/>
+<circle cx="370" cy="711" r="3.6" fill="#9c9f86"/>
+<circle cx="174" cy="778" r="3.6" fill="#9c9f86"/>
+<circle cx="447" cy="673" r="3.6" fill="#9c9f86"/>
+<circle cx="585" cy="732" r="3.6" fill="#9c9f86"/>
+<circle cx="269" cy="711" r="3.6" fill="#9c9f86"/>
+<circle cx="262" cy="779" r="3.6" fill="#9c9f86"/>
+<circle cx="574" cy="765" r="3.6" fill="#9c9f86"/>
+<circle cx="643" cy="686" r="3.6" fill="#9c9f86"/>
+<circle cx="390" cy="745" r="3.6" fill="#9c9f86"/>
+<circle cx="229" cy="754" r="3.6" fill="#9c9f86"/>
+<circle cx="623" cy="791" r="3.6" fill="#9c9f86"/>
+<circle cx="590" cy="676" r="3.6" fill="#9c9f86"/>
+<circle cx="563" cy="730" r="3.6" fill="#9c9f86"/>
+<circle cx="276" cy="736" r="3.6" fill="#9c9f86"/>
+<circle cx="193" cy="735" r="3.6" fill="#9c9f86"/>
+<circle cx="193" cy="702" r="3.6" fill="#9c9f86"/>
+<circle cx="607" cy="746" r="3.6" fill="#9c9f86"/>
+<circle cx="246" cy="752" r="3.6" fill="#9c9f86"/>
+<circle cx="166" cy="755" r="3.6" fill="#9c9f86"/>
+<circle cx="244" cy="701" r="3.6" fill="#9c9f86"/>
+<circle cx="330" cy="677" r="3.6" fill="#9c9f86"/>
+<circle cx="427" cy="686" r="3.6" fill="#9c9f86"/>
+<circle cx="200" cy="674" r="3.6" fill="#9c9f86"/>
+<circle cx="314" cy="682" r="3.6" fill="#9c9f86"/>
+<circle cx="618" cy="767" r="3.6" fill="#9c9f86"/>
+<circle cx="452" cy="689" r="3.6" fill="#9c9f86"/>
+<circle cx="516" cy="781" r="3.6" fill="#9c9f86"/>
+<circle cx="459" cy="775" r="3.6" fill="#9c9f86"/>
+<circle cx="322" cy="793" r="3.6" fill="#9c9f86"/>
+<circle cx="497" cy="714" r="3.6" fill="#9c9f86"/>
+<circle cx="305" cy="792" r="3.6" fill="#9c9f86"/>
+<circle cx="406" cy="732" r="3.6" fill="#9c9f86"/>
+<circle cx="437" cy="700" r="3.6" fill="#9c9f86"/>
+<circle cx="389" cy="789" r="3.6" fill="#9c9f86"/>
+<circle cx="201" cy="755" r="3.6" fill="#9c9f86"/>
+<circle cx="492" cy="760" r="3.6" fill="#9c9f86"/>
+<circle cx="658" cy="743" r="3.6" fill="#9c9f86"/>
+<circle cx="173" cy="704" r="3.6" fill="#9c9f86"/>
+<circle cx="460" cy="735" r="3.6" fill="#9c9f86"/>
+<circle cx="450" cy="753" r="3.6" fill="#9c9f86"/>
+<circle cx="345" cy="718" r="3.6" fill="#9c9f86"/>
+<circle cx="479" cy="701" r="3.6" fill="#9c9f86"/>
+<circle cx="535" cy="676" r="3.6" fill="#9c9f86"/>
+<circle cx="161" cy="682" r="3.6" fill="#9c9f86"/>
+<circle cx="216" cy="700" r="3.6" fill="#9c9f86"/>
+<circle cx="558" cy="681" r="3.6" fill="#9c9f86"/>
+<circle cx="621" cy="728" r="3.6" fill="#9c9f86"/>
+<circle cx="465" cy="718" r="3.6" fill="#9c9f86"/>
+<circle cx="530" cy="729" r="3.6" fill="#9c9f86"/>
 <circle cx="427" cy="750" r="3.6" fill="#9c9f86"/>
-<circle cx="200" cy="738" r="3.6" fill="#9c9f86"/>
-<circle cx="314" cy="746" r="3.6" fill="#9c9f86"/>
-<circle cx="618" cy="831" r="3.6" fill="#9c9f86"/>
-<circle cx="452" cy="753" r="3.6" fill="#9c9f86"/>
-<circle cx="516" cy="845" r="3.6" fill="#9c9f86"/>
-<circle cx="459" cy="839" r="3.6" fill="#9c9f86"/>
-<circle cx="322" cy="857" r="3.6" fill="#9c9f86"/>
-<circle cx="497" cy="778" r="3.6" fill="#9c9f86"/>
-<circle cx="305" cy="856" r="3.6" fill="#9c9f86"/>
-<circle cx="406" cy="796" r="3.6" fill="#9c9f86"/>
-<circle cx="437" cy="764" r="3.6" fill="#9c9f86"/>
-<circle cx="389" cy="853" r="3.6" fill="#9c9f86"/>
-<circle cx="201" cy="819" r="3.6" fill="#9c9f86"/>
-<circle cx="492" cy="824" r="3.6" fill="#9c9f86"/>
-<circle cx="658" cy="807" r="3.6" fill="#9c9f86"/>
-<circle cx="173" cy="768" r="3.6" fill="#9c9f86"/>
-<circle cx="460" cy="799" r="3.6" fill="#9c9f86"/>
-<circle cx="450" cy="817" r="3.6" fill="#9c9f86"/>
-<circle cx="345" cy="782" r="3.6" fill="#9c9f86"/>
-<circle cx="479" cy="765" r="3.6" fill="#9c9f86"/>
-<circle cx="535" cy="740" r="3.6" fill="#9c9f86"/>
-<circle cx="161" cy="746" r="3.6" fill="#9c9f86"/>
-<circle cx="216" cy="764" r="3.6" fill="#9c9f86"/>
-<circle cx="558" cy="745" r="3.6" fill="#9c9f86"/>
-<circle cx="621" cy="792" r="3.6" fill="#9c9f86"/>
-<circle cx="465" cy="782" r="3.6" fill="#9c9f86"/>
-<circle cx="530" cy="793" r="3.6" fill="#9c9f86"/>
-<circle cx="427" cy="814" r="3.6" fill="#9c9f86"/>
-<circle cx="285" cy="742" r="3.6" fill="#9c9f86"/>
-<circle cx="606" cy="854" r="3.6" fill="#9c9f86"/>
-<circle cx="579" cy="755" r="3.6" fill="#9c9f86"/>
-<circle cx="481" cy="738" r="3.6" fill="#9c9f86"/>
-<circle cx="222" cy="749" r="3.6" fill="#9c9f86"/>
-<circle cx="519" cy="747" r="3.6" fill="#9c9f86"/>
-<circle cx="351" cy="750" r="3.6" fill="#9c9f86"/>
-<circle cx="373" cy="754" r="3.6" fill="#9c9f86"/>
-<circle cx="436" cy="831" r="3.6" fill="#9c9f86"/>
-<circle cx="485" cy="809" r="3.6" fill="#9c9f86"/>
-<circle cx="298" cy="806" r="3.6" fill="#9c9f86"/>
-<circle cx="227" cy="790" r="3.6" fill="#9c9f86"/>
-<circle cx="444" cy="796" r="3.6" fill="#9c9f86"/>
-<circle cx="335" cy="768" r="3.6" fill="#9c9f86"/>
-<circle cx="244" cy="833" r="3.6" fill="#9c9f86"/>
-<circle cx="601" cy="756" r="3.6" fill="#9c9f86"/>
-<circle cx="359" cy="807" r="3.6" fill="#9c9f86"/>
-<circle cx="326" cy="837" r="3.6" fill="#9c9f86"/>
-<circle cx="419" cy="735" r="3.6" fill="#9c9f86"/>
-<circle cx="298" cy="826" r="3.6" fill="#9c9f86"/>
-<circle cx="385" cy="739" r="3.6" fill="#9c9f86"/>
-<circle cx="263" cy="815" r="3.6" fill="#9c9f86"/>
-<circle cx="244" cy="791" r="3.6" fill="#9c9f86"/>
-<circle cx="330" cy="793" r="3.6" fill="#9c9f86"/>
-<circle cx="354" cy="837" r="3.6" fill="#9c9f86"/>
-<circle cx="198" cy="783" r="3.6" fill="#9c9f86"/>
-<circle cx="276" cy="860" r="3.6" fill="#9c9f86"/>
-<circle cx="175" cy="788" r="3.6" fill="#9c9f86"/>
-<circle cx="513" cy="785" r="3.6" fill="#9c9f86"/>
-<circle cx="173" cy="735" r="3.6" fill="#9c9f86"/>
-<circle cx="296" cy="842" r="3.6" fill="#9c9f86"/>
-<circle cx="588" cy="816" r="3.6" fill="#9c9f86"/>
-<circle cx="659" cy="742" r="3.6" fill="#9c9f86"/>
-<circle cx="296" cy="774" r="12" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3"/>
-<circle cx="546" cy="818" r="12" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3"/>
-<text x="146" y="900" data-type-role="brick-text" font-size="20" fill="#61554e">75,538 nodes, 107,844 links, 3 names found</text>
-<text x="146" y="938" data-type-role="brick-text" font-size="20" fill="#4b4038">a name you wrote</text>
-<path d="M322 931L358 931" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M349 922L360 931L349 940" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="374" y="938" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">LAUNCHER_CHECKOUT</text>
-<text x="374" y="963" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">step-admission.ts</text>
-<text x="146" y="998" data-type-role="brick-text" font-size="20" fill="#4b4038">another name</text>
-<path d="M322 991L358 991" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M349 982L360 991L349 1000" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="374" y="998" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">PKG</text>
-<text x="374" y="1023" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">code-tool.ts</text>
-<text x="146" y="1058" data-type-role="brick-text" font-size="20" fill="#4b4038">an unclear name</text>
-<path d="M322 1051L358 1051" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M349 1042L360 1051L349 1060" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="374" y="1058" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">left out, not guessed</text>
-<circle cx="161" cy="1094" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M155 1094L159 1099L167 1089" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="188" y="1101" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host seals the answer:</text>
-<text x="672" y="1101" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="end" fill="#0a693c">8f2a3b0a1d0e</text>
-<rect x="146" y="1122" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 1132L175 1132L182 1139L182 1149L175 1156L165 1156L158 1149L158 1139Z" fill="#845b00"/>
-<path d="M165 1144L175 1144" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="1151" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="1151" data-type-role="brick-text" font-size="20" fill="#4b4038">it is not the attested release</text>
+<circle cx="285" cy="678" r="3.6" fill="#9c9f86"/>
+<circle cx="606" cy="790" r="3.6" fill="#9c9f86"/>
+<circle cx="579" cy="691" r="3.6" fill="#9c9f86"/>
+<circle cx="481" cy="674" r="3.6" fill="#9c9f86"/>
+<circle cx="222" cy="685" r="3.6" fill="#9c9f86"/>
+<circle cx="519" cy="683" r="3.6" fill="#9c9f86"/>
+<circle cx="351" cy="686" r="3.6" fill="#9c9f86"/>
+<circle cx="373" cy="690" r="3.6" fill="#9c9f86"/>
+<circle cx="436" cy="767" r="3.6" fill="#9c9f86"/>
+<circle cx="485" cy="745" r="3.6" fill="#9c9f86"/>
+<circle cx="298" cy="742" r="3.6" fill="#9c9f86"/>
+<circle cx="227" cy="726" r="3.6" fill="#9c9f86"/>
+<circle cx="444" cy="732" r="3.6" fill="#9c9f86"/>
+<circle cx="335" cy="704" r="3.6" fill="#9c9f86"/>
+<circle cx="244" cy="769" r="3.6" fill="#9c9f86"/>
+<circle cx="601" cy="692" r="3.6" fill="#9c9f86"/>
+<circle cx="359" cy="743" r="3.6" fill="#9c9f86"/>
+<circle cx="326" cy="773" r="3.6" fill="#9c9f86"/>
+<circle cx="419" cy="671" r="3.6" fill="#9c9f86"/>
+<circle cx="298" cy="762" r="3.6" fill="#9c9f86"/>
+<circle cx="385" cy="675" r="3.6" fill="#9c9f86"/>
+<circle cx="263" cy="751" r="3.6" fill="#9c9f86"/>
+<circle cx="244" cy="727" r="3.6" fill="#9c9f86"/>
+<circle cx="330" cy="729" r="3.6" fill="#9c9f86"/>
+<circle cx="354" cy="773" r="3.6" fill="#9c9f86"/>
+<circle cx="198" cy="719" r="3.6" fill="#9c9f86"/>
+<circle cx="276" cy="796" r="3.6" fill="#9c9f86"/>
+<circle cx="175" cy="724" r="3.6" fill="#9c9f86"/>
+<circle cx="513" cy="721" r="3.6" fill="#9c9f86"/>
+<circle cx="173" cy="671" r="3.6" fill="#9c9f86"/>
+<circle cx="296" cy="778" r="3.6" fill="#9c9f86"/>
+<circle cx="588" cy="752" r="3.6" fill="#9c9f86"/>
+<circle cx="659" cy="678" r="3.6" fill="#9c9f86"/>
+<circle cx="296" cy="710" r="12" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3"/>
+<circle cx="546" cy="754" r="12" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3"/>
+<text x="146" y="836" data-type-role="brick-text" font-size="20" fill="#61554e">88,660 nodes, 133,969 links, 5 names found</text>
+<text x="146" y="874" data-type-role="brick-text" font-size="20" fill="#4b4038">a name you wrote</text>
+<path d="M322 867L358 867" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M349 858L360 867L349 876" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="374" y="874" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">LAUNCHER_CHECKOUT</text>
+<text x="374" y="899" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">step-admission.ts</text>
+<text x="146" y="934" data-type-role="brick-text" font-size="20" fill="#4b4038">another name</text>
+<path d="M322 927L358 927" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M349 918L360 927L349 936" fill="none" stroke="#4f5f32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="374" y="934" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">PKG</text>
+<text x="374" y="959" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">code-tool.ts</text>
+<circle cx="161" cy="990" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M155 990L159 995L167 985" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="188" y="997" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host seals the answer:</text>
+<text x="672" y="997" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" text-anchor="end" fill="#0a693c">dcb39224c408</text>
+<rect x="146" y="1018" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 1028L175 1028L182 1035L182 1045L175 1052L165 1052L158 1045L158 1035Z" fill="#845b00"/>
+<path d="M165 1040L175 1040" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="1047" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="1047" data-type-role="brick-text" font-size="20" fill="#4b4038">it is not the attested release</text>
 </g>
 <g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if it is still refused after its repairs.">
 <desc>scripts/hosted-spec.mjs#generateHostedSpec scripts/planning-launcher.mjs#settingsForLauncher tools/plan/models.json tools/define/producer.json</desc>
-<rect x="125" y="1217" width="574" height="578" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="1210" width="574" height="578" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="1254" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
-<text x="58" y="1262" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">3</text>
-<path d="M88 1254L115 1254" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 1245L117 1254L106 1263" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M117 1748L80 1748" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M89 1739L78 1748L89 1757" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="58" cy="1302" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M52 1302L56 1307L64 1297" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="1252" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">SPEC · HOLDS NO CREDENTIAL</text>
-<text x="148" y="1294" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Asks. The host calls models.</text>
-<rect x="146" y="1316" width="118" height="164" rx="14" fill="#e8e3e1" stroke="#674f8d" stroke-width="2"/>
-<text x="205" y="1406" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">Spec</text>
-<rect x="344" y="1316" width="92" height="164" rx="14" fill="#e2ded7" stroke="#61554e" stroke-width="2"/>
-<text x="390" y="1406" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">host</text>
-<rect x="514" y="1316" width="158" height="164" rx="14" fill="#ffffff" stroke="#dad5ce" stroke-width="2"/>
-<text x="528" y="1343" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Fable 5.2</text>
-<text x="528" y="1367" data-type-role="brick-text" font-size="20" fill="#61554e">drafts</text>
-<text x="528" y="1392" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Opus 5.5</text>
-<text x="528" y="1416" data-type-role="brick-text" font-size="20" fill="#61554e">reviews</text>
-<text x="528" y="1441" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Sonnet 5.5</text>
-<text x="528" y="1465" data-type-role="brick-text" font-size="20" fill="#61554e">judges</text>
-<path d="M268 1366L338 1366" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M329 1357L340 1366L329 1375" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M340 1420L270 1420" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M279 1411L268 1420L279 1429" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M440 1366L508 1366" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M499 1357L510 1366L499 1375" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M510 1420L442 1420" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M451 1411L440 1420L451 1429" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="304" y="1347" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">asks</text>
-<text x="304" y="1450" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">reply</text>
-<text x="475" y="1347" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">calls</text>
-<rect x="149" y="1507" width="252" height="146" rx="10" fill="#e2ddd6"/>
-<rect x="146" y="1502" width="252" height="146" rx="10" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="164" y="1536" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Spec</text>
-<circle cx="169" cy="1559" r="4.5" fill="#674f8d"/>
-<text x="184" y="1566" data-type-role="brick-text" font-size="20" fill="#4b4038">requirements</text>
-<circle cx="169" cy="1590" r="4.5" fill="#674f8d"/>
-<text x="184" y="1597" data-type-role="brick-text" font-size="20" fill="#4b4038">criteria to meet</text>
-<circle cx="169" cy="1621" r="4.5" fill="#674f8d"/>
-<text x="184" y="1628" data-type-role="brick-text" font-size="20" fill="#4b4038">tasks</text>
-<rect x="423" y="1507" width="252" height="146" rx="10" fill="#e2ddd6"/>
-<rect x="420" y="1502" width="252" height="146" rx="10" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="438" y="1536" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Plan</text>
-<circle cx="443" cy="1559" r="4.5" fill="#674f8d"/>
-<text x="458" y="1566" data-type-role="brick-text" font-size="20" fill="#4b4038">files to change</text>
-<circle cx="443" cy="1590" r="4.5" fill="#674f8d"/>
-<text x="458" y="1597" data-type-role="brick-text" font-size="20" fill="#4b4038">checks to run</text>
-<circle cx="443" cy="1621" r="4.5" fill="#674f8d"/>
-<text x="458" y="1628" data-type-role="brick-text" font-size="20" fill="#4b4038">covers each criterion</text>
-<text x="146" y="1681" data-type-role="brick-text" font-size="20" fill="#61554e">On GitHub, a refused Spec is repaired twice at most.</text>
-<text x="146" y="1707" data-type-role="brick-text" font-size="20" fill="#61554e">The host lays out both pages without a model.</text>
-<rect x="146" y="1730" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 1740L175 1740L182 1747L182 1757L175 1764L165 1764L158 1757L158 1747Z" fill="#845b00"/>
-<path d="M165 1752L175 1752" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="1759" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="1759" data-type-role="brick-text" font-size="20" fill="#4b4038">it is still refused after its repairs</text>
+<rect x="125" y="1113" width="574" height="487" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="1106" width="574" height="487" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="1150" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
+<text x="58" y="1158" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">3</text>
+<path d="M88 1150L115 1150" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 1141L117 1150L106 1159" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M117 1553L80 1553" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M89 1544L78 1553L89 1562" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="1198" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M52 1198L56 1203L64 1193" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="1148" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">SPEC · NO CREDENTIAL</text>
+<text x="148" y="1190" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Asks. The host calls models.</text>
+<rect x="146" y="1212" width="118" height="164" rx="14" fill="#e8e3e1" stroke="#674f8d" stroke-width="2"/>
+<text x="205" y="1302" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">Spec</text>
+<rect x="344" y="1212" width="92" height="164" rx="14" fill="#e2ded7" stroke="#61554e" stroke-width="2"/>
+<text x="390" y="1302" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">host</text>
+<rect x="514" y="1212" width="158" height="164" rx="14" fill="#ffffff" stroke="#dad5ce" stroke-width="2"/>
+<text x="528" y="1239" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Fable</text>
+<text x="528" y="1263" data-type-role="brick-text" font-size="20" fill="#61554e">drafts</text>
+<text x="528" y="1288" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Opus</text>
+<text x="528" y="1312" data-type-role="brick-text" font-size="20" fill="#61554e">reviews</text>
+<text x="528" y="1337" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Sonnet</text>
+<text x="528" y="1361" data-type-role="brick-text" font-size="20" fill="#61554e">judges</text>
+<path d="M268 1262L338 1262" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M329 1253L340 1262L329 1271" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M340 1316L270 1316" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M279 1307L268 1316L279 1325" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M440 1262L508 1262" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M499 1253L510 1262L499 1271" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M510 1316L442 1316" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M451 1307L440 1316L451 1325" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="304" y="1243" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">asks</text>
+<text x="304" y="1346" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">reply</text>
+<text x="475" y="1243" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">calls</text>
+<rect x="149" y="1403" width="252" height="115" rx="10" fill="#e2ddd6"/>
+<rect x="146" y="1398" width="252" height="115" rx="10" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="164" y="1432" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Spec</text>
+<circle cx="169" cy="1455" r="4.5" fill="#674f8d"/>
+<text x="184" y="1462" data-type-role="brick-text" font-size="20" fill="#4b4038">requirements</text>
+<circle cx="169" cy="1486" r="4.5" fill="#674f8d"/>
+<text x="184" y="1493" data-type-role="brick-text" font-size="20" fill="#4b4038">criteria to meet</text>
+<rect x="423" y="1403" width="252" height="115" rx="10" fill="#e2ddd6"/>
+<rect x="420" y="1398" width="252" height="115" rx="10" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="438" y="1432" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Plan</text>
+<circle cx="443" cy="1455" r="4.5" fill="#674f8d"/>
+<text x="458" y="1462" data-type-role="brick-text" font-size="20" fill="#4b4038">files to change</text>
+<circle cx="443" cy="1486" r="4.5" fill="#674f8d"/>
+<text x="458" y="1493" data-type-role="brick-text" font-size="20" fill="#4b4038">checks to run</text>
+<rect x="146" y="1535" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 1545L175 1545L182 1552L182 1562L175 1569L165 1569L158 1562L158 1552Z" fill="#845b00"/>
+<path d="M165 1557L175 1557" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="1564" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="1564" data-type-role="brick-text" font-size="20" fill="#4b4038">it is still refused after its repairs</text>
 </g>
 <g id="approve" role="img" aria-label="4. Three merges, seven files. Stops if one byte differs from what you read.">
 <desc>packages/contracts/src/stage-paths.ts#completeReviewTree tools/loop/src/domain/chain.ts#validatedDocuments</desc>
-<rect x="125" y="1825" width="574" height="306" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="1818" width="574" height="306" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="1862" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
-<text x="58" y="1870" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">4</text>
-<path d="M88 1862L115 1862" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 1853L117 1862L106 1871" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="1860" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU APPROVE, PAGE BY PAGE</text>
-<text x="148" y="1902" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Three merges, seven files</text>
-<rect x="146" y="1920" width="126" height="90" rx="12" fill="#eddccf"/>
-<path d="M160 1930L183 1930L194 1941L194 1972L160 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M168 1950L186 1950M168 1959L182 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M160 1995L164 2000L172 1990" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="182" y="2002" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Intent</text>
-<rect x="285" y="1920" width="187" height="90" rx="12" fill="#eddccf"/>
-<path d="M299 1930L322 1930L333 1941L333 1972L299 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M307 1950L325 1950M307 1959L321 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M341 1930L364 1930L375 1941L375 1972L341 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M349 1950L367 1950M349 1959L363 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M383 1930L406 1930L417 1941L417 1972L383 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M391 1950L409 1950M391 1959L405 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M299 1995L303 2000L311 1990" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="321" y="2002" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Spec</text>
-<rect x="485" y="1920" width="187" height="90" rx="12" fill="#eddccf"/>
-<path d="M499 1930L522 1930L533 1941L533 1972L499 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M507 1950L525 1950M507 1959L521 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M541 1930L564 1930L575 1941L575 1972L541 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M549 1950L567 1950M549 1959L563 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M583 1930L606 1930L617 1941L617 1972L583 1972Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M591 1950L609 1950M591 1959L605 1959" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M499 1995L503 2000L511 1990" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="521" y="2002" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Plan</text>
-<text x="146" y="2042" data-type-role="brick-text" font-size="20" fill="#4b4038">Each merge opens the next stage: Spec, Plan, Build.</text>
-<rect x="146" y="2066" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2076L175 2076L182 2083L182 2093L175 2100L165 2100L158 2093L158 2083Z" fill="#845b00"/>
-<path d="M165 2088L175 2088" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2095" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2095" data-type-role="brick-text" font-size="20" fill="#4b4038">one byte differs from what you read</text>
+<rect x="125" y="1630" width="574" height="272" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="1623" width="574" height="272" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="1667" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="1675" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">4</text>
+<path d="M88 1667L115 1667" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 1658L117 1667L106 1676" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="1665" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">YOU</text>
+<text x="148" y="1707" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Three merges, seven files</text>
+<rect x="146" y="1725" width="126" height="90" rx="12" fill="#eddccf"/>
+<path d="M160 1735L183 1735L194 1746L194 1777L160 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M168 1755L186 1755M168 1764L182 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M160 1800L164 1805L172 1795" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="182" y="1807" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Intent</text>
+<rect x="285" y="1725" width="187" height="90" rx="12" fill="#eddccf"/>
+<path d="M299 1735L322 1735L333 1746L333 1777L299 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M307 1755L325 1755M307 1764L321 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M341 1735L364 1735L375 1746L375 1777L341 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M349 1755L367 1755M349 1764L363 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M383 1735L406 1735L417 1746L417 1777L383 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M391 1755L409 1755M391 1764L405 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M299 1800L303 1805L311 1795" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="321" y="1807" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Spec</text>
+<rect x="485" y="1725" width="187" height="90" rx="12" fill="#eddccf"/>
+<path d="M499 1735L522 1735L533 1746L533 1777L499 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M507 1755L525 1755M507 1764L521 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M541 1735L564 1735L575 1746L575 1777L541 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M549 1755L567 1755M549 1764L563 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M583 1735L606 1735L617 1746L617 1777L583 1777Z" fill="#ffffff" stroke="#a53e00" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M591 1755L609 1755M591 1764L605 1764" fill="none" stroke="#c2bdb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M499 1800L503 1805L511 1795" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="521" y="1807" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Plan</text>
+<rect x="146" y="1837" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 1847L175 1847L182 1854L182 1864L175 1871L165 1871L158 1864L158 1854Z" fill="#845b00"/>
+<path d="M165 1859L175 1859" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="1866" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="1866" data-type-role="brick-text" font-size="20" fill="#4b4038">one byte differs from what you read</text>
 </g>
 <g id="build" role="img" aria-label="5. Builds in sealed rooms. Stops if the tests or the review refuse it.">
 <desc>packages/sandbox/src/refusal-brief.ts#nextPass packages/sandbox/src/auth-proxy.ts#startAuthProxy scripts/run-hosted-build.mjs#runHostedBuild</desc>
-<rect x="125" y="2161" width="574" height="448" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="2154" width="574" height="448" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="2198" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
-<text x="58" y="2206" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">5</text>
-<path d="M88 2198L115 2198" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 2189L117 2198L106 2207" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="58" cy="2246" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M52 2246L56 2251L64 2241" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="2196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">ISOLATED SESSIONS</text>
-<text x="148" y="2238" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Builds in sealed rooms</text>
-<rect x="146" y="2258" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="152" y="2264" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="220" y="2296" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
-<text x="220" y="2325" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes code,</text>
-<text x="220" y="2349" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never Git</text>
-<rect x="160" y="2366" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="220" y="2391" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
-<rect x="335" y="2258" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="341" y="2264" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="409" y="2296" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Tests</text>
-<text x="409" y="2325" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no model,</text>
-<text x="409" y="2349" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no network</text>
-<rect x="349" y="2366" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="409" y="2391" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">no token</text>
-<path d="M302 2339L325 2339" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M316 2330L327 2339L316 2348" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="524" y="2258" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="530" y="2264" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="598" y="2296" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Reviewer</text>
-<text x="598" y="2325" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">reads,</text>
-<text x="598" y="2349" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never writes</text>
-<rect x="538" y="2366" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="598" y="2391" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
-<path d="M491 2339L514 2339" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M505 2330L516 2339L505 2348" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M598 2430L598 2452L514.7 2452" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M303.3 2452L220 2452L220 2430" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M211 2439L220 2428L229 2439" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="409" y="2459" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
-<text x="146" y="2498" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The credential stays with the host, on the left.</text>
-<text x="146" y="2525" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches. On GitHub, a refused build stops.</text>
-<circle cx="58" cy="2330" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
-<path d="M58 2340L58 2368M58 2366L67 2366M58 2356L65 2356" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="146" y="2544" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2554L175 2554L182 2561L182 2571L175 2578L165 2578L158 2571L158 2561Z" fill="#845b00"/>
-<path d="M165 2566L175 2566" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2573" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2573" data-type-role="brick-text" font-size="20" fill="#4b4038">the tests or the review refuse it</text>
+<rect x="125" y="1932" width="574" height="421" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="1925" width="574" height="421" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="1969" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="1977" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">5</text>
+<path d="M88 1969L115 1969" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 1960L117 1969L106 1978" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="2017" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M52 2017L56 2022L64 2012" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="1967" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">AGENTS</text>
+<text x="148" y="2009" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Builds in sealed rooms</text>
+<rect x="146" y="2029" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="152" y="2035" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="220" y="2067" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
+<text x="220" y="2096" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes code,</text>
+<text x="220" y="2120" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never Git</text>
+<rect x="160" y="2137" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="220" y="2162" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
+<rect x="335" y="2029" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="341" y="2035" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="409" y="2067" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Tests</text>
+<text x="409" y="2096" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no model,</text>
+<text x="409" y="2120" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no network</text>
+<rect x="349" y="2137" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="409" y="2162" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">no token</text>
+<path d="M302 2110L325 2110" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M316 2101L327 2110L316 2119" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="524" y="2029" width="148" height="162" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="530" y="2035" width="136" height="150" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="598" y="2067" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Reviewer</text>
+<text x="598" y="2096" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">reads,</text>
+<text x="598" y="2120" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never writes</text>
+<rect x="538" y="2137" width="120" height="36" rx="18" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="598" y="2162" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
+<path d="M491 2110L514 2110" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M505 2101L516 2110L505 2119" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M598 2201L598 2223L514.7 2223" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M303.3 2223L220 2223L220 2201" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M211 2210L220 2199L229 2210" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="409" y="2230" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
+<text x="146" y="2269" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The credential stays with the host.</text>
+<circle cx="58" cy="2101" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
+<path d="M58 2111L58 2139M58 2137L67 2137M58 2127L65 2127" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="146" y="2288" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 2298L175 2298L182 2305L182 2315L175 2322L165 2322L158 2315L158 2305Z" fill="#845b00"/>
+<path d="M165 2310L175 2310" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="2317" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="2317" data-type-role="brick-text" font-size="20" fill="#4b4038">the tests or the review refuse it</text>
 </g>
 <g id="github" role="img" aria-label="6. Proven again, then merged. Stops if the gate, a review or you refuse.">
 <desc>tools/workflow-programs/src/application/merge.ts#merge .github/workflows/gate-run.yml#gate-linux .github/workflows/gate-run.yml#gate-macos .github/workflows/claude-review.yml#review</desc>
-<rect x="125" y="2639" width="574" height="288" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="2632" width="574" height="288" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="2676" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
-<text x="58" y="2684" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">6</text>
-<path d="M88 2676L115 2676" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 2667L117 2676L106 2685" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="58" cy="2724" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M52 2724L56 2729L64 2719" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="2674" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">GITHUB</text>
-<text x="148" y="2716" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Proven again, then merged</text>
-<circle cx="182" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="182" cy="2766" r="5" fill="#006894"/>
-<text x="182" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">gate</text>
-<path d="M205 2766L249.8 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="272.8" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="272.8" cy="2766" r="5" fill="#006894"/>
-<text x="272.8" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">CI</text>
-<text x="272.8" y="2835" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">Linux, macOS</text>
-<path d="M295.8 2766L340.6 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="363.6" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="363.6" cy="2766" r="5" fill="#006894"/>
-<text x="363.6" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">PR</text>
-<path d="M386.6 2766L431.4 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="454.4" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="454.4" cy="2766" r="5" fill="#006894"/>
-<text x="454.4" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">Claude</text>
-<text x="454.4" y="2835" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">review</text>
-<path d="M477.4 2766L522.2 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="545.2" cy="2766" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
-<circle cx="545.2" cy="2760.8" r="5.2" fill="#a53e00"/>
-<path d="M536.1 2775.8C536.1 2764.7 554.3 2764.7 554.3 2775.8Z" fill="#a53e00"/>
-<text x="545.2" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
-<text x="545.2" y="2835" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">approve</text>
-<path d="M568.2 2766L613 2766" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="636" cy="2766" r="19" fill="#006894" stroke="#006894" stroke-width="3"/>
-<path d="M630 2766L634 2771L642 2761" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="636" y="2812" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">main</text>
-<rect x="146" y="2862" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 2872L175 2872L182 2879L182 2889L175 2896L165 2896L158 2889L158 2879Z" fill="#845b00"/>
-<path d="M165 2884L175 2884" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="2891" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="2891" data-type-role="brick-text" font-size="20" fill="#4b4038">the gate, a review or you refuse</text>
+<rect x="125" y="2383" width="574" height="288" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="2376" width="574" height="288" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="2420" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="2428" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">6</text>
+<path d="M88 2420L115 2420" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 2411L117 2420L106 2429" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="2468" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M52 2468L56 2473L64 2463" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="2418" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">GITHUB</text>
+<text x="148" y="2460" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Proven again, then merged</text>
+<circle cx="182" cy="2510" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="182" cy="2510" r="5" fill="#006894"/>
+<text x="182" y="2556" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">gate</text>
+<path d="M205 2510L249.8 2510" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="272.8" cy="2510" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="272.8" cy="2510" r="5" fill="#006894"/>
+<text x="272.8" y="2556" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">CI</text>
+<text x="272.8" y="2579" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">Linux, macOS</text>
+<path d="M295.8 2510L340.6 2510" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="363.6" cy="2510" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="363.6" cy="2510" r="5" fill="#006894"/>
+<text x="363.6" y="2556" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">PR</text>
+<path d="M386.6 2510L431.4 2510" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="454.4" cy="2510" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="454.4" cy="2510" r="5" fill="#006894"/>
+<text x="454.4" y="2556" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">Claude</text>
+<text x="454.4" y="2579" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">review</text>
+<path d="M477.4 2510L522.2 2510" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="545.2" cy="2510" r="19" fill="#f8f7f2" stroke="#006894" stroke-width="3"/>
+<circle cx="545.2" cy="2504.8" r="5.2" fill="#a53e00"/>
+<path d="M536.1 2519.8C536.1 2508.7 554.3 2508.7 554.3 2519.8Z" fill="#a53e00"/>
+<text x="545.2" y="2556" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
+<text x="545.2" y="2579" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">approve</text>
+<path d="M568.2 2510L613 2510" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="636" cy="2510" r="19" fill="#006894" stroke="#006894" stroke-width="3"/>
+<path d="M630 2510L634 2515L642 2505" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="636" y="2556" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">main</text>
+<rect x="146" y="2606" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 2616L175 2616L182 2623L182 2633L175 2640L165 2640L158 2633L158 2623Z" fill="#845b00"/>
+<path d="M165 2628L175 2628" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="2635" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="2635" data-type-role="brick-text" font-size="20" fill="#4b4038">the gate, a review or you refuse</text>
 </g>
-<circle cx="48" cy="2959" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
-<path d="M42 2959L46 2964L54 2954" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="74" y="2966" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks that Codebase&apos;s seal is unchanged.</text>
-<text x="32" y="3008" data-type-role="brick-text" font-size="20" fill="#61554e">The example is Intent 412. Its Spec and its Plan were merged.</text>
-<text x="32" y="3036" data-type-role="brick-text" font-size="20" fill="#61554e">Its first build was refused: nothing of it is on main.</text>
+<circle cx="48" cy="2703" r="15" fill="#0a693c" stroke="#f8f7f2" stroke-width="3"/>
+<path d="M42 2703L46 2708L54 2698" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="74" y="2710" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks that Codebase&apos;s seal is unchanged.</text>
+<text x="32" y="2752" data-type-role="brick-text" font-size="20" fill="#61554e">The example is Intent 454, a small change to this repository.</text>
+<text x="32" y="2780" data-type-role="brick-text" font-size="20" fill="#61554e">It was merged as pull request 458 on GitHub.</text>
 <g class="motion">
-<circle cx="296" cy="774" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;28;28" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
-<circle cx="546" cy="818" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;12;28;28" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 318V362H122H103V664H122H103V1254H122H103V1862H122H103V2198H122H103V2676H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+<circle cx="296" cy="710" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;28;28" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
+<circle cx="546" cy="754" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;12;28;28" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 288V332H122H103V600H122H103V1150H122H103V1667H122H103V1969H122H103V2420H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
 </g>
 </svg>

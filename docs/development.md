@@ -210,7 +210,9 @@ The picture of the [README](../README.md) and those of these pages are drawn her
 - a sentence that names no code and no test, when it is not on the list of those that a person reads;
 - a sentence whose function or test is gone, whose test is switched off or empty, or whose function lost the text that the sentence rests on;
 - a job or a step that runs under another condition than the one its sentence was written for;
-- a server that names a way to open a connection, or starts a program that the picture does not tell.
+- a server that names a way to open a connection, or starts a program that the picture does not tell;
+- a text that touches another, meets a line, or is too small where it is read: 10 px on a phone for the pages of `docs/`, 16 px in the column of the README for its banner;
+- a banner of another size than 838 by 340, or a text that runs past its line or its card. [`diagram_frame.py`](../scripts/diagram_frame.py) holds that frame and says why each number.
 
 It does not understand the sentences. A function that keeps its name and its text but does something else is caught by the test that the sentence names, not by the picture. Whether a sentence is well said, and whether its test is the right one, a person judges. A table gives each sentence with its code and its test, and the sentences that no test holds: under each picture, after the picture in [architecture.md](architecture.md) for the inside of the server, and in [`codebase-banner.json`](diagrams/codebase-banner.json) for the picture of the README.
 

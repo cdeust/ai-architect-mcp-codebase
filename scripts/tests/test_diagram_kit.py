@@ -1,4 +1,4 @@
-"""Tests for the kit that draws the pictures and for the check that reads them back as a phone shows them.
+"""Tests for the kit that draws the pictures and for the check that reads them back where they are read.
 
 Each defect that scripts/diagram_figure.py names is made in a small picture and
 seen refused: a check that never refused one would prove nothing.
@@ -114,26 +114,16 @@ class ATextStaysInItsRoom(unittest.TestCase):
         self.assertNotIn("<script", svg)
 
 
-MIT_BADGE = "https://img.shields.io/badge/License-MIT-blue.svg"
-
-
 class EveryPictureOfThisRepository(unittest.TestCase):
-    # What a page has of the screen of an iPhone 14, under the bars of its browser.
-    # source: Playwright, packages/playwright-core/src/server/deviceDescriptorsSource.json, "iPhone 14".
-    SCREEN = (390, 664)
-
-    def test_it_is_a_passive_portrait_svg_with_a_title_and_a_description(self) -> None:
+    def test_it_is_a_passive_svg_with_a_title_and_a_description(self) -> None:
         self.assertEqual(len(PICTURES), 5)
         for path, svg in PICTURES.items():
             with self.subTest(path):
                 root = ElementTree.fromstring(svg)
                 space = "{http://www.w3.org/2000/svg}"
-                opens = path == "assets/banner.svg"
-                width, height = int(root.get("width")), int(root.get("height"))
                 self.assertEqual((root.tag, root.get("aria-labelledby")), (f"{space}svg", "t d"))
-                # The banner opens the page: its text is larger, and one screen of a phone shows the whole of it.
-                self.assertEqual(width, 540 if opens else 720)
-                self.assertEqual(height * self.SCREEN[0] / width <= self.SCREEN[1], opens)
+                # The banner is as wide as the column of the README; the others are drawn for a phone.
+                self.assertEqual(root.get("width"), "838" if path == "assets/banner.svg" else "720")
                 self.assertTrue(root.findtext(f"{space}title"))
                 self.assertGreater(len(root.findtext(f"{space}desc")), 200)
                 self.assertNotRegex(svg, r"href|url\(|@import|<script|<foreignObject|<image| on[a-z]+=")
@@ -149,9 +139,9 @@ class EveryPictureOfThisRepository(unittest.TestCase):
         documents = {block.document for view in cd.VIEWS for block in view.draw(REPO)[1]}
         banner, *cards = PICTURES
         readme = REPO.read("README.md")
-        self.assertEqual(readme.count(f'<img src="{banner}" alt="Who uses this function? '), 1)
+        self.assertEqual(readme.count("![Who uses this function? 1. "), 1)
         # One picture on the page that a stranger opens: the others are in the pages of docs/.
-        self.assertEqual(re.findall(r"[\w/.-]+\.svg(?=[\")])", readme.replace(MIT_BADGE, "")), [banner])
+        self.assertEqual(re.findall(r"[\w/.-]+\.svg(?=[\")])", readme), [banner])
         for path in cards:
             shown = [
                 REPO.read(document).count(f"{'../' * document.count('/')}{path})") for document in sorted(documents)

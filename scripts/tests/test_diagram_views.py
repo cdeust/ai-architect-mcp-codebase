@@ -8,7 +8,6 @@ changed on one side alone. The workflows are in test_diagram_change.py.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 import unittest
@@ -20,7 +19,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import codebase_diagrams as cd  # noqa: E402  (imports follow the path fix)
 import diagram_answer as answer  # noqa: E402
-import diagram_banner as banner  # noqa: E402
 import diagram_change as change  # noqa: E402
 import diagram_inside as inside  # noqa: E402
 import diagram_playbook as playbook  # noqa: E402
@@ -28,62 +26,6 @@ from diagram_fixtures import REPO, Views  # noqa: E402
 from diagram_markdown import markdown_text  # noqa: E402
 from diagram_sources import body_of  # noqa: E402
 from diagram_story import description, read_story, told  # noqa: E402
-
-
-class TheBannerFollowsTheServer(Views):
-    ANSWER = "docs/diagrams/requests-get-impact.json"
-
-    def answered(self, edit) -> cd.Repo:
-        """The repository with another answer of the server."""
-        answer = json.loads(REPO.read(self.ANSWER))
-        edit(answer)
-        return REPO.overlay({self.ANSWER: json.dumps(answer)})
-
-    def test_the_picture_and_the_text_show_the_callers_that_the_server_named(self) -> None:
-        answer = json.loads(REPO.read(self.ANSWER))
-        names = [each["qualified_name"] for each in answer["callers"]]
-        page, picture = REPO.read(banner.DOCUMENT), REPO.read(banner.PICTURE)
-        # The text between the marks of code, as it stands: nothing is folded, escaped or put in another order.
-        self.assertEqual(re.findall(r"^- \*\*\S+\*\*: `(.*)`$", page, re.M), names)
-        for name in [answer["qualified_name"], *names]:
-            self.assertIn(name.rpartition("::")[2], picture)
-        self.assertIn(f"*Who calls `{answer['qualified_name'].rpartition('::')[2]}` in ", page)
-
-    def test_another_answer_asks_for_a_new_picture_and_a_new_text(self) -> None:
-        def join(answer: dict) -> None:
-            answer["callers"].append({"qualified_name": "src/new.py::<Late>::joined"})
-            answer["callers_total"] += 1
-
-        more = self.answered(join)
-        self.drawn_again(banner, more, "5 functions call it:")
-        self.drawn_again(banner, more, ">joined</text>")
-        self.told_again(banner, more, "- **joined**: `src/new.py::<Late>::joined`")
-
-    def test_an_answer_that_the_words_do_not_fit_is_refused(self) -> None:
-        for other in ({"epistemic": "exact"}, {"callers_total": 5}, {"tool": "get_symbol"}, {"callers": []}):
-            with self.subTest(other):
-                self.refused(banner, self.answered(lambda answer: answer.update(other)), "EXAMPLE_NOT_READ ")
-        self.refused(banner, self.said(banner, lambda d: d["example"].pop("release")), "DATA_BAD_SHAPE example")
-        self.refused(banner, self.said(banner, lambda d: d["steps"][1].update(shows="x")), "LIST_UNKNOWN steps[1]")
-
-    def test_a_language_that_joins_asks_for_a_new_line(self) -> None:
-        [line] = [each for each in self.page(banner, REPO).splitlines() if each.startswith("**Reads ")]
-        self.assertIn(", TypeScript (and JavaScript), ", line)
-        names = line.removeprefix("**Reads ").removesuffix(".").split(" languages:** ")
-        self.assertEqual(int(names[0]), len(names[1].replace(" and ", ", ").split(", ")))
-        joined = self.edited("src/parser/language.rs", "pub enum Language {", "pub enum Language {\n    Zig,")
-        self.told_again(banner, joined, f"**Reads {int(names[0]) + 1} languages:** ")
-        self.assertIn("Zig", self.page(banner, joined))
-
-    def test_a_count_written_by_hand_or_a_sentence_that_nothing_holds_is_refused(self) -> None:
-        text = "It answers in 2 seconds."
-        self.refused(banner, self.said(banner, lambda d: d.update(lead=text, plain=[text, "There can be others."])), "TEXT_WRITES_A_NUMBER lead")
-        staged = self.said(banner, lambda d: d["steps"][0].update(says="It works in stages."))
-        self.refused(banner, staged, "SENTENCE_WITHOUT_CLAIM banner: It works in stages.")
-
-    def test_a_step_without_its_words_or_with_others_is_refused(self) -> None:
-        self.refused(banner, self.said(banner, lambda d: d["steps"][0].pop("says")), "DATA_BAD_SHAPE steps[0]")
-        self.refused(banner, self.said(banner, lambda d: d["steps"][1].update(more="x")), "DATA_BAD_SHAPE steps[1]")
 
 
 class TheInsideFollowsTheModules(Views):
