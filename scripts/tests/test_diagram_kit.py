@@ -114,9 +114,6 @@ class ATextStaysInItsRoom(unittest.TestCase):
         self.assertNotIn("<script", svg)
 
 
-MIT_BADGE = "https://img.shields.io/badge/License-MIT-blue.svg"
-
-
 class EveryPictureOfThisRepository(unittest.TestCase):
     def test_it_is_a_passive_svg_with_a_title_and_a_description(self) -> None:
         self.assertEqual(len(PICTURES), 5)
@@ -142,9 +139,9 @@ class EveryPictureOfThisRepository(unittest.TestCase):
         documents = {block.document for view in cd.VIEWS for block in view.draw(REPO)[1]}
         banner, *cards = PICTURES
         readme = REPO.read("README.md")
-        self.assertEqual(readme.count(f'<img src="{banner}" alt="Who uses this function? '), 1)
+        self.assertEqual(readme.count("![Who uses this function? 1. "), 1)
         # One picture on the page that a stranger opens: the others are in the pages of docs/.
-        self.assertEqual(re.findall(r"[\w/.-]+\.svg(?=[\")])", readme.replace(MIT_BADGE, "")), [banner])
+        self.assertEqual(re.findall(r"[\w/.-]+\.svg(?=[\")])", readme), [banner])
         for path in cards:
             shown = [
                 REPO.read(document).count(f"{'../' * document.count('/')}{path})") for document in sorted(documents)

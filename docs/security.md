@@ -110,6 +110,6 @@ pins the digest afterwards; see
 [install](install.md#claude-code-plugin) and the
 [developer escape hatch](install.md#developer-escape-hatch-running-a-local-dev-build-in-place-of-the-release).
 
-OpenSSF Best Practices answers, criterion by criterion:
+[OpenSSF Best Practices](https://www.bestpractices.dev/projects/13845) answers, criterion by criterion:
 [.bestpractices.json](../.bestpractices.json). Governance and continuity:
 [GOVERNANCE.md](../GOVERNANCE.md).

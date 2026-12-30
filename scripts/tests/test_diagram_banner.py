@@ -88,7 +88,12 @@ class TheBannerStandsInItsFrame(unittest.TestCase):
                 self.assertNotEqual(frame_of(self.SVG.replace(old, new)), FRAME)
 
     def test_the_readme_shows_it_at_its_own_size(self) -> None:
-        self.assertEqual(re.findall(r'<img src="assets/banner\.svg" alt="[^"]*"(.*)>', REPO.read("README.md")), ["/"])
+        """An image of Markdown has no width of its own: the page shows the 838 pixels that the picture asks for."""
+        page = REPO.read("README.md")
+        self.assertEqual(
+            len(re.findall(r"^!\[Who uses this function\? 1\. .*\]\(assets/banner\.svg\)$", page, re.M)), 1
+        )
+        self.assertNotIn("<img", page)
 
     def test_the_cards_are_as_wide_and_an_arrow_stands_between_two(self) -> None:
         four = drawn(steps=4)

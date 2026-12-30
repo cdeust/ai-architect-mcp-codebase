@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 - **The README fits in a short read, and shows one picture.** It says what the server is for, shows one question with its real answer, and installs the plugin. The tools, the limits, the loop of architect-os, the playbook and the development notes are pages of `docs/`, which `docs/README.md` lists. Each number stays compared with its source, in the page that states it: `scripts/check_doc_claims.py` reads four documents, and no longer takes `--readme`.
 - **The picture of the README is a banner, read on a computer.** It is 838 by 340, the width of the README on GitHub, with its three steps from left to right; it was a portrait for a phone. A test refuses another size, and a text that runs past its card is refused by name (`LAYOUT_CARD_OVERFLOW`).
+- **The README has the sections of the README of architect-os and Spec, and so has the index of `docs/`.** It says that Codebase works alone, what it does in the loop of architect-os and what has run there. Its two badges are gone: the last line of links names the licence and OpenSSF Best Practices.
 - **A picture draws the few sentences that its data picks, and the page tells them all.** `draws` names them in `docs/diagrams/*.json`. One that is not a sentence of the same card is refused.
 
 ### Fixed

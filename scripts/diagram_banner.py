@@ -11,13 +11,11 @@ parser.
 
 from __future__ import annotations
 
-from html import escape
-
 from diagram_cards import listed
 from diagram_evidence import claim_reasons, sentence_reasons
 from diagram_frame import Banner, Step, banner
 from diagram_look import PAPER
-from diagram_markdown import Block, markdown_text
+from diagram_markdown import Block, figure, markdown_text
 from diagram_server import read_languages
 from diagram_sources import Refused, Repo, Words, load_json, shape_reasons
 from diagram_story import sentence
@@ -146,9 +144,8 @@ def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
     said = read_banner(repo)
     says, answer = description(said), said["example"]["answer"]
     steps = [_step(given) for given in said["steps"]]
-    image = f'  <img src="{PICTURE}" alt="{escape(says)}"/>'
     return {PICTURE: banner(Banner(said["kicker"], said["title"], says, f"{DATA} and {answer}", steps))}, [
-        Block(DOCUMENT, "codebase-banner", (DATA, answer), [image]),
+        Block(DOCUMENT, "codebase-banner", (DATA, answer), [figure(PICTURE, says, DOCUMENT)]),
         Block(DOCUMENT, "codebase-languages", ("src/",), [_languages(repo)]),
         Block(DOCUMENT, "codebase-example", (DATA, answer), _answer(said["example"])),
     ]

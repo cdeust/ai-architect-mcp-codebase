@@ -1,26 +1,34 @@
 # Documentation
 
-| To | Read |
-| --- | --- |
-| install the server, in Claude Code or another host | [install.md](install.md) |
-| call the tools, and read what they answer | [tools.md](tools.md) |
-| know what an answer cannot say | [limits.md](limits.md) |
-| see how the server answers, and the languages it reads | [how-it-works.md](how-it-works.md) |
-| change what is indexed, and where the graph lives | [configuration.md](configuration.md) |
-| match an Angular front end with a Spring back end | [angular-spring-http-contract.md](angular-spring-http-contract.md) |
-| check what was measured, and how | [evaluation.md](evaluation.md) |
-| check how the server is hardened | [security.md](security.md) |
-| read the full security argument | [ASSURANCE-CASE.md](ASSURANCE-CASE.md) |
-| use it with architect-os | [architect-os.md](architect-os.md) |
-| work on the code | [development.md](development.md), then [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| find a module, a dependency or a decision record | [architecture.md](architecture.md) |
-| see what comes next | [ROADMAP.md](ROADMAP.md) |
-| see what shipped | [CHANGELOG.md](../CHANGELOG.md) |
+## Use it
 
-For the maintainers and their agents: [agent-guidance.md](agent-guidance.md),
-[repo-path-identity.md](repo-path-identity.md), [protocols/](protocols/) and
-[verification/](verification/).
+- [Install](install.md): the plugin of Claude Code, the other hosts, and the binary with its checks.
+- [Tools](tools.md): each tool, and how to read what it answers.
+- [Limits](limits.md): what an answer cannot say.
+- [Configuration](configuration.md): what is indexed, and where the graph lives.
+- [Angular and Spring](angular-spring-http-contract.md): match the calls of a front end with the routes of its back end.
+
+## Understand it
+
+- [How it works](how-it-works.md): how the server answers, and the languages it reads.
+- [With architect-os](architect-os.md): its place in the loop, what has run so far, and what it covers of Anthropic's AI-native SDLC playbook.
+- [Architecture](architecture.md): the modules, the dependencies and the decision records.
+
+## Work on it
+
+- [Development](development.md), then [contributing](../CONTRIBUTING.md).
+- For the maintainers and their agents: [guidance for agents](agent-guidance.md), [the identity of a path](repo-path-identity.md) and [protocols](protocols/).
+- [Roadmap](ROADMAP.md) and [changelog](../CHANGELOG.md).
+
+## Check it
+
+- [Evaluation](evaluation.md): what was measured, and how.
+- [How the server is hardened](security.md), and the [security policy](../SECURITY.md).
+- [Assurance case](ASSURANCE-CASE.md): the full security argument.
+- [Verification records](verification/).
 
 This software is the independent work of Clément Deust. It was developed
 outside any employment relationship and is not affiliated with, endorsed by,
 or owned by any past or present employer.
+
+Not affiliated with or endorsed by Anthropic.

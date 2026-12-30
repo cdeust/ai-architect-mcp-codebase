@@ -4,9 +4,9 @@ Why these numbers, measured in Chrome on the page of GitHub on 30 December 2026:
 
 - 838 wide: the column of a README in windows of 1280, 1440 and 1920 px, so one unit is one pixel. GitHub shrinks a
   wider picture and never enlarges a narrower one.
-- 340 high: in a window of 720 px, a reader who has scrolled to the title still has it, the banner and three lines of
-  text after it. The bar of the README takes 49 px, an estimate, and the banner starts 237 px under the top of the
-  title: 49 + 237 + 340 + 16 + 3 * 24 = 714.
+- 340 high: in a window of 720 px, a reader who has scrolled to the title still has it, the banner and five lines of
+  text after it. The bar of the README takes 49 px, an estimate, and the banner starts 195 px under the top of the
+  title: 49 + 195 + 340 + 16 + 5 * 24 = 720.
 - 16 for the smallest text: the size of the text of the README around it.
 
 scripts/tests/test_diagram_banner.py holds the numbers a second time.
