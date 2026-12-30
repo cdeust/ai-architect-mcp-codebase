@@ -1,8 +1,8 @@
 """Fixtures shared by the doc-claim gate's two suites.
 
 The gate measures a repository, so its tests need one: `fake_src` builds the
-miniature source tree every machine source reads, and `complete_readme` builds
-a README carrying one site for every claim the gate gates. Both live here
+miniature source tree every machine source reads, and `complete_pages` builds
+the documents, each carrying one site for every claim that the gate holds it to. Both live here
 because the suite is split along the same seam as the code under test —
 sources in one file, claim comparison in the other.
 """
@@ -33,8 +33,8 @@ def load(module: str):
     return loaded
 
 
-def readme_with(badge: str, alt: str) -> str:
-    """A README fragment shaped like the real badge row."""
+def badges_with(badge: str, alt: str) -> str:
+    """A fragment shaped like the real badge row of docs/development.md."""
     return (
         "<p>\n"
         f'  <img src="https://img.shields.io/badge/Coverage-{badge}%25-brightgreen" '
@@ -45,6 +45,8 @@ def readme_with(badge: str, alt: str) -> str:
 
 FAKE_CORE = ("health_check", "get_symbol")
 FAKE_FULL = ("health_check", "get_symbol", "index_status", "ingest_traces")
+# The first two cells of each row of the tool table: a row can hold several tools.
+FAKE_ROWS = (("`health_check`", " yes "), ("`get_symbol`", " yes "), ("`index_status`, `ingest_traces`", " "))
 FAKE_LANGUAGES = ("Rust", "Python", "Ruby")
 
 
@@ -52,7 +54,7 @@ def fake_src(root: Path, full: tuple[str, ...] = FAKE_FULL) -> Path:
     """A miniature src/ carrying the two files every machine source reads.
 
     The gate measures the repository, so its tests need a repository — a
-    fixture README alone would only prove the regexes fire.
+    fixture page alone would only prove the regexes fire.
     """
 
     def rust_array(name: str, names: tuple[str, ...]) -> str:
@@ -77,7 +79,7 @@ def fake_manifests(
     tools: int = len(FAKE_FULL),
     languages: int = len(FAKE_LANGUAGES),
 ) -> None:
-    """The distribution files that advertise counts outside the README.
+    """The distribution files that advertise counts outside the documents.
 
     The phrasings are written out rather than derived from the gate's own
     registry: a fixture generated from the thing under test would pass no
@@ -107,7 +109,7 @@ def fake_manifests(
     )
 
 
-def complete_readme(
+def complete_pages(
     *,
     coverage: str = "81",
     tools: int = len(FAKE_FULL),
@@ -116,28 +118,45 @@ def complete_readme(
     languages: int = len(FAKE_LANGUAGES),
     tests: str = "1000",
     tool_list: tuple[str, ...] = FAKE_FULL,
+    tool_rows: tuple[tuple[str, str], ...] = FAKE_ROWS,
+    core_row: tuple[str, ...] = FAKE_CORE,
     layout: str = "ai-architect-mcp-codebase/\n└── src/",
-) -> str:
-    """A README carrying one site for every claim the gate gates.
+) -> dict[str, str]:
+    """The text of each document by its path, with one site for every claim the gate gates.
 
     Each keyword is a seam a test bends to make exactly one claim wrong, so a
-    failure names the arm under test rather than a fixture that drifted.
+    failure names the arm under test rather than a fixture that drifted. The
+    paths are written out: a claim that the gate looks for in another page is
+    then missing here.
     """
     listed = "\n".join(tool_list)
-    return (
-        f'<img src="https://img.shields.io/badge/Coverage-{coverage}%25-brightgreen" '
-        f'alt="{coverage}% line coverage">\n'
-        f'<img src="https://img.shields.io/badge/Tools-{tools}-orange" '
-        f'alt="{tools} MCP tools">\n'
-        f'<img src="https://img.shields.io/badge/Tests-{tests}+_passing" '
-        f'alt="{tests}+ tests">\n'
-        f'<img src="https://img.shields.io/badge/Languages-{languages}-blueviolet" '
-        f'alt="{languages} languages">\n'
-        f"\nThe `core` profile ({core} read-only tools) hides "
-        f"the {hidden} hidden tools.\n"
-        f"\n## {tools} MCP Tools\n\n```\n{listed}\n```\n"
-        f"\n## Repository layout\n\n```\n{layout}\n```\n"
-    )
+    rows = "\n".join(f"| {names} |{mark}| What it does. |" for names, mark in tool_rows)
+    short = ", ".join(f"`{name}`" for name in core_row)
+    return {
+        "README.md": f"**Reads {languages} languages:** Rust, Python and Ruby.\n",
+        "docs/tools.md": (
+            f"- [{tools} MCP Tools](#{tools}-mcp-tools)\n"
+            f"\nThe `core` profile ({core} read-only tools) hides "
+            f"the {hidden} hidden tools.\n"
+            f"\n| Profile | Tools | Use |\n|---|---|---|\n| `core` | {core}: {short} | For agents. |\n"
+            f"\n## {tools} MCP Tools\n\n```\n{listed}\n```\n"
+            f"\n| Tool | Core | What it does |\n|---|:---:|---|\n{rows}\n"
+            "\n## Another section\n\n```\nnot_a_tool\n```\n"
+        ),
+        "docs/development.md": (
+            f'<img src="https://img.shields.io/badge/Coverage-{coverage}%25-brightgreen" '
+            f'alt="{coverage}% line coverage">\n'
+            f'<img src="https://img.shields.io/badge/Tests-{tests}+_passing" '
+            f'alt="{tests}+ tests">\n'
+        ),
+        "docs/architecture.md": f"## Repository layout\n\n```\n{layout}\n```\n",
+    }
+
+
+def write_pages(root: Path, pages: dict[str, str]) -> None:
+    for name, text in pages.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
 
 
 def llvm_cov_json(percent: float) -> str:

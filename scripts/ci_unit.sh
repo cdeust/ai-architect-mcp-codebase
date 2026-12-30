@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The `unit` stage of ci.json: every test of the workspace under coverage, then the README's numbers against the run.
+# The `unit` stage of ci.json: every test of the workspace under coverage, then the numbers of the documents against the run.
 #
 #   ci_unit.sh          everything in one job, or the report alone when CI_UNIT_PARTS names the shards' results
 #   ci_unit.sh build    compile once; writes $OUT/tests.tar.zst and, for the workflow's matrix, the list of shards

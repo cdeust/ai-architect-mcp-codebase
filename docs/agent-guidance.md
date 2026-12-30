@@ -33,7 +33,7 @@ Exit 0 of the bench requires aggregate ≥0.85, every language with labels ≥0.
 
 ## Gates that fail CI but not local runs
 
-- **Doc-truth**: `scripts/check_doc_claims.py` fails the build when README's test count or coverage badge drifts from measured reality (100-test buckets). Crossing a bucket means updating README **and committing it**.
+- **Doc-truth**: `scripts/check_doc_claims.py` fails the build when the test count or the coverage badge of the development page drifts from measured reality (100-test buckets). Crossing a bucket means updating that page **and committing it**.
 - **clippy `--all-targets`** compiles `lib` separately from `unittests`: anything reachable only from `#[cfg(test)]` code, imports included, must itself be `#[cfg(test)]`-gated.
 - **`install` reads the repository's latest release before it decides what
   to require** (`scripts/smoke_claude_plugin.py --installed`, the last command

@@ -15,7 +15,7 @@ up as a process.
 
 | Role | Who | Responsibilities |
 |---|---|---|
-| **Maintainer** | [@cdeust](https://github.com/cdeust) | Final say on scope, design and releases. Reviews and merges every change. Triages issues and security reports. Cuts releases and owns the publishing identity (GitHub releases, crates.io, the MCP registry entry, the plugin marketplace pin). |
+| **Maintainer** | [@cdeust](https://github.com/cdeust) | Final say on scope, design and releases. Reviews and merges every change. Triages issues and security reports. Cuts releases and owns the publishing identity (GitHub releases, the former crates.io package, the MCP registry entry, the plugin marketplace pin). |
 | **Contributor** | anyone opening a pull request | Proposes changes through the process in [CONTRIBUTING.md](CONTRIBUTING.md). Owns the change through review, including its tests, its benchmark evidence where an algorithm moves, and its documentation. |
 | **Security reporter** | anyone | Reports privately per [SECURITY.md](SECURITY.md). Credited in the release notes for the patched version unless they ask not to be. |
 
@@ -55,7 +55,7 @@ are required before merge:
 - `merge` — the last job of the Pipeline (`.github/workflows/pipeline.yml`).
   It passes only when `proof` and every stage `ci.json` names have passed (ADR-0057):
   `unit` (the whole workspace suite, the graph-accuracy floor, the 90% coverage
-  floor and the README claims), `regression` (the script tests, the move proof,
+  floor and the numbers of the documents), `regression` (the script tests, the move proof,
   `cargo audit` and `cargo deny` (ADR-0058), ShellCheck and
   `cargo fmt --all --check`), `proof` (the programs of the decision tables,
   proved for this commit or in a signed record of `main`, ADR-0062), `e2e` (the release binary, its
@@ -89,7 +89,7 @@ If the maintainer becomes unavailable:
   archived on GitHub; the reasoning behind each decision lives in the PR that
   made it, not in one person's memory.
 - **What is genuinely single-owner** is the GitHub repository itself, the
-  crates.io ownership of `ai-architect-mcp-codebase`, the MCP registry entry
+  crates.io ownership of `ai-architect-mcp` (the former name), the MCP registry entry
   `io.github.cdeust/ai-architect-mcp-codebase`, and the release-publishing identity.
   If the maintainer disappeared without transferring them, the practical
   continuation path is a fork under new ownership publishing under its own

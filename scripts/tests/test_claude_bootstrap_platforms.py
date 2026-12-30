@@ -235,7 +235,7 @@ class BootstrapPlatforms(BootstrapHarness):
         )
 
 
-# Issue #449: what each platform the README's table installs means to `uname`.
+# Issue #449: what each platform the table of docs/install.md installs means to `uname`.
 INSTALLED_UNAME = {
     "macOS arm64": ("Darwin", "arm64"),
     "Linux x86_64": ("Linux", "x86_64"),
@@ -254,7 +254,7 @@ RUNNER_UNAME = {
     "windows-latest": ("MINGW64_NT-10.0", "x86_64"),
 }
 
-# Issue #449: what each name in the README's "refuses" row means to `uname`.
+# Issue #449: what each name in the "refuses" row of that table means to `uname`.
 REFUSED_UNAME = {
     "macOS x86_64 (Intel)": [("Darwin", "x86_64")],
     "Windows arm64": [
@@ -273,11 +273,11 @@ REFUSED_UNAME = {
 }
 
 
-def readme_platform_rows():
-    readme = (ROOT / "README.md").read_text()
-    start = readme.index("<!-- platforms:begin -->")
-    end = readme.index("<!-- platforms:end -->")
-    lines = [line for line in readme[start:end].splitlines() if line.startswith("|")]
+def platform_rows():
+    page = (ROOT / "docs/install.md").read_text()
+    start = page.index("<!-- platforms:begin -->")
+    end = page.index("<!-- platforms:end -->")
+    lines = [line for line in page[start:end].splitlines() if line.startswith("|")]
     return [[cell.strip() for cell in line.strip("|").split("|")] for line in lines[2:]]
 
 
@@ -337,14 +337,198 @@ def install_job_runners():
     return RUNNERS
 
 
-class ReadmePlatformTable(BootstrapHarness):
-    """Issue #449: the README's supported-platforms table states what the
+class RegistrationCommands(unittest.TestCase):
+    """`claude mcp add` and `gemini mcp add` serve one folder or one project unless they are told `--scope user`."""
+
+    ADDS = re.compile(r"^(?:claude|gemini) mcp add .*$", re.M)
+
+    def test_each_one_that_a_page_gives_serves_every_folder(self):
+        pages = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+        found = [line for page in pages for line in self.ADDS.findall(page.read_text(encoding="utf-8"))]
+        self.assertEqual({line.split()[0] for line in found}, {"claude", "gemini"})
+        self.assertEqual([line for line in found if "--scope user " not in line.split(" -- ")[0]], [])
+
+    @staticmethod
+    def from_the_registry(text):
+        """Each `cargo install` of this project that asks crates.io for it, whatever its options and their order."""
+        commands = re.findall(r"cargo\s+install\b\s*([^\n`\"&|;]*)", text.replace("\\\n", " "))
+        return [
+            each.strip()
+            for each in commands
+            if any(word.startswith("ai-architect-mcp") for word in each.split())
+            and not re.search(r"(?:^|\s)--(?:path|git)[\s=]", each)
+        ]
+
+    def test_an_installation_from_the_registry_is_told_from_one_of_the_sources(self):
+        name = "ai-architect-mcp-codebase"
+        for options in ("", "--locked ", "--version 0.17.0 --locked ", "--locked \\\n  ", "\n"):
+            self.assertEqual(len(self.from_the_registry(f"Run `cargo install {options}{name}`.")), 1, options)
+        for tail in (f"{name} --locked", f"{name}@0.17.0"):
+            self.assertEqual(len(self.from_the_registry(f"cargo install {tail}\n")), 1, tail)
+        sources = ("--path .", f"--path=. {name}", f"--locked --git https://github.com/cdeust/{name} {name}")
+        for right in (*sources, f"cargo-fuzz --locked\n{name} install"):
+            self.assertEqual(self.from_the_registry(f"cargo install {right}\n"), [], right)
+
+    def test_nothing_sends_a_reader_to_a_package_that_is_not_there(self):
+        """crates.io has no package of this name, so `cargo install` of it fails."""
+        files = [
+            *ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *ROOT.glob("*.json"),
+            *ROOT.glob(".claude-plugin/*.json"), *ROOT.glob("plugins/*/.codex-plugin/*.json"),
+        ]
+        named = [path.name for path in files if self.from_the_registry(path.read_text(encoding="utf-8"))]
+        self.assertEqual([name for name in named if name != "CHANGELOG.md"], [])
+        extension = json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))
+        link = "https://github.com/cdeust/ai-architect-mcp-codebase/blob/main/docs/install.md#install-the-binary"
+        self.assertTrue(extension["description"].endswith(f"first: {link}"), extension["description"])
+        self.assertIn("\n## Install the binary\n", (ROOT / "docs/install.md").read_text(encoding="utf-8"))
+
+
+class PastedChecks(unittest.TestCase):
+    """The blocks that check a release by hand, run as the pages have them, with stubs in place of the programs.
+
+    A reader pastes one in an open shell, which goes on after a command that failed and has to stay open.
+    """
+
+    TAG = "v98.76.54"
+    STUB = """#!/bin/sh
+echo "$(pwd)|$(basename "$0") $*" >> "$CALLS"
+case "$(basename "$0") $1 $2" in
+  "gh release view") step=tag; [ "$FAILS" = tag ] || echo "$TAG";;
+  "gh release download") step=download;;
+  "gh attestation verify") step=attestation;;
+  shasum*|sha256sum*) step=digest;;
+  mktemp*) step=folder; [ "$FAILS" = folder ] || { mkdir "$HOME/new"; echo "$HOME/new"; };;
+  *) step=unpack;;
+esac
+[ "$FAILS" != "$step" ]
+"""
+    # The block that docs/install.md had: each step runs whatever became of the one before it.
+    UNCHAINED = """name=ai-architect-mcp-codebase-macos-aarch64.tar.gz
+gh release download --repo cdeust/ai-architect-mcp-codebase --pattern "$name*"
+shasum -a 256 -c "$name.sha256"
+gh attestation verify "$name" --repo cdeust/ai-architect-mcp-codebase --bundle "$name.sigstore.json"
+tar -xzf "$name"
+"""
+
+    @staticmethod
+    def blocks(page):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        return [each for each in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S) if "gh attestation verify" in each]
+
+    def paste(self, block, fails=""):
+        """The status of the block, its calls as (folder, command), and what it says, in a shell that then goes on."""
+        with tempfile.TemporaryDirectory() as made:
+            home = Path(made).resolve()
+            (home / "stubs").mkdir()
+            for name in ("gh", "shasum", "sha256sum", "tar", "mktemp"):
+                (home / "stubs" / name).write_text(self.STUB)
+                (home / "stubs" / name).chmod(0o755)
+            env = {"PATH": f"{home / 'stubs'}:/usr/bin:/bin", "HOME": str(home), "CALLS": str(home / "calls")}
+            script = f'{block}\necho "still open: $?"\n'
+            done = subprocess.run(
+                ["bash", "--noprofile", "--norc"], input=script, cwd=home, text=True, capture_output=True,
+                env={**env, "FAILS": fails, "TAG": self.TAG}, timeout=30,
+            )
+            *said, last = done.stdout.splitlines()
+            self.assertRegex(last, r"^still open: \d+$", done.stderr)
+            calls = (home / "calls").read_text().splitlines()
+        return int(last.split()[-1]), [tuple(call.replace(str(home), "~").split("|", 1)) for call in calls], said
+
+    def test_a_step_that_fails_stops_the_block_of_the_installation(self):
+        archive, bundle = self.blocks("docs/install.md")
+        for block in (archive, bundle):
+            for step in ("folder", "tag", "download", "digest", "attestation"):
+                with self.subTest(step=step, block=block.splitlines()[1]):
+                    status, calls, said = self.paste(block, step)
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual([call for _, call in calls if call.startswith("tar ")], [])
+                    self.assertNotIn("Every check succeeded", " ".join(said))
+        self.assertNotEqual(self.paste(archive, "unpack")[0], 0)
+
+    def test_every_check_is_of_the_release_that_was_downloaded_in_a_new_folder(self):
+        archive, bundle = self.blocks("docs/install.md")
+        for block, unpacked in ((archive, 1), (bundle, 0)):
+            with self.subTest(block=block.splitlines()[1]):
+                name = re.search(r"^name=(\S+)$", block, re.M)[1]
+                status, calls, said = self.paste(block)
+                self.assertEqual((status, len([each for each in said if "Every check succeeded" in each])), (0, 1))
+                self.assertEqual([call for _, call in calls if call.startswith("tar ")], [f"tar -xzf {name}"] * unpacked)
+                [(_, got)] = [each for each in calls if each[1].startswith("gh release download ")]
+                [(_, proof)] = [each for each in calls if each[1].startswith("gh attestation verify ")]
+                self.assertIn(f"gh release download {self.TAG} --repo cdeust/ai-architect-mcp-codebase ", got)
+                self.assertIn(f"gh attestation verify {name} --repo cdeust/ai-architect-mcp-codebase ", proof)
+                self.assertIn(f"--source-ref refs/tags/{self.TAG} ", f"{proof} ")
+                self.assertIn(f"--bundle {name}.sigstore.json ", f"{proof} ")
+                self.assertIn(
+                    "--signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml ", proof
+                )
+                # Where the reader stood, an archive of another day can have the same name.
+                self.assertEqual({folder for folder, call in calls if not call.startswith("mktemp ")}, {"~/new"})
+
+    def test_a_check_that_fails_gives_the_block_of_the_security_page_its_status(self):
+        [block] = self.blocks("SECURITY.md")
+        status, calls, _ = self.paste(block)
+        self.assertEqual(status, 0)
+        self.assertRegex(calls[0][1], r"^gh attestation verify (\S+) .*--bundle \1\.sigstore\.json$")
+        for step in ("attestation", "digest"):
+            self.assertNotEqual(self.paste(block, step)[0], 0, step)
+
+    def test_no_block_for_powershell_is_chained(self):
+        """Windows PowerShell 5.1 has no `&&`. Only the blocks that check a release have it: they are for Git Bash."""
+        for page in ("README.md", "docs/install.md"):
+            text = (ROOT / page).read_text(encoding="utf-8")
+            chained = [each for each in re.findall(r"^```\w*\n(.*?)^```$", text, re.M | re.S) if "&&" in each]
+            self.assertEqual(chained, self.blocks(page), page)
+
+    def test_a_sequence_that_is_not_chained_is_seen(self):
+        for step in ("download", "digest", "attestation"):
+            status, calls, _ = self.paste(self.UNCHAINED, step)
+            self.assertEqual((status, calls[-1][1].split()[0]), (0, "tar"), step)
+
+
+class ReadmeInstallation(unittest.TestCase):
+    """What README.md repeats of the installation, for a reader who opens no other page."""
+
+    PAGE = (ROOT / "README.md").read_text(encoding="utf-8")
+    # The words of README.md for the platforms of docs/install.md that the launcher installs.
+    SAID = {
+        "macOS (Apple silicon)": {"macOS arm64"},
+        "Linux": {"Linux x86_64", "Linux aarch64"},
+        "Windows (x64, with Git Bash)": {"Windows x86_64"},
+    }
+
+    def needs(self):
+        """The version of GitHub CLI and the platforms that the README asks for."""
+        found = re.findall(r"^You need Claude Code and \[GitHub CLI\]\(\S+\) (\S+) or newer, on (.+)\.$", self.PAGE, re.M)
+        self.assertEqual(len(found), 1, "README.md says once what an installation needs")
+        return found[0]
+
+    def test_the_platforms_are_those_that_the_launcher_installs(self):
+        *others, last = self.SAID
+        self.assertEqual(self.needs()[1], f"{', '.join(others)} or {last}")
+        installed = {row[0].split(" (", 1)[0] for row in platform_rows() if row[2] == "installs"}
+        self.assertEqual(set().union(*self.SAID.values()), installed)
+
+    def test_the_version_of_github_cli_is_the_one_that_the_launcher_asks_for(self):
+        launcher = (ROOT / "bin/ensure-binary.sh").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"GitHub CLI (\S+)\+ is required", launcher)), {self.needs()[0]})
+
+    def test_the_commands_name_the_marketplace_and_its_plugin(self):
+        market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+        [plugin] = [each["name"] for each in market["plugins"] if each["source"] == "./"]
+        [slug] = re.findall(r'^EXPECTED_REPO="(\S+)"$', (ROOT / "bin/ensure-binary.sh").read_text(encoding="utf-8"), re.M)
+        commands = f"claude plugin marketplace add {slug}\nclaude plugin install {plugin}@{market['name']}"
+        self.assertEqual(re.findall(r"^```bash\n(.*?)\n```$", self.PAGE, re.M | re.S), [commands])
+
+
+class PlatformTable(BootstrapHarness):
+    """Issue #449: the supported-platforms table of docs/install.md states what the
     launcher installs or refuses, what `release.yml` builds, and which runners
     of the pipeline's `install` job start the published asset (`ci.json`)."""
 
     def test_release_assets_match_the_launcher_and_the_release_matrix(self):
         listed = {
-            row[1].strip("`") for row in readme_platform_rows() if row[2] == "installs"
+            row[1].strip("`") for row in platform_rows() if row[2] == "installs"
         }
         launcher = (ROOT / "bin/ensure-binary.sh").read_text()
         accepted = set(
@@ -357,12 +541,12 @@ class ReadmePlatformTable(BootstrapHarness):
     def test_every_refused_platform_is_refused_by_the_launcher(self):
         names = [
             name.strip()
-            for row in readme_platform_rows()
+            for row in platform_rows()
             if row[2] == "refuses"
             for name in row[0].split(",")
         ]
         self.assertTrue(names, "the table names no refused platform")
-        for row in readme_platform_rows():
+        for row in platform_rows():
             self.assertIn(row[2], {"installs", "refuses"}, row)
             if row[2] == "refuses":
                 self.assertEqual(row[1], "none", "a refused platform has no asset")
@@ -385,7 +569,7 @@ class ReadmePlatformTable(BootstrapHarness):
             self.assertIn(label, RUNNER_UNAME, f"no uname pair for runner {label}")
             started_by.setdefault(RUNNER_UNAME[label], []).append(label)
         seen_platforms, seen_assets = set(), set()
-        for row in readme_platform_rows():
+        for row in platform_rows():
             if row[2] != "installs":
                 continue
             # The name before any parenthetical: a wording edit is not a new row.
@@ -499,7 +683,7 @@ class ReadmePlatformTable(BootstrapHarness):
 
     def test_started_by_ci_means_the_installed_smoke(self):
         """"Started by CI" is the `install` command running the installed
-        copy's smoke with `--installed`, as the README says."""
+        copy's smoke with `--installed`, as docs/install.md says."""
         install = json.loads((ROOT / "ci.json").read_text())["install"]
         self.assertIn("claude plugin install", install)
         # The installed copy (`$root`, from `claude plugin list`), last, with

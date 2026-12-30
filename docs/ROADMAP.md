@@ -6,8 +6,8 @@ that a potential user or contributor can tell whether the project is heading
 somewhere they want to depend on.
 
 *Required by OpenSSF Best Practices silver criterion `documentation_roadmap`.
-Status of what already works is in the README's
-[Status](../README.md#status) section; what shipped is in
+Status of what already works is in
+[limits.md](limits.md#status); what shipped is in
 [CHANGELOG.md](../CHANGELOG.md).*
 
 ## 1. Graph fidelity before graph breadth
@@ -59,7 +59,7 @@ SHA-256 and its attestation bundle, and the release has a CycloneDX SBOM
 ## 4. Assurance: keep the honest posture measurable
 
 The pipeline fails under 90% of line coverage, and
-`scripts/check_doc_claims.py` compares the numbers of the README with the run
+`scripts/check_doc_claims.py` compares the numbers of the documents with the run
 that measured them (coverage, tests) and with the code (tools, languages). What
 is left:
 

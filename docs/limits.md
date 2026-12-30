@@ -1,0 +1,159 @@
+# Limits
+
+What the graph does not hold, and how an answer says so.
+
+## Contents
+
+- [What stays out of the graph](#what-stays-out-of-the-graph)
+- [Coverage report](#coverage-report)
+- [Epistemic boundary on impact](#epistemic-boundary-on-impact)
+- [Language-server pass](#language-server-pass)
+- [Static receiver-call resolution](#static-receiver-call-resolution)
+- [Query truncation and paging](#query-truncation-and-paging)
+- [Pages of a long answer](#pages-of-a-long-answer)
+- [Freshness receipt](#freshness-receipt)
+- [Status](#status)
+
+## What stays out of the graph
+
+The graph comes from static parsing of source text, so some things stay out
+of it. A call made through reflection, dynamic dispatch, generated code, or a
+macro the parser does not expand has no edge unless an optional
+language-server pass (`lsp: true`) or runtime traces (`ingest_traces`) supply
+one. Method calls through a receiver are resolved statically only for the
+receiver shapes listed [below](#static-receiver-call-resolution); the rest need
+the language-server pass. Ruby gets a shallow extraction with no imports or
+visibility. Process flows are reachability in the graph from declared entry
+points, with no observation of execution. An empty answer
+can mean "no such relationship" or "not indexed", and the coverage report
+exists to tell those apart.
+
+The read tools report what they could not see next to what they found. The
+0.12.0 entry of the [CHANGELOG](../CHANGELOG.md) has the detail for the coverage,
+impact, language-server, receiver-resolution and freshness items below.
+
+## Coverage report
+
+`analyze_codebase`, `index_status` and `query_graph(graph: "missed")` report
+files that were `parse_incomplete`, `skipped` or `quarantined`, plus three
+Rust buckets added in 0.12.0. `outside_build_targets` lists indexed `.rs`
+files outside every compiled Cargo target according to
+`cargo metadata --no-deps` (a Kani proof file, an excluded `fuzz/` directory).
+`feature_gated` lists modules reached only through a `mod` declaration whose
+`#[cfg(feature = ...)]` is false under default features. `unlinked_file` lists
+files rust-analyzer itself reports as belonging to no crate, recorded when an
+LSP pass opens them. `cargo_attribution.status` says whether the two
+Cargo-derived buckets were determined: `known`, `unknown` (the `cargo
+metadata` call failed or `cargo` is missing, so an empty bucket means "not
+determined"), `not_applicable`, or `not_recorded` for an older record.
+`coverage.pruned_dirs` names every directory the walk skipped by policy, with
+its reason. `coverage.no_extraction` counts, by extension, the files no symbol
+was extracted from because no language parser handles them (PHP, C#, Lua,
+Markdown); it reads `not_recorded`, never zero, on an older record or a
+`language`-filtered index. `search_codebase` attaches the same block to an
+answer with zero results, with the note "no extraction for N files in this
+repository", so an empty search over such a repository does not read as
+absence. An empty coverage report is still not proof of completeness.
+
+## Epistemic boundary on impact
+
+`get_impact` labels its answer `lower-bound` or `exact`. The label tells what
+the server saw, and nothing about what it could not see.
+
+`lower-bound` means that the server saw a gap, and `epistemic_reasons` names
+it. One of these is enough:
+
+- An edge of the answer was found by deduction: its `confidence` is below 1.0.
+- An unresolved call site names the target.
+- The target is a trait, whose calls reach an implementor at run time.
+- The target is a file, and the graph has Markdown or shell files but no
+  reference between files at all: it may be older than their indexing.
+- The target has a twin under another `#[cfg]` gate.
+- A graph passed in `sibling_graphs` holds a caller of the target.
+- The graph has no coverage record, that record has a gap in one of its
+  buckets, or `cargo_attribution.status` is `unknown`.
+
+`exact` means that the server saw none of these. It does not promise that
+there is none. A call by reflection, by a macro or by a function pointer can
+leave no trace in the graph, so nothing tells the server that it is missing.
+With release 0.17.0, a Python function called only by `globals()[name]()` has no
+caller and the label `exact`, and so has a Rust function that is called only
+through a macro and a function pointer. Before you delete a function that has no
+caller, search the text of your code for its name and run your tests.
+
+`unresolved_callsites_naming_target` counts unresolved call sites whose callee
+names the target, and `unresolved_callsites_outside_targets` counts those in
+files outside the compiled Cargo targets. They tell an empty caller list that
+may be short from one in which the server saw no gap.
+
+## Language-server pass
+
+With `lsp: true`, `analyze_codebase` reports `lsp_status.state` as `disabled`,
+`completed`, `completed_unresolved` (sites needed resolving and none were
+resolved) or `failed`. A Rust crate nested under a Cargo workspace that does
+not list it as a member fails the pass with `lsp_workspace_load_failed`, naming
+the Cargo-level fix, before any resolution request is sent. Analysis continues
+on the available graph when the pass fails. `server_health` carries the language
+server's own last-reported health.
+
+## Static receiver-call resolution
+
+Since 0.12.0 the static resolver binds `self.m()` and `Self::m()` in Rust,
+`self.m()` in Python and `this.m()` in TypeScript to the enclosing type's
+method (`resolution_method: "receiver-type"`). In Rust it also binds `x.m()`
+when `x` is bound once in the enclosing function by a typed parameter, a typed
+`let`, or `let x = T::assoc(..)` (`"receiver-local-binding"`). It also
+types `x` from the declared return type of a free function of the same file
+that initialised it (`let x = make();`, and an `Option` or `Result` unwrapped by
+`let Some(x) = .. else`, `.expect(..)`, `.unwrap()` or `?`), at a lower
+confidence (`"receiver-return-type"`, 0.85). In TypeScript and JavaScript (issue #444) it
+binds `x.m()` when the enclosing function declares `x` exactly once, by
+`const`/`let`/`var x = new T(..)` before the call, nothing else in the function
+binds or writes `x`, and the caller's own file defines the class `T` with a
+method `m` (`"receiver-local-binding"`); otherwise the call keeps its by-name
+resolution. In Python (issue #444) it binds `x.m()` the same way when the only
+binding of `x` in the enclosing function is one statement `x = T(..)`, and
+`T` is a class the file declares once, undecorated, without a metaclass,
+`__new__` or `__getattribute__`, whose bases are all classes of the same file
+and whose own body defines `m`; a class imported from another file, an
+inherited method and module-level code are not typed. In Rust, a receiver it cannot type is left unresolved; it never
+falls back to a lookup by bare name.
+
+## Query truncation and paging
+
+`query_graph` bounds a query with no `LIMIT` of its own to 500 rows per page
+(`limit_injected: true`). `truncated` is true whenever more rows exist after
+the page, and `next_offset` reads the next one. When the row bound cut the
+result, `total_count` is a lower bound. Paging is stable only when the query
+declares `ORDER BY` or is a `UNION`, whose rows come in an order that is
+the same on every call; `order_stable` reports it. The tool's JSON Schema
+description has the full contract.
+
+## Pages of a long answer
+
+No list of an answer stops at a constant. A list that does not fit in a response
+(100,000 characters) goes out in pages: `total_count` counts its entries,
+`truncated` says that more follow, and `next_offset` is the `offset` of the next
+page, which the last page does not have. `paged_lists` names the lists that the
+offset runs through. The bounds that remain protect a resource, and the answer
+names what is past them
+([ADR-0061](adr/ADR-0061-size-decides-the-work.md) lists them all).
+
+## Freshness receipt
+
+`search_codebase`, `get_symbol` and `get_impact` return `graph_freshness`
+(`state: fresh | stale | unknown`, `dirty_files`, `checked_files`,
+`commits_behind`, `commits_ahead`) on every response, errors included, so an
+answer from a graph older than the working tree is marked as such. A graph
+indexed by 0.11.x reads `unknown` until it is re-indexed.
+
+## Status
+
+The capabilities that these pages describe are covered by the test suite and the
+accuracy gate in CI and have been run end to end on the maintainer's machine;
+they have not yet been validated in a production deployment. The unsafe-symbol
+security check decides Rust only, and its report names the languages that it did
+not check. Rename and
+refactor tools are out of scope because the server does not edit code. Direction is in
+[docs/ROADMAP.md](ROADMAP.md); what shipped is in
+[CHANGELOG.md](../CHANGELOG.md).

@@ -83,9 +83,14 @@ gh attestation verify ai-architect-mcp-codebase-macos-aarch64.tar.gz \
   --repo cdeust/ai-architect-mcp-codebase \
   --signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml \
   --source-ref refs/tags/v0.17.0 \
-  --bundle ai-architect-mcp-codebase-macos-aarch64.tar.gz.sigstore.json
-sha256sum -c ai-architect-mcp-codebase-macos-aarch64.tar.gz.sha256
+  --bundle ai-architect-mcp-codebase-macos-aarch64.tar.gz.sigstore.json &&
+  sha256sum -c ai-architect-mcp-codebase-macos-aarch64.tar.gz.sha256 &&
+  echo "Every check succeeded"
 ```
+
+Do not unpack or run the file unless the last line says that every check
+succeeded. [docs/install.md](docs/install.md#install-the-binary) has the whole
+sequence, from the download to the binary.
 
 Every attested asset also ships its Sigstore bundle as a sibling
 `<asset>.sigstore.json` on the release page. The bundle keeps the signed

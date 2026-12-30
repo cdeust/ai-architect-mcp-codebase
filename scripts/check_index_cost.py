@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Re-measure the published cost of indexing django and hold the README to it.
+"""Re-measure the published cost of indexing django and hold docs/evaluation.md to it.
 
 usage: check_index_cost.py <path to the built release binary> [--corpus DIR]
 
 Issue #448 asked for "a timing and size table for a real repository ...
 published in the README and checked in CI against a fixed repository". The
-table (README, "On the server side, indexing has a cost of its own") was
+table (docs/evaluation.md, "Indexing cost on a real repository") was
 measured by hand once and nothing re-ran it. This script re-runs the default
-row (`full_ast` false) the way docs/evaluation.md describes the procedure: one
+row (`full_ast` false) by the procedure that the page describes: one
 MCP stdio session, `initialize`, one `tools/call` of `index_codebase` with
 `"full": true`, `"full_ast": false` and a fresh empty `output_dir`, on django
 5.1.3 (commit `DJANGO_COMMIT`), shallow-cloned. The `full_ast` true row takes
@@ -17,12 +17,12 @@ Two policies, chosen by what the quantity depends on:
 
   EXACT    Nodes. The count depends only on the corpus, which is pinned, and on
            the extractor, which changes only in a reviewable pull request. A
-           pull request that changes it owes the README the new count, the way
+           pull request that changes it owes the page the new count, the way
            `scripts/check_doc_claims.py` holds the tool and language counts.
   CEILING  Wall time, peak RSS and graph on disk. They depend on the machine as
            well, and the CI runner is not the machine of the table. A
            measurement above `CEILING_FACTOR` times the published figure fails:
-           the README then understates the cost, which is what #448 reports. A
+           the page then understates the cost, which is what #448 reports. A
            measurement below it passes, since a cheaper index than advertised
            misleads no one.
 
@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-README = ROOT / "README.md"
+DOCUMENT = "docs/evaluation.md"
 
 DJANGO_URL = "https://github.com/django/django"
 # source: `git ls-remote https://github.com/django/django 'refs/tags/5.1.3^{}'`,
@@ -67,7 +67,7 @@ INDEX_TIMEOUT_S = 3000
 ROW_PATTERN = re.compile(
     r"^\|\s*`false`\s*\(default\)\s*\|\s*(?P<wall>[\d,]+)\s*s\s*\|"
     r"\s*(?P<rss>[\d,]+)\s*MiB\s*\|\s*(?P<disk>[\d,]+)\s*MiB\s*\|"
-    r"\s*(?P<nodes>[\d,]+)\s*\|\s*$",
+    r"\s*(?P<nodes>[\d,]+)\s*\|\s*[\d,]+\s*\|\s*$",
     re.MULTILINE,
 )
 
@@ -82,13 +82,13 @@ class Cost:
     nodes: int
 
 
-def published_row(readme_text: str) -> Cost:
-    """Post: the README's single `full_ast` false row; exits when there is not
+def published_row(page_text: str) -> Cost:
+    """Post: the page's single `full_ast` false row; exits when there is not
     exactly one, so the gate's subject cannot be deleted to dodge it."""
-    rows = list(ROW_PATTERN.finditer(readme_text))
+    rows = list(ROW_PATTERN.finditer(page_text))
     if len(rows) != 1:
         raise SystemExit(
-            f"README.md: expected one `false` (default) row in the indexing-cost "
+            f"{DOCUMENT}: expected one `false` (default) row in the indexing-cost "
             f"table, found {len(rows)}"
         )
     row = rows[0]
@@ -104,8 +104,8 @@ def failures(published: Cost, measured: Cost, factor: float = CEILING_FACTOR) ->
     found = []
     if measured.nodes != published.nodes:
         found.append(
-            f"Nodes: README states {published.nodes:,}, the index produced "
-            f"{measured.nodes:,}; update the README and docs/evaluation.md"
+            f"Nodes: {DOCUMENT} states {published.nodes:,}, the index produced "
+            f"{measured.nodes:,}; update the table"
         )
     for label, unit, claim, value in (
         ("Wall time", "s", published.wall_s, measured.wall_s),
@@ -115,7 +115,7 @@ def failures(published: Cost, measured: Cost, factor: float = CEILING_FACTOR) ->
         if value > claim * factor:
             found.append(
                 f"{label}: measured {value:.0f} {unit}, above {factor:g}x the "
-                f"{claim:.0f} {unit} the README states"
+                f"{claim:.0f} {unit} that {DOCUMENT} states"
             )
     return found
 
@@ -277,7 +277,7 @@ def main() -> None:
     parser.add_argument("binary", type=Path)
     parser.add_argument("--corpus", type=Path, help="an existing django checkout (default: shallow clone)")
     args = parser.parse_args()
-    published = published_row(README.read_text(encoding="utf-8"))
+    published = published_row((ROOT / DOCUMENT).read_text(encoding="utf-8"))
     work = Path(tempfile.mkdtemp(prefix="index-cost-"))
     try:
         corpus = args.corpus or fetch_django(work / "django")
@@ -289,7 +289,7 @@ def main() -> None:
         print(f"FAIL {problem}", file=sys.stderr)
     if problems:
         raise SystemExit(1)
-    print("indexing cost: README table holds")
+    print(f"indexing cost: the table of {DOCUMENT} holds")
 
 
 if __name__ == "__main__":

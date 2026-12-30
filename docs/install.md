@@ -1,22 +1,146 @@
 # Installing and registering the server
 
-The [README](../README.md#install-and-register) has the short path. This page
-has every host, the automatic installer, the Claude Code plugin's release
-verification, and the developer escape hatch.
+This page has every host, the supported platforms, the automatic installer,
+the Claude Code plugin's release verification, and the developer escape hatch.
 
-The server is a self-contained stdio binary, so any MCP host can launch it.
+An MCP host is the program that runs your assistant and starts the servers that
+give it tools: Claude Code, Codex CLI or Cursor, for instance. This server is a
+self-contained binary that talks over standard input and output, so any MCP host
+can launch it.
 The examples use the `core` profile, which registers the eight read-only
-code-intelligence tools. See [Tool profiles](../README.md#tool-profiles).
+code-intelligence tools. See [Tool profiles](tools.md#tool-profiles).
 
 ## Contents
 
-- [Build from source](#build-from-source)
+- [Supported platforms](#supported-platforms)
 - [Install the binary](#install-the-binary)
+- [Build from source](#build-from-source)
 - [Automatic host configuration](#automatic-host-configuration)
 - [Claude Code plugin](#claude-code-plugin)
 - [Developer escape hatch: running a local dev build in place of the release](#developer-escape-hatch-running-a-local-dev-build-in-place-of-the-release)
 - [Migrating from the Automatised Pipeline plugin](#migrating-from-the-automatised-pipeline-plugin)
 - [Configuring a host by hand](#configuring-a-host-by-hand)
+
+## Supported platforms
+
+Installed from the marketplace, the plugin launcher (`bin/ensure-binary.sh`)
+installs one release asset per platform below and refuses every other one; in
+a source checkout it runs `cargo build` instead, on any platform, when the
+binary is missing or older than the sources. The platform is read from
+`uname -s` and `uname -m` of the shell, so an x64 Git Bash emulated on Windows
+arm64 reports `x86_64` and installs `windows-x86_64`. "Started by CI" means the
+pipeline's `install` job installs the published asset on that runner and runs
+`initialize`, `tools/list` (the exact tool catalog) and `health_check` against
+it (`scripts/smoke_claude_plugin.py
+--installed`). On a commit whose version has no published release yet (a
+release pull request), there is no asset to start: the job checks instead that
+the launcher refuses with its release-asset error and installs nothing, and
+says so in its output.
+
+<!-- platforms:begin -->
+| Platform | Release asset | Plugin launcher | Started by CI |
+|---|---|---|---|
+| macOS arm64 | `macos-aarch64` | installs | yes, on `macos-latest` |
+| Linux x86_64 | `linux-x86_64` | installs | yes, on `ubuntu-latest` |
+| Linux aarch64 | `linux-aarch64` | installs | **no**: built on `ubuntu-24.04-arm` and started there by `release.yml` before it is packaged |
+| Windows x86_64 (a shell whose `uname -s` starts with `MINGW`, `MSYS` or `CYGWIN`, as Git Bash does) | `windows-x86_64` | installs | yes, on `windows-latest` |
+| macOS x86_64 (Intel), Windows arm64, any other | none | refuses | no |
+<!-- platforms:end -->
+
+A source build does not go through the launcher. CI runs
+the test suite from source on Linux x86_64 only; the pipeline's `environment`
+job also builds from source, runs `install --dry-run` and starts the binary it
+built (`scripts/smoke_binary.py`) on `ubuntu-latest`, `macos-latest` and
+`windows-latest` (`scripts/ci_environment.sh`). `release.yml` starts every binary it builds, on the runner that built
+it, before it is packaged (`scripts/smoke_binary.py`: `initialize`, `tools/list`,
+`health_check`). A pull request
+whose every changed path is under `docs/` or is `CHANGELOG.md`, with names every
+system can hold, runs the `environment` and `install` jobs on `ubuntu-latest`
+alone before its merge; the three systems run after it.
+
+## Install the binary
+
+The Claude Code [plugin](#claude-code-plugin) downloads and verifies the binary
+by itself. For another host, take the archive of your platform from
+[GitHub Releases](https://github.com/cdeust/ai-architect-mcp-codebase/releases),
+and check it before you unpack it. You need GitHub CLI 2.68 or newer, signed in
+(`gh auth login`). On macOS arm64:
+
+```bash
+repo=cdeust/ai-architect-mcp-codebase
+name=ai-architect-mcp-codebase-macos-aarch64.tar.gz
+folder=$(mktemp -d) && cd "$folder" &&
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) &&
+  gh release download "$tag" --repo "$repo" --pattern "$name*" &&
+  shasum -a 256 -c "$name.sha256" &&
+  gh attestation verify "$name" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release.yml" \
+    --source-ref "refs/tags/$tag" --bundle "$name.sigstore.json" &&
+  tar -xzf "$name" && echo "Every check succeeded: $folder"
+```
+
+It works in a new, empty folder, so an archive that you downloaded before is
+never taken for this one. It takes the latest release, and the attestation has
+to be that of its tag. Each step runs only when the one before it succeeded. If
+the last line that you see is not "Every check succeeded", something failed and
+nothing is to be used: do not put a binary from that folder on your `PATH`.
+Either way your shell is now in that folder: `cd -` takes it back.
+
+The archive holds one file, `ai-architect-mcp-codebase`. On Linux, `name` ends
+with `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`; without `shasum`, write
+`sha256sum -c` in place of `shasum -a 256 -c`. [SECURITY.md](../SECURITY.md)
+says what each check proves.
+
+Once every check succeeded, move the binary from that folder to one of your
+`PATH`. GUI hosts (Cursor, Windsurf, VS Code)
+may not inherit your shell `PATH`; in their JSON configs, replace
+`ai-architect-mcp-codebase` with the output of `which ai-architect-mcp-codebase`
+(`Get-Command ai-architect-mcp-codebase` on Windows; use its `Source` property).
+
+The [MCP Registry](https://registry.modelcontextprotocol.io) lists the server as
+`io.github.cdeust/ai-architect-mcp-codebase`. It is not on crates.io under this
+name: the package `ai-architect-mcp` there is an old version, under the
+project's former name.
+
+### The `.mcpb` bundle for Claude Desktop
+
+Each release also has `ai-architect-mcp-codebase.mcpb`, for macOS arm64 and
+Linux. The checks are the same, with GitHub CLI signed in here too
+(`gh auth login`), and nothing is unpacked:
+
+```bash
+repo=cdeust/ai-architect-mcp-codebase
+name=ai-architect-mcp-codebase.mcpb
+folder=$(mktemp -d) && cd "$folder" &&
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) &&
+  gh release download "$tag" --repo "$repo" --pattern "$name*" &&
+  shasum -a 256 -c "$name.sha256" &&
+  gh attestation verify "$name" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release.yml" \
+    --source-ref "refs/tags/$tag" --bundle "$name.sigstore.json" &&
+  echo "Every check succeeded: $folder/$name"
+```
+
+Open the file with Claude Desktop, which installs it as an extension, only when
+the last line says that every check succeeded. `cd -` takes your shell back.
+
+### Windows x86-64
+
+In Git Bash, not in PowerShell, run
+[the block for the archive](#install-the-binary) with `name` set to
+`ai-architect-mcp-codebase-windows-x86_64.tar.gz`, and with `sha256sum -c` in
+place of `shasum -a 256 -c`, which Git Bash may not have. Once every check
+succeeded, and not before, move `ai-architect-mcp-codebase.exe` to a folder of
+your `PATH`, or register its absolute path.
+
+To compile it instead, [build from source](#build-from-source) in the x64 MSVC
+developer PowerShell, with Rust and the engine's native build dependencies
+installed. The checkout's `.cargo/config.toml` names the version of the engine
+that `Cargo.lock` asks for. With lbug 0.24.0, the
+[Rust wrapper](https://docs.rs/crate/lbug/0.24.0/source/build.rs#740) defines
+`NOMINMAX` for its C++ shim, so no project-wide `CL` override is needed. For an
+older release that locks lbug 0.23.1, set `CL` to `/DNOMINMAX` first; the
+definition is also safe with the older wrapper.
 
 ## Build from source
 
@@ -42,55 +166,6 @@ printf '%s\n' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"health_check","arguments":{}}}' \
   | ./target/release/ai-architect-mcp-codebase
-```
-
-## Install the binary
-
-On Windows x86-64, follow the [Windows instructions below](#windows-x86-64).
-On macOS and Linux:
-
-```bash
-cargo install --locked ai-architect-mcp-codebase   # installs into ~/.cargo/bin
-```
-
-The commands below assume `~/.cargo/bin` is on your `PATH`. GUI hosts
-(Cursor, Windsurf, VS Code) may not inherit your shell `PATH`; in their JSON
-configs, replace `ai-architect-mcp-codebase` with the output of
-`which ai-architect-mcp-codebase` (`Get-Command ai-architect-mcp-codebase`
-on Windows; use its `Source` property).
-
-### Windows x86-64
-
-For Claude Code, the [plugin](#claude-code-plugin) installs and verifies the
-binary automatically. For other hosts, prefer the `windows-x86_64` archive from
-[GitHub Releases](https://github.com/cdeust/ai-architect-mcp-codebase/releases).
-Verify its checksum and Sigstore attestation before extracting it. Put
-`ai-architect-mcp-codebase.exe` on your `PATH`, or register its absolute path.
-
-To compile the registry package instead, use the x64 MSVC developer PowerShell
-with Rust and the engine's native build dependencies installed. Cargo registry
-installs do not read this repository's `.cargo/config.toml`. Use a matching
-pair from the Codebase release's tag and its `Cargo.lock` entry for `lbug`, as
-in the v0.15.0 example below. Set `NOMINMAX` explicitly when that release locks
-lbug 0.23.1; the definition is also safe with the older wrapper. Do not select
-0.23.1 for a Codebase release whose lockfile names a different engine.
-With lbug 0.24.0, the [Rust wrapper](https://docs.rs/crate/lbug/0.24.0/source/build.rs#740)
-defines `NOMINMAX` for its C++ shim. No project-wide `CL` override is needed.
-
-```powershell
-$codebaseVersion = '0.15.0'
-$engineVersion = '0.21.2'
-$oldCL = $env:CL
-$oldEngine = $env:LBUG_VERSION
-try {
-    $env:CL = if ($null -eq $oldCL) { '/DNOMINMAX' } else { "/DNOMINMAX $oldCL" }
-    $env:LBUG_VERSION = $engineVersion
-    cargo install --locked --version "=$codebaseVersion" ai-architect-mcp-codebase
-    if ($LASTEXITCODE -ne 0) { throw "Cargo install failed ($LASTEXITCODE)" }
-} finally {
-    $env:CL = $oldCL
-    $env:LBUG_VERSION = $oldEngine
-}
 ```
 
 ## Automatic host configuration
@@ -143,7 +218,9 @@ before that and is not included.
 that has an ai-architect graph, the hook injects a one-line suggestion to try
 `search_codebase` or `query_graph` first. It never blocks the tool call: with
 no graph, an unparseable payload or any error, it prints nothing and exits 0.
-The hook is registered only when you pass `--with-hooks`.
+The hook is registered only when you pass `--with-hooks`. It is separate from the
+code-discovery nudge that the plugin itself registers in `hooks/hooks.json`; see
+[configuration.md](configuration.md#code-discovery-nudge-plugin-hooks).
 
 ## Claude Code plugin
 
@@ -155,6 +232,10 @@ claude plugin install ai-architect-mcp-codebase@ai-architect-mcp-codebase-market
 The plugin's `.mcp.json` starts `bin/launch-plugin.sh` with no arguments, so
 the plugin runs the `full` profile unless `AP_PROFILE=core` is set in the
 environment Claude Code launches it from.
+
+The plugin holds no binary: its first start downloads the one of its version,
+and later starts use that copy. The launcher needs `bash` and `curl`; on
+Windows, Git Bash has both. The server that it starts opens no connection.
 
 Fresh marketplace installs require GitHub CLI 2.68 or newer. The bootstrap
 (`bin/ensure-binary.sh`) verifies the release's attached Sigstore bundle
@@ -270,13 +351,20 @@ gemini extensions install https://github.com/cdeust/ai-architect-mcp-codebase
 
 ## Configuring a host by hand
 
+Each host below starts the binary by its name or its path, so
+[install the binary](#install-the-binary) first.
+
 ### Gemini CLI
 
 ```bash
-gemini mcp add -e AP_PROFILE=core ai-architect ai-architect-mcp-codebase
+gemini mcp add --scope user -e AP_PROFILE=core ai-architect ai-architect-mcp-codebase
 ```
 
-Or install it as an extension (the repository ships a `gemini-extension.json`):
+Without `--scope user`, Gemini CLI registers the server for the current project
+alone.
+
+Or [install the binary](#install-the-binary), then add the extension of this
+repository (`gemini-extension.json`), which starts it from your `PATH`:
 
 ```bash
 gemini extensions install https://github.com/cdeust/ai-architect-mcp-codebase
@@ -356,8 +444,11 @@ Cursor.
 ### Claude Code without the plugin
 
 ```bash
-claude mcp add ai-architect -- /absolute/path/to/ai-architect-mcp-codebase --profile core
+claude mcp add --scope user ai-architect -- /absolute/path/to/ai-architect-mcp-codebase --profile core
 ```
+
+Without `--scope user`, Claude Code registers the server for the folder where you
+type the command, and for no other.
 
 ### OpenAI Agents SDK (Python)
 

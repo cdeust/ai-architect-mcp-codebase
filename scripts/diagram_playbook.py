@@ -13,11 +13,11 @@ import re
 from diagram_markdown import Block, figure, markdown_text
 from diagram_server import read_languages
 from diagram_sources import Refused, Repo, is_text, shape_reasons
-from diagram_story import Lists, description, evidence, read_story, render
+from diagram_story import Lists, description, evidence, read_story, render, told
 
 DATA = "docs/diagrams/codebase-playbook.json"
 PICTURE = "docs/diagrams/codebase-playbook.svg"
-README = "README.md"
+DOCUMENT = "docs/architect-os.md"
 OWN = ("playbook", "skills", "unsafe_check")
 PLAYBOOK = ("title", "figure", "pdf", "sha256", "practices")
 STATUSES = ("ready", "gap")
@@ -106,10 +106,12 @@ def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
     """The picture by its path, and the block of the document that shows it."""
     story = read_story(repo, DATA, OWN, lambda data: _lists(repo, data))
     lines = [
-        figure(PICTURE, description(story), README),
+        figure(PICTURE, description(story), DOCUMENT),
+        "",
+        *told(story),
         "",
         _source(story.data["playbook"]),
         "",
-        *evidence(story, README),
+        *evidence(story, DOCUMENT),
     ]
-    return {PICTURE: render(story)}, [Block(README, "codebase-playbook", (DATA, "src/"), lines)]
+    return {PICTURE: render(story)}, [Block(DOCUMENT, "codebase-playbook", (DATA, "src/"), lines)]
