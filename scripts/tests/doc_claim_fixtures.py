@@ -45,6 +45,8 @@ def badges_with(badge: str, alt: str) -> str:
 
 FAKE_CORE = ("health_check", "get_symbol")
 FAKE_FULL = ("health_check", "get_symbol", "index_status", "ingest_traces")
+# The first two cells of each row of the tool table: a row can hold several tools.
+FAKE_ROWS = (("`health_check`", " yes "), ("`get_symbol`", " yes "), ("`index_status`, `ingest_traces`", " "))
 FAKE_LANGUAGES = ("Rust", "Python", "Ruby")
 
 
@@ -116,6 +118,8 @@ def complete_pages(
     languages: int = len(FAKE_LANGUAGES),
     tests: str = "1000",
     tool_list: tuple[str, ...] = FAKE_FULL,
+    tool_rows: tuple[tuple[str, str], ...] = FAKE_ROWS,
+    core_row: tuple[str, ...] = FAKE_CORE,
     layout: str = "ai-architect-mcp-codebase/\n└── src/",
 ) -> dict[str, str]:
     """The text of each document by its path, with one site for every claim the gate gates.
@@ -126,13 +130,17 @@ def complete_pages(
     then missing here.
     """
     listed = "\n".join(tool_list)
+    rows = "\n".join(f"| {names} |{mark}| What it does. |" for names, mark in tool_rows)
+    short = ", ".join(f"`{name}`" for name in core_row)
     return {
         "README.md": f"**Reads {languages} languages:** Rust, Python and Ruby.\n",
         "docs/tools.md": (
             f"- [{tools} MCP Tools](#{tools}-mcp-tools)\n"
             f"\nThe `core` profile ({core} read-only tools) hides "
             f"the {hidden} hidden tools.\n"
+            f"\n| Profile | Tools | Use |\n|---|---|---|\n| `core` | {core}: {short} | For agents. |\n"
             f"\n## {tools} MCP Tools\n\n```\n{listed}\n```\n"
+            f"\n| Tool | Core | What it does |\n|---|:---:|---|\n{rows}\n"
             "\n## Another section\n\n```\nnot_a_tool\n```\n"
         ),
         "docs/development.md": (

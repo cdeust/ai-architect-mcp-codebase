@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from doc_claim_fixtures import (  # noqa: E402  (import follows the path fix)
     FAKE_FULL,
+    FAKE_ROWS,
     badges_with,
     complete_pages,
     fake_manifests,
@@ -350,6 +351,46 @@ class CheckToolInventory(unittest.TestCase):
         failures = gate.check_tool_inventory("# Page\n", self._src())
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("MISSING_CLAIM"))
+
+
+class CheckToolTables(unittest.TestCase):
+    """The list of the tools can be whole while a table under it or over it is not."""
+
+    def _failures(self, **changed) -> list[str]:
+        with TemporaryDirectory() as d:
+            return gate.check_tool_tables(complete_pages(**changed)["docs/tools.md"], fake_src(Path(d)))
+
+    def test_passes_when_each_table_names_the_registered_tools(self):
+        self.assertEqual(self._failures(), [])
+
+    def test_reports_a_row_that_is_gone_twice_or_of_no_tool(self):
+        for rows in (FAKE_ROWS[:2], (*FAKE_ROWS, FAKE_ROWS[2]), (*FAKE_ROWS, ("`removed_tool`", " "))):
+            with self.subTest(rows=rows):
+                [failure] = self._failures(tool_rows=rows)
+                self.assertTrue(failure.startswith("TOOL_TABLE: the tool table of docs/tools.md"), failure)
+
+    def test_reports_a_mark_of_the_short_profile_that_is_wrong(self):
+        for rows in ((("`health_check`", " "), *FAKE_ROWS[1:]), (*FAKE_ROWS[:2], (FAKE_ROWS[2][0], " yes "))):
+            with self.subTest(rows=rows):
+                [failure] = self._failures(tool_rows=rows)
+                self.assertTrue(failure.startswith("TOOL_TABLE: the Core column of docs/tools.md"), failure)
+
+    def test_reports_a_core_row_that_names_other_tools(self):
+        for names in (("health_check",), ("health_check", "index_status")):
+            with self.subTest(names=names):
+                [failure] = self._failures(core_row=names)
+                self.assertTrue(failure.startswith("TOOL_TABLE: the `core` row of docs/tools.md"), failure)
+
+    def test_reports_a_table_that_is_gone(self):
+        with TemporaryDirectory() as d:
+            for page in ("# Page\n", complete_pages()["docs/tools.md"].replace("| Tool | Core |", "| Name | Core |")):
+                [failure] = gate.check_tool_tables(page, fake_src(Path(d)))
+                self.assertTrue(failure.startswith("MISSING_CLAIM"), failure)
+
+    def test_the_number_of_the_core_row_is_compared(self):
+        [claim] = [each for each in gate.EXACT_CLAIMS if each.label == "core-profile tool count"]
+        page = complete_pages()["docs/tools.md"].replace("| `core` | 2: ", "| `core` | 3: ")
+        self.assertIn("profile table claims a core-profile tool count of 3", gate.check_exact(page, claim, 2)[0])
 
 
 class CheckManifests(unittest.TestCase):

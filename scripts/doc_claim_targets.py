@@ -78,6 +78,8 @@ EXACT_CLAIMS: tuple[ExactClaim, ...] = (
                 "core profile note",
                 re.compile(r"just the (\d+) code-intelligence tools"),
             ),
+            ("profile table", re.compile(r"\| `core` \| (\d+): ")),
+            ("profile example", re.compile(r"# the (\d+) core tools")),
         ),
     ),
     ExactClaim(

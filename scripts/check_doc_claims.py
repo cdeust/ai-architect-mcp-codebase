@@ -51,6 +51,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 # The sibling half of this gate. Added explicitly because both suites load this
@@ -337,6 +338,36 @@ def check_tool_inventory(page_text: str, src_root: Path = SRC) -> list[str]:
     return failures
 
 
+def check_tool_tables(page_text: str, src_root: Path = SRC) -> list[str]:
+    """Failures where a table of docs/tools.md names other tools than the registry.
+
+    The list above says which tools there are, and the table under it what each
+    one does: a tool can keep its place in the first and lose its row in the
+    second. The row of `core` and the marks of the Core column name the short
+    profile, each on its own.
+    """
+    profiles = src_root / "tool_profile.rs"
+    full, core = (tool_names(profiles, f"{name}_TOOL_NAMES") for name in ("FULL", "CORE"))
+    profile = re.search(r"^\| `core` \| \d+: ([^|]*) \|", page_text, re.MULTILINE)
+    table = re.search(r"^\| Tool \| Core \|[^\n]*\n\|[-:|]+\|\n((?:\|[^\n]*\n)+)", page_text, re.MULTILINE)
+    if not profile or not table:
+        return [_missing(TOOLS, "table of the tools and of the `core` profile", "src/tool_profile.rs")]
+    rows = [row.split("|")[1:3] for row in table.group(1).splitlines()]
+    named = [(name, mark.strip()) for cell, mark in rows for name in re.findall(r"`(\w+)`", cell)]
+    stated = (
+        ("tool table", [name for name, _ in named], full),
+        ("Core column", [name for name, mark in named if mark == "yes"], core),
+        ("`core` row", re.findall(r"`(\w+)`", profile.group(1)), core),
+    )
+    astray = ((where, Counter(names), Counter(registered)) for where, names, registered in stated)
+    return [
+        f"TOOL_TABLE: the {where} of {TOOLS} and src/tool_profile.rs disagree on "
+        f"{', '.join(sorted((names - registered) + (registered - names)))}."
+        for where, names, registered in astray
+        if names != registered
+    ]
+
+
 def check_manifests(repo_root: Path = REPO_ROOT, src_root: Path = SRC) -> list[str]:
     """Failures where a distribution manifest advertises a stale count."""
     measured = {
@@ -408,6 +439,7 @@ def _gather(args: argparse.Namespace, pages: dict[str, str]) -> list[str]:
     """Run every check the supplied inputs enable."""
     failures = check_static_claims(pages, args.src)
     failures += check_tool_inventory(pages[TOOLS], args.src)
+    failures += check_tool_tables(pages[TOOLS], args.src)
     failures += check_layout(pages[ARCHITECTURE], args.src.parent)
     failures += check_manifests(args.src.parent, args.src)
     if args.coverage_json:
