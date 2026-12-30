@@ -3,7 +3,10 @@
 This page has every host, the supported platforms, the automatic installer,
 the Claude Code plugin's release verification, and the developer escape hatch.
 
-The server is a self-contained stdio binary, so any MCP host can launch it.
+An MCP host is the program that runs your assistant and starts the servers that
+give it tools: Claude Code, Codex CLI or Cursor, for instance. This server is a
+self-contained binary that talks over standard input and output, so any MCP host
+can launch it.
 The examples use the `core` profile, which registers the eight read-only
 code-intelligence tools. See [Tool profiles](tools.md#tool-profiles).
 
@@ -308,8 +311,11 @@ gemini extensions install https://github.com/cdeust/ai-architect-mcp-codebase
 ### Gemini CLI
 
 ```bash
-gemini mcp add -e AP_PROFILE=core ai-architect ai-architect-mcp-codebase
+gemini mcp add --scope user -e AP_PROFILE=core ai-architect ai-architect-mcp-codebase
 ```
+
+Without `--scope user`, Gemini CLI registers the server for the current project
+alone.
 
 Or install it as an extension (the repository ships a `gemini-extension.json`):
 
@@ -391,8 +397,11 @@ Cursor.
 ### Claude Code without the plugin
 
 ```bash
-claude mcp add ai-architect -- /absolute/path/to/ai-architect-mcp-codebase --profile core
+claude mcp add --scope user ai-architect -- /absolute/path/to/ai-architect-mcp-codebase --profile core
 ```
+
+Without `--scope user`, Claude Code registers the server for the folder where you
+type the command, and for no other.
 
 ### OpenAI Agents SDK (Python)
 

@@ -337,6 +337,18 @@ def install_job_runners():
     return RUNNERS
 
 
+class RegistrationCommands(unittest.TestCase):
+    """`claude mcp add` and `gemini mcp add` serve one folder or one project unless they are told `--scope user`."""
+
+    ADDS = re.compile(r"^(?:claude|gemini) mcp add .*$", re.M)
+
+    def test_each_one_that_a_page_gives_serves_every_folder(self):
+        pages = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+        found = [line for page in pages for line in self.ADDS.findall(page.read_text(encoding="utf-8"))]
+        self.assertEqual({line.split()[0] for line in found}, {"claude", "gemini"})
+        self.assertEqual([line for line in found if "--scope user " not in line.split(" -- ")[0]], [])
+
+
 class PlatformTable(BootstrapHarness):
     """Issue #449: the supported-platforms table of docs/install.md states what the
     launcher installs or refuses, what `release.yml` builds, and which runners
